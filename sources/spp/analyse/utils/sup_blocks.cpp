@@ -8,7 +8,9 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
+import spp.analyse.scopes.type_key;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
@@ -23,6 +25,7 @@ import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, GenericSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeSymbol);
@@ -52,6 +55,16 @@ auto spp::analyse::utils::sup_blocks::EnclosingSupBlock(
     if (IsSupBlock(s->AstNode) and not AstName(s->AstNode)->IsCompilerGeneratedType()) { return s; }
   }
   return nullptr;
+}
+
+auto spp::analyse::utils::sup_blocks::IsWithin(
+  Scope const &a, Scope const &b, GenericSubst &bindings) -> bool {
+  auto const &tpl_a = *a.NonGnScope;
+  auto const &tpl_b = *b.NonGnScope;
+  const auto a_id = tpl_a.TypeIdOf(*AstName(tpl_a.AstNode));
+  const auto b_id = tpl_b.TypeIdOf(*AstName(tpl_b.AstNode));
+  return a_id != nullptr and b_id != nullptr
+    and scopes::UnifyTypeIds(a_id, b_id, tpl_a, tpl_b, bindings, false, true);
 }
 
 auto spp::analyse::utils::sup_blocks::CheckGnParams(

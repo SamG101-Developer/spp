@@ -415,3 +415,153 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let x: Res[S32, U8] = r.ior_(o)
   }
 )");
+
+// Overloads differing only by constraints are separate overloads. A call both take makes the narrower: the one whose
+// block and constraints accept only calls the other's do ("fn_signatures::IsWithin"); neither within the other is
+// ambiguous where both apply.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloads_Constraints,
+  test_valid_overload_differing_only_by_constraint, R"(
+  cls A { }
+  cls B { }
+  fun f[T: A](a: T) -> Void { }
+  fun f[T: B](a: T) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloads_Constraints,
+  test_valid_overload_constrained_against_unconstrained, R"(
+  cls A { }
+  fun f[T](a: T) -> Void { }
+  fun f[T: A](a: T) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloads_Constraints,
+  test_invalid_overload_equivalent_constraints,
+  SppFunctionPrototypeConflictError, R"(
+  cls A { }
+  cls B { }
+  fun f[T: A and B](a: T) -> Void { }
+  fun f[T: B and A](a: T) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloads_Constraints,
+  test_valid_call_chooses_the_narrower_overload, R"(
+  cls A { }
+  cls Y { }
+  sup Y ext A { }
+  fun f[T](a: T) -> S32 { ret 1 }
+  fun f[T: A](a: T) -> Bool { ret true }
+
+  fun g() -> Void {
+    let r = f(Y())
+    let b: Bool = r
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloads_Constraints,
+  test_valid_call_drops_the_overload_whose_constraint_fails, R"(
+  cls A { }
+  fun f[T](a: T) -> S32 { ret 1 }
+  fun f[T: A](a: T) -> Bool { ret true }
+
+  fun g() -> Void {
+    let r = f(false)
+    let s: S32 = r
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloads_Constraints,
+  test_invalid_call_meeting_two_unordered_constraints,
+  SppFunctionCallOverloadAmbiguousError, R"(
+  cls A { }
+  cls B { }
+  cls X { }
+  sup X ext A { }
+  sup X ext B { }
+  fun f[T: A](a: T) -> Void { }
+  fun f[T: B](a: T) -> Void { }
+
+  fun g() -> Void {
+    f(X())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloads_Constraints,
+  test_valid_method_of_the_narrower_constrained_block, R"(
+  cls A { }
+  cls B { }
+  cls X { }
+  sup X ext A { }
+  sup X ext B { }
+  cls Foo[T] { }
+  sup [T: A] Foo[T] {
+    !public fun g(&self) -> S32 { ret 1 }
+  }
+  sup [T: A and B] Foo[T] {
+    !public fun g(&self) -> Bool { ret true }
+  }
+
+  fun f() -> Void {
+    let r = Foo[X]().g()
+    let b: Bool = r
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverloads_Constraints,
+  test_valid_method_of_the_concrete_block, R"(
+  cls Foo[T] { }
+  sup [T] Foo[T] {
+    !public fun g(&self) -> S32 { ret 1 }
+  }
+  sup Foo[S32] {
+    !public fun g(&self) -> Bool { ret true }
+  }
+
+  fun f() -> Void {
+    let r = Foo[S32]().g()
+    let b: Bool = r
+    let s: S32 = Foo[Bool]().g()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloads_Constraints,
+  test_invalid_method_of_two_unordered_blocks,
+  SppFunctionCallOverloadAmbiguousError, R"(
+  cls A { }
+  cls B { }
+  cls X { }
+  sup X ext A { }
+  sup X ext B { }
+  cls Foo[T] { }
+  sup [T: A] Foo[T] {
+    !public fun g(&self) -> Void { }
+  }
+  sup [T: B] Foo[T] {
+    !public fun g(&self) -> Void { }
+  }
+
+  fun f() -> Void {
+    Foo[X]().g()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverloads_Constraints,
+  test_invalid_method_of_two_equivalent_blocks,
+  SppFunctionPrototypeConflictError, R"(
+  cls Foo[T] { }
+  sup [T] Foo[T] {
+    fun g(&self) -> Void { }
+  }
+  sup [U] Foo[U] {
+    fun g(&self) -> Void { }
+  }
+)");

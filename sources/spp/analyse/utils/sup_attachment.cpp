@@ -13,6 +13,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.sup_blocks;
 import spp.asts.ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.generic_parameter_ast;
@@ -91,6 +92,12 @@ namespace spp::analyse::utils::sup_attachment {
 
   static auto CoalesceMethodMock(
         Scope &scope, ScopeManager const &sm) -> void;
+
+  /// Take "block" off "scope"'s direct sup scopes, with the class
+  /// scope it was attached with ("attached_cls_scopes", block to
+  /// class scope): a narrower twin replaces it.
+  static auto DetachSupScope(
+    Scope &scope, Scope const &block, Vec<Pair<Scope*, Scope*>> &attached_cls_scopes) -> void;
 
   static auto AttachSpecificSuperScopesImpl(
     Scope &scope, Vec<Scope*> const &sup_scopes, ScopeManager const &sm, CompilerMetaData *meta) -> void;
@@ -297,6 +304,20 @@ auto spp::analyse::utils::sup_attachment::CoalesceMethodMock(
   }
 }
 
+auto spp::analyse::utils::sup_attachment::DetachSupScope(
+  Scope &scope, Scope const &block, Vec<Pair<Scope*, Scope*>> &attached_cls_scopes) -> void {
+  BumpTypeStructureGeneration();
+  std::erase(scope.DirectSupScopes, &block);
+  std::erase_if(attached_cls_scopes, [&](auto const &entry) {
+    if (entry.first != &block) { return false; }
+    if (const auto it = std::find(scope.DirectSupScopes.begin(), scope.DirectSupScopes.end(), entry.second);
+      it != scope.DirectSupScopes.end()) {
+      scope.DirectSupScopes.erase(it);
+    }
+    return true;
+  });
+}
+
 auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
   Scope &scope, Vec<Scope*> const &sup_scopes, ScopeManager const &sm, CompilerMetaData *meta) -> void {
   using utils::monomorphization::MakeSupInstance;
@@ -313,6 +334,10 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
   const auto is_mock = scope.LinkedTypeSymbol->IsMock();
   auto const &type_scope = *scope.LinkedTypeSymbol->ScopeDefinedIn;
   const auto type_id = scope.LinkedTypeSymbol->GnSelfId();
+
+  // The class scope each block attached with it, so a block a
+  // narrower twin detaches takes its own with it.
+  auto attached_cls_scopes = Vec<Pair<Scope*, Scope*>>();
 
   // Iterate through all the super scopes and check if the
   // name matches.
@@ -387,11 +412,25 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
       }
     }
 
-    // Prevent double inheritance, cyclic inheritance and self
-    // extension.
+    // Prevent cyclic inheritance and self extension. Of two
+    // blocks extending the type with the same super class, the
+    // narrower is attached ("sup_blocks::IsWithin"), and the
+    // other is not, or is detached; neither (or each) within the
+    // other is a double extension.
     if (const auto ext_ast = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
       ext_ast != nullptr and not ext_ast->Name->IsCompilerGeneratedType()) {
-      ext_ast->CheckExtensionHierarchy(*cls_sym, sup_sym, *sup_scope);
+      if (auto *const twin = ext_ast->CheckExtensionHierarchy(*cls_sym, sup_sym, *sup_scope); twin != nullptr) {
+        auto mine_bindings = GenericSubst();
+        auto theirs_bindings = GenericSubst();
+        const auto mine_within = sup_blocks::IsWithin(*sup_scope, *twin, mine_bindings);
+        const auto theirs_within = sup_blocks::IsWithin(*twin, *sup_scope, theirs_bindings);
+        if (mine_within == theirs_within) {
+          Raise<errors::SppSuperimpositionDoubleExtensionError>(
+            ERR_ARGS(*AstAs<SupPrototypeExtensionAst>(twin->AstNode)->SuperCls, *ext_ast->SuperCls));
+        }
+        if (theirs_within) { continue; }
+        DetachSupScope(scope, *twin, attached_cls_scopes);
+      }
     }
 
     // Register the super scope against the current scope.
@@ -405,6 +444,7 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     if (cls_scope_attached) {
       BumpTypeStructureGeneration();
       scope.DirectSupScopes.emplace_back(new_cls_scope);
+      attached_cls_scopes.emplace_back(new_sup_scope, new_cls_scope);
     }
 
     // Check for conflicting "cmp" or "type" statements in the super

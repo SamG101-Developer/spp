@@ -80,6 +80,69 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   sup Bool ext Str { }
 )");
 
+// Of two blocks extending a type with one super class, the narrower is attached ("sup_blocks::IsWithin"); neither
+// within the other is a double extension where both apply, and each within the other always is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_superimposition_extension_unordered_constraints_never_both_apply, R"(
+  cls A { }
+  cls B { }
+  cls Z { }
+  cls Foo[T] { }
+  sup [T: A] Foo[T] ext Z { }
+  sup [T: B] Foo[T] ext Z { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_superimposition_extension_narrower_constraint_attached, R"(
+  cls A { }
+  cls B { }
+  cls Z { }
+  cls X { }
+  sup X ext A { }
+  sup X ext B { }
+  cls Y { }
+  sup Y ext A { }
+  cls Foo[T] { }
+  sup [T: A] Foo[T] ext Z { }
+  sup [T: A and B] Foo[T] ext Z { }
+
+  fun f() -> Void {
+    let x = Foo[X]()
+    let y = Foo[Y]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_invalid_superimposition_extension_unordered_constraints_both_apply,
+  SppSuperimpositionDoubleExtensionError, R"(
+  cls A { }
+  cls B { }
+  cls Z { }
+  cls X { }
+  sup X ext A { }
+  sup X ext B { }
+  cls Foo[T] { }
+  sup [T: A] Foo[T] ext Z { }
+  sup [T: B] Foo[T] ext Z { }
+
+  fun f() -> Void {
+    let x = Foo[X]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_invalid_superimposition_extension_equivalent_patterns,
+  SppSuperimpositionDoubleExtensionError, R"(
+  cls Z { }
+  cls Foo[T] { }
+  sup [T] Foo[T] ext Z { }
+  sup [U] Foo[U] ext Z { }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstSupPrototypeExtensionAst,
   test_invalid_superimposition_extension_cyclic_extension,

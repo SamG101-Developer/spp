@@ -7,6 +7,7 @@ import spp.utils.ptr;
 import spp.utils.types;
 import std;
 
+use(spp::analyse::scopes, struct GenericSubst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeSymbol);
@@ -30,6 +31,14 @@ namespace spp::analyse::utils::sup_blocks {
   /// for the one it was written in. Null outside any.
   SPP_EXP_FUN auto EnclosingSupBlock(
     Scope const &scope) -> Scope const*;
+
+  /// Whether block "a" applies only to types block "b" applies to: "a"'s type binds "b"'s, with "b"'s constraints
+  /// met by what they are bound to ("sup [T: A and B] X[T]" is within "sup [T: A] X[T]", and "sup X[S32]" within
+  /// both). Each is read as the template it was written as ("Scope::NonGnScope"), so no instance's bindings decide
+  /// it. "bindings" gathers what "b"'s parameters are bound to, for a caller matching more against them. Of two
+  /// blocks that both apply, the one within the other is the narrower.
+  SPP_EXP_FUN auto IsWithin(
+    Scope const &a, Scope const &b, scopes::GenericSubst &bindings) -> bool;
 
   /// Stage 2: a block's generic parameters may not be optional, and each must be named, by identity, in one of
   /// "naming_types" (the block's type, and an extension's supertype), so it can be inferred from them. With no naming

@@ -503,7 +503,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
 }
 
 auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
-  TypeSymbol const &cls_sym, TypeSymbol const *sup_sym, Scope &check_scope) const -> void {
+  TypeSymbol const &cls_sym, TypeSymbol const *sup_sym, Scope &check_scope) const -> Scope* {
   //
   IMPORT_UTILS;
 
@@ -520,18 +520,15 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
       ERR_ARGS(*cycle.second->SuperCls, *SuperCls));
   }
 
-  // Double: the same type extended by the same super class, at
-  // this level.
-  const auto twin = FindMatchingExtension(cls_sym.LinkedScope->DirectSupScopes, *SuperCls, *Name, check_scope, false);
-  if (twin.second != nullptr) {
-    Raise<SppSuperimpositionDoubleExtensionError>(ERR_ARGS(*twin.second->SuperCls, *SuperCls));
-  }
-
   // Self: the same identity, read where both are written.
   const auto name_id = check_scope.TypeIdOf(*Name);
   RaiseIf<SppSuperimpositionSelfExtensionError>(
     name_id != nullptr and name_id == check_scope.TypeIdOf(*SuperCls),
     ERR_ARGS(*Name, *SuperCls));
+
+  // Twin: the same type extended by the same super class, at
+  // this level, which the caller orders.
+  return FindMatchingExtension(cls_sym.LinkedScope->DirectSupScopes, *SuperCls, *Name, check_scope, false).first;
 }
 
 SPP_MOD_END
