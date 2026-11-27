@@ -114,12 +114,14 @@ namespace spp::analyse::utils::drop_utils {
 
   /// The parts "moves" took from inside the place "prefix" leads to
   /// (an empty one: the whole value), each as the field names walked
-  /// from there. None when one went through a method's result (an
-  /// opaque step), which names no field: what it came out of is not
-  /// dropped at all. Todo: drop the rest of it.
+  /// from there.
   static auto MovedPathsUnder(
     Vec<regions::PlaceAt> const &moves, Vec<regions::PlaceStep> const &prefix)
-    -> Opt<Vec<Vec<spp::utils::InternedId>>>;
+    -> Vec<Vec<spp::utils::InternedId>>;
+
+  /// An ICE for a recorded move through a method's result (an opaque
+  /// step), which no program reaches: see "MovedPathsUnder".
+  static auto RaiseIfThroughCall(regions::PlaceAt const &move) -> void;
 
   /// Find an overload for a types destructor, rather than
   /// just the prototype; instantiating it needs the block
@@ -504,7 +506,6 @@ auto spp::analyse::utils::drop_utils::OwnedOnPath(
   // the whole of it, or a part ("OwnedOnJoinPath"), which is then gone on every path.
   if (state.MaybeInit.has_value()) { return Nullopt; }
   auto moved = MovedPathsUnder(PartsGone(state), {});
-  if (not moved.has_value()) { return Nullopt; }
 
   // What a destructure took apart is dropped field by field, its type's own "drop" not run, and so is "self" left at
   // the end of its own type's "drop" (running that "drop" again would recurse): a part moved out of either strands
@@ -518,7 +519,7 @@ auto spp::analyse::utils::drop_utils::OwnedOnPath(
   // one would go field by field: a "Vec" frees its buffer without dropping the elements in it.
   EnsureDropInstantiated(ref, sm, meta, taken_apart);
   return OwnedValue{
-    .Name = sym.Name, .Moved = std::move(*moved), .DeclaredAt = sym.Name->PosStart(),
+    .Name = sym.Name, .Moved = std::move(moved), .DeclaredAt = sym.Name->PosStart(),
     .TakenApart = std::move(taken_apart)};
 }
 
@@ -575,7 +576,7 @@ auto spp::analyse::utils::drop_utils::OwnedOnJoinPath(
       return regions::Relate(*move.Of, *part.Of) == regions::MemRegionRelation::Contains;
     }) or genex::any_of(path.MaybePartialMoves, [&](auto const &maybe) { return *maybe.Part.Of == *part.Of; });
     if (gone_here) { continue; }
-    if (genex::any_of(part.Of->Steps, [](auto const &step) { return step.Opaque; })) { return Nullopt; }
+    RaiseIfThroughCall(part);
     drops.emplace_back(part.Of->Steps | genex::views::transform([](auto const &step) { return step.Name; })
       | genex::to<Vec>());
   }
@@ -823,7 +824,6 @@ auto spp::analyse::utils::drop_utils::OwnedBeforeWrite(
   if (regions::RegionConsumed(*place, ref, *sm.CurrentScope, gone)) { return Nullopt; }
   // What a destructure took apart in it is dropped field by field.
   auto moved = MovedPathsUnder(gone, place->Steps);
-  if (not moved.has_value()) { return Nullopt; }
   auto taken_apart = TakenApartPathsUnder(state.TakenApart, place->Steps);
 
   // Overwritten, what is left of it is destroyed, as at its scope's end: a part moved from inside a value with its own
@@ -837,7 +837,7 @@ auto spp::analyse::utils::drop_utils::OwnedBeforeWrite(
     RaiseIfPathStrandsDestructor(ref, rel, *move.Site, target, sm, meta, taken_apart);
   }
   EnsureDropInstantiated(ref, sm, meta, taken_apart);
-  return OwnedValue{.Moved = std::move(*moved), .TakenApart = std::move(taken_apart)};
+  return OwnedValue{.Moved = std::move(moved), .TakenApart = std::move(taken_apart)};
 }
 
 auto spp::analyse::utils::drop_utils::FieldReadOffTemporary(
@@ -878,19 +878,34 @@ auto spp::analyse::utils::drop_utils::IsTemporary(
 
 auto spp::analyse::utils::drop_utils::MovedPathsUnder(
   Vec<regions::PlaceAt> const &moves, Vec<regions::PlaceStep> const &prefix)
-  -> Opt<Vec<Vec<spp::utils::InternedId>>> {
+  -> Vec<Vec<spp::utils::InternedId>> {
   auto moved = Vec<Vec<spp::utils::InternedId>>();
   for (auto const &move : moves) {
     auto const &steps = move.Of->Steps;
     if (steps.size() <= prefix.size() and not prefix.empty()) { continue; }
     if (not std::equal(prefix.begin(), prefix.end(), steps.begin())) { continue; }
-    auto &path = moved.emplace_back();
-    for (auto i = prefix.size(); i < steps.size(); ++i) {
-      if (steps[i].Opaque) { return Nullopt; }
-      path.emplace_back(steps[i].Name);
-    }
+    RaiseIfThroughCall(move);
+    moved.emplace_back(steps | genex::views::drop(prefix.size())
+      | genex::views::transform([](auto const &step) { return step.Name; }) | genex::to<Vec>());
   }
   return moved;
+}
+
+auto spp::analyse::utils::drop_utils::RaiseIfThroughCall(
+  regions::PlaceAt const &move) -> void {
+  // A recorded move never goes through a method's result, so a moved path is always field names, and what is left of
+  // the value is dropped around them. Not a gap left to fill ("drop the rest" of a value moved out of a call's result):
+  // - a move of "x.m().a" has no root symbol ("Scope::FindVarSymbolOutermost" stops at a call), so it moves out of the
+  //   call's result, a temporary, and nothing is recorded on "x";
+  // - an "is" binding over "case x.m() of" is a view of that temporary ("IsTemporary": an owned result is a new value
+  //   all the same), not of "x";
+  // - only a borrowed result is reached as a step into "x" ("regions::PlaceOf": "v[mut i]" is "v.index_mut(i)"), and
+  //   moving out of a borrow is E7.
+  // Were one recorded, "x" would still be whole (the call's result is another value) and dropping it whole would be
+  // right, but the move would mean one of the rules above has changed: stop rather than guess.
+  if (genex::any_of(move.Of->Steps, [](auto const &step) { return step.Opaque; })) {
+    Ice(*move.Site, "a move recorded through a method's result");
+  }
 }
 
 auto spp::analyse::utils::drop_utils::IsSelfInItsOwnDrop(

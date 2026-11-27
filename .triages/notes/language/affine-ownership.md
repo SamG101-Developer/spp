@@ -7,7 +7,7 @@ updated: 2026-11-27
 S++ was linear from 2026-08-26 to 2026-11-23 (every non-`Copy` value consumed exactly once, no implicit drops, E94).
 It is now **affine**: a value that moves (`TypeRef::IsMoveOnly`: owned, not `Copy`, not `!`) is used at most once, and
 whatever is still owned where its lifetime ends is dropped there by the compiler. Plan and history:
-`.triages/docs_open/affine-migration.md`.
+`.triages/docs_closed/affine-migration.md`.
 
 **Analysis decides, codegen emits.** Stage 8 records, on the ast that ends a lifetime, what is still owned there
 (`drop_utils::OwnedValue`: the name, where it is declared, the parts already moved out), and Stage 11 drops exactly
