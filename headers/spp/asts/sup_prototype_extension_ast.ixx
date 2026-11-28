@@ -100,11 +100,10 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   /// Check this block's place in the hierarchy as it is attached
   /// to "cls_sym" (read in "check_scope"): it does not extend its
   /// type with itself, nor with one ("sup_sym", when it resolved)
-  /// that already extends the type, at any level. Answers its
-  /// twin: the block already attached at this level extending the
-  /// type with the same super class, or null. Which of the two is
-  /// attached is the caller's to decide. Not asked of a "$" type's
-  /// block, generated once per overload.
+  /// that already extends the type, at any level. Two blocks at one
+  /// level extending it with the same super class are settled once
+  /// all are attached ("sup_attachment::SettleMemberClashes"). Not
+  /// asked of a "$" type's block, generated once per overload.
   auto CheckExtensionHierarchy(
-    TypeSymbol const &cls_sym, TypeSymbol const *sup_sym, Scope &check_scope) const -> Scope*;
+    TypeSymbol const &cls_sym, TypeSymbol const *sup_sym, Scope &check_scope) const -> void;
 };

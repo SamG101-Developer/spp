@@ -7,11 +7,14 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.marker_sups;
+import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.ast;
 import spp.asts.identifier_ast;
+import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.ptr;
@@ -92,9 +95,26 @@ auto spp::analyse::utils::member_lookup::ClosestScopesImpl(
   // Only keep the info blocks whose depth matches the
   // minimum depth. This could be any number of the
   // scopes, and we check the count for an error later.
-  auto out = Vec<Entry>();
+  auto closest = Vec<Entry>();
   for (auto const &c : candidates) {
-    if (c.Depth == min_depth) { out.emplace_back(c); }
+    if (c.Depth == min_depth) { closest.emplace_back(c); }
+  }
+
+  // Of the blocks a type is superimposed with, a member the narrower declares shadows the wider's: what one instance
+  // reaches through several blocks has a narrowest ("sup_attachment::SettleMemberClashes"). Members of different
+  // classes at one depth stay ambiguous.
+  const auto is_block = [](Scope const *s) { return sup_blocks::IsSupBlock(s->AstNode); };
+  const auto narrower = [](Scope const &a, Scope const &b) {
+    auto a_in_b = scopes::GenericSubst();
+    auto b_in_a = scopes::GenericSubst();
+    return sup_blocks::IsWithin(a, b, a_in_b) and not sup_blocks::IsWithin(b, a, b_in_a);
+  };
+  auto out = Vec<Entry>();
+  for (auto const &c : closest) {
+    const auto shadowed = is_block(c.Where) and genex::any_of(closest, [&](auto const &d) {
+      return d.Where != c.Where and is_block(d.Where) and narrower(*d.Where, *c.Where);
+    });
+    if (not shadowed) { out.emplace_back(c); }
   }
   return out;
 }
