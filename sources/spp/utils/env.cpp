@@ -80,7 +80,7 @@ auto spp::utils::env::Schema() -> Vec<VarSpec> const& {
       .Key = Var::MemoryLimitKb,
       .Name = "SPP_MEMORY_LIMIT_KB",
       .Kind = ValueKind::Count,
-      .Help = "The memory cap on a program 'spp run' or 'spp test' starts, in KB (0 for none; POSIX only)."
+      .Help = "The memory cap on a program 'spp run' or 'spp test' starts, in KB (0 for none; default 90% of RAM; POSIX only)."
     },
     VarSpec{
       .Key = Var::NoNetworkCheck,
