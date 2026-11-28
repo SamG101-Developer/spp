@@ -1,6 +1,8 @@
 module;
 #include <pthread.h>
 
+/// The pthread module is used for re-exporting threading primitives to be used
+/// in the module-supported googletest fork.
 export module pthread;
 
 export namespace pthread {

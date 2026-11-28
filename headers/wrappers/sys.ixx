@@ -72,6 +72,8 @@ module;
 #undef WEXITSTATUS
 #undef WIFEXITED
 
+/// The sys module is used to provide platform-agnostic system utilities as a
+/// "stable low-level base" for other operations.
 export module sys;
 
 export namespace sys {
@@ -79,37 +81,45 @@ export namespace sys {
   using mode_t = unsigned short;
   using ssize_t = ::ptrdiff_t;
 
-  inline auto strcasecmp(
-    char const *lhs, char const *rhs) -> int {
+  /// MSVC doesn't have the "strcasecmp", so wrap the equivalent under the same
+  /// name for a unified access point outside the sys module.
+  inline auto strcasecmp(char const *lhs, char const *rhs) -> int {
     return ::_stricmp(lhs, rhs);
   }
 
-  inline auto setenv(
-    char const *name, char const *value, const int overwrite) -> int {
+  /// MSVC doesn't have the "setenv", so wrap the equivalent under the same
+  /// name, with overwrite protection provided too.
+  inline auto setenv(char const *name, char const *value, const int overwrite) -> int {
     if (overwrite == 0 and ::getenv(name) != nullptr) { return 0; }
     return ::_putenv_s(name, value);
   }
 
+  /// MSVC doesn't have the "unsetenv", so wrap the equivalent under the same
+  /// name, effectively calling the internal setenv with an empty value.
   inline auto unsetenv(const char *const name) -> int {
     return ::_putenv_s(name, "");
   }
 
-  // "system" returns the exit code itself, not a wait status.
+  /// MSVC doesn't have the "access", so wrap the equivalent under the same
+  /// name.
+  inline auto access(wchar_t const *path, const int mode) -> int {
+    return ::_waccess(path, mode);
+  }
+
+  /// On Windows, "system" returns the exit code itself, not a wait status. The
+  /// shim can therefore just return true here.
   inline auto WIFEXITED(const int) -> bool {
     return true;
   }
 
+  /// On Windows, the incoming status doesn't need special processing. The shim
+  /// can therefore just return the status as-is.
   inline auto WEXITSTATUS(const int status) -> int {
     return status;
   }
 
-  // No execute bit, and _waccess rejects any mode but 0/2/4/6.
+  /// No execute bit.
   constexpr auto X_OK = 0;
-
-  inline auto access(
-    wchar_t const *path, const int mode) -> int {
-    return ::_waccess(path, mode);
-  }
 
   using ::DWORD;
   using ::HANDLE;
@@ -126,7 +136,8 @@ export namespace sys {
   constexpr auto FILE_SHARE_WRITE = spp_sys_legacy::kFileShareWrite;
   constexpr auto GENERIC_READ = spp_sys_legacy::kGenericRead;
   constexpr auto GENERIC_WRITE = spp_sys_legacy::kGenericWrite;
-  constexpr auto LOCKFILE_EXCLUSIVE_LOCK = spp_sys_legacy::kLockfileExclusiveLock;
+  constexpr auto LOCKFILE_EXCLUSIVE_LOCK =
+    spp_sys_legacy::kLockfileExclusiveLock;
   constexpr auto MAXDWORD = spp_sys_legacy::kMaxDword;
   constexpr auto OPEN_ALWAYS = spp_sys_legacy::kOpenAlways;
 
@@ -136,19 +147,26 @@ export namespace sys {
   using ::setenv;
   using ::unsetenv;
 
-  // POSIX: file locking and the dynamic loader.
   using ::dlclose;
   using ::dlopen;
   using ::flock;
 
-  inline auto WIFEXITED(
-    const int status) -> bool {
+  /// To export this name on POSIX, call a function that wraps the macro of the
+  /// same name.
+  inline auto WIFEXITED(const int status) -> bool {
     return spp_sys_legacy::IfExited(status);
   }
 
-  inline auto WEXITSTATUS(
-    const int status) -> int {
+  /// To export this name on POSIX, call a function that wraps the macro of the
+  /// same name.
+  inline auto WEXITSTATUS(const int status) -> int {
     return spp_sys_legacy::ExitStatus(status);
+  }
+
+  /// The machine's physical memory in bytes, from "sysconf" (0 if it cannot
+  /// be read).
+  inline auto GetPhysicalMemoryBytes() -> unsigned long long {
+    return spp_sys_legacy::PhysicalMemoryBytes();
   }
 
   constexpr auto LOCK_EX = spp_sys_legacy::kLockEx;
@@ -159,7 +177,6 @@ export namespace sys {
   constexpr auto X_OK = spp_sys_legacy::kXOk;
 
 #if SPP_PLATFORM_UNIX
-  // glibc only: where a loaded object was loaded from.
   using ::dlinfo;
   using ::RTLD_DI_ORIGIN;
 #endif
@@ -196,19 +213,16 @@ export namespace sys {
     return spp_sys_legacy::IsDir(mode);
   }
 
-  // Have the console read this process's output as UTF-8 and act on ANSI
-  // escapes, as a POSIX terminal already does; a no-op elsewhere.
+  /// Have the console read this process's output as UTF-8 and act on ANSI
+  /// escapes, as a POSIX terminal already does; a no-op elsewhere.
   inline auto use_utf8_console() -> void {
 #if SPP_PLATFORM_WINDOWS
     ::SetConsoleOutputCP(CP_UTF8);
-
-    // Once per stream, through a lambda rather than a loop over a braced list:
-    // this module imports no std, so std::initializer_list is not declared on
-    // Windows (Linux's C headers happen to bring it in).
     const auto enable_vt = [](const ::DWORD which) {
       const auto handle = ::GetStdHandle(which);
       auto mode = ::DWORD{};
-      if (handle != spp_sys_legacy::InvalidHandleValue() and ::GetConsoleMode(handle, &mode)) {
+      if (handle != spp_sys_legacy::InvalidHandleValue() and ::GetConsoleMode(
+        handle, &mode)) {
         ::SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
       }
     };
@@ -217,7 +231,8 @@ export namespace sys {
 #endif
   }
 
-  // The most memory this process has held, in bytes (0 if unknown).
+  /// The most memory this process has held, in bytes (0 if unknown). All the
+  /// different platforms have different handlers for this.
   inline auto peak_rss_bytes() -> unsigned long long {
 #if SPP_PLATFORM_WINDOWS
     auto counters = ::PROCESS_MEMORY_COUNTERS{};

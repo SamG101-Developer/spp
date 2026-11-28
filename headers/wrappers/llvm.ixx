@@ -35,11 +35,11 @@ module;
 #include <llvm/Transforms/Utils/Local.h>
 #include <llvm/Transforms/Utils/ModuleUtils.h>
 
+/// The llvm module is used for all backend codegen, target/host platform
+/// management, manual IR lowering, etc.
 export module llvm;
 
 export namespace llvm {
-  // The free operators ("StringRef == StringRef", "Twine +"):
-  // found by argument-dependent lookup only if exported.
   using ::llvm::operator==;
   using ::llvm::operator!=;
   using ::llvm::operator<;
