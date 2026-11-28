@@ -35,10 +35,12 @@ SPP_MOD_BEGIN
 spp::asts::IntegerLiteralAst::IntegerLiteralAst(
   decltype(TokSign) &&tok_sign,
   decltype(Val) &&val,
-  Str &&type) :
+  Str &&type,
+  decltype(TokSuffix) &&tok_suffix) :
   TokSign(std::move(tok_sign)),
   Val(std::move(val)),
-  Type(std::move(type)) {}
+  Type(std::move(type)),
+  TokSuffix(std::move(tok_suffix)) {}
 
 spp::asts::IntegerLiteralAst::~IntegerLiteralAst() = default;
 
@@ -66,8 +68,8 @@ auto spp::asts::IntegerLiteralAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::IntegerLiteralAst::PosEnd() const -> std::size_t {
-  // Use the value.
-  return Val->PosEnd();
+  // Use the suffix as written, else the value.
+  return TokSuffix != nullptr ? TokSuffix->PosEnd() : Val->PosEnd();
 }
 
 auto spp::asts::IntegerLiteralAst::Clone() const -> Unique<Ast> {
@@ -75,7 +77,8 @@ auto spp::asts::IntegerLiteralAst::Clone() const -> Unique<Ast> {
   return MakeUnique<IntegerLiteralAst>(
     AstClone(TokSign),
     AstClone(Val),
-    Type.c_str());
+    Type.c_str(),
+    AstClone(TokSuffix));
 }
 
 auto spp::asts::IntegerLiteralAst::ToString() const -> Str {

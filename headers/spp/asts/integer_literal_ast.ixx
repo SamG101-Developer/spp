@@ -40,10 +40,15 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
   /// tag, like "i32" or "u64".
   Str Type;
 
+  /// The postfix tag as written ("uz" of "0_uz"), where the literal
+  /// ends; null for one written without, or built in code.
+  Unique<TokenAst> TokSuffix;
+
   IntegerLiteralAst(
     decltype(TokSign) &&tok_sign,
     decltype(Val) &&val,
-    Str &&type);
+    Str &&type,
+    decltype(TokSuffix) &&tok_suffix = nullptr);
 
   ~IntegerLiteralAst() override;
 

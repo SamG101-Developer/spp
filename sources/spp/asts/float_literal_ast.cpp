@@ -37,12 +37,14 @@ spp::asts::FloatLiteralAst::FloatLiteralAst(
   decltype(IntVal) &&int_val,
   decltype(TokDot) &&tok_dot,
   decltype(FracVal) &&frac_val,
-  Str &&type) :
+  Str &&type,
+  decltype(TokSuffix) &&tok_suffix) :
   TokSign(std::move(tok_sign)),
   IntVal(std::move(int_val)),
   TokDot(std::move(tok_dot)),
   FracVal(std::move(frac_val)),
-  Type(std::move(type)) {
+  Type(std::move(type)),
+  TokSuffix(std::move(tok_suffix)) {
 }
 
 spp::asts::FloatLiteralAst::~FloatLiteralAst() = default;
@@ -74,8 +76,8 @@ auto spp::asts::FloatLiteralAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::FloatLiteralAst::PosEnd() const -> std::size_t {
-  // Use the fractional part.
-  return FracVal->PosEnd();
+  // Use the suffix as written, else the fractional part.
+  return TokSuffix != nullptr ? TokSuffix->PosEnd() : FracVal->PosEnd();
 }
 
 auto spp::asts::FloatLiteralAst::Clone() const -> Unique<Ast> {
@@ -85,7 +87,8 @@ auto spp::asts::FloatLiteralAst::Clone() const -> Unique<Ast> {
     AstClone(IntVal),
     AstClone(TokDot),
     AstClone(FracVal),
-    Type.c_str());
+    Type.c_str(),
+    AstClone(TokSuffix));
   ast->NonFinite = NonFinite;
   return ast;
 }

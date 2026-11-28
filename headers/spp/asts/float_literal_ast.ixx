@@ -46,6 +46,10 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   /// "std::BigDec" is not desired, such as "_f32" or "_f64".
   Str Type;
 
+  /// The postfix tag as written ("f32" of "1.5_f32"), where the
+  /// literal ends; null for one written without, or built in code.
+  Unique<TokenAst> TokSuffix;
+
   /// What comp-time arithmetic gave, when no constant can hold it: a NaN or an
   /// infinity. The literal's own digits are then meaningless, and
   /// "ValidateBounds" rejects it; a compile-time float is always finite, as a
@@ -58,7 +62,8 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
     decltype(IntVal) &&int_val,
     decltype(TokDot) &&tok_dot,
     decltype(FracVal) &&frac_val,
-    Str &&type);
+    Str &&type,
+    decltype(TokSuffix) &&tok_suffix = nullptr);
 
   ~FloatLiteralAst() override;
 
