@@ -18,17 +18,17 @@ use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 
 namespace spp::analyse::utils::memory_state {
-  /// Where paths that met disagreed about one aspect of a
-  /// symbol: the path whose state was carried on, and one
-  /// that differed from it. An error about the disagreement
-  /// names both. Covers "maybe init", "maybe moved", etc.
+  /// Where paths that met disagreed about one aspect of a symbol, containing
+  /// the path whose state was carried on, and one that differed from it. An
+  /// error about the disagreement names both. Covers issues for "maybe init",
+  /// "maybe moved", etc.
   SPP_EXP_CLS struct PathsDisagree {
     Ast *First = nullptr;
     Ast *Other = nullptr;
   };
 
-  /// A part moved off a symbol on some of the paths that
-  /// met, and not on others.
+  /// A part moved off a symbol on some of the paths that met, and not on
+  /// others. Stores the part (as a place), and the path disagreement info.
   SPP_EXP_CLS struct MaybeMovedPart {
     regions::PlaceAt Part;
     PathsDisagree Paths;
@@ -45,31 +45,29 @@ namespace spp::analyse::utils::memory_state {
     Ast const *Second = nullptr;
   };
 
-  /// A borrow held past the expression that made it: by a
-  /// coroutine or future handle given it as an argument, a
-  /// closure capturing it, or the binding a yielded or indexed
-  /// borrow is given. While it is held, the place cannot be
-  /// moved, and only "&" borrows can join a "&" one. It ends
-  /// when its holder does: the holder's scope ends, it is
-  /// given a new value, or an "exit" leaves its scope.
+  /// A "loan" is a special borrow, that can be held past the expression that
+  /// created it. This is used for coroutines or asynchronously-called functions
+  /// receiving a borrowed argument, a closure capturing it, or a coroutine
+  /// yielding a borrow. Whilst held, the underlying owned value is locked, and
+  /// the law of exclusivity is enforced.
   SPP_EXP_CLS struct Loan {
     regions::PlaceAt Borrowed;
     bool IsMut = false;
     VariableSymbol *Holder = nullptr;
 
-    /// A "&mut" a generator yielded (the generator is the place
-    /// borrowed): the generator's next resume ends it, as the
-    /// next yield may be the same element.
+    /// If this loan is from a generator yielding mutable borrows. This flag is
+    /// needed because each yield will invalidate the previous, in order to
+    /// enforce the law of exclusivity properly.
     bool Yielded = false;
 
-    /// Held on only some of the paths that met, and which. So
-    /// when one path creates the escaping borrow and another
-    /// doesn't, leaving an inconsistent state.
+    /// Held on only some of the paths that met, and which. Errors when one path
+    /// creates the escaping borrow and another doesn't, leaving an inconsistent
+    /// state, followed by using the owned value underpinning the loan.
     Opt<PathsDisagree> Maybe;
 
-    /// Made for a binding still being declared ("let h = c(&x)"):
-    /// until it is ("ActivateLoans"), the expression making it is
-    /// what holds the borrow, so no check sees it.
+    /// Made for a binding still being declared ("let h = c(&x)"): until it is
+    /// ("ActivateLoans"), the expression making it is what holds the borrow, so
+    /// no check sees it.
     bool Pending = false;
 
     /// A conflict met while it was held by a holder that acts
@@ -88,93 +86,80 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_CLS using LoanSet = Vec<Loan>;
 }
 
-/// The part of a symbol's memory information that branch
-/// analysis saves and restores - what initialized/moved it,
-/// partial moves, borrows etc. Where paths meet (the branches of
-/// a "case", the ways out of a loop) their states are joined:
-/// what they agree on is kept, and what only some of them did
-/// is a "maybe", holding the paths that disagreed.
+/// The part of a symbol's memory information that branch analysis saves and
+/// restores, including what initialised/moved it, partial moves, borrows etc.
+/// Where paths meet (the branches of a "case", the ways out of a loop) their
+/// states are joined. What they agree on is kept, and what only some of them
+/// did is a "maybe", holding the paths that disagreed. The "maybe" states are
+/// typically allowed until the corresponding symbol is read from.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryState {
-  /// The ast that initialized this value. Moving the value
-  /// clears it, so the initialization and moved state are
-  /// mutually exclusive.
+  /// The ast that initialised this value (the site). Moving the value clears
+  /// it, so the initialisation and moved state are mutually exclusive.
   Ast const *AstInitialization = nullptr;
 
-  /// The ast that moved this value. Initialising the value
-  /// clears it, so the moved and initialization state are
-  /// mutually exclusive.
+  /// The ast that moved this value (the site). Initialising the value clears
+  /// it, so the moved and initialisation state are mutually exclusive.
   Ast const *AstMoved = nullptr;
 
-  /// The value is held on some of the paths that met and not on
-  /// others (initialized on one, moved or never given a value on
-  /// another). "AstInitialization" and "AstMoved" are the first
-  /// path's.
+  /// The value is held on some of the paths that met and not on others, such as
+  /// being initialised on one, and moved or never given a value on another.
   Opt<PathsDisagree> MaybeInit;
 
-
-  /// The list of partial moves taken from the symbol that
-  /// this memory info is attached to, on every path. For the
-  /// symbol "a", the partial move "a.b" would be in this list.
+  /// The list of partial moves taken from the symbol that this memory info is
+  /// attached to, on every path. For the symbol "a", the partial move "a.b"
+  /// would be in this list. The place and move-site is stored.
   Vec<regions::PlaceAt> PartialMoves;
 
-  /// The parts taken on only some of the paths that met. Wrapped
-  /// to include the "part" and the path disagreement data.
+  /// The list of partial moves that occur on some paths but not others. Each
+  /// "MaybePartialMove" stores the "PlaceAt" partial move, and the paths that
+  /// this is disagreed on.
   Vec<MaybeMovedPart> MaybePartialMoves;
 
-  /// The places a destructure took apart ("let P(a, ..) = x": "x"):
-  /// the type's own "drop" never runs on one, and whatever owned
-  /// parts the patterns skipped are dropped field by field by the
-  /// value's owner.
+  /// The places that a destructure took apart, preventing the outer "drop" from
+  /// being run. For "let P(a, ..) = x", "x" has been taken apart, so we don't
+  /// run "drop" for it. This can be done for inner (nested) destructures too.
   Vec<regions::PlaceAt> TakenApart;
 
-  /// A value has been given to the symbol, on some path, once
-  /// or more, since it was declared (an immutable one cannot
-  /// be given more than once), whether or not it still holds
-  /// it. A persistent version of the "has this been initialised?".
+  /// A value has been given to the symbol, on some path, once or more, since it
+  /// was declared (an immutable one cannot be given more than once),
+  /// irrespective of whether it still holds it.
   bool Given = false;
 
-  /// This is the same as the initialisation marker, but
-  /// doesn't get set to nullptr on move. This is used to
-  /// effectively track the origin of the symbol when it
-  /// was first ever initialised (usually the let/param
-  /// declaration).
-  Ast const *AstInitializationOrigin = nullptr;
+  /// Where the value was last given, kept when it is moved (unlike the field
+  /// "AstInitialization"), allowing a use-after-move error can point at it. A
+  /// declaration without a value sets it to the name.
+  Ast const *AstLastInitialization = nullptr;
 
-  /// Set the initialisation marker, reset the moved marker,
-  /// clear the partial move list, and mark the value given.
+  /// Set the initialisation marker, reset the moved marker, clear the partial
+  /// move list, and mark the value given.
   auto InitializedBy(Ast const &ast) -> void;
 
-  /// Set the moved marker, reset the initialisation marker. A
-  /// whole move also takes every part, so the partial moves go.
+  /// Set the moved marker, reset the initialisation marker. A whole move also
+  /// takes every part, so the partial moves go.
   auto MovedBy(Ast const &ast) -> void;
 
-  /// Record "part" taken off the value on this path (a partial
-  /// move); any maybe-taken part inside it is settled.
+  /// Record "part" taken off the value on this path (a partial move); any
+  /// maybe-taken part inside it is settled.
   auto PartMovedBy(regions::PlaceAt const &part) -> void;
 
-  /// Record "place" taken apart by a destructure ("TakenApart").
+  /// Record "place" taken apart by a destructure.
   auto TakenApartAt(regions::PlaceAt const &place) -> void;
 
-  /// Remove a specific partial move from the partial move list.
-  /// This is used when part of the object is re-assigned. Once the
-  /// vector is empty, no part can be inconsistently moved either.
-  auto RemovePartialMoves(
-    Ast const &ast, Scope const *scope) -> void;
+  /// Remove a specific partial move from the partial move list. This is used
+  /// when part of the object is re-assigned. Once the vector is empty, no part
+  /// can be inconsistently moved either.
+  auto RemovePartialMoves(regions::Place const &written) -> void;
 };
 
-/// What a symbol carries about its memory: its state as declared
-/// (what Stage 7, or a walk outside any body, left it in), which a
-/// body's walk starts each symbol's own state from ("StateOf"),
-/// and what is fixed where it is declared.
+/// What a symbol carries about its memory. This includes the state as declared
+/// (initialisation and move information), as-well as the borrow information.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryInfo : MemoryState {
-  /// Where this symbol was declared as a borrow (its convention,
-  /// or the type naming one); null for a symbol that owns its
-  /// value. How long what it borrows lives is a loan's question
-  /// ("borrows::EnforceBorrowsOutliveHolder"), not this.
+  /// Where this symbol was declared as a borrow (its convention, or the type
+  /// naming one), or nullptr for a symbol that owns its value.
   Ast const *AstBorrowed = nullptr;
 
-  /// Clone the entire memory information struct for when a symbol
-  /// is cloned (returns a unique pointer).
+  /// Clone the entire memory information struct for when a symbol is cloned
+  /// (returns a unique pointer).
   SPP_ATTR_NODISCARD auto Clone() const -> Unique<MemoryInfo>;
 };
 
@@ -209,25 +194,14 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopFrame {
   Vec<Ast*> ExitStmts;
 };
 
-/// The memory state of one function (or closure) body as its
-/// walk has it: each symbol it has touched, by identity, and
-/// the loans held. It lives on the body's outermost scope
-/// while Stage 8 walks the body ("BodyFlow"); a path is a copy
-/// of it, and paths meet by joining copies. A symbol is entered
-/// on first touch, from its state as declared, so a holder or
-/// value hidden by a shadowing "let" keeps its state, and
-/// nothing a walk does is left on the symbol.
+/// The memory state of one function (or closure) body. This includes each
+/// symbol it has touched, and the loans held. It lives on the body's outermost
+/// scope while Stage 8 walks the body; a path is a copy of it, and paths meet
+/// by joining copies.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::FlowState {
-  /// Each symbol's state by identity.
   StableMap<VariableSymbol const*, MemoryState> States;
-
-  /// Every live borrow and who holds it.
   LoanSet Loans;
-
-  /// The loops being checked in the body, innermost last.
   Vec<LoopFrame> Loops;
-
-
 };
 
 /// An RAII guard that sets the flow in a scope to a new flow
@@ -279,14 +253,13 @@ namespace spp::analyse::utils::memory_state {
     regions::PlaceAt borrowed, bool is_mut, VariableSymbol *holder = nullptr,
     bool yielded = false, bool pending = false) -> Loan;
 
-  /// The flow of the body "scope" is in: the one on the nearest
-  /// enclosing scope that has one ("BodyFlow"), if any.
-  SPP_EXP_FUN auto FlowOf(
-    Scope const &scope) -> FlowState*;
+  /// The flow of the body "scope" is in: the one on the nearest enclosing scope
+  /// that has one ("BodyFlow"), if any.
+  SPP_EXP_FUN auto FlowOf(Scope const &scope) -> FlowState*;
 
-  /// The memory state of "sym" where "scope" is: its entry in the
-  /// body's flow (made from its state as declared on first touch),
-  /// or, outside any body, the symbol's own.
+  /// The memory state of "sym" where "scope" is: its entry in the body's flow
+  /// (made from its state as declared on first touch), or, outside any body,
+  /// the symbol's own.
   SPP_EXP_FUN auto StateOf(
     Scope const &scope, VariableSymbol const &sym) -> MemoryState&;
 

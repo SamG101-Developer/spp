@@ -180,7 +180,7 @@ auto spp::analyse::utils::destructure_utils::BindDestructureTemporary(
   const auto sym = MakeShared<VariableSymbol>(
     name, val_type, sm.CurrentScope, VariableKind::Temporary, true);
   memory_state::StateOf(*sm.CurrentScope, *sym).AstInitialization = name.get();
-  memory_state::StateOf(*sm.CurrentScope, *sym).AstInitializationOrigin = name.get();
+  memory_state::StateOf(*sm.CurrentScope, *sym).AstLastInitialization = name.get();
 
   // Carry the value's convention over, so that destructuring
   // a borrow yields borrowed elements.

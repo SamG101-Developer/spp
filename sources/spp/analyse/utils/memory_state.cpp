@@ -112,7 +112,7 @@ auto spp::analyse::utils::memory_state::MemoryState::InitializedBy(
   // Set the initialisation asts, and clean the "moved" ast.
   // This state has been "given" a value.
   AstInitialization = &ast;
-  AstInitializationOrigin = &ast;
+  AstLastInitialization = &ast;
   AstMoved = nullptr;
   Given = true;
 
@@ -160,19 +160,11 @@ auto spp::analyse::utils::memory_state::MemoryState::TakenApartAt(
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::MemoryState::RemovePartialMoves(
-  Ast const &ast, Scope const *scope) -> void {
-  // Determine a "place" for the ast to represent the root
-  // symbol and sny steps into it. If there is no scope, the
-  // region cannot be completed => nullopt.
-  const auto written = scope != nullptr
-    ? regions::PlaceOf(ast, *scope)
-    : Nullopt;
-
+  regions::Place const &written) -> void {
   // A partial move is written over if what is written is its
-  // place. Writing something that is no place (a temporary's
-  // attribute) puts nothing back.
+  // place.
   const auto is_written = [&](regions::PlaceAt const &move) {
-    return written.has_value() and *move.Of == *written;
+    return *move.Of == written;
   };
 
   // Filter off the partial moves that are written. Do the
@@ -184,8 +176,7 @@ auto spp::analyse::utils::memory_state::MemoryState::RemovePartialMoves(
   // A part written over whole is a fresh value: nothing in it is
   // taken apart any more.
   TakenApart |= genex::actions::remove_if([&](auto const &place) {
-    return written.has_value()
-      and (*place.Of == *written or regions::Relate(*written, *place.Of) == regions::MemRegionRelation::Contains);
+    return *place.Of == written or regions::Relate(written, *place.Of) == regions::MemRegionRelation::Contains;
   });
 }
 
@@ -363,9 +354,8 @@ auto spp::analyse::utils::memory_state::MakeLoan(
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::FlowOf(
   Scope const &scope) -> FlowState* {
-  // Move up through a scopes ancestors, until a flow is
-  // found, starting in the given scope. Outside any body there
-  // is none.
+  // Move up through a scopes ancestors, until a flow is found, starting in the
+  // given scope. Outside any body there is none.
   for (auto at = &scope; at != nullptr; at = at->Parent) {
     if (at->Flow != nullptr) { return at->Flow.get(); }
   }
@@ -375,9 +365,9 @@ auto spp::analyse::utils::memory_state::FlowOf(
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::StateOf(
   Scope const &scope, VariableSymbol const &sym) -> MemoryState& {
-  // Get the "flow" from the scope, and either get the symbols
-  // cached state, or look it up in the flow. The flow is
-  // nullptr when we aren't in a function/body.
+  // Get the "flow" from the scope, and either get the symbols cached state, or
+  // look it up in the flow. The flow is nullptr when we aren't in a function/
+  // body.
   const auto flow = FlowOf(scope);
   if (flow == nullptr) { return *sym.MemInfo; }
   if (const auto found = flow->States.find(&sym); found != flow->States.end()) {

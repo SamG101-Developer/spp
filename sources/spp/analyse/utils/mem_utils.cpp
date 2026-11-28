@@ -267,7 +267,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // moved (moving a partially moved object).
   auto const &state = memory_state::StateOf(*sm.CurrentScope, *var_sym);
   if (options.CheckPartialMove and not state.PartialMoves.empty() and names_whole) {
-    const auto where_init = state.AstInitializationOrigin;
+    const auto where_init = state.AstLastInitialization;
     auto const *const where_pm = state.PartialMoves.front().Site;
     Raise<errors::SppPartiallyInitializedMemoryUseError>(ERR_ARGS(value_ast, *where_init, *where_pm));
   }
@@ -289,7 +289,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
       })
       | genex::to<Vec>();
     if (not overlaps.empty()) {
-      const auto where_init = state.AstInitializationOrigin;
+      const auto where_init = state.AstLastInitialization;
       auto const *const where_pm = overlaps.front().Site;
       Raise<errors::SppUninitializedMemoryUseError>(ERR_ARGS(value_ast, *where_init, *where_pm));
     }
@@ -349,7 +349,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfMoved(
   // Otherwise, get where it was initialised (prior to
   // being moved), and raise an error with the original
   // initialisation location, and the move location.
-  const auto where_init = state.AstInitializationOrigin;
+  const auto where_init = state.AstLastInitialization;
   Raise<errors::SppUninitializedMemoryUseError>(
     ERR_ARGS(use, *where_init, *where_moved));
 }
