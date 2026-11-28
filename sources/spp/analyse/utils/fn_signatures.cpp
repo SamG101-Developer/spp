@@ -201,50 +201,52 @@ auto spp::analyse::utils::fn_signatures::CheckForConflictingOverload(
     // class is not among them: "GetAllFnScopes" applies overrides.
     if (old_fn == &new_fn) { continue; }
 
-    // Ignore if there are a different number of required
-    // generic parameters.
-    if (new_fn.GnParamGroup->GetTypeParams().size() != old_fn->GnParamGroup->GetTypeParams().size()) { continue; }
-    if (new_fn.GnParamGroup->GetCompParams().size() != old_fn->GnParamGroup->GetCompParams().size()) { continue; }
-
-    // The two are compared with the old one's generics renamed to the new one's ("f[T](a: T)" and "f[U](a: U)"
-    // conflict), and parameters with either borrow as the same: a call cannot choose between "&Bool" and "&mut Bool",
-    // but can between "T" and "&T". A return type keeps its convention, as return types overload.
-    const auto terms = SigTermsOf(new_fn, this_scope, *old_fn, *old_scope);
-    if (not terms.has_value()) { continue; }
-
-    // Ignore if the return types are different.
-    if (not terms->Same(*new_fn.ReturnType, *old_fn->ReturnType)) { continue; }
-
-    // Pair the parameters position by position. A pair of the same type is one a call cannot tell apart; any other
-    // parameter, either side's, has to be optional for a call to reach both.
-    auto const &params_new = new_fn.FnParamGroup->Params;
-    auto const &params_old = old_fn->FnParamGroup->Params;
-    auto same_new = Vec<FunctionParameterAst const*>();
-    auto same_old = Vec<FunctionParameterAst const*>();
-    auto distinguishes = false;
-    for (auto i = 0uz; i < std::max(params_new.size(), params_old.size()); ++i) {
-      auto const *const p = i < params_new.size() ? params_new[i].get() : nullptr;
-      auto const *const q = i < params_old.size() ? params_old[i].get() : nullptr;
-      if (p != nullptr and q != nullptr and terms->Same(*p->Type, *q->Type, true)) {
-        if (p->To<FunctionParameterSelfAst>() == nullptr) {
-          same_new.emplace_back(p);
-          same_old.emplace_back(q);
-        }
-        continue;
-      }
-      distinguishes |= (p != nullptr and p->To<FunctionParameterRequiredAst>() != nullptr)
-        or (q != nullptr and q->To<FunctionParameterRequiredAst>() != nullptr);
-    }
-
-    // The same signature conflicts only when neither is the narrower: their blocks and constraints accept the same
+    // Two a call takes alike conflict only when neither is the narrower: their blocks and constraints accept the same
     // calls. Otherwise a call both take makes the narrower ("IsWithin"), and one neither is within is ambiguous only
-    // where both apply.
-    if (not distinguishes
-      and IsWithin(new_fn, same_new, *old_fn, same_old) and IsWithin(*old_fn, same_old, new_fn, same_new)) {
+    // where both apply ("sup_attachment::SettleMemberClashes").
+    const auto alike = CallsAlike(new_fn, this_scope, *old_fn, *old_scope);
+    if (alike.has_value() and IsWithin(new_fn, alike->first, *old_fn, alike->second)
+      and IsWithin(*old_fn, alike->second, new_fn, alike->first)) {
       return {old_fn, old_scope};
     }
   }
   return {nullptr, nullptr};
+}
+
+auto spp::analyse::utils::fn_signatures::CallsAlike(
+  FunctionPrototypeAst const &fn_a, Scope const &scope_a,
+  FunctionPrototypeAst const &fn_b, Scope const &scope_b)
+  -> Opt<Pair<Vec<FunctionParameterAst const*>, Vec<FunctionParameterAst const*>>> {
+  // As many generics of each kind: a call writing them tells the two apart by count.
+  if (fn_a.GnParamGroup->GetTypeParams().size() != fn_b.GnParamGroup->GetTypeParams().size()) { return Nullopt; }
+  if (fn_a.GnParamGroup->GetCompParams().size() != fn_b.GnParamGroup->GetCompParams().size()) { return Nullopt; }
+
+  // Compared with "fn_b"'s generics renamed to "fn_a"'s ("f[T](a: T)" and "f[U](a: U)" are alike), and parameters
+  // with either borrow as the same: a call cannot choose between "&Bool" and "&mut Bool", but can between "T" and
+  // "&T". A return type keeps its convention, as return types overload.
+  const auto terms = SigTermsOf(fn_a, scope_a, fn_b, scope_b);
+  if (not terms.has_value() or not terms->Same(*fn_a.ReturnType, *fn_b.ReturnType)) { return Nullopt; }
+
+  // Position by position: a pair of the same type is one a call cannot tell apart; any other parameter, either side's,
+  // has to be optional for a call to reach both.
+  auto const &params_a = fn_a.FnParamGroup->Params;
+  auto const &params_b = fn_b.FnParamGroup->Params;
+  auto same_a = Vec<FunctionParameterAst const*>();
+  auto same_b = Vec<FunctionParameterAst const*>();
+  for (auto i = 0uz; i < std::max(params_a.size(), params_b.size()); ++i) {
+    auto const *const p = i < params_a.size() ? params_a[i].get() : nullptr;
+    auto const *const q = i < params_b.size() ? params_b[i].get() : nullptr;
+    if (p != nullptr and q != nullptr and terms->Same(*p->Type, *q->Type, true)) {
+      if (p->To<FunctionParameterSelfAst>() == nullptr) {
+        same_a.emplace_back(p);
+        same_b.emplace_back(q);
+      }
+      continue;
+    }
+    if ((p != nullptr and p->To<FunctionParameterRequiredAst>() != nullptr)
+      or (q != nullptr and q->To<FunctionParameterRequiredAst>() != nullptr)) { return Nullopt; }
+  }
+  return Pair{std::move(same_a), std::move(same_b)};
 }
 
 auto spp::analyse::utils::fn_signatures::IsWithin(
@@ -269,7 +271,38 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
     if (p_id == nullptr or q_id == nullptr
       or not scopes::UnifyTypeIds(p_id, q_id, scope_a, scope_b, bindings, false, true)) { return false; }
   }
-  return true;
+
+  // Their own generics by position, as "SigTermsOf" renames them, so one no parameter binds ("g[cmp n: U32 and n > 0]
+  // ()", "f[T: A]()") is compared too: a type parameter meeting the other's constraints, a comp one the other's
+  // constraint, checked once every binding is in. A pack's are not compared.
+  const auto own = [](FunctionPrototypeAst const &f) {
+    return f.GnParamGroup->Params
+      | genex::views::ptr
+      | genex::views::filter([](auto const *p) { return not p->IsInherited and not p->IsVariadic(); })
+      | genex::to<Vec>();
+  };
+  const auto own_a = own(*fn_a.GetNonGnImpl());
+  const auto own_b = own(*fn_b.GetNonGnImpl());
+  for (auto i = 0uz; i < own_a.size() and i < own_b.size(); ++i) {
+    if (own_a[i]->IsTypeParam() != own_b[i]->IsTypeParam()) { return false; }
+    if (own_a[i]->IsTypeParam()) {
+      auto const *const a_sym = scope_a.FindTypeSymbol(own_a[i]->Name.get());
+      auto const *const b_sym = scope_b.FindTypeSymbol(own_b[i]->Name.get());
+      if (a_sym == nullptr or b_sym == nullptr or not scopes::UnifyTypeIds(
+        scope_a.TypeIdOfSymbol(*a_sym), scope_b.TypeIdOfSymbol(*b_sym), scope_a, scope_b, bindings, false, true)) {
+        return false;
+      }
+      continue;
+    }
+    auto const *const a_var = scope_a.FindVarSymbol(IdentifierAst::FromType(*own_a[i]->Name).get());
+    auto const *const b_var = scope_b.FindVarSymbol(IdentifierAst::FromType(*own_b[i]->Name).get());
+    if (a_var == nullptr or b_var == nullptr) { return false; }
+    const auto b_id = b_var->ParamId();
+    if (genex::none_of(bindings.CompParams, [&](auto const &binding) { return binding.first == b_id; })) {
+      bindings.CompParams.emplace_back(b_id, scope_a.CompIdOfSymbol(*a_var));
+    }
+  }
+  return scopes::CompBindingsMeetConstraints(bindings);
 }
 
 auto spp::analyse::utils::fn_signatures::SameSignature(

@@ -31,14 +31,27 @@ namespace spp::analyse::utils::fn_signatures {
     FunctionPrototypeAst const &new_fn, ScopeManager &sm,
     CompilerMetaData *meta) -> Pair<FunctionPrototypeAst*, Scope const*>;
 
+  /// Whether no call can tell "fn_a" and "fn_b" apart by what it
+  /// writes: as many generics of each kind, the same return type,
+  /// and their parameters paired by position, each pair of one
+  /// type (either borrow), with no required one left unpaired. The
+  /// pairs ("fn_a"'s, "fn_b"'s) when so, for "IsWithin" to order the
+  /// two; none when a call can tell them apart. Their blocks and
+  /// constraints are not read: "IsWithin" decides those.
+  SPP_EXP_FUN auto CallsAlike(
+    FunctionPrototypeAst const &fn_a, Scope const &scope_a,
+    FunctionPrototypeAst const &fn_b, Scope const &scope_b)
+    -> Opt<Pair<Vec<FunctionParameterAst const*>, Vec<FunctionParameterAst const*>>>;
+
   /// Whether "fn_a" accepts only calls "fn_b" accepts, its
   /// parameters "params_a" given what "params_b" are (by
   /// position; a null either side is skipped): its block is
-  /// within "fn_b"'s ("sup_blocks::IsWithin"), and each
-  /// parameter's type binds the other's, with the other's
-  /// constraints met by what they are bound to (a borrow of
-  /// either kind the same, as a call cannot choose between
-  /// "&Bool" and "&mut Bool"). Both are read
+  /// within "fn_b"'s ("sup_blocks::IsWithin"), each parameter's
+  /// type binds the other's, and so does each of its own generics
+  /// (by position), with the other's constraints, type and comp,
+  /// met by what they are bound to (a borrow of either kind the
+  /// same, as a call cannot choose between "&Bool" and "&mut
+  /// Bool"). Both are read
   /// as their templates. Of two overloads a call takes alike,
   /// the one within the other is the narrower and is chosen;
   /// two each within the other conflict.
