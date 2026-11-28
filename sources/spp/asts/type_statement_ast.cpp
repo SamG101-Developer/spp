@@ -314,6 +314,11 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
     sm->MoveToNextScope();
     SPP_ASSERT(sm->CurrentScope == _Scope);
 
+    // Its own parameters are analysed here, as a class's are: their
+    // defaults and constraints are checked where they are declared.
+    // Ones taken from the target are the target's to analyse.
+    if (not _AliasSymbol->Alias->IsParamsFromTarget) { GnParamGroup->Stage7_AnalyseSemantics(sm, meta); }
+
     auto const &resolved = _AliasSymbol->Alias->Resolved;
     {
       const auto _meta_guard = MetaGuard(meta);
