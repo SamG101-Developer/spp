@@ -146,9 +146,10 @@ namespace spp::cli {
   static auto LoadProjectFeatures(const bool for_debugger = false) -> bool;
 
   /// Cap the memory of a command this runs (the program "spp run" starts),
-  /// from "SPP_MEMORY_LIMIT_KB" (0 for none): a runaway allocation in the
-  /// compiled program then stops it, rather than exhausting the machine. Only
-  /// needed until the s++ std allocation API is ironed out and stable.
+  /// from "SPP_MEMORY_LIMIT_KB" (0 for none), else 90% of physical memory.
+  /// Linux overcommit means "malloc" never returns null, so without the cap a
+  /// runaway allocation is OOM-killed (taking WSL with it) instead of reaching
+  /// the std allocator's out-of-memory error.
   static auto WithMemoryLimit(Str const &command) -> Str;
 
   /// Run a git command, reporting a non-zero exit instead of discarding it.
@@ -356,10 +357,12 @@ auto spp::cli::WithMemoryLimit(Str const &command) -> Str {
   #else
 
   // For UNIX systems, get the limit from the environment variable if
-  // provided, otherwise 16GB. As long as the limit > 0, then run the
-  // program inside "ulimit".
+  // provided, otherwise 90% of physical memory (16GB if that can't be read).
+  // As long as the limit > 0, then run the program inside "ulimit".
+  const auto physical_kb = sys::GetPhysicalMemoryBytes() / 1024;
+  const auto default_kb = physical_kb > 0 ? physical_kb / 10 * 9 : 16ull * 1024 * 1024;
   const auto limit_kb = utils::env::GetCount(utils::env::Var::MemoryLimitKb)
-    .value_or(16ull * 1024 * 1024);
+    .value_or(default_kb);
   return limit_kb == 0
     ? command
     : "ulimit -v " + std::to_string(limit_kb) + " && " + command;
@@ -1085,7 +1088,7 @@ auto spp::cli::HandleRun(
   // code), and exit with that code, after displaying the output message.
   std::cout
     << "Running: " << utils::files::DisplayString(exe_file)
-    << std::endl;
+    << '\n';
   std::cout.flush();
 
   // Reset the console, so the program's own output is all that is on the
@@ -1093,8 +1096,8 @@ auto spp::cli::HandleRun(
   std::cout << "\033[H\033[2J\033[3J";
   std::cout.flush();
 
-  // Use the memory bound until the stl is stable; todo: also wire to a flag?
-  // There have been instances where allocation issues mangled the WSL instance.
+  // Cap the program's memory, so a runaway allocation fails in the program
+  // rather than OOM-killing the machine; todo: also wire to a flag?
   auto command = utils::shell::Quote(utils::files::NativeString(exe_file));
   for (auto const &arg : args) { command += " " + utils::shell::Quote(arg); }
   const auto status = utils::shell::Run(WithMemoryLimit(command));
