@@ -98,7 +98,9 @@ auto spp::asts::IsDeref(Ast const *ast) -> bool {
 }
 
 auto spp::asts::Unparenthesised(Ast const *ast) -> Ast const* {
-  while (const auto paren = ast->To<ParenthesisedExpressionAst>()) { ast = paren->Expr.get(); }
+  while (const auto paren = ast->To<ParenthesisedExpressionAst>()) {
+    ast = paren->Expr.get();
+  }
   return ast;
 }
 
