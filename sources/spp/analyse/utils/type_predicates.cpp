@@ -333,6 +333,12 @@ auto spp::analyse::utils::type_predicates::IsTypeTry(
   return ref.KindSymbol() != nullptr and ref.IsA(*TRY, scope);
 }
 
+auto spp::analyse::utils::type_predicates::IsTypeInteger(
+  TypeAst const &type, Scope const &scope) -> bool {
+  const auto sym = scope.FindTypeSymbol(&type);
+  return sym != nullptr and sym->CompArgId("signed") != nullptr;
+}
+
 /// [CHECKED]
 auto spp::analyse::utils::type_predicates::IsTypeSignedInteger(
   TypeAst const &type, Scope const &scope) -> bool {

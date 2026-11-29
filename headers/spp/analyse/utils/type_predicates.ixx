@@ -64,6 +64,12 @@ namespace spp::analyse::utils::type_predicates {
   SPP_EXP_FUN auto IsTypeVoid(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeTry(TypeRef const &ref, Scope const &scope) -> bool;
 
+  /// Whether a type is a sized integer ("SizedInteger[w, signed]",
+  /// and every "S" or "U" alias of one): one with the "signed"
+  /// comp argument "IsTypeSignedInteger" reads.
+  SPP_EXP_FUN auto IsTypeInteger(
+    TypeAst const &type, Scope const &scope) -> bool;
+
   /// Whether a sized-integer type is a signed one. Get the full integer type
   /// and check against the "sized" generic argument for "=true".
   SPP_EXP_FUN auto IsTypeSignedInteger(
