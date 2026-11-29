@@ -48,6 +48,7 @@ use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::analyse::utils::pattern_solver, CaseCoverage);
 use_alias(spp::analyse::utils::pattern_solver, MatchPlan);
+use_alias(spp::analyse::utils::pattern_solver, PatternCheck);
 use_alias(spp::analyse::utils::pattern_solver, SubjectEdges);
 use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, Ast);
