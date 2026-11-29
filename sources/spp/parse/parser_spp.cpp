@@ -2445,8 +2445,9 @@ auto spp::parse::ParserSpp::ParseLexemeUpperIdentifier()
   out->TokenData += p2->TokenData;
 
   auto t = _Tokens[_Pos].Type;
-  while (t == lex::RawTokenType::LX_CHARACTER or t == lex::RawTokenType::LX_DIGIT) {
-    PARSE_ONCE(p3, ParseLexemeCharacterOrDigit);
+  while (t == lex::RawTokenType::LX_CHARACTER or t == lex::RawTokenType::LX_DIGIT or t ==
+    lex::RawTokenType::TK_UNDERSCORE) {
+    PARSE_ONCE(p3, ParseLexemeCharacterOrDigitOrUnderscore);
     out->TokenData += p3->TokenData;
     t = _Tokens[_Pos].Type;
   }
