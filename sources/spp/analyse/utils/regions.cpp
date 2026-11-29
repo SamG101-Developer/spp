@@ -73,7 +73,8 @@ auto spp::analyse::utils::regions::PlaceText(
   // to the output string.
   auto out = place.Root != nullptr ? place.Root->Name->Val : Str();
   for (auto const &step : place.Steps) {
-    out += "." + Str(spp::utils::InternedText(step.Name)) + (step.Opaque ? "()" : "");
+    auto step_text = Str(spp::utils::InternedText(step.Name));
+    out += "." + step_text + (step.Opaque ? "()" : "");
   }
   return out;
 }
@@ -243,14 +244,13 @@ auto spp::analyse::utils::regions::FirstUnaccountedPart(
   return unaccounted;
 }
 
+/// [CHECKED]
 auto spp::analyse::utils::regions::IsAttr(
   Ast const *expr, ScopeManager const *sm) -> bool {
-  // Determine if the AST node is an attribute access.
-  if (not IsRuntimeMemberAccess(expr)) { return false; }
-
-  // Perform validation on the actual attribute too.
-  auto const var_symbol_outermost = sm->CurrentScope->FindVarSymbolOutermost(*expr);
-  return var_symbol_outermost.first != nullptr;
+  // Determine if the AST node is an attribute access, that exists (so we don't
+  // get downstream nullptr/badptr issues).
+  return IsRuntimeMemberAccess(expr) and
+    sm->CurrentScope->FindVarSymbolOutermost(*expr).first != nullptr;
 }
 
 auto spp::analyse::utils::regions::DescendToPart(

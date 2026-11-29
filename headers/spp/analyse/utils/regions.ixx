@@ -63,18 +63,14 @@ SPP_EXP_CLS enum class spp::analyse::utils::regions::MemRegionRelation {
 };
 
 namespace spp::analyse::utils::regions {
-  /// The place an expression names, read where "scope" reads
-  /// it: its root variable ("Scope::FindVarSymbolOutermost"),
-  /// then a step per attribute or method called. Nothing for
-  /// a value that names no place: a temporary or a literal.
-  SPP_EXP_FUN auto PlaceOf(
-    Ast const &ast, Scope const &scope) -> Opt<Place>;
+  /// The place an expression names, within the "scope". The root variable will
+  /// be the outermost symbol for the ast, followed by a step per attribute or
+  /// method called. Nothing for a placeless value (a temporary or a literal).
+  SPP_EXP_FUN auto PlaceOf(Ast const &ast, Scope const &scope) -> Opt<Place>;
 
-  /// Whether "sym" is a view ("VariableSymbol::ViewRoot"): an "is"
-  /// binding, naming a part of its owner, so a place rooted at it is
-  /// that part of the owner ("PlaceOf").
-  SPP_EXP_FUN auto IsView(
-    VariableSymbol const &sym) -> bool;
+  /// Whether "sym" is a view. An "is" binding, naming a part of its owner, so a
+  /// place rooted at it is that part of the owner.
+  SPP_EXP_FUN auto IsView(VariableSymbol const &sym) -> bool;
 
   /// How two places relate: disjoint unless they hang off the
   /// same variable and one's steps begin with the other's; then
@@ -102,11 +98,10 @@ namespace spp::analyse::utils::regions {
   SPP_EXP_FUN auto FirstUnaccountedPart(
     VariableSymbol const &sym, Place const &region, ScopeManager const &sm) -> Str;
 
-  /// Check if an ast is an attribute access ("a.b") whose
-  /// outermost part names a variable. Assignment and moves
-  /// apply the attribute mutability/memory rules to it.
-  SPP_EXP_FUN auto IsAttr(
-    Ast const *expr, ScopeManager const *sm) -> bool;
+  /// Check if an ast is an attribute access ("a.b") whose outermost part names
+  /// a variable. Assignment and moves apply the attribute mutability/memory
+  /// rules to it.
+  SPP_EXP_FUN auto IsAttr(Ast const *expr, ScopeManager const *sm) -> bool;
 
   /// The type of the place "steps" names after "count" of its
   /// steps ("type_members::GetAllParts"), and the scope it
