@@ -173,6 +173,18 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
       for (auto const &[pid, val] : inferred.TypeParams) { bind_b(pid, SubstituteTypeId(val, self_subst)); }
     }
   }
+  // Sibling blocks of one type ("sup X[a] ext From[X[b]]" twice): "fn_b"'s block's generics in "fn_a"'s block's terms,
+  // as its own generics are by position, so a parameter only a call binds is one with its twin.
+  if (a_block_scope != nullptr and b_block_scope != nullptr and a_block_scope != b_block_scope) {
+    if (const auto sibling = sup_blocks::BlockBinding(*a_block_scope, *b_block_scope); sibling.has_value()) {
+      for (auto const &[pid, val] : sibling->TypeParams) { bind_b(pid, val); }
+      for (auto const &[pid, val] : sibling->CompParams) {
+        if (genex::none_of(subst_b.CompParams, [&](auto const &c) { return c.first == pid; })) {
+          subst_b.CompParams.emplace_back(pid, val);
+        }
+      }
+    }
+  }
   if (self_id != nullptr) {
     for (auto &generic : scope_b.GetGns()) {
       if (generic->KeywordName() == nullptr or generic->IsCompArg() or not generic->TypeVal->IsSelfType()) {
