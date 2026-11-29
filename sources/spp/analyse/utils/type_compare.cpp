@@ -482,7 +482,8 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
   else {
     auto constraint_scopes = Vec<Scope*>();
     for (auto const &constraint : type_sym->TypeConstraints) {
-      const auto constraint_sym = constraints_owner_scope.FindTypeSymbol(constraint.get());
+      // The type the constraint names, an alias followed to it ("GenericParameterGroupAst" attaches the same).
+      auto const *const constraint_sym = TypeRef::Of(*constraint, constraints_owner_scope).Symbol;
       if (constraint_sym != nullptr and constraint_sym->LinkedScope != nullptr) {
         constraint_scopes.emplace_back(constraint_sym->LinkedScope);
       }
