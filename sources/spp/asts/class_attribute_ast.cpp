@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.mem_utils;
+import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -203,9 +204,11 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
 
 auto spp::asts::ClassAttributeAst::Stage8_CheckMemory(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // If there is a default value, check it for memory errors.
+  // If there is a default value, check it for memory errors, as a
+  // body of its own, in a flow of its own: it is in no function's.
   IMPORT_UTILS;
   if (DefaultVal == nullptr) { return; }
+  const auto _flow = memory_state::BodyFlow(*sm->CurrentScope);
   DefaultVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
     *DefaultVal, *DefaultVal, *sm, meta);
