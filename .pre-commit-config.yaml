@@ -52,6 +52,12 @@ repos:
         language: python
         files: \.(hpp|cpp|ixx)$
 
+      - id: impl-unit-aliases
+        name: check implementation units alias their interface's use names
+        entry: python3 .github/precommit/impl_unit_aliases.py
+        language: python
+        files: ^(sources/.*\.cpp|headers/.*\.ixx)$
+
       - id: ast-kinds
         name: check generated ast kinds
         entry: python3 .tools/generate-ast-kinds.py --check

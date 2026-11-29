@@ -1,7 +1,7 @@
 ---
 name: msvc-interface-names-not-inherited
 description: "MSVC: a .cpp doesn't see its interface's use() using-declarations, and a template instantiated by another module loses them; use_alias in the .cpp, qualified names in templates"
-updated: 2026-11-08
+updated: 2026-11-29
 ---
 
 Since `use(ns, X)` became `using ns::X` (a55be4f4, 2026-11-07), MSVC (14.51) differs from GCC and clang in two ways:
@@ -18,7 +18,10 @@ Since `use(ns, X)` became `using ns::X` (a55be4f4, 2026-11-07), MSVC (14.51) dif
    (`CompTimeFnImpl::Invoke`'s `ExpressionAst`, C3668 from `builtins.cpp`).
 
 **Why:** both break only the Windows MSVC lane, usually once everything else compiles, so they surface one CI run at a
-time.
+time. Case 1 is caught locally by the `impl-unit-aliases` pre-commit hook (`.github/precommit/impl_unit_aliases.py`,
+2026-11-29): a `.cpp` naming bare a name its interface's `use(...)` / `use_alias` / `use_common` brings in, from a
+namespace the file neither opens nor defines in, with no `use_alias`, `using` or `using namespace` of its own. It runs
+on `.cpp`s and on `.ixx`s (checking the paired `.cpp`). Case 2 (templates) is not checked.
 
 **How to apply:** a new `.cpp` that uses a name from its interface's `use(...)` declares it again with `use_alias`
 (add `module;` + `#include <spp/macros.hpp>` if the fragment lacks it). That includes names from the file's own
