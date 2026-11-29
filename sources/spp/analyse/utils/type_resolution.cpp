@@ -128,11 +128,15 @@ auto spp::analyse::utils::type_resolution::ParamsBoundByArgsIn(
 
     // A reference into "next", so advancing it moves that kind's
     // cursor. The cursor is one of the two slots in "next", for
-    // type vs comp.
+    // type vs comp. A method's parameter inherited from its "sup"
+    // block is bound by the receiver, never by a positional
+    // argument: "f[3_u32, 1_u32]" on "sup [cmp ..xs: U32] T2[xs]"
+    // binds the method's own "ys", not the block's "xs".
     const auto comp = arg->IsCompArg();
     auto &cursor = next[comp ? 1 : 0];
     while (cursor < params.size()
-      and (params[cursor]->IsCompParam() != comp or taken_by_keyword(std::to_address(params[cursor])))) {
+      and (params[cursor]->IsCompParam() != comp or params[cursor]->IsInherited
+        or taken_by_keyword(std::to_address(params[cursor])))) {
       ++cursor;
     }
     out.emplace_back(cursor < params.size() ? std::to_address(params[cursor]) : nullptr);
