@@ -94,33 +94,31 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
 
+  // Each target takes one value: the parser reads both sides as independent
+  // lists, so their counts are only checked here.
+  RaiseIf<SppAssignmentCountMismatchError>(
+    Lhs.size() != Rhs.size(),
+    ERR_ARGS(*Lhs.front(), Lhs.size(), *Rhs.front(), Rhs.size()));
+
   // For each part of the LHS, ensure it is semantically valid. Use the deref
-  // helper to allow a "move"-looking ast on the left side.
+  // helper to allow a "move-looking" ast on the left side.
   for (auto const &lhs_expr : Lhs) {
-    SPP_DEREF_ALLOW_MOVE_HELPER(lhs_expr) {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->AllowMoveDeref = true;
-      lhs_expr->Stage7_AnalyseSemantics(sm, meta);
-    }
-    else {
-      lhs_expr->Stage7_AnalyseSemantics(sm, meta);
-    }
+    const auto _meta_guard = MetaGuard(meta);
+    meta->AllowMoveDeref = asts::IsDeref(lhs_expr.get());
+    lhs_expr->Stage7_AnalyseSemantics(sm, meta);
   }
 
-  // For each part of the RHS, ensure it is semantically valid.
   for (auto [i, rhs_expr] : Rhs | genex::views::enumerate) {
     const auto _meta_guard = MetaGuard(meta);
 
-    // Handle return type overloading matching from the lhs elem type. Todo: RHS
-    // not analysed yet -> bad expr being inferred? Maybe make failures on
-    // inference be nullptr.
-    SPP_RETURN_TYPE_OVERLOAD_HELPER(rhs_expr) {
-      meta->ReturnTypeOverloadResolverType = MakeShared<TypeRef>(
-        Lhs[i]->InferTypeRef(sm, meta));
-    }
+    // Handle return type overloading matching from the lhs elem type (already
+    // analysed above), before the rhs call resolves its overload.
+    meta->ReturnTypeOverloadResolverType = asts::IsFuncCall(rhs_expr.get())
+      ? MakeShared<TypeRef>(Lhs[i]->InferTypeRef(sm, meta))
+      : meta->ReturnTypeOverloadResolverType; // or nullptr?
 
     // Analyse the RHS expression. Bind the lhs target and target type for each
-    // RHS element.
+    // rhs element.
     meta->AssignmentTarget = AstCloneShared(Lhs[i]->To<IdentifierAst>());
     meta->AssignmentTargetType = Lhs[i]->InferType(sm, meta);
     rhs_expr->Stage7_AnalyseSemantics(sm, meta);
@@ -137,47 +135,51 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
     auto const &[lhs_expr, rhs_expr, lhs_sym_and_scope] :
     genex::views::zip(Lhs | genex::views::ptr, Rhs | genex::views::ptr, lhs_syms)) {
 
-    auto const &[lhs_sym, _] = lhs_sym_and_scope;
-    const auto lhs_state = [&]() -> memory_state::MemoryState& {
+    const auto [lhs_sym, _] = lhs_sym_and_scope;
+    const auto lhs_state = [&]() -> decltype(auto) {
       return memory_state::StateOf(*sm->CurrentScope, *lhs_sym);
     };
+
     const auto lhs_type = lhs_expr->InferType(sm, meta);
-    const auto lhs_deref_ref = IsDeref(lhs_expr)
+    const auto lhs_type_deref = IsDeref(lhs_expr)
       ? lhs_expr->To<PostfixExpressionAst>()->Lhs->InferTypeRef(sm, meta)
       : TypeRef{};
 
-    // Attribute assignment (ie "x.y = z"), for a non-borrowed
-    // symbol, requires an outermost "mut" symbol.
+    // Attribute assignment (ie "x.y = z"), for a non-borrowed symbol, requires
+    // an outermost "mut" symbol.
     RaiseIf<SppInvalidMutationError>(
-      regions::IsAttr(lhs_expr, sm) and not(lhs_sym->MemInfo->AstBorrowed or lhs_sym->IsMutable),
+      regions::IsAttr(lhs_expr, sm) and
+        not(lhs_sym->MemInfo->AstBorrowed or lhs_sym->IsMutable),
       ERR_ARGS(*lhs_sym->Name, *TokAssign, *lhs_state().AstInitialization, "immutable outer sym"));
 
-    // Attribute assignment (ie "x.y = z"), for a borrowed symbol,
-    // cannot be immutably borrowed.
+    // Attribute assignment (ie "x.y = z"), for a borrowed symbol, cannot be
+    // immutably borrowed.
     RaiseIf<SppInvalidMutationError>(
-      regions::IsAttr(lhs_expr, sm) and lhs_sym->Type->GetConvention() and *lhs_sym->Type->GetConvention() ==
-      ConventionTag::REF,
+      regions::IsAttr(lhs_expr, sm)
+        and lhs_sym->Type->GetConvention()
+        and *lhs_sym->Type->GetConvention() == ConventionTag::REF,
       ERR_ARGS(*lhs_sym->Name, *TokAssign, *lhs_state().AstInitialization, "immutable borrow"));
 
-    // Dereference assignment (ie "x@ = y") writes through a
-    // borrow, so the borrow being dereferenced must be &mut.
+    // Dereference assignment (ie "x@ = y") writes through a borrow, so the
+    // borrow being dereferenced must be &mut.
     RaiseIf<SppInvalidMutationError>(
-      IsDeref(lhs_expr) and lhs_deref_ref.IsBorrowed() and lhs_deref_ref.Conv != ConventionTag::MUT,
+      IsDeref(lhs_expr)
+        and lhs_type_deref.IsBorrowed()
+        and lhs_type_deref.Conv != ConventionTag::MUT,
       ERR_ARGS(*lhs_expr, *TokAssign, *lhs_expr, "immutable index or slice"));
 
-    // Ensure the lhs and rhs have the same type.
-    // Compared as resolved, each where it was inferred; the written forms are only for the message.
+    // Ensure the lhs and rhs have the same type. Use the "assignable" general
+    // type comparison function.
     const auto lhs_ref = lhs_expr->InferTypeRef(sm, meta);
     const auto rhs_ref = rhs_expr->InferTypeRef(sm, meta);
-    const auto rhs_type = rhs_expr->InferType(sm, meta);
+    const auto rhs_type = rhs_expr->InferType(sm, meta); // Todo: Ew
     RaiseIf<SppTypeMismatchError>(
       not type_compare::Assignable(lhs_ref, rhs_ref, *sm->CurrentScope, *sm->CurrentScope),
       ERR_ARGS(*lhs_expr, *lhs_type, *rhs_expr, *rhs_type));
 
-    // A function named as the value stands for the overload the
-    // target's type asks for.
-    fn_values::InstantiateFnValue(
-      rhs_ref, lhs_ref, sm, meta);
+    // A function named as the value stands for the overload the target's type
+    // asks for.
+    fn_values::InstantiateFnValue(rhs_ref, lhs_ref, sm, meta);
   }
 }
 
@@ -186,17 +188,16 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
   using namespace spp::analyse::errors;
   using namespace spp::analyse::utils;
 
-  // For each assignment, check the memory status and resolve
-  // any (partial-)moves.
+  // For each assignment, check the memory status and resolve any partial-moves
+  // or full moves.
   auto lhs_syms = Lhs | genex::views::transform([sm](auto const &x) {
     return sm->CurrentScope->FindVarSymbolOutermost(*x);
   }) | genex::to<Vec>();
 
-  // Every value is read before any target is written, as code
-  // generation does: in "a, b = b, a" the second value reads the
-  // "a" the statement started with, so it is moved there, and no
-  // old value it took is dropped by the write over "a".
-  // What each write replaces is dropped first ("_Drops.Overwrite": none, or the one value).
+  // Every value is read before any target is written, as code generation does,
+  // to support "a, b = b, a"; The second value reads the "a" the statement
+  // started with, so it is moved there, and no old value it took is dropped by
+  // the write over "a".
   const auto drops_old = [&](const std::size_t i, Opt<drop_utils::OwnedValue> old) {
     _Drops.Overwrite[i] = std::move(old);
   };
@@ -275,7 +276,11 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
         *lhs_expr, *TokAssign, *sm, meta,
         {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false, .IsPlaceWritten = true});
       drops_old(i, drop_utils::OwnedBeforeWrite(lhs_sym, *lhs_expr, *sm, meta));
-      lhs_state().RemovePartialMoves(*lhs_expr, sm->CurrentScope);
+      // Writing something that is no place (a temporary's attribute) puts
+      // nothing back.
+      if (const auto written = regions::PlaceOf(*lhs_expr, *sm->CurrentScope)) {
+        lhs_state().RemovePartialMoves(*written);
+      }
     }
 
     // Writing through a dereference ("x@ = ..") writes over
