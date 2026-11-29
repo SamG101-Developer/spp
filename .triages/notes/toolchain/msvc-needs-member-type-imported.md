@@ -1,7 +1,7 @@
 ---
 name: msvc-needs-member-type-imported
 description: "Calling through a member whose type another module defines (postfix->Op->To<..>()) needs that module imported; GCC/clang reach it transitively, MSVC errors C2027"
-updated: 2026-11-24
+updated: 2026-11-29
 ---
 
 `postfix->Op->To<X>()` with only `spp.asts.postfix_expression_ast` and X's module imported builds on GCC and clang,
@@ -31,3 +31,9 @@ The next run (45382815297) failed on the `SPP_MOD_BEGIN` case instead: `inner_sc
 helpers `RestoreDisplacedByIs` (since removed; `in->FindVarSymbol`, a `Scope`) and `OwnLetName` (`let->Var->To<..>()`, a
 `LocalVariableAst`) had neither module imported. The grep cannot see that shape: check by hand every helper defined
 above `SPP_MOD_BEGIN` that changed, listing each type it reaches through.
+
+Seen a fourth time in run 46313405230 (2026-11-29, `generic_parameter_ast.cpp`'s `FindRuntimePart`). Since then the
+`msvc-impl-units` pre-commit hook (`.github/precommit/msvc_impl_units.py`, `MEMBER_MODULES`) checks the `Op` case: a
+`->Op->As<` / `->Op->To<` in a `.cpp` whose file, interface or own module does not import
+`spp.asts.postfix_expression_operator_ast`. A new member with the same trap goes in that table. The `ExpressionAst`
+case above (a `To<>` on a reference) needs real types, so is not checked.

@@ -52,9 +52,9 @@ repos:
         language: python
         files: \.(hpp|cpp|ixx)$
 
-      - id: impl-unit-aliases
-        name: check implementation units alias their interface's use names
-        entry: python3 .github/precommit/impl_unit_aliases.py
+      - id: msvc-impl-units
+        name: check implementation units for names MSVC cannot see
+        entry: python3 .github/precommit/msvc_impl_units.py
         language: python
         files: ^(sources/.*\.cpp|headers/.*\.ixx)$
 

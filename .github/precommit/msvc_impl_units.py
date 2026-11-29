@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""MSVC does not show a module implementation unit the using-declarations its interface's use(...) lines make
-(Developer Community 11179619), so a .cpp naming one of them bare needs its own use_alias. GCC and clang see them, so
-a missing one otherwise only fails the Windows MSVC lane (.triages/notes/ci/msvc-interface-names-not-inherited.md)."""
+"""What MSVC does not let a module implementation unit see, though GCC and clang do, so a slip otherwise only fails the
+Windows MSVC lanes:
+- the using-declarations its interface's use(...) lines make (Developer Community 11179619): a .cpp naming one bare
+  needs its own use_alias (.triages/notes/ci/msvc-interface-names-not-inherited.md);
+- a type another module defines, reached through a member ("postfix->Op->As<..>()"): its module has to be imported,
+  where GCC and clang reach it through the imports (.triages/notes/toolchain/msvc-needs-member-type-imported.md)."""
 
 from __future__ import annotations
 
@@ -24,6 +27,12 @@ USING_NS = re.compile(r"\busing\s+namespace\s+(?:::)?([\w:]+)\s*;")
 OPENED_NS = re.compile(r"^\s*(?:export\s+)?namespace\s+([\w:]+)\s*\{", re.M)
 QUALIFIED_DEF = re.compile(r"^(?:auto\s+|[\w:<>*&]+\s+)?((?:\w+(?:<[^<>]*>)?::)+)~?\w+\s*\(", re.M)
 ALLOW = "allow(impl-unit-alias)"
+
+# A call through a member whose type another module defines, and that module: one the file, its interface, or the
+# module itself has to import. Only the AST cast idiom ("->Op->As<"), so another library's "Op" is not caught.
+MEMBER_MODULES = ((re.compile(r"(?:->|\.)Op->(?:As|To)<"), "spp.asts.postfix_expression_operator_ast"),)
+IMPORT = re.compile(r"^\s*(?:export\s+)?import\s+([\w.]+)\s*;", re.M)
+MODULE = re.compile(r"^\s*export\s+module\s+([\w.]+)\s*;", re.M)
 
 
 def brought_in(text: str) -> dict[str, str]:
@@ -55,6 +64,21 @@ def encloses(ns: str, own: set[str]) -> bool:
     return any(o == ns or o.startswith(ns + "::") for o in own)
 
 
+def check_member_modules(cpp: Path, raw: str, code: str, interface: str) -> list[str]:
+    """Each member call whose type's module neither the file nor its interface imports, nor the file is."""
+    reachable = set(IMPORT.findall(code)) | set(IMPORT.findall(interface)) | set(MODULE.findall(interface))
+    raw_lines = raw.split("\n")
+    findings = []
+    for pattern, module in MEMBER_MODULES:
+        if module in reachable:
+            continue
+        for n, line in enumerate(code.split("\n"), start=1):
+            if pattern.search(line) and ALLOW not in raw_lines[n - 1]:
+                findings.append(f"{cpp.relative_to(ROOT).as_posix()}:{n}: needs import {module};")
+                break
+    return findings
+
+
 def check(cpp: Path) -> list[str]:
     try:
         rel = cpp.resolve().relative_to(ROOT / "sources")
@@ -65,13 +89,14 @@ def check(cpp: Path) -> list[str]:
         return []
     raw = cpp.read_text(encoding="utf-8", errors="replace")
     code = code_of(raw)
+    interface = ixx.read_text(encoding="utf-8", errors="replace")
     have = set(brought_in(code)) | set(USING_NAME.findall(code))
     using_ns = set(USING_NS.findall(code))
     own = own_namespaces(code)
     raw_lines = raw.split("\n")
 
-    findings = []
-    for name, ns in sorted(brought_in(ixx.read_text(encoding="utf-8", errors="replace")).items()):
+    findings = check_member_modules(cpp, raw, code, interface)
+    for name, ns in sorted(brought_in(interface).items()):
         if name in have or ns in using_ns or encloses(ns, own):
             continue
         for n, line in enumerate(code.split("\n"), start=1):
@@ -98,9 +123,10 @@ def main(argv: list[str]) -> int:
     if not findings:
         return 0
     print(
-        "\nMSVC does not show an implementation unit its interface's use(...) names (Developer Community 11179619):"
-        "\nadd each use_alias under the file's MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL block. A line that"
-        f"\ngenuinely needs none is exempted with // {ALLOW}: <reason>"
+        "\nMSVC does not show an implementation unit its interface's use(...) names (Developer Community 11179619),"
+        "\nnor a member's type its imports only reach indirectly: add each use_alias under the file's"
+        "\nMSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL block, and each import. A line that genuinely needs neither is"
+        f"\nexempted with // {ALLOW}: <reason>"
     )
     return 1
 

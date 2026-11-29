@@ -18,7 +18,7 @@ Since `use(ns, X)` became `using ns::X` (a55be4f4, 2026-11-07), MSVC (14.51) dif
    (`CompTimeFnImpl::Invoke`'s `ExpressionAst`, C3668 from `builtins.cpp`).
 
 **Why:** both break only the Windows MSVC lane, usually once everything else compiles, so they surface one CI run at a
-time. Case 1 is caught locally by the `impl-unit-aliases` pre-commit hook (`.github/precommit/impl_unit_aliases.py`,
+time. Case 1 is caught locally by the `msvc-impl-units` pre-commit hook (`.github/precommit/msvc_impl_units.py`,
 2026-11-29): a `.cpp` naming bare a name its interface's `use(...)` / `use_alias` / `use_common` brings in, from a
 namespace the file neither opens nor defines in, with no `use_alias`, `using` or `using namespace` of its own. It runs
 on `.cpp`s and on `.ixx`s (checking the paired `.cpp`). Case 2 (templates) is not checked.
