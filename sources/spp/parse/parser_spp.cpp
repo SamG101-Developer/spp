@@ -2082,7 +2082,7 @@ auto spp::parse::ParserSpp::ParseLiteralFloatB10()
   PARSE_ONCE(p3, ParseTokenDot);
   PARSE_ONCE(p4, ParseLexemeDecInteger);
   PARSE_OPTIONAL(p5, ParseFloatSuffixType);
-  return _CreateAst<FloatLiteralAst>(p1, p2, p3, p4, p5 ? p5->TokenData : "");
+  return _CreateAst<FloatLiteralAst>(p1, p2, p3, p4, p5 ? p5->TokenData : "", p5);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralIntegerB02()
@@ -2090,7 +2090,7 @@ auto spp::parse::ParserSpp::ParseLiteralIntegerB02()
   PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
   PARSE_ONCE(p2, ParseLexemeBinInteger);
   PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "");
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralIntegerB08()
@@ -2098,7 +2098,7 @@ auto spp::parse::ParserSpp::ParseLiteralIntegerB08()
   PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
   PARSE_ONCE(p2, ParseLexemeOctInteger);
   PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "");
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralIntegerB10()
@@ -2106,7 +2106,7 @@ auto spp::parse::ParserSpp::ParseLiteralIntegerB10()
   PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
   PARSE_ONCE(p2, ParseLexemeDecInteger);
   PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "");
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralIntegerB16()
@@ -2114,7 +2114,7 @@ auto spp::parse::ParserSpp::ParseLiteralIntegerB16()
   PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
   PARSE_ONCE(p2, ParseLexemeHexInteger);
   PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "");
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseNumericPrefixOp()
