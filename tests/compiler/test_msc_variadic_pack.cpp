@@ -1335,3 +1335,51 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     take(Str::from("a"), 1_s32)
   }
 )");
+
+// A method's explicit generic arguments bind its own parameters, never its "sup" block's (inherited, bound by the
+// receiver): a block's pack placed before the method's own pack in its group does not take the trailing positionals.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_method_comp_pack_on_a_comp_pack_block, R"(
+  cls T2[cmp ..xs: U32] { }
+  sup [cmp ..xs: U32] T2[xs] {
+    !public fun f[cmp ..ys: U32](&self) -> U32 { ret ys.1 + xs.1 }
+  }
+
+  fun g() -> Void { let r = T2[2_u32, 8_u32]().f[3_u32, 1_u32]() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_method_comp_pack_leaves_the_block_pack_as_bound,
+  SppMemberAccessOutOfBoundsError, R"(
+  cls T2[cmp ..xs: U32] { }
+  sup [cmp ..xs: U32] T2[xs] {
+    !public fun f[cmp ..ys: U32](&self) -> U32 { ret xs.2 }
+  }
+
+  fun g() -> Void { let r = T2[2_u32, 8_u32]().f[3_u32, 1_u32]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_method_type_pack_on_a_type_pack_block, R"(
+  cls V[..Ts] { }
+  sup [..Ts] V[Ts] {
+    !public fun f[..Us](&self) -> Void { }
+  }
+
+  fun g() -> Void { V[S32, Bool]().f[U8, U16]() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_explicit_arg_with_only_inherited_params_left,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls T2[cmp ..xs: U32] { }
+  sup [cmp ..xs: U32] T2[xs] {
+    !public fun f(&self) -> Void { }
+  }
+
+  fun g() -> Void { T2[2_u32]().f[3_u32]() }
+)");

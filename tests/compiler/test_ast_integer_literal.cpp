@@ -423,3 +423,32 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   test_valid_comptime_integer, R"(
   cmp x: S32 = 100
 )");
+
+// An error on a literal underlines all of it, its sign and its suffix included: the suffix is kept as written
+// ("IntegerLiteralAst::TokSuffix"), not only as its text.
+SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
+  IntegerLiteralAst,
+  test_invalid_out_of_bounds_underlines_the_suffix,
+  SppIntegerOutOfBoundsError, "256_u8", R"(
+  fun f() -> Void {
+    let x = 256_u8
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
+  IntegerLiteralAst,
+  test_invalid_out_of_bounds_underlines_the_sign_and_suffix,
+  SppIntegerOutOfBoundsError, "-1_u8", R"(
+  fun f() -> Void {
+    let x = -1_u8
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
+  IntegerLiteralAst,
+  test_invalid_out_of_bounds_hex_underlines_the_suffix,
+  SppIntegerOutOfBoundsError, "0x100_u8", R"(
+  fun f() -> Void {
+    let x = 0x100_u8
+  }
+)");

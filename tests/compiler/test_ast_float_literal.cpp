@@ -254,3 +254,13 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let y = std::intrinsics::float_add(x, x)
   }
 )");
+
+// An error on a literal underlines all of it, its sign and its suffix included ("FloatLiteralAst::TokSuffix").
+SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
+  FloatLiteralAst,
+  test_invalid_out_of_bounds_underlines_the_sign_and_suffix,
+  SppFloatOutOfBoundsError, "-449.0_f8", R"(
+  fun f() -> Void {
+    let x = -449.0_f8
+  }
+)");

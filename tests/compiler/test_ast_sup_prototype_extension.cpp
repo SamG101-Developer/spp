@@ -535,3 +535,28 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let D(..) = d
   }
 )");
+
+// Supers are grouped as one where only call-bound parameters tell them apart; a template's own head parameters are
+// compared at each instance, so "ext Y[T]" and "ext Y[Bool]" meet only at "X2[Bool]".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_head_bound_supers_apart_at_an_instance, R"(
+  cls X2[T] { }
+  cls Y[T] { }
+  sup [T] X2[T] ext Y[T] { }
+  sup [U] X2[U] ext Y[Bool] { }
+
+  fun f() -> Void { let x = X2[S32]() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_invalid_head_bound_supers_meet_at_an_instance,
+  SppSuperimpositionDoubleExtensionError, R"(
+  cls X2[T] { }
+  cls Y[T] { }
+  sup [T] X2[T] ext Y[T] { }
+  sup [U] X2[U] ext Y[Bool] { }
+
+  fun f() -> Void { let x = X2[Bool]() }
+)");

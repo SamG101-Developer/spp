@@ -531,10 +531,12 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// Two unordered blocks that both apply to "Foo[X]" with one method each and no narrowest: an error at the instance
+// ("sup_attachment::SettleMemberClashes"), before any call.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestOverloads_Constraints,
   test_invalid_method_of_two_unordered_blocks,
-  SppFunctionCallOverloadAmbiguousError, R"(
+  SppFunctionPrototypeConflictError, R"(
   cls A { }
   cls B { }
   cls X { }

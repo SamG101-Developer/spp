@@ -194,6 +194,31 @@ SPP_TEST_SHOULD_PASS_SYNTACTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SYNTACTIC(
+  ParseGenericParameterCompRequiredConstrained, R"(
+  fun my_function[cmp n: S32 and n > 0, cmp m: S32 and m > n and m < 64]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SYNTACTIC(
+  ParseGenericParameterCompOptionalConstrained, R"(
+  cls Ring[T, cmp cap: USize and cap > 0_uz = 16_uz] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SYNTACTIC(
+  ParseGenericParameterCompVariadicConstrained, R"(
+  fun my_function[cmp ..ws: U32 and ws > 0_u32]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseGenericParameterCompConstraintMissing, R"(
+  fun my_function[cmp n: S32 and]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseGenericParameterCompConstraintTrailingAnd, R"(
+  fun my_function[cmp n: S32 and n > 0 and]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SYNTACTIC(
   ParseGenericParameterComp, R"(
   fun my_function[cmp n: S32, cmp m: S32=1, cmp ..o: S32]() -> Void { }
 )");

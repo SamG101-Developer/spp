@@ -41,3 +41,119 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   SppIdentifierUnknownError, R"(
   fun f[T = Unknown]() -> Void { }
 )");
+
+// A closed default is checked against its parameter's constraints where it is declared, as a comp default is against
+// its constraint: an error even if nothing uses it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeAst,
+  test_invalid_class_default_breaks_constraint,
+  SppGenericConstraintError, R"(
+  cls A { }
+  cls Foo[T: A = Bool] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeAst,
+  test_invalid_function_default_breaks_constraint,
+  SppGenericConstraintError, R"(
+  cls A { }
+  fun f[T: A = Bool]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeAst,
+  test_invalid_method_default_breaks_constraint,
+  SppGenericConstraintError, R"(
+  cls A { }
+  cls C { }
+  sup C {
+    fun f[T: A = Bool](&self) -> Void { }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeAst,
+  test_invalid_alias_default_breaks_constraint,
+  SppGenericConstraintError, R"(
+  cls A { }
+  cls Box[T] { }
+  type B[T: A = Bool] = Box[T]
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeAst,
+  test_valid_default_meets_constraint, R"(
+  cls A { }
+  cls X { }
+  sup X ext A { }
+  cls Foo[T: A = X] { }
+
+  fun f() -> Void {
+    let x = Foo()
+  }
+)");
+
+// A default naming another parameter, or checked against a constraint that does, is checked at each use instead.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeAst,
+  test_valid_default_naming_another_parameter, R"(
+  cls A { }
+  cls Box[U] { }
+  cls Foo[U, T: A = Box[U]] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeAst,
+  test_valid_default_against_a_constraint_naming_another_parameter, R"(
+  cls Add2[R] { }
+  cls Foo[U, T: Add2[U] = S32] { }
+)");
+
+// A constraint written through an alias is the instance it names, not the template the alias links: its scope is read
+// once every alias is resolved ("sup_attachment::AttachGnConstraintScopes"). Read at stage 4, "T: S32" met "S64" (the
+// template "SizedInteger" every instance meets), so "f1[T: S32]" and "f1[T: S64]" conflicted, and a method of the
+// constraint returned its template's unbound parameter.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeAst,
+  test_valid_overloads_by_aliased_constraints, R"(
+  fun f1[T: S32]() -> Void { }
+  fun f1[T: S64]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeAst,
+  test_invalid_generic_meeting_another_instance_of_an_aliased_template,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun f[T: S64](t: T) -> Void { }
+  fun g[T: S32](t: T) -> Void { f(t) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeAst,
+  test_valid_member_of_a_constraint_through_an_alias, R"(
+  cls Pair[A, B] { a: A }
+  type PB = Pair[S32, Bool]
+  sup [A, B] Pair[A, B] { !public fun first(self) -> A { ret self.a } }
+  fun g[T: PB](t: T) -> S32 { ret t.first() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeAst,
+  test_valid_member_of_a_constraint_through_a_generic_alias_instance, R"(
+  cls Pair[A, B] { a: A }
+  type PairOf[T] = Pair[T, T]
+  type PS = PairOf[S32]
+  sup [A, B] Pair[A, B] { !public fun first(self) -> A { ret self.a } }
+  fun g[T: PS](t: T) -> S32 { ret t.first() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeAst,
+  test_invalid_concrete_argument_against_an_aliased_constraint,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Pair[A, B] { !public a: A
+    !public b: B }
+  type PB = Pair[S32, Bool]
+  fun need[T: PB](t: T) -> Void { }
+  fun f() -> Void { need(Pair[Bool, Bool](a=true, b=true)) }
+)");

@@ -262,6 +262,28 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_assign_multi_more_values,
+  SppAssignmentCountMismatchError, R"(
+  fun f() -> Void {
+    let mut a = 1
+    let mut b = 2
+    a, b = 3, 4, 5
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_assign_multi_more_targets,
+  SppAssignmentCountMismatchError, R"(
+  fun f() -> Void {
+    let mut a = 1
+    let mut b = 2
+    a, b = 3
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AssignmentStatementAst,
   test_valid_assign_with_mutable_deref, R"(
