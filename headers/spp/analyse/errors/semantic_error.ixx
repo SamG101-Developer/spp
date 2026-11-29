@@ -49,6 +49,7 @@ use(spp::analyse::errors, struct SppVariableArrayDestructureArrayTypeMismatchErr
 use(spp::analyse::errors, struct SppVariableArrayDestructureArraySizeMismatchError);
 use(spp::analyse::errors, struct SppVariableTupleDestructureTupleTypeMismatchError);
 use(spp::analyse::errors, struct SppVariableTupleDestructureTupleSizeMismatchError);
+use(spp::analyse::errors, struct SppAssignmentCountMismatchError);
 use(spp::analyse::errors, struct SppVariableObjectDestructureWithBoundRestPatternError);
 use(spp::analyse::errors, struct SppPartialMoveOfDestructibleValueError);
 use(spp::analyse::errors, struct SppExpressionNotBooleanError);
@@ -426,6 +427,11 @@ SPP_EXP_CLS struct spp::analyse::errors::SppVariableTupleDestructureTupleTypeMis
 SPP_EXP_CLS struct spp::analyse::errors::SppVariableTupleDestructureTupleSizeMismatchError final : SemanticError {
   explicit SppVariableTupleDestructureTupleSizeMismatchError(Ast const &var, std::size_t var_size,
     Ast const &val, std::size_t val_size);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppAssignmentCountMismatchError final : SemanticError {
+  explicit SppAssignmentCountMismatchError(Ast const &lhs, std::size_t lhs_count,
+    Ast const &rhs, std::size_t rhs_count);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppVariableObjectDestructureWithBoundRestPatternError final : SemanticError {

@@ -667,6 +667,16 @@ spp::analyse::errors::SppVariableTupleDestructureTupleSizeMismatchError::SppVari
     "Change the size of the destructure pattern" + extra + ".");
 }
 
+spp::analyse::errors::SppAssignmentCountMismatchError::SppAssignmentCountMismatchError(
+  Ast const &lhs, const std::size_t lhs_count, Ast const &rhs, const std::size_t rhs_count) {
+  AddHeader(132, "Assignment Count Mismatch Error");
+  AddCtxForErr(&lhs, "Assigning to " + INLINE_INFO(std::to_string(lhs_count)) + " target(s)");
+  AddErr(&rhs, "Assigning " + INLINE_INFO(std::to_string(rhs_count)) + " value(s)");
+  AddFooter(
+    "A multiple assignment gives each target one value, so both sides need as many elements.",
+    "Add or remove targets or values until the counts match.");
+}
+
 spp::analyse::errors::SppVariableObjectDestructureWithBoundRestPatternError::SppVariableObjectDestructureWithBoundRestPatternError(
   Ast const &var, Ast const &rest_pattern) {
   AddHeader(35, "Variable Object Destructure With Bound Rest Pattern Error");
