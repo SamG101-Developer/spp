@@ -198,8 +198,8 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   // shadowing "let" or not). These are the states joined after it.
   auto outer_syms = Vec<VariableSymbol*>();
   auto seen = Set<VariableSymbol const*>();
-  for (auto const &[sym, _] : pre_loop_state.Symbols) {
-    if (seen.insert(sym.get()).second) { outer_syms.emplace_back(sym.get()); }
+  for (const auto sym : pre_loop_state.TakenOf) {
+    if (seen.insert(sym).second) { outer_syms.emplace_back(sym); }
   }
   for (auto const &[sym, _] : pre_loop_state.States) {
     if (seen.insert(sym).second) { outer_syms.emplace_back(const_cast<VariableSymbol*>(sym)); }

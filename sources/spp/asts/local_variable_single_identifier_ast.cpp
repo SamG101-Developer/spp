@@ -113,7 +113,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
 
   // Set the initialization AST (for errors).
   memory_state::StateOf(*sm->CurrentScope, *sym).AstInitialization = Name.get();
-  memory_state::StateOf(*sm->CurrentScope, *sym).AstInitializationOrigin = Name.get();
+  memory_state::StateOf(*sm->CurrentScope, *sym).AstLastInitialization = Name.get();
 
   if (val != nullptr) {
     // Set borrow asts based on the value's type's convention.
