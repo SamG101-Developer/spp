@@ -375,12 +375,11 @@ auto spp::analyse::utils::memory_state::StateIn(
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::LoansOf(
   Scope const &scope) -> LoanSet& {
-  // Outside any body, only a module-level "cmp" statement's value
-  // is checked. Nothing in it outlives the expression, so no loan
-  // is held, but the checks still need a set to look through.
-  static auto module_cmp_loans = LoanSet();
+  // Loans are only read in Stage 8, which walks bodies (a "cmp"
+  // statement's value is one of its own), so there is always a flow.
   const auto flow = FlowOf(scope);
-  return flow != nullptr ? flow->Loans : module_cmp_loans;
+  SPP_ASSERT(flow != nullptr);
+  return flow->Loans;
 }
 
 /// [CHECKED]

@@ -31,4 +31,4 @@
 - [Guards through ScopedInsert/Assign](thread-local-guards-scoped.md) — thread_local guard sets and saved values: utils::functions helpers only; a hand erase skipped by a throw leaks into the next compile
 - [Open instances made by analysis](open-instances-made-by-analysis.md) — open instantiation exists only once its type is analysed; analyse types spelled from an id
 - [Comp-time builtin needing meta](comp-time-builtin-needing-meta.md) — overload lookups need mutable Sm + Meta: subclass CompTimeFn (NeedsDropCompTimeFn), not MakeCompTimeFn
-- [Memory state outside flows](memory-state-outside-flows.md) — Stage 8 bodies use the flow; Stage 2/7 and module cmp use MemInfo (state as declared); snapshots always have a flow
+- [Memory state outside flows](memory-state-outside-flows.md) — Stage 8 bodies (a cmp value is one) use the flow; Stage 2/7 use MemInfo (state as declared); Stage 8 always has a flow

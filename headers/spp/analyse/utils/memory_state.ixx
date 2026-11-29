@@ -270,8 +270,7 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_FUN auto StateIn(
     ScopeSnapshot const &snapshot, VariableSymbol const &sym) -> MemoryState;
 
-  /// The loans held in the body "scope" is in (outside any body, the empty
-  /// set a module-level "cmp" statement's checks look through).
+  /// The loans held in the body "scope" is in.
   SPP_EXP_FUN auto LoansOf(
     Scope const &scope) -> LoanSet&;
 

@@ -328,13 +328,20 @@ auto spp::asts::CmpStatementAst::Stage8_CheckMemory(
   sm->MoveToNextScope();
   SPP_ASSERT(sm->CurrentScope == _Scope);
   {
-    // Evaluated at compile time: what the value makes never
-    // exists at run time.
-    const auto _meta_guard = MetaGuard(meta);
-    meta->InCompTimeValue = true;
-    Value->Stage8_CheckMemory(sm, meta);
+    // The value is checked as a body of its own, in a flow of its
+    // own, as a function's is: its "case" branches and short-circuit
+    // operands snapshot and join states, which needs a flow, and a
+    // module-level statement is in no body's.
+    const auto _flow = memory_state::BodyFlow(*sm->CurrentScope);
+    {
+      // Evaluated at compile time: what the value makes never
+      // exists at run time.
+      const auto _meta_guard = MetaGuard(meta);
+      meta->InCompTimeValue = true;
+      Value->Stage8_CheckMemory(sm, meta);
+    }
+    mem_utils::ValidateSymbolMemory(*Value, *Value, *sm, meta);
   }
-  mem_utils::ValidateSymbolMemory(*Value, *Value, *sm, meta);
 
   // The value is checked as it was analysed, and is the folded one
   // from here on.
