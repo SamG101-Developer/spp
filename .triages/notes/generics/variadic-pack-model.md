@@ -1,7 +1,7 @@
 ---
 name: variadic-pack-model
 description: "Packs after the 2026-11 redesign: every pack (type, comp, function) is a list, never a tuple and never named; a function or comp pack is no value (E123), a type pack no type (E124); tuples and variants are classes over a pack; helpers"
-updated: 2026-11-05
+updated: 2026-11-27
 ---
 
 Three kinds of pack: a type pack (`..Ts`), a comp pack (`cmp ..n`) and a function pack (`..xs: Ts`, `..xs: T`,
@@ -38,7 +38,7 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   `Tup[CompPackOfns]` with `PackInfo{Element}`, so spreads, `ns.0`, forwards and folds take the function pack's path,
   and used whole it is E123 as a function pack is (D5 superseded 2026-11-05; `(..ns)` is its tuple). Named alone as a
   comp generic argument it is forwarded (`AnalyseCompExpr` allows the pack whole there). A forward as a comp argument
-  (`A[ns]`) is checked by the element type (`_CheckCompArgs`), and an instance reads the declared element off
+  (`A[ns]`) is checked by the element type (`_CheckCompArgTypes`), and an instance reads the declared element off
   `PackInfo` (`CreateGnCompSymbol`). An open spread stands for every length (`_ResolveOpenSpread`), so only a variadic
   callee takes it: fixed parameters alone are E51 (#51, N14.1, 2026-11-04).
 - **Calls.** A pack slot holds a list, not a tuple (`ParamSlot::Pack`, a `packs::GivenPack`: its elements' types,

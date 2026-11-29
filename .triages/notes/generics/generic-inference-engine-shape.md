@@ -1,12 +1,12 @@
 ---
 name: generic-inference-engine-shape
 description: "GenericSolver: two constructors, given layers, equations and evidence, one matcher, worklist solve; the shared helpers new inference sites hook into (I5, 2026-11-19)"
-updated: 2026-11-19
+updated: 2026-11-27
 ---
 
 Inference is `generic_inference::GenericSolver` (since 2026-09-28; `InferGnArgs`, `GenericBindingSet`, `NameGnArgs` and
 `arg_naming` are gone), one per use site. Its edges were restructured in I5
-(`.triages/docs_open/generic-inference-sites.md`), so a new inference site plugs into the pieces below instead of adding
+(`../../docs_touchup/generic-inference-sites.md`), so a new inference site plugs into the pieces below instead of adding
 its own.
 
 **Constructing one.**
@@ -46,7 +46,10 @@ a `&View[T]`). Forwarding comes last, so it never displaces a match, as in the a
    `UnifyInHierarchy` too);
 3. defaults, conflicts, uninferred;
 4. cross-substitution;
-5. `_CheckCompArgs` and `_CheckTypeArgs` (whose constraint core is `type_compare::UnmetConstraint`).
+5. `_CheckCompArgTypes`, `_CheckTypeArgConstraints` and `_CheckCompArgConstraints`. The last two call the exported
+   per-parameter checks: `CheckTypeArgConstraint`, whose core is `type_compare::UnmetConstraint`, and
+   `CheckCompArgConstraint`, which folds each atom. A closed default is checked the same way where it is declared
+   (`GenericParameterAst::Stage7`).
 
 Re-reading a comp value while `U32`'s own alias is resolving (stage 4) crashed, which is why entries are read once.
 

@@ -24,4 +24,5 @@
 - [Comp args target their param type](comp-args-target-their-param-type.md) — ExpectedCompType, set in NamedGnArgs + ExpectedCompArgTypes; AnalyseCompExpr
 - [Pack constraints pairwise](pack-constraints-pairwise.md) — ..Ts: C per element; ..Ts: Add[Ts] every pair (Self = element); constraint inference skips packs
 - [Cmp generic constraints design](cmp-generic-constraints-design.md) — `cmp n: U32 and n > m`; symbolic args implied by caller's predicates, not deferred; ordered like type constraints (narrower wins)
-- [Narrower overload wins](narrower-overload-wins.md) — IsWithin (pattern + constraints) orders overloads and sups: narrower wins ties; equivalent E23/E60; unordered E52/E60 where both apply
+- [Narrower overload wins](narrower-overload-wins.md) — IsWithin orders overloads and members reached through several blocks (ext, type, cmp, method): narrowest wins; none is an error at the instance
+- [Method inherited params not positional](method-inherited-params-not-positional.md) — a method's copy of its sup block's params sits before its own optional/variadic ones; positionals and GetVariadicParam skip them
