@@ -903,7 +903,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdMemOpsSizeOf(
   // Get the size of a type as an integer literal.
   const auto size = codegen::SizeOf(sm, *types[0]);
   auto tok = MakeUnique<TokenAst>(0, lex::SppTokenType::LX_NUMBER, std::to_string(size));
-  return MakeUnique<IntegerLiteralAst>(nullptr, std::move(tok), "uz");
+  return MakeUnique<IntegerLiteralAst>(nullptr, std::move(tok), "uz", nullptr);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdMemOpsAlignOf(
@@ -913,7 +913,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdMemOpsAlignOf(
   // Get the alignment of a type as an integer literal.
   const auto size = codegen::AlignOf(sm, *types[0]);
   auto tok = MakeUnique<TokenAst>(0, lex::SppTokenType::LX_NUMBER, std::to_string(size));
-  return MakeUnique<IntegerLiteralAst>(nullptr, std::move(tok), "uz");
+  return MakeUnique<IntegerLiteralAst>(nullptr, std::move(tok), "uz", nullptr);
 }
 
 // Every binary compound assignment is the same shape: run the operation, then overwrite the left literal with the

@@ -63,7 +63,7 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
     decltype(TokDot) &&tok_dot,
     decltype(FracVal) &&frac_val,
     Str &&type,
-    decltype(TokSuffix) &&tok_suffix = nullptr);
+    decltype(TokSuffix) &&tok_suffix);
 
   ~FloatLiteralAst() override;
 

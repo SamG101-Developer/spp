@@ -48,7 +48,7 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
     decltype(TokSign) &&tok_sign,
     decltype(Val) &&val,
     Str &&type,
-    decltype(TokSuffix) &&tok_suffix = nullptr);
+    decltype(TokSuffix) &&tok_suffix);
 
   ~IntegerLiteralAst() override;
 

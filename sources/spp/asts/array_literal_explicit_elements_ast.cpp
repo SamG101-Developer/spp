@@ -285,7 +285,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::_BuildType(
     TokL->PosStart(), lex::SppTokenType::LX_NUMBER,
     std::to_string(Elems.size()));
   auto size_gen = MakeUnique<IntegerLiteralAst>(
-    nullptr, std::move(size_tok), "uz");
+    nullptr, std::move(size_tok), "uz", nullptr);
 
   auto elem_gen = meta->AssignmentTargetType != nullptr
     and type_predicates::IsTypeArray(

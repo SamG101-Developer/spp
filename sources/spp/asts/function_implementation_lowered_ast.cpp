@@ -164,7 +164,7 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
     if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix != nullptr) {
       const auto byte = spp::utils::strings::DecodeCharLiteral(chr->Val->TokenData) & 0xFFu;
       arg = MakeUnique<IntegerLiteralAst>(
-        nullptr, MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, std::to_string(byte)), Str("u8"));
+        nullptr, MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, std::to_string(byte)), Str("u8"), nullptr);
     }
   }
 

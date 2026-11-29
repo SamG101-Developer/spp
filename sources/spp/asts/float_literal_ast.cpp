@@ -181,7 +181,7 @@ auto spp::asts::FloatLiteralAst::FromText(
     MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, std::move(int_part)),
     MakeUnique<TokenAst>(0uz, lex::SppTokenType::TK_DOT, "."),
     MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, std::move(frac_part)),
-    Str(type));
+    Str(type), nullptr);
 }
 
 auto spp::asts::FloatLiteralAst::Stage11_CodeGen(

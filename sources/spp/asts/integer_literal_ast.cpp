@@ -141,7 +141,7 @@ auto spp::asts::IntegerLiteralAst::FromBigVal(
     ? MakeUnique<TokenAst>(0uz, lex::SppTokenType::TK_SUB, spp::lex::TokToString(lex::SppTokenType::TK_SUB))
     : nullptr;
   auto val_tok = MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, magnitude.ToString());
-  return MakeUnique<IntegerLiteralAst>(std::move(sign_tok), std::move(val_tok), Str(type));
+  return MakeUnique<IntegerLiteralAst>(std::move(sign_tok), std::move(val_tok), Str(type), nullptr);
 }
 
 auto spp::asts::IntegerLiteralAst::Stage11_CodeGen(
