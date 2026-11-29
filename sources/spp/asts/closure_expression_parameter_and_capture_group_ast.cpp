@@ -149,7 +149,10 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory
   // New scope for parameters.
   sm->MoveToNextScope();
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
+}
 
+auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckOwnSymbolsMemory(
+  ScopeManager *sm, CompilerMetaData *meta) -> void {
   // Check the parameters and captures.
   ParamGroup->Stage8_CheckMemory(sm, meta);
   CaptureGroup->Stage8_CheckMemory(sm, meta);
