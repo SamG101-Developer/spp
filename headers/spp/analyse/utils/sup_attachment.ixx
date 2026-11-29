@@ -39,9 +39,4 @@ namespace spp::analyse::utils::sup_attachment {
   /// Forget the sup statements gathered per scope, for the end of
   /// a compile ("ScopeTree").
   SPP_EXP_FUN auto ClearSupStatementsCache() -> void;
-
-  /// A "sup" or "sup ext" block's generic parameters; null for any
-  /// other scope.
-  SPP_EXP_FUN auto GetSupGnParamsFromScope(
-    Scope const &sup_scope) -> GenericParameterGroupAst const*;
 }

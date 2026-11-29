@@ -22,6 +22,7 @@ use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::scopes, struct PackInfo);
+use(spp::analyse::scopes, struct CompConstraintAtom);
 use(spp::analyse::scopes, enum class VariableKind);
 use(spp::analyse::scopes, enum class TypeKind);
 use(spp::asts, struct AnnotationAst);
@@ -368,6 +369,20 @@ namespace spp::analyse::scopes {
 
 }
 
+/// One atom of a comp generic's constraint: a part between its
+/// top-level "and"s ("n > 0_uz" and "n < 8_uz" of "cmp n: USize
+/// and n > 0_uz and n < 8_uz"). Each is checked, reported and
+/// compared on its own.
+SPP_EXP_CLS struct spp::analyse::scopes::CompConstraintAtom {
+  /// The atom as written, for an error to name. Part of the
+  /// template's declaration, which outlives every use.
+  ExpressionAst const *Written = nullptr;
+
+  /// Its identity, keyed where the parameter is declared: what
+  /// a use substitutes its arguments into and folds.
+  CompId Id = nullptr;
+};
+
 /// A function's pack ("..xs: Ts"): a list of values, one per argument a call passes, that is not itself a value
 /// (pack-design.md D1); or a template's comp pack ("cmp ..ns: Bool"), which is not either ("(..ns)" is its tuple; D5
 /// superseded 2026-11-05). Held by its parameter's symbol.
@@ -434,6 +449,15 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
 
   /// For a function's variadic parameter, what its pack is: a whole use of it is no value ("PackInfo").
   Opt<PackInfo> Pack;
+
+  /// For a comp generic parameter, its constraint's atoms, as the
+  /// type side's "TypeSymbol::TypeConstraints": what an argument is
+  /// checked against, and what a generic using the parameter knows
+  /// of it. Shared by every copy of the declaration, as its
+  /// "ParamId" is, since stage 4 fills it after the copies are made
+  /// ("GenericParameterAst"). Null for anything else; empty for a
+  /// parameter with no constraint, or before stage 4.
+  Shared<Vec<CompConstraintAtom>> CompConstraints;
 
   /// Whether the symbol is mutable, ie can the variable it
   /// represents be re-assigned a new value.

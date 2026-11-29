@@ -136,6 +136,15 @@ namespace spp::analyse::scopes {
     Scope const &declared_scope, GenericSubst &bindings,
     bool check_variant = false, bool check_constraints = true) -> bool;
 
+  /// Whether every comp parameter "bindings" binds meets its constraint, with every binding substituted in, as a type
+  /// parameter's are checked as it is bound: each atom judged by key ("comp_constraints::JudgeAtom"), once the match is
+  /// whole, as an atom can name any parameter of its group. Bound to another declaration's parameters (matching one
+  /// overload's pattern into another's, "IsWithin"), an atom is met where their own constraints imply it. One only
+  /// folding decides (an opaque "cmp fun" call) is met here, and decided by the checks that fold
+  /// ("comp_constraints::FindUnmetCompConstraint"). "UnifyTypeIds" checks it when it checks constraints.
+  SPP_EXP_FUN auto CompBindingsMeetConstraints(
+    GenericSubst const &bindings) -> bool;
+
   /// Whether two patterns overlap: either takes the other
   /// ("UnifyTypeIds" one way, then the other), each read in its
   /// own scope. Two blocks over overlapping patterns can both

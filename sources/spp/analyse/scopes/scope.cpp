@@ -85,6 +85,7 @@ use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, PostfixExpressionAst);
+use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 use_alias(spp::asts, TokenAst);
 use_alias(spp::asts, TupleLiteralAst);
@@ -890,6 +891,20 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
 
       if (read != nullptr) { return *read; }
       return CompKey::OfMember(TypeIdWord(owner), member->Name->ToView());
+    }
+  }
+
+  // An element of a pack, a tuple or an array ("ws.0"): the element once the indexed identity has its elements, else
+  // the operation "." over it, read through by substitution ("CompElementOf").
+  if (const auto pf = expr.To<PostfixExpressionAst>(); pf != nullptr) {
+    if (const auto access = pf->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
+      access != nullptr and std::isdigit(access->Name->Val[0])) {
+      const auto index = std::stoull(access->Name->Val);
+      const auto of = InternCompKey(RawCompKey(*pf->Lhs, scope));
+      if (const auto element = CompElementOf(of, index); element != nullptr) { return *element; }
+      if (not of->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Opaque; })) {
+        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(numex::BigInt(index), "uz")));
+      }
     }
   }
 
@@ -1930,6 +1945,14 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
     // extract the operator token, and build the binary
     // expression back up.
     case CompKey::Part::Op: {
+      if (node.Text == ".") {
+        auto of = CompAstOf(node.Kids[0]);
+        const auto index = U64Of(node.Kids[1]);
+        if (of == nullptr or not index.has_value()) { return nullptr; }
+        return MakeUnique<PostfixExpressionAst>(
+          std::move(of), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
+            nullptr, MakeShared<IdentifierAst>(0uz, std::to_string(*index))));
+      }
       const auto tok = CompOperatorToken(node.Text);
       auto lhs = CompAstOf(node.Kids[0]);
       auto rhs = CompAstOf(node.Kids[1]);

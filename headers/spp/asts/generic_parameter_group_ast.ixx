@@ -14,6 +14,7 @@ use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::GenericParameterGroupAst final : Ast {
+  SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(GenericParameterGroupAst);
 
   /// The "[" token that opens the generic parameter group.
@@ -55,3 +56,5 @@ SPP_EXP_CLS struct spp::asts::GenericParameterGroupAst final : Ast {
 
   SPP_ATTR_NODISCARD auto OptionalToRequired() const -> Unique<GenericParameterGroupAst>;
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::GenericParameterGroupAst)

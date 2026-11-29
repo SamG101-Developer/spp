@@ -674,7 +674,22 @@ SPP_EXP_CLS struct spp::analyse::errors::SppInvalidCompTimeOperationError final 
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppGenericConstraintError final : SemanticError {
+  /// Change to ::from_type?
   explicit SppGenericConstraintError(Ast const &constraint, Ast const &concrete_type);
+
+  /// A comp argument whose parameter's constraint atom folds to
+  /// "false": the atom, where the value came from ("at": as written,
+  /// or what it was inferred from), the value, and the atom as read
+  /// with every argument substituted in.
+  /// Change to ::from_comp?
+  explicit SppGenericConstraintError(
+    Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint);
+
+  /// A comp argument naming an enclosing generic's parameter
+  /// ("enclosing"), whose constraint does not imply the atom as
+  /// read ("comp_constraints::IsAtomImplied").
+  explicit SppGenericConstraintError(
+    Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint, Ast const &enclosing);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppAnnotationTargetNotAnAnnotationError final : SemanticError {

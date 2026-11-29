@@ -13,6 +13,7 @@ import std;
 
 use_common(GenericParameterAst);
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::scopes, struct CompConstraintAtom);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericParameterTypeConstraintsAst);
 use(spp::asts, struct TokenAst);
@@ -20,10 +21,10 @@ use(spp::asts, struct TypeAst);
 
 /// A generic parameter on a class, function, superimposition
 /// etc: a type ("T", "T: Copy", "T = Str", "..Ts") or a compile
-/// time value ("cmp n: USize", "cmp n: USize = 1_uz", "cmp ..n:
-/// USize"). A comp parameter is one with a "CompType"; a variadic
-/// one has a "TokEllipsis", and an optional one a default of its
-/// kind.
+/// time value ("cmp n: USize", "cmp n: USize and n > 0_uz",
+/// "cmp n: USize = 1_uz", "cmp ..n: USize"). A comp parameter is
+/// one with a "CompType"; a variadic one has a "TokEllipsis", and
+/// an optional one a default of its kind.
 SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::OrderableAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(GenericParameterAst);
@@ -52,6 +53,23 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   /// the type must be known at compile time. Null for a type
   /// parameter.
   Shared<TypeAst> CompType;
+
+  /// The "and" token separating a comp parameter's type from
+  /// its constraint. Null when it has none.
+  Unique<TokenAst> TokAnd;
+
+  /// The constraint of a comp parameter, a Bool comp-time
+  /// expression over its group's parameters: "n > 0_uz" in
+  /// "cmp n: USize and n > 0_uz". Everything after the first
+  /// "and" is this one expression. Null when it has none, and
+  /// for a type parameter.
+  Shared<ExpressionAst> CompConstraint;
+
+  /// The constraint as written, before analysis desugars its
+  /// operators ("n > 0_uz" analysed is the call "n.gt(0_uz)"): what
+  /// its atoms are split from and keyed as, and named as in an
+  /// error ("WrittenCompDefault" for a default).
+  Shared<ExpressionAst> WrittenCompConstraint;
 
   /// The "=" token separating an optional parameter from its
   /// default. Null otherwise.
@@ -82,6 +100,8 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
     decltype(TypeConstraints) &&constraints,
     decltype(TokColon) &&tok_colon,
     decltype(CompType) comp_type,
+    decltype(TokAnd) &&tok_and,
+    decltype(CompConstraint) comp_constraint,
     decltype(TokAssign) &&tok_assign,
     decltype(TypeDefault) type_default,
     decltype(CompDefault) comp_default);
@@ -109,14 +129,26 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
 
   static auto ClearDummyScopes() -> void;
 
+  /// A comp parameter's constraint atoms, split and keyed at
+  /// stage 4 ("VariableSymbol::CompConstraints"). Empty for none
+  /// and for a type parameter.
+  SPP_ATTR_NODISCARD auto GetCompConstraints() const -> Vec<analyse::scopes::CompConstraintAtom> const&;
+
   /// Make this a copy of "that" declaration, which it shares its
-  /// identity with ("_ParamId"), where it was built rather than cloned.
+  /// identity ("_ParamId") and constraint atoms with, where it was
+  /// built rather than cloned.
   auto ShareParamId(GenericParameterAst const &that) -> void;
 
   /// The parameter's identity ("ParamId"), a type or a comp parameter's alike; 0 until declared (Stage 2).
   SPP_ATTR_NODISCARD auto ParamId() const -> std::uint64_t { return *_ParamId; }
 
 private:
+  /// Analyse a comp parameter's constraint, in the scope its group
+  /// declares every parameter in: a Bool (E36) of compile-time parts
+  /// only (E3). Its atoms were split at stage 4, as uses need them
+  /// before this runs.
+  auto _AnalyseCompConstraint(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
   inline static Vec<Unique<Ast>> _DummyScopeAsts = {};
 
   Vec<Scope*> _DummyScopes;
@@ -127,6 +159,11 @@ private:
   /// lowered into and again on the function itself, as copies, and are
   /// one parameter.
   Shared<std::uint64_t> _ParamId = MakeShared<std::uint64_t>(0);
+
+  /// The constraint's atoms, shared as "_ParamId" is: every copy's
+  /// symbol holds this list, filled once stage 4 resolves the
+  /// declaration.
+  Shared<Vec<analyse::scopes::CompConstraintAtom>> _CompConstraints;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::GenericParameterAst)

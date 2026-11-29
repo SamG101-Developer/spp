@@ -90,9 +90,9 @@ auto spp::asts::GenericParameterGroupAst::GetOptionalParams() const -> Vec<Gener
 }
 
 auto spp::asts::GenericParameterGroupAst::GetVariadicParam() const -> GenericParameterAst* {
-  // The first (and only valid) variadic parameter.
+  // The first (and only valid) variadic parameter of the group's own.
   for (auto const &p : Params) {
-    if (p->IsVariadic()) { return p.get(); }
+    if (p->IsVariadic() and not p->IsInherited) { return p.get(); }
   }
   return nullptr;
 }
@@ -120,7 +120,8 @@ auto spp::asts::GenericParameterGroupAst::OptionalToRequired() const -> Unique<G
     if (p->IsOptional()) {
       auto required = MakeUnique<GenericParameterAst>(
         nullptr, nullptr, AstClone(p->Name), AstClone(p->TypeConstraints),
-        nullptr, AstClone(p->CompType), nullptr, nullptr, nullptr);
+        nullptr, AstClone(p->CompType), nullptr, AstClone(p->CompConstraint),
+        nullptr, nullptr, nullptr);
       required->ShareParamId(*p);
       new_params.emplace_back(std::move(required));
     }
@@ -174,15 +175,9 @@ auto spp::asts::GenericParameterGroupAst::Stage4_ResolveDeclarations(
     p->TypeConstraints->Stage4_ResolveDeclarations(sm, meta);
     if (p->IsInherited) { continue; }
 
-    // Attach the scopes of the constraint types as sup-scopes to the generic scope.
-    for (auto const &constraint : p->TypeConstraints->Constraints) {
-      const auto constraint_sym = sm->CurrentScope->FindTypeSymbol(constraint.get());
-      for (auto const &dummy_scope : p->GetDummyScopes()) {
-        BumpTypeStructureGeneration();
-        dummy_scope->DirectSupScopes.emplace_back(constraint_sym->LinkedScope);
-      }
-    }
-
+    // The constraints are recorded on the generic's symbol; the scopes of the types they name become its super scopes
+    // once every alias is resolved ("sup_attachment::AttachGnConstraintScopes"), as one written through an alias ("T:
+    // S32") names an instance made only then.
     const auto dummy_scopes = p->GetDummyScopes();
     dummy_scopes[0]->LinkedTypeSymbol->TypeConstraints = AstCloneVecShared(
       p->TypeConstraints->Constraints);

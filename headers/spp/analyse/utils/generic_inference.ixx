@@ -175,11 +175,35 @@ private:
   auto _EnforceNoConflicts() const -> void;
   auto _EnforceAllInferred(Ast const &owner) const -> void;
   auto _CrossSubstitute() -> void;
-  auto _CheckTypeArgs(GenericSubst const &bindings) const -> void;
-  auto _CheckCompArgs(GenericSubst const &bindings) const -> void;
+  auto _CheckTypeArgConstraints(GenericSubst const &bindings) const -> void;
+  auto _CheckCompArgTypes(GenericSubst const &bindings) const -> void;
+  auto _CheckCompArgConstraints(GenericSubst const &bindings, Ast const &owner) const -> void;
 };
 
 namespace spp::analyse::utils::generic_inference {
+  /// Check a type argument against its parameter's constraints
+  /// ("GenericParameterAst::TypeConstraints"): each read with
+  /// "bindings" (every argument of the use, the constraint written
+  /// in "written_scope" and read in "sm"'s scope), and E78 where the
+  /// argument does not meet one. "targets" is what is checked, the
+  /// identity and the type an error shows for it: the argument, or
+  /// each element of a pack's, whose constraints hold per element.
+  SPP_EXP_FUN auto CheckTypeArgConstraint(
+    GenericParameterAst const &param, Vec<Pair<TypeId, Shared<TypeAst>>> const &targets, Scope const &written_scope,
+    GenericSubst const &bindings, ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// Check a comp argument ("value", given or inferred "at"; for a pack, its "elements" as given) against
+  /// its parameter's constraint ("GenericParameterAst::
+  /// GetCompConstraints"): each atom is read with "bindings" (every
+  /// argument of the use, the atom written in "written_scope" and
+  /// read in "sm"'s scope), folded, and E78 where one is false. An
+  /// atom still naming a generic of an enclosing declaration does not
+  /// fold here, and is not checked.
+  SPP_EXP_FUN auto CheckCompArgConstraint(
+    GenericParameterAst const &param, ExpressionAst const &value, Ast const &at,
+    Vec<Shared<ExpressionAst>> const &elements, Scope const &written_scope,
+    GenericSubst const &bindings, ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// The arguments written for "p_group", each named after the
   /// parameter it binds, in parameter order: a positional argument
   /// binds the next parameter not named by a keyword one, and a

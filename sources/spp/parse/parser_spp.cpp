@@ -479,9 +479,12 @@ auto spp::parse::ParserSpp::ParseGenericParameterCompRequired()
   PARSE_ONCE(p2, ParseIdentifier);
   PARSE_ONCE(p3, ParseTokenColon);
   PARSE_ONCE(p4, ParseTypeExpression);
+  PARSE_OPTIONAL(p5, ParseKeywordAnd);
+  auto p6 = p5 != nullptr ? ParseExpression() : nullptr;
+  if (p5 != nullptr and p6 == nullptr) { return nullptr; }
   return _CreateAst<GenericParameterAst>(
     p1, nullptr, TypeIdentifierAst::FromIdentifier(*p2), nullptr, p3, p4,
-    nullptr, nullptr, nullptr);
+    p5, p6, nullptr, nullptr, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterCompOptional()
@@ -490,11 +493,14 @@ auto spp::parse::ParserSpp::ParseGenericParameterCompOptional()
   PARSE_ONCE(p2, ParseIdentifier);
   PARSE_ONCE(p3, ParseTokenColon);
   PARSE_ONCE(p4, ParseTypeExpression);
-  PARSE_ONCE(p5, ParseTokenAssign);
-  PARSE_ONCE(p6, ParseExpression);
+  PARSE_OPTIONAL(p5, ParseKeywordAnd);
+  auto p6 = p5 != nullptr ? ParseExpression() : nullptr;
+  if (p5 != nullptr and p6 == nullptr) { return nullptr; }
+  PARSE_ONCE(p7, ParseTokenAssign);
+  PARSE_ONCE(p8, ParseExpression);
   return _CreateAst<GenericParameterAst>(
     p1, nullptr, TypeIdentifierAst::FromIdentifier(*p2), nullptr, p3, p4,
-    p5, nullptr, p6);
+    p5, p6, p7, nullptr, p8);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterCompVariadic()
@@ -504,9 +510,12 @@ auto spp::parse::ParserSpp::ParseGenericParameterCompVariadic()
   PARSE_ONCE(p3, ParseIdentifier);
   PARSE_ONCE(p4, ParseTokenColon);
   PARSE_ONCE(p5, ParseTypeExpression);
+  PARSE_OPTIONAL(p6, ParseKeywordAnd);
+  auto p7 = p6 != nullptr ? ParseExpression() : nullptr;
+  if (p6 != nullptr and p7 == nullptr) { return nullptr; }
   return _CreateAst<GenericParameterAst>(
     p1, p2, TypeIdentifierAst::FromIdentifier(*p3), nullptr, p4, p5,
-    nullptr, nullptr, nullptr);
+    p6, p7, nullptr, nullptr, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterType()
@@ -522,7 +531,8 @@ auto spp::parse::ParserSpp::ParseGenericParameterTypeRequired()
   PARSE_ONCE(p1, ParseTypeIdentifier);
   PARSE_OPTIONAL(p2, ParseGenericParameterTypeConstraints);
   return _CreateAst<GenericParameterAst>(
-    nullptr, nullptr, p1, p2, nullptr, nullptr, nullptr, nullptr, nullptr);
+    nullptr, nullptr, p1, p2, nullptr, nullptr, nullptr, nullptr, nullptr,
+    nullptr, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterTypeOptional()
@@ -532,7 +542,8 @@ auto spp::parse::ParserSpp::ParseGenericParameterTypeOptional()
   PARSE_ONCE(p3, ParseTokenAssign);
   PARSE_ONCE(p4, ParseTypeExpression);
   return _CreateAst<GenericParameterAst>(
-    nullptr, nullptr, p1, p2, nullptr, nullptr, p3, p4, nullptr);
+    nullptr, nullptr, p1, p2, nullptr, nullptr, nullptr, nullptr, p3, p4,
+    nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterTypeVariadic()
@@ -542,7 +553,7 @@ auto spp::parse::ParserSpp::ParseGenericParameterTypeVariadic()
   PARSE_OPTIONAL(p3, ParseGenericParameterTypeConstraints);
   p2->MarkPackPosition();
   return _CreateAst<GenericParameterAst>(
-    nullptr, p1, p2, p3, nullptr, nullptr, nullptr, nullptr, nullptr);
+    nullptr, p1, p2, p3, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterTypeConstraints()

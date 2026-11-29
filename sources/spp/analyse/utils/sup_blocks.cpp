@@ -35,6 +35,14 @@ use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, SupPrototypeFunctionsAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::analyse::scopes, TypeId);
+
+namespace spp::analyse::utils::sup_blocks {
+  /// The two templates' patterns, for "BlockBinding" and "IsWithin": each one's head, or, when both are "ext" blocks,
+  /// a pack of its head and super class. Null for one that does not key.
+  static auto PatternsOf(
+    Scope const &tpl_a, Scope const &tpl_b) -> Pair<TypeId, TypeId>;
+}
 
 /// [CHECKED]
 auto spp::analyse::utils::sup_blocks::IsSupBlock(
@@ -57,12 +65,63 @@ auto spp::analyse::utils::sup_blocks::EnclosingSupBlock(
   return nullptr;
 }
 
+auto spp::analyse::utils::sup_blocks::GnParamsOf(
+  Scope const &block) -> GenericParameterGroupAst const* {
+  if (const auto fns = AstAs<SupPrototypeFunctionsAst>(block.AstNode); fns != nullptr) {
+    return fns->GnParamGroup.get();
+  }
+  if (const auto ext = AstAs<SupPrototypeExtensionAst>(block.AstNode); ext != nullptr) {
+    return ext->GnParamGroup.get();
+  }
+  return nullptr;
+}
+
+auto spp::analyse::utils::sup_blocks::CallBoundParamsOf(
+  Scope const &block) -> Vec<std::uint64_t> {
+  auto const &tpl = block.NonGnScope != nullptr ? *block.NonGnScope : block;
+  auto const *const params = GnParamsOf(tpl);
+  const auto head = tpl.TypeIdOf(*AstName(tpl.AstNode));
+  if (params == nullptr or head == nullptr) { return {}; }
+  auto const &named = scopes::ParamsNamedBy(head);
+  auto out = Vec<std::uint64_t>();
+  for (auto const &param : params->Params) {
+    auto const &by_head = param->IsTypeParam() ? named.TypeParams : named.CompParams;
+    if (not genex::contains(by_head, param->ParamId())) { out.emplace_back(param->ParamId()); }
+  }
+  return out;
+}
+
+auto spp::analyse::utils::sup_blocks::PatternsOf(
+  Scope const &tpl_a, Scope const &tpl_b) -> Pair<TypeId, TypeId> {
+  // The head, and the super class with it when both are "ext" blocks, as one pack: unified in one pass, so a
+  // parameter the super class binds is bound before any constraint is read.
+  const auto head_a = tpl_a.TypeIdOf(*AstName(tpl_a.AstNode));
+  const auto head_b = tpl_b.TypeIdOf(*AstName(tpl_b.AstNode));
+  auto const *const ext_a = AstAs<SupPrototypeExtensionAst>(tpl_a.AstNode);
+  auto const *const ext_b = AstAs<SupPrototypeExtensionAst>(tpl_b.AstNode);
+  if (head_a == nullptr or head_b == nullptr or ext_a == nullptr or ext_b == nullptr) { return {head_a, head_b}; }
+  const auto super_a = tpl_a.TypeIdOf(*ext_a->SuperCls);
+  const auto super_b = tpl_b.TypeIdOf(*ext_b->SuperCls);
+  if (super_a == nullptr or super_b == nullptr) { return {nullptr, nullptr}; }
+  return {scopes::PackIdOf({head_a, super_a}), scopes::PackIdOf({head_b, super_b})};
+}
+
+auto spp::analyse::utils::sup_blocks::BlockBinding(
+  Scope const &a, Scope const &b) -> Opt<GenericSubst> {
+  auto const &tpl_a = *a.NonGnScope;
+  auto const &tpl_b = *b.NonGnScope;
+  const auto [a_id, b_id] = PatternsOf(tpl_a, tpl_b);
+  auto bindings = GenericSubst();
+  if (a_id == nullptr or b_id == nullptr
+    or not scopes::UnifyTypeIds(a_id, b_id, tpl_a, tpl_b, bindings, false, false)) { return Nullopt; }
+  return bindings;
+}
+
 auto spp::analyse::utils::sup_blocks::IsWithin(
   Scope const &a, Scope const &b, GenericSubst &bindings) -> bool {
   auto const &tpl_a = *a.NonGnScope;
   auto const &tpl_b = *b.NonGnScope;
-  const auto a_id = tpl_a.TypeIdOf(*AstName(tpl_a.AstNode));
-  const auto b_id = tpl_b.TypeIdOf(*AstName(tpl_b.AstNode));
+  const auto [a_id, b_id] = PatternsOf(tpl_a, tpl_b);
   return a_id != nullptr and b_id != nullptr
     and scopes::UnifyTypeIds(a_id, b_id, tpl_a, tpl_b, bindings, false, true);
 }

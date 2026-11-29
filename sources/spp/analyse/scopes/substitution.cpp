@@ -254,6 +254,13 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
         const auto lhs = RewriteCompId(id->Kids[0], subst, subst_id);
         const auto rhs = RewriteCompId(id->Kids[1], subst, subst_id);
         if (lhs == nullptr or rhs == nullptr) { return nullptr; }
+        if (id->Text == ".") {
+          const auto index = U64Of(rhs);
+          if (const auto element = index.has_value() ? CompElementOf(lhs, *index) : nullptr; element != nullptr) {
+            return element;
+          }
+          return InternCompKey(CompKey::OfOp(id->Text, lhs, rhs));
+        }
         if (lhs->Kind == CompKey::Part::Value and rhs->Kind == CompKey::Part::Value) {
           if (auto folded = FoldCompValues(id->Text, *lhs, *rhs); folded.has_value()) {
             return InternCompKey(std::move(*folded));

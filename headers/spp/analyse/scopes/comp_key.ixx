@@ -232,6 +232,11 @@ namespace spp::analyse::scopes {
   /// for a type pack's.
   SPP_EXP_FUN auto IsPackCompId(CompId id) -> bool;
 
+  /// The element at "index" of a comp pack's list, a tuple or an array ("ws.0" with "ws" bound to "(1_u32, 2_u32)");
+  /// null for anything else or past its end. An index of an identity with no elements yet (a template's "ws") is the
+  /// operation "." ("CompKey::OfOp", its index a "uz" value), which substitution reads through once it has them.
+  SPP_EXP_FUN auto CompElementOf(CompId of, std::uint64_t index) -> CompId;
+
   /// The integer value an identity is, as a "u64" ("numbers::ToU64"): nothing
   /// for no identity, one that is not an integer value, or one out of range.
   /// How a comp argument such as "Arr"'s "n" is read as a count.

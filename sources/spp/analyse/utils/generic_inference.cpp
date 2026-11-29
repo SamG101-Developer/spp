@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.packs;
@@ -34,6 +35,7 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
 import spp.asts.utils.ast_utils;
+import spp.utils.error_formatter;
 import spp.utils.ice;
 import spp.utils.interner;
 import genex;
@@ -74,17 +76,6 @@ namespace spp::analyse::utils::generic_inference {
   static auto NamesTypeParam(
     TypeAst const &type, GenericParameterAst const &param) -> bool;
 
-  /// Check each type argument ("args": its parameter, and the
-  /// types it is checked as: the identity bound to it and the
-  /// type shown for it in an error, one per element for a pack)
-  /// against its parameter's constraints, read where the
-  /// parameters are written ("written_scope", which an
-  /// unsatisfied one is reported from) with the arguments bound
-  /// ("bindings"), from the use site.
-  static auto CheckTypeArgConstraints(
-    Vec<Pair<GenericParameterAst const*, Vec<Pair<TypeId, Shared<TypeAst>>>>> const &args,
-    Scope const &written_scope, GenericSubst const &bindings,
-    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Name the positional arguments of one kind after the
   /// parameters they bind ("type_resolution::ParamsBoundByArgs";
@@ -156,68 +147,87 @@ auto spp::analyse::utils::generic_inference::NamesTypeParam(
   return false;
 }
 
-auto spp::analyse::utils::generic_inference::CheckTypeArgConstraints(
-  Vec<Pair<GenericParameterAst const*, Vec<Pair<TypeId, Shared<TypeAst>>>>> const &args,
-  Scope const &written_scope, GenericSubst const &bindings,
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
+  GenericParameterAst const &param, Vec<Pair<TypeId, Shared<TypeAst>>> const &targets, Scope const &written_scope,
+  GenericSubst const &bindings, ScopeManager &sm, CompilerMetaData &meta) -> void {
   using errors::SppGenericConstraintError;
   auto const &scope = *sm.CurrentScope;
-  for (auto const &[param, targets] : args) {
-    // This parameter's constraints, with the arguments bound ("with" in place of "bindings"), read from the scope
-    // of the type checked ("con_sm"), where "Self" is that type: each element's, for a pack.
-    const auto read_constraints = [&](GenericSubst const &with, ScopeManager &con_sm) {
-      auto cons = Vec<Shared<TypeAst>>();
-      for (auto const &p_con : param->TypeConstraints->Constraints) {
-        const auto sub = type_resolution::ReadType(*p_con, ExprSubst::Across(written_scope, with, scope));
-        {
-          // Resolved from the argument's scope, but written, and
-          // checked for visibility, where the parameter is declared:
-          // a module-private alias there is not visible from, say,
-          // a closure argument's (global) scope, and needn't be.
-          const auto _meta_guard = MetaGuard(&meta);
-          meta.AllowAbstractType = true;
-          meta.IgnoreAccessModifierViolations = true;
-          sub->Stage7_AnalyseSemantics(&con_sm, &meta);
-        }
-        cons.push_back(sub->WithSourceSpanOf(*p_con));
-      }
-      return cons;
-    };
 
-    // A pack named in its own constraint ("..Ts: Add[Ts]") stands for each other element there, not its list:
-    // every element meets the constraint as read with the pack bound to each element in turn ("Self" being the
-    // element checked), so "xs#i + xs#j" holds for every pair a fold over the pack combines.
-    const auto names_itself = param->IsVariadic() and genex::any_of(
-      param->TypeConstraints->Constraints, [&](auto const &p_con) { return NamesTypeParam(*p_con, *param); });
-    const auto pairwise = [&](scopes::TypeId target, scopes::TypeId other, ScopeManager &con_sm) {
-      auto with = bindings;
-      for (auto &[id, value] : with.TypeParams) {
-        if (id == param->ParamId()) { value = other; }
+  // This parameter's constraints, with the arguments bound ("with" in place of "bindings"), read from the scope
+  // of the type checked ("con_sm"), where "Self" is that type: each element's, for a pack.
+  const auto read_constraints = [&](GenericSubst const &with, ScopeManager &con_sm) {
+    auto cons = Vec<Shared<TypeAst>>();
+    for (auto const &p_con : param.TypeConstraints->Constraints) {
+      const auto sub = type_resolution::ReadType(*p_con, ExprSubst::Across(written_scope, with, scope));
+      {
+        // Resolved from the argument's scope, but written, and
+        // checked for visibility, where the parameter is declared:
+        // a module-private alias there is not visible from, say,
+        // a closure argument's (global) scope, and needn't be.
+        const auto _meta_guard = MetaGuard(&meta);
+        meta.AllowAbstractType = true;
+        meta.IgnoreAccessModifierViolations = true;
+        sub->Stage7_AnalyseSemantics(&con_sm, &meta);
       }
-      std::erase_if(with.TypeParams, [](auto const &binding) { return binding.first == 0; });
-      with.TypeParams.emplace_back(0, target);
-      return read_constraints(with, con_sm);
-    };
+      cons.push_back(sub->WithSourceSpanOf(*p_con));
+    }
+    return cons;
+  };
 
-    // Raise an error if any constraint of this argument is not satisfied.
-    for (auto const &[target, target_ast] : targets) {
-      auto const *const target_sym = TypeRef::Of(target, scope).Symbol;
-      if (target_sym == nullptr) { continue; }
-      auto con_sm = sm.NewManagerAt(target_sym->LinkedScope != nullptr ? target_sym->LinkedScope : sm.CurrentScope);
-      auto per_other = Vec<Vec<Shared<TypeAst>>>();
-      if (names_itself) {
-        for (auto const &[other, other_ast] : targets) { per_other.emplace_back(pairwise(target, other, con_sm)); }
-      }
-      else { per_other.emplace_back(read_constraints(bindings, con_sm)); }
-      for (auto const &cons : per_other) {
-        const auto unsatisfied = type_compare::UnmetConstraint(
-          cons, TypeRef::Of(target, scope), scopes::IsSelfTypeId(target), scope, scope);
-        RaiseIf<SppGenericConstraintError>(
-          unsatisfied != nullptr,
-          ERR_ARGS(*unsatisfied, *target_ast));
-      }
+  // A pack named in its own constraint ("..Ts: Add[Ts]") stands for each other element there, not its list:
+  // every element meets the constraint as read with the pack bound to each element in turn ("Self" being the
+  // element checked), so "xs#i + xs#j" holds for every pair a fold over the pack combines.
+  const auto names_itself = param.IsVariadic() and genex::any_of(
+    param.TypeConstraints->Constraints, [&](auto const &p_con) { return NamesTypeParam(*p_con, param); });
+  const auto pairwise = [&](scopes::TypeId target, scopes::TypeId other, ScopeManager &con_sm) {
+    auto with = bindings;
+    for (auto &[id, value] : with.TypeParams) {
+      if (id == param.ParamId()) { value = other; }
+    }
+    std::erase_if(with.TypeParams, [](auto const &binding) { return binding.first == 0; });
+    with.TypeParams.emplace_back(0, target);
+    return read_constraints(with, con_sm);
+  };
+
+  // Raise an error if any constraint of this argument is not satisfied.
+  for (auto const &[target, target_ast] : targets) {
+    auto const *const target_sym = TypeRef::Of(target, scope).Symbol;
+    if (target_sym == nullptr) { continue; }
+    auto con_sm = sm.NewManagerAt(target_sym->LinkedScope != nullptr ? target_sym->LinkedScope : sm.CurrentScope);
+    auto per_other = Vec<Vec<Shared<TypeAst>>>();
+    if (names_itself) {
+      for (auto const &[other, other_ast] : targets) { per_other.emplace_back(pairwise(target, other, con_sm)); }
+    }
+    else { per_other.emplace_back(read_constraints(bindings, con_sm)); }
+    for (auto const &cons : per_other) {
+      const auto unsatisfied = type_compare::UnmetConstraint(
+        cons, TypeRef::Of(target, scope), scopes::IsSelfTypeId(target), scope, scope);
+      RaiseIf<SppGenericConstraintError>(
+        unsatisfied != nullptr,
+        ERR_ARGS(*unsatisfied, *target_ast));
     }
   }
+}
+
+auto spp::analyse::utils::generic_inference::CheckCompArgConstraint(
+  GenericParameterAst const &param, ExpressionAst const &value, Ast const &at,
+  Vec<Shared<ExpressionAst>> const &elements, Scope const &written_scope,
+  GenericSubst const &bindings, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  using errors::SppGenericConstraintError;
+  const auto unmet = comp_constraints::FindUnmetCompConstraint(param, written_scope, bindings, sm, meta);
+  if (not unmet.has_value()) { return; }
+
+  // A pack's element that fails is shown, and pointed at where it is written.
+  auto const *shown = &value;
+  auto const *shown_at = &at;
+  if (unmet->Element.has_value() and *unmet->Element < elements.size()) {
+    shown = elements[*unmet->Element].get();
+    if (spp::utils::errors::ErrorFormatter::Owning(shown) != nullptr) { shown_at = shown; }
+  }
+  if (unmet->Enclosing == nullptr) {
+    Raise<SppGenericConstraintError>(ERR_ARGS(*unmet->Atom, *shown_at, *shown, *unmet->Read));
+  }
+  Raise<SppGenericConstraintError>(ERR_ARGS(*unmet->Atom, *shown_at, *shown, *unmet->Read, *unmet->Enclosing->Name));
 }
 
 auto spp::analyse::utils::generic_inference::NameArgs(
@@ -876,10 +886,10 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_SeedFromOwner() -> 
 auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() -> bool {
   // Comp-to-type inference: a comp argument's value has a type, which binds the type parameters its parameter's
   // declared type names ("A[n=1_uz]" for "[T, cmp n: T]" binds "T" to "USize"). Only fills what nothing else has
-  // bound, so a comp value of the wrong type is still reported against its parameter ("_CheckCompArgs"), not as a
+  // bound, so a comp value of the wrong type is still reported against its parameter ("_CheckCompArgTypes"), not as a
   // conflict. An expression is read through its folded value, as its operator call is only analysed on a copy.
   // A literal's type is its suffix, so it can be read as soon as types resolve (a signature or attribute type is
-  // written in stage 4). Anything else is only safe to ask once the sup scopes are attached, as "_CheckCompArgs"
+  // written in stage 4). Anything else is only safe to ask once the sup scopes are attached, as "_CheckCompArgTypes"
   // does: resolving a name earlier caches its type without them.
   auto &sm = *_Sm;
   auto &meta = *_Meta;
@@ -937,7 +947,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadConstraints() -
     if (not entry->IsTypeParam() or entry->Param->TypeConstraints->Constraints.empty()) { continue; }
     if (entry->TypeVals.empty() or entry->IsConstraintsRead) { continue; }
 
-    // A pack's constraints are its elements', checked one by one ("CheckTypeArgConstraints"): its value is their
+    // A pack's constraints are its elements', checked one by one ("CheckTypeArgConstraint"): its value is their
     // tuple, which no constraint of theirs is matched against.
     if (entry->Param->IsVariadic()) { continue; }
     entry->IsConstraintsRead = true;
@@ -951,7 +961,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadConstraints() -
       : nullptr;
 
     for (auto const &constraint : entry->Param->TypeConstraints->Constraints) {
-      // A constraint that does not key binds nothing and matches nothing; it is reported by "_CheckTypeArgs".
+      // A constraint that does not key binds nothing and matches nothing; it is reported by "_CheckTypeArgConstraints".
       const auto declared = _OwnerScope->TypeIdOf(*constraint);
       if (declared == nullptr) { continue; }
       auto inferred = scopes::GenericSubst();
@@ -961,7 +971,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadConstraints() -
       // A constraint that other parameters are inferred through ("U" in "P: FunMov[(T,), Opt[U]]") and that the
       // argument does not fit is reported as a constraint error here, rather than as the dependent parameter being
       // uninferred later, which would hide the cause. One naming no other generics ("P: Copy") is left to the
-      // authoritative "_CheckTypeArgs".
+      // authoritative "_CheckTypeArgConstraints".
       if (concrete_id != nullptr and not matched) {
         const auto constraint_drives_inference = genex::any_of(
           type_params, [&](auto const *other) {
@@ -1122,11 +1132,11 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
   }
 }
 
-auto spp::analyse::utils::generic_inference::GenericSolver::_CheckTypeArgs(scopes::GenericSubst const &bindings) const -> void {
+auto spp::analyse::utils::generic_inference::GenericSolver::_CheckTypeArgConstraints(
+  scopes::GenericSubst const &bindings) const -> void {
   // Check each type argument against its parameter's constraints, read with every binding substituted in. A pack's
   // constraints hold for each of its elements: each shown as given, else read back from its identity, pointed at what
   // it was inferred from.
-  auto args = Vec<Pair<GenericParameterAst const*, Vec<Pair<scopes::TypeId, Shared<TypeAst>>>>>();
   for (auto const &entry : _Entries) {
     if (not entry->IsTypeParam() or entry->TypeVals.empty() or entry->TypeVals[0].Id == nullptr) { continue; }
     if (entry->Param->TypeConstraints->Constraints.empty()) { continue; }
@@ -1141,12 +1151,12 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckTypeArgs(scope
         targets.emplace_back(elems[i], std::move(shown));
       }
     }
-    args.emplace_back(entry->Param, std::move(targets));
+    CheckTypeArgConstraint(*entry->Param, targets, *_OwnerScope, bindings, *_Sm, *_Meta);
   }
-  CheckTypeArgConstraints(args, *_OwnerScope, bindings, *_Sm, *_Meta);
 }
 
-auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgs(scopes::GenericSubst const &bindings) const -> void {
+auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
+  scopes::GenericSubst const &bindings) const -> void {
   // Type-check each comp argument against its parameter's type, with every binding substituted in. The value was
   // given at the use site, so its type is resolved there - and so is the parameter's type, which the substitution has
   // written in the use site's terms (the arguments given there).
@@ -1186,6 +1196,24 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgs(scope
   }
 }
 
+auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgConstraints(
+  scopes::GenericSubst const &bindings, Ast const &owner) const -> void {
+  // Each comp argument against its parameter's constraint, once every argument is of its parameter's type: an atom
+  // can name any parameter of the group. A pack's holds for each element ("FindUnmetCompConstraint").
+  for (auto const &entry : _Entries) {
+    if (not entry->IsCompParam() or entry->CompVals.empty()) { continue; }
+    if (entry->Param->GetCompConstraints().empty()) { continue; }
+    // Pointed at what the value was inferred from, else the value as written, else the use: a value read back from
+    // an identity (a type named in a signature, "Matrix[F32, 0_uz]") is in no file.
+    auto const &val = entry->CompVals[0];
+    const auto shown = _ShownCompVal(val);
+    auto const &at = val.Site != nullptr ? static_cast<Ast const&>(*val.Site)
+      : spp::utils::errors::ErrorFormatter::Owning(shown.get()) != nullptr ? static_cast<Ast const&>(*shown)
+      : owner;
+    CheckCompArgConstraint(*entry->Param, *shown, at, val.Elems, *_OwnerScope, bindings, *_Sm, *_Meta);
+  }
+}
+
 auto spp::analyse::utils::generic_inference::GenericSolver::Solve(
   Ast const &owner) -> void {
   // A declaration with no parameters of its own has nothing to solve: what was given is the answer, whatever it names.
@@ -1222,8 +1250,9 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Solve(
     and not _Meta->SkipSubstitutedConstraintChecks;
   if (not check_comps and not check_types) { return; }
   const auto bindings = _Bindings();
-  if (check_comps) { _CheckCompArgs(bindings); }
-  if (check_types) { _CheckTypeArgs(bindings); }
+  if (check_comps) { _CheckCompArgTypes(bindings); }
+  if (check_types) { _CheckTypeArgConstraints(bindings); }
+  if (check_comps) { _CheckCompArgConstraints(bindings, owner); }
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::InferredParams() const -> Vec<std::uint64_t> {

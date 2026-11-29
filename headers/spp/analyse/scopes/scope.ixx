@@ -128,7 +128,6 @@ public:
   /// will point to itself. "Vec[Str]" -> "Vec", etc.
   Scope *NonGnScope;
 
-
   /// The memory state of the body this is the outermost scope of
   /// (a function's or a closure's), while Stage 8 walks it
   /// ("memory_state::BodyFlow").

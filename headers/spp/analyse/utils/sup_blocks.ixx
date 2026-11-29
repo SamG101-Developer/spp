@@ -32,11 +32,28 @@ namespace spp::analyse::utils::sup_blocks {
   SPP_EXP_FUN auto EnclosingSupBlock(
     Scope const &scope) -> Scope const*;
 
-  /// Whether block "a" applies only to types block "b" applies to: "a"'s type binds "b"'s, with "b"'s constraints
-  /// met by what they are bound to ("sup [T: A and B] X[T]" is within "sup [T: A] X[T]", and "sup X[S32]" within
-  /// both). Each is read as the template it was written as ("Scope::NonGnScope"), so no instance's bindings decide
-  /// it. "bindings" gathers what "b"'s parameters are bound to, for a caller matching more against them. Of two
-  /// blocks that both apply, the one within the other is the narrower.
+  /// A "sup" or "sup ext" block's generic parameters; null for any other scope.
+  SPP_EXP_FUN auto GnParamsOf(
+    Scope const &block) -> GenericParameterGroupAst const*;
+
+  /// The parameters of block "block" its head does not name ("b" in "sup [cmp a: U32, cmp b: U32] X[a] ext
+  /// From[X[b]]"), by "ParamId": only a call binds them, through its super class. Read off the template.
+  SPP_EXP_FUN auto CallBoundParamsOf(
+    Scope const &block) -> Vec<std::uint64_t>;
+
+  /// What block "b"'s parameters are in block "a"'s terms, where their patterns are one shape: "a"'s pattern binds
+  /// "b"'s, constraints not read. A block's pattern is its head, and its super class too when both are "ext" blocks,
+  /// so a parameter only the super class names ("b" in "From[X[b]]") is bound as a head's is. None where "a"'s
+  /// pattern does not bind "b"'s. Read off the templates.
+  SPP_EXP_FUN auto BlockBinding(
+    Scope const &a, Scope const &b) -> Opt<GenericSubst>;
+
+  /// Whether block "a" applies only to types block "b" applies to: "a"'s pattern ("BlockBinding") binds "b"'s, with
+  /// "b"'s constraints met by what they are bound to ("sup [T: A and B] X[T]" is within "sup [T: A] X[T]", and "sup
+  /// X[S32]" within both; "sup [cmp a, cmp b: U32 and b > a] X[a] ext From[X[b]]" within the same block without the
+  /// constraint). Each is read as the template it was written as ("Scope::NonGnScope"), so no instance's bindings
+  /// decide it. "bindings" gathers what "b"'s parameters are bound to, for a caller matching more against them. Of
+  /// two blocks that both apply, the one within the other is the narrower.
   SPP_EXP_FUN auto IsWithin(
     Scope const &a, Scope const &b, scopes::GenericSubst &bindings) -> bool;
 

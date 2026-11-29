@@ -448,6 +448,7 @@ spp::analyse::scopes::VariableSymbol::VariableSymbol(
   BindsParamId(that.BindsParamId),
   IsVariadic(that.IsVariadic),
   Pack(that.Pack),
+  CompConstraints(that.CompConstraints),
   IsMutable(that.IsMutable),
   AliasSymbol(that.AliasSymbol),
   ViewRoot(that.ViewRoot),

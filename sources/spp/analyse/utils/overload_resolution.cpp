@@ -764,7 +764,7 @@ auto spp::analyse::utils::overload_resolution::ReceiverGns(
   // layer given after this one).
   const auto pattern_id = sup_scope->TypeIdOf(*pattern);
   if (pattern_id == nullptr) { return {}; }
-  auto const *const params = sup_attachment::GetSupGnParamsFromScope(*sup_scope);
+  auto const *const params = sup_blocks::GnParamsOf(*sup_scope);
   if (params == nullptr) { Ice(*sup_scope->AstNode, *sup_scope, "sup block has no generic parameter group"); }
   // The receiver itself, then the classes it extends, each keyed where it resolves ("UnifyInHierarchy").
   const auto receiver_id = sm.CurrentScope->TypeIdOf(*receiver_type);
@@ -1595,7 +1595,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
   // block's pattern, solved: the receiver.
   auto fits = Vec<TypeId>();
   for (auto const *const block : blocks) {
-    auto const *const params = sup_attachment::GetSupGnParamsFromScope(*block);
+    auto const *const params = sup_blocks::GnParamsOf(*block);
     const auto pattern = block->TypeIdOf(*AstName(block->AstNode));
     if (params == nullptr or pattern == nullptr) { continue; }
     const auto declared = scopes::ParamsDeclaredBy(*params);

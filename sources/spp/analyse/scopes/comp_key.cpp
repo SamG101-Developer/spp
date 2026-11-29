@@ -111,6 +111,14 @@ auto spp::analyse::scopes::IsPackCompId(
   return id != nullptr and id->Kind == CompKey::Part::Pack;
 }
 
+auto spp::analyse::scopes::CompElementOf(
+  const CompId of, const std::uint64_t index) -> CompId {
+  if (of == nullptr) { return nullptr; }
+  const auto has_elements = of->Kind == CompKey::Part::Pack or of->Kind == CompKey::Part::Tuple
+    or of->Kind == CompKey::Part::Array;
+  return has_elements and index < of->Kids.size() ? of->Kids[index] : nullptr;
+}
+
 auto spp::analyse::scopes::IsValueCompId(
   const CompId id) -> bool {
   // If all the parts of a comp id are values, tuples, arrays or

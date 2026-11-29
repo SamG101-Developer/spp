@@ -1243,6 +1243,31 @@ spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
     "Ensure the concrete type meets all requirements of the generic constraint.");
 }
 
+spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
+  Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint) {
+  AddHeader(78, "Generic Constraint Error");
+  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(constraint.ToString()));
+  AddErr(
+    &at, "Comp value provided here as " + INLINE_INFO(comp_value.ToString()) + "; the constraint folds to "
+    + INLINE_INFO(read_constraint.ToString()) + ", which is false");
+  AddFooter(
+    "The comp value does not satisfy the generic constraint.",
+    "Ensure the comp value meets every part of the generic constraint.");
+}
+
+spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
+  Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint, Ast const &enclosing) {
+  AddHeader(78, "Generic Constraint Error");
+  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(constraint.ToString()));
+  AddCtxForErr(&enclosing, "Enclosing generic parameter declared here");
+  AddErr(
+    &at, "Comp value provided here as " + INLINE_INFO(comp_value.ToString()) + "; the constraint reads as "
+    + INLINE_INFO(read_constraint.ToString()) + ", which the enclosing generic's constraints do not imply");
+  AddFooter(
+    "A generic must state what its uses of its own parameters need.",
+    "Add " + INLINE_HELP(read_constraint.ToString()) + " to the enclosing generic parameter's constraint.");
+}
+
 spp::analyse::errors::SppAnnotationTargetNotAnAnnotationError::SppAnnotationTargetNotAnAnnotationError(
   Ast const &call_site, Ast const &target_definition) {
   AddHeader(79, "Annotation Target Not An Annotation Error");

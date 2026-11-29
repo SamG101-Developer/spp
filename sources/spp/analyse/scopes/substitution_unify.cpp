@@ -5,6 +5,7 @@ module spp.analyse.scopes.substitution;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.type_compare;
 import spp.asts.class_prototype_ast;
 import spp.asts.convention_ast;
@@ -44,7 +45,8 @@ namespace spp::analyse::scopes {
   static auto BindType(const std::uint64_t param_id, const sc::TypeId given, Ctx &ctx) -> bool;
 
   /// "BindType" for a comp parameter: the same value each time it is named ("P2[n, n]"). A comp pack is bound to its
-  /// list, and nothing else.
+  /// list, and nothing else. Its constraint is checked once the match is whole ("CompBindingsMeetConstraints"), as an
+  /// atom can name any parameter of its group.
   static auto BindComp(const std::uint64_t param_id, const sc::CompId given, sc::GenericSubst &bindings) -> bool;
 
   /// The variadic type parameter a declared argument is, if it is one: a pack the rest is gathered into.
@@ -104,6 +106,36 @@ auto spp::analyse::scopes::BindComp(const std::uint64_t param_id, const sc::Comp
   auto const *const param = sc::FindGnCompParamById(param_id);
   if (param != nullptr and param->IsVariadic != sc::IsPackCompId(given)) { return false; }
   bindings.CompParams.emplace_back(param_id, given);
+  return true;
+}
+
+auto spp::analyse::scopes::CompBindingsMeetConstraints(
+  sc::GenericSubst const &bindings) -> bool {
+  using spp::analyse::utils::comp_constraints::AtomVerdict;
+  using spp::analyse::utils::comp_constraints::JudgeAtom;
+  const auto atoms_met = [](sc::VariableSymbol const &param, sc::GenericSubst const &with) {
+    return genex::none_of(*param.CompConstraints, [&](auto const &atom) {
+      return JudgeAtom(sc::SubstituteCompId(atom.Id, with)) == AtomVerdict::Unmet;
+    });
+  };
+  for (auto const &[param_id, value] : bindings.CompParams) {
+    auto const *const param = sc::FindGnCompParamById(param_id);
+    if (param == nullptr or param->CompConstraints == nullptr or param->CompConstraints->empty()) { continue; }
+    if (not param->IsVariadic) {
+      if (not atoms_met(*param, bindings)) { return false; }
+      continue;
+    }
+
+    // A pack's constraint holds per element, the pack bound to each in turn ("FindUnmetCompConstraint").
+    if (value == nullptr) { continue; }
+    const auto elements = sc::IsPackCompId(value) ? value->Kids : Vec<sc::CompId>{value};
+    for (const auto element : elements) {
+      auto with = bindings;
+      std::erase_if(with.CompParams, [&](auto const &binding) { return binding.first == param_id; });
+      with.CompParams.emplace_back(param_id, element);
+      if (not atoms_met(*param, with)) { return false; }
+    }
+  }
   return true;
 }
 
@@ -296,7 +328,7 @@ auto spp::analyse::scopes::UnifyTypeIds(
     .Given = given_scope, .Declared = declared_scope, .Bindings = bindings, .CheckVariant = check_variant,
     .CheckConstraints = check_constraints
   };
-  return UnifyType(given, declared, ctx);
+  return UnifyType(given, declared, ctx) and (not check_constraints or CompBindingsMeetConstraints(bindings));
 }
 
 auto spp::analyse::scopes::PatternsOverlap(
