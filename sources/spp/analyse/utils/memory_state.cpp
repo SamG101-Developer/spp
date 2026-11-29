@@ -202,62 +202,42 @@ SPP_MOD_END
 
 auto spp::analyse::utils::memory_state::SnapshotSymbols(
   Vec<VariableSymbol*> const &syms, Scope const &scope) -> ScopeSnapshot {
-  // Create an empty snapshot and load it with the symbols and
-  // the symbols' states.
+  // Snapshots are only taken inside a body ("case" branches,
+  // loops), so there is always a flow to copy.
   auto out = ScopeSnapshot();
-  for (const auto sym : syms) {
-    out.Symbols.emplace_back(sym->SharedFromThis<VariableSymbol>(), StateOf(scope, *sym));
-  }
+  out.TakenOf = syms;
+  out.Flow = FlowOf(scope);
+  SPP_ASSERT(out.Flow != nullptr);
 
-  // Assign the "flow" of the scope into snapshot. This can be
-  // nullptr if scope isn't in a function. Otherwise, bring
-  // across the symbols' states and the loans.
-  out.In = FlowOf(scope);
-  if (out.In != nullptr) {
-    out.States = out.In->States;
-    out.Loans = out.In->Loans;
-  }
+  // Each symbol it was taken of gets its entry in the flow first
+  // ("StateOf" adds one for a symbol not yet touched), so the copy
+  // holds every one of them.
+  for (const auto sym : syms) { StateOf(scope, *sym); }
+  out.States = out.Flow->States;
+  out.Loans = out.Flow->Loans;
   return out;
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::SnapshotFlow(
   Scope const &scope) -> ScopeSnapshot {
-  // Create a new snapshot object, and assign the scope's
-  // "flow" into the snapshot (pointer).
+  // Copy the symbols' states and the loans from the scope's
+  // "flow", which a snapshot always has (see "SnapshotSymbols").
   auto out = ScopeSnapshot();
-  out.In = FlowOf(scope);
-
-  // If the scope had no "flow", then snapshot the symbols
-  // from the scope into the scope's "flow".
-  if (out.In == nullptr) {
-    return SnapshotSymbols(scope.GetAllVarSymbols(), scope);
-  }
-
-  // Copy the symbols' states and the loans from the "flow"
-  // to the scope.
-  out.States = out.In->States;
-  out.Loans = out.In->Loans;
+  out.Flow = FlowOf(scope);
+  SPP_ASSERT(out.Flow != nullptr);
+  out.States = out.Flow->States;
+  out.Loans = out.Flow->Loans;
   return out;
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::RestoreSnapshot(
   ScopeSnapshot const &snapshot) -> void {
-  // Inside a body every symbol state and loan goes back
-  // (not the walk's loop bookkeeping); outside
-  // one, each symbol's own state.
-  if (snapshot.In != nullptr) {
-    snapshot.In->States = snapshot.States;
-    snapshot.In->Loans = snapshot.Loans;
-    return;
-  }
-
-  // Move the state off the snapshot map into the symbol
-  // itself.
-  for (auto const &[sym, state] : snapshot.Symbols) {
-    static_cast<MemoryState&>(*sym->MemInfo) = state;
-  }
+  // Every symbol state and loan goes back (not the walk's loop
+  // bookkeeping).
+  snapshot.Flow->States = snapshot.States;
+  snapshot.Flow->Loans = snapshot.Loans;
 }
 
 /// [CHECKED]
@@ -383,34 +363,24 @@ auto spp::analyse::utils::memory_state::StateOf(
 /// [CHECKED] - Fallbacks & simplify?
 auto spp::analyse::utils::memory_state::StateIn(
   ScopeSnapshot const &snapshot, VariableSymbol const &sym) -> MemoryState {
-  // Look for the symbol in the snapshot. If it is found in
-  // there, get the symbol;s memory and slice it.
-  if (snapshot.In != nullptr) {
-    const auto found = snapshot.States.find(&sym);
-    return found != snapshot.States.end()
-      ? found->second
-      : static_cast<MemoryState const&>(*sym.MemInfo);
-  }
-
-  // Otherwise, loop through the symbols in the snapshot,
-  // look for a symbol match by pointer and return the
-  // associated state.
-  for (auto const &[s, state] : snapshot.Symbols) {
-    if (s.get() == &sym) { return state; }
-  }
-
-  // Final fallback: take the info from the symbol directly.
-  return static_cast<MemoryState const&>(*sym.MemInfo);
+  // Look for the symbol in the snapshot. One the flow had not
+  // touched when it was taken is still in its state as declared,
+  // which is what "StateOf" would have started its entry from.
+  const auto found = snapshot.States.find(&sym);
+  return found != snapshot.States.end()
+    ? found->second
+    : static_cast<MemoryState const&>(*sym.MemInfo);
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::LoansOf(
   Scope const &scope) -> LoanSet& {
-  // Outside any body (a module-level constant), nothing outlives
-  // the expression, but the checks still need a set.
-  static auto outside_any_body = LoanSet();
+  // Outside any body, only a module-level "cmp" statement's value
+  // is checked. Nothing in it outlives the expression, so no loan
+  // is held, but the checks still need a set to look through.
+  static auto module_cmp_loans = LoanSet();
   const auto flow = FlowOf(scope);
-  return flow != nullptr ? flow->Loans : outside_any_body;
+  return flow != nullptr ? flow->Loans : module_cmp_loans;
 }
 
 /// [CHECKED]

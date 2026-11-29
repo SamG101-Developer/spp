@@ -70,15 +70,15 @@ namespace spp::analyse::utils::memory_state {
     /// no check sees it.
     bool Pending = false;
 
-    /// A conflict met while it was held by a holder that acts
-    /// only when used, waiting on the holder's next use.
+    /// A conflict that has been triggered but not raised, because it gets
+    /// raised on the next use, because of the trigger (that was valid on its
+    /// own).
     Opt<LoanConflict> Conflict;
 
-    /// The holder, a borrow binding, was passed on somewhere that
-    /// is not tracked (a block's or a branch's result): whatever
-    /// now carries the borrow can be used without its holder
-    /// being, so a conflict with it is raised at once. Handing it
-    /// on by name ("TransferLoans") tracks it again.
+    /// The holder, a borrow binding, was passed on somewhere that is not
+    /// tracked (a block's or a branch's result): whatever now carries the
+    /// borrow can be used without its holder being, so a conflict with it is
+    /// raised at once. Handing it on by name ("TransferLoans") tracks it again.
     bool Escaped = false;
   };
 
@@ -163,16 +163,16 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryInfo : MemoryState {
   SPP_ATTR_NODISCARD auto Clone() const -> Unique<MemoryInfo>;
 };
 
-/// A saved state, put back by "RestoreSnapshot": inside a body, a
-/// copy of every symbol state and loan in its flow (not its loop
-/// bookkeeping, which belongs to the walk, not to a path); outside
-/// one, the states of the symbols it was taken of
-/// (held, so one replaced in its scope meanwhile is still the one
-/// restored). "Symbols" lists those it was taken of, with their
-/// states, either way.
+/// A saved state, put back by "RestoreSnapshot": a copy of every symbol
+/// state and loan in the body's flow (not its loop bookkeeping, which belongs
+/// to the walk, not to a path). Only taken inside a body: "case" branches and
+/// loops are the paths it saves.
+///
+/// "TakenOf" lists the symbols "SnapshotSymbols" was asked for (each has an
+/// entry in "States"); "Flow" is the flow it was taken from and restores into.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::ScopeSnapshot {
-  Vec<Pair<Shared<VariableSymbol>, MemoryState>> Symbols;
-  FlowState *In = nullptr;
+  Vec<VariableSymbol*> TakenOf;
+  FlowState *Flow = nullptr;
   StableMap<VariableSymbol const*, MemoryState> States;
   LoanSet Loans;
 };
@@ -259,16 +259,19 @@ namespace spp::analyse::utils::memory_state {
 
   /// The memory state of "sym" where "scope" is: its entry in the body's flow
   /// (made from its state as declared on first touch), or, outside any body,
-  /// the symbol's own.
+  /// the symbol's own. That is its state as declared: what Stage 2 (comp
+  /// symbols) and Stage 7 (declarations) write, and what a module-level "cmp"
+  /// statement's Stage 8 reads.
   SPP_EXP_FUN auto StateOf(
     Scope const &scope, VariableSymbol const &sym) -> MemoryState&;
 
-  /// The state of "sym" in "snapshot".
+  /// The state of "sym" in "snapshot", or its state as declared if the flow
+  /// had not touched it.
   SPP_EXP_FUN auto StateIn(
     ScopeSnapshot const &snapshot, VariableSymbol const &sym) -> MemoryState;
 
-  /// The loans held in the body "scope" is in (outside any body,
-  /// a set of their own).
+  /// The loans held in the body "scope" is in (outside any body, the empty
+  /// set a module-level "cmp" statement's checks look through).
   SPP_EXP_FUN auto LoansOf(
     Scope const &scope) -> LoanSet&;
 
@@ -305,7 +308,7 @@ namespace spp::analyse::utils::memory_state {
     LoanSet const &lhs, LoanSet const &rhs) -> bool;
 
   /// The current memory state of each of "syms", and the loans
-  /// held in the body "scope" is in.
+  /// held in the body "scope" is in. "scope" must be in a body.
   SPP_EXP_FUN auto SnapshotSymbols(
     Vec<VariableSymbol*> const &syms,
     Scope const &scope)
@@ -314,8 +317,8 @@ namespace spp::analyse::utils::memory_state {
   /// The whole state of the body "scope" is in, symbols and loans,
   /// for an edge to change and put back (an "exit", the scope ends
   /// a "ret" passes, a guard's edges): every symbol the walk has touched,
-  /// whatever its scope and whether or not it is shadowed (outside
-  /// any body, every symbol visible from "scope").
+  /// whatever its scope and whether or not it is shadowed. "scope"
+  /// must be in a body.
   SPP_EXP_FUN auto SnapshotFlow(
     Scope const &scope)
     -> ScopeSnapshot;
