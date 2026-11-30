@@ -33,6 +33,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_debug;
+import spp.codegen.llvm_drop;
 import spp.compiler.cfg;
 import spp.compiler.compiler_link;
 import spp.compiler.module_tree;
@@ -333,6 +334,7 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
     tree, sm, asts::meta::CompilerStage::kCodeGen, &bar,
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage11_CodeGen(sm, &meta, _LlvmCtxs[i].get());
+      codegen::EmitDynDropThunks(sm, &meta, _LlvmCtxs[i].get());
     });
   bar.Finish();
   utils::stats::BeginPhase("verify-and-lower-coroutines");
