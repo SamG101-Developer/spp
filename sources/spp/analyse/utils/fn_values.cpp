@@ -8,6 +8,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.sup_blocks;
@@ -205,6 +206,10 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
 auto spp::analyse::utils::fn_values::InstantiateFnValue(
   TypeRef const &value, TypeRef const &target,
   ScopeManager *sm, CompilerMetaData *meta) -> void {
+
+  // A borrow coerced into a borrow of a "dyn" type needs the value's type's
+  // copy of each of its vtable's slots.
+  dyn_dispatch::RequireVtable(value, target, sm, meta);
 
   // A tuple or an array holds its function values element by
   // element, as "codegen::CoerceToSlot" builds them: "(f, 1)"
