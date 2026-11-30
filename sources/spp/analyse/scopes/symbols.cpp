@@ -1318,6 +1318,10 @@ auto spp::analyse::scopes::TypeRef::SameAs(
   return Id != nullptr and Id == that.Id and Conv == that.Conv;
 }
 
+auto spp::analyse::scopes::TypeRef::IsCopy() const -> bool {
+  return Symbol != nullptr and not IsBorrowed() and Symbol->IsCopyable();
+}
+
 auto spp::analyse::scopes::TypeRef::IsMoveOnly() const -> bool {
   return Symbol != nullptr and not IsNever and not IsBorrowed() and not Symbol->IsCopyable();
 }

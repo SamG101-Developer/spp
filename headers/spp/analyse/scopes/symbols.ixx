@@ -179,6 +179,11 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
   /// never exists. No type is not move-only.
   SPP_ATTR_NODISCARD auto IsMoveOnly() const -> bool;
 
+  /// Whether using a value of this type, held this way, by name copies it, leaving the original in place: a "Copy"
+  /// type held by value. A borrow, shared or not, is used up where it is passed or bound by name ("f(a)", "let b = a");
+  /// "&a" / "&mut a" lends it instead. Not "not IsMoveOnly()": a borrow is used up, but owns nothing to drop.
+  SPP_ATTR_NODISCARD auto IsCopy() const -> bool;
+
   /// The same type held by value ("Str" for "&Str"), without the
   /// clone a type's own "WithoutConvention" makes.
   SPP_ATTR_NODISCARD auto WithoutConvention() const -> TypeRef {
