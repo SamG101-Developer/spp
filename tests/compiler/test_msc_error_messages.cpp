@@ -233,3 +233,48 @@ TEST(TestErrorMessages, test_unknown_attribute_suggests_through_forwarding) {
 )");
   EXPECT_NE(text.find("did you mean 'value'?"), std::string::npos) << text;
 }
+
+// A variant and a "dyn" type are shown as they are written ("A or B", "dyn W"), not as the classes they stand for.
+
+TEST(TestErrorMessages, test_variant_shown_as_its_members_joined_by_or) {
+  const auto text = TypeMismatchText(R"(
+  fun f(a: S32 or Bool) -> Void {
+    let x: S32 = a
+  }
+)");
+  EXPECT_NE(text.find("Found type Bool or S32"), std::string::npos) << text;
+  EXPECT_EQ(text.find("std::variant::Var["), std::string::npos) << text;
+}
+
+TEST(TestErrorMessages, test_borrowed_variant_shown_bracketed) {
+  const auto text = TypeMismatchText(R"(
+  fun f(a: &std::variant::Var[S32, Bool]) -> Void {
+    let x: S32 = a
+  }
+)");
+  EXPECT_NE(text.find("&(Bool or S32)"), std::string::npos) << text;
+}
+
+TEST(TestErrorMessages, test_variant_inside_a_generic_argument_shown_as_written) {
+  const auto text = TypeMismatchText(R"(
+  fun f(a: Opt[S32 or Bool]) -> Void {
+    let x: S32 = a
+  }
+)");
+  EXPECT_NE(text.find("Opt[T=Bool or S32]"), std::string::npos) << text;
+}
+
+TEST(TestErrorMessages, test_dyn_type_shown_as_written) {
+  const auto text = TypeMismatchText(R"(
+  cls Widget { }
+  sup Widget {
+    !public !virtual_method
+    fun id(&self) -> S32 { ret 1 }
+  }
+  fun f(w: &dyn Widget) -> Void {
+    let x: S32 = w
+  }
+)");
+  EXPECT_NE(text.find("Found type &dyn Widget"), std::string::npos) << text;
+  EXPECT_EQ(text.find("std::dynamic::Dyn["), std::string::npos) << text;
+}

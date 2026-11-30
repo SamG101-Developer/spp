@@ -79,6 +79,80 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A handle moved into another binding carries its borrows with it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_handle_moved_by_let_keeps_its_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cor c(a: &Str) -> Gen[&StrView] {
+    gen "0"
+  }
+
+  fun f() -> Void {
+    let x = Str::from("1")
+    let h = c(&x)
+    let mut h2 = h
+    std::mem::ops::drop(x)
+    let r = h2.res()
+  }
+)");
+
+// A handle destructured out of what holds it carries its borrows with it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_handle_destructured_keeps_its_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cor c(a: &Str) -> Gen[&StrView] {
+    gen "0"
+  }
+
+  fun f() -> Void {
+    let x = Str::from("1")
+    let p = (c(&x), 1)
+    let (mut h, n) = p
+    std::mem::ops::drop(x)
+    let r = h.res()
+  }
+)");
+
+// A handle destructured out of what holds it keeps the borrows after that holder's scope ends.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_handle_destructured_keeps_its_borrows_past_its_source,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cor c(a: &Str) -> Gen[&StrView] {
+    gen "0"
+  }
+
+  fun f() -> Void {
+    let x = Str::from("1")
+    let mut g: Gen[&StrView]
+    {
+      let p = (c(&x), 1)
+      let (h, n) = p
+      g = h
+    }
+    std::mem::ops::drop(x)
+    let r = g.res()
+  }
+)");
+
+// A handle moved within the frame, with nothing it borrows touched after, is fine.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMemLoans,
+  test_valid_handle_moved_by_let, R"(
+  cor c(a: &Str) -> Gen[&StrView] {
+    gen "0"
+  }
+
+  fun f() -> Void {
+    let x = Str::from("1")
+    let h = c(&x)
+    let mut h2 = h
+    let r = h2.res()
+  }
+)");
+
 // A "&mut" a generator yielded points into the generator, which cannot be consumed while it is held.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestMemLoans,

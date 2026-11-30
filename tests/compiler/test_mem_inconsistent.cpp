@@ -182,10 +182,10 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+// Moved within the frame, a holder hands its loans on: "h" holds them until its branch ends.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAstMemoryInconsistent,
-  test_invalid_memory_move_escaping_borrow_container_in_branch,
-  SppMovingEscapingBorrowedMemoryError, R"(
+  test_valid_memory_move_escaping_borrow_container_in_branch, R"(
   cls Point {
     !public x: Str
     !public y: Str

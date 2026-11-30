@@ -1193,3 +1193,21 @@ TEST(SppParser, ParseIntersectionTypeIsNotSupported) {
     EXPECT_NE(e.Message.find("Intersection types (\"A and B\") are not supported"), spp::Str::npos) << e.Message;
   }
 }
+
+SPP_TEST_SHOULD_PASS_SYNTACTIC(
+  ParseDynType, R"(
+  fun f(a: &dyn Widget, b: &mut dyn std::Widget, c: Single[dyn Widget]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseDynIsAKeyword, R"(
+  fun f() -> Void {
+    let dyn = 1
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseDynTwice, R"(
+  cls Widget { }
+  fun f(w: &dyn dyn Widget) -> Void { }
+)");

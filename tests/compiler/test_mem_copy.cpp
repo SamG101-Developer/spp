@@ -148,3 +148,87 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     std::mem::ops::drop(y)
   }
 )");
+
+// A borrow, shared or not, is used up where it is passed or bound by name: "&a" / "&mut a" lends it instead. Whether
+// what it borrows is "Copy" does not matter.
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_copy_variant_of_a_shared_borrow,
+  SppUninitializedMemoryUseError, R"(
+  cls CopyBorrowed { !public x: S32 }
+
+  fun f(c: &CopyBorrowed) -> Void {
+    let r: &CopyBorrowed or None = c
+    let a = r
+    let b = r
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_shared_borrow_passed_twice,
+  SppUninitializedMemoryUseError, R"(
+  fun read(s: &S32) -> Void { }
+
+  fun f(s: &S32) -> Void {
+    read(s)
+    read(s)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstMemoryCopy,
+  test_valid_shared_borrow_lent_then_passed, R"(
+  fun read(s: &Str) -> Void { }
+
+  fun f(s: &Str) -> Void {
+    read(&s)
+    read(s)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_mut_borrow_of_a_copy_type_bound_twice,
+  SppUninitializedMemoryUseError, R"(
+  fun f(n: &mut S32) -> Void {
+    let a = n
+    let b = n
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstMemoryCopy,
+  test_valid_mut_borrow_lent_then_passed, R"(
+  fun bump(n: &mut S32) -> Void { n@ += 1 }
+
+  fun f(n: &mut S32) -> Void {
+    bump(&mut n)
+    bump(n)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_borrow_never_meets_copy,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun needs_copy[T: Copy]() -> Void { }
+
+  fun f() -> Void {
+    needs_copy[&S32 or None]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstMemoryCopy,
+  test_invalid_copy_variant_of_a_mut_borrow,
+  SppUninitializedMemoryUseError, R"(
+  cls CopyBorrowedMut { !public x: S32 }
+
+  fun f(c: &mut CopyBorrowedMut) -> Void {
+    let r: &mut CopyBorrowedMut or None = c
+    let a = r
+    let b = r
+  }
+)");

@@ -560,3 +560,56 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
   fun f() -> Void { let x = X2[Bool]() }
 )");
+
+// A method's "$" mock type is read by identity with "Self" substituted, before it is analysed. A bare defaulted
+// template beside "Self" in its signature ("Str", a "use" of "Str[A=GlobalAlloc]" through the prelude) must still be
+// filled with its defaults there, as it is anywhere else: it once read as "Str[A=A]", and stage 5 crashed.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_method_naming_self_and_a_use_of_a_defaulted_template, R"(
+  cls Serializer { }
+  sup Serializer {
+    !public
+    !abstract_method
+    fun save(obj: &Self) -> Str { }
+  }
+  sup Str ext Serializer {
+    fun save(obj: &Self) -> Str { ret obj.clone() }
+  }
+
+  fun f(s: &Str) -> Str { ret Str::save(s) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_method_naming_self_and_a_use_of_a_defaulted_template_as_a_parameter, R"(
+  cls Serializer { }
+  sup Serializer {
+    !public
+    !abstract_method
+    fun load(str: Str) -> Self { }
+  }
+  sup Str ext Serializer {
+    fun load(str: Str) -> Self { ret str }
+  }
+
+  fun f(s: Str) -> Str { ret Str::load(s) }
+)");
+
+// The same shape for a template declared here, named bare without a "use".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_method_naming_self_and_a_defaulted_template, R"(
+  cls Foo[A=Bool] { }
+  cls Serializer { }
+  sup Serializer {
+    !public
+    !abstract_method
+    fun save(obj: &Self) -> Foo[Bool] { }
+  }
+  sup Foo ext Serializer {
+    fun save(obj: &Self) -> Foo { ret Foo() }
+  }
+
+  fun f(x: &Foo) -> Foo[Bool] { ret Foo::save(x) }
+)");

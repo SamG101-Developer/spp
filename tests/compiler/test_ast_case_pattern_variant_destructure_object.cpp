@@ -493,3 +493,18 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     }
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CasePatternVariantDestructureObjectAst,
+  test_valid_destructure_a_borrowed_member, R"(
+  cls BorrowedPoint { !public x: S32 }
+
+  fun x_of(p: &BorrowedPoint) -> S32 {
+    let r: &BorrowedPoint or None = p
+    let got = case r of {
+      is &BorrowedPoint(x) { x }
+      else { -1 }
+    }
+    ret got
+  }
+)");
