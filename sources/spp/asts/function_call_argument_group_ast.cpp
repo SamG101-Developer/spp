@@ -289,11 +289,15 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
     // would be moved out while its owner still owns it, and freed
     // twice. The checks below miss it - moving a borrow variable is
     // fine, and a chained receiver is a temporary with no symbol.
+    // Of a "Copy" type, the receiver is a copy of the value behind
+    // the borrow ("x.add_wrapping(1)" with "x: &mut U64"): the
+    // borrow is read, not passed on.
+    auto copies_through_borrow = false;
     if (is_receiver and arg->Conv == nullptr) {
       const auto self_param = target->FnParamGroup->GetSelfParam();
       const auto receiver = arg->Val->InferTypeRef(sm, meta);
-      if (self_param != nullptr and self_param->Conv == nullptr and receiver.IsBorrowed()
-        and receiver.WithoutConvention().IsMoveOnly()) {
+      copies_through_borrow = self_param != nullptr and self_param->Conv == nullptr and receiver.IsBorrowed();
+      if (copies_through_borrow and receiver.WithoutConvention().IsMoveOnly()) {
         auto const *where_borrow = sym != nullptr and sym->MemInfo->AstBorrowed != nullptr
           ? sym->MemInfo->AstBorrowed
           : static_cast<Ast const*>(arg->Val.get());
@@ -345,7 +349,12 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
       // Ensure that attributes aren't being moved off of a borrowed value. Mark the move or partial move of the
       // argument. Function calls can only imply an inner scope, so it is guaranteed that lifetimes aren't being
       // extended.
-      mem_utils::ValidateSymbolMemory(*arg->Val, *arg, *sm, meta);
+      if (copies_through_borrow) {
+        mem_utils::ValidateSymbolMemory(*arg->Val, *arg, *sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+      }
+      else {
+        mem_utils::ValidateSymbolMemory(*arg->Val, *arg, *sm, meta);
+      }
 
       // A borrow passed on as it is - a borrow parameter - is held
       // by a coroutine or future just as one written "&x" is.
@@ -361,7 +370,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
       // Check the move doesn't overlap with any borrows. This is to ensure that "f(&x, x)" can never happen,
       // because the first argument requires the owned object to outlive the function call, and moving it as the
       // second argument breaks this. Doesn't apply to copyable types.
-      if (not arg->Val->InferTypeRef(sm, meta).Symbol->IsCopyable()) {
+      if (not arg->Val->InferTypeRef(sm, meta).IsCopy()) {
         borrows::CheckAgainstLoans(
           regions::PlaceAtOf(*arg->Val, *sm->CurrentScope), true, loans, call_loans, *arg->Val, *sm);
       }
