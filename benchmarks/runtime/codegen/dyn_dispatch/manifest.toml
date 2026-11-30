@@ -1,0 +1,14 @@
+description = "1024 heap shapes of three types behind a dyn pointer, summed through a virtual area() 100k times, then dropped through the vtable"
+layer = "core"
+output = "exact"
+covers = [
+  "codegen:llvm_coerce",
+  "codegen:llvm_cfi",
+  "codegen:llvm_drop",
+  "ast:postfix_expression_operator_function_call",
+]
+gaps = [
+  "the call itself is C's (load data, vtable and slot, call indirect); each is KCFI-checked first (3 instructions), which the C and Rust builds are not",
+  "each method zeroes 4 call-clobbered registers before returning (the call-used-register hardening); the C and Rust builds do not",
+  "the U64 multiply in each area() and the += are overflow-checked, as in Rust; the C build traps on signed overflow only",
+]
