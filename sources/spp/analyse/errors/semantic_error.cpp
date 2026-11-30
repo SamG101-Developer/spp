@@ -24,6 +24,7 @@ import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
+import spp.asts.convention_ast;
 import spp.asts.coroutine_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_group_ast;
@@ -32,6 +33,7 @@ import spp.asts.function_parameter_self_ast;
 import spp.asts.function_parameter_variadic_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_ast;
+import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
@@ -47,8 +49,10 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
 import colex;
+import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -96,6 +100,12 @@ namespace spp::analyse::errors {
   /// std::num::sized_integer::SizedInteger[...])".
   static auto TypeForMessage(Ast const &ast) -> Str;
 
+  /// A type as it would be written: "A or B" for a variant
+  /// ("std::variant::Var[A, B]"), "dyn W" for a "dyn" type
+  /// ("std::dynamic::Dyn[T=W]"), at any depth; any other type
+  /// as it prints. Names stay qualified.
+  static auto SugaredTypeText(TypeAst const &type) -> Str;
+
   /// Follow a call expression back to the ast that was actually
   /// written (not transformed). Postfix expressions move into
   /// the rhs to test for an mapped function call. Allows for the
@@ -123,9 +133,71 @@ auto spp::analyse::errors::TypeForMessage(Ast const &ast) -> Str {
   // Get the written text, ie how the type was written in the
   // source code, like "S32", and provide the written type
   // alongside the qualified type, if they are different.
+  full = SugaredTypeText(*type);
   auto const &written = type->WrittenText();
   if (written.empty() or written == full) { return full; }
   return written + " (aka " + full + ")";
+}
+
+auto spp::analyse::errors::SugaredTypeText(TypeAst const &type) -> Str {
+  // Only a type naming one of the two is rebuilt; any other prints as it always has. Diagnostics only, so the names are
+  // read as text.
+  auto plain = type.ToString();
+  if (not plain.contains("std::variant::Var[") and not plain.contains("std::dynamic::Dyn[")) { return plain; }
+
+  const auto conv = type.GetConvention();
+  const auto conv_text = conv != nullptr ? conv->ToString() : Str();
+  const auto bare = conv != nullptr ? type.WithoutConvention() : nullptr;
+  auto const &bare_type = bare != nullptr ? *bare : type;
+  const auto ns = bare_type.NsParts()
+    | genex::views::transform([](auto const *part) { return part->ToString(); })
+    | genex::to<Vec>();
+  const auto parts = bare_type.TypeParts();
+  const auto type_args = [](asts::TypeIdentifierAst const &part) {
+    return part.GnArgGroup == nullptr ? Vec<asts::GenericArgumentAst*>() : part.GnArgGroup->GetTypeArgs();
+  };
+
+  // A variant reads as its members joined by "or"; a member that is a variant itself is bracketed, and so is the whole
+  // when it is borrowed ("&(A or B)", not "&A or B", which is a variant of "&A").
+  if (parts.size() == 1 and ns == Vec<Str>{"std", "variant"} and parts[0]->Name == "Var") {
+    auto members = Vec<Str>();
+    for (auto const *arg : type_args(*parts[0])) {
+      auto member = SugaredTypeText(*arg->TypeVal);
+      const auto nested = member.contains(" or ") and arg->TypeVal->GetConvention() == nullptr
+        and not member.starts_with('(');
+      members.push_back(nested ? "(" + member + ")" : std::move(member));
+    }
+    auto joined = Str();
+    for (auto const &[i, member] : members | genex::views::enumerate) { joined += (i == 0 ? "" : " or ") + member; }
+    return conv != nullptr ? conv_text + "(" + joined + ")" : joined;
+  }
+
+  // A "dyn" type reads as "dyn" and the type it is over, bracketed when that is a variant.
+  if (parts.size() == 1 and ns == Vec<Str>{"std", "dynamic"} and parts[0]->Name == "Dyn") {
+    const auto args = type_args(*parts[0]);
+    if (args.size() == 1) {
+      auto over = SugaredTypeText(*args[0]->TypeVal);
+      if (over.contains(" or ") and not over.starts_with('(')) { over = "(" + over + ")"; }
+      return conv_text + "dyn " + over;
+    }
+  }
+
+  // Anything else holds one somewhere in its generic arguments: rebuilt part by part, each argument sugared.
+  auto text = conv_text;
+  for (auto const &name : ns) { text += name + "::"; }
+  for (auto const &[i, part] : parts | genex::views::enumerate) {
+    if (i > 0) { text += "::"; }
+    text += part->Name;
+    if (part->GnArgGroup == nullptr or part->GnArgGroup->Args.empty()) { continue; }
+    text += "[";
+    for (auto const &[j, arg] : part->GnArgGroup->Args | genex::views::enumerate) {
+      if (j > 0) { text += ", "; }
+      if (arg->KeywordName() != nullptr) { text += arg->KeywordName()->ToString() + "="; }
+      text += arg->IsTypeArg() ? SugaredTypeText(*arg->TypeVal) : arg->CompVal->ToString();
+    }
+    text += "]";
+  }
+  return text;
 }
 
 /// [CHECKED]
@@ -832,6 +904,52 @@ spp::analyse::errors::SppAbstractTypeUseError::SppAbstractTypeUseError(
     "Implement the absent abstract method.");
 }
 
+spp::analyse::errors::SppUnsizedTypeByValueError::SppUnsizedTypeByValueError(
+  Ast const &at, Ast const &held, const StrView what) {
+  AddHeader(133, "Unsized Type By Value Error");
+  AddErr(&at, INLINE_INFO(what) + " holds " + INLINE_INFO(TypeForMessage(held)) + " by value here");
+  AddFooter(
+    "A " + INLINE_NOTE("dyn") + " type has no size of its own: the type of the value is only known at run time. It\n"
+    "can only be reached through a pointer.",
+    "Hold it behind a borrow (" + INLINE_HELP("&dyn W") + ") or a smart pointer (" + INLINE_HELP("Single[dyn W]") + ").");
+}
+
+spp::analyse::errors::SppDynFieldAccessError::SppDynFieldAccessError(
+  Ast const &field, const StrView dyn_type) {
+  AddHeader(134, "Dyn Field Access Error");
+  AddErr(&field, "Field read through " + INLINE_INFO(dyn_type) + " here");
+  AddFooter(
+    "Where a field is stored depends on the value's real type, which a " + INLINE_NOTE("dyn") + " type does not\n"
+    "know: only methods can be called through one.",
+    "Add a method returning the field, and call that.");
+}
+
+spp::analyse::errors::SppSmartPointerLayoutError::SppSmartPointerLayoutError(
+  Ast const &annotation, Ast const &at, const StrView reason) {
+  AddHeader(136, "Smart Pointer Layout Error");
+  AddCtxForErr(&annotation, "Smart pointer declared here");
+  AddErr(&at, Str(reason) + " here");
+  AddFooter(
+    "A " + INLINE_NOTE("!smart_pointer") + " class points at its first generic parameter " + INLINE_NOTE("T") +
+    " through one attribute\nof type " + INLINE_NOTE("NonNull[T]") + ", and holds " + INLINE_NOTE("T") +
+    " nowhere else, so a " + INLINE_NOTE("dyn") + " pointee changes only that attribute.",
+    "Hold the value behind exactly one " + INLINE_HELP("NonNull[T]") + " attribute.");
+}
+
+spp::analyse::errors::SppDynCallNotDispatchableError::SppDynCallNotDispatchableError(
+  Ast const &call, Ast const &cause, const StrView reason, const StrView dyn_type) {
+  AddHeader(135, "Dyn Call Not Dispatchable Error");
+  AddCtxForErr(&cause, "Method " + Str(reason) + " here");
+  if (auto const *const site = InstantiatedFrom(); site != nullptr) {
+    AddCtxForErr(site, "Instantiated here, making the call one through " + INLINE_INFO(dyn_type));
+  }
+  AddErr(&call, "Called through " + INLINE_INFO(dyn_type) + " here");
+  AddFooter(
+    "A call through a " + INLINE_NOTE("dyn") + " type runs the real type's copy of the method, found at run time from\n"
+    "a pointer to the value alone. A method that " + INLINE_NOTE(reason) + " cannot be called that way.",
+    "Call it on the real type, or call another method that does not.");
+}
+
 spp::analyse::errors::SppArgumentNameInvalidError::SppArgumentNameInvalidError(
   Ast const &target, const StrView target_what, Ast const &source, const StrView source_what) {
   AddHeader(46, "Argument Name Invalid Error");
@@ -1052,7 +1170,7 @@ spp::analyse::errors::SppSuperimpositionExtensionMethodInvalidError::SppSuperimp
 spp::analyse::errors::SppSuperimpositionExtensionNonVirtualMethodOverriddenError::SppSuperimpositionExtensionNonVirtualMethodOverriddenError(
   Ast const &new_method, Ast const &base_method, Ast const &super_class) {
   AddHeader(63, "Superimposition Extension Non-Virtual Method Overridden Error");
-  AddCtxForErr(&base_method, "Base non-virtual method of " + INLINE_INFO(super_class.ToString()) + " defined here");
+  AddCtxForErr(&base_method, "Base non-virtual method of " + INLINE_INFO(TypeForMessage(super_class)) + " defined here");
   AddCtxForErr(&super_class, "Super class extended here");
   AddErr(&new_method, "Override of non-virtual method defined here");
   AddFooter(
@@ -1159,8 +1277,8 @@ spp::analyse::errors::SppGenericParameterConflictError::SppGenericParameterConfl
   Ast const &param, Ast const &first_infer, Ast const &second_infer, Ast const &first_at, Ast const &second_at) {
   AddHeader(71, "Generic Parameter Inferred Conflict Inferred Error");
   AddCtxForErr(&param, "Generic parameter defined here");
-  AddCtxForErr(&first_at, "Generic inferred as " + INLINE_INFO(first_infer.ToString()));
-  AddErr(&second_at, "Generic inferred as " + INLINE_INFO(second_infer.ToString()));
+  AddCtxForErr(&first_at, "Generic inferred as " + INLINE_INFO(TypeForMessage(first_infer)));
+  AddErr(&second_at, "Generic inferred as " + INLINE_INFO(TypeForMessage(second_infer)));
   AddFooter(
     "There is a conflict between inferred types for this generic parameter.",
     "Resolve the inference conflict.");
@@ -1246,7 +1364,7 @@ spp::analyse::errors::SppInvalidCompTimeOperationError::SppInvalidCompTimeOperat
 spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
   Ast const &constraint, Ast const &concrete_type) {
   AddHeader(78, "Generic Constraint Error");
-  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(constraint.ToString()));
+  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(TypeForMessage(constraint)));
   AddErr(&concrete_type, "Concrete type provided here as " + INLINE_INFO(TypeForMessage(concrete_type)));
   AddFooter(
     "The concrete type does not satisfy the generic constraint.",
@@ -1256,7 +1374,7 @@ spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
 spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
   Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint) {
   AddHeader(78, "Generic Constraint Error");
-  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(constraint.ToString()));
+  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(TypeForMessage(constraint)));
   AddErr(
     &at, "Comp value provided here as " + INLINE_INFO(comp_value.ToString()) + "; the constraint folds to "
     + INLINE_INFO(read_constraint.ToString()) + ", which is false");
@@ -1268,7 +1386,7 @@ spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
 spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
   Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint, Ast const &enclosing) {
   AddHeader(78, "Generic Constraint Error");
-  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(constraint.ToString()));
+  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(TypeForMessage(constraint)));
   AddCtxForErr(&enclosing, "Enclosing generic parameter declared here");
   AddErr(
     &at, "Comp value provided here as " + INLINE_INFO(comp_value.ToString()) + "; the constraint reads as "

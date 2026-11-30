@@ -65,6 +65,10 @@ use(spp::analyse::errors, struct SppObjectInitializerVariantError);
 use(spp::analyse::errors, struct SppObjectInitializerZeroTypeError);
 use(spp::analyse::errors, struct SppObjectInitializerGeneratorError);
 use(spp::analyse::errors, struct SppAbstractTypeUseError);
+use(spp::analyse::errors, struct SppUnsizedTypeByValueError);
+use(spp::analyse::errors, struct SppDynFieldAccessError);
+use(spp::analyse::errors, struct SppDynCallNotDispatchableError);
+use(spp::analyse::errors, struct SppSmartPointerLayoutError);
 use(spp::analyse::errors, struct SppArgumentNameInvalidError);
 use(spp::analyse::errors, struct SppArgumentMissingError);
 use(spp::analyse::errors, struct SppFunctionCallAbstractFunctionError);
@@ -494,6 +498,32 @@ SPP_EXP_CLS struct spp::analyse::errors::SppObjectInitializerGeneratorError fina
 
 SPP_EXP_CLS struct spp::analyse::errors::SppAbstractTypeUseError final : SemanticError {
   explicit SppAbstractTypeUseError(Ast const &type, Ast const &unimplemented);
+};
+
+/// A "dyn" type ("Dyn[W]") held by value at "at": a written type that is or holds one, a field an instance substitutes
+/// one into, a by-value parameter or return of a call, or one measured by "size_of"/"align_of". "held" is the "dyn"
+/// type found, "what" the position.
+SPP_EXP_CLS struct spp::analyse::errors::SppUnsizedTypeByValueError final : SemanticError {
+  explicit SppUnsizedTypeByValueError(Ast const &at, Ast const &held, StrView what);
+};
+
+/// A field read through a "dyn" type ("w.name" with "w: &dyn W"): where a field is depends on the value's real type,
+/// which is not known. "field" is the name written, "dyn_type" the "dyn" type it was read through.
+SPP_EXP_CLS struct spp::analyse::errors::SppDynFieldAccessError final : SemanticError {
+  explicit SppDynFieldAccessError(Ast const &field, StrView dyn_type);
+};
+
+/// A method called through a "dyn" type that no vtable slot can hold: "cause" is the
+/// part of its declaration that rules it out, "reason" says what that part does ("takes self by value"). Inside an
+/// instantiation, the site it was asked for is shown too, as the call reaches "dyn" only through what it was given.
+/// A "!smart_pointer" class whose layout is not one "T" behind one "NonNull[T]": "at" is
+/// the part that breaks it, "reason" what is wrong with it.
+SPP_EXP_CLS struct spp::analyse::errors::SppSmartPointerLayoutError final : SemanticError {
+  explicit SppSmartPointerLayoutError(Ast const &annotation, Ast const &at, StrView reason);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppDynCallNotDispatchableError final : SemanticError {
+  explicit SppDynCallNotDispatchableError(Ast const &call, Ast const &cause, StrView reason, StrView dyn_type);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppArgumentNameInvalidError final : SemanticError {
