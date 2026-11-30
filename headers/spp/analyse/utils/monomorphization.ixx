@@ -14,6 +14,7 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::scopes, struct TypeSymbol);
+use(spp::asts, struct Ast);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeIdentifierAst);
@@ -76,10 +77,12 @@ namespace spp::analyse::utils::monomorphization {
   /// As "FindOrMakeFnInstance", for arguments already named (read
   /// off a "sup" block that binds them: a destructor, a function
   /// value), and require the instance, so it is analysed and
-  /// emitted.
+  /// emitted. "at" is what asked for it (a drop point), shown with an
+  /// error in its body ("Instantiated here"); none for a request no
+  /// source position stands for.
   SPP_EXP_FUN auto RequireFnInstance(
     FunctionPrototypeAst *fn_proto, Scope const *fn_scope, TypeId args_id,
-    ScopeManager *sm, CompilerMetaData *meta) -> FunctionPrototypeAst*;
+    ScopeManager *sm, CompilerMetaData *meta, asts::Ast const *at = nullptr) -> FunctionPrototypeAst*;
 
   /// The instance of "fn_proto" for the arguments whose identity
   /// is "args_id", once required ("RequireFnInstance"): the

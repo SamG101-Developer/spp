@@ -1231,10 +1231,11 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   new_cls_sym->InstanceOf = old_cls_sym.get();
   new_cls_sym->DeclaredAbi = old_cls_sym->DeclaredAbi;
   new_cls_sym->Id = args_id;
+  new_cls_sym->IsConcrete = scopes::IsConcreteTypeId(args_id);
   if (const auto tmpl = scopes::HeaderOf(args_id).Symbol(); tmpl != nullptr) {
     tmpl->Instances[scopes::BareOf(args_id)] = new_cls_sym.get();
+    tmpl->HasConcreteInstance = tmpl->HasConcreteInstance or new_cls_sym->IsConcrete;
   }
-  new_cls_sym->IsConcrete = scopes::IsConcreteTypeId(args_id);
   new_cls_scope_ptr->LinkedTypeSymbol = new_cls_sym;
 
   /** ALIAS LOGIC **/
@@ -1584,7 +1585,8 @@ auto spp::analyse::utils::monomorphization::RequireFnInstance(
   Scope const *fn_scope,
   const TypeId args_id,
   ScopeManager *sm,
-  CompilerMetaData *meta)
+  CompilerMetaData *meta,
+  asts::Ast const *at)
   -> FunctionPrototypeAst* {
   // The arguments arrive already named - they are read off a
   // "sup" block that has bound them - so there is nothing here
@@ -1592,7 +1594,7 @@ auto spp::analyse::utils::monomorphization::RequireFnInstance(
   // whole of what a call site would reach.
   const auto instance = get<0>(FindOrMakeFnInstance(
     fn_proto, fn_scope, args_id, nullptr, sm, meta));
-  instance->RequireGnSubstitution();
+  instance->RequireGnSubstitution(at, at != nullptr ? sm->CurrentScope : nullptr);
   return instance;
 }
 
