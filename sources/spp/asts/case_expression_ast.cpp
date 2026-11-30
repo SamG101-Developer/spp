@@ -298,9 +298,11 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   const auto condition = drop_utils::TemporaryRegion(*sm->CurrentScope);
   if (_TestsConditionDirectly()) { BinaryExpressionAst::MarkCondition(*Cond); }
   Cond->Stage8_CheckMemory(sm, meta);
+  // A subject a branch takes stays in the frame: the branch's
+  // bindings read it, and what it holds loans of stays locked.
   mem_utils::ValidateSymbolMemory(
     *Cond, *Cond, *sm, meta,
-    {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+    {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false, .Dest = mem_utils::MoveDest::kStaysInFrame});
 
   // The subject, when it is a value this "case" can take
   // one it owns (not a borrow, which is someone else's to
