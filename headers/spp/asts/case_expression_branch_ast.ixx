@@ -25,7 +25,8 @@ use(spp::asts, struct TypeAst);
 /// A branch on a "case" block. It contains the patterns to
 /// match the "case" expression against, can be "guarded", and
 /// contains the body of the block.
-SPP_EXP_CLS struct spp::asts::CaseExpressionBranchAst final : Ast, mixins::TypeInferrableAst {
+SPP_EXP_CLS struct
+  spp::asts::CaseExpressionBranchAst final : Ast, mixins::TypeInferrableAst {
   SPP_AST_KEY_FUNCTIONS(CaseExpressionBranchAst);
 
   /// The optional comparison operator, for pattern matching
@@ -61,17 +62,24 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionBranchAst final : Ast, mixins::TypeI
 
   ~CaseExpressionBranchAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(
+    ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(
+    ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(
+    ScopeManager *sm, CompilerMetaData *meta,
+    LlvmCtx *ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto EvaluateCompTime(
+    ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(
+    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+  auto InferTypeRef(
+    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
 
   /// The plan of the "case" this branch is in, and where this branch
   /// is in it: the tests its patterns make are read from there.
@@ -85,8 +93,11 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionBranchAst final : Ast, mixins::TypeI
   /// The states just before and just after the guard ran, as stage
   /// 8 last left them (the patterns' own effects are in both); none
   /// without a guard.
-  SPP_ATTR_NODISCARD auto StateBeforeGuard() const -> analyse::utils::memory_state::ScopeSnapshot const*;
-  SPP_ATTR_NODISCARD auto StateAfterGuard() const -> analyse::utils::memory_state::ScopeSnapshot const*;
+  SPP_ATTR_NODISCARD auto StateBeforeGuard() const
+    -> analyse::utils::memory_state::ScopeSnapshot const*;
+
+  SPP_ATTR_NODISCARD auto StateAfterGuard() const
+    -> analyse::utils::memory_state::ScopeSnapshot const*;
 
   /// See "_KeepsTemporary".
   auto SetKeepsTemporary(bool keeps) -> void;
@@ -96,8 +107,9 @@ private:
   /// The block an edge passing this branch over leads to: "next_bb",
   /// or one dropping "drops" (the edge's, in "_Drops") first.
   auto _EdgeToNext(
-    Vec<analyse::utils::drop_utils::OwnedValue> const &drops, Str const &name, llvm::BasicBlock *next_bb,
-    ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::BasicBlock*;
+    Vec<analyse::utils::drop_utils::OwnedValue> const &drops, Str const &name,
+    llvm::BasicBlock *next_bb, ScopeManager *sm, CompilerMetaData *meta,
+    LlvmCtx *ctx) -> llvm::BasicBlock*;
 
   /// Save the generated combined pattern expressions for
   /// codegen, without re-walking asts and scopes, which messes
@@ -121,9 +133,17 @@ private:
   /// early ("meta->LlvmCaseTemporary").
   bool _KeepsTemporary = false;
 
+  /// The pattern this branch binds only once its tags are checked: a
+  /// single destructure of a borrowed member ("is &T(..)"), whose
+  /// payload is a pointer that is null in another member. None when
+  /// the branch binds eagerly ("_CodegenCombinePatterns").
+  SPP_ATTR_NODISCARD auto _LazyBindingPattern() const -> CasePatternVariantAst*;
+
   /// With multiple patterns, the llvm value is a logical OR of
   /// all the pattern matches (analysis guarantees they are all
   /// boolean). With 1 pattern, such as case-of patterns, its
   /// codegen is returned directly.
-  auto _CodegenCombinePatterns(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) const -> llvm::Value*;
+  auto _CodegenCombinePatterns(
+    ScopeManager *sm, CompilerMetaData *meta,
+    LlvmCtx *ctx) const -> llvm::Value*;
 };

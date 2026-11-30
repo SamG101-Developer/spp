@@ -16,6 +16,7 @@ import spp.analyse.utils.pattern_solver;
 import spp.asts.binary_expression_ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.case_pattern_variant_ast;
+import spp.asts.case_pattern_variant_destructure_object_ast;
 import spp.asts.case_pattern_variant_expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
@@ -200,10 +201,27 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
     *ctx->Context, "case.branch.next" + uid, func);
 
   // Get the pattern condition (destructuring bindings checks
-  // happen as part of this - always safe to compute eagerly,
-  // since they are just loads/compares over memory that is
-  // always in-bounds regardless of which variant is selected).
-  const auto cond = _CodegenCombinePatterns(sm, meta, ctx);
+  // happen as part of this). A binding of an owned member reads
+  // memory that is in bounds whichever member is held, so it is
+  // read eagerly. A binding through a borrowed member ("is &T(..)"
+  // on a "&T or None", or a loop over borrows) reads through a
+  // pointer, null in another member: its tags are checked first and
+  // it binds only past them, in a block the body and guard are
+  // reached from.
+  auto *const lazy = _LazyBindingPattern();
+  llvm::Value *cond = nullptr;
+  if (lazy != nullptr) {
+    const auto checks = case_utils::EmitPatternChecks(
+      *_CasePlan, _CasePlan->Branches[_CaseIndex].Checks[0], sm, meta, ctx);
+    const auto bind_bb = llvm::BasicBlock::Create(*ctx->Context, "case.branch.bind" + uid, func);
+    const auto unmatched_bb = Guard != nullptr
+      ? _EdgeToNext(_Drops.BadMatch, "case.branch.unbound" + uid, next_bb, sm, meta, ctx)
+      : next_bb;
+    ctx->Builder.CreateCondBr(checks, bind_bb, unmatched_bb);
+    ctx->Builder.SetInsertPoint(bind_bb);
+    cond = lazy->Stage11_CodeGen(sm, meta, ctx);
+  }
+  else { cond = _CodegenCombinePatterns(sm, meta, ctx); }
 
   // A temporary subject this branch keeps is held from where its patterns matched: a way out of its guard ("?")
   // drops it with the other temporaries, as a way out of its body does.
@@ -369,6 +387,14 @@ auto spp::asts::CaseExpressionBranchAst::InferType(
 auto spp::asts::CaseExpressionBranchAst::InferTypeRef(
   ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
   return Body->InferTypeRef(sm, meta);
+}
+
+auto spp::asts::CaseExpressionBranchAst::_LazyBindingPattern() const -> CasePatternVariantAst* {
+  // One destructure of a borrowed member, which this branch tests alone: anything else binds eagerly.
+  if (Patterns.size() != 1 or _MappedPatFns[0] != nullptr or _CasePlan == nullptr) { return nullptr; }
+  if (_CasePlan->Branches[_CaseIndex].Checks[0].empty()) { return nullptr; }
+  auto const *const object = Patterns[0]->To<CasePatternVariantDestructureObjectAst>();
+  return object != nullptr and object->Type->GetConvention() != nullptr ? Patterns[0].get() : nullptr;
 }
 
 auto spp::asts::CaseExpressionBranchAst::_CodegenCombinePatterns(
