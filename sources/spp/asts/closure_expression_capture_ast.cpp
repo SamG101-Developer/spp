@@ -27,12 +27,13 @@ spp::asts::ClosureExpressionCaptureAst::~ClosureExpressionCaptureAst() = default
 
 auto spp::asts::ClosureExpressionCaptureAst::ConsumesCapture(
   Scope const &scope) const -> bool {
-  // A borrow owns nothing; a copyable value is copied in, so
-  // the outer variable and the closure each have their own.
+  // A capture written as a borrow ("caps &x") lends; a copyable
+  // value is copied in, so the outer variable and the closure each
+  // have their own. Anything else, a borrow variable included, is
+  // moved in ("TypeRef::IsCopy").
   if (Conv != nullptr) { return false; }
   const auto sym = scope.FindVarSymbol(Val->To<IdentifierAst>());
-  const auto type_sym = sym != nullptr ? sym->TypeRefIn(scope).Symbol : nullptr;
-  return type_sym == nullptr or not type_sym->IsCopyable();
+  return sym == nullptr or sym->IsBorrow() or not sym->TypeRefIn(scope).IsCopy();
 }
 
 auto spp::asts::ClosureExpressionCaptureAst::PosStart() const -> std::size_t {

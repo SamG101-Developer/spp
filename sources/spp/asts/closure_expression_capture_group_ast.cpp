@@ -180,7 +180,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // nothing written calls, so its destructor may never have been
       // instantiated: without one a "Vec" would free its buffer without
       // dropping its elements.
-      drop_utils::EnsureDropInstantiated(cap_type, *sm, meta);
+      drop_utils::EnsureDropInstantiated(cap_type, *sm, meta, {}, cap.get());
     }
   }
 }
