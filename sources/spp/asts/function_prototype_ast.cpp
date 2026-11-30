@@ -14,6 +14,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
@@ -273,6 +274,13 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
       const auto is_ref = param_type.GetConvention()->To<ConventionRefAst>() != nullptr;
       const auto is_mut = param_type.GetConvention()->To<ConventionMutAst>() != nullptr;
       if (not is_ref and not is_mut) { continue; }
+
+      // A borrow lowered to something other than a pointer (a "dyn" type's "{data, vtable}" pair, "DynBorrowType"):
+      // the pointer attributes have nothing to apply to.
+      if (not func->Target->getArg(j)->getType()->isPointerTy()) {
+        func->Target->addParamAttr(j, llvm::Attribute::NoUndef);
+        continue;
+      }
 
       func->Target->addParamAttr(j, llvm::Attribute::NonNull);
       func->Target->addParamAttr(j, llvm::Attribute::NoUndef);
@@ -838,7 +846,7 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
 
     sub.Proto->_CheckBodyMemory(&tm, meta);
 
-    _EnsureDropsForBuiltin(*sub.Proto, tm, meta);
+    _EnsureBuiltinRequirements(*sub.Proto, tm, meta, sub.OutermostRequest()->RequiredAt.get());
   }
 }
 
@@ -873,9 +881,9 @@ auto spp::asts::FunctionPrototypeAst::_SkipIfAnalysedAhead(
   return true;
 }
 
-auto spp::asts::FunctionPrototypeAst::_EnsureDropsForBuiltin(
+auto spp::asts::FunctionPrototypeAst::_EnsureBuiltinRequirements(
   FunctionPrototypeAst const &sub_proto, ScopeManager &tm,
-  CompilerMetaData *meta) -> void {
+  CompilerMetaData *meta, Ast const *at) -> void {
   IMPORT_UTILS;
   //
   if (sub_proto.BuiltinAnnotation == nullptr) { return; }
@@ -885,13 +893,22 @@ auto spp::asts::FunctionPrototypeAst::_EnsureDropsForBuiltin(
   auto const *const lowered = sub_proto.Impl->To<FunctionImplementationLoweredAst>();
   const auto err = Str("compiler_builtin instantiation was not lowered");
   if (lowered == nullptr or lowered->Builtin() == nullptr) { Ice(*sub_proto.Name, *tm.CurrentScope, err); }
-  if (lowered->Builtin()->DropsGn.empty()) { return; }
 
-  // The generic is what the instantiation bound, and the scope
+  // The generics are what the instantiation bound, and the scope
   // manager is sitting inside the instantiation's own scope,
-  // which is where that binding lives.
-  const auto t_ast = TypeIdentifierAst::FromString(lowered->Builtin()->DropsGn);
-  drop_utils::EnsureDropInstantiated(TypeRef::Of(*t_ast, *tm.CurrentScope), tm, meta);
+  // which is where those bindings live.
+  auto const &builtin = *lowered->Builtin();
+  if (not builtin.DropsGn.empty()) {
+    const auto t_ast = TypeIdentifierAst::FromString(builtin.DropsGn);
+    drop_utils::EnsureDropInstantiated(TypeRef::Of(*t_ast, *tm.CurrentScope), tm, meta, {}, at);
+  }
+  if (not builtin.VtableGns.first.empty()) {
+    const auto concrete = TypeRef::Of(*TypeIdentifierAst::FromString(builtin.VtableGns.first), *tm.CurrentScope);
+    const auto w = TypeRef::Of(*TypeIdentifierAst::FromString(builtin.VtableGns.second), *tm.CurrentScope);
+    if (concrete.Symbol != nullptr and w.Symbol != nullptr and not concrete.Symbol->AsBound()->IsGn()) {
+      dyn_dispatch::RequireVtableFor(concrete.WithoutConvention(), w.WithoutConvention(), &tm, meta);
+    }
+  }
 }
 
 auto spp::asts::FunctionPrototypeAst::GetFfiSymbolName() const -> Opt<Str> {
@@ -903,6 +920,10 @@ auto spp::asts::FunctionPrototypeAst::GetFfiSymbolName() const -> Opt<Str> {
   const auto symbol_literal = symbol_arg != nullptr ? symbol_arg->Val->To<StringLiteralAst>() : nullptr;
   auto symbol = symbol_literal != nullptr ? symbol_literal->CppVal() : Str();
   return symbol.empty() ? Name->Val : symbol;
+}
+
+auto spp::asts::FunctionPrototypeAst::CallTarget() -> FunctionPrototypeAst* {
+  return this;
 }
 
 auto spp::asts::FunctionPrototypeAst::GetIntrinsicName() const -> Opt<Str> {

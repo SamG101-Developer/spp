@@ -326,6 +326,11 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   virtual auto IsCoroutine() const -> bool = 0;
 
+  /// The prototype a call of this one reaches, whose function is
+  /// the one called: this, except for a "GenOnce" coroutine, which
+  /// is lowered to a subroutine ("CoroutinePrototypeAst").
+  SPP_ATTR_NODISCARD virtual auto CallTarget() -> FunctionPrototypeAst*;
+
   /// A copy of the prototype without its body (the empty one a
   /// prototype is made with), as an instantiation is made: it takes
   /// the template's pristine body ("Source.OriginalImpl") when its
@@ -403,15 +408,16 @@ protected:
   /// Mint the destructor an instantiation of a builtin will call,
   /// if "sub_proto" (the instantiation just analysed) is a builtin
   /// whose lowering destroys one of its generics (its table entry's
-  /// "DropsGn"). Nothing else needs this: an ordinary body
+  /// "DropsGn"), or reads the vtable two of them name ("VtableGns",
+  /// "dyn_dispatch::RequireVtableFor"). Nothing else needs this: an ordinary body
   /// names what it calls, and analysing it instantiates those, but
   /// a builtin has no S++ body at all - see
   /// "drop_utils::EnsureDropInstantiated". "tm" must be positioned
   /// inside the instantiation's own scope, where its generics are
   /// bound.
-  static auto _EnsureDropsForBuiltin(
+  static auto _EnsureBuiltinRequirements(
     FunctionPrototypeAst const &sub_proto, ScopeManager &tm,
-    CompilerMetaData *meta) -> void;
+    CompilerMetaData *meta, Ast const *at) -> void;
 
   SPP_ATTR_NODISCARD auto _IsPureGn(
     ScopeManager *sm, CompilerMetaData *meta, LlvmCtx const *ctx) const
