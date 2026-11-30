@@ -41,6 +41,10 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
   /// still moves unless it is also "Copy".
   AnnotationAst *ZeroTypeAnnotation;
 
+  /// The "!smart_pointer" annotation, if the class has one: its layout
+  /// is checked against it (stage 7).
+  AnnotationAst *SmartPointerAnnotation = nullptr;
+
   /// Optional "!ffi" annotation: the class mirrors a C struct, so
   /// it takes the C convention unless "!conv" names another, and
   /// every attribute has to be one C can hold.
@@ -112,6 +116,11 @@ private:
   Shared<TypeSymbol> _ClsSymbol;
 
   auto _GenerateSymbols(ScopeManager *sm) -> TypeSymbol*;
+
+  /// Check a "!smart_pointer" class's layout (E136): its first
+  /// generic parameter "T" is held by exactly one attribute, whose
+  /// type is exactly "NonNull[T]", and by no other.
+  auto _CheckSmartPointerLayout(ScopeManager const &sm) const -> void;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::ClassPrototypeAst)

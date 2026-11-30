@@ -20,6 +20,7 @@ import spp.asts.class_implementation_ast;
 import spp.asts.convention_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
+import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.token_ast;
@@ -92,6 +93,7 @@ auto spp::asts::ClassPrototypeAst::Clone() const -> Unique<Ast> {
     AstClone(Impl));
   ast->Visibility = Visibility;
   ast->ZeroTypeAnnotation = ZeroTypeAnnotation;
+  ast->SmartPointerAnnotation = SmartPointerAnnotation;
   ast->FfiAnnotation = FfiAnnotation;
   ast->ConvAnnotation = ConvAnnotation;
   ast->_Ctx = _Ctx;
@@ -243,6 +245,10 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
       *ZeroTypeAnnotation, *Impl->Members.front(), "a '!zero_type' class",
       "the type is guaranteed to occupy no storage, and an attribute would give it a size"));
 
+  // A "!smart_pointer" class points at its first generic parameter's "T" through exactly one attribute, of type exactly
+  // "NonNull[T]", and holds "T" nowhere else: a "dyn" pointee then only changes that one attribute.
+  if (SmartPointerAnnotation != nullptr) { _CheckSmartPointerLayout(*sm); }
+
   // An "!ffi" class mirrors a C struct, so a "!conv" on it has to
   // name a foreign convention ("C" itself, or a platform's).
   RaiseIf<SppIdentifierUnknownError>(
@@ -251,6 +257,42 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
 
   Impl->Stage7_AnalyseSemantics(sm, meta);
   sm->MoveOutOfCurrentScope();
+}
+
+auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
+  ScopeManager const &sm) const -> void {
+  IMPORT_UTILS;
+  using generate::common_types_precompiled::NON_NULL;
+  auto const &annotation = *SmartPointerAnnotation;
+
+  // The pointee is the first generic parameter, a type.
+  const auto type_params = GnParamGroup->GetTypeParams();
+  if (GnParamGroup->Params.empty() or type_params.empty() or type_params.front() != GnParamGroup->Params.front().get()) {
+    Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *Name, "no first generic type parameter for the pointee"));
+  }
+  auto const &pointee_param = *GnParamGroup->Params.front();
+  auto const &pointee = *pointee_param.Name->As<TypeIdentifierAst>();
+
+  // Exactly one attribute names it, and that one is "NonNull[T]" itself.
+  auto const *holder = static_cast<ClassAttributeAst const*>(nullptr);
+  for (auto const &member : Impl->Members) {
+    auto const *const attr = member->To<ClassAttributeAst>();
+    if (attr == nullptr or not type_predicates::DoesTypeNameAGnParam(*attr->Type, pointee_param, *sm.CurrentScope)) {
+      continue;
+    }
+    if (holder != nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *attr->Type, "a second attribute holding the pointee")); }
+    holder = attr;
+  }
+  if (holder == nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *Name, "no attribute holding the pointee")); }
+  auto const *const part = holder->Type->LastTypePart();
+  const auto args = part->GnArgGroup->GetTypeArgs();
+  const auto is_non_null = holder->Type->GetConvention() == nullptr
+    and TypeRef::ForKindCheck(*holder->Type, *sm.CurrentScope).IsA(*NON_NULL, *sm.CurrentScope);
+  const auto of_pointee = args.size() == 1 and args[0]->TypeVal->LastTypePart()->Name == pointee.Name
+    and args[0]->TypeVal->TypeParts().size() == 1 and args[0]->TypeVal->LastTypePart()->GnArgGroup->Args.empty();
+  if (not is_non_null or not of_pointee) {
+    Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *holder->Type, "the pointee held other than as NonNull[T]"));
+  }
 }
 
 auto spp::asts::ClassPrototypeAst::Stage8_CheckMemory(
