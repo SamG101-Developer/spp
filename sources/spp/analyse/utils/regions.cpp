@@ -41,10 +41,9 @@ use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 
 namespace spp::analyse::utils::regions {
-  /// A place written out as its root's name and its steps
-  /// ("a.b.c").
-  static auto PlaceText(
-    Place const &place) -> Str;
+  /// A place written out as its root's name and its steps ("a.b.c"). Runs
+  /// through the steps after the root.
+  static auto PlaceText(Place const &place) -> Str;
 }
 
 SPP_MOD_BEGIN
@@ -55,22 +54,25 @@ spp::analyse::utils::regions::PlaceAt::PlaceAt(
   Site(site), Of(std::move(of)) {
 }
 
-spp::analyse::utils::regions::PlaceAt::PlaceAt(PlaceAt const &) = default;
+spp::analyse::utils::regions::PlaceAt::PlaceAt(
+  PlaceAt const &) = default;
 
-spp::analyse::utils::regions::PlaceAt::PlaceAt(PlaceAt &&) noexcept = default;
+spp::analyse::utils::regions::PlaceAt::PlaceAt(
+  PlaceAt &&) noexcept = default;
 
-auto spp::analyse::utils::regions::PlaceAt::operator=(PlaceAt const &) -> PlaceAt& = default;
+auto spp::analyse::utils::regions::PlaceAt::operator=(
+  PlaceAt const &) -> PlaceAt& = default;
 
-auto spp::analyse::utils::regions::PlaceAt::operator=(PlaceAt &&) noexcept -> PlaceAt& = default;
+auto spp::analyse::utils::regions::PlaceAt::operator=(
+  PlaceAt &&) noexcept -> PlaceAt& = default;
 
 spp::analyse::utils::regions::PlaceAt::~PlaceAt() = default;
 SPP_MOD_END
 
-auto spp::analyse::utils::regions::PlaceText(
-  Place const &place) -> Str {
-  // The output string starts as the name on the root variable
-  // symbol. For each part, un-intern the step part and append
-  // to the output string.
+/// [CHECKED]
+auto spp::analyse::utils::regions::PlaceText(Place const &place) -> Str {
+  // The output string starts as the name on the root variable symbol. For each
+  // part, un-intern the step part and append to the output string.
   auto out = place.Root != nullptr ? place.Root->Name->Val : Str();
   for (auto const &step : place.Steps) {
     auto step_text = Str(spp::utils::InternedText(step.Name));
@@ -81,42 +83,41 @@ auto spp::analyse::utils::regions::PlaceText(
 
 auto spp::analyse::utils::regions::PlaceOf(
   Ast const &ast, Scope const &scope) -> Opt<Place> {
-  // Walk in from the outermost step: an attribute, or a
-  // method called on a place, is a step; a dereference is
-  // none. A call of anything else (a function, a value)
-  // hands back a temporary, which is no place.
+  // Walk in from the outermost step. An attribute or a method called on a place
+  // is a step; a dereference is none. A call of anything else (a function, a
+  // value) hands back a temporary, which is no place.
   auto steps = Vec<PlaceStep>();
   auto cur = asts::Unparenthesised(&ast);
   for (; cur->To<PostfixExpressionAst>() != nullptr; cur = asts::Unparenthesised(cur)) {
     const auto postfix = cur->To<PostfixExpressionAst>();
-    // For a runtime member access, get the interned if of
-    // the member being accessed, and add it to the steps.
+    // For a runtime member access, get the interned id of the member being
+    // accessed, and add it to the steps.
     const auto member = postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
     if (member != nullptr) {
       steps.push_back({.Name = member->Name->NameId()});
       cur = postfix->Lhs.get();
     }
 
-    // Break at a static member access, because we are no
-    // longer looking at a place. Move into the left part
-    // of a deref operation.
+    // Break at a static member access, because we are no longer looking at a
+    // place. Move into the left part of a deref operation. Todo: Does this
+    // deref check-and-move go before the runtime member access check?
     else if (IsStaticMemberAccess(cur)) { break; }
     else if (IsDeref(cur)) { cur = postfix->Lhs.get(); }
 
-    // A method call, in whatever form it was written ("v.method(..)", "Type::method(self=v, ..)", or "v[mut i]",
-    // which is "index_mut"), is derived from its receiver: the call's "self" argument, the method a step taken into
-    // it. A call of anything else (a function, a value) hands back a temporary.
+    // A method call, in whatever form it was written (runtime access, static
+    // access off a type + self=obj, indexing), is derived from its receiver;
+    // The call's "self" argument, the method a step taken into it. A call of
+    // anything else (a function, a value) hands back a temporary.
     else if (const auto call = postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
       const auto callee = postfix->Lhs.get();
 
-      // If this is not a static or runtime member being
-      // called as a function, then it is a free function.
+      // If this is not a static or runtime member being called as a function,
+      // then it is a free function. Todo: Namespaced free function?
       if (not IsStaticMemberAccess(callee) and not IsRuntimeMemberAccess(callee)) { return Nullopt; }
 
-      // Get the "receiver" of the call, which is either
-      // the call's "self" argument, or the variable. No
-      // "self" (namespaced free function or static method)
-      // is also a free function.
+      // Get the "receiver" of the call, which is either the call's "self"
+      // argument, or the variable. No "self" (namespaced free function or
+      // static method) is also a free function.
       auto receiver = static_cast<Ast const*>(nullptr);
       for (const auto arg : call->FnArgGroup->GetKeywordArgs()) {
         if (arg->Name->Val == "self") { receiver = arg->Val.get(); }
