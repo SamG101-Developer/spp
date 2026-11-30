@@ -1812,16 +1812,22 @@ auto spp::parse::ParserSpp::ParseBinaryTypeExpression(const std::uint8_t min_pre
 auto spp::parse::ParserSpp::ParseUnaryTypeExpression()
   -> Unique<TypeAst> {
   PARSE_OPTIONAL(p1, ParseUnaryTypeExpressionOpBorrow)
-  PARSE_ZERO_OR_MORE(p2, ParseUnaryTypeExpressionOp, ParseNothing);
-  PARSE_ONCE(p3, [this] { return unique_cast<TypeAst>(ParseTypeIdentifier()); });
-  if (p1 != nullptr) {
-    p2.insert(p2.begin(), unique_cast<TypeUnaryExpressionOperatorAst>(std::move(p1)));
-  }
-  return genex::fold_left(
-    p2 | genex::views::move_reverse, std::move(p3),
+  PARSE_OPTIONAL(p2, ParseKeywordDyn)
+  PARSE_ZERO_OR_MORE(p3, ParseUnaryTypeExpressionOp, ParseNothing);
+  PARSE_ONCE(p4, [this] { return unique_cast<TypeAst>(ParseTypeIdentifier()); });
+  auto inner = genex::fold_left(
+    p3 | genex::views::move_reverse, std::move(p4),
     [](Unique<TypeAst> &&acc, Unique<TypeUnaryExpressionOperatorAst> &&x) {
       return _CreateAst<TypeUnaryExpressionAst>(x, std::move(acc));
     });
+
+  if (p2 != nullptr) {
+    inner = AstClone(asts::generate::common_types::DynType(
+      p2->PosStart(), shared_cast<TypeAst>(std::move(inner))));
+  }
+  if (p1 == nullptr) { return inner; }
+  return _CreateAst<TypeUnaryExpressionAst>(
+    unique_cast<TypeUnaryExpressionOperatorAst>(std::move(p1)), std::move(inner));
 }
 
 auto spp::parse::ParserSpp::ParseUnaryTypeExpressionOp()
@@ -3044,6 +3050,12 @@ auto spp::parse::ParserSpp::ParseKeywordRes()
 auto spp::parse::ParserSpp::ParseKeywordCaps()
   -> Unique<TokenAst> {
   PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_CAPS, lex::SppTokenType::KW_CAPS); });
+  return FORWARD_AST(p1);
+}
+
+auto spp::parse::ParserSpp::ParseKeywordDyn()
+  -> Unique<TokenAst> {
+  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_DYN, lex::SppTokenType::KW_DYN); });
   return FORWARD_AST(p1);
 }
 

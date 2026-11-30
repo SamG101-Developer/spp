@@ -525,6 +525,7 @@ public:
 
   auto ParseKeywordRes() -> Unique<TokenAst>;
   auto ParseKeywordCaps() -> Unique<TokenAst>;
+  auto ParseKeywordDyn() -> Unique<TokenAst>;
 
   auto ParseTokenRaw(lex::RawTokenType tok, lex::SppTokenType mapped_tok) -> Unique<TokenAst>;
 
