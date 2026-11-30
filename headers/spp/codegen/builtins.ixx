@@ -39,6 +39,12 @@ SPP_EXP_CLS struct spp::codegen::builtins::LoweredFnImpl {
   /// the builtin has to make sure it exists.
   Str DropsGn;
 
+  /// The generic parameters naming a concrete type and the type a "dyn" type
+  /// is written over, whose vtable the lowering reads ("Derived", "Base" for
+  /// "is_exactly"); none when empty. No coercion need have made it, so each
+  /// instantiation of the builtin makes sure it exists.
+  Pair<Str, Str> VtableGns;
+
   /// Lowers a direct call in place of the call, from the argument values, for a
   /// lowering that has to sit in the caller's own code, like a branch hint.
   /// Effectively a function that doesn't have even an IR body, but rather
