@@ -102,6 +102,13 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
     TypeId id, Scope const &scope, Opt<ConventionTag> conv = Nullopt,
     Opt<bool> never = Nullopt) -> TypeRef;
 
+  /// "Of" for an identity a constraint is checked against, which its symbol's own
+  /// blocks decide even where "Of" gives no type: one holding "Self" ("Ord[Rhs=Self]",
+  /// "Self") is the symbol filed under it here ("Scope::FindTypeSymbolById"), and a
+  /// template over its own parameters ("Sortable[T=T]", "GnSelfId") is the template.
+  /// No type there would be a constraint never checked, so one that always holds.
+  static auto OfForConstraints(TypeId id, Scope const &scope) -> TypeRef;
+
   /// "ForKindCheck" for a written type: what its head names here
   /// ("Vec" for "Vec[Str]"), held as written, so a borrow or "!"
   /// stays one and the same checks reject it. No instance is
@@ -704,6 +711,11 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// For a template, its instantiations by identity.
   Map<TypeId, TypeSymbol*> Instances;
 
+  /// For a template, whether any of "Instances" is concrete: an open one
+  /// ("Single[dyn Base, A]" in a "sup" header) is made for every program that
+  /// loads its scope, used or not.
+  bool HasConcreteInstance = false;
+
   /// For a generic symbol, the constraints that are used on that
   /// generic, so they can be re-pulled for inference validation.
   Vec<Shared<TypeAst>> TypeConstraints;
@@ -763,6 +775,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// Track whether this type has been marked as a thread hazard
   /// with the "!thread_hazard" annotation.
   bool IsDirectlyThreadHazard = false;
+
+  /// Track whether this type has been marked as a smart pointer
+  /// with the "!smart_pointer" annotation (on the template).
+  bool IsDirectlySmartPointer = false;
 
   /// The convention a "!conv" or "!ffi" annotation gave the class:
   /// how its fields are laid out. Null for the default ("spp"); read

@@ -256,6 +256,9 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
 
   // Check the supertype is not generic.
   const auto sup_sym = sm->CurrentScope->FindTypeSymbol(SuperCls.get());
+  if (sup_sym == nullptr) {
+    Ice(*SuperCls, *sm->CurrentScope, "a superclass analysed does not resolve where its block is");
+  }
   RaiseIf<SppGenericTypeInvalidUsageError>(
     sup_sym->IsGn(),
     ERR_ARGS(*SuperCls, *SuperCls, "superimposition supertype"));

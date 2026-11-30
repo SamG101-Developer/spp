@@ -92,8 +92,10 @@ auto spp::analyse::scopes::BindType(const std::uint64_t param_id, const sc::Type
   if (not ctx.CheckConstraints or param == nullptr or param->TypeConstraints.empty()) { return true; }
 
   // A pack's constraints hold for each of its elements: an empty pack has none to check.
+  // Read as "OfForConstraints": one naming "Self" ("Ord[Rhs=Self]") or a template over its own parameters is checked
+  // too, where "Of" gives no type and every constraint would hold.
   const auto holds = [&](const sc::TypeId type) {
-    const auto ref = sc::TypeRef::Of(type, ctx.Given);
+    const auto ref = sc::TypeRef::OfForConstraints(type, ctx.Given);
     return ref.Symbol == nullptr or spp::analyse::utils::type_compare::UnmetConstraint(
       param->TypeConstraints, ref, false, ctx.Declared, ctx.Given) == nullptr;
   };

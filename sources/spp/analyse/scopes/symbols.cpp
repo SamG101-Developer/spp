@@ -281,6 +281,10 @@ auto spp::analyse::scopes::IsThreadSafeRec(
     return false;
   }
 
+  // A "dyn" type's value is of some type the program does not know here, which may be a hazard, so it is never safe,
+  // nor is anything holding one ("Arc[dyn W]"). Opting in would be a "dyn W and ThreadSafe" (multiple bounds, deferred).
+  if (IsCompilerKind(*sym, {DYN})) { return false; }
+
   // A generic bound to a real type answers with whatever it
   // was bound to; an unbound one is safe only where it was
   // constrained to be, because nothing else stops it being
@@ -1009,7 +1013,10 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
   // is on the last part, where every stamp is read from (as
   // "type_resolution::StampTypeParts" records them), and on the
   // whole name too, which "Scope::FindTypeSymbol" reads first.
-  if (records_id) {
+  // A bare template is not a type yet, so records nothing: its
+  // arguments are filled in where the name is analysed (as
+  // "type_resolution::StampType" leaves it).
+  if (records_id and not IsBareTemplate()) {
     const auto id = spp::analyse::scopes::NameTypeIdOf(*this);
     _CachedFqName->StampTypeId(id);
     _CachedFqName->LastTypePart()->StampTypeId(id);
@@ -1179,6 +1186,20 @@ auto spp::analyse::scopes::TypeRef::Of(
     ref.IsNever = ref.Symbol != nullptr and ref.IsA(*NEVER, scope);
   }
   return ref;
+}
+
+auto spp::analyse::scopes::TypeRef::OfForConstraints(
+  const TypeId id, Scope const &scope) -> TypeRef {
+  // As "Of", which gives no type for an identity holding "Self" (still the symbol filed under it here), nor for a
+  // template over its own parameters (filed as the template, not among its instances).
+  auto ref = Of(id, scope);
+  if (ref.Symbol != nullptr or id == nullptr) { return ref; }
+  auto *found = id->HasSelf ? scope.FindTypeSymbolById(id) : nullptr;
+  if (auto const &head = HeaderOf(id); found == nullptr and head.IsInstance()) {
+    auto *const tmpl = head.Symbol();
+    if (tmpl != nullptr and tmpl->GnSelfId() == BareOf(id)) { found = tmpl; }
+  }
+  return found != nullptr ? TypeRef(found, id, ref.Conv, ref.IsNever) : ref;
 }
 
 auto spp::analyse::scopes::TypeRef::ForKindCheck(
