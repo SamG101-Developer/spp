@@ -178,6 +178,11 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// an ffi function.
   SPP_ATTR_NODISCARD auto GetFfiSymbolName() const -> Opt<Str>;
 
+  /// The name an "!intrinsic" function is registered under
+  /// ("std.mem.ops.drop"), as its annotation's "name" writes it.
+  /// None if this is not an intrinsic.
+  SPP_ATTR_NODISCARD auto GetIntrinsicName() const -> Opt<Str>;
+
   SPP_ATTR_NODISCARD auto GetLlvmFn() const -> Shared<LlvmFnWrapper>;
 
   /// The llvm context of the module this prototype was written

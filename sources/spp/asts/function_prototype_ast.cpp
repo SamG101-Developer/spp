@@ -18,6 +18,7 @@ import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.self_type;
+import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
@@ -561,7 +562,7 @@ auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
   if (BuiltinAnnotation) {
     // The builtin is resolved once, here, and kept on the lowered
     // implementation; every later stage reads it from there.
-    const auto name = BuiltinAnnotation->FnArgGroup->At("name")->Val->As<StringLiteralAst>()->CppVal();
+    const auto name = *GetIntrinsicName();
     const auto builtin = codegen::builtins::kBuiltinFuncs.find(name);
     const auto err1 = "compiler_builtin function '" + name + "' is not registered in kBuiltinFuncs";
     if (builtin == codegen::builtins::kBuiltinFuncs.end()) { Ice(*Name, *sm->CurrentScope, err1); }
@@ -902,6 +903,11 @@ auto spp::asts::FunctionPrototypeAst::GetFfiSymbolName() const -> Opt<Str> {
   const auto symbol_literal = symbol_arg != nullptr ? symbol_arg->Val->To<StringLiteralAst>() : nullptr;
   auto symbol = symbol_literal != nullptr ? symbol_literal->CppVal() : Str();
   return symbol.empty() ? Name->Val : symbol;
+}
+
+auto spp::asts::FunctionPrototypeAst::GetIntrinsicName() const -> Opt<Str> {
+  if (BuiltinAnnotation == nullptr) { return Nullopt; }
+  return BuiltinAnnotation->FnArgGroup->At("name")->Val->As<StringLiteralAst>()->CppVal();
 }
 
 auto spp::asts::FunctionPrototypeAst::GetLlvmFn() const -> Shared<codegen::LlvmFnWrapper> {
