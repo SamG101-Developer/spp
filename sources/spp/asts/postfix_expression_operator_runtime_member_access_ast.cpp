@@ -195,8 +195,12 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
     ERR_ARGS(*Lhs, *TokDot, "namespace"));
 
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-  auto const *const owner = lhs_ref.Symbol;
-  if (owner == nullptr) { Ice(*Lhs, *sm->CurrentScope, "member access on a value whose type has no symbol"); }
+  if (lhs_ref.Symbol == nullptr) { Ice(*Lhs, *sm->CurrentScope, "member access on a value whose type has no symbol"); }
+
+  // A "dyn" value is known only as the type it is written over ("W" for "dyn W"), so its members are that type's own:
+  // nothing the real type adds, and nothing forwarded, which would reach it as a plain "W".
+  auto const *const owner = type_members::MemberOwnerOf(lhs_ref, *sm->CurrentScope);
+  const auto via_dyn = owner != lhs_ref.Symbol;
 
   // Declared nowhere on the type (supers included): reached by
   // forwarding, analysed as the rewritten access in its place,
@@ -204,7 +208,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   // means the operand is no "Try" type.
   const auto declaring = member_lookup::ScopesDeclaringVar(*owner->LinkedScope, *Name);
   if (declaring.empty()) {
-    if (auto fwd_call = marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, Name.get()); fwd_call != nullptr) {
+    auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, Name.get()) : nullptr;
+    if (fwd_call != nullptr) {
       _MappedFwd = MakeShared<PostfixExpressionAst>(
         std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name));
       _MappedFwd->Stage7_AnalyseSemantics(sm, meta);
@@ -239,6 +244,12 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   RaiseIf<SppMemberAccessStaticOperatorExpectedError>(
     runtime_members.empty() and not members.empty(),
     ERR_ARGS(*Name, *TokDot, "constant"));
+
+  // A field's place depends on the real type, so it cannot be read through a "dyn" one; only methods can be called.
+  if (via_dyn and not runtime_members.empty()) {
+    const auto dyn_type = lhs_ref.WithoutConvention().AstIn(*sm->CurrentScope)->ToString();
+    Raise<SppDynFieldAccessError>(ERR_ARGS(*Name, dyn_type));
+  }
   if (auto *const member = member_lookup::CheckClosestMember(
     member_lookup::ClosestScopes(runtime_members), *Name, *sm, *meta); member != nullptr) {
     lsp::resolution_index::RecordVariable(*Name, *sm, *meta, member);
@@ -447,7 +458,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_Resolve(
   //
   IMPORT_UTILS;
   if (_Owner != nullptr) { return _Member; }
-  _Owner = Lhs->InferTypeRef(sm, meta).Symbol;
+  const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
+  _Owner = type_members::MemberOwnerOf(lhs_ref, *sm->CurrentScope);
   _Member = member_lookup::MemberOf(*_Owner->LinkedScope, *Name, member_lookup::MemberAccessForm::Runtime);
   return _Member;
 }

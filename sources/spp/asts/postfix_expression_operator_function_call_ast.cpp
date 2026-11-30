@@ -13,6 +13,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
@@ -24,6 +25,7 @@ import spp.analyse.utils.packs;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
+import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
@@ -170,6 +172,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->_OpenSpreadAsts = AstCloneVec(_OpenSpreadAsts);
   ast->_OpenSpreadType = _OpenSpreadType;
   ast->_IsOpenSpreadRemainder = _IsOpenSpreadRemainder;
+  ast->_DynSlot = _DynSlot;
   return ast;
 }
 
@@ -385,6 +388,20 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       FnArgGroup->Args[i]->InferTypeRef(sm, meta),
       TypeRef::Of(*params[i]->Type, *sm->CurrentScope), sm, meta);
   }
+  _RequireNoDynByValue(*sm);
+
+  // A call through a "dyn" type resolves (above, against the type it is written over) to a method a vtable slot holds,
+  // or it cannot be made at all. Code generation calls through that slot of the receiver's vtable.
+  _DynSlot = Nullopt;
+  if (const auto dyn_receiver = _DynReceiver(*sm, meta); dyn_receiver.Symbol != nullptr) {
+    const auto dyn_type = dyn_receiver.AstIn(*sm->CurrentScope)->ToString();
+    if (const auto why = dyn_dispatch::WhyNotDispatchable(*_OverloadInfo->Proto); why.has_value()) {
+      Raise<SppDynCallNotDispatchableError>(ERR_ARGS(*this, *why->first, why->second, dyn_type));
+    }
+    const auto w = type_members::DynTargetOf(dyn_receiver, *sm->CurrentScope);
+    _DynSlot = dyn_dispatch::SlotIndexOf(*w.Symbol, *_OverloadInfo->Proto);
+    if (not _DynSlot.has_value()) { Ice(*this, *sm->CurrentScope, "a dispatchable method has no vtable slot"); }
+  }
 
   // A unit test belongs to the harness, not to the program.
   // Calling one would run it as part of whatever called it,
@@ -412,6 +429,44 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       TypeRef::Of(*proto_ret_type, *sm->CurrentScope), *sm->CurrentScope,
       *Lhs, [&] { return proto_ret_type; }, "GenOnce collapse");
     _IsCoroAndAutoResume = marker_sups::IsGenOnce(gen, *sm->CurrentScope);
+  }
+}
+
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DynReceiver(
+  ScopeManager &sm, CompilerMetaData *meta) const -> TypeRef {
+  IMPORT_UTILS;
+  // A method called on a value ("w.m()") whose type is a "dyn" type, borrowed or not; or reached by forwarding to one
+  // ("s.m()" with "s: Single[dyn W]"), where the receiver is the forwarding call ("s.fwd_ref()").
+  auto const *const postfix = Lhs->To<PostfixExpressionAst>();
+  auto const *const member = postfix != nullptr ? postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() : nullptr;
+  if (member == nullptr or not type_members::AnyDynMade(*sm.CurrentScope)) { return TypeRef(); }
+  auto *const fwd_receiver = member->GetFwdReceiver();
+  auto &receiver_expr = fwd_receiver != nullptr ? static_cast<ExpressionAst&>(*fwd_receiver) : *postfix->Lhs;
+  const auto receiver = receiver_expr.InferTypeRef(&sm, meta).WithoutConvention();
+  return type_predicates::IsTypeDyn(receiver, *sm.CurrentScope) ? receiver : TypeRef();
+}
+
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireNoDynByValue(
+  ScopeManager const &sm) const -> void {
+  IMPORT_UTILS;
+  // A "dyn" type has no size, so the chosen overload cannot take one by value, return one, or measure one: read in its
+  // own scope, where a "T" its instance binds to "Dyn[W]" is that. Only the call is refused - the function itself may
+  // be written ("fun f(w: dyn W)"), and an instance substituting "T = dyn W" into a by-value "T" exists, uncallable.
+  if (not type_members::AnyDynMade(*sm.CurrentScope)) { return; }
+  auto const &proto = *_OverloadInfo->Proto;
+  auto const &scope = _OverloadInfo->OverloadScope != nullptr ? *_OverloadInfo->OverloadScope : *sm.CurrentScope;
+  auto const &params = proto.FnParamGroup->Params;
+  for (auto i = 0uz; i < params.size(); ++i) {
+    auto const &at = i < FnArgGroup->Args.size() ? static_cast<Ast const&>(*FnArgGroup->Args[i]) : *this;
+    common_errors::RequireNoDynByValue(*params[i]->Type, at, "argument", scope);
+  }
+  common_errors::RequireNoDynByValue(*proto.ReturnType, *this, "return value", scope);
+
+  // "size_of[T]"/"align_of[T]" of a "dyn" type, or of anything holding one by value, has no answer.
+  const auto intrinsic = proto.GetIntrinsicName();
+  if (intrinsic == "std.mem.ops.size_of" or intrinsic == "std.mem.ops.align_of") {
+    const auto t_ast = TypeIdentifierAst::FromString("T");
+    common_errors::RequireNoDynByValue(*t_ast, *this, intrinsic->substr(intrinsic->rfind('.') + 1), scope);
   }
 }
 
@@ -477,7 +532,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
     // unlike moving the closure away, which the rule against
     // moving a holder of escaping borrows is there for.
     mem_utils::ValidateSymbolMemory(
-      *Lhs, *this, *sm, meta, {.CheckEscapingBorrowMove = false});
+      *Lhs, *this, *sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
   }
   else if (_CalleeArgGroup != nullptr) {
     _CalleeArgGroup->Stage8_CheckMemory(sm, meta);
@@ -685,10 +740,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
     // Only a by-value parameter is ever widened. A borrowed one
     // receives a pointer to something that is already the variant,
-    // so there is nothing to tag and copy.
+    // so there is nothing to tag and copy - except a borrow of a
+    // "dyn" type, which pairs the pointer with its type's vtable.
     const auto param_by_value = p < fn_params.size() and ParamConvention(*fn_params[p]) == nullptr;
+    const auto param_dyn = param_ref.Symbol != nullptr
+      and analyse::utils::type_predicates::IsTypeDynBorrow(param_ref, *sm->CurrentScope);
 
-    if (param_ref.Symbol != nullptr and param_by_value) {
+    if (param_ref.Symbol != nullptr and (param_by_value or param_dyn)) {
       llvm_arg = codegen::CoerceToSlot(llvm_arg, param_ref, arg->InferTypeRef(sm, meta), *sm, "arg.variant" + uid, ctx);
       SPP_ASSERT(llvm_arg != nullptr);
     }
@@ -718,6 +776,21 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     llvm_func_args.emplace_back(llvm_arg);
   }
 
+  // A call through a "dyn" type: the receiver is "{data, vtable}"; "self" is the data pointer, and the function called
+  // is the receiver's type's copy, in the method's slot of its vtable. The copy has the declared method's signature
+  // ("self" a pointer either way), so the call is typed as a call to that.
+  const auto callee_ty = llvm_func->getFunctionType();
+  auto callee = static_cast<llvm::Value*>(llvm_func);
+  auto bundles = Vec<llvm::OperandBundleDef>();
+  if (_DynSlot.has_value()) {
+    const auto pair = llvm_func_args[0];
+    llvm_func_args[0] = ctx->Builder.CreateExtractValue(pair, {0}, "dyn.data" + uid);
+    callee = codegen::LoadVtableSlot(
+      pair, analyse::utils::dyn_dispatch::kVtableHeaderSlots + *_DynSlot, llvm::PointerType::get(*ctx->Context, 0),
+      "dyn.fn" + uid, ctx);
+    bundles = codegen::CfiDynCallBundles(analyse::utils::dyn_dispatch::SlotSignature(*_OverloadInfo->Proto), ctx);
+  }
+
   // A builtin whose lowering has to sit in this function's own code (a branch
   // hint) is lowered here, not called. For example, "likely" doesn't even have
   // an llvm lowered body, it is a callsite modifier masquerading as a function
@@ -736,10 +809,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // Create the call instruction (a call returning Void cannot be given a name - llvm forbids naming void
   // values).
   if (llvm_func->getReturnType()->isVoidTy()) {
-    return ctx->Builder.CreateCall(llvm_func, llvm_func_args);
+    return ctx->Builder.CreateCall(callee_ty, callee, llvm_func_args, bundles);
   }
   const auto llvm_raw_call = ctx->Builder.CreateCall(
-    llvm_func, llvm_func_args, "call" + uid);
+    callee_ty, callee, llvm_func_args, bundles, "call" + uid);
 
   // The callee's convention may return another form than the value
   // (a C one-field struct as its scalar); the caller's is the value.
@@ -1069,15 +1142,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MarkAsAsync(
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Target() const -> FunctionPrototypeAst* {
-  if (not _OverloadInfo.has_value()) { return nullptr; }
-  const auto target_proto = _OverloadInfo->Proto;
-  if (const auto coro_proto = target_proto->To<CoroutinePrototypeAst>(); coro_proto != nullptr and coro_proto->
-    IsOnce()) {
-    // A "GenOnce" is lowered to a subroutine ("_LowerGenOnce"),
-    // which the call targets instead of the coroutine.
-    if (const auto lowered = coro_proto->GenOnceLowered(); lowered != nullptr) { return lowered; }
-  }
-  return target_proto;
+  // A "GenOnce" is lowered to a subroutine ("_LowerGenOnce"),
+  // which the call targets instead of the coroutine.
+  return _OverloadInfo.has_value() ? _OverloadInfo->Proto->CallTarget() : nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::HasReceiver() const -> bool {

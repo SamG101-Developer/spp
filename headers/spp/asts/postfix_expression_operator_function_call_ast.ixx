@@ -255,6 +255,19 @@ private:
     ScopeManager *sm,
     CompilerMetaData *meta)
     -> void;
+
+  /// For a call through a "dyn" type, the vtable slot of the method
+  /// called ("dyn_dispatch::SlotIndexOf"); none for any other call.
+  Opt<std::size_t> _DynSlot;
+
+  /// Refuse the chosen overload if it takes, returns or measures a
+  /// "dyn" type by value (E133).
+  auto _RequireNoDynByValue(ScopeManager const &sm) const -> void;
+
+  /// The "dyn" type ("Dyn[W]", no convention) a method is called on
+  /// ("w.m()" with "w: &dyn W"), dispatched on the value's real type
+  /// at run time. No type for any other call.
+  auto _DynReceiver(ScopeManager &sm, CompilerMetaData *meta) const -> TypeRef;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::PostfixExpressionOperatorFunctionCallAst)
