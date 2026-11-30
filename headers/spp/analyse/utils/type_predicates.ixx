@@ -59,10 +59,30 @@ namespace spp::analyse::utils::type_predicates {
   SPP_EXP_FUN auto IsTypeVariant(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeFunction(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypePointer(TypeRef const &ref, Scope const &scope) -> bool;
+  SPP_EXP_FUN auto IsTypeDyn(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeCompTimeIndexable(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeBool(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeVoid(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeTry(TypeRef const &ref, Scope const &scope) -> bool;
+
+  /// A borrow of a "dyn" type ("&dyn W", "&mut dyn W"): a pair of pointers, the
+  /// value's and its vtable's, where every other borrow is one. Lowering,
+  /// layout and debug info all ask this one question.
+  SPP_EXP_FUN auto IsTypeDynBorrow(
+    TypeRef const &ref, Scope const &scope) -> bool;
+
+  /// A "NonNull[dyn W]": the pointer to a "dyn" value, a pair like
+  /// "IsTypeDynBorrow"'s, which every "!smart_pointer" type pointing at
+  /// one holds. Lowering, layout and debug info all ask this one
+  /// question.
+  SPP_EXP_FUN auto IsTypeDynPointer(
+    TypeRef const &ref, Scope const &scope) -> bool;
+
+  /// A "!smart_pointer" type ("Single", "Rc", a user's own), or "NonNull"
+  /// itself: one "T" behind one "NonNull[T]", so "P[Label]" coerces into
+  /// "P[dyn W]".
+  SPP_EXP_FUN auto IsTypeSmartPointer(
+    TypeRef const &ref, Scope const &scope) -> bool;
 
   /// Whether a type is a sized integer ("SizedInteger[w, signed]",
   /// and every "S" or "U" alias of one): one with the "signed"

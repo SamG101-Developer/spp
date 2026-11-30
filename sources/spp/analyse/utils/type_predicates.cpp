@@ -279,6 +279,34 @@ auto spp::analyse::utils::type_predicates::IsTypePointer(
 }
 
 /// [CHECKED]
+auto spp::analyse::utils::type_predicates::IsTypeDyn(
+  TypeRef const &ref, Scope const &scope) -> bool {
+  // Check against the "Dyn" template, discarding generics and the convention: "&dyn W" is a borrowed "dyn" type, and
+  // a kind check alone answers nothing for a borrow.
+  // Asked on hot paths (every borrowed target "Assignable" compares), so answered without a lookup while no "dyn"
+  // type exists.
+  using asts::generate::common_types_precompiled::DYN;
+  if (not type_members::AnyDynMade(scope)) { return false; }
+  const auto bare = ref.WithoutConvention();
+  return bare.KindSymbol() != nullptr and bare.IsA(*DYN, scope);
+}
+
+auto spp::analyse::utils::type_predicates::IsTypeDynPointer(
+  TypeRef const &ref, Scope const &scope) -> bool {
+  using asts::generate::common_types_precompiled::NON_NULL;
+  if (ref.IsBorrowed() or not type_members::AnyDynMade(scope) or ref.KindSymbol() == nullptr) { return false; }
+  return ref.IsA(*NON_NULL, scope) and IsTypeDyn(ref.Symbol->TypeArgRef("T"), scope);
+}
+
+auto spp::analyse::utils::type_predicates::IsTypeSmartPointer(
+  TypeRef const &ref, Scope const &scope) -> bool {
+  using asts::generate::common_types_precompiled::NON_NULL;
+  if (ref.KindSymbol() == nullptr) { return false; }
+  auto const *const tmpl = ref.Template();
+  return (tmpl != nullptr and tmpl->IsDirectlySmartPointer) or ref.IsA(*NON_NULL, scope);
+}
+
+/// [CHECKED]
 auto spp::analyse::utils::type_predicates::IsTypeVariant(
   TypeRef const &ref, Scope const &scope) -> bool {
   // Check against the "Var" variant type, discarding generics.
@@ -331,6 +359,11 @@ auto spp::analyse::utils::type_predicates::IsTypeTry(
   // Check against the "Try" try type.
   using asts::generate::common_types_precompiled::TRY;
   return ref.KindSymbol() != nullptr and ref.IsA(*TRY, scope);
+}
+
+auto spp::analyse::utils::type_predicates::IsTypeDynBorrow(
+  TypeRef const &ref, Scope const &scope) -> bool {
+  return ref.IsBorrowed() and IsTypeDyn(ref, scope);
 }
 
 auto spp::analyse::utils::type_predicates::IsTypeInteger(
