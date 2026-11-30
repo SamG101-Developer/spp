@@ -703,6 +703,15 @@ SPP_ATTR_HOT auto spp::analyse::scopes::RawTypeKey(
     return out;
   }
 
+  // A "use" of a template named bare is that template named bare (not its target over the parameters the "use" took
+  // from it, "Foo[A=A]"): not a type yet, its arguments filled where it is analysed, as "KeyUnmade" follows a "use".
+  if (sym->IsImport() and (t == nullptr or t->LastTypePart()->GnArgGroup->Args.empty())) {
+    if (auto const *const target = sym->UseTarget(); target->IsBareTemplate()) {
+      out.Key.PushSymbol(target);
+      return out;
+    }
+  }
+
   // A type resolved to "sym": an alias as its target, a binding as what it is bound to, a parameter by its
   // identity, "Self" as parameter 0, a made instantiation as the identity it was filed under ("Scope::InstanceIdOf"),
   // anything else by its address.

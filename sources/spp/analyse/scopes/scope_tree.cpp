@@ -5,6 +5,7 @@ module spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_attachment;
@@ -30,6 +31,7 @@ spp::analyse::scopes::ScopeTree::~ScopeTree() {
   spp::analyse::utils::sup_attachment::ClearSupStatementsCache();
   spp::analyse::utils::type_members::ClearUnimplementedAbstractMethodsCache();
   spp::analyse::utils::overload_resolution::ClearCaches();
+  spp::analyse::utils::dyn_dispatch::ClearVtables();
   spp::asts::GenericParameterAst::ClearDummyScopes();
   spp::asts::ClosureExpressionAst::ClearMockAsts();
 }
