@@ -2395,6 +2395,21 @@ auto spp::codegen::fn_impls::StdNonNullCast(
   ctx->Builder.CreateRet(self_ptr);
 }
 
+auto spp::codegen::fn_impls::SimpleNonNullOffsetBytes(
+  SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *, const bool backwards) -> void {
+  // "self" by value: its slot holds the address. The offset stays inside the allocation (std moves between a block's
+  // header and its value), so the step is "inbounds" and the result non-null.
+  using asts::generate::common_types_precompiled::SELF_VAR;
+  const auto self_sym = sm->CurrentScope->FindVarSymbol(SELF_VAR.get(), true);
+  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto self_ptr = ctx->Builder.CreateLoad(ptr_ty, self_sym->LlvmInfo->Alloca, "non_null.offset_bytes.self");
+  const auto n_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  auto n = MemOpsValue(sm, *n_param, TargetSizeType(*ctx->Context), ctx, "non_null.offset_bytes.n");
+  if (backwards) { n = ctx->Builder.CreateNeg(n, "non_null.offset_bytes.neg"); }
+  ctx->Builder.CreateRet(ctx->Builder.CreateInBoundsGEP(
+    llvm::Type::getInt8Ty(*ctx->Context), self_ptr, n, "non_null.offset_bytes"));
+}
+
 auto spp::codegen::fn_impls::StdNonNullFromPtrInner(
   SPP_LLVM_FUNC_INFO,
   LlvmCtx *ctx,

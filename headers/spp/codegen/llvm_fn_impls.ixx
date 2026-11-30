@@ -329,6 +329,8 @@ export namespace spp::codegen::fn_impls {
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
   auto StdNonNullCast(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
+  auto SimpleNonNullOffsetBytes(
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, bool backwards) -> void;
   auto StdNonNullFromPtrInner(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
   auto StdNonNullFromMut(

@@ -68,6 +68,8 @@ namespace spp::codegen::builtins {
 
   static auto Prefetch(const bool for_write) -> LlvmImplFn;
 
+  static auto NonNullOffsetBytes(const bool backwards) -> LlvmImplFn;
+
   static auto AtomicRmw(const AtomicRmwOp op) -> LlvmImplFn;
 
   static auto CoroIter(const bool reverse) -> LlvmImplFn;
@@ -219,6 +221,13 @@ auto spp::codegen::builtins::Prefetch(
   };
 }
 
+auto spp::codegen::builtins::NonNullOffsetBytes(
+  const bool backwards) -> LlvmImplFn {
+  return [backwards](auto sm, auto proto, auto meta, auto ctx, auto ty) {
+    fn_impls::SimpleNonNullOffsetBytes(sm, proto, meta, ctx, ty, backwards);
+  };
+}
+
 auto spp::codegen::builtins::AtomicRmw(
   const AtomicRmwOp op) -> LlvmImplFn {
   return [op](auto sm, auto proto, auto meta, auto ctx, auto) {
@@ -290,6 +299,8 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.cffi.CClosure.from", fn_impls::StdCffiCClosureFrom);
 
   Register(map, "std.mem.pointer.NonNull.cast", fn_impls::StdNonNullCast);
+  Register(map, "std.mem.pointer.NonNull.add_bytes", NonNullOffsetBytes(false));
+  Register(map, "std.mem.pointer.NonNull.sub_bytes", NonNullOffsetBytes(true));
   Register(map, "std.mem.pointer.NonNull.from_ptr_inner", fn_impls::StdNonNullFromPtrInner);
   Register(map, "std.mem.pointer.NonNull.dangling", fn_impls::StdNonNullDangling);
   Register(map, "std.mem.pointer.Ptr.null", fn_impls::StdPtrNull);
