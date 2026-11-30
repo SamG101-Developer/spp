@@ -31,7 +31,6 @@ import spp.asts.loop_conditional_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
-import spp.asts.string_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
@@ -54,7 +53,6 @@ use_alias(spp::asts, FunctionCallArgumentAst);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts, GenericArgumentAst);
 use_alias(spp::asts, IdentifierAst);
-use_alias(spp::asts, StringLiteralAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::drop_utils {
@@ -243,10 +241,7 @@ auto spp::analyse::utils::drop_utils::EndsArgument(
   ScopeManager &sm, CompilerMetaData *meta) -> bool {
   // Only a value given as it is can be ended, not a borrow of one.
   if (arg.Conv != nullptr) { return false; }
-  if (auto const *const builtin = proto.BuiltinAnnotation; builtin != nullptr) {
-    const auto name = builtin->FnArgGroup->At("name")->Val->As<StringLiteralAst>()->CppVal();
-    if (name == "std.mem.ops.drop") { return true; }
-  }
+  if (proto.GetIntrinsicName() == "std.mem.ops.drop") { return true; }
   if (not is_receiver) { return false; }
   const auto receiver = arg.Val->InferTypeRef(&sm, meta);
   if (receiver.Symbol == nullptr or receiver.IsBorrowed()) { return false; }
