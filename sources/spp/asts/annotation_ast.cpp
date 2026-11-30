@@ -278,6 +278,15 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
       if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->IsDirectlyMustUse = true; }
       break;
 
+    // Mark a class as a smart pointer: one "T" behind one "NonNull[T]" (checked in stage 7), so "P[Label]" coerces
+    // into "P[dyn W]" and "P[dyn W]" carries the vtable.
+    case A::kSmartPointer:
+      if (cls_ctx) {
+        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->IsDirectlySmartPointer = true;
+        cls_ctx->SmartPointerAnnotation = this;
+      }
+      break;
+
     // Mark a function's llvm inlining (which kind is read off
     // "Builtin" at codegen), or its temperature.
     case A::kLlvmInline:
