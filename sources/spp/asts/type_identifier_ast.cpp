@@ -190,7 +190,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
 
   if (_HasAnalysed) {
     _RecheckArgs(sm, meta);
-    _CheckAbstract(*scope, sm, meta);
+    _CheckValueType(*scope, sm, meta);
     _CheckBorrowedArgs(*scope, nullptr, meta);
     _CheckTypePack(meta);
     return;
@@ -220,7 +220,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   if (_StampedTypeId != nullptr and GnArgGroup->Args.empty()
     and sm->CurrentScope->FindBoundTypeSymbolById(_StampedTypeId) != nullptr) {
     _HasAnalysed = true;
-    _CheckAbstract(*scope, sm, meta);
+    _CheckValueType(*scope, sm, meta);
     _CheckTypePack(meta);
     return;
   }
@@ -302,7 +302,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
 
   // The generic substitution above may have created the scope this resolves to, so the symbol is re-fetched rather
   // than reusing the base "type_sym" from before it existed.
-  if (not type_sym->IsGn()) { _CheckAbstract(*scope, sm, meta); }
+  if (not type_sym->IsGn()) { _CheckValueType(*scope, sm, meta); }
 
   // The stringification is dropped rather than kept, because this pass is what settles the value it was built from;
   // the next reader rebuilds it once and every reader after that shares it, for as long as the value stands.
@@ -323,7 +323,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   _CachedStringification.clear();
 }
 
-auto spp::asts::TypeIdentifierAst::_CheckAbstract(
+auto spp::asts::TypeIdentifierAst::_CheckValueType(
   Scope const &scope, ScopeManager const *sm, CompilerMetaData const *meta) const -> void {
   IMPORT_UTILS;
   // Reject abstract types everywhere except the few positions that name a type without ever producing a value of it.
@@ -343,6 +343,16 @@ auto spp::asts::TypeIdentifierAst::_CheckAbstract(
   // known. Each concrete instance is checked where it is made.
   const auto resolved = TypeRef::Of(*this, scope);
   if (not type_predicates::IsTypeConcrete(resolved)) { return; }
+
+  // A "dyn" type has no size: no value of one, or of anything holding one by value, can exist. Borrowed or a generic
+  // argument, the type may be a "dyn" type itself ("&dyn W", "Single[dyn W]"), but nothing it holds may be
+  // ("&Box[dyn W]" with a field "v: T").
+  if (not meta->TypeHeldIndirectly or not type_predicates::IsTypeDyn(resolved, scope)) {
+    if (const auto held = type_members::FindDynHeldByValue(resolved, scope); held.Symbol != nullptr) {
+      const auto held_ast = held.AstIn(scope);
+      Raise<SppUnsizedTypeByValueError>(ERR_ARGS(*this, *held_ast, "type"));
+    }
+  }
 
   // The type is abstract, or holds one by value ("C[A]" with an
   // attribute "t: T"): a value of it needs a value of the

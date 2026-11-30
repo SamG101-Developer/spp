@@ -261,9 +261,11 @@ private:
   /// that were not yet due when it was resolved, by solving again over the arguments it named. Nothing is resolved again.
   auto _RecheckArgs(ScopeManager *sm, CompilerMetaData *meta) -> void;
 
-  /// The use of an abstract type where a value of it would be made
-  /// (E45), judged in "scope" from pre-analysis on.
-  auto _CheckAbstract(Scope const &scope, ScopeManager const *sm,
+  /// The use of a type no value of which can be made, where one would be:
+  /// an abstract type (E45), or one with no size, a "dyn" type, or one
+  /// holding one by value (E133; a borrow of a "dyn" type is fine). Judged
+  /// in "scope" from pre-analysis on.
+  auto _CheckValueType(Scope const &scope, ScopeManager const *sm,
     CompilerMetaData const *meta) const -> void;
 
   /// A borrow written as a generic argument of a type that stores
