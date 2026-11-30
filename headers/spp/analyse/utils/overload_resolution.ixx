@@ -13,6 +13,7 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::utils::overload_resolution, class OverloadSolver);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct ConventionAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
@@ -196,6 +197,17 @@ namespace spp::analyse::utils::overload_resolution {
   /// one nothing implements. Worked out once per scope and name.
   SPP_EXP_FUN auto MethodsOf(
     Scope const &scope, IdentifierAst const &name) -> Vec<MethodEntry>;
+
+  /// The copy of "method" (one "MethodsOf" gives for some type) a
+  /// call on a "receiver" reaches, made and required: the receiver's
+  /// override of it if it has one, else the method itself, pinned to
+  /// the receiver as a call pins it ("PinSelfToReceiver"), so it is
+  /// compiled for the receiver's layout. Solved as "CheckCandidate"
+  /// solves a call with no arguments of its own, so it is the copy a
+  /// written call makes. Null when the receiver has no such method.
+  SPP_EXP_FUN auto RequireMethodOn(
+    MethodEntry const &method, TypeSymbol const &receiver,
+    ScopeManager *sm, CompilerMetaData *meta) -> FunctionPrototypeAst*;
 
   /// Forget every scope's method table ("GetAllFnScopes") and
   /// every indirect callee's prototype, at the end of a compile.

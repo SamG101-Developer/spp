@@ -77,6 +77,7 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstBody);
@@ -491,6 +492,15 @@ auto spp::analyse::utils::overload_resolution::GetFnOwnerTypeAndFnName(
   if (postfix_lhs != nullptr and runtime_field != nullptr) {
     fn_owner_type = postfix_lhs->Lhs->InferType(&sm, meta);
     fn_name = runtime_field->Name;
+
+    // A "dyn" value's methods are those of the type it is written over ("W" for "dyn W"), called with "Self" as that
+    // type: the overload is chosen as for a "W", and the call through "dyn" picks the real type's copy at run time.
+    if (type_members::AnyDynMade(*sm.CurrentScope)) {
+      const auto lhs_ref = postfix_lhs->Lhs->InferTypeRef(&sm, meta);
+      if (const auto target = type_members::DynTargetOf(lhs_ref, *sm.CurrentScope); target.Symbol != nullptr) {
+        fn_owner_type = target.AstIn(*sm.CurrentScope)->WithConvention(AstClone(fn_owner_type->GetConvention()));
+      }
+    }
     fn_owner_scope = sm.CurrentScope->FindTypeSymbol(fn_owner_type.get())->LinkedScope;
   }
 
@@ -2021,6 +2031,35 @@ auto spp::analyse::utils::overload_resolution::MethodsOf(
   return found;
 }
 
+auto spp::analyse::utils::overload_resolution::RequireMethodOn(
+  MethodEntry const &method, TypeSymbol const &receiver,
+  ScopeManager *sm, CompilerMetaData *meta) -> FunctionPrototypeAst* {
+  auto const &sym = *receiver.AsBound();
+  if (sym.LinkedScope == nullptr) { return nullptr; }
+
+  // The receiver's method of the same signature, overrides applied: its own override, else the method as inherited.
+  auto const *found = static_cast<MethodEntry const*>(nullptr);
+  const auto entries = MethodsOf(*sym.LinkedScope, *method.Proto->Name);
+  for (auto const &entry : entries) {
+    if (fn_signatures::SameSignature(*entry.Proto, *entry.FnScope, *method.Proto, *method.ReachedThrough)) {
+      found = &entry;
+      break;
+    }
+  }
+  if (found == nullptr) { return nullptr; }
+
+  // Solved as a call on the receiver with no arguments of its own solves it ("CheckCandidate"): the receiver's sup
+  // generics, the block's bound ones, then "Self" pinned to the receiver.
+  auto tm = sm->NewManagerAt(sym.LinkedScope);
+  const auto receiver_type = AstCloneShared(sym.FqName());
+  receiver_type->ClearPartsSourceWritten();
+  auto solver = generic_inference::GenericSolver(*found->Proto->GnParamGroup, *found->FnScope, tm, *meta);
+  solver.Give(ReceiverGns(found->FnScope, receiver_type.get(), tm));
+  if (found->ReachedThrough != nullptr) { solver.Give(BoundGnsOf(*found->ReachedThrough)); }
+  PinSelfToReceiver(found->FnScope, receiver_type, solver, &tm, meta);
+  return monomorphization::RequireFnInstance(found->Proto, found->FnScope, solver.SolvedArgsId(), &tm, meta);
+}
+
 auto spp::analyse::utils::overload_resolution::ClearCaches()
   -> void {
   _MethodTables().clear();
@@ -2103,9 +2142,10 @@ auto spp::analyse::utils::overload_resolution::GetAllFnScopes(
     const auto fwd_ref = marker_sups::FwdTargetOf(fwd_ref_sup);
     const auto fwd_mut = marker_sups::FwdTargetOf(fwd_mut_sup);
     if (fwd_ref.Symbol != nullptr or fwd_mut.Symbol != nullptr) {
-      const auto inner_sym = fwd_ref.Symbol != nullptr
-        ? fwd_ref.Symbol
-        : fwd_mut.Symbol;
+      // Forwarded to a "dyn" type ("Single[dyn W]" to "&dyn W"), it is "W"'s methods that a call reaches, as on a
+      // "dyn W" itself ("GetFnOwnerTypeAndFnName"); the call goes through the forwarded value's vtable.
+      const auto fwd = fwd_ref.Symbol != nullptr ? fwd_ref : fwd_mut;
+      const auto inner_sym = type_members::MemberOwnerOf(fwd, *sm.CurrentScope);
 
       auto fwd_overloads = inner_sym != nullptr
         ? GetAllFnScopes(target_fn_name, inner_sym->LinkedScope, sm, meta)
