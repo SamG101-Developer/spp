@@ -288,6 +288,11 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_FUN auto ReleaseLoans(
     LoanSet &loans, VariableSymbol const &holder) -> void;
 
+  /// Give "to" a copy of every loan "from" holds, which keeps its own: "to"
+  /// took a part of what "from" holds, which may carry any of the borrows.
+  SPP_EXP_FUN auto ShareLoans(
+    LoanSet &loans, VariableSymbol const &from, VariableSymbol &to) -> void;
+
   /// Hand every loan "from" holds to "to" (a handle moved into
   /// another name, a yielded borrow moved into another binding, a
   /// future's borrows to the generator "await" produces).

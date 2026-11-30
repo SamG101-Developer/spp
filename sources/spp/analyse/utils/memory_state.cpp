@@ -427,6 +427,18 @@ auto spp::analyse::utils::memory_state::TransferLoans(
   }
 }
 
+auto spp::analyse::utils::memory_state::ShareLoans(
+  LoanSet &loans, VariableSymbol const &from, VariableSymbol &to) -> void {
+  // The loans "LoansHeldBy" gives, copied by index: appending would move the ones a pointer to them was taken of.
+  for (auto i = 0uz, n = loans.size(); i < n; ++i) {
+    if (loans[i].Holder != &from or loans[i].Pending) { continue; }
+    auto copy = loans[i];
+    copy.Holder = &to;
+    copy.Escaped = false;
+    loans.push_back(std::move(copy));
+  }
+}
+
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::JoinLoans(
   LoanSet &into, LoanSet const &other, Ast *into_path,

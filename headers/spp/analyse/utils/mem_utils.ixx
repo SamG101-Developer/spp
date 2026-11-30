@@ -15,6 +15,11 @@ use(spp::asts, struct ExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::mem_utils {
+  /// Where a moved value goes. Staying in the frame, it is a name, a binding or a "case" here, which takes over the
+  /// loans a holder of them has ("memory_state::TransferLoans"); escaping, it goes where they cannot be followed (a
+  /// call's argument, "ret", "gen", a field of a new object, a capture).
+  SPP_EXP_CLS enum class MoveDest : std::uint8_t { kEscapes, kStaysInFrame };
+
   /// What "ValidateSymbolMemory" checks and records for a use: everything by default.
   SPP_EXP_CLS struct SymbolMemoryOptions {
     /// Raise on a use of a value that has been moved.
@@ -29,8 +34,8 @@ namespace spp::analyse::utils::mem_utils {
     /// Record the use as a move.
     bool MarkMoves = true;
 
-    /// Raise on a move of a borrow out of the scope it is valid in.
-    bool CheckEscapingBorrowMove = true;
+    /// Where a move goes: a holder of loans may only be moved where they follow it.
+    MoveDest Dest = MoveDest::kEscapes;
 
     /// Whether the use writes the place rather than reading it (an assignment's left side).
     bool IsPlaceWritten = false;

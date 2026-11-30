@@ -171,12 +171,17 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   const auto takes = Conv == nullptr and (binding == nullptr or not regions::IsView(*binding));
   mem_utils::ValidateSymbolMemory(
     *meta->LetStatementValue, *this, *sm, meta,
-    {.CheckMove = takes, .CheckMoveFromBorrowedCtx = takes, .MarkMoves = takes});
+    {.CheckMove = takes, .CheckMoveFromBorrowedCtx = takes, .MarkMoves = takes,
+      .Dest = mem_utils::MoveDest::kStaysInFrame});
 
   // A holder moved in whole by name hands its loans to this binding (a borrow a generator yielded, moved on). Found
-  // before this binding is declared, which may shadow it.
+  // before this binding is declared, which may shadow it. A part taken off one ("let (g, ..) = pair", which binds
+  // "pair.0") may carry any of the loans the whole holds, so it shares them; the rest stays with the whole.
   auto const *const moved_from = takes and meta->LetStatementValue->To<IdentifierAst>() != nullptr
     ? sm->CurrentScope->FindVarSymbolOutermost(*meta->LetStatementValue).first
+    : nullptr;
+  auto const *const part_of = takes and moved_from == nullptr and regions::IsAttr(meta->LetStatementValue, sm)
+    ? regions::PlaceOf(*meta->LetStatementValue, *sm->CurrentScope)->Root
     : nullptr;
 
   // Declare the binding, holding its value; what the value lent to it is held by it from here.
@@ -185,6 +190,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   auto &loans = memory_state::LoansOf(*sm->CurrentScope);
   memory_state::ActivateLoans(loans, *sym);
   if (moved_from != nullptr) { memory_state::TransferLoans(loans, *moved_from, *sym); }
+  if (part_of != nullptr) { memory_state::ShareLoans(loans, *part_of, *sym); }
 
   // What the value borrows has to outlive this binding: a block value can borrow what it declares itself.
   borrows::EnforceBorrowsOutliveHolder(*sym, moved_from, *this, *sm);

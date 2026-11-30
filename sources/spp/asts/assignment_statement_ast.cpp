@@ -256,7 +256,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     // "EnforceBorrowsOutliveHolder" below weighs the destination against those
     // loans rather than refusing the move on sight.
     mem_utils::ValidateSymbolMemory(
-      *rhs_expr, *TokAssign, *sm, meta, {.CheckEscapingBorrowMove = false});
+      *rhs_expr, *TokAssign, *sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
   }
 
   for (auto const &[i, lhs_expr, rhs_expr, lhs_sym_and_scope] : targets) {

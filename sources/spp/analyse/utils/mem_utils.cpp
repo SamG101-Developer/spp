@@ -99,12 +99,15 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
     }
   }
 
-  // Check we aren't trying to move the holder of a loan. It
-  // keeps the borrows alive, so moving it propagates them out
-  // of the frame that owns the borrowed values. A holder that
-  // is itself a borrow (a pattern binding "&val", an index
-  // borrow, a borrow a generator yielded) only passes the
-  // borrow on, to whatever it is given to ("TransferLoans").
+  // Check we aren't trying to move the holder of a loan out of
+  // the frame. It keeps the borrows alive, so moving it where
+  // its loans cannot follow propagates them out of the frame
+  // that owns the borrowed values. Moved within the frame, the
+  // receiver takes the loans over ("TransferLoans"). Escaping
+  // is still fine for a holder that is itself a borrow (a
+  // pattern binding "&val", an index borrow, a borrow a
+  // generator yielded), which a callee cannot keep, and for
+  // loans a generator's yields hold of it, which stays here.
   const auto holds = memory_state::LoansHeldBy(loans, sym);
   const auto is_borrow = named.IsBorrow();
 
@@ -112,15 +115,14 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   // branch's result - leaves its loans with nothing tracking where the borrow went: they are live from here on.
   // Handed on by name ("let z = b"), the loans move to the new holder and are tracked again ("TransferLoans").
   // A view ("b" narrowed inside "case b of { is &mut S32(..) }") is its owner here, so its owner's loans are the ones
-  // passed on. The binding itself is what is passed on (a borrow reads as "Copy" by what it points at, so
-  // "moves_value" does not say this).
+  // passed on. The binding itself is what is passed on.
   const auto passes_on = options.MarkMoves and value_ast.To<IdentifierAst>() != nullptr;
   if (passes_on and is_borrow and move_ast.To<FunctionCallArgumentAst>() == nullptr) {
     for (auto &loan : loans) {
       if (loan.Holder == &sym) { loan.Escaped = true; }
     }
   }
-  if (options.CheckEscapingBorrowMove and moves_value and not is_borrow
+  if (options.Dest == MoveDest::kEscapes and moves_value and not is_borrow
     and genex::any_of(holds, [](auto const *loan) { return not loan->Yielded; })) {
     Raise<errors::SppMovingEscapingBorrowedMemoryError>(ERR_ARGS(*sym.Name, move_ast));
   }
@@ -204,9 +206,14 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // member cannot be followed, so using it uses the variant whole.
   // A view reached through a borrow (a borrowed member: "case a of {
   // is &A(..) }") is behind that borrow, though its owner is not.
+  // Used whole, though, such a view is the borrow itself, held in its
+  // owner: moving it moves the borrow out of the owner, which is
+  // behind a borrow only if the owner is reached through one.
   auto view_place = Opt<regions::Place>();
   auto const &named = *var_sym;
-  auto const *where_borrowed = var_sym->MemInfo->AstBorrowed;
+  const auto moves_borrow_whole = regions::IsView(*var_sym) and value_ast.To<IdentifierAst>() != nullptr
+    and value_ast.InferTypeRef(&sm, meta).IsBorrowed();
+  auto const *where_borrowed = moves_borrow_whole ? nullptr : var_sym->MemInfo->AstBorrowed;
   for (auto const *link = var_sym; where_borrowed == nullptr and regions::IsView(*link); link = link->ViewRoot) {
     where_borrowed = link->ViewRoot->MemInfo->AstBorrowed;
   }
@@ -233,13 +240,12 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // loans means the loan was live then (M9.2).
   borrows::RaiseIfConflictedUse(*var_sym, *sm.CurrentScope);
 
-  // A part that is a borrow (an element of a borrowed pack, "xs.0" for
-  // "..xs: &Ts"; a field never is one) passes the borrow on, so moves nothing.
+  // A borrow is used up by name like any value that is not "Copy" ("TypeRef::IsCopy"): the variable itself (a borrow
+  // parameter, or a binding that borrows, "is A(&n)") or a part that is one (an element of a borrowed pack, "xs.0" for
+  // "..xs: &Ts"; a field never is one).
   const auto value_ref = value_ast.InferTypeRef(&sm, meta);
-  const auto value_type_sym = value_ref.Symbol;
-  const auto outer_is_copyable = var_sym->TypeRefIn(*var_scope).Symbol->IsCopyable();
-  const auto partial_is_copyable = value_ref.IsBorrowed() or (
-    value_type_sym != nullptr and value_type_sym->IsCopyable());
+  const auto outer_is_copyable = not var_sym->IsBorrow() and var_sym->TypeRefIn(*var_scope).IsCopy();
+  const auto partial_is_copyable = value_ref.IsCopy();
 
   // A move only occurs when the value is an identifier that's
   // not copyable, or a field that's not copyable (ie overall
