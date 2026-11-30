@@ -613,3 +613,52 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   fun f(x: &Foo) -> Foo[Bool] { ret Foo::save(x) }
 )");
+
+// Blanket "ext"s of one class under unordered constraints clash only at a type meeting both. Every type is checked,
+// including those whose identity "TypeRef::Of" gives no type for: one naming "Self" ("Ord[Rhs=Self]"), a template over
+// its own parameters ("Var[Variants]"), and "!" (which meets a constraint by its own blocks only, not as a value fits
+// anywhere): each once met every constraint, so this was E60 in every program.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_blanket_extensions_under_unordered_constraints, R"(
+  cls A { }
+  sup A {
+    !public
+    !abstract_method
+    fun a(&self) -> Bool { }
+  }
+  cls B { }
+  sup B {
+    !public
+    !abstract_method
+    fun b(&self) -> Bool { }
+  }
+  cls X { }
+  sup X {
+    !public
+    !abstract_method
+    fun x(&self) -> Bool { }
+  }
+  sup [T: A] T ext X { fun x(&self) -> Bool { ret true } }
+  sup [T: B] T ext X { fun x(&self) -> Bool { ret false } }
+
+  cls C { }
+  sup C ext A { fun a(&self) -> Bool { ret true } }
+
+  fun f(c: &C) -> Bool { ret c.x() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_invalid_blanket_extensions_under_unordered_constraints_both_met,
+  SppSuperimpositionDoubleExtensionError, R"(
+  cls A { }
+  cls B { }
+  cls X { }
+  sup [T: A] T ext X { }
+  sup [T: B] T ext X { }
+
+  cls C { }
+  sup C ext A { }
+  sup C ext B { }
+)");
