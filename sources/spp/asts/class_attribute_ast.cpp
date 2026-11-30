@@ -185,7 +185,10 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
 
   const auto var_sym = sm->CurrentScope->FindVarSymbol(Name.get());
   Type->Stage7_AnalyseSemantics(sm, meta);
-  if (not Type->IsSelfType()) { RequireFieldNotBorrowed(*this, *sm); }
+  if (not Type->IsSelfType()) {
+    RequireFieldNotBorrowed(*this, *sm);
+    common_errors::RequireNoDynByValue(*Type, *Source.OriginalType, "class field type", *sm->CurrentScope);
+  }
   var_sym->Type = Type;
 
   if (meta->CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
