@@ -45,11 +45,9 @@ SPP_EXP_CLS struct spp::asts::CoroutinePrototypeAst final : FunctionPrototypeAst
 
   auto IsOnce() const -> bool;
 
-  /// The subroutine this coroutine was desugared into, or
-  /// nullptr if it was not one that is (see "_LowerGenOnce"). A
-  /// call to a "GenOnce" coroutine targets this, not the
-  /// coroutine itself.
-  SPP_ATTR_NODISCARD auto GenOnceLowered() const -> SubroutinePrototypeAst*;
+  /// The lowering of a "GenOnce" coroutine, once made (Stage10); this
+  /// coroutine otherwise.
+  SPP_ATTR_NODISCARD auto CallTarget() -> FunctionPrototypeAst* override;
 
 protected:
   auto Stage8_AfterParams(ScopeManager *sm, CompilerMetaData *meta) -> void override;

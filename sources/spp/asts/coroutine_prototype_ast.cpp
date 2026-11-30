@@ -517,8 +517,9 @@ auto spp::asts::CoroutinePrototypeAst::IsOnce() const -> bool {
   return _IsOnce;
 }
 
-auto spp::asts::CoroutinePrototypeAst::GenOnceLowered() const -> SubroutinePrototypeAst* {
-  return _GenOnceLowered.get();
+auto spp::asts::CoroutinePrototypeAst::CallTarget() -> FunctionPrototypeAst* {
+  if (IsOnce() and _GenOnceLowered != nullptr) { return _GenOnceLowered.get(); }
+  return this;
 }
 
 auto spp::asts::CoroutinePrototypeAst::_LowerGenOnce() -> void {
