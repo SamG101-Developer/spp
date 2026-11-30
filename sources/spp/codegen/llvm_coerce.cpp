@@ -5,6 +5,8 @@ module spp.codegen.llvm_coerce;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.scopes.type_key;
+import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.type_compare;
@@ -13,10 +15,14 @@ import spp.analyse.utils.type_predicates;
 import spp.asts.function_prototype_ast;
 import spp.asts.type_ast;
 import spp.codegen.llvm_alloca;
+import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_layout;
+import spp.codegen.llvm_mangle;
+import spp.codegen.llvm_size;
 import spp.codegen.llvm_sym_info;
+import spp.codegen.llvm_target;
 import spp.codegen.llvm_type;
 import spp.codegen.llvm_variant;
 import spp.utils.ice;
@@ -51,6 +57,13 @@ namespace spp::codegen {
     Str const &name,
     LlvmCtx *ctx)
     -> llvm::Value*;
+
+  /// A pointer to a "concrete" value placed into a pointer to a "dyn
+  /// w" ("&Label" into "&dyn Widget", "NonNull[Label]" into
+  /// "NonNull[dyn Widget]"): the address beside the type's vtable.
+  static auto CoerceToDyn(
+    llvm::Value *llvm_val, TypeRef const &concrete, TypeRef const &w,
+    ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// A constant laid out byte for byte as "type", from constants
   /// at byte offsets in it: a packed struct of them, with zero
@@ -270,8 +283,10 @@ auto spp::codegen::CoerceToVariant(
     // whether that happened.
     auto *member_val = llvm_val;
     const auto members = VariantMemberRefs(target, scope);
+    // Compared as the member is lowered, its borrow included: a borrowed member ("&T or None") is a pointer, never
+    // its symbol's own struct, so a borrow placed into one is no narrower thing to rebuild.
     if (const auto member_sym = *tag < members.size() ? members[*tag].Symbol : nullptr;
-      member_sym != nullptr and member_sym->LlvmInfo->LlvmType != llvm_val->getType()) {
+      member_sym != nullptr and GetLlvmTypeOf(members[*tag], ctx) != llvm_val->getType()) {
       if (const auto rebuilt = CoerceStructurally(
         llvm_val, members[*tag], source, sm, name, ctx); rebuilt != nullptr) {
         member_val = rebuilt;
@@ -316,6 +331,72 @@ auto spp::codegen::BuildAggregate(
   return PackedConstant(type, parts, ctx);
 }
 
+auto spp::codegen::DynVtableFor(
+  TypeRef const &concrete, TypeRef const &w, ScopeManager const &sm, LlvmCtx *ctx) -> llvm::Constant* {
+  auto const &concrete_sym = *concrete.Symbol->AsBound();
+  auto const &w_sym = *w.Symbol->AsBound();
+  const auto concrete_name = mangle::MangleTypeName(concrete_sym);
+  const auto name = "vtable." + concrete_name + ".dyn." + mangle::MangleTypeName(w_sym);
+  if (const auto existing = ctx->Module->getNamedGlobal(name); existing != nullptr) { return existing; }
+
+  auto const *const slots = analyse::utils::dyn_dispatch::VtableSlots(concrete, w);
+  if (slots == nullptr) { Ice("no vtable was required for " + concrete_name + " as dyn " + mangle::MangleTypeName(w_sym)); }
+
+  // The header: the helper destroying a value of the concrete type in place, declared here and given its body once
+  // the module's own code is ("EmitDynDropThunks"), then the concrete type's size and alignment. The vtable's own
+  // address is what identifies the type ("is_exactly").
+  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto size_ty = TargetSizeType(*ctx->Context);
+  const auto drop_name = "dyn.drop." + concrete_name;
+  auto drop_fn = ctx->Module->getFunction(drop_name);
+  if (drop_fn == nullptr) {
+    drop_fn = llvm::Function::Create(
+      llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {ptr_ty}, false),
+      llvm::GlobalValue::LinkOnceODRLinkage, drop_name, ctx->Module.get());
+    drop_fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
+    drop_fn->addFnAttr(llvm::Attribute::NoUnwind);
+    StampCfiDynSlot(*drop_fn, kDynDropSignature);
+    ctx->DynDropThunks.emplace_back(analyse::scopes::BareOf(concrete.Id), drop_fn);
+  }
+  // The header, at "dyn_dispatch::kVtableDropSlot", "kVtableSizeSlot" and "kVtableAlignSlot".
+  auto fields = Vec<llvm::Constant*>{
+    drop_fn,
+    llvm::ConstantInt::get(size_ty, SizeOf(sm, concrete)),
+    llvm::ConstantInt::get(size_ty, AlignOf(sm, concrete))};
+
+  // Each slot's copy, declared here if it is defined in another module; null for a slot the type has no copy of.
+  for (auto *const slot : *slots) {
+    const auto fn = slot != nullptr ? slot->CallTarget()->GetLlvmFn() : nullptr;
+    if (fn == nullptr or fn->Target == nullptr) {
+      fields.push_back(llvm::ConstantPointerNull::get(ptr_ty));
+      continue;
+    }
+    StampCfiDynSlot(*fn->Target, analyse::utils::dyn_dispatch::SlotSignature(*slot));
+    fields.push_back(GetOrAddTargetIntoCurrentModule(*fn->Target, *ctx->Module));
+  }
+
+  // After the methods, the same type's vtable for each supertype "w" is upcast to ("dyn_dispatch::UpcastsOf").
+  for (auto const &s : analyse::utils::dyn_dispatch::UpcastsOf(w)) { fields.push_back(DynVtableFor(concrete, s, sm, ctx)); }
+
+  auto field_types = Vec<llvm::Type*>();
+  for (auto const *const field : fields) { field_types.push_back(field->getType()); }
+  const auto vtable_ty = llvm::StructType::get(*ctx->Context, field_types);
+  const auto vtable = new llvm::GlobalVariable(
+    *ctx->Module, vtable_ty, true, llvm::GlobalValue::LinkOnceODRLinkage,
+    llvm::ConstantStruct::get(vtable_ty, fields), name);
+  vtable->setVisibility(llvm::GlobalValue::HiddenVisibility);
+  return vtable;
+}
+
+auto spp::codegen::CoerceToDyn(
+  llvm::Value *llvm_val, TypeRef const &concrete, TypeRef const &w,
+  ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  const auto vtable = DynVtableFor(concrete, w, sm, ctx);
+  auto pair = static_cast<llvm::Value*>(llvm::PoisonValue::get(DynBorrowType(ctx)));
+  pair = ctx->Builder.CreateInsertValue(pair, llvm_val, {0}, name + ".dyn.data");
+  return ctx->Builder.CreateInsertValue(pair, vtable, {1}, name + ".dyn");
+}
+
 auto spp::codegen::CoerceToSlot(
   llvm::Value *llvm_val,
   analyse::scopes::TypeRef const &target,
@@ -339,6 +420,35 @@ auto spp::codegen::CoerceToSlot(
     }
   }
   if (llvm_val == nullptr or target.Symbol == nullptr or source.Symbol == nullptr) { return llvm_val; }
+
+  // An upcast ("&dyn Label" into "&dyn Widget"): the same address, beside the vtable the value's own one holds for the
+  // supertype. A smart pointer is rebuilt attribute by attribute, which reaches its "NonNull".
+  if (const auto upcast = analyse::utils::dyn_dispatch::DynUpcast(source, target, scope); upcast.has_value()) {
+    if (source.IsBorrowed() or analyse::utils::type_predicates::IsTypePointer(source, scope)) {
+      const auto index = analyse::utils::dyn_dispatch::UpcastSlotIndex(upcast->first, upcast->second);
+      if (not index.has_value()) { Ice("an upcast was not analysed"); }
+      const auto vtable = LoadVtableSlot(
+        llvm_val, *index, llvm::PointerType::get(*ctx->Context, 0), name + ".upcast.vtable", ctx);
+      return ctx->Builder.CreateInsertValue(llvm_val, vtable, {1}, name + ".upcast");
+    }
+    if (const auto rebuilt = CoerceStructurally(llvm_val, target, source, sm, name, ctx); rebuilt != nullptr) {
+      return rebuilt;
+    }
+    Ice("a smart pointer could not be rebuilt as one pointing at another dyn type");
+  }
+
+  // Into a pointer to a "dyn" type: a borrow ("&Label" into "&dyn Widget") or a "NonNull" is the address beside the
+  // value's type's vtable; any other smart pointer is rebuilt attribute by attribute, which reaches its "NonNull".
+  // "dyn" to "dyn" is a cast.
+  if (const auto coercion = analyse::utils::dyn_dispatch::DynCoercion(source, target, scope); coercion.has_value()) {
+    if (source.IsBorrowed() or analyse::utils::type_predicates::IsTypePointer(source, scope)) {
+      return CoerceToDyn(llvm_val, coercion->first, coercion->second, sm, name, ctx);
+    }
+    if (const auto rebuilt = CoerceStructurally(llvm_val, target, source, sm, name, ctx); rebuilt != nullptr) {
+      return rebuilt;
+    }
+    Ice("a smart pointer could not be rebuilt as one pointing at a dyn type");
+  }
 
   // A tuple or an array is coerced element by element when the two types differ: "(Some[T], U64)" into "(Opt[T],
   // U64)" differs only in the variant inside it, and "($f, U64)" into "(FunRef[..], U64)" only in the function value.

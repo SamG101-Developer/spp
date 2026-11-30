@@ -89,8 +89,11 @@ namespace spp::codegen::mangle {
     asts::TypeAst const &type)
     -> Str;
 
-  /// A 64-bit FNV-1a hash as 16 hex digits: stable across
-  /// builds and platforms, unlike "std::hash".
+  /// A 64-bit FNV-1a hash of "text": stable across builds and
+  /// platforms, unlike "std::hash".
+  static auto StableHash(StrView text) -> std::uint64_t;
+
+  /// "StableHash" as 16 hex digits.
   static auto HashHex(
     Str const &text)
     -> Str;
@@ -238,14 +241,21 @@ auto spp::codegen::mangle::ShortTypeName(
   return args.empty() ? out : out + "[" + join(args, ", ") + "]";
 }
 
-auto spp::codegen::mangle::HashHex(
-  Str const &text)
-  -> Str {
+auto spp::codegen::mangle::StableHash(
+  const StrView text)
+  -> std::uint64_t {
   auto hash = static_cast<std::uint64_t>(14695981039346656037ull);
   for (const auto c : text) {
     hash ^= static_cast<unsigned char>(c);
     hash *= 1099511628211ull;
   }
+  return hash;
+}
+
+auto spp::codegen::mangle::HashHex(
+  Str const &text)
+  -> Str {
+  auto hash = StableHash(text);
   auto out = Str(16, '0');
   for (auto i = 16uz; i > 0; --i) {
     out[i - 1] = "0123456789abcdef"[hash & 0xf];

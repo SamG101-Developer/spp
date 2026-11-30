@@ -39,6 +39,10 @@ namespace spp::codegen {
   /// destructor ("void(ptr env)"), which every closure shares.
   static auto CfiClosureEnvDropType() -> std::uint32_t;
 
+  /// The control-flow-integrity type of a vtable slot's function, by the
+  /// receiver-erased signature of the method it holds.
+  static auto CfiDynSlotType(StrView signature) -> std::uint32_t;
+
   /// The "kcfi" operand bundle checking for "type"; none when
   /// the feature is off.
   static auto KcfiBundles(
@@ -84,6 +88,11 @@ auto spp::codegen::CfiGenType(
 
 auto spp::codegen::CfiClosureEnvDropType() -> std::uint32_t {
   return Fnv32("closure env drop");
+}
+
+auto spp::codegen::CfiDynSlotType(const StrView signature) -> std::uint32_t {
+  // Prefixed apart from any function type ("fn ...").
+  return Fnv32("dyn " + Str(signature));
 }
 
 auto spp::codegen::KcfiBundles(
@@ -157,6 +166,17 @@ auto spp::codegen::CfiGenCallBundles(
   TypeRef const &gen_sup, const CoroEdge edge,
   LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
   return KcfiBundles(CfiGenType(gen_sup, edge), ctx);
+}
+
+auto spp::codegen::StampCfiDynSlot(
+  llvm::Function &fn, const StrView signature) -> void {
+  // A slot's function is called with its receiver erased, so it is typed by that signature.
+  fn.setMetadata(kCfiMd, CfiMd(fn.getContext(), {CfiDynSlotType(signature)}));
+}
+
+auto spp::codegen::CfiDynCallBundles(
+  const StrView signature, LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
+  return KcfiBundles(CfiDynSlotType(signature), ctx);
 }
 
 auto spp::codegen::StampCfiClosureEnvDrop(

@@ -8,6 +8,7 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct TypeKey);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::codegen, struct PendingTemporaries);
 use(spp::codegen, struct LlvmCtx);
@@ -28,6 +29,11 @@ SPP_EXP_CLS struct spp::codegen::LlvmCtx {
   /// The LLVM module being emitted into. Needed for generating all LLVM items
   /// like functions, etc, into.
   Unique<llvm::Module> Module;
+
+  /// The vtable drop helpers declared in this module ("dyn.drop.<type>", by
+  /// the identity of the type each destroys), whose bodies are emitted once
+  /// the module's own code is ("EmitDynDropThunks").
+  Vec<Pair<analyse::scopes::TypeKey const*, llvm::Function*>> DynDropThunks;
 
   /// The LLVM builder currently in use. Used to build all LLVM items, into the
   /// "Module" field.

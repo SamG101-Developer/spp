@@ -1,5 +1,6 @@
 module;
 #include <spp/macros.hpp>
+#include <spp/analyse/macros.hpp>
 
 module spp.codegen.llvm_type;
 import spp.analyse.scopes.comp_key;
@@ -132,6 +133,12 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   // Lower S++ "Bool" to the llvm "i1" type.
   if (is(*BOOL)) {
     cls_sym->LlvmInfo->LlvmType = llvm::Type::getInt1Ty(*ctx->Context);
+    return;
+  }
+
+  // A "NonNull[dyn W]" is the pointer beside the vtable, as "&dyn W" is.
+  if (analyse::utils::type_predicates::IsTypeDynPointer(cls_ref, *scope)) {
+    cls_sym->LlvmInfo->LlvmType = DynBorrowType(ctx);
     return;
   }
 
@@ -282,8 +289,28 @@ auto spp::codegen::GetLlvmTypeOf(
   TypeRef const &ref, LlvmCtx const *ctx) -> llvm::Type* {
   // Return the opaque pointer for a borrowed type, otherwise use the internal
   // method to get the type off of the symbol.
-  if (ref.IsBorrowed()) { return llvm::PointerType::get(*ctx->Context, 0); }
+  IMPORT_UTILS;
+  if (ref.IsBorrowed()) {
+    if (ctx->Sm != nullptr and type_predicates::IsTypeDynBorrow(ref, *ctx->Sm->CurrentScope)) {
+      return DynBorrowType(ctx);
+    }
+    return llvm::PointerType::get(*ctx->Context, 0);
+  }
   return ref.Symbol != nullptr ? LlvmTypeOfSymbol(*ref.Symbol, ctx) : nullptr;
+}
+
+auto spp::codegen::DynBorrowType(
+  LlvmCtx const *ctx) -> llvm::StructType* {
+  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  return llvm::StructType::get(*ctx->Context, {ptr_ty, ptr_ty});
+}
+
+auto spp::codegen::LoadVtableSlot(
+  llvm::Value *pair, const std::size_t index, llvm::Type *ty, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto vtable = ctx->Builder.CreateExtractValue(pair, {1}, name + ".vtable");
+  const auto slot = ctx->Builder.CreateConstInBoundsGEP1_64(ptr_ty, vtable, index, name + ".slot");
+  return ctx->Builder.CreateLoad(ty, slot, name);
 }
 
 /// [CHECKED]

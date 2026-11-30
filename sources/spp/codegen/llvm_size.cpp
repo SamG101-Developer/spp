@@ -77,6 +77,7 @@ auto spp::codegen::LayoutOf(
   using analyse::utils::type_predicates::IsTypePointer;
   using analyse::utils::type_predicates::IsTypeGenerator;
   using analyse::utils::type_predicates::IsTypeTuple;
+  using analyse::utils::type_predicates::IsTypeDynBorrow;
   using analyse::utils::type_predicates::IsTypeVariant;
   using namespace asts::generate::common_types_precompiled;
   auto const &scope = *sm.CurrentScope;
@@ -84,7 +85,7 @@ auto spp::codegen::LayoutOf(
   // Borrows (mapped to pointers) are pointer-sized, a
   // borrowed binding ("T=&S32") included.
   if (ref.IsBorrowed()) {
-    return ScalarLayout(sizeof(void*));
+    return IsTypeDynBorrow(ref, scope) ? kFatPointerLayout : ScalarLayout(sizeof(void*));
   }
 
   // A type resolving to nothing has nothing to measure. (A
@@ -152,6 +153,7 @@ auto spp::codegen::LayoutOf(
   // pointer rather than to a struct wrapping one (see
   // "RegisterLlvmTypeInfo"), so they measure as a pointer;
   // walking their attributes would measure them as empty.
+  if (analyse::utils::type_predicates::IsTypeDynPointer(ref, scope)) { return kFatPointerLayout; }
   if (IsTypePointer(ref, scope)) {
     return ScalarLayout(sizeof(void*));
   }

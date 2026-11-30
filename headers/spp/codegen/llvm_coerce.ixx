@@ -11,6 +11,14 @@ use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
 
 namespace spp::codegen {
+  /// The vtable of "concrete" for "dyn w" (both bare), emitted once per module
+  /// as a "linkonce_odr" constant the linker keeps one of, and never merged with
+  /// another ("is_exactly" compares addresses): "{drop, size, align,
+  /// slots..., supertype vtables...}", each slot the copy "dyn_dispatch"
+  /// required.
+  SPP_EXP_FUN auto DynVtableFor(
+    TypeRef const &concrete, TypeRef const &w, ScopeManager const &sm, LlvmCtx *ctx) -> llvm::Constant*;
+
   /// Coerce a value into a slot of a declared type. This is the single entry
   /// point that every site storing a value (where a type is also declared) goes
   /// through (ret/let/arg/field/assignment/gen/case/closure). It handles two
