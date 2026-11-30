@@ -8,6 +8,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast_kind;
@@ -31,6 +32,8 @@ import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_alloca;
+import spp.codegen.llvm_cfi;
+import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_coros;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_drop;
@@ -75,6 +78,11 @@ use_alias(spp::codegen::fn_impls, UnOp);
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
 namespace spp::codegen::fn_impls {
+  /// Yield "value", already lowered, from the builtin coroutine being
+  /// emitted: what its "GenOnce" lowering returns (a borrow handed out by a
+  /// forwarding or narrowing builtin).
+  static auto YieldRaw(
+    llvm::Value *value, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
   namespace {
     /// [CHECKED]
     /// The runtime checks the compiler emits. The numbers are
@@ -1620,6 +1628,55 @@ auto spp::codegen::fn_impls::SimpleCoroViewIter(
   ctx->Builder.SetInsertPoint(exit_bb);
 }
 
+auto spp::codegen::fn_impls::YieldRaw(
+  llvm::Value *value, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
+  // An expression that lowers to "value", yielded by a "gen" as written s++ would yield one.
+  struct RawExpr : ExpressionAst {
+    SPP_AST_KEY_FUNCTIONS_DEFAULT_IMPL
+    SPP_AST_KIND(ExpressionAst)
+
+    llvm::Value *Value;
+
+    explicit RawExpr(llvm::Value *value) : Value(value) {}
+
+    auto Stage11_CodeGen(ScopeManager *, CompilerMetaData *, LlvmCtx *) -> llvm::Value* override {
+      return Value;
+    }
+  };
+
+  const auto mock_gen = MakeUnique<GenExpressionAst>(nullptr, nullptr, MakeUnique<RawExpr>(value));
+  mock_gen->Stage11_CodeGen(sm, meta, ctx);
+}
+
+auto spp::codegen::fn_impls::SimpleCoroDynNarrow(
+  SPP_LLVM_FUNC_INFO, LlvmCtx *ctx) -> void {
+  // "w" is a borrow of a "dyn" type, whose slot holds the "{data, vtable}" pair: the data pointer is the borrow of the
+  // concrete type, unchecked (the caller has checked, "is_exactly").
+  const auto pair = MemOpsValue(sm, *proto->FnParamGroup->GetAllParams()[0], DynBorrowType(ctx), ctx, "dyn.narrow.pair");
+  YieldRaw(ctx->Builder.CreateExtractValue(pair, {0}, "dyn.narrow.data"), sm, meta, ctx);
+}
+
+auto spp::codegen::fn_impls::StdDynamicIsExactly(
+  SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
+  // A value is exactly a "Derived" when its vtable is "Derived"'s for "dyn Base": every vtable for one pair is the one
+  // global (no "unnamed_addr", so never merged with another of the same contents).
+  const auto derived = TypeRef::Of(*TypeIdentifierAst::FromString("Derived"), *sm->CurrentScope);
+  const auto base = TypeRef::Of(*TypeIdentifierAst::FromString("Base"), *sm->CurrentScope);
+  const auto pair = MemOpsValue(
+    sm, *proto->FnParamGroup->GetAllParams()[0], DynBorrowType(ctx), ctx, "dyn.is_exactly.pair");
+  const auto vtable = ctx->Builder.CreateExtractValue(pair, {1}, "dyn.is_exactly.vtable");
+  const auto expected = DynVtableFor(derived, base, *sm, ctx);
+  ctx->Builder.CreateRet(ctx->Builder.CreateICmpEQ(vtable, expected, "dyn.is_exactly"));
+}
+
+auto spp::codegen::fn_impls::StdDynamicNarrowPointer(
+  SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
+  // "p" by value: its slot holds the "{data, vtable}" pair, of which a "NonNull[Derived]" is the data pointer alone.
+  const auto pair = MemOpsValue(
+    sm, *proto->FnParamGroup->GetAllParams()[0], DynBorrowType(ctx), ctx, "dyn.narrow_pointer.pair");
+  ctx->Builder.CreateRet(ctx->Builder.CreateExtractValue(pair, {0}, "dyn.narrow_pointer"));
+}
+
 auto spp::codegen::fn_impls::SimpleCoroNonNullFwd(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx) -> void {
   // The NonNull[T] type can forward to &T/&mut T - modelled as a
@@ -1631,27 +1688,13 @@ auto spp::codegen::fn_impls::SimpleCoroNonNullFwd(
   const auto self_sym = sm->CurrentScope->FindVarSymbol(SELF_VAR.get(), true);
   const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
   const auto self_slot = ctx->Builder.CreateLoad(ptr_ty, self_sym->LlvmInfo->Alloca, "non_null.fwd.self");
-  const auto self_ptr = ctx->Builder.CreateLoad(ptr_ty, self_slot, "non_null.fwd.data");
 
-  struct CustomExpr : ExpressionAst {
-    SPP_AST_KEY_FUNCTIONS_DEFAULT_IMPL
-    SPP_AST_KIND(ExpressionAst)
-
-    decltype(self_ptr) &SelfPtr;
-
-    explicit CustomExpr(
-      decltype(self_ptr) &self_ptr)
-      : SelfPtr(self_ptr) {}
-
-    auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta,
-      LlvmCtx *ctx) -> llvm::Value* override {
-      return SelfPtr;
-    }
-  };
-
-  const auto mock_gen = MakeUnique<GenExpressionAst>(
-    nullptr, nullptr, MakeUnique<CustomExpr>(self_ptr));
-  mock_gen->Stage11_CodeGen(sm, meta, ctx);
+  // A "NonNull[dyn T]" is the "{data, vtable}" pair, which is just what a "&dyn T" is, so the pair is forwarded whole.
+  const auto t_ref = TypeRef::Of(*TypeIdentifierAst::FromString("T"), *sm->CurrentScope);
+  const auto pointee_is_dyn = analyse::utils::type_predicates::IsTypeDyn(t_ref, *sm->CurrentScope);
+  llvm::Value *self_ptr = ctx->Builder.CreateLoad(
+    pointee_is_dyn ? static_cast<llvm::Type*>(DynBorrowType(ctx)) : ptr_ty, self_slot, "non_null.fwd.data");
+  YieldRaw(self_ptr, sm, meta, ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleCoroViewSlice(
@@ -2408,6 +2451,49 @@ auto spp::codegen::fn_impls::SimpleNonNullOffsetBytes(
   if (backwards) { n = ctx->Builder.CreateNeg(n, "non_null.offset_bytes.neg"); }
   ctx->Builder.CreateRet(ctx->Builder.CreateInBoundsGEP(
     llvm::Type::getInt8Ty(*ctx->Context), self_ptr, n, "non_null.offset_bytes"));
+}
+
+auto spp::codegen::fn_impls::SimpleNonNullPointeeLayout(
+  SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, const bool align) -> void {
+  // A static "T" is measured where it is known. A "dyn" one is read off the vtable's header: "&self" holds the address
+  // of the "{data, vtable}" pair.
+  using asts::generate::common_types_precompiled::SELF_VAR;
+  const auto t_ref = TypeRef::Of(*TypeIdentifierAst::FromString("T"), *sm->CurrentScope);
+  if (not analyse::utils::type_predicates::IsTypeDyn(t_ref, *sm->CurrentScope)) {
+    ctx->Builder.CreateRet(llvm::ConstantInt::get(ty, align ? AlignOf(*sm, t_ref) : SizeOf(*sm, t_ref)));
+    return;
+  }
+  const auto self_sym = sm->CurrentScope->FindVarSymbol(SELF_VAR.get(), true);
+  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto self_ptr = ctx->Builder.CreateLoad(ptr_ty, self_sym->LlvmInfo->Alloca, "non_null.pointee.self");
+  const auto pair = ctx->Builder.CreateLoad(DynBorrowType(ctx), self_ptr, "non_null.pointee.pair");
+  using analyse::utils::dyn_dispatch::kVtableAlignSlot;
+  using analyse::utils::dyn_dispatch::kVtableSizeSlot;
+  ctx->Builder.CreateRet(
+    LoadVtableSlot(pair, align ? kVtableAlignSlot : kVtableSizeSlot, ty, "non_null.pointee.layout", ctx));
+}
+
+auto spp::codegen::fn_impls::StdNonNullDropPointee(
+  SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
+  // "self" by value: its slot holds the pointer, or for a "dyn" type the "{data, vtable}" pair, whose vtable's first
+  // slot is the helper destroying a value of the real type in place.
+  using asts::generate::common_types_precompiled::SELF_VAR;
+  const auto t_ref = TypeRef::Of(*TypeIdentifierAst::FromString("T"), *sm->CurrentScope);
+  const auto self_sym = sm->CurrentScope->FindVarSymbol(SELF_VAR.get(), true);
+  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  if (not analyse::utils::type_predicates::IsTypeDyn(t_ref, *sm->CurrentScope)) {
+    const auto ptr = ctx->Builder.CreateLoad(ptr_ty, self_sym->LlvmInfo->Alloca, "non_null.drop_pointee.ptr");
+    EmitDrop(t_ref, ptr, sm, meta, ctx);
+    ctx->Builder.CreateRetVoid();
+    return;
+  }
+  const auto pair = ctx->Builder.CreateLoad(DynBorrowType(ctx), self_sym->LlvmInfo->Alloca, "non_null.drop_pointee.pair");
+  const auto data = ctx->Builder.CreateExtractValue(pair, {0}, "non_null.drop_pointee.data");
+  const auto drop_fn = LoadVtableSlot(
+    pair, analyse::utils::dyn_dispatch::kVtableDropSlot, ptr_ty, "non_null.drop_pointee.fn", ctx);
+  const auto drop_ty = llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {ptr_ty}, false);
+  ctx->Builder.CreateCall(drop_ty, drop_fn, {data}, CfiDynCallBundles(kDynDropSignature, ctx));
+  ctx->Builder.CreateRetVoid();
 }
 
 auto spp::codegen::fn_impls::StdNonNullFromPtrInner(

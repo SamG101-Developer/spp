@@ -3,6 +3,7 @@ module;
 #include <spp/analyse/macros.hpp>
 
 module spp.codegen.llvm_type;
+import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;

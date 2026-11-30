@@ -232,6 +232,21 @@ export namespace spp::codegen::fn_impls {
   auto SimpleCoroNonNullFwd(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx) -> void;
 
+  /// "std::dynamic::narrow_ref"/"narrow_mut": "cor [Derived: Base, Base](w:
+  /// &dyn Base) -> GenOnce[&Derived]", the data pointer, unchecked.
+  auto SimpleCoroDynNarrow(
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx) -> void;
+
+  /// "std::dynamic::is_exactly": "[Derived: Base, Base](w: &dyn Base) ->
+  /// Bool", the vtable compared with "Derived"'s for "dyn Base".
+  auto StdDynamicIsExactly(
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
+
+  /// "std::dynamic::narrow_pointer": "[Derived: Base, Base](p: NonNull[dyn
+  /// Base]) -> NonNull[Derived]", the data pointer, unchecked.
+  auto StdDynamicNarrowPointer(
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
+
   /// Shared forwarding for providing a forwarding call to a "View" of a
   /// collection, (vector, array, etc). Again, the two forwarding calls for any
   /// collections will share this. This is the core of the following two
@@ -331,6 +346,15 @@ export namespace spp::codegen::fn_impls {
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
   auto SimpleNonNullOffsetBytes(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, bool backwards) -> void;
+  /// "(&NonNull[T]) -> USize": the size (or the alignment, "align") of
+  /// the value pointed at: "T"'s, or for a "dyn" type the vtable's.
+  auto SimpleNonNullPointeeLayout(
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, bool align) -> void;
+  /// "(NonNull[T]) -> Void": destroy the value pointed at, leaving its
+  /// storage: "T"'s destruction, or for a "dyn" type the vtable's
+  /// drop helper's.
+  auto StdNonNullDropPointee(
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
   auto StdNonNullFromPtrInner(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
   auto StdNonNullFromMut(
