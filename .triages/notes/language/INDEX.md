@@ -27,3 +27,5 @@
 - [!extends annotation plan](spp-extends-annotation-plan.md) — future; use `sup X ext Copy` for now
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped
 - [Void is no value](void-is-no-value.md) — Void params stripped (fns, closures), Fun* Args drop Void, Void arg with no param unbound but evaluated
+- [Local holder moves transfer loans](local-holder-moves-transfer-loans.md) — let/assign/case/destructure hand a holder's loans on; E85 only when it escapes (MoveDest)
+- [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions

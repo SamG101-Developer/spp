@@ -1,7 +1,7 @@
 ---
 name: alias-stamping-rules
 description: "How written-type stamps interact with aliases/`use`; the 2026-10-02 ./project breakage chain (U8 Self = template, Str[A=A], self-stamped use aliases) and the rules that fixed it"
-updated: 2026-10-02
+updated: 2026-11-30
 ---
 
 `RecordWrittenType` stamps a plain name with `WrittenTypeIdOf(sym)`; an alias stamps as **itself** (its address), which
@@ -14,7 +14,11 @@ Rules that make the self-stamp safe (all landed 2026-10-02 while getting `./proj
   `use` read first, module order) would otherwise name the alias forever.
 - **No stamp for a bare template or a `use` of one** (`sym.UseTarget()->IsBareTemplate()`): `type MyNewType = Str`
   reaches `Str` through the prelude's `use`, and a stamp made `TypeIdentifierAst::Stage7` early-return before filling
-  the `A=GlobalAlloc` default → `Str[A=A]`.
+  the `A=GlobalAlloc` default → `Str[A=A]`. Since 2026-11-30 every writer keeps this, not only `StampType`:
+  `TypeSymbol::FqName` does not stamp a bare template, and `RawTypeKey` keys a bare `use` of one as the template
+  (`Symbol`), not its target over the `use`'s own params (`Inst Foo[A=A]`, which `TypeAstOf` spells with args, so
+  nothing fills them). Either break showed only on an identity read of an unanalysed type (`ReadType`): a method's
+  `$` mock with `Self` substituted, `sup Str ext X { fun f(&Self) -> Str }`, crashed stage 5 (null `sup_sym`).
 - **`RecordTypeParts` resolves each written type whole** (namespace-aware). The old walk resolved `std::number::U8`'s
   last part as bare `U8` in the current module, which is the `use` alias itself → self-stamp → `AliasTarget` loops.
 - **`AliasCopyIn` matches by `Alias->Stmt`, not name node**: a `use` alias shares its target's name node, so a lookup

@@ -1,7 +1,7 @@
 ---
 name: spp-test-writing-idioms
 description: "Syntax that costs a rebuild each time it is guessed wrong when writing s++ tests or benchmarks"
-updated: 2026-11-23
+updated: 2026-11-30
 ---
 
 Collected while writing std unit tests — each of these was found by a failed build, so check here first.
@@ -40,8 +40,9 @@ Found writing the run-time benchmarks (`benchmarks/runtime`, 2026-11-02), for a 
   annotation".
 - **`None` is a zero type**: `ret None`, not `ret None()`. `Some(val=x)`, `Pass(val=x)`, `Fail(err=x)`; match with
   `is Some[U64](val)`, `is Pass[U64](val)`.
-- **There is no dynamic dispatch through a base type**: an override is called on the derived value. An indirect call is a
-  function value (`FunRef[(U64,), U64]`) passed to a `!no_inline` function (`use std::llvm::no_inline`).
+- **Dynamic dispatch is `dyn`** (since 2026-11-30): a `!virtual_method` on the base, overrides in `sup X ext Base`, and
+  values behind `&dyn Base` or `Single[dyn Base]` (`benchmarks/runtime/codegen/dyn_dispatch`). For an indirect call
+  that is not a method, use a function value (`FunRef[(U64,), U64]`) passed to a `!no_inline` function.
 - `v[mut i]@ = x` writes an element; `v[i]@` reads one. `F64::from(u)`, `S64::from(f)` (truncating) and
   `USize::from(u64)` convert.
 

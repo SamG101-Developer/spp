@@ -30,6 +30,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Shell through utils::shell](conventions/shell-through-utils-shell.md) — shell::Run/Quote, and shell::Find* for programs on PATH; why cmd /c needs an outer pair of quotes
 - [and/or/not, not &&/||/!](conventions/alternative-operator-keywords.md) — keyword logical ops; Sonar S3659 ignored; clang-tidy readability-operators-representation enforces
 - [Enums over strings](conventions/enums-over-strings.md) — fields and params hold the enum; convert once where a user writes it; "any" is Opt<Enum>
+- [Triage docs aren't staged](conventions/triage-docs-not-staged.md) — in .triages only notes/ (+ upstream-watch.md) are tracked; never git add docs_*, tickets, resources
 - [Tickets: a folder each](conventions/tickets-one-folder-each.md) — .triages/tickets/<slug>/ with README.md + repro files; URL in the status line once filed
 - [Commit subject format](conventions/commit-subject-format.md) — `type(scope): lowercase desc` like PR titles; commit-msg hook reads pr_title.yaml's types
 
@@ -65,7 +66,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [CI and platforms](ci/INDEX.md) — workflow quirks, compiler caches, macOS libc++, MSVC bugs, cross-target blockers (44)
 - [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (15)
 - [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (27)
-- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (34)
-- [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (29)
+- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (36)
+- [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (31)
 - [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (45)
 - [Std and sibling repos](repos/INDEX.md) — SPP-STL and sppc: what lives where, prelude, link-time library checks (8)
