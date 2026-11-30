@@ -27,6 +27,10 @@ import spp.utils.uid;
 import genex;
 import llvm;
 
+use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, TypeRef);
+
 auto spp::codegen::EmitDrop(
   analyse::scopes::TypeRef const &type,
   llvm::Value *ptr,
@@ -215,6 +219,29 @@ auto spp::codegen::FindOwned(
     if (sym->Name->NameId() == value.Name->NameId() and sym->Name->PosStart() == *value.DeclaredAt) { return sym; }
   }
   return nullptr;
+}
+
+auto spp::codegen::EmitDynDropThunks(
+  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
+  // Each helper's body, in a function of its own: the builder's place and debug
+  // location are put back after, and a helper has no debug scope, so none of
+  // the caller's location may leak into it. Destroying one value may declare
+  // another helper (a vtable built inside a destructor), so this runs until
+  // none is left.
+  const auto saved_block = ctx->Builder.GetInsertBlock();
+  const auto saved_point = ctx->Builder.GetInsertPoint();
+  const auto saved_loc = ctx->Builder.getCurrentDebugLocation();
+  while (not ctx->DynDropThunks.empty()) {
+    const auto [id, fn] = ctx->DynDropThunks.back();
+    ctx->DynDropThunks.pop_back();
+    if (not fn->empty()) { continue; }
+    ctx->Builder.SetInsertPoint(llvm::BasicBlock::Create(*ctx->Context, "entry", fn));
+    ctx->Builder.SetCurrentDebugLocation(llvm::DebugLoc());
+    EmitDrop(TypeRef::Of(id, *sm->CurrentScope), fn->getArg(0), sm, meta, ctx);
+    ctx->Builder.CreateRetVoid();
+  }
+  if (saved_block != nullptr) { ctx->Builder.SetInsertPoint(saved_block, saved_point); }
+  ctx->Builder.SetCurrentDebugLocation(saved_loc);
 }
 
 auto spp::codegen::EmitScopeExit(
