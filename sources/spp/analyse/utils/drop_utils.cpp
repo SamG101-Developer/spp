@@ -137,7 +137,7 @@ namespace spp::analyse::utils::drop_utils {
   /// normalise the arguments identically.
   static auto DropProtoFor(
     TypeSymbol const &type_sym, ScopeManager &sm, CompilerMetaData *meta,
-    const bool instantiate) -> FunctionPrototypeAst*;
+    const bool instantiate, Ast const *at = nullptr) -> FunctionPrototypeAst*;
 }
 
 auto spp::analyse::utils::drop_utils::FindDropOverloadInfo(
@@ -208,7 +208,7 @@ auto spp::analyse::utils::drop_utils::FindDropOverloadInfo(
 
 auto spp::analyse::utils::drop_utils::DropProtoFor(
   TypeSymbol const &type_sym, ScopeManager &sm, CompilerMetaData *meta,
-  const bool instantiate) -> FunctionPrototypeAst* {
+  const bool instantiate, Ast const *at) -> FunctionPrototypeAst* {
   // Get the type symbol and find the drop overload. A nullptr
   // overload means that std::mem::ops::drop will be used (ie
   // consume all and drop in reverse attribute order). Todo
@@ -225,7 +225,7 @@ auto spp::analyse::utils::drop_utils::DropProtoFor(
     : Vec<Unique<GenericArgumentAst>>();
   const auto args_id = tm.CurrentScope->ArgsIdOf(sup_gns, nullptr);
   return instantiate
-    ? monomorphization::RequireFnInstance(overload.Proto, overload.FnScope, args_id, &tm, meta)
+    ? monomorphization::RequireFnInstance(overload.Proto, overload.FnScope, args_id, &tm, meta, at)
     : monomorphization::FindRequiredFnInstance(overload.Proto, args_id);
 }
 
@@ -302,7 +302,7 @@ auto spp::analyse::utils::drop_utils::NeedsDrop(
 
 auto spp::analyse::utils::drop_utils::EnsureDropInstantiated(
   TypeRef const &type, ScopeManager &sm, CompilerMetaData *meta,
-  Vec<Vec<spp::utils::InternedId>> const &taken_apart) -> void {
+  Vec<Vec<spp::utils::InternedId>> const &taken_apart, Ast const *at) -> void {
   //
   auto seen = Set<TypeSymbol const*>();
 
@@ -327,7 +327,7 @@ auto spp::analyse::utils::drop_utils::EnsureDropInstantiated(
     // A destructor of its own is the whole of this type's
     // destruction: "EmitDrop" calls it and does not go on to the
     // attributes, because the destructor is what answers for them.
-    if (DropProtoFor(sym, sm, meta, true) != nullptr) { return; }
+    if (DropProtoFor(sym, sm, meta, true, at) != nullptr) { return; }
 
     // A variant is destroyed as whichever member it holds, so
     // every member's destructor has to exist.
@@ -512,7 +512,7 @@ auto spp::analyse::utils::drop_utils::OwnedOnPath(
 
   // Nothing written calls this drop, so its destructor may never have been instantiated, and destroying it without
   // one would go field by field: a "Vec" frees its buffer without dropping the elements in it.
-  EnsureDropInstantiated(ref, sm, meta, taken_apart);
+  EnsureDropInstantiated(ref, sm, meta, taken_apart, &at);
   return OwnedValue{
     .Name = sym.Name, .Moved = std::move(moved), .DeclaredAt = sym.Name->PosStart(),
     .TakenApart = std::move(taken_apart)};
@@ -788,41 +788,49 @@ auto spp::analyse::utils::drop_utils::OwnedUpToLoop(
 auto spp::analyse::utils::drop_utils::OwnedBeforeWrite(
   VariableSymbol const *sym, ExpressionAst &target, ScopeManager &sm,
   CompilerMetaData *meta) -> Opt<OwnedValue> {
-  // A "Copy" value is never dropped.
+  // If the type ref is not "move only", it is never dropped. This covers "Copy"
+  // extended values, borrows, "!" types etc..
   const auto ref = target.InferTypeRef(&sm, meta).WithoutConvention();
   if (not ref.IsMoveOnly()) { return Nullopt; }
 
-  // An abstract type ("Self" in a default method: "self@ = source.clone()" in "Clone::clone_from") says nothing about
-  // what is dropped until a class is chosen; each class that inherits the method gets a copy with "Self" pinned, which
-  // is checked here like any other body.
-  auto const *const ref_scope = ref.Symbol->LinkedScope;
+  // An abstract type ("Self" in a default method: "self@ = source.clone()" in
+  // "Clone::clone_from") says nothing about what is dropped until a class is
+  // chosen; don't do anything until we are handling a concrete version.
+  const auto ref_scope = ref.Symbol->LinkedScope;
   if (ref_scope != nullptr and not type_members::GetUnimplementedAbstractMethods(*ref_scope).empty()) {
     return Nullopt;
   }
 
-  // Through a borrow ("self.a = .." with "&mut self", "x@ = .."), the value written over belongs to whoever is
-  // borrowed from, and nothing can have been taken out of it: it is there, whole.
+  // Through a borrow ("self.a = .." with "&mut self", "x@ = .."), the value
+  // written over belongs to whoever is borrowed from, and nothing can have been
+  // taken out of it: it is there, whole.
   if (sym == nullptr or sym->IsBorrow()) {
-    EnsureDropInstantiated(ref, sm, meta);
+    EnsureDropInstantiated(ref, sm, meta, {}, &target);
     return OwnedValue{};
   }
 
-  // Of a value this scope owns, only a part still standing is dropped, less what was taken out of it.
+  // Nullopt is returned for a non-local variable, a non-initialised variable,
+  // and a non-place variable
   auto const &state = memory_state::StateOf(*sm.CurrentScope, *sym);
-  if (sym->Kind != scopes::VariableKind::Local or state.AstInitialization == nullptr) { return Nullopt; }
+  if (sym->Kind != scopes::VariableKind::Local
+    or state.AstInitialization == nullptr) { return Nullopt; }
   if (state.MaybeInit.has_value()) { return Nullopt; }
+
   const auto place = regions::PlaceOf(target, *sm.CurrentScope);
   if (not place.has_value()) { return Nullopt; }
 
-  // A part moved on only some of the paths that met is gone on every path, as a part moved on all of them is.
+  // A part moved on only some of the paths that met is gone on every path, as a
+  // part moved on all of them is. Combine the partial moves and maybe partial
+  // moves.
   const auto gone = PartsGone(state);
   if (regions::RegionConsumed(*place, ref, *sm.CurrentScope, gone)) { return Nullopt; }
+
   // What a destructure took apart in it is dropped field by field.
   auto moved = MovedPathsUnder(gone, place->Steps);
   auto taken_apart = TakenApartPathsUnder(state.TakenApart, place->Steps);
 
-  // Overwritten, what is left of it is destroyed, as at its scope's end: a part moved from inside a value with its own
-  // "drop" strands that "drop" (E106).
+  // Overwritten, what is left of it is destroyed, as at its scope's end: a part
+  // moved from inside a value with its own "drop" strands that "drop" (E106).
   for (auto const &move : gone) {
     auto const &steps = move.Of->Steps;
     if (steps.size() <= place->Steps.size() or not std::equal(place->Steps.begin(), place->Steps.end(), steps.begin())) {
@@ -831,7 +839,7 @@ auto spp::analyse::utils::drop_utils::OwnedBeforeWrite(
     const auto rel = Vec<regions::PlaceStep>(steps.begin() + static_cast<std::ptrdiff_t>(place->Steps.size()), steps.end());
     RaiseIfPathStrandsDestructor(ref, rel, *move.Site, target, sm, meta, taken_apart);
   }
-  EnsureDropInstantiated(ref, sm, meta, taken_apart);
+  EnsureDropInstantiated(ref, sm, meta, taken_apart, &target);
   return OwnedValue{.Moved = std::move(moved), .TakenApart = std::move(taken_apart)};
 }
 
@@ -867,7 +875,7 @@ auto spp::analyse::utils::drop_utils::IsTemporary(
   if (not ref.IsMoveOnly()) { return false; }
 
   // Dropped where nothing written calls its "drop", so it is instantiated here.
-  EnsureDropInstantiated(ref, sm, meta);
+  EnsureDropInstantiated(ref, sm, meta, {}, &expr);
   return true;
 }
 

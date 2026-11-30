@@ -188,12 +188,10 @@ namespace spp::analyse::utils::drop_utils {
     Ast const &suspend_point, ScopeManager &sm,
     CompilerMetaData *meta) -> OwnedScopes;
 
-  /// Writing a new value over "target" (a part of "sym": "p.a",
-  /// "self.a" through "&mut self", or what "x@" points at) drops
-  /// the value there first, if one is owned: what is left of it (the
-  /// parts moved out, and the places in it taken apart), or none for
-  /// one not owned (a "Copy" one, one taken, or held on only some
-  /// paths).
+  /// Before writing into "target", check if the part being written into is
+  /// considered "owned" or not. This might be assigning into a field, or maybe
+  /// the value under a borrow. If owned, the value there needs to be dropped
+  /// first. Return the owned value if it exists, otherwise Nullopt.
   SPP_EXP_FUN auto OwnedBeforeWrite(
     VariableSymbol const *sym, ExpressionAst &target, ScopeManager &sm,
     CompilerMetaData *meta) -> Opt<OwnedValue>;
@@ -233,9 +231,12 @@ namespace spp::analyse::utils::drop_utils {
   /// path the value itself: "OwnedValue::TakenApart") are destroyed
   /// field by field without their type's own "drop", so it is their
   /// parts' destructors that have to exist.
+  /// "at" is the drop point asking for it, shown with an error in a
+  /// destructor's body ("Instantiated here").
   SPP_EXP_FUN auto EnsureDropInstantiated(
     TypeRef const &type, ScopeManager &sm, CompilerMetaData *meta,
-    Vec<Vec<spp::utils::InternedId>> const &taken_apart = {}) -> void;
+    Vec<Vec<spp::utils::InternedId>> const &taken_apart = {},
+    Ast const *at = nullptr) -> void;
 
   /// The field read ending "expr" when "expr" is a chain of field reads
   /// that starts at a temporary ("mk().a", "mk().a.b"), or none. The
