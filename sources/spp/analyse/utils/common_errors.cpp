@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
 import spp.asts.convention_ast;
@@ -20,6 +21,7 @@ import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
@@ -55,6 +57,16 @@ auto spp::analyse::utils::common_errors::RequireNotBorrowed(
   RaiseIf<SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(type, *sm.CurrentScope, deep),
     ERR_ARGS(at, shown, what));
+}
+
+auto spp::analyse::utils::common_errors::RequireNoDynByValue(
+  TypeAst const &type, Ast const &at, const StrView what, Scope const &scope) -> void {
+  using errors::SppUnsizedTypeByValueError;
+  if (not type_members::AnyDynMade(scope)) { return; }
+  const auto held = type_members::FindDynHeldByValue(scopes::TypeRef::Of(type, scope), scope);
+  if (held.Symbol == nullptr) { return; }
+  const auto held_ast = held.AstIn(scope);
+  Raise<SppUnsizedTypeByValueError>(ERR_ARGS(at, *held_ast, what));
 }
 
 /// [CHECKED]

@@ -7,6 +7,7 @@ import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
@@ -35,6 +36,12 @@ namespace spp::analyse::utils::common_errors {
   SPP_EXP_FUN auto RequireNotBorrowed(
     TypeAst const &type, Ast const &at, Ast const &shown, StrView what,
     ScopeManager const &sm, bool deep = true) -> void;
+
+  /// Check that a value of "ref" holds no "dyn" type by value: a "dyn" type
+  /// has no size, so it lives only behind a pointer. "at" is the use quoted,
+  /// "what" names the position ("variable", "argument", ...).
+  SPP_EXP_FUN auto RequireNoDynByValue(
+    TypeAst const &type, Ast const &at, StrView what, Scope const &scope) -> void;
 
   /// Check that a symbol can be mutably borrowed, without as mutation failure
   /// based on the definitions mutability, and without a conflict of borrows,
