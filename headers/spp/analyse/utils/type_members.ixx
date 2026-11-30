@@ -170,6 +170,34 @@ namespace spp::analyse::utils::type_members {
     TypeRef const &ref, Scope const &scope,
     FuncRef<bool(TypeRef const &)> matches) -> TypeRef;
 
+  /// Whether the compile has made any concrete "dyn" type ("Dyn[W]") yet:
+  /// until it has, no value can hold one, so the checks for one
+  /// are skipped and a program not using "dyn" pays nothing.
+  SPP_EXP_FUN auto AnyDynMade(Scope const &scope) -> bool;
+
+  /// The first "dyn" type ("Dyn[W]") a value of @p ref holds by
+  /// value, as "FindHeldByValue" finds it; no type when none is.
+  SPP_EXP_FUN auto FindDynHeldByValue(
+    TypeRef const &ref, Scope const &scope) -> TypeRef;
+
+  /// The type a "dyn" type is written over: "W" for "Dyn[W]"
+  /// ("dyn W", borrowed or not), without a convention. No type
+  /// when @p ref is not a "dyn" type.
+  SPP_EXP_FUN auto DynTargetOf(
+    TypeRef const &ref, Scope const &scope) -> TypeRef;
+
+  /// The type whose members a value of type @p ref has: the type a "dyn"
+  /// type is written over ("W" for "dyn W", known only as that), else the
+  /// type itself.
+  SPP_EXP_FUN auto MemberOwnerOf(
+    TypeRef const &ref, Scope const &scope) -> TypeSymbol*;
+
+  /// The pointees of two of the same smart pointer by value ("Single[Label]"
+  /// and "Single[dyn Widget]"), which differ in their first argument only:
+  /// the value's, then the target's. None for any other pair.
+  SPP_EXP_FUN auto SmartPointees(
+    TypeRef const &value, TypeRef const &target, Scope const &scope) -> Opt<Pair<TypeRef, TypeRef>>;
+
   /// The written type of the first attribute that holds the type
   /// itself by value, directly or through anything it holds by
   /// value, making the type infinitely large; null if none does.

@@ -32,6 +32,7 @@ import spp.asts.sup_prototype_extension_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.interner;
@@ -147,6 +148,59 @@ auto spp::analyse::utils::type_members::FindHeldByValueImpl(
     }
   }
   return TypeRef();
+}
+
+auto spp::analyse::utils::type_members::AnyDynMade(
+  Scope const &scope)
+  -> bool {
+  using asts::generate::common_types_precompiled::DYN;
+  auto const *const tmpl = scopes::PrecompiledTemplate(*DYN, scope);
+  return tmpl != nullptr and tmpl->HasConcreteInstance;
+}
+
+auto spp::analyse::utils::type_members::FindDynHeldByValue(
+  TypeRef const &ref,
+  Scope const &scope)
+  -> TypeRef {
+  if (ref.Symbol == nullptr or ref.IsBorrowed() or not AnyDynMade(scope)) { return TypeRef(); }
+  return FindHeldByValue(ref, scope, [&scope](TypeRef const &held) {
+    return type_predicates::IsTypeDyn(held, scope);
+  });
+}
+
+auto spp::analyse::utils::type_members::DynTargetOf(
+  TypeRef const &ref,
+  Scope const &scope)
+  -> TypeRef {
+  if (ref.Symbol == nullptr or not type_predicates::IsTypeDyn(ref, scope)) { return TypeRef(); }
+  const auto args = ref.Symbol->TypeArgRefs();
+  return args.empty() ? TypeRef() : args[0];
+}
+
+auto spp::analyse::utils::type_members::MemberOwnerOf(
+  TypeRef const &ref,
+  Scope const &scope)
+  -> TypeSymbol* {
+  const auto dyn_target = DynTargetOf(ref, scope);
+  return dyn_target.Symbol != nullptr ? dyn_target.Symbol : ref.Symbol;
+}
+
+auto spp::analyse::utils::type_members::SmartPointees(
+  TypeRef const &value,
+  TypeRef const &target,
+  Scope const &scope)
+  -> Opt<Pair<TypeRef, TypeRef>> {
+  // The template compared first: it is a pointer compare, and rules out most pairs.
+  if (value.Symbol == nullptr or target.Symbol == nullptr or value.IsBorrowed() or target.IsBorrowed()) { return Nullopt; }
+  if (target.Template() == nullptr or target.Template() != value.Template()) { return Nullopt; }
+  if (not type_predicates::IsTypeSmartPointer(target, scope)) { return Nullopt; }
+  const auto target_args = target.Symbol->TypeArgRefs();
+  const auto value_args = value.Symbol->TypeArgRefs();
+  if (target_args.empty() or target_args.size() != value_args.size()) { return Nullopt; }
+  for (auto i = 1uz; i < target_args.size(); ++i) {
+    if (target_args[i].Id != value_args[i].Id) { return Nullopt; }
+  }
+  return Pair<TypeRef, TypeRef>{value_args[0], target_args[0]};
 }
 
 auto spp::analyse::utils::type_members::IndexableLen(
