@@ -198,7 +198,11 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
     and sm->CurrentScope->AstNode != nullptr
     and AstAs<InnerScopeExpressionAst>(sm->CurrentScope->AstNode) == nullptr) { return; }
   if (TypeVal->IsSelfType()) { TypeVal = sm->CurrentScope->FindEnclosingSelfType(*meta)->WithSourceSpanOf(*TypeVal); }
-  TypeVal->Stage7_AnalyseSemantics(sm, meta);
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta->TypeHeldIndirectly = true;
+    TypeVal->Stage7_AnalyseSemantics(sm, meta);
+  }
   auto const &scope = *sm->CurrentScope;
 
   // An argument keeps its own node, recording what it names

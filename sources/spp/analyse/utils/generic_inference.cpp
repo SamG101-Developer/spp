@@ -191,7 +191,9 @@ auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
 
   // Raise an error if any constraint of this argument is not satisfied.
   for (auto const &[target, target_ast] : targets) {
-    auto const *const target_sym = TypeRef::Of(target, scope).Symbol;
+    // One naming "Self" is checked too ("OfForConstraints"), as its "is_self" below expects.
+    const auto target_ref = TypeRef::OfForConstraints(target, scope);
+    auto const *const target_sym = target_ref.Symbol;
     if (target_sym == nullptr) { continue; }
     auto con_sm = sm.NewManagerAt(target_sym->LinkedScope != nullptr ? target_sym->LinkedScope : sm.CurrentScope);
     auto per_other = Vec<Vec<Shared<TypeAst>>>();
@@ -201,7 +203,7 @@ auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
     else { per_other.emplace_back(read_constraints(bindings, con_sm)); }
     for (auto const &cons : per_other) {
       const auto unsatisfied = type_compare::UnmetConstraint(
-        cons, TypeRef::Of(target, scope), scopes::IsSelfTypeId(target), scope, scope);
+        cons, target_ref, scopes::IsSelfTypeId(target), scope, scope);
       RaiseIf<SppGenericConstraintError>(
         unsatisfied != nullptr,
         ERR_ARGS(*unsatisfied, *target_ast));
@@ -297,6 +299,10 @@ auto spp::analyse::utils::generic_inference::NameTypeArgs(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &named) {
     if (meta.CurrentStage >= CompilerStage::kResolveDeclarations) {
+      // An argument, held by value only if the type it is given to holds it so
+      // ("GenericArgumentAst::AnalyseTypeVal").
+      const auto _meta_guard = MetaGuard(&meta);
+      meta.TypeHeldIndirectly = true;
       named.TypeVal->Stage7_AnalyseSemantics(&sm, &meta);
     }
   };
