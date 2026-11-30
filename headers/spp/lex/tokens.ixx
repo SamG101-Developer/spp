@@ -88,6 +88,7 @@ SPP_EXP_CLS enum class spp::lex::RawTokenType {
   KW_RES,
   KW_AWAIT,
   KW_CAPS,
+  KW_DYN,
 };
 
 /// The composed tokens that are registered on TokenAst ASTs. These are used in
@@ -134,6 +135,7 @@ SPP_EXP_CLS enum class spp::lex::SppTokenType {
   KW_RES,
   KW_AWAIT,
   KW_CAPS,
+  KW_DYN,
 
   TK_EQ,
   TK_NE,
@@ -245,6 +247,7 @@ SPP_EXP_FUN auto spp::lex::TokToString(
     case SppTokenType::KW_RES: return "res";
     case SppTokenType::KW_AWAIT: return "await";
     case SppTokenType::KW_CAPS: return "caps";
+    case SppTokenType::KW_DYN: return "dyn";
     case SppTokenType::TK_EQ: return "==";
     case SppTokenType::TK_NE: return "!=";
     case SppTokenType::TK_GT: return ">";
