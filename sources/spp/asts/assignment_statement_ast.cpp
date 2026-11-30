@@ -349,6 +349,7 @@ auto spp::asts::AssignmentStatementAst::DropsOldAt(
   return i < _Drops.Overwrite.size() and _Drops.Overwrite[i].has_value();
 }
 
+/// [CHECKED]
 auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
   IMPORT_UTILS_AND_UID;
@@ -448,6 +449,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
   return nullptr;
 }
 
+/// [CHECKED]
 auto spp::asts::AssignmentStatementAst::EvaluateCompTime(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
