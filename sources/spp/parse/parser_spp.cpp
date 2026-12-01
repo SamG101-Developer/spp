@@ -2471,8 +2471,8 @@ auto spp::parse::ParserSpp::ParseLexemeUpperIdentifier()
 
 auto spp::parse::ParserSpp::ParseNothing()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::SP_NO_TOK, lex::SppTokenType::SP_NO_TOK); });
-  return FORWARD_AST(p1);
+  return _CreateAst<TokenAst>(
+    _ErrorFormatter->PositionOf(_Pos), lex::SppTokenType::SP_NO_TOK, Str());
 }
 
 auto spp::parse::ParserSpp::ParseNewline()

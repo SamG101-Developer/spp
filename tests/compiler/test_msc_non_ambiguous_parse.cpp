@@ -107,3 +107,34 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     }
   }
 )");
+
+// A call or an index does not take a line break before it: "(" or "[" starting a line starts a statement of its own,
+// after any postfix chain ("f(x)", "a.b(x)", "T::f(x)") as after a name. The empty separator between postfix operators
+// once skipped the break, so "id(5)" then "(5)" read as "id(5)(5)".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNonAmbiguousParse,
+  test_valid_parenthesised_statement_after_a_call_on_the_line_before, R"(
+  fun id(x: U32) -> U32 { ret x }
+
+  fun f() -> Void {
+    let t = id(5_u32)
+    (|caps t| t)()
+    let k = 1_u32
+    let u = k.add(1_u32)
+    (5_u32)
+    let v = U32::from(5_u8)
+    (|caps v| v)()
+  }
+)");
+
+// A member access may still start the next line, continuing the chain ("." is no statement's start).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNonAmbiguousParse,
+  test_valid_method_chain_across_lines, R"(
+  fun f() -> U32 {
+    let x = 1_u32
+    ret x
+      .add(1_u32)
+      .add(2_u32)
+  }
+)");
