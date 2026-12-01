@@ -178,9 +178,8 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   auto *solved_instance = static_cast<TypeSymbol*>(nullptr);
   const auto scope = meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
 
-  // An analysed node is still checked: a symbol's cached qualified name is shared, and can first be analysed where an
-  // abstract type is allowed (a function type's arguments), then reached where it is not (an attribute's type). A
-  // signature's types are first analysed before the sups are attached, so the borrow check is made on the way back.
+  // An analysed node is still checked: a signature's types are first analysed before the sups are attached, so the
+  // borrow check is made on the way back.
 
   // A provisional resolution is made again, once, now the sups are attached: as the analysis before it, from the start.
   if (_HasAnalysed and _Provisional and meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
@@ -190,7 +189,6 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
 
   if (_HasAnalysed) {
     _RecheckArgs(sm, meta);
-    _CheckValueType(*scope, sm, meta);
     _CheckBorrowedArgs(*scope, nullptr, meta);
     _CheckTypePack(meta);
     return;
@@ -215,12 +213,10 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // Determine the scope and get the type symbol.
   // Resolved once: a name carrying the identity it resolved to where it was written keeps that meaning - through this
   // scope's binding of it, if there is one - rather than being looked up again by its spelling here, where the same
-  // spelling can name something else (a caller's "T" substituted into a callee whose own parameter is "T"). It is still
-  // checked for being abstract, as an analysed node is.
+  // spelling can name something else (a caller's "T" substituted into a callee whose own parameter is "T").
   if (_StampedTypeId != nullptr and GnArgGroup->Args.empty()
     and sm->CurrentScope->FindBoundTypeSymbolById(_StampedTypeId) != nullptr) {
     _HasAnalysed = true;
-    _CheckValueType(*scope, sm, meta);
     _CheckTypePack(meta);
     return;
   }
@@ -300,10 +296,6 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // Its instantiation, found or made by identity ("_FindOrMakeInstance").
   _FindOrMakeInstance(*type_sym, solved_instance, sm, meta);
 
-  // The generic substitution above may have created the scope this resolves to, so the symbol is re-fetched rather
-  // than reusing the base "type_sym" from before it existed.
-  if (not type_sym->IsGn()) { _CheckValueType(*scope, sm, meta); }
-
   // The stringification is dropped rather than kept, because this pass is what settles the value it was built from;
   // the next reader rebuilds it once and every reader after that shares it, for as long as the value stands.
   // Resolved once, here, where it is written: the identity a plain name resolved to is recorded, and every later read
@@ -321,64 +313,6 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   _Resolved = true;
   _Provisional = _ResolvedProvisionally(meta);
   _CachedStringification.clear();
-}
-
-auto spp::asts::TypeIdentifierAst::_CheckValueType(
-  Scope const &scope, ScopeManager const *sm, CompilerMetaData const *meta) const -> void {
-  IMPORT_UTILS;
-  // Reject abstract types everywhere except the few positions that name a type without ever producing a value of it.
-  // Only allow an abstract self if we are in the abstract class itself. For example, `Clone::clone_from` must be allowed
-  // to use `Clone::clone` as the default, which returns "Self", but will never be used from `Clone`, but rather the
-  // implementation type.
-  // Judged from pre-analysis on. Signatures are compared by identity ("fn_signatures::SameSignature"), which makes
-  // nothing, so the answer does not depend on whether instantiations can still be made (code generation).
-  if (meta->AllowAbstractType or meta->CurrentStage<CompilerStage::kPreAnalyseSemantics) { return; }
-  const auto resolved_sym = scope.FindTypeSymbol(this);
-  if (resolved_sym == nullptr or resolved_sym->IsGn() or resolved_sym->LinkedScope == nullptr) { return; }
-
-  // An instance still naming an unbound parameter ("Vec[Box[T]]"
-  // in "Box"'s own generic sup) is not yet a type with a fixed
-  // set of superimpositions, some of which depend on what the
-  // parameter becomes, so whether it is abstract is not yet
-  // known. Each concrete instance is checked where it is made.
-  const auto resolved = TypeRef::Of(*this, scope);
-  if (not type_predicates::IsTypeConcrete(resolved)) { return; }
-
-  // A "dyn" type has no size: no value of one, or of anything holding one by value, can exist. Borrowed or a generic
-  // argument, the type may be a "dyn" type itself ("&dyn W", "Single[dyn W]"), but nothing it holds may be
-  // ("&Box[dyn W]" with a field "v: T").
-  if (not meta->TypeHeldIndirectly or not type_predicates::IsTypeDyn(resolved, scope)) {
-    if (const auto held = type_members::FindDynHeldByValue(resolved, scope); held.Symbol != nullptr) {
-      const auto held_ast = held.AstIn(scope);
-      Raise<SppUnsizedTypeByValueError>(ERR_ARGS(*this, *held_ast, "type"));
-    }
-  }
-
-  // The type is abstract, or holds one by value ("C[A]" with an
-  // attribute "t: T"): a value of it needs a value of the
-  // abstract type, which cannot exist. Naming one as a generic
-  // argument does not ("B[A]" with no such attribute).
-  // A method left unimplemented by an error already reported (a
-  // failed extension block, in a recovering compile) does not
-  // count: the use would only repeat that error, once per use.
-  const auto unexplained = [](Scope const &type_scope) {
-    return type_members::GetUnimplementedAbstractMethods(type_scope)
-      | genex::views::filter([&](auto const *fn) {
-        return not type_members::IsLeftUnimplementedByAnError(type_scope, *fn);
-      })
-      | genex::to<Vec>();
-  };
-  const auto is_abstract = [&unexplained](TypeRef const &held) {
-    auto const *const linked = held.Symbol->LinkedScope;
-    return linked != nullptr and not unexplained(*linked).empty();
-  };
-  const auto abstract = type_members::FindHeldByValue(resolved, scope, is_abstract);
-  if (abstract.Symbol == nullptr) { return; }
-  const auto unimplemented = unexplained(*abstract.Symbol->LinkedScope);
-  const auto self_sym = sm->CurrentScope->FindSelfSymbol();
-  if (self_sym == nullptr or self_sym->LinkedScope != resolved_sym->LinkedScope) {
-    Raise<SppAbstractTypeUseError>(ERR_ARGS(*this, *unimplemented[0]));
-  }
 }
 
 auto spp::asts::TypeIdentifierAst::_CheckBorrowedArgs(
@@ -572,7 +506,6 @@ auto spp::asts::TypeIdentifierAst::_AnalyseArgs(
   GenericArgumentGroupAst &args, const bool names_only, ScopeManager *sm, CompilerMetaData *meta) -> void {
   const auto _meta_guard = MetaGuard(meta);
   meta->TypeAnalysisTypeScope = nullptr;
-  meta->AllowAbstractType = true;
   if (names_only) { meta->AllowBorrowedTypeArgs = true; }
   args.Stage7_AnalyseSemantics(sm, meta);
 }

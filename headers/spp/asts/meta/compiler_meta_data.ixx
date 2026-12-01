@@ -347,18 +347,6 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// guard restores it and "ResetContext" leaves it alone.
   bool IsTestHarness = false;
 
-  /// Whitelist contexts where abstract types are allows to appear,
-  /// such as for generic constraints. Abstract types are very
-  /// limited in where they can be used.
-  bool AllowAbstractType;
-
-  /// Set while a type not itself held by value where it is written is
-  /// analysed: the type a borrow is of ("W" in "&W"), or a generic argument
-  /// ("W" in "Single[W]"; whether the outer type holds it by value is the
-  /// outer type's to answer). It may be one with no size ("dyn W"), though
-  /// nothing it holds by value may be.
-  bool TypeHeldIndirectly = false;
-
   /// Set while a generator's or a function type's generic arguments
   /// are analysed, all the way down: they name a borrow (a yield, a
   /// parameter) without a value of the type storing it, so a borrow

@@ -281,20 +281,18 @@ auto spp::analyse::utils::type_predicates::IsTypePointer(
 /// [CHECKED]
 auto spp::analyse::utils::type_predicates::IsTypeDyn(
   TypeRef const &ref, Scope const &scope) -> bool {
-  // Check against the "Dyn" template, discarding generics and the convention: "&dyn W" is a borrowed "dyn" type, and
-  // a kind check alone answers nothing for a borrow.
-  // Asked on hot paths (every borrowed target "Assignable" compares), so answered without a lookup while no "dyn"
-  // type exists.
+  // Its template is the "Dyn" template, discarding generics and the convention: "&dyn W" is a borrowed "dyn" type.
+  // Asked on hot paths (every borrowed target "Assignable" compares), so a pointer compare against the cached
+  // template ("PrecompiledTemplate"), exact in every program, whether or not it uses "dyn".
   using asts::generate::common_types_precompiled::DYN;
-  if (not type_members::AnyDynMade(scope)) { return false; }
-  const auto bare = ref.WithoutConvention();
-  return bare.KindSymbol() != nullptr and bare.IsA(*DYN, scope);
+  auto const *const dyn = scopes::PrecompiledTemplate(*DYN, scope);
+  return dyn != nullptr and ref.Symbol != nullptr and ref.Template() == dyn;
 }
 
 auto spp::analyse::utils::type_predicates::IsTypeDynPointer(
   TypeRef const &ref, Scope const &scope) -> bool {
   using asts::generate::common_types_precompiled::NON_NULL;
-  if (ref.IsBorrowed() or not type_members::AnyDynMade(scope) or ref.KindSymbol() == nullptr) { return false; }
+  if (ref.IsBorrowed() or ref.KindSymbol() == nullptr) { return false; }
   return ref.IsA(*NON_NULL, scope) and IsTypeDyn(ref.Symbol->TypeArgRef("T"), scope);
 }
 

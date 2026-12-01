@@ -188,6 +188,12 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
   if (not Type->IsSelfType()) {
     RequireFieldNotBorrowed(*this, *sm);
     common_errors::RequireNoDynByValue(*Type, *Source.OriginalType, "class field type", *sm->CurrentScope);
+
+    // An attribute holds a value of its type, judged as written: an instance's "t: T" is judged where its argument
+    // is chosen, as a value holding it ("let c: C[A]"); naming "C[A]" holds none ("B[C[A]]").
+    if (meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
+      common_errors::RequireNotAbstractByValue(*Type, *Source.OriginalType, *sm->CurrentScope, false, Source.OriginalType.get());
+    }
   }
   var_sym->Type = Type;
 

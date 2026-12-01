@@ -607,6 +607,18 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
 
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
+  // Each parameter and the return hold a value of their types (a borrow, of what it borrows), judged as written; an
+  // instance's substituted ones are judged where its arguments are chosen (the call).
+  if (InstanceReturnTypeId == nullptr) {
+    for (auto const &param : FnParamGroup->GetAllParams()) {
+      auto const *const written = param->Source.OriginalType.get();
+      common_errors::RequireNoDynByValue(*param->Type, *param->Type, "parameter", *sm->CurrentScope, false, written);
+      common_errors::RequireNotAbstractByValue(*param->Type, *param->Type, *sm->CurrentScope, false, written);
+    }
+    common_errors::RequireNoDynByValue(*ReturnType, *ReturnType, "return value", *sm->CurrentScope);
+    common_errors::RequireNotAbstractByValue(*ReturnType, *ReturnType, *sm->CurrentScope);
+  }
+
   // A unit test is entered by the test harness, which has
   // nothing to pass it and nowhere to put a result, so its
   // signature is fixed. Checked here rather than where the
@@ -817,15 +829,6 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
       sub.OutermostRequest()->RequiredAt.get());
     meta->ClearAssignmentTarget();
 
-    // Same relaxation, and for the same reason, as the one
-    // "AnalyseSubstitutedType" applies to the types a substitution
-    // produces: an instantiated body is reached out of the order
-    // the writer's own code is, so it may name an abstract type
-    // before the implementation satisfying it has been attached.
-    // Nothing is lost by allowing it - the template's own body was
-    // analysed in written order at stage 7, and that is what holds
-    // the author to the rule.
-    meta->AllowAbstractType = true;
     sub.Proto->Stage7_AnalyseSemantics(&tm, meta);
 
     tm.RestartWalk(sub.WalkScope());

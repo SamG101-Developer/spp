@@ -187,7 +187,7 @@ auto spp::analyse::utils::dyn_dispatch::SlotSignature(
 
 auto spp::analyse::utils::dyn_dispatch::DynCoercion(
   TypeRef const &value, TypeRef const &target, Scope const &scope) -> Opt<Pair<TypeRef, TypeRef>> {
-  if (value.Symbol == nullptr or target.Symbol == nullptr or not type_members::AnyDynMade(scope)) { return Nullopt; }
+  if (value.Symbol == nullptr or target.Symbol == nullptr) { return Nullopt; }
 
   // A borrow of a concrete type into a borrow of a "dyn" type.
   if (value.IsBorrowed() and type_predicates::IsTypeDynBorrow(target, scope)) {
@@ -204,7 +204,7 @@ auto spp::analyse::utils::dyn_dispatch::DynCoercion(
 
 auto spp::analyse::utils::dyn_dispatch::DynUpcast(
   TypeRef const &value, TypeRef const &target, Scope const &scope) -> Opt<Pair<TypeRef, TypeRef>> {
-  if (value.Symbol == nullptr or target.Symbol == nullptr or not type_members::AnyDynMade(scope)) { return Nullopt; }
+  if (value.Symbol == nullptr or target.Symbol == nullptr) { return Nullopt; }
   const auto upcast = [&](TypeRef const &from, TypeRef const &to) -> Opt<Pair<TypeRef, TypeRef>> {
     const auto w = type_members::DynTargetOf(from, scope);
     const auto s = type_members::DynTargetOf(to, scope);

@@ -165,7 +165,6 @@ auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
         // a module-private alias there is not visible from, say,
         // a closure argument's (global) scope, and needn't be.
         const auto _meta_guard = MetaGuard(&meta);
-        meta.AllowAbstractType = true;
         meta.IgnoreAccessModifierViolations = true;
         sub->Stage7_AnalyseSemantics(&con_sm, &meta);
       }
@@ -191,10 +190,10 @@ auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
 
   // Raise an error if any constraint of this argument is not satisfied.
   for (auto const &[target, target_ast] : targets) {
-    // One naming "Self" is checked too ("OfForConstraints"), as its "is_self" below expects.
-    const auto target_ref = TypeRef::OfForConstraints(target, scope);
+    // Read to be used ("TypeRef::FindOrMake"): made if it is not yet, one naming "Self" included ("is_self" below).
+    const auto target_ref = TypeRef::FindOrMake(target, scope);
     auto const *const target_sym = target_ref.Symbol;
-    if (target_sym == nullptr) { continue; }
+    if (target_sym == nullptr) { Ice(*target_ast, scope, "a generic argument checked against its constraints names no type"); }
     auto con_sm = sm.NewManagerAt(target_sym->LinkedScope != nullptr ? target_sym->LinkedScope : sm.CurrentScope);
     auto per_other = Vec<Vec<Shared<TypeAst>>>();
     if (names_itself) {
@@ -299,10 +298,6 @@ auto spp::analyse::utils::generic_inference::NameTypeArgs(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &named) {
     if (meta.CurrentStage >= CompilerStage::kResolveDeclarations) {
-      // An argument, held by value only if the type it is given to holds it so
-      // ("GenericArgumentAst::AnalyseTypeVal").
-      const auto _meta_guard = MetaGuard(&meta);
-      meta.TypeHeldIndirectly = true;
       named.TypeVal->Stage7_AnalyseSemantics(&sm, &meta);
     }
   };

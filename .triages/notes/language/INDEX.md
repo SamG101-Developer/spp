@@ -30,3 +30,4 @@
 - [Local holder moves transfer loans](local-holder-moves-transfer-loans.md) — let/assign/case/destructure hand a holder's loans on; E85 only when it escapes (MoveDest)
 - [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions
 - [! meets constraints by is-a](never-meets-constraints-by-is-a.md) — `!` meets C only via its own blocks, not because a ! value fits anywhere (2026-11-30)
+- [Value checks at value positions](abstract-generic-arguments.md) — E45/E133 judged where a value is held (let, attr, param, return, object init, call), as written; no per-name check or flags; &A stays E45

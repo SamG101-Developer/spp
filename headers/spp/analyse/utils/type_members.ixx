@@ -82,11 +82,11 @@ namespace spp::analyse::utils::type_members {
     Scope const &own_scope) -> void;
 
   /**
-   * Drop everything @c GetUnimplementedAbstractMethods has remembered. Its cache is keyed on scope addresses, so it
-   * must not outlive the scopes it names - a later run allocating a scope at a freed address would otherwise be
-   * handed the old scope's answer.
+   * Drop everything this module has remembered for the compile: @c GetUnimplementedAbstractMethods' answers (keyed on
+   * scope addresses) and @c FindDynHeldByValue's (holding symbols). Neither may outlive the scopes and symbols it
+   * names - a later run allocating one at a freed address would otherwise be handed the old answer.
    */
-  SPP_EXP_FUN auto ClearUnimplementedAbstractMethodsCache()
+  SPP_EXP_FUN auto ClearCaches()
     -> void;
 
   /// Collect all the methods on a type that are abstract,
@@ -169,11 +169,6 @@ namespace spp::analyse::utils::type_members {
   SPP_EXP_FUN auto FindHeldByValue(
     TypeRef const &ref, Scope const &scope,
     FuncRef<bool(TypeRef const &)> matches) -> TypeRef;
-
-  /// Whether the compile has made any concrete "dyn" type ("Dyn[W]") yet:
-  /// until it has, no value can hold one, so the checks for one
-  /// are skipped and a program not using "dyn" pays nothing.
-  SPP_EXP_FUN auto AnyDynMade(Scope const &scope) -> bool;
 
   /// The first "dyn" type ("Dyn[W]") a value of @p ref holds by
   /// value, as "FindHeldByValue" finds it; no type when none is.

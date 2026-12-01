@@ -102,12 +102,11 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
     TypeId id, Scope const &scope, Opt<ConventionTag> conv = Nullopt,
     Opt<bool> never = Nullopt) -> TypeRef;
 
-  /// "Of" for an identity a constraint is checked against, which its symbol's own
-  /// blocks decide even where "Of" gives no type: one holding "Self" ("Ord[Rhs=Self]",
-  /// "Self") is the symbol filed under it here ("Scope::FindTypeSymbolById"), and a
-  /// template over its own parameters ("Sortable[T=T]", "GnSelfId") is the template.
-  /// No type there would be a constraint never checked, so one that always holds.
-  static auto OfForConstraints(TypeId id, Scope const &scope) -> TypeRef;
+  /// "Of" for an identity read to be used (a constraint checked against it): what
+  /// is filed under it, else made, as "Of" for a written type makes it. One holding
+  /// "Self" is the one filed where "Self" is bound; a template over its own
+  /// parameters ("GnSelfId") is the template.
+  static auto FindOrMake(TypeId id, Scope const &scope) -> TypeRef;
 
   /// "ForKindCheck" for a written type: what its head names here
   /// ("Vec" for "Vec[Str]"), held as written, so a borrow or "!"
@@ -710,11 +709,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
 
   /// For a template, its instantiations by identity.
   Map<TypeId, TypeSymbol*> Instances;
-
-  /// For a template, whether any of "Instances" is concrete: an open one
-  /// ("Single[dyn Base, A]" in a "sup" header) is made for every program that
-  /// loads its scope, used or not.
-  bool HasConcreteInstance = false;
 
   /// For a generic symbol, the constraints that are used on that
   /// generic, so they can be re-pulled for inference validation.

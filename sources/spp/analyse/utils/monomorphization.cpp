@@ -713,7 +713,6 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
       {
         const auto _meta_guard = MetaGuard(&meta);
         meta.ResetContext();
-        meta.AllowAbstractType = true;
         meta.IgnoreAccessModifierViolations = true;
         meta.SkipSubstitutedConstraintChecks = true;
         made->Stage7_AnalyseSemantics(&sm, &meta);
@@ -870,7 +869,6 @@ auto spp::analyse::utils::monomorphization::AnalyseSubstitutedType(
   const bool ignore_access)
   -> void {
   const auto _meta_guard = MetaGuard(meta);
-  meta->AllowAbstractType = true;
   meta->IgnoreAccessModifierViolations = meta->IgnoreAccessModifierViolations or ignore_access;
   meta->SkipSubstitutedConstraintChecks = true;
   meta->AllowBorrowedTypeArgs = true;
@@ -1089,7 +1087,6 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
     if (all_named) {
       const auto _depth = InstantiationDepth(name);
       const auto _meta_guard = MetaGuard(meta);
-      meta->AllowAbstractType = true;
       meta->IgnoreAccessModifierViolations = true;
       meta->SkipSubstitutedConstraintChecks = true;
       meta->AllowBorrowedTypeArgs = true;
@@ -1234,7 +1231,6 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   new_cls_sym->IsConcrete = scopes::IsConcreteTypeId(args_id);
   if (const auto tmpl = scopes::HeaderOf(args_id).Symbol(); tmpl != nullptr) {
     tmpl->Instances[scopes::BareOf(args_id)] = new_cls_sym.get();
-    tmpl->HasConcreteInstance = tmpl->HasConcreteInstance or new_cls_sym->IsConcrete;
   }
   new_cls_scope_ptr->LinkedTypeSymbol = new_cls_sym;
 
@@ -1335,12 +1331,6 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
     for (const auto attr : new_ast_ptr->Impl->Members
          | genex::views::ptr
          | genex::views::cast_dynamic<ClassAttributeAst*>) {
-      // An attribute holds a value, so is never abstract, even
-      // when the instantiation is reached from somewhere that
-      // allows naming one ("B[C[A]]" instantiates "C[A]" while
-      // "B"'s arguments are being analysed).
-      const auto _meta_guard = MetaGuard(meta);
-      meta->AllowAbstractType = false;
       attr->Stage7_AnalyseSemantics(&tm, meta);
     }
   }

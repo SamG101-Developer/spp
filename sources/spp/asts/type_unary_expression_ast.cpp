@@ -113,8 +113,6 @@ auto spp::asts::TypeUnaryExpressionAst::Stage7_AnalyseSemantics(
     Rhs->Stage7_AnalyseSemantics(sm, meta);
   }
   else {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->TypeHeldIndirectly = Op->To<TypeUnaryExpressionOperatorBorrowAst>() != nullptr;
     Rhs->Stage7_AnalyseSemantics(sm, meta);
   }
 }

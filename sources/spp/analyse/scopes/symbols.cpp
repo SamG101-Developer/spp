@@ -1188,16 +1188,20 @@ auto spp::analyse::scopes::TypeRef::Of(
   return ref;
 }
 
-auto spp::analyse::scopes::TypeRef::OfForConstraints(
+auto spp::analyse::scopes::TypeRef::FindOrMake(
   const TypeId id, Scope const &scope) -> TypeRef {
-  // As "Of", which gives no type for an identity holding "Self" (still the symbol filed under it here), nor for a
-  // template over its own parameters (filed as the template, not among its instances).
+  // An identity read to be used is an instantiation point, as a written type is ("FindOrMakeTypeSymbol"): what is
+  // filed under it, else made. One holding "Self" is what it names where "Self" is bound (never made from here), and a
+  // template over its own parameters ("GnSelfId") is the template.
   auto ref = Of(id, scope);
   if (ref.Symbol != nullptr or id == nullptr) { return ref; }
+  auto const &head = HeaderOf(id);
   auto *found = id->HasSelf ? scope.FindTypeSymbolById(id) : nullptr;
-  if (auto const &head = HeaderOf(id); found == nullptr and head.IsInstance()) {
-    auto *const tmpl = head.Symbol();
-    if (tmpl != nullptr and tmpl->GnSelfId() == BareOf(id)) { found = tmpl; }
+  if (found == nullptr and head.IsInstance() and head.Symbol() != nullptr and head.Symbol()->GnSelfId() == BareOf(id)) {
+    found = head.Symbol();
+  }
+  if (found == nullptr and not id->HasSelf and head.IsInstance()) {
+    found = spp::analyse::utils::monomorphization::InstantiateForScope(id, scope);
   }
   return found != nullptr ? TypeRef(found, id, ref.Conv, ref.IsNever) : ref;
 }
@@ -1267,6 +1271,10 @@ auto spp::analyse::scopes::TypeRef::Template() const -> TypeSymbol* {
   // a symbol, set the tracking symbol to it. Importantly,
   // it is not an instantiation (concrete like S32, or
   // template like Vec).
+  // A class's instance names its template directly, as its identity's head does.
+  if (Symbol != nullptr and Symbol->InstanceOf != nullptr and Symbol->Kind == TypeKind::Cls and Symbol->Alias == nullptr) {
+    return Symbol->InstanceOf;
+  }
   auto named = Symbol;
   if (Id != nullptr) {
     auto const &head = HeaderOf(Id);

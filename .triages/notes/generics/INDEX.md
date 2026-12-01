@@ -26,4 +26,4 @@
 - [Cmp generic constraints design](cmp-generic-constraints-design.md) — `cmp n: U32 and n > m`; symbolic args implied by caller's predicates, not deferred; ordered like type constraints (narrower wins)
 - [Narrower overload wins](narrower-overload-wins.md) — IsWithin orders overloads and members reached through several blocks (ext, type, cmp, method): narrowest wins; none is an error at the instance
 - [Method inherited params not positional](method-inherited-params-not-positional.md) — a method's copy of its sup block's params sits before its own optional/variadic ones; positionals and GetVariadicParam skip them
-- [Constraint checks read for constraints](constraint-checks-read-for-constraints.md) — TypeRef::OfForConstraints: Self ids and a template's own GnSelfId resolve; no type once passed as met (false E60)
+- [Constraint checks make on read](constraint-checks-read-for-constraints.md) — TypeRef::FindOrMake: a checked type is made (blocks attached); "no type" once counted as met (false E60)

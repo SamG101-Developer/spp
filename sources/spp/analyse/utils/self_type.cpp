@@ -38,8 +38,6 @@ auto spp::analyse::utils::self_type::SubstituteSelf(
   BindSelf(bindings, *self, scope);
   auto out = type_resolution::ReadType(type, ExprSubst::In(scope, std::move(bindings)));
   if (sm == nullptr) { return out; }
-  const auto _meta_guard = MetaGuard(meta);
-  meta->AllowAbstractType = true;
   out->Stage7_AnalyseSemantics(sm, meta);
   return out;
 }

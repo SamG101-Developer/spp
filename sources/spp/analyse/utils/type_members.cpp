@@ -94,6 +94,9 @@ namespace spp::analyse::utils::type_members {
 
   static auto _UnimplementedAbstractMethodsCache() -> Map<Scope const*, UnimplementedAbstractMethods>&;
 
+  /// "FindDynHeldByValue"'s answer per concrete type, for the compile ("ClearCaches").
+  static auto _DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>&;
+
   static auto SupMemberAsMethod(
     Ast const *member)
     -> FunctionPrototypeAst const*;
@@ -150,22 +153,31 @@ auto spp::analyse::utils::type_members::FindHeldByValueImpl(
   return TypeRef();
 }
 
-auto spp::analyse::utils::type_members::AnyDynMade(
-  Scope const &scope)
-  -> bool {
-  using asts::generate::common_types_precompiled::DYN;
-  auto const *const tmpl = scopes::PrecompiledTemplate(*DYN, scope);
-  return tmpl != nullptr and tmpl->HasConcreteInstance;
-}
-
 auto spp::analyse::utils::type_members::FindDynHeldByValue(
   TypeRef const &ref,
   Scope const &scope)
   -> TypeRef {
-  if (ref.Symbol == nullptr or ref.IsBorrowed() or not AnyDynMade(scope)) { return TypeRef(); }
-  return FindHeldByValue(ref, scope, [&scope](TypeRef const &held) {
+  if (ref.Symbol == nullptr or ref.IsBorrowed()) { return TypeRef(); }
+
+  // A property of the type, not of where it is asked: an instance's attributes are fixed when it is made, and a "dyn"
+  // type is one by identity. It is asked at every value position, every call's parameters included, so it is
+  // remembered per concrete type (an open one reads its parts through the asking scope's bindings).
+  const auto id = scopes::BareOf(ref.Id);
+  const auto concrete = id != nullptr and scopes::IsConcreteTypeId(id);
+  auto &cache = _DynHeldByValueCache();
+  if (concrete) {
+    if (const auto hit = cache.find(id); hit != cache.end()) { return hit->second; }
+  }
+  auto found = FindHeldByValue(ref, scope, [&scope](TypeRef const &held) {
     return type_predicates::IsTypeDyn(held, scope);
   });
+  if (concrete) { cache.emplace(id, found); }
+  return found;
+}
+
+auto spp::analyse::utils::type_members::_DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>& {
+  static auto cache = Map<scopes::TypeId, TypeRef>();
+  return cache;
 }
 
 auto spp::analyse::utils::type_members::DynTargetOf(
@@ -354,9 +366,10 @@ auto spp::analyse::utils::type_members::CheckShadowedCmpAgreesInType(
   }
 }
 
-auto spp::analyse::utils::type_members::ClearUnimplementedAbstractMethodsCache()
+auto spp::analyse::utils::type_members::ClearCaches()
   -> void {
   _UnimplementedAbstractMethodsCache().clear();
+  _DynHeldByValueCache().clear();
 }
 
 auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(

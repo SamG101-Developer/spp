@@ -540,10 +540,10 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+// A function's generic argument holds no value by itself: only what is made or returned of it is checked.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAbstract,
-  test_abstract_type_substituted_into_function_generic,
-  SppAbstractTypeUseError, R"(
+  test_abstract_type_as_an_unused_function_generic_argument, R"(
   cls A { }
 
   sup A {
@@ -577,10 +577,9 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAbstract,
-  test_abstract_type_as_optional_generic_default,
-  SppAbstractTypeUseError, R"(
+  test_abstract_type_as_optional_generic_default, R"(
   cls A { }
   cls B[T = A] { }
 
@@ -690,5 +689,114 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun test_fn() -> Void {
     let a = A()
     a.f()
+  }
+)");
+
+// An abstract type named as a type's generic argument, in a function body, is fine where the type holds no value of
+// it: the argument is checked by the type it is given to (once E45 wherever a body named it, though a parameter type
+// could). A function's generic argument is still refused (above).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_as_generic_argument_in_a_body, R"(
+  cls A { }
+  cls B[T] { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  sup [T] B[T] {
+    !public
+    fun new() -> Self { ret Self() }
+  }
+
+  fun test_fn() -> Void {
+    let b = B[A]()
+    let c: Opt[B[A]] = None
+    let d = B[A]::new()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_behind_an_owning_dyn_pointer, R"(
+  cls A { }
+  cls C { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  sup C ext A {
+    fun f(&self) -> Void { }
+  }
+
+  fun g(a: &dyn A) -> Void { a.f() }
+
+  fun test_fn() -> Void {
+    let s: Single[dyn A] = Single::new(C())
+    let c = C()
+    g(&c)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_held_through_a_generic_argument_in_a_body,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls C[T] { t: T }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  fun test_fn() -> Void {
+    let c: Opt[C[A]] = None
+  }
+)");
+
+// What a generic function returns or makes of its argument is a value: an abstract one, at the call or where made.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_returned_through_a_generic_function,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  fun make[T]() -> T { ret make[T]() }
+
+  fun test_fn() -> Void {
+    let a = make[A]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_made_through_a_generic_function,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  fun build[T]() -> Void { let t = T() }
+
+  fun test_fn() -> Void {
+    build[A]()
   }
 )");

@@ -388,7 +388,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       FnArgGroup->Args[i]->InferTypeRef(sm, meta),
       TypeRef::Of(*params[i]->Type, *sm->CurrentScope), sm, meta);
   }
-  _RequireNoDynByValue(*sm);
+  _RequireValueTypes(*sm, *meta);
 
   // A call through a "dyn" type resolves (above, against the type it is written over) to a method a vtable slot holds,
   // or it cannot be made at all. Code generation calls through that slot of the receiver's vtable.
@@ -439,34 +439,37 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DynReceiver(
   // ("s.m()" with "s: Single[dyn W]"), where the receiver is the forwarding call ("s.fwd_ref()").
   auto const *const postfix = Lhs->To<PostfixExpressionAst>();
   auto const *const member = postfix != nullptr ? postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() : nullptr;
-  if (member == nullptr or not type_members::AnyDynMade(*sm.CurrentScope)) { return TypeRef(); }
+  if (member == nullptr) { return TypeRef(); }
   auto *const fwd_receiver = member->GetFwdReceiver();
   auto &receiver_expr = fwd_receiver != nullptr ? static_cast<ExpressionAst&>(*fwd_receiver) : *postfix->Lhs;
   const auto receiver = receiver_expr.InferTypeRef(&sm, meta).WithoutConvention();
   return type_predicates::IsTypeDyn(receiver, *sm.CurrentScope) ? receiver : TypeRef();
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireNoDynByValue(
-  ScopeManager const &sm) const -> void {
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
+  ScopeManager const &sm, CompilerMetaData const &meta) const -> void {
   IMPORT_UTILS;
-  // A "dyn" type has no size, so the chosen overload cannot take one by value, return one, or measure one: read in its
-  // own scope, where a "T" its instance binds to "Dyn[W]" is that. Only the call is refused - the function itself may
-  // be written ("fun f(w: dyn W)"), and an instance substituting "T = dyn W" into a by-value "T" exists, uncallable.
-  if (not type_members::AnyDynMade(*sm.CurrentScope)) { return; }
+  // The chosen overload's types, read in its own scope, where a "T" its instance binds is what it is bound to. Its
+  // return is a value made here: never of an abstract type ("make[A]()"). A "dyn" type has no size, so it cannot
+  // take one by value, return one, or measure one either. Only the call is refused: an instance substituting
+  // "T = dyn W" or "T = A" into a by-value "T" exists, uncallable.
   auto const &proto = *_OverloadInfo->Proto;
   auto const &scope = _OverloadInfo->OverloadScope != nullptr ? *_OverloadInfo->OverloadScope : *sm.CurrentScope;
+  if (meta.CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
+    common_errors::RequireNotAbstractByValue(*proto.ReturnType, *this, scope, true);
+  }
   auto const &params = proto.FnParamGroup->Params;
   for (auto i = 0uz; i < params.size(); ++i) {
     auto const &at = i < FnArgGroup->Args.size() ? static_cast<Ast const&>(*FnArgGroup->Args[i]) : *this;
-    common_errors::RequireNoDynByValue(*params[i]->Type, at, "argument", scope);
+    common_errors::RequireNoDynByValue(*params[i]->Type, at, "argument", scope, true);
   }
-  common_errors::RequireNoDynByValue(*proto.ReturnType, *this, "return value", scope);
+  common_errors::RequireNoDynByValue(*proto.ReturnType, *this, "return value", scope, true);
 
   // "size_of[T]"/"align_of[T]" of a "dyn" type, or of anything holding one by value, has no answer.
   const auto intrinsic = proto.GetIntrinsicName();
   if (intrinsic == "std.mem.ops.size_of" or intrinsic == "std.mem.ops.align_of") {
     const auto t_ast = TypeIdentifierAst::FromString("T");
-    common_errors::RequireNoDynByValue(*t_ast, *this, intrinsic->substr(intrinsic->rfind('.') + 1), scope);
+    common_errors::RequireNoDynByValue(*t_ast, *this, intrinsic->substr(intrinsic->rfind('.') + 1), scope, true);
   }
 }
 

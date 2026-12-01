@@ -162,6 +162,13 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
 
   Type = type_resolution::AnalyseInferredType(*Type, {.Equations = std::move(equations)}, *sm, *meta);
 
+  // A value of the type is made here: none of an abstract type, or one holding a "dyn" type, can be, a generic
+  // parameter's included once it is bound ("T()" in an instance).
+  common_errors::RequireNoDynByValue(*Type, *Source.OriginalType, "object initializer", *sm->CurrentScope, true);
+  if (meta->CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
+    common_errors::RequireNotAbstractByValue(*Type, *Source.OriginalType, *sm->CurrentScope, true);
+  }
+
   // A generator cannot be initialized either.
   auto const *const gen_sym = marker_sups::FindGenSup(
     TypeRef::Of(*Type, *sm->CurrentScope), *sm->CurrentScope, *Source.OriginalType,

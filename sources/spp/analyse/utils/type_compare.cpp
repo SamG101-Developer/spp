@@ -322,11 +322,9 @@ auto spp::analyse::utils::type_compare::AssignableCore(
   // A "!smart_pointer" (or "NonNull") at a type meeting the bound "W" fits the same one at "dyn W" ("Single[Label]" as
   // "Single[dyn Widget]"), by value only: its pointer is rebuilt with the vtable beside it, every other attribute
   // carried over, so its other arguments are the same. Through a borrow the one slot would be read as the other.
-  if (type_members::AnyDynMade(target_scope)) {
-    if (const auto pointees = type_members::SmartPointees(v, t, target_scope);
-      pointees.has_value() and type_predicates::IsTypeDyn(pointees->second, target_scope)) {
-      return meets_dyn_bound(pointees->second, pointees->first);
-    }
+  if (const auto pointees = type_members::SmartPointees(v, t, target_scope);
+    pointees.has_value() and type_predicates::IsTypeDyn(pointees->second, target_scope)) {
+    return meets_dyn_bound(pointees->second, pointees->first);
   }
 
   // A named function's mock stands for that one function: it

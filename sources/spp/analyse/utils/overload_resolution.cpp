@@ -495,11 +495,9 @@ auto spp::analyse::utils::overload_resolution::GetFnOwnerTypeAndFnName(
 
     // A "dyn" value's methods are those of the type it is written over ("W" for "dyn W"), called with "Self" as that
     // type: the overload is chosen as for a "W", and the call through "dyn" picks the real type's copy at run time.
-    if (type_members::AnyDynMade(*sm.CurrentScope)) {
-      const auto lhs_ref = postfix_lhs->Lhs->InferTypeRef(&sm, meta);
-      if (const auto target = type_members::DynTargetOf(lhs_ref, *sm.CurrentScope); target.Symbol != nullptr) {
-        fn_owner_type = target.AstIn(*sm.CurrentScope)->WithConvention(AstClone(fn_owner_type->GetConvention()));
-      }
+    const auto lhs_ref = TypeRef::Of(*fn_owner_type, *sm.CurrentScope);
+    if (const auto target = type_members::DynTargetOf(lhs_ref, *sm.CurrentScope); target.Symbol != nullptr) {
+      fn_owner_type = target.AstIn(*sm.CurrentScope)->WithConvention(AstClone(fn_owner_type->GetConvention()));
     }
     fn_owner_scope = sm.CurrentScope->FindTypeSymbol(fn_owner_type.get())->LinkedScope;
   }

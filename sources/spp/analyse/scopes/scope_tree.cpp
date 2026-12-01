@@ -29,7 +29,7 @@ spp::analyse::scopes::ScopeTree::~ScopeTree() {
   spp::analyse::scopes::ClearGnParams();
   spp::analyse::utils::sup_attachment::StopAttachingDeferredSups();
   spp::analyse::utils::sup_attachment::ClearSupStatementsCache();
-  spp::analyse::utils::type_members::ClearUnimplementedAbstractMethodsCache();
+  spp::analyse::utils::type_members::ClearCaches();
   spp::analyse::utils::overload_resolution::ClearCaches();
   spp::analyse::utils::dyn_dispatch::ClearVtables();
   spp::asts::GenericParameterAst::ClearDummyScopes();

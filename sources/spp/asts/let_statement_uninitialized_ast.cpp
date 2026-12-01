@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_resolution;
 import spp.asts.identifier_ast;
@@ -55,11 +56,13 @@ auto spp::asts::LetStatementUninitializedAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::LetStatementUninitializedAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  return MakeUnique<LetStatementUninitializedAst>(
+  auto clone = MakeUnique<LetStatementUninitializedAst>(
     AstClone(TokLet),
     AstClone(Var),
     AstClone(TokColon),
     AstCloneShared(Type));
+  clone->DeclaresParameter = DeclaresParameter;
+  return clone;
 }
 
 auto spp::asts::LetStatementUninitializedAst::ToString() const -> Str {
@@ -75,8 +78,14 @@ auto spp::asts::LetStatementUninitializedAst::Stage7_AnalyseSemantics(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
 
-  // Analyse the type, and create a mock value for analysis.
+  // Analyse the type, and create a mock value for analysis. The variable holds a value of it.
   Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta);
+  if (not DeclaresParameter) {
+    common_errors::RequireNoDynByValue(*Type, *Type, "variable", *sm->CurrentScope);
+    if (meta->CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
+      common_errors::RequireNotAbstractByValue(*Type, *Type, *sm->CurrentScope);
+    }
+  }
   const auto mock_init = MakeUnique<ObjectInitializerAst>(
     Type, nullptr);
 

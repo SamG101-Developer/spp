@@ -15,8 +15,11 @@ import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
+import spp.asts.function_prototype_ast;
 import spp.asts.identifier_ast;
 import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
+import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -26,6 +29,21 @@ use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, TypeAst);
+
+namespace spp::analyse::utils::common_errors {
+  /// Whether a written type names a generic parameter or "Self": a template's "T", or an instance's binding of it,
+  /// spelled the same. Such a type is whatever binds it, so a value check is made where that is chosen.
+  static auto WrittenWithAGn(TypeAst const &type, Scope const &scope) -> bool;
+}
+
+auto spp::analyse::utils::common_errors::WrittenWithAGn(
+  TypeAst const &type, Scope const &scope) -> bool {
+  return type_predicates::AnyTypePart(type, [&scope](asts::TypeIdentifierAst const &part) {
+    if (part.IsSelfType()) { return true; }
+    auto const *const sym = scope.FindTypeSymbol(&part);
+    return sym != nullptr and (sym->Kind == scopes::TypeKind::GnTypeParam or sym->Kind == scopes::TypeKind::GnTypeArg);
+  });
+}
 
 /// [CHECKED]
 auto spp::analyse::utils::common_errors::RequirePrimary(
@@ -60,13 +78,42 @@ auto spp::analyse::utils::common_errors::RequireNotBorrowed(
 }
 
 auto spp::analyse::utils::common_errors::RequireNoDynByValue(
-  TypeAst const &type, Ast const &at, const StrView what, Scope const &scope) -> void {
+  TypeAst const &type, Ast const &at, const StrView what, Scope const &scope, const bool judge_substituted,
+  TypeAst const *written) -> void {
   using errors::SppUnsizedTypeByValueError;
-  if (not type_members::AnyDynMade(scope)) { return; }
-  const auto held = type_members::FindDynHeldByValue(scopes::TypeRef::Of(type, scope), scope);
+  if (not judge_substituted and WrittenWithAGn(written != nullptr ? *written : type, scope)) { return; }
+  auto ref = scopes::TypeRef::Of(type, scope);
+  if (ref.IsBorrowed()) {
+    ref = ref.WithoutConvention();
+    if (type_predicates::IsTypeDyn(ref, scope)) { return; }
+  }
+  const auto held = type_members::FindDynHeldByValue(ref, scope);
   if (held.Symbol == nullptr) { return; }
   const auto held_ast = held.AstIn(scope);
   Raise<SppUnsizedTypeByValueError>(ERR_ARGS(at, *held_ast, what));
+}
+
+auto spp::analyse::utils::common_errors::RequireNotAbstractByValue(
+  TypeAst const &type, Ast const &at, Scope const &scope, const bool judge_substituted,
+  TypeAst const *written) -> void {
+  using errors::SppAbstractTypeUseError;
+  if (not judge_substituted and WrittenWithAGn(written != nullptr ? *written : type, scope)) { return; }
+  const auto ref = scopes::TypeRef::Of(type, scope).WithoutConvention();
+  if (ref.Symbol == nullptr or not type_predicates::IsTypeConcrete(ref)) { return; }
+
+  // Abstract while a method is left unimplemented, unless only an error already reported left it so (a recovering
+  // compile): the use would repeat that error.
+  const auto unexplained = [](Scope const &type_scope) {
+    return type_members::GetUnimplementedAbstractMethods(type_scope)
+      | genex::views::filter([&](auto const *fn) { return not type_members::IsLeftUnimplementedByAnError(type_scope, *fn); })
+      | genex::to<Vec>();
+  };
+  const auto abstract = type_members::FindHeldByValue(ref, scope, [&unexplained](scopes::TypeRef const &held) {
+    auto const *const linked = held.Symbol->LinkedScope;
+    return linked != nullptr and not unexplained(*linked).empty();
+  });
+  if (abstract.Symbol == nullptr) { return; }
+  Raise<SppAbstractTypeUseError>(ERR_ARGS(at, *unexplained(*abstract.Symbol->LinkedScope)[0]));
 }
 
 /// [CHECKED]

@@ -308,11 +308,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   // they are done in stage 7, then we get misleading errors
   // because when something else correctly fails, a missing
   // constraint enforcement spews some inference error..
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->AllowAbstractType = true;
-    SuperCls->Stage7_AnalyseSemantics(sm, meta);
-  }
+  SuperCls->Stage7_AnalyseSemantics(sm, meta);
 
   // Get the symbols.
   const auto cls_sym = sm->CurrentScope->FindTypeSymbol(Name.get());
@@ -357,11 +353,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
 
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
 
-  // Both the superimposition target and the superclass are allowed to be abstract, as neither names a value.
   {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->AllowAbstractType = true;
-
     Name->Stage7_AnalyseSemantics(sm, meta);
     const auto cls_sym = sm->CurrentScope->FindTypeSymbol(Name.get());
 

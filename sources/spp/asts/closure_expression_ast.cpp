@@ -200,6 +200,8 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     if (ReturnType != nullptr) {
       const auto written_ret = ReturnType;
       ReturnType = type_resolution::AnalyseWrittenType(*ReturnType, *sm, *meta);
+      common_errors::RequireNoDynByValue(*ReturnType, *written_ret, "return value", *sm->CurrentScope);
+      common_errors::RequireNotAbstractByValue(*ReturnType, *written_ret, *sm->CurrentScope);
       meta->EnclosingFnRetType = ReturnType;
       meta->EnclosingFnSourceRetType = written_ret;
     }

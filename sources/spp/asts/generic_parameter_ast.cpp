@@ -438,8 +438,6 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
     Name->Stage7_AnalyseSemantics(sm, meta);
     if (IsOptional()) { TypeDefault->Stage7_AnalyseSemantics(sm, meta); }
     if (TypeConstraints != nullptr) {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->AllowAbstractType = true;
       for (auto const &constraint : TypeConstraints->Constraints) {
         constraint->Stage7_AnalyseSemantics(sm, meta);
       }

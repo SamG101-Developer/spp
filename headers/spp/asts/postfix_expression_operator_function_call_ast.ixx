@@ -260,9 +260,9 @@ private:
   /// called ("dyn_dispatch::SlotIndexOf"); none for any other call.
   Opt<std::size_t> _DynSlot;
 
-  /// Refuse the chosen overload if it takes, returns or measures a
-  /// "dyn" type by value (E133).
-  auto _RequireNoDynByValue(ScopeManager const &sm) const -> void;
+  /// Refuse the chosen overload if it returns an abstract type by value
+  /// (E45), or takes, returns or measures a "dyn" type by value (E133).
+  auto _RequireValueTypes(ScopeManager const &sm, CompilerMetaData const &meta) const -> void;
 
   /// The "dyn" type ("Dyn[W]", no convention) a method is called on
   /// ("w.m()" with "w: &dyn W"), dispatched on the value's real type

@@ -33,4 +33,4 @@
 - [Open instances made by analysis](open-instances-made-by-analysis.md) — open instantiation exists only once its type is analysed; analyse types spelled from an id
 - [Comp-time builtin needing meta](comp-time-builtin-needing-meta.md) — overload lookups need mutable Sm + Meta: subclass CompTimeFn (NeedsDropCompTimeFn), not MakeCompTimeFn
 - [Memory state outside flows](memory-state-outside-flows.md) — Stage 8 bodies (a cmp value is one) use the flow; Stage 2/7 use MemInfo (state as declared); Stage 8 always has a flow
-- [Template Instances include open ones](template-instances-include-open-ones.md) — sup headers make open instances in every program; gate on HasConcreteInstance
+- [Template instances include open ones](template-instances-include-open-ones.md) — Instances holds open instances, so says nothing about use; never gate analysis on use (AnyDynMade removed)

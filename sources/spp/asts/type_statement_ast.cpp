@@ -320,11 +320,7 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
     if (not _AliasSymbol->Alias->IsParamsFromTarget) { GnParamGroup->Stage7_AnalyseSemantics(sm, meta); }
 
     auto const &resolved = _AliasSymbol->Alias->Resolved;
-    {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->AllowAbstractType = true;
-      resolved->Stage7_AnalyseSemantics(sm, meta);
-    }
+    resolved->Stage7_AnalyseSemantics(sm, meta);
 
     _IndexWrittenTarget(sm, meta);
 
@@ -371,8 +367,6 @@ auto spp::asts::TypeStatementAst::_IndexWrittenTarget(
   if (not lsp::resolution_index::IsEnabled()) { return; }
   const auto _back = ScopePositionGuard(*sm);
   try {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->AllowAbstractType = true;
     Source.OriginalOldType->Stage7_AnalyseSemantics(sm, meta);
   }
   catch (SemanticError const &) {}

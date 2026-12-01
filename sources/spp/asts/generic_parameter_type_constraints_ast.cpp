@@ -78,15 +78,7 @@ auto spp::asts::GenericParameterTypeConstraintsAst::Stage4_ResolveDeclarations(
       constraint->GetConvention() != nullptr,
       ERR_ARGS(*this, *this, "generic type constraint"));
 
-    // A constraint names a type without ever producing a value
-    // of it, so an abstract type is allowed here. This is the
-    // whole point of an abstract type: "[T: Add]" accepts every
-    // addable type, but never "Add" itself.
-    {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->AllowAbstractType = true;
-      constraint->Stage7_AnalyseSemantics(sm, meta);
-    }
+    constraint->Stage7_AnalyseSemantics(sm, meta);
 
     // Stamp it with what it means here, as it is read from wherever
     // the parameter is bound. A constraint imported by a "use" is

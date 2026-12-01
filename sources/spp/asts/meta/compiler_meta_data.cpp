@@ -63,8 +63,6 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   LlvmLoopStack = {};
   IgnoreAccessModifierViolations = false;
   SkipSubstitutedConstraintChecks = false;
-  AllowAbstractType = false;
-  TypeHeldIndirectly = false;
   AllowBorrowedTypeArgs = false;
   AllowPackWhole = false;
   AllowNamespaceName = false;
@@ -147,8 +145,6 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   CompTimeCall.Clear();
   s.IgnoreAccessModifierViolations = IgnoreAccessModifierViolations;
   s.SkipSubstitutedConstraintChecks = SkipSubstitutedConstraintChecks;
-  s.AllowAbstractType = AllowAbstractType;
-  s.TypeHeldIndirectly = TypeHeldIndirectly;
   s.AllowBorrowedTypeArgs = AllowBorrowedTypeArgs;
   s.AllowPackWhole = AllowPackWhole;
   s.AllowNamespaceName = AllowNamespaceName;
@@ -209,8 +205,6 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   // Note: CompTimeResult deliberately omitted here, allowing to pass back up.
   IgnoreAccessModifierViolations = state.IgnoreAccessModifierViolations;
   SkipSubstitutedConstraintChecks = state.SkipSubstitutedConstraintChecks;
-  AllowAbstractType = state.AllowAbstractType;
-  TypeHeldIndirectly = state.TypeHeldIndirectly;
   AllowBorrowedTypeArgs = state.AllowBorrowedTypeArgs;
   AllowPackWhole = state.AllowPackWhole;
   AllowNamespaceName = state.AllowNamespaceName;

@@ -149,11 +149,7 @@ auto spp::analyse::utils::sup_blocks::CheckGnParams(
 auto spp::analyse::utils::sup_blocks::LoadTarget(
   Ast const &block, Shared<TypeAst> &name, const bool files_nested_mock,
   ScopeManager &sm, CompilerMetaData *meta) -> TypeSymbol* {
-  {
-    const auto _meta_guard = asts::meta::MetaGuard(meta);
-    meta->AllowAbstractType = true;
-    name->Stage7_AnalyseSemantics(&sm, meta);
-  }
+  name->Stage7_AnalyseSemantics(&sm, meta);
   RaiseIf<errors::SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(*name, *sm.CurrentScope),
     ERR_ARGS(block, *name, "superimposition type"));

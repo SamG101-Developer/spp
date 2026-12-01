@@ -91,12 +91,11 @@ auto spp::analyse::scopes::BindType(const std::uint64_t param_id, const sc::Type
   ctx.Bindings.TypeParams.emplace_back(param_id, given);
   if (not ctx.CheckConstraints or param == nullptr or param->TypeConstraints.empty()) { return true; }
 
-  // A pack's constraints hold for each of its elements: an empty pack has none to check.
-  // Read as "OfForConstraints": one naming "Self" ("Ord[Rhs=Self]") or a template over its own parameters is checked
-  // too, where "Of" gives no type and every constraint would hold.
+  // A pack's constraints hold for each of its elements: an empty pack has none to check. The type is read to be used
+  // ("TypeRef::FindOrMake"), so made if it is not yet, and its blocks attached: one that cannot be read meets nothing.
   const auto holds = [&](const sc::TypeId type) {
-    const auto ref = sc::TypeRef::OfForConstraints(type, ctx.Given);
-    return ref.Symbol == nullptr or spp::analyse::utils::type_compare::UnmetConstraint(
+    const auto ref = sc::TypeRef::FindOrMake(type, ctx.Given);
+    return ref.Symbol != nullptr and spp::analyse::utils::type_compare::UnmetConstraint(
       param->TypeConstraints, ref, false, ctx.Declared, ctx.Given) == nullptr;
   };
   if (not param->IsVariadic) { return holds(given); }

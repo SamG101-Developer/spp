@@ -37,11 +37,27 @@ namespace spp::analyse::utils::common_errors {
     TypeAst const &type, Ast const &at, Ast const &shown, StrView what,
     ScopeManager const &sm, bool deep = true) -> void;
 
-  /// Check that a value of "ref" holds no "dyn" type by value: a "dyn" type
+  /// Check that a value of "type" holds no "dyn" type by value: a "dyn" type
   /// has no size, so it lives only behind a pointer. "at" is the use quoted,
-  /// "what" names the position ("variable", "argument", ...).
+  /// "what" names the position ("variable", "argument", ...). Behind a borrow,
+  /// what it borrows may be a "dyn" type, but hold none ("&Box[dyn W]"). As
+  /// "RequireNotAbstractByValue", a type written with a generic parameter is
+  /// left to what binds it, unless "judge_substituted". "written" is the type
+  /// as written, when "type" is its analysed (maybe substituted) copy.
   SPP_EXP_FUN auto RequireNoDynByValue(
-    TypeAst const &type, Ast const &at, StrView what, Scope const &scope) -> void;
+    TypeAst const &type, Ast const &at, StrView what, Scope const &scope, bool judge_substituted = false,
+    TypeAst const *written = nullptr) -> void;
+
+  /// Check that a value of the written "type" (behind a borrow, what it
+  /// borrows, as only a value can be borrowed) holds no abstract type by value:
+  /// none can exist (E45). Called where a value is held: a variable, an
+  /// attribute, a parameter, a return, an object initializer, a call's return.
+  /// A type written with a generic parameter or "Self" is left to what binds
+  /// it, unless "judge_substituted" (a value made or returned there).
+  /// "written" is the type as written, when "type" is its analysed copy.
+  SPP_EXP_FUN auto RequireNotAbstractByValue(
+    TypeAst const &type, Ast const &at, Scope const &scope, bool judge_substituted = false,
+    TypeAst const *written = nullptr) -> void;
 
   /// Check that a symbol can be mutably borrowed, without as mutation failure
   /// based on the definitions mutability, and without a conflict of borrows,
