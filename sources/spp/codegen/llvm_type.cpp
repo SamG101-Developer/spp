@@ -187,9 +187,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     const auto elem_ref = cls_sym->TypeArgRef("T");
     const auto elem_sym = elem_ref.Symbol;
     if (length.has_value() and elem_sym != nullptr) {
-      if (elem_sym->LlvmInfo->LlvmType == nullptr and elem_sym->Type != nullptr) {
-        RegisterLlvmTypeInfo(elem_sym->Type->GetAstScope(), sm, ctx);
-      }
+      EnsureLlvmTypeComplete(*elem_sym, sm, ctx);
       if (const auto elem_llvm_type = GetLlvmTypeOf(elem_ref, ctx); elem_llvm_type != nullptr) {
         cls_sym->LlvmInfo->LlvmType = llvm::ArrayType::get(elem_llvm_type, *length);
       }
@@ -255,10 +253,6 @@ auto spp::codegen::RegisterLlvmTypeInfo(
 
       // A variant can be registered before its members are, so lower any member
       // still missing its llvm type.
-      if (member_sym->LlvmInfo->LlvmType == nullptr and member_sym->Type != nullptr) {
-        RegisterLlvmTypeInfo(member_sym->Type->GetAstScope(), sm, ctx);
-      }
-
       EnsureLlvmTypeComplete(*member_sym, member_sm, ctx);
       const auto member_llvm_type = GetLlvmTypeOf(member, ctx);
       if (member_llvm_type == nullptr or not member_llvm_type->isSized()) { continue; }

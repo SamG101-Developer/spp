@@ -156,7 +156,7 @@ auto spp::asts::IntegerLiteralAst::Stage11_CodeGen(
   // here, in case it hasn't been reached yet by the class
   // prototypes.
   if (llvm_type == nullptr) {
-    codegen::RegisterLlvmTypeInfo(type_ref.Symbol->Type->GetAstScope(), *sm, ctx);
+    codegen::EnsureLlvmTypeComplete(*type_ref.Symbol, *sm, ctx);
     llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
   }
 
