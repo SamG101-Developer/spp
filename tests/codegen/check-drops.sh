@@ -447,6 +447,10 @@ sup DropPair ext std::ops::drop::Drop {
     }
 }
 
+sup Noisy ext std::ops::eq::Eq[Noisy] {
+    fun eq(&self, that: &Noisy) -> Bool { ret self.n == that.n }
+}
+
 cls DropsOwn {
     !public inner: Noisy
 }
@@ -599,6 +603,17 @@ fun case_skip_on_drop_type() -> Void {
         is DropPair(a, ..) { std::console::println("bound a") }
     }
     std::console::println("after case")
+}
+
+fun case_compare_borrows(n: U64) -> Void {
+    let s = Noisy(n=539_u64)
+    let y = Noisy(n=n)
+    case s of {
+        == y { std::console::println("equal") }
+        else { std::console::println("unequal") }
+    }
+    let kept = y
+    std::console::println("after compare")
 }
 
 fun narrowed_field_overwrite() -> Void {
@@ -994,6 +1009,9 @@ fun main() -> Void {
     closure_returns_capture()
     std::console::println("skip pattern on a type with its own drop")
     case_skip_on_drop_type()
+    std::console::println("compared operand borrowed")
+    case_compare_borrows(539_u64)
+    case_compare_borrows(540_u64)
     std::console::println("field written through a narrowed subject")
     narrowed_field_overwrite()
     std::console::println("tuple holding a void")
@@ -1169,6 +1187,15 @@ bound a
 dropped 537
 after case
 dropped 538
+compared operand borrowed
+equal
+after compare
+dropped 539
+dropped 539
+unequal
+after compare
+dropped 540
+dropped 539
 field written through a narrowed subject
 dropped 534
 overwritten
