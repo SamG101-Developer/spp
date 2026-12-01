@@ -49,9 +49,7 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   LetStatementValue = nullptr;
   LetStatementFromUninitialized = false;
   LetStatementPrecomputedValue = nullptr;
-  LoopCurrentDepth = 0;
-  LoopCurrentAst = nullptr;
-  LoopJoins.clear();
+  EnclosingLoops.clear();
   SkipTypeAnalysisGnChecks = false;
   TypeAnalysisTypeScope = nullptr;
   AllowMoveDeref = false;
@@ -125,9 +123,7 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.LetStatementValue = LetStatementValue;
   s.LetStatementFromUninitialized = LetStatementFromUninitialized;
   s.LetStatementPrecomputedValue = LetStatementPrecomputedValue;
-  s.LoopCurrentDepth = LoopCurrentDepth;
-  s.LoopCurrentAst = LoopCurrentAst;
-  s.LoopJoins = LoopJoins;
+  s.EnclosingLoops = EnclosingLoops;
   s.SkipTypeAnalysisGnChecks = SkipTypeAnalysisGnChecks;
   s.TypeAnalysisTypeScope = TypeAnalysisTypeScope;
   s.AllowMoveDeref = AllowMoveDeref;
@@ -188,9 +184,7 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   LetStatementValue = state.LetStatementValue;
   LetStatementFromUninitialized = state.LetStatementFromUninitialized;
   LetStatementPrecomputedValue = state.LetStatementPrecomputedValue;
-  LoopCurrentDepth = state.LoopCurrentDepth;
-  LoopCurrentAst = state.LoopCurrentAst;
-  LoopJoins = std::move(state.LoopJoins);
+  EnclosingLoops = std::move(state.EnclosingLoops);
   SkipTypeAnalysisGnChecks = state.SkipTypeAnalysisGnChecks;
   TypeAnalysisTypeScope = state.TypeAnalysisTypeScope;
   AllowMoveDeref = state.AllowMoveDeref;

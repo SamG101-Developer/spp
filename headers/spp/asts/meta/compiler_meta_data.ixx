@@ -250,20 +250,13 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// could cause scope-desync.
   llvm::Value *LetStatementPrecomputedValue;
 
-  /// Loop depth tracking for "skip" and "exit" statements to
-  /// use.
-  std::size_t LoopCurrentDepth;
-
-  /// Loop ast tracking through multiple depths, for error
-  /// reporting with incompatible "exit" levels.
-  LoopExpressionAst *LoopCurrentAst;
-
-  /// The join each loop's "exit"s agree on their type in, by
-  /// depth ("type_join::TypeJoin"): onto what the loop is assigned
-  /// to, if anything, as a "case"'s branches do. An "exit" at any
-  /// level gives its value to the loop it targets; each loop owns
-  /// its own join while its body is analysed.
-  Vec<TypeJoin*> LoopJoins;
+  /// The loops around what is being analysed, outermost first, each
+  /// with the join its "exit"s agree on their type in
+  /// ("type_join::TypeJoin": onto what the loop is assigned to, if
+  /// anything, as a "case"'s branches do). An "exit" or "skip" counts
+  /// back from the innermost; a function or closure body starts with
+  /// none, as it does not run in the loop it is written in.
+  Vec<Pair<LoopExpressionAst*, TypeJoin*>> EnclosingLoops;
 
   /// There are some instances where we want to analyse a type
   /// but not the generics attached to it, so allow that. Both
