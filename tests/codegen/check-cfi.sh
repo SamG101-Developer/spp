@@ -2,7 +2,9 @@
 
 # End-to-end check that "[binary.codegen] cfi" types every indirect call
 # (KCFI). Builds a scratch project that calls closures (with and without
-# captures), a function passed as a value, and a generator it loops over,
+# captures), a function passed as a value, a generator it loops over, and
+# a virtual coroutine called through "dyn" (its split parts are typed by
+# their edge, not by the slot type they copy from the ramp),
 # and asserts, at dev and rel:
 #   - the program runs and prints what it computed;
 #   - with "cfi = true" every indirect call in the program's own object is
@@ -49,6 +51,19 @@ cor counter(n: U64) -> std::iterator::Iterator[U64] {
   }
 }
 
+cls Source { }
+sup Source {
+  !public !virtual_method
+  cor items(&self) -> Gen[U64] { gen 7_u64 }
+}
+
+!no_inline
+fun from_dyn(s: &dyn Source) -> U64 {
+  let mut t = 0_u64
+  loop v in s.items() { t = t + v }
+  ret t
+}
+
 fun main() -> Void {
   let k = 5_u64
   let mut sum = twice(|x: U64| -> U64 { ret x + 5_u64 }, 1_u64)
@@ -57,6 +72,7 @@ fun main() -> Void {
   loop i in counter(4_u64) {
     sum = sum + i
   }
+  sum = sum + from_dyn(&Source())
   let s = Str::from(sum)
   std::console::println(&s)
   std::mem::ops::drop(s)
@@ -72,8 +88,8 @@ check() {
     make_project "${dir}" "${cfi}"
     build_project "${name}" "${dir}" "${mode}" || { failures=$((failures + 1)); return; }
     run_exe "${EXE}" "${dir}/run.log"
-    if [[ ${RC} -ne 0 ]] || ! grep -qx "29" "${dir}/run.log"; then
-        fail "${name}: expected \"29\" and exit 0 (exit ${RC})" "${dir}/run.log"
+    if [[ ${RC} -ne 0 ]] || ! grep -qx "36" "${dir}/run.log"; then
+        fail "${name}: expected \"36\" and exit 0 (exit ${RC})" "${dir}/run.log"
         return
     fi
 

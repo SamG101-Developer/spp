@@ -113,13 +113,15 @@ auto spp::codegen::CfiTypeAt(llvm::MDNode const &md, const unsigned i) -> llvm::
 auto spp::codegen::TypeCfiFunctions(llvm::Module &llvm_mod) -> void {
   auto &ctx = llvm_mod.getContext();
   for (auto &fn : llvm_mod) {
+    // A coroutine's split parts are clones of its ramp, carrying the ramp's metadata too: a ramp called through a
+    // "dyn" slot or a function type has "kCfiMd", which is the ramp's type, not its parts'. So a part is typed by its
+    // edge first.
     auto type = static_cast<llvm::ConstantInt*>(nullptr);
-    if (const auto md = fn.getMetadata(kCfiMd)) { type = CfiTypeAt(*md, 0); }
-    else if (const auto coro = fn.getMetadata(kCfiCoroMd)) {
-      const auto name = fn.getName();
-      if (name.ends_with(".resume")) { type = CfiTypeAt(*coro, 0); }
-      else if (name.ends_with(".destroy") or name.ends_with(".cleanup")) { type = CfiTypeAt(*coro, 1); }
-    }
+    const auto name = fn.getName();
+    const auto coro = fn.getMetadata(kCfiCoroMd);
+    if (coro != nullptr and name.ends_with(".resume")) { type = CfiTypeAt(*coro, 0); }
+    else if (coro != nullptr and (name.ends_with(".destroy") or name.ends_with(".cleanup"))) { type = CfiTypeAt(*coro, 1); }
+    else if (const auto md = fn.getMetadata(kCfiMd)) { type = CfiTypeAt(*md, 0); }
     if (type != nullptr) {
       fn.setMetadata(llvm::LLVMContext::MD_kcfi_type, llvm::MDNode::get(ctx, llvm::ConstantAsMetadata::get(type)));
     }
