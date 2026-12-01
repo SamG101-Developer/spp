@@ -355,9 +355,12 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_PASS_SEMANTIC(
+// A "&" yield ends at the next resume, as a "&mut" one does: it may point into the generator's frame, which the resume
+// moves on (or finishes).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestAstYieldedBorrow,
-  test_valid_memory_use_ref_borrow_after_conflicting_ref_borrow_created_for_resume, R"(
+  test_invalid_memory_use_ref_borrow_after_the_next_resume,
+  SppUninitializedMemoryUseError, R"(
   cls MyType { }
   sup MyType {
     !public cor custom_iter_ref(&self) -> Gen[&Str, Void] { }
@@ -653,5 +656,66 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
       std::mem::ops::drop(x)
     }
     std::mem::ops::drop(object)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_invalid_memory_use_ref_borrow_of_the_frame_after_the_generator_is_dropped,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cor g() -> Gen[&Str] {
+    let a = Str::from("frame local")
+    gen &a
+  }
+
+  fun f() -> Void {
+    let mut it = g()
+    let x = it.res()
+    std::mem::ops::drop(it)
+    case x of {
+      is &Str(..) { let n = x.to_uppercase() }
+      else { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_valid_memory_use_ref_borrow_of_the_frame_before_the_next_resume, R"(
+  cor g() -> Gen[&Str] {
+    let a = Str::from("frame local")
+    gen &a
+  }
+
+  fun f() -> Void {
+    let mut it = g()
+    let x = it.res()
+    case x of {
+      is &Str(..) { let n = x.to_uppercase() }
+      else { }
+    }
+    let y = it.res()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_invalid_memory_move_owner_of_a_self_generator_while_its_yield_is_used,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cls H { !public s: Str }
+  sup H {
+    !public cor it(&self) -> Gen[&Str] { gen &self.s }
+  }
+  fun eat(h: H) -> Void { }
+
+  fun f() -> Void {
+    let h = H(s=Str::from("owner"))
+    let mut g = h.it()
+    let x = g.res()
+    eat(h)
+    case x of {
+      is &Str(..) { let n = x.to_uppercase() }
+      else { }
+    }
   }
 )");

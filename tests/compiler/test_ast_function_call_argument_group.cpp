@@ -638,18 +638,37 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-// Todo: a "&mut" nested in a later argument is not refused against an earlier argument's borrow ("Loan::InCall" is
-//  skipped by "CheckAgainstLoans"): a "&mut" receiver forwards through "fwd_mut" even to a "&self" method.
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+// A "&mut" nested in a later argument runs to its end before the call: a borrow of a whole place or an inline field
+// made by an earlier argument still points at that place, which the call then reads as it is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionCallArgumentGroupAst,
-  test_invalid_nested_argument_mutably_borrows_what_an_earlier_argument_borrows,
-  SppMemoryOverlapUsageError, R"(
+  test_valid_nested_argument_mutably_borrows_a_place_an_earlier_argument_borrows, R"(
   fun k(a: &Str, b: U32) -> Void { }
   fun set(s: &mut Str) -> U32 { ret 1_u32 }
 
   fun f() -> Void {
     let mut s = Str::from("a")
     k(&s, set(&mut s))
+  }
+)");
+
+// Todo: a borrow into storage reached through an owner ("v[i]", a "Single"'s contents, a variant's payload) dangles
+//  if a "&mut" nested in a later argument replaces that storage ("Vec" growing reallocates its buffer). "Loan::InCall"
+//  loans are skipped by "CheckAgainstLoans"; refuse a nested "&mut" against the ones reached through an owner.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_invalid_nested_argument_mutably_borrows_the_owner_of_an_earlier_element_borrow,
+  SppMemoryOverlapUsageError, R"(
+  fun k(a: &U64, b: U32) -> Void { }
+  fun grow(v: &mut Vec[U64]) -> U32 {
+    v.append(9_u64)
+    ret 1_u32
+  }
+
+  fun f() -> Void {
+    let mut v = Vec[U64]()
+    v.append(42_u64)
+    k(v[0_uz], grow(&mut v))
   }
 )");
 

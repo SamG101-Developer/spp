@@ -131,12 +131,13 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   auto const *const lhs_name = Lhs->To<IdentifierAst>();
   auto *const gen_sym = lhs_name != nullptr ? sm->CurrentScope->FindVarSymbolOutermost(*lhs_name).first : nullptr;
 
-  // Resuming the generator ends every "&mut" borrow it yielded
-  // before: the next yield may be the same element, and two
-  // live "&mut" borrows of one element would alias. Using one
-  // afterwards reads as using memory moved by this resume. Each
-  // is a loan on the generator, held by the binding it went to
-  // (a name rebound since is a new symbol, holding nothing).
+  // Resuming the generator ends every borrow it yielded before:
+  // a borrow into its frame ("gen &a" of a local) is left
+  // pointing at whatever the frame does next, and two live "&mut"
+  // borrows of one element would alias. Using one afterwards reads
+  // as using memory moved by this resume. Each is a loan on the
+  // generator, held by the binding it went to (a name rebound
+  // since is a new symbol, holding nothing).
   auto &loans = memory_state::LoansOf(*sm->CurrentScope);
   if (gen_sym != nullptr) {
     loans |= genex::actions::remove_if([&](auto const &loan) {
@@ -149,15 +150,18 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // Forward the memory check to the mapped function, which will check the arguments, and the function call.
   _MappedFn->Stage8_CheckMemory(sm, meta);
 
-  // A "&mut" borrow this resume yields, bound to a name, is a
-  // loan on the generator until the next resume.
+  // A borrow this resume yields, bound to a name, is a loan on the
+  // generator until its next resume, drop or move: it may point
+  // into the generator's frame. It may point into what the
+  // generator borrows too ("gen &self.s"), so it holds those loans
+  // as well: moving the owner is refused while it is used.
   const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm->CurrentScope, *meta) : nullptr;
   if (holder != nullptr) {
-    const auto yield_ref = marker_sups::GenYieldOf(*_GenRef);
-    if (yield_ref.Conv == ConventionTag::MUT) {
+    if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
       loans.emplace_back(memory_state::MakeLoan(
-        regions::PlaceAtOf(*Lhs, *sm->CurrentScope), true, holder, true,
+        regions::PlaceAtOf(*Lhs, *sm->CurrentScope), yield_ref.Conv == ConventionTag::MUT, holder, true,
         holder == meta->AssignmentTargetSymbol));
+      memory_state::ShareLoans(loans, *gen_sym, *holder, true);
     }
   }
 }

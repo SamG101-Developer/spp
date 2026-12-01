@@ -305,8 +305,10 @@ namespace spp::analyse::utils::memory_state {
 
   /// Give "to" a copy of every loan "from" holds, which keeps its own: "to"
   /// took a part of what "from" holds, which may carry any of the borrows.
+  /// "yielded" for a borrow a generator "from" yielded: the copies act only
+  /// when it is used, as its loan on the generator does.
   SPP_EXP_FUN auto ShareLoans(
-    LoanSet &loans, VariableSymbol const &from, VariableSymbol &to) -> void;
+    LoanSet &loans, VariableSymbol const &from, VariableSymbol &to, bool yielded = false) -> void;
 
   /// Hand every loan "from" holds to "to" (a handle moved into
   /// another name, a yielded borrow moved into another binding, a

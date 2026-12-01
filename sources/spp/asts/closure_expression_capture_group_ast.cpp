@@ -4,6 +4,7 @@ module;
 
 module spp.asts.closure_expression_capture_group_ast;
 import spp.analyse.errors.semantic_error;
+import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
@@ -126,6 +127,16 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
   // borrows.
   const auto ass_sym = mem_utils::AssignmentTargetSymbol(
     *meta->CurrentLambdaOuterScope, *meta);
+
+  // A closure made into a "ret" ("ret |caps &k| ..", or one an "async" call or a returned call keeps) leaves the
+  // function with what it borrows: refused when the return type can keep it.
+  auto const *const ret_target = meta->AssignmentTarget != nullptr and meta->AssignmentTarget->Val == "$ret"
+    ? meta->AssignmentTarget.get()
+    : nullptr;
+  auto const *const ret_type = ret_target != nullptr and meta->EnclosingFnRetType != nullptr
+    ? TypeRef::Of(*meta->EnclosingFnRetType, *meta->CurrentLambdaOuterScope).Symbol
+    : nullptr;
+  const auto leaves_fn = ret_type != nullptr and ret_type->CanHoldBorrows();
   for (auto const &cap : Captures) {
     // The closure's own copy of the capture is initialised here,
     // as a parameter is. A loop body is checked twice against the
@@ -137,6 +148,8 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
     }
 
     if (cap->Conv != nullptr) {
+      RaiseIf<analyse::errors::SppMovingEscapingBorrowedMemoryError>(leaves_fn, ERR_ARGS(*cap, *ret_target));
+
       // Mark the borrow on the closure's own copy of the symbol.
       const auto cap_val = cap->Val->To<IdentifierAst>();
       const auto cap_sym = sm->CurrentScope->FindVarSymbol(cap_val);

@@ -439,13 +439,14 @@ auto spp::analyse::utils::memory_state::TransferLoans(
 }
 
 auto spp::analyse::utils::memory_state::ShareLoans(
-  LoanSet &loans, VariableSymbol const &from, VariableSymbol &to) -> void {
+  LoanSet &loans, VariableSymbol const &from, VariableSymbol &to, const bool yielded) -> void {
   // The loans "LoansHeldBy" gives, copied by index: appending would move the ones a pointer to them was taken of.
   for (auto i = 0uz, n = loans.size(); i < n; ++i) {
     if (loans[i].Holder != &from or loans[i].Pending) { continue; }
     auto copy = loans[i];
     copy.Holder = &to;
     copy.Escaped = false;
+    copy.Yielded = copy.Yielded or yielded;
     loans.push_back(std::move(copy));
   }
 }

@@ -91,13 +91,6 @@ namespace spp::asts {
     analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
     -> void;
 
-  /// A "&mut" borrow of "val" is refused when "val" is itself a "&" borrow ("v[i]", a "&T" whatever "v" is), or its
-  /// root symbol is immutable. "mutator" is what asks for it (a "&mut", or a "FunMut" called).
-  static auto RequireMutBorrowable(
-    ExpressionAst &val, analyse::scopes::VariableSymbol const *sym, Ast const &mutator, ScopeManager &sm,
-    CompilerMetaData *meta)
-    -> void;
-
   /// A value called through its function type is held by the call first: what it borrows, and, for a "FunRef" or
   /// "FunMut" held by a name, the borrow of it the call makes.
   static auto HoldCallee(
@@ -142,26 +135,22 @@ auto spp::asts::HoldCallee(
     return;
   }
 
+  // A "FunMut" is called through a mutable borrow of it, which a "&" borrow ("(v[i])()") does not give.
+  const auto is_mut = conv == ConventionTag::MUT;
+  if (is_mut) {
+    const auto callee_ref = callee.InferTypeRef(&sm, meta);
+    RaiseIf<analyse::errors::SppInvalidMutationError>(
+      callee_ref.IsBorrowed() and callee_ref.Conv == ConventionTag::REF,
+      ERR_ARGS(callee, callee, callee, "immutable borrow"));
+  }
+
   // A temporary ("mk()()") is the call's alone; a named one holds what it borrows, and is borrowed itself.
-  const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(callee);
+  const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*Unparenthesised(&callee)->To<ExpressionAst>());
   if (sym == nullptr) { return; }
   HoldLoansOf(*sym, callee, loans, call_loans, sm);
   if (conv == ConventionTag::MOV) { return; }
-
-  // A "FunMut" is called through a mutable borrow of it.
-  const auto is_mut = conv == ConventionTag::MUT;
-  if (is_mut) { RequireMutBorrowable(callee, sym, callee, sm, meta); }
+  if (is_mut) { common_errors::RequireMutablyBorrowable(*sym, callee, sm); }
   borrows::HoldBorrow(regions::PlaceAtOf(callee, *sm.CurrentScope), is_mut, loans, call_loans, callee, sm);
-}
-
-auto spp::asts::RequireMutBorrowable(
-  ExpressionAst &val, analyse::scopes::VariableSymbol const *const sym, Ast const &mutator, ScopeManager &sm,
-  CompilerMetaData *meta)
-  -> void {
-  const auto val_ref = val.InferTypeRef(&sm, meta);
-  RaiseIf<analyse::errors::SppInvalidMutationError>(
-    val_ref.IsBorrowed() and val_ref.Conv == ConventionTag::REF, ERR_ARGS(val, mutator, val, "immutable borrow"));
-  if (sym != nullptr) { analyse::utils::common_errors::RequireMutablyBorrowable(*sym, mutator, sm); }
 }
 
 SPP_MOD_BEGIN
@@ -414,9 +403,13 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
     }
 
     // An argument that is itself a "&" borrow ("v[i]", a "&T" whatever "v" is) cannot be mutably borrowed, whatever
-    // its root symbol, nor can an immutable symbol (this also catches "&mut self" method calls).
+    // its root symbol: the borrow it is reached through says it is immutable here. A temporary has no symbol for the
+    // checks below, so this reads the argument's own type.
     if (arg->Conv != nullptr and *arg->Conv == ConventionTag::MUT) {
-      RequireMutBorrowable(*arg->Val, sym, *arg->Conv, *sm, meta);
+      const auto arg_ref = arg->Val->InferTypeRef(sm, meta);
+      RaiseIf<SppInvalidMutationError>(
+        arg_ref.IsBorrowed() and arg_ref.Conv == ConventionTag::REF,
+        ERR_ARGS(*arg->Val, *arg->Conv, *arg->Val, "immutable borrow"));
     }
 
     // A borrow the argument list has to keep apart, but that is named neither by a spelled convention nor by an
@@ -489,7 +482,12 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
     }
 
     else if (arg->Conv and *arg->Conv == ConventionTag::MUT) {
-      // A mutable borrow cannot overlap any other borrow (whether it may be made at all was checked above).
+      // Immutable symbols, and immutable borrows even if their symbol is mutable, cannot be mutably borrowed. This
+      // also catches "&mut self" method calls. An argument that is itself a "&" borrow, a symbol's or not, was rejected
+      // above.
+      common_errors::RequireMutablyBorrowable(*sym, *arg->Conv, *sm);
+
+      // A mutable borrow cannot overlap any other borrow.
       const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm->CurrentScope);
       borrows::HoldBorrow(borrowed, true, loans, call_loans, *arg->Val, *sm);
 

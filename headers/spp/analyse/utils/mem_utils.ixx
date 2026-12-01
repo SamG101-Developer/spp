@@ -89,9 +89,10 @@ namespace spp::analyse::utils::mem_utils {
     asts::ExpressionAst const &value, Scope const &scope) -> Vec<VariableSymbol*>;
 
   /// A value leaving its function ("ret") carries no borrow of the frame it
-  /// leaves: no part of it ("WholeParts") is a closure capturing by borrow
-  /// (its environment is on this frame's stack) or a holder of loans (a
-  /// "FunRef" is copied out, so the move check does not see it).
+  /// leaves: no part of it ("WholeParts") is a holder of loans whose type can
+  /// hold them (a "FunRef" is copied out, so the move check does not see it).
+  /// A closure made in the value itself is refused where it captures
+  /// ("ClosureExpressionCaptureGroupAst").
   SPP_EXP_FUN auto RequireNoLoansLeave(
     asts::ExpressionAst const &value, asts::Ast const &site, ScopeManager const &sm) -> void;
 }

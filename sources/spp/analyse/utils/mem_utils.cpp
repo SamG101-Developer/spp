@@ -431,12 +431,6 @@ auto spp::analyse::utils::mem_utils::RequireNoLoansLeave(
   asts::ExpressionAst const &value, asts::Ast const &site, ScopeManager const &sm) -> void {
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   for (auto const *part : WholeParts(value)) {
-    if (auto const *const closure = part->To<asts::ClosureExpressionAst>(); closure != nullptr) {
-      for (auto const &cap : closure->PcGroup->CaptureGroup->Captures) {
-        RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(cap->Conv != nullptr, ERR_ARGS(*cap, site));
-      }
-      continue;
-    }
     if (loans.empty()) { continue; }
     const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*part);
     if (sym == nullptr or sym->IsBorrow()) { continue; }

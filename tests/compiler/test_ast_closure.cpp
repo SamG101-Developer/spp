@@ -882,3 +882,40 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let b = a
   }
 )");
+
+// A closure made into a "ret" leaves with what it borrows when what is returned can keep it: written there, made by an
+// "async" call, or passed to a call returning it. A call that only runs it ("sum") keeps nothing.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_return_an_async_call_borrowing_a_local,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun read(s: &Str) -> Void { }
+
+  fun f() -> Fut[Void] {
+    let s = Str::from("a")
+    ret async read(&s)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_return_a_call_keeping_a_closure_capturing_a_local_by_borrow,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun wrap(f: std::function::FunRef[(), U64]) -> std::function::FunRef[(), U64] { ret f }
+
+  fun f() -> std::function::FunRef[(), U64] {
+    let k = 5_u64
+    ret wrap(|caps &k| k@)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_return_a_call_running_a_closure_capturing_a_local_by_borrow, R"(
+  fun sum(f: std::function::FunRef[(), U64]) -> U64 { ret f() }
+
+  fun f() -> U64 {
+    let k = 5_u64
+    ret sum(|caps &k| k@)
+  }
+)");

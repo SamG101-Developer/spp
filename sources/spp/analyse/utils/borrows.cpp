@@ -120,8 +120,8 @@ auto spp::analyse::utils::borrows::CheckAgainstLoans(
   // A loan the body holds is live while its holder is
   // still to be used. A call's loan in the body ("Loan::InCall")
   // refuses moves and overwrites only.
-  // Todo: and a "&mut" nested in a later argument ("f(&v[0], v.push(1))"); a "&mut" receiver forwards through
-  //  "fwd_mut" even to a "&self" method ("self.buffer.grow(self.len())"), which that would refuse.
+  // Todo: and a "&mut" nested in a later argument, against a loan reached through an owner ("k(v[0], grow(&mut v))":
+  //  growing reallocates the buffer). A whole place or inline field stays put ("k(&s, set(&mut s))" is fine).
   for (auto &loan : loans) {
     if (loan.Pending or loan.InCall != nullptr) { continue; }
     if (not((exclusive or loan.IsMut) and regions::Overlap(loan.Borrowed, place))) { continue; }

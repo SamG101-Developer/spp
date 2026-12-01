@@ -1,7 +1,7 @@
 ---
 name: resume-ends-mut-yields
-description: "A second g.res() ends every &mut the generator yielded before (E5/E8 on later use); how it's tracked, and the variant-typed holder trap"
-updated: 2026-09-28
+description: "A second g.res() ends every borrow the generator yielded before, & and &mut (E5/E8 on later use); how it is tracked, and the variant-typed holder trap"
+updated: 2026-12-01
 ---
 
 Since 2026-09-28, `PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory` works like this:
@@ -10,7 +10,11 @@ Since 2026-09-28, `PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory` w
   snapshots copy, so it merges across branches and loops.
 - **Invalidating:** the next resume calls `MovedBy(res)` on each holder. A later use is then E5, or E8 when the resume
   was in a branch or loop that might not run.
-- **Only `&mut` yields** are tracked. `&` yields coexist; `test_valid_memory_use_ref_borrow_after_conflicting_ref_borrow_created_for_resume` pins that.
+- **Every borrowed yield** is tracked, `&` as well as `&mut` (since 2026-12-01, the maintainer's decision): a `&`
+  yield may point into the generator's frame (`gen &a` of a local, which iteration needs), which the resume moves on or
+  finishes. `test_invalid_memory_use_ref_borrow_after_the_next_resume` pins it. The loan is on the generator, so
+  dropping or moving the generator also ends it (E85 on a later use), and the binding shares the generator's own
+  loans, so moving what a `&self` generator borrows is refused while the yield is used.
 
 **Trap:** a bound resume result is typed `&mut T or GenDone`, not `&mut T`. So "is this holder still a &mut" has to look
 through variant members (`HoldsMutBorrow`). A top-level `Conv` check silently disabled the whole feature. That guard

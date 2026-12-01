@@ -180,6 +180,8 @@ auto spp::asts::RetStatementAst::Stage8_CheckMemory(
       if (meta->AssignmentTarget == nullptr) {
         meta->AssignmentTarget = MakeShared<IdentifierAst>(TokRet->PosStart(), "$ret");
       }
+      // What the value is returned as: whether it can carry a borrow out ("ClosureExpressionCaptureGroupAst").
+      meta->EnclosingFnRetType = _RetType;
       Expr->Stage8_CheckMemory(sm, meta);
     }
     mem_utils::ValidateSymbolMemory(*Expr, *TokRet, *sm, meta);

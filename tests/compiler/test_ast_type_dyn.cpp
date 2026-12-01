@@ -264,6 +264,31 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun f(w: &dyn Widget) -> S32 { ret w.name }
 )");
 
+// A "dyn" value is not taken apart by a pattern either: its fields' places depend on its real type, and a pattern
+// naming a derived type would be a downcast the "case" does not make ("std::dynamic::downcast_ref" does).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeDynAst,
+  test_invalid_dyn_destructured_by_its_own_type,
+  SppDynFieldAccessError, DYN_WIDGETS R"(
+  fun f(w: &dyn Widget) -> S32 {
+    case w of {
+      is &Widget(name) { ret name }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeDynAst,
+  test_invalid_dyn_destructured_by_a_derived_type,
+  SppDynFieldAccessError, DYN_WIDGETS R"(
+  fun f(w: &dyn Widget) -> S32 {
+    case w of {
+      is &Label(..) { ret 1 }
+      else { ret 0 }
+    }
+  }
+)");
+
 #undef DYN_WIDGETS
 
 // "dyn W" meets what "W" meets ("fun f[T: W]" accepts "T = dyn W", inferred or written), so one generic signature
