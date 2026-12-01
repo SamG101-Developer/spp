@@ -1,7 +1,7 @@
 ---
 name: variadic-pack-model
 description: "Packs after the 2026-11 redesign: every pack (type, comp, function) is a list, never a tuple and never named; a function or comp pack is no value (E123), a type pack no type (E124); tuples and variants are classes over a pack; helpers"
-updated: 2026-11-27
+updated: 2026-12-01
 ---
 
 Three kinds of pack: a type pack (`..Ts`), a comp pack (`cmp ..n`) and a function pack (`..xs: Ts`, `..xs: T`,
@@ -53,8 +53,14 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   (`FindHeadSymbol(...)->UseTarget()->Alias`), not `ForKindCheck`, which resolves an alias (`Opt[T=Opt[S32]]`) to `Var`
   and made its `T` look like members (a refined pattern then bound the inner tag, 2026-11-04).
 - **Spreads and folds**: `expr_utils::ExpandTupleSpread` (a temporary hoisted once, #52); binary and call folds over a
-  function pack (E125 spread in a fold, E126 lengths differ). A call fold is the tuple of its calls' results, or
-  `Void` when the callee returns `Void` (`_FoldIsVoid`), so `drop(xs)..` is a statement.
+  function pack (E125 spread in a fold, E126 lengths differ, E137 nothing to fold over). A call fold is the tuple of its
+  calls' results, or `Void` when the callee returns `Void` (`_FoldIsVoid`), so `drop(xs)..` is a statement; over `()`
+  it makes no calls and is `()` (the callee is then never checked). An open tuple (`t: Tup[Ts]`) folds as an open pack
+  does: one call checked on `t.0`, typed as an open tuple, memory checked whole (`_OpenFolded`). Until 2026-12-01 a
+  fold of no calls segfaulted in `InferType`.
+- **Function types over a pack.** A value called through `FunRef[Tup[Ts], R]` gets a variadic last parameter
+  (`overload_resolution::CreateIndirectPrototype`, from `type_compare::IsOpenTuple`), so `f(..xs)` / `f(..t)` bind the
+  pack; no per-pack instance is made for it (`is_indirect`: it has no function scope). Was E51 until 2026-12-01.
 - **Helpers.** `packs::GivenPack`, `CompPackElements`, `BoundCompPackElements`, `DoesTypeNameAnUnboundPack` (a
   pack bound to a list counts as bound), `DeclareHiddenPack`, `PackElementName`, `FnVariadicParamName`;
   `TupleLiteralAst::ElementTypes` (what a tuple of some values holds, a spread of an open tuple as its elements).

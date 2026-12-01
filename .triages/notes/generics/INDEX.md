@@ -27,3 +27,4 @@
 - [Narrower overload wins](narrower-overload-wins.md) — IsWithin orders overloads and members reached through several blocks (ext, type, cmp, method): narrowest wins; none is an error at the instance
 - [Method inherited params not positional](method-inherited-params-not-positional.md) — a method's copy of its sup block's params sits before its own optional/variadic ones; positionals and GetVariadicParam skip them
 - [Constraint checks make on read](constraint-checks-read-for-constraints.md) — TypeRef::FindOrMake: a checked type is made (blocks attached); "no type" once counted as met (false E60)
+- [Call-bound packs attach as written](call-bound-packs-attach-as-written.md) — a pack only a call binds (type or cmp) is no "block over a pack"; no instance at attach (was E26 on $method)

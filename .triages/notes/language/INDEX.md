@@ -31,3 +31,4 @@
 - [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions
 - [! meets constraints by is-a](never-meets-constraints-by-is-a.md) — `!` meets C only via its own blocks, not because a ! value fits anywhere (2026-11-30)
 - [Value checks at value positions](abstract-generic-arguments.md) — E45/E133 judged where a value is held (let, attr, param, return, object init, call), as written; no per-name check or flags; &A stays E45
+- [User callables extend closure types](user-callables-extend-closure-types.md) — user `ext FunMut` inherits closure Drop/Copy; call_mut tuple cannot hold borrows; avoid until Call* split

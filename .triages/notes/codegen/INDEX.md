@@ -44,3 +44,4 @@
 - [Float checks shape](float-checks-shape.md) — one hot uno(r-r) branch, cold classifier; deferral reads only the hot flag (0x23); +-* checks elided into their checked users
 - [Hash-table intrinsics](hash-table-intrinsics.md) — *mul_wide is (low, high); byte masks bit i = byte i; unaligned index in bytes, prefetch index in Ts; lanes 1-64, locality 0-3
 - [LLVM optimisation hints](llvm-optimisation-hints.md) — index GEPs inbounds (not MemOpsAddress: prefetch), tag loads !range; no lifetime/mustprogress/willreturn/TBAA on purpose
+- [LLVM large aggregate values crash](llvm-large-aggregate-values-crash.md) — >= 65536-element first-class load/store/arg segfaults llc; spp emits arrays as SSA values
