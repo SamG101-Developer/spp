@@ -19,6 +19,7 @@ import spp.asts.function_prototype_ast;
 import spp.asts.identifier_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.meta.compiler_meta_data;
 import genex;
 import std;
 
@@ -29,6 +30,7 @@ use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, TypeAst);
+use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::common_errors {
   /// Whether a written type names a generic parameter or "Self": a template's "T", or an instance's binding of it,
@@ -55,6 +57,15 @@ auto spp::analyse::utils::common_errors::RequirePrimary(
   RaiseIf<SppInvalidPrimaryExpressionError>(
     not expr_utils::IsPrimaryExprTypeValid(expr, sm, std::move(options)),
     ERR_ARGS(expr));
+}
+
+auto spp::analyse::utils::common_errors::RequireBool(
+  ExpressionAst &expr, const StrView what, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  if (type_predicates::IsTypeBool(expr.InferTypeRef(sm, meta), *sm->CurrentScope)) { return; }
+
+  // Held, not passed through: the error binds its arguments by reference.
+  const auto expr_type = expr.InferType(sm, meta);
+  Raise<errors::SppExpressionNotBooleanError>(ERR_ARGS(expr, *expr_type, what));
 }
 
 /// [CHECKED]

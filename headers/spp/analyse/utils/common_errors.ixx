@@ -12,6 +12,7 @@ use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TypeAst);
+use(spp::asts::meta, struct CompilerMetaData);
 
 /// The checks every kind of expression or type position makes, that belong to
 /// no one area: each raises its error where the check fails.
@@ -22,6 +23,11 @@ namespace spp::analyse::utils::common_errors {
   SPP_EXP_FUN auto RequirePrimary(
     ExpressionAst const &expr, ScopeManager const &sm,
     expr_utils::PrimaryExpressionOptions &&options = {}) -> void;
+
+  /// Check an expression is an owned "Bool" (a borrow is not one), where a
+  /// condition is read ("what": "loop", "pattern guard", ...).
+  SPP_EXP_FUN auto RequireBool(
+    ExpressionAst &expr, StrView what, ScopeManager *sm, CompilerMetaData *meta) -> void;
 
   /// Check that a type is not a borrow type, ie a type with a "&" or "&mut"
   /// convention applied. This is used to enforce second-class borrow rules in
