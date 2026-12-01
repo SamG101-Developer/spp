@@ -908,3 +908,40 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     f(1_s32)
   }
 )");
+
+// "self" given as an argument ("W::get(&w)") infers the receiver as a method call's receiver does: by the block's
+// pattern ("ReceiverGns"), whatever its convention, and beside any other argument.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericInference_StaticCall,
+  test_valid_receiver_inferred_from_the_self_argument, R"(
+  cls W[T] { !public v: T }
+  sup [T] W[T] {
+    !public fun get(&self) -> S32 { ret 4_s32 }
+    !public fun get_mut(&mut self) -> S32 { ret 6_s32 }
+    !public fun take(self) -> S32 { ret 5_s32 }
+    !public fun peek(&self, x: T) -> S32 { ret 7_s32 }
+  }
+
+  fun g() -> S32 {
+    let mut w = W[S32](v=9_s32)
+    let a = W::get(&w)
+    let b = W::get_mut(&mut w)
+    let c = W::peek(&w, 3_s32)
+    ret a + b + c + W::take(w)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_StaticCall,
+  test_invalid_receiver_not_inferred_from_a_self_argument_of_another_type,
+  SppGenericParameterNotInferredError, R"(
+  cls W[T] { !public v: T }
+  sup [T] W[T] {
+    !public fun get(&self) -> S32 { ret 4_s32 }
+  }
+
+  fun g() -> S32 {
+    let x = 3_s32
+    ret W::get(&x)
+  }
+)");

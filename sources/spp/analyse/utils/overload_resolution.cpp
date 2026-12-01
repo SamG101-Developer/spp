@@ -1626,6 +1626,16 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
         solver.Give(std::move(generic_inference::NamedGnArgs(
           *fn_call.GnArgGroup, *proto.GnParamGroup, entry.FnScope, *proto.Name, *sm, *meta)->Args));
         auto slots = BindSlots(fn_call, proto, solver.KnownBindings(*proto.GnParamGroup), *entry.FnScope, sm, meta);
+
+        // "self" given as an argument ("W::get(&w)") is a value of the block's pattern, which no other parameter
+        // names: it binds the block's generics as a method call's receiver does ("ReceiverGns").
+        if (auto const *const self_param = proto.FnParamGroup->GetSelfParam(); self_param != nullptr) {
+          const auto self_slot = genex::find_if(slots, [&](auto const &slot) { return slot.Param == self_param; });
+          if (self_slot != slots.end() and not self_slot->Args.empty()) {
+            const auto self_type = fn_call.FnArgGroup->Args[self_slot->Args[0]]->Val->InferType(sm, meta);
+            solver.Give(ReceiverGns(entry.FnScope, self_type->WithoutConvention().get(), *sm));
+          }
+        }
         InferAllGns(proto, *fn_call.FnArgGroup, slots, *fn_call.Lhs, solver, sm);
         const auto solved = solver.SolvedArgsId();
         if (solved == nullptr) { continue; }
@@ -1641,9 +1651,11 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
 
         // Inference binds what a parameter naming a generic is given (its constraints checked by the solve); an
         // argument a concrete parameter does not take ("x: S32" given "true") rules the block out. The full check is
-        // the chosen overload's, once the receiver is written.
+        // the chosen overload's, once the receiver is written. "self" is read as "Self", the pattern with the block's
+        // parameters open, and was checked against the receiver as the slots were bound ("BindSlots").
         const auto takes_concrete = genex::all_of(slots, [&](auto const &slot) {
           if (slot.IsPack or slot.Default != nullptr or slot.Type == nullptr or slot.Param == nullptr) { return true; }
+          if (slot.Param->template To<FunctionParameterSelfAst>() != nullptr) { return true; }
           const auto declared_id = entry.FnScope->TypeIdOf(*slot.Param->Type);
           if (declared_id == nullptr or scopes::DoesTypeIdNameAnyGnParams(declared_id)) { return true; }
           return type_compare::Assignable(
