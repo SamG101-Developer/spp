@@ -547,6 +547,10 @@ private:
   /// operation etc.
   auto _LineFeedAhead() const -> bool;
 
+  /// A type spelled in shorthand ("(A, B)", "[T; n]"), marked as written in
+  /// source, as its long spelling is.
+  static auto _WrittenShorthand(Shared<TypeAst> const &type) -> Unique<TypeAst>;
+
   /// Build a T from the parsed parts, moving every argument in: the parts are
   /// locals that are discarded once the node is made, so the call sites need no
   /// "std::move" of their own.

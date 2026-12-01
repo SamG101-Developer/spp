@@ -1939,7 +1939,7 @@ auto spp::parse::ParserSpp::ParseTypeArray()
   PARSE_ONCE(p3, ParseTokenSemicolon);
   PARSE_ONCE(p4, ParseExpression);
   PARSE_ONCE(p5, ParseTokenRightSquareBracket);
-  return AstClone(asts::generate::common_types::ArrayType(
+  return _WrittenShorthand(asts::generate::common_types::ArrayType(
     p1->PosStart(), shared_cast<TypeAst>(std::move(p2)), std::move(p4)));
 }
 
@@ -1955,7 +1955,7 @@ auto spp::parse::ParserSpp::ParseTypeTuple0Types()
   PARSE_ONCE(p1, ParseTokenLeftParenthesis);
   auto p2 = Vec<Shared<TypeAst>>();
   PARSE_ONCE(p3, ParseTokenRightParenthesis);
-  return AstClone(asts::generate::common_types::TupleType(
+  return _WrittenShorthand(asts::generate::common_types::TupleType(
     p1->PosStart(), std::move(p2)));
 }
 
@@ -1969,7 +1969,8 @@ auto spp::parse::ParserSpp::ParseTypeTuple1Types()
   auto temp = Vec<Shared<TypeAst>>();
   p2->LastTypePart()->MarkPackPosition();
   temp.emplace_back(shared_cast<TypeAst>(std::move(p2)));
-  return AstClone(asts::generate::common_types::TupleType(p1->PosStart(), std::move(temp)));
+  return _WrittenShorthand(asts::generate::common_types::TupleType(
+    p1->PosStart(), std::move(temp)));
 }
 
 auto spp::parse::ParserSpp::ParseTypeTupleNTypes()
@@ -1983,8 +1984,15 @@ auto spp::parse::ParserSpp::ParseTypeTupleNTypes()
     x->LastTypePart()->MarkPackPosition();
     temp.emplace_back(shared_cast<TypeAst>(std::move(x)));
   }
-  return AstClone(asts::generate::common_types::TupleType(
+  return _WrittenShorthand(asts::generate::common_types::TupleType(
     p1->PosStart(), std::move(temp)));
+}
+
+auto spp::parse::ParserSpp::_WrittenShorthand(
+  Shared<asts::TypeAst> const &type) -> Unique<asts::TypeAst> {
+  auto written = AstClone(type);
+  written->LastTypePart()->MarkSourceWritten();
+  return written;
 }
 
 auto spp::parse::ParserSpp::ParseIdentifier()
