@@ -140,6 +140,7 @@ use(spp::analyse::errors, struct SppSpreadNotLastError);
 use(spp::analyse::errors, struct SppPackNotValueError);
 use(spp::analyse::errors, struct SppPackNotTypeError);
 use(spp::analyse::errors, struct SppSpreadInFoldError);
+use(spp::analyse::errors, struct SppFoldWithoutSequenceError);
 use(spp::analyse::errors, struct SppFoldLengthMismatchError);
 use(spp::analyse::errors, struct SppFeatureNotYetSupportedError);
 
@@ -866,6 +867,12 @@ SPP_EXP_CLS struct spp::analyse::errors::SppSpreadInFoldError final : SemanticEr
 
 /// A call fold over packs, or a pack and a tuple, of different lengths: each call takes one element of each, so they
 /// must have as many.
+/// A call fold with no tuple or pack among its arguments ("j(x).." for an "x: S32"): nothing gives it a number of calls
+/// to make.
+SPP_EXP_CLS struct spp::analyse::errors::SppFoldWithoutSequenceError final : SemanticError {
+  explicit SppFoldWithoutSequenceError(Ast const &args, Ast const &fold);
+};
+
 SPP_EXP_CLS struct spp::analyse::errors::SppFoldLengthMismatchError final : SemanticError {
   explicit SppFoldLengthMismatchError(Ast const &first, std::size_t first_length, Ast const &other, std::size_t other_length);
 };

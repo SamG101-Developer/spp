@@ -181,9 +181,10 @@ private:
   /// the fold.
   Vec<Shared<IdentifierAst>> _FoldUnconsumed;
 
-  /// A template's open packs this fold is over ("j(xs).."): one call is checked, on their first element, and the memory
-  /// checks take each pack whole (pack-design.md phase 7).
-  Vec<Unique<IdentifierAst>> _OpenFoldPacks;
+  /// The variables of unknown length this fold is over, a template's open packs and open tuples ("j(xs)..", "j(t)..",
+  /// "t: Tup[Ts]"): one call is checked, on their first element, and the memory checks take each whole (pack-design.md
+  /// phase 7).
+  Vec<Unique<IdentifierAst>> _OpenFolded;
 
   /// The type of a fold over an open pack: the open tuple of a hidden result pack ("packs::DeclareHiddenPack"), each
   /// element the type of the call checked, as long as the pack.
@@ -219,7 +220,8 @@ private:
   auto _HandleFnFolding(
     ScopeManager *sm,
     CompilerMetaData *meta,
-    Vec<Shared<IdentifierAst>> &unconsumed)
+    Vec<Shared<IdentifierAst>> &unconsumed,
+    bool &open)
     -> Vec<Unique<PostfixExpressionAst>>;
 
   /// This call again with other arguments ("group"): a fold's call

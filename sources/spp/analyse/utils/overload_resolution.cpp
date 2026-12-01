@@ -176,7 +176,7 @@ namespace spp::analyse::utils::overload_resolution {
   static auto _IndirectPrototypes() -> Map<TypeId, Unique<FunctionPrototypeAst>>&;
 
   static auto CreateIndirectPrototype(
-    TypeAst const &expr_ty)
+    TypeAst const &expr_ty, Scope const &scope)
     -> Unique<FunctionPrototypeAst>;
 
   /**
@@ -635,7 +635,7 @@ auto spp::analyse::utils::overload_resolution::_IndirectPrototypes() -> Map<Type
 }
 
 auto spp::analyse::utils::overload_resolution::CreateIndirectPrototype(
-  TypeAst const &expr_ty)
+  TypeAst const &expr_ty, Scope const &scope)
   -> Unique<FunctionPrototypeAst> {
   // Extract the parameter and return types from the
   // expression type. A type that carries neither is not one
@@ -650,12 +650,19 @@ auto spp::analyse::utils::overload_resolution::CreateIndirectPrototype(
     or out_arg->IsCompArg() or args_arg->IsCompArg()
     or args_arg->TypeVal->LastTypePart()->GnArgGroup == nullptr) { return nullptr; }
 
+  // One parameter per element; an open tuple's last element is a pack not yet bound ("Tup[Ts]" for a block's or a
+  // function's "..Ts"), so its parameter is variadic, as a written "..a: Ts" is, and a call binds the pack.
   auto ret_ty = out_arg->TypeVal;
-  auto p_tys = args_arg->TypeVal->LastTypePart()->GnArgGroup->GetTypeArgs()
-    | genex::views::transform([](auto *g) -> Unique<FunctionParameterAst> {
-      return MakeUnique<FunctionParameterRequiredAst>(nullptr, nullptr, g->TypeVal);
-    })
-    | genex::to<Vec>();
+  const auto elems = args_arg->TypeVal->LastTypePart()->GnArgGroup->GetTypeArgs();
+  const auto open = type_compare::IsOpenTuple(TypeRef::Of(*args_arg->TypeVal, scope), scope);
+  auto p_tys = Vec<Unique<FunctionParameterAst>>();
+  for (auto i = 0uz; i < elems.size(); ++i) {
+    if (open and i + 1 == elems.size()) {
+      p_tys.emplace_back(MakeUnique<FunctionParameterVariadicAst>(nullptr, nullptr, nullptr, elems[i]->TypeVal));
+      continue;
+    }
+    p_tys.emplace_back(MakeUnique<FunctionParameterRequiredAst>(nullptr, nullptr, elems[i]->TypeVal));
+  }
 
   // Create a function prototype based off of the parameter
   // and return type.
@@ -682,7 +689,7 @@ auto spp::analyse::utils::overload_resolution::IndirectPrototypeOf(
   if (id == nullptr) { return nullptr; }
   auto &protos = _IndirectPrototypes();
   if (const auto hit = protos.find(id); hit != protos.end()) { return hit->second.get(); }
-  auto proto = CreateIndirectPrototype(fn_type);
+  auto proto = CreateIndirectPrototype(fn_type, scope);
   auto *const out = proto.get();
   if (out != nullptr) { protos.emplace(id, std::move(proto)); }
   return out;
@@ -1538,10 +1545,13 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
   }
 
   // Found or made from the solution's identity: no arguments
-  // are built.
+  // are built. A value called through its function type is no
+  // function to make per pack: its pack is the type's own
+  // ("FunMut[Tup[Ts], R]"), bound by the inference above.
   auto template_proto = fn_proto;
   tie(fn_proto, fn_scope) = monomorphization::FindOrMakeFnInstance(
-    fn_proto, fn_scope, solver.SolvedArgsId(), given_pack.has_value() ? &*given_pack : nullptr, sm, meta);
+    fn_proto, fn_scope, solver.SolvedArgsId(), given_pack.has_value() and not is_indirect ? &*given_pack : nullptr,
+    sm, meta);
   candidate.Proto = fn_proto;
   candidate.FnScope = fn_scope;
   SplitPackSlot(slots, *fn_proto, fn_args, sm, meta);

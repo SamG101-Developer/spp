@@ -165,7 +165,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->_FoldTemps = AstCloneVec(_FoldTemps);
   ast->_FoldUnconsumed = _FoldUnconsumed;
   ast->_Drops = _Drops;
-  ast->_OpenFoldPacks = AstCloneVec(_OpenFoldPacks);
+  ast->_OpenFolded = AstCloneVec(_OpenFolded);
   ast->_OpenFoldType = _OpenFoldType;
   ast->_FoldIsVoid = _FoldIsVoid;
   ast->_IsCoroAndAutoResume = _IsCoroAndAutoResume;
@@ -267,7 +267,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
 
     // Each element is a whole call over that callee.
     _FoldUnconsumed.clear();
-    _FoldedAsts = _HandleFnFolding(sm, meta, _FoldUnconsumed);
+    auto open = false;
+    _FoldedAsts = _HandleFnFolding(sm, meta, _FoldUnconsumed, open);
     for (auto const &ast : _FoldedAsts) { ast->Stage7_AnalyseSemantics(sm, meta); }
 
     // The calls consume a hoisted receiver only if the method takes "self" by value, and only if there is a call.
@@ -280,12 +281,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     }
 
     // A callee returning "Void" makes the fold "Void": it is run for its effects, and every element calls the one
-    // callee, so all return alike. Otherwise, over an open pack, the one call checked stands for as many as the pack
-    // has elements: the fold is the open tuple of what each returns.
+    // callee, so all return alike. Otherwise, over an open pack or tuple, the one call checked stands for as many as it
+    // has elements: the fold is the open tuple of what each returns. A fold of no calls (over "()") is "()".
     _OpenFoldType = nullptr;
     _FoldIsVoid = not _FoldedAsts.empty() and type_predicates::IsTypeVoid(
       _FoldedAsts.front()->InferTypeRef(sm, meta), *sm->CurrentScope);
-    if (not _FoldIsVoid and not _OpenFoldPacks.empty() and not _FoldedAsts.empty()) {
+    if (not _FoldIsVoid and open) {
       const auto each = _FoldedAsts.front()->InferType(sm, meta);
       const auto hidden = analyse::utils::packs::DeclareHiddenPack(
         "FoldOf" + spp::utils::Uid(), *each, this, Fold->PosStart(), *sm->CurrentScope);
@@ -482,10 +483,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
     _SkipFoldArgsScope(sm);
     for (auto const &temp : _FoldTemps) { temp->Stage8_CheckMemory(sm, meta); }
 
-    // A fold over a template's open pack uses the whole pack, not just the element it is checked on: it must hold
-    // every element first, and has moved them all after, unless each is copied or the fold borrows them.
-    for (auto const &pack : _OpenFoldPacks) {
-      mem_utils::ValidateSymbolMemory(*pack, *this, *sm, meta, {.MarkMoves = false});
+    // A fold over a template's open pack or tuple uses the whole of it, not just the element it is checked on: it
+    // must hold every element first, and has moved them all after, unless each is copied or the fold borrows them.
+    for (auto const &name : _OpenFolded) {
+      mem_utils::ValidateSymbolMemory(*name, *this, *sm, meta, {.MarkMoves = false});
     }
     for (auto const &ast : _FoldedAsts) { ast->Stage8_CheckMemory(sm, meta); }
     // A temporary no call took (a receiver or argument only borrowed, or any, when no call reads it) is dropped
@@ -501,16 +502,19 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
       }
     }
     _Drops.Fold = std::move(fold_drops);
-    for (auto const &pack_name : _OpenFoldPacks) {
-      auto *const pack = sm->CurrentScope->FindVarSymbol(pack_name.get());
-      auto borrows = false;
-      for (auto const *const arg : FnArgGroup->GetAllArgs()) {
-        auto const *const id = arg->Val->To<IdentifierAst>();
-        if (id != nullptr and *id == *pack_name) { borrows = arg->Conv != nullptr; }
-      }
-      auto const *const element = sm->CurrentScope->FindTypeSymbol(pack->Pack->Element->WithoutConvention().get());
-      if (not borrows and pack->Pack->Element->GetConvention() == nullptr and (element == nullptr or not element->IsCopyable())) {
-        memory_state::StateOf(*sm->CurrentScope, *pack).MovedBy(*this);
+    for (auto const &name : _OpenFolded) {
+      auto *const sym = sm->CurrentScope->FindVarSymbol(name.get());
+      const auto borrows = genex::any_of(FnArgGroup->GetAllArgs(), [&](auto const *const arg) {
+        auto const *const id = arg->Val->template To<IdentifierAst>();
+        return id != nullptr and *id == *name and arg->Conv != nullptr;
+      });
+      // A borrowed tuple's elements are read through the borrow, as a pack of borrows' are.
+      const auto whole = TypeRef::Of(*sym->Type, *sm->CurrentScope);
+      const auto element = sym->Pack.has_value()
+        ? TypeRef::Of(*sym->Pack->Element, *sm->CurrentScope)
+        : type_compare::OpenTupleElement(whole.WithoutConvention(), 0, *sm->CurrentScope);
+      if (not borrows and not whole.IsBorrowed() and not element.IsBorrowed() and (element.Symbol == nullptr or not element.Symbol->IsCopyable())) {
+        memory_state::StateOf(*sm->CurrentScope, *sym).MovedBy(*this);
       }
     }
     return;
@@ -1042,7 +1046,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
     return void_type;
   }
   if (_OpenFoldType != nullptr) { return AstCloneShared(_OpenFoldType); }
-  if (not _FoldedAsts.empty()) {
+  if (Fold != nullptr) {
     auto folded_return_types = _FoldedAsts
       | genex::views::transform([sm, meta](auto const &ast) { return ast->InferType(sm, meta); })
       | genex::to<Vec>();
@@ -1110,7 +1114,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferTypeRef(
   // own analysis has already made sure the instantiation exists. A folded call, a coroutine auto-resumed, and a return
   // type written in terms of "Self" build the type they return, so they are inferred as one - as is any return type
   // whose instantiation is not filed under that identity here.
-  if (_FoldedAsts.empty() and not _IsCoroAndAutoResume and _OverloadInfo->OverloadScope != nullptr) {
+  if (Fold == nullptr and not _IsCoroAndAutoResume and _OverloadInfo->OverloadScope != nullptr) {
     // The return type by identity, "Self" what the call decided, as "InferType" reads it: an instantiation's own, or
     // one written naming "Self" keyed where the overload is ("Res[Self, E]" called through "K[A]" in a template).
     auto const &proto = *_OverloadInfo->Proto;
@@ -1192,52 +1196,57 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_SkipFoldArgsScope(
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
-  ScopeManager *sm, CompilerMetaData *meta, Vec<Shared<IdentifierAst>> &unconsumed) -> Vec<Unique<PostfixExpressionAst>> {
+  ScopeManager *sm, CompilerMetaData *meta, Vec<Shared<IdentifierAst>> &unconsumed,
+  bool &open) -> Vec<Unique<PostfixExpressionAst>> {
   IMPORT_UTILS;
   // The arguments folded over: each tuple, by its length, and each pack named whole (pack-design.md phase 7). A
-  // closed pack is its elements' parameters ("xs#0", ...); an open one's length is unknown, so one call is checked,
-  // on its first element ("xs.0"), and the fold typed as an open tuple ("_OpenFoldType"). A spread would give each
-  // call every element (E125).
+  // closed pack is its elements' parameters ("xs#0", ...). An open pack or an open tuple ("t: Tup[Ts]") has no length
+  // until its template is instantiated, so one call is checked, on its first element ("xs.0", "t.0"), and the fold
+  // typed as an open tuple ("_OpenFoldType"). A spread would give each call every element (E125); with nothing to fold
+  // over there is no length at all (E137).
   struct Folded {
     std::size_t Index;
     FunctionCallArgumentAst *Arg;
-    std::size_t Length;
+    Opt<std::size_t> Length;
     analyse::scopes::VariableSymbol const *Pack;
   };
   auto folded = Vec<Folded>();
   auto args_sm = sm->NewManagerAt(_FoldArgsScope);
-  _OpenFoldPacks.clear();
+  _OpenFolded.clear();
   for (auto [i, arg] : FnArgGroup->GetAllArgs() | genex::views::enumerate) {
     if (auto const *const pos = arg->To<FunctionCallArgumentPositionalAst>(); pos != nullptr and pos->TokUnpack) {
       Raise<SppSpreadInFoldError>(ERR_ARGS(*arg, *Fold));
     }
     auto const *const name = arg->Val->To<IdentifierAst>();
     auto const *const pack = name != nullptr ? args_sm.CurrentScope->FindVarSymbol(name) : nullptr;
+    auto length = Opt<std::size_t>();
     if (pack != nullptr and pack->Pack.has_value()) {
-      if (pack->Pack->Open) { _OpenFoldPacks.emplace_back(AstClone(name)); }
-      folded.push_back({i, arg, pack->Pack->Open ? 1uz : pack->Pack->Elements.size(), pack});
-      continue;
+      if (not pack->Pack->Open) { length = pack->Pack->Elements.size(); }
     }
-    auto arg_type = arg->InferType(&args_sm, meta);
-    if (type_predicates::IsTypeTuple(TypeRef::ForKindCheck(*arg_type, *sm->CurrentScope), *sm->CurrentScope)) {
-      folded.push_back({i, arg, TypeRef::Of(*arg_type, *sm->CurrentScope).Symbol->TypeArgRefs().size(), nullptr});
+    else {
+      const auto arg_type = TypeRef::Of(*arg->InferType(&args_sm, meta), *sm->CurrentScope).WithoutConvention();
+      if (not type_predicates::IsTypeTuple(arg_type, *sm->CurrentScope)) { continue; }
+      if (not type_compare::IsOpenTuple(arg_type, *sm->CurrentScope)) { length = arg_type.Symbol->TypeArgRefs().size(); }
     }
+    if (not length.has_value() and name != nullptr) { _OpenFolded.emplace_back(AstClone(name)); }
+    folded.push_back({i, arg, length, pack != nullptr and pack->Pack.has_value() ? pack : nullptr});
   }
+  RaiseIf<SppFoldWithoutSequenceError>(folded.empty(), ERR_ARGS(*FnArgGroup, *Fold));
 
   // Folded together, a pack takes as many calls as it has elements, so every argument folded with one has as many
-  // (E126); tuples alone fold to the shortest. An open pack's calls are the one checked.
-  auto count = folded.empty() ? 0uz : genex::min_element(folded | genex::views::transform([](auto const &f) {
-    return f.Length;
-  }) | genex::to<Vec>());
-  const auto any_pack = genex::any_of(folded, [](auto const &f) { return f.Pack != nullptr; });
-  if (any_pack and _OpenFoldPacks.empty()) {
-    for (auto const &f : folded) {
-      RaiseIf<SppFoldLengthMismatchError>(
-        f.Length != folded.front().Length,
-        ERR_ARGS(*folded.front().Arg, folded.front().Length, *f.Arg, f.Length));
+  // (E126); tuples alone fold to the shortest. Over anything open, the calls are the one checked.
+  open = genex::any_of(folded, [](auto const &f) { return not f.Length.has_value(); });
+  auto count = 1uz;
+  if (not open) {
+    count = genex::min_element(folded | genex::views::transform([](auto const &f) { return *f.Length; }) | genex::to<Vec>());
+    if (genex::any_of(folded, [](auto const &f) { return f.Pack != nullptr; })) {
+      for (auto const &f : folded) {
+        RaiseIf<SppFoldLengthMismatchError>(
+          f.Length != folded.front().Length,
+          ERR_ARGS(*folded.front().Arg, *folded.front().Length, *f.Arg, *f.Length));
+      }
     }
   }
-  if (not _OpenFoldPacks.empty()) { count = 1; }
 
   // Every call reads each argument, so each is evaluated once, in order, after the receiver ("HoistOnce"): a place
   // where it is, anything else into a temporary. A folded one each call reads its element off; any other each call
@@ -1266,7 +1275,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
     }
     for (auto j = 0uz; j < folded.size(); ++j) {
       auto &val = new_arg_group->Args[folded[j].Index]->Val;
-      if (folded[j].Pack != nullptr and not folded[j].Pack->Pack->Open) {
+      if (folded[j].Pack != nullptr and folded[j].Length.has_value()) {
         val = MakeUnique<IdentifierAst>(val->PosStart(), Str(folded[j].Pack->Pack->Elements[i]->Val));
         continue;
       }

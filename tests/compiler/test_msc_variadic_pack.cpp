@@ -1383,3 +1383,50 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
   fun g() -> Void { T2[2_u32]().f[3_u32]() }
 )");
+
+// A call fold over an empty tuple makes no calls, and is "()"; over an open tuple ("t: Tup[Ts]") it folds as an open
+// pack does, one call checked on "t.0".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_call_fold_over_an_empty_tuple, R"(
+  fun g(x: S32) -> Bool { ret true }
+  fun f() -> Void {
+    let t = ()
+    g(t)..
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_call_fold_over_an_open_tuple, R"(
+  fun g[T](x: &T) -> Bool { ret true }
+  fun f[..Ts](t: Tup[Ts]) -> Void {
+    g(&t)..
+  }
+  fun h() -> Void { f((1, true)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_call_fold_over_no_tuple_or_pack,
+  SppFoldWithoutSequenceError, R"(
+  fun g(x: S32) -> Bool { ret true }
+  fun f() -> Void {
+    let x = 1
+    g(x)..
+  }
+)");
+
+// A fold moving an open tuple's elements moves the tuple whole, as it does an open pack.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_open_tuple_used_after_a_fold_moved_it,
+  SppUninitializedMemoryUseError, R"(
+  cls A { }
+  fun g[T](x: T) -> Bool { ret true }
+  fun f[..Ts](t: Tup[Ts]) -> Void {
+    g(t)..
+    let u = t
+  }
+  fun h() -> Void { f((A(), A())) }
+)");

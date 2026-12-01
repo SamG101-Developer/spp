@@ -76,10 +76,11 @@ namespace spp::analyse::utils::sup_attachment {
     GenericSubst &bindings,
     const bool check_constraints) -> bool;
 
-  /// Helper to detect if a sup block declares a variadic generic,
-  /// or a generic "pack". Check the group for a variadic "..T"
-  /// generic parameter.
-  static auto SupDeclaresAPack(
+  /// Whether a sup block is over a pack: its head names its variadic
+  /// parameter ("sup [..Items] Tup[Items]"). A pack only a call binds
+  /// ("sup [..Ts] A ext FunMut[Tup[Ts], R]", "CallBoundParamsOf") is not:
+  /// as a single such parameter, it leaves the block as written.
+  static auto DoesSupHeadNameAPack(
     Scope const &sup_scope)
     -> bool;
 
@@ -177,12 +178,12 @@ auto spp::analyse::utils::sup_attachment::SupPatternApplies(
     : UnifyTypeIds(type, pattern, type_scope, pattern_scope, bindings, false, check_constraints);
 }
 
-auto spp::analyse::utils::sup_attachment::SupDeclaresAPack(
+auto spp::analyse::utils::sup_attachment::DoesSupHeadNameAPack(
   Scope const &sup_scope)
   -> bool {
-  // Get all generics and check for a variadic.
   const auto params = sup_blocks::GnParamsOf(sup_scope);
-  return params != nullptr and params->GetVariadicParam() != nullptr;
+  auto const *const pack = params != nullptr ? params->GetVariadicParam() : nullptr;
+  return pack != nullptr and not genex::contains(sup_blocks::CallBoundParamsOf(sup_scope), pack->ParamId());
 }
 
 auto spp::analyse::utils::sup_attachment::SupConstrainsItsParams(
@@ -581,7 +582,7 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     auto sup_sym = static_cast<TypeSymbol*>(nullptr);
 
     if ((scope_args_id != nullptr
-        or (SupDeclaresAPack(*sup_scope) and not AstName(sup_scope->AstNode)->IsCompilerGeneratedType()))
+        or (DoesSupHeadNameAPack(*sup_scope) and not AstName(sup_scope->AstNode)->IsCompilerGeneratedType()))
       and not genex::contains(sm.Tree().GnSupBlocks, sup_scope)) {
       // Build the generic sup scope for this instantiation,
       // and get the new cls symbol.

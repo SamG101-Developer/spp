@@ -662,3 +662,45 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   sup C ext A { }
   sup C ext B { }
 )");
+
+// A block parameter only a call binds may be a pack, of types or comp values, as a single one may: the block is attached
+// as written, not made an instance with nothing bound (whose methods' "$" mocks, named through the type the block is
+// over, did not resolve there: E26 on "$take").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_call_bound_type_pack, R"(
+  cls Counter { !public n: S32 }
+  cls Taker[T] { }
+  sup [T] Taker[T] {
+    !public !abstract_method
+    fun take(&self, x: T) -> Void { }
+  }
+  sup [..Ts] Counter ext Taker[Tup[Ts]] {
+    fun take(&self, x: Tup[Ts]) -> Void { }
+  }
+
+  fun f() -> Void {
+    let c = Counter(n=0)
+    c.take((1, true))
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_call_bound_comp_pack, R"(
+  cls Counter { !public n: S32 }
+  cls Tags[cmp ..ns: U32] { }
+  cls Taker[T] { }
+  sup [T] Taker[T] {
+    !public !abstract_method
+    fun take(&self, x: T) -> Void { }
+  }
+  sup [cmp ..ns: U32] Counter ext Taker[Tags[ns]] {
+    fun take(&self, x: Tags[ns]) -> Void { }
+  }
+
+  fun f() -> Void {
+    let c = Counter(n=0)
+    c.take(Tags[1_u32, 2_u32]())
+  }
+)");

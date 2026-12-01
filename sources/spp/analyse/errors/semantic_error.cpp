@@ -1736,6 +1736,17 @@ spp::analyse::errors::SppFfiAttributeTypeError::SppFfiAttributeTypeError(
     "behind a pointer.");
 }
 
+spp::analyse::errors::SppFoldWithoutSequenceError::SppFoldWithoutSequenceError(
+  Ast const &args, Ast const &fold) {
+  AddHeader(137, "Fold Without Sequence Error");
+  AddCtxForErr(&fold, "Fold here");
+  AddErr(&args, "No tuple or pack among these arguments");
+  AddFooter(
+    "A fold calls once per element of a tuple or pack it is given whole, so it needs one to count its calls by.",
+    "Give the call a tuple or pack, " + INLINE_HELP("f(xs)..") + ", or call it once, without the " + INLINE_HELP("..") +
+    ".");
+}
+
 spp::analyse::errors::SppFoldLengthMismatchError::SppFoldLengthMismatchError(
   Ast const &first, const std::size_t first_length, Ast const &other, const std::size_t other_length) {
   AddHeader(126, "Fold Length Mismatch Error");
