@@ -571,6 +571,16 @@ fun closure_captures() -> Void {
     std::console::println("after local call")
 }
 
+fun closure_returns_capture() -> Void {
+    let x = Noisy(n=532_u64)
+    let f = |caps x| x
+    let h = f()
+    std::console::println("returned capture")
+    let p = || (|v: Noisy| v)(Noisy(n=533_u64))
+    let q = p()
+    std::console::println("returned parameter")
+}
+
 fun void_tuple() -> Void {
     let t = (nothing(), Noisy(n=540_u64))
     std::console::println("built")
@@ -951,6 +961,8 @@ fun main() -> Void {
     closure_temporary()
     std::console::println("closure captures")
     closure_captures()
+    std::console::println("closure returning its capture")
+    closure_returns_capture()
     std::console::println("tuple holding a void")
     void_tuple()
     std::console::println("loop body ending on a place")
@@ -1114,6 +1126,11 @@ after call
 in local closure
 dropped 531
 after local call
+closure returning its capture
+returned capture
+returned parameter
+dropped 533
+dropped 532
 tuple holding a void
 built
 dropped 540

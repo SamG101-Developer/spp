@@ -604,3 +604,281 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret f[5]()
   }
 )");
+
+// A closure called where it is written ("(|| x)()") is a temporary callee: walked once, as the call's left side. Each
+// test has a function after the call, as a scope walk left out of step showed up in the code walked after it.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_call_a_closure_in_place_as_a_statement, R"(
+  fun f() -> Void {
+    (|| 1_u32)()
+  }
+
+  fun g(b: Bool) -> Bool {
+    ret b
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_call_a_closure_in_place_as_a_value, R"(
+  fun f() -> U32 {
+    let a = (|| 1_u32)()
+    let b = (|x: U32| x + 1_u32)(a)
+    ret (|| 2_u32)() + b + (|| 3_u32)()
+  }
+
+  fun g(b: Bool) -> Bool {
+    ret b
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_call_a_closure_in_place_in_every_condition, R"(
+  fun f() -> Void {
+    loop (|| false)() { }
+    loop (|| true)().not { }
+    case (|| true)() { } else case (|| false)() { }
+    case Some(val=3_u32) of {
+      is Some[U32](val) and (|| true)() { }
+      else { }
+    }
+    let b = true and (|| false)()
+    let c = (|| 1_u32)() is U32()
+  }
+
+  fun g(b: Bool) -> Bool {
+    ret b
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_call_a_closure_in_place_with_borrowed_captures, R"(
+  fun f() -> U32 {
+    let k = 4_u32
+    let a = (|caps &k| k@ + 1_u32)()
+    ret (|| (|| 5_u32)())() + a
+  }
+
+  fun g() -> U32 {
+    let mut k = 4_u32
+    (|caps &mut k| { k@ = 9_u32 })()
+    ret k
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_call_a_closure_in_place_as_a_yield_and_an_index, R"(
+  cor g() -> Gen[U32] {
+    gen 0_u32 + (|| 5_u32)()
+  }
+
+  fun f() -> U32 {
+    let v = [7_u32, 8_u32]
+    ret v[(|| 1_uz)()]@
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_call_a_closure_in_place_body_uses_a_moved_parameter,
+  SppUninitializedMemoryUseError, R"(
+  fun eat(s: Str) -> Void { }
+
+  fun f() -> Void {
+    (|a: Str| { eat(a)
+      eat(a) })(Str::from("x"))
+  }
+)");
+
+// A closure called holds what it borrows while the call runs, as one passed as an argument does.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_call_a_closure_holding_mut_with_the_same_mut_argument,
+  SppMemoryOverlapUsageError, R"(
+  fun f() -> Void {
+    let mut k = 4_u32
+    let mut c = |y: &mut U32 caps &mut k| { y@ = 2_u32 }
+    c(&mut k)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_call_a_closure_in_place_holding_mut_with_the_same_mut_argument,
+  SppMemoryOverlapUsageError, R"(
+  fun f() -> Void {
+    let mut k = 4_u32
+    (|y: &mut U32 caps &mut k| { y@ = 2_u32 })(&mut k)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_call_a_closure_with_an_argument_moving_its_borrowed_capture,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun eat(s: Str) -> Void { }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    let c = |caps &s| { let n = s }
+    c(eat(s))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_call_a_mut_closure_from_an_immutable_binding,
+  SppInvalidMutationError, R"(
+  fun f() -> Void {
+    let mut k = 4_u32
+    let c = |caps &mut k| { k@ = 1_u32 }
+    c()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_call_a_closure_with_an_argument_copying_its_mut_capture, R"(
+  fun f() -> Void {
+    let mut k = 4_u32
+    let mut c = |x: U32 caps &mut k| { k@ = x }
+    c(k)
+  }
+)");
+
+// An array of closures lays its element out as the closure's function type ("EnsureLlvmTypeComplete").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_array_of_closures, R"(
+  fun f() -> Void {
+    let c = || 7_u32
+    let a = [c]
+    let b = [[c]]
+    let r = [c; 3_uz]
+  }
+)");
+
+// A value leaving its function carries no borrow of the frame: a closure capturing by borrow has its environment on
+// the frame's stack, and a "FunRef" holding loans is copied out, which the move check does not see.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_return_a_closure_capturing_a_local_by_borrow,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun f() -> std::function::FunRef[(), U64] {
+    let k = 5_u64
+    ret |caps &k| k@
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_return_a_named_closure_capturing_a_local_by_borrow,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun f() -> std::function::FunRef[(), U64] {
+    let k = 5_u64
+    let c = |caps &k| k@
+    ret c
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_return_an_object_holding_a_closure_capturing_a_local_by_borrow,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cls W { !public f: std::function::FunRef[(), U64] }
+
+  fun f() -> W {
+    let k = 5_u64
+    ret W(f=|caps &k| k@)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_return_a_closure_capturing_by_value, R"(
+  fun f() -> std::function::FunMov[(), Str] {
+    let s = Str::from("a")
+    ret |caps s| s
+  }
+)");
+
+// A holder of loans put whole into a tuple, array or object hands its loans to what holds the container.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_move_what_a_closure_in_a_tuple_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun eat(s: Str) -> Void { }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    let c = |caps &s| { let n = s }
+    let t = (c, 1_u8)
+    eat(s)
+    t.0()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_move_what_a_closure_in_an_object_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  cls W { !public f: std::function::FunRef[(), Void] }
+  fun eat(s: Str) -> Void { }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    let c = |caps &s| { let n = s }
+    let w = W(f=c)
+    eat(s)
+    w.f()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_call_closures_held_in_a_tuple_and_an_object, R"(
+  cls W { !public f: std::function::FunRef[(), Void] }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    let c = |caps &s| { let n = s }
+    let t = (c, 1_u8)
+    t.0()
+    let w = W(f=c)
+    w.f()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_move_what_a_closure_rebound_to_its_own_name_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun eat(s: Str) -> Void { }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    let c = |caps &s| { let n = s }
+    let c = c
+    eat(s)
+    c()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_move_what_a_closure_in_a_repeated_array_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun eat(s: Str) -> Void { }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    let c = |caps &s| { let n = s }
+    let a = [c; 2_uz]
+    eat(s)
+    let b = a
+  }
+)");

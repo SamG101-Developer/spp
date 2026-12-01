@@ -594,3 +594,76 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     f(&mut a.a, a.b)
   }
 )");
+
+// What the arguments before it borrow stays borrowed while a later argument is evaluated ("Loan::InCall").
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_invalid_nested_argument_moves_what_an_earlier_argument_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun eat(s: Str) -> Str { ret s }
+  fun k(a: &Str, b: Str) -> Void { }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    k(&s, eat(s))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_invalid_nested_argument_moves_what_an_earlier_holder_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun eat(s: Str) -> Void { }
+  fun g(c: &std::function::FunRef[(), Void], v: Void) -> Void { }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    let c = |caps &s| { let n = s }
+    g(&c, eat(s))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_invalid_nested_argument_overwrites_what_an_earlier_argument_borrows,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun k(a: &Str, b: U32) -> Void { }
+
+  fun f() -> Void {
+    let mut s = Str::from("a")
+    k(&s, {
+      s = Str::from("b")
+      1_u32
+    })
+  }
+)");
+
+// Todo: a "&mut" nested in a later argument is not refused against an earlier argument's borrow ("Loan::InCall" is
+//  skipped by "CheckAgainstLoans"): a "&mut" receiver forwards through "fwd_mut" even to a "&self" method.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_invalid_nested_argument_mutably_borrows_what_an_earlier_argument_borrows,
+  SppMemoryOverlapUsageError, R"(
+  fun k(a: &Str, b: U32) -> Void { }
+  fun set(s: &mut Str) -> U32 { ret 1_u32 }
+
+  fun f() -> Void {
+    let mut s = Str::from("a")
+    k(&s, set(&mut s))
+  }
+)");
+
+// Arguments are evaluated before the call uses what it borrows: a later one may read what an earlier one borrows.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_valid_nested_argument_reads_what_an_earlier_argument_borrows, R"(
+  fun k(a: &mut Str, b: U64) -> Void { }
+  fun ln(a: &Str) -> U64 { ret 1_u64 }
+
+  fun f() -> Void {
+    let mut s = Str::from("a")
+    k(&mut s, ln(&s))
+    let mut v = Vec[U64]()
+    v.append(v.len())
+  }
+)");
