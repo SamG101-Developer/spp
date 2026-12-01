@@ -53,11 +53,13 @@ namespace spp::analyse::utils::operator_desugaring {
     lex::SppTokenType::TK_GE
   };
 
-  /// Collapse a chain of comparisons into chained "and"
-  /// binary expressions. For example, "a < b < c" becomes
-  /// "(a < b) and (b < c)". Non-comparison chains are not
-  /// changed.
-  SPP_EXP_FUN auto CombineComparisonChain(
+  /// Lower a chain of comparisons ("a < b < c") into an "and" of
+  /// its pairs, evaluated left to right and only as far as the
+  /// chain is true, each operand once: the first two into "temps"
+  /// (run before the chain), each later middle one bound in a
+  /// block of the "and" that reaches it. A single comparison is
+  /// given back as it is.
+  SPP_EXP_FUN auto LowerComparisonChain(
     BinaryExpressionAst &bin_expr,
     ScopeManager *sm,
     CompilerMetaData *meta,

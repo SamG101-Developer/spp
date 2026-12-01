@@ -126,10 +126,12 @@ private:
   /// operation. Stays nullptr for the logical operators.
   Shared<PostfixExpressionAst> _MappedFn;
 
-  /// When we collapse comparisons with temporaries, we need
-  /// to store them so they aren't cloned: "a < f() < b" needs
-  /// to materialize "f()". A fold's tuple operand is held the
-  /// same way: ".. + f()" reads each element off one "f()".
+  /// Temporaries run before the expression, in order, holding an
+  /// operand that is read more than once or has to run first: a
+  /// chain's first pair ("f() < g() < h" binds "f()" and "g()"), a
+  /// fold's tuple operand (".. + f()" reads each element off one
+  /// "f()"), and a compound assignment's value ("x += f()" runs
+  /// "f()" before taking "&mut x").
   Vec<Unique<LetStatementInitializedAst>> _ChainTemps;
 
   /// Whether this is a condition ("MarkCondition"), and the right

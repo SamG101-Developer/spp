@@ -28,6 +28,7 @@ import spp.asts.inner_scope_expression_ast;
 import spp.asts.is_expression_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
+import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
@@ -37,6 +38,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -57,6 +59,7 @@ use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, InnerScopeExpressionAst);
 use_alias(spp::asts, IsExpressionAst);
 use_alias(spp::asts, LetStatementInitializedAst);
+use_alias(spp::asts, LocalVariableSingleIdentifierAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
@@ -65,72 +68,105 @@ use_alias(spp::asts, TokenAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::operator_desugaring {
-  static auto CombineCompOpsImpl(
-    BinaryExpressionAst &bin_expr, ScopeManager *sm, CompilerMetaData *meta,
-    Vec<Unique<LetStatementInitializedAst>> *temps) -> Unique<BinaryExpressionAst>;
+  /// "let <name> = value" for a chain's middle operand, declared in the block it is written in.
+  static auto ChainLet(Unique<ExpressionAst> &&value, Shared<IdentifierAst> const &name)
+    -> Unique<LetStatementInitializedAst>;
 }
 
-auto spp::analyse::utils::operator_desugaring::CombineCompOpsImpl(
-  BinaryExpressionAst &bin_expr, ScopeManager *sm, CompilerMetaData *meta,
-  Vec<Unique<LetStatementInitializedAst>> *temps) -> Unique<BinaryExpressionAst> {
-  // Check the left-hand-side is a binary expression with a
-  // comparison operator. If there isn't a chaining combination
-  // to do, hand the operands to a new bin expression.
-  const auto bin_lhs = bin_expr.Lhs->To<BinaryExpressionAst>();
-  if (
-    bin_lhs == nullptr or
-    not genex::contains(kBinComparisonOps, bin_expr.TokOp->TokenType) or
-    not genex::contains(kBinComparisonOps, bin_lhs->TokOp->TokenType)) {
-    return MakeUnique<BinaryExpressionAst>(
-      std::move(bin_expr.Lhs),
-      AstClone(bin_expr.TokOp),
-      std::move(bin_expr.Rhs));
-  }
-
-  // The middle operand is read by both comparisons, so is evaluated once
-  // via hoisting. The caller keeps the hoisted "let", as nothing else would
-  // give it storage.
-  auto hoisted = expr_utils::HoistOnce(*bin_lhs->Rhs, "$cmp", sm, meta);
-  if (hoisted.Let != nullptr) {
-    bin_lhs->Rhs = AstClone(hoisted.Name);
-    if (temps != nullptr) { temps->emplace_back(std::move(hoisted.Let)); }
-  }
-
-  // Otherwise, re-arrange the ASTs, with an "and" combinator
-  // binary expression.
-  auto lhs = AstClone(bin_lhs->Rhs);
-  auto rhs = std::move(bin_expr.Rhs);
-  auto op_pos = bin_expr.TokOp->PosStart();
-  bin_expr.Rhs = MakeUnique<BinaryExpressionAst>(
-    std::move(lhs), std::move(bin_expr.TokOp), std::move(rhs));
-  bin_expr.TokOp = MakeUnique<TokenAst>(
-    op_pos, lex::SppTokenType::KW_AND, "and");
-
-  return CombineCompOpsImpl(bin_expr, sm, meta, temps);
+auto spp::analyse::utils::operator_desugaring::ChainLet(
+  Unique<ExpressionAst> &&value, Shared<IdentifierAst> const &name)
+  -> Unique<LetStatementInitializedAst> {
+  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, AstClone(name), nullptr);
+  return MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
 }
 
-auto spp::analyse::utils::operator_desugaring::CombineComparisonChain(
+auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
   BinaryExpressionAst &bin_expr, ScopeManager *const sm,
   CompilerMetaData *const meta, Vec<Unique<LetStatementInitializedAst>> &temps)
   -> Unique<BinaryExpressionAst> {
-  // Hook into the inner impl.
-  return CombineCompOpsImpl(bin_expr, sm, meta, &temps);
+  // The chain written left-nested ("((a < b) < c) < d"), as operands and the operators between them. A parenthesised
+  // comparison ("(a < b) < c") is an operand, not part of the chain.
+  const auto is_cmp = [](BinaryExpressionAst const &e) { return genex::contains(kBinComparisonOps, e.TokOp->TokenType); };
+  auto operands = Vec<Unique<ExpressionAst>>();
+  auto ops = Vec<Unique<TokenAst>>();
+  auto *link = &bin_expr;
+  while (true) {
+    auto *const inner = link->Lhs->To<BinaryExpressionAst>();
+    const auto continues = inner != nullptr and is_cmp(*link) and is_cmp(*inner);
+    operands.emplace_back(std::move(link->Rhs));
+    ops.emplace_back(std::move(link->TokOp));
+    if (not continues) {
+      operands.emplace_back(std::move(link->Lhs));
+      break;
+    }
+    link = inner;
+  }
+  operands | genex::actions::reverse;
+  ops | genex::actions::reverse;
+  if (ops.size() == 1) {
+    return MakeUnique<BinaryExpressionAst>(std::move(operands[0]), std::move(ops[0]), std::move(operands[1]));
+  }
+
+  // Each middle operand is read by the two comparisons beside it, so it is evaluated once, into a name; a place
+  // already is one. Evaluated in order and only as far as the chain is true, as an "and" would: the first two before
+  // the chain (the first only to keep the order when the second is bound), each later one in the block of the "and"
+  // that reaches it. "a < b < c < d" is "$a < $b and { let $c = c  $b < $c and $c < d }".
+  const auto n = ops.size();
+  const auto name_of = [&](const std::size_t k) -> Unique<ExpressionAst> { return AstClone(operands[k]); };
+  const auto bound = [&](const std::size_t k) {
+    return not expr_utils::IsPlace(*operands[k], *sm->CurrentScope);
+  };
+  const auto cmp = [&](Unique<ExpressionAst> &&l, const std::size_t k, Unique<ExpressionAst> &&r) {
+    return MakeUnique<BinaryExpressionAst>(std::move(l), std::move(ops[k]), std::move(r));
+  };
+  const auto and_of = [](Unique<ExpressionAst> &&l, Unique<ExpressionAst> &&r) {
+    const auto pos = l->PosStart();
+    return MakeUnique<BinaryExpressionAst>(std::move(l), MakeUnique<TokenAst>(pos, lex::SppTokenType::KW_AND, "and"), std::move(r));
+  };
+
+  // The first two, before the chain.
+  if (bound(1)) {
+    for (const auto k : {0uz, 1uz}) {
+      if (auto hoisted = expr_utils::HoistOnce(*operands[k], "$cmp", sm, meta); hoisted.Let != nullptr) {
+        temps.emplace_back(std::move(hoisted.Let));
+        operands[k] = AstClone(hoisted.Name);
+      }
+    }
+  }
+
+  // Each later middle operand bound to a name first ("lets[k]"), then the rest built from the last comparison back:
+  // "$k op on" last, each earlier pair "and" what follows it, in a block holding the operand it binds.
+  auto lets = Vec<Unique<LetStatementInitializedAst>>(n);
+  for (auto k = 2uz; k < n; ++k) {
+    if (not bound(k)) { continue; }
+    auto name = MakeShared<IdentifierAst>(operands[k]->PosStart(), "$cmp." + spp::utils::Uid());
+    lets[k] = ChainLet(std::move(operands[k]), name);
+    operands[k] = AstClone(name);
+  }
+  auto rest = Unique<ExpressionAst>(cmp(name_of(n - 1), n - 1, std::move(operands[n])));
+  for (auto k = n - 1; k >= 2; --k) {
+    rest = and_of(cmp(name_of(k - 1), k - 1, name_of(k)), std::move(rest));
+    if (lets[k] == nullptr) { continue; }
+    const auto pos = lets[k]->PosStart();
+    auto members = Vec<Unique<StatementAst>>();
+    members.emplace_back(std::move(lets[k]));
+    members.emplace_back(std::move(rest));
+    rest = MakeUnique<InnerScopeExpressionAst>(
+      MakeUnique<TokenAst>(pos, lex::SppTokenType::TK_LEFT_CURLY_BRACE, "{"), std::move(members),
+      MakeUnique<TokenAst>(pos, lex::SppTokenType::TK_RIGHT_CURLY_BRACE, "}"));
+  }
+  return and_of(cmp(name_of(0), 0, name_of(1)), std::move(rest));
 }
 
 auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
   BinaryExpressionAst &bin_expr, ScopeManager *sm,
   CompilerMetaData *meta) -> Unique<PostfixExpressionAst> {
-  // Before converting into a function check if we can chain
-  // comparison operators.
-  const auto new_bin_expr = CombineCompOpsImpl(
-    bin_expr, sm, meta, nullptr);
-
   // Get the method names based on the operator token. For
   // example, `1 + 2` is the same as `1.add(2)` (which after
   // further processing is `S32::add(1, 2)`).
-  auto method_name = kBinMethods.at(new_bin_expr->TokOp->TokenType);
+  auto method_name = kBinMethods.at(bin_expr.TokOp->TokenType);
   auto method_name_wrapped = IdentifierAst::MappedFromTok(
-    *new_bin_expr->TokOp, std::move(method_name));
+    *bin_expr.TokOp, std::move(method_name));
 
   // Construct the field access ast using the previously
   // determined name, and then wrap the function call operator,
@@ -138,18 +174,18 @@ auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
   auto field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
     nullptr, std::move(method_name_wrapped));
   auto field_access = MakeUnique<PostfixExpressionAst>(
-    std::move(new_bin_expr->Lhs), std::move(field));
+    std::move(bin_expr.Lhs), std::move(field));
   auto fn_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
     nullptr, nullptr, nullptr);
 
   // Inject the arguments for the function call, applying the
   // conventions in the standard way enforced by the operator
   // classes.
-  auto conv = genex::contains(kBinComparisonOps, new_bin_expr->TokOp->TokenType)
+  auto conv = genex::contains(kBinComparisonOps, bin_expr.TokOp->TokenType)
     ? MakeUnique<ConventionRefAst>(nullptr)
     : nullptr;
   auto arg = MakeUnique<FunctionCallArgumentPositionalAst>(
-    std::move(conv), nullptr, std::move(new_bin_expr->Rhs));
+    std::move(conv), nullptr, std::move(bin_expr.Rhs));
   fn_call->FnArgGroup->Args.emplace_back(std::move(arg));
   fn_call->Source.OriginalExpr = &bin_expr;
 

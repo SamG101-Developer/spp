@@ -225,8 +225,9 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
 
   // A fold reads its tuple's elements off it and combines them, for "t = (0, 1, 2, 3)": ".. + t" from the left,
   // "(((t.0 + t.1) + t.2) + t.3)", and "t + .." from the right, "(t.0 + (t.1 + (t.2 + t.3)))".
-  if (Lhs->To<FoldExpressionAst>() != nullptr or Rhs->To<FoldExpressionAst>() != nullptr) {
-    const auto from_left = Lhs->To<FoldExpressionAst>() != nullptr;
+  const auto from_fold = Lhs->To<FoldExpressionAst>() != nullptr or Rhs->To<FoldExpressionAst>() != nullptr;
+  const auto from_left = Lhs->To<FoldExpressionAst>() != nullptr;
+  if (from_fold) {
     auto elems = from_left ? _FoldElements(Rhs, *Lhs, sm, meta) : _FoldElements(Lhs, *Rhs, sm, meta);
     if (from_left) {
       Lhs = std::move(elems[0]);
@@ -244,6 +245,11 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
         Lhs = std::move(elem);
       }
     }
+  }
+
+  // A fold of an arithmetic operator is a call per pair; one of a comparison is a chain ("t.0 < t.1 < t.2"), below.
+  const auto is_comparison = genex::contains(operator_desugaring::kBinComparisonOps, TokOp->TokenType);
+  if (from_fold and not is_comparison) {
     _MappedFn = operator_desugaring::ConvertBinExprToFnCall(*this, sm, meta);
     _MappedFn->Stage7_AnalyseSemantics(sm, meta);
 
@@ -266,11 +272,23 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   }
 
   else {
-    // A chain of comparisons is rewritten into an "and" of
-    // its pairs first, so that the "and" it produces is
-    // analysed as one - conditional right operand and all -
-    // rather than being turned straight into a call.
-    const auto combined = operator_desugaring::CombineComparisonChain(*this, sm, meta, _ChainTemps);
+    // A compound assignment ("x += v", that is "x.add_assign(v)") runs its value before its place, as "=" does: the
+    // value may reallocate what the place points into ("v[mut 0_uz]@ += { v.append(1_u32) .. }"). A value that is
+    // no place is bound first, so the place's borrow is taken after it.
+    if (const auto method = operator_desugaring::kBinMethods.find(TokOp->TokenType);
+      method != operator_desugaring::kBinMethods.end() and method->second.ends_with("_assign")) {
+      if (auto hoisted = expr_utils::HoistOnce(*Rhs, "$assign", sm, meta); hoisted.Let != nullptr) {
+        _ChainTemps.emplace_back(std::move(hoisted.Let));
+        Rhs = AstClone(hoisted.Name);
+      }
+    }
+
+    // A chain of comparisons ("a < b < c", or a comparison's fold)
+    // is lowered into an "and" of its pairs first, run left to right
+    // and only as far as it is true, so that the "and" it produces is
+    // analysed as one - conditional right operand and all - rather
+    // than being turned straight into a call.
+    const auto combined = operator_desugaring::LowerComparisonChain(*this, sm, meta, _ChainTemps);
     Lhs = std::move(combined->Lhs);
     TokOp = std::move(combined->TokOp);
     Rhs = std::move(combined->Rhs);

@@ -8,6 +8,8 @@
 #   - "std::process::abort" takes the same path, not "SIGABRT" and its handler.
 #   - an arithmetic overflow reports its check by name, not "SIGILL";
 #   - arithmetic in range exits 0 and reports nothing;
+#   - negating (or taking "abs" of) the lowest S32 reports a signed overflow; a
+#     negation in range exits 0;
 #   - a slice ending before it starts, or past the view, reports both bounds;
 #   - a slice in bounds exits 0 and reports nothing;
 #   - a float converted to an integer it does not fit (too large, negative
@@ -140,6 +142,11 @@ for mode in dev rel; do
     check "${mode}" "unsigned subtract underflow" "let x = sub(0_u64, 1_u64)" 134 \
         "[sppc] check failed: unsigned subtract underflowed"
     check "${mode}" "arithmetic in range" "let x = add(1_s32, 2_s32)" 0 ""
+    check "${mode}" "lowest S32 negated" "let x = std::hints::black_box(-2147483648_s32).neg()" 134 \
+        "[sppc] check failed: signed subtract overflowed"
+    check "${mode}" "lowest S32 abs" "let x = std::hints::black_box(-2147483648_s32).abs()" 134 \
+        "[sppc] check failed: signed subtract overflowed"
+    check "${mode}" "negation in range" "let x = std::hints::black_box(-5_s32).neg()" 0 ""
     check "${mode}" "slice ends before it starts" "let x = sl(2_uz, 1_uz)" 134 \
         "[sppc] check failed: slice 2..1 ends before it starts"
     check "${mode}" "slice end out of bounds" "let x = sl(0_uz, 100_uz)" 134 \

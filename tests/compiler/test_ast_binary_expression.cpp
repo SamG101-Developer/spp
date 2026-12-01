@@ -356,3 +356,27 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     }
   }
 )");
+
+// A comparison's fold is a chain: "t.0 < t.1 < t.2", the "and" of its pairs. A fold of three or more stopped the
+// compiler (the chain was combined into an "and" with no method to map it to).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionAst,
+  test_valid_comparison_fold_is_a_chain, R"(
+  fun f() -> Bool {
+    let t = (1_u32, 2_u32, 3_u32, 4_u32)
+    let up = .. < t
+    let down = t > ..
+    ret up
+  }
+)");
+
+// A chain's middle operands are evaluated once each, in order, and only as far as the chain is true.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionAst,
+  test_valid_comparison_chain_with_calls_as_operands, R"(
+  fun g(x: U32) -> U32 { ret x }
+
+  fun f() -> Bool {
+    ret g(1_u32) < g(2_u32) <= g(2_u32) < g(3_u32)
+  }
+)");
