@@ -285,20 +285,24 @@ private:
     CompilerMetaData *meta) -> void;
 
   /// Solve the arguments not written (the evidence, constraints and
-  /// defaults) and write the solution into this name; the instance
-  /// the solution already names, if made.
+  /// defaults) and write the solution into this name; the identity
+  /// of the instance the solution names (made or not), if it names
+  /// one. A pack solved to no elements writes nothing, so the name
+  /// alone cannot say it is the instance ("V[Ts=()]" is written "V").
   auto _SolveArgs(TypeSymbol &type_sym, ScopeManager *sm,
-    CompilerMetaData *meta) -> TypeSymbol*;
+    CompilerMetaData *meta) -> analyse::scopes::TypeId;
 
   /// A variant's arguments as its identity has them: duplicates
   /// collapsed, nested variants flattened, in the tags' order.
   auto _NormaliseVariantArgs(TypeSymbol &type_sym, Scope &scope,
     ScopeManager *sm, CompilerMetaData *meta) -> void;
 
-  /// Find or make the instantiation this name's arguments key
-  /// ("solved" when the solve found it), and stamp it.
+  /// Find or make the instantiation this name's solution names
+  /// ("solved"), else the one its written arguments key, and stamp
+  /// it: a name is an instance when its solution is one, whatever it
+  /// writes.
   auto _FindOrMakeInstance(
-    TypeSymbol &type_sym, TypeSymbol *solved, ScopeManager *sm,
+    TypeSymbol &type_sym, analyse::scopes::TypeId solved, ScopeManager *sm,
     CompilerMetaData *meta) -> void;
 
   /// The unbound type pack this name, written as a type on its own, resolved to: E124 wherever it is analysed again

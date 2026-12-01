@@ -1430,3 +1430,38 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
   fun h() -> Void { f((A(), A())) }
 )");
+
+// A class of packs given no elements is an instance of its own ("V[Ts=()]", whose "items: Tup[Ts]" is "()"), not its
+// template: only "Tup" given none is its template ("()" is "Tup"). Reached by inference, by a generic body over an
+// empty pack, and named by a function's signature.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_class_of_a_pack_given_no_elements, R"(
+  cls V[..Ts] { !public items: Tup[Ts] }
+
+  fun mk[..Ts](t: Tup[Ts]) -> V[Ts] { ret V[Ts](items=t) }
+  fun count[..Ts](v: &V[Ts]) -> USize { ret 0_uz }
+
+  fun f() -> USize {
+    let a = V(items=())
+    let b = mk(())
+    let c = mk((1_u32, true))
+    let e: () = ()
+    ret count(&a) + count(&b)
+  }
+)");
+
+// Made first inside a generic body, the empty instance does not take its template's name ("V"), which would hide the
+// template from every later lookup.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_class_of_a_pack_given_no_elements_made_in_a_generic_body, R"(
+  cls V[..Ts] { !public items: Tup[Ts] }
+
+  fun mk[..Ts](t: Tup[Ts]) -> V[Ts] { ret V[Ts](items=t) }
+
+  fun f() -> Void {
+    let b = mk(())
+    let c = V(items=(1_u32,))
+  }
+)");

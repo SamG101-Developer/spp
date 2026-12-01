@@ -1255,15 +1255,22 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // 2. Attach the instantiation to the scope tree. An aliased
   // type is attached where the alias was written, so that the
   // alias and the type it maps to are reachable from each
-  // other; anything else sits beside its own template.
+  // other; anything else sits beside its own template. It is
+  // found by its identity ("TypeSymbol::Instances"); its name is
+  // only a lookup by spelling, which an instance of packs given
+  // no elements ("V[Ts=()]", spelled "V") does not take: it would
+  // shadow its own template.
+  const auto named_apart = not name_clone->GnArgGroup->Args.empty();
   if (new_alias != nullptr) {
-    new_alias->DeclaredIn()->AddTypeSymbol(new_cls_sym);
-    new_alias->TrackingScope->AddTypeSymbol(new_cls_sym);
+    if (named_apart) {
+      new_alias->DeclaredIn()->AddTypeSymbol(new_cls_sym);
+      new_alias->TrackingScope->AddTypeSymbol(new_cls_sym);
+    }
     new_alias->TrackingScope->Children.emplace_back(std::move(new_cls_scope));
     new_cls_sym->Alias = std::move(new_alias);
   }
   else {
-    new_cls_scope_ptr->Parent->AddTypeSymbol(new_cls_sym);
+    if (named_apart) { new_cls_scope_ptr->Parent->AddTypeSymbol(new_cls_sym); }
     new_cls_scope_ptr->Parent->Children.emplace_back(std::move(new_cls_scope));
   }
 

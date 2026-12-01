@@ -20,6 +20,9 @@ import std;
 namespace spp::analyse::scopes {
   using Words = Span<std::uint64_t const>;
 
+  /// Whether "tmpl" is the precompiled "Tup" template.
+  static auto IsTupTemplate(TypeSymbol const &tmpl) -> bool;
+
   /// The inverse of the string-to-word interner. This allows
   /// for strings to be re-created off of interning, once all
   /// processing with interning has been completed.
@@ -530,6 +533,14 @@ auto spp::analyse::scopes::WithoutVoidFnArgs(
   return changed ? spp::analyse::scopes::InternTypeKey(std::move(key)) : args;
 }
 
+auto spp::analyse::scopes::IsTupTemplate(
+  TypeSymbol const &tmpl) -> bool {
+  // The precompiled "Tup", as stamped up front ("StampPrecompiledTypes"): there is no scope here to find it from.
+  using namespace asts::generate::common_types_precompiled;
+  const auto hit = TUP != nullptr ? TEMPLATE_SYMBOLS.find(TUP.get()) : TEMPLATE_SYMBOLS.end();
+  return hit != TEMPLATE_SYMBOLS.end() and hit->second.second == &tmpl;
+}
+
 auto spp::analyse::scopes::InstanceIdOfArgs(
   TypeSymbol const &tmpl, TypeId args) -> TypeId {
   // A "Void" parameter is no parameter, of a function type too.
@@ -541,7 +552,7 @@ auto spp::analyse::scopes::InstanceIdOfArgs(
     return spp::analyse::scopes::IsPackTypeId(arg.TypeVal)
       and spp::analyse::scopes::HeaderOf(arg.TypeVal).PackElements.empty();
   });
-  if (empty_packs) {
+  if (empty_packs and IsTupTemplate(tmpl)) {
     key.PushSymbol(&tmpl);
     return InternTypeKey(std::move(key));
   }

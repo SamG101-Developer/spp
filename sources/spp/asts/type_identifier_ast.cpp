@@ -175,7 +175,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   // Todo: Add higher order generic checks into the unit tests (self and generic type).
   IMPORT_UTILS;
-  auto *solved_instance = static_cast<TypeSymbol*>(nullptr);
+  auto solved_instance = analyse::scopes::TypeId(nullptr);
   const auto scope = meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
 
   // An analysed node is still checked: a signature's types are first analysed before the sups are attached, so the
@@ -303,7 +303,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // ("Scope::FindBoundTypeSymbolById") rather than the spelling.
   // A generic template named bare is not a type yet: its arguments are filled in place (inferred from an object
   // initializer's attributes, or its defaults), after which the name means an instantiation, so it records nothing.
-  if (GnArgGroup->Args.empty()) {
+  if (GnArgGroup->Args.empty() and _StampedTypeId == nullptr) {
     if (auto *const resolved = scope->FindTypeSymbol(this); resolved != nullptr) {
       type_resolution::StampType(*this, *resolved);
     }
@@ -389,9 +389,9 @@ auto spp::asts::TypeIdentifierAst::_NameArgs(
 }
 
 auto spp::asts::TypeIdentifierAst::_SolveArgs(
-  TypeSymbol &type_sym, ScopeManager *sm, CompilerMetaData *meta) -> TypeSymbol* {
+  TypeSymbol &type_sym, ScopeManager *sm, CompilerMetaData *meta) -> analyse::scopes::TypeId {
   IMPORT_UTILS;
-  auto *solved_instance = static_cast<TypeSymbol*>(nullptr);
+  auto solved_instance = analyse::scopes::TypeId(nullptr);
   auto solver = generic_inference::GenericSolver(type_sym, *sm, *meta);
   solver.Give(std::move(GnArgGroup->Args));
   if (auto evidence = std::exchange(_Evidence, nullptr); evidence != nullptr) {
@@ -410,8 +410,7 @@ auto spp::asts::TypeIdentifierAst::_SolveArgs(
   const auto is_variant = type_predicates::IsTypeVariant(
     TypeRef::ForKindCheck(type_sym, *sm->CurrentScope), *sm->CurrentScope);
   if (const auto solved = solver.SolvedArgsId(); solved != nullptr and not is_variant) {
-    solved_instance = sm->CurrentScope->FindTypeSymbolById(
-      InstanceIdOfArgs(*type_sym.InstanceTemplate(), solved));
+    solved_instance = InstanceIdOfArgs(*type_sym.InstanceTemplate(), solved);
   }
   GnArgGroup->Args = solver.TakeArgs();
   return solved_instance;
@@ -453,7 +452,7 @@ auto spp::asts::TypeIdentifierAst::_NormaliseVariantArgs(
 }
 
 auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
-  TypeSymbol &type_sym, TypeSymbol *solved, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  TypeSymbol &type_sym, const analyse::scopes::TypeId solved, ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
   // An instantiation is identified by its template and what
   // its arguments resolve to where they are written - not by
@@ -464,17 +463,15 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
   // arguments are read from the current scope: "scope" is
   // the namespace a qualified name ("main::Box[T=T]") is
   // resolved in.
-  auto *instance = static_cast<TypeSymbol*>(nullptr);
-  if (not GnArgGroup->Args.empty()) {
-    // Found, and made, under the identity's own template:
-    // through a "use" of a class, that is the class. One
-    // found by the solution's identity already is that
-    // instance; anything else is keyed from its arguments.
-    instance = solved;
+  // An instance either way: the solution's (a pack solved to no elements writes no argument), else the written
+  // arguments'. Found, and made, under the identity's own template: through a "use" of a class, that is the class.
+  const auto solved_is_instance = solved != nullptr and analyse::scopes::HeaderOf(solved).Kind == analyse::scopes::TypeKey::Tag::Inst;
+  if (solved_is_instance or not GnArgGroup->Args.empty()) {
+    const auto id = solved_is_instance ? solved : sm->CurrentScope->InstanceIdOf(type_sym, GnArgGroup->Args);
+    auto *instance = sm->CurrentScope->FindTypeSymbolById(id);
     if (instance == nullptr) {
       instance = monomorphization::FindOrMakeClsInstance(
-        *this, type_sym.InstanceTemplate()->SharedFromThis<TypeSymbol>(),
-        sm->CurrentScope->InstanceIdOf(type_sym, GnArgGroup->Args), sm, meta);
+        *this, type_sym.InstanceTemplate()->SharedFromThis<TypeSymbol>(), id, sm, meta);
     }
 
     // Stamped with it, so a lookup of this name from anywhere finds this instantiation, re-read through the bindings of

@@ -1174,8 +1174,11 @@ spp::analyse::errors::SppSuperimpositionExtensionNonVirtualMethodOverriddenError
   AddCtxForErr(&super_class, "Super class extended here");
   AddErr(&new_method, "Override of non-virtual method defined here");
   AddFooter(
-    "Non-virtual methods cannot be overridden in superimposition extensions.",
-    "Make the base method virtual or remove the override.");
+    "Only a virtual method can be overridden, and only in an extension of the type that declares it: an override in "
+    "another type's extension (" + INLINE_NOTE("sup C ext B") + " for a method " + INLINE_NOTE("A") +
+    " declares) is no override of it.",
+    "Override it in an extension of the type that declares it (" + INLINE_HELP("sup C ext A") +
+    "), make that method virtual, or remove the override.");
 }
 
 spp::analyse::errors::SppSuperimpositionOptionalGenericParameterError::SppSuperimpositionOptionalGenericParameterError(

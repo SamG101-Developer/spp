@@ -310,10 +310,12 @@ namespace spp::analyse::scopes {
 
   /// The identity of the instantiation of "tmpl" whose arguments
   /// have the identity "args" ("Scope::ArgsIdOf"): an "Inst"
-  /// head, then the arguments as one part. A class of only packs,
-  /// each given no elements, is the template itself, as it is
-  /// named bare ("()" is "Tup"): one identity for its empty
-  /// instance however it is reached.
+  /// head, then the arguments as one part. "Tup" given no
+  /// elements is the template itself, as it is named bare ("()"
+  /// is "Tup"): one identity for the empty tuple however it is
+  /// reached. Only "Tup": another class of packs names its pack
+  /// in its members, so its empty instance is a type of its own
+  /// ("V[Ts=()]", whose "items: Tup[Ts]" is "()").
   SPP_EXP_FUN auto InstanceIdOfArgs(
     TypeSymbol const &tmpl, TypeId args) -> TypeId;
 
