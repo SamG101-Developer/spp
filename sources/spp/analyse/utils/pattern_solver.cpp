@@ -7,13 +7,16 @@ import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
+import spp.analyse.utils.type_resolution;
 import spp.asts.boolean_literal_ast;
 import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.case_pattern_variant_destructure_array_ast;
+import spp.asts.case_pattern_variant_destructure_ast;
 import spp.asts.case_pattern_variant_destructure_attribute_binding_ast;
 import spp.asts.case_pattern_variant_destructure_object_ast;
 import spp.asts.case_pattern_variant_destructure_skip_multiple_arguments_ast;
@@ -57,6 +60,7 @@ use_alias(spp::asts, BooleanLiteralAst);
 use_alias(spp::asts, CaseExpressionBranchAst);
 use_alias(spp::asts, CasePatternVariantAst);
 use_alias(spp::asts, CasePatternVariantDestructureArrayAst);
+use_alias(spp::asts, CasePatternVariantDestructureAst);
 use_alias(spp::asts, CasePatternVariantDestructureAttributeBindingAst);
 use_alias(spp::asts, CasePatternVariantDestructureObjectAst);
 use_alias(spp::asts, CasePatternVariantDestructureSkipMultipleArgumentsAst);
@@ -230,26 +234,28 @@ namespace spp::analyse::utils::pattern_solver {
   /// and a ".." as however many fields it stands for.
   static auto PositionalNode(
     CasePatternVariantAst const &pattern, Vec<Unique<CasePatternVariantAst>> const &elems,
-    Column const &col, Vec<PathStep> const &path, Scope const &scope) -> PatternNode;
+    Column const &col, Vec<PathStep> const &path, ScopeManager &sm, CompilerMetaData &meta) -> PatternNode;
 
   /// An object destructure ("Some(val=x)", "Point(x, ..)"): the type
-  /// it names ("Refine"), with each attribute's pattern on its field.
+  /// it names ("Refine"), its unwritten generic arguments the column's
+  /// ("Some(val)" on an "Opt[S32]" field), with each attribute's
+  /// pattern on its field.
   static auto ObjectNode(
     CasePatternVariantDestructureObjectAst const &obj, Column const &col, Vec<PathStep> const &path,
-    Scope const &scope) -> PatternNode;
+    ScopeManager &sm, CompilerMetaData &meta) -> PatternNode;
 
   /// Convert a pattern-based ast into a "pattern". Will
   /// recursively look into patterns for nested patterns at
   /// any depth.
   static auto NodeOf(
     CasePatternVariantAst const &pattern, Column const &col,
-    Vec<PathStep> const &path, Scope const &scope) -> PatternNode;
+    Vec<PathStep> const &path, ScopeManager &sm, CompilerMetaData &meta) -> PatternNode;
 
   static auto LitPat(const scopes::CompId value) -> Pat;
 
   static auto OpaquePat() -> Pat;
 
-  static auto CtorPat(Column const &col, const std::size_t ctor) -> Pat;
+  static auto CtorPat(std::size_t ctor, std::size_t arity) -> Pat;
 
   /// The value a literal pattern tests. Every literal in one column
   /// has the column's type, so a number is its value alone: "5" and
@@ -315,6 +321,11 @@ namespace spp::analyse::utils::pattern_solver {
   /// there, declared where "sm" stands, and "<value>.eq(&<literal>)"
   /// over it, analysed there.
   static auto LiteralCheckOf(PatternNode const &node, ScopeManager &sm, CompilerMetaData &meta) -> PatternCheck;
+
+  /// A hidden "&T" borrow named "name" in the current scope: a view the
+  /// "case"'s tests read through, which drops nothing and is never moved.
+  static auto DeclareHiddenBorrow(
+    Str name, TypeRef const &ref, std::size_t pos, ScopeManager &sm) -> Shared<VariableSymbol>;
 
   /// Everything "node" checks, in order: a variant's tag (a member it
   /// names, or any of a variant's it names) before the fields of its
@@ -489,7 +500,7 @@ auto spp::analyse::utils::pattern_solver::Refine(
 
 auto spp::analyse::utils::pattern_solver::PositionalNode(
   CasePatternVariantAst const &pattern, Vec<Unique<CasePatternVariantAst>> const &elems,
-  Column const &col, Vec<PathStep> const &path, Scope const &scope) -> PatternNode {
+  Column const &col, Vec<PathStep> const &path, ScopeManager &sm, CompilerMetaData &meta) -> PatternNode {
   // A ()/[] destructure of a column that is not comp-time
   // indexable is a user error the destructure's own analysis
   // reports.
@@ -512,26 +523,30 @@ auto spp::analyse::utils::pattern_solver::PositionalNode(
     const auto at = skip.has_value() and i > *skip ? out.Fields.size() - (n - i) : i;
     if (at >= out.Fields.size()) { return UnknownNode(col, path, &pattern); }
     auto &field = out.Fields[at];
-    field = NodeOf(*elems[i], field.Col, field.Path, scope);
+    field = NodeOf(*elems[i], field.Col, field.Path, sm, meta);
   }
   return out;
 }
 
 auto spp::analyse::utils::pattern_solver::ObjectNode(
   CasePatternVariantDestructureObjectAst const &obj, Column const &col, Vec<PathStep> const &path,
-  Scope const &scope) -> PatternNode {
-  // A type that is the column's own variant (or "Bool") has no
-  // fields to place elements on, and one not known has none
-  // known.
-  auto out = Refine(TypeRef::Of(*obj.Type, scope), scope, col, path, &obj);
+  ScopeManager &sm, CompilerMetaData &meta) -> PatternNode {
+  // The type as written, its unwritten arguments taken from the
+  // column. A type that is the column's own variant (or "Bool")
+  // has no fields to place elements on, and one not known has
+  // none known.
+  auto const &scope = *sm.CurrentScope;
+  const auto subject = col.Ref.Symbol != nullptr ? col.Ref.AstIn(scope) : nullptr;
+  const auto type = type_resolution::AnalyseInferredType(*obj.Type, {.Subject = subject}, sm, meta);
+  auto out = Refine(TypeRef::Of(*type, scope), scope, col, path, &obj);
   out.Source = &obj;
   if (out.K != PatternNode::Kind::Ctor) { return out; }
   out.Whole = true;
 
   // Each element by the field it names: "field=<pattern>" meets
   // what the type already says of that field.
-  const auto names = PartsOf(col, out.Ctor)
-    | genex::views::transform([](auto const &part) { return part.Step->Val; })
+  const auto names = out.Fields
+    | genex::views::transform([](auto const &field) { return field.Path.back().Name->Val; })
     | genex::to<Vec>();
   for (auto const &elem : obj.Elems) {
     const auto binding = elem->To<CasePatternVariantDestructureAttributeBindingAst>();
@@ -542,7 +557,7 @@ auto spp::analyse::utils::pattern_solver::ObjectNode(
     // Read before "field" is moved into "Meet" (c++ argument order
     // is unspecified, and clang moves it first).
     auto &field = out.Fields[*f];
-    auto inner = NodeOf(*binding->Val, field.Col, field.Path, scope);
+    auto inner = NodeOf(*binding->Val, field.Col, field.Path, sm, meta);
     field = Meet(std::move(field), std::move(inner));
   }
   return out;
@@ -550,12 +565,12 @@ auto spp::analyse::utils::pattern_solver::ObjectNode(
 
 auto spp::analyse::utils::pattern_solver::NodeOf(
   CasePatternVariantAst const &pattern, Column const &col,
-  Vec<PathStep> const &path, Scope const &scope) -> PatternNode {
+  Vec<PathStep> const &path, ScopeManager &sm, CompilerMetaData &meta) -> PatternNode {
   // An attribute's binding is the pattern it holds, on the
   // same position. Look into the "Val" attribute (can be
   // another pattern).
   if (const auto binding = pattern.To<CasePatternVariantDestructureAttributeBindingAst>()) {
-    return binding->Val != nullptr ? NodeOf(*binding->Val, col, path, scope) : AnyNode(col, path, &pattern);
+    return binding->Val != nullptr ? NodeOf(*binding->Val, col, path, sm, meta) : AnyNode(col, path, &pattern);
   }
 
   // A case pattern comparing to a literal is an "any" node -
@@ -575,22 +590,16 @@ auto spp::analyse::utils::pattern_solver::NodeOf(
     return out;
   }
 
-  // A tuple is a positional node, ie do the elements match by
-  // position, as they are unnamed.
-  if (const auto tup = pattern.To<CasePatternVariantDestructureTupleAst>()) {
-    return PositionalNode(pattern, tup->Elems, col, path, scope);
-  }
-
-  // An array is a positional node, ie do the elements match by
-  // position, as they are unnamed.
-  if (const auto arr = pattern.To<CasePatternVariantDestructureArrayAst>()) {
-    return PositionalNode(pattern, arr->Elems, col, path, scope);
-  }
-
   // An object is a special object node, ie do the elements match
   // by keyword, as all object fields are named.
   if (const auto obj = pattern.To<CasePatternVariantDestructureObjectAst>()) {
-    return ObjectNode(*obj, col, path, scope);
+    return ObjectNode(*obj, col, path, sm, meta);
+  }
+
+  // A tuple or an array is a positional node, ie do the elements
+  // match by position, as they are unnamed.
+  if (const auto seq = pattern.To<CasePatternVariantDestructureAst>()) {
+    return PositionalNode(pattern, seq->Elems, col, path, sm, meta);
   }
 
   // A name, a skip, an "else": anything.
@@ -610,11 +619,11 @@ auto spp::analyse::utils::pattern_solver::OpaquePat() -> Pat {
   return p;
 }
 
-auto spp::analyse::utils::pattern_solver::CtorPat(Column const &col, const std::size_t ctor) -> Pat {
+auto spp::analyse::utils::pattern_solver::CtorPat(const std::size_t ctor, const std::size_t arity) -> Pat {
   auto p = Pat();
   p.K = Pat::Kind::Ctor;
   p.Ctor = ctor;
-  p.Fields = Vec<Pat>(PartsOf(col, ctor).size(), Pat());
+  p.Fields = Vec<Pat>(arity, Pat());
   return p;
 }
 
@@ -626,7 +635,7 @@ auto spp::analyse::utils::pattern_solver::LiteralValue(LiteralAst const &lit, Sc
 
 auto spp::analyse::utils::pattern_solver::LiteralPat(LiteralAst const &lit, Column const &col, Scope const &scope) -> Pat {
   if (const auto b = lit.To<BooleanLiteralAst>()) {
-    return col.IsBool ? CtorPat(col, b->IsTrue() ? 1uz : 0uz) : OpaquePat();
+    return col.IsBool ? CtorPat(b->IsTrue() ? 1uz : 0uz, 0uz) : OpaquePat();
   }
   return LitPat(LiteralValue(lit, scope));
 }
@@ -661,7 +670,7 @@ auto spp::analyse::utils::pattern_solver::PatOf(PatternNode const &node, Scope c
       break;
     }
     case PatternNode::Kind::Ctor:
-      out = CtorPat(node.Col, node.Ctor);
+      out = CtorPat(node.Ctor, node.Fields.size());
       for (auto const &[f, field] : node.Fields | genex::views::enumerate) {
         out.Fields[f] = PatOf(field, scope);
         if (node.Whole and out.Fields[f].K == Pat::Kind::Opaque) { return OpaquePat(); }
@@ -743,8 +752,9 @@ auto spp::analyse::utils::pattern_solver::Useful(Vec<Row> const &rows, Row const
   const auto has_literals = genex::any_of(rows, [](auto const &row) { return row[0].K == Pat::Kind::Lit; });
   if (not has_literals and not named.empty() and named.size() == ctors) {
     for (auto c = 0uz; c < ctors; ++c) {
-      const auto ctor = CtorPat(col, c);
-      if (Useful(Specialise(rows, ctor, ctor.Fields.size()), rest_q(ctor.Fields), rest_cols(FieldsOf(col, c)))) {
+      const auto fields = FieldsOf(col, c);
+      const auto ctor = CtorPat(c, fields.size());
+      if (Useful(Specialise(rows, ctor, ctor.Fields.size()), rest_q(ctor.Fields), rest_cols(fields))) {
         return true;
       }
     }
@@ -764,14 +774,6 @@ auto spp::analyse::utils::pattern_solver::CoverageOf(
   const auto cols = Vec{col};
   auto out = CaseCoverage();
 
-  const auto remaining_of = [&](Vec<Row> const &rows) {
-    auto remaining = Vec<TypeRef>();
-    for (auto const &[m, member] : col.VariantMembers | genex::views::enumerate) {
-      if (Useful(rows, Row{CtorPat(col, m)}, cols)) { remaining.emplace_back(member); }
-    }
-    return remaining;
-  };
-
   // A branch is reachable when some value one of its patterns
   // matches is matched by no unguarded branch before it; one
   // that is not is shadowed by the earliest branch that leaves
@@ -780,9 +782,7 @@ auto spp::analyse::utils::pattern_solver::CoverageOf(
   auto rows_by = Vec<std::size_t>();
   for (auto const &[b, branch] : branches | genex::views::enumerate) {
     // Each pattern in the column's terms, once: as a query for
-    // what it can match, and below as the row it covers. A pattern
-    // naming one of the subject's members by constructor selects
-    // that member.
+    // what it can match, and below as the row it covers.
     const auto eq_op = branch->Op != nullptr and branch->Op->TokenType == lex::SppTokenType::TK_EQ;
     const auto branch_pats = nodes[b]
       | genex::views::transform([&](auto const &n) { return PatOf(n, scope, eq_op); })
@@ -790,12 +790,6 @@ auto spp::analyse::utils::pattern_solver::CoverageOf(
     const auto pats = branch_pats
       | genex::views::transform([](auto const &p) { return AsQuery(p); })
       | genex::to<Vec>();
-    out.SelectedMembers.emplace_back(branch_pats
-      | genex::views::transform([&](auto const &p) -> Opt<TypeRef> {
-        if (p.K != Pat::Kind::Ctor or col.VariantMembers.empty()) { return Nullopt; }
-        return col.VariantMembers[p.Ctor];
-      })
-      | genex::to<Vec>());
 
     // Whether any of the branch's patterns matches a value none
     // of the rows "before" do.
@@ -803,9 +797,7 @@ auto spp::analyse::utils::pattern_solver::CoverageOf(
       return genex::any_of(pats, [&](auto const &p) { return Useful(before, Row{p}, cols); });
     };
 
-    // Update the "remaining before", "readable" and "shadowed"
-    // parts based on the reachability results and columns.
-    out.RemainingBefore.emplace_back(remaining_of(rows));
+    // Whether it is reachable, and if not, what shadows it.
     out.Reachable.emplace_back(reaches(rows));
     out.ShadowedBy.emplace_back(Nullopt);
     for (auto j = 0uz; not out.Reachable.back() and j < rows_by.size(); ++j) {
@@ -823,10 +815,8 @@ auto spp::analyse::utils::pattern_solver::CoverageOf(
     rows_by.emplace_back(rows.size());
   }
 
-  // Falling through every branch leaves the members none of
-  // them matched whole.
+  // Whether some value is matched by no unguarded branch.
   out.FallsThrough = Useful(rows, Row{Pat()}, cols);
-  out.Remaining = remaining_of(rows);
   return out;
 }
 
@@ -861,19 +851,14 @@ auto spp::analyse::utils::pattern_solver::LiteralCheckOf(PatternNode const &node
   auto const &literal = *node.Source->To<CasePatternVariantLiteralAst>()->Literal;
   const auto pos = literal.PosStart();
 
-  // The hidden borrow, a view that drops nothing.
-  auto name = MakeShared<IdentifierAst>(pos, "$_pat_" + spp::utils::Uid());
-  auto type = node.Col.Ref.AstIn(*sm.CurrentScope)->WithConvention(MakeUnique<ConventionRefAst>(nullptr));
-  auto value = MakeShared<VariableSymbol>(name, std::move(type), sm.CurrentScope, VariableKind::Temporary);
-  value->MemInfo->AstBorrowed = name.get();
-  sm.CurrentScope->AddVarSymbol(value);
+  auto value = DeclareHiddenBorrow("$_pat_" + spp::utils::Uid(), node.Col.Ref, pos, sm);
 
   // "<value>.eq(&<literal>)".
   auto eq_arg = MakeUnique<FunctionCallArgumentPositionalAst>(
     MakeUnique<ConventionRefAst>(nullptr), nullptr, AstClone(literal.To<ExpressionAst>()));
   auto eq_field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
     nullptr, MakeShared<IdentifierAst>(pos, "eq"));
-  auto eq_lhs = MakeUnique<PostfixExpressionAst>(AstClone(name.get()), std::move(eq_field));
+  auto eq_lhs = MakeUnique<PostfixExpressionAst>(AstClone(value->Name.get()), std::move(eq_field));
   auto eq_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(nullptr, nullptr, nullptr);
   eq_call->FnArgGroup->Args.emplace_back(std::move(eq_arg));
   auto call = MakeUnique<PostfixExpressionAst>(std::move(eq_lhs), std::move(eq_call));
@@ -920,23 +905,21 @@ auto spp::analyse::utils::pattern_solver::SubjectValueName() -> Str {
 }
 
 /// [CHECKED]
+auto spp::analyse::utils::pattern_solver::DeclareHiddenBorrow(
+  Str name, TypeRef const &ref, const std::size_t pos, ScopeManager &sm) -> Shared<VariableSymbol> {
+  auto ident = MakeShared<IdentifierAst>(pos, std::move(name));
+  auto type = ref.AstIn(*sm.CurrentScope)->WithConvention(MakeUnique<ConventionRefAst>(nullptr));
+  auto value = MakeShared<VariableSymbol>(ident, std::move(type), sm.CurrentScope, VariableKind::Temporary);
+  value->MemInfo->AstBorrowed = ident.get();
+  sm.CurrentScope->AddVarSymbol(value);
+  return value;
+}
+
 auto spp::analyse::utils::pattern_solver::DeclareSubjectValue(
   TypeRef const &subject, const std::size_t pos,
   ScopeManager &sm) -> Shared<VariableSymbol> {
-  // A borrow of the subject, as the tests only read it: a view,
-  // which drops nothing.
-  auto name = MakeShared<IdentifierAst>(pos, SubjectValueName());
-  auto type = subject.WithoutConvention().AstIn(*sm.CurrentScope)
-                     ->WithConvention(MakeUnique<ConventionRefAst>(nullptr));
-
-  // Build a symbol with the fixed known name, into the current
-  // scope. Mark it as borrowed so that it doesn't get moved on
-  // comparisons.
-  auto value = MakeShared<VariableSymbol>(
-    name, std::move(type), sm.CurrentScope, VariableKind::Temporary);
-  value->MemInfo->AstBorrowed = name.get();
-  sm.CurrentScope->AddVarSymbol(value);
-  return value;
+  // A borrow of the subject, as the tests only read it.
+  return DeclareHiddenBorrow(SubjectValueName(), subject.WithoutConvention(), pos, sm);
 }
 
 /// [CHECKED]
@@ -950,42 +933,30 @@ auto spp::analyse::utils::pattern_solver::IsElseBranch(
       or patterns[0]->To<CasePatternVariantElseCaseAst>() != nullptr);
 }
 
-SPP_MOD_BEGIN
-/// [CHECKED]
-spp::analyse::utils::pattern_solver::PatternSolver::PatternSolver(
+auto spp::analyse::utils::pattern_solver::Solve(
   const Span<Unique<CaseExpressionBranchAst> const> branches, TypeRef const &subject,
-  Shared<VariableSymbol> subject_value, Scope const &scope) :
-  _Branches(branches),
-  _Subject(subject),
-  _SubjectValue(std::move(subject_value)),
-  _Scope(&scope) {
-}
-
-/// [CHECKED]
-spp::analyse::utils::pattern_solver::PatternSolver::~PatternSolver() = default;
-
-auto spp::analyse::utils::pattern_solver::PatternSolver::Solve(
-  ScopeManager &sm, CompilerMetaData &meta) const -> MatchPlan {
+  Shared<VariableSymbol> subject_value, ScopeManager &sm, CompilerMetaData &meta) -> MatchPlan {
   // Each pattern of each branch, once, at the subject's position,
-  // and what each checks.
+  // and what each checks, in the "case"'s scope.
+  auto const &scope = *sm.CurrentScope;
 
   // The column of the pattern, containing the type, scope,
   // any variant members, if its a bool check (not pattern)
   // etc. Make a new "match plan" and bind the subject info
   // to it.
-  const auto col = ColumnOf(_Subject, *_Scope);
+  const auto col = ColumnOf(subject, scope);
   auto out = MatchPlan();
-  out.Subject = _SubjectValue;
-  out.SubjectHeld = _Subject;
+  out.Subject = std::move(subject_value);
+  out.SubjectHeld = subject;
 
   // The nodes are a 2d list of patterns (multiple patterns
   // on a branch, and multiple branches).
   auto nodes = Vec<Vec<PatternNode>>();
-  for (auto const &branch : _Branches) {
+  for (auto const &branch : branches) {
     // Take the pattern asts on each branch and map them to
     // pattern nodes. Add this to the 2d nodes list.
     nodes.emplace_back(branch->Patterns
-      | genex::views::transform([&](auto const &p) { return NodeOf(*p, col, {}, *_Scope); })
+      | genex::views::transform([&](auto const &p) { return NodeOf(*p, col, {}, sm, meta); })
       | genex::to<Vec>());
 
     auto &checks = out.Branches.emplace_back().Checks;
@@ -994,15 +965,12 @@ auto spp::analyse::utils::pattern_solver::PatternSolver::Solve(
     }
 
     // A comparing branch ("== x") compares the subject itself.
-    const auto compares = branch->Op != nullptr and branch->Op->TokenType != lex::SppTokenType::KW_IS;
     const auto checks_any = genex::any_of(checks, [](auto const &c) { return not c.empty(); });
-    out.ReadsSubject = out.ReadsSubject or compares or checks_any;
+    out.ReadsSubject = out.ReadsSubject or branch->ComparesSubject() or checks_any;
   }
 
   // What the branches cover, from those nodes.
-  out.Coverage = CoverageOf(_Branches, nodes, col, *_Scope);
-  out.Edges = EdgesOf(_Branches, out.Coverage);
+  out.Coverage = CoverageOf(branches, nodes, col, scope);
+  out.Edges = EdgesOf(branches, out.Coverage);
   return out;
 }
-
-SPP_MOD_END
