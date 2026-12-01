@@ -13,6 +13,7 @@
 - [Evaluators only read their AST](evaluators-only-read-their-ast.md) — EvaluateCompTime never writes back; a cmp fun body is shared by calls and codegen
 - [Folded template bodies read bindings](folded-template-body-reads-bindings.md) — cmp folds run the template; nested calls substitute Self/type args via the folded call's bindings
 - [Clone() carries cached analysis](ast-clone-carries-cached-analysis.md) — rewriting a clone's child does nothing
+- [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original opens scopes no stage walks; clone places, hoist, or NewOverAnalysedLhs
 - [Call args replaced after analysis](call-args-replaced-after-analysis.md) — args moved into the winner
 - [ExhaustScope leaves CurrentScope](exhaust-scope-current-scope.md) — now SkipSubtree; folded-expr scope pattern; comp arrays
 - [ScopeManager walk API](scope-manager-walk-api.md) — NewManagerAt (positioned), ScopePositionGuard, SkipSubtree, ScopeTree

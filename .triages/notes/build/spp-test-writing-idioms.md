@@ -1,7 +1,7 @@
 ---
 name: spp-test-writing-idioms
 description: "Syntax that costs a rebuild each time it is guessed wrong when writing s++ tests or benchmarks"
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 Collected while writing std unit tests — each of these was found by a failed build, so check here first.
@@ -49,8 +49,8 @@ Found writing the run-time benchmarks (`benchmarks/runtime`, 2026-11-02), for a 
 Found writing the differential programs (`tests/differential`, 2026-11-13):
 
 - **`caps` is a keyword** (closure captures): not a variable name.
-- **`not c` is a syntax error (seen in a tuple literal), and float literals have no exponent**: write
-  `case c { false } else { true }`, and spell `1.0e-310` out in full.
+- **Logical not is postfix `.not` with no brackets** (`c.not`); prefix `not c` and `c.not()` are errors (`bit_not()` is
+  the bitwise method). **Float literals have no exponent**: spell `1.0e-310` out in full.
 - **A `&` parameter passed on is used up too**, like a `&mut` one: recursing twice with `v` is "uninitialized memory
   used". Reborrow at each call: `f(&v, ..)`.
 - **`let r = &x` is a syntax error**: borrows are made at a call's arguments only.
