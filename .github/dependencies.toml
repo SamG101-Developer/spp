@@ -175,7 +175,7 @@ generation = "v3"
 [[library]]
 name = "unordered_dense"
 repo = "https://github.com/martinus/unordered_dense.git"
-commit = "bcc2bb5801fb920a1df06a2ee205b93b2514964e"
+commit = "a3a77143dbba5ec1835924d58eda935b4edc031a"
 
 [[library]]
 name = "mimalloc"
