@@ -46,7 +46,7 @@ namespace spp::analyse::utils::memory_state {
 
   /// The loan in "loans" that is "loan", if any.
   static auto FindLoan(
-    LoanSet &loans, Loan const &loan) -> Loan*;
+    LoanSet const &loans, Loan const &loan) -> Loan const*;
 
   /// Whether two partial moves took the same part: the same
   /// place ("PartMovedBy" records none without one).
@@ -79,9 +79,9 @@ auto spp::analyse::utils::memory_state::KeyOf(
 }
 
 auto spp::analyse::utils::memory_state::FindLoan(
-  LoanSet &loans, Loan const &loan) -> Loan* {
+  LoanSet const &loans, Loan const &loan) -> Loan const* {
   const auto key = KeyOf(loan);
-  for (auto &x : loans) {
+  for (auto const &x : loans) {
     if (KeyOf(x) == key) { return &x; }
   }
   return nullptr;
@@ -200,6 +200,20 @@ auto spp::analyse::utils::memory_state::MemoryInfo::Clone() const
 }
 
 SPP_MOD_END
+
+auto spp::analyse::utils::memory_state::JoinedSymbols(
+  Scope const &scope, const Span<VariableSymbol* const> extra) -> Vec<VariableSymbol*> {
+  // The lookup can reach one symbol by more than one route.
+  auto out = Vec<VariableSymbol*>();
+  auto seen = Set<VariableSymbol const*>();
+  const auto add = [&](VariableSymbol *sym) { if (seen.insert(sym).second) { out.emplace_back(sym); } };
+  for (auto *const sym : scope.GetAllVarSymbols()) { add(sym); }
+  if (const auto flow = FlowOf(scope); flow != nullptr) {
+    for (auto const &[sym, _] : flow->States) { add(const_cast<VariableSymbol*>(sym)); }
+  }
+  for (auto *const sym : extra) { add(sym); }
+  return out;
+}
 
 auto spp::analyse::utils::memory_state::SnapshotSymbols(
   Vec<VariableSymbol*> const &syms, Scope const &scope) -> ScopeSnapshot {
@@ -458,14 +472,13 @@ auto spp::analyse::utils::memory_state::JoinLoans(
   // A loan held on either path is held after them; one held on
   // only one of them is held maybe.
   const auto here = PathsDisagree{.First = into_path, .Other = other_path};
-  auto other_copy = other;
 
   // Iterate each loan for "into", and check for state agreement
   // (joined result), or a disagreement.
   for (auto &loan : into) {
     // Look for the load in the "other" list. If it is not
     // present, then it is a disagreement: "maybe".
-    const auto match = FindLoan(other_copy, loan);
+    const auto match = FindLoan(other, loan);
     if (match == nullptr) {
       if (not loan.Maybe.has_value()) { loan.Maybe = here; }
     }

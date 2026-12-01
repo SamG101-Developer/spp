@@ -57,7 +57,6 @@ SPP_EXP_CLS struct spp::asts::LoopIterableExpressionAst final : LoopExpressionAs
   /// statement belong to the transformed loop, not this node.
   auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
 
 private:
   Unique<LetStatementInitializedAst> _TransformedLet;
@@ -74,7 +73,4 @@ private:
   /// Where the iterable ended, kept as the lowering moves it out,
   /// so the loop still spans what was written ("PosEnd").
   std::size_t _IterablePosEnd = 0;
-
-  /// The name of the desugared iterator variable ("$_iter_...").
-  Shared<IdentifierAst> _IterableName;
 };

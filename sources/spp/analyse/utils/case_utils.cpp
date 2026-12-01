@@ -322,18 +322,9 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
   CaseCoverage const &coverage, SubjectEdges const *subject_edges,
   Vec<VariableSymbol*> const &condition_temporaries, Vec<VariableSymbol*> const &held_in_first_branch,
   ScopeManager *sm, CompilerMetaData *meta) -> Vec<drop_utils::OwnedValue> {
-  // The symbols whose states are joined: those visible here,
-  // and (inside a body) every one its flow has touched, so a
-  // symbol hidden by a shadowing "let" is joined too. The
-  // lookup can reach one symbol by more than one route.
-  auto var_syms = Vec<VariableSymbol*>();
-  auto var_syms_seen = Set<VariableSymbol const*>();
-  const auto add = [&](VariableSymbol *sym) { if (var_syms_seen.insert(sym).second) { var_syms.emplace_back(sym); } };
-  for (auto *const sym : sm->CurrentScope->GetAllVarSymbols()) { add(sym); }
-  if (const auto flow = memory_state::FlowOf(*sm->CurrentScope); flow != nullptr) {
-    for (auto const &[sym, _] : flow->States) { add(const_cast<VariableSymbol*>(sym)); }
-  }
-  for (auto *const sym : condition_temporaries) { add(sym); }
+  // The symbols whose states are joined, the condition's
+  // temporaries among them.
+  const auto var_syms = memory_state::JoinedSymbols(*sm->CurrentScope, condition_temporaries);
 
   // The state each branch starts from, and the path that falls
   // through every branch, where there is one: the state before
@@ -371,23 +362,17 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
   };
 
   // The paths out of the "case": each branch that finishes (one
-  // that diverges leaves no state behind to agree with), is
-  // reachable (not after every value was matched), and is not an
-  // iterable loop's exit "else"; and the fall-through path, where
-  // there is one. The first branch that finishes is the path
+  // that diverges leaves no state behind to agree with: a "ret",
+  // an "exit", or the "skip" an iterable loop's exhausted "else"
+  // makes) and is reachable (not after every value was matched);
+  // and the fall-through path, where there is one. The first branch that finishes is the path
   // carried on.
-  auto const *const else_pattern = not branches.empty()
-    ? branches.back()->Patterns[0]->To<CasePatternVariantElseAst>()
-    : nullptr;
-  auto const *const loop_exit_else = else_pattern != nullptr and else_pattern->MarkedForIterLoopExit()
-    ? branches.back().get()
-    : nullptr;
   auto leaves = Vec<bool>();
   auto first_finishing = Opt<std::size_t>();
   for (auto const &[i, branch] : branches | genex::views::enumerate) {
     const auto diverges = branch->BodyDiverges();
     if (not diverges and not first_finishing.has_value()) { first_finishing = i; }
-    leaves.emplace_back(not diverges and coverage.Reachable[i] and branch.get() != loop_exit_else);
+    leaves.emplace_back(not diverges and coverage.Reachable[i]);
   }
   leaves.emplace_back(coverage.FallsThrough);
 
@@ -419,19 +404,14 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
     leaving.emplace_back(i);
     join_paths.push_back({&paths[i], path_of(branch), branch != nullptr ? static_cast<Ast const*>(branch) : parent});
   }
-  auto path_drops = drop_utils::JoinPaths(
-    var_syms, join_paths, owners, *sm, meta, drop_utils::JoinPath{&first_path, first_branch, first_branch});
+  const auto carried = drop_utils::JoinPath{&first_path, first_branch, first_branch};
+  auto path_drops = drop_utils::JoinPaths(var_syms, join_paths, owners, *sm, meta, carried);
 
   // The temporaries the condition made ("a < f() < b") are held on
   // every path out, and nothing after the "case" names them: each
   // path drops what it still holds.
   for (auto *const sym : condition_temporaries) {
-    for (auto i = 0uz; i < join_paths.size(); ++i) {
-      const auto state = memory_state::StateIn(*join_paths[i].State, *sym);
-      if (auto value = drop_utils::OwnedOnPath(*sym, state, *sm->CurrentScope, *join_paths[i].End, *sm, meta)) {
-        path_drops[i].emplace_back(std::move(*value));
-      }
-    }
+    drop_utils::DropOnEveryPath(*sym, *sm->CurrentScope, join_paths, path_drops, *sm, meta);
   }
   auto fall_through_drops = Vec<drop_utils::OwnedValue>();
   for (auto k = 0uz; k < leaving.size(); ++k) {
@@ -442,11 +422,7 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
   }
 
   // The loans held after the "case", likewise.
-  auto &loans = memory_state::LoansOf(*sm->CurrentScope);
-  loans = first_path.Loans;
-  for (const auto i : leaving) {
-    memory_state::JoinLoans(loans, paths[i].Loans, first_branch, path_of(branch_of(i)));
-  }
+  drop_utils::JoinPathLoans(join_paths, *sm->CurrentScope, carried);
   return fall_through_drops;
 }
 

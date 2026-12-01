@@ -10,12 +10,14 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::memory_state, struct BodyFlow);
 use(spp::analyse::utils::memory_state, struct FlowState);
+use(spp::analyse::utils::memory_state, struct LoopEdge);
 use(spp::analyse::utils::memory_state, struct LoopFrame);
 use(spp::analyse::utils::memory_state, struct MemoryInfo);
 use(spp::analyse::utils::memory_state, struct MemoryState);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
+use(spp::asts, struct LoopControlFlowStatementAst);
 
 namespace spp::analyse::utils::memory_state {
   /// Where paths that met disagreed about one aspect of a symbol, containing
@@ -184,21 +186,25 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::ScopeSnapshot {
   LoanSet Loans;
 };
 
-/// A loop being checked, as one pass over its body leaves it: the
-/// state at each "skip" that continues it ("exit skip" continues
-/// the loop one back), a way into the next iteration beside the
-/// body's end that the loop joins into the state that iteration
-/// begins with; and the state at each "exit" that leaves it ("exit
-/// exit" leaves the loop two back), which the loop joins into the
-/// state after it. Each is taken with the loans of the scopes it
-/// leaves released. "Skips" counts the "skip"s seen in every pass.
+/// One way a "skip" or an "exit" leaves a loop's body: the statement
+/// (which the loop's join hands the drops of its edge), the token it
+/// is at (where the edge is named), and memory there, taken with the
+/// loans of the scopes it leaves released.
+SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopEdge {
+  asts::LoopControlFlowStatementAst *Stmt = nullptr;
+  Ast const *At = nullptr;
+  ScopeSnapshot State;
+};
+
+/// A loop being checked, as one pass over its body leaves it: each
+/// "skip" that continues it ("exit skip" continues the loop one back),
+/// a way into the next iteration beside the body's end that the loop
+/// joins into the state that iteration begins with; and each "exit"
+/// that leaves it ("exit exit" leaves the loop two back), which the
+/// loop joins into the state after it.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopFrame {
-  std::size_t Skips = 0;
-  Vec<Pair<Ast const*, ScopeSnapshot>> SkipStates;
-  Vec<Pair<Ast const*, ScopeSnapshot>> ExitStates;
-  /// The "exit" statement each of "ExitStates" was taken at, in
-  /// step with it: the join hands each its drops.
-  Vec<Ast*> ExitStmts;
+  Vec<LoopEdge> Skips;
+  Vec<LoopEdge> Exits;
 };
 
 /// The memory state of one function (or closure) body. This includes each
@@ -327,6 +333,12 @@ namespace spp::analyse::utils::memory_state {
   /// Whether two sets hold the same loans, maybes included.
   SPP_EXP_FUN auto SameLoans(
     LoanSet const &lhs, LoanSet const &rhs) -> bool;
+
+  /// The symbols a join after a "case" or a loop is over: those visible at
+  /// "scope", every one its body's flow has touched (one hidden by a
+  /// shadowing "let" included), then "extra"; each once, in that order.
+  SPP_EXP_FUN auto JoinedSymbols(
+    Scope const &scope, Span<VariableSymbol* const> extra = {}) -> Vec<VariableSymbol*>;
 
   /// The current memory state of each of "syms", and the loans
   /// held in the body "scope" is in. "scope" must be in a body.

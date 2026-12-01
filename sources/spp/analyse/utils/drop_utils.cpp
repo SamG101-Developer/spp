@@ -656,6 +656,33 @@ auto spp::analyse::utils::drop_utils::JoinPaths(
   return drops;
 }
 
+auto spp::analyse::utils::drop_utils::JoinPathLoans(
+  Vec<JoinPath> const &paths, Scope const &scope, Opt<JoinPath> const &carried) -> void {
+  auto &loans = memory_state::LoansOf(scope);
+  const auto loans_on = [&](JoinPath const &path) -> memory_state::LoanSet const& {
+    return path.State == nullptr ? loans : path.State->Loans;
+  };
+  auto const &first = carried.has_value() ? *carried : paths.front();
+  auto joined = loans_on(first);
+  for (auto i = carried.has_value() ? 0uz : 1uz; i < paths.size(); ++i) {
+    memory_state::JoinLoans(joined, loans_on(paths[i]), first.At, paths[i].At);
+  }
+  loans = std::move(joined);
+}
+
+auto spp::analyse::utils::drop_utils::DropOnEveryPath(
+  VariableSymbol const &sym, Scope const &owner_scope, Vec<JoinPath> const &paths,
+  Vec<Vec<OwnedValue>> &drops, ScopeManager &sm, CompilerMetaData *meta) -> void {
+  for (auto i = 0uz; i < paths.size(); ++i) {
+    const auto state = paths[i].State == nullptr
+      ? memory_state::StateOf(*sm.CurrentScope, sym)
+      : memory_state::StateIn(*paths[i].State, sym);
+    if (auto value = OwnedOnPath(sym, state, owner_scope, *paths[i].End, sm, meta)) {
+      drops[i].emplace_back(std::move(*value));
+    }
+  }
+}
+
 SPP_MOD_BEGIN
 spp::analyse::utils::drop_utils::TemporaryRegion::TemporaryRegion(
   Scope const &scope) :
@@ -738,11 +765,13 @@ auto spp::analyse::utils::drop_utils::OwnedAtSuspend(
   CompilerMetaData *meta) -> OwnedScopes {
   // Destroying the frame ends every borrow there is: what holds one in the frame goes with it, and the caller gave up
   // whatever was lent out to it (a yield) before the frame could be destroyed. Otherwise it leaves every scope out to
-  // the coroutine's as a "ret" would, on a state put back afterwards: the path goes on past the suspension untouched.
-  const auto saved = memory_state::SnapshotFlow(*sm.CurrentScope);
-  memory_state::LoansOf(*sm.CurrentScope).clear();
+  // the coroutine's as a "ret" would, with the loans put back afterwards: the path goes on past the suspension
+  // untouched.
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  auto saved_loans = std::move(loans);
+  loans.clear();
   auto owned = OwnedUpToFn(suspend_point, sm, meta);
-  memory_state::RestoreSnapshot(saved);
+  loans = std::move(saved_loans);
   return owned;
 }
 
@@ -750,11 +779,11 @@ auto spp::analyse::utils::drop_utils::OwnedUpToLoop(
   Ast const &exit_point, const std::size_t num_exits,
   const bool has_skip, ScopeManager &sm, CompilerMetaData *meta,
   Vec<OwnedValue> &iteration) -> OwnedScopes {
-  // Walked on a copy of the state, put back afterwards: stage 8
-  // walks statements in order rather than following branches.
+  // Read only: stage 8 walks statements in order rather than
+  // following branches, so the walk on past this statement must
+  // find the state as it was.
   auto loops_seen = 0uz;
   auto owned = OwnedScopes();
-  const auto saved = memory_state::SnapshotFlow(*sm.CurrentScope);
 
   for (auto const *scope = sm.CurrentScope; scope != nullptr; scope = scope->Parent) {
     // An iterable loop is rewritten into a conditional one
@@ -769,9 +798,7 @@ auto spp::analyse::utils::drop_utils::OwnedUpToLoop(
       // this statement, but the iteration it is in ends.
       loops_seen += 1;
       if (loops_seen > num_exits) {
-        if (has_skip) {
-          iteration = TemporaryRegion::Whole(*scope).End(exit_point, sm, meta);
-        }
+        if (has_skip) { iteration = TemporaryRegion::Whole(*scope).Held(exit_point, sm, meta, {}); }
         break;
       }
     }
@@ -780,8 +807,6 @@ auto spp::analyse::utils::drop_utils::OwnedUpToLoop(
     if (is_loop and loops_seen == num_exits and not has_skip) { break; }
     if (scope == meta->EnclosingFnScope) { break; }
   }
-
-  memory_state::RestoreSnapshot(saved);
   return owned;
 }
 

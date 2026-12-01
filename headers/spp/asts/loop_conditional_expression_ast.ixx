@@ -12,6 +12,8 @@ import std;
 
 use_common(LoopConditionalExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::analyse::utils::memory_state, struct LoopEdge);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::LoopConditionalExpressionAst final : LoopExpressionAst {
@@ -34,9 +36,9 @@ SPP_EXP_CLS struct spp::asts::LoopConditionalExpressionAst final : LoopExpressio
   Ast const *LoweredFrom = nullptr;
 
   /// A loop's condition is reached from 3 different points: the initial entry
-  /// from above; a re-iteration from the end of the loop; a re-iteration from a
-  /// skip statement. Skip handles its own stuff, so only re-iteration is the
-  /// "back edge" here. "BadCond" is when the condition goes false.
+  /// from above; a re-iteration from the end of the loop ("BackEdge"); a
+  /// re-iteration from a "skip", whose drops the "skip" itself holds.
+  /// "BadCond" is when the condition goes false.
   struct {
     Vec<analyse::utils::drop_utils::OwnedValue> Entry, BackEdge;
     Vec<analyse::utils::drop_utils::OwnedValue> CondTemporaries;
@@ -60,5 +62,19 @@ SPP_EXP_CLS struct spp::asts::LoopConditionalExpressionAst final : LoopExpressio
 
   auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+private:
+  /// Whether the condition is the literal "true": the loop ends only by
+  /// "exit" (or "ret"), and with none it is "!".
+  SPP_ATTR_NODISCARD auto _CondIsTrue() const -> bool;
+
+  /// Stage 8's join after the loop: the state after it is the merge
+  /// of every path out (the condition ending it, every "exit"), each
+  /// path dropping what of a scope around the loop it holds and
+  /// another does not; and the loop's own value ("EndsWithLoop")
+  /// dropped on every one.
+  auto _JoinExits(
+    Vec<analyse::utils::memory_state::LoopEdge> const &exits,
+    Vec<analyse::scopes::VariableSymbol*> const &outer_syms, bool cond_can_end,
+    Vec<analyse::utils::drop_utils::OwnedValue> &&held_at_cond_end, ScopeManager *sm,
+    CompilerMetaData *meta) -> void;
 };

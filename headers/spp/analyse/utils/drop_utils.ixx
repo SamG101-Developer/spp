@@ -116,6 +116,19 @@ namespace spp::analyse::utils::drop_utils {
     Map<VariableSymbol const*, Scope const*> const &owners, ScopeManager &sm, CompilerMetaData *meta,
     Opt<JoinPath> const &carried = Nullopt) -> Vec<Vec<OwnedValue>>;
 
+  /// The loans held where "paths" meet: "carried"'s (else the first
+  /// path's), joined with every path's, as "JoinPaths" joins states.
+  /// A path with no state is the state now.
+  SPP_EXP_FUN auto JoinPathLoans(
+    Vec<JoinPath> const &paths, Scope const &scope, Opt<JoinPath> const &carried = Nullopt) -> void;
+
+  /// A value nothing after the join names ("sym", owned by
+  /// "owner_scope"), dropped at the end of every path still holding
+  /// it, whatever the others hold: added to "drops", by path.
+  SPP_EXP_FUN auto DropOnEveryPath(
+    VariableSymbol const &sym, Scope const &owner_scope, Vec<JoinPath> const &paths,
+    Vec<Vec<OwnedValue>> &drops, ScopeManager &sm, CompilerMetaData *meta) -> void;
+
   /// A stretch of code whose hidden temporaries (the "$" lets a
   /// lowering makes: "$is", "$cmp", "$fold", ...) end together at
   /// its end: a statement, a logical operator's right operand, a
