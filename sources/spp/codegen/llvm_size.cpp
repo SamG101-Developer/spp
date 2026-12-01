@@ -18,7 +18,10 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_target;
+import spp.utils.numbers;
 import genex;
+import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -32,14 +35,27 @@ namespace spp::codegen {
     };
   }
 
-  // A function value is a fat pointer: the code paired with
-  // the environment it closes over, so it is two pointers wide,
-  // not one.
-  static constexpr auto kFatPointerLayout = Layout{.Size = 2 * sizeof(void*), .Align = alignof(void*)};
-
   static auto RoundUpTo(const std::size_t size, const std::size_t align) -> std::size_t;
 
-  static auto ScalarLayout(const std::size_t size) -> Layout;
+  /// The context the llvm types measured here are made in: analysis
+  /// measures a type before (and without) any module of its own.
+  static auto LayoutContext() -> llvm::LLVMContext&;
+
+  /// The layout the selected target gives an llvm type: its
+  /// allocation size and ABI alignment, as codegen lays it out
+  /// (a 64-bit integer is 4-aligned on i386, 2-aligned on m68k).
+  static auto LlvmLayout(llvm::Type *type) -> Layout;
+
+  /// An integer's layout, by its width in bits.
+  static auto IntLayout(unsigned bits) -> Layout;
+
+  /// A pointer's layout.
+  static auto PtrLayout() -> Layout;
+
+  /// A fat pointer's layout: a function value, a mock or a "dyn"
+  /// borrow, the data paired with the code or the vtable, so two
+  /// pointers wide.
+  static auto FatPtrLayout() -> Layout;
 
   static auto AggregateLayout(Vec<Layout> const &fields) -> Layout;
 
@@ -51,8 +67,27 @@ auto spp::codegen::RoundUpTo(const std::size_t size, const std::size_t align) ->
   return align <= 1 ? size : (size + align - 1) / align * align;
 }
 
-auto spp::codegen::ScalarLayout(const std::size_t size) -> Layout {
-  return Layout{.Size = size, .Align = std::min(size, 16uz)};
+auto spp::codegen::LayoutContext() -> llvm::LLVMContext& {
+  static auto context = llvm::LLVMContext();
+  return context;
+}
+
+auto spp::codegen::LlvmLayout(llvm::Type *type) -> Layout {
+  auto const &dl = TargetDataLayout();
+  return Layout{.Size = dl.getTypeAllocSize(type).getFixedValue(), .Align = dl.getABITypeAlign(type).value()};
+}
+
+auto spp::codegen::IntLayout(const unsigned bits) -> Layout {
+  return LlvmLayout(llvm::IntegerType::get(LayoutContext(), bits));
+}
+
+auto spp::codegen::PtrLayout() -> Layout {
+  return LlvmLayout(llvm::PointerType::get(LayoutContext(), 0));
+}
+
+auto spp::codegen::FatPtrLayout() -> Layout {
+  const auto ptr_ty = llvm::PointerType::get(LayoutContext(), 0);
+  return LlvmLayout(llvm::StructType::get(LayoutContext(), {ptr_ty, ptr_ty}));
 }
 
 auto spp::codegen::AggregateLayout(Vec<Layout> const &fields) -> Layout {
@@ -85,7 +120,7 @@ auto spp::codegen::LayoutOf(
   // Borrows (mapped to pointers) are pointer-sized, a
   // borrowed binding ("T=&S32") included.
   if (ref.IsBorrowed()) {
-    return IsTypeDynBorrow(ref, scope) ? kFatPointerLayout : ScalarLayout(sizeof(void*));
+    return IsTypeDynBorrow(ref, scope) ? FatPtrLayout() : PtrLayout();
   }
 
   // A type resolving to nothing has nothing to measure. (A
@@ -110,59 +145,45 @@ auto spp::codegen::LayoutOf(
   // Void is 0 bytes.
   if (IsScalar(*VOID)) { return Layout{0, 1}; }
 
-  // Boolean is 1 byte.
-  if (IsScalar(*BOOL)) { return ScalarLayout(1); }
-
-  // 8-bit numbers are 1 byte.
-  if (IsScalar(*S8)) { return ScalarLayout(1); }
-  if (IsScalar(*U8)) { return ScalarLayout(1); }
-  if (IsScalar(*F8)) { return ScalarLayout(1); }
-
-  // 16-bit numbers are 2 bytes.
-  if (IsScalar(*S16)) { return ScalarLayout(2); }
-  if (IsScalar(*U16)) { return ScalarLayout(2); }
-  if (IsScalar(*F16)) { return ScalarLayout(2); }
-
-  // 32-bit numbers are 4 bytes.
-  if (IsScalar(*S32)) { return ScalarLayout(4); }
-  if (IsScalar(*U32)) { return ScalarLayout(4); }
-  if (IsScalar(*F32)) { return ScalarLayout(4); }
-
-  // 64-bit numbers are 8 bytes.
-  if (IsScalar(*S64)) { return ScalarLayout(8); }
-  if (IsScalar(*U64)) { return ScalarLayout(8); }
-  if (IsScalar(*F64)) { return ScalarLayout(8); }
-
-  // 128-bit numbers are 16 bytes.
-  if (IsScalar(*S128)) { return ScalarLayout(16); }
-  if (IsScalar(*U128)) { return ScalarLayout(16); }
-  if (IsScalar(*F128)) { return ScalarLayout(16); }
-
-  // 256-bit numbers are 32 bytes (aligned to 16, the
-  // widest alignment the target specifies).
-  if (IsScalar(*S256)) { return ScalarLayout(32); }
-  if (IsScalar(*U256)) { return ScalarLayout(32); }
+  // The numbers measure as the llvm types they lower to (see
+  // "RegisterLlvmTypeInfo"): Bool an "i1", an integer its "iN",
+  // "F8" its bits (an "i8"), a float the llvm float of its format.
+  const auto FloatLayout = [](const unsigned bits) {
+    return LlvmLayout(llvm::Type::getFloatingPointTy(
+      LayoutContext(), utils::numbers::FloatSemantics(std::format("f{}", bits))));
+  };
+  if (IsScalar(*BOOL)) { return IntLayout(1); }
+  if (IsScalar(*S8) or IsScalar(*U8) or IsScalar(*F8)) { return IntLayout(8); }
+  if (IsScalar(*S16) or IsScalar(*U16)) { return IntLayout(16); }
+  if (IsScalar(*S32) or IsScalar(*U32)) { return IntLayout(32); }
+  if (IsScalar(*S64) or IsScalar(*U64)) { return IntLayout(64); }
+  if (IsScalar(*S128) or IsScalar(*U128)) { return IntLayout(128); }
+  if (IsScalar(*S256) or IsScalar(*U256)) { return IntLayout(256); }
+  if (IsScalar(*F16)) { return FloatLayout(16); }
+  if (IsScalar(*F32)) { return FloatLayout(32); }
+  if (IsScalar(*F64)) { return FloatLayout(64); }
+  if (IsScalar(*F128)) { return FloatLayout(128); }
 
   // A mock is a function used as a value, so it shares a
   // function value's shape.
   if (IsTypeFunction(ref, scope) or sym.IsMock()) {
-    return kFatPointerLayout;
+    return FatPtrLayout();
   }
 
   // "NonNull[T]" and "Ptr[T]" are lowered to a bare llvm
   // pointer rather than to a struct wrapping one (see
   // "RegisterLlvmTypeInfo"), so they measure as a pointer;
   // walking their attributes would measure them as empty.
-  if (analyse::utils::type_predicates::IsTypeDynPointer(ref, scope)) { return kFatPointerLayout; }
+  if (analyse::utils::type_predicates::IsTypeDynPointer(ref, scope)) { return FatPtrLayout(); }
   if (IsTypePointer(ref, scope)) {
-    return ScalarLayout(sizeof(void*));
+    return PtrLayout();
   }
 
   // A generator is *not* a fat pointer: it is the bare
   // "llvm.coro.begin" handle, one pointer wide. The frame
   // it refers to belongs to the llvm coroutine intrinsics.
   if (IsTypeGenerator(ref, scope)) {
-    return ScalarLayout(sizeof(void*));
+    return PtrLayout();
   }
 
   // An array holds its elements end to end, each padded up to
@@ -193,10 +214,11 @@ auto spp::codegen::LayoutOf(
     return AggregateLayout(elem_layouts);
   }
 
-  // A variant lowers to a discriminant paired with a payload
-  // buffer wide enough for its largest member, built out of
-  // the widest integer any member needs to be aligned to (see
-  // "RegisterLlvmTypeInfo").
+  // A variant lowers to a discriminant (an "i64", see
+  // "GetVariantTagType") paired with a payload buffer wide
+  // enough for its largest member, built out of the widest
+  // integer any member needs to be aligned to, up to 16 bytes
+  // (see "RegisterLlvmTypeInfo").
   if (IsTypeVariant(ref, scope)) {
     auto max_size = 0uz;
     auto max_align = 1uz;
@@ -207,10 +229,9 @@ auto spp::codegen::LayoutOf(
       max_align = std::max(max_align, inner_layout.Align);
     }
 
-    const auto payload_elem_size = std::min(max_align, 16uz);
-    const auto payload_size = (max_size + payload_elem_size - 1) / payload_elem_size * payload_elem_size;
-    const auto tag_layout = ScalarLayout(sizeof(std::size_t));
-    return AggregateLayout(Vec{tag_layout, Layout{.Size = payload_size, .Align = payload_elem_size}});
+    const auto payload_elem = IntLayout(static_cast<unsigned>(std::min(max_align, 16uz) * 8));
+    const auto payload_size = (max_size + payload_elem.Size - 1) / payload_elem.Size * payload_elem.Size;
+    return AggregateLayout(Vec{IntLayout(64), Layout{.Size = payload_size, .Align = payload_elem.Align}});
   }
 
   // A type with no scope behind it has no attributes to walk;
