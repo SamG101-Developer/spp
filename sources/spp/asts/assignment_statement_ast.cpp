@@ -16,6 +16,7 @@ import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_compare;
+import spp.analyse.utils.type_members;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
@@ -113,6 +114,17 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
     const auto _meta_guard = MetaGuard(meta);
     meta->AllowMoveDeref = asts::IsDeref(lhs_expr.get());
     lhs_expr->Stage7_AnalyseSemantics(sm, meta);
+
+    // A "case" subject in a branch that narrowed it is a view of one member of its variant ("o" under "is Some(..)"):
+    // writing all of it may change the member the branch reads it as. A field written through it keeps the member.
+    auto const *const id = lhs_expr->To<IdentifierAst>();
+    auto const *const sym = id != nullptr ? sm->CurrentScope->FindVarSymbol(id) : nullptr;
+    if (sym != nullptr and regions::IsView(*sym) and not sym->ViewSteps.empty()) {
+      const auto root_ref = sym->ViewRoot->TypeRefIn(*sm->CurrentScope);
+      RaiseIf<SppNarrowedSubjectAssignedError>(
+        type_members::VariantMemberAt(root_ref, sym->ViewSteps.back(), *sm->CurrentScope).has_value(),
+        ERR_ARGS(*sym->ViewRoot->Name, *lhs_expr));
+    }
   }
 
   for (auto [i, rhs_expr] : Rhs | genex::views::enumerate) {

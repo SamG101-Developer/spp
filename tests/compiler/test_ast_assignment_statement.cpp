@@ -429,3 +429,47 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     take(x)
   }
 )");
+
+// A "case" subject in a branch that narrowed it is read as that member of its variant: writing all of it is refused,
+// as it may change the member (a write before it leaked the old value, the narrowed name owning nothing). A field
+// written through it keeps the member, and drops the old field through the subject that owns it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_assign_a_narrowed_subject_another_member,
+  SppNarrowedSubjectAssignedError, R"(
+  fun f() -> Void {
+    let mut o: Opt[Str] = Some[Str](val=Str::from("a"))
+    case o of {
+      is Some[Str](..) { o = None }
+      else { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_assign_a_narrowed_subject_the_same_member,
+  SppNarrowedSubjectAssignedError, R"(
+  fun f() -> Void {
+    let mut o: Opt[Str] = Some[Str](val=Str::from("a"))
+    case o of {
+      is Some[Str](val) { o = Some[Str](val=Str::from("b")) }
+      else { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AssignmentStatementAst,
+  test_valid_assign_a_field_through_a_narrowed_subject, R"(
+  cls Holder { !public s: Str }
+
+  fun f() -> Void {
+    let mut o: Opt[Holder] = Some[Holder](val=Holder(s=Str::from("a")))
+    case o of {
+      is Some[Holder](..) { o.val.s = Str::from("b") }
+      else { }
+    }
+    o = None
+  }
+)");

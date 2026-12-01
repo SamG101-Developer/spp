@@ -581,6 +581,15 @@ fun closure_returns_capture() -> Void {
     std::console::println("returned parameter")
 }
 
+fun narrowed_field_overwrite() -> Void {
+    let mut o: Opt[Pair2] = Some[Pair2](val=Pair2(a=Noisy(n=534_u64), b=Noisy(n=536_u64)))
+    case o of {
+        is Some[Pair2](..) { o.val.a = Noisy(n=535_u64) }
+        else { }
+    }
+    std::console::println("overwritten")
+}
+
 fun void_tuple() -> Void {
     let t = (nothing(), Noisy(n=540_u64))
     std::console::println("built")
@@ -963,6 +972,8 @@ fun main() -> Void {
     closure_captures()
     std::console::println("closure returning its capture")
     closure_returns_capture()
+    std::console::println("field written through a narrowed subject")
+    narrowed_field_overwrite()
     std::console::println("tuple holding a void")
     void_tuple()
     std::console::println("loop body ending on a place")
@@ -1131,6 +1142,11 @@ returned capture
 returned parameter
 dropped 533
 dropped 532
+field written through a narrowed subject
+dropped 534
+overwritten
+dropped 536
+dropped 535
 tuple holding a void
 built
 dropped 540

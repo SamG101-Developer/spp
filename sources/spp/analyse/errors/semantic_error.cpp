@@ -1747,6 +1747,17 @@ spp::analyse::errors::SppFoldWithoutSequenceError::SppFoldWithoutSequenceError(
     ".");
 }
 
+spp::analyse::errors::SppNarrowedSubjectAssignedError::SppNarrowedSubjectAssignedError(
+  Ast const &subject, Ast const &assigned) {
+  AddHeader(138, "Narrowed Subject Assigned Error");
+  AddCtxForErr(&subject, "Subject declared here");
+  AddErr(&assigned, "Assigned whole where a case narrowed it");
+  AddFooter(
+    "In a branch that matched one member of its variant, the subject is read as that member, which writing all of it "
+    "may change.",
+    "Write a field through it, or assign the subject outside the " + INLINE_HELP("case") + ".");
+}
+
 spp::analyse::errors::SppFoldLengthMismatchError::SppFoldLengthMismatchError(
   Ast const &first, const std::size_t first_length, Ast const &other, const std::size_t other_length) {
   AddHeader(126, "Fold Length Mismatch Error");

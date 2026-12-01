@@ -141,6 +141,7 @@ use(spp::analyse::errors, struct SppPackNotValueError);
 use(spp::analyse::errors, struct SppPackNotTypeError);
 use(spp::analyse::errors, struct SppSpreadInFoldError);
 use(spp::analyse::errors, struct SppFoldWithoutSequenceError);
+use(spp::analyse::errors, struct SppNarrowedSubjectAssignedError);
 use(spp::analyse::errors, struct SppFoldLengthMismatchError);
 use(spp::analyse::errors, struct SppFeatureNotYetSupportedError);
 
@@ -871,6 +872,12 @@ SPP_EXP_CLS struct spp::analyse::errors::SppSpreadInFoldError final : SemanticEr
 /// to make.
 SPP_EXP_CLS struct spp::analyse::errors::SppFoldWithoutSequenceError final : SemanticError {
   explicit SppFoldWithoutSequenceError(Ast const &args, Ast const &fold);
+};
+
+/// A "case" subject assigned whole in a branch that narrowed it to one member of its variant ("o = None" under
+/// "is Some(..)"): the branch reads it as that member, which the write may change. A field written through it keeps it.
+SPP_EXP_CLS struct spp::analyse::errors::SppNarrowedSubjectAssignedError final : SemanticError {
+  explicit SppNarrowedSubjectAssignedError(Ast const &subject, Ast const &assigned);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFoldLengthMismatchError final : SemanticError {

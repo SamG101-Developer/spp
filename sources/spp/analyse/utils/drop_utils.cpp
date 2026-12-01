@@ -801,6 +801,10 @@ auto spp::analyse::utils::drop_utils::OwnedBeforeWrite(
     return Nullopt;
   }
 
+  // A view ("o" narrowed by a "case", an "is" binding) owns nothing: what is
+  // written over through it is its root's, and so are the moves out of it.
+  while (sym != nullptr and regions::IsView(*sym)) { sym = sym->ViewRoot; }
+
   // Through a borrow ("self.a = .." with "&mut self", "x@ = .."), the value
   // written over belongs to whoever is borrowed from, and nothing can have been
   // taken out of it: it is there, whole.
