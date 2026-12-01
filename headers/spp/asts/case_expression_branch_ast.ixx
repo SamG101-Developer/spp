@@ -85,6 +85,15 @@ SPP_EXP_CLS struct
   /// is in it: the tests its patterns make are read from there.
   auto UsePlan(MatchPlan const *plan, std::size_t index) -> void;
 
+  /// Whether the branch tests the condition itself: the first branch of
+  /// a "case" without "of", which has no operator and an expression
+  /// pattern ("true"), taken when the condition is true.
+  SPP_ATTR_NODISCARD auto TestsConditionDirectly() const -> bool;
+
+  /// Whether the branch compares the subject ("== x"), rather than
+  /// matching it with "is".
+  SPP_ATTR_NODISCARD auto ComparesSubject() const -> bool;
+
   /// Whether this branch drops its patterns' bindings at its end,
   /// set by its "case": not for a lowered "is", whose bindings are
   /// views of its subject, handed on to the statement it is in.
@@ -98,6 +107,9 @@ SPP_EXP_CLS struct
 
   SPP_ATTR_NODISCARD auto StateAfterGuard() const
     -> analyse::utils::memory_state::ScopeSnapshot const*;
+
+  /// Whether the body diverges, as stage 8 last worked it out.
+  SPP_ATTR_NODISCARD auto BodyDiverges() const -> bool;
 
   /// See "_KeepsTemporary".
   auto SetKeepsTemporary(bool keeps) -> void;
@@ -127,6 +139,7 @@ private:
   /// "case" analysing this branch, straight after.
   Shared<analyse::utils::memory_state::ScopeSnapshot> _StateBeforeGuard;
   Shared<analyse::utils::memory_state::ScopeSnapshot> _StateAfterGuard;
+  bool _BodyDiverges = false;
 
   /// The "case" is over a temporary this branch does not take: it
   /// is dropped at the branch's end, or where the branch is left

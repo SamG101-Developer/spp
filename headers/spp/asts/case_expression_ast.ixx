@@ -110,6 +110,10 @@ private:
   /// See "Plan". Not carried by "Clone": a copy is analysed afresh.
   Shared<MatchPlan> _Plan;
 
+  /// "Diverges", once worked out against "_Plan": an "else case" chain
+  /// asks it again at every level it is typed from. Cleared with "_Plan".
+  Opt<bool> _Diverges;
+
   /// The subject's type, before any branch narrowed it, and its
   /// hidden borrow ("pattern_solver::DeclareSubjectValue"), declared
   /// before the branches compare it.
@@ -120,8 +124,7 @@ private:
   /// branch keeps, so it is dropped on that path.
   bool _KeepsTemporaryOnFallThrough = false;
 
-  /// Without "of", the condition is what the first branch tests
-  /// directly (against "true", with no operator). "TokOf" is filled
-  /// in either way, so the form is told apart by that first branch.
-  SPP_ATTR_NODISCARD auto _TestsConditionDirectly() const -> bool;
+  /// Whether control can fall through every branch: from the plan once
+  /// there is one, else unless the last branch is an "else".
+  SPP_ATTR_NODISCARD auto _FallsThrough() const -> bool;
 };

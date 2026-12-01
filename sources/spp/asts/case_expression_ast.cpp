@@ -109,11 +109,12 @@ auto spp::asts::CaseExpressionAst::NewNonPatternMatch(
   return out;
 }
 
-auto spp::asts::CaseExpressionAst::_TestsConditionDirectly() const -> bool {
-  return not Branches.empty()
-    and Branches[0]->Op == nullptr
-    and not Branches[0]->Patterns.empty()
-    and Branches[0]->Patterns[0]->To<CasePatternVariantExpressionAst>() != nullptr;
+auto spp::asts::CaseExpressionAst::_FallsThrough() const -> bool {
+  // Before Stage 7 has worked out what the branches cover, only an
+  // "else" says nothing falls through.
+  if (Branches.empty()) { return true; }
+  if (_Plan != nullptr) { return _Plan->Coverage.FallsThrough; }
+  return not analyse::utils::pattern_solver::IsElseBranch(*Branches.back());
 }
 
 auto spp::asts::CaseExpressionAst::PosStart() const -> std::size_t {
@@ -160,18 +161,13 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   sm->CreateAndMoveIntoNewScope(std::move(scope_name), nullptr);
   Ast::Stage2_GenTopLvlScopes(sm, meta);
 
-
   // The condition is never what the "case" is assigned to, so it
   // does not see that target: a lowered "is" as the condition has
-  // "Bool" branches of its own to agree on.
-  SPP_DEREF_ALLOW_MOVE_HELPER(Cond) {
+  // "Bool" branches of its own to agree on. A deref ("case *x of")
+  // may look like a move.
+  {
     const auto _meta_guard = MetaGuard(meta);
-    meta->AllowMoveDeref = true;
-    meta->ClearAssignmentTarget();
-    Cond->Stage7_AnalyseSemantics(sm, meta);
-  }
-  else {
-    const auto _meta_guard = MetaGuard(meta);
+    if (IsDeref(Cond.get())) { meta->AllowMoveDeref = true; }
     meta->ClearAssignmentTarget();
     Cond->Stage7_AnalyseSemantics(sm, meta);
   }
@@ -182,36 +178,30 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   // The subject as the branches' tests read it, so that they
   // never evaluate the condition again.
   _SubjectType = Cond->InferType(sm, meta);
-  _SubjectValue = pattern_solver::DeclareSubjectValue(
-    TypeRef::Of(*_SubjectType, *sm->CurrentScope),
-    Cond->PosStart(), *sm);
+  const auto subject = TypeRef::Of(*_SubjectType, *sm->CurrentScope);
+  _SubjectValue = pattern_solver::DeclareSubjectValue(subject, Cond->PosStart(), *sm);
 
   // Without "of", the condition is tested directly, so it has to be
   // a boolean.
-  const auto tests_condition_directly = _TestsConditionDirectly();
+  const auto tests_condition_directly = not Branches.empty() and Branches[0]->TestsConditionDirectly();
 
-  if (tests_condition_directly and not LoweredFromIsExpr
-    and not type_predicates::IsTypeBool(Cond->InferTypeRef(sm, meta), *sm->CurrentScope)) {
-    const auto cond_ty = Cond->InferType(sm, meta);
-    Raise<SppExpressionNotBooleanError>(ERR_ARGS(*Cond, *cond_ty, "case"));
-  }
+  RaiseIf<SppExpressionNotBooleanError>(
+    tests_condition_directly and not LoweredFromIsExpr
+    and not type_predicates::IsTypeBool(subject, *sm->CurrentScope),
+    ERR_ARGS(*Cond, *_SubjectType, "case"));
 
   // What a condition tested directly binds where it is true holds in
   // the branch taken then: the first.
   if (tests_condition_directly) { Branches[0]->Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*Cond)); }
 
-  // What each branch drops at its end. A lowered "is" hands its
-  // pattern's bindings on to the statement it is in instead.
+  // Analyse each branch. Each drops its bindings at its end,
+  // except in a lowered "is", which hands them on to the statement
+  // it is in. Nothing takes a branch's value when nothing takes
+  // the "case"'s.
   for (auto const &branch : Branches) {
     branch->SetDropsBindings(not LoweredFromIsExpr);
-  }
-
-  // Analyse each branch of the case expression. Nothing takes
-  // a branch's value when nothing takes the "case"'s.
-  for (auto const &branch : Branches) {
     if (ValueDiscarded) { expr_utils::MarkValueDiscarded(*branch->Body); }
-  }
-  for (auto const &branch : Branches) {
+
     // Check the "else" branch is the last branch (also checks
     // there is only 1 "else" branch).
     RaiseIf<SppCaseBranchElseNotLastError>(
@@ -247,6 +237,7 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   // compiler wrote itself (the "else" of a lowered "is") is not
   // the author's to remove.
   _Plan = nullptr;
+  _Diverges = Nullopt;
   auto const &coverage = Plan(sm, meta).Coverage;
   for (auto const &[i, branch] : Branches | genex::views::enumerate) {
     if (coverage.Reachable[i] or branch->PosStart() == 0) { continue; }
@@ -276,9 +267,7 @@ auto spp::asts::CaseExpressionAst::Plan(
 
   // Solve the patterns once, against the subject's type, and
   // hand each branch its part of the plan.
-  auto solver = pattern_solver::PatternSolver(
-    Branches, subject, _SubjectValue, *sm->CurrentScope);
-  _Plan = MakeShared<pattern_solver::MatchPlan>(solver.Solve(*sm, *meta));
+  _Plan = MakeShared<pattern_solver::MatchPlan>(pattern_solver::Solve(Branches, subject, _SubjectValue, *sm, *meta));
   for (auto const &[i, branch] : Branches | genex::views::enumerate) {
     branch->UsePlan(_Plan.get(), i);
   }
@@ -296,7 +285,7 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   // Check the memory state of the condition. Tested directly, its
   // true edge is the first branch.
   const auto condition = drop_utils::TemporaryRegion(*sm->CurrentScope);
-  if (_TestsConditionDirectly()) { BinaryExpressionAst::MarkCondition(*Cond); }
+  if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) { BinaryExpressionAst::MarkCondition(*Cond); }
   Cond->Stage8_CheckMemory(sm, meta);
   // A subject a branch takes stays in the frame: the branch's
   // bindings read it, and what it holds loans of stays locked.
@@ -308,15 +297,14 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   // one it owns (not a borrow, which is someone else's to
   // give away) and that is not "Copy" (copying leaves the
   // original in place).
-  const auto cond_ref = Cond->InferTypeRef(sm, meta);
-  const auto cond_sym = cond_ref.IsMoveOnly()
+  auto const &plan = Plan(sm, meta);
+  const auto cond_sym = plan.SubjectHeld.IsMoveOnly()
     ? sm->CurrentScope->FindVarSymbolOutermost(*Cond).first
     : nullptr;
 
   const auto subject = cond_sym != nullptr and not cond_sym->IsBorrow() ? cond_sym : nullptr;
 
   auto const &branches = Branches;
-  auto const &plan = Plan(sm, meta);
   auto const &coverage = plan.Coverage;
   // A temporary the "case" is over ("case mk() of") is held by
   // nothing once a path out of it does not take it: a branch that
@@ -378,7 +366,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     ctx->Builder.CreateStore(llvm_cond, subject_ptr);
   }
   const auto subject_ref = keeps_temporary
-    ? MakeShared<TypeRef>(Cond->InferTypeRef(sm, meta).WithoutConvention())
+    ? MakeShared<TypeRef>(Plan(sm, meta).SubjectHeld.WithoutConvention())
     : nullptr;
 
   // A "case" yields a value when something is catching it, or
@@ -546,11 +534,8 @@ auto spp::asts::CaseExpressionAst::InferType(
   const auto agreed = case_utils::JoinBranches(Branches, *sm, meta).Solve();
 
   // A "case" that can fall through every branch has no value on that path, so it needs an "else" to be one: either
-  // written, or every value matched by the branches ("pattern_solver::PatternSolver").
-  // Before Stage 7 has worked out what it covers (the patterns are not analysed yet), only an "else" says it does not.
-  const auto falls_through = _Plan != nullptr
-    ? _Plan->Coverage.FallsThrough
-    : not pattern_solver::IsElseBranch(*Branches.back());
+  // written, or every value matched by the branches ("pattern_solver::Solve").
+  const auto falls_through = _FallsThrough();
   RaiseIf<SppCaseBranchMissingElseError>(
     falls_through and not meta->IgnoreMissingElseBranchForInference,
     ERR_ARGS(*this, *Branches.back()));
@@ -591,15 +576,13 @@ auto spp::asts::CaseExpressionAst::Diverges(
   IMPORT_UTILS;
   // Before Stage 7 has worked out what it covers, only an
   // "else" says nothing falls through, and every branch counts.
-  if (Branches.empty()) { return false; }
-  const auto falls_through = _Plan != nullptr
-    ? _Plan->Coverage.FallsThrough
-    : not pattern_solver::IsElseBranch(*Branches.back());
-  if (falls_through) { return false; }
-  for (auto const &[i, branch] : Branches | genex::views::enumerate) {
-    if ((_Plan == nullptr or _Plan->Coverage.Reachable[i]) and not branch->Body->Diverges(sm, meta)) { return false; }
+  if (_Diverges.has_value()) { return *_Diverges; }
+  auto diverges = not _FallsThrough();
+  for (auto i = 0uz; diverges and i < Branches.size(); ++i) {
+    diverges = (_Plan != nullptr and not _Plan->Coverage.Reachable[i]) or Branches[i]->Body->Diverges(sm, meta);
   }
-  return true;
+  if (_Plan != nullptr) { _Diverges = diverges; }
+  return diverges;
 }
 
 SPP_MOD_END

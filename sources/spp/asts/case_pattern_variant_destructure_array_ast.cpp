@@ -25,14 +25,9 @@ spp::asts::CasePatternVariantDestructureArrayAst::CasePatternVariantDestructureA
   decltype(TokL) &&tok_l,
   decltype(Elems) &&elems,
   decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
-  Elems(std::move(elems)),
-  TokR(std::move(tok_r)) {
-  using lex::SppTokenType;
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokL, lex::SppTokenType::TK_LEFT_SQUARE_BRACKET, "[");
-  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokR, lex::SppTokenType::TK_RIGHT_SQUARE_BRACKET, "]");
+  CasePatternVariantDestructureAst(std::move(tok_l), std::move(elems), std::move(tok_r)) {
+  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokL, lex::SppTokenType::TK_LEFT_SQUARE_BRACKET, "[");
+  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokR, lex::SppTokenType::TK_RIGHT_SQUARE_BRACKET, "]");
 }
 
 spp::asts::CasePatternVariantDestructureArrayAst::~CasePatternVariantDestructureArrayAst() = default;
@@ -48,66 +43,23 @@ auto spp::asts::CasePatternVariantDestructureArrayAst::PosEnd() const -> std::si
 }
 
 auto spp::asts::CasePatternVariantDestructureArrayAst::Clone() const -> Unique<Ast> {
+  // Clone all the members of the ast.
   auto c = MakeUnique<CasePatternVariantDestructureArrayAst>(
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  c->_MappedLet = AstClone(_MappedLet);
+  _CloneInto(*c);
   return c;
 }
 
 auto spp::asts::CasePatternVariantDestructureArrayAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
-  SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND(TokR);
-  SPP_STRING_END;
-}
-
-auto spp::asts::CasePatternVariantDestructureArrayAst::BindsByMove() const -> bool {
-  // A destructure binds if any of its elements does. An
-  // empty one, or one made only of skips, is a shape test
-  // and takes nothing.
-  return genex::any_of(Elems, [](auto const &elem) { return elem->BindsByMove(); });
-}
-
-auto spp::asts::CasePatternVariantDestructureArrayAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // Map the pattern to a "let" over the condition, introducing
-  // its bindings. Forward analysis to the shared helper.
-  AnalyseDestructure(meta->CaseCondition, Elems, sm, meta);
-}
-
-auto spp::asts::CasePatternVariantDestructureArrayAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // Forward memory checking to the mapped let statement.
-  _MappedLet->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::CasePatternVariantDestructureArrayAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  // Run the mapped "let"; the "case"'s plan tests the literals.
-  return CodeGenDestructure(sm, meta, ctx);
-}
-
-auto spp::asts::CasePatternVariantDestructureArrayAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // Forward comptime checking to the shared helper.
-  EvaluateCompTimeDestructure(sm, meta);
+  return _PatternString();
 }
 
 auto spp::asts::CasePatternVariantDestructureArrayAst::ConvToVar(
   CompilerMetaData *meta) -> Unique<LocalVariableAst> {
-  // Recursively map the elements to their local variable
-  // counterparts.
-  auto mapped_elems = Elems
-    | genex::views::transform([meta](auto const &x) { return x->ConvToVar(meta); })
-    | genex::to<Vec>();
-
-  // Create the final local variable wrapping, tag it and return
-  // it.
-  auto var = MakeUnique<LocalVariableDestructureArrayAst>(
-    AstClone(TokL), std::move(mapped_elems), AstClone(TokR));
+  // The "let" destructure of the same shape, tagged as from a case pattern.
+  auto var = MakeUnique<LocalVariableDestructureArrayAst>(AstClone(TokL), _ElemsToVars(meta), AstClone(TokR));
   var->MarkFromCasePattern();
   return var;
 }

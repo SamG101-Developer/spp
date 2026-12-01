@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.case_utils;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.memory_state;
@@ -105,28 +106,22 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
     "case-branch", {}, PosStart());
   sm->CreateAndMoveIntoNewScope(std::move(scope_name), this);
 
-  // Analyse the patterns, ensuring comparison methods
-  // exist is needed.
-  for (auto const &p : Patterns) {
-    p->Stage7_AnalyseSemantics(sm, meta);
-  }
-
-  // Build the comparison the branch actually tests, over the
-  // subject's hidden borrow (so the condition is not evaluated
-  // again) and the operand. This is to retained, rather than
-  // needing to rebuild at codegen time. Only needed for "case
-  // ... of".
+  // Analyse the patterns. A compared one ("== x") is the comparison
+  // the branch actually tests, over the subject's hidden borrow (so
+  // the condition is not evaluated again) and the operand, which it
+  // borrows as any comparison does ("Eq::eq(&self, that: &Rhs)"): that
+  // is what is analysed, checked and generated, not the operand alone.
   _MappedPatFns = Vec<Unique<BinaryExpressionAst>>(Patterns.size());
-  if (Op != nullptr and Op->TokenType != lex::SppTokenType::KW_IS) {
-    for (auto const &[i, p] : Patterns | genex::views::enumerate) {
-      const auto pe = p->To<CasePatternVariantExpressionAst>();
-      if (pe == nullptr) { continue; }
-
-      auto subject = MakeUnique<IdentifierAst>(
-        meta->CaseCondition->PosStart(), pattern_solver::SubjectValueName());
-      _MappedPatFns[i] = MakeUnique<BinaryExpressionAst>(std::move(subject), AstClone(Op), AstClone(pe->Expr));
-      _MappedPatFns[i]->Stage7_AnalyseSemantics(sm, meta);
+  for (auto const &[i, p] : Patterns | genex::views::enumerate) {
+    const auto pe = ComparesSubject() ? p->To<CasePatternVariantExpressionAst>() : nullptr;
+    if (pe == nullptr) {
+      p->Stage7_AnalyseSemantics(sm, meta);
+      continue;
     }
+    common_errors::RequirePrimary(*pe->Expr, *sm);
+    auto subject = MakeUnique<IdentifierAst>(meta->CaseCondition->PosStart(), pattern_solver::SubjectValueName());
+    _MappedPatFns[i] = MakeUnique<BinaryExpressionAst>(std::move(subject), AstClone(Op), AstClone(pe->Expr));
+    _MappedPatFns[i]->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Analyse the guard and body: what the guard bound where it is true
@@ -150,7 +145,10 @@ auto spp::asts::CaseExpressionBranchAst::Stage8_CheckMemory(
   // lead to (what the branch does with the "case" subject),
   // then the body.
   IMPORT_UTILS;
-  for (auto const &p : Patterns) { p->Stage8_CheckMemory(sm, meta); }
+  for (auto const &[i, p] : Patterns | genex::views::enumerate) {
+    if (_MappedPatFns[i] != nullptr) { _MappedPatFns[i]->Stage8_CheckMemory(sm, meta); }
+    else { p->Stage8_CheckMemory(sm, meta); }
+  }
   _StateBeforeGuard = nullptr;
   _StateAfterGuard = nullptr;
   _Drops.BadMatch = {};
@@ -174,7 +172,8 @@ auto spp::asts::CaseExpressionBranchAst::Stage8_CheckMemory(
   // dropped at its end, unless it never gets there. (An "is" in the
   // "case" condition binds views of its subject, owning nothing.)
   _Drops.End = {};
-  if (_DropsPatternBindings and not Body->Diverges(sm, meta)) {
+  _BodyDiverges = Body->Diverges(sm, meta);
+  if (_DropsPatternBindings and not _BodyDiverges) {
     auto const &end = Body->TokR != nullptr ? static_cast<Ast const&>(*Body->TokR) : static_cast<Ast const&>(*this);
     _Drops.End = drop_utils::EndRegion(*sm->CurrentScope, end, *sm, meta);
   }
@@ -317,11 +316,7 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateCompTime(
   // Combine the case expression with the pattern to determine
   // if this branch should be taken, at compile-time.
   sm->MoveToNextScope();
-  const auto tests_condition_directly =
-    Op == nullptr
-    and not Patterns.empty()
-    and Patterns[0]->To<CasePatternVariantExpressionAst>() != nullptr;
-
+  const auto tests_condition_directly = TestsConditionDirectly();
   SPP_ASSERT(_MappedPatFns.size() == Patterns.size());
   for (auto const &[i, pattern] : Patterns | genex::views::enumerate) {
     auto *tested = tests_condition_directly
@@ -367,6 +362,14 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateCompTime(
   sm->MoveOutOfCurrentScope();
 }
 
+auto spp::asts::CaseExpressionBranchAst::TestsConditionDirectly() const -> bool {
+  return Op == nullptr and not Patterns.empty() and Patterns[0]->To<CasePatternVariantExpressionAst>() != nullptr;
+}
+
+auto spp::asts::CaseExpressionBranchAst::ComparesSubject() const -> bool {
+  return Op != nullptr and Op->TokenType != lex::SppTokenType::KW_IS;
+}
+
 auto spp::asts::CaseExpressionBranchAst::UsePlan(
   MatchPlan const *plan, const std::size_t index) -> void {
   _CasePlan = plan;
@@ -399,17 +402,9 @@ auto spp::asts::CaseExpressionBranchAst::_LazyBindingPattern() const -> CasePatt
 
 auto spp::asts::CaseExpressionBranchAst::_CodegenCombinePatterns(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) const -> llvm::Value* {
-  // The "case c { ... }" form desugars to a branch with no
-  // operator and a synthesised "true" pattern, meaning "taken
-  // when c is true". Skip the pattern codegen.
-  const auto tests_condition_directly =
-    Op == nullptr
-    and not Patterns.empty()
-    and Patterns[0]->To<CasePatternVariantExpressionAst>() != nullptr;
-
-  if (tests_condition_directly) {
-    return meta->LlvmCaseCondition;
-  }
+  // The "case c { ... }" form is taken when "c" is true: no
+  // pattern codegen.
+  if (TestsConditionDirectly()) { return meta->LlvmCaseCondition; }
 
   // Reuse either the generated pattern combinations, or the normal
   // pattern codegen (its bindings) and then the checks the plan says
@@ -443,6 +438,10 @@ auto spp::asts::CaseExpressionBranchAst::_CodegenCombinePatterns(
 auto spp::asts::CaseExpressionBranchAst::StateBeforeGuard() const
   -> analyse::utils::memory_state::ScopeSnapshot const* {
   return _StateBeforeGuard.get();
+}
+
+auto spp::asts::CaseExpressionBranchAst::BodyDiverges() const -> bool {
+  return _BodyDiverges;
 }
 
 auto spp::asts::CaseExpressionBranchAst::StateAfterGuard() const
