@@ -26,6 +26,7 @@ import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.uid;
 import genex;
@@ -124,10 +125,15 @@ auto spp::asts::BindLocal(
   // Bind the expression to a fresh local, "let $uid = <expr>",
   // and read the local where the expression was.
   const auto uid = spp::utils::Uid();
-  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(
-    nullptr, MakeShared<IdentifierAst>(pos, Str(uid)), nullptr);
-  prelude.emplace_back(MakeUnique<LetStatementInitializedAst>(
-    nullptr, std::move(var), nullptr, nullptr, std::move(slot)));
+  prelude.emplace_back(MakeLet(MakeShared<IdentifierAst>(pos, Str(uid)), std::move(slot)));
   slot = MakeUnique<IdentifierAst>(pos, Str(uid));
   return MakeUnique<IdentifierAst>(pos, Str(uid));
+}
+
+auto spp::asts::MakeLet(
+  Shared<IdentifierAst> name, Unique<ExpressionAst> &&value, const bool is_mut)
+  -> Unique<LetStatementInitializedAst> {
+  auto mut = is_mut ? MakeUnique<TokenAst>(name->PosStart(), lex::SppTokenType::KW_MUT, "mut") : nullptr;
+  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(std::move(mut), std::move(name), nullptr);
+  return MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
 }
