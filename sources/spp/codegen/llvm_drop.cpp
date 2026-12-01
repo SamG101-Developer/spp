@@ -89,7 +89,9 @@ auto spp::codegen::EmitDrop(
   // unless the value was taken apart.
   const auto own_drop = genex::none_of(taken_apart, [](auto const &path) { return path.empty(); });
   if (const auto drop_proto = own_drop ? FindDropOverload(type_sym, *sm, meta) : nullptr; drop_proto != nullptr) {
-    if (not moved.empty()) { spp::Ice("a value with its own destructor is destroyed with a part missing"); }
+    if (not moved.empty()) {
+      spp::Ice("a value of " + type_sym.FqName()->ToString() + ", with its own destructor, is destroyed with a part missing");
+    }
 
     // A "drop" reached only through this path may not have
     // been declared yet, because nothing in the source
