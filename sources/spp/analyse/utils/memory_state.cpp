@@ -203,13 +203,24 @@ SPP_MOD_END
 
 auto spp::analyse::utils::memory_state::JoinedSymbols(
   Scope const &scope, const Span<VariableSymbol* const> extra) -> Vec<VariableSymbol*> {
-  // The lookup can reach one symbol by more than one route.
+  // Left out, as their state never changes from here: a constant or a
+  // function's mock (module-level), and a hidden temporary already
+  // ended (wholly moved: nothing can name one again). Temporaries and
+  // mocks were 97% of a join's symbols (std: 117 on average). The
+  // lookup can reach one symbol by more than one route.
+  auto const *const flow = FlowOf(scope);
+  const auto changes = [&](VariableSymbol const &sym) {
+    if (sym.Kind == scopes::VariableKind::Constant or sym.Kind == scopes::VariableKind::FnMock) { return false; }
+    if (sym.Kind != scopes::VariableKind::Temporary or flow == nullptr) { return true; }
+    const auto found = flow->States.find(&sym);
+    return found == flow->States.end() or found->second.AstMoved == nullptr or found->second.MaybeInit.has_value();
+  };
   auto out = Vec<VariableSymbol*>();
   auto seen = Set<VariableSymbol const*>();
   const auto add = [&](VariableSymbol *sym) { if (seen.insert(sym).second) { out.emplace_back(sym); } };
-  for (auto *const sym : scope.GetAllVarSymbols()) { add(sym); }
-  if (const auto flow = FlowOf(scope); flow != nullptr) {
-    for (auto const &[sym, _] : flow->States) { add(const_cast<VariableSymbol*>(sym)); }
+  for (auto *const sym : scope.GetAllVarSymbols()) { if (changes(*sym)) { add(sym); } }
+  if (flow != nullptr) {
+    for (auto const &[sym, _] : flow->States) { if (changes(*sym)) { add(const_cast<VariableSymbol*>(sym)); } }
   }
   for (auto *const sym : extra) { add(sym); }
   return out;

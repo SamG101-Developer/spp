@@ -337,6 +337,8 @@ namespace spp::analyse::utils::memory_state {
   /// The symbols a join after a "case" or a loop is over: those visible at
   /// "scope", every one its body's flow has touched (one hidden by a
   /// shadowing "let" included), then "extra"; each once, in that order.
+  /// Not those whose state cannot change any more: constants, function
+  /// mocks, and temporaries already ended (an "extra" is always kept).
   SPP_EXP_FUN auto JoinedSymbols(
     Scope const &scope, Span<VariableSymbol* const> extra = {}) -> Vec<VariableSymbol*>;
 
