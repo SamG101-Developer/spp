@@ -72,9 +72,9 @@ developer-dir-macos-26 = "/Applications/Xcode_26.6.app/Contents/Developer"
 # than rustup's. Its LLVM major should match [pin.llvm-lib], as the
 # comparison is of the IR each frontend hands the same LLVM.
 [pin.rust]
-version = "1.100.0"
-sha256-rustc = "f1d0b1dec81dab6f523cd098507763487b0d4bd7fd2c87582f154128719be03b"
-sha256-rust-std = "4591b6486594ded52ecd6135db95bf9355bbd3ca7a380888b141528bbcf9a5d4"
+version = "1.100.1"
+sha256-rustc = "e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e"
+sha256-rust-std = "27c6ff8ce7d6a968dc98c74e0c214a92a1e7b61d7c2b027189040bc649a4bdc1"
 
 [pin.doxygen]
 version = "1.17.0"
@@ -94,8 +94,8 @@ version = "18.1"
 sha256 = "cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f"
 
 [pin.qemu-user]
-tag = "spp-2026.11.23"
-sha256 = "b91156c70aac50493f881e98dcf43462ae44e414d515b813f0b6b751701b4ecd"
+tag = "spp-2026.11.30"
+sha256 = "95cebffa04f8af45f587e63377326fa51938d569090ac269422cbc8ab4fae68e"
 
 [pin.arm-gnu]
 version = "15.3.rel2"
@@ -113,10 +113,10 @@ commit = "cd488bdedc1d2cffb98201a17afc1b298b0b90f1"
 # Tools the pipeline runs, tracking published releases
 # rather than a branch tip.
 [pin.ccache]
-version = "4.14.3"
-sha256-linux-x86-64 = "e4583fd653b794a480b9915358679a75cdd7a7010dd865eaf4cbdc61e665a3f0"
-sha256-linux-aarch64 = "4b0ecece7929cbaf548ff1ab9a24074b240132ab8176bc3865a27d88c457a0d8"
-sha256-darwin = "764dd2a8100ff83e6bbd7b9a1e2016cc401be34bee8a70ea99698186622c34d5"
+version = "4.14.4"
+sha256-linux-x86-64 = "0bc8e7d2f7f23a9c31d824955d51e6b61eb4ffbe32ae2615696769d87c3a07a2"
+sha256-linux-aarch64 = "9d0232495e07dc10ba498b33a3650db339b8970ed022f254af6d8270250be490"
+sha256-darwin = "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
 
 [pin.sccache]
 version = "0.20.1"
@@ -180,7 +180,7 @@ commit = "bcc2bb5801fb920a1df06a2ee205b93b2514964e"
 [[library]]
 name = "mimalloc"
 repo = "https://github.com/microsoft/mimalloc.git"
-commit = "bc44251a1198409399bca17e319914795e8903d1"
+commit = "a959ed113802407dfc01bc6a53a5a60fc6ec6f54"
 cmake-flags = ["-DMI_SECURE=OFF", "-DMI_BUILD_TESTS=OFF"]
 cmake-flags-windows = ["-DMI_OVERRIDE=OFF"]
 
@@ -198,7 +198,7 @@ commit = "efd80e03356af65c7d4e61c56ffb326b34f8d0f4"
 [[library]]
 name = "magic_enum"
 repo = "https://github.com/Neargye/magic_enum.git"
-commit = "8b69251a96d755dc9364fdf31c0f4056efdad365"
+commit = "b63639f3c717a20b4cd0a948fdf7c81a7a7df1bc"
 cmake-flags = [
   "-DMAGIC_ENUM_OPT_BUILD_TESTS=OFF",
   "-DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF",
