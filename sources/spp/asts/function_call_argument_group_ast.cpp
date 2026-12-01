@@ -53,6 +53,117 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
+namespace spp::asts {
+  namespace {
+    /// The call's loans so far put in the body, shared ("Loan::InCall"), while one argument's own parts are checked,
+    /// and taken out again when this ends, a throw included. The argument itself is checked against the call's loans.
+    struct CallLoansInBody {
+      analyse::utils::memory_state::LoanSet &Body;
+      Ast const &Owner;
+
+      bool Published;
+
+      CallLoansInBody(
+        analyse::utils::memory_state::LoanSet &body, analyse::utils::memory_state::LoanSet const &call,
+        Ast const &owner) :
+        Body(body), Owner(owner), Published(not call.empty()) {
+        for (auto loan : call) {
+          loan.IsMut = false;
+          loan.InCall = &owner;
+          Body.emplace_back(std::move(loan));
+        }
+      }
+
+      CallLoansInBody(CallLoansInBody const &) = delete;
+      auto operator=(CallLoansInBody const &) -> CallLoansInBody& = delete;
+      ~CallLoansInBody() { if (Published) { analyse::utils::memory_state::ReleaseCallLoans(Body, Owner); } }
+    };
+  }
+
+  /// A closure's borrowed captures are held by the call while it runs, as its arguments' borrows are.
+  static auto HoldCaptures(
+    ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
+    -> void;
+
+  /// What "holder" (a closure, a generator, a borrow binding) borrows is held by the call while it runs.
+  static auto HoldLoansOf(
+    analyse::scopes::VariableSymbol const &holder, Ast const &use, analyse::utils::memory_state::LoanSet const &loans,
+    analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
+    -> void;
+
+  /// A "&mut" borrow of "val" is refused when "val" is itself a "&" borrow ("v[i]", a "&T" whatever "v" is), or its
+  /// root symbol is immutable. "mutator" is what asks for it (a "&mut", or a "FunMut" called).
+  static auto RequireMutBorrowable(
+    ExpressionAst &val, analyse::scopes::VariableSymbol const *sym, Ast const &mutator, ScopeManager &sm,
+    CompilerMetaData *meta)
+    -> void;
+
+  /// A value called through its function type is held by the call first: what it borrows, and, for a "FunRef" or
+  /// "FunMut" held by a name, the borrow of it the call makes.
+  static auto HoldCallee(
+    ExpressionAst &callee, ConventionTag conv, analyse::utils::memory_state::LoanSet &loans,
+    analyse::utils::memory_state::LoanSet &call_loans, ScopeManager &sm, CompilerMetaData *meta)
+    -> void;
+}
+
+auto spp::asts::HoldCaptures(
+  ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
+  -> void {
+  using namespace analyse::utils;
+  auto none = memory_state::LoanSet();
+  for (auto const &cap : closure.PcGroup->CaptureGroup->Captures) {
+    if (cap->Conv == nullptr) { continue; }
+    borrows::HoldBorrow(
+      regions::PlaceAtOf(*cap->Val, *sm.CurrentScope), *cap->Conv == ConventionTag::MUT, none, call_loans, *cap->Val,
+      sm);
+  }
+}
+
+auto spp::asts::HoldLoansOf(
+  analyse::scopes::VariableSymbol const &holder, Ast const &use, analyse::utils::memory_state::LoanSet const &loans,
+  analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
+  -> void {
+  using namespace analyse::utils;
+  auto none = memory_state::LoanSet();
+  for (auto const *held : memory_state::LoansHeldBy(loans, holder)) {
+    borrows::HoldBorrow(held->Borrowed, held->IsMut, none, call_loans, use, sm);
+  }
+}
+
+auto spp::asts::HoldCallee(
+  ExpressionAst &callee, const ConventionTag conv, analyse::utils::memory_state::LoanSet &loans,
+  analyse::utils::memory_state::LoanSet &call_loans, ScopeManager &sm, CompilerMetaData *meta)
+  -> void {
+  using namespace analyse::utils;
+
+  // A closure written where it is called holds its captures; nothing else holds it.
+  if (auto const *const closure = Unparenthesised(&callee)->To<ClosureExpressionAst>(); closure != nullptr) {
+    HoldCaptures(*closure, call_loans, sm);
+    return;
+  }
+
+  // A temporary ("mk()()") is the call's alone; a named one holds what it borrows, and is borrowed itself.
+  const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(callee);
+  if (sym == nullptr) { return; }
+  HoldLoansOf(*sym, callee, loans, call_loans, sm);
+  if (conv == ConventionTag::MOV) { return; }
+
+  // A "FunMut" is called through a mutable borrow of it.
+  const auto is_mut = conv == ConventionTag::MUT;
+  if (is_mut) { RequireMutBorrowable(callee, sym, callee, sm, meta); }
+  borrows::HoldBorrow(regions::PlaceAtOf(callee, *sm.CurrentScope), is_mut, loans, call_loans, callee, sm);
+}
+
+auto spp::asts::RequireMutBorrowable(
+  ExpressionAst &val, analyse::scopes::VariableSymbol const *const sym, Ast const &mutator, ScopeManager &sm,
+  CompilerMetaData *meta)
+  -> void {
+  const auto val_ref = val.InferTypeRef(&sm, meta);
+  RaiseIf<analyse::errors::SppInvalidMutationError>(
+    val_ref.IsBorrowed() and val_ref.Conv == ConventionTag::REF, ERR_ARGS(val, mutator, val, "immutable borrow"));
+  if (sym != nullptr) { analyse::utils::common_errors::RequireMutablyBorrowable(*sym, mutator, sm); }
+}
+
 SPP_MOD_BEGIN
 auto spp::asts::FunctionCallArgumentGroupAst::NewEmpty() -> Unique<FunctionCallArgumentGroupAst> {
   // Empty ast.
@@ -214,6 +325,9 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
   // are checked against each other and against every loan already held in the body.
   auto &loans = memory_state::LoansOf(*sm->CurrentScope);
   auto call_loans = memory_state::LoanSet();
+  if (const auto callee = call != nullptr ? call->IndirectCallee() : Nullopt; callee.has_value()) {
+    HoldCallee(*callee->first, callee->second, loans, call_loans, *sm, meta);
+  }
 
   // Get potential handle to bind escaping borrows to.
   const auto handle = meta->AssignmentTarget;
@@ -264,22 +378,16 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
       if ((arg->Conv == nullptr or not pins_required) and not arg_carries_borrows) {
         meta->AssignmentTarget = nullptr;
       }
+      // What the arguments before it borrow stays borrowed while it is evaluated: a move or overwrite nested in it
+      // ("f(&x, g(x))") is refused against them.
+      const auto _in_call = CallLoansInBody(loans, call_loans, *this);
       arg->Stage8_CheckMemory(sm, meta);
     }
 
     // A closure written as an argument holds its borrowed captures while the call runs, as the call holds its other
     // arguments' borrows: a captured "&mut x" beside an argument "&mut x" is two ways to one place. Checked against
     // the call's own borrows only: the captures were checked against the body's loans as they were captured.
-    if (closure_arg != nullptr) {
-      for (auto const &cap : closure_arg->PcGroup->CaptureGroup->Captures) {
-        if (cap->Conv == nullptr) { continue; }
-        const auto is_mut = *cap->Conv == ConventionTag::MUT;
-        const auto borrowed = regions::PlaceAtOf(*cap->Val, *sm->CurrentScope);
-        auto none = memory_state::LoanSet();
-        borrows::CheckAgainstLoans(borrowed, is_mut, none, call_loans, *cap->Val, *sm);
-        call_loans.emplace_back(memory_state::MakeLoan(borrowed, is_mut));
-      }
-    }
+    if (closure_arg != nullptr) { HoldCaptures(*closure_arg, call_loans, *sm); }
 
     auto [sym, _] = sm->CurrentScope->FindVarSymbolOutermost(*arg->Val);
 
@@ -306,13 +414,9 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
     }
 
     // An argument that is itself a "&" borrow ("v[i]", a "&T" whatever "v" is) cannot be mutably borrowed, whatever
-    // its root symbol: the borrow it is reached through says it is immutable here. A temporary has no symbol for the
-    // checks below, so this reads the argument's own type.
+    // its root symbol, nor can an immutable symbol (this also catches "&mut self" method calls).
     if (arg->Conv != nullptr and *arg->Conv == ConventionTag::MUT) {
-      const auto arg_ref = arg->Val->InferTypeRef(sm, meta);
-      RaiseIf<SppInvalidMutationError>(
-        arg_ref.IsBorrowed() and arg_ref.Conv == ConventionTag::REF,
-        ERR_ARGS(*arg->Val, *arg->Conv, *arg->Val, "immutable borrow"));
+      RequireMutBorrowable(*arg->Val, sym, *arg->Conv, *sm, meta);
     }
 
     // A borrow the argument list has to keep apart, but that is named neither by a spelled convention nor by an
@@ -339,11 +443,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
     // An argument rooted at a holder of loans (a borrow binding passed on, a closure or generator given or borrowed)
     // hands the callee the ways to what those loans borrow: the call holds them beside its other arguments' borrows,
     // so two ways to one place never reach a call together, whatever the holder's later uses.
-    for (auto const *held : memory_state::LoansHeldBy(loans, *sym)) {
-      auto none = memory_state::LoanSet();
-      borrows::CheckAgainstLoans(held->Borrowed, held->IsMut, none, call_loans, *arg->Val, *sm);
-      call_loans.emplace_back(memory_state::MakeLoan(held->Borrowed, held->IsMut));
-    }
+    HoldLoansOf(*sym, *arg->Val, loans, call_loans, *sm);
 
     if (arg->Conv == nullptr) {
       // Ensure that attributes aren't being moved off of a borrowed value. Mark the move or partial move of the
@@ -379,32 +479,25 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
     else if (arg->Conv and *arg->Conv == ConventionTag::REF) {
       // An immutable borrow cannot overlap a mutable one.
       const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm->CurrentScope);
-      borrows::CheckAgainstLoans(borrowed, false, loans, call_loans, *arg->Val, *sm);
+      borrows::HoldBorrow(borrowed, false, loans, call_loans, *arg->Val, *sm);
 
       // A coroutine or future holds the borrow past the call; the call holds it while it runs.
       raise_if_returned(*arg);
       if (handle_sym != nullptr and pins_required) {
         loans.emplace_back(memory_state::MakeLoan(borrowed, false, handle_sym, false, handle_pending));
       }
-      call_loans.emplace_back(memory_state::MakeLoan(borrowed, false));
     }
 
     else if (arg->Conv and *arg->Conv == ConventionTag::MUT) {
-      // Immutable symbols, and immutable borrows even if their symbol is mutable, cannot be mutably borrowed. This
-      // also catches "&mut self" method calls. An argument that is itself a "&" borrow, a symbol's or not, was rejected
-      // above.
-      common_errors::RequireMutablyBorrowable(*sym, *arg->Conv, *sm);
-
-      // A mutable borrow cannot overlap any other borrow.
+      // A mutable borrow cannot overlap any other borrow (whether it may be made at all was checked above).
       const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm->CurrentScope);
-      borrows::CheckAgainstLoans(borrowed, true, loans, call_loans, *arg->Val, *sm);
+      borrows::HoldBorrow(borrowed, true, loans, call_loans, *arg->Val, *sm);
 
       // A coroutine or future holds the borrow past the call; the call holds it while it runs.
       raise_if_returned(*arg);
       if (handle_sym != nullptr and pins_required) {
         loans.emplace_back(memory_state::MakeLoan(borrowed, true, handle_sym, false, handle_pending));
       }
-      call_loans.emplace_back(memory_state::MakeLoan(borrowed, true));
     }
   }
 }
