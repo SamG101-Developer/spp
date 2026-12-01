@@ -916,7 +916,9 @@ auto spp::codegen::fn_impls::ApplyUnOp(
   LlvmCtx *ctx, const UnOp op, llvm::Value *a) -> llvm::Value* {
   const auto name = "result" + utils::Uid();
   switch (op) {
-    case UnOp::Neg: return ctx->Builder.CreateNeg(a, name);
+    // Checked as every signed arithmetic is: "0 - MIN" overflows ("sneg"; std's
+    // "neg_wrapping" and friends handle MIN themselves).
+    case UnOp::Neg: return EmitCheckedArith(ctx, BinOp::SSubChecked, llvm::ConstantInt::get(a->getType(), 0), a);
     case UnOp::Not: return ctx->Builder.CreateNot(a, name);
     case UnOp::FNeg: return ctx->Builder.CreateFNeg(a, name);
     case UnOp::FSqrt: return ctx->Builder.CreateUnaryIntrinsic(llvm::Intrinsic::sqrt, a, nullptr, name);
