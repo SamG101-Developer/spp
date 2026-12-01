@@ -98,6 +98,11 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// Whether "arg" is that receiver: this call's first argument.
   SPP_ATTR_NODISCARD auto IsReceiverArg(FunctionCallArgumentAst const &arg) const -> bool;
 
+  /// A value called through its function type ("c(x)", "(|| 1)()"): the
+  /// callee, held by the call beside its arguments, and how it is held (a
+  /// "FunRef" borrowed, a "FunMut" borrowed mutably, a "FunMov" taken).
+  SPP_ATTR_NODISCARD auto IndirectCallee() const -> Opt<Pair<ExpressionAst*, ConventionTag>>;
+
   /// The prototype the call resolved to, as resolved ("Target" is
   /// what is emitted, which for a lowered "GenOnce" is no coroutine).
   SPP_ATTR_NODISCARD auto ResolvedProto() const -> FunctionPrototypeAst*;
@@ -149,11 +154,6 @@ private:
   /// read out of it at codegen. Null for a subroutine.
   TypeSymbol const *_CoroRetSym = nullptr;
 
-  /// The borrow of the callee a "FunRef" or "FunMut" call makes, as
-  /// an argument group of its own, checked against what the body
-  /// already holds.
-  Unique<FunctionCallArgumentGroupAst> _CalleeArgGroup;
-
   /// A fold's calls, one per element, each a whole call over
   /// "_FoldCallee" ("PostfixExpressionAst::NewOverAnalysedLhs").
   Vec<Unique<PostfixExpressionAst>> _FoldedAsts;
@@ -203,6 +203,16 @@ private:
   /// ("FunctionCallArgumentGroupAst::IsVoidArg"), so the call is not given it.
   auto _ArgValues(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) const
     -> Vec<Pair<FunctionCallArgumentAst*, llvm::Value*>>;
+
+  /// The argument values ("_ArgValues") as the parameters of "proto" take
+  /// them: widened into a variant parameter, read out of a borrow given to a
+  /// by-value one, and a "!" one as poison of the parameter's type (read off
+  /// "fn_ty" where there is one, a generic "sup" method's not resolving here).
+  /// For a named function and a value called through its function type alike.
+  auto _AdaptedArgs(
+    FunctionPrototypeAst const &proto, llvm::FunctionType const *fn_ty, ScopeManager *sm, CompilerMetaData *meta,
+    codegen::LlvmCtx *ctx) const
+    -> Vec<llvm::Value*>;
 
   /// The callee's static access, when it left its receiver for this
   /// call to infer ("Vec" in "Vec::from(&[1, 2])"); null otherwise.

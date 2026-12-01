@@ -31,7 +31,6 @@ import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.convention_ast;
 import spp.asts.convention_mut_ast;
-import spp.asts.convention_ref_ast;
 import spp.asts.coroutine_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.float_literal_ast;
@@ -125,7 +124,6 @@ spp::asts::PostfixExpressionOperatorFunctionCallAst::PostfixExpressionOperatorFu
   Fold(std::move(fold)),
   _OverloadInfo(Nullopt),
   _Indirect(Nullopt),
-  _CalleeArgGroup(nullptr),
   _IsAsync(nullptr),
   _IsCoroAndAutoResume(false) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnArgGroup);
@@ -157,7 +155,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->_OverloadInfo = _OverloadInfo;
   ast->_Indirect = _Indirect;
   ast->_CoroRetSym = _CoroRetSym;
-  ast->_CalleeArgGroup = AstClone(_CalleeArgGroup);
   ast->_IsAsync = _IsAsync;
   ast->_FoldedAsts = AstCloneVec(_FoldedAsts);
   ast->_FoldCallee = _FoldCallee;
@@ -343,22 +340,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       Raise<SppMoveFromBorrowedMemoryError>(ERR_ARGS(lhs, borrowed_at, borrowed_at));
     }
 
-    // A borrowing call holds its callee as an argument would, with the convention its function type takes.
-    if (conv != ConventionTag::MOV) {
-      auto callee_arg = MakeUnique<FunctionCallArgumentPositionalAst>(nullptr, nullptr, AstClone(&lhs));
-      if (conv == ConventionTag::MUT) {
-        callee_arg->Conv = MakeUnique<ConventionMutAst>(nullptr, nullptr);
-        callee_arg->Conv->To<ConventionMutAst>()->TokBorrow->PatchPos(lhs.PosStart());
-      }
-      else {
-        callee_arg->Conv = MakeUnique<ConventionRefAst>(nullptr);
-        callee_arg->Conv->To<ConventionRefAst>()->TokBorrow->PatchPos(lhs.PosStart());
-      }
-      auto callee_args = Vec<Unique<FunctionCallArgumentAst>>();
-      callee_args.emplace_back(std::move(callee_arg));
-      _CalleeArgGroup = MakeUnique<FunctionCallArgumentGroupAst>(nullptr, std::move(callee_args), nullptr);
-      _CalleeArgGroup->Stage7_AnalyseSemantics(sm, meta);
-    }
   }
 
   // Set the overload to the only pass overload; a return type inferred before (a revoked resolution's) is not its.
@@ -541,9 +522,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
     mem_utils::ValidateSymbolMemory(
       *Lhs, *this, *sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
   }
-  else if (_CalleeArgGroup != nullptr) {
-    _CalleeArgGroup->Stage8_CheckMemory(sm, meta);
-  }
 
   // Check the generic and function arguments, the latter
   // knowing the target (whether it pins its borrows).
@@ -634,9 +612,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
     // Generate the argument values, prepending the environment
     // pointer.
-    auto closure_args = _ArgValues(sm, meta, ctx)
-      | genex::views::transform([](auto const &arg) { return arg.second; })
-      | genex::to<Vec>();
+    auto closure_args = _AdaptedArgs(*_OverloadInfo->Proto, nullptr, sm, meta, ctx);
     closure_args.insert(closure_args.begin(), env_ptr);
 
     // Reconstruct the closure's function type
@@ -720,68 +696,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
   // The arguments have already been reordered to match the
   // parameters, so the two line up index for index.
-  const auto &fn_params = Target()->FnParamGroup->Params;
-
-  // "Self" in a parameter's type is the owner, as it is in the declaration's own signature, else "Self or S32" widens
-  // into "Var[Self, S32]" and the call mismatches it.
-  auto const *const fn_scope = _OverloadInfo->OverloadScope;
-  const auto owner = fn_scope->FindEnclosingSelfType(*meta);
-  const auto owner_id = owner != nullptr ? fn_scope->TypeIdOf(*owner) : nullptr;
-  auto llvm_func_args = Vec<llvm::Value*>();
-  llvm_func_args.reserve(FnArgGroup->Args.size());
-
-  const auto arg_values = _ArgValues(sm, meta, ctx);
-  for (auto const &[p, arg_value] : arg_values | genex::views::enumerate) {
-    auto [arg, llvm_arg] = arg_value;
-    SPP_ASSERT(llvm_arg != nullptr);
-
-    // The parameter's type by identity, keyed where the overload
-    // lives and read from this scope, where the coercion compares
-    // the two types. One with nothing filed under it here (a
-    // generic still standing in for one) is not a variant this
-    // call has to widen into anyway.
-    const auto param_ref = p < fn_params.size()
-      ? TypeRef::Of(
-        analyse::scopes::SubstituteSelfId(fn_scope->TypeIdOf(*fn_params[p]->Type), owner_id), *sm->CurrentScope)
-      : TypeRef();
-
-    // Only a by-value parameter is ever widened. A borrowed one
-    // receives a pointer to something that is already the variant,
-    // so there is nothing to tag and copy - except a borrow of a
-    // "dyn" type, which pairs the pointer with its type's vtable.
-    const auto param_by_value = p < fn_params.size() and ParamConvention(*fn_params[p]) == nullptr;
-    const auto param_dyn = param_ref.Symbol != nullptr
-      and analyse::utils::type_predicates::IsTypeDynBorrow(param_ref, *sm->CurrentScope);
-
-    if (param_ref.Symbol != nullptr and (param_by_value or param_dyn)) {
-      llvm_arg = codegen::CoerceToSlot(llvm_arg, param_ref, arg->InferTypeRef(sm, meta), *sm, "arg.variant" + uid, ctx);
-      SPP_ASSERT(llvm_arg != nullptr);
-    }
-
-    // Just because a argument type is a borrow, it doesn't mean
-    // that the borrow is happening here. For example, if "x" is
-    // "&X", that borrow can then be moved into "fun a(y: &X)" -
-    // re don't re-borrow just because it's a borrow type.
-    if (const auto arg_ref = arg->InferTypeRef(sm, meta); param_by_value and arg_ref.IsBorrowed()) {
-      if (const auto llvm_arg_type = codegen::GetLlvmTypeOf(arg_ref.WithoutConvention(), ctx);
-        llvm_arg_type != nullptr) {
-        llvm_arg = ctx->Builder.CreateLoad(llvm_arg_type, llvm_arg, "arg.copy" + uid);
-      }
-    }
-
-    // A "!" argument never exists, so the call is dead code, but
-    // its operand still has to be the parameter's type. Taken from
-    // the llvm function itself, which holds however the parameter
-    // is written (a generic "sup" method's may not resolve here).
-    if (arg->InferTypeRef(sm, meta).IsNever) {
-      const auto fn_ty = llvm_func->getFunctionType();
-      if (llvm_func_args.size() < fn_ty->getNumParams()) {
-        llvm_arg = llvm::PoisonValue::get(fn_ty->getParamType(static_cast<unsigned>(llvm_func_args.size())));
-      }
-    }
-
-    llvm_func_args.emplace_back(llvm_arg);
-  }
+  auto llvm_func_args = _AdaptedArgs(*Target(), llvm_func->getFunctionType(), sm, meta, ctx);
 
   // A call through a "dyn" type: the receiver is "{data, vtable}"; "self" is the data pointer, and the function called
   // is the receiver's type's copy, in the method's slot of its vtable. The copy has the declared method's signature
@@ -1158,6 +1073,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::HasReceiver() const ->
   return _OverloadInfo.has_value() and _OverloadInfo->HasReceiver;
 }
 
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IndirectCallee() const
+  -> Opt<Pair<ExpressionAst*, ConventionTag>> {
+  if (not _Indirect.has_value()) { return Nullopt; }
+  return Pair<ExpressionAst*, ConventionTag>{Lhs, _Indirect->Conv};
+}
+
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsReceiverArg(
   FunctionCallArgumentAst const &arg) const -> bool {
   return HasReceiver() and not FnArgGroup->Args.empty() and FnArgGroup->Args.front().get() == &arg;
@@ -1184,6 +1105,79 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(
     out.emplace_back(arg.get(), value);
   }
   return out;
+}
+
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
+  FunctionPrototypeAst const &proto, llvm::FunctionType const *const fn_ty, ScopeManager *sm, CompilerMetaData *meta,
+  codegen::LlvmCtx *ctx) const
+  -> Vec<llvm::Value*> {
+  IMPORT_UTILS_AND_UID;
+  const auto uid = "." + Uid();
+  const auto &fn_params = proto.FnParamGroup->Params;
+
+  // "Self" in a parameter's type is the owner, as it is in the declaration's own signature, else "Self or S32" widens
+  // into "Var[Self, S32]" and the call mismatches it.
+  auto const *const fn_scope = _OverloadInfo->OverloadScope;
+  const auto owner = fn_scope->FindEnclosingSelfType(*meta);
+  const auto owner_id = owner != nullptr ? fn_scope->TypeIdOf(*owner) : nullptr;
+  auto llvm_func_args = Vec<llvm::Value*>();
+  llvm_func_args.reserve(FnArgGroup->Args.size());
+
+  const auto arg_values = _ArgValues(sm, meta, ctx);
+  for (auto const &[p, arg_value] : arg_values | genex::views::enumerate) {
+    auto [arg, llvm_arg] = arg_value;
+    SPP_ASSERT(llvm_arg != nullptr);
+    const auto arg_ref = arg->InferTypeRef(sm, meta);
+
+    // The parameter's type by identity, keyed where the overload
+    // lives and read from this scope, where the coercion compares
+    // the two types. One with nothing filed under it here (a
+    // generic still standing in for one) is not a variant this
+    // call has to widen into anyway.
+    const auto param_ref = p < fn_params.size()
+      ? TypeRef::Of(
+        analyse::scopes::SubstituteSelfId(fn_scope->TypeIdOf(*fn_params[p]->Type), owner_id), *sm->CurrentScope)
+      : TypeRef();
+
+    // Only a by-value parameter is ever widened. A borrowed one
+    // receives a pointer to something that is already the variant,
+    // so there is nothing to tag and copy - except a borrow of a
+    // "dyn" type, which pairs the pointer with its type's vtable.
+    const auto param_by_value = p < fn_params.size() and ParamConvention(*fn_params[p]) == nullptr;
+    const auto param_dyn = param_ref.Symbol != nullptr
+      and analyse::utils::type_predicates::IsTypeDynBorrow(param_ref, *sm->CurrentScope);
+
+    if (param_ref.Symbol != nullptr and (param_by_value or param_dyn)) {
+      llvm_arg = codegen::CoerceToSlot(llvm_arg, param_ref, arg_ref, *sm, "arg.variant" + uid, ctx);
+      SPP_ASSERT(llvm_arg != nullptr);
+    }
+
+    // Just because a argument type is a borrow, it doesn't mean
+    // that the borrow is happening here. For example, if "x" is
+    // "&X", that borrow can then be moved into "fun a(y: &X)" -
+    // re don't re-borrow just because it's a borrow type.
+    if (param_by_value and arg_ref.IsBorrowed()) {
+      if (const auto llvm_arg_type = codegen::GetLlvmTypeOf(arg_ref.WithoutConvention(), ctx);
+        llvm_arg_type != nullptr) {
+        llvm_arg = ctx->Builder.CreateLoad(llvm_arg_type, llvm_arg, "arg.copy" + uid);
+      }
+    }
+
+    // A "!" argument never exists, so the call is dead code, but
+    // its operand still has to be the parameter's type. Taken from
+    // the llvm function itself, which holds however the parameter
+    // is written (a generic "sup" method's may not resolve here).
+    if (arg_ref.IsNever) {
+      const auto index = static_cast<unsigned>(llvm_func_args.size());
+      const auto param_ty = fn_ty != nullptr
+        ? index < fn_ty->getNumParams() ? fn_ty->getParamType(index) : nullptr
+        : param_ref.Symbol != nullptr ? codegen::GetLlvmTypeOf(param_ref, ctx) : nullptr;
+      if (param_ty != nullptr) { llvm_arg = llvm::PoisonValue::get(param_ty); }
+    }
+
+    llvm_func_args.emplace_back(llvm_arg);
+  }
+  return llvm_func_args;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_SkipFoldArgsScope(
