@@ -118,11 +118,22 @@ auto spp::analyse::utils::borrows::CheckAgainstLoans(
   }
 
   // A loan the body holds is live while its holder is
-  // still to be used.
+  // still to be used. A call's loan in the body ("Loan::InCall")
+  // refuses moves and overwrites only.
+  // Todo: and a "&mut" nested in a later argument ("f(&v[0], v.push(1))"); a "&mut" receiver forwards through
+  //  "fwd_mut" even to a "&self" method ("self.buffer.grow(self.len())"), which that would refuse.
   for (auto &loan : loans) {
-    if (loan.Pending or not((exclusive or loan.IsMut) and regions::Overlap(loan.Borrowed, place))) { continue; }
+    if (loan.Pending or loan.InCall != nullptr) { continue; }
+    if (not((exclusive or loan.IsMut) and regions::Overlap(loan.Borrowed, place))) { continue; }
     ConflictWith(loan, memory_state::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = &use}, sm);
   }
+}
+
+auto spp::analyse::utils::borrows::HoldBorrow(
+  regions::PlaceAt const &place, const bool exclusive, memory_state::LoanSet &loans,
+  memory_state::LoanSet &call_loans, Ast const &use, ScopeManager const &sm) -> void {
+  CheckAgainstLoans(place, exclusive, loans, call_loans, use, sm);
+  call_loans.emplace_back(memory_state::MakeLoan(place, exclusive));
 }
 
 /// [CHECKED]
@@ -154,9 +165,7 @@ auto spp::analyse::utils::borrows::ValidateUnnamedArgumentBorrow(
   // following borrows are checked against it.
   const auto is_mut = conv == ConventionTag::MUT;
   const auto borrowed = regions::PlaceAtOf(*arg.Val, *sm.CurrentScope);
-  CheckAgainstLoans(
-    borrowed, is_mut, memory_state::LoansOf(*sm.CurrentScope), call_loans, *arg.Val, sm);
-  call_loans.emplace_back(memory_state::MakeLoan(borrowed, is_mut));
+  HoldBorrow(borrowed, is_mut, memory_state::LoansOf(*sm.CurrentScope), call_loans, *arg.Val, sm);
 }
 
 auto spp::analyse::utils::borrows::EnforceBorrowsOutliveHolder(

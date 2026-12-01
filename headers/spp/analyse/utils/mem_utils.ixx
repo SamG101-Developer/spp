@@ -73,4 +73,25 @@ namespace spp::analyse::utils::mem_utils {
   /// declared yet, so not found by name), else what the name finds.
   SPP_EXP_FUN auto AssignmentTargetSymbol(
     Scope const &scope, CompilerMetaData const &meta) -> VariableSymbol*;
+
+  /// The parts a value is built of whole, each taken into it: the value
+  /// itself, or, in turn, the elements of a tuple or array literal (a repeated
+  /// one's element), the arguments of an object initializer, what is
+  /// parenthesised or spread. A holder of loans among them ("(c, 1)",
+  /// "W(f=c)") hands its loans to the value.
+  SPP_EXP_FUN auto WholeParts(
+    asts::ExpressionAst const &value) -> Vec<asts::ExpressionAst const*>;
+
+  /// The holders of loans taken whole into "value" ("WholeParts" naming one),
+  /// whose loans go to what the value is put in ("TransferLoans"). Found
+  /// before a binding is declared, which may shadow one ("let c = c").
+  SPP_EXP_FUN auto HoldersMovedIn(
+    asts::ExpressionAst const &value, Scope const &scope) -> Vec<VariableSymbol*>;
+
+  /// A value leaving its function ("ret") carries no borrow of the frame it
+  /// leaves: no part of it ("WholeParts") is a closure capturing by borrow
+  /// (its environment is on this frame's stack) or a holder of loans (a
+  /// "FunRef" is copied out, so the move check does not see it).
+  SPP_EXP_FUN auto RequireNoLoansLeave(
+    asts::ExpressionAst const &value, asts::Ast const &site, ScopeManager const &sm) -> void;
 }

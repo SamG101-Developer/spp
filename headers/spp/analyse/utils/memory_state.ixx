@@ -80,6 +80,13 @@ namespace spp::analyse::utils::memory_state {
     /// borrow can be used without its holder being, so a conflict with it is
     /// raised at once. Handing it on by name ("TransferLoans") tracks it again.
     bool Escaped = false;
+
+    /// Held by a call whose arguments are still being checked ("f(&x, g(x))"):
+    /// one argument's borrow, put in the body for the arguments after it, so a
+    /// move or overwrite nested in one is refused at once (no holder to wait
+    /// for). Shared, whatever the borrow: a read before the call runs is fine.
+    /// Ended with the call's arguments ("ReleaseCallLoans").
+    Ast const *InCall = nullptr;
   };
 
   /// Every loan held in one function (or closure) body ("FlowState").
@@ -287,6 +294,14 @@ namespace spp::analyse::utils::memory_state {
   /// is given a new value, an "exit" leaves its scope).
   SPP_EXP_FUN auto ReleaseLoans(
     LoanSet &loans, VariableSymbol const &holder) -> void;
+
+  /// End every loan "call" holds while its arguments are checked ("Loan::InCall").
+  SPP_EXP_FUN auto ReleaseCallLoans(
+    LoanSet &loans, Ast const &call) -> void;
+
+  /// What holds "loan", for an error: its holder's name, or where a call's borrow was made.
+  SPP_EXP_FUN auto HeldAt(
+    Loan const &loan) -> Ast const*;
 
   /// Give "to" a copy of every loan "from" holds, which keeps its own: "to"
   /// took a part of what "from" holds, which may carry any of the borrows.

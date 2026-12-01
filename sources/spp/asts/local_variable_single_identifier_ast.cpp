@@ -174,13 +174,11 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
     {.CheckMove = takes, .CheckMoveFromBorrowedCtx = takes, .MarkMoves = takes,
       .Dest = mem_utils::MoveDest::kStaysInFrame});
 
-  // A holder moved in whole by name hands its loans to this binding (a borrow a generator yielded, moved on). Found
-  // before this binding is declared, which may shadow it. A part taken off one ("let (g, ..) = pair", which binds
-  // "pair.0") may carry any of the loans the whole holds, so it shares them; the rest stays with the whole.
-  auto const *const moved_from = takes and meta->LetStatementValue->To<IdentifierAst>() != nullptr
-    ? sm->CurrentScope->FindVarSymbolOutermost(*meta->LetStatementValue).first
-    : nullptr;
-  auto const *const part_of = takes and moved_from == nullptr and regions::IsAttr(meta->LetStatementValue, sm)
+  // A holder moved in whole ("let d = c", "let t = (c, 1)", "let w = W(f=c)") hands its loans to this binding. A part
+  // taken off a holder ("let (g, ..) = pair", which binds "pair.0") may carry any of the loans the whole holds, so it
+  // shares them; the rest stays with the whole. Both found before this binding is declared, which may shadow them.
+  const auto moved_in = takes ? mem_utils::HoldersMovedIn(*meta->LetStatementValue, *sm->CurrentScope) : Vec<VariableSymbol*>();
+  auto const *const part_of = takes and regions::IsAttr(meta->LetStatementValue, sm)
     ? regions::PlaceOf(*meta->LetStatementValue, *sm->CurrentScope)->Root
     : nullptr;
 
@@ -189,11 +187,11 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   memory_state::StateOf(*sm->CurrentScope, *sym).InitializedBy(*Name);
   auto &loans = memory_state::LoansOf(*sm->CurrentScope);
   memory_state::ActivateLoans(loans, *sym);
-  if (moved_from != nullptr) { memory_state::TransferLoans(loans, *moved_from, *sym); }
+  for (auto const *from : moved_in) { memory_state::TransferLoans(loans, *from, *sym); }
   if (part_of != nullptr) { memory_state::ShareLoans(loans, *part_of, *sym); }
 
   // What the value borrows has to outlive this binding: a block value can borrow what it declares itself.
-  borrows::EnforceBorrowsOutliveHolder(*sym, moved_from, *this, *sm);
+  borrows::EnforceBorrowsOutliveHolder(*sym, nullptr, *this, *sm);
 
   // A binding that borrows its value ("is A(&mut n, ..)") holds a loan of the place it names, to its last use.
   if (Conv != nullptr) {

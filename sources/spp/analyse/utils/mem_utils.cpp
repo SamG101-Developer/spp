@@ -16,10 +16,17 @@ import spp.analyse.utils.type_predicates;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
+import spp.asts.closure_expression_ast;
+import spp.asts.closure_expression_capture_ast;
+import spp.asts.closure_expression_capture_group_ast;
+import spp.asts.closure_expression_parameter_and_capture_group_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.identifier_ast;
+import spp.asts.object_initializer_argument_ast;
+import spp.asts.object_initializer_argument_group_ast;
+import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.spread_expression_ast;
 import spp.asts.tuple_literal_ast;
@@ -80,7 +87,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
     for (auto &loan : loans) {
       if (not is_on_sym(loan)) { continue; }
       borrows::ConflictWith(
-        loan, memory_state::LoanConflict{.Moved = true, .First = loan.Holder->Name.get(), .Second = &move_ast}, sm);
+        loan, memory_state::LoanConflict{.Moved = true, .First = memory_state::HeldAt(loan), .Second = &move_ast}, sm);
     }
   }
 
@@ -165,18 +172,18 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // "MarkMoves".
   if (const auto arr_literal = value_ast.To<ArrayLiteralRepeatedElementAst>(); arr_literal != nullptr) {
     const auto x = arr_literal->Elem.get();
-    ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves});
+    ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
     return;
   }
   if (const auto arr_literal = value_ast.To<ArrayLiteralExplicitElementsAst>(); arr_literal != nullptr) {
     for (auto &&x : arr_literal->Elems) {
-      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves});
+      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
     }
     return;
   }
   if (const auto tup_literal = value_ast.To<TupleLiteralAst>(); tup_literal != nullptr) {
     for (auto &&x : tup_literal->Elems) {
-      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves});
+      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
     }
     return;
   }
@@ -373,4 +380,70 @@ auto spp::analyse::utils::mem_utils::AssignmentTargetSymbol(
   return declaring != nullptr and declaring->Name->NameId() == meta.AssignmentTarget->NameId()
     ? declaring
     : scope.FindVarSymbolOutermost(*meta.AssignmentTarget).first;
+}
+
+auto spp::analyse::utils::mem_utils::WholeParts(
+  asts::ExpressionAst const &value) -> Vec<asts::ExpressionAst const*> {
+  auto parts = Vec<asts::ExpressionAst const*>();
+  const auto add = [&](this auto const &self, asts::ExpressionAst const &part) -> void {
+    if (auto const *const paren = part.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
+      self(*paren->Expr);
+      return;
+    }
+    if (auto const *const tup = part.To<asts::TupleLiteralAst>(); tup != nullptr) {
+      for (auto const &elem : tup->Elems) { self(*elem); }
+      return;
+    }
+    if (auto const *const arr = part.To<asts::ArrayLiteralExplicitElementsAst>(); arr != nullptr) {
+      for (auto const &elem : arr->Elems) { self(*elem); }
+      return;
+    }
+    if (auto const *const arr = part.To<asts::ArrayLiteralRepeatedElementAst>(); arr != nullptr) {
+      self(*arr->Elem);
+      return;
+    }
+    if (auto const *const spread = part.To<asts::SpreadExpressionAst>(); spread != nullptr) {
+      self(*spread->Expr);
+      return;
+    }
+    if (auto const *const obj = part.To<asts::ObjectInitializerAst>(); obj != nullptr) {
+      for (auto const &arg : obj->ArgGroup->Args) { self(*arg->Val); }
+      return;
+    }
+    parts.emplace_back(&part);
+  };
+  add(value);
+  return parts;
+}
+
+auto spp::analyse::utils::mem_utils::HoldersMovedIn(
+  asts::ExpressionAst const &value, Scope const &scope) -> Vec<VariableSymbol*> {
+  auto holders = Vec<VariableSymbol*>();
+  if (memory_state::LoansOf(scope).empty()) { return holders; }
+  for (auto const *part : WholeParts(value)) {
+    if (part->To<asts::IdentifierAst>() == nullptr) { continue; }
+    if (const auto [from, _] = scope.FindVarSymbolOutermost(*part); from != nullptr) { holders.emplace_back(from); }
+  }
+  return holders;
+}
+
+auto spp::analyse::utils::mem_utils::RequireNoLoansLeave(
+  asts::ExpressionAst const &value, asts::Ast const &site, ScopeManager const &sm) -> void {
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  for (auto const *part : WholeParts(value)) {
+    if (auto const *const closure = part->To<asts::ClosureExpressionAst>(); closure != nullptr) {
+      for (auto const &cap : closure->PcGroup->CaptureGroup->Captures) {
+        RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(cap->Conv != nullptr, ERR_ARGS(*cap, site));
+      }
+      continue;
+    }
+    if (loans.empty()) { continue; }
+    const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*part);
+    if (sym == nullptr or sym->IsBorrow()) { continue; }
+    const auto held = memory_state::LoansHeldBy(loans, *sym);
+    if (genex::none_of(held, [](auto const *loan) { return not loan->Yielded; })) { continue; }
+    auto const *const type = sym->TypeRefIn(*sm.CurrentScope).Symbol;
+    RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(
+      type == nullptr or type->CanHoldBorrows(), ERR_ARGS(*sym->Name, site));
+  }
 }

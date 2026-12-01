@@ -14,6 +14,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
+import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
@@ -315,9 +316,16 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     sm->MoveToNextScope();
     Body->Stage8_CheckMemory(sm, meta);
 
+    // An expression body ("|caps g| g") is the value returned, so it is moved
+    // out as a "ret" moves its value; a block moves out its own final value.
+    const auto diverges = Body->Diverges(sm, meta);
+    if (Body->To<InnerScopeExpressionAst>() == nullptr and not diverges) {
+      mem_utils::ValidateSymbolMemory(*Body, *Body, *sm, meta);
+    }
+
     // A body that falls off its end drops what its parameters still
     // own there, as a function's does.
-    if (not Body->Diverges(sm, meta)) {
+    if (not diverges) {
       _Drops.End = drop_utils::EndRegion(*outer_scope, *Body, *sm, meta);
     }
 

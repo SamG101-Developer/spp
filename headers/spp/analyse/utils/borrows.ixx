@@ -44,6 +44,12 @@ namespace spp::analyse::utils::borrows {
     memory_state::LoanSet &loans, memory_state::LoanSet const &call_loans,
     Ast const &use, ScopeManager const &sm) -> void;
 
+  /// "CheckAgainstLoans", then the call holds the borrow too, so the borrows
+  /// after it are checked against it.
+  SPP_EXP_FUN auto HoldBorrow(
+    regions::PlaceAt const &place, bool exclusive, memory_state::LoanSet &loans,
+    memory_state::LoanSet &call_loans, Ast const &use, ScopeManager const &sm) -> void;
+
   /// Detect if an unnamed argument borrow conflicts with the
   /// normal borrows from a function call. This basically means
   /// a non-symbolic borrow being validated. This is seen where

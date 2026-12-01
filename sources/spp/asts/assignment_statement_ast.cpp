@@ -274,7 +274,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
         if (not loan.Borrowed.Of.has_value()) { continue; }
         if (loan.Borrowed.Of->Root != lhs_sym) { continue; }
         borrows::ConflictWith(
-          loan, memory_state::LoanConflict{.Moved = true, .First = loan.Holder->Name.get(), .Second = lhs_expr}, *sm);
+          loan, memory_state::LoanConflict{.Moved = true, .First = memory_state::HeldAt(loan), .Second = lhs_expr}, *sm);
       }
     }
 
@@ -326,13 +326,14 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
       lhs_state().InitializedBy(*this);
     }
 
-    // A holder moved in whole by name hands its loans to the name it is moved
-    // into.
+    // A holder moved in whole ("x = c", "x = (c, 1)") hands its loans to the
+    // name it is moved into.
     const auto lhs_outermost = sm->CurrentScope->FindVarSymbolOutermost(*lhs_expr).first;
     const auto rhs_outermost = sm->CurrentScope->FindVarSymbolOutermost(*rhs_expr).first;
-    if (lhs_expr->To<IdentifierAst>() != nullptr and rhs_expr->To<IdentifierAst>() != nullptr
-      and lhs_sym != nullptr and rhs_outermost != nullptr) {
-      memory_state::TransferLoans(loans, *rhs_outermost, *lhs_sym);
+    if (lhs_expr->To<IdentifierAst>() != nullptr and lhs_sym != nullptr) {
+      for (auto const *from : mem_utils::HoldersMovedIn(*rhs_expr, *sm->CurrentScope)) {
+        if (from != lhs_sym) { memory_state::TransferLoans(loans, *from, *lhs_sym); }
+      }
     }
 
     // What the value borrows has to outlive what now holds it.

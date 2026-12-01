@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.regions;
 import spp.asts.ast;
+import spp.asts.identifier_ast;
 import spp.utils.ice;
 import spp.utils.ptr;
 import genex;
@@ -410,6 +411,16 @@ auto spp::analyse::utils::memory_state::ReleaseLoans(
   // Remove and escaping borrows being held by the inputted
   // "holder".
   loans |= genex::actions::remove_if([&](auto const &loan) { return loan.Holder == &holder; });
+}
+
+auto spp::analyse::utils::memory_state::ReleaseCallLoans(
+  LoanSet &loans, Ast const &call) -> void {
+  loans |= genex::actions::remove_if([&](auto const &loan) { return loan.InCall == &call; });
+}
+
+auto spp::analyse::utils::memory_state::HeldAt(
+  Loan const &loan) -> Ast const* {
+  return loan.Holder != nullptr ? static_cast<Ast const*>(loan.Holder->Name.get()) : loan.Borrowed.Site;
 }
 
 /// [CHECKED]

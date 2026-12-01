@@ -183,6 +183,7 @@ auto spp::asts::RetStatementAst::Stage8_CheckMemory(
       Expr->Stage8_CheckMemory(sm, meta);
     }
     mem_utils::ValidateSymbolMemory(*Expr, *TokRet, *sm, meta);
+    mem_utils::RequireNoLoansLeave(*Expr, *TokRet, *sm);
   }
 
   // A "ret" leaves every scope up to the function at once, so no
