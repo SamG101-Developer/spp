@@ -94,9 +94,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage7_AnalyseSemantics(
     // Create a "let" statement to insert the symbol into the
     // current scope.
     auto cap_val = AstClone(cap->Val->To<IdentifierAst>());
-    auto var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, AstClone(cap_val), nullptr);
-    const auto let = MakeUnique<LetStatementInitializedAst>(
-      nullptr, std::move(var), nullptr, nullptr, AstClone(cap->Val));
+    const auto let = MakeLet(AstClone(cap_val), AstClone(cap->Val));
 
     // A generic parameter bound to a callable is called through
     // its constraint, not its own type, and a capture of it has

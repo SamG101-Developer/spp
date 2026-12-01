@@ -210,9 +210,7 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     // A closure that is defined inside of a loop cannot touch
     // the loop with "exit"/"skip" as it's not actually running
     // in the loop. Prevent this by clearing loop info.
-    meta->LoopCurrentDepth = 0;
-    meta->LoopCurrentAst = nullptr;
-    meta->LoopJoins.clear();
+    meta->EnclosingLoops.clear();
 
     // With no written return type, the "ret"s agree on one, as a
     // "case"'s branches do ("type_join::TypeJoin"), and so does the
