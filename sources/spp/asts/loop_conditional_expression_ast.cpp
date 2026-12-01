@@ -107,11 +107,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   Cond->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequirePrimary(*Cond, *sm);
 
-  // Check the loop condition is boolean.
-  if (not type_predicates::IsTypeBool(Cond->InferTypeRef(sm, meta), *sm->CurrentScope)) {
-    const auto cond_ty = Cond->InferType(sm, meta);
-    Raise<SppExpressionNotBooleanError>(ERR_ARGS(*Cond, *cond_ty, "loop"));
-  }
+  common_errors::RequireBool(*Cond, "loop", sm, meta);
 
   // The loop's "exit"s, and its "else" once there is one, agree on
   // one type as a "case"'s branches do: onto what the loop is
