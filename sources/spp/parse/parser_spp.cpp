@@ -2240,7 +2240,7 @@ auto spp::parse::ParserSpp::ParseLiteralArrayExplicitElements(
 auto spp::parse::ParserSpp::ParseSpecificCharacters(Str &&s)
   -> Unique<TokenAst> {
   auto identifier = Str();
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto pos = _Pos;
 
   for (auto i = 0uz; i < s.length(); ++i) {
@@ -2256,7 +2256,7 @@ auto spp::parse::ParserSpp::ParseSpecificCharacters(Str &&s)
 
 auto spp::parse::ParserSpp::ParseSpecificCharacter(const char16_t c)
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   PARSE_ONCE(p1, ParseLexemeCharacterOrDigit)
   if (p1->TokenData[0] != c) { return nullptr; }
   return FORWARD_AST(p1);
@@ -2289,7 +2289,7 @@ auto spp::parse::ParserSpp::ParseLexemeCharacterOrDigitOrUnderscore()
 
 auto spp::parse::ParserSpp::ParseLexemeBinInteger()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_NUMBER, Str());
@@ -2315,7 +2315,7 @@ auto spp::parse::ParserSpp::ParseLexemeBinInteger()
 
 auto spp::parse::ParserSpp::ParseLexemeOctInteger()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_NUMBER, Str());
@@ -2341,7 +2341,7 @@ auto spp::parse::ParserSpp::ParseLexemeOctInteger()
 
 auto spp::parse::ParserSpp::ParseLexemeDecInteger()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_NUMBER, Str());
@@ -2359,7 +2359,7 @@ auto spp::parse::ParserSpp::ParseLexemeDecInteger()
 
 auto spp::parse::ParserSpp::ParseLexemeHexInteger()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_NUMBER, Str());
@@ -2385,7 +2385,7 @@ auto spp::parse::ParserSpp::ParseLexemeHexInteger()
 
 auto spp::parse::ParserSpp::ParseLexemeSingleQuoteChar()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_CHAR, Str());
@@ -2406,7 +2406,7 @@ auto spp::parse::ParserSpp::ParseLexemeSingleQuoteChar()
 
 auto spp::parse::ParserSpp::ParseLexemeDoubleQuoteString()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_STRING, Str());
@@ -2427,7 +2427,7 @@ auto spp::parse::ParserSpp::ParseLexemeDoubleQuoteString()
 
 auto spp::parse::ParserSpp::ParseLexemeIdentifier()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_IDENTIFIER, Str());
@@ -2449,7 +2449,7 @@ auto spp::parse::ParserSpp::ParseLexemeIdentifier()
 
 auto spp::parse::ParserSpp::ParseLexemeUpperIdentifier()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_IDENTIFIER, Str());
@@ -2471,8 +2471,17 @@ auto spp::parse::ParserSpp::ParseLexemeUpperIdentifier()
 
 auto spp::parse::ParserSpp::ParseNothing()
   -> Unique<TokenAst> {
+  // The empty separator ("PARSE_ZERO_OR_MORE(.., ParseNothing)") takes nothing, whitespace included: each item skips
+  // its own, and one that must not follow a line break ("_LineFeedAhead": a call, an index) has to see it.
   return _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos), lex::SppTokenType::SP_NO_TOK, Str());
+}
+
+auto spp::parse::ParserSpp::ParseLeadingWhitespace()
+  -> Unique<TokenAst> {
+  // Skip the whitespace before a lexeme, so it starts (and is positioned) at its first character.
+  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::SP_NO_TOK, lex::SppTokenType::SP_NO_TOK); });
+  return FORWARD_AST(p1);
 }
 
 auto spp::parse::ParserSpp::ParseNewline()

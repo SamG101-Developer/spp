@@ -436,6 +436,7 @@ public:
   auto ParseLexemeUpperIdentifier() -> Unique<TokenAst>;
 
   auto ParseNothing() -> Unique<TokenAst>;
+  auto ParseLeadingWhitespace() -> Unique<TokenAst>;
   auto ParseNewline() -> Unique<TokenAst>;
   auto ParseSpace() -> Unique<TokenAst>;
 
