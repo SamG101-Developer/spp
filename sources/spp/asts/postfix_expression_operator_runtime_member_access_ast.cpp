@@ -38,6 +38,7 @@ import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.LlvmMaterialize;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_fn;
@@ -294,36 +295,15 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   analyse::scopes::TypeRef const &lhs_ref, Str const &uid, ScopeManager *sm, CompilerMetaData *meta,
   codegen::LlvmCtx *ctx) -> llvm::Value* {
   // The address of the object the field is in: for "a.b.c", that
-  // of "a.b". A borrow holds the address, so it is loaded out.
-  const auto is_borrow = lhs_ref.IsBorrowed();
-  const auto through_borrow = [&](llvm::Value *slot) -> llvm::Value* {
-    return is_borrow
-      ? ctx->Builder.CreateLoad(llvm::PointerType::get(*ctx->Context, 0), slot, "load.member_access.base_ptr" + uid)
-      : slot;
-  };
+  // of "a.b". A place has one ("LlvmAddrOf": a symbol's storage,
+  // a field's, what a borrow or a deref "p@" points at), so a write
+  // through it ("p@.a = 1") reaches the object itself.
   const auto _meta_guard = MetaGuard(meta);
-
-  // Another member access, asked for its field's address.
-  if (IsRuntimeMemberAccess(Lhs)) {
-    meta->LlvmWantAddress = true;
-    return through_borrow(Lhs->Stage11_CodeGen(sm, meta, ctx));
-  }
   meta->LlvmWantAddress = false;
-
-  // A symbol: its storage is the object. A "cmp" constant is a
-  // global, which belongs to the one module that defines it, so
-  // another module reaches it through its own declaration.
-  if (const auto sym = sm->CurrentScope->FindVarSymbolOutermost(*Lhs).first; sym != nullptr) {
-    SPP_ASSERT(sym->LlvmInfo->Alloca != nullptr);
-    auto object_ptr = sym->LlvmInfo->Alloca;
-    if (const auto global_var = llvm::dyn_cast_or_null<llvm::GlobalVariable>(object_ptr); global_var != nullptr) {
-      object_ptr = codegen::GetOrAddGlobalIntoCurrentModule(*global_var, *ctx->Module);
-    }
-    return through_borrow(object_ptr);
+  if (IsRuntimeMemberAccess(Lhs) or IsDeref(Lhs) or lhs_ref.IsBorrowed()
+    or sm->CurrentScope->FindVarSymbolOutermost(*Lhs).first != nullptr) {
+    return codegen::LlvmAddrOf(*Lhs, sm, meta, ctx);
   }
-
-  // A borrow made on the spot already is the object's address.
-  if (is_borrow) { return Lhs->Stage11_CodeGen(sm, meta, ctx); }
 
   // Any other value is put in a temporary to index through: one
   // read off a temporary ("mk().a") drops the rest of it as its
