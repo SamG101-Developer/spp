@@ -331,25 +331,17 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
   // A named field is found through the type's field index map:
   // the S++ layout re-orders fields to minimise padding, so the
   // physical position is not the declaration's.
+  // An array's or a tuple's element "n" is by position; a named
+  // field by its declaration index ("codegen::EmitPartPtr").
   if (not std::isdigit(Name->Val[0])) {
-    const auto field_index = codegen::GetPhysicalFieldIndex(
-      *owner.LlvmInfo, type_members::GetFieldIndexInType(owner, *Name));
-    return ctx->Builder.CreateStructGEP(llvm_type, base_ptr, field_index, "member_access.field_ptr" + uid);
+    return codegen::EmitPartPtr(
+      llvm_type, *owner.LlvmInfo, base_ptr, type_members::GetFieldIndexInType(owner, *Name), false,
+      "member_access.field_ptr" + uid, ctx);
   }
-
-  // An array lowers to "[n x T]", indexed through the array itself
-  // (the leading zero steps over the pointer); a tuple to a struct
-  // whose fields keep declaration order less its valueless elements,
-  // so element "n" is found through the layout's index map.
-  const auto index = static_cast<std::uint32_t>(std::stoul(Name->Val));
-  if (type_predicates::IsTypeArray(TypeRef::ForKindCheck(owner, *sm->CurrentScope), *sm->CurrentScope)) {
-    const auto i32_ty = llvm::Type::getInt32Ty(*ctx->Context);
-    return ctx->Builder.CreateInBoundsGEP(
-      llvm_type, base_ptr, {llvm::ConstantInt::get(i32_ty, 0), llvm::ConstantInt::get(i32_ty, index)},
-      "member_access.arr.elem_ptr" + uid);
-  }
-  return ctx->Builder.CreateStructGEP(
-    llvm_type, base_ptr, codegen::GetPhysicalFieldIndex(*owner.LlvmInfo, index), "member_access.tup.elem_ptr" + uid);
+  const auto is_array = type_predicates::IsTypeArray(
+    TypeRef::ForKindCheck(owner, *sm->CurrentScope), *sm->CurrentScope);
+  return codegen::EmitPartPtr(
+    llvm_type, *owner.LlvmInfo, base_ptr, std::stoul(Name->Val), is_array, "member_access.elem_ptr" + uid, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTime(

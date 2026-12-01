@@ -8,7 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.type_predicates;
+import spp.analyse.utils.common_errors;
 import spp.asts.boolean_literal_ast;
 import spp.asts.expression_ast;
 import spp.asts.token_ast;
@@ -65,10 +65,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
 
   // Check the left-hand-side is an owned boolean expression.
-  if (not type_predicates::IsTypeBool(Lhs->InferTypeRef(sm, meta), *sm->CurrentScope)) {
-    const auto lhs_ty = Lhs->InferType(sm, meta);
-    Raise<SppExpressionNotBooleanError>(ERR_ARGS(*Lhs, *lhs_ty, "not expression"));
-  }
+  common_errors::RequireBool(*Lhs, "not expression", sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage11_CodeGen(
