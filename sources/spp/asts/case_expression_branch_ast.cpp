@@ -18,6 +18,7 @@ import spp.asts.binary_expression_ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.case_pattern_variant_destructure_object_ast;
+import spp.asts.case_pattern_variant_else_ast;
 import spp.asts.case_pattern_variant_expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
@@ -59,6 +60,13 @@ spp::asts::CaseExpressionBranchAst::CaseExpressionBranchAst(
 }
 
 spp::asts::CaseExpressionBranchAst::~CaseExpressionBranchAst() = default;
+
+auto spp::asts::CaseExpressionBranchAst::Else(
+  decltype(Body) &&body, decltype(Op) &&op) -> Unique<CaseExpressionBranchAst> {
+  auto patterns = Vec<Unique<CasePatternVariantAst>>();
+  patterns.emplace_back(MakeUnique<CasePatternVariantElseAst>(nullptr));
+  return MakeUnique<CaseExpressionBranchAst>(std::move(op), std::move(patterns), nullptr, std::move(body));
+}
 
 auto spp::asts::CaseExpressionBranchAst::PosStart() const -> std::size_t {
   // Use the op or first pattern
