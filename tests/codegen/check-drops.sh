@@ -616,6 +616,36 @@ fun case_compare_borrows(n: U64) -> Void {
     std::console::println("after compare")
 }
 
+# A value held at a "skip" but on no other way back to the loop's head is dropped at the "skip" (bug-hunt 35: the
+# head join's drops for a "skip" edge were thrown away, so 543 leaked).
+fun skip_holding_a_value() -> Void {
+    let mut x: Noisy
+    let mut i = 0_u64
+    loop i < 3_u64 {
+        i = i + 1_u64
+        x = Noisy(n=541_u64 + i)
+        case i == 2_u64 { skip }
+        take(x)
+    }
+    std::console::println("after skip loop")
+}
+
+# Likewise for an "exit skip" continuing the outer loop from an inner one.
+fun exit_skip_holding_a_value() -> Void {
+    let mut x: Noisy
+    let mut i = 0_u64
+    loop i < 2_u64 {
+        i = i + 1_u64
+        x = Noisy(n=545_u64 + i)
+        loop true {
+            case i == 1_u64 { exit skip }
+            exit
+        }
+        take(x)
+    }
+    std::console::println("after exit skip loop")
+}
+
 fun narrowed_field_overwrite() -> Void {
     let mut o: Opt[Pair2] = Some[Pair2](val=Pair2(a=Noisy(n=534_u64), b=Noisy(n=536_u64)))
     case o of {
@@ -1012,6 +1042,9 @@ fun main() -> Void {
     std::console::println("compared operand borrowed")
     case_compare_borrows(539_u64)
     case_compare_borrows(540_u64)
+    std::console::println("skip holding a value")
+    skip_holding_a_value()
+    exit_skip_holding_a_value()
     std::console::println("field written through a narrowed subject")
     narrowed_field_overwrite()
     std::console::println("tuple holding a void")
@@ -1196,6 +1229,14 @@ unequal
 after compare
 dropped 540
 dropped 539
+skip holding a value
+dropped 542
+dropped 543
+dropped 544
+after skip loop
+dropped 546
+dropped 547
+after exit skip loop
 field written through a narrowed subject
 dropped 534
 overwritten
