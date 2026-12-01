@@ -224,3 +224,29 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret s
   }
 )");
+
+// A tuple type holding a borrow stores it, whichever way it is spelled: "(&mut S32,)" is "Tup[&mut S32]" (E2). Only a
+// function type's arguments ("FunRef[(&mut S32,), Void]") may name one. The "(..)" spelling was built unmarked as
+// written, so the check skipped it (to 2026-12-01).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionPrototypeAst,
+  test_invalid_parameter_tuple_type_holding_a_borrow,
+  SppSecondClassBorrowViolationError, R"(
+  fun f(args: (&mut S32,)) -> Void { }
+)");
+
+// An array type holding a borrow stores it, as a tuple's does: "[&mut S32; 2_uz]" is "Arr[&mut S32, 2_uz]" (E2). The
+// shorthand escaped the check until 2026-12-01.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionPrototypeAst,
+  test_invalid_parameter_array_type_holding_a_borrow,
+  SppSecondClassBorrowViolationError, R"(
+  fun f(x: [&mut S32; 2_uz]) -> Void { }
+)");
+
+// A variant of a borrow, spelled "A or B", is a parameter type that may hold one: it is never stored.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionPrototypeAst,
+  test_valid_parameter_variant_type_holding_a_borrow, R"(
+  fun f(x: &Str or Bool) -> Void { }
+)");

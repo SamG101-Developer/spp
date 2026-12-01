@@ -180,3 +180,46 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret c()
   }
 )");
+
+// A user callable receives its arguments as one tuple ("args"), which cannot hold a borrow (E2), so one taking "&mut S32"
+// is refused at "call_mut". Until 2026-12-01 the "(&mut S32,)" spelling slipped past the check, and the call was emitted
+// with the element loaded where its address was wanted: an invalid module. A callable taking borrows needs its
+// arguments as parameters, not a tuple.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestFirstClassFunctions,
+  test_invalid_user_callable_taking_a_tuple_of_borrows,
+  SppSecondClassBorrowViolationError, R"(
+  cls Bumper { }
+  sup Bumper ext FunMut[(&mut S32,), Void] {
+    fun call_mut(&mut self, args: (&mut S32,)) -> Void { args.0@ += 1_s32 }
+  }
+
+  fun f() -> Void {
+    let mut a = 1_s32
+    let mut c = Bumper()
+    c(&mut a)
+  }
+)");
+
+// A function type over a pack ("FunRef[Tup[Ts], R]") takes its arguments as a variadic parameter, so a pack or a tuple
+// spread into it binds the pack (E51 "too many arguments" until 2026-12-01, when it was one parameter "$0: Ts").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_closure_called_through_a_function_type_over_a_pack, R"(
+  fun apply[..Ts](f: FunRef[Tup[Ts], S32], ..xs: Ts) -> S32 { ret f(..xs) }
+
+  fun g() -> Void {
+    let a = apply(|x: S32, y: Bool| -> S32 { ret x }, 1_s32, true)
+    let b = apply(|| -> S32 { ret 0_s32 })
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_closure_called_through_a_function_type_over_a_pack_with_a_tuple_spread, R"(
+  fun apply[..Ts](f: FunRef[Tup[Ts], Void], t: Tup[Ts]) -> Void { f(..t) }
+
+  fun g() -> Void {
+    apply(|x: S32, y: Bool| { }, (1_s32, true))
+  }
+)");
