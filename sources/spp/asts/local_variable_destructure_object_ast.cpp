@@ -161,6 +161,18 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
   const auto conv_only_mismatch = _FromCasePattern
     and type_compare::TypeEq(val_ref.WithoutConvention(), type_ref, *sm->CurrentScope, *sm->CurrentScope);
 
+  // A "dyn" value is not taken apart: where its fields are depends on its real type, which it does not know (as a
+  // field read through it, E134), and a pattern naming another type ("is &C(..)" on a "&dyn A") is a downcast the
+  // pattern does not make ("std::dynamic::downcast_ref" does). "Assignable" alone lets "&C" in, as an upcast. The
+  // "dyn" type itself binding nothing tests a variant's member ("loop x in" a generator yielding "&dyn A").
+  const auto names_dyn_whole = type_compare::TypeEq(
+    val_ref.WithoutConvention(), type_ref.WithoutConvention(), *sm->CurrentScope, *sm->CurrentScope);
+  if (type_predicates::IsTypeDyn(val_ref.WithoutConvention(), *sm->CurrentScope)
+    and (not names_dyn_whole or not assigned_attributes.empty())) {
+    Raise<SppDynFieldAccessError>(
+      ERR_ARGS(*Type, val_ref.WithoutConvention().AstIn(*sm->CurrentScope)->ToString()));
+  }
+
   // Check the type matches.
   RaiseIf<SppTypeMismatchError>(
     not (_FromCasePattern
