@@ -63,8 +63,8 @@ SPP_EXP_CLS struct
   ~CaseExpressionBranchAst() override;
 
   /// An "else" branch running "body", as a lowering makes one; "op"
-  /// gives it a position of its own to be named by.
-  static auto Else(decltype(Body) &&body, decltype(Op) &&op = nullptr) -> Unique<CaseExpressionBranchAst>;
+  /// (if not null) gives it a position of its own to be named by.
+  static auto Else(decltype(Body) &&body, decltype(Op) &&op) -> Unique<CaseExpressionBranchAst>;
 
   auto Stage7_AnalyseSemantics(
     ScopeManager *sm, CompilerMetaData *meta) -> void override;

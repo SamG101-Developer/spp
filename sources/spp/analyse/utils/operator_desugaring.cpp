@@ -210,7 +210,7 @@ auto spp::analyse::utils::operator_desugaring::ConvertIsExprToCase(
   auto branches = Vec<Unique<CaseExpressionBranchAst>>();
   branches.emplace_back(MakeUnique<CaseExpressionBranchAst>(
     AstClone(is_expr.TokOp), std::move(patterns), nullptr, std::move(match_body)));
-  branches.emplace_back(CaseExpressionBranchAst::Else(std::move(no_match_body)));
+  branches.emplace_back(CaseExpressionBranchAst::Else(std::move(no_match_body), nullptr));
 
   // Construct and return the case expression AST.
   auto case_expr = MakeUnique<CaseExpressionAst>(

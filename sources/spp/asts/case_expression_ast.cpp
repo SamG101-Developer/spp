@@ -237,7 +237,6 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   // compiler wrote itself (the "else" of a lowered "is") is not
   // the author's to remove.
   _Plan = nullptr;
-  _Diverges = Nullopt;
   auto const &coverage = Plan(sm, meta).Coverage;
   for (auto const &[i, branch] : Branches | genex::views::enumerate) {
     if (coverage.Reachable[i] or branch->PosStart() == 0) { continue; }
@@ -576,12 +575,12 @@ auto spp::asts::CaseExpressionAst::Diverges(
   IMPORT_UTILS;
   // Before Stage 7 has worked out what it covers, only an
   // "else" says nothing falls through, and every branch counts.
-  if (_Diverges.has_value()) { return *_Diverges; }
+  // Not cached: what a branch's body does can depend on where it is asked from - a "gen" diverges once a "GenOnce"
+  // is lowered to a subroutine for code generation ("GenExpressionAst::Diverges"), not while it is analysed.
   auto diverges = not _FallsThrough();
   for (auto i = 0uz; diverges and i < Branches.size(); ++i) {
     diverges = (_Plan != nullptr and not _Plan->Coverage.Reachable[i]) or Branches[i]->Body->Diverges(sm, meta);
   }
-  if (_Plan != nullptr) { _Diverges = diverges; }
   return diverges;
 }
 
