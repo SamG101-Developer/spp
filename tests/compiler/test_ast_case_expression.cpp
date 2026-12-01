@@ -1301,3 +1301,30 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     }
   }
 )");
+
+// A pattern moving a part out of a type with its own "drop" ("is P(a, ..)") takes the subject apart, as "let P(a, ..)
+// = p" does: the rest is dropped part by part and "drop" does not run (it was E106 at the subject's scope end). One
+// moving nothing ("is P(..)") only tests it, and "drop" still runs.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CaseExpressionAst,
+  test_valid_skip_pattern_on_a_type_with_its_own_drop, R"(
+  cls Owned { !public n: U64 }
+  cls P {
+    !public a: Owned
+    !public b: Owned
+  }
+  sup P ext std::ops::drop::Drop {
+    fun drop(self) -> Void { let P(..) = self }
+  }
+
+  fun f() -> Void {
+    let p = P(a=Owned(n=1_u64), b=Owned(n=2_u64))
+    case p of {
+      is P(a, ..) { }
+    }
+    let q = P(a=Owned(n=1_u64), b=Owned(n=2_u64))
+    case q of {
+      is P(..) { }
+    }
+  }
+)");

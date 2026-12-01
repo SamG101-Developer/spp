@@ -435,6 +435,18 @@ cls Pair2 {
     !public b: Noisy
 }
 
+cls DropPair {
+    !public a: Noisy
+    !public b: Noisy
+}
+
+sup DropPair ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        std::console::println("DropPair.drop")
+        let DropPair(..) = self
+    }
+}
+
 cls DropsOwn {
     !public inner: Noisy
 }
@@ -579,6 +591,14 @@ fun closure_returns_capture() -> Void {
     let p = || (|v: Noisy| v)(Noisy(n=533_u64))
     let q = p()
     std::console::println("returned parameter")
+}
+
+fun case_skip_on_drop_type() -> Void {
+    let p = DropPair(a=Noisy(n=537_u64), b=Noisy(n=538_u64))
+    case p of {
+        is DropPair(a, ..) { std::console::println("bound a") }
+    }
+    std::console::println("after case")
 }
 
 fun narrowed_field_overwrite() -> Void {
@@ -972,6 +992,8 @@ fun main() -> Void {
     closure_captures()
     std::console::println("closure returning its capture")
     closure_returns_capture()
+    std::console::println("skip pattern on a type with its own drop")
+    case_skip_on_drop_type()
     std::console::println("field written through a narrowed subject")
     narrowed_field_overwrite()
     std::console::println("tuple holding a void")
@@ -1142,6 +1164,11 @@ returned capture
 returned parameter
 dropped 533
 dropped 532
+skip pattern on a type with its own drop
+bound a
+dropped 537
+after case
+dropped 538
 field written through a narrowed subject
 dropped 534
 overwritten

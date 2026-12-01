@@ -13,6 +13,7 @@ import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.pattern_solver;
+import spp.analyse.utils.regions;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -483,10 +484,19 @@ auto spp::analyse::utils::case_utils::ApplySubjectOnMatch(
   CompilerMetaData const &meta)
   -> void {
   // "case x of" takes the symbol itself; "case x.inner of" takes
-  // one region of it, a partial move like any other. A part the
-  // patterns left unbound stays with the subject, which is left
-  // partly moved for its owner to drop the rest of.
+  // one region of it, a partial move like any other. A pattern that
+  // moved a part out of it ("is P(a, ..)") takes it apart, as "let
+  // P(a, ..) = x" does: what it left unbound is dropped part by part,
+  // and its own "drop" does not run (else a "Drop" type with a part
+  // gone was E106). One that moved nothing ("is P(..)") only tested it.
   if (meta.CaseSubject == nullptr or meta.CaseCondition == nullptr) { return; }
   if (meta.CaseSubjectOnMatch != SubjectOnMatch::kTake) { return; }
-  mem_utils::TakeApart(*meta.CaseSubject, *meta.CaseCondition, *meta.CaseCondition, false, sm);
+  const auto region = regions::PlaceOf(*meta.CaseCondition, *sm.CurrentScope);
+  auto const &owner = region.has_value() ? *region->Root : *meta.CaseSubject;
+  const auto moved_a_part = region.has_value() and genex::any_of(
+    memory_state::StateOf(*sm.CurrentScope, owner).PartialMoves, [&](auto const &part) {
+      return part.Of.has_value() and part.Of->Steps.size() > region->Steps.size()
+        and regions::Relate(*region, *part.Of) == regions::MemRegionRelation::Contains;
+    });
+  mem_utils::TakeApart(*meta.CaseSubject, *meta.CaseCondition, *meta.CaseCondition, moved_a_part, sm);
 }
