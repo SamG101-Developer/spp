@@ -798,7 +798,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// Exhaustiveness: a "case" that matches every value of its subject needs no "else" ("PatternSolver"), and a
+// Exhaustiveness: a "case" that matches every value of its subject needs no "else" ("pattern_solver::Solve"), and a
 // branch after every value is matched can never run, so it is an error.
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
@@ -1325,6 +1325,42 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let q = P(a=Owned(n=1_u64), b=Owned(n=2_u64))
     case q of {
       is P(..) { }
+    }
+  }
+)");
+
+// A compared pattern ("== y") borrows its operand, as any comparison does ("Eq::eq(&self, that: &Rhs)"): the operand
+// is still there after the "case", on every path. It was taken as moved on the branch's path (E8 on a later use),
+// while the code only borrowed it, so it leaked there.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CaseExpressionAst,
+  test_valid_compared_operand_is_borrowed, R"(
+  fun f() -> Void {
+    let s = Str::from("a")
+    let y = Str::from("a")
+    case s of {
+      == y { }
+      != y { }
+      else { }
+    }
+    let z = y
+  }
+)");
+
+// The operand is read where it is compared: one moved before the "case" is still an error.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CaseExpressionAst,
+  test_invalid_compared_operand_moved_before,
+  SppUninitializedMemoryUseError, R"(
+  fun eat(x: Str) -> Void { }
+
+  fun f() -> Void {
+    let s = Str::from("a")
+    let y = Str::from("a")
+    eat(y)
+    case s of {
+      == y { }
+      else { }
     }
   }
 )");
