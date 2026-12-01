@@ -13,6 +13,7 @@ use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct LocalVariableAst);
+use(spp::asts, struct LocalVariableDestructureSkipMultipleArgumentsAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::codegen, struct LlvmCtx);
@@ -36,6 +37,24 @@ namespace spp::analyse::utils::destructure_utils {
   SPP_EXP_FUN auto BindDestructureTemporary(
     ExpressionAst *val, Shared<TypeAst> const &val_type,
     ScopeManager &sm) -> Shared<IdentifierAst>;
+
+  /// The one ".." in "elems", or null; a second is an error.
+  SPP_EXP_FUN auto SingleRest(
+    LocalVariableAst const &self, Vec<Unique<LocalVariableAst>> const &elems)
+    -> LocalVariableDestructureSkipMultipleArgumentsAst const*;
+
+  /// What a destructure's elements index: "val" when it names a place (or
+  /// the "let" is uninitialized), else a hidden temporary bound to it
+  /// ("tmp_name", cleared otherwise, as a clone may carry one).
+  SPP_EXP_FUN auto MaterializeDestructureValue(
+    ExpressionAst *val, Shared<TypeAst> const &val_type, Shared<IdentifierAst> &tmp_name,
+    ScopeManager &sm, CompilerMetaData const &meta) -> ExpressionAst const*;
+
+  /// One element's "let" ("let <var> = <value>"), marked as from a case
+  /// pattern if the destructure is, analysed and kept in "new_asts".
+  SPP_EXP_FUN auto AddElementLet(
+    Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value, bool from_case_pattern,
+    Vec<Unique<LetStatementInitializedAst>> &new_asts, ScopeManager *sm, CompilerMetaData *meta) -> void;
 
   /// What an array or tuple destructure ("let [a, b] = x", "let (a, ..r) = t")
   /// supplies to "DestructureSequenceStage7": the only parts the two kinds do

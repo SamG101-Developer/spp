@@ -15,11 +15,9 @@ import spp.analyse.utils.type_resolution;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_ast;
-import spp.asts.local_variable_destructure_array_ast;
+import spp.asts.local_variable_destructure_ast;
 import spp.asts.local_variable_destructure_attribute_binding_ast;
-import spp.asts.local_variable_destructure_object_ast;
 import spp.asts.local_variable_destructure_skip_multiple_arguments_ast;
-import spp.asts.local_variable_destructure_tuple_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.token_ast;
@@ -33,11 +31,9 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, LocalVariableAst);
-use_alias(spp::asts, LocalVariableDestructureArrayAst);
+use_alias(spp::asts, LocalVariableDestructureAst);
 use_alias(spp::asts, LocalVariableDestructureAttributeBindingAst);
-use_alias(spp::asts, LocalVariableDestructureObjectAst);
 use_alias(spp::asts, LocalVariableDestructureSkipMultipleArgumentsAst);
-use_alias(spp::asts, LocalVariableDestructureTupleAst);
 use_alias(spp::asts, LocalVariableSingleIdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
@@ -58,14 +54,8 @@ auto spp::asts::CollectBoundNames(LocalVariableAst const &var, spp::Vec<Identifi
   if (auto const *single = var.To<LocalVariableSingleIdentifierAst>(); single != nullptr) {
     out.emplace_back(single->Alias != nullptr ? single->Alias->Name.get() : single->Name.get());
   }
-  else if (auto const *tup = var.To<LocalVariableDestructureTupleAst>(); tup != nullptr) {
-    for (auto const &elem : tup->Elems) { CollectBoundNames(*elem, out); }
-  }
-  else if (auto const *arr = var.To<LocalVariableDestructureArrayAst>(); arr != nullptr) {
-    for (auto const &elem : arr->Elems) { CollectBoundNames(*elem, out); }
-  }
-  else if (auto const *obj = var.To<LocalVariableDestructureObjectAst>(); obj != nullptr) {
-    for (auto const &elem : obj->Elems) { CollectBoundNames(*elem, out); }
+  else if (auto const *destructure = var.To<LocalVariableDestructureAst>(); destructure != nullptr) {
+    for (auto const &elem : destructure->Elems) { CollectBoundNames(*elem, out); }
   }
   else if (auto const *attr = var.To<LocalVariableDestructureAttributeBindingAst>(); attr != nullptr) {
     CollectBoundNames(*attr->Val, out);

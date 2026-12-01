@@ -304,15 +304,10 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
     if (IsLogicalOperator()) {
       _NestChainRight();
 
-      // An owned "Bool" each (a borrow is not one); the type is only spelled out for the error.
-      // Held, not passed through: the error's arguments are bound as references, and these types are nobody
-      // else's - the temporary they came back in would be gone before the error was built.
+      // An owned "Bool" each (a borrow is not one).
       const auto what = Str("\"") + TokOp->TokenData + "\" expression";
       Lhs->Stage7_AnalyseSemantics(sm, meta);
-      if (not type_predicates::IsTypeBool(Lhs->InferTypeRef(sm, meta), *sm->CurrentScope)) {
-        const auto lhs_ty = Lhs->InferType(sm, meta);
-        Raise<SppExpressionNotBooleanError>(ERR_ARGS(*Lhs, *lhs_ty, what));
-      }
+      common_errors::RequireBool(*Lhs, what, sm, meta);
 
       // Where an "and"'s left operand is true, what it bound holds: its
       // right operand is then analysed in a scope of its own, holding
@@ -328,10 +323,7 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
         _DeclareLhsBound(*sm->CurrentScope);
       }
       Rhs->Stage7_AnalyseSemantics(sm, meta);
-      if (not type_predicates::IsTypeBool(Rhs->InferTypeRef(sm, meta), *sm->CurrentScope)) {
-        const auto rhs_ty = Rhs->InferType(sm, meta);
-        Raise<SppExpressionNotBooleanError>(ERR_ARGS(*Rhs, *rhs_ty, what));
-      }
+      common_errors::RequireBool(*Rhs, what, sm, meta);
       if (scoped) { sm->MoveOutOfCurrentScope(); }
 
       _LogicalAnalysed = true;

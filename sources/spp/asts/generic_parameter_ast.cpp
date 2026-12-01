@@ -538,10 +538,7 @@ auto spp::asts::GenericParameterAst::_AnalyseCompConstraint(
     meta->AssignmentTargetType = generate::common_types_precompiled::BOOL;
     CompConstraint->Stage7_AnalyseSemantics(read_sm, meta);
   }
-  if (not type_predicates::IsTypeBool(CompConstraint->InferTypeRef(read_sm, meta), *read_sm->CurrentScope)) {
-    const auto constraint_type = CompConstraint->InferType(read_sm, meta);
-    Raise<SppExpressionNotBooleanError>(ERR_ARGS(*CompConstraint, *constraint_type, "comp generic constraint"));
-  }
+  common_errors::RequireBool(*CompConstraint, "comp generic constraint", read_sm, meta);
 
   // Folded only where its parameters are bound, so whether it is a
   // compile-time value is read off its parts here.
