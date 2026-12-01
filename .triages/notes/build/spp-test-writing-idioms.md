@@ -16,6 +16,8 @@ Collected while writing std unit tests — each of these was found by a failed b
 - **`Vec` and `drop` are in scope unqualified** in std test modules; everything else needs its full path, and the path mirrors directories *plus filename* — `src/std/rc/rc.spp` is `std::rc::rc::Rc`, not `std::rc::Rc`.
 - **Keywords that bite as identifiers:** `of` and `ext` cannot be variable or function names.
 - **No escape sequences in string literals** — `\"` is a syntax error.
+- **Deref is postfix `@`** (`x@`, `v[i]@`); there is no prefix `*`. A `Vec` from values is `Vec::from(&[1, 2, 3])` (a
+  borrowed array literal; `Vec::from([..])` is E51), else `Vec[T]()` then `append`, not `push`.
 - `RawBuf` indexes to `&T or None`, not a plain borrow, so `buf[i]@` does not compile; use `take_at`.
 - **`unwrap_or` evaluates its fallback eagerly** — it is an ordinary argument. Use **`unwrap_or_else`** with a closure when the fallback is expensive or can fault. A real bug came from this: `TimePoint::duration_since` fell back on an expression that underflowed and aborted in exactly the case where the fallback was not needed.
 - Test groups: `!test(group="std/x/y")` in `tst/std/x/y.spp`. `spp test` takes **at most one** `-g`.
