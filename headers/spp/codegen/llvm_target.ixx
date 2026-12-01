@@ -60,6 +60,10 @@ namespace spp::codegen {
   /// The selected target's "GnuTripleOf".
   SPP_EXP_FUN auto TargetGnuTriple() -> char const*;
 
+  /// The selected target's data layout, as every module is given it: the sizes
+  /// and alignments a type is measured with before any module exists.
+  SPP_EXP_FUN auto TargetDataLayout() -> llvm::DataLayout const&;
+
   /// The width of a pointer on the selected target, in bits: what
   /// "USize" is, through "!cfg(pointer_width=...)".
   SPP_EXP_FUN auto TargetPointerBits() -> std::uint32_t;

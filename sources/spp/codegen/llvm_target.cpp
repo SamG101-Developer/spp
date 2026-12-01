@@ -56,6 +56,11 @@ namespace spp::codegen {
   /// can no longer change.
   static auto IsMachineBuilt() -> bool&;
 
+  /// The CPU a triple is built for when none is selected: LLVM's
+  /// "generic", where that is the target's baseline.
+  static auto BaselineCpu(
+    llvm::Triple const &triple) -> Str;
+
   /// The triple the host llvm was configured for, normalised
   /// once. Read from llvm so that an arm64 or windows build
   /// asks its own backend for a layout and code generator
@@ -94,6 +99,27 @@ auto spp::codegen::SelectedTriple() -> Str& {
   // Static string returned as a mutable reference for writing into.
   static auto triple = Str();
   return triple;
+}
+
+auto spp::codegen::BaselineCpu(
+  llvm::Triple const &triple) -> Str {
+  // On sparc64 LLVM's "generic" is the 32-bit V8, which cannot load
+  // 64 bits: there, V9, as LLVM itself picks when given no CPU.
+  if (triple.isSPARC64()) {
+    return "v9";
+  }
+
+  // On 32-bit x86 "generic" has no SSE2, so a half crosses a libcall
+  // in %ax where libgcc's __truncdfhf2 and co. use XMM0, as the i386
+  // psABI has "_Float16" do: there, Pentium 4, as Rust's i686 targets.
+  else if (triple.getArch() == llvm::Triple::x86) {
+    return "pentium4";
+  }
+
+  // Everywhere else "generic" is the target's baseline.
+  else {
+    return "generic";
+  }
 }
 
 auto spp::codegen::SelectedCpu() -> Str& {
@@ -218,12 +244,10 @@ auto spp::codegen::SelectedTargetMachine() -> llvm::TargetMachine* {
       features = "+secure-plt";
     }
 
-    // LLVM's "generic" CPU is each target's baseline, but on
-    // sparc64 it is the 32-bit V8, which cannot load 64 bits:
-    // there, V9, as LLVM itself picks when given no CPU. "native"
-    // is this machine's CPU, with the features it reports, on top
-    // of the baseline's; any other is a CPU name "SelectCpu" checked.
-    auto cpu = Str(triple.isSPARC64() ? "v9" : "generic");
+    // "native" is this machine's CPU, with the features it reports,
+    // on top of the baseline's; any other is a CPU name "SelectCpu"
+    // checked.
+    auto cpu = BaselineCpu(triple);
     if (SelectedCpu() == "native") {
       cpu = llvm::sys::getHostCPUName().str();
       for (auto const &feature : llvm::sys::getHostCPUFeatures()) {
@@ -350,15 +374,22 @@ auto spp::codegen::TargetGnuTriple() -> char const* {
   return gnu.c_str();
 }
 
+auto spp::codegen::TargetDataLayout() -> llvm::DataLayout const& {
+  // Off the selected machine, as "ApplyTargetToModule" gives each
+  // module its layout, so a size measured in analysis is the one
+  // codegen lays the type out with.
+  static const auto layout = [] {
+    auto const *const machine = SelectedTargetMachine();
+    SPP_ASSERT(machine != nullptr);
+    return machine->createDataLayout();
+  }();
+  return layout;
+}
+
 auto spp::codegen::TargetPointerBits() -> std::uint32_t {
   // From the data layout, not the architecture: x32 and its kind
   // are 64-bit architectures with 32-bit pointers.
-  static const auto bits = [] {
-    auto const *const machine = SelectedTargetMachine();
-    SPP_ASSERT(machine != nullptr);
-    return machine->createDataLayout().getPointerSizeInBits(0);
-  }();
-  return bits;
+  return TargetDataLayout().getPointerSizeInBits(0);
 }
 
 auto spp::codegen::TargetSizeType(
