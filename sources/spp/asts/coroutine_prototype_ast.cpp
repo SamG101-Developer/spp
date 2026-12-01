@@ -182,7 +182,7 @@ auto spp::asts::CoroutinePrototypeAst::Stage7_AnalyseSemantics(
     Impl->Stage7_AnalyseSemantics(sm, meta);
     sm->MoveOutOfCurrentScope();
   }
-  meta->LoopJoins.clear();
+  meta->EnclosingLoops.clear();
   _Stage7 = _Stage7Progress::kDone;
 }
 

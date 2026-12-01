@@ -67,18 +67,6 @@ use_alias(spp::asts, StatementAst);
 use_alias(spp::asts, TokenAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
-namespace spp::analyse::utils::operator_desugaring {
-  /// "let <name> = value" for a chain's middle operand, declared in the block it is written in.
-  static auto ChainLet(Unique<ExpressionAst> &&value, Shared<IdentifierAst> const &name)
-    -> Unique<LetStatementInitializedAst>;
-}
-
-auto spp::analyse::utils::operator_desugaring::ChainLet(
-  Unique<ExpressionAst> &&value, Shared<IdentifierAst> const &name)
-  -> Unique<LetStatementInitializedAst> {
-  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, AstClone(name), nullptr);
-  return MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
-}
 
 auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
   BinaryExpressionAst &bin_expr, ScopeManager *const sm,
@@ -140,7 +128,7 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
   for (auto k = 2uz; k < n; ++k) {
     if (not bound(k)) { continue; }
     auto name = MakeShared<IdentifierAst>(operands[k]->PosStart(), "$cmp." + spp::utils::Uid());
-    lets[k] = ChainLet(std::move(operands[k]), name);
+    lets[k] = MakeLet(AstClone(name), std::move(operands[k]));
     operands[k] = AstClone(name);
   }
   auto rest = Unique<ExpressionAst>(cmp(name_of(n - 1), n - 1, std::move(operands[n])));
@@ -219,16 +207,10 @@ auto spp::analyse::utils::operator_desugaring::ConvertIsExprToCase(
   auto no_match_body = MakeUnique<InnerScopeExpressionAst>(
     nullptr, std::move(no_match_members), nullptr);
 
-  auto else_patterns = Vec<Unique<CasePatternVariantAst>>();
-  else_patterns.emplace_back(MakeUnique<CasePatternVariantElseAst>(nullptr));
-
-  auto branch = MakeUnique<CaseExpressionBranchAst>(
-    AstClone(is_expr.TokOp), std::move(patterns), nullptr, std::move(match_body));
-  auto else_branch = MakeUnique<CaseExpressionBranchAst>(
-    nullptr, std::move(else_patterns), nullptr, std::move(no_match_body));
   auto branches = Vec<Unique<CaseExpressionBranchAst>>();
-  branches.emplace_back(std::move(branch));
-  branches.emplace_back(std::move(else_branch));
+  branches.emplace_back(MakeUnique<CaseExpressionBranchAst>(
+    AstClone(is_expr.TokOp), std::move(patterns), nullptr, std::move(match_body)));
+  branches.emplace_back(CaseExpressionBranchAst::Else(std::move(no_match_body)));
 
   // Construct and return the case expression AST.
   auto case_expr = MakeUnique<CaseExpressionAst>(

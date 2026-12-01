@@ -148,11 +148,8 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
 
   // Build the "else" branch with the residual unwrap, which will
   // get returned/yielded (depending on the function flavour).
-  auto else_patterns = Vec<Unique<CasePatternVariantAst>>();
-  else_patterns.emplace_back(MakeUnique<CasePatternVariantElseAst>(nullptr));
   auto branches = Vec<Unique<CaseExpressionBranchAst>>();
-  branches.emplace_back(
-    MakeUnique<CaseExpressionBranchAst>(nullptr, std::move(else_patterns), nullptr, std::move(residual_body)));
+  branches.emplace_back(CaseExpressionBranchAst::Else(std::move(residual_body)));
 
   // Build the `case` expression with the value "branch" as the
   // main case body, and attach the else branch.

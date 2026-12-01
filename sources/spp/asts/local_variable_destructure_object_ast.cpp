@@ -179,9 +179,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
   // elements index, so it is layered on top of the temporary rather than on the value.
   if (_FromCasePattern and not conv_only_mismatch and not same_type) {
     const auto uid_name = MakeShared<IdentifierAst>(PosStart(), Uid());
-    auto uid_var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, uid_name, nullptr);
-    _CondLet = MakeUnique<LetStatementInitializedAst>(
-      nullptr, std::move(uid_var), nullptr, nullptr, AstClone(effective_val));
+    _CondLet = MakeLet(uid_name, AstClone(effective_val));
     _CondLet->Stage7_AnalyseSemantics(sm, meta);
     _CondSymbol = sm->CurrentScope->FindVarSymbol(uid_name.get())->SharedFromThis<VariableSymbol>();
 
