@@ -284,14 +284,16 @@ auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
     holder = attr;
   }
   if (holder == nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *Name, "no attribute holding the pointee")); }
-  auto const *const part = holder->Type->LastTypePart();
+  // cppcheck-suppress nullPointerRedundantCheck
+  auto const &held = *holder->Type;
+  auto const *const part = held.LastTypePart();
   const auto args = part->GnArgGroup->GetTypeArgs();
-  const auto is_non_null = holder->Type->GetConvention() == nullptr
-    and TypeRef::ForKindCheck(*holder->Type, *sm.CurrentScope).IsA(*NON_NULL, *sm.CurrentScope);
+  const auto is_non_null = held.GetConvention() == nullptr
+    and TypeRef::ForKindCheck(held, *sm.CurrentScope).IsA(*NON_NULL, *sm.CurrentScope);
   const auto of_pointee = args.size() == 1 and args[0]->TypeVal->LastTypePart()->Name == pointee.Name
     and args[0]->TypeVal->TypeParts().size() == 1 and args[0]->TypeVal->LastTypePart()->GnArgGroup->Args.empty();
   if (not is_non_null or not of_pointee) {
-    Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *holder->Type, "the pointee held other than as NonNull[T]"));
+    Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, held, "the pointee held other than as NonNull[T]"));
   }
 }
 
