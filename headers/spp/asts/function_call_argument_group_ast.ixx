@@ -19,6 +19,7 @@ use(spp::analyse::scopes, struct TypeRef);
 /// A group of function call arguments, grouping multiple
 /// positional or keyword arguments together in a function call.
 SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
+  SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(FunctionCallArgumentGroupAst);
 
   /// The "(" token that opens the argument group.
@@ -78,3 +79,5 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
 
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::FunctionCallArgumentGroupAst)
