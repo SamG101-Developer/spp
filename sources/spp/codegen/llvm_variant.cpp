@@ -7,12 +7,17 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
+import spp.asts.generic_argument_ast;
+import spp.asts.generic_argument_group_ast;
 import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_ctx;
+import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
 import spp.utils.types;
+import spp.utils.uid;
 import genex;
 import llvm;
 import std;
@@ -24,6 +29,7 @@ constexpr auto kVariantTagBits = 64u;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::asts, TypeAst);
 
 namespace spp::codegen {
   /// "source_tag" translated through "map" (each pair a source tag and the
@@ -40,6 +46,14 @@ namespace spp::codegen {
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
     Vec<Pair<std::uint64_t, std::uint64_t>> const &map, std::uint64_t source_count,
     Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+
+  /// A pattern can name a type narrower than any one alternative
+  /// of its subject. For example, given a condition of the type
+  /// "Opt[Opt[T]]", we need to allow "Some[Some[T]]" - ie inner
+  /// variant narrowing.
+  static auto NarrowedLevel(
+    TypeAst const &pattern, TypeAst const &alt,
+    Scope const &scope) -> Pair<Shared<TypeAst>, Shared<TypeAst>>;
 }
 
 /// [CHECKED]
@@ -269,4 +283,109 @@ auto spp::codegen::NarrowVariant(
   }
   const auto source_count = type_members::VariantMemberRefs(source, scope).size();
   return RetagVariant(source_ptr, source, target, map, source_count, name, ctx);
+}
+
+auto spp::codegen::NarrowedLevel(
+  TypeAst const &pattern, TypeAst const &alt,
+  Scope const &scope) -> Pair<Shared<TypeAst>, Shared<TypeAst>> {
+  using namespace analyse::utils;
+  const auto arg_at = [](TypeAst const &t, const std::size_t i) -> Shared<TypeAst> {
+    auto const &args = t.LastTypePart()->GnArgGroup->Args;
+    return i < args.size() ? args[i]->TypeVal : nullptr;
+  };
+
+  for (auto i = 0uz; i < pattern.LastTypePart()->GnArgGroup->Args.size(); ++i) {
+    const auto p = arg_at(pattern, i);
+    const auto a = arg_at(alt, i);
+    // An argument can be absent on either side: the accessor above reads "TypeVal", which a comp argument
+    // does not have, and the two argument lists need not be the same length.
+    if (p == nullptr or a == nullptr) { continue; }
+
+    // Check that a variant is being considered, and that
+    // we don't have a direct (non-narrowing) match.
+    if (not type_predicates::IsTypeVariant(TypeRef::ForKindCheck(*a, scope), scope)) { continue; }
+    const auto a_ref = TypeRef::Of(*a, scope);
+    const auto p_ref = TypeRef::Of(*p, scope);
+    if (type_compare::TypeEq(a_ref, p_ref, scope, scope)) { continue; }
+    if (GetVariantIndexOfMember(a_ref, p_ref, scope).has_value()) {
+      return {p, a};
+    }
+  }
+  return {nullptr, nullptr};
+}
+
+auto spp::codegen::NarrowedPayloadPtr(
+  llvm::Value *subject_ptr, Shared<TypeAst> subject_type, Shared<TypeAst> pattern_type,
+  Scope const &scope, Str const &label, LlvmCtx *ctx) -> llvm::Value* {
+  using namespace analyse::utils;
+  const auto uid = "." + spp::utils::Uid();
+
+  // A borrowed subject's storage holds the address of the
+  // variant rather than the variant.
+  auto variant_ptr = subject_ptr;
+  if (subject_type->GetConvention() != nullptr) {
+    variant_ptr = ctx->Builder.CreateLoad(
+      llvm::PointerType::get(*ctx->Context, 0), variant_ptr, label + ".subject" + uid);
+  }
+
+  // Each level of the pattern selects a member of the subject
+  // it applies to, whose payload is the subject of the level
+  // below ("Some[Some[T]]" on "Opt[Opt[T]]"). The walk lands on
+  // the innermost payload, which is where the narrowed bindings
+  // live.
+  auto current_ptr = variant_ptr;
+
+  for (auto level = 0uz; ; ++level) {
+    // Named per level, and that matters: several values are
+    // emitted for each one, and this build of llvm does not
+    // handle a repeated value name well - reusing a single
+    // uid across the levels made the whole pattern miscompile,
+    // non-deterministically.
+    const auto level_uid = uid + "." + std::to_string(level);
+    const auto llvm_subject_ty = scope.FindTypeSymbol(
+      subject_type->WithoutConvention().get())->LlvmInfo->LlvmType;
+    SPP_ASSERT(llvm_subject_ty != nullptr);
+
+    // A variant can hold a borrow as a member in its own
+    // right ("&S32 or GenDone", which is what resuming a
+    // "Gen[&S32]" gives), and then the convention is part
+    // of what identifies the member rather than something
+    // attached to the pattern, so the exact type is tried
+    // first.
+    const auto subject_ref = TypeRef::Of(*subject_type, scope);
+    const auto pattern_ref = TypeRef::Of(*pattern_type, scope);
+    auto tag = GetVariantIndexOfMember(
+      subject_ref, pattern_ref, scope);
+    if (not tag.has_value()) {
+      tag = GetVariantIndexOfMember(
+        subject_ref, pattern_ref.WithoutConvention(), scope);
+    }
+
+    // A pattern naming several of the subject's members at once
+    // ("is Opt[S32](..)" on "Some[S32] or None or GenDone") is
+    // not one member, so it binds the value re-tagged as that
+    // narrower variant.
+    if (not tag.has_value()) {
+      // The pattern's tag check has already tested that the subject
+      // holds one of the pattern's members.
+      const auto narrowed = NarrowVariant(
+        current_ptr, TypeRef::Of(*subject_type->WithoutConvention(), scope),
+        pattern_ref.WithoutConvention(), scope, label + ".narrow" + level_uid, ctx);
+      if (narrowed != nullptr) { current_ptr = narrowed; }
+      break;
+    }
+
+    current_ptr = GetVariantPayloadPtr(
+      current_ptr, llvm_subject_ty, label + ".payload" + level_uid, ctx);
+
+    const auto alts = type_members::VariantMembers(
+      *subject_type->WithoutConvention(), scope);
+    if (*tag >= alts.size()) { break; }
+
+    auto [next_pattern, next_subject] = NarrowedLevel(*pattern_type, *alts[*tag], scope);
+    if (next_pattern == nullptr) { break; }
+    pattern_type = std::move(next_pattern);
+    subject_type = std::move(next_subject);
+  }
+  return current_ptr;
 }
