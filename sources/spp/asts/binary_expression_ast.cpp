@@ -225,11 +225,13 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
 
   // A fold reads its tuple's elements off it and combines them, for "t = (0, 1, 2, 3)": ".. + t" from the left,
   // "(((t.0 + t.1) + t.2) + t.3)", and "t + .." from the right, "(t.0 + (t.1 + (t.2 + t.3)))".
+  // A comparison's fold is a chain, which reads the same from either end, so it is nested from the left.
+  const auto is_comparison = genex::contains(operator_desugaring::kBinComparisonOps, TokOp->TokenType);
   const auto from_fold = Lhs->To<FoldExpressionAst>() != nullptr or Rhs->To<FoldExpressionAst>() != nullptr;
   const auto from_left = Lhs->To<FoldExpressionAst>() != nullptr;
   if (from_fold) {
     auto elems = from_left ? _FoldElements(Rhs, *Lhs, sm, meta) : _FoldElements(Lhs, *Rhs, sm, meta);
-    if (from_left) {
+    if (from_left or is_comparison) {
       Lhs = std::move(elems[0]);
       Rhs = std::move(elems[1]);
       for (auto &&elem : elems | genex::views::move | genex::views::drop(2)) {
@@ -248,7 +250,6 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   }
 
   // A fold of an arithmetic operator is a call per pair; one of a comparison is a chain ("t.0 < t.1 < t.2"), below.
-  const auto is_comparison = genex::contains(operator_desugaring::kBinComparisonOps, TokOp->TokenType);
   if (from_fold and not is_comparison) {
     _MappedFn = operator_desugaring::ConvertBinExprToFnCall(*this, sm, meta);
     _MappedFn->Stage7_AnalyseSemantics(sm, meta);
