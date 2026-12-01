@@ -27,11 +27,4 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantElseAst final : CasePatternVaria
   auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
 
   auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void override;
-
-  auto MarkForIterLoopExit() -> void;
-
-  SPP_ATTR_NODISCARD auto MarkedForIterLoopExit() const -> bool;
-
-private:
-  bool _ForIterLoopExit;
 };

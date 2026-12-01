@@ -17,8 +17,7 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::CasePatternVariantElseAst::CasePatternVariantElseAst(
   decltype(TokElse) &&tok_else) :
-  TokElse(std::move(tok_else)),
-  _ForIterLoopExit(false) {
+  TokElse(std::move(tok_else)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokElse, lex::SppTokenType::KW_ELSE, "else");
 }
 
@@ -35,12 +34,8 @@ auto spp::asts::CasePatternVariantElseAst::PosEnd() const -> std::size_t {
 }
 
 auto spp::asts::CasePatternVariantElseAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, carrying over the marker
-  // the loop's desugaring set.
-  auto ast = MakeUnique<CasePatternVariantElseAst>(
-    AstClone(TokElse));
-  ast->_ForIterLoopExit = _ForIterLoopExit;
-  return ast;
+  // Clone all the members of the ast.
+  return MakeUnique<CasePatternVariantElseAst>(AstClone(TokElse));
 }
 
 auto spp::asts::CasePatternVariantElseAst::ToString() const -> Str {
@@ -61,16 +56,6 @@ auto spp::asts::CasePatternVariantElseAst::EvaluateCompTime(
   ScopeManager *, CompilerMetaData *meta) -> void {
   // The "else" pattern always matches, so return "true".
   meta->CompTimeResult = BooleanLiteralAst::True(TokElse->PosStart());
-}
-
-auto spp::asts::CasePatternVariantElseAst::MarkForIterLoopExit() -> void {
-  // Simple setter for marking the else from a loop exit.
-  _ForIterLoopExit = true;
-}
-
-auto spp::asts::CasePatternVariantElseAst::MarkedForIterLoopExit() const -> bool {
-  // Simple getter for the loop exit marker.
-  return _ForIterLoopExit;
 }
 
 SPP_MOD_END
