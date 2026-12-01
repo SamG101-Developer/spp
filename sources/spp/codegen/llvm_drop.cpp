@@ -168,7 +168,6 @@ auto spp::codegen::EmitDrop(
 
   // Each part is read where it was found ("TypePart::Where").
   const auto parts = GetAllParts(type, *sm->CurrentScope);
-  const auto i32_ty = llvm::Type::getInt32Ty(*ctx->Context);
 
   // Reverse order: the last part built is the first one
   // destroyed, mirroring the order they were initialized in.
@@ -191,13 +190,8 @@ auto spp::codegen::EmitDrop(
     // An array is one value repeated, so its elements are reached by indexing into it; a tuple's and a struct's
     // are separate fields, found through the layout's index map: the S++ layout re-orders a struct's fields to
     // minimise padding, and a tuple's leaves out its valueless ("Void") elements.
-    const auto part_ptr = is_arr
-      ? ctx->Builder.CreateInBoundsGEP(
-        elem_ty, ptr,
-        {llvm::ConstantInt::get(i32_ty, 0), llvm::ConstantInt::get(i32_ty, static_cast<std::uint32_t>(part.Index))},
-        "drop.elem" + uid + "." + part.Step->Val)
-      : ctx->Builder.CreateStructGEP(
-        elem_ty, ptr, GetPhysicalFieldIndex(*type_sym.LlvmInfo, part.Index), "drop.field" + uid + "." + part.Step->Val);
+    const auto part_ptr = EmitPartPtr(
+      elem_ty, *type_sym.LlvmInfo, ptr, part.Index, is_arr, "drop.part" + uid + "." + part.Step->Val, ctx);
     EmitDrop(part.Ref, part_ptr, sm, meta, ctx, part_moved, under_part(taken_apart));
   }
 }

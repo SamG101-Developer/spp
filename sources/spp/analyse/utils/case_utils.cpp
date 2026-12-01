@@ -103,7 +103,6 @@ auto spp::analyse::utils::case_utils::AddressAt(
 ->
 llvm::Value * {
   const auto uid = "." + spp::utils::Uid();
-  const auto i32_ty = llvm::Type::getInt32Ty(*ctx->Context);
   auto ptr = subject_ptr;
   for (auto const &step : path) {
     SPP_ASSERT(step.Of.Symbol != nullptr);
@@ -114,21 +113,13 @@ llvm::Value * {
       continue;
     }
 
-    const auto index = static_cast<std::uint32_t>(step.Index);
-    if (type_predicates::IsTypeArray(step.Of, scope)) {
-      ptr = ctx->Builder.CreateInBoundsGEP(
-        llvm_of_ty, ptr, {llvm::ConstantInt::get(i32_ty, 0), llvm::ConstantInt::get(i32_ty, index)},
-        "case.pattern.elem_ptr" + uid);
-    }
-    else if (std::isdigit(static_cast<unsigned char>(step.Name->Val[0]))) {
-      const auto field_index = codegen::GetPhysicalFieldIndex(*step.Of.Symbol->LlvmInfo, index);
-      ptr = ctx->Builder.CreateStructGEP(llvm_of_ty, ptr, field_index, "case.pattern.elem_ptr" + uid);
-    }
-    else {
-      const auto decl_index = type_members::GetFieldIndexInType(*step.Of.Symbol, *step.Name);
-      const auto field_index = codegen::GetPhysicalFieldIndex(*step.Of.Symbol->LlvmInfo, decl_index);
-      ptr = ctx->Builder.CreateStructGEP(llvm_of_ty, ptr, field_index, "case.pattern.field_ptr" + uid);
-    }
+    // A tuple's or an array's element by its position, a class's
+    // field by its name's declaration index.
+    const auto by_position = std::isdigit(static_cast<unsigned char>(step.Name->Val[0])) != 0;
+    const auto index = by_position ? step.Index : type_members::GetFieldIndexInType(*step.Of.Symbol, *step.Name);
+    ptr = codegen::EmitPartPtr(
+      llvm_of_ty, *step.Of.Symbol->LlvmInfo, ptr, index, type_predicates::IsTypeArray(step.Of, scope),
+      "case.pattern.part_ptr" + uid, ctx);
     if (step.Through) {
       ptr = ctx->Builder.CreateLoad(llvm::PointerType::get(*ctx->Context, 0), ptr, "case.pattern.through" + uid);
     }
@@ -183,7 +174,6 @@ auto spp::analyse::utils::case_utils::EmitPatternChecks(
   // Each check in turn, against the subject the hidden borrow
   // points at; the first that fails skips the rest, so nothing
   // reads a payload its variant does not hold.
-  using pattern_solver::PatternCheck;
   if (checks.empty()) { return llvm::ConstantInt::getTrue(*ctx->Context); }
   SPP_ASSERT(plan.Subject != nullptr and plan.Subject->LlvmInfo->Alloca != nullptr);
 
@@ -263,7 +253,6 @@ auto spp::analyse::utils::case_utils::ResolvePatternChecks(
   // does not; a value that is no object says nothing, so passes).
   // A literal holds when its "eq" call does; one whose value the
   // subject does not have (another member of a variant) does not.
-  using pattern_solver::PatternCheck;
   for (auto const &check : checks) {
     if (check.K == PatternCheck::Kind::Tag) {
       const auto subject = plan.Subject != nullptr ? plan.Subject->CompTimeValue.get() : nullptr;
@@ -339,39 +328,28 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
   // lookup can reach one symbol by more than one route.
   auto var_syms = Vec<VariableSymbol*>();
   auto var_syms_seen = Set<VariableSymbol const*>();
-
-  // Add every symbol into the "seen" set. If it was inserted
-  // into the set, ie not a duplicate, insert it into the main
-  // vector too.
-  for (auto sym : sm->CurrentScope->GetAllVarSymbols()) {
-    if (var_syms_seen.insert(sym).second) { var_syms.emplace_back(sym); }
-  }
+  const auto add = [&](VariableSymbol *sym) { if (var_syms_seen.insert(sym).second) { var_syms.emplace_back(sym); } };
+  for (auto *const sym : sm->CurrentScope->GetAllVarSymbols()) { add(sym); }
   if (const auto flow = memory_state::FlowOf(*sm->CurrentScope); flow != nullptr) {
-    for (auto const &[sym, _] : flow->States) {
-      if (var_syms_seen.insert(sym).second) {
-        var_syms.emplace_back(const_cast<VariableSymbol*>(sym));
-      }
-    }
+    for (auto const &[sym, _] : flow->States) { add(const_cast<VariableSymbol*>(sym)); }
   }
-  for (auto *const sym : condition_temporaries) {
-    if (var_syms_seen.insert(sym).second) { var_syms.emplace_back(sym); }
-  }
+  for (auto *const sym : condition_temporaries) { add(sym); }
 
   // The state each branch starts from, and the path that falls
   // through every branch, where there is one: the state before
   // the "case", with the moves of the guards passed over carried
   // on ("CarryGuardMoves"). Each branch's state is kept to be
-  // joined.
+  // joined: path "i" is branch "i"'s, and the last falls through.
   const auto owners = drop_utils::OwnersAround(*sm->CurrentScope, meta);
   auto pre_analysis = memory_state::SnapshotSymbols(var_syms, *sm->CurrentScope);
-  auto paths = Vec<Pair<CaseExpressionBranchAst*, memory_state::ScopeSnapshot>>();
+  auto paths = Vec<memory_state::ScopeSnapshot>();
   for (auto const &[i, branch] : branches | genex::views::enumerate) {
     // The branch applies its match edge to the subject.
     meta->CaseSubjectOnMatch = subject_edges != nullptr
       ? subject_edges->OnMatch[i]
       : SubjectOnMatch::kKeep;
     branch->Stage8_CheckMemory(sm, meta);
-    paths.emplace_back(branch.get(), memory_state::SnapshotSymbols(var_syms, *sm->CurrentScope));
+    paths.emplace_back(memory_state::SnapshotSymbols(var_syms, *sm->CurrentScope));
     memory_state::RestoreSnapshot(pre_analysis);
 
     // Past the first branch, a boolean condition answered false, so
@@ -387,37 +365,31 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
 
   // On the fall-through path, the subject holds whichever
   // members no branch matched.
-  paths.emplace_back(nullptr, pre_analysis);
+  paths.emplace_back(std::move(pre_analysis));
+  const auto branch_of = [&](const std::size_t i) -> CaseExpressionBranchAst* {
+    return i < branches.size() ? branches[i].get() : nullptr;
+  };
 
   // The paths out of the "case": each branch that finishes (one
-  // that diverges leaves no state behind to agree with; worked out
-  // once per branch, as it infers the body's type), is reachable
-  // (not after every value was matched), and is not an iterable
-  // loop's exit "else"; and the fall-through path, where there is
-  // one.
-  auto diverging = Set<CaseExpressionBranchAst const*>();
-  for (auto const &branch : branches) {
-    if (branch->Body->Diverges(sm, meta)) { diverging.insert(branch.get()); }
-  }
+  // that diverges leaves no state behind to agree with), is
+  // reachable (not after every value was matched), and is not an
+  // iterable loop's exit "else"; and the fall-through path, where
+  // there is one. The first branch that finishes is the path
+  // carried on.
   auto const *const else_pattern = not branches.empty()
     ? branches.back()->Patterns[0]->To<CasePatternVariantElseAst>()
     : nullptr;
   auto const *const loop_exit_else = else_pattern != nullptr and else_pattern->MarkedForIterLoopExit()
     ? branches.back().get()
     : nullptr;
-  auto leaving = Set<CaseExpressionBranchAst const*>();
+  auto leaves = Vec<bool>();
+  auto first_finishing = Opt<std::size_t>();
   for (auto const &[i, branch] : branches | genex::views::enumerate) {
-    if (not diverging.contains(branch.get()) and coverage.Reachable[i] and branch.get() != loop_exit_else) {
-      leaving.insert(branch.get());
-    }
+    const auto diverges = branch->BodyDiverges();
+    if (not diverges and not first_finishing.has_value()) { first_finishing = i; }
+    leaves.emplace_back(not diverges and coverage.Reachable[i] and branch.get() != loop_exit_else);
   }
-  const auto leaves = [&](CaseExpressionBranchAst const *branch) {
-    return branch == nullptr ? coverage.FallsThrough : leaving.contains(branch);
-  };
-
-  // The first branch that finishes is the path carried on.
-  const auto non_terminating_branch = genex::find_if(
-    branches, [&](auto const &x) { return not diverging.contains(x.get()); });
+  leaves.emplace_back(coverage.FallsThrough);
 
   // A path is named by its branch, or by the "case" itself
   // where the branch was generated (a lowered "is" builds an
@@ -431,23 +403,21 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
   const auto path_of = [case_named](CaseExpressionBranchAst *branch) -> Ast* {
     return branch != nullptr and branch->PosStart() != 0 ? static_cast<Ast*>(branch) : case_named;
   };
-  const auto first_branch = non_terminating_branch == branches.end() ? case_named : path_of(non_terminating_branch->get());
-  auto const &first_path = non_terminating_branch != branches.end()
-    ? paths.at(static_cast<std::size_t>(genex::iterators::distance(branches.begin(), non_terminating_branch))).second
-    : paths.back().second;
+  const auto first_branch = first_finishing.has_value() ? path_of(branch_of(*first_finishing)) : case_named;
+  auto const &first_path = paths[first_finishing.value_or(branches.size())];
 
   // The state after the "case" is every path's state out of it,
   // joined, each path dropping at its end (the branch's, or the
   // "case"'s for falling through) what of a scope around the "case"
   // it holds and another does not. A branch's own symbols exist only
   // in that branch.
-  auto leaving_paths = Vec<Pair<CaseExpressionBranchAst*, memory_state::ScopeSnapshot const*>>();
+  auto leaving = Vec<std::size_t>();
   auto join_paths = Vec<drop_utils::JoinPath>();
-  for (auto const &[branch_or_null, path] : paths) {
-    if (not leaves(branch_or_null)) { continue; }
-    auto const *const end = branch_or_null != nullptr ? static_cast<Ast const*>(branch_or_null) : parent;
-    leaving_paths.emplace_back(branch_or_null, &path);
-    join_paths.push_back({&path, path_of(branch_or_null), end});
+  for (auto i = 0uz; i < paths.size(); ++i) {
+    if (not leaves[i]) { continue; }
+    auto *const branch = branch_of(i);
+    leaving.emplace_back(i);
+    join_paths.push_back({&paths[i], path_of(branch), branch != nullptr ? static_cast<Ast const*>(branch) : parent});
   }
   auto path_drops = drop_utils::JoinPaths(
     var_syms, join_paths, owners, *sm, meta, drop_utils::JoinPath{&first_path, first_branch, first_branch});
@@ -464,17 +434,18 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
     }
   }
   auto fall_through_drops = Vec<drop_utils::OwnedValue>();
-  for (auto i = 0uz; i < leaving_paths.size(); ++i) {
-    drop_utils::SortNewestFirst(path_drops[i]);
-    if (leaving_paths[i].first == nullptr) { fall_through_drops = std::move(path_drops[i]); }
-    else { drop_utils::AddDrops(leaving_paths[i].first->_Drops.End, std::move(path_drops[i])); }
+  for (auto k = 0uz; k < leaving.size(); ++k) {
+    drop_utils::SortNewestFirst(path_drops[k]);
+    auto *const branch = branch_of(leaving[k]);
+    if (branch == nullptr) { fall_through_drops = std::move(path_drops[k]); }
+    else { drop_utils::AddDrops(branch->_Drops.End, std::move(path_drops[k])); }
   }
 
   // The loans held after the "case", likewise.
   auto &loans = memory_state::LoansOf(*sm->CurrentScope);
   loans = first_path.Loans;
-  for (auto const &[branch_or_null, path] : paths) {
-    if (leaves(branch_or_null)) { memory_state::JoinLoans(loans, path.Loans, first_branch, path_of(branch_or_null)); }
+  for (const auto i : leaving) {
+    memory_state::JoinLoans(loans, paths[i].Loans, first_branch, path_of(branch_of(i)));
   }
   return fall_through_drops;
 }
