@@ -14,6 +14,7 @@ import std;
 use_common(GenericParameterAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct CompConstraintAtom);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericParameterTypeConstraintsAst);
 use(spp::asts, struct TokenAst);
@@ -53,6 +54,17 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   /// the type must be known at compile time. Null for a type
   /// parameter.
   Shared<TypeAst> CompType;
+
+  /// "CompType" read where it was last read ("In", as "Of" was then):
+  /// what every comp argument naming this parameter is analysed
+  /// against ("comp_generics::ExpectCompParamTypes"). Null where the
+  /// type is not concrete ("cmp n: T").
+  struct CompTypeRead {
+    analyse::scopes::Scope const *In = nullptr;
+    TypeAst const *Of = nullptr;
+    Shared<analyse::scopes::TypeRef> Ref;
+  };
+  mutable CompTypeRead CompTypeReadCache;
 
   /// The "and" token separating a comp parameter's type from
   /// its constraint. Null when it has none.
