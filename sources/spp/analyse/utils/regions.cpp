@@ -17,10 +17,12 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_early_return_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
+import spp.asts.postfix_expression_operator_index_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
+import spp.utils.interner;
 import genex;
 import std;
 
@@ -37,6 +39,7 @@ use_alias(spp::asts, IsStaticMemberAccess);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorEarlyReturnAst);
 use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
+use_alias(spp::asts, PostfixExpressionOperatorIndexAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 
@@ -131,14 +134,19 @@ auto spp::analyse::utils::regions::PlaceOf(
       // of the function call operation. Add the part into
       // the steps for the memory location.
       const auto form_op = callee->As<PostfixExpressionAst>()->Op.get();
-      if (const auto static_ = form_op->To<PostfixExpressionOperatorStaticMemberAccessAst>(); static_ != nullptr) {
-        steps.push_back({.Name = static_->Name->NameId(), .Opaque = true});
-      }
-      else {
-        const auto runtime = form_op->As<PostfixExpressionOperatorRuntimeMemberAccessAst>();
-        steps.push_back({.Name = runtime->Name->NameId(), .Opaque = true});
-      }
+      const auto static_ = form_op->To<PostfixExpressionOperatorStaticMemberAccessAst>();
+      const auto name = static_ != nullptr
+        ? static_->Name->NameId()
+        : form_op->As<PostfixExpressionOperatorRuntimeMemberAccessAst>()->Name->NameId();
+      steps.push_back({.Name = name, .Opaque = true});
       cur = receiver;
+    }
+
+    // An index is the call it desugars to: "v[i]" is "v.index_ref(i)", "v[mut i]" "v.index_mut(i)", a step into what
+    // "v" owns rather than into "v" itself (a "Vec" growing moves its buffer).
+    else if (const auto index = postfix->Op->To<PostfixExpressionOperatorIndexAst>(); index != nullptr) {
+      steps.push_back({.Name = spp::utils::Intern(index->TokMut != nullptr ? "index_mut" : "index_ref"), .Opaque = true});
+      cur = postfix->Lhs.get();
     }
 
     // A "?" moves the value out of its operand, into a temporary.

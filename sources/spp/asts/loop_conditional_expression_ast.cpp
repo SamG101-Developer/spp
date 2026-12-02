@@ -287,22 +287,11 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
         auto *const sym = next[i].first;
         auto states = Vec<Pair<MemoryState, Ast*>>();
         states.emplace_back(next[i].second, back.has_value() ? edges[0].At : TokLoop.get());
-        for (auto const &edge : edges) {
-          states.emplace_back(
-            edge.State == nullptr
-              ? memory_state::StateOf(*sm->CurrentScope, *sym)
-              : memory_state::StateIn(*edge.State, *sym),
-            edge.At);
-        }
+        for (auto const &edge : edges) { states.emplace_back(drop_utils::StateOnPath(edge, *sym, *sm->CurrentScope), edge.At); }
         next[i].second = memory_state::JoinAll(std::move(states), *sym, *sm->CurrentScope);
       }
-      const auto loans_on = [&](drop_utils::JoinPath const &edge) -> memory_state::LoanSet const& {
-        return edge.State == nullptr ? memory_state::LoansOf(*sm->CurrentScope) : edge.State->Loans;
-      };
-      auto next_loans = back.has_value() ? back_loans : loans_on(edges[0]);
-      for (auto e = back.has_value() ? 0uz : 1uz; e < edges.size(); ++e) {
-        memory_state::JoinLoans(next_loans, loans_on(edges[e]), edges[0].At, edges[e].At);
-      }
+      auto next_loans = drop_utils::JoinedPathLoans(
+        edges, *sm->CurrentScope, back.has_value() ? &back_loans : nullptr, edges[0].At);
 
       auto const &prior = back.has_value() ? *back : entry;
       auto const &prior_loans = back.has_value() ? back_loans : entry_snapshot.Loans;

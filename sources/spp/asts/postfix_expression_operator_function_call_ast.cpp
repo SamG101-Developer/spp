@@ -156,6 +156,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->_Indirect = _Indirect;
   ast->_CoroRetSym = _CoroRetSym;
   ast->_IsAsync = _IsAsync;
+  ast->IsForwarding = IsForwarding;
   ast->_FoldedAsts = AstCloneVec(_FoldedAsts);
   ast->_FoldCallee = _FoldCallee;
   ast->_FoldArgsScope = _FoldArgsScope;

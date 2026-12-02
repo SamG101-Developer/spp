@@ -281,13 +281,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     // changes what that borrow points at, just as moving it out would, and is
     // refused the same way.
     if (regions::IsAttr(lhs_expr, sm) or lhs_expr->To<IdentifierAst>() != nullptr) {
-      for (auto &loan : loans) {
-        if (loan.Pending) { continue; }
-        if (not loan.Borrowed.Of.has_value()) { continue; }
-        if (loan.Borrowed.Of->Root != lhs_sym) { continue; }
-        borrows::ConflictWith(
-          loan, memory_state::LoanConflict{.Moved = true, .First = memory_state::HeldAt(loan), .Second = lhs_expr}, *sm);
-      }
+      borrows::ConflictWithLoansOn(loans, *lhs_sym, *lhs_expr, *sm);
     }
 
     // For an attribute-based left-hand-side, we ensure that the object is valid

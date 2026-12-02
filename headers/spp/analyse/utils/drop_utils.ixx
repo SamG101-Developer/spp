@@ -11,6 +11,7 @@ use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::analyse::utils::memory_state, struct Loan);
 use(spp::analyse::utils::memory_state, struct MemoryState);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
 use(spp::analyse::utils::regions, struct PlaceStep);
@@ -116,9 +117,19 @@ namespace spp::analyse::utils::drop_utils {
     Map<VariableSymbol const*, Scope const*> const &owners, ScopeManager &sm, CompilerMetaData *meta,
     Opt<JoinPath> const &carried = Nullopt) -> Vec<Vec<OwnedValue>>;
 
-  /// The loans held where "paths" meet: "carried"'s (else the first
-  /// path's), joined with every path's, as "JoinPaths" joins states.
-  /// A path with no state is the state now.
+  /// "sym"'s state on "path": its snapshot's, or the state now for a
+  /// path with none.
+  SPP_EXP_FUN auto StateOnPath(
+    JoinPath const &path, VariableSymbol const &sym, Scope const &scope) -> memory_state::MemoryState;
+
+  /// The loans held where "paths" meet: "carried" (named by
+  /// "carried_at"; else the first path's), joined with every path's,
+  /// as "JoinPaths" joins states. A path with no state is the state now.
+  SPP_EXP_FUN auto JoinedPathLoans(
+    Vec<JoinPath> const &paths, Scope const &scope, Vec<memory_state::Loan> const *carried = nullptr,
+    Ast *carried_at = nullptr) -> Vec<memory_state::Loan>;
+
+  /// "JoinedPathLoans" into the body's loans, "carried" a path.
   SPP_EXP_FUN auto JoinPathLoans(
     Vec<JoinPath> const &paths, Scope const &scope, Opt<JoinPath> const &carried = Nullopt) -> void;
 

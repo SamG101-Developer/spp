@@ -691,6 +691,17 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// first asked, and do not change after. Not copied with the symbol.
   Opt<bool> HoldsNoValueOfArgs;
 
+  /// "IsCopyable" of an instantiation, with what it was worked out over: its linked scope and that scope's sup scopes.
+  /// Kept only once settled (its sups attached, and every attribute's answer settled too: "_IsCopyable"), and reused
+  /// only while both are the same (a cached answer is checked against its inputs, not a generation;
+  /// "spp-perf-hot-path"). Not copied with the symbol.
+  struct CopyableAnswer {
+    Scope const *Over = nullptr;
+    Vec<Scope*> Sups;
+    bool Copyable = false;
+  };
+  mutable Opt<CopyableAnswer> CopyableCache;
+
   /// On a generic type parameter, its own identity: non-zero, unique to its declaration and kept by every copy of the
   /// symbol (the name alone is shared by every parameter spelled the same). Zero on anything else.
   std::uint64_t OwnParamId = 0;
@@ -987,6 +998,11 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// (as the symbol, for a name that does not key). Null for a
   /// type declared nowhere.
   SPP_ATTR_NODISCARD auto GnSelfId() const -> TypeId;
+
+private:
+  /// "IsCopyable", clearing "settled" when the answer can still change: a generic parameter's (bound per scope), or
+  /// one read before its sups, or an attribute's, are attached.
+  SPP_ATTR_NODISCARD auto _IsCopyable(bool &settled) const -> bool;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::analyse::scopes::Symbol)

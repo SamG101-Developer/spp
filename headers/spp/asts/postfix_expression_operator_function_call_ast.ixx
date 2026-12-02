@@ -98,6 +98,11 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// Whether "arg" is that receiver: this call's first argument.
   SPP_ATTR_NODISCARD auto IsReceiverArg(FunctionCallArgumentAst const &arg) const -> bool;
 
+  /// A call the compiler inserted to forward a receiver through its "FwdRef"/"FwdMut" sup
+  /// ("marker_sups::BuildFwdCall"): a projection of the receiver, not a use of it. The method
+  /// called on what it yields judges the borrow ("borrows::RefuseReplacingCallLoans").
+  bool IsForwarding = false;
+
   /// A value called through its function type ("c(x)", "(|| 1)()"): the
   /// callee, held by the call beside its arguments, and how it is held (a
   /// "FunRef" borrowed, a "FunMut" borrowed mutably, a "FunMov" taken).

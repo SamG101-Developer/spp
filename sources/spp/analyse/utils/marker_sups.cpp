@@ -406,6 +406,7 @@ auto spp::analyse::utils::marker_sups::BuildFwdCall(
     std::move(receiver), std::move(field));
   auto func_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
     nullptr, nullptr, nullptr);
+  func_call->IsForwarding = true;
   auto fwd_call = MakeUnique<PostfixExpressionAst>(
     std::move(member_access), std::move(func_call));
 

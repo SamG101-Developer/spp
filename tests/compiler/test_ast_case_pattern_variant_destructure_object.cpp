@@ -508,3 +508,22 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret got
   }
 )");
+
+// Todo: a borrow a pattern binds into storage reached through an index ("&val" of "v[0]") is not a loan on "v": "PlaceOf"
+//  gives "v[0]" no opaque step, so appending to "v" reallocates under the binding (valgrind: invalid realloc, SIGSEGV).
+//  An index as its desugared call's opaque step ("borrow-loan-simplify.md" 4.1) makes it one.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CasePatternVariantDestructureObjectAst,
+  test_invalid_borrowed_binding_into_an_index_outlived_by_a_mutation_of_its_owner,
+  SppMemoryOverlapUsageError, R"(
+  fun use_s(s: &Str) -> Void { }
+
+  fun f() -> Void {
+    let mut v = Vec[Opt[Str]]()
+    v.append(Some(val=Str::from("a")))
+    case v[0_uz] is Some(&val) {
+      v.append(Some(val=Str::from("b")))
+      use_s(val)
+    }
+  }
+)");

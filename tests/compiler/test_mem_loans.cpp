@@ -351,6 +351,24 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// Todo: a future holds a borrow made through an owner too ("&v[0]"): growing "v" while it is held moves the buffer under
+//  it. "async k(&v[0])" is lowered into a closure capturing the argument ("fun |caps $0| k(a=&$0)"), and that capture
+//  holds no loan of "v" ("borrow-loan-simplify.md" 0.3). Valgrind-clean today only because the future runs as it is made.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_owner_mutated_while_a_future_holds_a_borrow_into_it,
+  SppMemoryOverlapUsageError, R"(
+  fun k(a: &U64) -> U64 { ret 1_u64 }
+
+  fun f() -> Void {
+    let mut v = Vec[U64]()
+    v.append(42_u64)
+    let fut = async k(&v[0_uz])
+    v.append(9_u64)
+    let r = fut.await
+  }
+)");
+
 // A holder given to a call hands it the ways to what it borrows: two ways to one place in one call, at once.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestMemLoans,

@@ -627,11 +627,7 @@ auto spp::analyse::utils::drop_utils::JoinPaths(
   Opt<JoinPath> const &carried) -> Vec<Vec<OwnedValue>> {
   auto drops = Vec<Vec<OwnedValue>>(paths.size());
   for (auto *const sym : syms) {
-    const auto state_on = [&](JoinPath const &path) {
-      return path.State == nullptr
-        ? memory_state::StateOf(*sm.CurrentScope, *sym)
-        : memory_state::StateIn(*path.State, *sym);
-    };
+    const auto state_on = [&](JoinPath const &path) { return StateOnPath(path, *sym, *sm.CurrentScope); };
     auto on_paths = paths | genex::views::transform(state_on) | genex::to<Vec>();
     auto states = Vec<Pair<memory_state::MemoryState, Ast*>>();
     if (carried.has_value()) { states.emplace_back(state_on(*carried), carried->At); }
@@ -648,28 +644,39 @@ auto spp::analyse::utils::drop_utils::JoinPaths(
   return drops;
 }
 
+auto spp::analyse::utils::drop_utils::StateOnPath(
+  JoinPath const &path, VariableSymbol const &sym, Scope const &scope) -> memory_state::MemoryState {
+  return path.State == nullptr ? memory_state::StateOf(scope, sym) : memory_state::StateIn(*path.State, sym);
+}
+
+auto spp::analyse::utils::drop_utils::JoinedPathLoans(
+  Vec<JoinPath> const &paths, Scope const &scope, memory_state::LoanSet const *carried, Ast *carried_at)
+  -> memory_state::LoanSet {
+  auto const &now = memory_state::LoansOf(scope);
+  const auto loans_on = [&](JoinPath const &path) -> memory_state::LoanSet const& {
+    return path.State == nullptr ? now : path.State->Loans;
+  };
+  auto joined = carried != nullptr ? *carried : loans_on(paths.front());
+  auto *const first_at = carried != nullptr ? carried_at : paths.front().At;
+  for (auto i = carried != nullptr ? 0uz : 1uz; i < paths.size(); ++i) {
+    memory_state::JoinLoans(joined, loans_on(paths[i]), first_at, paths[i].At);
+  }
+  return joined;
+}
+
 auto spp::analyse::utils::drop_utils::JoinPathLoans(
   Vec<JoinPath> const &paths, Scope const &scope, Opt<JoinPath> const &carried) -> void {
-  auto &loans = memory_state::LoansOf(scope);
-  const auto loans_on = [&](JoinPath const &path) -> memory_state::LoanSet const& {
-    return path.State == nullptr ? loans : path.State->Loans;
-  };
-  auto const &first = carried.has_value() ? *carried : paths.front();
-  auto joined = loans_on(first);
-  for (auto i = carried.has_value() ? 0uz : 1uz; i < paths.size(); ++i) {
-    memory_state::JoinLoans(joined, loans_on(paths[i]), first.At, paths[i].At);
-  }
-  loans = std::move(joined);
+  auto const *const carried_loans = not carried.has_value() ? nullptr
+    : carried->State == nullptr ? &memory_state::LoansOf(scope) : &carried->State->Loans;
+  auto joined = JoinedPathLoans(paths, scope, carried_loans, carried.has_value() ? carried->At : nullptr);
+  memory_state::LoansOf(scope) = std::move(joined);
 }
 
 auto spp::analyse::utils::drop_utils::DropOnEveryPath(
   VariableSymbol const &sym, Scope const &owner_scope, Vec<JoinPath> const &paths,
   Vec<Vec<OwnedValue>> &drops, ScopeManager &sm, CompilerMetaData *meta) -> void {
   for (auto i = 0uz; i < paths.size(); ++i) {
-    const auto state = paths[i].State == nullptr
-      ? memory_state::StateOf(*sm.CurrentScope, sym)
-      : memory_state::StateIn(*paths[i].State, sym);
-    if (auto value = OwnedOnPath(sym, state, owner_scope, *paths[i].End, sm, meta)) {
+    if (auto value = OwnedOnPath(sym, StateOnPath(paths[i], sym, *sm.CurrentScope), owner_scope, *paths[i].End, sm, meta)) {
       drops[i].emplace_back(std::move(*value));
     }
   }

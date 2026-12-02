@@ -128,9 +128,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
 
   // A closure made into a "ret" ("ret |caps &k| ..", or one an "async" call or a returned call keeps) leaves the
   // function with what it borrows: refused when the return type can keep it.
-  auto const *const ret_target = meta->AssignmentTarget != nullptr and meta->AssignmentTarget->Val == "$ret"
-    ? meta->AssignmentTarget.get()
-    : nullptr;
+  auto const *const ret_target = mem_utils::IntoReturn(*meta) ? meta->AssignmentTarget.get() : nullptr;
   auto const *const ret_type = ret_target != nullptr and meta->EnclosingFnRetType != nullptr
     ? TypeRef::Of(*meta->EnclosingFnRetType, *meta->CurrentLambdaOuterScope).Symbol
     : nullptr;
@@ -173,8 +171,8 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
         const auto is_mut = *cap->Conv == ConventionTag::MUT;
         const auto borrowed = regions::PlaceAtOf(*cap->Val, *meta->CurrentLambdaOuterScope);
         memory_state::LoansOf(*meta->CurrentLambdaOuterScope).emplace_back(
-          memory_state::MakeLoan(
-            borrowed, is_mut, ass_sym, false, ass_sym == meta->AssignmentTargetSymbol));
+          memory_state::Loan{
+            .Borrowed = borrowed, .IsMut = is_mut, .Holder = ass_sym, .Pending = mem_utils::IsBeingDeclared(ass_sym, *meta)});
       }
     }
     else {

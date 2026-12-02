@@ -562,39 +562,56 @@ auto spp::analyse::scopes::VariableSymbol::operator==(
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsCopyable() const -> bool {
+  auto settled = true;
+  return _IsCopyable(settled);
+}
 
+auto spp::analyse::scopes::TypeSymbol::_IsCopyable(bool &settled) const -> bool {
   // If this is a generic type, then check the copyable
   // flag on this type, and the bound type.
   if (IsGn()) {
     if (const auto bound = AsBound(); bound != this) {
-      return IsDirectlyCopyable or bound->IsCopyable();
+      settled = false;
+      return IsDirectlyCopyable or bound->_IsCopyable(settled);
     }
   }
 
   // An instantiation (one of a generic class's): its "Copy" may
-  // hold only for some arguments.
+  // hold only for some arguments. Asked tens of thousands of times
+  // by the memory analysis, so a settled answer is kept while its
+  // inputs stand.
   if (InstanceOf != nullptr and LinkedScope != nullptr) {
-    for (auto const *sup_scope : LinkedScope->GetSupScopes()) {
-      if (sup_scope->LinkedTypeSymbol == nullptr) { continue; }
-      if (not utils::marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_scope), *sup_scope)) { continue; }
-
-      // "Copy" superimposed over a generic class ("sup [T] P[T]
-      // ext Copy") only holds for an instance whose attributes
-      // are all copyable: copying "P[Str]" would copy the "Str",
-      // which is then destroyed twice. Such an instance moves.
-      return genex::all_of(utils::type_members::GetAllAttrs(*this), [](auto const &attr) {
-        auto const *const attr_sym = get<1>(attr).Symbol;
-        return attr_sym == nullptr or attr_sym->IsCopyable();
-      });
+    Vec<Scope*> const &sups = LinkedScope->GetSupScopes();
+    if (CopyableCache.has_value() and CopyableCache->Over == LinkedScope and CopyableCache->Sups == sups) {
+      return CopyableCache->Copyable;
     }
-    return false;
+    auto own_settled = LinkedScope->SupsAttached;
+    const auto copyable = [&] {
+      for (auto const *sup_scope : sups) {
+        if (sup_scope->LinkedTypeSymbol == nullptr) { continue; }
+        if (not utils::marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_scope), *sup_scope)) { continue; }
+
+        // "Copy" superimposed over a generic class ("sup [T] P[T]
+        // ext Copy") only holds for an instance whose attributes
+        // are all copyable: copying "P[Str]" would copy the "Str",
+        // which is then destroyed twice. Such an instance moves.
+        return genex::all_of(utils::type_members::GetAllAttrs(*this), [&own_settled](auto const &attr) {
+          auto const *const attr_sym = get<1>(attr).Symbol;
+          return attr_sym == nullptr or attr_sym->_IsCopyable(own_settled);
+        });
+      }
+      return false;
+    }();
+    if (own_settled) { CopyableCache = CopyableAnswer{.Over = LinkedScope, .Sups = sups, .Copyable = copyable}; }
+    settled = settled and own_settled;
+    return copyable;
   }
 
   // Use the normal test of if this symbol is directly
   // copyable, or if the symbol being derived from is
   // directly copyable.
   return IsDirectlyCopyable
-    or (DerivesFromSymbol != nullptr and DerivesFromSymbol->IsCopyable());
+    or (DerivesFromSymbol != nullptr and DerivesFromSymbol->_IsCopyable(settled));
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsZeroType() const -> bool {

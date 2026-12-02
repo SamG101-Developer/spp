@@ -62,7 +62,7 @@ namespace spp::analyse::utils::destructure_utils {
   /// temporary materialization, should it exist (this won't
   /// be called if not).
   static auto DestructureTempStage8(
-    Ast const &owner, IdentifierAst const &tmp_name,
+    Ast const &owner, Shared<IdentifierAst> const &tmp_name,
     ScopeManager &sm, CompilerMetaData *meta) -> void;
 
   /// Run uniform comp-time evaluation on the
@@ -79,6 +79,10 @@ namespace spp::analyse::utils::destructure_utils {
   /// recorded at stage 7, so a later stage without it is an ICE.
   static auto DeclareDestructureTemp(
     IdentifierAst const &tmp_name, ScopeManager const &sm) -> VariableSymbol&;
+
+  /// The hidden temporary's binding recorded at stage 7, not declared ("DeclareDestructureTemp").
+  static auto RecordedDestructureTemp(
+    IdentifierAst const &tmp_name, ScopeManager const &sm) -> Shared<VariableSymbol> const&;
 }
 
 auto spp::analyse::utils::destructure_utils::ConsumeDestructureSource(
@@ -124,21 +128,31 @@ auto spp::analyse::utils::destructure_utils::ConsumeDestructureSource(
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureTempStage8(
-  Ast const &owner, IdentifierAst const &tmp_name,
+  Ast const &owner, Shared<IdentifierAst> const &tmp_name,
   ScopeManager &sm, CompilerMetaData *meta) -> void {
   using mem_utils::ValidateSymbolMemory;
   // The value is moved into the temporary as a whole, so it
   // is checked (and consumed) once here, rather than once
   // per expanded "let". This traversal is also what walks
-  // the scopes the value created in stage 7.
-  meta->LetStatementValue->Stage8_CheckMemory(&sm, meta);
+  // the scopes the value created in stage 7. What the value
+  // lends ("v[0]", a borrow into "v") is held by the temporary,
+  // as by a "let" binding ("AssignmentTargetSymbol").
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta->AssignmentTarget = tmp_name;
+    meta->AssignmentTargetSymbol = RecordedDestructureTemp(*tmp_name, sm).get();
+    meta->LetStatementValue->Stage8_CheckMemory(&sm, meta);
+  }
   ValidateSymbolMemory(
     *meta->LetStatementValue, owner, sm, meta);
 
   // Declare the temporary only now the value is checked, so
   // a "ret" before this statement, or out of a "?" in the
-  // value, finds nothing held. Then mark it initialized.
-  memory_state::StateOf(*sm.CurrentScope, DeclareDestructureTemp(tmp_name, sm)).InitializedBy(tmp_name);
+  // value, finds nothing held. Then mark it initialized, and
+  // holding what the value lent it.
+  auto &tmp = DeclareDestructureTemp(*tmp_name, sm);
+  memory_state::StateOf(*sm.CurrentScope, tmp).InitializedBy(*tmp_name);
+  memory_state::ActivateLoans(memory_state::LoansOf(*sm.CurrentScope), tmp);
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureTempEvaluateCompTime(
@@ -196,12 +210,17 @@ auto spp::analyse::utils::destructure_utils::BindDestructureTemporary(
 
 auto spp::analyse::utils::destructure_utils::DeclareDestructureTemp(
   IdentifierAst const &tmp_name, ScopeManager const &sm) -> VariableSymbol& {
+  auto const &recorded = RecordedDestructureTemp(tmp_name, sm);
+  sm.CurrentScope->DeclareLetBinding(recorded);
+  return *recorded;
+}
+
+auto spp::analyse::utils::destructure_utils::RecordedDestructureTemp(
+  IdentifierAst const &tmp_name, ScopeManager const &sm) -> Shared<VariableSymbol> const& {
   // The name is a fresh Uid, so no other binding shadows it,
   // and the first recorded match is the one.
   for (auto const &recorded : sm.CurrentScope->LetBindings) {
-    if (recorded->Name->NameId() != tmp_name.NameId()) { continue; }
-    sm.CurrentScope->DeclareLetBinding(recorded);
-    return *recorded;
+    if (recorded->Name->NameId() == tmp_name.NameId()) { return recorded; }
   }
   Ice(tmp_name, *sm.CurrentScope,
     "The hidden temporary for this destructure has no recorded binding in this scope. It was recorded during "
@@ -252,7 +271,7 @@ auto spp::analyse::utils::destructure_utils::DestructureStage8(
   // The hidden temporary holds the only analysis of the value,
   // so the value is checked (and its scopes walked) here, then
   // the flow-typing variable, if flow typing introduced one.
-  if (tmp_name != nullptr) { DestructureTempStage8(destructure, *tmp_name, sm, meta); }
+  if (tmp_name != nullptr) { DestructureTempStage8(destructure, tmp_name, sm, meta); }
   if (cond_let != nullptr) { cond_let->Stage8_CheckMemory(&sm, meta); }
 
   // Check the memory state of the elements. Each expanded

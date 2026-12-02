@@ -156,7 +156,7 @@ auto spp::analyse::utils::memory_state::MemoryState::PartMovedBy(
 auto spp::analyse::utils::memory_state::MemoryState::TakenApartAt(
   regions::PlaceAt const &place) -> void {
   if (not place.Of.has_value()) { Ice(*place.Site, "a destructure took apart no place"); }
-  if (genex::none_of(TakenApart, [&](auto const &x) { return *x.Of == *place.Of; })) { TakenApart.emplace_back(place); }
+  if (not HoldsPart(TakenApart, place)) { TakenApart.emplace_back(place); }
 }
 
 /// [CHECKED]
@@ -193,10 +193,7 @@ spp::analyse::utils::memory_state::BodyFlow::~BodyFlow() {
 
 auto spp::analyse::utils::memory_state::MemoryInfo::Clone() const
   -> Unique<MemoryInfo> {
-  auto out = MakeUnique<MemoryInfo>();
-  static_cast<MemoryState&>(*out) = *this;
-  out->AstBorrowed = AstBorrowed;
-  return out;
+  return MakeUnique<MemoryInfo>(*this);
 }
 
 SPP_MOD_END
@@ -228,27 +225,18 @@ auto spp::analyse::utils::memory_state::JoinedSymbols(
 
 auto spp::analyse::utils::memory_state::SnapshotSymbols(
   Vec<VariableSymbol*> const &syms, Scope const &scope) -> ScopeSnapshot {
-  // Snapshots are only taken inside a body ("case" branches,
-  // loops), so there is always a flow to copy.
-  auto out = ScopeSnapshot();
-  out.TakenOf = syms;
-  out.Flow = FlowOf(scope);
-  SPP_ASSERT(out.Flow != nullptr);
-
-  // Each symbol it was taken of gets its entry in the flow first
-  // ("StateOf" adds one for a symbol not yet touched), so the copy
-  // holds every one of them.
+  // Each symbol gets its entry in the flow first ("StateOf" adds one for a symbol not yet touched), so the copy holds
+  // every one of them.
   for (const auto sym : syms) { StateOf(scope, *sym); }
-  out.States = out.Flow->States;
-  out.Loans = out.Flow->Loans;
-  return out;
+  return SnapshotFlow(scope);
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::SnapshotFlow(
   Scope const &scope) -> ScopeSnapshot {
   // Copy the symbols' states and the loans from the scope's
-  // "flow", which a snapshot always has (see "SnapshotSymbols").
+  // "flow": snapshots are only taken inside a body ("case"
+  // branches, loops, edges), so there is always one.
   auto out = ScopeSnapshot();
   out.Flow = FlowOf(scope);
   SPP_ASSERT(out.Flow != nullptr);
@@ -343,21 +331,6 @@ auto spp::analyse::utils::memory_state::SameShape(
 }
 
 /// [CHECKED]
-auto spp::analyse::utils::memory_state::MakeLoan(
-  regions::PlaceAt borrowed, const bool is_mut, VariableSymbol *holder,
-  const bool yielded, const bool pending) -> Loan {
-  // Build a loan based on the parameters passed into this
-  // function. This represents an escaping borrow.
-  auto loan = Loan();
-  loan.Borrowed = std::move(borrowed);
-  loan.IsMut = is_mut;
-  loan.Holder = holder;
-  loan.Yielded = yielded;
-  loan.Pending = pending;
-  return loan;
-}
-
-/// [CHECKED]
 auto spp::analyse::utils::memory_state::FlowOf(
   Scope const &scope) -> FlowState* {
   // Move up through a scopes ancestors, until a flow is found, starting in the
@@ -446,6 +419,11 @@ auto spp::analyse::utils::memory_state::ReleaseCallLoans(
 auto spp::analyse::utils::memory_state::HeldAt(
   Loan const &loan) -> Ast const* {
   return loan.Holder != nullptr ? static_cast<Ast const*>(loan.Holder->Name.get()) : loan.Borrowed.Site;
+}
+
+auto spp::analyse::utils::memory_state::RootOf(
+  Loan const &loan) -> VariableSymbol* {
+  return loan.Borrowed.Of.has_value() ? loan.Borrowed.Of->Root : nullptr;
 }
 
 /// [CHECKED]

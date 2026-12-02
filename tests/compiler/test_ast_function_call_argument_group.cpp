@@ -652,9 +652,8 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// Todo: a borrow into storage reached through an owner ("v[i]", a "Single"'s contents, a variant's payload) dangles
-//  if a "&mut" nested in a later argument replaces that storage ("Vec" growing reallocates its buffer). "Loan::InCall"
-//  loans are skipped by "CheckAgainstLoans"; refuse a nested "&mut" against the ones reached through an owner.
+// A borrow into storage reached through an owner ("v[i]", a "Single"'s contents, a variant's payload) would dangle if a
+// "&mut" nested in a later argument replaced that storage ("Vec" growing reallocates its buffer).
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   FunctionCallArgumentGroupAst,
   test_invalid_nested_argument_mutably_borrows_the_owner_of_an_earlier_element_borrow,
@@ -669,6 +668,70 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let mut v = Vec[U64]()
     v.append(42_u64)
     k(v[0_uz], grow(&mut v))
+  }
+)");
+
+// Todo: the same through parentheses ("(v[0])") compiles: "RefuseReplacingCallLoans" reads the loan's site AST, which is
+//  the parenthesised expression. The place recording the owner ("borrow-loan-simplify.md" 4.1) fixes it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_invalid_nested_argument_mutably_borrows_the_owner_of_a_parenthesised_element_borrow,
+  SppMemoryOverlapUsageError, R"(
+  fun k(a: &U64, b: U32) -> Void { }
+  fun grow(v: &mut Vec[U64]) -> U32 {
+    v.append(9_u64)
+    ret 1_u32
+  }
+
+  fun f() -> Void {
+    let mut v = Vec[U64]()
+    v.append(42_u64)
+    k((v[0_uz]), grow(&mut v))
+  }
+)");
+
+// The same inside a method, through "self": the receiver of the generated forwarding call is a projection, so the
+// "&mut self" method called on it is what is judged.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_invalid_nested_method_mutably_borrows_self_owning_an_earlier_element_borrow,
+  SppMemoryOverlapUsageError, R"(
+  fun k(a: &U64, b: U32) -> Void { }
+
+  cls Bag {
+    !public buf: Vec[U64]
+  }
+
+  sup Bag {
+    fun grow(&mut self) -> U32 {
+      self.buf.append(9_u64)
+      ret 1_u32
+    }
+
+    fun bad(&mut self) -> Void {
+      k(self.buf[0_uz], self.grow())
+    }
+  }
+)");
+
+// A "&self" method nested the same way only reads: "self.buf[0]" stays put.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionCallArgumentGroupAst,
+  test_valid_nested_method_reads_self_owning_an_earlier_element_borrow, R"(
+  fun k(a: &U64, b: USize) -> Void { }
+
+  cls Bag {
+    !public buf: Vec[U64]
+  }
+
+  sup Bag {
+    fun size(&self) -> USize {
+      ret self.buf.len()
+    }
+
+    fun ok(&mut self) -> Void {
+      k(self.buf[0_uz], self.size())
+    }
   }
 )");
 

@@ -177,10 +177,8 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryInfo : MemoryState {
 /// to the walk, not to a path). Only taken inside a body: "case" branches and
 /// loops are the paths it saves.
 ///
-/// "TakenOf" lists the symbols "SnapshotSymbols" was asked for (each has an
-/// entry in "States"); "Flow" is the flow it was taken from and restores into.
+/// "Flow" is the flow it was taken from and restores into.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::ScopeSnapshot {
-  Vec<VariableSymbol*> TakenOf;
   FlowState *Flow = nullptr;
   StableMap<VariableSymbol const*, MemoryState> States;
   LoanSet Loans;
@@ -260,12 +258,6 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_FUN auto SameShape(
     MemoryState const &lhs, MemoryState const &rhs) -> bool;
 
-  /// A loan of "borrowed", held by "holder" (none for one the call
-  /// being checked holds while it runs).
-  SPP_EXP_FUN auto MakeLoan(
-    regions::PlaceAt borrowed, bool is_mut, VariableSymbol *holder = nullptr,
-    bool yielded = false, bool pending = false) -> Loan;
-
   /// The flow of the body "scope" is in: the one on the nearest enclosing scope
   /// that has one ("BodyFlow"), if any.
   SPP_EXP_FUN auto FlowOf(Scope const &scope) -> FlowState*;
@@ -309,6 +301,10 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_FUN auto HeldAt(
     Loan const &loan) -> Ast const*;
 
+  /// The variable "loan" borrows from (its place's root), or null for a placeless borrow.
+  SPP_EXP_FUN auto RootOf(
+    Loan const &loan) -> VariableSymbol*;
+
   /// Give "to" a copy of every loan "from" holds, which keeps its own: "to"
   /// took a part of what "from" holds, which may carry any of the borrows.
   /// "yielded" for a borrow a generator "from" yielded: the copies act only
@@ -342,8 +338,8 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_FUN auto JoinedSymbols(
     Scope const &scope, Span<VariableSymbol* const> extra = {}) -> Vec<VariableSymbol*>;
 
-  /// The current memory state of each of "syms", and the loans
-  /// held in the body "scope" is in. "scope" must be in a body.
+  /// "SnapshotFlow", with an entry in it for each of "syms" (one not
+  /// touched yet gets its declared state). "scope" must be in a body.
   SPP_EXP_FUN auto SnapshotSymbols(
     Vec<VariableSymbol*> const &syms,
     Scope const &scope)

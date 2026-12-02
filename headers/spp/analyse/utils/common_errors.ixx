@@ -8,6 +8,7 @@ import std;
 
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
@@ -75,5 +76,11 @@ namespace spp::analyse::utils::common_errors {
   /// enforcing the law of exclusivity.
   SPP_EXP_FUN auto RequireMutablyBorrowable(
     VariableSymbol const &sym, Ast const &mutator, ScopeManager const &sm)
+    -> void;
+
+  /// Check a value ("ref" its type) is not itself a "&" borrow when "mutator" borrows it mutably: whatever it is
+  /// reached through ("v[i]", a "&T"), the borrow says it is immutable here.
+  SPP_EXP_FUN auto RequireNotRefBorrow(
+    scopes::TypeRef const &ref, Ast const &value, Ast const &mutator)
     -> void;
 }

@@ -136,6 +136,14 @@ auto spp::analyse::utils::common_errors::RequireNotAbstractByValue(
 }
 
 /// [CHECKED]
+auto spp::analyse::utils::common_errors::RequireNotRefBorrow(
+  scopes::TypeRef const &ref, Ast const &value, Ast const &mutator)
+  -> void {
+  RaiseIf<errors::SppInvalidMutationError>(
+    ref.IsBorrowed() and ref.Conv == asts::ConventionTag::REF,
+    ERR_ARGS(value, mutator, value, "immutable borrow"));
+}
+
 auto spp::analyse::utils::common_errors::RequireMutablyBorrowable(
   VariableSymbol const &sym, Ast const &mutator, ScopeManager const &sm)
   -> void {

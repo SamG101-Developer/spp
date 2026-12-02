@@ -76,20 +76,11 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   if (not options.CheckMove) { return; }
   auto const *const scope = sm.CurrentScope;
   auto &loans = memory_state::LoansOf(*scope);
-  const auto is_on_sym = [&](memory_state::Loan const &loan) {
-    return not loan.Pending and loan.Borrowed.Of.has_value() and loan.Borrowed.Of->Root == &sym;
-  };
 
   // Check we aren't trying to move a value something still
   // holds a loan of: the holder would be left pointing at
   // nothing, if it is used again ("ConflictWith").
-  if (moves_value) {
-    for (auto &loan : loans) {
-      if (not is_on_sym(loan)) { continue; }
-      borrows::ConflictWith(
-        loan, memory_state::LoanConflict{.Moved = true, .First = memory_state::HeldAt(loan), .Second = &move_ast}, sm);
-    }
-  }
+  if (moves_value) { borrows::ConflictWithLoansOn(loans, sym, move_ast, sm); }
 
   // Copying a value out reads it, which a "&mut" loan of it
   // rules out just as it rules out borrowing it: the holder
@@ -98,12 +89,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   // is checked against the loans as the call it is.
   const auto reads_memory = value_ast.To<IdentifierAst>() != nullptr or regions::IsAttr(&value_ast, &sm);
   if (not moves_value and reads_memory) {
-    const auto value_place = regions::PlaceAtOf(value_ast, *scope);
-    for (auto &loan : loans) {
-      if (not is_on_sym(loan) or not loan.IsMut or not regions::Overlap(loan.Borrowed, value_place)) { continue; }
-      borrows::ConflictWith(
-        loan, memory_state::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = &value_ast}, sm);
-    }
+    borrows::CheckAgainstLoans(regions::PlaceAtOf(value_ast, *scope), false, loans, {}, value_ast, sm);
   }
 
   // Check we aren't trying to move the holder of a loan out of
@@ -157,7 +143,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
 
   // A loan of it, or one it holds, on only some of the paths that met.
   for (auto const &loan : memory_state::LoansOf(*scope)) {
-    const auto involved = loan.Holder == &sym or (loan.Borrowed.Of.has_value() and loan.Borrowed.Of->Root == &sym);
+    const auto involved = loan.Holder == &sym or memory_state::RootOf(loan) == &sym;
     if (involved and loan.Maybe.has_value() and not loan.Pending) {
       Raise<errors::SppInconsistentlyEscapingBorrows>(ERR_ARGS(usage, *loan.Maybe->First, *loan.Maybe->Other));
     }
@@ -383,6 +369,21 @@ auto spp::analyse::utils::mem_utils::AssignmentTargetSymbol(
   return declaring != nullptr and declaring->Name->NameId() == meta.AssignmentTarget->NameId()
     ? declaring
     : scope.FindVarSymbolOutermost(*meta.AssignmentTarget).first;
+}
+
+auto spp::analyse::utils::mem_utils::IsBeingDeclared(
+  VariableSymbol const *holder, CompilerMetaData const &meta) -> bool {
+  return holder != nullptr and holder == meta.AssignmentTargetSymbol;
+}
+
+auto spp::analyse::utils::mem_utils::ReturnTarget(
+  const std::size_t pos) -> Shared<IdentifierAst> {
+  return MakeShared<IdentifierAst>(pos, "$ret");
+}
+
+auto spp::analyse::utils::mem_utils::IntoReturn(
+  CompilerMetaData const &meta) -> bool {
+  return meta.AssignmentTarget != nullptr and meta.AssignmentTarget->Val == "$ret";
 }
 
 auto spp::analyse::utils::mem_utils::WholeParts(

@@ -178,7 +178,7 @@ auto spp::asts::RetStatementAst::Stage8_CheckMemory(
     {
       const auto _meta_guard = MetaGuard(meta);
       if (meta->AssignmentTarget == nullptr) {
-        meta->AssignmentTarget = MakeShared<IdentifierAst>(TokRet->PosStart(), "$ret");
+        meta->AssignmentTarget = mem_utils::ReturnTarget(TokRet->PosStart());
       }
       // What the value is returned as: whether it can carry a borrow out ("ClosureExpressionCaptureGroupAst").
       meta->EnclosingFnRetType = _RetType;
@@ -238,7 +238,7 @@ auto spp::asts::RetStatementAst::EmitReturn(
   if (expr != nullptr) {
     meta->AssignmentTargetType = ret_type;
     if (meta->AssignmentTarget == nullptr) {
-      meta->AssignmentTarget = MakeShared<IdentifierAst>(site.PosStart(), "$ret");
+      meta->AssignmentTarget = mem_utils::ReturnTarget(site.PosStart());
     }
     llvm_ret_val = expr->Stage11_CodeGen(sm, meta, ctx);
   }

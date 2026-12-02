@@ -61,12 +61,10 @@ namespace spp::asts {
       analyse::utils::memory_state::LoanSet &Body;
       Ast const &Owner;
 
-      bool Published;
-
       CallLoansInBody(
         analyse::utils::memory_state::LoanSet &body, analyse::utils::memory_state::LoanSet const &call,
         Ast const &owner) :
-        Body(body), Owner(owner), Published(not call.empty()) {
+        Body(body), Owner(owner) {
         for (auto loan : call) {
           loan.IsMut = false;
           loan.InCall = &owner;
@@ -76,7 +74,7 @@ namespace spp::asts {
 
       CallLoansInBody(CallLoansInBody const &) = delete;
       auto operator=(CallLoansInBody const &) -> CallLoansInBody& = delete;
-      ~CallLoansInBody() { if (Published) { analyse::utils::memory_state::ReleaseCallLoans(Body, Owner); } }
+      ~CallLoansInBody() { analyse::utils::memory_state::ReleaseCallLoans(Body, Owner); }
     };
   }
 
@@ -88,7 +86,7 @@ namespace spp::asts {
   /// What "holder" (a closure, a generator, a borrow binding) borrows is held by the call while it runs.
   static auto HoldLoansOf(
     analyse::scopes::VariableSymbol const &holder, Ast const &use, analyse::utils::memory_state::LoanSet const &loans,
-    analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
+    analyse::utils::memory_state::LoanSet &call_loans)
     -> void;
 
   /// A value called through its function type is held by the call first: what it borrows, and, for a "FunRef" or
@@ -103,23 +101,20 @@ auto spp::asts::HoldCaptures(
   ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
   -> void {
   using namespace analyse::utils;
-  auto none = memory_state::LoanSet();
   for (auto const &cap : closure.PcGroup->CaptureGroup->Captures) {
     if (cap->Conv == nullptr) { continue; }
-    borrows::HoldBorrow(
-      regions::PlaceAtOf(*cap->Val, *sm.CurrentScope), *cap->Conv == ConventionTag::MUT, none, call_loans, *cap->Val,
-      sm);
+    borrows::HoldCallBorrow(
+      regions::PlaceAtOf(*cap->Val, *sm.CurrentScope), *cap->Conv == ConventionTag::MUT, call_loans, *cap->Val);
   }
 }
 
 auto spp::asts::HoldLoansOf(
   analyse::scopes::VariableSymbol const &holder, Ast const &use, analyse::utils::memory_state::LoanSet const &loans,
-  analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
+  analyse::utils::memory_state::LoanSet &call_loans)
   -> void {
   using namespace analyse::utils;
-  auto none = memory_state::LoanSet();
   for (auto const *held : memory_state::LoansHeldBy(loans, holder)) {
-    borrows::HoldBorrow(held->Borrowed, held->IsMut, none, call_loans, use, sm);
+    borrows::HoldCallBorrow(held->Borrowed, held->IsMut, call_loans, use);
   }
 }
 
@@ -137,17 +132,12 @@ auto spp::asts::HoldCallee(
 
   // A "FunMut" is called through a mutable borrow of it, which a "&" borrow ("(v[i])()") does not give.
   const auto is_mut = conv == ConventionTag::MUT;
-  if (is_mut) {
-    const auto callee_ref = callee.InferTypeRef(&sm, meta);
-    RaiseIf<analyse::errors::SppInvalidMutationError>(
-      callee_ref.IsBorrowed() and callee_ref.Conv == ConventionTag::REF,
-      ERR_ARGS(callee, callee, callee, "immutable borrow"));
-  }
+  if (is_mut) { common_errors::RequireNotRefBorrow(callee.InferTypeRef(&sm, meta), callee, callee); }
 
   // A temporary ("mk()()") is the call's alone; a named one holds what it borrows, and is borrowed itself.
   const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*Unparenthesised(&callee)->To<ExpressionAst>());
   if (sym == nullptr) { return; }
-  HoldLoansOf(*sym, callee, loans, call_loans, sm);
+  HoldLoansOf(*sym, callee, loans, call_loans);
   if (conv == ConventionTag::MOV) { return; }
   if (is_mut) { common_errors::RequireMutablyBorrowable(*sym, callee, sm); }
   borrows::HoldBorrow(regions::PlaceAtOf(callee, *sm.CurrentScope), is_mut, loans, call_loans, callee, sm);
@@ -325,12 +315,12 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   // Get potential handle to bind escaping borrows to.
   const auto handle = meta->AssignmentTarget;
   const auto handle_sym = mem_utils::AssignmentTargetSymbol(*sm->CurrentScope, *meta);
-  const auto handle_pending = handle_sym != nullptr and handle_sym == meta->AssignmentTargetSymbol;
+  const auto handle_pending = mem_utils::IsBeingDeclared(handle_sym, *meta);
 
   // A coroutine or future created straight into a "ret" leaves
   // the function with every borrow it was given, and nothing
   // outside the function knows it holds them.
-  const auto into_return = handle != nullptr and handle->Val == "$ret";
+  const auto into_return = mem_utils::IntoReturn(*meta);
   const auto raise_if_returned = [&](FunctionCallArgumentAst const &arg) {
     if (not into_return or not pins_required) { return; }
     const auto arg_type = arg.Val->InferType(sm, meta);
@@ -387,7 +377,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     const auto pin = [&](regions::PlaceAt const &place, const bool is_mut) {
       raise_if_returned(*arg);
       if (handle_sym != nullptr and pins_required) {
-        loans.emplace_back(memory_state::MakeLoan(place, is_mut, handle_sym, false, handle_pending));
+        loans.emplace_back(memory_state::Loan{.Borrowed = place, .IsMut = is_mut, .Holder = handle_sym, .Pending = handle_pending});
       }
     };
 
@@ -410,21 +400,22 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     // its root symbol: the borrow it is reached through says it is immutable here. A temporary has no symbol for the
     // checks below, so this reads the argument's own type.
     if (arg->Conv != nullptr and *arg->Conv == ConventionTag::MUT) {
-      RaiseIf<SppInvalidMutationError>(
-        arg_ref.IsBorrowed() and arg_ref.Conv == ConventionTag::REF,
-        ERR_ARGS(*arg->Val, *arg->Conv, *arg->Val, "immutable borrow"));
+      common_errors::RequireNotRefBorrow(arg_ref, *arg->Val, *arg->Conv);
     }
 
-    // A borrow the argument list has to keep apart, but that is named neither by a spelled convention nor by an
-    // outermost symbol, and so is invisible to all three branches below. "v[mut i]" is the shape; see the note on
-    // "ValidateUnnamedArgumentBorrow" for why it arrives that way and why nothing else catches it.
-    borrows::ValidateUnnamedArgumentBorrow(*arg, sym, call_loans, *sm, meta);
-
-    // An argument with no outermost symbol is a temporary, so
-    // the borrow bookkeeping below has nothing to key on. But
-    // in the special case that the unnamed argument is a tuple
-    // or array, we need to check the elements inside it.
+    // An argument with no outermost symbol ("v[mut i]", "&v.m()", a temporary) has none for the bookkeeping below to
+    // key on. A borrow it makes, spelled or inferred, is still kept apart from the call's other borrows. A tuple or
+    // array value has its elements checked.
     if (sym == nullptr) {
+      if (const auto conv = arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv; conv != ConventionTag::MOV) {
+        // A borrowed temporary is held by nothing once the call is done, so its statement drops it. A field borrowed
+        // off one ("&mk().a") is part of the temporary its read makes, which is dropped whole.
+        arg->DropsTemporary = drop_utils::FieldReadOffTemporary(*arg->Val, *sm, meta) == nullptr
+          and drop_utils::IsTemporary(*arg->Val, *sm, meta);
+        const auto is_mut = conv == ConventionTag::MUT;
+        const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm->CurrentScope);
+        borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, *sm);
+      }
       if (arg->Conv == nullptr) { mem_utils::ValidateSymbolMemory(*arg->Val, *arg, *sm, meta); }
       continue;
     }
@@ -439,7 +430,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     // An argument rooted at a holder of loans (a borrow binding passed on, a closure or generator given or borrowed)
     // hands the callee the ways to what those loans borrow: the call holds them beside its other arguments' borrows,
     // so two ways to one place never reach a call together, whatever the holder's later uses.
-    HoldLoansOf(*sym, *arg->Val, loans, call_loans, *sm);
+    HoldLoansOf(*sym, *arg->Val, loans, call_loans);
 
     if (arg->Conv == nullptr) {
       // Ensure that attributes aren't being moved off of a borrowed value. Mark the move or partial move of the
@@ -476,9 +467,10 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
 
       // An immutable borrow cannot overlap a mutable one; a mutable borrow cannot overlap any other borrow.
       const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm->CurrentScope);
-      // A receiver is borrowed as its "self" parameter takes it: "self.len()" through a "&mut self" only reads.
-      const auto writes = is_mut and (not is_receiver or (receiver_self != nullptr and receiver_self->Conv != nullptr
-        and receiver_self->Conv->Tag() == ConventionTag::MUT));
+      // A receiver is borrowed as its "self" parameter takes it: "self.len()" through a "&mut self" only reads. A
+      // forwarding call's receiver is projected, not written: the method called on what it yields decides.
+      const auto writes = is_mut and (not is_receiver or (not call->IsForwarding and receiver_self != nullptr
+        and receiver_self->Conv != nullptr and receiver_self->Conv->Tag() == ConventionTag::MUT));
       if (writes) { borrows::RefuseReplacingCallLoans(borrowed, loans, *arg->Val); }
       borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, *sm);
       pin(borrowed, is_mut);

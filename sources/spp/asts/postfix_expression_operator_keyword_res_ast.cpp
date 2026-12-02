@@ -141,7 +141,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   auto &loans = memory_state::LoansOf(*sm->CurrentScope);
   if (gen_sym != nullptr) {
     loans |= genex::actions::remove_if([&](auto const &loan) {
-      const auto ends = loan.Yielded and loan.Borrowed.Of.has_value() and loan.Borrowed.Of->Root == gen_sym;
+      const auto ends = loan.Yielded and memory_state::RootOf(loan) == gen_sym;
       if (ends) { memory_state::StateOf(*sm->CurrentScope, *loan.Holder).MovedBy(*this); }
       return ends;
     });
@@ -158,9 +158,9 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm->CurrentScope, *meta) : nullptr;
   if (holder != nullptr) {
     if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
-      loans.emplace_back(memory_state::MakeLoan(
-        regions::PlaceAtOf(*Lhs, *sm->CurrentScope), yield_ref.Conv == ConventionTag::MUT, holder, true,
-        holder == meta->AssignmentTargetSymbol));
+      loans.emplace_back(memory_state::Loan{
+        .Borrowed = regions::PlaceAtOf(*Lhs, *sm->CurrentScope), .IsMut = yield_ref.Conv == ConventionTag::MUT,
+        .Holder = holder, .Yielded = true, .Pending = mem_utils::IsBeingDeclared(holder, *meta)});
       memory_state::ShareLoans(loans, *gen_sym, *holder, true);
     }
   }

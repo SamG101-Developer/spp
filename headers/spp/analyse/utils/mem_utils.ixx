@@ -10,6 +10,7 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
+use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct ExpressionAst);
 
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -73,6 +74,18 @@ namespace spp::analyse::utils::mem_utils {
   /// declared yet, so not found by name), else what the name finds.
   SPP_EXP_FUN auto AssignmentTargetSymbol(
     Scope const &scope, CompilerMetaData const &meta) -> VariableSymbol*;
+
+  /// Whether "holder" is the binding a "let" is declaring: a loan it is given waits until it is declared
+  /// ("Loan::Pending", "memory_state::ActivateLoans").
+  SPP_EXP_FUN auto IsBeingDeclared(
+    VariableSymbol const *holder, CompilerMetaData const &meta) -> bool;
+
+  /// The assignment target a "ret" analyses its value with ("$ret", a name no source can write): what the value
+  /// lends leaves the function, which "IntoReturn" tells its checks.
+  SPP_EXP_FUN auto ReturnTarget(std::size_t pos) -> Shared<IdentifierAst>;
+
+  /// Whether the value being checked is made into a "ret" ("ReturnTarget").
+  SPP_EXP_FUN auto IntoReturn(CompilerMetaData const &meta) -> bool;
 
   /// The parts a value is built of whole, each taken into it: the value
   /// itself, or, in turn, the elements of a tuple or array literal (a repeated
