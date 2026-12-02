@@ -289,10 +289,14 @@ auto spp::analyse::utils::type_resolution::StampPrecompiledTypes(
        }) {
     if (type != nullptr) { StampTypeParts(*type, global); }
   }
+}
 
+auto spp::analyse::utils::type_resolution::StampPrecompiledTemplates(
+  Scope const &global) -> void {
   // The templates a reader with no scope (a substitution, a function type's key
-  // dropping its "Void" arguments) compares against, read from
-  // "TEMPLATE_SYMBOLS"; "Void" with them.
+  // dropping its "Void" arguments, a variant's normalisation) compares against,
+  // read from "TEMPLATE_SYMBOLS"; "Void" with them.
+  using namespace asts::generate::common_types_precompiled;
   for (auto const &tmpl : {TUP, VAR, FUN_MOV, FUN_MUT, FUN_REF, VOID}) {
     if (tmpl != nullptr) {
       ignore = scopes::PrecompiledTemplate(*tmpl, global);

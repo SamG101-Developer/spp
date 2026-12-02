@@ -87,6 +87,14 @@ namespace spp::analyse::utils::type_resolution {
   SPP_EXP_FUN auto StampPrecompiledTypes(
     Scope const &global) -> void;
 
+  /// Record the templates a reader with no scope compares against
+  /// ("TEMPLATE_SYMBOLS": "Tup", "Var", the function types, and
+  /// "Void"). Classes, so readable once the top-level scopes exist
+  /// (stage 2): before anything is keyed against them, as a variant
+  /// keyed before "Var" is known would not be normalised.
+  SPP_EXP_FUN auto StampPrecompiledTemplates(
+    Scope const &global) -> void;
+
   /// "StampTypeParts" for a comp value: every comp name in
   /// it, nested ones included ("n + 1", a pack's elements),
   /// and the types its constants are named through.
