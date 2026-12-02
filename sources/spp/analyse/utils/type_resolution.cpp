@@ -96,9 +96,8 @@ auto spp::analyse::utils::type_resolution::ReadCompId(
   -> spp::Shared<ExpressionAst> {
   namespace scopes = spp::analyse::scopes;
   const auto id = sub.Written->CompIdOf(written);
-  auto const *const node = id;
   const auto opaque = [](CompKey const &part) { return part.Kind == CompKey::Part::Opaque; };
-  if (node == nullptr or node->Any(opaque)) { return nullptr; }
+  if (id == nullptr or id->Any(opaque)) { return nullptr; }
   const auto rewritten = SubstituteCompId(id, sub.Bindings);
   return rewritten != nullptr ? sub.Reading->CompAstOf(rewritten) : nullptr;
 }
@@ -259,20 +258,8 @@ auto spp::analyse::utils::type_resolution::StampTypeParts(
   // Its arguments are written here too: each type whole, each comp value's names and the types it names constants
   // through.
   for (auto const &arg : part->GnArgGroup->Args) {
-    if (arg->IsTypeArg()) {
-      StampTypeParts(*arg->TypeVal, scope);
-      continue;
-    }
-    ignore = type_predicates::AnyCompPart(
-      *arg->CompVal,
-      [&scope](IdentifierAst const &name) {
-        if (auto const *const sym = scope.FindVarSymbol(&name); sym != nullptr) { StampComp(name, *sym); }
-        return false;
-      },
-      [&scope](TypeAst const &owner) {
-        StampTypeParts(owner, scope);
-        return false;
-      });
+    if (arg->IsTypeArg()) { StampTypeParts(*arg->TypeVal, scope); }
+    else { StampCompParts(*arg->CompVal, scope); }
   }
 }
 
