@@ -144,16 +144,8 @@ auto spp::analyse::utils::drop_utils::FindDropOverloadInfo(
   TypeSymbol const &type_sym, ScopeManager &sm,
   CompilerMetaData *meta) -> FnOverload {
 
-  // The "none" mini-constructor for the function overload
-  // type, setting every field to nullptr.
-  const auto none = [] {
-    return FnOverload{
-      .FnScope = nullptr,
-      .Proto = nullptr,
-      .ReachedThrough = nullptr,
-      .FwdType = nullptr
-    };
-  };
+  // No overload: every field null.
+  const auto none = [] { return FnOverload(); };
 
   // A bound generic parameter stands for its argument, and it
   // is the argument that has the methods.
