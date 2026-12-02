@@ -44,6 +44,15 @@ namespace spp::analyse::utils::borrows {
     memory_state::LoanSet &loans, memory_state::LoanSet const &call_loans,
     Ast const &use, ScopeManager const &sm) -> void;
 
+  /// Raise if a written "&mut" of "place" can replace what an
+  /// enclosing call's earlier argument borrows through an owner
+  /// (a loan of the body held for that call, "Loan::InCall", that a
+  /// call made): "k(v[0], grow(&mut v))", where
+  /// growing reallocates the buffer "v[0]" points into. A whole
+  /// place or an inline field stays put ("k(&s, set(&mut s))").
+  SPP_EXP_FUN auto RefuseReplacingCallLoans(
+    regions::PlaceAt const &place, memory_state::LoanSet const &loans, Ast const &use) -> void;
+
   /// "CheckAgainstLoans", then the call holds the borrow too, so the borrows
   /// after it are checked against it.
   SPP_EXP_FUN auto HoldBorrow(

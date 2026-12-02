@@ -271,8 +271,11 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   RaiseIfBadEscapingBorrow(*var_sym, named, value_ast, move_ast, moves_value, options, sm);
 
   // Check we aren't trying to move a comptime constant
-  // (unless copyable).
-  if (options.CheckMove and moves_value and var_sym->IsCompTime()) {
+  // (unless copyable). Every use builds the constant again, so
+  // what it owns would be owned twice; a borrow owns nothing (one
+  // held by a "cmp" points at constant data), so using it up is
+  // fine ("cmp x: S32 or &StrView", "x" narrowed to "&StrView").
+  if (options.CheckMove and moves_value and var_sym->IsCompTime() and not value_ref.IsBorrowed()) {
     Raise<errors::SppMovingCompTimeConstantMemoryError>(ERR_ARGS(value_ast, move_ast));
   }
 

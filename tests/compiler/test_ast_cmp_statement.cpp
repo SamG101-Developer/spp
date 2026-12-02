@@ -50,6 +50,38 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cmp y: MyClass = x
 )");
 
+// Matching a "cmp" moves nothing, but a branch that takes an owned member out of it still moves the constant.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CmpStatementAst,
+  test_invalid_case_branch_moves_an_owned_member_of_a_cmp,
+  SppMovingCompTimeConstantMemoryError, R"(
+  cls MyClass {
+    !public x: Bool
+  }
+  cmp x: MyClass or S32 = MyClass(x=false)
+
+  fun f() -> Void {
+    case x of {
+      is MyClass(..) { let y = x }
+      else { }
+    }
+  }
+)");
+
+// A borrow held by a "cmp" owns nothing, so a branch may use it up.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CmpStatementAst,
+  test_valid_case_branch_uses_a_borrow_member_of_a_cmp, R"(
+  cmp x: S32 or &StrView = "text"
+
+  fun f() -> Void {
+    case x of {
+      is &StrView(..) { let y = x }
+      else { }
+    }
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   CmpStatementAst,
   test_invalid_duplicate_name,

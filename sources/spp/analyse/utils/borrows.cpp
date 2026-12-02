@@ -18,6 +18,9 @@ import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
+import spp.asts.postfix_expression_operator_ast;
+import spp.asts.postfix_expression_operator_function_call_ast;
+import spp.asts.postfix_expression_operator_index_ast;
 import spp.asts.type_ast;
 import genex;
 import std;
@@ -119,13 +122,31 @@ auto spp::analyse::utils::borrows::CheckAgainstLoans(
 
   // A loan the body holds is live while its holder is
   // still to be used. A call's loan in the body ("Loan::InCall")
-  // refuses moves and overwrites only.
-  // Todo: and a "&mut" nested in a later argument, against a loan reached through an owner ("k(v[0], grow(&mut v))":
-  //  growing reallocates the buffer). A whole place or inline field stays put ("k(&s, set(&mut s))" is fine).
+  // refuses moves and overwrites here, and a written "&mut" that
+  // can replace what it reaches ("RefuseReplacingCallLoans").
   for (auto &loan : loans) {
     if (loan.Pending or loan.InCall != nullptr) { continue; }
     if (not((exclusive or loan.IsMut) and regions::Overlap(loan.Borrowed, place))) { continue; }
     ConflictWith(loan, memory_state::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = &use}, sm);
+  }
+}
+
+auto spp::analyse::utils::borrows::RefuseReplacingCallLoans(
+  regions::PlaceAt const &place, memory_state::LoanSet const &loans, Ast const &use) -> void {
+  // Only a place that owns its storage: a borrow passed on ("self", forwarded by "fwd_mut" to a "&self" method) is
+  // reborrowed, which a signature cannot tell from a mutation. Todo: "k(self.buf[0], self.grow())" in a method.
+  if (not place.Of.has_value() or place.Of->Root == nullptr or place.Of->Root->IsBorrow()) { return; }
+  // A loan reached through an owner is one an index or a call made ("v[0]", a borrow into "v"'s buffer); a borrow of
+  // a name or a field ("&s", "&s.a") is the place itself.
+  const auto through_owner = [](memory_state::Loan const &loan) {
+    auto const *const postfix = loan.Borrowed.Site != nullptr ? loan.Borrowed.Site->To<asts::PostfixExpressionAst>() : nullptr;
+    return postfix != nullptr and (postfix->Op->To<asts::PostfixExpressionOperatorIndexAst>() != nullptr
+      or postfix->Op->To<asts::PostfixExpressionOperatorFunctionCallAst>() != nullptr);
+  };
+  for (auto const &loan : loans) {
+    if (loan.Pending or loan.InCall == nullptr) { continue; }
+    spp::RaiseIf<errors::SppMemoryOverlapUsageError>(
+      through_owner(loan) and regions::Overlap(loan.Borrowed, place), ERR_ARGS(*loan.Borrowed.Site, use));
   }
 }
 

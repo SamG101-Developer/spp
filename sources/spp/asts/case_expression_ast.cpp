@@ -288,9 +288,12 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   Cond->Stage8_CheckMemory(sm, meta);
   // A subject a branch takes stays in the frame: the branch's
   // bindings read it, and what it holds loans of stays locked.
+  // Matching it moves nothing (a branch that takes it is checked
+  // as it takes it), so a "cmp" subject is not a move of one.
   mem_utils::ValidateSymbolMemory(
     *Cond, *Cond, *sm, meta,
-    {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false, .Dest = mem_utils::MoveDest::kStaysInFrame});
+    {.CheckMove = false, .CheckMoveFromBorrowedCtx = false, .MarkMoves = false,
+     .Dest = mem_utils::MoveDest::kStaysInFrame});
 
   // The subject, when it is a value this "case" can take
   // one it owns (not a borrow, which is someone else's to
