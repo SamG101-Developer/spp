@@ -16,4 +16,4 @@
 - [GCC modules: undefined vtable](gcc-modules-vtable-key-function.md) — "undefined symbol: vtable for X" after an unrelated edit; SPP_GCC_VTABLE_FIX(_IMPL) gives a key function
 - [MSVC needs the member type imported](msvc-needs-member-type-imported.md) — postfix->Op->To<..>() needs spp.asts.postfix_expression_operator_ast imported; GCC/clang reach it, MSVC C2027; msvc-impl-units hook checks Op
 - [No defaulted Unique of a forward-declared type](no-default-unique-of-forward-declared.md) — `Unique<T>&& = nullptr`, or a template body calling its members, in an .ixx: GCC ok/warns, clang/MSVC fail
-- [GCC verify_unstripped_args ICE](gcc-verify-unstripped-args-ice.md) — ICE at cp/pt.cc in stl_vector.h from lifting a TEMPLATE_SYMBOLS lambda to a static fn in type_key.cpp; keep the lambda, add a helper
+- [GCC verify_unstripped_args ICE](gcc-verify-unstripped-args-ice.md) — ICE at cp/pt.cc: a TEMPLATE_SYMBOLS lambda lifted to a static fn; an inline static Set member in an .ixx (use a .cpp static)

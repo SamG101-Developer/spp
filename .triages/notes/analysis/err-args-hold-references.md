@@ -1,10 +1,12 @@
 ---
 name: err-args-hold-references
 description: "ERR_ARGS keeps references to its arguments; an AST made inline in it (WithoutConvention, a fresh InferType) dangles and crashes"
-updated: 2026-11-24
+updated: 2026-12-02
 ---
 
-`ERR_ARGS(...)` is a lambda returning `MakeErrArgs(args...)`, a tuple of **references**, built before the error is.
+`ERR_ARGS(...)` is a lambda returning `MakeErrArgs(args...)`, a forwarding `Tup<Args...>` built before the error is:
+an lvalue is held by **reference**, an rvalue by value (a `ToString()` string is safe). `*` of a temporary pointer is
+an lvalue into an object that dies.
 Any argument that is the only owner of a fresh node dies when that lambda returns: `*x->WithoutConvention()`,
 `*ref.AstIn(scope)`, and `*x->InferType(sm, meta)` since phase 1 (the default `InferType` builds a fresh copy). The
 error then reads freed memory: a test crashed with "killed by signal" and no message (2026-10-08,
@@ -12,7 +14,8 @@ error then reads freed memory: a test crashed with "killed by signal" and no mes
 
 **How to apply:** build such an AST into a local first, on the error path only (`if (bad) { const auto t = ...;
 Raise<E>(..., ERR_ARGS(..., *t)); }`), or pass a resolved type as `ErrTypeAt(ref, node)`, which is held by value.
-A node owned elsewhere (a symbol's `FqName()`, a written `Type`) is safe inline.
+A node owned elsewhere (a symbol's `FqName()`, a written `Type`) is safe inline. Any call returning a fresh node counts, a local lambda too
+(`*p_type()` crashed `test_invalid_comp_arg_type_mismatch` on 2026-12-02), so the scan below also flags `name()` calls.
 
 To find every such site at once (2026-11-24: two in `postfix_expression_operator_runtime_member_access_ast.cpp`, one in
 `float_literal_ast.cpp`), scan each `ERR_ARGS(...)` body for `InferType(`, `ToString()` or `AstClone`:
@@ -25,7 +28,7 @@ for f in glob.glob('sources/spp/**/*.cpp', recursive=True):
     for m in re.finditer(r'ERR_ARGS\(', s):
         i, d = m.end(), 1
         while d: d += {'(': 1, ')': -1}.get(s[i], 0); i += 1
-        if re.search(r'InferType\(|ToString\(\)|AstClone', s[m.end():i]):
+        if re.search(r'InferType\(|ToString\(\)|AstClone|\*\w+\(\)', s[m.end():i]):
             print(f, s[:m.start()].count('\n') + 1)
 PY
 ```
