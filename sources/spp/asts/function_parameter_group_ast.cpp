@@ -156,12 +156,11 @@ auto spp::asts::FunctionParameterGroupAst::GetAllParams() const -> Vec<FunctionP
 }
 
 auto spp::asts::FunctionParameterGroupAst::GetSelfParam() const -> FunctionParameterSelfAst* {
-  // Filter by casting.
-  auto out = Vec<FunctionParameterSelfAst*>();
+  // The first (and only) "self" parameter.
   for (auto const &param : Params) {
-    if (auto *self_param = param->To<FunctionParameterSelfAst>()) { out.push_back(self_param); }
+    if (auto *self_param = param->To<FunctionParameterSelfAst>()) { return self_param; }
   }
-  return out.empty() ? nullptr : out[0];
+  return nullptr;
 }
 
 auto spp::asts::FunctionParameterGroupAst::GetOptionalParams() const -> Vec<FunctionParameterOptionalAst*> {
@@ -174,12 +173,11 @@ auto spp::asts::FunctionParameterGroupAst::GetOptionalParams() const -> Vec<Func
 }
 
 auto spp::asts::FunctionParameterGroupAst::GetVariadicParam() const -> FunctionParameterVariadicAst* {
-  // Filter by casting.
-  auto out = Vec<FunctionParameterVariadicAst*>();
+  // The first (and only) variadic parameter.
   for (auto const &param : Params) {
-    if (auto *var_param = param->To<FunctionParameterVariadicAst>()) { out.push_back(var_param); }
+    if (auto *var_param = param->To<FunctionParameterVariadicAst>()) { return var_param; }
   }
-  return out.empty() ? nullptr : out[0];
+  return nullptr;
 }
 
 auto spp::asts::FunctionParameterGroupAst::IsVoidParam(

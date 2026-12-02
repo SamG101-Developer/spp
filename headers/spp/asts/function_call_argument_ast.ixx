@@ -43,6 +43,12 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentAst : Ast, mixins::OrderableAs
 
   ~FunctionCallArgumentAst() override;
 
+  /// Whether the argument spreads a tuple or a pack ("..t"). The
+  /// group expands every closed one into its elements, so one left
+  /// after its analysis spreads an open tuple (a template's variadic
+  /// parameter, of unknown length).
+  SPP_ATTR_NODISCARD auto IsSpread() const -> bool;
+
   auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
