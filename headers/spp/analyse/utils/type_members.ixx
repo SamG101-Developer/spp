@@ -34,10 +34,8 @@ SPP_EXP_CLS struct spp::analyse::utils::type_members::TypePart {
   /// the element's index.
   std::size_t Index;
 
-  /// The part's own type.
-  Shared<TypeAst> Type;
-
-  /// The part's own type, as "Where" reads it.
+  /// The part's own type, as "Where" reads it (no AST is built:
+  /// "Ref.AstIn(*Where)" spells it where one is wanted).
   TypeRef Ref;
 
   /// The scope that the part's type resolves in.

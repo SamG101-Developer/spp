@@ -302,9 +302,7 @@ auto spp::analyse::utils::type_members::GetAllParts(
     if (collapse_arrays and type_predicates::IsTypeArray(value, scope)) { elems = std::min(elems, 1uz); }
 
     for (auto i = 0uz; i < elems; ++i) {
-      auto elem_ref = IndexableElem(value, scope, i);
-      auto elem_type = elem_ref.AstIn(scope);
-      parts.emplace_back(MakeShared<IdentifierAst>(0uz, std::to_string(i)), i, std::move(elem_type), elem_ref, &scope);
+      parts.emplace_back(MakeShared<IdentifierAst>(0uz, std::to_string(i)), i, IndexableElem(value, scope, i), &scope);
     }
     return parts;
   }
@@ -315,8 +313,7 @@ auto spp::analyse::utils::type_members::GetAllParts(
   // Named by the symbol it resolved to where one did, else from its identity: an identity naming "Self" is keyed by the
   // spelling, which would mean another type wherever the part is read.
   for (auto const &[name, attr_ref, attr_scope] : GetAllAttrs(*ref.Symbol->AsBound())) {
-    auto type = attr_ref.AstIn(*attr_scope);
-    parts.emplace_back(name, index++, std::move(type), attr_ref, attr_scope);
+    parts.emplace_back(name, index++, attr_ref, attr_scope);
   }
   return parts;
 }
