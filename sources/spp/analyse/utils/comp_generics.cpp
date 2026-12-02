@@ -149,9 +149,19 @@ auto spp::analyse::utils::comp_generics::ExpectCompParamTypes(
   const auto bound = type_resolution::ParamsBoundByArgs(all_args, params.Params);
   for (auto i = 0uz; i < all_args.size(); ++i) {
     auto const *const param = bound[i];
-    if (not all_args[i]->IsCompArg() or param == nullptr or param->IsVariadic() or param->CompType == nullptr
-      or not type_predicates::IsTypeConcrete(*param->CompType, params_scope)) { continue; }
-    all_args[i]->ExpectedCompType = MakeShared<TypeRef>(TypeRef::Of(*param->CompType, params_scope));
+    if (not all_args[i]->IsCompArg() or param == nullptr or param->IsVariadic() or param->CompType == nullptr) {
+      continue;
+    }
+
+    // Read once per scope and written type: every argument naming the parameter there is analysed against the same.
+    auto &read = param->CompTypeReadCache;
+    if (read.In != &params_scope or read.Of != param->CompType.get()) {
+      read = {&params_scope, param->CompType.get(), nullptr};
+      if (type_predicates::IsTypeConcrete(*param->CompType, params_scope)) {
+        read.Ref = MakeShared<TypeRef>(TypeRef::Of(*param->CompType, params_scope));
+      }
+    }
+    if (read.Ref != nullptr) { all_args[i]->ExpectedCompType = read.Ref; }
   }
 }
 

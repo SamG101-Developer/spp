@@ -33,6 +33,20 @@ namespace spp::asts {
   static auto DuplicateNames(
     Vec<GenericArgumentAst*> const &keyword_args,
     const bool comp);
+
+  /// The arguments "pred" holds for, in order.
+  template <typename Pred>
+  static auto ArgsWhere(
+    Vec<Unique<GenericArgumentAst>> const &args, Pred pred) -> Vec<GenericArgumentAst*>;
+}
+
+template <typename Pred>
+auto spp::asts::ArgsWhere(
+  Vec<Unique<GenericArgumentAst>> const &args, Pred pred) -> Vec<GenericArgumentAst*> {
+  return args
+    | genex::views::filter([&pred](auto const &arg) { return pred(*arg); })
+    | genex::views::transform([](auto const &arg) { return arg.get(); })
+    | genex::to<Vec>();
 }
 
 auto spp::asts::DuplicateNames(
@@ -69,31 +83,15 @@ auto spp::asts::GenericArgumentGroupAst::NewEmpty() -> Unique<GenericArgumentGro
 
 auto spp::asts::GenericArgumentGroupAst::FromParams(
   GenericParameterGroupAst const &generic_params) -> Unique<GenericArgumentGroupAst> {
-  // Create the list of arguments, initially empty.
-  auto mapped_args = Vec<Unique<GenericArgumentAst>>();
-
-  for (auto const &param : generic_params.Params) {
-    // Map type generic parameters to keyword type arguments. A type
-    // pack is never named: it is given as itself, positionally, the
-    // last argument ("Tup[Items]" for "cls Tup[..Items]").
-    if (param->IsTypeParam()) {
-      auto val = AstClone(param->Name);
-      auto arg = GenericArgumentAst::NewType(param->IsVariadic() ? nullptr : param->Name, std::move(val));
-      mapped_args.emplace_back(std::move(arg));
-    }
-
-    // Map comptime generic parameters to keyword comptime arguments,
-    // a comp pack, likewise never named, positionally.
-    else {
-      auto val = IdentifierAst::FromType(*param->Name);
-      auto arg = GenericArgumentAst::NewComp(param->IsVariadic() ? nullptr : param->Name, std::move(val));
-      mapped_args.emplace_back(std::move(arg));
-    }
-  }
-
-  // Place the arguments into a group AST.
+  // Each parameter as a keyword argument of itself, of its own kind. A pack is never named: it is given as itself,
+  // positionally, the last argument ("Tup[Items]" for "cls Tup[..Items]").
   auto arg_group = NewEmpty();
-  arg_group->Args = std::move(mapped_args);
+  for (auto const &param : generic_params.Params) {
+    auto name = param->IsVariadic() ? nullptr : param->Name;
+    arg_group->Args.emplace_back(param->IsTypeParam()
+      ? GenericArgumentAst::NewType(std::move(name), AstClone(param->Name))
+      : GenericArgumentAst::NewComp(std::move(name), IdentifierAst::FromType(*param->Name)));
+  }
   return arg_group;
 }
 
@@ -143,15 +141,7 @@ auto spp::asts::GenericArgumentGroupAst::ToString() const -> Str {
 
 auto spp::asts::GenericArgumentGroupAst::operator==(
   GenericArgumentGroupAst const &other) const -> bool {
-  if (Args.size() != other.Args.size()) {
-    return false;
-  }
-
-  for (std::size_t i = 0; i < Args.size(); i++) {
-    if (*Args[i] != *other.Args[i]) { return false; }
-  }
-
-  return true;
+  return genex::equals(Args, other.Args, {}, genex::meta::deref, genex::meta::deref);
 }
 
 auto spp::asts::GenericArgumentGroupAst::Stage7_AnalyseSemantics(
@@ -202,27 +192,15 @@ auto spp::asts::GenericArgumentGroupAst::At(
 }
 
 auto spp::asts::GenericArgumentGroupAst::GetTypeArgs() const -> Vec<GenericArgumentAst*> {
-  // Filter by the kind of value.
-  return Args
-    | genex::views::filter([](auto const &arg) { return arg->IsTypeArg(); })
-    | genex::views::transform([](auto const &arg) { return arg.get(); })
-    | genex::to<Vec>();
+  return ArgsWhere(Args, [](GenericArgumentAst const &arg) { return arg.IsTypeArg(); });
 }
 
 auto spp::asts::GenericArgumentGroupAst::GetCompArgs() const -> Vec<GenericArgumentAst*> {
-  // Filter by the kind of value.
-  return Args
-    | genex::views::filter([](auto const &arg) { return arg->IsCompArg(); })
-    | genex::views::transform([](auto const &arg) { return arg.get(); })
-    | genex::to<Vec>();
+  return ArgsWhere(Args, [](GenericArgumentAst const &arg) { return arg.IsCompArg(); });
 }
 
 auto spp::asts::GenericArgumentGroupAst::GetKeywordArgs() const -> Vec<GenericArgumentAst*> {
-  // Filter by whether the argument is named.
-  return Args
-    | genex::views::filter([](auto const &arg) { return arg->KeywordName() != nullptr; })
-    | genex::views::transform([](auto const &arg) { return arg.get(); })
-    | genex::to<Vec>();
+  return ArgsWhere(Args, [](GenericArgumentAst const &arg) { return arg.KeywordName() != nullptr; });
 }
 
 SPP_MOD_END
