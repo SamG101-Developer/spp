@@ -45,6 +45,12 @@ namespace spp::analyse::utils::member_lookup {
   static auto ScopesDeclaring(
     Scope &type_scope, Name const &name, Lookup &&lookup) -> Vec<Entry>;
 
+  /// Every scope "root" reaches through its sups, with "Scope::DepthDiff" of it: the depth on the first path a pre-order
+  /// walk finds, which is where a walk that skips scopes already seen first reaches each one. One walk for all of them.
+  template <typename Depth>
+  static auto FirstDepths(
+    Scope const &root) -> Map<Scope const*, Depth>;
+
   /// The body both the "ClosestScopes" wrap.
   template <typename Entry>
   static auto ClosestScopesImpl(
@@ -73,12 +79,27 @@ auto spp::analyse::utils::member_lookup::ScopesDeclaring(
   // If we discover the symbol within the scope, keep it, otherwise
   // discard. We are left only with the scopes that found contain
   // the symbol directly.
+  using Depth = decltype(Entry::Depth);
   auto out = Vec<Entry>();
+  auto depths = Opt<Map<Scope const*, Depth>>();
   for (const auto scope : scopes) {
     if (const auto sym = lookup(*scope, name); sym != nullptr) {
-      out.emplace_back(Entry{.Depth = type_scope.DepthDiff(scope), .Where = scope, .Symbol = sym});
+      if (not depths.has_value()) { depths = FirstDepths<Depth>(type_scope); }
+      out.emplace_back(Entry{.Depth = depths->at(scope), .Where = scope, .Symbol = sym});
     }
   }
+  return out;
+}
+
+template <typename Depth>
+auto spp::analyse::utils::member_lookup::FirstDepths(
+  Scope const &root) -> Map<Scope const*, Depth> {
+  auto out = Map<Scope const*, Depth>();
+  const auto walk = [&out](this auto &&self, Scope const *scope, const Depth depth) -> void {
+    if (not out.try_emplace(scope, depth).second) { return; }
+    for (auto const *const sup : scope->GetDirectSupScopes()) { self(sup, depth + 1); }
+  };
+  walk(&root, Depth{0});
   return out;
 }
 
