@@ -6,6 +6,7 @@
 - [Alias names read where written](alias-names-read-where-written.md) — DeclScope first; BoundAlias re-link
 - [use imports are alias symbols](use-imports-are-alias-symbols.md) — TypeRef resolves aliases; raw lookup doesn't
 - [Variant tag order](variant-tag-order-is-address-order.md) — StableKeyLess by Name + Serial, never FqName
+- [Precompiled templates before keying](precompiled-templates-before-keying.md) — Tup/Var/FunXxx recorded after Stage 2; a Var keyed earlier was never normalised; InstanceIdOfArgs ICEs
 - [Borrowed variant is one member](borrowed-variant-is-one-member.md) — &Opt never flattens; VariantMemberRefs still lists it, check the borrow (#55)
 - [TypeEq vs Assignable](typeeq-accepts-forwarding.md) — TypeEq is identity; Assignable widens/forwards
 - [Generic leak into shared instantiations](generic-leak-shared-instantiations.md) — ancestor sweep gone (H18)

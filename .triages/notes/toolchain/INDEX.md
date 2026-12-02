@@ -15,5 +15,5 @@
 - [import std: two std.cc entries](cmake-import-std-two-std-cc-entries.md) — object has no -std (gnu++20), imported BMI is gnu++26; IDEs may grey out C++23 exports
 - [GCC modules: undefined vtable](gcc-modules-vtable-key-function.md) — "undefined symbol: vtable for X" after an unrelated edit; SPP_GCC_VTABLE_FIX(_IMPL) gives a key function
 - [MSVC needs the member type imported](msvc-needs-member-type-imported.md) — postfix->Op->To<..>() needs spp.asts.postfix_expression_operator_ast imported; GCC/clang reach it, MSVC C2027; msvc-impl-units hook checks Op
-- [No defaulted Unique of a forward-declared type](no-default-unique-of-forward-declared.md) — `Unique<T>&& = nullptr` in an .ixx: GCC ok, clang/MSVC incomplete type; pass nullptr at calls
+- [No defaulted Unique of a forward-declared type](no-default-unique-of-forward-declared.md) — `Unique<T>&& = nullptr`, or a template body calling its members, in an .ixx: GCC ok/warns, clang/MSVC fail
 - [GCC verify_unstripped_args ICE](gcc-verify-unstripped-args-ice.md) — ICE at cp/pt.cc in stl_vector.h from lifting a TEMPLATE_SYMBOLS lambda to a static fn in type_key.cpp; keep the lambda, add a helper

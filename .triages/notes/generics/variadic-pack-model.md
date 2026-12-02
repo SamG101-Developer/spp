@@ -48,7 +48,7 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   instance's pack symbol, and once for an open forward checked whole (`ValidateArgsMatchParams`). N14.3, 2026-11-04.
   In an instance a closed pack is its elements (`ExpandClosedPack`, `xs#0`, ...); see also [[pack-constraints-pairwise]].
 - **Variants** are their positional members (`Var[S32, Bool]`), normalised, flattened and ordered where written
-  (`TypeIdentifierAst`) and keyed as members (`VariantKey`). Reading a written type's members off its arguments
+  (`TypeIdentifierAst`) and keyed as `Var`'s instance, its pack the members (canonicalised in `InstanceIdOfArgs`). Reading a written type's members off its arguments
   (`type_members::VariantMembers`) is only for `Var` itself: check the written name's own symbol
   (`FindHeadSymbol(...)->UseTarget()->Alias`), not `ForKindCheck`, which resolves an alias (`Opt[T=Opt[S32]]`) to `Var`
   and made its `T` look like members (a refined pattern then bound the inner tag, 2026-11-04).
