@@ -137,7 +137,7 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   // Run the top-level scope generation stage. This generates type scopes for
   // classes, function scopes, superimposition scopes, etc. Works with the scope
   // manager and scope tree extensively.
-  asts::TypeIdentifierAst::ClearPendingVisibility();
+  asts::TypeIdentifierAst::ClearCompileState();
   _EachModule(
     tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, &bar,
     [&](const auto i, auto &meta) {

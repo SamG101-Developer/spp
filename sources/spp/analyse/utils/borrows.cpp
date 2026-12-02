@@ -65,7 +65,7 @@ auto spp::analyse::utils::borrows::ConflictWith(
 
     // Check for a generator or closure type. Todo: what about
     // normal functions, could they trip this?
-    const auto type = TypeRef::Of(*holder->Type, *sm.CurrentScope);
+    const auto type = holder->TypeRefIn(*sm.CurrentScope);
     return type.Symbol != nullptr and (
       type_predicates::IsTypeGenerator(type, *sm.CurrentScope)
       or type_predicates::IsTypeFunction(type, *sm.CurrentScope));

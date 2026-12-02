@@ -378,7 +378,7 @@ auto spp::analyse::utils::drop_utils::CheckDestructorStillReachable(
   // behind it is not this scope's to destroy.
   if (sym.IsBorrow()) { return; }
 
-  const auto root = TypeRef::Of(*sym.Type, *sm.CurrentScope);
+  const auto root = sym.TypeRefIn(*sm.CurrentScope);
   const auto taken_apart = TakenApartPathsUnder(state.TakenApart, {});
   for (auto const &move : gone) {
     RaiseIfPathStrandsDestructor(root, move.Of->Steps, *move.Site, exit_point, sm, meta, taken_apart);
@@ -460,7 +460,7 @@ auto spp::analyse::utils::drop_utils::IsOwnedIn(
   // A borrow points at a value that belongs to someone else; a copyable value is never owned by one place, as
   // copying leaves the original in place; and a "!" value never exists, the code binding it cannot finish.
   if (sym.IsBorrow()) { return false; }
-  const auto type = TypeRef::Of(*sym.Type, *sm.CurrentScope);
+  const auto type = sym.TypeRefIn(*sm.CurrentScope);
   if (not type.IsMoveOnly()) { return false; }
 
 

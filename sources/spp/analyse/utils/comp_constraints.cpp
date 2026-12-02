@@ -165,7 +165,7 @@ auto spp::analyse::utils::comp_constraints::IsKnownNonFloat(
       auto const *const sym = scopes::FindGnCompParamById(operand->ParamId);
       if (sym == nullptr or sym->Type == nullptr or sym->ScopeDefinedIn == nullptr) { return false; }
       auto const &scope = *sym->ScopeDefinedIn;
-      return type_predicates::IsTypeBool(TypeRef::Of(*sym->Type, scope), scope)
+      return type_predicates::IsTypeBool(sym->TypeRefIn(scope), scope)
         or type_predicates::IsTypeInteger(*sym->Type, scope);
     }
     default:
