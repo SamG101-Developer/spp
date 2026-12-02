@@ -70,32 +70,27 @@ auto spp::asts::TypePostfixExpressionAst::Equals(
 
 auto spp::asts::TypePostfixExpressionAst::PosStart() const -> std::size_t {
   // Use the lhs, unless this replaces a written type.
-  if (_HasSourceSpan) { return _SpanStart; }
+  if (_HasSourceSpan()) { return _SpanStart; }
   return Lhs->PosStart();
 }
 
 auto spp::asts::TypePostfixExpressionAst::PosEnd() const -> std::size_t {
   // Use the operator, unless this replaces a written type.
-  if (_HasSourceSpan) { return _SpanEnd; }
+  if (_HasSourceSpan()) { return _SpanEnd; }
   return TokOp->PosEnd();
 }
 
 auto spp::asts::TypePostfixExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto t = MakeUnique<TypePostfixExpressionAst>(AstClone(Lhs), AstClone(TokOp));
-  _CopyStateTo(*t);
+  CopyTypeStateTo(*t);
   return t;
 }
 
 auto spp::asts::TypePostfixExpressionAst::CloneShared() const -> Shared<Ast> {
   auto t = MakeShared<TypePostfixExpressionAst>(AstClone(Lhs), AstClone(TokOp));
-  _CopyStateTo(*t);
+  CopyTypeStateTo(*t);
   return t;
-}
-
-auto spp::asts::TypePostfixExpressionAst::_CopyStateTo(TypePostfixExpressionAst &t) const -> void {
-  t._StampedTypeId = _StampedTypeId;
-  CopySourceSpanTo(t);
 }
 
 auto spp::asts::TypePostfixExpressionAst::ToString() const -> Str {
@@ -111,9 +106,7 @@ auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
 
   // Move through the left-hand-side type.
-  Lhs->Stage7_AnalyseSemantics(sm, meta);
-  const auto lhs_type_sym = Lhs->InferTypeRef(sm, meta).Symbol;
-  const auto lhs_type_scope = lhs_type_sym->LinkedScope;
+  const auto lhs_type_sym = _LhsSymbol(sm, meta);
 
   // Check there is only 1 target field on the lhs at the
   // highest level. A method's "$" mock is declared once
@@ -128,7 +121,7 @@ auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
 
   // Ensure the type exists on the "lhs" part.
   const auto _meta_guard = MetaGuard(meta);
-  meta->TypeAnalysisTypeScope = lhs_type_scope;
+  meta->TypeAnalysisTypeScope = lhs_type_sym->LinkedScope;
   op_nested->Name->Stage7_AnalyseSemantics(sm, meta);
 }
 
@@ -148,43 +141,18 @@ auto spp::asts::TypePostfixExpressionAst::_NestedSymbol(
   // The nested type the left-hand side's scope declares ("A::B"). The left-hand
   // side analysed again only checks it, once resolved.
   IMPORT_UTILS;
-  Lhs->Stage7_AnalyseSemantics(sm, meta);
-  const auto lhs_type_sym = Lhs->InferTypeRef(sm, meta).Symbol;
   const auto op_nested = TokOp->As<TypePostfixExpressionOperatorNestedTypeAst>();
-  return member_lookup::FindTypeSymbolOrError(
-    *lhs_type_sym->LinkedScope, *op_nested->Name);
+  return member_lookup::FindTypeSymbolOrError(*_LhsSymbol(sm, meta)->LinkedScope, *op_nested->Name);
+}
+
+auto spp::asts::TypePostfixExpressionAst::_LhsSymbol(
+  ScopeManager *sm, CompilerMetaData *meta) -> TypeSymbol* {
+  Lhs->Stage7_AnalyseSemantics(sm, meta);
+  return Lhs->InferTypeRef(sm, meta).Symbol;
 }
 
 auto spp::asts::TypePostfixExpressionAst::IsNeverType() const noexcept -> bool {
   return false;
-}
-
-auto spp::asts::TypePostfixExpressionAst::NsParts() const -> Vec<IdentifierAst const*> {
-  // Concatenate the lhs and rhs namespace parts.
-  auto parts = Vec<IdentifierAst const*>();
-  NsPartsInto(parts);
-  return parts;
-}
-
-auto spp::asts::TypePostfixExpressionAst::NsParts() -> Vec<IdentifierAst*> {
-  // Concatenate the lhs and rhs namespace parts.
-  auto parts = Lhs->NsParts();
-  parts.append_range(TokOp->NsParts());
-  return parts;
-}
-
-auto spp::asts::TypePostfixExpressionAst::TypeParts() const -> Vec<TypeIdentifierAst const*> {
-  // Concatenate the lhs and rhs type parts.
-  auto parts = Vec<TypeIdentifierAst const*>();
-  TypePartsInto(parts);
-  return parts;
-}
-
-auto spp::asts::TypePostfixExpressionAst::TypeParts() -> Vec<TypeIdentifierAst*> {
-  // Concatenate the lhs and rhs type parts.
-  auto parts = Lhs->TypeParts();
-  parts.append_range(TokOp->TypeParts());
-  return parts;
 }
 
 auto spp::asts::TypePostfixExpressionAst::LastTypePart() const -> TypeIdentifierAst const* {
@@ -198,28 +166,6 @@ auto spp::asts::TypePostfixExpressionAst::LastTypePart() -> TypeIdentifierAst* {
   return Lhs->LastTypePart();
 }
 
-auto spp::asts::TypePostfixExpressionAst::WithoutConvention() const -> Shared<const TypeAst> {
-  return shared_from_this();
-}
-
-auto spp::asts::TypePostfixExpressionAst::GetConvention() const -> ConventionAst* {
-  // This type AST will never have a convention directly applied to it.
-  return nullptr;
-}
-
-auto spp::asts::TypePostfixExpressionAst::WithConvention(
-  Unique<ConventionAst> &&conv) const -> Shared<TypeAst> {
-  if (conv == nullptr) { return const_cast<TypePostfixExpressionAst*>(this)->shared_from_this(); }
-  auto borrow_op = MakeUnique<TypeUnaryExpressionOperatorBorrowAst>(std::move(conv));
-  auto wrapped = MakeShared<TypeUnaryExpressionAst>(std::move(borrow_op), AstClone(this));
-  wrapped->StampTypeId(_StampedTypeId);
-
-  // A type rebuilt in place of a written one keeps pointing at
-  // what was written once it is borrowed.
-  if (_HasSourceSpan) { CopySourceSpanTo(*wrapped); }
-  return wrapped;
-}
-
 auto spp::asts::TypePostfixExpressionAst::WithoutGns() const -> Shared<TypeAst> {
   // Use cache if available.
   if (not _CachedWithoutGns) {
@@ -229,12 +175,6 @@ auto spp::asts::TypePostfixExpressionAst::WithoutGns() const -> Shared<TypeAst> 
     _CachedWithoutGns = MakeShared<TypePostfixExpressionAst>(AstClone(Lhs), std::move(new_rhs));
   }
   return _CachedWithoutGns;
-}
-
-auto spp::asts::TypePostfixExpressionAst::IsCompilerGeneratedType() const -> bool {
-  // A method's "$" mock is named through its owner
-  // ("main::A::$Method"), so check the nested part.
-  return LastTypePart()->IsCompilerGeneratedType();
 }
 
 auto spp::asts::TypePostfixExpressionAst::NsPartsInto(

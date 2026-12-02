@@ -50,10 +50,6 @@ SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionAst final : TypeAst {
 
   auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
-
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
-
   SPP_ATTR_NODISCARD auto IsNeverType() const noexcept -> bool override;
 
   SPP_ATTR_NODISCARD auto IsSelfType() const noexcept -> bool override;
@@ -61,14 +57,6 @@ SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionAst final : TypeAst {
   auto NsPartsInto(Vec<IdentifierAst const*> &out) const -> void override;
 
   auto TypePartsInto(Vec<TypeIdentifierAst const*> &out) const -> void override;
-
-  SPP_ATTR_NODISCARD auto NsParts() const -> Vec<IdentifierAst const*> override;
-
-  SPP_ATTR_NODISCARD auto NsParts() -> Vec<IdentifierAst*> override;
-
-  SPP_ATTR_NODISCARD auto TypeParts() const -> Vec<TypeIdentifierAst const*> override;
-
-  SPP_ATTR_NODISCARD auto TypeParts() -> Vec<TypeIdentifierAst*> override;
 
   SPP_ATTR_NODISCARD auto LastTypePart() const -> TypeIdentifierAst const* override;
 
@@ -81,12 +69,6 @@ SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionAst final : TypeAst {
   SPP_ATTR_NODISCARD auto WithConvention(Unique<ConventionAst> &&conv) const -> Shared<TypeAst> override;
 
   SPP_ATTR_NODISCARD auto WithoutGns() const -> Shared<TypeAst> override;
-
-  SPP_ATTR_NODISCARD auto IsCompilerGeneratedType() const -> bool override;
-
-private:
-  /// Copy what a clone keeps beyond its constructor's arguments.
-  auto _CopyStateTo(TypeUnaryExpressionAst &t) const -> void;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::TypeUnaryExpressionAst)

@@ -59,34 +59,22 @@ SPP_EXP_CLS struct spp::asts::TypePostfixExpressionAst final : TypeAst {
 
   auto TypePartsInto(Vec<TypeIdentifierAst const*> &out) const -> void override;
 
-  SPP_ATTR_NODISCARD auto NsParts() const -> Vec<IdentifierAst const*> override;
-
-  SPP_ATTR_NODISCARD auto NsParts() -> Vec<IdentifierAst*> override;
-
-  SPP_ATTR_NODISCARD auto TypeParts() const -> Vec<TypeIdentifierAst const*> override;
-
-  SPP_ATTR_NODISCARD auto TypeParts() -> Vec<TypeIdentifierAst*> override;
-
   SPP_ATTR_NODISCARD auto LastTypePart() const -> TypeIdentifierAst const* override;
 
   SPP_ATTR_NODISCARD auto LastTypePart() -> TypeIdentifierAst* override;
 
-  SPP_ATTR_NODISCARD auto WithoutConvention() const -> Shared<const TypeAst> override;
 
-  SPP_ATTR_NODISCARD auto GetConvention() const -> ConventionAst* override;
 
-  SPP_ATTR_NODISCARD auto WithConvention(Unique<ConventionAst> &&conv) const -> Shared<TypeAst> override;
 
   SPP_ATTR_NODISCARD auto WithoutGns() const -> Shared<TypeAst> override;
 
-  SPP_ATTR_NODISCARD auto IsCompilerGeneratedType() const -> bool override;
 
 private:
-  /// Copy what a clone keeps beyond its constructor's arguments.
-  auto _CopyStateTo(TypePostfixExpressionAst &t) const -> void;
-
   /// The nested type's symbol ("B" of "A::B"), found in the left-hand side's scope.
   auto _NestedSymbol(ScopeManager *sm, CompilerMetaData *meta) -> TypeSymbol*;
+
+  /// The left-hand side's symbol ("A" of "A::B"), analysed first.
+  auto _LhsSymbol(ScopeManager *sm, CompilerMetaData *meta) -> TypeSymbol*;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::TypePostfixExpressionAst)

@@ -12,9 +12,9 @@ spp::asts::mixins::AbstractTypeAst::AbstractTypeAst() = default;
 spp::asts::mixins::AbstractTypeAst::~AbstractTypeAst() = default;
 
 auto spp::asts::mixins::AbstractTypeAst::ClearPartsSourceWritten() -> void {
-  // Move through each part, clearing them individually.
-  for (const auto part : TypeParts()) {
-    part->ClearSourceWritten();
+  // Move through each part, clearing them individually. The parts are this node's own.
+  for (auto const *part : TypeParts()) {
+    const_cast<TypeIdentifierAst*>(part)->ClearSourceWritten();
   }
 }
 SPP_MOD_END

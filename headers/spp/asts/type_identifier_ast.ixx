@@ -69,12 +69,6 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   auto Stage7_AnalyseSemantics(ScopeManager *sm,
     CompilerMetaData *meta) -> void override;
 
-  auto InferType(ScopeManager *sm,
-    CompilerMetaData *meta) -> Shared<TypeAst> override;
-
-  auto InferTypeRef(ScopeManager *sm,
-    CompilerMetaData *meta) -> TypeRef override;
-
   SPP_ATTR_NODISCARD auto IsNeverType() const noexcept
     -> bool override;
 
@@ -87,31 +81,11 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   auto TypePartsInto(
     Vec<TypeIdentifierAst const*> &out) const -> void override;
 
-  SPP_ATTR_NODISCARD auto NsParts() const
-    -> Vec<IdentifierAst const*> override;
-
-  SPP_ATTR_NODISCARD auto NsParts()
-    -> Vec<IdentifierAst*> override;
-
-  SPP_ATTR_NODISCARD auto TypeParts() const
-    -> Vec<TypeIdentifierAst const*> override;
-
-  SPP_ATTR_NODISCARD auto TypeParts()
-    -> Vec<TypeIdentifierAst*> override;
-
   SPP_ATTR_NODISCARD auto LastTypePart() const
     -> TypeIdentifierAst const* override;
 
   SPP_ATTR_NODISCARD auto LastTypePart()
     -> TypeIdentifierAst* override;
-
-  SPP_ATTR_NODISCARD auto
-  WithoutConvention() const -> Shared<const TypeAst> override;
-
-  SPP_ATTR_NODISCARD auto GetConvention() const -> ConventionAst* override;
-
-  SPP_ATTR_NODISCARD auto WithConvention(
-    Unique<ConventionAst> &&conv) const -> Shared<TypeAst> override;
 
   SPP_ATTR_NODISCARD auto WithoutGns() const -> Shared<TypeAst> override;
 
@@ -121,10 +95,6 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
     const analyse::scopes::TypeId id) const noexcept -> void {
     _StampedTemplateId = id;
   }
-
-  SPP_ATTR_NODISCARD auto WithGns(
-    Unique<GenericArgumentGroupAst> &&arg_group) const -> Shared<
-    TypeAst> override;
 
   SPP_ATTR_NODISCARD auto IsCompilerGeneratedType() const -> bool override;
 
@@ -169,9 +139,11 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   /// has finished for every module.
   static auto CheckPendingVisibility(ScopeManager *sm) -> void;
 
-  /// Forget every deferred check, as a compile starts: one that
-  /// stopped early would leave scopes behind that are gone.
-  static auto ClearPendingVisibility() -> void;
+  /// Forget what a compile kept, as one starts: every deferred
+  /// check (one that stopped early would leave scopes behind that
+  /// are gone), and the instances checked ("_MarkChecked"),
+  /// whose identities are the old compile's.
+  static auto ClearCompileState() -> void;
 
 private:
   /// Copy what a clone keeps beyond its constructor's arguments.
@@ -214,26 +186,20 @@ private:
   /// ordering sensible.
   bool _HasAnalysed;
 
-  /// Whether this node's value has settled: its generic
-  /// arguments named, variants collapsed. Set when the full
-  /// analysis completes, unlike "_HasAnalysed", which the early
-  /// returns ("Self", a stamped name) set too. Anything derived
-  /// from the spelling (its cached string) keys off this.
-  bool _Resolved;
-
   bool _IsSourceWritten;
 
   bool _IsPackPosition = false;
+
+  /// "ToView"'s spelling with the arguments, kept once analysed.
+  mutable Str _CachedStringification;
 
   /// The symbol the name's head resolved to (a template, alias or generic), kept for the checks a later analysis runs
   /// without resolving again ("_RecheckArgs"). Not cloned: a clone resolves afresh.
   TypeSymbol *_ResolvedSym = nullptr;
 
-  /// Whether the arguments have been checked against their parameters: their constraints, from the pre-analysis stage
-  /// unless a substituted type is read ("SkipSubstitutedConstraintChecks"), and comp values, once the sups are attached
-  /// ("GenericSolver::Solve"). One resolved earlier is checked by a later analysis instead ("_RecheckArgs").
-  bool _TypeArgsChecked = false;
-  bool _CompArgsChecked = false;
+  /// Record this name's instance as having passed the checks due now ("_ChecksDue"); see "TypeArgsChecked" in the
+  /// implementation.
+  auto _MarkChecked(CompilerMetaData const *meta) const -> void;
 
   /// Whether the resolution was made before the sups are attached with an argument that needs them to be typed: a comp
   /// value that is no literal or name ("Wrap[Wrap[3_uz]::doubled]"), or a type argument resolved so itself. Its
@@ -261,7 +227,6 @@ private:
   /// that were not yet due when it was resolved, by solving again over the arguments it named. Nothing is resolved again.
   auto _RecheckArgs(ScopeManager *sm, CompilerMetaData *meta) -> void;
 
-
   /// A borrow written as a generic argument of a type that stores
   /// its arguments (E-second-class borrow); "tmpl" is found when
   /// null.
@@ -278,11 +243,16 @@ private:
   auto _CheckAccess(TypeSymbol &type_sym, ScopeManager *sm,
     CompilerMetaData *meta) -> void;
 
-  /// Name the written generic arguments after "params".
+  /// Name the written generic arguments after "params", in place;
+  /// an exempt type's ("names_only") under "AllowBorrowedTypeArgs".
   auto _NameArgs(
     TypeSymbol &type_sym, GenericParameterGroupAst const &params,
     bool names_only, ScopeManager *sm,
     CompilerMetaData *meta) -> void;
+
+  /// Which argument checks a solve makes at this stage: the type
+  /// arguments' constraints, and the comp arguments' types.
+  SPP_ATTR_NODISCARD static auto _ChecksDue(CompilerMetaData const *meta) -> Pair<bool, bool>;
 
   /// Solve the arguments not written (the evidence, constraints and
   /// defaults) and write the solution into this name; the identity
@@ -292,10 +262,6 @@ private:
   auto _SolveArgs(TypeSymbol &type_sym, ScopeManager *sm,
     CompilerMetaData *meta) -> analyse::scopes::TypeId;
 
-  /// A variant's arguments as its identity has them: duplicates
-  /// collapsed, nested variants flattened, in the tags' order.
-  auto _NormaliseVariantArgs(TypeSymbol &type_sym, Scope &scope,
-    ScopeManager *sm, CompilerMetaData *meta) -> void;
 
   /// Find or make the instantiation this name's solution names
   /// ("solved"), else the one its written arguments key, and stamp

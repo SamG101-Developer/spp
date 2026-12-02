@@ -35,19 +35,21 @@ SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionOperatorAst : Ast {
   /// appending into one buffer makes the whole chain a single
   /// allocation. "NsParts" is the same walk with the buffer
   /// supplied for the caller.
-  virtual auto NsPartsInto(Vec<IdentifierAst const*> &out) const -> void {
-    for (auto const *part : NsParts()) { out.emplace_back(part); }
+  virtual auto NsPartsInto(Vec<IdentifierAst const*> &out) const -> void = 0;
+
+  virtual auto TypePartsInto(Vec<TypeIdentifierAst const*> &out) const -> void = 0;
+
+  /// "NsPartsInto" into a list of its own.
+  SPP_ATTR_NODISCARD auto NsParts() const -> Vec<IdentifierAst const*> {
+    auto out = Vec<IdentifierAst const*>();
+    NsPartsInto(out);
+    return out;
   }
 
-  virtual auto TypePartsInto(Vec<TypeIdentifierAst const*> &out) const -> void {
-    for (auto const *part : TypeParts()) { out.emplace_back(part); }
+  /// "TypePartsInto" into a list of its own.
+  SPP_ATTR_NODISCARD auto TypeParts() const -> Vec<TypeIdentifierAst const*> {
+    auto out = Vec<TypeIdentifierAst const*>();
+    TypePartsInto(out);
+    return out;
   }
-
-  SPP_ATTR_NODISCARD virtual auto NsParts() const -> Vec<IdentifierAst const*> = 0;
-
-  SPP_ATTR_NODISCARD virtual auto NsParts() -> Vec<IdentifierAst*> = 0;
-
-  SPP_ATTR_NODISCARD virtual auto TypeParts() const -> Vec<TypeIdentifierAst const*> = 0;
-
-  SPP_ATTR_NODISCARD virtual auto TypeParts() -> Vec<TypeIdentifierAst*> = 0;
 };

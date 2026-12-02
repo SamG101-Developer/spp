@@ -35,37 +35,31 @@ SPP_EXP_CLS struct spp::asts::mixins::AbstractTypeAst {
   /// the namespace parts into a pre-existing list, so we only
   /// make one allocation for the entire parts retrieval, not
   /// a sublist per ast that gets merged anyway.
-  virtual auto NsPartsInto(Vec<IdentifierAst const*> &out) const -> void {
-    for (auto const *part : NsParts()) { out.emplace_back(part); }
-  }
+  virtual auto NsPartsInto(Vec<IdentifierAst const*> &out) const -> void = 0;
 
   /// Again to prevent extraneous allocations, we can allocate
   /// the type parts into a pre-existing list, so we only make
   /// one allocation for the entire parts retrieval, not a
   /// sublist per ast that gets merged anyway.
-  virtual auto TypePartsInto(Vec<TypeIdentifierAst const*> &out) const -> void {
-    for (auto const *part : TypeParts()) { out.emplace_back(part); }
+  virtual auto TypePartsInto(Vec<TypeIdentifierAst const*> &out) const -> void = 0;
+
+  /// The namespace parts list, tracked through chained type asts
+  /// (unary -> unary -> identifier): "NsPartsInto" into a list of
+  /// its own.
+  SPP_ATTR_NODISCARD auto NsParts() const -> Vec<IdentifierAst const*> {
+    auto out = Vec<IdentifierAst const*>();
+    NsPartsInto(out);
+    return out;
   }
 
-  /// The externally produces/allocating namespace parts list,
-  /// tracked through chained type asts, such as something like
-  /// unary -> unary -> identifier.
-  SPP_ATTR_NODISCARD virtual auto NsParts() const -> Vec<IdentifierAst const*> = 0;
-
-  /// The externally produces/allocating namespace parts list,
-  /// tracked through chained type asts, such as something like
-  /// unary -> unary -> identifier.
-  SPP_ATTR_NODISCARD virtual auto NsParts() -> Vec<IdentifierAst*> = 0;
-
-  /// The externally produces/allocating type parts list, tracked
-  /// through chained type asts, such as something like
-  /// identifier -> postfix -> postfix.
-  SPP_ATTR_NODISCARD virtual auto TypeParts() const -> Vec<TypeIdentifierAst const*> = 0;
-
-  /// The externally produces/allocating type parts list, tracked
-  /// through chained type asts, such as something like
-  /// identifier -> postfix -> postfix.
-  SPP_ATTR_NODISCARD virtual auto TypeParts() -> Vec<TypeIdentifierAst*> = 0;
+  /// The type parts list, tracked through chained type asts
+  /// (identifier -> postfix -> postfix): "TypePartsInto" into a
+  /// list of its own.
+  SPP_ATTR_NODISCARD auto TypeParts() const -> Vec<TypeIdentifierAst const*> {
+    auto out = Vec<TypeIdentifierAst const*>();
+    TypePartsInto(out);
+    return out;
+  }
 
   /// The "last type part", meaning we dont have to allocate the
   /// entire type parts list just to get the final part.
