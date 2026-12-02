@@ -132,15 +132,10 @@ struct spp::analyse::errors::SemanticErrorBuilder final :
     auto file = Str();
     for (auto &info : cast_error->ErrorInfo) {
       if (info.Kind != ErrorInformationKind::ERROR and info.Kind != ErrorInformationKind::CONTEXT) { continue; }
-      info.Formatter = spp::utils::errors::ErrorFormatter::Owning(info.Ast);
-      if (info.Formatter == nullptr) {
-        info.Quoted = spp::utils::errors::ErrorFormatter::WithoutSource(info.Ast, info.Tag);
+      if (not info.Capture()) {
         unowned.emplace_back(&info);
         continue;
       }
-      info.Start = info.Ast->PosStart();
-      info.Size = info.Ast->PosEnd() - info.Ast->PosStart();
-      info.Span = info.Formatter->SpanOfAst(info.Ast);
       if (file.empty()) { file = info.Span.File; }
     }
     for (auto *info : unowned) { info->Span = spp::utils::errors::SourceSpan{.File = file}; }

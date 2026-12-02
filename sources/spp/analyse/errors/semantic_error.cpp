@@ -253,6 +253,18 @@ auto spp::analyse::errors::NotYetSupportedTexts() -> Map<NotYetSupportedFeature,
 }
 
 SPP_MOD_BEGIN
+auto spp::analyse::errors::ErrorInformation::Capture() -> bool {
+  Formatter = spp::utils::errors::ErrorFormatter::Owning(Ast);
+  if (Formatter == nullptr) {
+    Quoted = spp::utils::errors::ErrorFormatter::WithoutSource(Ast, Tag);
+    return false;
+  }
+  Start = Ast->PosStart();
+  Size = Ast->PosEnd() - Ast->PosStart();
+  Span = Formatter->SpanOfAst(Ast);
+  return true;
+}
+
 auto spp::analyse::errors::InstantiatedFrom() -> asts::Ast const* {
   return instantiated_from;
 }

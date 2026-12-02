@@ -211,7 +211,12 @@ SPP_EXP_CLS struct spp::analyse::errors::ErrorInformation {
   spp::utils::errors::ErrorFormatter *Formatter = nullptr;
   std::size_t Start = 0;
   std::size_t Size = 0;
-  Str Quoted;
+  Str Quoted = {};
+
+  /// Take the quote's parts from the ast, while it lives: its
+  /// file's formatter, start, size and span. False for an ast no
+  /// file holds, whose quote is written out ("Quoted") instead.
+  auto Capture() -> bool;
 };
 
 /// The base semantic error type forms the basis for all the
