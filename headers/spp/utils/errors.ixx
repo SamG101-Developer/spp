@@ -15,8 +15,14 @@ use(spp::utils::errors, (typename T) struct AbstractErrorBuilder;);
 /// the key features of an error raised in the S++ compiler;
 /// either a syntactic or semantic error as of right now.
 SPP_EXP_CLS struct spp::utils::errors::AbstractError : std::runtime_error {
-  Vec<Str> Messages;
-  Str FinalMessage;
+  /// The message's blocks, joined into "FinalMessage". Rendered with it
+  /// ("Blocks", "what").
+  mutable Vec<Str> Messages;
+
+  /// The whole message: set as the error is raised, or rendered on
+  /// first use ("_Render"), as most raised errors are caught and
+  /// dropped unread (an overload that does not match).
+  mutable Str FinalMessage;
 
   SPP_ATTR_COLD AbstractError() : std::runtime_error("") {}
 
@@ -29,8 +35,23 @@ SPP_EXP_CLS struct spp::utils::errors::AbstractError : std::runtime_error {
   /// Override the string ".what()" for C++ compatibility in
   /// the error system.
   auto what() const noexcept -> const char* override {
+    if (FinalMessage.empty()) {
+      try { _Render(); }
+      catch (...) { FinalMessage = "(the error's message could not be rendered)"; }
+    }
     return FinalMessage.c_str();
   }
+
+  /// The message's blocks, rendered if they were not yet.
+  [[nodiscard]] auto Blocks() const noexcept -> Vec<Str> const& {
+    static_cast<void>(what());
+    return Messages;
+  }
+
+protected:
+  /// Render "FinalMessage" from what the error holds, for one raised
+  /// without it. None by default.
+  virtual auto _Render() const -> void {}
 };
 
 /// The abstract error builder: the base class for all error
