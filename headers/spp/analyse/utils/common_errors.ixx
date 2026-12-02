@@ -29,6 +29,11 @@ namespace spp::analyse::utils::common_errors {
   SPP_EXP_FUN auto RequireBool(
     ExpressionAst &expr, StrView what, ScopeManager *sm, CompilerMetaData *meta) -> void;
 
+  /// Raise that "value" (rooted at "sym", if any) would be moved out of
+  /// the borrow it is reached through: pointing at where that borrow
+  /// was made, or at the value when it has no symbol to say.
+  SPP_EXP_FUN SPP_ATTR_NORETURN auto RaiseMovedOutOfBorrow(Ast const &value, VariableSymbol const *sym) -> void;
+
   /// Check that a type is not a borrow type, ie a type with a "&" or "&mut"
   /// convention applied. This is used to enforce second-class borrow rules in
   /// the memory and type systems.

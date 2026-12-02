@@ -59,6 +59,14 @@ auto spp::analyse::utils::common_errors::RequirePrimary(
     ERR_ARGS(expr));
 }
 
+auto spp::analyse::utils::common_errors::RaiseMovedOutOfBorrow(
+  Ast const &value, VariableSymbol const *sym) -> void {
+  auto const &borrowed_at = sym != nullptr and sym->MemInfo->AstBorrowed != nullptr
+    ? *sym->MemInfo->AstBorrowed
+    : value;
+  Raise<errors::SppMoveFromBorrowedMemoryError>(ERR_ARGS(value, borrowed_at, borrowed_at));
+}
+
 auto spp::analyse::utils::common_errors::RequireBool(
   ExpressionAst &expr, const StrView what, ScopeManager *sm, CompilerMetaData *meta) -> void {
   if (type_predicates::IsTypeBool(expr.InferTypeRef(sm, meta), *sm->CurrentScope)) { return; }
