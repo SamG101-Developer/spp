@@ -186,6 +186,8 @@ auto spp::compiler::Compiler::Compile() -> bool {
       next_bar(), *_Modules, nullptr);
     _Boot->Stage2_GenTopLvlScopes(
       next_bar(), *_Modules, _ScopeManager.get());
+    analyse::utils::type_resolution::StampPrecompiledTemplates(
+      *_ScopeManager->GlobalScope());
     _Boot->Stage3_GenTopLvlAliases(
       next_bar(), *_Modules, _ScopeManager.get());
     analyse::utils::type_resolution::StampPrecompiledTypes(

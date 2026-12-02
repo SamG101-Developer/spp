@@ -33,6 +33,7 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, BareOf);
 use_alias(spp::analyse::scopes, GenericSubst);
+use_alias(spp::analyse::scopes, GnId);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
@@ -111,10 +112,8 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
   const auto self_id = a_cls != nullptr and a_cls->Type != nullptr
     ? BareOf(scope_a.TypeIdOfSymbol(*a_cls))
     : nullptr;
-  if (self_id != nullptr) {
-    subst_a.TypeParams.emplace_back(0, self_id);
-    subst_b.TypeParams.emplace_back(0, self_id);
-  }
+  subst_a.Bind(0, self_id);
+  subst_b.Bind(0, self_id);
 
   // "fn_b"'s parameter named "name": a parameter, or a binding of one to nothing yet; one bound to a type is keyed
   // as that type already, so has nothing to rename.
@@ -124,10 +123,8 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     if (param->Kind == TypeKind::GnTypeArg and param->AsBound() != param) { return 0; }
     return param->ParamId();
   };
-  const auto bind_b = [&](const std::uint64_t pid, const TypeId value) {
-    if (pid == 0 or value == nullptr) { return; }
-    for (auto const &[p, _] : subst_b.TypeParams) { if (p == pid) { return; } }
-    subst_b.TypeParams.emplace_back(pid, value);
+  const auto bind_b = [&](const std::uint64_t pid, const GnId value) {
+    if (pid != 0 and not subst_b.Has(pid)) { subst_b.Bind(pid, value); }
   };
 
   const auto own_params = [](FunctionPrototypeAst const &f) {
@@ -150,7 +147,7 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     auto const *const b_var = scope_b.FindVarSymbol(IdentifierAst::FromType(*own_b[i]->Name).get());
     auto const *const a_var = scope_a.FindVarSymbol(IdentifierAst::FromType(*own_a[i]->Name).get());
     if (b_var == nullptr or b_var->ParamId() == 0 or a_var == nullptr) { continue; }
-    subst_b.CompParams.emplace_back(b_var->ParamId(), scope_a.CompIdOfSymbol(*a_var));
+    bind_b(b_var->ParamId(), scope_a.CompIdOfSymbol(*a_var));
   }
 
   // The blocks each method was written in (a method's own "sup $F ext FunXxx" block is not one).
@@ -169,20 +166,18 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     if (super_id != nullptr and b_pattern != nullptr
       and scopes::UnifyTypeIds(BareOf(super_id), b_pattern, scope_a, scope_b, inferred, false, false)) {
       auto self_subst = GenericSubst();
-      self_subst.TypeParams.emplace_back(0, self_id);
-      for (auto const &[pid, val] : inferred.TypeParams) { bind_b(pid, SubstituteTypeId(val, self_subst)); }
+      self_subst.Bind(0, self_id);
+      // Todo: only the type parameters the pattern binds are taken; a comp one it binds is not (asymmetric).
+      inferred.ForEach([&](const std::uint64_t pid, const GnId val) {
+        if (val.IsType()) { bind_b(pid, SubstituteTypeId(val.Type, self_subst)); }
+      });
     }
   }
   // Sibling blocks of one type ("sup X[a] ext From[X[b]]" twice): "fn_b"'s block's generics in "fn_a"'s block's terms,
   // as its own generics are by position, so a parameter only a call binds is one with its twin.
   if (a_block_scope != nullptr and b_block_scope != nullptr and a_block_scope != b_block_scope) {
     if (const auto sibling = sup_blocks::BlockBinding(*a_block_scope, *b_block_scope); sibling.has_value()) {
-      for (auto const &[pid, val] : sibling->TypeParams) { bind_b(pid, val); }
-      for (auto const &[pid, val] : sibling->CompParams) {
-        if (genex::none_of(subst_b.CompParams, [&](auto const &c) { return c.first == pid; })) {
-          subst_b.CompParams.emplace_back(pid, val);
-        }
-      }
+      sibling->ForEach(bind_b);
     }
   }
   if (self_id != nullptr) {
@@ -310,9 +305,7 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
     auto const *const b_var = scope_b.FindVarSymbol(IdentifierAst::FromType(*own_b[i]->Name).get());
     if (a_var == nullptr or b_var == nullptr) { return false; }
     const auto b_id = b_var->ParamId();
-    if (genex::none_of(bindings.CompParams, [&](auto const &binding) { return binding.first == b_id; })) {
-      bindings.CompParams.emplace_back(b_id, scope_a.CompIdOfSymbol(*a_var));
-    }
+    if (not bindings.Has(b_id)) { bindings.Bind(b_id, scope_a.CompIdOfSymbol(*a_var)); }
   }
   return scopes::CompBindingsMeetConstraints(bindings);
 }

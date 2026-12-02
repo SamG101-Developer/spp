@@ -359,25 +359,20 @@ auto spp::analyse::utils::type_compare::AssignableCore(
 auto spp::analyse::utils::type_compare::IdArgs(const TypeId id) -> Vec<TypeIdArg> {
   if (id == nullptr) { return {}; }
   auto const &head = scopes::HeaderOf(id);
-  if (head.Kind == TypeKey::Tag::Inst) {
-    // A type pack's list is its elements, positionally, as written ("Tup[A, Ts]" is "A", then "Ts").
-    auto out = Vec<TypeIdArg>();
-    for (auto const &arg : scopes::ArgsOf(head.Args)) {
-      if (scopes::IsPackTypeId(arg.TypeVal)) {
-        for (const auto elem : scopes::HeaderOf(arg.TypeVal).PackElements) { out.push_back({.TypeVal = elem}); }
-      }
-      else if (scopes::IsPackCompId(arg.CompVal)) {
-        for (const auto elem : arg.CompVal->Kids) { out.push_back({.CompVal = elem}); }
-      }
-      else { out.push_back(arg); }
+  if (head.Kind != TypeKey::Tag::Inst) { return {}; }
+  // A type pack's list is its elements, positionally, as written ("Tup[A, Ts]" is "A", then "Ts"); a variant's,
+  // its members in their order.
+  auto out = Vec<TypeIdArg>();
+  for (auto const &arg : scopes::ArgsOf(head.Args)) {
+    if (scopes::IsPackTypeId(arg.TypeVal)) {
+      for (const auto elem : scopes::HeaderOf(arg.TypeVal).PackElements) { out.push_back({.TypeVal = elem}); }
     }
-    return out;
+    else if (scopes::IsPackCompId(arg.CompVal)) {
+      for (const auto elem : arg.CompVal->Kids) { out.push_back({.CompVal = elem}); }
+    }
+    else { out.push_back(arg); }
   }
-  auto members = Vec<TypeIdArg>();
-  if (head.Kind == TypeKey::Tag::Variant) {
-    for (const auto m : head.VariantMembers) { members.push_back({.TypeVal = m}); }
-  }
-  return members;
+  return out;
 }
 
 auto spp::analyse::utils::type_compare::IsUnboundPackArg(TypeIdArg const &arg) -> bool {
@@ -408,7 +403,7 @@ auto spp::analyse::utils::type_compare::AssignableArgs(
   // template needs no check: its parameters fix the length.
   const auto has_pack = not value_args.empty() and IsUnboundPackArg(value_args.back());
   const auto fixed_len = has_pack ? value_args.size() - 1 : std::min(target_args.size(), value_args.size());
-  const auto is_variadic = scopes::HeaderOf(target.Id).Kind == Tag::Variant
+  const auto is_variadic = scopes::HeaderOf(target.Id).IsVariant
     or (target.Symbol->Type != nullptr and target.Symbol->Type->GnParamGroup->GetVariadicParam() != nullptr);
   if (has_pack ? target_args.size() < fixed_len : is_variadic and target_args.size() != value_args.size()) {
     return false;

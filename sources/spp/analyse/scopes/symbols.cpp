@@ -327,10 +327,10 @@ auto spp::analyse::scopes::AnyHeldType(
   if (IsCompilerKind(sym, {TUP, VAR, ARR, NON_NULL, GEN, GEN_ONCE, FUT}) and sym.Id != nullptr) {
     auto const &head = HeaderOf(sym.Id);
     auto arg_ids = spp::Vec<TypeId>();
-    if (head.Kind == TypeKey::Tag::Inst) {
+    if (head.IsVariant) { arg_ids.append_range(head.VariantMembers); }
+    else if (head.Kind == TypeKey::Tag::Inst) {
       for (auto const &arg : ArgsOf(head.Args)) { if (arg.TypeVal != nullptr) { arg_ids.emplace_back(arg.TypeVal); } }
     }
-    else if (head.Kind == TypeKey::Tag::Variant) { arg_ids.append_range(head.VariantMembers); }
     for (const auto arg_id : arg_ids) {
       if (visit(sym.LinkedScope->FindTypeSymbolById(arg_id))) { return true; }
     }

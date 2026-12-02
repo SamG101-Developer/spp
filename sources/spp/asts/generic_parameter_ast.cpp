@@ -460,7 +460,7 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
     };
     if (not genex::all_of(TypeConstraints->Constraints, names_only_this)) { return; }
     auto bindings = analyse::scopes::GenericSubst();
-    bindings.TypeParams.emplace_back(*_ParamId, default_id);
+    bindings.Bind(*_ParamId, default_id);
     generic_inference::CheckTypeArgConstraint(*this, {{default_id, TypeDefault}}, scope, bindings, *sm, *meta);
     return;
   }
@@ -504,7 +504,7 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
   };
   if (not genex::all_of(*_CompConstraints, names_only_this)) { return; }
   auto bindings = analyse::scopes::GenericSubst();
-  bindings.CompParams.emplace_back(*_ParamId, default_id);
+  bindings.Bind(*_ParamId, default_id);
   generic_inference::CheckCompArgConstraint(
     *this, *WrittenCompDefault, *CompDefault, {}, *sm->CurrentScope, bindings, *sm, *meta);
 }

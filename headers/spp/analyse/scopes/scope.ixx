@@ -178,6 +178,10 @@ public:
   /// super-scope graph - 29 nodes per call, measured, 4.9M node visits over a std build - and the graph only changes
   /// when a sup is attached, which bumps that generation. Left out of the copy constructor's list, so a clone starts
   /// with none: it has a graph of its own. Shared, so a rebuild leaves the answers already handed out intact.
+  /// "HeadTypeId", once it keys resolved. Not copied: a copy (a "sup" block's instance) keys its head under its
+  /// own bindings.
+  mutable TypeId _HeadTypeId = nullptr;
+
   mutable Shared<Vec<Scope*> const> _SupScopesCache;
   mutable std::uint64_t _SupScopesGen = 0;
 
@@ -484,6 +488,11 @@ public:
   /// types exactly when they are one type, or null when any
   /// part of the type does not resolve.
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto TypeIdOf(TypeAst const &type) const -> TypeId;
+
+  /// The identity of the type this scope's declaration names ("sup [T] Vec[T]"'s "Vec[T]"), keyed here ("TypeIdOf"),
+  /// once: a sup block's pattern is read for every class it is attached to and every call through it. Kept only once
+  /// it keys resolved.
+  SPP_ATTR_NODISCARD auto HeadTypeId() const -> TypeId;
 
   /// What an expression resolves to here, interned. Handles
   /// comp folding to intern the expression.

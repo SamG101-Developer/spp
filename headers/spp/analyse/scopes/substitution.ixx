@@ -18,12 +18,79 @@ namespace spp::analyse::scopes {
   /// "Self", which a key spells rather than identifies), each
   /// to what it is bound to.
   SPP_EXP_CLS struct GenericSubst {
-    Vec<Pair<std::uint64_t, TypeId>> TypeParams;
-    Vec<Pair<std::uint64_t, CompId>> CompParams;
-
     SPP_ATTR_NODISCARD auto IsEmpty() const -> bool {
-      return TypeParams.empty() and CompParams.empty();
+      return _Types.empty() and _Comps.empty();
     }
+
+    SPP_ATTR_NODISCARD auto Size() const -> std::size_t {
+      return _Types.size() + _Comps.size();
+    }
+
+    /// What "pid" is bound to, of either kind; null if nothing.
+    SPP_ATTR_NODISCARD auto Find(const std::uint64_t pid) const -> GnId {
+      for (auto const &[p, id] : _Types) { if (p == pid) { return id; } }
+      for (auto const &[p, id] : _Comps) { if (p == pid) { return id; } }
+      return {};
+    }
+
+    SPP_ATTR_NODISCARD auto TypeOf(const std::uint64_t pid) const -> TypeId { return Find(pid).Type; }
+    SPP_ATTR_NODISCARD auto CompOf(const std::uint64_t pid) const -> CompId { return Find(pid).Comp; }
+    SPP_ATTR_NODISCARD auto Has(const std::uint64_t pid) const -> bool { return static_cast<bool>(Find(pid)); }
+
+    /// Bind "pid" to "value", after anything bound already (the
+    /// first binding of a parameter is the one read). Null binds
+    /// nothing.
+    auto Bind(const std::uint64_t pid, const GnId value) -> void {
+      if (value.IsType()) { _Types.emplace_back(pid, value.Type); }
+      else if (value.IsComp()) { _Comps.emplace_back(pid, value.Comp); }
+    }
+
+    /// Bind "pid" to "value" unless it is bound already, in which
+    /// case whether the two agree.
+    auto BindOrAgree(const std::uint64_t pid, const GnId value) -> bool {
+      if (const auto bound = Find(pid)) { return bound == value; }
+      Bind(pid, value);
+      return true;
+    }
+
+    /// Bind "pid" to "value" in place of anything it was bound to.
+    auto Rebind(const std::uint64_t pid, const GnId value) -> void {
+      Erase(pid);
+      Bind(pid, value);
+    }
+
+    auto Erase(const std::uint64_t pid) -> void {
+      std::erase_if(_Types, [pid](auto const &b) { return b.first == pid; });
+      std::erase_if(_Comps, [pid](auto const &b) { return b.first == pid; });
+    }
+
+    /// Each binding, types then comp values, each in the order
+    /// bound: the order an arguments key is built in.
+    auto ForEach(FuncRef<void(std::uint64_t, GnId)> visit) const -> void {
+      for (auto const &[p, id] : _Types) { visit(p, id); }
+      for (auto const &[p, id] : _Comps) { visit(p, id); }
+    }
+
+    /// Whether any binding satisfies "pred".
+    SPP_ATTR_NODISCARD auto Any(FuncRef<bool(std::uint64_t, GnId)> pred) const -> bool {
+      for (auto const &[p, id] : _Types) { if (pred(p, id)) { return true; } }
+      for (auto const &[p, id] : _Comps) { if (pred(p, id)) { return true; } }
+      return false;
+    }
+
+    /// The bindings of the parameters "keep" accepts.
+    SPP_ATTR_NODISCARD auto Only(FuncRef<bool(std::uint64_t)> keep) const -> GenericSubst {
+      auto out = GenericSubst();
+      ForEach([&](const std::uint64_t pid, const GnId id) { if (keep(pid)) { out.Bind(pid, id); } });
+      return out;
+    }
+
+  private:
+    // Todo: these could be one "Vec<Pair<std::uint64_t, GnId>>" (a parameter's id is unique across both kinds); only
+    //  this struct reads them. "ForEach" would then take two passes, types first, as "ArgsIdOfBindings" and "SubstId"
+    //  key in that order.
+    Vec<Pair<std::uint64_t, TypeId>> _Types;
+    Vec<Pair<std::uint64_t, CompId>> _Comps;
   };
 
   /// How an expression carried out of the scope that wrote it

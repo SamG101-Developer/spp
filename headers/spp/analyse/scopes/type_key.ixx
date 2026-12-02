@@ -84,7 +84,7 @@ namespace spp::analyse::scopes {
     /// require certain behaviour and handling.
     enum class Tag : std::uint8_t {
       Pos, Conv, Unresolved, TypeParam,
-      Symbol, CompId, Inst, Variant, Len, TypeId,
+      Symbol, CompId, Inst, Len, TypeId,
       Arg, Pack
     };
 
@@ -184,6 +184,10 @@ namespace spp::analyse::scopes {
     /// flags based on the member parts of the comp value.
     auto PushCompPart(CompId id) -> void;
 
+    /// Push one argument as "ArgsOf" decodes it ("_DecodeArg"): its
+    /// parameter ("Arg") or position ("Pos"), then its value.
+    auto PushArg(TypeIdArg const &arg) -> void;
+
     /// Equality is based on the hash and the words (numeric
     /// vector so not a heavy operation).
     auto operator==(TypeKey const &that) const -> bool {
@@ -213,7 +217,7 @@ namespace spp::analyse::scopes {
     /// Append words already laid out as a key's, one part of
     /// another key copied as it stands: "unresolved" says whether
     /// they name something that did not resolve. Loop and append.
-    auto _AppendWords(const Span<const Word> words, const bool unresolved, const bool self = false) -> void {
+    auto _AppendWords(const Span<const Word> words, const bool unresolved, const bool self) -> void {
       HasUnresolved = HasUnresolved or unresolved;
       HasSelf = HasSelf or self;
       for (const auto word : words) { _Append(word); }
@@ -277,7 +281,7 @@ namespace spp::analyse::scopes {
   /// its text, anything else by its value. Only keys alike in
   /// all of that fall back to their raw words, which keeps the
   /// order total. A variant's members are put in this order
-  /// ("VariantKey"), so its tags do not follow where things
+  /// ("InstanceIdOfArgs"), so its tags do not follow where things
   /// happened to be allocated, and nothing it reads changes once
   /// made, so one set of members has one order.
   SPP_EXP_FUN auto StableKeyLess(
@@ -303,6 +307,11 @@ namespace spp::analyse::scopes {
   SPP_EXP_FUN auto IsSelfTypeId(
     TypeId id) -> bool;
 
+  /// The type parameter "id" is ("TypeParam", "Self" being 0), as a name
+  /// stamped with its parameter's identity records it; none for anything else.
+  SPP_EXP_FUN auto TypeParamIdOf(
+    TypeId id) -> Opt<std::uint64_t>;
+
   /// Given a generic parameter's id (on the symbol), get the
   /// comp id being represented by it.
   SPP_EXP_FUN auto ParamCompId(
@@ -327,15 +336,14 @@ namespace spp::analyse::scopes {
   /// "Str" as a "Symbol" of "Str".
   SPP_EXP_CLS struct TypeKeyHeader {
     /// "TypeParam" (0 being "Self"), "Symbol" (a closed class),
-    /// "Inst", "Variant", "Pack" or "Unresolved".
+    /// "Inst", "Pack" or "Unresolved".
     TypeKey::Tag Kind = TypeKey::Tag::Unresolved;
 
     /// The convention tag, 0 for none.
     std::uint64_t Conv = 0;
 
-    /// "Symbol": the class; "Inst": the template; "Variant":
-    /// the variant template.
-    void const *Ptr = nullptr;
+    /// "Symbol": the class; "Inst": the template ("Symbol()").
+    TypeSymbol *Ptr = nullptr;
 
     /// "TypeParam": the type parameter's "ParamId".
     std::uint64_t TypeParamId = 0;
@@ -344,20 +352,21 @@ namespace spp::analyse::scopes {
     /// "Instances" files it.
     TypeId Args = nullptr;
 
-    /// "Variant": the members, in their canonical order.
+    /// An instance of the variant template ("Var"): its members,
+    /// its pack's list, in their canonical order ("InstanceIdOfArgs").
+    bool IsVariant = false;
     Vec<TypeId> VariantMembers;
 
     /// "Pack": the elements of a type pack's list, in order. A pack
     /// is what a variadic type parameter is bound to; no type.
     Vec<TypeId> PackElements;
 
-    /// "Ptr" as the symbol it is: the class ("Symbol"), the
-    /// template ("Inst") or the variant template ("Variant").
-    /// Null for any other kind.
+    /// "Ptr" as the symbol it is: the class ("Symbol") or the
+    /// template ("Inst"). Null for any other kind.
     SPP_ATTR_NODISCARD auto Symbol() const -> TypeSymbol*;
 
-    /// Whether this heads an instantiation: of a class template
-    /// ("Inst"), or of the variant template ("Variant").
+    /// Whether this heads an instantiation of a class template
+    /// ("Inst"), the variant template's included.
     SPP_ATTR_NODISCARD auto IsInstance() const -> bool;
   };
 
@@ -403,6 +412,23 @@ namespace spp::analyse::scopes {
   /// or one past the parameters), then a type or a comp value's
   /// interned identity. A variadic parameter's argument is its pack's
   /// list ("PackIdOf"), under the parameter, as any other's.
+  SPP_EXP_CLS struct GnId {
+    /// What a generic parameter is bound to: a type's identity or a
+    /// comp value's, whichever its parameter's kind is. Null is
+    /// neither, and binds nothing.
+    TypeId Type = nullptr;
+    CompId Comp = nullptr;
+
+    GnId() = default;
+    GnId(const TypeId type) : Type(type) {}
+    GnId(const CompId comp) : Comp(comp) {}
+
+    SPP_ATTR_NODISCARD auto IsType() const -> bool { return Type != nullptr; }
+    SPP_ATTR_NODISCARD auto IsComp() const -> bool { return Comp != nullptr; }
+    SPP_ATTR_NODISCARD explicit operator bool() const { return Type != nullptr or Comp != nullptr; }
+    auto operator==(GnId const &) const -> bool = default;
+  };
+
   SPP_EXP_CLS struct TypeIdArg {
     /// For a parameter: not positional.
     bool Named = false;
@@ -412,5 +438,8 @@ namespace spp::analyse::scopes {
 
     TypeId TypeVal = nullptr;
     CompId CompVal = nullptr;
+
+    /// The value, of whichever kind it is.
+    SPP_ATTR_NODISCARD auto Value() const -> GnId { return TypeVal != nullptr ? GnId(TypeVal) : GnId(CompVal); }
   };
 }

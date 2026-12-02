@@ -98,8 +98,7 @@ public:
   /// Everything given so far, as bindings of the parameters "params"
   /// declares, and of "Self" (0) where it is pinned; nothing when
   /// nothing was given.
-  SPP_ATTR_NODISCARD auto KnownBindings(
-    GenericParameterGroupAst const &params) const -> Opt<GenericSubst>;
+  SPP_ATTR_NODISCARD auto KnownBindings() const -> Opt<GenericSubst>;
 
   /// Solve, raising on a conflict, an uninferred parameter, a comp
   /// argument of the wrong type or an unsatisfied constraint.
@@ -165,6 +164,7 @@ private:
   auto _Bindings(_Entry const *except = nullptr) const -> GenericSubst;
   auto _OfferAll(GenericSubst const &inferred, Shared<TypeAst> const &site,
     FuncRef<bool(_Entry const &)> skip) -> bool;
+  auto _OfferFrom(_Entry &entry, GenericSubst const &from, Shared<TypeAst> const &site) const -> bool;
   auto _Match(TypeAst const &source, TypeAst const &target) const -> GenericSubst;
   auto _MatchIds(TypeId given, TypeId declared) const -> GenericSubst;
   auto _SeedFromOwner() -> void;

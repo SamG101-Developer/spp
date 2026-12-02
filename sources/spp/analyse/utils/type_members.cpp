@@ -661,7 +661,7 @@ auto spp::analyse::utils::type_members::VariantMemberRefs(
 
   // Its identity lists its members, flattened and in order,
   // each what it means; anything else is not a variant.
-  if (ref.Id == nullptr or scopes::HeaderOf(ref.Id).Kind != TypeKey::Tag::Variant) { return {}; }
+  if (ref.Id == nullptr or not scopes::HeaderOf(ref.Id).IsVariant) { return {}; }
   auto members = Vec<TypeRef>();
   // Read straight off each member's identity, one per member:
   // a member's index is its tag.

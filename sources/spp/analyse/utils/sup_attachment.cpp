@@ -381,8 +381,7 @@ auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
     auto bound = GenericSubst();
     if (not UnifyTypeIds(given, declared, given_block, block, bound, false, false)) { return false; }
     const auto free = sup_blocks::CallBoundParamsOf(block);
-    return genex::all_of(bound.TypeParams, [&](auto const &b) { return genex::contains(free, b.first); })
-      and genex::all_of(bound.CompParams, [&](auto const &b) { return genex::contains(free, b.first); });
+    return not bound.Any([&](const std::uint64_t pid, GnId) { return not genex::contains(free, pid); });
   };
   auto groups = Vec<Vec<Scope*>>();
   for (auto *const block : blocks_of()) {
@@ -551,7 +550,7 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     // (allows for specializations to match bases).
     auto bindings = GenericSubst();
     const auto own_mock_block = is_mock and not genex::contains(sm.Tree().GnSupBlocks, sup_scope);
-    const auto pattern_id = sup_scope->TypeIdOf(*AstName(sup_scope->AstNode));
+    const auto pattern_id = sup_scope->HeadTypeId();
 
     // Bind the block's generics whilst checking that the
     // types match. Constraint checking is disabled here. A
@@ -569,9 +568,7 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     }
     if (const auto params = sup_params; params != nullptr) {
       if (const auto pack = params->GetVariadicParam(); pack != nullptr) {
-        const auto pid = pack->ParamId();
-        std::erase_if(bindings.TypeParams, [pid](auto const &x) { return x.first == pid; });
-        std::erase_if(bindings.CompParams, [pid](auto const &x) { return x.first == pid; });
+        bindings.Erase(pack->ParamId());
       }
     }
     const auto scope_args_id = ArgsIdOfBindings(bindings, type_scope);

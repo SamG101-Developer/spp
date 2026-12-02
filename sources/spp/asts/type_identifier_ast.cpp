@@ -419,7 +419,7 @@ auto spp::asts::TypeIdentifierAst::_SolveArgs(
 auto spp::asts::TypeIdentifierAst::_NormaliseVariantArgs(
   TypeSymbol &type_sym, Scope &scope, ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
-  // A variant is the set of its members, so it is written as its identity has it ("VariantKey"): duplicates
+  // A variant is the set of its members, so it is written as its identity has it ("InstanceIdOfArgs"): duplicates
   // collapsed ("Str or S32 or Str" is "Str or S32"), a nested variant flattened into its parent, a bound pack's
   // elements in place, and the members in the identity's one order, which is also their tags' (the identity is the
   // only thing that orders them, so a written variant, one spelled back from an identity and the tags all agree).
@@ -428,7 +428,7 @@ auto spp::asts::TypeIdentifierAst::_NormaliseVariantArgs(
     and type_predicates::IsTypeVariant(TypeRef::ForKindCheck(type_sym, *sm->CurrentScope), *sm->CurrentScope)) {
     auto members = Vec<Shared<TypeAst>>();
     const auto id = sm->CurrentScope->TypeIdOf(*this);
-    if (id != nullptr and analyse::scopes::HeaderOf(id).Kind == analyse::scopes::TypeKey::Tag::Variant) {
+    if (id != nullptr and analyse::scopes::HeaderOf(id).IsVariant) {
       auto written = Vec<Pair<analyse::scopes::TypeId, Shared<TypeAst>>>();
       for (auto const *const arg : GnArgGroup->GetTypeArgs()) {
         written.emplace_back(sm->CurrentScope->TypeIdOf(*arg->TypeVal), arg->TypeVal);

@@ -80,7 +80,7 @@ auto spp::analyse::utils::sup_blocks::CallBoundParamsOf(
   Scope const &block) -> Vec<std::uint64_t> {
   auto const &tpl = block.NonGnScope != nullptr ? *block.NonGnScope : block;
   auto const *const params = GnParamsOf(tpl);
-  const auto head = tpl.TypeIdOf(*AstName(tpl.AstNode));
+  const auto head = tpl.HeadTypeId();
   if (params == nullptr or head == nullptr) { return {}; }
   auto const &named = scopes::ParamsNamedBy(head);
   auto out = Vec<std::uint64_t>();
@@ -95,8 +95,8 @@ auto spp::analyse::utils::sup_blocks::PatternsOf(
   Scope const &tpl_a, Scope const &tpl_b) -> Pair<TypeId, TypeId> {
   // The head, and the super class with it when both are "ext" blocks, as one pack: unified in one pass, so a
   // parameter the super class binds is bound before any constraint is read.
-  const auto head_a = tpl_a.TypeIdOf(*AstName(tpl_a.AstNode));
-  const auto head_b = tpl_b.TypeIdOf(*AstName(tpl_b.AstNode));
+  const auto head_a = tpl_a.HeadTypeId();
+  const auto head_b = tpl_b.HeadTypeId();
   auto const *const ext_a = AstAs<SupPrototypeExtensionAst>(tpl_a.AstNode);
   auto const *const ext_b = AstAs<SupPrototypeExtensionAst>(tpl_b.AstNode);
   if (head_a == nullptr or head_b == nullptr or ext_a == nullptr or ext_b == nullptr) { return {head_a, head_b}; }

@@ -76,9 +76,9 @@ auto spp::analyse::utils::comp_constraints::FindUnmetCompConstraint(
   // A pack's constraint holds per element. Its list is what it is bound to; anything else bound (a template's pack
   // forwarded whole) is its one element, the forwarded pack, which its own constraint is the facts of.
   const auto pid = param.ParamId();
-  const auto bound = genex::find_if(bindings.CompParams, [&](auto const &binding) { return binding.first == pid; });
-  if (bound == bindings.CompParams.end() or bound->second == nullptr) { return Nullopt; }
-  const auto elements = scopes::IsPackCompId(bound->second) ? bound->second->Kids : Vec<CompId>{bound->second};
+  const auto bound = bindings.CompOf(pid);
+  if (bound == nullptr) { return Nullopt; }
+  const auto elements = scopes::IsPackCompId(bound) ? bound->Kids : Vec<CompId>{bound};
   for (auto i = 0uz; i < elements.size(); ++i) {
     if (auto unmet = FindUnmetAtom(param, written_scope, Rebound(bindings, pid, elements[i]), sm, meta, left_to_use)) {
       unmet->Element = i;
@@ -197,7 +197,7 @@ auto spp::analyse::utils::comp_constraints::FactsOf(
 auto spp::analyse::utils::comp_constraints::ParamSymbolsNamedBy(
   const CompId read) -> Vec<VariableSymbol const*> {
   auto out = Vec<VariableSymbol const*>();
-  for (const auto param_id : scopes::ParamsNamedBy(read)) {
+  for (const auto param_id : scopes::ParamsNamedBy(read).CompParams) {
     if (auto const *const sym = scopes::FindGnCompParamById(param_id); sym != nullptr) { out.emplace_back(sym); }
   }
   return out;
@@ -206,8 +206,7 @@ auto spp::analyse::utils::comp_constraints::ParamSymbolsNamedBy(
 auto spp::analyse::utils::comp_constraints::Rebound(
   GenericSubst const &bindings, const std::uint64_t param_id, const CompId value) -> GenericSubst {
   auto out = bindings;
-  std::erase_if(out.CompParams, [&](auto const &binding) { return binding.first == param_id; });
-  out.CompParams.emplace_back(param_id, value);
+  out.Rebind(param_id, value);
   return out;
 }
 
@@ -272,11 +271,11 @@ auto spp::analyse::utils::comp_constraints::IsAtomImplied(
     if (fact->Kind != CompKey::Part::Op or fact->Text != "==") { continue; }
     for (auto const &[param, value] : {Pair{fact->Kids[0], fact->Kids[1]}, Pair{fact->Kids[1], fact->Kids[0]}}) {
       if (param->Kind == CompKey::Part::Param and value->Kind == CompKey::Part::Value) {
-        equal.CompParams.emplace_back(param->ParamId, value);
+        equal.Bind(param->ParamId, value);
       }
     }
   }
-  if (equal.CompParams.empty()) { return false; }
+  if (equal.IsEmpty()) { return false; }
   const auto substituted = NormaliseAtom(scopes::SubstituteCompId(needed, equal));
   if (auto const *const truth = substituted->AsBool(); truth != nullptr) { return *truth; }
   return genex::contains(known, substituted);

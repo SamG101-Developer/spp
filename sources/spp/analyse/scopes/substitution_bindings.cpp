@@ -48,10 +48,7 @@ auto spp::analyse::scopes::BindingsOfArgs(
 
   // Bind one named argument under its parameter (a pack's is its
   // list).
-  const auto bind = [&subst](TypeIdArg const &arg) {
-    if (arg.TypeVal != nullptr) { subst.TypeParams.emplace_back(arg.Slot, arg.TypeVal); }
-    else if (arg.CompVal != nullptr) { subst.CompParams.emplace_back(arg.Slot, arg.CompVal); }
-  };
+  const auto bind = [&subst](TypeIdArg const &arg) { subst.Bind(arg.Slot, arg.Value()); };
 
   // Every named argument, in the order they are keyed.
   if (only == nullptr) {
@@ -75,16 +72,10 @@ auto spp::analyse::scopes::BindingsOfArgs(
 auto spp::analyse::scopes::ArgsIdOfBindings(
   GenericSubst const &bindings, Scope const &scope) -> TypeId {
   auto key = TypeKey();
-  for (auto const &[pid, id] : bindings.TypeParams) {
-    if (pid == 0 or id == nullptr) { continue; }
-    key.Push(TypeKey::Tag::Arg, pid);
-    key.PushTypePart(scope.ReadIn(id));
-  }
-  for (auto const &[pid, id] : bindings.CompParams) {
-    if (id == nullptr) { continue; }
-    key.Push(TypeKey::Tag::Arg, pid);
-    key.PushCompPart(scope.ReadCompIn(id));
-  }
+  bindings.ForEach([&](const std::uint64_t pid, const GnId id) {
+    if (id.IsType() and pid != 0) { key.PushArg({.Named = true, .Slot = pid, .TypeVal = scope.ReadIn(id.Type)}); }
+    if (id.IsComp()) { key.PushArg({.Named = true, .Slot = pid, .CompVal = scope.ReadCompIn(id.Comp)}); }
+  });
   return key.Words.empty() ? nullptr : InternTypeKey(std::move(key));
 }
 
@@ -94,23 +85,20 @@ auto spp::analyse::scopes::BindingsFor(
   const auto declared = [&](const std::uint64_t pid) {
     return pid != 0 and genex::any_of(params.Params, [pid](auto const &p) { return p->ParamId() == pid; });
   };
-  auto out = GenericSubst();
-  for (auto const &[pid, id] : bindings.TypeParams) { if (declared(pid)) { out.TypeParams.emplace_back(pid, id); } }
-  for (auto const &[pid, id] : bindings.CompParams) { if (declared(pid)) { out.CompParams.emplace_back(pid, id); } }
-  return out;
+  return bindings.Only(declared);
 }
 
 auto spp::analyse::scopes::BindSelf(
   GenericSubst &subst, TypeAst const &self_type,
   Scope const &scope) -> void {
-  if (const auto self_id = scope.TypeIdOf(self_type); self_id != nullptr) { subst.TypeParams.emplace_back(0, self_id); }
+  subst.Bind(0, scope.TypeIdOf(self_type));
 }
 
 auto spp::analyse::scopes::SubstituteSelfId(
   const TypeId type, const TypeId self) -> TypeId {
   if (type == nullptr or self == nullptr or not type->HasSelf) { return type; }
   auto subst = GenericSubst();
-  subst.TypeParams.emplace_back(0, self);
+  subst.Bind(0, self);
   return SubstituteTypeId(type, subst);
 }
 

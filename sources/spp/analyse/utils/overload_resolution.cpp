@@ -759,18 +759,14 @@ auto spp::analyse::utils::overload_resolution::BoundGnsOf(
     for (auto const *t : s->GetAllTypeSymbols(true)) {
       const auto pid = t->BindsParamId;
       if (t->Kind != TypeKind::GnTypeArg or pid == 0) { continue; }
-      if (genex::any_of(out.TypeParams, [pid](auto const &x) { return x.first == pid; })) { continue; }
-      if (const auto id = s->TypeIdOfSymbol(*t); id != nullptr and id != scopes::ParamTypeId(pid)) {
-        out.TypeParams.emplace_back(pid, id);
-      }
+      if (out.Has(pid)) { continue; }
+      if (const auto id = s->TypeIdOfSymbol(*t); id != scopes::ParamTypeId(pid)) { out.Bind(pid, id); }
     }
     for (auto const *v : s->GetAllVarSymbols(true)) {
       const auto pid = v->BindsParamId;
       if (v->Kind != VariableKind::GnCompArg or pid == 0) { continue; }
-      if (genex::any_of(out.CompParams, [pid](auto const &x) { return x.first == pid; })) { continue; }
-      if (const auto id = s->CompIdOfSymbol(*v); id != nullptr and id != scopes::ParamCompId(pid)) {
-        out.CompParams.emplace_back(pid, id);
-      }
+      if (out.Has(pid)) { continue; }
+      if (const auto id = s->CompIdOfSymbol(*v); id != scopes::ParamCompId(pid)) { out.Bind(pid, id); }
     }
   }
   return out;
@@ -786,7 +782,6 @@ auto spp::analyse::utils::overload_resolution::ReceiverGns(
   // are on that.
   const auto sup_scope = sup_blocks::EnclosingSupBlock(*fn_scope);
   if (sup_scope == nullptr) { return {}; }
-  const auto pattern = AstName(sup_scope->AstNode);
   const auto receiver_type = receiver->WithConvention(nullptr);
 
   // An instantiated block binds some of its generics already, and only a class that agrees with them is its
@@ -795,7 +790,7 @@ auto spp::analyse::utils::overload_resolution::ReceiverGns(
   // value, so the match itself asks for agreement, and binds only what the block leaves unbound ("Rest" of a tuple
   // block, whose pack is not bound on attach). What the block binds is passed on as it binds it ("BoundGnsOf", the
   // layer given after this one).
-  const auto pattern_id = sup_scope->TypeIdOf(*pattern);
+  const auto pattern_id = sup_scope->HeadTypeId();
   if (pattern_id == nullptr) { return {}; }
   auto const *const params = sup_blocks::GnParamsOf(*sup_scope);
   if (params == nullptr) { Ice(*sup_scope->AstNode, *sup_scope, "sup block has no generic parameter group"); }
@@ -1521,7 +1516,7 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
   // read with what is known so far, "Self" as the call
   // pinned it. Bind the slots, and infer all the generics
   // from the solver.
-  const auto default_bindings = solver.KnownBindings(*fn_proto->GnParamGroup);
+  const auto default_bindings = solver.KnownBindings();
   auto slots = BindSlots(fn_call, *fn_proto, default_bindings, const_cast<Scope&>(*fn_scope), sm, meta);
   InferAllGns(*fn_proto, fn_args, slots, *site.Written, solver, sm);
   const auto inferred = solver.InferredParams();
@@ -1613,7 +1608,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
   auto fits = Vec<TypeId>();
   for (auto const *const block : blocks) {
     auto const *const params = sup_blocks::GnParamsOf(*block);
-    const auto pattern = block->TypeIdOf(*AstName(block->AstNode));
+    const auto pattern = block->HeadTypeId();
     if (params == nullptr or pattern == nullptr) { continue; }
     const auto declared = scopes::ParamsDeclaredBy(*params);
     // Todo: a method the block inherits through its "ext" ("Vec::from_iter" through "FromIterator[T]") is not one of
@@ -1624,7 +1619,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
         auto solver = generic_inference::GenericSolver(*proto.GnParamGroup, *entry.FnScope, *sm, *meta);
         solver.Give(std::move(generic_inference::NamedGnArgs(
           *fn_call.GnArgGroup, *proto.GnParamGroup, entry.FnScope, *proto.Name, *sm, *meta)->Args));
-        auto slots = BindSlots(fn_call, proto, solver.KnownBindings(*proto.GnParamGroup), *entry.FnScope, sm, meta);
+        auto slots = BindSlots(fn_call, proto, solver.KnownBindings(), *entry.FnScope, sm, meta);
 
         // "self" given as an argument ("W::get(&w)") is a value of the block's pattern, which no other parameter
         // names: it binds the block's generics as a method call's receiver does ("ReceiverGns").

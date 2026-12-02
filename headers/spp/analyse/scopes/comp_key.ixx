@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.type_key;
 import spp.utils.stats;
 import spp.utils.types;
 import genex;
@@ -46,6 +47,14 @@ namespace spp::analyse::scopes {
     /// literals that will fill a cmp raw; an array or a tuple of them is its
     /// elements ("Array", "Tuple").
     Variant<numex::BigInt, numex::BigDec, bool> Val;
+
+    /// Derived from the parts above when the node is interned ("InternCompKey"),
+    /// as a type key's "HasSelf" and "ParamsNamedBy" are: the parameters it
+    /// names, a comp parameter of its own and those of each type it names a
+    /// constant through ("Box[T]::n" names "T"); and whether such a type names
+    /// "Self" ("Self::n"). Not part of the identity.
+    TypeIdParams Named;
+    bool HasSelf = false;
 
     /// Create a comp key part for an integer literal, using its big int
     /// internal value, and type suffix.
@@ -161,7 +170,10 @@ namespace spp::analyse::scopes {
     /// what interning compares, so it is what makes a "CompId" injective (the
     /// hash below only has to spread the nodes, never tell them apart). The
     /// parts are interned, so the same parts are the same pointers.
-    auto operator==(CompKey const &that) const -> bool = default;
+    auto operator==(CompKey const &that) const -> bool {
+      return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
+        and Type == that.Type and Val == that.Val;
+    }
   };
 
   /// A "comp id" is a pointer to an interned comp key, representing an interned
@@ -199,13 +211,9 @@ namespace spp::analyse::scopes {
 
   /// The one canonical node equal to "node" by hash. Its parts must be interned
   /// already. This says "given this comp key, if an interned one is already
-  /// equal, use this interned version".
-  SPP_EXP_FUN inline auto InternCompKey(CompKey &&node) -> CompId {
-    spp::utils::stats::Bump(spp::utils::stats::Counter::CompKeyInterns);
-    auto &interned = InternedCompKeys();
-    if (const auto hit = interned.find(node); hit != interned.end()) { return &*hit; }
-    return &*interned.emplace(std::move(node)).first;
-  }
+  /// equal, use this interned version". A new node's derived summaries
+  /// ("Named", "HasSelf") are filled from its parts.
+  SPP_EXP_FUN auto InternCompKey(CompKey &&node) -> CompId;
 
   /// A lightweight comp-time evaluation, where a number of operations are
   /// computable in isolation. Allows for A[1 + 2] to be the same type as A[3]
@@ -213,14 +221,16 @@ namespace spp::analyse::scopes {
   SPP_EXP_FUN auto FoldCompValues(
     StrView op, CompKey const &lhs, CompKey const &rhs) -> Opt<CompKey>;
 
-  /// The comp parameters an identity names ("Param" parts), by "ParamId", in
-  /// order; none inside an opaque spelling, which names nothing by identity.
-  /// Only difference to the type version is this is not cached.
-  SPP_EXP_FUN auto ParamsNamedBy(CompId id) -> Vec<std::uint64_t>;
+  /// The parameters an identity names, as the type version: its comp parameters
+  /// ("Param" parts) and those of the types it names constants through, by
+  /// "ParamId", in order; none inside an opaque spelling, which names nothing by
+  /// identity.
+  SPP_EXP_FUN auto ParamsNamedBy(CompId id) -> TypeIdParams const&;
 
-  /// The constants an identity names through types ("Member" parts): each
-  /// type's "TypeId" word and the name, in order.
-  SPP_EXP_FUN auto MembersNamedBy(CompId id) -> Vec<Pair<std::uint64_t, Str>>;
+  /// A comp pack's list ("CompKey::OfPack") of "elems", as "PackIdOf" a type
+  /// pack's: an element that is a bound pack is spliced in. Null if an element
+  /// does not key.
+  SPP_EXP_FUN auto CompPackIdOf(Vec<CompId> const &elems) -> CompId;
 
   /// Whether an identity is a value all the way down: a value, or a pack of
   /// comp values (recursive check). Anything naming a comp parameter, a

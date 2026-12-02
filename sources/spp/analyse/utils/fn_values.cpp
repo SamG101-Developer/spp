@@ -159,13 +159,13 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
       if (param->IsCompParam()) {
         auto const *const sym = ext_scope->FindVarSymbol(IdentifierAst::FromType(*param->Name).get());
         if (sym != nullptr and sym->Kind == VariableKind::GnCompArg) {
-          inferred.CompParams.emplace_back(sym->ParamId(), ext_scope->CompIdOfSymbol(*sym));
+          inferred.Bind(sym->ParamId(), ext_scope->CompIdOfSymbol(*sym));
         }
         continue;
       }
       auto const *const sym = ext_scope->FindTypeSymbol(param->Name.get());
       if (sym != nullptr and sym->Kind == TypeKind::GnTypeArg) {
-        inferred.TypeParams.emplace_back(sym->ParamId(), ext_scope->TypeIdOfSymbol(*sym));
+        inferred.Bind(sym->ParamId(), ext_scope->TypeIdOfSymbol(*sym));
       }
     }
     if (not own_params.empty()) {
@@ -181,7 +181,7 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
 
     // Only its own generics, each of which has to be bound.
     const auto bindings = scopes::BindingsFor(inferred, *proto->GnParamGroup);
-    if (bindings.TypeParams.size() + bindings.CompParams.size() != own_params.size()) { continue; }
+    if (bindings.Size() != own_params.size()) { continue; }
 
     // Its own signature with what it inferred bound, read where the target is.
     const auto read = [&](TypeAst const &own) { return type_resolution::ReadType(own, ExprSubst::Across(*ext_scope, bindings, func_scope)); };
