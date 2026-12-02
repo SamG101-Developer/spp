@@ -776,3 +776,15 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     f(o is Some(val as x) and x > 0, t)..
   }
 )");
+
+// A chain of method calls holds each receiver once more per call, not twice: the copy of a receiver that is itself a
+// method call, given to the next call as its "self", stands in for its own receiver with a position. Each call doubled
+// the chain's tree (bug-hunt 36: 22 calls took 11 GB to compile); 30 would not finish.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_long_method_chain_is_linear, R"(
+  fun f() -> U64 {
+    let x = 1_u64
+    ret x.add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64)
+  }
+)");

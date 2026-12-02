@@ -124,7 +124,7 @@ namespace spp_test {
       build_temp_project(std::move(code), add_main);
     }
     catch (E const &e) {
-      CheckErrorLocations(e.Messages, underline);
+      CheckErrorLocations(e.Blocks(), underline);
       return;
     }
     catch (std::exception const &e) {

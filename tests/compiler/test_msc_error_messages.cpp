@@ -160,7 +160,7 @@ TEST(TestErrorMessages, test_type_inferred_off_part_of_an_argument_shown_as_itse
 )");
   }
   catch (spp::analyse::errors::SppFunctionCallNoValidSignaturesError const &e) {
-    for (auto const &m : e.Messages) { text += spp_test::StripAnsi(spp::Str(m)); }
+    for (auto const &m : e.Blocks()) { text += spp_test::StripAnsi(spp::Str(m)); }
   }
   ASSERT_FALSE(text.empty()) << "Expected a no valid signatures error.";
   EXPECT_NE(text.find("Concrete type provided here as main::NotCopy"), std::string::npos) << text;
