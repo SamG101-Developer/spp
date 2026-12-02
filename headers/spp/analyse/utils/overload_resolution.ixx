@@ -9,6 +9,7 @@ import spp.utils.ptr;
 import spp.utils.types;
 import std;
 
+use(spp::analyse::errors, struct SemanticError);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::utils::overload_resolution, class OverloadSolver);
 use(spp::analyse::scopes, class ScopeManager);
@@ -33,10 +34,10 @@ namespace spp::analyse::utils::overload_resolution {
   /// inherits; null for a free function or an indirect callee), and
   /// a potential type-forwarding type too.
   SPP_EXP_CLS struct FnOverload {
-    Scope const *FnScope;
-    FunctionPrototypeAst *Proto;
-    Scope const *ReachedThrough;
-    Shared<TypeAst> FwdType;
+    Scope const *FnScope = nullptr;
+    FunctionPrototypeAst *Proto = nullptr;
+    Scope const *ReachedThrough = nullptr;
+    Shared<TypeAst> FwdType = nullptr;
   };
 
   /// How well an argument matched its parameter, best first: the
@@ -114,7 +115,9 @@ namespace spp::analyse::utils::overload_resolution {
 
   SPP_EXP_CLS struct FailedOverload {
     FunctionPrototypeAst *Proto;
-    Str Error;
+    /// Why it was rejected, rendered only if it is shown (every
+    /// candidate failing).
+    Shared<errors::SemanticError const> Error;
     Str Reason;
   };
 

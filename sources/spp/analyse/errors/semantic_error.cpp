@@ -51,6 +51,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
+import spp.utils.ice;
 import colex;
 import genex;
 import std;
@@ -320,6 +321,53 @@ auto spp::analyse::errors::SemanticError::AddFooter(
     .Tag = std::move(note),
     .Msg = std::move(help)
   });
+}
+
+auto spp::analyse::errors::SemanticError::_Render() const -> void {
+  using namespace std::string_literals;
+  auto messages = Vec<Str>();
+  for (auto const &info : ErrorInfo) {
+    switch (info.Kind) {
+      case ErrorInformationKind::ERROR: {
+        messages.emplace_back(info.Formatter != nullptr
+          ? info.Formatter->ErrorRawPos(info.Start, info.Size, Str(info.Msg), Str(info.Tag))
+          : info.Quoted);
+        break;
+      }
+      case ErrorInformationKind::CONTEXT: {
+        messages.emplace_back(info.Formatter != nullptr
+          ? info.Formatter->ErrorRawPosMinimal(info.Start, info.Size, Str(info.Tag))
+          : info.Quoted);
+        break;
+      }
+      case ErrorInformationKind::HEADER: {
+        messages.emplace_back((colex::fg_bright_white & colex::st_bold) + info.Msg + ": "s + info.Tag + "\n"s);
+        break;
+      }
+      case ErrorInformationKind::FOOTER: {
+        messages.emplace_back((colex::fg_bright_cyan & colex::st_bold) + "= Note: " + info.Tag + "\n"s +
+          (colex::fg_bright_red & colex::st_bold) + "= Help: " + info.Msg + "\n"s);
+        break;
+      }
+      case ErrorInformationKind::WRAPPED: {
+        messages.emplace_back(info.Tag);
+        break;
+      }
+      default:
+        Ice(std::format("unhandled error information kind {}", static_cast<int>(info.Kind)));
+    }
+  }
+
+  // Each per-overload sub-error consecutively beneath the main error.
+  for (auto const &[i, msg] : SubErrors | genex::views::enumerate) {
+    messages.emplace_back(Str(50, '-') + colex::st_underline + Str("\n\nCandidate ") + std::to_string(i + 1)
+      + ":\n" + colex::reset + msg);
+  }
+
+  // Terminated with an explicit reset: the message is written in colour, so the console can go back to how it was
+  // once s++ is done.
+  FinalMessage = (messages | genex::views::join_with('\n') | genex::to<Str>()) + "\x1b[0m";
+  Messages = std::move(messages);
 }
 
 auto spp::analyse::errors::SemanticError::AddWrapped(

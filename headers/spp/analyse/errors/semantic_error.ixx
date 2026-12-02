@@ -204,6 +204,14 @@ SPP_EXP_CLS struct spp::analyse::errors::ErrorInformation {
   /// own positions and a consumer needs nothing else to place
   /// them.
   spp::utils::errors::SourceSpan Span = {};
+
+  /// How the block is quoted, taken as the error is raised (the ast
+  /// may not outlive it): its file's formatter, start and size; or
+  /// for an ast no file holds, its quote written out.
+  spp::utils::errors::ErrorFormatter *Formatter = nullptr;
+  std::size_t Start = 0;
+  std::size_t Size = 0;
+  Str Quoted;
 };
 
 /// The base semantic error type forms the basis for all the
@@ -247,6 +255,15 @@ SPP_EXP_CLS struct spp::analyse::errors::SemanticError :
   /// Wrap an error that has been caught, re-displaying it within
   /// this error.
   auto AddWrapped(Str &&msg) -> void;
+
+  /// The failed overloads of a call, each already rendered, shown
+  /// beneath the error.
+  Vec<Str> SubErrors;
+
+protected:
+  /// The blocks (quoted as the builder took them) and the sub-errors,
+  /// joined into "FinalMessage".
+  auto _Render() const -> void override;
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidPrimaryExpressionError final : SemanticError {

@@ -113,6 +113,20 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
 private:
+  /// Stage 7 of a fold ("f(xs).."): one call per element over one callee, a method's receiver evaluated once.
+  auto _AnalyseFold(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  /// Stage 7 for an indirect callee (a closure or function value), called through its function type "indirect":
+  /// how the call holds it ("_Indirect"), and that a "FunMov" is not taken out of a borrow.
+  auto _ResolveIndirect(TypeAst const &indirect, ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  /// After a comp-time call: each "&mut" argument's place (by its
+  /// parameter's name) takes the value the callee left the parameter
+  /// with, as an assignment to it would.
+  static auto _WriteBackMutArgs(
+    Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>> const &mut_places, ScopeManager *sm,
+    CompilerMetaData *meta) -> void;
+
   struct _OInfo {
     Scope const *OverloadScope;
     FunctionPrototypeAst *Proto;
@@ -140,7 +154,6 @@ private:
   /// "{ fn_ptr, env_ptr }"; "FnSup" the function type it superimposes,
   /// whose "Out" is what the value returns.
   struct _IndirectInfo {
-    Shared<TypeAst const> FnType;
     ConventionTag Conv;
     Shared<TypeRef> Callee;
     Shared<TypeRef> FnSup;
