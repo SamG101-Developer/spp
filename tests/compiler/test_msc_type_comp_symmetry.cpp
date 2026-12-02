@@ -222,3 +222,74 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun h[cmp n: USize]() -> USize { ret g[n + 5_uz]() }
   fun k() -> Void { let x = h[1_uz]() }
 )");
+
+// A pack that doubles each time it is passed on grows faster than the instantiation depth limit catches it: its size
+// bounds it ("SpelledSizeOf"), counted per element for either kind. A comp pack counted as one argument grew until the
+// compiler ran out of memory.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_invalid_comp_pack_doubling_is_bounded,
+  SppGenericInstantiationDepthError, R"(
+  fun f[cmp ..ns: USize]() -> Void {
+    f[ns, ns]()
+  }
+  fun g() -> Void { f[1_uz]() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_invalid_type_pack_doubling_is_bounded,
+  SppGenericInstantiationDepthError, R"(
+  fun f[..Ts]() -> Void {
+    f[Ts, Ts]()
+  }
+  fun g() -> Void { f[S32]() }
+)");
+
+// A comp value named through a type ("Box[T]::n") is read through that type's parameters, as a type naming them is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_value_named_through_a_generic_owner_type, R"(
+  cls Box[T] { }
+  sup [T] Box[T] { !public cmp n: USize = 4_uz }
+  cls A[cmp m: USize] { }
+  sup [cmp m: USize] A[m] {
+    !public fun get(&self) -> USize { ret m }
+  }
+  cls Outer[T] { !public a: A[Box[T]::n] }
+  fun g() -> Void {
+    let o = Outer[S32]()
+    let x: USize = o.a.get()
+    let y: A[4_uz] = o.a
+  }
+)");
+
+// A class over a comp pack, named with a parameter among its elements, is made from its identity, as one over a type
+// pack is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_pack_instance_named_inside_a_generic_class, R"(
+  cls A[cmp ..ns: USize] { }
+  sup [cmp ..ns: USize] A[ns] {
+    !public fun f(&self) -> Void { }
+  }
+  cls B[cmp n: USize] { !public a: A[n, 2_uz, 3_uz] }
+  fun g() -> Void {
+    let b = B[1_uz]()
+    b.a.f()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_type_pack_instance_named_inside_a_generic_class, R"(
+  cls A[..Ts] { }
+  sup [..Ts] A[Ts] {
+    !public fun f(&self) -> Void { }
+  }
+  cls B[T] { !public a: A[T, Bool, U8] }
+  fun g() -> Void {
+    let b = B[S32]()
+    b.a.f()
+  }
+)");

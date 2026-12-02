@@ -230,3 +230,18 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     }
   }
 )");
+
+// An attribute naming a doubling instance of its own class grows faster than the depth limit catches it: bounded by
+// its size ("SpelledSizeOf"). It ran until memory was exhausted.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClassAttributeAst,
+  test_invalid_attribute_doubling_instantiation,
+  SppGenericInstantiationDepthError, R"(
+  cls Box[T] {
+    !public next: Opt[Box[(T, T)]]
+  }
+
+  fun f() -> Void {
+    let b = Box[S32](next=None())
+  }
+)");

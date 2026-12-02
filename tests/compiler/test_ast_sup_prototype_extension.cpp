@@ -397,6 +397,21 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// An extension naming a doubling instance of its own class grows faster than the depth limit catches it: bounded by
+// its size, as a function's instantiation is. It ran until memory was exhausted.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_invalid_superimposition_extension_doubling_instantiation,
+  SppGenericInstantiationDepthError, R"(
+  cls Box[T] { }
+
+  sup [T] Box[T] ext Box[(T, T)] { }
+
+  fun f() -> Void {
+    let b = Box[S32]()
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
   AstSupPrototypeExtensionAst,
   test_invalid_superimposition_extension_external_copy_marker,

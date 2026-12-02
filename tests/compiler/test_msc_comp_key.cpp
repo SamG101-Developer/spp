@@ -16,6 +16,8 @@ namespace {
   using spp::analyse::scopes::FoldCompValues;
   using spp::analyse::scopes::GenericSubst;
   using spp::analyse::scopes::InternCompKey;
+  using spp::analyse::scopes::ParamTypeId;
+  using spp::analyse::scopes::TypeIdWord;
   using spp::analyse::scopes::SubstituteCompId;
   using Kind = CompKey::Part;
   using Node = spp::Opt<CompKey>;
@@ -55,10 +57,10 @@ namespace {
     return CompKey::OfOp(op, InternCompKey(CompKey(lhs)), InternCompKey(CompKey(rhs)));
   }
 
-  /// A substitution binding each comp parameter in "bound" ("CompParams"); one bound to a pack's list is a pack.
+  /// A substitution binding each comp parameter in "bound" ("GenericSubst::Bind"); one bound to a pack's list is a pack.
   auto Subst(spp::Map<std::uint64_t, CompKey> const &bound) -> GenericSubst {
     auto subst = GenericSubst();
-    for (auto const &[id, value] : bound) { subst.CompParams.emplace_back(id, InternCompKey(CompKey(value))); }
+    for (auto const &[id, value] : bound) { subst.Bind(id, InternCompKey(CompKey(value))); }
     return subst;
   }
 
@@ -97,9 +99,12 @@ TEST(TestCompKey, test_interning_is_by_structure) {
   const auto c = Param(3);
   EXPECT_NE(InternCompKey(Op(Op(a, "+", b), "*", c)), InternCompKey(Op(a, "+", Op(b, "*", c))));
 
-  // Members and opaque spellings are part of the tree too.
-  EXPECT_NE(InternCompKey(CompKey::OfMember(7, "n")), InternCompKey(CompKey::OfMember(8, "n")));
-  EXPECT_NE(InternCompKey(CompKey::OfMember(7, "n")), InternCompKey(CompKey::OfMember(7, "m")));
+  // Members and opaque spellings are part of the tree too. A member's owner is a real type's word: interning reads
+  // it ("CompKey::Named", "CompKey::HasSelf").
+  const auto t7 = TypeIdWord(ParamTypeId(7));
+  const auto t8 = TypeIdWord(ParamTypeId(8));
+  EXPECT_NE(InternCompKey(CompKey::OfMember(t7, "n")), InternCompKey(CompKey::OfMember(t8, "n")));
+  EXPECT_NE(InternCompKey(CompKey::OfMember(t7, "n")), InternCompKey(CompKey::OfMember(t7, "m")));
 }
 
 TEST(TestCompKey, test_fold_values) {
