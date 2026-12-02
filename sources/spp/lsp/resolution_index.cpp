@@ -554,7 +554,7 @@ auto spp::lsp::resolution_index::RecordTypeMembers(
   CompilerMetaData const &meta) -> void {
   // Get the members of a type and create a member list containing
   // them, assigned against the owner type (pre-serialized).
-  if (owner.empty() or not WantsMembersYet(meta) or not (type_scope.SupsAttached or type_scope.SupsDeferred)) { return; }
+  if (owner.empty() or not WantsMembersYet(meta) or not (type_scope.SupsAttached or Scope::OnSupScopesRead)) { return; }
   if (not Current().SeenOwners.insert(KeyOf("type", owner)).second) { return; }
   auto members = MembersOfTypeScope(type_scope, sm, meta);
   Current().Members.emplace_back(MemberList{

@@ -1086,9 +1086,15 @@ auto spp::analyse::scopes::TypeSymbol::GnSelfName() const -> Shared<TypeAst> {
 }
 
 auto spp::analyse::scopes::TypeSymbol::GnSelfId() const -> TypeId {
+  // An instantiation is the identity it is filed under (not an alias's, whose name keys as its target); anything
+  // else is keyed once it keys resolved.
+  if (InstanceOf != nullptr and Alias == nullptr and Id != nullptr) { return Id; }
+  if (_GnSelfId != nullptr) { return _GnSelfId; }
   if (ScopeDefinedIn == nullptr) { return nullptr; }
   const auto id = ScopeDefinedIn->TypeIdOf(*GnSelfName());
-  return id != nullptr ? id : ScopeDefinedIn->TypeIdOfSymbol(*this);
+  const auto out = id != nullptr ? id : ScopeDefinedIn->TypeIdOfSymbol(*this);
+  if (out != nullptr and not out->HasUnresolved) { _GnSelfId = out; }
+  return out;
 }
 
 /// [CHECKED]

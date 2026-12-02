@@ -44,6 +44,7 @@ use_alias(spp::asts, FunctionParameterAst);
 use_alias(spp::asts, FunctionParameterRequiredAst);
 use_alias(spp::asts, FunctionParameterSelfAst);
 use_alias(spp::asts, FunctionPrototypeAst);
+use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, TypeAst);
@@ -82,6 +83,11 @@ namespace spp::analyse::utils::fn_signatures {
     };
   }
 
+  /// A function's own generic parameters, not those it inherits from its "sup" block, in order; its pack's too when
+  /// "with_pack".
+  static auto OwnGnParams(
+    FunctionPrototypeAst const &fn, bool with_pack) -> Vec<GenericParameterAst*>;
+
   /**
    * How to read two functions' types in "fn_a"'s terms, as substitutions over "TypeId"s ("SigTerms::SubstA" for
    * "fn_a"'s own types, "SubstB" for "fn_b"'s). "Self" is the type implementing them both (the class "fn_a" is
@@ -98,6 +104,14 @@ namespace spp::analyse::utils::fn_signatures {
     FunctionPrototypeAst const &fn_a, Scope const &scope_a,
     FunctionPrototypeAst const &fn_b, Scope const &scope_b)
     -> Opt<SigTerms>;
+}
+
+auto spp::analyse::utils::fn_signatures::OwnGnParams(
+  FunctionPrototypeAst const &fn, const bool with_pack) -> Vec<GenericParameterAst*> {
+  return fn.GnParamGroup->Params
+    | genex::views::ptr
+    | genex::views::filter([with_pack](auto const *p) { return not p->IsInherited and (with_pack or not p->IsVariadic()); })
+    | genex::to<Vec>();
 }
 
 auto spp::analyse::utils::fn_signatures::SigTermsOf(
@@ -127,14 +141,8 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     if (pid != 0 and not subst_b.Has(pid)) { subst_b.Bind(pid, value); }
   };
 
-  const auto own_params = [](FunctionPrototypeAst const &f) {
-    return f.GnParamGroup->Params
-      | genex::views::ptr
-      | genex::views::filter([](auto const *p) { return not p->IsInherited; })
-      | genex::to<Vec>();
-  };
-  const auto own_a = own_params(fn_a);
-  const auto own_b = own_params(fn_b);
+  const auto own_a = OwnGnParams(fn_a, true);
+  const auto own_b = OwnGnParams(fn_b, true);
   for (auto i = 0uz; i < own_a.size() and i < own_b.size(); ++i) {
     if (own_a[i]->IsTypeParam() != own_b[i]->IsTypeParam()) { return Nullopt; }
     if (own_a[i]->IsVariadic() != own_b[i]->IsVariadic()) { return Nullopt; }
@@ -282,14 +290,8 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
   // Their own generics by position, as "SigTermsOf" renames them, so one no parameter binds ("g[cmp n: U32 and n > 0]
   // ()", "f[T: A]()") is compared too: a type parameter meeting the other's constraints, a comp one the other's
   // constraint, checked once every binding is in. A pack's are not compared.
-  const auto own = [](FunctionPrototypeAst const &f) {
-    return f.GnParamGroup->Params
-      | genex::views::ptr
-      | genex::views::filter([](auto const *p) { return not p->IsInherited and not p->IsVariadic(); })
-      | genex::to<Vec>();
-  };
-  const auto own_a = own(*fn_a.GetNonGnImpl());
-  const auto own_b = own(*fn_b.GetNonGnImpl());
+  const auto own_a = OwnGnParams(*fn_a.GetNonGnImpl(), false);
+  const auto own_b = OwnGnParams(*fn_b.GetNonGnImpl(), false);
   for (auto i = 0uz; i < own_a.size() and i < own_b.size(); ++i) {
     if (own_a[i]->IsTypeParam() != own_b[i]->IsTypeParam()) { return false; }
     if (own_a[i]->IsTypeParam()) {

@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.sup_blocks;
 import spp.asts.ast;
 import spp.asts.identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
@@ -199,8 +200,7 @@ auto spp::analyse::utils::visibility_utils::IsTypeMemberVisibleImpl(
   // A member declared in a "sup" block belongs to the type
   // the block is over ("Self").
   auto const *owner_scope = &type_scope;
-  if (AstAs<SupPrototypeFunctionsAst>(type_scope.AstNode) != nullptr
-    or AstAs<SupPrototypeExtensionAst>(type_scope.AstNode) != nullptr) {
+  if (sup_blocks::IsSupBlock(type_scope.AstNode)) {
     if (const auto self_sym = type_scope.FindSelfSymbol(true);
       self_sym != nullptr and self_sym->LinkedScope != nullptr) {
       owner_scope = self_sym->LinkedScope->NonGnScope;

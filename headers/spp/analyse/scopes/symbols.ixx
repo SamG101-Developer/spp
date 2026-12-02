@@ -785,6 +785,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   mutable Shared<TypeAst> _CachedFqName;
   mutable std::uint64_t _CachedFqNameGen = 0;
 
+  /// "GnSelfId" for a symbol that is no instantiation, once it keys resolved: read for every attach and match of its
+  /// blocks. Not copied (a copy is made anew).
+  mutable TypeId _GnSelfId = nullptr;
+
   /// The order this symbol was made in, among all type symbols (a copy is made anew). With its name it orders the
   /// symbols in a key ("StableKeyLess") by things fixed when the symbol is made, where its address is not
   /// reproducible and its qualified name changes when a scope is re-parented.

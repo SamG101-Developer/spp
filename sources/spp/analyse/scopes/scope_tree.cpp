@@ -20,6 +20,11 @@ spp::analyse::scopes::ScopeTree::ScopeTree(
   Global->OwningTree = this;
 }
 
+auto spp::analyse::scopes::ScopeTree::SupBlocksOf(TypeSymbol const *sym) const -> Vec<Scope*> {
+  const auto it = NormalSupBlocks.find(const_cast<TypeSymbol*>(sym));
+  return it != NormalSupBlocks.end() ? it->second : Vec<Scope*>();
+}
+
 spp::analyse::scopes::ScopeTree::~ScopeTree() {
   // The caches elsewhere hold this compile's scopes, so they are
   // cleared while the scopes are still alive, before the members
@@ -27,8 +32,7 @@ spp::analyse::scopes::ScopeTree::~ScopeTree() {
   spp::analyse::utils::monomorphization::StopInstantiatingOnRead();
   Scope::ClearOpaqueCompValues();
   spp::analyse::scopes::ClearGnParams();
-  spp::analyse::utils::sup_attachment::StopAttachingDeferredSups();
-  spp::analyse::utils::sup_attachment::ClearSupStatementsCache();
+  spp::analyse::utils::sup_attachment::StopAttachingOnRead();
   spp::analyse::utils::type_members::ClearCaches();
   spp::analyse::utils::overload_resolution::ClearCaches();
   spp::analyse::utils::dyn_dispatch::ClearVtables();

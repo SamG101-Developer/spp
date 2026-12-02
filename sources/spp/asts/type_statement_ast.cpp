@@ -14,6 +14,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.self_type;
+import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
@@ -170,10 +171,7 @@ auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
   //  leaves "T" uninferred (E72) and "Vec[Box[T]]" becomes "Vec[Box[Box[S32]]]" - SupTypeStatementAstGenericSelfClass,
   //  TestSelfTypePositionsGeneric.test_valid_self_{as_a_type_alias_target,in_a_type_alias_generic_argument}.
   auto *const enclosing = sm->CurrentScope->Parent != nullptr ? sm->CurrentScope->Parent->AstNode : nullptr;
-  const auto sup_name = enclosing != nullptr
-    and (enclosing->To<SupPrototypeFunctionsAst>() != nullptr or enclosing->To<SupPrototypeExtensionAst>() != nullptr)
-    ? AstName(enclosing)
-    : nullptr;
+  const auto sup_name = analyse::utils::sup_blocks::IsSupBlock(enclosing) ? AstName(enclosing) : nullptr;
   OldType = TypeAst::WithSourceSpanOf(sup_name != nullptr and not sup_name->LastTypePart()->GnArgGroup->Args.empty()
     ? self_type::SubstituteSelf(*OldType, sup_name.get(), *sm->CurrentScope)
     : self_type::SubstituteSelf(*OldType, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope),

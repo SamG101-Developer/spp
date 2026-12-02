@@ -963,6 +963,13 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
     if (scoped_sym->Type == nullptr) { continue; }
     if (attrs_typed_later and scoped_sym->Kind == VariableKind::Attribute) { continue; }
 
+    // A comp binding is typed as it is made ("CreateGnCompSymbol"): its parameter's closed type or its value's, already
+    // analysed (stamped), which reading again would spell and analyse whole for the same identity. One assembled
+    // there (a comp pack's tuple) is not yet, so is read.
+    if (scoped_sym->Kind == VariableKind::GnCompArg and scoped_sym->Type->LastTypePart()->StampedTypeId() != nullptr) {
+      continue;
+    }
+
     // A class's own copy of each type, read through its own
     // scope ("Self" included); anything else's read through
     // its bindings.
@@ -1474,10 +1481,7 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
     if (own == nullptr or own == old_child.LinkedTypeSymbol.get()) { continue; }
     own->LinkedScope = &new_child;
     new_child.LinkedTypeSymbol = own->SharedFromThis<TypeSymbol>();
-
-    // Its function types are attached on its first read, as the sweep leaves every mock: a clone does not carry
-    // that, and an instance made after the sweep (first named in a function body) would never have them attached.
-    new_child.SupsDeferred = true;
+    // Its function types are attached on its first read ("Scope::OnSupScopesRead"), as every mock's are.
   }
   for (auto const &child : new_sup_scope_ptr->Children) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(child->AstNode);
@@ -1529,6 +1533,12 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
     const auto kind = read != nullptr ? scopes::HeaderOf(read).Kind : TypeKey::Tag::Unresolved;
     const auto by_id = scopes::IsClosedTypeId(read) and (kind == TypeKey::Tag::Symbol or kind == TypeKey::Tag::Inst);
     auto *super_cls_sym = by_id ? new_sup_scope_ptr->FindTypeSymbolById(read) : nullptr;
+
+    // Closed but not made yet: made from its identity, which only analyses its arguments ("InstantiateForScope"; null
+    // outside instantiating on read).
+    if (super_cls_sym == nullptr and by_id and kind == TypeKey::Tag::Inst) {
+      super_cls_sym = InstantiateForScope(read, *new_sup_scope_ptr);
+    }
 
     // Otherwise analysed, which makes it: resolved where it was analysed, as a super class naming a generic the
     // instantiation carries is registered with that generic, which the class being attached to has no path to.

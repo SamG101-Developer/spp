@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.sup_blocks;
+import spp.analyse.scopes.type_key;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.ptr;
 import spp.utils.types;
@@ -26,11 +27,31 @@ namespace spp::analyse::utils::sup_blocks {
   SPP_EXP_FUN auto IsSupBlock(
     Ast const *node) -> bool;
 
+  /// Whether "node" is a "sup" block as written: not a method's
+  /// own "sup $m ext FunXxx".
+  SPP_EXP_FUN auto IsWrittenSupBlock(
+    Ast const *node) -> bool;
+
   /// The "sup" block "scope" is in (itself included) as written:
   /// a method's own "sup $m ext FunXxx" block is passed over
   /// for the one it was written in. Null outside any.
   SPP_EXP_FUN auto EnclosingSupBlock(
     Scope const &scope) -> Scope const*;
+
+  /// The type a "sup" block is over, resolved in the block ("FindHeadSymbol" of its name: the template for a generic
+  /// one); null for any other scope.
+  SPP_EXP_FUN auto OwnerSymOf(
+    Scope const &block) -> TypeSymbol*;
+
+  /// A "sup ext" block's super class, keyed in the block; null for any other scope. Not cached as "HeadTypeId" is: the
+  /// super class is rewritten when the block is analysed (its "Self" substituted).
+  SPP_EXP_FUN auto SuperClsIdOf(
+    Scope const &block) -> scopes::TypeId;
+
+  /// The scope of a "sup ext" block's super class (what is attached beside the block); null for any other scope, or
+  /// one whose super class does not resolve.
+  SPP_EXP_FUN auto SuperClsScopeOf(
+    Scope const &block) -> Scope*;
 
   /// A "sup" or "sup ext" block's generic parameters; null for any other scope.
   SPP_EXP_FUN auto GnParamsOf(

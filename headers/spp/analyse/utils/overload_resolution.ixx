@@ -201,6 +201,11 @@ namespace spp::analyse::utils::overload_resolution {
   SPP_EXP_FUN auto MethodsOf(
     Scope const &scope, IdentifierAst const &name) -> Vec<MethodEntry>;
 
+  /// The methods "block" (a "sup" scope) itself declares under "name", in order, each in its own "sup $name ext
+  /// FunXxx" block ("fn_values::FnBlockOf"), reached through "block"; no override applied.
+  SPP_EXP_FUN auto MethodsDeclaredIn(
+    Scope const &block, IdentifierAst const &name) -> Vec<MethodEntry>;
+
   /// The copy of "method" (one "MethodsOf" gives for some type) a
   /// call on a "receiver" reaches, made and required: the receiver's
   /// override of it if it has one, else the method itself, pinned to

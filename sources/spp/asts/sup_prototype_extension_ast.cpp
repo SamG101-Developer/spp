@@ -101,7 +101,7 @@ auto spp::asts::FindMatchingExtension(
   for (auto *const sc : scopes) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(sc->AstNode);
     if (ext == nullptr or sc->TypeIdOf(*ext->SuperCls) != super_id) { continue; }
-    const auto ext_id = sc->TypeIdOf(*ext->Name);
+    const auto ext_id = sc->HeadTypeId();
     if (ext_id == nullptr) { continue; }
     if (analyse::scopes::PatternsOverlap(ext_id, *sc, name_id, check_scope, check_constraints)) { return {sc, ext}; }
   }
@@ -498,8 +498,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
 }
 
 auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
-  TypeSymbol const &, TypeSymbol const *sup_sym, Scope &check_scope) const -> void {
-  //
+  Scope const *super_scope, Scope &check_scope) const -> void {
   IMPORT_UTILS;
 
   // Cyclic: the super class already extends this type, at any
@@ -508,15 +507,15 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
   // class that did not resolve under this instance's arguments
   // ("Try[.., Value=T]" with "T" bound to "Self", still open) has
   // nothing to be cyclic with.
-  if (sup_sym != nullptr and sup_sym->LinkedScope != nullptr) {
-    const auto cycle = FindMatchingExtension(sup_sym->LinkedScope->GetSupScopes(), *Name, *SuperCls, check_scope, true);
+  if (super_scope != nullptr) {
+    const auto cycle = FindMatchingExtension(super_scope->GetSupScopes(), *Name, *SuperCls, check_scope, true);
     RaiseIf<SppSuperimpositionCyclicExtensionError>(
       cycle.second != nullptr,
       ERR_ARGS(*cycle.second->SuperCls, *SuperCls));
   }
 
-  // Self: the same identity, read where both are written.
-  const auto name_id = check_scope.TypeIdOf(*Name);
+  // Self: the same identity, read where both are written ("check_scope" is this block, so its head is "Name").
+  const auto name_id = check_scope.HeadTypeId();
   RaiseIf<SppSuperimpositionSelfExtensionError>(
     name_id != nullptr and name_id == check_scope.TypeIdOf(*SuperCls),
     ERR_ARGS(*Name, *SuperCls));

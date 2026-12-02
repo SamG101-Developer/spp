@@ -103,14 +103,11 @@ auto spp::analyse::utils::comp_generics::FindCompMemberId(
   }
   if (var == nullptr) {
     auto *const base = TypeRef::ForKindCheck(*sym, *sym->LinkedScope).Template();
-    auto const &normal_blocks = sym->LinkedScope->Tree()->NormalSupBlocks;
-    if (const auto blocks = normal_blocks.find(base); blocks != normal_blocks.end()) {
-      for (auto const *block : blocks->second) {
-        if (auto const *const found = block->FindVarSymbol(id.get(), true); found != nullptr) {
-          var = found;
-          decl = block;
-          break;
-        }
+    for (auto const *block : sym->LinkedScope->Tree()->SupBlocksOf(base)) {
+      if (auto const *const found = block->FindVarSymbol(id.get(), true); found != nullptr) {
+        var = found;
+        decl = block;
+        break;
       }
     }
   }

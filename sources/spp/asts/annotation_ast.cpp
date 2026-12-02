@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.sup_blocks;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
@@ -467,8 +468,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   // Error for incompatible asts when sup blocks are not valid
   // targets.
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    (_Ctx->To<SupPrototypeFunctionsAst>() or _Ctx->To<SupPrototypeExtensionAst>())
-    and not(allowed_ctx & AnnotationInfo::kSupCtx),
+    analyse::utils::sup_blocks::IsSupBlock(_Ctx) and not(allowed_ctx & AnnotationInfo::kSupCtx),
     ERR_ARGS(*_Ctx, *this, *target));
 }
 

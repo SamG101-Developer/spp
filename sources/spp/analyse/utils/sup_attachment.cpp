@@ -19,8 +19,6 @@ import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_blocks;
 import spp.asts.ast;
 import spp.asts.cmp_statement_ast;
-import spp.asts.function_parameter_ast;
-import spp.asts.function_parameter_group_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
@@ -31,7 +29,6 @@ import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
-import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import genex;
@@ -47,18 +44,13 @@ using spp::asts::meta::CompilerMetaData;
 
 namespace spp::analyse::utils::sup_attachment {
   namespace {
-    /// The "type" and "cmp" statements a "sup" scope declares,
-    /// extracted once.
-    struct SupStatements {
-      Vec<TypeStatementAst const*> Types;
-      Vec<CmpStatementAst const*> Cmps;
-    };
-
-    /// The narrowest of a set of members ("OrderOf"); with none, a
-    /// pair neither of which is the narrower, for an error to name.
+    /// The narrowest of a set of members ("OrderOf"), and a pair
+    /// that clashes, for an error to name: neither the narrower when
+    /// there is no narrowest, or each within the other where only a
+    /// call could choose.
     struct MemberOrder {
       Opt<std::size_t> Narrowest;
-      Pair<std::size_t, std::size_t> Clash;
+      Opt<Pair<std::size_t, std::size_t>> Clash;
     };
   }
 
@@ -68,10 +60,11 @@ namespace spp::analyse::utils::sup_attachment {
   /// generics and constraints, by identity: "pattern" is keyed
   /// where its parameters are parameters (the template block),
   /// and its constraints are read in "pattern_scope" (the block
-  /// instantiated with what the first match bound). A generic
-  /// type ("T" itself) is what the pattern binds instead.
+  /// instantiated with what the first match bound). No generic
+  /// type reaches here ("AttachSpecificSuperScopes" skips a
+  /// parameter, and a binding is no scope's own symbol).
   static auto SupPatternApplies(
-    TypeSymbol const &type_sym, const TypeId type, Scope const &type_scope,
+    const TypeId type, Scope const &type_scope,
     const TypeId pattern, Scope const &pattern_scope,
     GenericSubst &bindings,
     const bool check_constraints) -> bool;
@@ -91,40 +84,12 @@ namespace spp::analyse::utils::sup_attachment {
   static auto SupConstrainsItsParams(
     Scope const &sup_scope) -> bool;
 
-  /// Cache sup statement group against the sup scope they
-  /// were found in as an optimisation.
-  static auto SupStatementsCache() -> Map<Scope const*, SupStatements>&;
-
-  /// Extract the sup statements of a sup block. This doesn't
-  /// do any conflict checking, just extraction.
-  static auto SupStatementsOf(Scope const *scope) -> SupStatements const&;
-
-  /// Of "count" members of one name (or super class, or signature)
-  /// reached through blocks at one level, the one "within" every
-  /// other and with none within it: the narrowest, which the
-  /// instance takes ("MemberOrder").
-  static auto OrderOf(
-    std::size_t count, FuncRef<bool(std::size_t, std::size_t)> within) -> MemberOrder;
-
-  /// Settle the members an instance reaches through more than one
-  /// of the blocks attached to it at one level, by one rule for
-  /// every kind: of the blocks declaring one member (an "ext" of
-  /// one super class, a "type" or "cmp" statement of one name, a
-  /// method of one signature), the narrowest ("OrderOf": by
-  /// "sup_blocks::IsWithin", "fn_signatures::IsWithin" for a
-  /// method) is the instance's, and with none it is an error: E60,
-  /// a duplicate, E23. The others of an "ext" are detached; a
-  /// statement's are shadowed, the narrowest's block placed before
-  /// theirs, as a lookup takes the first ("FindInSupScopesByName");
-  /// a method's stay, and each call chooses the narrowest
-  /// ("overload_resolution::SelectBestRanked").
-  static auto SettleMemberClashes(
-    Scope &scope, Vec<Pair<Scope*, Scope*>> &attached_cls_scopes) -> void;
-
-  /// Move "block", with the class scope attached with it, to just
-  /// before "before" in "scope"'s direct sup scopes.
-  static auto MoveSupScopeBefore(
-    Scope &scope, Scope *block, Scope const *before, Vec<Pair<Scope*, Scope*>> const &attached_cls_scopes) -> void;
+  /// A "$" method mock's super scopes: its own blocks with their
+  /// "FunXxx" class scopes, then those of every other block over
+  /// its owner that holds a method of the same name, so one mock
+  /// carries every overload.
+  static auto CoalesceMethodMock(
+    Scope &scope, ScopeManager const &sm) -> void;
 
   /// Whether a block's comp parameters meet their constraints with
   /// what the match bound them to ("bindings"), read where the
@@ -147,14 +112,80 @@ namespace spp::analyse::utils::sup_attachment {
   static auto AttachGnConstraintScopes(
     Scope &dummy_scope) -> void;
 
-  static auto CoalesceMethodMock(
-        Scope &scope, ScopeManager const &sm) -> void;
+  /// Of "count" members of one name (or super class, or signature)
+  /// reached through blocks at one level, the one "within" every
+  /// other and with none within it: the narrowest, which the
+  /// instance takes ("MemberOrder"). With "call_bound" (a block
+  /// with a parameter only a call binds, "CallBoundParamsOf"), the
+  /// members are one only once a call binds it, so the call picks
+  /// among them: none is the instance's, and only two each within
+  /// the other clash (no call could choose).
+  static auto OrderOf(
+    std::size_t count, FuncRef<bool(std::size_t, std::size_t)> within, bool call_bound) -> MemberOrder;
+
+  /// Whether "block" has a parameter only a call binds
+  /// ("sup_blocks::CallBoundParamsOf").
+  static auto IsCallBound(
+    Scope const *block) -> bool;
+
+  /// "OrderOf"'s relation for a group of blocks: block "i" within
+  /// block "j" ("sup_blocks::IsWithin").
+  static auto BlocksWithin(
+    Vec<Scope*> const &group) -> Func<bool(std::size_t, std::size_t)>;
+
+  /// Settle the members an instance reaches through more than one
+  /// of the blocks attached to it at one level, by one rule for
+  /// every kind: of the blocks declaring one member (an "ext" of
+  /// one super class, a "type" or "cmp" statement of one name, a
+  /// method of one signature), the narrowest ("OrderOf": by
+  /// "sup_blocks::IsWithin", "fn_signatures::IsWithin" for a
+  /// method) is the instance's, and with none it is an error: E60,
+  /// a duplicate, E23. The others of an "ext" are detached; a
+  /// statement's are shadowed, the narrowest's block placed before
+  /// theirs, as a lookup takes the first ("FindInSupScopesByName");
+  /// a method's stay, and each call chooses the narrowest
+  /// ("overload_resolution::SelectBestRanked").
+  static auto SettleMemberClashes(
+    Scope &scope) -> void;
+
+  /// "SettleMemberClashes" for "ext" blocks of one super class:
+  /// the others are detached. Supers are one where they are the
+  /// same but for call-bound parameters, which match each other.
+  static auto SettleExtClashes(
+    Scope &scope, Vec<Scope*> const &blocks) -> void;
+
+  /// "SettleMemberClashes" for "type" and "cmp" statements of one
+  /// name: the narrowest's block goes before the others'.
+  static auto SettleStatementClashes(
+    Scope &scope, Vec<Scope*> const &blocks) -> void;
+
+  /// "SettleMemberClashes" for methods of one signature: they stay,
+  /// for each call to choose; with no narrowest, E23.
+  static auto SettleMethodClashes(
+    Scope &scope, Vec<Scope*> const &blocks) -> void;
+
+  /// "block" and the class scope attached with it, which is the
+  /// entry after it in "sups" when that is no block: each block is
+  /// attached followed by its class scope, if it has one.
+  static auto WithClsScope(
+    Vec<Scope*> const &sups, Scope *block) -> Vec<Scope*>;
+
+  /// Move "block", with the class scope attached with it, to just
+  /// before "before" in "scope"'s direct sup scopes.
+  static auto MoveSupScopeBefore(
+    Scope &scope, Scope *block, Scope const *before) -> void;
 
   /// Take "block" off "scope"'s direct sup scopes, with the class
-  /// scope it was attached with ("attached_cls_scopes", block to
-  /// class scope): a narrower twin replaces it.
+  /// scope attached with it: a narrower twin replaces it.
   static auto DetachSupScope(
-    Scope &scope, Scope const &block, Vec<Pair<Scope*, Scope*>> &attached_cls_scopes) -> void;
+    Scope &scope, Scope *block) -> void;
+
+  /// What a block's match bound, kept to the block's own generics: its pattern can name others' parameters too
+  /// ("sup [T] Vec[T]" matched against "Vec[Box[U]]", "U" a parameter of the type's own scope). A block over a pack
+  /// ("sup [..Items] Tup[Items]") is attached with its pack unbound, whatever the match bound it to: the block stands
+  /// for every element set at once.
+  static auto OwnBindings(
+    Scope const &block, GenericSubst const &bindings) -> GenericSubst;
 
   static auto AttachSpecificSuperScopesImpl(
     Scope &scope, Vec<Scope*> const &sup_scopes, ScopeManager const &sm, CompilerMetaData *meta) -> void;
@@ -169,13 +200,11 @@ namespace spp::analyse::utils::sup_attachment {
 }
 
 auto spp::analyse::utils::sup_attachment::SupPatternApplies(
-  TypeSymbol const &type_sym, const TypeId type, Scope const &type_scope,
+  const TypeId type, Scope const &type_scope,
   const TypeId pattern, Scope const &pattern_scope,
   GenericSubst &bindings,
   const bool check_constraints) -> bool {
-  return type_sym.IsGn()
-    ? UnifyTypeIds(pattern, type, pattern_scope, type_scope, bindings, false, check_constraints)
-    : UnifyTypeIds(type, pattern, type_scope, pattern_scope, bindings, false, check_constraints);
+  return UnifyTypeIds(type, pattern, type_scope, pattern_scope, bindings, false, check_constraints);
 }
 
 auto spp::analyse::utils::sup_attachment::DoesSupHeadNameAPack(
@@ -198,45 +227,14 @@ auto spp::analyse::utils::sup_attachment::SupConstrainsItsParams(
   });
 }
 
-auto spp::analyse::utils::sup_attachment::SupStatementsCache() -> Map<Scope const*, SupStatements>& {
-  static auto cache = Map<Scope const*, SupStatements>();
-  return cache;
-}
-
-auto spp::analyse::utils::sup_attachment::SupStatementsOf(Scope const *scope) -> SupStatements const& {
-  // Get the cache, and use it if there is an entry for the
-  // requested scope.
-  auto &cache = SupStatementsCache();
-  if (const auto hit = cache.find(scope); hit != cache.end()) { return hit->second; }
-
-  // Otherwise, we need to generate the mapping and inject it
-  // into the cache.
-  auto found = SupStatements();
-  for (const auto member : AstBody(scope->AstNode)) {
-    if (const auto type_stmt = member->To<TypeStatementAst>();
-      type_stmt != nullptr) {
-      found.Types.emplace_back(type_stmt);
-    }
-    else if (const auto cmp_stmt = member->To<CmpStatementAst>();
-      cmp_stmt != nullptr and not cmp_stmt->Type->IsCompilerGeneratedType()) {
-      found.Cmps.emplace_back(cmp_stmt);
-    }
-  }
-
-  // Cache and return the mapping.
-  return cache.emplace(scope, std::move(found)).first->second;
-}
-
 auto spp::analyse::utils::sup_attachment::CoalesceMethodMock(
-      Scope &scope, ScopeManager const &sm) -> void {
+  Scope &scope, ScopeManager const &sm) -> void {
   // Sanity guard on symbol type; we only want to hit $MockTypes
   // here, and do an ast check too.
   if (scope.LinkedTypeSymbol == nullptr or scope.LinkedTypeSymbol->Kind != TypeKind::FnMock
     or scope.Parent == nullptr) { return; }
   const auto sup_node = scope.Parent->AstNode;
-  if (AstAs<SupPrototypeFunctionsAst>(sup_node) == nullptr and AstAs<SupPrototypeExtensionAst>(sup_node) == nullptr) {
-    return;
-  }
+  if (not sup_blocks::IsSupBlock(sup_node)) { return; }
 
   // The owner's other sup-blocks. A block of an instantiation ("Box[S32]") has its own mock, so its siblings are the
   // instantiation's blocks, whose mocks are typed in its terms; a template's are the blocks registered for the type
@@ -246,17 +244,12 @@ auto spp::analyse::utils::sup_attachment::CoalesceMethodMock(
   auto *const owner_scope = self_sym != nullptr ? self_sym->LinkedScope : nullptr;
   if (owner_scope != nullptr and owner_scope->LinkedTypeSymbol != nullptr
     and owner_scope->LinkedTypeSymbol->InstanceOf != nullptr) {
-    ignore = owner_scope->GetSupScopes();
-    for (auto *const block : owner_scope->DirectSupScopes) {
-      if (AstAs<SupPrototypeFunctionsAst>(block->AstNode) != nullptr
-        or AstAs<SupPrototypeExtensionAst>(block->AstNode) != nullptr) { owner_blocks.emplace_back(block); }
+    for (auto *const block : owner_scope->GetDirectSupScopes()) {
+      if (sup_blocks::IsSupBlock(block->AstNode)) { owner_blocks.emplace_back(block); }
     }
   }
-  else if (const auto owner_sym = scope.Parent->FindHeadSymbol(*AstName(sup_node));
-    owner_sym != nullptr) {
-    if (const auto it = sm.Tree().NormalSupBlocks.find(owner_sym); it != sm.Tree().NormalSupBlocks.end()) {
-      owner_blocks = it->second;
-    }
+  else if (auto const *const owner_sym = sup_blocks::OwnerSymOf(*scope.Parent); owner_sym != nullptr) {
+    owner_blocks = sm.Tree().SupBlocksOf(owner_sym);
   }
   if (owner_blocks.empty()) { return; }
 
@@ -267,18 +260,14 @@ auto spp::analyse::utils::sup_attachment::CoalesceMethodMock(
     if (block == scope.Parent) { continue; }
     const auto sibling = block->FindTypeSymbol(mock_name.get(), true, false);
     if (sibling == nullptr or sibling == scope.LinkedTypeSymbol.get()) { continue; }
-    const auto sibling_blocks = sm.Tree().NormalSupBlocks.find(sibling);
-    if (sibling_blocks == sm.Tree().NormalSupBlocks.end()) { continue; }
-
-    for (auto *ext_scope : sibling_blocks->second) {
+    for (auto *ext_scope : sm.Tree().SupBlocksOf(sibling)) {
       const auto ext = AstAs<SupPrototypeExtensionAst>(ext_scope->AstNode);
       if (ext == nullptr or genex::contains(scope.DirectSupScopes, ext_scope)) { continue; }
       BumpTypeStructureGeneration();
       scope.DirectSupScopes.emplace_back(ext_scope);
-      if (const auto fn_sym = ext_scope->FindTypeSymbol(ext->SuperCls.get());
-        fn_sym != nullptr and fn_sym->LinkedScope != nullptr
-        and not genex::contains(scope.DirectSupScopes, fn_sym->LinkedScope)) {
-        scope.DirectSupScopes.emplace_back(fn_sym->LinkedScope);
+      if (auto *const fn_scope = sup_blocks::SuperClsScopeOf(*ext_scope);
+        fn_scope != nullptr and not genex::contains(scope.DirectSupScopes, fn_scope)) {
+        scope.DirectSupScopes.emplace_back(fn_scope);
       }
     }
   }
@@ -318,8 +307,19 @@ auto spp::analyse::utils::sup_attachment::AttachGnConstraintScopes(
 }
 
 auto spp::analyse::utils::sup_attachment::OrderOf(
-  const std::size_t count, FuncRef<bool(std::size_t, std::size_t)> within) -> MemberOrder {
-  auto order = MemberOrder{.Narrowest = Nullopt, .Clash = {0, count > 1 ? 1 : 0}};
+  const std::size_t count, FuncRef<bool(std::size_t, std::size_t)> within, const bool call_bound) -> MemberOrder {
+  // Only two each within the other clash, and none is the instance's.
+  auto order = MemberOrder();
+  if (call_bound) {
+    for (auto i = 0uz; i < count and not order.Clash.has_value(); ++i) {
+      for (auto j = i + 1; j < count and not order.Clash.has_value(); ++j) {
+        if (within(i, j) and within(j, i)) { order.Clash = {i, j}; }
+      }
+    }
+    return order;
+  }
+
+  // The one within every other and with none within it.
   for (auto i = 0uz; i < count; ++i) {
     auto narrowest = true;
     for (auto j = 0uz; j < count and narrowest; ++j) {
@@ -332,6 +332,7 @@ auto spp::analyse::utils::sup_attachment::OrderOf(
   }
 
   // No narrowest: two of the minimal ones are unordered, or each within the other.
+  order.Clash = Pair<std::size_t, std::size_t>{0, count > 1 ? 1 : 0};
   for (auto i = 0uz; i < count; ++i) {
     for (auto j = i + 1; j < count; ++j) {
       if (within(i, j) == within(j, i)) {
@@ -343,82 +344,82 @@ auto spp::analyse::utils::sup_attachment::OrderOf(
   return order;
 }
 
+auto spp::analyse::utils::sup_attachment::IsCallBound(
+  Scope const *block) -> bool {
+  return not sup_blocks::CallBoundParamsOf(*block).empty();
+}
+
+auto spp::analyse::utils::sup_attachment::BlocksWithin(
+  Vec<Scope*> const &group) -> Func<bool(std::size_t, std::size_t)> {
+  return [&group](const std::size_t i, const std::size_t j) {
+    auto bindings = GenericSubst();
+    return sup_blocks::IsWithin(*group[i], *group[j], bindings);
+  };
+}
+
 auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
-  Scope &scope, Vec<Pair<Scope*, Scope*>> &attached_cls_scopes) -> void {
+  Scope &scope) -> void {
   // The blocks attached at this level, as written ("$" mocks' own are none of them).
   const auto blocks_of = [&] {
     return scope.DirectSupScopes
-      | genex::views::filter([](auto const *s) {
-        return (AstAs<SupPrototypeExtensionAst>(s->AstNode) != nullptr
-          or AstAs<SupPrototypeFunctionsAst>(s->AstNode) != nullptr)
-          and not AstName(s->AstNode)->IsCompilerGeneratedType();
-      })
+      | genex::views::filter([](auto const *s) { return sup_blocks::IsWrittenSupBlock(s->AstNode); })
       | genex::to<Vec>();
   };
-  const auto block_within = [](Vec<Scope*> const &group) {
-    return [&group](const std::size_t i, const std::size_t j) {
-      auto bindings = GenericSubst();
-      return sup_blocks::IsWithin(*group[i], *group[j], bindings);
-    };
-  };
+  SettleExtClashes(scope, blocks_of());
+  const auto blocks = blocks_of();
+  SettleStatementClashes(scope, blocks);
+  SettleMethodClashes(scope, blocks);
+}
 
-  // Blocks with a parameter only a call binds ("CallBoundParamsOf") are one member only once the call binds it: at the
-  // instance, only two each within the other are an error (no call could choose); the call picks among the rest.
-  const auto call_bound = [](Scope const *block) { return not sup_blocks::CallBoundParamsOf(*block).empty(); };
-  const auto equivalent_pair = [](const std::size_t count, FuncRef<bool(std::size_t, std::size_t)> within) {
-    for (auto i = 0uz; i < count; ++i) {
-      for (auto j = i + 1; j < count; ++j) {
-        if (within(i, j) and within(j, i)) { return Opt<Pair<std::size_t, std::size_t>>{{i, j}}; }
-      }
-    }
-    return Opt<Pair<std::size_t, std::size_t>>{};
-  };
-
-  // An "ext" of one super class: the narrowest stays attached, the others are detached. Supers are one where they
-  // are the same here but for call-bound parameters, which match each other ("From[X[b]]" in two blocks): they unify
-  // binding only those. Anything else still open (a template's own head parameters) is compared by identity.
+auto spp::analyse::utils::sup_attachment::SettleExtClashes(
+  Scope &scope, Vec<Scope*> const &blocks) -> void {
+  // Blocks with a parameter only a call binds ("CallBoundParamsOf") are one member only once the call binds it. Their
+  // supers are one where they are the same here but for those parameters, which match each other ("From[X[b]]" in two
+  // blocks): they unify binding only those. Anything else still open (a template's own head parameters) is compared
+  // by identity.
   const auto same_but_call_bound = [](TypeId given, Scope const &given_block, TypeId declared, Scope const &block) {
     auto bound = GenericSubst();
     if (not UnifyTypeIds(given, declared, given_block, block, bound, false, false)) { return false; }
     const auto free = sup_blocks::CallBoundParamsOf(block);
     return not bound.Any([&](const std::uint64_t pid, GnId) { return not genex::contains(free, pid); });
   };
+
+  // Each group led by its first block's super class, keyed once.
   auto groups = Vec<Vec<Scope*>>();
-  for (auto *const block : blocks_of()) {
-    auto const *const ext = AstAs<SupPrototypeExtensionAst>(block->AstNode);
-    const auto super_id = ext != nullptr ? block->TypeIdOf(*ext->SuperCls) : nullptr;
+  auto group_ids = Vec<TypeId>();
+  for (auto *const block : blocks) {
+    const auto super_id = sup_blocks::SuperClsIdOf(*block);
     if (super_id == nullptr) { continue; }
-    const auto same_super = [&](Vec<Scope*> const &group) {
-      auto const *const rep = group[0];
-      const auto rep_id = rep->TypeIdOf(*AstAs<SupPrototypeExtensionAst>(rep->AstNode)->SuperCls);
-      return rep_id == super_id or (rep_id != nullptr and same_but_call_bound(super_id, *block, rep_id, *rep));
-    };
-    if (const auto it = genex::find_if(groups, same_super); it != groups.end()) { it->emplace_back(block); }
-    else { groups.emplace_back(Vec<Scope*>{block}); }
-  }
-  for (auto const &group : groups) {
-    if (group.size() < 2) { continue; }
-    if (genex::any_of(group, call_bound)) {
-      if (const auto pair = equivalent_pair(group.size(), block_within(group)); pair.has_value()) {
-        Raise<errors::SppSuperimpositionDoubleExtensionError>(ERR_ARGS(
-          *AstAs<SupPrototypeExtensionAst>(group[pair->first]->AstNode)->SuperCls,
-          *AstAs<SupPrototypeExtensionAst>(group[pair->second]->AstNode)->SuperCls));
-      }
-      continue;
-    }
-    const auto [narrowest, clash] = OrderOf(group.size(), block_within(group));
-    if (not narrowest.has_value()) {
-      Raise<errors::SppSuperimpositionDoubleExtensionError>(ERR_ARGS(
-        *AstAs<SupPrototypeExtensionAst>(group[clash.first]->AstNode)->SuperCls,
-        *AstAs<SupPrototypeExtensionAst>(group[clash.second]->AstNode)->SuperCls));
-    }
-    for (auto i = 0uz; i < group.size(); ++i) {
-      if (i != *narrowest) { DetachSupScope(scope, *group[i], attached_cls_scopes); }
+    auto g = 0uz;
+    while (g < groups.size() and group_ids[g] != super_id
+      and not same_but_call_bound(super_id, *block, group_ids[g], *groups[g][0])) { ++g; }
+    if (g < groups.size()) { groups[g].emplace_back(block); }
+    else {
+      groups.emplace_back(Vec<Scope*>{block});
+      group_ids.emplace_back(super_id);
     }
   }
 
-  // A "type" or "cmp" statement of one name: the narrowest's block goes before the others', which it shadows.
-  const auto blocks = blocks_of();
+  // The narrowest stays attached, the others are detached.
+  const auto super_of = [](Scope const *block) -> TypeAst const& {
+    return *AstAs<SupPrototypeExtensionAst>(block->AstNode)->SuperCls;
+  };
+  for (auto const &group : groups) {
+    if (group.size() < 2) { continue; }
+    const auto order = OrderOf(group.size(), BlocksWithin(group), genex::any_of(group, IsCallBound));
+    if (const auto clash = order.Clash; clash.has_value()) {
+      Raise<errors::SppSuperimpositionDoubleExtensionError>(ERR_ARGS(
+        super_of(group[clash->first]), super_of(group[clash->second])));
+    }
+    for (auto i = 0uz; order.Narrowest.has_value() and i < group.size(); ++i) {
+      if (i != *order.Narrowest) { DetachSupScope(scope, group[i]); }
+    }
+  }
+}
+
+auto spp::analyse::utils::sup_attachment::SettleStatementClashes(
+  Scope &scope, Vec<Scope*> const &blocks) -> void {
+  // Each "type" and "cmp" statement by name, in the order first declared.
   auto by_name = Map<Str, Vec<Pair<Scope*, Ast const*>>>();
   auto name_order = Vec<Str>();
   const auto declare = [&](Str key, Scope *block, Ast const *name) {
@@ -426,29 +427,38 @@ auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
     by_name[key].emplace_back(block, name);
   };
   for (auto *const block : blocks) {
-    auto const &statements = SupStatementsOf(block);
-    for (auto const *const type_stmt : statements.Types) {
-      declare("type " + type_stmt->NewType->ToString(), block, type_stmt->NewType.get());
-    }
-    for (auto const *const cmp_stmt : statements.Cmps) {
-      declare("cmp " + cmp_stmt->Name->Val, block, cmp_stmt->Name.get());
+    for (const auto member : AstBody(block->AstNode)) {
+      if (auto const *const type_stmt = member->To<TypeStatementAst>(); type_stmt != nullptr) {
+        declare("type " + type_stmt->NewType->ToString(), block, type_stmt->NewType.get());
+      }
+      else if (auto const *const cmp_stmt = member->To<CmpStatementAst>();
+        cmp_stmt != nullptr and not cmp_stmt->Type->IsCompilerGeneratedType()) {
+        declare("cmp " + cmp_stmt->Name->Val, block, cmp_stmt->Name.get());
+      }
     }
   }
+
+  // The narrowest's block goes before the others', which it shadows. Among blocks a call binds, the call picks, as
+  // for an "ext" or a method: only two each within the other clash.
   for (auto const &key : name_order) {
     auto const &declared = by_name[key];
     if (declared.size() < 2) { continue; }
     const auto group = declared | genex::views::transform([](auto const &d) { return d.first; }) | genex::to<Vec>();
-    const auto [narrowest, clash] = OrderOf(group.size(), block_within(group));
-    RaiseIf<errors::SppIdentifierDuplicateError>(
-      not narrowest.has_value(),
-      ERR_ARGS(*declared[clash.first].second, *declared[clash.second].second,
+    const auto order = OrderOf(group.size(), BlocksWithin(group), genex::any_of(group, IsCallBound));
+    if (const auto clash = order.Clash; clash.has_value()) {
+      Raise<errors::SppIdentifierDuplicateError>(ERR_ARGS(
+        *declared[clash->first].second, *declared[clash->second].second,
         key.starts_with("type ") ? "associated type" : "comptime constant"));
-    for (auto i = 0uz; i < group.size(); ++i) {
-      if (i != *narrowest) { MoveSupScopeBefore(scope, group[*narrowest], group[i], attached_cls_scopes); }
+    }
+    for (auto i = 0uz; order.Narrowest.has_value() and i < group.size(); ++i) {
+      if (i != *order.Narrowest) { MoveSupScopeBefore(scope, group[*order.Narrowest], group[i]); }
     }
   }
+}
 
-  // A method of one signature: the narrowest is chosen at each call; with none, no call could choose (E23).
+auto spp::analyse::utils::sup_attachment::SettleMethodClashes(
+  Scope &scope, Vec<Scope*> const &blocks) -> void {
+  // Each method name, with the blocks declaring it.
   auto method_names = Map<Str, Pair<Shared<IdentifierAst>, Vec<Scope const*>>>();
   for (auto const *const block : blocks) {
     for (auto *const sup_ast : AstBody(block->AstNode) | genex::views::cast_dynamic<SupPrototypeExtensionAst*>) {
@@ -459,12 +469,17 @@ auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
       if (not genex::contains(declaring, block)) { declaring.emplace_back(block); }
     }
   }
+
+  // The narrowest is chosen at each call; with none, no call could choose (E23).
   for (auto const &[_, named] : method_names) {
     auto const &[name, declaring] = named;
     if (declaring.size() < 2) { continue; }
-    const auto entries = overload_resolution::MethodsOf(scope, *name)
-      | genex::views::filter([&](auto const &e) { return genex::contains(declaring, e.ReachedThrough); })
-      | genex::to<Vec>();
+    // Each declaring block's own: blocks at one level hide none of each other's ("MethodsOf"'s overrides are of a
+    // nearer block over a further one).
+    auto entries = Vec<overload_resolution::MethodEntry>();
+    for (auto const *const block : declaring) {
+      entries.append_range(overload_resolution::MethodsDeclaredIn(*block, *name));
+    }
     // Those a call takes alike ("fn_signatures::CallsAlike", as a declaration's conflict is judged), each paired with
     // the method it was found alike to.
     for (auto const &entry : entries) {
@@ -479,47 +494,49 @@ auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
         const auto alike = fn_signatures::CallsAlike(*a.Proto, *a.FnScope, *b.Proto, *b.ReachedThrough);
         return alike.has_value() and fn_signatures::IsWithin(*a.Proto, alike->first, *b.Proto, alike->second);
       };
-      if (genex::any_of(clash, [&](auto const &e) { return call_bound(e.ReachedThrough); })) {
-        if (const auto pair = equivalent_pair(clash.size(), within); pair.has_value()) {
-          Raise<errors::SppFunctionPrototypeConflictError>(
-            ERR_ARGS(*clash[pair->first].Proto, *clash[pair->second].Proto));
-        }
-        continue;
+      const auto call_bound = genex::any_of(clash, [](auto const &e) { return IsCallBound(e.ReachedThrough); });
+      if (const auto pair = OrderOf(clash.size(), within, call_bound).Clash; pair.has_value()) {
+        Raise<errors::SppFunctionPrototypeConflictError>(
+          ERR_ARGS(*clash[pair->first].Proto, *clash[pair->second].Proto));
       }
-      const auto [narrowest, pair] = OrderOf(clash.size(), within);
-      RaiseIf<errors::SppFunctionPrototypeConflictError>(
-        not narrowest.has_value(),
-        ERR_ARGS(*clash[pair.first].Proto, *clash[pair.second].Proto));
     }
   }
 }
 
+auto spp::analyse::utils::sup_attachment::WithClsScope(
+  Vec<Scope*> const &sups, Scope *block) -> Vec<Scope*> {
+  auto out = Vec<Scope*>{block};
+  const auto at = std::find(sups.begin(), sups.end(), block);
+  if (at != sups.end() and at + 1 != sups.end() and not sup_blocks::IsSupBlock((*(at + 1))->AstNode)) {
+    out.emplace_back(*(at + 1));
+  }
+  return out;
+}
+
 auto spp::analyse::utils::sup_attachment::MoveSupScopeBefore(
-  Scope &scope, Scope *block, Scope const *before, Vec<Pair<Scope*, Scope*>> const &attached_cls_scopes) -> void {
+  Scope &scope, Scope *block, Scope const *before) -> void {
   auto &sups = scope.DirectSupScopes;
   const auto at = [&](Scope const *s) { return std::find(sups.begin(), sups.end(), s) - sups.begin(); };
   if (at(block) < at(before)) { return; }
-  auto moved = Vec<Scope*>{block};
-  for (auto const &[attached, cls_scope] : attached_cls_scopes) {
-    if (attached == block) { moved.emplace_back(cls_scope); }
-  }
+  const auto moved = WithClsScope(sups, block);
   BumpTypeStructureGeneration();
   for (auto const *const s : moved) { std::erase(sups, s); }
   sups.insert(sups.begin() + at(before), moved.begin(), moved.end());
 }
 
 auto spp::analyse::utils::sup_attachment::DetachSupScope(
-  Scope &scope, Scope const &block, Vec<Pair<Scope*, Scope*>> &attached_cls_scopes) -> void {
+  Scope &scope, Scope *block) -> void {
   BumpTypeStructureGeneration();
-  std::erase(scope.DirectSupScopes, &block);
-  std::erase_if(attached_cls_scopes, [&](auto const &entry) {
-    if (entry.first != &block) { return false; }
-    if (const auto it = std::find(scope.DirectSupScopes.begin(), scope.DirectSupScopes.end(), entry.second);
-      it != scope.DirectSupScopes.end()) {
-      scope.DirectSupScopes.erase(it);
-    }
-    return true;
-  });
+  for (auto const *const s : WithClsScope(scope.DirectSupScopes, block)) { std::erase(scope.DirectSupScopes, s); }
+}
+
+auto spp::analyse::utils::sup_attachment::OwnBindings(
+  Scope const &block, GenericSubst const &bindings) -> GenericSubst {
+  auto const *const params = sup_blocks::GnParamsOf(block);
+  if (params == nullptr) { return {}; }
+  auto out = BindingsFor(bindings, *params);
+  if (auto const *const pack = params->GetVariadicParam(); pack != nullptr) { out.Erase(pack->ParamId()); }
+  return out;
 }
 
 auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
@@ -534,14 +551,9 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
   // Matched as a pattern: a template as itself over its own
   // parameters ("GnSelfId"). For example, from Vec, get
   // Vec[T=T]. Grab other metadata.
-  auto const &cls_sym = scope.LinkedTypeSymbol;
   const auto is_mock = scope.LinkedTypeSymbol->IsMock();
   auto const &type_scope = *scope.LinkedTypeSymbol->ScopeDefinedIn;
   const auto type_id = scope.LinkedTypeSymbol->GnSelfId();
-
-  // The class scope each block attached with it, so a block a
-  // narrower twin detaches takes its own with it.
-  auto attached_cls_scopes = Vec<Pair<Scope*, Scope*>>();
 
   // Iterate through all the super scopes and check if the
   // name matches.
@@ -549,114 +561,72 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     // Perform a relaxed comparison between the two types
     // (allows for specializations to match bases).
     auto bindings = GenericSubst();
-    const auto own_mock_block = is_mock and not genex::contains(sm.Tree().GnSupBlocks, sup_scope);
+    const auto is_blanket = genex::contains(sm.Tree().GnSupBlocks, sup_scope);
+    const auto own_mock_block = is_mock and not is_blanket;
     const auto pattern_id = sup_scope->HeadTypeId();
 
     // Bind the block's generics whilst checking that the
     // types match. Constraint checking is disabled here. A
     // side that does not key matches nothing.
     if (not own_mock_block and (type_id == nullptr or pattern_id == nullptr or not SupPatternApplies(
-      *scope.LinkedTypeSymbol, type_id, type_scope, pattern_id, *sup_scope, bindings, false))) { continue; }
+      type_id, type_scope, pattern_id, *sup_scope, bindings, false))) { continue; }
 
-    // Only the block's own generics are its bindings: its pattern can name others' parameters too ("sup [T]
-    // Vec[T]" matched against "Vec[Box[U]]", "U" a parameter of the type's own scope). A generic type is what the
-    // pattern binds instead, so keeps all. A block over a pack ("sup [..Items] Tup[Items]") is attached with its pack
-    // unbound, whatever the match bound it to: the block stands for every element set at once.
-    const auto sup_params = sup_blocks::GnParamsOf(*sup_scope);
-    if (not scope.LinkedTypeSymbol->IsGn()) {
-      bindings = sup_params != nullptr ? BindingsFor(bindings, *sup_params) : GenericSubst();
-    }
-    if (const auto params = sup_params; params != nullptr) {
-      if (const auto pack = params->GetVariadicParam(); pack != nullptr) {
-        bindings.Erase(pack->ParamId());
-      }
-    }
+    bindings = OwnBindings(*sup_scope, bindings);
     const auto scope_args_id = ArgsIdOfBindings(bindings, type_scope);
 
-    // Create a generic version of the super scope if needed.
-    auto new_sup_scope = static_cast<Scope*>(nullptr);
-    auto new_cls_scope = static_cast<Scope*>(nullptr);
-    auto sup_sym = static_cast<TypeSymbol*>(nullptr);
+    // An instance of the block where its match bound its generics (or it is over a pack), else the block as written.
+    const auto over_a_pack = DoesSupHeadNameAPack(*sup_scope) and sup_blocks::IsWrittenSupBlock(sup_scope->AstNode);
+    const auto made = not is_blanket and (scope_args_id != nullptr or over_a_pack);
 
-    if ((scope_args_id != nullptr
-        or (DoesSupHeadNameAPack(*sup_scope) and not AstName(sup_scope->AstNode)->IsCompilerGeneratedType()))
-      and not genex::contains(sm.Tree().GnSupBlocks, sup_scope)) {
-      // Build the generic sup scope for this instantiation,
-      // and get the new cls symbol.
-      tie(new_sup_scope, new_cls_scope) = MakeSupInstance(
-        *sup_scope, scope, scope_args_id, &sm, meta);
-      sup_sym = new_cls_scope ? new_cls_scope->LinkedTypeSymbol.get() : nullptr;
+    // A comp parameter's constraints read the template and what the match bound, so are checked before anything is
+    // made: an instance failing them would be left in the tree.
+    if (made and not SupMeetsCompConstraints(*sup_scope, bindings, type_scope, sm, meta)) { continue; }
+    const auto [new_sup_scope, new_cls_scope] = made
+      ? MakeSupInstance(*sup_scope, scope, scope_args_id, &sm, meta)
+      : Tup<Scope*, Scope*>{sup_scope, sup_blocks::SuperClsScopeOf(*sup_scope)};
 
-      // The constraint is checked here, against the constrained
-      // type's super scopes - attached first if they are not yet -
-      // and so is a comp parameter's, with what the match bound.
-      if (auto _ = GenericSubst(); not SupPatternApplies(
-        *scope.LinkedTypeSymbol, type_id, type_scope, pattern_id, *new_sup_scope, _, true)) { continue; }
-      if (not SupMeetsCompConstraints(*sup_scope, bindings, type_scope, sm, meta)) { continue; }
-    }
-    else {
-      const auto sup_proto = AstAs<SupPrototypeExtensionAst>(
-        sup_scope->AstNode);
-      new_sup_scope = sup_scope;
-      const auto sup_cls_sym = sup_proto
-        ? sup_scope->FindTypeSymbol(sup_proto->SuperCls.get())
-        : nullptr;
-      new_cls_scope = sup_cls_sym ? sup_cls_sym->LinkedScope : nullptr;
-      sup_sym = new_cls_scope ? new_cls_scope->LinkedTypeSymbol.get() : nullptr;
-
-      // Nothing bound, so there is no substitution to record -
-      // but a constraint declared here still has to be checked.
-      // A variadic parameter is what reaches this: it stands
-      // for a list of types, so the match binds it to nothing,
-      // while "sup [..T: Copy] Tup[T]" still constrains every
-      // element it swallowed.
-      if (auto _ = GenericSubst(); SupConstrainsItsParams(*sup_scope) and type_id != nullptr and pattern_id != nullptr
-        and not SupPatternApplies(*scope.LinkedTypeSymbol, type_id, type_scope, pattern_id, *new_sup_scope, _, true)) {
-        continue;
-      }
+    // The type constraints, against the constrained type's super scopes (attached first if they are not yet), read in
+    // the instance, where every parameter is bound (read on the template, one naming a parameter bound later in the
+    // match would be read unbound: feature-freeze-bug-hunt 37). A block as written has nothing bound, but a constraint
+    // declared there is still checked: a variadic parameter is what reaches it, which the match binds to nothing,
+    // while "sup [..T: Copy] Tup[T]" constrains every element it swallowed. An instance is only made from a match, so
+    // both ids are there.
+    if (auto _ = GenericSubst(); (made or SupConstrainsItsParams(*sup_scope)) and type_id != nullptr
+      and pattern_id != nullptr and not SupPatternApplies(type_id, type_scope, pattern_id, *new_sup_scope, _, true)) {
+      continue;
     }
 
     // Prevent cyclic inheritance and self extension.
     if (const auto ext_ast = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
       ext_ast != nullptr and not ext_ast->Name->IsCompilerGeneratedType()) {
-      ext_ast->CheckExtensionHierarchy(*cls_sym, sup_sym, *sup_scope);
+      ext_ast->CheckExtensionHierarchy(new_cls_scope, *sup_scope);
     }
 
-    // Register the super scope against the current scope.
+    // Register the super scope against the current scope, then
+    // its class scope, if it is different. This "difference" check
+    // ensures that "sup [T] T ext A" doesn't create a "sup A ext A"
+    // link. One structure change, as nothing reads between them.
     BumpTypeStructureGeneration();
     scope.DirectSupScopes.emplace_back(new_sup_scope);
-
-    // Register the super scope's class scope against the current
-    // scope, if it is different. This "difference" check ensures
-    // that "sup [T] T ext A" doesn't create a "sup A ext A" link.
     const auto cls_scope_attached = new_cls_scope and scope.LinkedTypeSymbol != new_cls_scope->LinkedTypeSymbol;
-    if (cls_scope_attached) {
-      BumpTypeStructureGeneration();
-      scope.DirectSupScopes.emplace_back(new_cls_scope);
-      attached_cls_scopes.emplace_back(new_sup_scope, new_cls_scope);
-    }
+    if (cls_scope_attached) { scope.DirectSupScopes.emplace_back(new_cls_scope); }
   }
 
   // With every block attached, what more than one of them declares
   // is settled at once, whatever order they were attached in.
-  if (not is_mock) { SettleMemberClashes(scope, attached_cls_scopes); }
+  if (not is_mock) { SettleMemberClashes(scope); }
 }
 
 auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, CompilerMetaData *meta) -> void {
-  struct HookReset {
-    ~HookReset() { Scope::OnSupScopesRead = nullptr; }
-  } const _hook_reset;
-
-  // The recursive analysis technique. This avoids the double
-  // sweep of attach all (ignoring constraints), and then
-  // check the deferred constraints and prune.
-  // A read can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach
-  // is not part of it: it starts from a clean context, not the reader's ("TypeAnalysisTypeScope" pointing elsewhere).
-  Scope::OnSupScopesRead = [&sm, meta](Scope const &read) {
-    if (read.SupsAttached or read.LinkedTypeSymbol == nullptr) { return; }
-    const auto _meta_guard = asts::meta::MetaGuard(meta, true);
-    meta->ResetContext();
-    ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), sm, meta);
+  // Attached on first read, from now until the tree goes: a scope whose super scopes are read mid-sweep is attached
+  // then, so a constraint never reads a half-built graph, and what the sweep leaves is attached when it is read. A read
+  // can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach is not
+  // part of it: it has a manager and a clean context of its own, as the stage it belongs to.
+  Scope::OnSupScopesRead = [tree = &sm.Tree()](Scope const &read) {
+    auto attach_sm = ScopeManager::ForTree(*tree);
+    auto attach_meta = CompilerMetaData();
+    attach_meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
+    ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, &attach_meta);
   };
 
   // Each generic type parameter's super scopes first, now that
@@ -682,10 +652,7 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
       // A "$" mock's blocks make nothing and are not matched, and
       // almost no mock is ever read, so it waits until one is.
       auto &swept = **it;
-      if (swept.LinkedTypeSymbol != nullptr and swept.LinkedTypeSymbol->IsMock() and not swept.SupsAttached) {
-        swept.SupsDeferred = true;
-        continue;
-      }
+      if (swept.LinkedTypeSymbol != nullptr and swept.LinkedTypeSymbol->IsMock()) { continue; }
       if (AttachSpecificSuperScopes(swept, sm, meta)) { found_new = true; }
     }
   }
@@ -697,10 +664,9 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
   // Handle type symbols, each once. Marked first, so a scope
   // reached again while its own attachment runs (a cycle) is
   // not attached twice.
-  if (scope.LinkedTypeSymbol == nullptr or scope.SupsAttached) { return false; }
-  if (scope.LinkedTypeSymbol->Kind == TypeKind::GnTypeParam) { return false; }
+  auto const *const sym = scope.LinkedTypeSymbol.get();
+  if (sym == nullptr or scope.SupsAttached or sym->Kind == TypeKind::GnTypeParam) { return false; }
   scope.SupsAttached = true;
-  scope.SupsDeferred = false;
   const auto non_generic_sym = TypeRef::ForKindCheck(scope).Template();
 
   // Get the sup blocks for the type if there are any. A copy, as
@@ -708,8 +674,7 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
   // map, which moves its values as it grows. A pure generic block
   // ("sup [T] T") names no type, so it applies to every one of them
   // and has to be merged in.
-  const auto it = sm.Tree().NormalSupBlocks.find(non_generic_sym);
-  auto scopes = it != sm.Tree().NormalSupBlocks.end() ? it->second : Vec<Scope*>();
+  auto scopes = sm.Tree().SupBlocksOf(non_generic_sym);
   scopes.append_range(sm.Tree().GnSupBlocks);
   AttachSpecificSuperScopesImpl(scope, scopes, sm, meta);
 
@@ -722,22 +687,8 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
 auto spp::analyse::utils::sup_attachment::AttachAllSuperScopes(
   ScopeManager &sm, CompilerMetaData *meta) -> void {
   SweepSuperScopes(sm, meta);
-
-  // What the sweep put off is attached on its first read, from
-  // wherever that is. The stage's own manager and meta data are gone
-  // by then, so it has its own, as the stage it belongs to.
-  Scope::OnDeferredSupsRead = [tree = &sm.Tree()](Scope const &read) {
-    auto attach_sm = ScopeManager::ForTree(*tree);
-    auto attach_meta = CompilerMetaData();
-    attach_meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
-    ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, &attach_meta);
-  };
 }
 
-auto spp::analyse::utils::sup_attachment::StopAttachingDeferredSups() -> void {
-  Scope::OnDeferredSupsRead = nullptr;
-}
-
-auto spp::analyse::utils::sup_attachment::ClearSupStatementsCache() -> void {
-  SupStatementsCache().clear();
+auto spp::analyse::utils::sup_attachment::StopAttachingOnRead() -> void {
+  Scope::OnSupScopesRead = nullptr;
 }

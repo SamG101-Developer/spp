@@ -138,13 +138,6 @@ namespace spp::analyse::utils::overload_resolution {
   /// tables map a scope to its "MethodTable".
   static auto _MethodTables() -> StableMap<Scope const*, MethodTable>&;
 
-  /// When a type's sup scopes are explored, they each in turn
-  /// contain a number of sup asts (which are pre-processed
-  /// functions). Find the matching child scope who maps to
-  /// the ast, and return that scope. Todo: Rename?
-  static auto BlockOf(
-    Scope const &sup_scope, SupPrototypeExtensionAst const &sup_ast) -> Scope const*;
-
   /// Given the different ways a function call might arrive,
   /// we have different behaviour to get its type, scope and
   /// name. For example, "x.m(a)" needs to run inference for
@@ -456,17 +449,6 @@ auto spp::analyse::utils::overload_resolution::EnforceFnArgNamesKnown(
 auto spp::analyse::utils::overload_resolution::_MethodTables() -> StableMap<Scope const*, MethodTable>& {
   static auto tables = StableMap<Scope const*, MethodTable>();
   return tables;
-}
-
-/// [CHECKED]
-auto spp::analyse::utils::overload_resolution::BlockOf(
-  Scope const &sup_scope, SupPrototypeExtensionAst const &sup_ast) -> Scope const* {
-  // Iterate the child scopes looking for one whose attached
-  // node is the requested "sup_ast" node
-  const auto block = genex::find_if(sup_scope.Children, [&](auto const &child) {
-    return child->AstNode == &sup_ast;
-  });
-  return block != sup_scope.Children.end() ? block->get() : nullptr;
 }
 
 /// [CHECKED]
@@ -1162,9 +1144,7 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
     if (slot.Param == nullptr or inferred.empty()) { return false; }
     const auto declared = template_scope.TypeIdOf(*slot.Param->Type);
     if (declared == nullptr) { return false; }
-    auto const &named = scopes::ParamsNamedBy(declared);
-    const auto is_inferred = [&](auto pid) { return genex::contains(inferred, pid); };
-    return genex::any_of(named.TypeParams, is_inferred) or genex::any_of(named.CompParams, is_inferred);
+    return scopes::ParamsNamedBy(declared).Any([&](const std::uint64_t pid) { return genex::contains(inferred, pid); });
   };
 
   // The slots are in parameter order, and every parameter left has one, so the two line up.
@@ -1597,9 +1577,8 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
   // Every block written over the class, conditional ones included (a bare template only has its unconditional ones
   // attached). A copy, as instantiating while solving can file more blocks in the map. A blanket block ("sup [T] T")
   // says nothing about the receiver's arguments, so it is not one.
-  const auto filed = sm->Tree().NormalSupBlocks.find(TypeRef::ForKindCheck(*cls->LinkedScope).Template());
-  if (filed == sm->Tree().NormalSupBlocks.end()) { return nullptr; }
-  const auto blocks = filed->second;
+  const auto blocks = sm->Tree().SupBlocksOf(TypeRef::ForKindCheck(*cls->LinkedScope).Template());
+  if (blocks.empty()) { return nullptr; }
 
   // Each block's method of this name is solved against the analysed arguments, like a free function over the block's
   // parameters (a method inherits them, so its own solve binds them), without instantiating anything. A candidate the
@@ -1637,11 +1616,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
         // is analysed with "U" open), but not one of the block's, which the solve left unbound.
         const auto self = scopes::SubstituteTypeId(pattern, scopes::BindingsOfArgs(solved, &declared));
         if (self == nullptr) { continue; }
-        auto const &named = scopes::ParamsNamedBy(self);
-        const auto names_block_param = genex::any_of(named.TypeParams, [&](const auto id) {
-          return genex::contains(declared.TypeParams, id);
-        }) or genex::any_of(named.CompParams, [&](const auto id) { return genex::contains(declared.CompParams, id); });
-        if (names_block_param) { continue; }
+        if (scopes::ParamsNamedBy(self).Any([&](const std::uint64_t id) { return declared.Has(id); })) { continue; }
 
         // Inference binds what a parameter naming a generic is given (its constraints checked by the solve); an
         // argument a concrete parameter does not take ("x: S32" given "true") rules the block out. The full check is
@@ -1951,6 +1926,19 @@ auto spp::analyse::utils::overload_resolution::ElaborateCall(
 }
 
 /// [CHECKED]
+auto spp::analyse::utils::overload_resolution::MethodsDeclaredIn(
+  Scope const &block, IdentifierAst const &name) -> Vec<MethodEntry> {
+  // Each method is lowered to its own "sup $name ext FunXxx" block, a child scope of the block it was written in.
+  const auto mock = name.ToFnIdentifier();
+  auto out = Vec<MethodEntry>();
+  for (auto const &child : block.Children) {
+    const auto [ext, proto] = fn_values::FnBlockOf(*child);
+    if (proto == nullptr or ext->Name->As<TypeIdentifierAst>()->Name != mock->Val) { continue; }
+    out.emplace_back(MethodEntry{.FnScope = child.get(), .Proto = proto, .ReachedThrough = &block});
+  }
+  return out;
+}
+
 auto spp::analyse::utils::overload_resolution::MethodsOf(
   Scope const &scope, IdentifierAst const &name) -> Vec<MethodEntry> {
   // Create an entry for the scope in the method table. This
@@ -1987,30 +1975,8 @@ auto spp::analyse::utils::overload_resolution::MethodsOf(
 
   // Each "sup $name ext FunXxx" in each "sup" scope, in its
   // own block.
-  const auto mock = name.ToFnIdentifier();
   auto found = Vec<MethodEntry>();
-  for (const auto sup_scope : table.Sups) {
-    // Within a type's sup scopes, they will each carry a number
-    // of sup-asts, which are pre-processed functions, each in
-    // turn containing the actual function.
-    for (const auto sup_ast : AstBody(sup_scope->AstNode) | genex::views::cast_dynamic<SupPrototypeExtensionAst*>) {
-      if (sup_ast->Name->As<TypeIdentifierAst>()->Name != mock->Val) { continue; }
-
-      // Now we know the name is correct for the target function
-      // name ("sup $name ext ..." where the target name is
-      // "$name"), we can get the function prototype, and the
-      // scope for it.
-      const auto proto = AstBody(sup_ast)[0]->To<FunctionPrototypeAst>();
-      const auto block = BlockOf(*sup_scope, *sup_ast);
-      if (block == nullptr) { Ice(*sup_ast, *sup_scope, "method has no block in the scope it was reached through"); }
-
-      found.emplace_back(MethodEntry{
-        .FnScope = block,
-        .Proto = proto,
-        .ReachedThrough = sup_scope
-      });
-    }
-  }
+  for (const auto sup_scope : table.Sups) { found.append_range(MethodsDeclaredIn(*sup_scope, name)); }
 
   // Overrides: the derived of two with the same signature is
   // kept. Its signature is read in its own block, the other's

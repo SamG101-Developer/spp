@@ -375,6 +375,18 @@ namespace spp::analyse::scopes {
   SPP_EXP_CLS struct TypeIdParams {
     Vec<std::uint64_t> TypeParams;
     Vec<std::uint64_t> CompParams;
+
+    /// Whether "pid" is among them, of either kind (a "ParamId" is unique across both).
+    SPP_ATTR_NODISCARD auto Has(const std::uint64_t pid) const -> bool {
+      return Any([pid](const std::uint64_t p) { return p == pid; });
+    }
+
+    /// Whether any of them, of either kind, satisfies "pred".
+    SPP_ATTR_NODISCARD auto Any(FuncRef<bool(std::uint64_t)> pred) const -> bool {
+      for (const auto p : TypeParams) { if (pred(p)) { return true; } }
+      for (const auto p : CompParams) { if (pred(p)) { return true; } }
+      return false;
+    }
   };
 
   /// The type and comp params, as their param ids from their

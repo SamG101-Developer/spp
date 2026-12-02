@@ -16,6 +16,7 @@ import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.packs;
+import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -704,12 +705,7 @@ auto spp::asts::TypeIdentifierAst::_CheckVisibility(
   // that block is over, so it follows the type-level rule
   // like the block's attributes and methods do. Anything else
   // is a module member.
-  const auto def_node = type_sym.ScopeDefinedIn->AstNode;
-  const auto in_sup_block = def_node != nullptr and (
-    AstAs<SupPrototypeFunctionsAst>(def_node) != nullptr or AstAs<SupPrototypeExtensionAst>(def_node) != nullptr);
-  const auto owner_sym = in_sup_block
-    ? type_sym.ScopeDefinedIn->FindHeadSymbol(*AstName(def_node))
-    : nullptr;
+  auto const *const owner_sym = analyse::utils::sup_blocks::OwnerSymOf(*type_sym.ScopeDefinedIn);
 
   if (owner_sym != nullptr and owner_sym->LinkedScope != nullptr) {
     visibility_utils::CheckTypeTypeVisibility(type_sym, *this, *owner_sym->LinkedScope->NonGnScope, *sm, *meta);

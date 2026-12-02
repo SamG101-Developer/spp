@@ -1,7 +1,7 @@
 ---
 name: spp-method-as-value-gap
 description: "`Type::method` as a value works via nested-type naming (`main::A::$M`) + per-block mock coalescing + a mock per generic-owner instance; the traps hit on the way; `Type::method()` without self used to segfault"
-updated: 2026-11-23
+updated: 2026-12-02
 ---
 
 **Method as a value (done 2026-09-12, nested-type approach, the user's choice):** before this, `Type::method` as a value
@@ -42,8 +42,9 @@ cloned generic `sup` block owns its `$M`. `MakeSupInstance` re-links the copy to
   own copy of `new` never gets an llvm function.
 - `CoerceToFnValue` returned the loaded mock constant when it found no overload. The call then jumped to null: a
   segfault at dev, silently skipped code at rel. It is now an ICE whenever `fn_values::NamesFnInto` holds.
-- A mock cloned by `MakeSupInstance` did not carry `SupsDeferred`. An instance first named in a body (after the sweep)
-  never had its method mocks' `FunXxx` attached, so a typed `let` gave E1. The clone is now marked deferred.
+- A mock cloned by `MakeSupInstance` was not marked for attaching on read. An instance first named in a body (after
+  the sweep) never had its method mocks' `FunXxx` attached, so a typed `let` gave E1. Since 2026-12-02 every scope
+  not yet attached is attached on its first read, so a clone needs no mark.
 `tests/codegen/check-fn-values.sh` runs every shape; the gtests only build.
 
 **Kinds follow `self`:** `&self` gives `FunRef`, `&mut self` gives `FunMut` and `self` gives `FunMov`. Free functions and

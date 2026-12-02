@@ -168,44 +168,34 @@ public:
   /// scope of its own.
   bool SupsAttached = false;
 
-  /// Whether attaching this scope's super scopes was put off until
-  /// they are first read: the sweep leaves a "$" mock this way, as
-  /// almost none are read. Not carried by a copy, as a clone is a
-  /// scope of its own.
-  bool SupsDeferred = false;
-
   /// The last "GetSupScopes()" answer and the "TypeStructureGeneration" it was computed at. The walk is the transitive
   /// super-scope graph - 29 nodes per call, measured, 4.9M node visits over a std build - and the graph only changes
   /// when a sup is attached, which bumps that generation. Left out of the copy constructor's list, so a clone starts
   /// with none: it has a graph of its own. Shared, so a rebuild leaves the answers already handed out intact.
+  mutable Shared<Vec<Scope*> const> _SupScopesCache;
+  mutable std::uint64_t _SupScopesGen = 0;
+
   /// "HeadTypeId", once it keys resolved. Not copied: a copy (a "sup" block's instance) keys its head under its
   /// own bindings.
   mutable TypeId _HeadTypeId = nullptr;
 
-  mutable Shared<Vec<Scope*> const> _SupScopesCache;
-  mutable std::uint64_t _SupScopesGen = 0;
-
-  /// Called with a scope before its super scopes are read
-  /// ("GetDirectSupScopes", the one door the reads go through) while
-  /// "ScopeManager::AttachAllSuperScopes" runs, which attaches them
-  /// first: a constraint checked mid-sweep never reads a half-built
-  /// graph. It can run from the middle of any analysis (keying a type,
-  /// a lookup inside a qualified name), so it starts from a clean
-  /// context of its own. Unset outside the sweep, where every scope's
-  /// super scopes are attached already.
+  /// Called with a scope whose super scopes are not attached yet,
+  /// before they are read ("GetDirectSupScopes", the one door the
+  /// reads go through), from the start of the sweep
+  /// ("sup_attachment::AttachAllSuperScopes") until the scope tree is
+  /// destroyed: it attaches them first, so a constraint checked
+  /// mid-sweep never reads a half-built graph, and what the sweep
+  /// leaves (a "$" mock, as almost none are read; a copy made later)
+  /// is attached when it is first read. It can run from the middle of
+  /// any analysis (keying a type, a lookup inside a qualified name),
+  /// so it starts from a clean context of its own.
   inline static Func<void(Scope const &)> OnSupScopesRead;
 
-  /// Called with a scope before its super scopes are read, if
-  /// attaching them was put off ("SupsDeferred"). Set from the end of
-  /// the sweep until the scope tree is destroyed.
-  inline static Func<void(Scope const &)> OnDeferredSupsRead;
-
-  /// "DirectSupScopes", attached first while the sweep runs
+  /// "DirectSupScopes", attached first if they are not yet
   /// ("OnSupScopesRead"): what every read of the super-scope graph
   /// reaches them through.
   SPP_ATTR_NODISCARD auto GetDirectSupScopes() const -> Vec<Scope*> const& {
-    if (OnSupScopesRead) { OnSupScopesRead(*this); }
-    if (SupsDeferred and OnDeferredSupsRead) { OnDeferredSupsRead(*this); }
+    if (not SupsAttached and OnSupScopesRead) { OnSupScopesRead(*this); }
     return DirectSupScopes;
   }
 

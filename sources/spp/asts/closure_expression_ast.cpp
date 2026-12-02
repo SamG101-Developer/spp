@@ -652,8 +652,10 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
   // Hook the genuine function type into the closure mock type's
   // sup scope list, as happens with normal overload resolution
   // of functions / methods.
+  // Attached here, so nothing attaches it again on read (which would start the list afresh).
   BumpTypeStructureGeneration();
   mock_scope->DirectSupScopes.emplace_back(fun_sym->LinkedScope);
+  mock_scope->SupsAttached = true;
   mock_scope->LinkedTypeSymbol = mock_sym;
 
   // Use the captures to determine if the closure can be copied

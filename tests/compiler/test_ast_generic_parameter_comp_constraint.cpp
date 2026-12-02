@@ -1608,6 +1608,44 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 // Blocks are compared by their whole pattern (head and super class, "sup_blocks::BlockBinding"), so a call-bound
 // parameter binds its twin: two equivalent blocks are E60 whatever binds them, even with no instance; blocks a call
 // orders are settled at the call.
+// A "cmp" or "type" statement of one name in blocks a call binds is settled as an "ext" or a method is: the call picks
+// the block, so blocks neither within the other are no clash. Before, the statements alone raised E14.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericParameterCompConstraintCallBound,
+  test_valid_disjoint_blocks_declaring_one_cmp, R"(
+  cls Tag[T] { }
+  sup [T] Tag[T] {
+    !public cmp k: U32 = 0_u32
+  }
+  cls X[cmp w: U32] { }
+  sup [cmp a: U32, cmp b: U32 and b > a] X[a] ext Tag[X[b]] {
+    cmp k: U32 = 1_u32
+  }
+  sup [cmp a: U32, cmp b: U32 and b < a] X[a] ext Tag[X[b]] {
+    cmp k: U32 = 2_u32
+  }
+
+  fun f() -> Void { let x = X[32_u32]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericParameterCompConstraintCallBound,
+  test_valid_disjoint_blocks_declaring_one_type, R"(
+  cls Tag[T] { }
+  sup [T] Tag[T] {
+    !public type K = U32
+  }
+  cls X[cmp w: U32] { }
+  sup [cmp a: U32, cmp b: U32 and b > a] X[a] ext Tag[X[b]] {
+    type K = U32
+  }
+  sup [cmp a: U32, cmp b: U32 and b < a] X[a] ext Tag[X[b]] {
+    type K = U64
+  }
+
+  fun f() -> Void { let x = X[32_u32]() }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestGenericParameterCompConstraintCallBound,
   test_invalid_identical_call_bound_blocks,
