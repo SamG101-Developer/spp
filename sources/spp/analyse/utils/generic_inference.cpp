@@ -1102,18 +1102,25 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
       ? genex::any_of(val.Elems, [](auto const &e) { return comp_generics::NeedsSupScopesToType(*e); })
       : comp_generics::NeedsSupScopesToType(*val.Val);
     if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics and needs_sups) { continue; }
-    const auto p_type = type_resolution::ReadType(
-      *entry->Param->CompType, ExprSubst::Across(*_OwnerScope, bindings, *sm.CurrentScope));
+    // The parameter's type by identity, as "ReadType" reads it: spelled only to be shown, or where it does not key.
+    auto const &scope = *sm.CurrentScope;
+    auto const &comp_type = *entry->Param->CompType;
+    const auto p_type = [&] {
+      return type_resolution::ReadType(comp_type, ExprSubst::Across(*_OwnerScope, bindings, scope));
+    };
+    const auto p_id = scopes::SubstituteTypeId(_OwnerScope->TypeIdOf(comp_type), bindings);
+    const auto p_ref = p_id != nullptr ? TypeRef::FindOrMake(p_id, scope) : TypeRef::Of(*p_type(), scope);
 
     // A pack's value is its list, each element of the declared type ("PackSources", "CompElementType").
-    auto const &scope = *sm.CurrentScope;
-    const auto p_ref = TypeRef::Of(*p_type, scope);
     const auto sources = val.IsPack ? PackSources(val.Elems, scope) : Vec<ExpressionAst*>{val.Val.get()};
     for (auto *const elem : sources) {
-      const auto a_type = val.IsPack ? CompElementType(*elem, sm, meta) : elem->InferType(&sm, &meta);
-      RaiseIf<SppTypeMismatchError>(
-        not type_compare::Assignable(p_ref, TypeRef::Of(*a_type, scope), scope, scope),
-        ERR_ARGS(*entry->Param, *p_type, *elem, *a_type));
+      const auto pack_type = val.IsPack ? CompElementType(*elem, sm, meta) : nullptr;
+      const auto a_ref = pack_type != nullptr ? TypeRef::Of(*pack_type, scope) : elem->InferTypeRef(&sm, &meta);
+      if (type_compare::Assignable(p_ref, a_ref, scope, scope)) { continue; }
+      // Held here: the error reads them once it is raised.
+      const auto shown_p_type = p_type();
+      const auto a_type = pack_type != nullptr ? pack_type : elem->InferType(&sm, &meta);
+      Raise<SppTypeMismatchError>(ERR_ARGS(*entry->Param, *shown_p_type, *elem, *a_type));
     }
   }
 }
@@ -1261,11 +1268,19 @@ SPP_MOD_END
 auto spp::analyse::utils::generic_inference::NamedGnArgs(
   GenericArgumentGroupAst const &written, GenericParameterGroupAst const &p_group, Scope const *params_scope,
   Ast const &owner, ScopeManager &sm, CompilerMetaData &meta) -> Unique<GenericArgumentGroupAst> {
-  // The copy's comp arguments are given their parameters' types
-  // before they are named, which analyses the positional ones.
-  // With none written (most calls), there is nothing to name.
   auto named = AstClone(&written);
-  if (named->Args.empty()) { return named; }
+  NameGnArgsIn(*named, p_group, params_scope, owner, sm, meta);
+  return named;
+}
+
+auto spp::analyse::utils::generic_inference::NameGnArgsIn(
+  GenericArgumentGroupAst &group, GenericParameterGroupAst const &p_group, Scope const *params_scope,
+  Ast const &owner, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // The comp arguments are given their parameters' types before
+  // they are named, which analyses the positional ones. With none
+  // written (most calls), there is nothing to name.
+  auto *const named = &group;
+  if (named->Args.empty()) { return; }
   if (params_scope != nullptr) { comp_generics::ExpectCompParamTypes(*named, p_group, *params_scope); }
 
   // The two kinds are named separately, as a type and a comp
@@ -1301,7 +1316,6 @@ auto spp::analyse::utils::generic_inference::NamedGnArgs(
   const auto index_of = [&](GenericArgumentAst const &arg) { return param_index.at(*param_of(arg)); };
   named->Args |= genex::actions::sort([&](auto const &a, auto const &b) { return index_of(*a) < index_of(*b); });
   named->Args.append_range(genex::views::move(elems));
-  return named;
 }
 
 auto spp::analyse::utils::generic_inference::GiveEvidence(

@@ -219,6 +219,11 @@ namespace spp::analyse::utils::generic_inference {
     GenericArgumentGroupAst const &written, GenericParameterGroupAst const &p_group, Scope const *params_scope,
     Ast const &owner, ScopeManager &sm, CompilerMetaData &meta) -> Unique<GenericArgumentGroupAst>;
 
+  /// "NamedGnArgs" in place, for a group its owner gives up to be named ("TypeIdentifierAst"'s own).
+  SPP_EXP_FUN auto NameGnArgsIn(
+    GenericArgumentGroupAst &group, GenericParameterGroupAst const &p_group, Scope const *params_scope,
+    Ast const &owner, ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// Give "solver" (over what "type_sym" names) the evidence a use
   /// site handed a type name ("TypeIdentifierAst::InferFrom"),
   /// below its written arguments: its equations, and its subject's
