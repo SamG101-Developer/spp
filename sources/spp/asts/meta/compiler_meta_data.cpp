@@ -44,7 +44,6 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   EnclosingFnCmp = nullptr;
   OverriddenScopeForClosure = nullptr;
   CurrentLambdaOuterScope = nullptr;
-  TargetCall = nullptr;
   LetStatementExplicitType = nullptr;
   LetStatementValue = nullptr;
   LetStatementFromUninitialized = false;
@@ -118,7 +117,6 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
     s.EnclosingFnCmp = EnclosingFnCmp;
   }
   s.CurrentLambdaOuterScope = CurrentLambdaOuterScope;
-  s.TargetCall = TargetCall;
   s.LetStatementExplicitType = LetStatementExplicitType;
   s.LetStatementValue = LetStatementValue;
   s.LetStatementFromUninitialized = LetStatementFromUninitialized;
@@ -179,7 +177,6 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   }
   OverriddenScopeForClosure = state.OverriddenScopeForClosure;
   CurrentLambdaOuterScope = state.CurrentLambdaOuterScope;
-  TargetCall = state.TargetCall;
   LetStatementExplicitType = std::move(state.LetStatementExplicitType);
   LetStatementValue = state.LetStatementValue;
   LetStatementFromUninitialized = state.LetStatementFromUninitialized;
