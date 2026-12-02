@@ -231,7 +231,7 @@ auto spp::analyse::utils::regions::FirstUnaccountedPart(
   // Walk the whole region, so that "a.b.c" lands on the type
   // of "c" and the scope that type resolves in.
   const auto [region_ref, region_scope] = DescendToPart(
-    TypeRef::Of(*sym.Type, *sm.CurrentScope), *sm.CurrentScope,
+    sym.TypeRefIn(*sm.CurrentScope), *sm.CurrentScope,
     region.Steps, region.Steps.size());
   if (region_ref.Symbol == nullptr or region_scope == nullptr) { return Str(); }
 
@@ -273,7 +273,7 @@ auto spp::analyse::utils::regions::DescendToPart(
     // For all the parts (field / tuple indexes) on the type,
     // if we find a match by interned id, save the type of it.
     auto next = Pair<TypeRef, Scope const*>{};
-    for (auto const &[step, _, type, ref, where] : type_members::GetAllParts(part.first, *part.second)) {
+    for (auto const &[step, _, ref, where] : type_members::GetAllParts(part.first, *part.second)) {
       if (not steps[i].Opaque and step->NameId() == steps[i].Name) {
         next = {ref, where};
         break;
@@ -331,7 +331,7 @@ auto spp::analyse::utils::regions::RegionConsumed(
   // never moved, so it never has to be accounted
   // for. If any part is unaccounted for, then nor is the
   // value holding it.
-  for (auto const &[step, _, part_type, part_ref, part_scope] : type_members::GetAllParts(type, scope)) {
+  for (auto const &[step, _, part_ref, part_scope] : type_members::GetAllParts(type, scope)) {
     if (not part_ref.IsMoveOnly()) { continue; }
     part.Steps.back() = {.Name = step->NameId()};
     if (not RegionConsumed(part, part_ref, *part_scope, moves, unaccounted)) { return false; }

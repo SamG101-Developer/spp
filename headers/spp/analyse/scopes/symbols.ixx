@@ -176,6 +176,12 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
   /// its identity names where "scope" reads it. Null for no-types.
   SPP_ATTR_NODISCARD auto AstIn(Scope const &scope) const -> Shared<TypeAst>;
 
+  /// "AstIn" without the copy where it can: a type held by value is
+  /// its symbol's cached qualified name itself, shared. Only for a
+  /// reader that never changes it (one the analysis of an
+  /// assignment target reads, as "let" hands its written type).
+  SPP_ATTR_NODISCARD auto ViewIn(Scope const &scope) const -> Shared<TypeAst>;
+
   SPP_ATTR_NODISCARD auto IsBorrowed() const -> bool {
     return Conv != ConventionTag::MOV;
   }

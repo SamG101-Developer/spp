@@ -724,7 +724,7 @@ auto spp::analyse::scopes::IsBoolOperand(ExpressionAst const &expr, CompKey cons
   const auto id = expr.To<spp::asts::IdentifierAst>();
   auto const *const var = id != nullptr ? scope.FindVarSymbol(id) : nullptr;
   return var != nullptr and var->Type != nullptr
-    and spp::analyse::utils::type_predicates::IsTypeBool(TypeRef::Of(*var->Type, scope), scope);
+    and spp::analyse::utils::type_predicates::IsTypeBool(var->TypeRefIn(scope), scope);
 }
 
 /// [CHECKED]

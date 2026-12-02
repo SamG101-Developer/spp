@@ -494,7 +494,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
         return id != nullptr and *id == *name and arg->Conv != nullptr;
       });
       // A borrowed tuple's elements are read through the borrow, as a pack of borrows' are.
-      const auto whole = TypeRef::Of(*sym->Type, *sm->CurrentScope);
+      const auto whole = sym->TypeRefIn(*sm->CurrentScope);
       const auto element = sym->Pack.has_value()
         ? TypeRef::Of(*sym->Pack->Element, *sm->CurrentScope)
         : type_compare::OpenTupleElement(whole.WithoutConvention(), 0, *sm->CurrentScope);
@@ -973,8 +973,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
     if (auto spelled = sm->CurrentScope->TypeAstOf(ret_id); spelled != nullptr) {
       // Analysed, as every other path's result is, so an instantiation this scope has not made yet has a symbol for
       // whoever resolves it: an open one is only made by analysing it ("Res[K[A], E]" in a template, from a "Res[Self,
-      // E]" called through "K[A]").
-      spelled->Stage7_AnalyseSemantics(sm, meta);
+      // E]" called through "K[A]"). One filed under its identity here is made already (the stamps it is spelled with
+      // carry what analysis would record).
+      if (ret_id->HasSelf or sm->CurrentScope->FindTypeSymbolById(ret_id) == nullptr) {
+        spelled->Stage7_AnalyseSemantics(sm, meta);
+      }
       ret_type = std::move(spelled);
     }
   }

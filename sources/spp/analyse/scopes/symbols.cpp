@@ -94,13 +94,17 @@ namespace spp::analyse::scopes {
 
   static auto NextTypeSymbolSerial() -> std::uint64_t;
 
-  /// The one place reading a type makes an instantiation:
-  /// "id" (already read where "scope" reads it), standing
-  /// for "open", an open instantiation (of a class or an
-  /// alias).
+  /// The one place reading a type makes an instantiation: what "id" (already read where "scope" reads it) names,
+  /// made there. Each reader decides when it may make.
   static auto MakeOnRead(
-    Scope const &scope, TypeSymbol const &open,
-    const TypeId id) -> TypeSymbol*;
+    Scope const &scope, TypeId id) -> TypeSymbol*;
+
+  /// Whether "id" is "!" ("Never"), by the identity "Never" is stamped with.
+  static auto IsNeverId(TypeId id) -> bool;
+
+  /// "id" read where "scope" reads it: as it is in its own symbol's ("owner") scope, else through the scope's bindings.
+  static auto ReadIdIn(
+    TypeSymbol const *owner, TypeId id, Scope const &scope) -> TypeId;
 
   /// An instantiation's argument for its template's parameter "name" ("TypeSymbol::TypeArgRef",
   /// "TypeSymbol::CompArgId"): the name is read against the template's own parameters, once, and the argument found by
@@ -170,20 +174,23 @@ auto spp::analyse::scopes::NextTypeSymbolSerial() -> std::uint64_t {
   return ++serial;
 }
 
-auto spp::analyse::scopes::MakeOnRead(
-  Scope const &scope, TypeSymbol const &open,
-  const TypeId id) -> TypeSymbol* {
-  using spp::analyse::scopes::TypeKind;
-  // Check that the id is valid, and that the open type
-  // symbol is an instantiation of a template. For an
-  // unformed alias, ignore too.
-  if (id == nullptr or open.InstanceOf == nullptr) { return nullptr; }
-  if (open.Kind != TypeKind::Cls and open.Alias == nullptr) { return nullptr; }
+auto spp::analyse::scopes::ReadIdIn(
+  TypeSymbol const *owner, const TypeId id, Scope const &scope) -> TypeId {
+  return owner != nullptr and owner->LinkedScope == &scope ? id : scope.ReadIn(id);
+}
 
-  // Create the monomorphised version of the type symbol
-  // for "id" within "scope".
-  return spp::analyse::utils::monomorphization::InstantiateForScope(
-    id, scope);
+auto spp::analyse::scopes::MakeOnRead(
+  Scope const &scope, const TypeId id) -> TypeSymbol* {
+  return id != nullptr ? spp::analyse::utils::monomorphization::InstantiateForScope(id, scope) : nullptr;
+}
+
+auto spp::analyse::scopes::IsNeverId(
+  const TypeId id) -> bool {
+  using spp::asts::generate::common_types_precompiled::NEVER;
+  // Stamped on its last part ("Never" of "std::never::Never"), as every precompiled type is.
+  auto const *const part = NEVER != nullptr ? NEVER->LastTypePart() : nullptr;
+  return id != nullptr and part != nullptr and part->StampedTypeId() != nullptr
+    and BareOf(id) == BareOf(part->StampedTypeId());
 }
 
 auto spp::analyse::scopes::IdArgNamed(
@@ -218,7 +225,11 @@ auto spp::analyse::scopes::FindOrMakeTypeSymbol(
   const auto last = type.LastTypePart();
   auto open = scope.FindTypeSymbolById(type.StampedTypeId());
   if (open == nullptr and last != &type) { open = scope.FindTypeSymbolById(last->StampedTypeId()); }
-  if (open != nullptr) { return MakeOnRead(scope, *open, scope.ReadIn(open->Id)); }
+  if (open != nullptr) {
+    // An open instantiation of a class or an alias.
+    const auto makes = open->InstanceOf != nullptr and (open->Kind == TypeKind::Cls or open->Alias != nullptr);
+    return makes ? MakeOnRead(scope, scope.ReadIn(open->Id)) : nullptr;
+  }
 
   // Stamped before a part of it could be read ("A[Self::n]"
   // stamped while "Self::n" was still the member, keyed now
@@ -233,7 +244,7 @@ auto spp::analyse::scopes::FindOrMakeTypeSymbol(
   if (stamp == nullptr or scope.ReadIn(stamp) == id) { return nullptr; }
   auto const *const tmpl = HeaderOf(id).Symbol();
   if (tmpl == nullptr or tmpl->Kind != TypeKind::Cls) { return nullptr; }
-  return spp::analyse::utils::monomorphization::InstantiateForScope(id, scope);
+  return MakeOnRead(scope, id);
 }
 
 auto spp::analyse::scopes::DirectThreadMarker(
@@ -1118,11 +1129,10 @@ auto spp::analyse::scopes::TypeRef::FromId(
   // the flag allows creation.
   auto sym = id != nullptr and not id->HasSelf ? scope.FindTypeSymbolById(id) : nullptr;
   if (missing == OnMissing::Make and sym == nullptr and id != nullptr
-    and not id->HasSelf and open != nullptr and open->Alias == nullptr) {
-    if (HeaderOf(id).IsInstance()) {
-      ignore = MakeOnRead(scope, *open, id);
-      sym = scope.FindTypeSymbolById(id);
-    }
+    and not id->HasSelf and open != nullptr and open->Alias == nullptr and open->InstanceOf != nullptr
+    and open->Kind == TypeKind::Cls and HeaderOf(id).IsInstance()) {
+    ignore = MakeOnRead(scope, id);
+    sym = scope.FindTypeSymbolById(id);
   }
 
   // Build the type ref from the symbol and the carried
@@ -1135,6 +1145,15 @@ auto spp::analyse::scopes::TypeRef::FromId(
 /// [CHECKED]
 auto spp::analyse::scopes::TypeRef::Of(
   TypeAst const &type, Scope const &scope) -> TypeRef {
+  // Keyed first: an instance filed under the identity is the answer, held with the identity's convention (a generic
+  // argument's identity carries its binding's, "Scope::KeyBinding"). Only a type not filed yet is looked up by spelling
+  // and made.
+  if (const auto id = scope.TypeIdOf(type); id != nullptr and not id->HasSelf) {
+    if (auto *const sym = scope.FindTypeSymbolById(id); sym != nullptr) {
+      return TypeRef(sym, id, static_cast<ConventionTag>(HeaderOf(id).Conv), type.IsNeverType());
+    }
+  }
+
   // Find the symbol if it exists in the provided scope, otherwise create it.
   const auto found = FindOrMakeTypeSymbol(scope, type);
   if (found == nullptr) { return TypeRef(); }
@@ -1153,17 +1172,14 @@ auto spp::analyse::scopes::TypeRef::Of(
   const OnMissing missing) -> TypeRef {
   // Get the id of the type symbol, and get the "bare" id
   // version of it.
-  const auto written = BareOf(scope.TypeIdOfSymbol(sym));
-  const auto id = sym.LinkedScope == &scope
-    ? written
-    : scope.ReadIn(written);
+  const auto id = ReadIdIn(&sym, BareOf(scope.TypeIdOfSymbol(sym)), scope);
 
   // Move through the alias if there is one, via the alias
   // target in the scope, then call the "FromId" function
   // too.
   const auto open = sym.Alias != nullptr ? sym.AliasTarget(scope) : &sym;
   return FromId(
-    scope, id, open, conv.value_or(sym.HeldConvention()),
+    scope, id, open, conv.value_or(id != nullptr ? static_cast<ConventionTag>(HeaderOf(id).Conv) : sym.HeldConvention()),
     sym.Name != nullptr and sym.Name->IsNeverType(), missing);
 }
 
@@ -1175,7 +1191,6 @@ auto spp::analyse::scopes::TypeRef::Of(
   // An identity carries its convention, and "!" is the
   // "Never" class by identity. This is the main function
   // to create a type ref.
-  using asts::generate::common_types_precompiled::NEVER;
   const auto own_conv = id != nullptr
     ? static_cast<ConventionTag>(HeaderOf(id).Conv)
     : ConventionTag::MOV;
@@ -1186,10 +1201,9 @@ auto spp::analyse::scopes::TypeRef::Of(
     scope, id, nullptr, conv.value_or(own_conv),
     never.value_or(false), OnMissing::Null);
 
-  // If "never" has been set, then set the symbol's flag
-  // to a comparison with the precompiled NEVER type.
+  // Unless given, "!" is read off the identity ("IsNeverId").
   if (not never.has_value()) {
-    ref.IsNever = ref.Symbol != nullptr and ref.IsA(*NEVER, scope);
+    ref.IsNever = ref.Symbol != nullptr and IsNeverId(id);
   }
   return ref;
 }
@@ -1207,7 +1221,7 @@ auto spp::analyse::scopes::TypeRef::FindOrMake(
     found = head.Symbol();
   }
   if (found == nullptr and not id->HasSelf and head.IsInstance()) {
-    found = spp::analyse::utils::monomorphization::InstantiateForScope(id, scope);
+    found = MakeOnRead(scope, id);
   }
   return found != nullptr ? TypeRef(found, id, ref.Conv, ref.IsNever) : ref;
 }
@@ -1215,11 +1229,7 @@ auto spp::analyse::scopes::TypeRef::FindOrMake(
 auto spp::analyse::scopes::TypeRef::ForKindCheck(
   TypeSymbol const &sym, Scope const &scope) -> TypeRef {
   // "Template" reads only the identity and the symbol, so the instantiation filed under it is not looked up.
-  const auto written = BareOf(scope.TypeIdOfSymbol(sym));
-  const auto id = sym.LinkedScope == &scope
-    ? written
-    : scope.ReadIn(written);
-
+  const auto id = ReadIdIn(&sym, BareOf(scope.TypeIdOfSymbol(sym)), scope);
   const auto open = sym.Alias != nullptr
     ? sym.AliasTarget(scope, false)
     : const_cast<TypeSymbol*>(&sym);
@@ -1247,9 +1257,7 @@ auto spp::analyse::scopes::TypeRef::ReadIn(
   // Read a type ref into another scope, using the scope's
   // bindings to canon it. Skip a canon if not required.
   if (Id == nullptr) { return *this; }
-  const auto id = Symbol != nullptr and Symbol->LinkedScope == &scope
-    ? Id
-    : scope.ReadIn(Id);
+  const auto id = ReadIdIn(Symbol, Id, scope);
 
   // Use the new id to build a type ref from the "FromId"
   // method.
@@ -1376,6 +1384,12 @@ auto spp::analyse::scopes::TypeRef::AstIn(
   // Given a convention is now guaranteed, build the convention
   // ast and add it into the type.
   return type->WithConvention(spp::analyse::scopes::ConventionAstOf(Conv));
+}
+
+auto spp::analyse::scopes::TypeRef::ViewIn(
+  Scope const &scope) const -> Shared<TypeAst> {
+  if (Id != nullptr and Symbol != nullptr and Conv == ConventionTag::MOV) { return Symbol->FqName(); }
+  return AstIn(scope);
 }
 
 /// [CHECKED]

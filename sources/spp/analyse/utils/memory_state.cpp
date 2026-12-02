@@ -565,7 +565,7 @@ auto spp::analyse::utils::memory_state::SettleFullyTaken(
 
   // If the type is copyable, it can't be moved anyway, so
   // return the state as it is too.
-  const auto type = TypeRef::Of(*sym.Type, scope);
+  const auto type = sym.TypeRefIn(scope);
   if (not type.IsMoveOnly()) {
     return state;
   }

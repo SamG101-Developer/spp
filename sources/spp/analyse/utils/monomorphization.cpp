@@ -364,6 +364,11 @@ namespace spp::analyse::utils::monomorphization {
     const bool ignore_access)
     -> void;
 
+  /// "InstantiateForScope"'s making, through "tm" and "meta": the instance "id" names, made (a class's from its
+  /// identity, analysing only its arguments; anything else analysed as written there). Null when nothing is made.
+  static auto MakeFromId(
+    TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> TypeSymbol*;
+
   /// Read the types that the variable symbols on the type
   /// carry (the class's fields as variable symbols -> their
   /// types), through the generic bindings.
@@ -1148,14 +1153,18 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
   // Made already under that identity: nothing to make.
   if (const auto made = scope.FindTypeSymbolById(id); made != nullptr) { return made; }
 
-  // The name the identity stands for, read in the global scope, where the instantiation is made, as the stage making
-  // it would make it.
-  const auto type = scope.TypeAstOf(id);
-  if (type == nullptr) { return nullptr; }
+  // Made in the global scope, where the instantiation is made, as the stage making it would make it.
   auto tm = ScopeManager::ForTree(*_OnRead.Tree);
   auto stage_meta = CompilerMetaData();
   stage_meta.CurrentStage = _OnRead.Stage;
-  auto *const meta = &stage_meta;
+  return MakeFromId(id, scope, &tm, &stage_meta);
+}
+
+auto spp::analyse::utils::monomorphization::MakeFromId(
+  const TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> TypeSymbol* {
+  // The name the identity stands for.
+  const auto type = scope.TypeAstOf(id);
+  if (type == nullptr) { return nullptr; }
 
   // A class's instance is made from its identity: its template and arguments are already read, named and solved, so
   // nothing is looked up, named, solved or keyed again. Only the arguments are analysed (where "tm" reads them, as the
@@ -1166,7 +1175,7 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
   auto const *const pack = tmpl != nullptr and tmpl->Type != nullptr ? tmpl->Type->GnParamGroup->GetVariadicParam() : nullptr;
   const auto all_named = genex::all_of(name.GnArgGroup->Args, [pack](auto const &arg) {
     // A pack's elements are positional, of either kind ("Scope::TypeAstOf").
-    const auto is_named = arg->IsTypeArg() ? arg->KeywordName() != nullptr : arg->CompNameAsId() != nullptr;
+    const auto is_named = arg->KeywordName() != nullptr;
     return is_named or (pack != nullptr and arg->IsTypeArg() == pack->IsTypeParam());
   });
   if (tmpl != nullptr and tmpl->Alias == nullptr and tmpl->Kind == TypeKind::Cls and tmpl->Type != nullptr) {
@@ -1177,8 +1186,8 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
       meta->SkipSubstitutedConstraintChecks = true;
       meta->AllowBorrowedTypeArgs = true;
       meta->TypeAnalysisTypeScope = nullptr;
-      name.GnArgGroup->Stage7_AnalyseSemantics(&tm, meta);
-      return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), id, &tm, meta);
+      name.GnArgGroup->Stage7_AnalyseSemantics(tm, meta);
+      return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), id, tm, meta);
     }
   }
 
@@ -1187,7 +1196,7 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
   // resolved rather than read back.
   type->StampTypeId(nullptr);
   name.StampTypeId(nullptr);
-  AnalyseSubstitutedType(*type, &tm, meta, true);
+  AnalyseSubstitutedType(*type, tm, meta, true);
   return scope.FindTypeSymbolById(name.StampedTypeId());
 }
 
@@ -1534,10 +1543,10 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
     const auto by_id = scopes::IsClosedTypeId(read) and (kind == TypeKey::Tag::Symbol or kind == TypeKey::Tag::Inst);
     auto *super_cls_sym = by_id ? new_sup_scope_ptr->FindTypeSymbolById(read) : nullptr;
 
-    // Closed but not made yet: made from its identity, which only analyses its arguments ("InstantiateForScope"; null
-    // outside instantiating on read).
+    // Closed but not made yet: made from its identity, which only analyses its arguments ("MakeFromId"), through this
+    // walk (instantiating on read is off while sups are attached).
     if (super_cls_sym == nullptr and by_id and kind == TypeKey::Tag::Inst) {
-      super_cls_sym = InstantiateForScope(read, *new_sup_scope_ptr);
+      super_cls_sym = MakeFromId(read, *new_sup_scope_ptr, &tm, meta);
     }
 
     // Otherwise analysed, which makes it: resolved where it was analysed, as a super class naming a generic the
