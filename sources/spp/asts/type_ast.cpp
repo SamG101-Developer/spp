@@ -15,6 +15,7 @@ import spp.asts.object_initializer_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_unary_expression_ast;
 import spp.asts.type_unary_expression_operator_borrow_ast;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
