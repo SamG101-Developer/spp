@@ -23,6 +23,7 @@ use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeIdentifierAst);
 use(spp::asts::meta, enum class CompilerStage);
+use(spp::asts::meta, enum class FnKind);
 use(spp::asts::meta, enum class SubjectOnMatch);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts::meta, struct CompilerMetaDataState);
@@ -194,10 +195,13 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// restore operations on "meta" during analysis.
   Scope *EnclosingFnScope;
 
-  /// The function variant of the surrounding function: whether
-  /// we are inside a subroutine (fun) or coroutine (cor). Needed
-  /// for "ret" and "gen" position checking.
+  /// The keyword of the surrounding function ("fun", "cor"), which
+  /// errors about a "ret" or "gen" in the wrong kind point at.
   TokenAst *EnclosingFnFlavour;
+
+  /// The kind of the surrounding function ("EnterFn" sets it from
+  /// the keyword).
+  FnKind EnclosingFnKind;
 
   /// The return type of the enclosing function type. Again needed
   /// for "ret" and "gen" type checking. Null in a closure with no
@@ -377,6 +381,12 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
 /// save and restore capabilities to map properties back.
 /// Hand-rolled pool system to prevent hot paths allocation
 /// churn on save/restore.
+/// The kind of function a body belongs to, for the checks that
+/// depend on it: a "ret" with a value, a "gen", a "?". A "GenOnce"
+/// coroutine lowered for code generation is a subroutine: its
+/// "gen" is its return.
+SPP_EXP_CLS enum class spp::asts::meta::FnKind { kSubroutine, kCoroutine };
+
 SPP_EXP_CLS struct spp::asts::meta::CompilerMetaData :
   CompilerMetaDataState {
 private:
@@ -402,6 +412,15 @@ public:
   /// next is not what the enclosing expression is assigned to.
   /// Pair it with a "MetaGuard", which puts them back.
   auto ClearAssignmentTarget() -> void;
+
+  /// Enter a function's body (a subroutine's, a coroutine's or a
+  /// closure's): its keyword and kind, its return type ("ret") and
+  /// that type as written (errors), and its scope; no closure join.
+  /// What only some bodies set (a "cmp", a join, the temporaries'
+  /// base, the generator) is set after. Pair it with a heavy
+  /// "MetaGuard".
+  auto EnterFn(
+    TokenAst *flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope *scope) -> void;
 
 private:
   friend struct MetaGuard;

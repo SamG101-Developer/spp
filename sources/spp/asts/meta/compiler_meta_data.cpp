@@ -4,7 +4,9 @@ module;
 module spp.asts.meta.compiler_meta_data;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
+import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.lex.tokens;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
@@ -38,6 +40,7 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   InCompTimeValue = false;
   EnclosingFnScope = nullptr;
   EnclosingFnFlavour = nullptr;
+  EnclosingFnKind = FnKind::kSubroutine;
   EnclosingFnRetType = nullptr;
   EnclosingFnSourceRetType = nullptr;
   ClosureRetJoin = nullptr;
@@ -88,6 +91,18 @@ auto spp::asts::meta::CompilerMetaData::ClearAssignmentTarget() -> void {
   AssignmentTargetType = nullptr;
 }
 
+auto spp::asts::meta::CompilerMetaData::EnterFn(
+  TokenAst *flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope *scope) -> void {
+  EnclosingFnFlavour = flavour;
+  EnclosingFnKind = flavour != nullptr and flavour->TokenType == lex::SppTokenType::KW_COR
+    ? FnKind::kCoroutine
+    : FnKind::kSubroutine;
+  EnclosingFnRetType = std::move(ret_type);
+  EnclosingFnSourceRetType = std::move(source_ret_type);
+  ClosureRetJoin = nullptr;
+  EnclosingFnScope = scope;
+}
+
 auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   // Reuse a parked slot at this depth if one exists, otherwise grow the pool by one. Copy-assigning into an existing
   // slot reuses its buffers (maps/vecs) rather than allocating a fresh state, and the pool is never shrunk so the
@@ -111,6 +126,7 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   if (heavy) {
     s.EnclosingFnScope = EnclosingFnScope;
     s.EnclosingFnFlavour = EnclosingFnFlavour;
+    s.EnclosingFnKind = EnclosingFnKind;
     s.EnclosingFnRetType = EnclosingFnRetType;
     s.EnclosingFnSourceRetType = EnclosingFnSourceRetType;
     s.ClosureRetJoin = ClosureRetJoin;
@@ -170,6 +186,7 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   if (heavy) {
     EnclosingFnScope = state.EnclosingFnScope;
     EnclosingFnFlavour = state.EnclosingFnFlavour;
+    EnclosingFnKind = state.EnclosingFnKind;
     EnclosingFnRetType = std::move(state.EnclosingFnRetType);
     EnclosingFnSourceRetType = std::move(state.EnclosingFnSourceRetType);
     ClosureRetJoin = state.ClosureRetJoin;
