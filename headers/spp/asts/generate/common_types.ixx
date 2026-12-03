@@ -175,6 +175,10 @@ namespace spp::asts::generate::common_types {
     std::size_t pos, Shared<TypeAst> param_types,
     Shared<TypeAst> ret_type) -> Shared<TypeAst>;
 
+  SPP_EXP_FUN auto FunTypeFor(
+    std::size_t pos, std::uint8_t strongest_rank, Shared<TypeAst> param_types,
+    Shared<TypeAst> ret_type) -> Shared<TypeAst>;
+
   SPP_EXP_FUN auto ForwardRefType(
     std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst>;
 

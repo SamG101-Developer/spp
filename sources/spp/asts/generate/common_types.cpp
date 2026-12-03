@@ -503,6 +503,16 @@ auto spp::asts::generate::common_types::FunMovType(
   FINISH_TYPE()
 }
 
+auto spp::asts::generate::common_types::FunTypeFor(
+  const std::size_t pos, const std::uint8_t strongest_rank, Shared<TypeAst> param_types,
+  Shared<TypeAst> ret_type) -> Shared<TypeAst> {
+  switch (strongest_rank) {
+    case 2: return FunMovType(pos, std::move(param_types), std::move(ret_type));
+    case 1: return FunMutType(pos, std::move(param_types), std::move(ret_type));
+    default: return FunRefType(pos, std::move(param_types), std::move(ret_type));
+  }
+}
+
 auto spp::asts::generate::common_types::ForwardRefType(
   std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
   MAKE_GENERICS()
