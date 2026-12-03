@@ -1,7 +1,7 @@
 ---
 name: borrows-move-on-use
 description: Every borrow (& and &mut) is used up when passed or bound by name; &a / &mut a lends it; TypeRef::IsCopy, not IsMoveOnly
-updated: 2026-11-30
+updated: 2026-12-03
 ---
 
 A borrow, shared or not, moves where it is passed or bound by name (`f(a)`, `let b = a`): it is not `Copy`, whatever it
@@ -19,4 +19,7 @@ of its owner, which is borrowed memory only if the owner is.
 always transfer on a by-name use, never needing to be shared with a copy.
 
 **How to apply:** pass `&a` / `&mut a` when `a` is used again after; a yielded `&T or None` is matched once (bind it,
-then `case r of`). A new site deciding copy-or-move asks `TypeRef::IsCopy`.
+then `case r of`). A new site deciding copy-or-move asks `TypeRef::IsCopy`. Not the debugger: it describes a binding as ending
+at its move only if `IsMoveOnly` (`codegen::DeclareVariable`), because reading through a borrow (`p.y`) loads it as a
+move does, and a borrow passed on still points at live memory. With `not IsCopy()` there, every `&` parameter read
+"optimized out" after its first use in dev (2026-11-30 to 2026-12-03, `check-debug-info`).
