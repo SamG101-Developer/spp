@@ -81,10 +81,7 @@ auto spp::asts::LetStatementUninitializedAst::Stage7_AnalyseSemantics(
   // Analyse the type, and create a mock value for analysis. The variable holds a value of it.
   Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta);
   if (not DeclaresParameter) {
-    common_errors::RequireNoDynByValue(*Type, *Type, "variable", *sm->CurrentScope);
-    if (meta->CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
-      common_errors::RequireNotAbstractByValue(*Type, *Type, *sm->CurrentScope);
-    }
+    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm->CurrentScope, *meta);
   }
   const auto mock_init = MakeUnique<ObjectInitializerAst>(
     Type, nullptr);

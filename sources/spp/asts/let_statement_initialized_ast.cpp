@@ -132,10 +132,7 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
   if (Type != nullptr) {
     // The variable holds a value of it.
     Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta);
-    common_errors::RequireNoDynByValue(*Type, *Type, "variable", *sm->CurrentScope);
-    if (meta->CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
-      common_errors::RequireNotAbstractByValue(*Type, *Type, *sm->CurrentScope);
-    }
+    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm->CurrentScope, *meta);
   }
 
   // Add the type into the return type overload resolver.
