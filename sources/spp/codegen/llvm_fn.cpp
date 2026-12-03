@@ -135,6 +135,43 @@ auto spp::codegen::ClosureEnvType(
   return llvm::StructType::create(*ctx->Context, fields, name, false);
 }
 
+auto spp::codegen::ApplyFnAttrs(llvm::Function &fn, Vec<FnParamAttrs> const &params, const unsigned first) -> void {
+  auto const &dl = fn.getParent()->getDataLayout();
+  for (auto i = 0u; i < params.size(); ++i) {
+    auto const &param = params[i];
+    const auto j = first + i;
+    fn.addParamAttr(j, llvm::Attribute::NoUndef);
+
+    // A borrow lowered to something other than a pointer (a "dyn" type's "{data, vtable}" pair, "DynBorrowType"):
+    // the pointer attributes have nothing to apply to.
+    if (not param.IsBorrow or not fn.getArg(j)->getType()->isPointerTy()) { continue; }
+    fn.addParamAttr(j, llvm::Attribute::NonNull);
+
+    // A "&mut" is the only way to its place while the call runs: the checker refuses any call given two ways to one
+    // place where one is "&mut" (by place identity, a call or index step overlapping its whole position, and every
+    // loan held), which is what "noalias" asks of the callee.
+    if (param.IsMut) { fn.addParamAttr(j, llvm::Attribute::NoAlias); }
+    else if (param.ReadOnly) { fn.addParamAttr(j, llvm::Attribute::ReadOnly); }
+
+    // A borrow is always to a value laid out as its type: every load and store through it already claims the type's
+    // ABI alignment, so "align" says it up front, for the callee before any of them (and where it is not inlined).
+    // Variant payloads are built to their widest member's alignment (up to 16 bytes), and no layout packs fields.
+    if (param.Pointee != nullptr) {
+      fn.addDereferenceableParamAttr(j, dl.getTypeAllocSize(param.Pointee).getFixedValue());
+      fn.addParamAttr(j, llvm::Attribute::getWithAlignment(fn.getContext(), dl.getABITypeAlign(param.Pointee)));
+    }
+  }
+
+  // "noundef" is meaningless on a "void" return (there is no value to be undefined), and llvm rejects it outright.
+  if (not fn.getReturnType()->isVoidTy()) { fn.addRetAttr(llvm::Attribute::NoUndef); }
+}
+
+auto spp::codegen::EmitFnReturn(llvm::Value *const value, LlvmCtx *ctx) -> void {
+  if (ctx->Builder.GetInsertBlock()->getParent()->getReturnType()->isVoidTy()) { ctx->Builder.CreateRetVoid(); }
+  else if (value != nullptr) { ctx->Builder.CreateRet(value); }
+  else { ctx->Builder.CreateUnreachable(); }
+}
+
 auto spp::codegen::EmitNewClosureEnv(
   llvm::StructType *const env_ty, const bool on_heap, llvm::Function *const drop_captures,
   const StrView name, LlvmCtx *ctx) -> llvm::Value* {

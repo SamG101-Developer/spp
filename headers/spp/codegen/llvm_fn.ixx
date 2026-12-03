@@ -10,8 +10,18 @@ import std;
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct TypeAst);
+use(spp::codegen, struct FnParamAttrs);
 use(spp::codegen, struct LlvmFnWrapper);
 use(spp::codegen, struct LlvmVarSymbolInfo);
+
+/// What "ApplyFnAttrs" reads of a parameter: whether it is a borrow ("&mut" when "IsMut"), whether a "&" one may be
+/// promised "readonly" (the caller's call: nothing writes through it), and what it points at (null when unsized).
+SPP_EXP_CLS struct spp::codegen::FnParamAttrs {
+  bool IsBorrow = false;
+  bool IsMut = false;
+  bool ReadOnly = false;
+  llvm::Type *Pointee = nullptr;
+};
 
 /// This wrapper is used as a shared pointer, wrapping the internal LLVM
 /// function, allowing it to be shared between cloned functions, and a
@@ -61,6 +71,17 @@ namespace spp::codegen {
   SPP_EXP_FUN auto ClosureEnvType(
     Vec<llvm::Type*> const &capture_tys, StrView name,
     LlvmCtx const *ctx) -> llvm::StructType*;
+
+  /// The attributes an S++ function's definition promises of its parameters ("params", from llvm parameter "first"
+  /// on) and return: "noundef" on each, and on a borrow lowered to a pointer "nonnull", "dereferenceable" and "align"
+  /// (from its pointee), "noalias" if "&mut" (the checker refuses a second way to its place) and "readonly" if
+  /// "ReadOnly"; "noundef" on a value return.
+  SPP_EXP_FUN auto ApplyFnAttrs(llvm::Function &fn, Vec<FnParamAttrs> const &params, unsigned first) -> void;
+
+  /// Return from the function being emitted: "ret void" from one returning nothing (a generic instantiated to return
+  /// "Void" still writes "ret <expr>"), "ret value", or "unreachable" where one returning a value has none (a body that
+  /// never ends there: an abstract method's, one that diverges).
+  SPP_EXP_FUN auto EmitFnReturn(llvm::Value *value, LlvmCtx *ctx) -> void;
 
   /// Make a closure's environment of type "env_ty" - on the heap when it may
   /// outlive the frame making it, else on the stack - and record which in its
