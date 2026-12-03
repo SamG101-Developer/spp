@@ -45,7 +45,8 @@ TOML
 check() {
     local triple="$1"
     shift
-    local dir="${WORK}/c-abi-${triple%%-*}/cabi"
+    # One folder per triple: two x86_64 triples sharing one would leave the first's "lto.ll" for the second to find.
+    local dir="${WORK}/c-abi-${triple}/cabi"
     new_project "${dir}" "${CONFIG}"
     printf '%s\n' "${PROGRAM}" > "${dir}/src/main.spp"
     # The link may fail without the target's gcc; only the IR is read.
