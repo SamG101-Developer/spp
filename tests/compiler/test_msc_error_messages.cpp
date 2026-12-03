@@ -242,7 +242,7 @@ TEST(TestErrorMessages, test_variant_shown_as_its_members_joined_by_or) {
     let x: S32 = a
   }
 )");
-  EXPECT_NE(text.find("Found type Bool or S32"), std::string::npos) << text;
+  EXPECT_NE(text.find("Found type S32 or Bool"), std::string::npos) << text;
   EXPECT_EQ(text.find("std::variant::Var["), std::string::npos) << text;
 }
 
@@ -252,7 +252,7 @@ TEST(TestErrorMessages, test_borrowed_variant_shown_bracketed) {
     let x: S32 = a
   }
 )");
-  EXPECT_NE(text.find("&(Bool or S32)"), std::string::npos) << text;
+  EXPECT_NE(text.find("&(S32 or Bool)"), std::string::npos) << text;
 }
 
 TEST(TestErrorMessages, test_variant_inside_a_generic_argument_shown_as_written) {
@@ -261,7 +261,7 @@ TEST(TestErrorMessages, test_variant_inside_a_generic_argument_shown_as_written)
     let x: S32 = a
   }
 )");
-  EXPECT_NE(text.find("Opt[T=Bool or S32]"), std::string::npos) << text;
+  EXPECT_NE(text.find("Opt[T=S32 or Bool]"), std::string::npos) << text;
 }
 
 TEST(TestErrorMessages, test_dyn_type_shown_as_written) {
