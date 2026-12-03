@@ -724,3 +724,43 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let x = future.await_()
   }
 )");
+
+// A closure is captured into the future the way its call uses it: a "FunMut" by "&mut", lent to the future until it
+// is awaited (moved in, it carried its "&mut" capture out of the frame: E85).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_valid_async_call_of_a_fun_mut_closure, R"(
+  fun f() -> Void {
+    let mut total: S32 = 0
+    let mut c = |n: S32 caps &mut total| -> Void { total@ = total@ + n }
+    let fut = async c(5)
+    fut.await
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_invalid_fun_mut_closure_called_while_a_future_holds_it,
+  SppMemoryOverlapUsageError, R"(
+  fun f() -> Void {
+    let mut total: S32 = 0
+    let mut c = |n: S32 caps &mut total| -> Void { total@ = total@ + n }
+    let fut = async c(5)
+    c(1)
+    fut.await
+  }
+)");
+
+// A "FunRef" is borrowed by the future, which then holds what the closure borrows too.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUnaryExpressionOperatorAsyncAst,
+  test_invalid_moving_what_a_fun_ref_closure_borrows_while_a_future_calls_it,
+  SppMovingEscapingBorrowedMemoryError, R"(
+  fun f() -> Void {
+    let s: Str = Str::from("hello")
+    let c = |n: S32 caps &s| -> USize { ret s.len() }
+    let fut = async c(1)
+    let t = s
+    let r = fut.await
+  }
+)");

@@ -659,7 +659,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstPostfixExpressionOperatorFunctionCallAst,
   test_valid_postfix_func_call_genonce_auto_resume, R"(
-  cor c() -> GenOnce[S32] { }
+  cor c() -> GenOnce[S32] { gen 1 }
 
   fun f() -> Void {
     let x: S32 = c()

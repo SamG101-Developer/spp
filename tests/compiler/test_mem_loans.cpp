@@ -369,6 +369,25 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A closure returning a generator over what it borrows hands that borrow out of the call, as "ret walk(&s)" would
+// (E2): "s" could be dropped while the generator lives, which read freed memory.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemLoans,
+  test_invalid_closure_returns_a_generator_over_its_borrowed_capture,
+  SppSecondClassBorrowViolationError, R"(
+  cor walk(s: &Str) -> Gen[Str] {
+    gen s.clone()
+  }
+
+  fun f() -> Void {
+    let s: Str = Str::from("abc")
+    let c = |caps &s| walk(&s)
+    let g = c()
+    std::mem::ops::drop(s)
+    loop x in g { }
+  }
+)");
+
 // A holder given to a call hands it the ways to what it borrows: two ways to one place in one call, at once.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestMemLoans,

@@ -1114,7 +1114,20 @@ SPP_TEST_SHOULD_PASS_SYNTACTIC(
   }
 )");
 
-// "|...|" cannot be mistaken for a tuple, so a closure's body may start on the next line.
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  parse_closure_variadic_parameter, R"(
+  fun f() -> Void {
+    let c = |..xs: S32| -> S32 { ret 7_s32 }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  parse_closure_variadic_parameter_after_others, R"(
+  fun f() -> Void {
+    let c = |a: Bool, ..xs: S32| { }
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SYNTACTIC(
   parse_closure_body_on_the_next_line, R"(
   fun f() -> Void {
@@ -1123,7 +1136,6 @@ SPP_TEST_SHOULD_PASS_SYNTACTIC(
   }
 )");
 
-// A "|" that starts a line opens a closure: it never continues the line before as a bitwise or.
 SPP_TEST_SHOULD_PASS_SYNTACTIC(
   parse_closure_starting_a_line_after_an_expression, R"(
   fun f() -> Void {

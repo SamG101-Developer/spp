@@ -124,6 +124,31 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun take_c2(y: &mut S32, c: FunMut[(), Void]) -> Void { std::mem::ops::drop(c) }
 )");
 
+// A closure's "&mut" parameter is "noalias" too: called with "&mut x" while it captures "&x", its body would read "x"
+// through its env beside the parameter.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_closure_called_with_mut_of_what_it_captures_by_ref,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  fun t() -> Void {
+    let mut x = 1_s32
+    let c = |y: &mut S32 caps &x| { y@ = x + 1_s32 }
+    c(&mut x)
+  }
+)");
+
+// Two "&mut" arguments to one place in a closure call, as in a function call ("twice").
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMemAliasRoutes,
+  test_invalid_closure_called_with_two_mut_of_one_place,
+  SppMemoryOverlapUsageError, ALIAS_ROUTES_PRELUDE R"(
+  fun t() -> Void {
+    let mut x = 1_s32
+    let c = |y: &mut S32, z: &mut S32| { y@ = 2_s32 }
+    c(&mut x, &mut x)
+  }
+)");
+
 // A generator holding "&mut x" across resumes, "x" borrowed between.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestMemAliasRoutes,

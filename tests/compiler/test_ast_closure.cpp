@@ -919,3 +919,67 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret sum(|caps &k| k@)
   }
 )");
+
+// A closure's value is returned whether or not it is written "ret": a generator borrowing its own by-value capture
+// leaves it as surely as "ret walk(&s)" does (E2), as the capture dies when the call ends.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_closure_expression_body_returns_a_generator_borrowing_its_own_capture,
+  SppSecondClassBorrowViolationError, R"(
+  cor walk(s: &Str) -> Gen[Str] {
+    gen s.clone()
+  }
+
+  fun f() -> Void {
+    let s: Str = Str::from("abc")
+    let c = |caps s| walk(&s)
+    let g = c()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_closure_block_value_returns_a_generator_borrowing_its_own_capture,
+  SppSecondClassBorrowViolationError, R"(
+  cor walk(s: &Str) -> Gen[Str] {
+    gen s.clone()
+  }
+
+  fun f() -> Void {
+    let s: Str = Str::from("abc")
+    let c = |caps s| { walk(&s) }
+    let g = c()
+  }
+)");
+
+// The same with the variable's type inferred from a call: the error's "type declared here" points at the "let" (its
+// type, made by analysis, had no place in the source: "In generated code").
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_closure_expression_body_returns_a_generator_borrowing_its_own_capture_of_an_inferred_type,
+  SppSecondClassBorrowViolationError, R"(
+  cor walk(s: &Str) -> Gen[Str] {
+    gen s.clone()
+  }
+
+  fun f() -> Void {
+    let s = Str::from("abc")
+    let c = |caps s| walk(&s)
+    let g = c()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_closure_block_value_returns_a_generator_borrowing_its_own_capture_of_an_inferred_type,
+  SppSecondClassBorrowViolationError, R"(
+  cor walk(s: &Str) -> Gen[Str] {
+    gen s.clone()
+  }
+
+  fun f() -> Void {
+    let s = Str::from("abc")
+    let c = |caps s| { walk(&s) }
+    let g = c()
+  }
+)");

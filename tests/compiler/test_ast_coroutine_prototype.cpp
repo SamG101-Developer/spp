@@ -287,3 +287,16 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     r }
   }
 )");
+
+// A "GenOnce" yields exactly once: a body that can reach its end without a "gen" has no value to give back there
+// ("f(false)" ran off into "unreachable" and returned whatever was in the register).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CoroutinePrototypeAst,
+  test_invalid_gen_once_can_finish_without_yielding,
+  SppGenOnceFinishesWithoutYieldingError, R"(
+  cor f(c: Bool) -> GenOnce[S32] {
+    case c of {
+      == true { gen 1 }
+    }
+  }
+)");

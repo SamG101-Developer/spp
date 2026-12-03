@@ -223,3 +223,57 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     apply(|x: S32, y: Bool| { }, (1_s32, true))
   }
 )");
+
+// A variadic parameter of one element type takes any number of arguments, which no function type's "Args" says, so a
+// variadic function fits no function type (it was accepted, then had no function to build: an internal error).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestFirstClassFunctions,
+  test_invalid_variadic_function_as_a_function_type_value,
+  SppTypeMismatchError, R"(
+  fun f(..xs: S32) -> S32 { ret 7_s32 }
+
+  fun g() -> Void {
+    let h: FunRef[(S32,), S32] = f
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestFirstClassFunctions,
+  test_invalid_variadic_function_passed_as_a_function_type,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun f(..xs: S32) -> S32 { ret 7_s32 }
+  fun apply(h: FunRef[(S32,), S32]) -> S32 { ret h(1_s32) }
+
+  fun g() -> Void {
+    let r = apply(f)
+  }
+)");
+
+// Named as a value and called, a variadic function is still that function: its own signature is what the call reads.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_variadic_function_value_called_directly,
+  R"(
+  fun f(..xs: S32) -> S32 { ret 7_s32 }
+
+  fun g() -> Void {
+    let h = f
+    let a = h(1_s32, 2_s32, 3_s32)
+    let b = h()
+  }
+)");
+
+// The same function's non-variadic sibling still fits a function type: only the variadic overload is refused.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_function_value_into_a_function_type_beside_a_variadic_function,
+  R"(
+  fun f(..xs: S32) -> S32 { ret 7_s32 }
+  fun k(x: S32) -> S32 { ret x }
+  fun apply(h: FunRef[(S32,), S32]) -> S32 { ret h(1_s32) }
+
+  fun g() -> Void {
+    let r = apply(k)
+    let h: FunMov[(S32,), S32] = k
+  }
+)");
