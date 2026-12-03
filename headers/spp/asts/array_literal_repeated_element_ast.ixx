@@ -117,6 +117,19 @@ private:
   /// Step the walk past "_SizeScope", after the element's own scopes (it was
   /// created after them).
   auto SkipSizeScope(ScopeManager *sm) const -> void;
+
+  /// Store "llvm_elem" into each of the "n" slots of "llvm_arr" (of type
+  /// "llvm_arr_ty") one by one: a few slots, cheaper than a loop.
+  static auto _SmallBuild(
+    llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr, std::size_t n,
+    LlvmCtx *ctx) -> void;
+
+  /// Store "llvm_elem" into each of the "n" slots of "llvm_arr" by a loop:
+  /// many slots, where a store each would be one per slot in the IR (70000
+  /// of them made 24 MB).
+  static auto _LargeBuild(
+    llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr, std::size_t n,
+    Str const &uid, LlvmCtx *ctx) -> void;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::ArrayLiteralRepeatedElementAst)

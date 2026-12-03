@@ -312,6 +312,17 @@ auto spp::codegen::BuildAggregate(
   };
   const auto reshaped = genex::any_of(
     elems, [&](auto const &e) { return e.second->getType() != slot_type(e.first); });
+  // Every element a constant of its slot's type: one constant, a slot not given poison. Folding an "insertvalue" chain
+  // instead makes a whole new constant per element, kept, which is quadratic (8000 elements: 2 GB).
+  const auto all_constant = genex::all_of(elems, [](auto const &e) { return llvm::isa<llvm::Constant>(e.second); });
+  if (not reshaped and all_constant) {
+    const auto count = type->isArrayTy() ? type->getArrayNumElements() : type->getStructNumElements();
+    auto slots = Vec<llvm::Constant*>(count, nullptr);
+    for (auto i = 0u; i < count; ++i) { slots[i] = llvm::PoisonValue::get(slot_type(i)); }
+    for (auto const &[index, elem] : elems) { slots[index] = llvm::cast<llvm::Constant>(elem); }
+    if (type->isArrayTy()) { return llvm::ConstantArray::get(llvm::cast<llvm::ArrayType>(type), slots); }
+    return llvm::ConstantStruct::get(llvm::cast<llvm::StructType>(type), slots);
+  }
   if (not reshaped) {
     auto out = static_cast<llvm::Value*>(llvm::PoisonValue::get(type));
     for (auto const &[index, elem] : elems) { out = ctx->Builder.CreateInsertValue(out, elem, {index}, name); }

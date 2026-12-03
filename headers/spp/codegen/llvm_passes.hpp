@@ -54,6 +54,19 @@ namespace spp::codegen {
     void *llvm_module, char const *const *preserved_names,
     unsigned long preserved_count) -> void;
 
+  // ==== Large aggregates ("llvm_pass_large_aggregates.cpp") ====
+
+  /// Keep every large aggregate (1 KB or more) in memory: a function passing or
+  /// returning one takes it by pointer ("byval", and an out-pointer last), with
+  /// each call rewritten to match, and a whole one stored is a "memcpy" from
+  /// where it was loaded, or a "memset" or a copy from a private global for a
+  /// constant; one chosen where paths meet (a "phi") goes through a slot each
+  /// path stores into. LLVM's instruction selection makes a node per scalar of
+  /// a whole aggregate value and crashes at 65536. Runs on every module, before
+  /// it is written. The stores left unlowered (a large "select" or
+  /// "insertvalue"), which the backend cannot emit.
+  auto LowerLargeAggregates(void *llvm_module) -> unsigned long;
+
   // ==== Cold paths ("llvm_pass_cold_path.cpp") ====
 
   /// The bodiless declaration a call to "std::hints::cold_path" is lowered to.

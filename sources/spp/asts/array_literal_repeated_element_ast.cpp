@@ -245,15 +245,47 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage11_CodeGen(
   SPP_ASSERT(not ctx->InConstantContext);
 
   // Otherwise the array is built in a stack slot of the enclosing function,
-  // the element stored into every slot, and loaded back out.
+  // the element stored into every slot, and loaded back out: a few slots one
+  // by one, more by a loop.
   const auto uid = "." + Uid();
   const auto llvm_arr_alloc = codegen::LlvmEntryAlloca(llvm_arr_ty, "array.repeated.alloca" + uid, ctx);
-  const auto i0 = llvm::ConstantInt::get(*ctx->Context, llvm::APInt(64, 0));
-  for (auto i = 0uz; i < n; ++i) {
-    const auto i1 = llvm::ConstantInt::get(*ctx->Context, llvm::APInt(64, i));
-    ctx->Builder.CreateStore(llvm_elem, ctx->Builder.CreateInBoundsGEP(llvm_arr_ty, llvm_arr_alloc, {i0, i1}));
-  }
+  constexpr auto unrolled = 16uz;
+  if (n <= unrolled) { _SmallBuild(llvm_elem, llvm_arr_ty, llvm_arr_alloc, n, ctx); }
+  else { _LargeBuild(llvm_elem, llvm_arr_ty, llvm_arr_alloc, n, uid, ctx); }
   return ctx->Builder.CreateLoad(llvm_arr_ty, llvm_arr_alloc, "array.repeated.result" + uid);
+}
+
+auto spp::asts::ArrayLiteralRepeatedElementAst::_SmallBuild(
+  llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr, const std::size_t n,
+  codegen::LlvmCtx *ctx) -> void {
+  const auto i64 = llvm::Type::getInt64Ty(*ctx->Context);
+  const auto i0 = llvm::ConstantInt::get(i64, 0);
+  for (auto i = 0uz; i < n; ++i) {
+    const auto i1 = llvm::ConstantInt::get(i64, i);
+    ctx->Builder.CreateStore(llvm_elem, ctx->Builder.CreateInBoundsGEP(llvm_arr_ty, llvm_arr, {i0, i1}));
+  }
+}
+
+auto spp::asts::ArrayLiteralRepeatedElementAst::_LargeBuild(
+  llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr, const std::size_t n,
+  Str const &uid, codegen::LlvmCtx *ctx) -> void {
+  const auto i64 = llvm::Type::getInt64Ty(*ctx->Context);
+  const auto i0 = llvm::ConstantInt::get(i64, 0);
+  const auto llvm_fn = ctx->Builder.GetInsertBlock()->getParent();
+  const auto before = ctx->Builder.GetInsertBlock();
+  const auto loop_bb = llvm::BasicBlock::Create(*ctx->Context, "array.repeated.loop" + uid, llvm_fn);
+  const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "array.repeated.done" + uid, llvm_fn);
+  ctx->Builder.CreateBr(loop_bb);
+
+  // One slot per pass: the index runs from 0 up to "n".
+  ctx->Builder.SetInsertPoint(loop_bb);
+  const auto index = ctx->Builder.CreatePHI(i64, 2, "array.repeated.index" + uid);
+  index->addIncoming(i0, before);
+  ctx->Builder.CreateStore(llvm_elem, ctx->Builder.CreateInBoundsGEP(llvm_arr_ty, llvm_arr, {i0, index}));
+  const auto next = ctx->Builder.CreateAdd(index, llvm::ConstantInt::get(i64, 1), "array.repeated.next" + uid, true, true);
+  index->addIncoming(next, loop_bb);
+  ctx->Builder.CreateCondBr(ctx->Builder.CreateICmpULT(next, llvm::ConstantInt::get(i64, n)), loop_bb, done_bb);
+  ctx->Builder.SetInsertPoint(done_bb);
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::EvaluateCompTime(
