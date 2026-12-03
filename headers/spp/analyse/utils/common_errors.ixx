@@ -71,6 +71,13 @@ namespace spp::analyse::utils::common_errors {
     TypeAst const &type, Ast const &at, Scope const &scope, bool judge_substituted = false,
     TypeAst const *written = nullptr) -> void;
 
+  /// A value of "type" is held here ("what": a variable, a parameter, ...): "RequireNoDynByValue", and once sups are
+  /// attached ("kPreAnalyseSemantics", which it needs) "RequireNotAbstractByValue". Every value position asks both
+  /// ("abstract-generic-arguments").
+  SPP_EXP_FUN auto RequireHoldableByValue(
+    TypeAst const &type, Ast const &at, StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,
+    bool judge_substituted = false, TypeAst const *written = nullptr) -> void;
+
   /// Check that a symbol can be mutably borrowed, without as mutation failure
   /// based on the definitions mutability, and without a conflict of borrows,
   /// enforcing the law of exclusivity.

@@ -135,6 +135,15 @@ auto spp::analyse::utils::common_errors::RequireNotAbstractByValue(
   Raise<SppAbstractTypeUseError>(ERR_ARGS(at, *unexplained(*abstract.Symbol->LinkedScope)[0]));
 }
 
+auto spp::analyse::utils::common_errors::RequireHoldableByValue(
+  TypeAst const &type, Ast const &at, const StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,
+  const bool judge_substituted, TypeAst const *written) -> void {
+  RequireNoDynByValue(type, at, what, scope, judge_substituted, written);
+  if (meta.CurrentStage >= asts::meta::CompilerStage::kPreAnalyseSemantics) {
+    RequireNotAbstractByValue(type, at, scope, judge_substituted, written);
+  }
+}
+
 /// [CHECKED]
 auto spp::analyse::utils::common_errors::RequireNotRefBorrow(
   scopes::TypeRef const &ref, Ast const &value, Ast const &mutator)
