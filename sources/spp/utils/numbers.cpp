@@ -131,7 +131,7 @@ auto spp::utils::numbers::FloatRange(
   spp::Str const &type)
   -> spp::Pair<numex::BigDec, numex::BigDec> {
   const auto largest = llvm::APFloat::getLargest(spp::utils::numbers::FloatSemantics(type));
-  const auto exact = numex::BigDec(Plain(largest, 5000));
+  const auto exact = *CanonicalFloat(largest);
   return spp::MakePair(-exact, exact);
 }
 
@@ -300,6 +300,41 @@ auto spp::utils::numbers::WriteFloat(
     else { lo = mid + 1; }
   }
   return RoundDecimal(exact, lo);
+}
+
+auto spp::utils::numbers::CanonicalFloat(
+  llvm::APFloat const &value) -> Opt<numex::BigDec> {
+  if (not value.isFinite()) { return Nullopt; }
+
+  // A pure function of the value, and a literal is keyed more than once: cached by its format and bits.
+  auto key = std::format("{}:", static_cast<void const*>(&value.getSemantics()));
+  const auto bits = value.bitcastToAPInt();
+  for (auto i = bits.getNumWords(); i > 0; --i) { key += std::format("{:016x}", bits.getRawData()[i - 1]); }
+  thread_local auto cache = Map<Str, numex::BigDec>();
+  if (const auto it = cache.find(key); it != cache.end()) { return it->second; }
+
+  // The magnitude of an integer as whole 64-bit words, as wide as the type's largest value, then put together by
+  // shifting, from the first word that is not zero: linear in its width, where decimal digits are not.
+  auto canonical = numex::BigDec();
+  if (value.isInteger()) {
+    auto magnitude = value;
+    magnitude.clearSign();
+    const auto width = static_cast<unsigned>(llvm::APFloat::semanticsMaxExponent(value.getSemantics())) + 2u;
+    auto words = Vec<std::uint64_t>((width + 63u) / 64u, 0);
+    auto is_exact = false;
+    ignore = magnitude.convertToInteger(words, width, false, llvm::APFloat::rmTowardZero, &is_exact);
+    auto whole = numex::BigInt(0);
+    auto leading = true;
+    for (auto it = words.rbegin(); it != words.rend(); ++it) {
+      if (leading and *it == 0) { continue; }
+      leading = false;
+      whole = (whole << 32) + numex::BigInt(static_cast<std::int64_t>(*it >> 32));
+      whole = (whole << 32) + numex::BigInt(static_cast<std::int64_t>(*it & 0xFFFF'FFFFu));
+    }
+    canonical = numex::BigDec(value.isNegative() ? -whole : whole, numex::BigInt(1));
+  }
+  else { canonical = numex::BigDec(*WriteFloat(value)); }
+  return cache.emplace(std::move(key), std::move(canonical)).first->second;
 }
 
 /// [CHECKED]

@@ -81,6 +81,13 @@ namespace spp::utils::numbers {
   SPP_EXP_FUN auto WriteFloat(
     llvm::APFloat const &value) -> Opt<Str>;
 
+  /// The one decimal a finite "value" has (what "WriteFloat" writes, read
+  /// back): a float's identity as a comp value. An integer is built from its
+  /// bits, not printed: an "f128" limit has 4933 digits, which "toString"
+  /// works out one by one. Nothing when it is not finite.
+  SPP_EXP_FUN auto CanonicalFloat(
+    llvm::APFloat const &value) -> Opt<numex::BigDec>;
+
   /// The "value" as a "u64", when it is one: nothing when
   /// it is negative or past the top of the range.
   SPP_EXP_FUN auto ToU64(

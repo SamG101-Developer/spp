@@ -16,6 +16,14 @@ use(spp::codegen::builtins, struct LoweredFnImpl);
 
 use_alias(spp::asts::meta, CompilerMetaData);
 
+namespace spp::codegen::builtins {
+  /// What a builtin's operands are checked for when it is folded at compile
+  /// time, before it runs: the second one is a divisor ("E90" for zero; a
+  /// float "0 / 0" is left to the result's check, "E128"), or a shift distance
+  /// ("E91" at or past the first operand's width).
+  SPP_EXP_CLS enum class CompTimeCheck { None, NonZeroDivisor, ShiftInWidth };
+}
+
 /// A lowered function implementation is an implementation written with LLVM IR
 /// directly. Typically, this is to use intrinsic functions, or logic that is
 /// not expressible in s++.
@@ -50,6 +58,9 @@ SPP_EXP_CLS struct spp::codegen::builtins::LoweredFnImpl {
   /// Effectively a function that doesn't have even an IR body, but rather
   /// lowers to a call-site modifier.
   Func<llvm::Value*(Vec<llvm::Value*> const &, LlvmCtx *)> CallSiteImpl;
+
+  /// What the operands are checked for when the builtin is folded.
+  CompTimeCheck Check = CompTimeCheck::None;
 };
 
 namespace spp::codegen::builtins {
