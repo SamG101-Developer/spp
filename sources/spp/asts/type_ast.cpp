@@ -128,6 +128,12 @@ auto spp::asts::TypeAst::WithSourceSpanOf(
   return out;
 }
 
+auto spp::asts::TypeAst::WithSourceSpanAtIfNone(
+  Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst> {
+  if (type == nullptr or type->_HasSourceSpan()) { return std::move(type); }
+  return WithSourceSpanAt(std::move(type), site);
+}
+
 auto spp::asts::TypeAst::WithSourceSpanAt(
   Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst> {
   // Only the root is stamped, so a fresh tree sharing subtrees

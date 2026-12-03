@@ -132,6 +132,11 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   SPP_ATTR_NODISCARD static auto WithSourceSpanAt(
     Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst>;
 
+  /// "WithSourceSpanAt", only for a type with no span of its own (one made by analysis, like a call's return type),
+  /// so an error pointing at it points at "site" rather than into generated code; one that has a span keeps it.
+  SPP_ATTR_NODISCARD static auto WithSourceSpanAtIfNone(
+    Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst>;
+
   /// The text of the type written in source that this one was
   /// rebuilt from (see "WithSourceSpanOf"), for error messages
   /// to show beside the rebuilt, qualified form. Empty when this
