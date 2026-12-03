@@ -50,6 +50,12 @@ namespace spp::codegen {
   SPP_EXP_FUN auto SetDebugLocation(
     LlvmCtx &ctx, std::size_t position) -> void;
 
+  /// Start emitting "fn"'s body: its entry block, the builder in it, and its
+  /// subprogram at "position", whose line everything emitted has until a
+  /// statement gives its own.
+  SPP_EXP_FUN auto BeginFnBody(
+    LlvmCtx &ctx, llvm::Function &fn, std::size_t position) -> llvm::BasicBlock*;
+
   /// Open a lexical block at "position" (a block's start), inside the innermost
   /// one of the builder's function, or its subprogram. This is the scope the
   /// variables and locations of a block's members are placed in, so a debugger

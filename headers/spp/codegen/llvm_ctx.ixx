@@ -63,14 +63,6 @@ SPP_EXP_CLS struct spp::codegen::LlvmCtx {
   /// assignment target storage.
   Map<llvm::Value*, Unique<LlvmGenerator>> LlvmGenerators;
 
-  /// Track the current closure type. Todo: Does this work with nested closures?
-  /// I doubt it.
-  llvm::Type *CurrentClosureType = nullptr;
-
-  /// The current closure scope. Todo: Does this work with nested closures? I
-  /// doubt it.
-  Scope *CurrentClosureScope = nullptr;
-
   /// The temporaries the walk holds until their statement ends (set from
   /// "PushTemporary").
   Unique<PendingTemporaries> Pending;

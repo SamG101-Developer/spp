@@ -397,6 +397,15 @@ auto spp::codegen::AttachSubprogram(
 }
 
 /// [CHECKED]
+auto spp::codegen::BeginFnBody(
+  LlvmCtx &ctx, llvm::Function &fn, const std::size_t position) -> llvm::BasicBlock* {
+  const auto entry_bb = llvm::BasicBlock::Create(*ctx.Context, "entry", &fn);
+  ctx.Builder.SetInsertPoint(entry_bb);
+  AttachSubprogram(ctx, fn, position);
+  SetDebugLocation(ctx, position);
+  return entry_bb;
+}
+
 auto spp::codegen::SetDebugLocation(
   LlvmCtx &ctx, const std::size_t position) -> void {
   // Get the current debug scope from the builder, and if it's nullptr, then
