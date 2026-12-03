@@ -8,6 +8,7 @@ import std;
 
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::asts, struct Ast);
+use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct BinaryExpressionAst);
 use(spp::asts, struct CaseExpressionAst);
 use(spp::asts, struct ExpressionAst);
@@ -99,7 +100,8 @@ namespace spp::analyse::utils::operator_desugaring {
     -> void;
 
   /// An operator on the left-hand side "lhs" mapped to a call of its method: "lhs.method(args)", built at "pos",
-  /// remembering "op" as what it was written as, and analysed.
+  /// remembering "op" as what it was written as, and analysed. A "lowered" access may reach a private method (an
+  /// "await"'s "await_", a resume's "send").
   SPP_EXP_FUN auto MapToMethodCall(
     Ast &op,
     ExpressionAst &lhs,
@@ -107,6 +109,19 @@ namespace spp::analyse::utils::operator_desugaring {
     StrView method,
     Vec<Unique<ExpressionAst>> &&args,
     ScopeManager *sm,
-    CompilerMetaData *meta)
+    CompilerMetaData *meta,
+    bool lowered = false)
+    -> Shared<PostfixExpressionAst>;
+
+  /// "MapToMethodCall" with the call's arguments as written (keywords, conventions).
+  SPP_EXP_FUN auto MapToMethodCall(
+    Ast &op,
+    ExpressionAst &lhs,
+    std::size_t pos,
+    StrView method,
+    Unique<FunctionCallArgumentGroupAst> &&arg_group,
+    ScopeManager *sm,
+    CompilerMetaData *meta,
+    bool lowered = false)
     -> Shared<PostfixExpressionAst>;
 }

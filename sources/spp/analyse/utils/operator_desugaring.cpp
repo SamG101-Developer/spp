@@ -240,17 +240,31 @@ auto spp::analyse::utils::operator_desugaring::MapToMethodCall(
   const StrView method,
   Vec<Unique<ExpressionAst>> &&args,
   ScopeManager *sm,
-  CompilerMetaData *meta)
+  CompilerMetaData *meta,
+  const bool lowered)
   -> Shared<PostfixExpressionAst> {
   auto arg_group = MakeUnique<FunctionCallArgumentGroupAst>(nullptr, Vec<Unique<FunctionCallArgumentAst>>{}, nullptr);
   for (auto &&arg : args) {
     arg_group->Args.emplace_back(MakeUnique<FunctionCallArgumentPositionalAst>(nullptr, nullptr, std::move(arg)));
   }
+  return MapToMethodCall(op, lhs, pos, method, std::move(arg_group), sm, meta, lowered);
+}
 
+auto spp::analyse::utils::operator_desugaring::MapToMethodCall(
+  Ast &op,
+  ExpressionAst &lhs,
+  const std::size_t pos,
+  const StrView method,
+  Unique<FunctionCallArgumentGroupAst> &&arg_group,
+  ScopeManager *sm,
+  CompilerMetaData *meta,
+  const bool lowered)
+  -> Shared<PostfixExpressionAst> {
   auto field_name = MakeUnique<IdentifierAst>(
     pos, Str(method));
   auto field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
     nullptr, std::move(field_name));
+  field->Source.Lowered = lowered;
   auto member_access = PostfixExpressionAst::NewOverAnalysedLhs(
     AstClone(&lhs), std::move(field));
   auto fn_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
