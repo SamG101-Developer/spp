@@ -319,7 +319,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   // If the target is a coroutine, or the target is called
   // as "async", then pins are required.
   auto target = call != nullptr ? call->ResolvedProto() : nullptr;
-  const auto is_target_coro = target != nullptr and target->To<CoroutinePrototypeAst>() != nullptr;
+  const auto is_target_coro = target != nullptr and target->IsCoroutine();
   const auto pins_required = (call != nullptr and call->IsAsync()) or is_target_coro;
 
   // The law of exclusivity: the borrows the arguments make are held by the call while it runs ("call_loans"), and

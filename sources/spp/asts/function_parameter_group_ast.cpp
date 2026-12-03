@@ -133,11 +133,14 @@ auto spp::asts::FunctionParameterGroupAst::Stage8_CheckMemory(
 
 auto spp::asts::FunctionParameterGroupAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  // Bind each parameter's storage to its actual incoming
-  // llvm::Argument, in declaration order. For closures, the
-  // 0th argument is the closure env (skip it).
+  CodeGenParams(sm, meta, ctx, 0);
+  return nullptr;
+}
+
+auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
+  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, const unsigned first_arg) -> void {
   const auto llvm_fn = ctx->Builder.GetInsertBlock()->getParent();
-  auto arg_index = ctx->CurrentClosureType != nullptr ? 1u : 0u;
+  auto arg_index = first_arg;
   for (auto const &param : Params) {
     SPP_ASSERT(arg_index < llvm_fn->arg_size());
     const auto _meta_guard = MetaGuard(meta);
@@ -145,7 +148,6 @@ auto spp::asts::FunctionParameterGroupAst::Stage11_CodeGen(
     param->Stage11_CodeGen(sm, meta, ctx);
     ++arg_index;
   }
-  return nullptr;
 }
 
 auto spp::asts::FunctionParameterGroupAst::GetAllParams() const -> Vec<FunctionParameterAst*> {

@@ -142,6 +142,11 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
     const auto target_out = target_generics->At("Out");
     if (own_args == nullptr or own_out == nullptr or target_args == nullptr or target_out == nullptr) { continue; }
 
+    // A variadic parameter of one element type ("..xs: S32") takes any number of arguments, which no function type's
+    // "Args" says: only an unbound pack's open tuple does ("..xs: Ts"). So no function type holds this overload.
+    if (proto->FnParamGroup->GetVariadicParam() != nullptr
+      and not type_compare::IsOpenTuple(TypeRef::Of(*own_args->TypeVal, *ext_scope), *ext_scope)) { continue; }
+
     // A generic overload binds its own generics off the target,
     // by identity, which is why its own signature is the pattern.
     // Either way the signature is then checked exactly.

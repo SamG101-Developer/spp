@@ -70,10 +70,7 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   // A parameter holds a value of its type (behind a borrow, of what it borrows), judged as written: an instance's
   // substituted parameter is judged where its argument is chosen.
   auto const *const written = Source.OriginalType.get();
-  common_errors::RequireNoDynByValue(*Type, *Type, "parameter", *sm->CurrentScope, false, written);
-  if (meta->CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
-    common_errors::RequireNotAbstractByValue(*Type, *Type, *sm->CurrentScope, false, written);
-  }
+  common_errors::RequireHoldableByValue(*Type, *Type, "parameter", *sm->CurrentScope, *meta, false, written);
 
   // A template's variadic parameter holds, as a whole, an open tuple of its pack, of a length only an instance knows:
   // "Tup[Ts]" for "..b: Ts". A pack of one element type ("..b: T", "..b: S32") has no type pack of its own to name its
