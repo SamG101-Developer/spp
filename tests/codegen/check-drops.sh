@@ -170,6 +170,11 @@ fun mut_capture_scope_end() -> Void {
     let c7 = |y: U64 caps &mut m, f| y
 }
 
+# A closure capturing only by mutable borrow keeps its environment on the stack, as one capturing by "&" does: given
+# out of line to a "FunMov" parameter, it is called there, and its environment is not freed (only an owned one is).
+!std::llvm::no_inline
+fun run_mov[F: FunMov[(), Void]](f: F) -> Void { f() }
+
 fun main() -> Void {
     std::console::println("closure dropped uncalled")
     let a = Noisy(n=1_u64)
@@ -195,6 +200,11 @@ fun main() -> Void {
 
     std::console::println("mutable-borrow capture, dropped at its scope's end")
     mut_capture_scope_end()
+
+    std::console::println("mutable-borrow capture, consumed out of line")
+    let mut count = 0_u64
+    run_mov(|caps &mut count| { count@ = count + 13_u64 })
+    std::console::println("{}", count)
 
     std::console::println("copied capture")
     let k = 9_u64
@@ -342,6 +352,8 @@ borrowed capture
 dropped 5
 mutable-borrow capture, dropped at its scope's end
 dropped 12
+mutable-borrow capture, consumed out of line
+13
 copied capture
 captured vector, dropped uncalled
 dropped 8
