@@ -186,7 +186,13 @@ auto spp::asts::InnerScopeExpressionAst::Stage8_CheckMemory(
   _Drops.StatementTemporaries.assign(Members.size(), {});
   for (auto const &[i, m] : Members | genex::views::enumerate) {
     const auto statement = drop_utils::TemporaryRegion(*sm->CurrentScope);
-    m->Stage8_CheckMemory(sm, meta);
+    // Only the final member is the block's value, so only it sees what the block is assigned to, as in stages 7
+    // and 11: a statement before it is not moved into the target ("ret", a "let").
+    {
+      const auto _meta_guard = MetaGuard(meta);
+      if (i + 1 < Members.size()) { meta->ClearAssignmentTarget(); }
+      m->Stage8_CheckMemory(sm, meta);
+    }
     _Drops.StatementTemporaries[i] = statement.End(*m, *sm, meta, OwnLetName(*m));
   }
 
@@ -348,9 +354,11 @@ auto spp::asts::InnerScopeExpressionAst::Diverges(
   ScopeManager *sm, CompilerMetaData *meta) -> bool {
   // Read in the block's own scope. Its type alone misses a
   // trailing "let" bound to a "!" value, which is typed "Void".
-  if (Members.empty()) { return false; }
+  // Any member, not only the last: elsewhere nothing may follow
+  // one that diverges (E28), but in a "GenOnce" statements may
+  // follow its "gen", which is the return once it is lowered.
   auto tm = sm->NewManagerAt(GetAstScope());
-  return Members.back()->Diverges(&tm, meta);
+  return genex::any_of(Members, [&](auto const &m) { return m->Diverges(&tm, meta); });
 }
 
 auto spp::asts::InnerScopeExpressionAst::FinalMember() const -> Ast* {
