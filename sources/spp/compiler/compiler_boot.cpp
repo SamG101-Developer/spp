@@ -443,7 +443,7 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
       pf != nullptr) {
       if (const auto call = pf->Op->To<
         asts::PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
-        _EntryPoint = call->Target();
+        _EntryPoint = call->ResolvedProto();
       }
     }
   }

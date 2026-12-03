@@ -97,11 +97,15 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
     ? meta->LetStatementValue->InferType(sm, meta)
     : nullptr;
 
-  // Create a variable symbol for this identifier and value.
+  // Create a variable symbol for this identifier and value. A type inferred from the value, one analysis made (a
+  // call's return type), is placed at the binding: an error naming it ("type declared here") points at this "let", not
+  // into generated code.
   const auto sym_name = Alias != nullptr ? Alias->Name : Name;
   auto sym = MakeShared<VariableSymbol>(
     sym_name,
-    meta->LetStatementExplicitType != nullptr ? meta->LetStatementExplicitType : val_type,
+    meta->LetStatementExplicitType != nullptr
+      ? meta->LetStatementExplicitType
+      : TypeAst::WithSourceSpanAtIfNone(Shared<TypeAst>(val_type), *sym_name),
     _Home(sm),
     sym_name->Val.starts_with("$") ? VariableKind::Temporary : VariableKind::Local,
     TokMut != nullptr or (Conv and *Conv == ConventionTag::MUT));
