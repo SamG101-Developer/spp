@@ -375,7 +375,7 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   // Check the target function is an annotation (via the "!annotation"
   // annotation). The target function is shown from its own scope,
   // which can be another file than the annotation.
-  const auto overload = fn_ptr->Target();
+  const auto overload = fn_ptr->ResolvedProto();
   RaiseIf<SppAnnotationTargetNotAnAnnotationError>(
     not overload->GetAnnotationInfo(),
     ERR_ARGS(*this, *overload));
@@ -405,12 +405,13 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   // only modifies a function or a class, whichever its annotation
   // applies to. Evaluate the context that this annotation can be
   // applied to.
-  const auto annotation_scope_name = INJECT_CODE("std::annotations", ParseExpression);
-  const auto annotation_scope = const_cast<Scope*>(
-    sm->CurrentScope->FindNsScope(annotation_scope_name.get()));
-  auto tm = sm->NewManagerAt(annotation_scope);
-
-  const auto allowed_ctx = [&] {
+  // The mask is a constant of the definition, so it is worked out once and kept on its info: per use, the scope's
+  // name was lexed and parsed and the mask folded again (4.6% of a generic-heavy compile).
+  const auto allowed_ctx = annotation_info->AllowedMask.has_value() ? *annotation_info->AllowedMask : [&] {
+    const auto annotation_scope_name = INJECT_CODE("std::annotations", ParseExpression);
+    const auto annotation_scope = const_cast<Scope*>(
+      sm->CurrentScope->FindNsScope(annotation_scope_name.get()));
+    auto tm = sm->NewManagerAt(annotation_scope);
     // The mask is constants combined by "|", which its key folds
     // without calling anything ("FoldCompValues"). Running the call
     // instead would reach the method "|" desugars to while it may
@@ -426,6 +427,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     const auto result = std::move(meta->CompTimeResult);
     return result->To<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   }();
+  annotation_info->AllowedMask = allowed_ctx;
 
   const auto target = annotation_info->Definition->FnArgGroup->At("target");
 

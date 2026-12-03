@@ -26,6 +26,10 @@ SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
   /// is the function's annotation-info's "definition".
   AnnotationAst *Definition = nullptr;
 
+  /// The contexts the annotation may be applied to (its "target" mask, a constant of the definition), worked out the
+  /// first time an application of it is checked ("AnnotationAst::_CheckTarget").
+  Opt<std::uint64_t> AllowedMask;
+
   AnnotationInfo() = default;
   AnnotationInfo(AnnotationInfo const &) = default;
   ~AnnotationInfo() = default;
