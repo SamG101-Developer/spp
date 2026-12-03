@@ -802,6 +802,13 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   mutable Shared<TypeAst> _CachedFqName;
   mutable std::uint64_t _CachedFqNameGen = 0;
 
+  /// The symbol's mangled name ("codegen::mangle::MangleTypeName"), worked out again only when the scope tree or a type
+  /// structure has changed since (it reads both): a function's name mangles each of its types, so the same few are
+  /// mangled over and over. Cleared with "_CachedFqName".
+  mutable Str _CachedMangledName;
+  mutable std::uint64_t _CachedMangledNameLinkageGen = 0;
+  mutable std::uint64_t _CachedMangledNameStructureGen = 0;
+
   /// "GnSelfId" for a symbol that is no instantiation, once it keys resolved: read for every attach and match of its
   /// blocks. Not copied (a copy is made anew).
   mutable TypeId _GnSelfId = nullptr;

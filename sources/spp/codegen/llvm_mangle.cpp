@@ -101,6 +101,11 @@ namespace spp::codegen::mangle {
   static auto MangleTypeNameResolvingSelf(
     analyse::scopes::TypeSymbol const &type_sym)
     -> Str;
+
+  /// "MangleTypeName" without its cache.
+  static auto MangleTypeNameUncached(
+    analyse::scopes::TypeSymbol const &type_sym)
+    -> Str;
 }
 
 auto spp::codegen::mangle::MangleTypeId(
@@ -276,6 +281,23 @@ auto spp::codegen::mangle::MangleTypeNameResolvingSelf(
 auto spp::codegen::mangle::MangleTypeName(
   analyse::scopes::TypeSymbol const &type_sym)
   -> Str {
+  // Cached on the symbol until the scope tree or a type's structure changes ("_CachedMangledName").
+  const auto linkage = analyse::scopes::ScopeLinkageGeneration();
+  const auto structure = analyse::scopes::TypeStructureGeneration();
+  if (type_sym._CachedMangledNameLinkageGen == linkage and type_sym._CachedMangledNameStructureGen == structure
+    and not type_sym._CachedMangledName.empty()) {
+    return type_sym._CachedMangledName;
+  }
+  auto out = MangleTypeNameUncached(type_sym);
+  type_sym._CachedMangledName = out;
+  type_sym._CachedMangledNameLinkageGen = linkage;
+  type_sym._CachedMangledNameStructureGen = structure;
+  return out;
+}
+
+auto spp::codegen::mangle::MangleTypeNameUncached(
+  analyse::scopes::TypeSymbol const &type_sym)
+  -> Str {
   // An instantiation is printed off its identity: its template's qualified name, then each argument as the symbol filed
   // under it (else its identity's name). Its spelled arguments, read in its own scope, would be read through its own
   // bindings, which can name the parameters they bind ("Args" bound to "Tup[FunMov[Args, Out], Args]") and grow.
@@ -353,7 +375,7 @@ auto spp::codegen::mangle::MangleFnName(
   const auto mod_name = MangleModName(owner_scope);
 
   // Get the return and parameter types of the function.
-  const auto return_type_sym = owner_scope.FindTypeSymbol(fun_proto.ReturnType.get());
+  const auto return_type_sym = owner_scope.FindTypeSymbol(fun_proto.LoweredReturnType().get());
 
   // An instantiation of a variadic function has a parameter per
   // element ("monomorphization::ExpandClosedPack"), so two differing

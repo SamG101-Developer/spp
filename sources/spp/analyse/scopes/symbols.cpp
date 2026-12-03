@@ -1435,6 +1435,9 @@ auto spp::analyse::scopes::TypeSymbol::InvalidateFqNameCache() const -> void {
   // Clear caches.
   _CachedFqName = nullptr;
   _CachedFqNameGen = 0;
+  _CachedMangledName.clear();
+  _CachedMangledNameLinkageGen = 0;
+  _CachedMangledNameStructureGen = 0;
 }
 
 /// [CHECKED]
