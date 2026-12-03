@@ -168,6 +168,8 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   auto Stage10_PreCodeGen(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
 
+  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+
   /// The linkage name an "!ffi" function is declared under:
   /// the "symbol" argument of its annotation, which is the
   /// name the shared library actually exports. An ffi function
@@ -326,10 +328,12 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   virtual auto IsCoroutine() const -> bool = 0;
 
-  /// The prototype a call of this one reaches, whose function is
-  /// the one called: this, except for a "GenOnce" coroutine, which
-  /// is lowered to a subroutine ("CoroutinePrototypeAst").
-  SPP_ATTR_NODISCARD virtual auto CallTarget() -> FunctionPrototypeAst*;
+  /// Whether code generation makes a coroutine (a frame, a generator handed back): a "GenOnce" coroutine is generated
+  /// as a subroutine returning what it yields, its one "gen" the return ("CoroutinePrototypeAst").
+  SPP_ATTR_NODISCARD virtual auto LowersToCoroutine() const -> bool;
+
+  /// The return type code generation declares and returns: "ReturnType", except a "GenOnce" coroutine's yield type.
+  SPP_ATTR_NODISCARD virtual auto LoweredReturnType() const -> Shared<TypeAst>;
 
   /// A copy of the prototype without its body (the empty one a
   /// prototype is made with), as an instantiation is made: it takes
@@ -339,6 +343,28 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   SPP_ATTR_NODISCARD virtual auto CloneSignature() const -> Unique<FunctionPrototypeAst> = 0;
 
 protected:
+  /// Stage 7 of the signature: the parameters, return type and generic parameters, leaving the function's scope
+  /// open for the body.
+  auto _AnalyseSignature(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  /// What a kind of function checks of its body, before and after it is analysed, in the body's context ("EnterFn").
+  virtual auto _BeforeBody(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  virtual auto _AfterBody(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  /// What a kind of function emits before its parameters, its body, and after the body, in stage 11; the defaults
+  /// are a subroutine's (nothing; the implementation; the end's drops and a terminator).
+  virtual auto _EmitPrologue(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+
+  virtual auto _EmitBody(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+
+  virtual auto _EmitEpilogue(
+    llvm::BasicBlock &entry_bb, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+
+  /// The return type a body is checked against and coerced into ("ret", the "ReturnType" or the "LoweredReturnType"):
+  /// the qualified name, as written.
+  SPP_ATTR_NODISCARD static auto _EnclosingRetType(ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst>;
+
   /// Called by "Stage8_CheckMemory" once the parameters are checked and before the body is, in the function's scope:
   /// what holds at the function's start. Nothing for a subroutine; a coroutine records what its frame owns there.
   virtual auto Stage8_AfterParams(
@@ -353,8 +379,7 @@ protected:
   /// What "Clone" copies besides the children it constructs the copy from: the analysed annotation state, the
   /// original body, the context, scope and lowered function, and the variadic pack type. Re-parents the copy's
   /// annotations onto it.
-  auto _CloneStateInto(
-    FunctionPrototypeAst &ast) const -> void;
+  auto _CloneStateInto(FunctionPrototypeAst &ast, bool with_body = true) const -> void;
 
   /// Using a list because there are times that the collection
   /// is iterated whilst being appended to.
@@ -396,7 +421,7 @@ protected:
 
   inline static Vec<Pair<FunctionPrototypeAst*, bool>> _PendingDefaults = {};
 
-  SPP_ATTR_NODISCARD auto _DeduceMockClsType() const -> Pair<Shared<TypeAst>, Str>;
+  SPP_ATTR_NODISCARD auto _DeduceMockClsType() const -> Shared<TypeAst>;
 
   /// Swap an "!intrinsic" function's parsed body for the
   /// lowered one that dispatches into "kBuiltinFuncs". Done

@@ -4,7 +4,7 @@ output = "exact"
 covers = [
   "ast:function_call_argument",
   "ast:function_parameter_group",
-  "ast:subroutine_prototype",
+  "ast:function_prototype",
   "ast:sup_prototype_extension",
   "codegen:llvm_fn",
   "codegen:llvm_fn_impls",

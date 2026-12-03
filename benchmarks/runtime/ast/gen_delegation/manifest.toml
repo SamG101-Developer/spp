@@ -5,6 +5,6 @@ gaps = ["coroutine frames that are not elided"]
 covers = [
   "ast:gen_with_expression",
   "ast:postfix_expression_operator_keyword_res",
-  "ast:coroutine_prototype",
+  "ast:function_prototype",
   "codegen:llvm_coros",
 ]
