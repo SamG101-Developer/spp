@@ -32,23 +32,24 @@ import spp.utils.uid;
 import genex;
 
 auto spp::asts::AstNameOrNull(Ast *ast) -> Shared<TypeAst> {
-  if (const auto cls = ast->To<ClassPrototypeAst>(); cls != nullptr) {
-    return cls->Name;
-  }
-  if (const auto sup = ast->To<SupPrototypeFunctionsAst>(); sup != nullptr) {
-    return sup->Name;
-  }
-  if (const auto ext = ast->To<SupPrototypeExtensionAst>(); ext != nullptr) {
-    return ext->Name;
-  }
+  if (const auto cls = ast->To<ClassPrototypeAst>(); cls != nullptr) { return cls->Name; }
+  if (const auto sup = ast->To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Name; }
+  if (const auto ext = ast->To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Name; }
   return nullptr;
 }
 
 auto spp::asts::AstName(Ast *ast) -> Shared<TypeAst> {
-  if (auto name = AstNameOrNull(ast); name != nullptr) {
-    return name;
-  }
+  if (auto name = AstNameOrNull(ast); name != nullptr) { return name; }
   Ice(*ast, "AstName: this kind of ast has no name");
+}
+
+auto spp::asts::AstMembers(
+  Ast *ast)
+  -> Vec<Unique<Ast>>& {
+  if (const auto mod = ast->To<ModulePrototypeAst>(); mod != nullptr) { return mod->Impl->Members; }
+  if (const auto sup = ast->To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Impl->Members; }
+  if (const auto ext = ast->To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Impl->Members; }
+  Ice(*ast, "AstMembers: not a module or sup body");
 }
 
 auto spp::asts::AstBody(

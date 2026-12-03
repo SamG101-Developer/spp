@@ -128,6 +128,10 @@ namespace spp::asts {
 
   SPP_EXP_FUN auto AstBody(Ast *ast) -> Vec<Ast*>;
 
+  /// The members a module, "sup" or "sup ext" body owns, to add to
+  /// or take from (stage 1 turns a function into a mock "sup").
+  SPP_EXP_FUN auto AstMembers(Ast *ast) -> Vec<Unique<Ast>>&;
+
   /// Check if an expression is a postfix expression whose operator is a runtime
   /// member access. For example, "a.b" is.
   SPP_EXP_FUN auto IsRuntimeMemberAccess(Ast const *ast) -> bool;
