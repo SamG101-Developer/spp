@@ -78,6 +78,12 @@ namespace spp::asts {
     };
   }
 
+  /// Whether "closure" carries borrows out of the call: a capture written as a borrow, or one moving in a holder of
+  /// loans ("$0" an "async" call binds "v[0]" to), whose loans the closure's holder then takes.
+  static auto CarriesBorrows(
+    ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet const &loans, ScopeManager const &sm)
+    -> bool;
+
   /// A closure's borrowed captures are held by the call while it runs, as its arguments' borrows are.
   static auto HoldCaptures(
     ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
@@ -95,6 +101,18 @@ namespace spp::asts {
     ExpressionAst &callee, ConventionTag conv, analyse::utils::memory_state::LoanSet &loans,
     analyse::utils::memory_state::LoanSet &call_loans, ScopeManager &sm, CompilerMetaData *meta)
     -> void;
+}
+
+auto spp::asts::CarriesBorrows(
+  ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet const &loans, ScopeManager const &sm)
+  -> bool {
+  using namespace analyse::utils;
+  if (closure.HasBorrowedCaptures()) { return true; }
+  for (auto const &cap : closure.PcGroup->CaptureGroup->Captures) {
+    auto const *const sym = sm.CurrentScope->FindVarSymbol(cap->Val->To<IdentifierAst>());
+    if (sym != nullptr and not memory_state::LoansHeldBy(loans, *sym).empty()) { return true; }
+  }
+  return false;
 }
 
 auto spp::asts::HoldCaptures(
@@ -341,7 +359,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     }
 
     const auto closure_arg = arg->Val->To<ClosureExpressionAst>();
-    const auto arg_carries_borrows = closure_arg != nullptr and closure_arg->HasBorrowedCaptures();
+    const auto arg_carries_borrows = closure_arg != nullptr and CarriesBorrows(*closure_arg, loans, *sm);
 
     // A field read off a temporary and passed by borrow ("f(&mk().a)", "mk().a.len()" with "&self") is not moved
     // out of it: the temporary stays whole, and is dropped whole as the statement ends.

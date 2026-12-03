@@ -133,6 +133,13 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
     ? TypeRef::Of(*meta->EnclosingFnRetType, *meta->CurrentLambdaOuterScope).Symbol
     : nullptr;
   const auto leaves_fn = ret_type != nullptr and ret_type->CanHoldBorrows();
+
+  // What holds the closure: whatever its value is assigned into, the closure itself or the result of a call it is
+  // passed to. A result whose type cannot hold a borrow ("Str", "Res[S32, E]") is not keeping the closure; only the
+  // call held it, while it ran ("call_loans").
+  const auto holder_type = ass_sym != nullptr ? ass_sym->TypeRefIn(*meta->CurrentLambdaOuterScope).Symbol : nullptr;
+  const auto holder_keeps = ass_sym != nullptr and (holder_type == nullptr or holder_type->CanHoldBorrows());
+  auto &outer_loans = memory_state::LoansOf(*meta->CurrentLambdaOuterScope);
   for (auto const &cap : Captures) {
     // The closure's own copy of the capture is initialised here,
     // as a parameter is. A loop body is checked twice against the
@@ -154,25 +161,15 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // The closure object outlives the expression that created
       // it, so a borrowed capture escapes the frame in the same
       // way a borrow passed into a coroutine call does: it is a
-      // loan held by the closure, in the body the closure is
-      // written in, so the captured value can't move whilst the
+      // loan held by the closure's holder, in the body the closure
+      // is written in, so the captured value can't move whilst the
       // closure holds it, and the closure itself can't move either.
-      // The holder is whatever the closure's value is assigned into:
-      // the closure itself, or the result of a call it is passed
-      // to. A result whose type cannot hold a borrow ("Str",
-      // "Res[S32, E]") is not keeping the closure; only the call
-      // held it, while it ran ("call_loans").
       const auto outer_cap_sym = meta->CurrentLambdaOuterScope->FindVarSymbol(cap_val);
-      const auto holder_type = ass_sym != nullptr
-        ? ass_sym->TypeRefIn(*meta->CurrentLambdaOuterScope).Symbol
-        : nullptr;
-      const auto holder_keeps = holder_type == nullptr or holder_type->CanHoldBorrows();
-      if (ass_sym != nullptr and outer_cap_sym != nullptr and holder_keeps) {
+      if (holder_keeps and outer_cap_sym != nullptr) {
         const auto is_mut = *cap->Conv == ConventionTag::MUT;
         const auto borrowed = regions::PlaceAtOf(*cap->Val, *meta->CurrentLambdaOuterScope);
-        memory_state::LoansOf(*meta->CurrentLambdaOuterScope).emplace_back(
-          memory_state::Loan{
-            .Borrowed = borrowed, .IsMut = is_mut, .Holder = ass_sym, .Pending = mem_utils::IsBeingDeclared(ass_sym, *meta)});
+        outer_loans.emplace_back(memory_state::Loan{
+          .Borrowed = borrowed, .IsMut = is_mut, .Holder = ass_sym, .Pending = mem_utils::IsBeingDeclared(ass_sym, *meta)});
       }
     }
     else {
@@ -181,8 +178,17 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // be taken.
       const auto cap_sym = meta->CurrentLambdaOuterScope->FindVarSymbol(cap->Val->To<IdentifierAst>());
       const auto cap_type = cap_sym->TypeRefIn(*meta->CurrentLambdaOuterScope);
-      if (cap->ConsumesCapture(*meta->CurrentLambdaOuterScope)) {
+      const auto consumes = cap->ConsumesCapture(*meta->CurrentLambdaOuterScope);
+      if (consumes) {
         memory_state::StateOf(*meta->CurrentLambdaOuterScope, *cap_sym).MovedBy(*cap);
+      }
+
+      // A holder of loans captured ("$0" an "async" call binds "v[0]" to) takes them into the closure, as a "let" it is
+      // moved into does: the closure's holder holds them from here (a copy shares them).
+      if (holder_keeps) {
+        const auto pending = mem_utils::IsBeingDeclared(ass_sym, *meta);
+        if (consumes) { memory_state::TransferLoans(outer_loans, *cap_sym, *ass_sym, pending); }
+        else { memory_state::ShareLoans(outer_loans, *cap_sym, *ass_sym); }
       }
 
       // A closure dropped uncalled drops what it captured by value, which
