@@ -65,6 +65,11 @@ namespace spp::analyse::utils::marker_sups {
   SPP_EXP_FUN auto IsGenOnce(
     TypeRef const &gen, Scope const &scope) -> bool;
 
+  /// What a resume sends a generator found by "FindGenSup": its
+  /// "Send" argument, "Void" for a "GenOnce" (which has none).
+  SPP_EXP_FUN auto GenSendOf(
+    TypeRef const &gen, Scope const &scope) -> TypeRef;
+
   /// Resuming a finished "Gen" answers "GenDone", so a yield type
   /// holding it would be indistinguishable from that. Raised on
   /// "expr" when it does. A "GenOnce" has no sentinel, so is

@@ -246,7 +246,19 @@ auto spp::analyse::utils::marker_sups::FindGenSup(
 auto spp::analyse::utils::marker_sups::GenYieldOf(
   TypeRef const &gen)
   -> TypeRef {
-  return gen.Symbol != nullptr ? gen.Symbol->TypeArgRef("Yield") : TypeRef();
+  if (gen.Symbol == nullptr) { return TypeRef(); }
+  return gen.Symbol->TypeArgRef("Yield");
+}
+
+auto spp::analyse::utils::marker_sups::GenSendOf(
+  TypeRef const &gen,
+  Scope const &scope)
+  -> TypeRef {
+  // No generator has no send type, as "GenYieldOf" has no yield type; a "GenOnce" is never resumed with one.
+  if (gen.Symbol == nullptr) { return TypeRef(); }
+  return IsGenOnce(gen, scope)
+    ? TypeRef::Of(*asts::generate::common_types_precompiled::VOID, scope)
+    : gen.Symbol->TypeArgRef("Send");
 }
 
 auto spp::analyse::utils::marker_sups::IsGenOnce(
