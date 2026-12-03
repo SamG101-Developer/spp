@@ -17,6 +17,8 @@ import spp.asts.closure_expression_capture_ast;
 import spp.asts.closure_expression_capture_group_ast;
 import spp.asts.closure_expression_parameter_and_capture_group_ast;
 import spp.asts.convention_ast;
+import spp.asts.convention_mut_ast;
+import spp.asts.convention_ref_ast;
 import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
@@ -148,7 +150,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
 
   // Cast out the rhs into the function call asts, to begin
   // the closure transformation procedure.
-  SPP_ASSERT(WrittenOperand != nullptr);
   auto inner_call = std::move(WrittenOperand);
   const auto pristine = inner_call->As<PostfixExpressionAst>();
   const auto pristine_call = pristine->Op->As<PostfixExpressionOperatorFunctionCallAst>();
@@ -169,16 +170,26 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   auto const &scope = *sm->CurrentScope;
 
   // If the call target is an identifier, ie "async hello()",
-  // then add the "hello" symbol into the captures, by move -
-  // but only when it names something in this frame ie a closure.
-  // A module function needs nothing: it is a compile-time
-  // constant the body resolves on its own, and capturing it
-  // would consume a global.
-  // Todo: Can we borrow here so no extra check needed? Simpler.
+  // then add the "hello" symbol into the captures - but only when
+  // it names something in this frame ie a closure. A module
+  // function needs nothing: it is a compile-time constant the
+  // body resolves on its own, and capturing it would consume a
+  // global. A closure is captured the way its call uses it: a
+  // "FunMov" moved in, a "FunMut" by "&mut" and a "FunRef" by "&",
+  // which the future holds until it is awaited, as it does a
+  // borrowed argument (moved in, a "FunMut" carried its "&mut"
+  // capture out of the frame: E85).
   if (const auto target = pristine->Lhs->To<IdentifierAst>(); target != nullptr) {
     const auto sym = scope.FindVarSymbol(target);
     if (sym != nullptr and sym->ScopeDefinedIn != scope.GetParentModule()) {
-      async_utils::CaptureOnce(captures, AstClone(target), nullptr);
+      const auto callee = rhs_fn_call->IndirectCallee();
+      const auto conv = callee.has_value() ? callee->second : ConventionTag::MOV;
+      auto capture_conv = conv == ConventionTag::MUT
+        ? Unique<ConventionAst>(MakeUnique<ConventionMutAst>(nullptr, nullptr))
+        : conv == ConventionTag::REF
+        ? Unique<ConventionAst>(MakeUnique<ConventionRefAst>(nullptr))
+        : nullptr;
+      async_utils::CaptureOnce(captures, AstClone(target), std::move(capture_conv));
     }
   }
 
@@ -188,7 +199,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   else if (IsRuntimeMemberAccess(pristine->Lhs.get())) {
     async_utils::CaptureReceiver(
       *pristine->Lhs->As<PostfixExpressionAst>(),
-      rhs_fn_call->Target(), scope, prelude, captures, pos);
+      rhs_fn_call->ResolvedProto(), scope, prelude, captures, pos);
   }
 
   // Any other postfix target - a static path, "Type::f" - is left
@@ -196,9 +207,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   // callable - "async (chooser())()" - so it is evaluated here into
   // a local of its own, and that local is captured.
   else if (pristine->Lhs->To<PostfixExpressionAst>() == nullptr) {
-    async_utils::CaptureOnce(
-      captures,
-      BindLocal(pristine->Lhs, prelude, pos), nullptr);
+    async_utils::CaptureMoved(pristine->Lhs, prelude, captures, pos);
   }
 
   for (auto const &arg : pristine_call->FnArgGroup->Args) {
@@ -212,16 +221,8 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
     // for these - they are temporary.
     if (arg->Val->To<LiteralAst>() != nullptr) { continue; }
 
-    // A bare name is captured rather than bound, so that the
-    // body reads the caller's own symbol - which is what makes
-    // a moved argument report against the right variable.
-    if (const auto ident = arg->Val->To<IdentifierAst>(); ident != nullptr) {
-      async_utils::CaptureOnce(captures, AstClone(ident), nullptr);
-      continue;
-    }
-
-    // Anything else is bound to a local the closure owns.
-    async_utils::CaptureOnce(captures, BindLocal(arg->Val, prelude, pos), nullptr);
+    // Anything else is moved in ("CaptureMoved").
+    async_utils::CaptureMoved(arg->Val, prelude, captures, pos);
   }
 
   // Copy the async flag into the original function for
@@ -242,6 +243,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
     std::move(capture_group), tok(lex::SppTokenType::TK_VERTICAL_BAR));
   auto closure = MakeUnique<ClosureExpressionAst>(
     nullptr, std::move(pc_group), nullptr, nullptr, std::move(inner_call));
+  closure->ForFuture = true;
 
   // "Fut[T]::spawn(<closure>)". Wrap the pre-generated closure
   // into the future's spawn method.
