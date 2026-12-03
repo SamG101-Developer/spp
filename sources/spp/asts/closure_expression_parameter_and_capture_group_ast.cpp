@@ -158,13 +158,11 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckOwnSymbolsMem
   CaptureGroup->Stage8_CheckMemory(sm, meta);
 }
 
-auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  // Generate the parameters into the current scope.
+auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CodeGenInClosure(
+  llvm::StructType *const env_ty, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
   sm->MoveToNextScope();
-  ParamGroup->Stage11_CodeGen(sm, meta, ctx);
-  CaptureGroup->Stage11_CodeGen(sm, meta, ctx);
-  return nullptr;
+  ParamGroup->CodeGenParams(sm, meta, ctx, 1);
+  CaptureGroup->BindFromEnv(env_ty, sm, meta, ctx);
 }
 
 SPP_MOD_END

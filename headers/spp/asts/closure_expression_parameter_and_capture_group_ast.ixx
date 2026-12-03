@@ -57,5 +57,8 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionParameterAndCaptureGroupAst final
   /// after "Stage8_CheckMemory", inside the closure's "BodyFlow".
   auto CheckOwnSymbolsMemory(ScopeManager *sm, CompilerMetaData *meta) -> void;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  /// Move into the closure's outer scope and bind its parameters (from llvm argument 1) and captures (from its env,
+  /// "env_ty" at argument 0).
+  auto CodeGenInClosure(
+    llvm::StructType *env_ty, ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void;
 };

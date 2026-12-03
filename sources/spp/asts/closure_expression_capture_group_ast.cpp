@@ -27,7 +27,6 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
@@ -170,6 +169,10 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
         const auto borrowed = regions::PlaceAtOf(*cap->Val, *meta->CurrentLambdaOuterScope);
         outer_loans.emplace_back(memory_state::Loan{
           .Borrowed = borrowed, .IsMut = is_mut, .Holder = ass_sym, .Pending = mem_utils::IsBeingDeclared(ass_sym, *meta)});
+
+        // A borrow of a holder of loans reaches what it borrows ("|caps &c|" of a closure over "&s", which "async
+        // c()" makes): the closure's holder holds those loans too, as a "let" sharing them would.
+        memory_state::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym);
       }
     }
     else {
@@ -200,40 +203,25 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::ClosureExpressionCaptureGroupAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+auto spp::asts::ClosureExpressionCaptureGroupAst::BindFromEnv(
+  llvm::StructType *const env_ty, ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void {
   IMPORT_UTILS_AND_UID;
-  // Build the variable bindings from the environment object.
-  // This allows the body to remain unchanged as the variables
-  // get loaded from the environment struct.
+  // Each capture is its env field: the body reads, borrows, moves and drops it there, as it would a local. No field
+  // is written while the closure runs - a capture is never "mut", a "&mut" one writes what it points at, and one by
+  // value is only in a "FunMov", called once - so a copy per call bought nothing, and cost a "memcpy" of a large
+  // value whose address reached code llvm could not see through.
   const auto uid = "." + Uid();
+  const auto env = ctx->Builder.GetInsertBlock()->getParent()->getArg(0);
   for (auto const &[i, capture] : Captures | genex::views::enumerate) {
-
-    // For the capture x, mock "let x = env.x".
     const auto cap_val = capture->Val->To<IdentifierAst>();
     const auto cap_ty = capture->InferType(sm, meta);
-    const auto cap_llvm_type = codegen::GetLlvmTypeOf(TypeRef::Of(*cap_ty, *sm->CurrentScope), ctx);
-
-    // Create the alloca for the variable.
-    const auto alloca = codegen::LlvmEntryAlloca(
-      cap_llvm_type, "capture.alloca." + uid, ctx);
-
-    const auto gep = ctx->Builder.CreateStructGEP(
-      ctx->CurrentClosureType,
-      AstAs<ClosureExpressionAst>(ctx->CurrentClosureScope->AstNode)->GetLlvmFn()->Target->getArg(0),
-      codegen::ClosureEnvCaptureIndex(i));
-
-    const auto load = ctx->Builder.CreateLoad(cap_llvm_type, gep, "capture.load." + uid);
-    ctx->Builder.CreateStore(load, alloca);
-
-    // Add the alloca to the current scope as a variable symbol.
-    // Todo: Handle mutability properly.
+    const auto field = ctx->Builder.CreateStructGEP(
+      env_ty, env, codegen::ClosureEnvCaptureIndex(i), "capture." + cap_val->Val + uid);
     auto var_sym = MakeShared<VariableSymbol>(
       AstClone(cap_val), cap_ty, sm->CurrentScope, VariableKind::Capture);
-    var_sym->LlvmInfo->Alloca = alloca;
+    var_sym->LlvmInfo->Alloca = field;
     sm->CurrentScope->AddVarSymbol(std::move(var_sym));
   }
-  return nullptr;
 }
 
 SPP_MOD_END
