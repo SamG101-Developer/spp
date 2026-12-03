@@ -1,18 +1,21 @@
 ---
 name: comp-time-builtin-needing-meta
-description: "A comp-time builtin that needs a mutable ScopeManager or meta (overload lookup) is a CompTimeFn subclass of its own, using Sm and Meta"
-updated: 2026-11-25
+description: "A comp-time builtin that needs the mutable ScopeManager, the metadata or the call's generic args takes CompTimeCtx first"
+updated: 2026-12-03
 ---
 
-The generic `ct::MakeCompTimeFn` wrappers pass a compile-time builtin only `ScopeManager const &` plus its generic
-and value arguments. Anything that resolves overloads (`drop_utils::NeedsDrop` -> `GetAllFnScopes`) needs the
-mutable `ScopeManager` and the `CompilerMetaData`. Since 2026-11-25 the `CompTimeFn` base holds both (`Sm`, `Meta`,
-set by `PreloadGns`), and `std.mem.ops.needs_drop` is a `CompTimeFn` subclass (`NeedsDropCompTimeFn` in
-`codegen/builtins.cpp`) whose `Invoke` reads `GnTypeArgs[0]`, `*Sm`, `Meta`.
+A comp-time builtin is a plain function over its arguments' literal types, registered with `ct::MakeCompTimeFn`.
+One that reads more (the call's type or comp arguments, or anything that resolves overloads, as
+`drop_utils::NeedsDrop` does through `GetAllFnScopes`, which needs the mutable `ScopeManager` and the
+`CompilerMetaData`) takes a `ct::CompTimeCtx const &` as its first parameter: `{Sm, Meta, GnTypeArgs, GnCompArgs}`,
+set by `PreloadGns` before each call. `MakeCompTimeFn` tells the two forms apart by overload resolution.
+`std.mem.ops.needs_drop` is `NeedsDropAtCompTime(ctx)` in `codegen/builtins.cpp`, registered like any other.
 
-**Why:** widening every `DetermineCompTimeFnSig` specialisation for one builtin would touch every comp-time
-intrinsic; and putting the subclass in `analyse.utils.comp_time_intrinsics` would make it import `drop_utils`, which
-risks an import cycle. `builtins.cpp` (codegen) already depends on both.
+**Why:** before 2026-12-03 the signature machinery (`DetermineCompTimeFnSig_`, four forms) passed only a const
+`ScopeManager` and the type arguments, so `needs_drop` was a `CompTimeFn` subclass of its own. The context replaced
+the four forms. A builtin that needs `drop_utils` stays in `builtins.cpp`: in `analyse.utils.comp_time_intrinsics`
+it would risk an import cycle.
 
-**How to apply:** a new comp-time builtin with that need follows `NeedsDropCompTimeFn`: a struct in the file's
-`namespace { }` types block, `Invoke` inline, registered with `MakeUnique<...>()` as its `cmp_impl`.
+**How to apply:** give the function a `CompTimeCtx const &` first parameter and read what it needs from it; no
+subclass. An `_assign` builtin registers its plain operation through `ct::Assigning(...)`, which writes the result
+into the first argument. Related: [[comp-time-intrinsic-comp-args-kept]].

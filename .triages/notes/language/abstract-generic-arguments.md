@@ -1,7 +1,7 @@
 ---
 name: abstract-generic-arguments
 description: "E45/E133 are judged at value positions (variable, attribute, parameter, return, object initializer, call return), never per type name; a type naming but not holding an abstract type is fine; &A stays E45"
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 A value of an abstract type, or of a "dyn" one, cannot exist, so E45 (abstract) and E133 (unsized `dyn`) are checked
@@ -10,8 +10,8 @@ where a value is held, on the whole written type, by `common_errors::RequireNotA
 - a `let`'s type (`LetStatementInitializedAst`, `LetStatementUninitializedAst` unless `DeclaresParameter`);
 - a class attribute (abstract: as written, so an instance's `t: T` is skipped; `dyn`: as substituted, so naming
   `Box[dyn W]` with `v: T` is still E133);
-- a parameter and the return (`FunctionPrototypeAst::Stage7`, also `FunctionParameterAst` for closures), a closure's
-  return;
+- a parameter (`FunctionParameterAst::Stage7`, run in a function's stage 6 and a closure's stage 7) and the return
+  (`FunctionPrototypeAst::Stage7`; it checked the parameters too until 2026-12-03, a duplicate), a closure's return;
 - an object initializer, and a call's chosen overload (return, and for `dyn` its by-value parameters and `size_of`):
   these judge substituted types too (`judge_substituted`), so `T()` or `make[A]()` with `T = A` is E45.
 

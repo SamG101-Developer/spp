@@ -7,6 +7,7 @@
 - [NonNull and Ptr lower to ptr](nonnull-lowers-to-ptr.md) — is(*NON_NULL) / is(*PTR) special case; Ptr has no fields since O14
 - [Runtime allocator attrs](runtime-allocator-attrs.md) — sppc allocators declared as LLVM allocators; keep them plain wrappers
 - [noalias on &mut params](noalias-unsound-on-mut-params.md) — on since 2026-10-13, sound only via the checker (M7); history of the miscompile
+- [No CoroElideSafe](coro-elide-safe-unsound.md) — it put a coroutine's generators from one call site in one slot of its frame; rel miscompiled; CoroElide still elides
 - [GetAllParams includes self](getallparams-includes-self.md) — [0] on a method is `self`
 - [llvm.expect at the call site](expect-lowered-before-inlining.md) — hints via CallSiteImpl; expect in the branch's own block, else dropped
 - [rel miscompiles with intrinsics](rel-profile-miscompiles-with-intrinsics.md) — strip inliner lifetime markers

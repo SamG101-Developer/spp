@@ -32,8 +32,8 @@
 - [Overridables recorded at stage 7](overridables-recorded-at-stage-7.md) — sup-ext 'still to override' record; MethodsOf caches, so not before stage 7; names as written
 - [Guards through ScopedInsert/Assign](thread-local-guards-scoped.md) — thread_local guard sets and saved values: utils::functions helpers only; a hand erase skipped by a throw leaks into the next compile
 - [Open instances made by analysis](open-instances-made-by-analysis.md) — open instantiation exists only once its type is analysed; analyse types spelled from an id
-- [Comp-time builtin needing meta](comp-time-builtin-needing-meta.md) — overload lookups need mutable Sm + Meta: subclass CompTimeFn (NeedsDropCompTimeFn), not MakeCompTimeFn
+- [Comp-time builtin needing meta](comp-time-builtin-needing-meta.md) — needs Sm, Meta or generic args: take CompTimeCtx first (MakeCompTimeFn tells); no subclass
 - [Memory state outside flows](memory-state-outside-flows.md) — Stage 8 bodies (a cmp value is one) use the flow; Stage 2/7 use MemInfo (state as declared); Stage 8 always has a flow
 - [Template instances include open ones](template-instances-include-open-ones.md) — Instances holds open instances, so says nothing about use; never gate analysis on use (AnyDynMade removed)
-- [Diverges depends on the stage](diverges-depends-on-stage.md) — a gen diverges once a GenOnce is lowered to a fun; never cache Diverges on the AST across stages
+- [Diverges depends on the stage](diverges-depends-on-stage.md) — a gen diverges once a GenOnce generates as a subroutine; never cache Diverges on the AST across stages
 - [Injected receiver copy is thin](injected-receiver-copy-is-thin.md) — a call's self arg copies its receiver; a nested call's own receiver there is `$receiver`; read self, not the written one

@@ -1,7 +1,7 @@
 ---
 name: spp-ir-diff-verification
 description: "Verify spp refactors by diffing generated .ll files, but normalise Uid addresses first"
-updated: 2026-11-24
+updated: 2026-12-03
 ---
 
 To prove a refactor is behaviourally transparent, diff `project/out/x86_64-linux-gnu/dev/llvm/**/*.ll` before and
@@ -42,6 +42,10 @@ find <dir> -name '*.ll' -exec sed -i 's/\$[0-9]\{6,\}_/$ADDR_/g' {} +
 
 The trailing `_<counter>` suffix IS deterministic, so after normalising, identical files prove the
 same number and order of AST/Uid allocations.
+
+So one *extra* `Uid()` call shifts every later name (the `$N` value suffixes too): splitting a function into hooks
+that each call it shows as numbering diffs in most files, and gives one function's values different suffixes. Draw it
+once and keep it (`CoroutinePrototypeAst::_EmitUid`, 2026-12-03).
 
 **NOT cosmetic noise** (corrected 2026-08-31): the trailing garbage bytes after `target triple`
 (`"x86_64-pc-linux-gnu\x11\xdb\x02..."`) are the *visible* end of live memory corruption in the LTO
