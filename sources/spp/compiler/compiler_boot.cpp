@@ -372,7 +372,11 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
     // per module: coroutines are lowered with the combined module, where a
     // coroutine from another file can be inlined and its frame elided.
     if (verify("")) {
-      codegen::ApplyColdPathHints(ctx->Module.get());
+      if (const auto left = codegen::LowerLargeAggregates(ctx->Module.get()); left != 0) {
+        Ice(ctx->Module->getName().str() + ": " + std::to_string(left)
+          + " large aggregate value(s) stored that are not loaded or constant, which the backend cannot emit");
+      }
+      if (verify(" (large aggregates lowered)")) { codegen::ApplyColdPathHints(ctx->Module.get()); }
     }
 
     // Written last: the module as codegen left it, hints applied. It is

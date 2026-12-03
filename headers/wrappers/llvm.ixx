@@ -131,6 +131,7 @@ export namespace llvm {
   using ::llvm::LoadedObjectInfo;
   using ::llvm::FixedVectorType;
   using ::llvm::Function;
+  using ::llvm::FunctionCallee;
   using ::llvm::FunctionType;
   using ::llvm::GlobalValue;
   using ::llvm::GlobalVariable;
