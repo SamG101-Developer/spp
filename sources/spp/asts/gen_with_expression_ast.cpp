@@ -93,7 +93,7 @@ auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
   // "gen with", rather than at the synthetic inner "gen").
   const auto function_flavour = meta->EnclosingFnFlavour;
   RaiseIf<SppFunctionSubroutineContainsGenExpressionError>(
-    function_flavour->TokenType != lex::SppTokenType::KW_COR,
+    meta->EnclosingFnKind != meta::FnKind::kCoroutine,
     ERR_ARGS(*function_flavour, *TokGen));
 
   // Desugar the standard "gen with <Expr>" into the expanded

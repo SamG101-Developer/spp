@@ -67,10 +67,10 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
     Shared<TypeAst> gen_type, Shared<TypeAst> expr_type, ScopeManager *sm,
     CompilerMetaData *meta) -> void;
 
-  /// A "gen" diverges where it reads as the return: in a "GenOnce"
-  /// lowered to a subroutine ("CoroutinePrototypeAst::_LowerGenOnce"),
-  /// which is generated with the enclosing flavour "fun". In a
-  /// coroutine it suspends, and control comes back to it.
+  /// A "gen" diverges where it reads as the return: in a "GenOnce",
+  /// which is generated as a subroutine ("LowersToCoroutine", the
+  /// enclosing kind "kSubroutine"). In a coroutine it suspends, and
+  /// control comes back to it.
   SPP_ATTR_NODISCARD auto Diverges(
     ScopeManager *sm, CompilerMetaData *meta) -> bool override;
 

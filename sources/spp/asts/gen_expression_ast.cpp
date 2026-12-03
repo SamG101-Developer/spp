@@ -109,7 +109,7 @@ auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
   // a subroutine.
   const auto function_flavour = meta->EnclosingFnFlavour;
   RaiseIf<SppFunctionSubroutineContainsGenExpressionError>(
-    function_flavour->TokenType != lex::SppTokenType::KW_COR,
+    meta->EnclosingFnKind != meta::FnKind::kCoroutine,
     ERR_ARGS(*function_flavour, *TokGen));
 
   // Analyse the expression if it exists, and determine
@@ -262,7 +262,7 @@ auto spp::asts::GenExpressionAst::Stage8_CheckMemory(
 
 auto spp::asts::GenExpressionAst::Diverges(
   ScopeManager *, CompilerMetaData *meta) -> bool {
-  return meta->EnclosingFnFlavour != nullptr and meta->EnclosingFnFlavour->TokenType == lex::SppTokenType::KW_FUN;
+  return meta->EnclosingFnFlavour != nullptr and meta->EnclosingFnKind == meta::FnKind::kSubroutine;
 }
 
 auto spp::asts::GenExpressionAst::SetOwnedAtSuspend(
@@ -375,8 +375,8 @@ auto spp::asts::GenExpressionAst::InferTypeRef(
   using generate::common_types_precompiled::VOID;
   // Before an inferred coroutine closure resolves it, its generator
   // takes nothing sent ("Gen[Yield]"), as it will once it does.
-  return not _IsOnce and _GenType != nullptr
-    ? TypeRef::Of(*_GenType, *sm->CurrentScope).Symbol->TypeArgRef("Send")
+  return _GenType != nullptr
+    ? analyse::utils::marker_sups::GenSendOf(TypeRef::Of(*_GenType, *sm->CurrentScope), *sm->CurrentScope)
     : TypeRef::Of(*VOID, *sm->CurrentScope);
 }
 
