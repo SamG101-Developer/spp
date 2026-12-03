@@ -10,8 +10,9 @@ where a value is held, on the whole written type, by `common_errors::RequireNotA
 - a `let`'s type (`LetStatementInitializedAst`, `LetStatementUninitializedAst` unless `DeclaresParameter`);
 - a class attribute (abstract: as written, so an instance's `t: T` is skipped; `dyn`: as substituted, so naming
   `Box[dyn W]` with `v: T` is still E133);
-- a parameter (`FunctionParameterAst::Stage7`, run in a function's stage 6 and a closure's stage 7) and the return
-  (`FunctionPrototypeAst::Stage7`; it checked the parameters too until 2026-12-03, a duplicate), a closure's return;
+- a parameter and the return (`FunctionPrototypeAst::Stage7`, also `FunctionParameterAst` for closures), a closure's
+  return. The parameter's own check runs in a function's stage 6 too, but does not catch an abstract type there: the
+  prototype's stage 7 one is not a duplicate (dropping it failed 4 `TestAbstract` tests, 2026-12-03);
 - an object initializer, and a call's chosen overload (return, and for `dyn` its by-value parameters and `size_of`):
   these judge substituted types too (`judge_substituted`), so `T()` or `make[A]()` with `T = A` is E45.
 

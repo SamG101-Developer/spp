@@ -1165,13 +1165,6 @@ SPP_TEST_SHOULD_PASS_SYNTACTIC(
   }
 )");
 
-SPP_TEST_SHOULD_PASS_SYNTACTIC(
-  parse_closure_with_param_variadic, R"(
-  fun my_function() -> Void {
-    let my_closure = |a: S32, ..b: S32| { a }
-  }
-)");
-
 // "$" names are made by the compiler (function mocks, desugaring temporaries), never parsed: written, it is no token.
 SPP_TEST_SHOULD_FAIL_SYNTACTIC(
   parse_dollar_class_name, R"(

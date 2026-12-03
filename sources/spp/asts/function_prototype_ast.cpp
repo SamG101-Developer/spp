@@ -678,9 +678,14 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
 
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
-  // The return holds a value of its type (a borrow, of what it borrows), judged as written; an instance's substituted
-  // one is judged where its arguments are chosen (the call). Each parameter judges its own ("FunctionParameterAst").
+  // Each parameter and the return hold a value of their types (a borrow, of what it borrows), judged as written; an
+  // instance's substituted ones are judged where its arguments are chosen (the call).
   if (InstanceReturnTypeId == nullptr) {
+    for (auto const &param : FnParamGroup->GetAllParams()) {
+      auto const *const written = param->Source.OriginalType.get();
+      common_errors::RequireHoldableByValue(
+        *param->Type, *param->Type, "parameter", *sm->CurrentScope, *meta, false, written);
+    }
     common_errors::RequireHoldableByValue(*ReturnType, *ReturnType, "return value", *sm->CurrentScope, *meta);
   }
 

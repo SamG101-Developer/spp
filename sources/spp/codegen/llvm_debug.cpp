@@ -659,7 +659,9 @@ auto spp::codegen::DeclareVariable(
   // A binding that can be moved is described from where it is given a value
   // ("ResumeVariable", by its "let" once the value is stored) to where it is
   // moved ("EndVariable"); any other for its whole block, which nothing ends.
-  const auto movable = ref.Symbol != nullptr and not ref.IsCopy();
+  // A borrow is never moved by reading it (its pointer is copied), though it is
+  // not "IsCopy": "IsMoveOnly" (a value, not copyable).
+  const auto movable = ref.IsMoveOnly();
   if (movable) {
     info.DiVariable = variable;
     return;
