@@ -39,6 +39,7 @@ jobs:
           - { triple: "riscv64-unknown-linux-gnu", arch: "RISC-V", layout: "p:64:64", off: "sls scrub cfi bti", qemu: "riscv64", sysroot: "riscv64-linux-gnu" }
           - { triple: "aarch64-unknown-linux-gnu", arch: "ARM aarch64", layout: "i8:8:32", qemu: "aarch64", sysroot: "aarch64-linux-gnu" }
           - { triple: "x86_64-unknown-linux-musl", arch: "x86-64", layout: "e-m:e", run-in: "alpine" }
+          - { triple: "aarch64-unknown-linux-musl", arch: "64-bit LSB.*ARM aarch64", layout: "i8:8:32", off: "bti" }
           - { triple: "x86_64-unknown-linux-gnux32", arch: "32-bit LSB.*x86-64", layout: "p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64" }
           - { triple: "aarch64_be-unknown-linux-gnu", arch: "64-bit MSB.*ARM aarch64", layout: "E-m:e", qemu: "aarch64_be", sysroot: "aarch64_be-linux-gnu", toolchain: "arm-gnu" }
           - { triple: "armv7-unknown-linux-gnueabihf", arch: "32-bit LSB.*ARM, EABI5", layout: "e-m:e-p:32:32-Fi8", off: "sls scrub cfi bti", qemu: "arm", sysroot: "arm-linux-gnueabihf" }
@@ -55,6 +56,7 @@ jobs:
           - { triple: "x86_64-pc-windows-gnu", arch: "(x86-64|amd64) COFF", layout: "e-m:w" }
           - { triple: "wasm32-unknown-wasip1", arch: "WebAssembly", layout: "p:32:32-p10:8:8", off: "sls scrub cfi bti pac_ret memory.stack.split" }
           - { triple: "x86_64-unknown-freebsd", arch: "64-bit LSB.*x86-64.*FreeBSD", layout: "e-m:e" }
+          - { triple: "aarch64-unknown-freebsd", arch: "64-bit LSB.*ARM aarch64.*FreeBSD", layout: "i8:8:32", off: "bti" }
           - { triple: "x86_64-apple-darwin", arch: "Mach-O 64-bit x86_64", layout: "e-m:o" }
     steps:
       - name: Harden Runner

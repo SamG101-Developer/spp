@@ -20,6 +20,7 @@ namespace spp::codegen {
     "riscv64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
     "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
     "x86_64-unknown-linux-gnux32",
     "aarch64_be-unknown-linux-gnu",
     "armv7-unknown-linux-gnueabihf",
@@ -36,6 +37,7 @@ namespace spp::codegen {
     "x86_64-pc-windows-gnu",
     "wasm32-unknown-wasip1",
     "x86_64-unknown-freebsd",
+    "aarch64-unknown-freebsd",
     "x86_64-apple-darwin",
   };
 
