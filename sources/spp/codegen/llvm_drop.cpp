@@ -224,8 +224,7 @@ auto spp::codegen::EmitDynDropThunks(
   // the caller's location may leak into it. Destroying one value may declare
   // another helper (a vtable built inside a destructor), so this runs until
   // none is left.
-  const auto saved_block = ctx->Builder.GetInsertBlock();
-  const auto saved_point = ctx->Builder.GetInsertPoint();
+  const auto saved_ip = ctx->Builder.saveIP();
   const auto saved_loc = ctx->Builder.getCurrentDebugLocation();
   while (not ctx->DynDropThunks.empty()) {
     const auto [id, fn] = ctx->DynDropThunks.back();
@@ -236,7 +235,7 @@ auto spp::codegen::EmitDynDropThunks(
     EmitDrop(TypeRef::Of(id, *sm->CurrentScope), fn->getArg(0), sm, meta, ctx);
     ctx->Builder.CreateRetVoid();
   }
-  if (saved_block != nullptr) { ctx->Builder.SetInsertPoint(saved_block, saved_point); }
+  ctx->Builder.restoreIP(saved_ip);
   ctx->Builder.SetCurrentDebugLocation(saved_loc);
 }
 
