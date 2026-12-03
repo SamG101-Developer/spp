@@ -1727,9 +1727,7 @@ auto spp::parse::ParserSpp::ParseClosureExpressionParameterGroup()
 
 auto spp::parse::ParserSpp::ParseClosureExpressionParameter()
   -> Unique<FunctionParameterAst> {
-  PARSE_ALTERNATE(
-    p1, FunctionParameterAst, ParseFunctionParameterVariadic,
-    ParseFunctionParameterRequired);
+  PARSE_ONCE(p1, ParseFunctionParameterRequired);
   return FORWARD_AST(p1);
 }
 
