@@ -11,6 +11,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -110,17 +111,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
   _GenRef = MakeShared<TypeRef>(gen);
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
-  auto send = MakeUnique<IdentifierAst>(PosStart(), "send");
-  auto field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
-    nullptr, std::move(send));
-  field->Source.Lowered = true;
-  auto member_access = PostfixExpressionAst::NewOverAnalysedLhs(
-    AstClone(Lhs), std::move(field));
-  auto func_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
-    nullptr, std::move(FnArgGroup), nullptr);
-  func_call->Source.OriginalExpr = this;
-  _MappedFn = MakeUnique<PostfixExpressionAst>(std::move(member_access), std::move(func_call));
-  _MappedFn->Stage7_AnalyseSemantics(sm, meta);
+  _MappedFn = analyse::utils::operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), "send", std::move(FnArgGroup), sm, meta, true);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
@@ -244,9 +236,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   const auto is_once = marker_sups::IsGenOnce(gen, *sm->CurrentScope);
   const auto llvm_yield_ty = codegen::GetLlvmTypeOf(yield_ref, ctx);
 
-  const auto send_ref = is_once
-    ? TypeRef::Of(*generate::common_types_precompiled::VOID, *sm->CurrentScope)
-    : gen.Symbol->TypeArgRef("Send");
+  const auto send_ref = marker_sups::GenSendOf(gen, *sm->CurrentScope);
   const auto llvm_send_ty = codegen::GetLlvmTypeOf(send_ref, ctx);
   const auto llvm_gen_state_ty = codegen::CreateLlvmGeneratorStateType(llvm_yield_ty, llvm_send_ty, ctx);
 

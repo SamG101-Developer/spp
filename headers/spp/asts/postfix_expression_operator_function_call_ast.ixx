@@ -88,8 +88,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
   auto MarkAsAsync(Ast *async_token) -> void;
 
-  SPP_ATTR_NODISCARD auto Target() const -> FunctionPrototypeAst*;
-
   /// Whether this is a method called on a value ("obj.m(a)"): its
   /// receiver is the "self" argument, first, and the left-hand side
   /// ("obj.m") names the method rather than being a use of "obj".
@@ -108,8 +106,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// "FunRef" borrowed, a "FunMut" borrowed mutably, a "FunMov" taken).
   SPP_ATTR_NODISCARD auto IndirectCallee() const -> Opt<Pair<ExpressionAst*, ConventionTag>>;
 
-  /// The prototype the call resolved to, as resolved ("Target" is
-  /// what is emitted, which for a lowered "GenOnce" is no coroutine).
+  /// The prototype the call resolved to.
   SPP_ATTR_NODISCARD auto ResolvedProto() const -> FunctionPrototypeAst*;
 
   /// Whether the call is made "async".

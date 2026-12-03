@@ -653,33 +653,33 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // it constructs a generator. The frame is owned by the llvm
   // coroutine intrinsics, and the value handed back is nothing
   // but the "llvm.coro.begin" handle.
-  const auto is_coroutine_call = Target()->IsCoroutine();
+  const auto is_coroutine_call = ResolvedProto()->LowersToCoroutine();
 
   // For generically converted function prototypes, generate
   // their llvm declaration in-walk if it is still missing.
-  if (Target()->GetLlvmFn() == nullptr) {
+  if (ResolvedProto()->GetLlvmFn() == nullptr) {
     auto tm = sm->NewManagerAt(const_cast<Scope*>(_OverloadInfo->OverloadScope));
-    const auto owner_ctx = Target()->OwnerCtx();
-    Target()->GenerateLlvmDeclaration(
+    const auto owner_ctx = ResolvedProto()->OwnerCtx();
+    ResolvedProto()->GenerateLlvmDeclaration(
       &tm, meta, owner_ctx != nullptr ? owner_ctx : ctx);
   }
 
   const auto uid = "." + Uid();
-  if (Target()->GetLlvmFn() == nullptr) {
-    Ice(*this, *sm->CurrentScope, "Call target has no llvm declaration: " + Target()->PrintSignature(""));
+  if (ResolvedProto()->GetLlvmFn() == nullptr) {
+    Ice(*this, *sm->CurrentScope, "Call target has no llvm declaration: " + ResolvedProto()->PrintSignature(""));
   }
 
   // Because we have individual modules for each compilation
   // unit, the declaration for the target has to be added to
   // the module the call is being emitted into.
-  auto llvm_func = Target()->GetLlvmFn()->Target;
+  auto llvm_func = ResolvedProto()->GetLlvmFn()->Target;
   SPP_ASSERT(llvm_func != nullptr);
   llvm_func = codegen::GetOrAddTargetIntoCurrentModule(
     *llvm_func, *ctx->Module);
 
   // The arguments have already been reordered to match the
   // parameters, so the two line up index for index.
-  auto llvm_func_args = _AdaptedArgs(*Target(), llvm_func->getFunctionType(), sm, meta, ctx);
+  auto llvm_func_args = _AdaptedArgs(*ResolvedProto(), llvm_func->getFunctionType(), sm, meta, ctx);
 
   // A call through a "dyn" type: the receiver is "{data, vtable}"; "self" is the data pointer, and the function called
   // is the receiver's type's copy, in the method's slot of its vtable. The copy has the declared method's signature
@@ -700,7 +700,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // hint) is lowered here, not called. For example, "likely" doesn't even have
   // an llvm lowered body, it is a callsite modifier masquerading as a function
   // call.
-  if (const auto lowered = Target()->Impl->To<FunctionImplementationLoweredAst>(); lowered != nullptr) {
+  if (const auto lowered = ResolvedProto()->Impl->To<FunctionImplementationLoweredAst>(); lowered != nullptr) {
     if (const auto builtin = lowered->Builtin(); builtin != nullptr and builtin->CallSiteImpl) {
       return builtin->CallSiteImpl(llvm_func_args, ctx);
     }
@@ -708,7 +708,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
   // The callee's convention may take an argument in another form
   // than its value (a C struct through a copy, say).
-  auto const &callee_abi = codegen::AbiOf(*Target());
+  auto const &callee_abi = codegen::AbiOf(*ResolvedProto());
   callee_abi.AdaptArgs(*llvm_func, llvm_func_args, ctx);
 
   // Create the call instruction (a call returning Void cannot be given a name - llvm forbids naming void
@@ -723,11 +723,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   const auto llvm_call = callee_abi.AdaptReturn(
     llvm_raw_call, codegen::GetLlvmTypeOf(InferTypeRef(sm, meta), ctx), ctx);
 
-  // A coroutine's frame may live in the caller's frame when the handle does not escape it: LLVM's "CoroElide" only
-  // does that for a call marked safe to elide.
-  if (is_coroutine_call) {
-    llvm_raw_call->addFnAttr(llvm::Attribute::CoroElideSafe);
-  }
+  // No "CoroElideSafe": it promises llvm the callee's frame lives no longer than the calling coroutine's, which then
+  // holds it in one slot per call site ("CoroAnnotationElide"). A coroutine may yield, store or return a generator it
+  // made, so two from one site overwrote each other and outlived the slot (note "coro-elide-safe-unsound"). Frames
+  // whose lifetime llvm can prove are still elided ("CoroElide").
 
   // A generator is either bound to something ("let g = f()",
   // so a later "res" can find it again) or collapsed on the
@@ -1047,12 +1046,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferTypeRef(
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MarkAsAsync(
   Ast *async_token) -> void {
   _IsAsync = async_token;
-}
-
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Target() const -> FunctionPrototypeAst* {
-  // A "GenOnce" is lowered to a subroutine ("_LowerGenOnce"),
-  // which the call targets instead of the coroutine.
-  return _OverloadInfo.has_value() ? _OverloadInfo->Proto->CallTarget() : nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::HasReceiver() const -> bool {

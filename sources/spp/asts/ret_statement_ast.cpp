@@ -33,6 +33,7 @@ import spp.asts.utils.ast_utils;
 import spp.codegen.LlvmMaterialize;
 import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_drop;
+import spp.codegen.llvm_fn;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.uid;
@@ -95,7 +96,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   // Check the enclosing function is a subroutine and not a subroutine, if a value is being returned.
   const auto function_flavour = meta->EnclosingFnFlavour;
   RaiseIf<SppCoroutineContainsReturnStatementError>(
-    function_flavour->TokenType != lex::SppTokenType::KW_FUN and Expr != nullptr,
+    meta->EnclosingFnKind != meta::FnKind::kSubroutine and Expr != nullptr,
     ERR_ARGS(*function_flavour, *TokRet));
 
   // What is returned into: the enclosing function's return type, with "Self"
@@ -137,7 +138,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   // is no value.
   if (meta->EnclosingFnRetType == nullptr) {
     _RetType = nullptr;
-    if (meta->ClosureRetJoin != nullptr and function_flavour->TokenType == lex::SppTokenType::KW_FUN) {
+    if (meta->ClosureRetJoin != nullptr and meta->EnclosingFnKind == meta::FnKind::kSubroutine) {
       Ast const &site = Expr != nullptr ? *Expr->To<Ast>() : *TokRet->To<Ast>();
       meta->ClosureRetJoin->Give(site, expr_type, *sm->CurrentScope, expr_type->IsNeverType());
     }
@@ -145,7 +146,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   }
 
   // Type check the expression type against the return type of the enclosing subroutine.
-  if (function_flavour->TokenType == lex::SppTokenType::KW_FUN) {
+  if (meta->EnclosingFnKind == meta::FnKind::kSubroutine) {
     const auto direct_match = type_compare::Assignable(
       TypeRef::Of(*_RetType, *meta->EnclosingFnScope), TypeRef::Of(*expr_type, *sm->CurrentScope),
       *meta->EnclosingFnScope, *sm->CurrentScope);
@@ -257,30 +258,14 @@ auto spp::asts::RetStatementAst::EmitReturn(
     return nullptr;
   }
 
-  // Use the return void instruction if there is no return value.
-  if (expr == nullptr) {
-    // A bare "ret" reached in a function that owes a value is a
-    // "GenOnce" lowered to a subroutine finishing on a path that
-    // never yielded - an ordinary subroutine could not get here,
-    // because stage 7 rejects a valueless "ret" from one. There
-    // is nothing to return, so the coroutine's own guarantee is
-    // what has been broken.
-    const auto block = ctx->Builder.GetInsertBlock();
-    RaiseIf<SppGenOnceFinishesWithoutYieldingError>(
-      block != nullptr and block->getParent() != nullptr and not block->getParent()->getReturnType()->isVoidTy(),
-      ERR_ARGS(site));
-
-    ctx->Builder.CreateRetVoid();
-    return nullptr;
-  }
-
-  // A generic function instantiated so that its return type is
-  // "Void" lowers to an LLVM function returning void, but its
-  // body still reads "ret <expr>". Map to llvm's ret void.
-  ctx->Builder.GetInsertBlock()->getParent()->getReturnType()->isVoidTy()
-    ? ctx->Builder.CreateRetVoid()
-    : ctx->Builder.CreateRet(wrap_variant(llvm_ret_val));
-
+  // The value, coerced into a variant return type. A generic instantiated to return "Void" lowers to a function
+  // returning void whose body still reads "ret <expr>": it returns nothing. A bare "ret" reached in a function that
+  // owes a value is a "GenOnce" (generated as a subroutine) finishing on a path that never yielded - an ordinary
+  // subroutine could not get here, because stage 7 rejects a valueless "ret" from one. There is nothing to return, so
+  // the coroutine's own guarantee is what has been broken.
+  const auto returns_void = ctx->Builder.GetInsertBlock()->getParent()->getReturnType()->isVoidTy();
+  RaiseIf<SppGenOnceFinishesWithoutYieldingError>(expr == nullptr and not returns_void, ERR_ARGS(site));
+  codegen::EmitFnReturn(expr != nullptr and not returns_void ? wrap_variant(llvm_ret_val) : nullptr, ctx);
   return nullptr;
 }
 

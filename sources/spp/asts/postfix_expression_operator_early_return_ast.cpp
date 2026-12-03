@@ -137,7 +137,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
     std::move(residual_target), std::move(residual_call));
 
   auto residual_statements = Vec<Unique<StatementAst>>();
-  if (meta->EnclosingFnFlavour->TokenType == lex::SppTokenType::KW_FUN) {
+  if (meta->EnclosingFnKind == meta::FnKind::kSubroutine) {
     residual_statements.emplace_back(MakeUnique<RetStatementAst>(nullptr, std::move(residual_extract)));
   }
   else {
