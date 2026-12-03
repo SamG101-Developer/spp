@@ -214,26 +214,21 @@ auto spp::analyse::utils::type_compare::ForwardsTo(
 /// [CHECKED]
 auto spp::analyse::utils::type_compare::MockMatches(
   TypeRef const &mock, TypeRef const &func, Scope const &mock_scope, Scope const &func_scope) -> bool {
-  // A closure borrowed as a function type ("&c" for a
-  // "&FunMut[..]" parameter) is that type's fat pointer
-  // already, so its superimposed types are compared with the
-  // target's convention dropped: the caller has matched the
-  // conventions. A named function has no storage to borrow,
-  // so it keeps the convention (and fails a borrowed target).
-  const auto target = mock.Symbol->Kind == scopes::TypeKind::ClosureMock
-    ? func.WithoutConvention()
-    : func;
-
-  // Iterate every super class of the mock type (this gets
-  // the list of FunXXX overloads), and check the type
-  // against the "func" type.
-  for (auto const &sup : type_members::SuperClsRefs(mock, mock_scope)) {
-    if (type_predicates::IsTypeFunction(sup, mock_scope)
-      and AssignableCore(sup, target, mock_scope, func_scope, true)) {
-      return true;
-    }
+  // A named function fits a function type only through one of its overloads, the one a value of it is built from
+  // ("fn_values::MatchFnValue", which code generation reads back): an overload it refuses (a variadic one) would
+  // leave nothing to build. It has no storage to borrow, so a borrowed target fails.
+  if (mock.Symbol->Kind == scopes::TypeKind::FnMock) {
+    return fn_values::MatchFnValue(mock, func, func_scope).has_value();
   }
-  return fn_values::MatchFnValue(mock, func, func_scope).has_value();
+
+  // A closure fits through the function type it superimposes (its mock's super classes, with what that extends). One
+  // borrowed as a function type ("&c" for a "&FunMut[..]" parameter) is that type's fat pointer already, so the
+  // target's convention is dropped: the caller has matched the conventions.
+  const auto target = func.WithoutConvention();
+  return genex::any_of(type_members::SuperClsRefs(mock, mock_scope), [&](auto const &sup) {
+    return type_predicates::IsTypeFunction(sup, mock_scope)
+      and AssignableCore(sup, target, mock_scope, func_scope, true);
+  });
 }
 
 /// [CHECKED]
