@@ -1,7 +1,7 @@
 ---
 name: msvc-needs-member-type-imported
 description: "Calling through a member whose type another module defines (postfix->Op->To<..>()) needs that module imported; GCC/clang reach it transitively, MSVC errors C2027"
-updated: 2026-11-29
+updated: 2026-12-03
 ---
 
 `postfix->Op->To<X>()` with only `spp.asts.postfix_expression_ast` and X's module imported builds on GCC and clang,
@@ -37,3 +37,8 @@ Seen a fourth time in run 46313405230 (2026-11-29, `generic_parameter_ast.cpp`'s
 `->Op->As<` / `->Op->To<` in a `.cpp` whose file, interface or own module does not import
 `spp.asts.postfix_expression_operator_ast`. A new member with the same trap goes in that table. The `ExpressionAst`
 case above (a `To<>` on a reference) needs real types, so is not checked.
+
+Seen a fifth time in run 47012750631 (2026-12-03): `type_ast.cpp`'s `_AnalysisScope` read
+`meta->TypeAnalysisTypeScope` with `spp.asts.meta.compiler_meta_data` not imported (C2027 on `CompilerMetaData`, which
+the interface only forward-declares through `use_common`), and `tuple_literal_ast.cpp` had the same gap on
+`meta->CompTimeResult`. `MEMBER_MODULES` now also checks `meta->` against that module.

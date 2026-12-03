@@ -289,7 +289,8 @@ def int_cases() -> None:
                     )
                 )
         w, signed, _ = INTS[t]
-        # Shifts by a "U32", within the width (at or past it is run-time only: 0 there, E91 at compile time).
+        # Shifts by a "U32", within the width (at or past it aborts at run time, "check-runtime-checks", and is E91 at
+        # compile time).
         for op in ("bit_shl", "bit_shr"):
             covers(op, f"{op}_assign")
             for a in int_vals(t):
@@ -812,8 +813,6 @@ def runtime_int_cases() -> None:
             for b in vals:
                 la, lb = int_lit(t, a), int_lit(t, b)
                 for op, raw in (("add", a + b), ("sub", a - b), ("mul", a * b)):
-                    if op == "mul" and not signed:
-                        pass
                     covers(f"{p}{op}_wrapping", f"{p}{op}_overflow")
                     CASES.append(
                         Case(
@@ -1587,6 +1586,7 @@ EXCLUDED: dict[str, str] = {
     "std.function.": "closure storage",
     "std.cffi.": "C closures",
     "std.debug.": "a breakpoint",
+    "std.dynamic.": "dyn narrowing (a vtable compare, the data pointer); tests/codegen/check-dyn-narrowing.sh",
     "std.mem.pointer.": "raw pointers",
     "std.mem.raw_buf.": "raw buffers",
     "std.mem.volatile.": "volatile access, which this check reads its inputs through",
@@ -1597,9 +1597,6 @@ EXCLUDED: dict[str, str] = {
     "std.mem.ops.mem_set": "byte fills",
     "std.mem.ops.size_of_val": "the run-time form of size_of",
     "std.mem.ops.align_of_val": "the run-time form of align_of",
-    "std.single.": "a singleton",
-    "std.allocator.": "allocation",
-    "std.abort.": "aborting",
     "std.intrinsics.load_unaligned": "std's own (!package), for the hash table; probed by hand",
     "std.intrinsics.store_unaligned": "std's own (!package), for the hash table; probed by hand",
     "std.intrinsics.bytes_eq_mask": "std's own (!package), for the hash table; probed by hand",
@@ -1699,6 +1696,18 @@ def emit(builtins: str, std_src: str, out: str) -> None:
     undeclared = sorted(set(names) - declared)
     for n in undeclared:
         print(f"note: {n} is registered, but std does not declare it")
+    # The scan reads "Register(map, "<name>"" as builtins.cpp spells it: a registry written another way would find
+    # nothing, and every name would pass as covered. Everything std declares is registered (an unregistered one is an
+    # ICE when std is analysed), so each must be found here.
+    unscanned = sorted(declared - set(names))
+    if unscanned:
+        print(
+            "intrinsics std declares that the scan of builtins.cpp did not find (has its spelling changed?):",
+            file=sys.stderr,
+        )
+        for n in unscanned:
+            print(f"  {n}", file=sys.stderr)
+        sys.exit(2)
     # A case calls std's functions, which are named apart from their intrinsics ("fpext_f8" is "std.intrinsics.fpext"),
     # each in the module it names: "std::intrinsics::one" is not "SizedFloatingPoint::one", also an intrinsic.
     callable_fns = {

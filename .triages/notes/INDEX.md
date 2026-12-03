@@ -68,5 +68,5 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (30)
 - [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (39)
 - [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (34)
-- [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (46)
+- [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (47)
 - [Std and sibling repos](repos/INDEX.md) — SPP-STL and sppc: what lives where, prelude, link-time library checks (8)

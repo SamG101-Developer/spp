@@ -564,8 +564,8 @@ Each entry gives:
 - **Library:** LLVM (`llvm/include/llvm/Transforms/Scalar/LoopPassManager.h`), llvm/llvm-project#233326 (ours).
 - **Want:** `HasRunOnLoopT` in a named namespace, so `is_detected` no longer exposes a TU-local entity: a hard error
   in GCC for any module whose GMF includes `PassBuilder.h` (clang accepts it).
-- **Why:** the four plain LLVM TUs (`llvm_pass_pipeline`, `llvm_pass_air`, `llvm_pass_bounds`, `llvm_pass_loop_versioning`) can become
-  modules that `import llvm`.
+- **Why:** the plain LLVM TUs (`sources/spp/codegen/llvm_passes/llvm_pass_*.cpp`) can become modules that
+  `import llvm`.
 - **Meanwhile:** they stay plain TUs that `#include` LLVM (`notes/toolchain/llvm-passes-plain-tu.md`).
 - **Status (2026-11-25):** merged 2026-11-09 (`57b56d421e97`, moved to `namespace detail`), so in LLVM 24; not on
   `release/23.x` (no backport; the 23.1.6 header is unchanged).
@@ -577,8 +577,8 @@ Each entry gives:
 - **When it lands:** on the LLVM 24 bump, turn the four plain TUs into modules, exporting what they need from
   `headers/wrappers/llvm.ixx`. Then type `llvm_passes.hpp`'s four `void*` functions (`llvm::Module &`,
   `llvm::TargetMachine *`) and drop the `ApplyCfiCoroTypes` lambda in `compiler_link.cpp`, which clears the last
-  Sonar S5008 issues.
-- **Last checked:** 2026-11-25.
+  Sonar S5008 issues. Fold `llvm_pass_large_aggregates.cpp`'s `EntryAlloca` into an `LlvmEntryAlloca(llvm::Function&, ..)` overload in `llvm_alloca`, used by it and the AIR pass's `DeferChecks` (its Todo).
+- **Last checked:** 2026-11-25 (follow-ups updated 2026-12-03).
 
 ## U26. LLVM: the KCFI type id on Mach-O
 
