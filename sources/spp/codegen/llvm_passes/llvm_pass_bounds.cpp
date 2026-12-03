@@ -10,6 +10,7 @@
 
 #include <spp/macros.hpp>
 #include <spp/codegen/llvm_passes.hpp>
+import spp.codegen.runtime_checks;
 import spp.utils.types;
 import genex;
 
@@ -30,9 +31,8 @@ namespace spp::codegen {
     };
   }
 
-  /// The runtime's number for a failed index check ("RuntimeCheck::Index"
-  /// in "llvm_fn_impls.cpp", the runtime's SPPC_CHECK_INDEX).
-  static constexpr auto kIndexCheckKind = 1u;
+  /// The runtime's number for a failed index check.
+  static constexpr auto kIndexCheckKind = std::to_underlying(RuntimeCheck::Index);
 
   /// The largest loop versioned, in instructions: a copy of it is
   /// made, so a big loop body is left checked rather than doubled.

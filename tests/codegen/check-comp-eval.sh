@@ -64,4 +64,17 @@ for mode in dev rel; do
     fi
 done
 
+# A pointer-sized type is as wide at compile time as on the target: "1_uz << 40_u32" fits a 64-bit "USize" and shifts
+# past a 32-bit one's width (E91). Built for i686, which is refused before any code is made, so no i686 linker is
+# needed; that target has neither KCFI nor BTI, which spp would otherwise refuse to build without.
+dir="${WORK}/comp-eval-i686/compeval"
+new_project "${dir}" $'[binary.codegen]\ncfi = false\nbti = false'
+printf 'cmp a: USize = 1_uz << 40_u32\n\nfun main() -> Void {\n    let b = a\n}\n' > "${dir}/src/main.spp"
+(cd "${dir}" && "${SPP}" build -m dev --target i686-unknown-linux-gnu > "${dir}/build.log" 2>&1)
+if grep -q 'E91: Shift Amount Out Of Bounds Error' "${dir}/build.log"; then
+    ok "comp eval [i686 USize width]"
+else
+    fail "comp eval [i686 USize width]: a shift past a 32-bit USize's width was not refused (E91)" "${dir}/build.log"
+fi
+
 finish

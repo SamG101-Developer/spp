@@ -1,16 +1,6 @@
 module;
 #include <spp/macros.hpp>
 
-#define INVOKE_PATTERN(...)                                          \
-  if constexpr (std::is_same_v<Ret, void>) {                         \
-    fn(__VA_OPT__(__VA_ARGS__, ) ArgAs<Args>(*args[I])...);          \
-    return nullptr;                                                  \
-  }                                                                  \
-  else {                                                             \
-    auto v = fn(__VA_OPT__(__VA_ARGS__, ) ArgAs<Args>(*args[I])...); \
-    return v;                                                        \
-  }
-
 export module spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.scopes.comp_key;
 import spp.asts.meta.compiler_meta_data;
@@ -18,7 +8,6 @@ import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class ScopeManager);
-use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct Ast);
 use(spp::asts, struct BooleanLiteralAst);
 use(spp::asts, struct ExpressionAst);
@@ -37,61 +26,27 @@ namespace spp {
   auto ArgAs(Arg &arg) -> std::remove_reference_t<Param>& {
     return *arg.template As<std::remove_cvref_t<Param>>();
   }
-
-  template <bool HasGnTypeArgs, bool HasGnCompArgs, typename Ret, typename... Args>
-  struct DetermineCompTimeFnSig_ {
-    using Type = void;
-  };
-
-  MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  template <typename Ret, typename... Args>
-  struct DetermineCompTimeFnSig_<true, false, Ret, Args...> {
-    using Type = Ret(*)(
-      analyse::scopes::ScopeManager const &,
-      decltype(asts::meta::CompTimeCallArgs::GnTypeArgs) const &,
-      std::remove_reference_t<Args> &...);
-  };
-
-  MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  template <typename Ret, typename... Args>
-  struct DetermineCompTimeFnSig_<false, true, Ret, Args...> {
-    using Type = Ret(*)(
-      analyse::scopes::ScopeManager const &,
-      decltype(asts::meta::CompTimeCallArgs::GnCompArgs) const &,
-      std::remove_reference_t<Args> &...);
-  };
-
-  MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  template <typename Ret, typename... Args>
-  struct DetermineCompTimeFnSig_<true, true, Ret, Args...> {
-    using Type = Ret(*)(
-      analyse::scopes::ScopeManager const &,
-      decltype(asts::meta::CompTimeCallArgs::GnTypeArgs) const &,
-      decltype(asts::meta::CompTimeCallArgs::GnCompArgs) const &,
-      std::remove_reference_t<Args> &...);
-  };
-
-  template <typename Ret, typename... Args>
-  struct DetermineCompTimeFnSig_<false, false, Ret, Args...> {
-    using Type = Ret(*)(
-      std::remove_reference_t<Args> &...);
-  };
-
-  template <bool HasGnTypeArgs, bool HasGnCompArgs, typename Ret, typename... Args>
-  using DetermineCompTimeFnSig = DetermineCompTimeFnSig_<HasGnTypeArgs, HasGnCompArgs, Ret, Args...>::Type;
 }
 
 namespace spp::analyse::utils::comp_time_intrinsics {
-  SPP_EXP_CLS struct CompTimeFn {
+  /// What a comp-time builtin may read beyond its arguments: the call's type
+  /// arguments (what "Self" stands for at the call follows them) and comp
+  /// arguments, and the scope manager and metadata it is folded with. No
+  /// builtin reads the comp arguments yet; they are kept for one that will.
+  SPP_EXP_CLS struct CompTimeCtx {
+    ScopeManager *Sm = nullptr;
+    asts::meta::CompilerMetaData *Meta = nullptr;
     decltype(asts::meta::CompTimeCallArgs::GnTypeArgs) GnTypeArgs;
     decltype(asts::meta::CompTimeCallArgs::GnCompArgs) GnCompArgs;
-    ScopeManager *Sm;
-    asts::meta::CompilerMetaData *Meta;
+  };
+
+  SPP_EXP_CLS struct CompTimeFn {
+    CompTimeCtx Ctx;
 
     virtual ~CompTimeFn() = default;
 
     virtual auto Invoke(
-      Vec<Unique<ExpressionAst>> const &args)
+      Vec<Unique<ExpressionAst>> &args)
       -> Unique<ExpressionAst> = 0;
 
     auto PreloadGns(
@@ -100,25 +55,25 @@ namespace spp::analyse::utils::comp_time_intrinsics {
       decltype(asts::meta::CompTimeCallArgs::GnTypeArgs) gn_type_args,
       decltype(asts::meta::CompTimeCallArgs::GnCompArgs) gn_comp_args)
       -> CompTimeFn& {
-      Sm = sm;
-      Meta = meta;
-      GnTypeArgs = std::move(gn_type_args);
-      GnCompArgs = std::move(gn_comp_args);
+      Ctx = {.Sm = sm, .Meta = meta, .GnTypeArgs = std::move(gn_type_args), .GnCompArgs = std::move(gn_comp_args)};
       return *this;
     }
   };
 
+  /// A builtin's comp-time function, given its arguments as its parameters'
+  /// literal types, after the "CompTimeCtx" when it takes one ("WithCtx").
   MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  SPP_EXP_CLS template <bool HasGnTypeArgs, bool HasGnCompArgs, typename Ret, typename... Args>
+  SPP_EXP_CLS template <bool WithCtx, typename Ret, typename... Args>
   struct CompTimeFnImpl final : CompTimeFn {
-    using FnPtr = DetermineCompTimeFnSig<HasGnTypeArgs, HasGnCompArgs, Ret, Args...>;
+    using FnPtr = std::conditional_t<
+      WithCtx, Ret(*)(CompTimeCtx const &, Args...), Ret(*)(Args...)>;
     FnPtr fn;
 
-    explicit CompTimeFnImpl(FnPtr f) : fn(std::move(f)) {
+    explicit CompTimeFnImpl(FnPtr f) : fn(f) {
     }
 
     auto Invoke(
-      Vec<Unique<asts::ExpressionAst>> const &args)
+      Vec<Unique<asts::ExpressionAst>> &args)
       -> Unique<asts::ExpressionAst> override {
       return _InvokeImpl(args, std::index_sequence_for<Args...>{});
     }
@@ -126,21 +81,18 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   private:
     template <std::size_t... I>
     auto _InvokeImpl(
-      Vec<Unique<asts::ExpressionAst>> const &args,
+      Vec<Unique<asts::ExpressionAst>> &args,
       std::index_sequence<I...>)
       -> Unique<asts::ExpressionAst> {
-      if constexpr (HasGnTypeArgs and HasGnCompArgs) {
-        INVOKE_PATTERN(*Sm, GnTypeArgs, GnCompArgs);
+      const auto call = [&] {
+        if constexpr (WithCtx) { return fn(Ctx, ArgAs<Args>(*args[I])...); }
+        else { return fn(ArgAs<Args>(*args[I])...); }
+      };
+      if constexpr (std::is_void_v<Ret>) {
+        call();
+        return nullptr;
       }
-      else if constexpr (HasGnTypeArgs) {
-        INVOKE_PATTERN(*Sm, GnTypeArgs);
-      }
-      else if constexpr (HasGnCompArgs) {
-        INVOKE_PATTERN(*Sm, GnCompArgs);
-      }
-      else {
-        INVOKE_PATTERN()
-      }
+      else { return call(); }
     }
   };
 
@@ -151,48 +103,20 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   SPP_EXP_FUN auto GetCompTimeAttrValue(
     ObjectInitializerAst const *object, IdentifierAst const *attribute) -> Unique<ExpressionAst>;
 
-  SPP_EXP_FUN template <bool HasGnTypeArgs = false, bool HasGnCompArgs = false, typename Ret, typename... Args>
-    requires (not HasGnTypeArgs and not HasGnCompArgs)
+  SPP_EXP_FUN template <typename Ret, typename... Args>
   auto MakeCompTimeFn(Ret (*fn)(Args...)) -> Unique<CompTimeFn> {
-    return MakeUnique<CompTimeFnImpl<false, false, Ret, Args...>>(fn);
+    return MakeUnique<CompTimeFnImpl<false, Ret, Args...>>(fn);
   }
 
-  MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  SPP_EXP_FUN template <bool HasGnTypeArgs, bool HasGnCompArgs = false, typename Ret, typename... Args>
-    requires (HasGnTypeArgs and not HasGnCompArgs)
-  auto MakeCompTimeFn(
-    Ret (*fn)(
-      analyse::scopes::ScopeManager const &,
-      decltype(asts::meta::CompTimeCallArgs::GnTypeArgs) const &,
-      Args...))
-    -> Unique<CompTimeFn> {
-    return MakeUnique<CompTimeFnImpl<true, false, Ret, Args...>>(fn);
+  SPP_EXP_FUN template <typename Ret, typename... Args>
+  auto MakeCompTimeFn(Ret (*fn)(CompTimeCtx const &, Args...)) -> Unique<CompTimeFn> {
+    return MakeUnique<CompTimeFnImpl<true, Ret, Args...>>(fn);
   }
 
-  MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  SPP_EXP_FUN template <bool HasGnTypeArgs, bool HasGnCompArgs = false, typename Ret, typename... Args>
-    requires (not HasGnTypeArgs and HasGnCompArgs)
-  auto MakeCompTimeFn(
-    Ret (*fn)(
-      analyse::scopes::ScopeManager const &,
-      decltype(asts::meta::CompTimeCallArgs::GnCompArgs) const &,
-      Args...))
-    -> Unique<CompTimeFn> {
-    return MakeUnique<CompTimeFnImpl<false, true, Ret, Args...>>(fn);
-  }
-
-  MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  SPP_EXP_FUN template <bool HasGnTypeArgs, bool HasGnCompArgs = false, typename Ret, typename... Args>
-    requires (HasGnTypeArgs and HasGnCompArgs)
-  auto MakeCompTimeFn(
-    Ret (*fn)(
-      analyse::scopes::ScopeManager const &,
-      decltype(asts::meta::CompTimeCallArgs::GnTypeArgs) const &,
-      decltype(asts::meta::CompTimeCallArgs::GnCompArgs) const &,
-      Args...))
-    -> Unique<CompTimeFn> {
-    return MakeUnique<CompTimeFnImpl<true, true, Ret, Args...>>(fn);
-  }
+  /// An "_assign" builtin's comp-time function: "op", the plain operation's,
+  /// with its result written into the first argument (the "&mut" operand,
+  /// which goes back to the place it came from). It yields nothing.
+  SPP_EXP_FUN auto Assigning(Unique<CompTimeFn> op) -> Unique<CompTimeFn>;
 
   /// Whether a divisor is zero: an integer or float literal, as "/" and "%"
   /// cannot fold over.
@@ -227,32 +151,17 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   SPP_EXP_FUN auto StdIntrinsicsAdd(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsAddAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsSub(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
-
-  SPP_EXP_FUN auto StdIntrinsicsSubAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
 
   SPP_EXP_FUN auto StdIntrinsicsMul(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsMulAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsDiv(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsDivAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsRem(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
-
-  SPP_EXP_FUN auto StdIntrinsicsRemAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
 
   SPP_EXP_FUN auto StdIntrinsicsSneg(
     IntegerLiteralAst const &val) -> Unique<IntegerLiteralAst>;
@@ -260,44 +169,23 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   SPP_EXP_FUN auto StdIntrinsicsBitShl(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsBitShlAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsBitShr(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
-
-  SPP_EXP_FUN auto StdIntrinsicsBitShrAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
 
   SPP_EXP_FUN auto StdIntrinsicsBitAShr(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsBitAShrAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsBitIor(
     ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
-
-  SPP_EXP_FUN auto StdIntrinsicsBitIorAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
 
   SPP_EXP_FUN auto StdIntrinsicsBitAnd(
     ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsBitAndAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsBitXor(
     ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsBitXorAssign(
-    IntegerLiteralAst &lhs, IntegerLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsBitNot(
     ExpressionAst const &val) -> Unique<ExpressionAst>;
-
-  SPP_EXP_FUN auto StdIntrinsicsBitNotAssign(
-    IntegerLiteralAst &lhs) -> void;
 
   SPP_EXP_FUN auto StdIntrinsicsEq(
     ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<BooleanLiteralAst>;
@@ -336,10 +224,10 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     FloatLiteralAst const &lhs, FloatLiteralAst const &rhs) -> Unique<BooleanLiteralAst>;
 
   SPP_EXP_FUN auto StdIntrinsicsMaxVal(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<IntegerLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<IntegerLiteralAst>;
 
   SPP_EXP_FUN auto StdIntrinsicsMinVal(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<IntegerLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<IntegerLiteralAst>;
 
   SPP_EXP_FUN auto StdIntrinsicsMax(
     IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Unique<IntegerLiteralAst>;
@@ -353,32 +241,17 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   SPP_EXP_FUN auto StdIntrinsicsFadd(
     FloatLiteralAst const &lhs, FloatLiteralAst const &rhs) -> Unique<FloatLiteralAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsFaddAssign(
-    FloatLiteralAst &lhs, FloatLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsFsub(
     FloatLiteralAst const &lhs, FloatLiteralAst const &rhs) -> Unique<FloatLiteralAst>;
-
-  SPP_EXP_FUN auto StdIntrinsicsFsubAssign(
-    FloatLiteralAst &lhs, FloatLiteralAst const &rhs) -> void;
 
   SPP_EXP_FUN auto StdIntrinsicsFmul(
     FloatLiteralAst const &lhs, FloatLiteralAst const &rhs) -> Unique<FloatLiteralAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsFmulAssign(
-    FloatLiteralAst &lhs, FloatLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsFdiv(
     FloatLiteralAst const &lhs, FloatLiteralAst const &rhs) -> Unique<FloatLiteralAst>;
 
-  SPP_EXP_FUN auto StdIntrinsicsFdivAssign(
-    FloatLiteralAst &lhs, FloatLiteralAst const &rhs) -> void;
-
   SPP_EXP_FUN auto StdIntrinsicsFrem(
     FloatLiteralAst const &lhs, FloatLiteralAst const &rhs) -> Unique<FloatLiteralAst>;
-
-  SPP_EXP_FUN auto StdIntrinsicsFremAssign(
-    FloatLiteralAst &lhs, FloatLiteralAst const &rhs) -> void;
 
   SPP_EXP_FUN auto StdIntrinsicsFneg(
     FloatLiteralAst const &val) -> Unique<FloatLiteralAst>;
@@ -387,10 +260,10 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     FloatLiteralAst const &val) -> Unique<FloatLiteralAst>;
 
   SPP_EXP_FUN auto StdIntrinsicsFmaxVal(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<FloatLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<FloatLiteralAst>;
 
   SPP_EXP_FUN auto StdIntrinsicsFminVal(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<FloatLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<FloatLiteralAst>;
 
   SPP_EXP_FUN auto StdIntrinsicsFmax(
     FloatLiteralAst const &lhs, FloatLiteralAst const &rhs) -> Unique<FloatLiteralAst>;
@@ -414,28 +287,28 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     FloatLiteralAst const &val) -> Unique<FloatLiteralAst>;
 
   SPP_EXP_FUN auto StdNumFloatNegOne(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<FloatLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<FloatLiteralAst>;
 
   SPP_EXP_FUN auto StdNumFloatZero(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<FloatLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<FloatLiteralAst>;
 
   SPP_EXP_FUN auto StdNumFloatOne(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<FloatLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<FloatLiteralAst>;
 
   SPP_EXP_FUN auto StdNumIntNegOne(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<IntegerLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<IntegerLiteralAst>;
 
   SPP_EXP_FUN auto StdNumIntZero(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<IntegerLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<IntegerLiteralAst>;
 
   SPP_EXP_FUN auto StdNumIntOne(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<IntegerLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<IntegerLiteralAst>;
 
   SPP_EXP_FUN auto StdNumIntTwo(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<IntegerLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<IntegerLiteralAst>;
 
   SPP_EXP_FUN auto StdMemOpsSizeOf(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<IntegerLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<IntegerLiteralAst>;
 
   SPP_EXP_FUN auto StdHintsBranch(
     BooleanLiteralAst const &condition) -> Unique<BooleanLiteralAst>;
@@ -443,5 +316,5 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   SPP_EXP_FUN auto StdHintsColdPath() -> void;
 
   SPP_EXP_FUN auto StdMemOpsAlignOf(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types) -> Unique<IntegerLiteralAst>;
+    CompTimeCtx const &ctx) -> Unique<IntegerLiteralAst>;
 }
