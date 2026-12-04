@@ -8,8 +8,6 @@ import spp.utils.numbers;
 import spp.utils.types;
 import genex;
 import std;
-import numex.big_dec;
-import numex.big_int;
 
 namespace spp::analyse::scopes {
   /// Whether a constant named through the "type" (a "TypeId"'s

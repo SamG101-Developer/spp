@@ -6,11 +6,29 @@ import spp.analyse.scopes.type_key;
 import spp.utils.stats;
 import spp.utils.types;
 import genex;
+import llvm;
 import std;
-import numex.big_dec;
-import numex.big_int;
 
 namespace spp::analyse::scopes {
+  /// An integer comp value, exact: a signed "APInt" as narrow as the value allows ("utils::numbers::Trim"), so one
+  /// value is one width and one bit pattern, whatever its type's width.
+  SPP_EXP_CLS struct IntValue {
+    llvm::APInt Value;
+
+    auto operator==(IntValue const &that) const -> bool {
+      return Value.getBitWidth() == that.Value.getBitWidth() and Value == that.Value;
+    }
+  };
+
+  /// A float comp value: the value in its type's format. One value is one bit pattern there, so two are the same
+  /// exactly when their bits are: "-0.0" is its own value, as it is at run time (it divides to "-inf").
+  SPP_EXP_CLS struct FloatValue {
+    llvm::APFloat Value;
+
+    auto operator==(FloatValue const &that) const -> bool {
+      return Value.bitwiseIsEqual(that.Value);
+    }
+  };
   /// The "comp key" is an identity that a comp expression is tagged as. It
   /// holds all the internal expressions, performs folding where possible etc,
   /// in order to unify A[1 + 2] and A[3] etc. Uses a tree structure rather than
@@ -46,11 +64,7 @@ namespace spp::analyse::scopes {
     /// "Value": the value, an integer, a float or a bool. These are the only 3
     /// literals that will fill a cmp raw; an array or a tuple of them is its
     /// elements ("Array", "Tuple").
-    Variant<numex::BigInt, numex::BigDec, bool> Val;
-
-    /// "Value": a float zero with its sign set ("-0.0_f32"). A distinct value (one that divides to "-inf", and a
-    /// function over it returns it), which "Val" cannot hold: a BigDec has no negative zero.
-    bool NegativeZero = false;
+    Variant<IntValue, FloatValue, bool> Val;
 
     /// Derived from the parts above when the node is interned ("InternCompKey"),
     /// as a type key's "HasSelf" and "ParamsNamedBy" are: the parameters it
@@ -62,19 +76,19 @@ namespace spp::analyse::scopes {
 
     /// Create a comp key part for an integer literal, using its big int
     /// internal value, and type suffix.
-    static auto OfInt(numex::BigInt value, const StrView suffix) -> CompKey {
+    static auto OfInt(llvm::APInt const &value, const StrView suffix) -> CompKey {
+      // Trimmed here as well, so a key is canonical however its value was made.
       return CompKey{
         .Kind = Part::Value, .Text = Str(suffix), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = value
+        .Type = 0, .Val = IntValue{value.trunc(std::max(value.getSignificantBits(), 1u))}
       };
     }
 
-    /// Create a comp key part for a float literal, using its big dec internal
-    /// value, and type suffix.
-    static auto OfFloat(numex::BigDec value, const StrView suffix, const bool negative_zero = false) -> CompKey {
+    /// Create a comp key part for a float, by its value in its type's format (finite), and its type suffix.
+    static auto OfFloat(llvm::APFloat value, const StrView suffix) -> CompKey {
       return CompKey{
         .Kind = Part::Value, .Text = Str(suffix), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = value, .NegativeZero = negative_zero
+        .Type = 0, .Val = FloatValue{std::move(value)}
       };
     }
 
@@ -144,13 +158,15 @@ namespace spp::analyse::scopes {
     }
 
     /// The reverse integer creator - extract the integer value from a node.
-    SPP_ATTR_NODISCARD auto AsInt() const -> numex::BigInt const* {
-      return Kind == Part::Value ? get_if<numex::BigInt>(&Val) : nullptr;
+    SPP_ATTR_NODISCARD auto AsInt() const -> llvm::APInt const* {
+      auto const *const value = Kind == Part::Value ? get_if<IntValue>(&Val) : nullptr;
+      return value != nullptr ? &value->Value : nullptr;
     }
 
     /// The reverse float creator - extract the float value from a node.
-    SPP_ATTR_NODISCARD auto AsFloat() const -> numex::BigDec const* {
-      return Kind == Part::Value ? get_if<numex::BigDec>(&Val) : nullptr;
+    SPP_ATTR_NODISCARD auto AsFloat() const -> llvm::APFloat const* {
+      auto const *const value = Kind == Part::Value ? get_if<FloatValue>(&Val) : nullptr;
+      return value != nullptr ? &value->Value : nullptr;
     }
 
     /// The reverse boolean creator - extract the boolean value from a node.
@@ -164,19 +180,13 @@ namespace spp::analyse::scopes {
       return pred(*this) or genex::any_of(Kids, [&pred](CompKey const *kid) { return kid->Any(pred); });
     }
 
-    /// Visit this node and every node below it, parents before their parts.
-    auto Visit(FuncRef<void(CompKey const &)> visit) const -> void {
-      visit(*this);
-      for (auto const *kid : Kids) { kid->Visit(visit); }
-    }
-
     /// Two nodes are one identity exactly when they are the same tree: this is
     /// what interning compares, so it is what makes a "CompId" injective (the
     /// hash below only has to spread the nodes, never tell them apart). The
     /// parts are interned, so the same parts are the same pointers.
     auto operator==(CompKey const &that) const -> bool {
       return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
-        and Type == that.Type and Val == that.Val and NegativeZero == that.NegativeZero;
+        and Type == that.Type and Val == that.Val;
     }
   };
 
@@ -198,8 +208,14 @@ namespace spp::analyse::scopes {
       mix(node.ParamId);
       mix(node.Type);
       mix(node.Val.index());
-      if (const auto value = node.AsInt(); value != nullptr) { mix(value->Hash()); }
-      if (const auto value = node.AsFloat(); value != nullptr) { mix(value->Hash() + (node.NegativeZero ? 1 : 0)); }
+      if (const auto value = node.AsInt(); value != nullptr) {
+        mix(value->getBitWidth());
+        for (auto i = 0u; i < value->getNumWords(); ++i) { mix(value->getRawData()[i]); }
+      }
+      if (const auto value = node.AsFloat(); value != nullptr) {
+        const auto bits = value->bitcastToAPInt();
+        for (auto i = 0u; i < bits.getNumWords(); ++i) { mix(bits.getRawData()[i]); }
+      }
       if (const auto value = node.AsBool(); value != nullptr) { mix(*value ? 2 : 1); }
       for (auto const *kid : node.Kids) { mix(reinterpret_cast<std::uintptr_t>(kid)); }
       return Hash<std::uint64_t>()(h);
