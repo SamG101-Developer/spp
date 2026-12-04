@@ -185,13 +185,18 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
   // Otherwise, the size must be a constant: it is folded with its own walk over
   // the size's scope, as a "cmp" statement's value is, and becomes the literal
   // it folds to.
+  // Cleared first, so a size that folds to nothing is reported rather than taking an earlier result.
   sm->MoveOutOfCurrentScope();
   auto tm = sm->NewManagerAt(_SizeScope);
-  _AnalysedSize->EvaluateCompTime(&tm, meta);
-  RaiseIf<SppCompTimeConstantError>(
-    meta->CompTimeResult == nullptr,
-    ERR_ARGS(*_AnalysedSize));
-  Size = AstClone(meta->CompTimeResult);
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta->CompTimeResult = nullptr;
+    _AnalysedSize->EvaluateCompTime(&tm, meta);
+    RaiseIf<SppCompTimeConstantError>(
+      meta->CompTimeResult == nullptr,
+      ERR_ARGS(*_AnalysedSize));
+    Size = AstClone(meta->CompTimeResult);
+  }
 
   _ArrayType = ArrayType(
     TokL->PosStart(), AstCloneShared(elem_type), AstClone(Size));
