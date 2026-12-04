@@ -56,7 +56,6 @@ public:
   auto operator*() -> reference;
   auto operator++() -> ScopeIterator&;
   auto operator==(ScopeIterator const &other) const -> bool;
-  auto operator!=(ScopeIterator const &other) const -> bool;
 };
 
 /// Where a walk stands: the scope, and the iterator positioned
