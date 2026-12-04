@@ -474,7 +474,7 @@ auto spp::asts::AssignmentStatementAst::EvaluateCompTime(
     // Assign to an attribute.
     else if (regions::IsAttr(Lhs[i].get(), sm)) {
       comp_time_intrinsics::SetCompTimeAttrValue(
-        lhs_sym->CompTimeValue->To<ObjectInitializerAst>(),
+        lhs_sym->OwnCompTimeValue()->To<ObjectInitializerAst>(),
         Lhs[i].get(), std::move(meta->CompTimeResult), sm);
     }
 

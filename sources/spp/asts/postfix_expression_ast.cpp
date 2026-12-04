@@ -45,14 +45,15 @@ use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
-  /// "PackElementCloneGuard": the closed packs whose elements a clone renames, by name, to their element counts.
-  static thread_local auto pack_elements = spp::Map<spp::Str, std::size_t>();
+  /// "PackElementCloneGuard": the closed packs whose elements a clone renames, by interned name, to their element
+  /// counts.
+  static thread_local auto pack_elements = spp::Map<spp::utils::InternedId, std::size_t>();
 }
 
 
 SPP_MOD_BEGIN
 spp::asts::PackElementCloneGuard::PackElementCloneGuard(
-  Map<Str, std::size_t> packs) :
+  Map<spp::utils::InternedId, std::size_t> packs) :
   _Packs(pack_elements, std::move(packs)) {
 }
 
@@ -91,7 +92,7 @@ auto spp::asts::PostfixExpressionAst::Clone() const -> Unique<Ast> {
   // An element of a closed pack is cloned as the name of its parameter ("PackElementCloneGuard").
   if (auto const *const id = Lhs->To<IdentifierAst>(); id != nullptr and not pack_elements.empty()) {
     auto const *const access = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
-    const auto pack = pack_elements.find(id->Val);
+    const auto pack = pack_elements.find(id->NameId());
     if (access != nullptr and pack != pack_elements.end()
       and genex::all_of(access->Name->Val, [](const char c) { return std::isdigit(c) != 0; })) {
       const auto index = std::stoul(access->Name->Val);

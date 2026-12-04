@@ -767,7 +767,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_WriteBackMutArgs(
     }
     else if (regions::IsAttr(place, sm)) {
       comp_time_intrinsics::SetCompTimeAttrValue(
-        place_sym->CompTimeValue->To<ObjectInitializerAst>(), place, std::move(value), sm);
+        place_sym->OwnCompTimeValue()->To<ObjectInitializerAst>(), place, std::move(value), sm);
     }
     else {
       Raise<SppInvalidCompTimeOperationError>(ERR_ARGS(*place));
@@ -902,7 +902,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
     // calls in its body. Each fold binds afresh, and the caller's bindings are back once it returns.
     auto bindings = analyse::scopes::GenericSubst();
     if (self_id != nullptr) {
-      if (const auto tmpl_self = fn_scope->FindEnclosingSelfType(*meta); tmpl_self != nullptr) {
+      if (const auto tmpl_self = fn_scope->FindEnclosingSelfType(); tmpl_self != nullptr) {
         ignore = analyse::scopes::UnifyTypeIds(
           self_id, fn_scope->TypeIdOf(*tmpl_self), *sm->CurrentScope, *fn_scope, bindings, false, false);
       }
@@ -1097,7 +1097,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
   // "Self" in a parameter's type is the owner, as it is in the declaration's own signature, else "Self or S32" widens
   // into "Var[Self, S32]" and the call mismatches it.
   auto const *const fn_scope = _OverloadInfo->OverloadScope;
-  const auto owner = fn_scope->FindEnclosingSelfType(*meta);
+  const auto owner = fn_scope->FindEnclosingSelfType();
   const auto owner_id = owner != nullptr ? fn_scope->TypeIdOf(*owner) : nullptr;
   auto llvm_func_args = Vec<llvm::Value*>();
   llvm_func_args.reserve(FnArgGroup->Args.size());

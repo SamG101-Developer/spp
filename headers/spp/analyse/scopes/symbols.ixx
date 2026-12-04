@@ -532,8 +532,16 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// The compile-time value: a constant's (folded) value, a bound
   /// comp generic's argument, or a local's value while a comp-time
   /// call runs. Null when there is none, as for an unbound comp
-  /// generic.
-  Unique<Ast> CompTimeValue;
+  /// generic. Shared with the symbol's copies (an instantiation's
+  /// scope copies every symbol, and cloning each value, a function
+  /// mock's initialiser most often, was 1.25% of a compile): replace
+  /// it freely, but change it in place only through
+  /// "OwnCompTimeValue".
+  Shared<Ast> CompTimeValue;
+
+  /// "CompTimeValue", made this symbol's own first if a copy shares it, to change in place (a comp-time object's
+  /// field written, a constant evaluated).
+  auto OwnCompTimeValue() -> Ast*;
 
   /// A bound comp generic's value as its identity ("Scope::CompIdOf"), keyed once where the argument was written, as a
   /// type binding's link is resolved there: a chain of bindings to other generics already followed to its end (a value,

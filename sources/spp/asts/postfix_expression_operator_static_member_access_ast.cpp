@@ -258,7 +258,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::EvaluateCompTime
       ERR_ARGS(*this));
     const auto _guard = CompTimeResolutionGuard(sym);
     auto tm = sm->NewManagerAt(_LhsTypeSymbol->LinkedScope);
-    sym->CompTimeValue->EvaluateCompTime(&tm, meta);
+    sym->OwnCompTimeValue()->EvaluateCompTime(&tm, meta);
     meta->CompTimeResult = AstClone(meta->CompTimeResult);
     return;
   }
