@@ -397,8 +397,24 @@ auto spp::codegen::mangle::MangleFnName(
   // for mangling (was merging multiple generic implementations).
   // The owner's generics are printed by identity, as a type's
   // arguments are.
-  const auto owner_args = owner_scope.GetGns();
-  const auto owner_name = owner_args.empty() ? Str() : "#" + MangleGnArgs(owner_args, &owner_scope, nullptr);
+  const auto owner_gns = owner_scope.BoundGns();
+  auto owner_list = Str();
+  auto owner_readable = Str();
+  for (auto i = 0uz; i < owner_gns.size(); ++i) {
+    auto const &gn = owner_gns[i];
+    const auto sep = i != 0 ? Str(", ") : Str();
+    const auto key = (gn.Type != nullptr ? gn.Type->Name->ToString() : gn.Comp->Name->ToString()) + "=";
+    if (gn.Value.IsComp()) {
+      const auto value = MangleCompId(owner_scope, gn.Value.Comp);
+      owner_list += sep + key + value;
+      owner_readable += sep + key + value;
+      continue;
+    }
+    owner_list += sep + key + MangleTypeId(owner_scope, gn.Value.Type, nullptr);
+    auto const *const value_sym = owner_scope.FindTypeSymbolById(gn.Value.Type);
+    owner_readable += sep + key + (value_sym != nullptr ? ShortTypeName(*value_sym->FqName()) : Str());
+  }
+  const auto owner_name = owner_gns.empty() ? Str() : "#[" + owner_list + "]";
   const auto full = mod_name + "#" + fun_proto.Name->Val + owner_name + "#" + fun_sig;
 
   // The readable part: the path, the name, and the owner's generics as a backtrace shows them.
@@ -407,21 +423,7 @@ auto spp::codegen::mangle::MangleFnName(
     readable.replace(pos, 1, "::");
   }
   readable += "::" + fun_proto.Name->Val;
-  if (not owner_args.empty()) {
-    readable += '[';
-    for (auto i = 0uz; i < owner_args.size(); ++i) {
-      auto const *arg = owner_args[i].get();
-      if (i != 0) { readable += ", "; }
-      if (arg->KeywordName() != nullptr) { readable += arg->KeywordName()->ToString() + "="; }
-      if (arg->IsCompArg()) {
-        readable += MangleCompArg(*arg->CompVal, &owner_scope);
-        continue;
-      }
-      auto const *const sym = owner_scope.FindTypeSymbol(arg->TypeVal.get());
-      readable += ShortTypeName(sym != nullptr ? *sym->FqName() : *arg->TypeVal);
-    }
-    readable += ']';
-  }
+  if (not owner_gns.empty()) { readable += "[" + owner_readable + "]"; }
   return readable + "$h" + HashHex(full);
 }
 
