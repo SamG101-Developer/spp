@@ -9,8 +9,6 @@ import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
 import std;
-import numex.big_dec;
-import numex.big_int;
 
 use_common(FloatLiteralAst);
 use(spp::analyse::scopes, class Scope);
@@ -22,7 +20,7 @@ use(spp::analyse::scopes, struct TypeSymbol);
 /// A floating-point literal, with an optional sign, an integer
 /// part, a decimal point, and a fractional part. The type can be
 /// given with a postfix type annotation, such as "_f32" or
-/// "_f64"; no postfix defaults the type to "std::BigDec".
+/// "_f64"; no postfix defaults the type to "f32".
 SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(FloatLiteralAst);
@@ -42,8 +40,8 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   /// ("1." is not a valid float literal).
   Unique<TokenAst> FracVal;
 
-  /// The optional type annotation, used if the default
-  /// "std::BigDec" is not desired, such as "_f32" or "_f64".
+  /// The optional type annotation ("f64"), empty for the
+  /// default ("TypeOrDefault").
   Str Type;
 
   /// The postfix tag as written ("f32" of "1.5_f32"), where the
@@ -85,13 +83,12 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   auto InferTypeRef(
     ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
 
-  /// The exact value of this literal. Comp-time arithmetic works
-  /// in this rather than in a fixed-width C++ float, so that a
-  /// result the type cannot hold arrives as a value the compiler
-  /// can reject rather than as an infinity. An "f32" or "f64" is
-  /// folded on its IEEE value instead ("utils::numbers"), read
-  /// from its text.
-  SPP_ATTR_NODISCARD auto BigVal() const -> numex::BigDec;
+  /// The value in its type's format (or "format", a float suffix), as its text rounds at run time
+  /// ("utils::numbers"), the sign of a zero kept. What comp-time arithmetic, keys, bounds and codegen read.
+  SPP_ATTR_NODISCARD auto ApValue(StrView format = {}) const -> llvm::APFloat;
+
+  /// Whether a "-" is written before the digits.
+  SPP_ATTR_NODISCARD auto IsNegative() const -> bool;
 
   /// The type's suffix, "f32" for one written without: what
   /// analysis gives it, and what it is keyed by before then.
@@ -101,15 +98,6 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   /// the sign as its own token, kept on a zero too.
   static auto FromText(
     Str const &text, Str const &type) -> Unique<FloatLiteralAst>;
-
-  /// Build a literal of the given type carrying an exact value,
-  /// with the sign as its own token. The value is not range
-  /// checked here - what produced it has no scope to report an
-  /// error against - so a caller that can compute an out of range
-  /// value pairs this with "ValidateBounds". Printed to as many
-  /// places as an exact value of the type can need.
-  static auto FromBigVal(
-    numex::BigDec const &value, Str const &type) -> Unique<FloatLiteralAst>;
 
   /// Raise if this literal's value is one its type cannot hold. A
   /// written literal is checked when it is analysed; one that

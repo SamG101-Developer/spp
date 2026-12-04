@@ -122,19 +122,18 @@ auto spp::asts::FloatLiteralAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::FloatLiteralAst::TypeOrDefault() const -> Str {
-  return Type.empty() ? "f32" : Type;
+  return Type.empty() ? Str(spp::utils::numbers::kDefaultFloatSuffix) : Type;
 }
 
-auto spp::asts::FloatLiteralAst::BigVal() const -> numex::BigDec {
-  using spp::utils::strings::NormalizeFloatString;
+auto spp::asts::FloatLiteralAst::IsNegative() const -> bool {
+  return TokSign != nullptr and TokSign->TokenType == lex::SppTokenType::TK_SUB;
+}
 
-  // The sign is a separate token, so it is applied after
-  // the digits are read.
-  auto value = numex::BigDec(NormalizeFloatString(IntVal->TokenData, FracVal->TokenData));
-  if (TokSign != nullptr and TokSign->TokenType == lex::SppTokenType::TK_SUB) {
-    value = -value;
-  }
-  return value;
+auto spp::asts::FloatLiteralAst::ApValue(const StrView format) const -> llvm::APFloat {
+  using spp::utils::strings::NormalizeFloatString;
+  const auto digits = NormalizeFloatString(IntVal->TokenData, FracVal->TokenData);
+  const auto type = format.empty() ? TypeOrDefault() : Str(format);
+  return spp::utils::numbers::ReadFloat((IsNegative() ? "-" : "") + digits, type);
 }
 
 auto spp::asts::FloatLiteralAst::ValidateBounds(
@@ -147,21 +146,15 @@ auto spp::asts::FloatLiteralAst::ValidateBounds(
     NonFinite != NonFiniteKind::None,
     ERR_ARGS(owner, NonFinite == NonFiniteKind::NaN, Type));
 
-  // A value the type cannot hold is the same error whether
-  // it was written down or computed by comp-time arithmetic.
-  auto const &[lower, upper] = spp::utils::numbers::FloatBounds().at(Type);
-  const auto value = BigVal();
-  RaiseIf<SppFloatOutOfBoundsError>(
-    value < lower or value > upper,
-    ERR_ARGS(owner, value, lower, upper, Type));
-}
-
-auto spp::asts::FloatLiteralAst::FromBigVal(
-  numex::BigDec const &value, Str const &type) -> Unique<FloatLiteralAst> {
-  // "Decimal" gives the exact decimal, not in fraction form.
-  const auto is_negative = value.IsNegative();
-  const auto digits = (is_negative ? -value : value).Decimal(spp::utils::numbers::FloatDecimalPlaces(type));
-  return FromText((is_negative ? "-" : "") + digits, type);
+  // A value the type cannot hold is the same error whether it was written down or computed by comp-time arithmetic:
+  // one that reads as no finite value of the format, as it would at run time (one just past the largest rounds to it).
+  if (not ApValue().isFinite()) {
+    using spp::utils::strings::NormalizeFloatString;
+    const auto value = (IsNegative() ? "-" : "") + NormalizeFloatString(IntVal->TokenData, FracVal->TokenData);
+    const auto upper = spp::utils::numbers::LargestFloatText(Type);
+    const auto lower = "-" + upper;
+    Raise<SppFloatOutOfBoundsError>(ERR_ARGS(owner, StrView(value), StrView(lower), StrView(upper), Type));
+  }
 }
 
 auto spp::asts::FloatLiteralAst::FromText(
@@ -186,8 +179,6 @@ auto spp::asts::FloatLiteralAst::FromText(
 
 auto spp::asts::FloatLiteralAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  using spp::utils::strings::NormalizeFloatString;
-
   // Get the type of the float literal.
   const auto type_ref = InferTypeRef(sm, meta).WithoutConvention();
   auto llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
@@ -200,16 +191,9 @@ auto spp::asts::FloatLiteralAst::Stage11_CodeGen(
     llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
   }
 
-  // Normalise the literal exactly as Stage7 does, then
-  // apply the optional sign.
-  auto mapped_val = NormalizeFloatString(IntVal->TokenData, FracVal->TokenData);
-  if (TokSign != nullptr and TokSign->TokenType == lex::SppTokenType::TK_SUB) {
-    mapped_val = "-" + mapped_val;
-  }
-
   // Read in the type's own format, as comp-time arithmetic is.
   // An "F8" has no llvm float: it is its bits, an "i8".
-  const auto value = spp::utils::numbers::ReadFloat(mapped_val, Type);
+  const auto value = ApValue();
   if (llvm_type->isIntegerTy()) { return llvm::ConstantInt::get(*ctx->Context, value.bitcastToAPInt()); }
   return llvm::ConstantFP::get(*ctx->Context, value);
 }
