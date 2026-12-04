@@ -7,6 +7,7 @@ import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
@@ -259,9 +260,11 @@ namespace spp::analyse::utils::pattern_solver {
 
   /// The value a literal pattern tests. Every literal in one column
   /// has the column's type, so a number is its value alone: "5" and
-  /// "5_s32" are one value in an "S32" column. Anything else is
-  /// keyed as a comp value ("Scope::CompIdOf").
-  static auto LiteralValue(LiteralAst const &lit, Scope const &scope) -> scopes::CompId;
+  /// "5_s32" are one value in an "S32" column. A float is its value
+  /// in the column's format, as it is compared at run time, where
+  /// "-0.0" equals "0.0". Anything else is keyed as a comp value
+  /// ("Scope::CompIdOf").
+  static auto LiteralValue(LiteralAst const &lit, Column const &col, Scope const &scope) -> scopes::CompId;
 
   /// A literal tested against "col": "true" and "false" select a
   /// "Bool" column's constructor (and test nothing known of any
@@ -627,9 +630,17 @@ auto spp::analyse::utils::pattern_solver::CtorPat(const std::size_t ctor, const 
   return p;
 }
 
-auto spp::analyse::utils::pattern_solver::LiteralValue(LiteralAst const &lit, Scope const &scope) -> scopes::CompId {
-  if (const auto i = lit.To<IntegerLiteralAst>()) { return InternCompKey(scopes::CompKey::OfInt(i->BigVal(), "")); }
-  if (const auto f = lit.To<FloatLiteralAst>()) { return InternCompKey(scopes::CompKey::OfFloat(f->BigVal(), "")); }
+auto spp::analyse::utils::pattern_solver::LiteralValue(
+  LiteralAst const &lit, Column const &col, Scope const &scope) -> scopes::CompId {
+  if (const auto i = lit.To<IntegerLiteralAst>()) {
+    return InternCompKey(scopes::CompKey::OfInt(i->BigVal(), ""));
+  }
+  if (const auto f = lit.To<FloatLiteralAst>()) {
+    const auto format = comp_time_intrinsics::SizedNumericLiteralTypeName(col.Ref.Symbol);
+    auto value = f->ApValue(format.empty() ? f->TypeOrDefault() : format);
+    if (value.isZero()) { value.clearSign(); }
+    return InternCompKey(scopes::CompKey::OfFloat(std::move(value), ""));
+  }
   return scope.CompIdOf(lit);
 }
 
@@ -637,7 +648,7 @@ auto spp::analyse::utils::pattern_solver::LiteralPat(LiteralAst const &lit, Colu
   if (const auto b = lit.To<BooleanLiteralAst>()) {
     return col.IsBool ? CtorPat(b->IsTrue() ? 1uz : 0uz, 0uz) : OpaquePat();
   }
-  return LitPat(LiteralValue(lit, scope));
+  return LitPat(LiteralValue(lit, col, scope));
 }
 
 auto spp::analyse::utils::pattern_solver::MeetPat(Pat a, Pat b) -> Pat {
