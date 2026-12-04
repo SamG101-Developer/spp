@@ -59,11 +59,6 @@ SPP_EXP_CLS struct spp::asts::BooleanLiteralAst final : LiteralAst {
   /// and 0 for "false".
   auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
 
-  /// Resolve the boolean literal at compile time, producing a
-  /// compile time value of either "true" or "false".
-  auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
-
   /// The boolean literal's type is always "std::boolean::Bool",
   /// the compiler known boolean type.
   auto InferTypeRef(

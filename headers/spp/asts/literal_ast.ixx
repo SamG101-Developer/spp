@@ -26,4 +26,7 @@ SPP_EXP_CLS struct spp::asts::LiteralAst : PrimaryExpressionAst {
   ~LiteralAst() override;
 
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
+
+  /// A literal is its own comp-time value: a copy of it. The tuple and array literals evaluate their elements.
+  auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void override;
 };

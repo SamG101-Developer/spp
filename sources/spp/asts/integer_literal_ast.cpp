@@ -177,13 +177,6 @@ auto spp::asts::IntegerLiteralAst::Stage11_CodeGen(
   return co_int;
 }
 
-auto spp::asts::IntegerLiteralAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
-  // Clone and return the integer literal as is for compile-time
-  // resolution.
-  meta->CompTimeResult = AstClone(this);
-}
-
 auto spp::asts::IntegerLiteralAst::_PrecompiledType(
   ScopeManager *sm) const -> TypeAst const& {
   //

@@ -214,13 +214,6 @@ auto spp::asts::FloatLiteralAst::Stage11_CodeGen(
   return llvm::ConstantFP::get(*ctx->Context, value);
 }
 
-auto spp::asts::FloatLiteralAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
-  // Clone and return the float literal as is for compile-time
-  // resolution.
-  meta->CompTimeResult = AstClone(this);
-}
-
 auto spp::asts::FloatLiteralAst::_PrecompiledType(
   ScopeManager *sm) const -> TypeAst const& {
   //

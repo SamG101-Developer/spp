@@ -79,9 +79,6 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   auto Stage11_CodeGen(
     ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
-
   auto InferType(
     ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
 
