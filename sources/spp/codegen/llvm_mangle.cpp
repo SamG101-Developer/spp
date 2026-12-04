@@ -18,6 +18,7 @@ import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.utils.interner;
+import spp.utils.numbers;
 import genex;
 
 namespace spp::codegen::mangle {
@@ -140,9 +141,9 @@ auto spp::codegen::mangle::MangleCompKey(
     case Kind::Value:
       if (auto const *const value = node.AsBool(); value != nullptr) { return *value ? "Vtrue" : "Vfalse"; }
       if (auto const *const value = node.AsFloat(); value != nullptr) {
-        return "V" + Str(node.NegativeZero ? "-" : "") + value->ToString() + "_" + node.Text;
+        return "V" + *spp::utils::numbers::WriteFloat(*value) + "_" + node.Text;
       }
-      return "V" + node.AsInt()->ToString() + "_" + node.Text;
+      return "V" + spp::utils::numbers::IntegerText(*node.AsInt()) + "_" + node.Text;
     case Kind::Param:
       return "C" + std::to_string(node.ParamId);
     case Kind::Opaque:

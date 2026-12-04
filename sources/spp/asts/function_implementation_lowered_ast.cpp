@@ -24,11 +24,11 @@ import spp.codegen.builtins;
 import spp.codegen.llvm_fn_impls;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
+import spp.utils.numbers;
 import spp.utils.strings;
 import spp.utils.traits;
 import genex;
 import std;
-import numex.big_int;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -92,7 +92,7 @@ auto spp::asts::FunctionImplementationLoweredAst::_ValidateOperands(
   const auto value = args[0]->To<IntegerLiteralAst>();
   const auto amount = operand.To<IntegerLiteralAst>();
   if (value == nullptr or amount == nullptr) { return; }
-  const auto width = comp_time_intrinsics::IntegerWidth(value->TypeOrDefault());
+  const auto width = static_cast<std::int64_t>(*spp::utils::numbers::IntegerWidth(value->TypeOrDefault()));
   RaiseIf<SppShiftAmountOutOfBoundsError>(
     comp_time_intrinsics::IsShiftTooWide(*value, *amount), ERR_ARGS(site, at, value->Type, width));
 }

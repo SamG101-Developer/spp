@@ -345,9 +345,12 @@ struct spp::analyse::utils::generic_inference::GenericSolver::_CompVal {
   Shared<TypeAst> Site;
 
   /// Its identity when read back from one that is closed (a pack's list, "CompKey::OfPack", whatever it holds),
-  /// which spelling and keying again would give back; else keyed from "Val" or "Elems" where it is read.
+  /// which spelling and keying again would give back; else keyed from "Val" or "Elems" the first time it is read
+  /// ("_ValCompId"), and kept: a value is not changed once offered, and the solver keys in one scope. "IsKeyed" tells a
+  /// value that keys to nothing from one not keyed yet.
   bool IsPack = false;
-  scopes::CompId Id = nullptr;
+  mutable scopes::CompId Id = nullptr;
+  mutable bool IsKeyed = false;
   Vec<Shared<ExpressionAst>> Elems;
 };
 
@@ -683,12 +686,13 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ValCompId(
   _CompVal const &val) const -> scopes::CompId {
   // A value's identity; a pack's is its list ("CompKey::OfPack"), an element naming a bound pack spliced in.
   auto const &scope = *_Sm->CurrentScope;
-  if (val.Id != nullptr) { return val.Id; }
-  if (not val.IsPack) { return scope.CompIdOf(*val.Val); }
+  if (val.Id != nullptr or val.IsKeyed) { return val.Id; }
+  val.IsKeyed = true;
+  if (not val.IsPack) { return val.Id = scope.CompIdOf(*val.Val); }
   const auto elems = val.Elems
     | genex::views::transform([&scope](auto const &elem) { return scope.CompIdOf(*elem); })
     | genex::to<Vec>();
-  return scopes::CompPackIdOf(elems);
+  return val.Id = scopes::CompPackIdOf(elems);
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::_CompValOf(

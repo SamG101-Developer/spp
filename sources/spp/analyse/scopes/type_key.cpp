@@ -13,8 +13,10 @@ import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.utils.ice;
 import spp.utils.interner;
+import spp.utils.numbers;
 import spp.utils.types;
 import genex;
+import llvm;
 import std;
 
 namespace spp::analyse::scopes {
@@ -165,11 +167,17 @@ auto spp::analyse::scopes::StableCompareNodes(
   }
   if (const auto c = lhs.Val.index() <=> rhs.Val.index(); std::is_neq(c)) { return c; }
   if (const auto l = lhs.AsInt(); l != nullptr) {
-    if (const auto c = *l <=> *rhs.AsInt(); std::is_neq(c)) { return c; }
+    if (const auto c = spp::utils::numbers::CompareInts(*l, *rhs.AsInt()); std::is_neq(c)) { return c; }
   }
   if (const auto l = lhs.AsFloat(); l != nullptr) {
-    if (const auto c = *l <=> *rhs.AsFloat(); std::is_neq(c)) { return c; }
-    if (const auto c = rhs.NegativeZero <=> lhs.NegativeZero; std::is_neq(c)) { return c; }
+    // By value (finite, of one format: the suffix compared above), then "-0.0" before "0.0".
+    auto const &r = *rhs.AsFloat();
+    switch (l->compare(r)) {
+      case llvm::APFloat::cmpLessThan: return Ordering::less;
+      case llvm::APFloat::cmpGreaterThan: return Ordering::greater;
+      default: break;
+    }
+    if (const auto c = r.isNegative() <=> l->isNegative(); std::is_neq(c)) { return c; }
   }
   if (const auto l = lhs.AsBool(); l != nullptr) {
     if (const auto c = *l <=> *rhs.AsBool(); std::is_neq(c)) { return c; }
