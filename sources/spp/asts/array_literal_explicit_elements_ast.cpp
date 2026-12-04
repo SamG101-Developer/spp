@@ -242,18 +242,8 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::EvaluateCompTime(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // Convert the inner elements to compile-time values. One that has none raises
-  // in its own evaluation.
-  auto cmp_elems = Vec<Unique<ExpressionAst>>();
-  for (auto const &elem : Elems) {
-    elem->EvaluateCompTime(sm, meta);
-    cmp_elems.emplace_back(std::move(meta->CompTimeResult));
-  }
-
-  // Wrap the comp-time array value, in the translated asts derived from
-  // requesting comp-time evaluation. It keeps the type stage 7 settled on.
-  auto result = MakeUnique<ArrayLiteralExplicitElementsAst>(
-    nullptr, std::move(cmp_elems), nullptr);
+  // The array of its elements' values. It keeps the type stage 7 settled on.
+  auto result = MakeUnique<ArrayLiteralExplicitElementsAst>(nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
   result->_InferredType = _InferredType;
   meta->CompTimeResult = std::move(result);
 }

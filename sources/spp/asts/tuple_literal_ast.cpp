@@ -225,18 +225,9 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
 
 auto spp::asts::TupleLiteralAst::EvaluateCompTime(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // Convert the inner elements to compile-time values. They are
-  // only read, as an array literal's are.
-  auto cmp_elems = Vec<Unique<ExpressionAst>>();
-  for (auto const &elem : Elems) {
-    elem->EvaluateCompTime(sm, meta);
-    cmp_elems.emplace_back(std::move(meta->CompTimeResult));
-  }
-
-  // Wrap the compile-time tuple value. It keeps the type stage 7
-  // settled on ("(None, 1_u64)" as an "(Opt[U64], U64)"), as an
-  // array literal's value does, not its elements' own.
-  auto result = MakeUnique<TupleLiteralAst>(nullptr, std::move(cmp_elems), nullptr);
+  // The tuple of its elements' values. It keeps the type stage 7 settled on ("(None, 1_u64)" as an
+  // "(Opt[U64], U64)"), as an array literal's value does, not its elements' own.
+  auto result = MakeUnique<TupleLiteralAst>(nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
   result->_InferredType = _InferredType;
   meta->CompTimeResult = std::move(result);
 }
