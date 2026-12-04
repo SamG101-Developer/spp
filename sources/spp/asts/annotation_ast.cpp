@@ -240,7 +240,7 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
       if (cls_ctx) {
         cls_ctx->FfiAnnotation = this;
         const auto cls_sym = sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name);
-        if (cls_sym->DeclaredAbi == nullptr) { cls_sym->DeclaredAbi = &codegen::GetCAbi(); }
+        if (cls_sym->Markers.DeclaredAbi == nullptr) { cls_sym->Markers.DeclaredAbi = &codegen::GetCAbi(); }
       }
       break;
 
@@ -254,7 +254,7 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
       }
       if (cls_ctx) {
         cls_ctx->ConvAnnotation = this;
-        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->DeclaredAbi = abi;
+        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.DeclaredAbi = abi;
       }
       break;
     }
@@ -268,22 +268,22 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
     // anything holding one may cross a thread boundary.
     case A::kZeroType:
       if (cls_ctx) {
-        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->IsDirectlyZeroType = true;
+        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.ZeroType = true;
         cls_ctx->ZeroTypeAnnotation = this;
       }
       break;
     case A::kThreadHazard:
-      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->IsDirectlyThreadHazard = true; }
+      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.ThreadHazard = true; }
       break;
     case A::kMustUse:
-      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->IsDirectlyMustUse = true; }
+      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.MustUse = true; }
       break;
 
     // Mark a class as a smart pointer: one "T" behind one "NonNull[T]" (checked in stage 7), so "P[Label]" coerces
     // into "P[dyn W]" and "P[dyn W]" carries the vtable.
     case A::kSmartPointer:
       if (cls_ctx) {
-        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->IsDirectlySmartPointer = true;
+        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.SmartPointer = true;
         cls_ctx->SmartPointerAnnotation = this;
       }
       break;

@@ -288,7 +288,7 @@ auto spp::analyse::scopes::IsThreadSafeRec(
   if (not seen.insert(sym).second) { return true; }
 
   // A hazard stays one however it is wrapped.
-  if (DirectThreadMarker(sym, &TypeSymbol::IsDirectlyThreadHazard)) {
+  if (DirectMarker(sym, &TypeSymbol::TypeMarkers::ThreadHazard)) {
     return false;
   }
 
@@ -572,7 +572,7 @@ auto spp::analyse::scopes::TypeSymbol::_IsCopyable(bool &settled) const -> bool 
   if (IsGn()) {
     if (const auto bound = AsBound(); bound != this) {
       settled = false;
-      return IsDirectlyCopyable or bound->_IsCopyable(settled);
+      return Markers.Copyable or bound->_IsCopyable(settled);
     }
   }
 
@@ -610,18 +610,16 @@ auto spp::analyse::scopes::TypeSymbol::_IsCopyable(bool &settled) const -> bool 
   // Use the normal test of if this symbol is directly
   // copyable, or if the symbol being derived from is
   // directly copyable.
-  return IsDirectlyCopyable
+  return Markers.Copyable
     or (DerivesFromSymbol != nullptr and DerivesFromSymbol->_IsCopyable(settled));
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsZeroType() const -> bool {
-  return IsDirectlyZeroType
-    or (DerivesFromSymbol != nullptr and DerivesFromSymbol->IsZeroType());
+  return DirectMarker(this, &TypeSymbol::TypeMarkers::ZeroType);
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsMustUse() const -> bool {
-  return IsDirectlyMustUse
-    or (DerivesFromSymbol != nullptr and DerivesFromSymbol->IsMustUse());
+  return DirectMarker(this, &TypeSymbol::TypeMarkers::MustUse);
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsGn() const -> bool {
@@ -746,9 +744,8 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(
   VisibilityFallback(visibility),
   Convention(convention),
   LlvmInfo(MakeShared<codegen::LlvmTypeSymbolInfo>()),
-  IsDirectlyCopyable(is_directly_copyable),
-  IsDirectlyZeroType(false),
   Serial(NextTypeSymbolSerial()) {
+  Markers.Copyable = is_directly_copyable;
 }
 
 spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
@@ -769,11 +766,7 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
   VisibilityFallback(that.VisibilityFallback),
   VisibilityFrom(that.VisibilityFrom),
   Convention(that.Convention),
-  IsDirectlyCopyable(that.IsDirectlyCopyable),
-  IsDirectlyZeroType(that.IsDirectlyZeroType),
-  IsDirectlyMustUse(that.IsDirectlyMustUse),
-  IsDirectlyThreadHazard(that.IsDirectlyThreadHazard),
-  DeclaredAbi(that.DeclaredAbi),
+  Markers(that.Markers),
   Serial(NextTypeSymbolSerial()) {
   // Shared rather than cloned: an alias's description is
   // fixed once resolved, and an instantiation of a generic
@@ -821,10 +814,7 @@ auto spp::analyse::scopes::TypeSymbol::BindTo(
   TypeSymbol const &target) -> void {
   Type = target.Type;
   LinkedScope = target.LinkedScope;
-  IsDirectlyCopyable = target.IsDirectlyCopyable;
-  IsDirectlyZeroType = target.IsDirectlyZeroType;
-  IsDirectlyMustUse = target.IsDirectlyMustUse;
-  DeclaredAbi = target.DeclaredAbi;
+  Markers = target.Markers;
   TypeConstraints = target.TypeConstraints;
 }
 

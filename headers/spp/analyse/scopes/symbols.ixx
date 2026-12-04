@@ -771,30 +771,28 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// contains all the alias information required.
   Shared<AliasInfo> Alias;
 
-  /// Track whether this type has been marked as copyable, with
-  /// the Copy type superimposition.
-  bool IsDirectlyCopyable = false;
+  /// What was written on this type itself (not inherited: "IsZeroType" and the others follow "DerivesFromSymbol").
+  /// One struct, so a copy or a binding takes all of them.
+  struct TypeMarkers {
+    /// Marked copyable, by the "Copy" superimposition.
+    bool Copyable = false;
 
-  /// Track whether this type has been marked as zero-type, with
-  /// the "!zero_type" annotation.
-  bool IsDirectlyZeroType = false;
+    /// Marked "!zero_type".
+    bool ZeroType = false;
 
-  /// Track whether this type has been marked as must-use, with the
-  /// "!must_use" annotation: a value of it is never discarded (E95).
-  bool IsDirectlyMustUse = false;
+    /// Marked "!must_use": a value of it is never discarded.
+    bool MustUse = false;
 
-  /// Track whether this type has been marked as a thread hazard
-  /// with the "!thread_hazard" annotation.
-  bool IsDirectlyThreadHazard = false;
+    /// Marked "!thread_hazard".
+    bool ThreadHazard = false;
 
-  /// Track whether this type has been marked as a smart pointer
-  /// with the "!smart_pointer" annotation (on the template).
-  bool IsDirectlySmartPointer = false;
+    /// Marked "!smart_pointer" (on the template).
+    bool SmartPointer = false;
 
-  /// The convention a "!conv" or "!ffi" annotation gave the class:
-  /// how its fields are laid out. Null for the default ("spp"); read
-  /// it through "codegen::AbiOf".
-  Abi const *DeclaredAbi = nullptr;
+    /// The convention a "!conv" or "!ffi" annotation gave the class: how its fields are laid out. Null for the
+    /// default ("spp"); read it through "codegen::AbiOf".
+    Abi const *DeclaredAbi = nullptr;
+  } Markers;
 
   /// The cached fully qualified name of this symbol. This is an
   /// expensive operation given how often it's used, so we can
