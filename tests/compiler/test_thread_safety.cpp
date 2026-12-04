@@ -106,6 +106,39 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A tuple holds its elements as a pack: one holding a hazard is a hazard, as an array of one is.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestThreadSafety,
+  test_invalid_tuple_holding_a_hazard_is_a_hazard, SppFunctionCallNoValidSignaturesError, R"(
+  use std::annotations::thread_hazard
+  use std::threading::safe::ThreadSafe
+
+  !thread_hazard
+  cls Haz { }
+
+  fun needs_safe[T: ThreadSafe](x: T) -> Void { std::mem::ops::drop(x) }
+
+  fun f() -> Void {
+    needs_safe((Haz(), 1_s32))
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestThreadSafety,
+  test_invalid_array_holding_a_hazard_is_a_hazard, SppFunctionCallNoValidSignaturesError, R"(
+  use std::annotations::thread_hazard
+  use std::threading::safe::ThreadSafe
+
+  !thread_hazard
+  cls Haz { }
+
+  fun needs_safe[T: ThreadSafe](x: T) -> Void { std::mem::ops::drop(x) }
+
+  fun f() -> Void {
+    needs_safe([Haz(), Haz()])
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestThreadSafety,
   test_invalid_rc_is_a_hazard, SppGenericConstraintError, R"(
