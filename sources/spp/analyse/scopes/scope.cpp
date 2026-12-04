@@ -808,14 +808,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
       ? SelfOwnerIn(scope)
       : Pair<TypeId, Scope const*>{scope.TypeIdOf(*lhs_type), nullptr};
 
-    if (owner != nullptr) {
-      const auto read = IsClosedTypeId(owner)
-        ? utils::comp_generics::FindCompMemberId(owner, member->Name->ToView(), self_block)
-        : nullptr;
-
-      if (read != nullptr) { return *read; }
-      return CompKey::OfMember(TypeIdWord(owner), member->Name->ToView());
-    }
+    if (owner != nullptr) { return *utils::comp_generics::MemberCompId(owner, member->Name->NameId(), self_block); }
   }
 
   // An element of a pack, a tuple or an array ("ws.0"): the element once the indexed identity has its elements, else
@@ -1811,7 +1804,7 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
       if (owner == nullptr) { return nullptr; }
       return MakeUnique<PostfixExpressionAst>(
         AstClone(owner.get()), MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
-          nullptr, MakeShared<IdentifierAst>(0uz, node.Text)));
+          nullptr, Shared<IdentifierAst>(IdentifierAst::OfNameId(node.Name))));
     }
 
     default:
