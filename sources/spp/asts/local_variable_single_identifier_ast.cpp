@@ -306,10 +306,11 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
 
 auto spp::asts::LocalVariableSingleIdentifierAst::EvaluateCompTime(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // The value is resolved before this binding is declared, then assigned into it.
+  // The owning "let" resolved the value before this binding is declared ("LetStatementInitializedAst"), so its result
+  // is taken, as a destructure's temporary takes it: resolving it again walked the value's scopes a second time, and a
+  // value with a scope of its own ("let a = { n + 1 }" in a "cmp fun") crashed.
   const auto _meta_guard = MetaGuard(meta);
   meta->AssignmentTarget = Alias != nullptr ? Alias->Name : Name;
-  meta->LetStatementValue->EvaluateCompTime(sm, meta);
   if (const auto sym = _Declare(sm); sym != nullptr) {
     // Can be nullptr for the materialization into $ symbols.
     sym->CompTimeValue = std::move(meta->CompTimeResult);
