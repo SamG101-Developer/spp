@@ -268,15 +268,15 @@ auto spp::asts::IdentifierAst::EvaluateCompTime(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
 
-  // Extract the value from the symbol table and return
-  // it.
+  // Extract the value from the symbol table and return it. The name was resolved when it was analysed, which comes
+  // first (an unknown one raises E26 there), so the symbol is found.
   const auto var_sym = sm->CurrentScope->FindVarSymbol(this);
+  SPP_ASSERT(var_sym != nullptr);
   auto tm = sm->NewManagerAt(var_sym->ScopeDefinedIn ? var_sym->ScopeDefinedIn : sm->CurrentScope);
 
   // An unbound comp generic has no value yet, and stands for
   // itself - as it does in a template's signature.
-  if (var_sym != nullptr
-    and var_sym->Kind == VariableKind::GnCompParam
+  if (var_sym->Kind == VariableKind::GnCompParam
     and var_sym->CompTimeValue == nullptr) {
     meta->CompTimeResult = AstClone(this);
     return;
@@ -284,14 +284,12 @@ auto spp::asts::IdentifierAst::EvaluateCompTime(
 
   // A constant stage 7 has not reached yet holds its value as
   // written, which is analysed and folded first.
-  if (var_sym != nullptr and var_sym->Stmt != nullptr) { var_sym->Stmt->AnalyseAhead(*this, sm, meta); }
+  if (var_sym->Stmt != nullptr) { var_sym->Stmt->AnalyseAhead(*this, sm, meta); }
 
   // Anything else resolves through its value, and having none
   // is an error.
-  auto *const value = var_sym != nullptr ? var_sym->CompTimeValue.get() : nullptr;
-  RaiseIf<SppCompTimeConstantError>(
-    var_sym != nullptr and value == nullptr,
-    ERR_ARGS(*this));
+  auto *const value = var_sym->CompTimeValue.get();
+  RaiseIf<SppCompTimeConstantError>(value == nullptr, ERR_ARGS(*this));
 
   // A constant whose value reaches its own symbol again has
   // no value to resolve to: the walk below would re-enter
