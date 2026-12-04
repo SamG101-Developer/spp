@@ -169,6 +169,7 @@ auto spp::analyse::scopes::StableCompareNodes(
   }
   if (const auto l = lhs.AsFloat(); l != nullptr) {
     if (const auto c = *l <=> *rhs.AsFloat(); std::is_neq(c)) { return c; }
+    if (const auto c = rhs.NegativeZero <=> lhs.NegativeZero; std::is_neq(c)) { return c; }
   }
   if (const auto l = lhs.AsBool(); l != nullptr) {
     if (const auto c = *l <=> *rhs.AsBool(); std::is_neq(c)) { return c; }

@@ -919,9 +919,11 @@ auto spp::analyse::utils::comp_time_intrinsics::ValueKeyOf(
   ExpressionAst const &lit) -> Opt<scopes::CompKey> {
   using scopes::CompKey;
   if (const auto flt = lit.To<FloatLiteralAst>(); flt != nullptr) {
-    const auto type = flt->TypeOrDefault();
-    const auto value = spp::utils::numbers::CanonicalFloat(spp::utils::numbers::ReadFloat(flt->BigVal(), type));
-    return value.has_value() ? Opt(CompKey::OfFloat(*value, type)) : Nullopt;
+    // Read as the token gives it ("ValueOf"), sign of zero included: "BigVal" drops it, and "-0.0" is its own value.
+    const auto float_val = ValueOf(*flt);
+    const auto value = spp::utils::numbers::CanonicalFloat(float_val);
+    const auto negative_zero = float_val.isZero() and float_val.isNegative();
+    return value.has_value() ? Opt(CompKey::OfFloat(*value, flt->TypeOrDefault(), negative_zero)) : Nullopt;
   }
   if (const auto i = lit.To<IntegerLiteralAst>(); i != nullptr) {
     return CompKey::OfInt(i->BigVal(), i->TypeOrDefault());
@@ -935,7 +937,9 @@ auto spp::analyse::utils::comp_time_intrinsics::LiteralOf(
   if (key.Kind != scopes::CompKey::Part::Value) { return nullptr; }
   if (auto const *const val = key.AsBool(); val != nullptr) { return BooleanLiteralAst::FromCppVal(*val); }
   if (auto const *const val = key.AsInt(); val != nullptr) { return IntegerLiteralAst::FromBigVal(*val, key.Text); }
-  if (auto const *const val = key.AsFloat(); val != nullptr) { return FloatLiteralAst::FromBigVal(*val, key.Text); }
+  if (auto const *const val = key.AsFloat(); val != nullptr) {
+    return key.NegativeZero ? FloatLiteralAst::FromText("-0.0", key.Text) : FloatLiteralAst::FromBigVal(*val, key.Text);
+  }
   return nullptr;
 }
 

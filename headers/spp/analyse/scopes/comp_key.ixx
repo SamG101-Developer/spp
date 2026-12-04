@@ -48,6 +48,10 @@ namespace spp::analyse::scopes {
     /// elements ("Array", "Tuple").
     Variant<numex::BigInt, numex::BigDec, bool> Val;
 
+    /// "Value": a float zero with its sign set ("-0.0_f32"). A distinct value (one that divides to "-inf", and a
+    /// function over it returns it), which "Val" cannot hold: a BigDec has no negative zero.
+    bool NegativeZero = false;
+
     /// Derived from the parts above when the node is interned ("InternCompKey"),
     /// as a type key's "HasSelf" and "ParamsNamedBy" are: the parameters it
     /// names, a comp parameter of its own and those of each type it names a
@@ -67,10 +71,10 @@ namespace spp::analyse::scopes {
 
     /// Create a comp key part for a float literal, using its big dec internal
     /// value, and type suffix.
-    static auto OfFloat(numex::BigDec value, const StrView suffix) -> CompKey {
+    static auto OfFloat(numex::BigDec value, const StrView suffix, const bool negative_zero = false) -> CompKey {
       return CompKey{
         .Kind = Part::Value, .Text = Str(suffix), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = value
+        .Type = 0, .Val = value, .NegativeZero = negative_zero
       };
     }
 
@@ -172,7 +176,7 @@ namespace spp::analyse::scopes {
     /// parts are interned, so the same parts are the same pointers.
     auto operator==(CompKey const &that) const -> bool {
       return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
-        and Type == that.Type and Val == that.Val;
+        and Type == that.Type and Val == that.Val and NegativeZero == that.NegativeZero;
     }
   };
 
@@ -195,7 +199,7 @@ namespace spp::analyse::scopes {
       mix(node.Type);
       mix(node.Val.index());
       if (const auto value = node.AsInt(); value != nullptr) { mix(value->Hash()); }
-      if (const auto value = node.AsFloat(); value != nullptr) { mix(value->Hash()); }
+      if (const auto value = node.AsFloat(); value != nullptr) { mix(value->Hash() + (node.NegativeZero ? 1 : 0)); }
       if (const auto value = node.AsBool(); value != nullptr) { mix(*value ? 2 : 1); }
       for (auto const *kid : node.Kids) { mix(reinterpret_cast<std::uintptr_t>(kid)); }
       return Hash<std::uint64_t>()(h);

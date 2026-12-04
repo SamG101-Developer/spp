@@ -140,7 +140,7 @@ auto spp::codegen::mangle::MangleCompKey(
     case Kind::Value:
       if (auto const *const value = node.AsBool(); value != nullptr) { return *value ? "Vtrue" : "Vfalse"; }
       if (auto const *const value = node.AsFloat(); value != nullptr) {
-        return "V" + value->ToString() + "_" + node.Text;
+        return "V" + Str(node.NegativeZero ? "-" : "") + value->ToString() + "_" + node.Text;
       }
       return "V" + node.AsInt()->ToString() + "_" + node.Text;
     case Kind::Param:
