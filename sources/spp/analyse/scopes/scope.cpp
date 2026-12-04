@@ -51,7 +51,6 @@ import spp.utils.numbers;
 import spp.utils.ptr;
 import spp.utils.stats;
 import genex;
-import numex.big_int;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, TypeKey);
@@ -709,13 +708,11 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // and "1.50_f64". A float is its value in its type's format,
   // as a folded one is ("FoldCompValues"), so "0.1_f32" and
   // "0.05_f32 + 0.05_f32" are one value too. One the type
-  // cannot hold is kept as written, for E16.
+  // cannot hold is kept as written (opaque), for E16.
   if (auto key = spp::analyse::utils::comp_time_intrinsics::ValueKeyOf(expr); key.has_value()) {
     return std::move(*key);
   }
-  if (const auto lit = expr.To<FloatLiteralAst>(); lit != nullptr) {
-    return CompKey::OfFloat(lit->BigVal(), lit->TypeOrDefault());
-  }
+  if (expr.To<FloatLiteralAst>() != nullptr) { return RecordedOpaque(expr, scope); }
 
   // A "cmp" constant ("k", "ns::k") is its value, keyed where
   // it is declared, as a literal is: "f[k]" and "f[5]" with
@@ -830,7 +827,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
       const auto of = InternCompKey(RawCompKey(*pf->Lhs, scope));
       if (const auto element = CompElementOf(of, index); element != nullptr) { return *element; }
       if (not of->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Opaque; })) {
-        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(numex::BigInt(index), "uz")));
+        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(static_cast<std::int64_t>(index)), "uz")));
       }
     }
   }
