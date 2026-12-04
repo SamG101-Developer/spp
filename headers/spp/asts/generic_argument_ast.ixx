@@ -58,12 +58,6 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   static auto NewComp(
     Shared<TypeAst> name, decltype(CompVal) val) -> Unique<GenericArgumentAst>;
 
-  static auto FromSymbol(
-    TypeSymbol const &sym) -> Unique<GenericArgumentAst>;
-
-  static auto FromSymbol(
-    VariableSymbol const &sym) -> Unique<GenericArgumentAst>;
-
   GenericArgumentAst(
     Shared<TypeAst> name,
     decltype(TokAssign) &&tok_assign,
