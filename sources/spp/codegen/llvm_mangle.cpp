@@ -281,18 +281,12 @@ auto spp::codegen::mangle::MangleTypeNameResolvingSelf(
 auto spp::codegen::mangle::MangleTypeName(
   analyse::scopes::TypeSymbol const &type_sym)
   -> Str {
-  // Cached on the symbol until the scope tree or a type's structure changes ("_CachedMangledName").
-  const auto linkage = analyse::scopes::ScopeLinkageGeneration();
-  const auto structure = analyse::scopes::TypeStructureGeneration();
-  if (type_sym._CachedMangledNameLinkageGen == linkage and type_sym._CachedMangledNameStructureGen == structure
-    and not type_sym._CachedMangledName.empty()) {
-    return type_sym._CachedMangledName;
-  }
-  auto out = MangleTypeNameUncached(type_sym);
-  type_sym._CachedMangledName = out;
-  type_sym._CachedMangledNameLinkageGen = linkage;
-  type_sym._CachedMangledNameStructureGen = structure;
-  return out;
+  // Cached on the symbol until a type's structure (or the scope tree) changes ("_CachedMangledName").
+  const auto generation = analyse::scopes::TypeStructureGeneration();
+  if (type_sym._CachedMangledNameGen == generation) { return type_sym._CachedMangledName; }
+  type_sym._CachedMangledName = MangleTypeNameUncached(type_sym);
+  type_sym._CachedMangledNameGen = generation;
+  return type_sym._CachedMangledName;
 }
 
 auto spp::codegen::mangle::MangleTypeNameUncached(
