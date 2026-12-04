@@ -12,7 +12,8 @@
 - [Sup attach is lazy + memoised](sup-attach-fixed-point.md) — attach once on first read
 - [Module-order failures](module-order-failures.md) — 5-10% of shuffled orders crash or fail; a use-after-free holding a reference into NormalSupBlocks; GlobSpp's sort hides it
 - [Lazy attach needs a clean context](lazy-attach-clean-context.md) — ResetContext under a heavy MetaGuard
-- [GetSupScopes is a snapshot](getsupscopes-snapshot.md) — SupScopeList; old const& was a UAF
+- [Instance ScopeDefinedIn](instance-declared-in.md) — concrete: the template's; over the asker's generics: the asker's (sup matching reads it)
+- [GetSupScopes is a snapshot](getsupscopes-snapshot.md) — SupScopeList (const& was a UAF); edit versions + Token; keep identical rewalks; unattached = stale
 - [Sup generics from the receiver](spp-sup-generics-from-receiver.md) — blanket/pack sups unbound at attach; ReceiverGns then BoundGnsOf bind them
 - [E60 is order-dependent](e60-double-extension-order-dependent.md) — CI-only from unsorted module glob order
 - [Tuple sup matching](tuple-sup-matching-broken.md) — history: tuple args were positional; gone in phase 11, tuples are ordinary classes

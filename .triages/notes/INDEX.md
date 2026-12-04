@@ -20,6 +20,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [types.ixx: aliases not wrappers](conventions/dead-code-sweep-skip-types.md) — Vec is a std::vector alias (N0.1); Opt, Path, Arr, Span, Func, FuncRef aliases (N0.2-3)
 - [import std, not STL headers](conventions/import-std-not-stl-headers.md) — no STL includes in a GMF for std facilities
 - [Spelled compares OK off hot path](conventions/spelled-compares-ok-off-hot-path.md) — one-place "self"/"T" checks stay; N2.1/N2.3 struck
+- [Interned ids over spelling](conventions/interned-ids-over-spelling.md) — type-system work keys/compares names by NameId (types too, since 3.6); strings only for real text
 - [[CHECKED] markers are the maintainer's](conventions/checked-markers-are-sams.md) — never add one; removing or folding a marked function is fine
 - [Check newer than apt](conventions/check-newer-than-apt.md) — any apt/brew-installed tool: compare upstream latest, pin if newer
 - [genex, not std::ranges](conventions/genex-not-std-ranges.md) — range algorithms via genex; add `import genex;`

@@ -1,7 +1,7 @@
 ---
 name: spp-perf-hot-path
 description: "spp compiler time has moved from type analysis to monomorphization; what's already optimised"
-updated: 2026-11-25
+updated: 2026-12-04
 ---
 
 Updated 2026-08-22 after a round of optimisation. Profile with a debug-build flamegraph over ./project;
@@ -14,8 +14,10 @@ pointers; `IdentifierAst` equality + hashing use the interned id (`spp-interned-
 
 **Two generation counters, deliberately separate** (`scope.ixx`): `ScopeLinkageGeneration` (parent
 re-parenting only) guards the FqName cache; `TypeStructureGeneration` (parent *and* sup-scope changes)
-guards the abstract-methods memo. Folding them into one doubled FqName's cost, because sup scopes are
-attached constantly during monomorphization and a qualified name doesn't depend on them.
+now only guards the mangled-name cache. Folding them into one doubled FqName's cost, because sup scopes are
+attached constantly during monomorphization and a qualified name doesn't depend on them. Since 2026-12-04 only a
+closure's re-parent bumps the linkage generation (26 bumps on generic-depth, was 1,594). The sup-scope caches key on
+per-scope edit versions and the list's token instead ([[getsupscopes-snapshot]]).
 
 **Where time is now**: monomorphization, not type analysis. `MakeSupInstance` ~25%,
 `FindOrMakeClsInstance` ~11%, AST `Clone` ~12%, `SubstituteGenerics` ~5%. Scope/symbol-table *cloning*
@@ -30,7 +32,8 @@ Also done: `NsParts`/`TypeParts` gained appending `*Into` forms, so a type chain
 rather than one per level (`ShiftForNamespacedType` 15.5% -> 8.0%, worth 7.5% of the run).
 
 **2026-09-29 (TypeId migration regressions, profiled with `perf record --call-graph dwarf` + a perf-script aggregator):**
-- **Nothing keyed on `TypeStructureGeneration` hits during stages 5.5 and 7.** Every instantiation bumps it. Validate a cached answer against the inputs instead: the abstract-methods memo now stores its `GetSupScopes` list and revalidates by comparing it.
+- **Nothing keyed on `TypeStructureGeneration` hits during stages 5.5 and 7.** Every instantiation bumps it. Validate a cached answer against the inputs instead: the abstract-methods memo now stores its `GetSupScopes` list and revalidates by comparing it (since 2026-12-04, by
+the list's token: [[getsupscopes-snapshot]]).
 - **`OnSupScopesRead` must return before `MetaGuard`** when the scope is already attached. `GetSupScopes()` now uses its cache during 5.5 as well.
 - **`FindInSupScopesByParam` re-walked diamonds without a seen set.** It now uses `GetSupScopes()`.
 - **`CheckConflictingTypeOrCmpStatements`** returns early for a block with no `type`/`cmp`.

@@ -1,7 +1,7 @@
 ---
 name: alias-stamping-rules
 description: "How written-type stamps interact with aliases/`use`; the 2026-10-02 ./project breakage chain (U8 Self = template, Str[A=A], self-stamped use aliases) and the rules that fixed it"
-updated: 2026-11-30
+updated: 2026-12-04
 ---
 
 `RecordWrittenType` stamps a plain name with `WrittenTypeIdOf(sym)`; an alias stamps as **itself** (its address), which
@@ -34,3 +34,11 @@ scope to its Self's scope).
 **How to apply:** when a name resolves to the alias/template instead of the instance, check the stamp
 (`LastTypePart()->WrittenTypeId()` head kind 7 = `Symbol`) before anything else. Related: [[use-imports-are-alias-symbols]],
 [[alias-names-read-where-written]], [[pure-lookup-blocked-on-typeid]].
+
+**An early-stamped target is keyed once (2026-12-04, scopes-simplify 4.3).** `TypeSymbol::AliasTargetId` reads a
+target's stamp. When that stamp still has an unresolved part (stamped before `Buf::n` could be read), it keys the
+target again in `WrittenIn`. That re-key cost 2.9% of generic-depth (about 9,900 calls at about 39k instructions
+each), because it was never kept. It is now kept in `AliasInfo::_Keyed`, but only once it keys resolved, and only for
+the same `Resolved` AST (held) and `WrittenIn`. The stamp itself is not rewritten: stamps drive `FindTypeSymbol`.
+**How to apply:** a new reader of an alias's target goes through `AliasTargetId`, not its own `TypeIdOf` of
+`Resolved`. Clearing or reassigning `Resolved` needs nothing more: the cache misses by itself.
