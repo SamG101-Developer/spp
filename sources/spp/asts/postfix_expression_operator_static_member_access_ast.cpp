@@ -239,7 +239,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::EvaluateCompTime
   // Handle accessing a symbol on a type.
   if (_LhsTypeSymbol != nullptr) {
     if (const auto owner = NameTypeIdOf(*_LhsTypeSymbol); IsClosedTypeId(owner)) {
-      if (const auto read = comp_generics::FindCompMemberId(owner, Name->ToView()); read != nullptr) {
+      if (const auto read = comp_generics::FindCompMemberId(owner, Name->NameId()); read != nullptr) {
         if (const auto value = sm->CurrentScope->CompAstOf(read);
           value != nullptr and value->To<LiteralAst>() != nullptr) {
           meta->CompTimeResult = AstClone(value.get());
@@ -247,28 +247,13 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::EvaluateCompTime
         }
       }
     }
-    const auto sym = _Resolve(sm);
-    if (sym->Stmt != nullptr) { sym->Stmt->AnalyseAhead(*this, sm, meta); }
-
-    // Prevent loops of "cmp a = Self::b" and "cmp b = Self::a",
-    // as this is impossiblt to provide a value.
-    using comp_generics::CompTimeResolutionGuard;
-    RaiseIf<SppCompTimeConstantError>(
-      CompTimeResolutionGuard::IsResolving(sym),
-      ERR_ARGS(*this));
-    const auto _guard = CompTimeResolutionGuard(sym);
-    auto tm = sm->NewManagerAt(_LhsTypeSymbol->LinkedScope);
-    sym->OwnCompTimeValue()->EvaluateCompTime(&tm, meta);
-    meta->CompTimeResult = AstClone(meta->CompTimeResult);
+    comp_generics::EvaluateConstant(*_Resolve(sm), *this, _LhsTypeSymbol->LinkedScope, sm, meta);
     return;
   }
 
-  // Handle accessing a variable on a namespace: a constant stage 7
-  // has not reached yet is analysed and folded first.
-  // Todo: Do we need to evaluate the value?
+  // A constant in a namespace, read where it is declared.
   const auto sym = _Resolve(sm);
-  if (sym->Stmt != nullptr) { sym->Stmt->AnalyseAhead(*this, sm, meta); }
-  meta->CompTimeResult = AstClone(sym->CompTimeValue->To<ExpressionAst>());
+  comp_generics::EvaluateConstant(*sym, *this, sym->ScopeDefinedIn ? sym->ScopeDefinedIn : sm->CurrentScope, sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferType(

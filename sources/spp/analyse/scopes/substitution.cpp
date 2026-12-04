@@ -162,13 +162,7 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
       // access.
       case CompKey::Part::Member: {
         const auto owner = SubstituteTypeId(TypeIdOfWord(id->Type), subst);
-        if (owner == nullptr) { return nullptr; }
-        if (IsClosedTypeId(owner)) {
-          if (const auto read = utils::comp_generics::FindCompMemberId(owner, id->Text); read != nullptr) {
-            return read;
-          }
-        }
-        return InternCompKey(CompKey::OfMember(TypeIdWord(owner), id->Text));
+        return owner != nullptr ? utils::comp_generics::MemberCompId(owner, id->Name) : nullptr;
       }
 
       // For a comp param part, call the bound function to

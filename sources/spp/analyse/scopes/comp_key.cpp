@@ -15,7 +15,7 @@ namespace spp::analyse::scopes {
   /// is closed and its constant cannot be reached yet. An open
   /// type's constant is read once a substitution closes it.
   static auto MemberUnresolved(
-    const std::uint64_t type, const StrView name) -> bool;
+    std::uint64_t type, spp::utils::InternedId name) -> bool;
 
   /// Fill a node's derived summaries ("CompKey::Named",
   /// "CompKey::HasSelf") from its parts, which are interned.
@@ -23,7 +23,7 @@ namespace spp::analyse::scopes {
 }
 
 auto spp::analyse::scopes::MemberUnresolved(
-  const std::uint64_t type, const StrView name) -> bool {
+  const std::uint64_t type, const spp::utils::InternedId name) -> bool {
   // Check if the type has the unresolved flag set, or its
   // constant can't be reached.
   const auto owner = TypeIdOfWord(type);
@@ -164,7 +164,7 @@ auto spp::analyse::scopes::IsReadableCompId(
   // A readable comp id is a comp id that doesn't have any
   // unresolved parts. It can have generic parts however.
   return id != nullptr and not id->Any([](CompKey const &part) {
-    return part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Text);
+    return part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Name);
   });
 }
 

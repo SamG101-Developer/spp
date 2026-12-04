@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
@@ -187,16 +188,8 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
   // it folds to.
   // Cleared first, so a size that folds to nothing is reported rather than taking an earlier result.
   sm->MoveOutOfCurrentScope();
-  auto tm = sm->NewManagerAt(_SizeScope);
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->CompTimeResult = nullptr;
-    _AnalysedSize->EvaluateCompTime(&tm, meta);
-    RaiseIf<SppCompTimeConstantError>(
-      meta->CompTimeResult == nullptr,
-      ERR_ARGS(*_AnalysedSize));
-    Size = AstClone(meta->CompTimeResult);
-  }
+  Size = analyse::utils::comp_generics::EvaluateIn(*_AnalysedSize, _SizeScope, sm, meta);
+  RaiseIf<SppCompTimeConstantError>(Size == nullptr, ERR_ARGS(*_AnalysedSize));
 
   _ArrayType = ArrayType(
     TokL->PosStart(), AstCloneShared(elem_type), AstClone(Size));

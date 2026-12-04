@@ -66,6 +66,11 @@ spp::asts::IdentifierAst::IdentifierAst(
   _NameId(name_id) {
 }
 
+auto spp::asts::IdentifierAst::OfNameId(
+  const spp::utils::InternedId name_id) -> Unique<IdentifierAst> {
+  return Unique<IdentifierAst>(new IdentifierAst(0uz, Str(spp::utils::InternedText(name_id)), name_id));
+}
+
 auto spp::asts::IdentifierAst::MappedFromTok(
   TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst> {
   //
@@ -272,7 +277,6 @@ auto spp::asts::IdentifierAst::EvaluateCompTime(
   // first (an unknown one raises E26 there), so the symbol is found.
   const auto var_sym = sm->CurrentScope->FindVarSymbol(this);
   SPP_ASSERT(var_sym != nullptr);
-  auto tm = sm->NewManagerAt(var_sym->ScopeDefinedIn ? var_sym->ScopeDefinedIn : sm->CurrentScope);
 
   // An unbound comp generic has no value yet, and stands for
   // itself - as it does in a template's signature.
@@ -282,26 +286,9 @@ auto spp::asts::IdentifierAst::EvaluateCompTime(
     return;
   }
 
-  // A constant stage 7 has not reached yet holds its value as
-  // written, which is analysed and folded first.
-  if (var_sym->Stmt != nullptr) { var_sym->Stmt->AnalyseAhead(*this, sm, meta); }
-
-  // Anything else resolves through its value, and having none
-  // is an error.
-  auto *const value = var_sym->CompTimeValue.get();
-  RaiseIf<SppCompTimeConstantError>(value == nullptr, ERR_ARGS(*this));
-
-  // A constant whose value reaches its own symbol again has
-  // no value to resolve to: the walk below would re-enter
-  // here for the same symbol and never terminate.
-  RaiseIf<SppCompTimeConstantError>(
-    comp_generics::CompTimeResolutionGuard::IsResolving(var_sym),
-    ERR_ARGS(*this));
-
-  // Call the inner resolution on the provided value for
-  // "walking" the comptime resolution.
-  const auto guard = comp_generics::CompTimeResolutionGuard(var_sym);
-  value->EvaluateCompTime(&tm, meta);
+  // Anything else resolves through its value, read where it is declared.
+  comp_generics::EvaluateConstant(
+    *var_sym, *this, var_sym->ScopeDefinedIn ? var_sym->ScopeDefinedIn : sm->CurrentScope, sm, meta);
 }
 
 auto spp::asts::IdentifierAst::InferType(

@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
@@ -300,16 +301,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
       var_sym->CompTimeValue = AstClone(Value);
     }
     else {
-      // The resolution takes the first "case" branch that matches,
-      // leaving the others' scopes unwalked, so it walks a manager
-      // of its own.
-      auto tm = sm->NewManagerAt(sm->CurrentScope);
-      {
-        const auto _meta_guard = MetaGuard(meta);
-        meta->CompTimeResult = nullptr;
-        Value->EvaluateCompTime(&tm, meta);
-        _FoldedValue = std::move(meta->CompTimeResult);
-      }
+      _FoldedValue = analyse::utils::comp_generics::EvaluateIn(*Value, sm->CurrentScope, sm, meta);
       var_sym->CompTimeValue = AstClone(_FoldedValue);
 
       // Use the hook to record information for the resolution and
