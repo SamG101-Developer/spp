@@ -12,7 +12,6 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.member_lookup;
-import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.array_literal_repeated_element_ast;
@@ -27,23 +26,16 @@ import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
-import spp.asts.token_ast;
-import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_size;
-import spp.lex.lexer;
-import spp.parse.parser_spp;
 import spp.utils.functions;
-import spp.utils.interner;
 import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, CompId);
 use_alias(spp::analyse::scopes, CompKey);
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
@@ -58,7 +50,6 @@ use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, LiteralAst);
 use_alias(spp::asts, ParenthesisedExpressionAst);
-use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::comp_generics {

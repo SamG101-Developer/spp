@@ -194,9 +194,7 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
           }
           elems.push_back(value);
         }
-        if (IsPackCompId(id)) { return InternCompKey(CompKey::OfPack(std::move(elems))); }
-        if (id->Kind == CompKey::Part::Array) { return InternCompKey(CompKey::OfArray(std::move(elems))); }
-        return InternCompKey(CompKey::OfTuple(std::move(elems)));
+        return InternCompKey(CompKey{.Kind = id->Kind, .Kids = std::move(elems)});
       }
 
       // For the binary operator, rewrite the left- and

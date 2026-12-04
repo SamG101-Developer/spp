@@ -2,8 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 module spp.analyse.utils.comp_time_intrinsics;
-import spp.analyse.errors.semantic_error;
-import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
@@ -28,9 +26,6 @@ import spp.asts.type_ast;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_size;
 import spp.codegen.llvm_target;
-import spp.lex.lexer;
-import spp.lex.tokens;
-import spp.parse.parser_spp;
 import spp.utils.ice;
 import spp.utils.numbers;
 import spp.utils.strings;
@@ -39,7 +34,6 @@ import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
-use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, BooleanLiteralAst);

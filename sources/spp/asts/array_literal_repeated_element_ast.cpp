@@ -235,7 +235,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage11_CodeGen(
   // The length, from the generic comp arg (always resolved by now), and the
   // element, generated once and repeated into every slot. The array lowers to
   // the llvm "[T x n]" type.
-  const auto n = std::stoull(Size->To<IntegerLiteralAst>()->Val->TokenData);
+  const auto n = Size->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   const auto llvm_elem = Elem->Stage11_CodeGen(sm, meta, ctx);
   SPP_ASSERT(llvm_elem != nullptr);
   SkipSizeScope(sm);

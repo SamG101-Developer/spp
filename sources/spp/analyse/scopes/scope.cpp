@@ -744,7 +744,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
 
   if (const auto rep = expr.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
     const auto size = RawCompKey(*rep->Size, scope);
-    const auto count = size.AsInt() != nullptr ? spp::utils::numbers::ToU64(*size.AsInt()) : Nullopt;
+    const auto count = U64Of(&size);
     constexpr auto kMaxExpandedRepeat = 4096uz;
     if (count.has_value() and *count > 0 and *count <= kMaxExpandedRepeat) {
       const auto elem = InternCompKey(RawCompKey(*rep->Elem, scope));

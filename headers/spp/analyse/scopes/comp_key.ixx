@@ -78,83 +78,57 @@ namespace spp::analyse::scopes {
     /// internal value, and type suffix.
     static auto OfInt(llvm::APInt const &value, const StrView suffix) -> CompKey {
       // Trimmed here as well, so a key is canonical however its value was made.
-      return CompKey{
-        .Kind = Part::Value, .Text = Str(suffix), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = IntValue{value.trunc(std::max(value.getSignificantBits(), 1u))}
-      };
+      const auto bits = std::max(value.getSignificantBits(), 1u);
+      return {.Kind = Part::Value, .Text = Str(suffix), .Val = IntValue{value.trunc(bits)}};
     }
 
     /// Create a comp key part for a float, by its value in its type's format (finite), and its type suffix.
     static auto OfFloat(llvm::APFloat value, const StrView suffix) -> CompKey {
-      return CompKey{
-        .Kind = Part::Value, .Text = Str(suffix), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = FloatValue{std::move(value)}
-      };
+      return {.Kind = Part::Value, .Text = Str(suffix), .Val = FloatValue{std::move(value)}};
     }
 
     /// Create a comp key part for a bool literal, using the raw bool value.
     static auto OfBool(const bool value) -> CompKey {
-      return CompKey{
-        .Kind = Part::Value, .Text = {}, .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = value
-      };
+      return {.Kind = Part::Value, .Val = value};
     }
 
     /// A comp parameter, by its "ParamId", and a constant named through a type,
     /// the type by its "TypeId"'s word ("Box[S32]::N").
     static auto OfParam(const std::uint64_t param_id) -> CompKey {
-      return CompKey{
-        .Kind = Part::Param, .Text = {}, .ParamId = param_id, .Kids = {},
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Param, .ParamId = param_id};
     }
 
     /// A comp parameter, by its interned owning type, and the name that is
     /// being accessed.
     static auto OfMember(const std::uint64_t type, const StrView name) -> CompKey {
-      return CompKey{
-        .Kind = Part::Member, .Text = Str(name), .ParamId = 0, .Kids = {},
-        .Type = type, .Val = {}
-      };
+      return {.Kind = Part::Member, .Text = Str(name), .Type = type};
     }
 
     /// The fallback "opaque" version for all non-specialized asts.
     static auto OfOpaque(const StrView spelling) -> CompKey {
-      return CompKey{
-        .Kind = Part::Opaque, .Text = Str(spelling), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Opaque, .Text = Str(spelling)};
     }
 
     /// A comp pack's list of interned elements.
     static auto OfPack(Vec<CompKey const*> elems) -> CompKey {
-      return CompKey{
-        .Kind = Part::Pack, .Text = {}, .ParamId = 0, .Kids = std::move(elems),
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Pack, .Kids = std::move(elems)};
     }
 
     /// A tuple value of interned elements.
     static auto OfTuple(Vec<CompKey const*> elems) -> CompKey {
-      return CompKey{
-        .Kind = Part::Tuple, .Text = {}, .ParamId = 0, .Kids = std::move(elems),
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Tuple, .Kids = std::move(elems)};
     }
 
     /// An array value of interned elements, a repeated one ("[x; 2_uz]") as its
     /// copies.
     static auto OfArray(Vec<CompKey const*> elems) -> CompKey {
-      return CompKey{
-        .Kind = Part::Array, .Text = {}, .ParamId = 0, .Kids = std::move(elems),
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Array, .Kids = std::move(elems)};
     }
 
     /// The binary expression where its two operands are stored as kids and the
     /// operator as the text.
     static auto OfOp(const StrView op, CompKey const *lhs, CompKey const *rhs) -> CompKey {
-      return CompKey{.Kind = Part::Op, .Text = Str(op), .ParamId = 0, .Kids = {lhs, rhs}, .Type = 0, .Val = {}};
+      return {.Kind = Part::Op, .Text = Str(op), .Kids = {lhs, rhs}};
     }
 
     /// The reverse integer creator - extract the integer value from a node.
