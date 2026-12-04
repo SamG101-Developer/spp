@@ -149,7 +149,7 @@ auto spp::codegen::mangle::MangleCompKey(
     case Kind::Opaque:
       return "O" + std::to_string(node.Text.size()) + ":" + node.Text;
     case Kind::Member:
-      return "M" + std::to_string(node.Type) + "." + node.Text;
+      return "M" + std::to_string(node.Type) + "." + Str(spp::utils::InternedText(node.Name));
     case Kind::Pack: {
       auto out = Str("P(");
       for (auto i = 0uz; i < node.Kids.size(); ++i) {

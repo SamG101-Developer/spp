@@ -57,9 +57,8 @@ namespace spp::analyse::utils::comp_time_intrinsics {
 
       explicit AssigningFn(Unique<CompTimeFn> op) : Op(std::move(op)) {}
 
-      auto Invoke(Vec<Unique<ExpressionAst>> &args) -> Unique<ExpressionAst> override {
-        Op->Ctx = Ctx;
-        args[0] = Op->Invoke(args);
+      auto Invoke(CompTimeCtx const &ctx, Vec<Unique<ExpressionAst>> &args) -> Unique<ExpressionAst> override {
+        args[0] = Op->Invoke(ctx, args);
         return nullptr;
       }
     };

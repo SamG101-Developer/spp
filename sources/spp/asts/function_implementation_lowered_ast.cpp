@@ -145,10 +145,9 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   // is invoked from, all operand analysis must be fired
   // off from here.
   _ValidateOperands(extracted_args, meta);
-  meta->CompTimeResult =
-    lowered_cmp_code
-    .PreloadGns(sm, meta, meta->CompTimeCall.GnTypeArgs, meta->CompTimeCall.GnCompArgs)
-    .Invoke(extracted_args);
+  const auto ctx = analyse::utils::comp_time_intrinsics::CompTimeCtx{
+    .Sm = sm, .Meta = meta, .GnTypeArgs = meta->CompTimeCall.GnTypeArgs, .GnCompArgs = meta->CompTimeCall.GnCompArgs};
+  meta->CompTimeResult = lowered_cmp_code.Invoke(ctx, extracted_args);
 
   // An "_assign" builtin writes its "&mut" operand ("Assigning"):
   // the arguments go back as they were left, for the call to

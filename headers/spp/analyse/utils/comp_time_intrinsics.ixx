@@ -41,24 +41,14 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     decltype(asts::meta::CompTimeCallArgs::GnCompArgs) GnCompArgs;
   };
 
+  /// A builtin's comp-time function, kept in the builtins' table: the call's context is passed to each call, not
+  /// stored, so the table holds nothing of any one call.
   SPP_EXP_CLS struct CompTimeFn {
-    CompTimeCtx Ctx;
-
     virtual ~CompTimeFn() = default;
 
     virtual auto Invoke(
-      Vec<Unique<ExpressionAst>> &args)
+      CompTimeCtx const &ctx, Vec<Unique<ExpressionAst>> &args)
       -> Unique<ExpressionAst> = 0;
-
-    auto PreloadGns(
-      ScopeManager *sm,
-      asts::meta::CompilerMetaData *meta,
-      decltype(asts::meta::CompTimeCallArgs::GnTypeArgs) gn_type_args,
-      decltype(asts::meta::CompTimeCallArgs::GnCompArgs) gn_comp_args)
-      -> CompTimeFn& {
-      Ctx = {.Sm = sm, .Meta = meta, .GnTypeArgs = std::move(gn_type_args), .GnCompArgs = std::move(gn_comp_args)};
-      return *this;
-    }
   };
 
   /// A builtin's comp-time function, given its arguments as its parameters'
@@ -74,19 +64,19 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     }
 
     auto Invoke(
-      Vec<Unique<asts::ExpressionAst>> &args)
+      CompTimeCtx const &ctx, Vec<Unique<asts::ExpressionAst>> &args)
       -> Unique<asts::ExpressionAst> override {
-      return _InvokeImpl(args, std::index_sequence_for<Args...>{});
+      return _InvokeImpl(ctx, args, std::index_sequence_for<Args...>{});
     }
 
   private:
     template <std::size_t... I>
     auto _InvokeImpl(
-      Vec<Unique<asts::ExpressionAst>> &args,
+      [[maybe_unused]] CompTimeCtx const &ctx, Vec<Unique<asts::ExpressionAst>> &args,
       std::index_sequence<I...>)
       -> Unique<asts::ExpressionAst> {
       const auto call = [&] {
-        if constexpr (WithCtx) { return fn(Ctx, ArgAs<Args>(*args[I])...); }
+        if constexpr (WithCtx) { return fn(ctx, ArgAs<Args>(*args[I])...); }
         else { return fn(ArgAs<Args>(*args[I])...); }
       };
       if constexpr (std::is_void_v<Ret>) {

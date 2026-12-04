@@ -3,6 +3,7 @@ module;
 
 export module spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.type_key;
+import spp.utils.interner;
 import spp.utils.stats;
 import spp.utils.types;
 import genex;
@@ -45,7 +46,7 @@ namespace spp::analyse::scopes {
     Part Kind = Part::Value;
 
     /// "Value": an [integer/float]'s type suffix; "Op": the operator ("+");
-    /// "Opaque": the spelling; "Member": the constant's name
+    /// "Opaque": the spelling
     Str Text;
 
     /// "Param": the comp parameter's "ParamId"
@@ -60,6 +61,9 @@ namespace spp::analyse::scopes {
     /// "Member": the type the constant is named through, as its "TypeId"'s
     /// word.
     std::uint64_t Type = 0;
+
+    /// "Member": the constant's name, by its interned id.
+    spp::utils::InternedId Name = spp::utils::InternedId::Empty;
 
     /// "Value": the value, an integer, a float or a bool. These are the only 3
     /// literals that will fill a cmp raw; an array or a tuple of them is its
@@ -100,8 +104,8 @@ namespace spp::analyse::scopes {
 
     /// A comp parameter, by its interned owning type, and the name that is
     /// being accessed.
-    static auto OfMember(const std::uint64_t type, const StrView name) -> CompKey {
-      return {.Kind = Part::Member, .Text = Str(name), .Type = type};
+    static auto OfMember(const std::uint64_t type, const spp::utils::InternedId name) -> CompKey {
+      return {.Kind = Part::Member, .Type = type, .Name = name};
     }
 
     /// The fallback "opaque" version for all non-specialized asts.
@@ -160,7 +164,7 @@ namespace spp::analyse::scopes {
     /// parts are interned, so the same parts are the same pointers.
     auto operator==(CompKey const &that) const -> bool {
       return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
-        and Type == that.Type and Val == that.Val;
+        and Type == that.Type and Name == that.Name and Val == that.Val;
     }
   };
 
@@ -181,6 +185,7 @@ namespace spp::analyse::scopes {
       mix(Hash<StrView>()(node.Text));
       mix(node.ParamId);
       mix(node.Type);
+      mix(static_cast<std::uint64_t>(node.Name));
       mix(node.Val.index());
       if (const auto value = node.AsInt(); value != nullptr) {
         mix(value->getBitWidth());

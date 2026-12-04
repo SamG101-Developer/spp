@@ -8,6 +8,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.expression_ast;
@@ -124,13 +125,9 @@ auto spp::analyse::utils::comp_constraints::FindUnmetAtom(
         enclosing = named[0];
       }
       else {
-        auto written_sm = sm.NewManagerAt(const_cast<Scope*>(&written_scope));
-        const auto _meta_guard = MetaGuard(&meta);
-        meta.CompTimeResult = nullptr;
-        read->Stage7_AnalyseSemantics(&written_sm, &meta);
-        read->EvaluateCompTime(&written_sm, &meta);
-        if (meta.CompTimeResult != nullptr) {
-          if (auto const *const truth = written_scope.CompIdOf(*meta.CompTimeResult)->AsBool(); truth != nullptr) {
+        const auto value = comp_generics::EvaluateIn(*read, const_cast<Scope*>(&written_scope), &sm, &meta, true);
+        if (value != nullptr) {
+          if (auto const *const truth = written_scope.CompIdOf(*value)->AsBool(); truth != nullptr) {
             verdict = *truth ? AtomVerdict::Met : AtomVerdict::Unmet;
           }
         }
