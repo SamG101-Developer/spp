@@ -1437,7 +1437,7 @@ auto spp::analyse::scopes::Scope::ReadCompIn(const CompId written) const -> Comp
   // names a constant through ("Box[T]::n"), as "ReadIn".
   if (written == nullptr) { return nullptr; }
   auto const &params = ParamsNamedBy(written);
-  if (params.TypeParams.empty() and params.CompParams.empty()) { return written; }
+  if (params.IsEmpty()) { return written; }
   return SubstituteCompId(written, _BindingsOf(params));
 }
 
