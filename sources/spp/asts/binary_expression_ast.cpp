@@ -607,7 +607,7 @@ auto spp::asts::BinaryExpressionAst::EvaluateCompTime(
     }
     else if (_RhsScopeIsNext(*sm)) {
       sm->MoveToNextScope();
-      ignore = sm->SkipSubtree(sm->CurrentScope);
+      sm->SkipSubtree(sm->CurrentScope);
       sm->MoveOutOfCurrentScope();
     }
     return;

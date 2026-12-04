@@ -345,7 +345,7 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateCompTime(
       ? meta->CompTimeResult->To<BooleanLiteralAst>()
       : nullptr;
     if (cmp_pat_bool == nullptr or not cmp_pat_bool->IsTrue()) {
-      ignore = sm->SkipSubtree(sm->CurrentScope);
+      sm->SkipSubtree(sm->CurrentScope);
       continue;
     }
 
@@ -354,7 +354,7 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateCompTime(
       Guard->EvaluateCompTime(sm, meta);
       const auto cmp_guard_bool = meta->CompTimeResult ? meta->CompTimeResult->To<BooleanLiteralAst>() : nullptr;
       if (not cmp_guard_bool or not cmp_guard_bool->IsTrue()) {
-        ignore = sm->SkipSubtree(sm->CurrentScope);
+        sm->SkipSubtree(sm->CurrentScope);
         continue;
       }
     }

@@ -580,7 +580,7 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // emitted into it.
   if (FfiAnnotation != nullptr) {
     ctx->Builder.ClearInsertionPoint();
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     sm->MoveOutOfCurrentScope();
     return nullptr;
   }
@@ -590,7 +590,7 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // enclosing function meta data, and not the return type lookup, which a template's return type need not even
   // satisfy. Only its instantiations have bodies, and those are emitted below.
   if (llvm_func_target == nullptr) {
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     sm->MoveOutOfCurrentScope();
     _CodeGenGnSubstitutions(sm, meta, ctx);
     return nullptr;
@@ -823,7 +823,7 @@ auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
   }
 
   // Manual scope skipping.
-  ignore = sm->SkipSubtree(sm->CurrentScope);
+  sm->SkipSubtree(sm->CurrentScope);
   return nullptr;
 }
 
@@ -949,7 +949,7 @@ auto spp::asts::FunctionPrototypeAst::_SkipIfAnalysedAhead(
   // have built them, so it only has to step past them.
   if (_Stage7 != _Stage7Progress::kAnalysedAhead) { return false; }
   sm->MoveToNextScope();
-  ignore = sm->SkipSubtree(sm->CurrentScope);
+  sm->SkipSubtree(sm->CurrentScope);
   sm->MoveOutOfCurrentScope();
   _Stage7 = _Stage7Progress::kDone;
   return true;

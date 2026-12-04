@@ -223,7 +223,7 @@ auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
   // The scopes "AnalyseAhead" built are where this walk would
   // have built them, so it only has to step past them.
   if (_Stage7 == _Stage7Progress::kAnalysedAhead) {
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     _Stage7 = _Stage7Progress::kDone;
   }
   else {
@@ -380,7 +380,7 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
     or not type_predicates::IsTypeConcrete(*Type, *sm->CurrentScope)
     or (Value != nullptr and not analyse::scopes::IsClosedCompId(sm->CurrentScope->CompIdOf(*Value)))) {
     if (owns_scope) {
-      ignore = sm->SkipSubtree(sm->CurrentScope);
+      sm->SkipSubtree(sm->CurrentScope);
       sm->MoveOutOfCurrentScope();
     }
     return nullptr;
@@ -459,7 +459,7 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
   // value owns are stepped over rather than walked.
   var_sym->LlvmInfo->Alloca = llvm_global_var;
   if (owns_scope) {
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     sm->MoveOutOfCurrentScope();
   }
   return nullptr;
@@ -474,7 +474,7 @@ auto spp::asts::CmpStatementAst::Stage11_CodeGen(
   if (_Scope != nullptr) {
     sm->MoveToNextScope();
     SPP_ASSERT(sm->CurrentScope == _Scope);
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     sm->MoveOutOfCurrentScope();
   }
   return nullptr;

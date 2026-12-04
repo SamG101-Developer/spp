@@ -116,7 +116,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::SkipSizeScope(
   if (_SizeScope == nullptr) { return; }
   sm->MoveToNextScope();
   SPP_ASSERT(sm->CurrentScope == _SizeScope);
-  ignore = sm->SkipSubtree(sm->CurrentScope);
+  sm->SkipSubtree(sm->CurrentScope);
   sm->MoveOutOfCurrentScope();
 }
 
@@ -218,7 +218,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage8_CheckMemory(
     _AnalysedSize->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
       *_AnalysedSize, *TokSemicolon, *sm, meta, {.MarkMoves = false});
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     sm->MoveOutOfCurrentScope();
   }
 }

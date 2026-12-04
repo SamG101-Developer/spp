@@ -111,7 +111,7 @@ auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
 
   // Skip scopes to get back to the parent scope (skipping inner
   // scopes on the lowered function - `!intrinsic` etc).
-  ignore = sm->SkipSubtree(sm->CurrentScope);
+  sm->SkipSubtree(sm->CurrentScope);
   return nullptr;
 }
 

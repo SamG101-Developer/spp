@@ -1164,7 +1164,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_SkipFoldArgsScope(
   if (_FoldArgsScope == nullptr) { return; }
   sm->MoveToNextScope();
   SPP_ASSERT(sm->CurrentScope == _FoldArgsScope);
-  ignore = sm->SkipSubtree(sm->CurrentScope);
+  sm->SkipSubtree(sm->CurrentScope);
   sm->MoveOutOfCurrentScope();
 }
 

@@ -106,7 +106,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_SkipOperandScope(
   if (_OperandScope == nullptr) { return; }
   sm->MoveToNextScope();
   SPP_ASSERT(sm->CurrentScope == _OperandScope);
-  ignore = sm->SkipSubtree(sm->CurrentScope);
+  sm->SkipSubtree(sm->CurrentScope);
   sm->MoveOutOfCurrentScope();
 }
 

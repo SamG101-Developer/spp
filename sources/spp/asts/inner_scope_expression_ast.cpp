@@ -288,7 +288,7 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
     // (E28), so this is only met where codegen reads a member
     // differently: a "gen" in a lowered "GenOnce" is its return.
     if (m->Diverges(sm, meta)) {
-      ignore = sm->SkipSubtree(sm->CurrentScope);
+      sm->SkipSubtree(sm->CurrentScope);
       break;
     }
   }
