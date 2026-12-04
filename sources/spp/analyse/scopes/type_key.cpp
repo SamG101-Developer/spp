@@ -380,9 +380,6 @@ auto spp::analyse::scopes::ParamsNamedBy(const TypeId id) -> TypeIdParams const&
   // Define an empty bare to fill, and the "words" which is
   // the pair [id-words-data, id-words-size].
   auto out = TypeIdParams();
-  const auto add = [](Vec<std::uint64_t> &into, const std::uint64_t x) {
-    if (not genex::contains(into, x)) { into.push_back(x); }
-  };
 
   // Iterate through each part of the word set. We can then
   // check the tag of each part. Example: Type[T, Str, n, 1]
@@ -396,7 +393,9 @@ auto spp::analyse::scopes::ParamsNamedBy(const TypeId id) -> TypeIdParams const&
       // via the TypeId for "T" (see the recursive call to the
       // ParamsNamedBy function).
       case TypeKey::Tag::TypeParam:
-        if (PayloadOf(words[i]) != 0) { add(out.TypeParams, PayloadOf(words[i])); }
+        if (const auto p = PayloadOf(words[i]); p != 0 and not genex::contains(out.TypeParams, p)) {
+          out.TypeParams.push_back(p);
+        }
         break;
 
       // Skip the symbol parts, and the symbol itself, as this
@@ -409,26 +408,19 @@ auto spp::analyse::scopes::ParamsNamedBy(const TypeId id) -> TypeIdParams const&
       // params represented by it. For T, it'll find TypeParam;
       // and for Str, a symbol => nothing to record.
       case TypeKey::Tag::TypeId: {
-        auto const &inner = ParamsNamedBy(TypeIdOfWord(words[i + 1]));
-        for (const auto t : inner.TypeParams) { add(out.TypeParams, t); }
-        for (const auto c : inner.CompParams) { add(out.CompParams, c); }
+        out.Add(ParamsNamedBy(TypeIdOfWord(words[i + 1])));
         ++i;
         break;
       }
 
       // A comp value is one part whatever it is: both "n" and "1"
       // come into here, as "T" and "Str" go to "TypeId", and the
-      // comp id's own "ParamsNamedBy" finds the parameters in it.
+      // comp id's own "ParamsNamedBy" finds the parameters in it
+      // ("n", and a type's it names a constant through, "Box[T]::n";
+      // none for a value that did not key).
       case TypeKey::Tag::CompId: {
-        const auto node = CompIdOfWord(words[i + 1]);
+        out.Add(ParamsNamedBy(CompIdOfWord(words[i + 1])));
         ++i;
-        if (node == nullptr) { break; }
-
-        // The params named by the node: "n", and those of a
-        // type it names a constant through ("Box[T]::n").
-        auto const &inner = ParamsNamedBy(node);
-        for (const auto t : inner.TypeParams) { add(out.TypeParams, t); }
-        for (const auto c : inner.CompParams) { add(out.CompParams, c); }
         break;
       }
       default:
@@ -697,6 +689,11 @@ auto spp::analyse::scopes::MapArgsId(
 }
 
 /// [CHECKED]
+auto spp::analyse::scopes::TypeIdParams::Add(TypeIdParams const &other) -> void {
+  for (const auto t : other.TypeParams) { if (not genex::contains(TypeParams, t)) { TypeParams.push_back(t); } }
+  for (const auto c : other.CompParams) { if (not genex::contains(CompParams, c)) { CompParams.push_back(c); } }
+}
+
 auto spp::analyse::scopes::TypeKey::_DecodeArg(
   Span<const Word> &words) -> Opt<TypeIdArg> {
   // The parameter (or position) word, then the value. Cut short after the

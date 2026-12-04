@@ -35,22 +35,14 @@ auto spp::analyse::scopes::Summarise(
   CompKey &node) -> void {
   // Its own parameter, the parameters and "Self" of the type
   // a constant is named through, then each part's, in order.
-  const auto add_all = [&node](TypeIdParams const &from) {
-    for (const auto t : from.TypeParams) {
-      if (not genex::contains(node.Named.TypeParams, t)) { node.Named.TypeParams.push_back(t); }
-    }
-    for (const auto c : from.CompParams) {
-      if (not genex::contains(node.Named.CompParams, c)) { node.Named.CompParams.push_back(c); }
-    }
-  };
   if (node.Kind == CompKey::Part::Param) { node.Named.CompParams.push_back(node.ParamId); }
   if (node.Kind == CompKey::Part::Member) {
     const auto owner = TypeIdOfWord(node.Type);
-    add_all(ParamsNamedBy(owner));
+    node.Named.Add(ParamsNamedBy(owner));
     node.HasSelf = owner->HasSelf;
   }
   for (auto const *kid : node.Kids) {
-    add_all(kid->Named);
+    node.Named.Add(kid->Named);
     node.HasSelf = node.HasSelf or kid->HasSelf;
   }
 }
@@ -163,7 +155,7 @@ auto spp::analyse::scopes::IsConcreteCompId(
   const CompId id) -> bool {
   // No parameter, and no "Self" in a type it names a constant
   // through, as "IsConcreteTypeId" checks "HasSelf".
-  return id != nullptr and id->Named.TypeParams.empty() and id->Named.CompParams.empty() and not id->HasSelf;
+  return id != nullptr and id->Named.IsEmpty() and not id->HasSelf;
 }
 
 /// [CHECKED]

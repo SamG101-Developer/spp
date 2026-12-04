@@ -387,6 +387,12 @@ namespace spp::analyse::scopes {
       for (const auto p : CompParams) { if (pred(p)) { return true; } }
       return false;
     }
+
+    /// Whether there are none, of either kind.
+    SPP_ATTR_NODISCARD auto IsEmpty() const -> bool { return TypeParams.empty() and CompParams.empty(); }
+
+    /// Each of "other"'s not among these yet, in order.
+    auto Add(TypeIdParams const &other) -> void;
   };
 
   /// The type and comp params, as their param ids from their
