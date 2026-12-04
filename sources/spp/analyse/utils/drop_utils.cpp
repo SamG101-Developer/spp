@@ -7,7 +7,9 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
+import spp.analyse.scopes.type_key;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
@@ -24,7 +26,6 @@ import spp.asts.function_call_argument_group_ast;
 import spp.asts.function_parameter_group_ast;
 import spp.asts.function_parameter_self_ast;
 import spp.asts.function_prototype_ast;
-import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.loop_conditional_expression_ast;
@@ -51,7 +52,6 @@ use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, LoopConditionalExpressionAst);
 use_alias(spp::asts, FunctionCallArgumentAst);
 use_alias(spp::asts, FunctionPrototypeAst);
-use_alias(spp::asts, GenericArgumentAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
@@ -212,10 +212,17 @@ auto spp::analyse::utils::drop_utils::DropProtoFor(
   // Either just find the overload or instantiate it too (this
   // will only instantiate it if it hasn't already been).
   auto tm = sm.NewManagerAt(sym.LinkedScope);
-  const auto sup_gns = overload.ReachedThrough != nullptr
-    ? overload.ReachedThrough->GetGns()
-    : Vec<Unique<GenericArgumentAst>>();
-  const auto args_id = tm.CurrentScope->ArgsIdOf(sup_gns, nullptr);
+
+  // The generics the drop's block binds, keyed as its instance is filed: by parameter, and with none bound, as the
+  // empty key an instantiation over no arguments is filed under ("Scope::ArgsIdOf").
+  auto bound = scopes::GenericSubst();
+  if (overload.ReachedThrough != nullptr) {
+    for (auto const &gn : overload.ReachedThrough->BoundGns()) {
+      if (gn.ParamId != 0) { bound.Bind(gn.ParamId, gn.Value); }
+    }
+  }
+  const auto bound_id = scopes::ArgsIdOfBindings(bound, *tm.CurrentScope);
+  const auto args_id = bound_id != nullptr ? bound_id : scopes::InternTypeKey(scopes::TypeKey());
   return instantiate
     ? monomorphization::RequireFnInstance(overload.Proto, overload.FnScope, args_id, &tm, meta, at)
     : monomorphization::FindRequiredFnInstance(overload.Proto, args_id);

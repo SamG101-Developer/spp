@@ -105,6 +105,14 @@ auto spp::asts::GenericParameterGroupAst::GetCompParams() const -> Vec<GenericPa
     | genex::to<Vec>();
 }
 
+auto spp::asts::GenericParameterGroupAst::ParamIdNamed(
+  const spp::utils::InternedId name) const -> Opt<std::uint64_t> {
+  for (auto const &param : Params) {
+    if (param->ParamId() != 0 and param->Name->As<TypeIdentifierAst>()->NameId() == name) { return param->ParamId(); }
+  }
+  return Nullopt;
+}
+
 auto spp::asts::GenericParameterGroupAst::GetTypeParams() const -> Vec<GenericParameterAst*> {
   // Filter by the kind of parameter.
   return Params
@@ -204,7 +212,7 @@ auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
       const auto constraint_sym = sm->CurrentScope->FindTypeSymbol(constraint.get());
       if (constraint_sym->IsCopyable()) {
         const auto generic_sym = sm->CurrentScope->FindTypeSymbol(p->Name.get());
-        generic_sym->IsDirectlyCopyable = true;
+        generic_sym->Markers.Copyable = true;
       }
     }
   }

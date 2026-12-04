@@ -125,7 +125,7 @@ auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
 
       meta->AssignmentTargetType = yield_type;
       meta->AssignmentTargetType = self_type::SubstituteSelf(
-        *meta->AssignmentTargetType, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope, sm, meta);
+        *meta->AssignmentTargetType, sm->CurrentScope->FindEnclosingSelfType().get(), *sm->CurrentScope, sm, meta);
       meta->AssignmentTarget = IdentifierAst::FromType(*meta->AssignmentTargetType);
       SPP_RETURN_TYPE_OVERLOAD_HELPER(Expr.get()) {
         meta->ReturnTypeOverloadResolverType = yield_type != nullptr

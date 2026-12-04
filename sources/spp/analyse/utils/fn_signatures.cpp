@@ -17,7 +17,6 @@ import spp.asts.function_parameter_group_ast;
 import spp.asts.function_parameter_required_ast;
 import spp.asts.function_parameter_self_ast;
 import spp.asts.function_prototype_ast;
-import spp.asts.generic_argument_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
@@ -167,8 +166,7 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     : nullptr;
   if (self_id != nullptr and b_block != nullptr and a_ext != nullptr) {
     // "fn_b"'s block's generics bound off "fn_a"'s super class, "Self" in what they bind read as "fn_a"'s.
-    auto const *const super_sym = TypeRef::Of(*a_ext->SuperCls, scope_a).Symbol;
-    const auto super_id = super_sym != nullptr ? scope_a.TypeIdOfSymbol(*super_sym) : nullptr;
+    const auto super_id = TypeRef::Of(*a_ext->SuperCls, scope_a).Id;
     const auto b_pattern = scope_b.TypeIdOf(*AstName(b_block));
     auto inferred = GenericSubst();
     if (super_id != nullptr and b_pattern != nullptr
@@ -189,11 +187,12 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     }
   }
   if (self_id != nullptr) {
-    for (auto &generic : scope_b.GetGns()) {
-      if (generic->KeywordName() == nullptr or generic->IsCompArg() or not generic->TypeVal->IsSelfType()) {
-        continue;
-      }
-      bind_b(b_param(*generic->KeywordName()->LastTypePart()), self_id);
+    // A binding of "fn_b"'s scope to "Self" names "fn_a"'s "Self" there.
+    for (auto const &gn : scope_b.BoundGns()) {
+      if (gn.Type == nullptr) { continue; }
+      auto const *const linked = gn.Type->LinkedSymbol();
+      const auto is_self = linked != gn.Type ? linked->IsSelf() : gn.Type->BoundTypeVal->IsSelfType();
+      if (is_self) { bind_b(b_param(*gn.Type->Name), self_id); }
     }
   }
   return SigTerms{scope_a, scope_b, std::move(subst_a), std::move(subst_b)};

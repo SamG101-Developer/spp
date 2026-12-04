@@ -73,6 +73,7 @@ import spp.lex.tokens;
 import spp.lsp.resolution_index;
 import spp.utils.functions;
 import spp.utils.ice;
+import spp.utils.interner;
 import spp.utils.strings;
 import genex;
 
@@ -259,7 +260,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // Todo: Nor, then, is a "&" parameter: "a: &Atom[T]" is written through by "a.store(..)". Needs a way to tell a
     //  type with interior mutability ("Atom", a lock's handle) before "&" can promise no writes.
     auto const &scope = *sm->CurrentScope;
-    const auto enclosing_self = scope.FindEnclosingSelfType(*meta);
+    const auto enclosing_self = scope.FindEnclosingSelfType();
     const auto self_id = enclosing_self != nullptr ? scope.TypeIdOf(*enclosing_self) : nullptr;
     const auto param_attrs = FnParamGroup->Params
       | genex::views::transform([&](auto const &param) {
@@ -483,7 +484,7 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
     const auto self_sym = sm->CurrentScope->FindVarSymbol(SELF_VAR.get(), true);
     const auto self_conv = self_param->Conv.get();
 
-    const auto enclosing_self = sm->CurrentScope->FindEnclosingSelfType(*meta);
+    const auto enclosing_self = sm->CurrentScope->FindEnclosingSelfType();
     self_sym->Type = self_type::SubstituteSelf(*self_sym->Type, enclosing_self.get(), *sm->CurrentScope, sm, meta)
       ->WithConvention(AstClone(self_conv));
 
@@ -871,7 +872,6 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
     // where the function is declared can leave one): the analysis
     // below builds the body's scopes in their place, in walk order.
     sub.ProtoScope()->Children.clear();
-    sub.WalkScope()->FixChildrenToParentPointer();
     tm.RestartWalk(tm.CurrentScope);
 
     // The instantiation was built from the signature alone
@@ -880,11 +880,11 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
     // each element of a closed pack ("xs.0") as the name of its
     // parameter ("xs#0", "PackElementCloneGuard").
     SPP_ASSERT(Source.OriginalImpl != nullptr);
-    auto closed_packs = Map<Str, std::size_t>();
+    auto closed_packs = Map<spp::utils::InternedId, std::size_t>();
     if (auto const *const variadic = FnParamGroup->GetVariadicParam(); variadic != nullptr) {
       auto const *const pack = sub.ProtoScope()->FindVarSymbol(variadic->ExtractName().get(), true);
       if (pack != nullptr and pack->Pack.has_value() and not pack->Pack->Open) {
-        closed_packs[variadic->ExtractName()->Val] = pack->Pack->Elements.size();
+        closed_packs[variadic->ExtractName()->NameId()] = pack->Pack->Elements.size();
       }
     }
     if (closed_packs.empty()) { sub.Proto->Impl = AstClone(Source.OriginalImpl); }
@@ -1184,7 +1184,7 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
   // Each type is read with "Self" as the enclosing type, by identity: code generation makes nothing, so every type it
   // names exists by now, and a lookup finds it.
   auto const &scope = *sm->CurrentScope;
-  const auto enclosing_self = scope.FindEnclosingSelfType(*meta);
+  const auto enclosing_self = scope.FindEnclosingSelfType();
   const auto self_id = enclosing_self != nullptr ? scope.TypeIdOf(*enclosing_self) : nullptr;
   const auto read_type = [&](TypeAst const &written) {
     return TypeRef::Of(analyse::scopes::SubstituteSelfId(scope.TypeIdOf(written), self_id), scope);

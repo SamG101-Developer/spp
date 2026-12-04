@@ -185,11 +185,6 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   Scope const *ParameterDefaultScope = nullptr;
 
 
-  /// The actual "current scope" of the program, which has been
-  /// hidden by the isolated closure scope being set to the
-  /// current scope.
-  Scope *OverriddenScopeForClosure;
-
   /// The function scope containing the surrounding function. This
   /// is not reset on a restore, so persists throughout all save/
   /// restore operations on "meta" during analysis.

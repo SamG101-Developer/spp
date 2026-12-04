@@ -140,7 +140,6 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
   const auto parent_scope = sm->CurrentScope;
   {
     const auto _meta_guard = MetaGuard(meta, true);
-    meta->OverriddenScopeForClosure = parent_scope;
     PcGroup->Stage7_AnalyseSemantics(sm, meta);
 
     const auto inherited_type_generics = sm->CurrentScope->GetAllTypeSymbols()
@@ -175,6 +174,7 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     for (auto const &comp_generic_sym : inherited_comp_generics) {
       sm->CurrentScope->AddVarSymbol(comp_generic_sym->SharedFromThis<VariableSymbol>());
     }
+    sm->CurrentScope->LexicalParent = sm->CurrentScope->Parent;
     sm->CurrentScope->Parent = sm->CurrentScope->GetParentModule();
     BumpScopeLinkageGeneration();
 
@@ -643,22 +643,21 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
   // sup scope list, as happens with normal overload resolution
   // of functions / methods.
   // Attached here, so nothing attaches it again on read (which would start the list afresh).
-  BumpTypeStructureGeneration();
-  mock_scope->DirectSupScopes.emplace_back(fun_sym->LinkedScope);
+  mock_scope->EditSups([&](Vec<Scope*> &sups) { sups.emplace_back(fun_sym->LinkedScope); });
   mock_scope->SupsAttached = true;
   mock_scope->LinkedTypeSymbol = mock_sym;
 
   // Use the captures to determine if the closure can be copied
   // which is based on the state of the captures values; if they
   // are all copyable, so is the closure.
-  mock_sym->IsDirectlyCopyable = genex::all_of(
+  mock_sym->Markers.Copyable = genex::all_of(
     PcGroup->CaptureGroup->Captures,
     [](auto const &cap) { return cap->Conv != nullptr and *cap->Conv == ConventionTag::REF; });
 
   // As the $closure types are unique per closure, we can directly
   // attach the ThreadSafe constraint to the mock type. This is
   // required for the thread `spawn` function.
-  mock_sym->IsDirectlyThreadHazard = genex::any_of(
+  mock_sym->Markers.ThreadHazard = genex::any_of(
     PcGroup->CaptureGroup->Captures, [&](auto const &cap) {
       if (cap->Conv != nullptr) { return true; }
       const auto cap_sym = sm->CurrentScope->FindVarSymbol(cap->Val->template To<IdentifierAst>());

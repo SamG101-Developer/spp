@@ -160,7 +160,7 @@ auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
   // element checked), so "xs#i + xs#j" holds for every pair a fold over the pack combines.
   auto const *const name = param.Name->To<TypeIdentifierAst>();
   const auto names_param = [&](TypeIdentifierAst const &part) {
-    return part.Name == name->Name and part.GnArgGroup->Args.empty();
+    return part.NameId() == name->NameId() and part.GnArgGroup->Args.empty();
   };
   const auto names_itself = param.IsVariadic() and name != nullptr and genex::any_of(
     param.TypeConstraints->Constraints,
@@ -927,7 +927,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_SelfForDefault(
   // without end).
   if (_Self != nullptr and not _Self->TypeVals.empty()) { return _Self->TypeVals[0].Written; }
   if (not as_value) { return nullptr; }
-  auto self_type = _OwnerScope->FindEnclosingSelfType(*_Meta);
+  auto self_type = _OwnerScope->FindEnclosingSelfType();
   return self_type != nullptr and not self_type->IsSelfType() ? self_type : nullptr;
 }
 

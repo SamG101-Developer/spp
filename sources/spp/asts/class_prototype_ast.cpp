@@ -42,7 +42,6 @@ import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::analyse::scopes, ScopeIdentifierName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, ScopeTypeIdentifierName);
 use_alias(spp::analyse::scopes, TypeKind);
@@ -185,8 +184,8 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   // `TypeEq` calls.
   if (_ClsSymbol != nullptr and Name->LastTypePart()->Name == COPY->LastTypePart()->Name) {
     if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*_ClsSymbol, *sm->CurrentScope), *sm->CurrentScope)) {
-      sm->CurrentScope->FindHeadSymbol(*Name)->IsDirectlyCopyable = true;
-      _ClsSymbol->IsDirectlyCopyable = true;
+      sm->CurrentScope->FindHeadSymbol(*Name)->Markers.Copyable = true;
+      _ClsSymbol->Markers.Copyable = true;
     }
   }
 
@@ -195,7 +194,7 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   // copy, and a call through a value of it does not consume
   // the value.
   if (_ClsSymbol != nullptr and Name->IsCompilerGeneratedType()) {
-    _ClsSymbol->IsDirectlyCopyable = true;
+    _ClsSymbol->Markers.Copyable = true;
   }
 
   // Re-register "Self" now that the name resolves precisely.
@@ -290,7 +289,7 @@ auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
   const auto args = part->GnArgGroup->GetTypeArgs();
   const auto is_non_null = held.GetConvention() == nullptr
     and TypeRef::ForKindCheck(held, *sm.CurrentScope).IsA(*NON_NULL, *sm.CurrentScope);
-  const auto of_pointee = args.size() == 1 and args[0]->TypeVal->LastTypePart()->Name == pointee.Name
+  const auto of_pointee = args.size() == 1 and args[0]->TypeVal->LastTypePart()->NameId() == pointee.NameId()
     and args[0]->TypeVal->TypeParts().size() == 1 and args[0]->TypeVal->LastTypePart()->GnArgGroup->Args.empty();
   if (not is_non_null or not of_pointee) {
     Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, held, "the pointee held other than as NonNull[T]"));
@@ -357,15 +356,8 @@ auto spp::asts::ClassPrototypeAst::GetClsSymbol() const -> Shared<TypeSymbol> {
 static auto IsStdNeverModule(
   Scope const &scope) -> bool {
   // Todo: Maybe remove this and require "!" be used.
-  // The namespace names from this scope up to the root, the
-  // same parts "FqName" qualifies with, innermost first.
-  auto names = spp::Vec<spp::Str>();
-  for (auto const *s = &scope; s != nullptr and s->Parent != nullptr; s = s->Parent) {
-    if (const auto id = get_if<ScopeIdentifierName>(&s->Name); id != nullptr) {
-      names.emplace_back(id->Name->Val);
-    }
-  }
-  return names.size() == 2 and names[0] == "never" and names[1] == "std";
+  const auto names = scope.NsPath();
+  return names.size() == 2 and names[0]->Val == "std" and names[1]->Val == "never";
 }
 
 auto spp::asts::ClassPrototypeAst::_GenerateSymbols(

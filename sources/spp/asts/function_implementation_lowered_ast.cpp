@@ -104,7 +104,7 @@ auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
   // lowering reads the prototype's own scope, so it runs before
   // the scope walk below moves the cursor off it.
   const auto ret_type = self_type::SubstituteSelf(
-    *_ProtoPtr->ReturnType, sm->CurrentScope->FindEnclosingSelfType(*meta).get(),
+    *_ProtoPtr->ReturnType, sm->CurrentScope->FindEnclosingSelfType().get(),
     *sm->CurrentScope, sm, meta);
 
   _Builtin->LlvmImpl(sm, _ProtoPtr, meta, ctx, codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm->CurrentScope), ctx));

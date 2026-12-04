@@ -45,7 +45,6 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   EnclosingFnSourceRetType = nullptr;
   ClosureRetJoin = nullptr;
   EnclosingFnCmp = nullptr;
-  OverriddenScopeForClosure = nullptr;
   CurrentLambdaOuterScope = nullptr;
   LetStatementExplicitType = nullptr;
   LetStatementValue = nullptr;
@@ -122,7 +121,6 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.CaseSubject = CaseSubject;
   s.CaseSubjectOnMatch = CaseSubjectOnMatch;
   s.InCompTimeValue = InCompTimeValue;
-  s.OverriddenScopeForClosure = OverriddenScopeForClosure;
   if (heavy) {
     s.EnclosingFnScope = EnclosingFnScope;
     s.EnclosingFnFlavour = EnclosingFnFlavour;
@@ -192,7 +190,6 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
     ClosureRetJoin = state.ClosureRetJoin;
     EnclosingFnCmp = state.EnclosingFnCmp;
   }
-  OverriddenScopeForClosure = state.OverriddenScopeForClosure;
   CurrentLambdaOuterScope = state.CurrentLambdaOuterScope;
   LetStatementExplicitType = std::move(state.LetStatementExplicitType);
   LetStatementValue = state.LetStatementValue;
