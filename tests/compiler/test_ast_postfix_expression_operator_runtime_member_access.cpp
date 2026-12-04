@@ -25,6 +25,15 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_invalid_tuple_index_past_every_size,
+  SppMemberAccessOutOfBoundsError, R"(
+  fun f(p: (S32, S32)) -> Void {
+    p.99999999999999999999
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
   test_invalid_tuple_index_type_mismatch,
   SppTypeMismatchError, R"(
   fun f(p: (S32, Str)) -> Void {

@@ -152,7 +152,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseS
       ERR_ARGS(*Lhs, *TokDot, "type"));
   }
 
-  if (std::isdigit(Name->Val[0])) { _CheckIndexAccess(sm, meta); }
+  if (ElementIndex().has_value()) { _CheckIndexAccess(sm, meta); }
   else { _CheckNamedAccess(sm, meta); }
 }
 
@@ -176,7 +176,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexAcce
     const auto lhs_type = Lhs->InferType(sm, meta);
     Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*Lhs, *lhs_type, *TokDot));
   }
-  if (const auto n = type_members::IndexBoundOf(lhs_ref, *sm->CurrentScope); std::stoul(Name->Val) >= n) {
+  if (const auto n = type_members::IndexBoundOf(lhs_ref, *sm->CurrentScope); *ElementIndex() >= n) {
     const auto lhs_type = Lhs->InferType(sm, meta);
     Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs, *lhs_type, n, *TokDot));
   }
@@ -333,7 +333,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
   // physical position is not the declaration's.
   // An array's or a tuple's element "n" is by position; a named
   // field by its declaration index ("codegen::EmitPartPtr").
-  if (not std::isdigit(Name->Val[0])) {
+  const auto index = ElementIndex();
+  if (not index.has_value()) {
     return codegen::EmitPartPtr(
       llvm_type, *owner.LlvmInfo, base_ptr, type_members::GetFieldIndexInType(owner, *Name), false,
       "member_access.field_ptr" + uid, ctx);
@@ -341,7 +342,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
   const auto is_array = type_predicates::IsTypeArray(
     TypeRef::ForKindCheck(owner, *sm->CurrentScope), *sm->CurrentScope);
   return codegen::EmitPartPtr(
-    llvm_type, *owner.LlvmInfo, base_ptr, std::stoul(Name->Val), is_array, "member_access.elem_ptr" + uid, ctx);
+    llvm_type, *owner.LlvmInfo, base_ptr, *index, is_array, "member_access.elem_ptr" + uid, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTime(
@@ -360,12 +361,12 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTim
   Lhs->EvaluateCompTime(sm, meta);
 
   // Numeric index access, of a tuple or an array.
-  if (std::isdigit(Name->Val[0])) {
+  if (const auto index = ElementIndex(); index.has_value()) {
     auto const *const tup = meta->CompTimeResult->To<TupleLiteralAst>();
     auto const *const arr = meta->CompTimeResult->To<ArrayLiteralExplicitElementsAst>();
     if (tup != nullptr or arr != nullptr) {
       auto const &elems = tup != nullptr ? tup->Elems : arr->Elems;
-      meta->CompTimeResult = AstClone(elems[std::stoul(Name->Val)]);
+      meta->CompTimeResult = AstClone(elems[*index]);
       return;
     }
   }
@@ -402,7 +403,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
   // Numeric index access (for tuples), or an element of a
   // pack not yet bound to its tuple, which is typed as its
   // element.
-  if (std::isdigit(Name->Val[0])) {
+  if (const auto index = ElementIndex(); index.has_value()) {
     // An open pack's element is what the pack declares each to be, with its convention, read through the symbol it
     // names (so a "Self" in it is resolved here, not wherever a callee reads it); never off the open tuple, whose
     // element for a pack of one type is its hidden length parameter.
@@ -415,9 +416,9 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
     }
     const auto lhs_ref = Lhs->InferTypeRef(sm, meta).WithoutConvention();
     if (type_compare::IsOpenTuple(lhs_ref, *sm->CurrentScope)) {
-      return type_compare::OpenTupleElement(lhs_ref, std::stoul(Name->Val), *sm->CurrentScope);
+      return type_compare::OpenTupleElement(lhs_ref, *index, *sm->CurrentScope);
     }
-    return type_members::GetNthTypeOfIndexableType(std::stoul(Name->Val), lhs_ref, *sm->CurrentScope);
+    return type_members::GetNthTypeOfIndexableType(*index, lhs_ref, *sm->CurrentScope);
   }
 
   // Read where the field is declared for this instance: its
@@ -448,6 +449,14 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdReceiver(
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ExprParts() const -> Vec<IdentifierAst*> {
   return {Name.get()};
+}
+
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ElementIndex() const -> Opt<std::size_t> {
+  auto const &text = Name->Val;
+  auto index = std::size_t{};
+  const auto [end, err] = std::from_chars(text.data(), text.data() + text.size(), index);
+  if (end != text.data() + text.size() or text.empty()) { return Nullopt; }
+  return err == std::errc::result_out_of_range ? std::numeric_limits<std::size_t>::max() : index;
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::IsAllowedInDefault() const -> bool {

@@ -93,11 +93,10 @@ auto spp::asts::PostfixExpressionAst::Clone() const -> Unique<Ast> {
   if (auto const *const id = Lhs->To<IdentifierAst>(); id != nullptr and not pack_elements.empty()) {
     auto const *const access = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
     const auto pack = pack_elements.find(id->NameId());
-    if (access != nullptr and pack != pack_elements.end()
-      and genex::all_of(access->Name->Val, [](const char c) { return std::isdigit(c) != 0; })) {
-      const auto index = std::stoul(access->Name->Val);
-      if (index < pack->second) {
-        return MakeUnique<IdentifierAst>(id->PosStart(), analyse::utils::packs::PackElementName(*id, index));
+    const auto index = access != nullptr ? access->ElementIndex() : Nullopt;
+    if (pack != pack_elements.end() and index.has_value()) {
+      if (*index < pack->second) {
+        return MakeUnique<IdentifierAst>(id->PosStart(), analyse::utils::packs::PackElementName(*id, *index));
       }
     }
   }
@@ -178,7 +177,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
           }
         }
         auto const *const access = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
-        const auto names_element = access != nullptr and std::isdigit(access->Name->Val[0]);
+        const auto names_element = access != nullptr and access->ElementIndex().has_value();
         const auto _pack_guard = spp::utils::functions::ScopedAssign(
           meta->AllowPackWhole, names_element and Lhs->To<IdentifierAst>() != nullptr);
         // A namespace may name the left of a member access: "::" reads it, and "." reports it (E: "::" expected).

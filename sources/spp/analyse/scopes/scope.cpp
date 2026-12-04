@@ -821,13 +821,12 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // An element of a pack, a tuple or an array ("ws.0"): the element once the indexed identity has its elements, else
   // the operation "." over it, read through by substitution ("CompElementOf").
   if (const auto pf = expr.To<PostfixExpressionAst>(); pf != nullptr) {
-    if (const auto access = pf->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
-      access != nullptr and std::isdigit(access->Name->Val[0])) {
-      const auto index = std::stoull(access->Name->Val);
+    const auto access = pf->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
+    if (const auto index = access != nullptr ? access->ElementIndex() : Nullopt; index.has_value()) {
       const auto of = InternCompKey(RawCompKey(*pf->Lhs, scope));
-      if (const auto element = CompElementOf(of, index); element != nullptr) { return *element; }
+      if (const auto element = CompElementOf(of, *index); element != nullptr) { return *element; }
       if (not of->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Opaque; })) {
-        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(static_cast<std::int64_t>(index)), "uz")));
+        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(static_cast<std::int64_t>(*index)), "uz")));
       }
     }
   }

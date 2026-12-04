@@ -70,6 +70,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
 
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
+  /// The position a tuple's or an array's element is named by ("t.0"); none for a field's name. One past every
+  /// "std::size_t" is the largest, out of bounds of anything.
+  SPP_ATTR_NODISCARD auto ElementIndex() const -> Opt<std::size_t>;
+
   /// Read off a temporary ("mk().a"), the rest of it is dropped as
   /// its statement ends, less this member if it is moved out (the
   /// path to it). Set by memory checking ("PostfixExpressionAst").
