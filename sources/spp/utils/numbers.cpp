@@ -5,19 +5,26 @@ module spp.utils.numbers;
 import spp.codegen.llvm_target;
 import spp.utils.ice;
 import spp.utils.types;
+import genex;
 import llvm;
 import std;
-import numex.big_dec;
-import numex.big_int;
 
 namespace spp::utils::numbers {
-  /// The range of a signed integer "bits" wide.
-  static auto SignedBounds(
-    const std::size_t bits) -> spp::Pair<numex::BigInt, numex::BigInt>;
+  /// Every sized number type.
+  static constexpr auto kNumberTypes = std::to_array<NumberType>({
+    {"s8", false, 8, true}, {"s16", false, 16, true}, {"s32", false, 32, true}, {"s64", false, 64, true},
+    {"s128", false, 128, true}, {"s256", false, 256, true}, {"sz", false, 0, true},
+    {"u8", false, 8, false}, {"u16", false, 16, false}, {"u32", false, 32, false}, {"u64", false, 64, false},
+    {"u128", false, 128, false}, {"u256", false, 256, false}, {"uz", false, 0, false},
+    {"f8", true, 8, true}, {"f16", true, 16, true}, {"f32", true, 32, true}, {"f64", true, 64, true},
+    {"f128", true, 128, true},
+  });
 
-  /// The range of an unsigned integer "bits" wide.
-  static auto UnsignedBounds(
-    const std::size_t bits) -> spp::Pair<numex::BigInt, numex::BigInt>;
+  /// The integer "type" (its suffix), when it is one.
+  static auto IntegerTypeOf(StrView type) -> NumberType const*;
+
+  /// The bits of an integer type ("bits", its width) read back as an exact integer, as the type reads them.
+  static auto FromBits(llvm::APInt const &bits, bool is_signed) -> llvm::APInt;
 
   /// The finite "value" to "digits" significant digits, as a
   /// decimal a literal can hold. "toString" writes a large value
@@ -31,29 +38,6 @@ namespace spp::utils::numbers {
   static auto RoundDecimal(
     spp::Str const &plain, const unsigned digits)
     -> spp::Str;
-
-  /// The range of the float "type": its largest finite
-  /// magnitude, either sign. Written exactly: it is an integer
-  /// of at most 4933 digits (an "f128").
-  static auto FloatRange(
-    spp::Str const &type)
-    -> spp::Pair<numex::BigDec, numex::BigDec>;
-}
-
-auto spp::utils::numbers::SignedBounds(
-  const std::size_t bits) -> spp::Pair<numex::BigInt, numex::BigInt> {
-  // The signed bounds use the negative and positive for
-  // "2 ** (n - 1)" where "n" is the number of bits.
-  return spp::MakePair(
-    -(numex::BigInt(1) << (bits - 1)), (numex::BigInt(1) << (bits - 1)) - 1);
-}
-
-auto spp::utils::numbers::UnsignedBounds(
-  const std::size_t bits) -> spp::Pair<numex::BigInt, numex::BigInt> {
-  // The unsigned bounds use the positive for "2 ** n"
-  // where "n" is the number of bits (no negative).
-  return spp::MakePair(
-    numex::BigInt(0), (numex::BigInt(1) << bits) - 1);
 }
 
 auto spp::utils::numbers::Plain(
@@ -127,134 +111,168 @@ auto spp::utils::numbers::RoundDecimal(
   return (is_negative ? "-" : "") + text;
 }
 
-auto spp::utils::numbers::FloatRange(
-  spp::Str const &type)
-  -> spp::Pair<numex::BigDec, numex::BigDec> {
-  const auto largest = llvm::APFloat::getLargest(spp::utils::numbers::FloatSemantics(type));
-  const auto exact = *CanonicalFloat(largest);
-  return spp::MakePair(-exact, exact);
+auto spp::utils::numbers::FindNumberType(
+  const StrView suffix) -> NumberType const* {
+  const auto it = genex::find_if(kNumberTypes, [suffix](auto const &t) { return t.Suffix == suffix; });
+  return it != kNumberTypes.end() ? &*it : nullptr;
+}
+
+auto spp::utils::numbers::WidthOf(
+  NumberType const &type) -> std::uint32_t {
+  return type.Width != 0 ? type.Width : static_cast<std::uint32_t>(codegen::TargetPointerBits());
+}
+
+auto spp::utils::numbers::IntegerWidth(
+  const StrView suffix) -> Opt<std::uint32_t> {
+  auto const *const type = FindNumberType(suffix);
+  return type != nullptr and not type->IsFloat ? Opt(WidthOf(*type)) : Nullopt;
+}
+
+auto spp::utils::numbers::IntegerTypeOf(
+  const StrView type) -> NumberType const* {
+  auto const *const number = FindNumberType(type);
+  return number != nullptr and not number->IsFloat ? number : nullptr;
+}
+
+auto spp::utils::numbers::Trim(
+  llvm::APInt const &value) -> llvm::APInt {
+  return value.trunc(std::max(value.getSignificantBits(), 1u));
+}
+
+auto spp::utils::numbers::ExactInt(
+  const std::int64_t value) -> llvm::APInt {
+  return Trim(llvm::APInt(64, static_cast<std::uint64_t>(value), true));
+}
+
+auto spp::utils::numbers::ParseInteger(
+  const StrView text) -> Opt<llvm::APInt> {
+  // The sign, a base prefix, then the digits: read at the width the digits need, one bit more for the sign.
+  const auto is_negative = text.starts_with('-');
+  auto digits = text.substr(is_negative ? 1 : 0);
+  auto radix = 10u;
+  if (digits.size() > 2 and digits[0] == '0') {
+    switch (digits[1]) {
+      case 'x': case 'X': radix = 16; break;
+      case 'o': case 'O': radix = 8; break;
+      case 'b': case 'B': radix = 2; break;
+      default: break;
+    }
+    if (radix != 10) { digits = digits.substr(2); }
+  }
+  const auto is_digit = [radix](const char c) {
+    const auto u = static_cast<unsigned char>(c);
+    return std::isdigit(u) != 0 ? static_cast<unsigned>(c - '0') < radix : radix == 16 and std::isxdigit(u) != 0;
+  };
+  if (digits.empty() or not genex::all_of(digits, is_digit)) { return Nullopt; }
+  const auto ref = llvm::StringRef(digits.data(), digits.size());
+  auto value = llvm::APInt(llvm::APInt::getSufficientBitsNeeded(ref, static_cast<std::uint8_t>(radix)) + 1, ref,
+    static_cast<std::uint8_t>(radix));
+  if (is_negative) { value.negate(); }
+  return Trim(value);
+}
+
+auto spp::utils::numbers::IntegerText(
+  llvm::APInt const &value) -> Str {
+  auto buffer = llvm::SmallVector<char, 40>();
+  value.toString(buffer, 10, true);
+  return Str(buffer.data(), buffer.size());
+}
+
+auto spp::utils::numbers::CompareInts(
+  llvm::APInt const &lhs, llvm::APInt const &rhs) -> Ordering {
+  const auto [l, r] = Widened(lhs, rhs, 0);
+  return l.slt(r) ? Ordering::less : l.sgt(r) ? Ordering::greater : Ordering::equal;
+}
+
+auto spp::utils::numbers::Widened(
+  llvm::APInt const &lhs, llvm::APInt const &rhs, const unsigned extra) -> Pair<llvm::APInt, llvm::APInt> {
+  const auto width = std::max(lhs.getBitWidth(), rhs.getBitWidth()) + extra;
+  return {lhs.sext(width), rhs.sext(width)};
+}
+
+auto spp::utils::numbers::FromBits(
+  llvm::APInt const &bits, const bool is_signed) -> llvm::APInt {
+  return Trim(is_signed ? bits : bits.zext(bits.getBitWidth() + 1));
 }
 
 /// [CHECKED]
 auto spp::utils::numbers::IntegerBounds() -> IntLimitMap const& {
-  // Return a reference to a statically created integer
-  // bounds limit map.
-  static const auto bounds = IntLimitMap{
-    {Str("s8"), SignedBounds(8)},
-    {Str("s16"), SignedBounds(16)},
-    {Str("s32"), SignedBounds(32)},
-    {Str("s64"), SignedBounds(64)},
-    {Str("s128"), SignedBounds(128)},
-    {Str("s256"), SignedBounds(256)},
-    {Str("sz"), SignedBounds(codegen::TargetPointerBits())},
-    {Str("u8"), UnsignedBounds(8)},
-    {Str("u16"), UnsignedBounds(16)},
-    {Str("u32"), UnsignedBounds(32)},
-    {Str("u64"), UnsignedBounds(64)},
-    {Str("u128"), UnsignedBounds(128)},
-    {Str("u256"), UnsignedBounds(256)},
-    {Str("uz"), UnsignedBounds(codegen::TargetPointerBits())},
-  };
-  return bounds;
-}
-
-/// [CHECKED]
-auto spp::utils::numbers::FloatBounds() -> FloatLimitMap const& {
-  // Return a reference to a statically created float
-  // bounds limit map.
-  static const auto bounds = FloatLimitMap{
-    {Str("f8"), FloatRange("f8")},
-    {Str("f16"), FloatRange("f16")},
-    {Str("f32"), FloatRange("f32")},
-    {Str("f64"), FloatRange("f64")},
-    {Str("f128"), FloatRange("f128")}
-  };
+  // Each integer type's range, by its suffix. Read when first asked for, not at start-up: "uz" and "sz" are a pointer
+  // wide on the target, which is chosen after that.
+  static const auto bounds = [] {
+    auto out = IntLimitMap();
+    for (auto const &type : kNumberTypes) {
+      if (type.IsFloat) { continue; }
+      const auto width = WidthOf(type);
+      out.emplace(Str(type.Suffix), type.IsSigned
+        ? MakePair(Trim(llvm::APInt::getSignedMinValue(width)), Trim(llvm::APInt::getSignedMaxValue(width)))
+        : MakePair(ExactInt(0), FromBits(llvm::APInt::getMaxValue(width), false)));
+    }
+    return out;
+  }();
   return bounds;
 }
 
 /// [CHECKED]
 auto spp::utils::numbers::WrapToInteger(
-  numex::BigInt const &value,
+  llvm::APInt const &value,
   Str const &type)
-  -> Opt<numex::BigInt> {
-  // If the type doesn't match, then return nullopt, otherwise
-  // take the bounds from the map, keyed or the type.
-  const auto bounds = IntegerBounds().find(type);
-  if (bounds == IntegerBounds().end()) { return Nullopt; }
-  auto const &[lower, upper] = bounds->second;
-
-  // Calculate the modulus against the range of the integer
-  // bounds, wrapping the value to the bounds its type should
-  // fit within.
-  const auto modulus = upper - lower + numex::BigInt(1);
-  auto wrapped = value % modulus;
-  if (wrapped.IsNegative()) { wrapped = wrapped + modulus; }
-  if (wrapped > upper) { wrapped = wrapped - modulus; }
-  return wrapped;
+  -> Opt<llvm::APInt> {
+  // The value's low bits, as many as the type has, read back as the type reads them: a signed type's top half is
+  // negative. Nothing for a type that is no integer.
+  auto const *const number = IntegerTypeOf(type);
+  if (number == nullptr) { return Nullopt; }
+  return FromBits(value.sextOrTrunc(WidthOf(*number)), number->IsSigned);
 }
 
 auto spp::utils::numbers::ShiftLeftLogical(
-  numex::BigInt const &value, const std::uint32_t count,
-  Str const &type) -> Opt<numex::BigInt> {
-  // Shift exactly, then read the result back in the type's
-  // width, dropping what was shifted past the top.
-  return WrapToInteger(value << count, type);
+  llvm::APInt const &value, const std::uint32_t count,
+  Str const &type) -> Opt<llvm::APInt> {
+  // In the type's width, as the run-time "shl": the bits shifted past the top are lost.
+  auto const *const number = IntegerTypeOf(type);
+  if (number == nullptr) { return Nullopt; }
+  const auto bits = value.sextOrTrunc(WidthOf(*number));
+  const auto shifted = count >= bits.getBitWidth() ? llvm::APInt(bits.getBitWidth(), 0) : bits.shl(count);
+  return FromBits(shifted, number->IsSigned);
 }
 
 auto spp::utils::numbers::ShiftRightLogical(
-  numex::BigInt const &value, const std::uint32_t count,
-  Str const &type) -> Opt<numex::BigInt> {
-  // Read the value as its type's bits (a negative one is 2^w
-  // above itself), shift those, and read the result back.
-  const auto bounds = IntegerBounds().find(type);
-  if (bounds == IntegerBounds().end()) { return Nullopt; }
-  auto const &[lower, upper] = bounds->second;
-  const auto modulus = upper - lower + numex::BigInt(1);
-  auto bits = value % modulus;
-  if (bits.IsNegative()) { bits = bits + modulus; }
-  return WrapToInteger(bits >> count, type);
+  llvm::APInt const &value, const std::uint32_t count,
+  Str const &type) -> Opt<llvm::APInt> {
+  // In the type's width, as the run-time "lshr": zeros in at the top, whatever the sign.
+  auto const *const number = IntegerTypeOf(type);
+  if (number == nullptr) { return Nullopt; }
+  const auto bits = value.sextOrTrunc(WidthOf(*number));
+  const auto shifted = count >= bits.getBitWidth() ? llvm::APInt(bits.getBitWidth(), 0) : bits.lshr(count);
+  return FromBits(shifted, number->IsSigned);
 }
 
 auto spp::utils::numbers::ShiftRightArithmetic(
-  numex::BigInt const &value, const std::uint32_t count,
-  Str const &type) -> Opt<numex::BigInt> {
-  // Read the value as its type's bits taken as signed (the top
-  // bit set is negative, even for an unsigned type), and floor
-  // it by 2^count. A negative one is floored through its
-  // magnitude, -((-s - 1) >> count) - 1, so only non-negative
-  // values are ever shifted.
-  const auto bounds = IntegerBounds().find(type);
-  if (bounds == IntegerBounds().end()) { return Nullopt; }
-  auto const &[lower, upper] = bounds->second;
-  const auto modulus = upper - lower + numex::BigInt(1);
-  const auto one = numex::BigInt(1);
-  auto bits = value % modulus;
-  if (bits.IsNegative()) { bits = bits + modulus; }
-  const auto floored = bits >= modulus / numex::BigInt(2)
-    ? -(((modulus - bits) - one) >> count) - one
-    : bits >> count;
-  return WrapToInteger(floored, type);
+  llvm::APInt const &value, const std::uint32_t count,
+  Str const &type) -> Opt<llvm::APInt> {
+  // In the type's width, as the run-time "ashr": the top bit copied in, even for an unsigned type; past the width it
+  // is 0 or all ones.
+  auto const *const number = IntegerTypeOf(type);
+  if (number == nullptr) { return Nullopt; }
+  const auto bits = value.sextOrTrunc(WidthOf(*number));
+  return FromBits(bits.ashr(std::min(count, bits.getBitWidth() - 1)), number->IsSigned);
 }
 
 auto spp::utils::numbers::FloatSemantics(
   Str const &type) -> llvm::fltSemantics const& {
-  // An unsuffixed literal is an "f32".
-  if (type == "f8") { return llvm::APFloat::Float8E4M3FN(); }
-  if (type == "f16") { return llvm::APFloat::IEEEhalf(); }
-  if (type == "f32" or type.empty()) { return llvm::APFloat::IEEEsingle(); }
-  if (type == "f64") { return llvm::APFloat::IEEEdouble(); }
-  if (type == "f128") { return llvm::APFloat::IEEEquad(); }
+  // An unsuffixed literal is the default float type.
+  auto const *const number = FindNumberType(type.empty() ? kDefaultFloatSuffix : StrView(type));
+  if (number != nullptr and number->IsFloat) {
+    switch (number->Width) {
+      case 8: return llvm::APFloat::Float8E4M3FN();
+      case 16: return llvm::APFloat::IEEEhalf();
+      case 32: return llvm::APFloat::IEEEsingle();
+      case 64: return llvm::APFloat::IEEEdouble();
+      case 128: return llvm::APFloat::IEEEquad();
+      default: break;
+    }
+  }
   Ice(std::format("no float format for the type \"{}\"", type));
-}
-
-auto spp::utils::numbers::FloatDecimalPlaces(
-  Str const &type) -> std::uint64_t {
-  // The smallest subnormal is 2 to the power of "min_exponent -
-  // precision + 1"; a negative power of two has as many decimal
-  // places as the magnitude of its exponent.
-  auto const &semantics = FloatSemantics(type);
-  const auto precision = static_cast<std::int64_t>(llvm::APFloat::semanticsPrecision(semantics));
-  return static_cast<std::uint64_t>(precision - 1 - llvm::APFloat::semanticsMinExponent(semantics));
 }
 
 auto spp::utils::numbers::ReadFloat(
@@ -262,14 +280,6 @@ auto spp::utils::numbers::ReadFloat(
   // Rounded to nearest, ties to even, as a literal is read at
   // run time.
   return llvm::APFloat(FloatSemantics(type), llvm::StringRef(text.data(), text.size()));
-}
-
-auto spp::utils::numbers::ReadFloat(
-  numex::BigDec const &value, Str const &type) -> llvm::APFloat {
-  // Every value of the type is a multiple of its smallest
-  // subnormal, so its decimal ends by that many places.
-  const auto magnitude = (value.IsNegative() ? -value : value).Decimal(FloatDecimalPlaces(type));
-  return ReadFloat((value.IsNegative() ? "-" : "") + magnitude, type);
 }
 
 auto spp::utils::numbers::WriteFloat(
@@ -302,48 +312,16 @@ auto spp::utils::numbers::WriteFloat(
   return RoundDecimal(exact, lo);
 }
 
-auto spp::utils::numbers::CanonicalFloat(
-  llvm::APFloat const &value) -> Opt<numex::BigDec> {
-  if (not value.isFinite()) { return Nullopt; }
-
-  // A pure function of the value, and a literal is keyed more than once: cached by its format and bits.
-  auto key = std::format("{}:", static_cast<void const*>(&value.getSemantics()));
-  const auto bits = value.bitcastToAPInt();
-  for (auto i = bits.getNumWords(); i > 0; --i) { key += std::format("{:016x}", bits.getRawData()[i - 1]); }
-  thread_local auto cache = Map<Str, numex::BigDec>();
-  if (const auto it = cache.find(key); it != cache.end()) { return it->second; }
-
-  // The magnitude of an integer as whole 64-bit words, as wide as the type's largest value, then put together by
-  // shifting, from the first word that is not zero: linear in its width, where decimal digits are not.
-  auto canonical = numex::BigDec();
-  if (value.isInteger()) {
-    auto magnitude = value;
-    magnitude.clearSign();
-    const auto width = static_cast<unsigned>(llvm::APFloat::semanticsMaxExponent(value.getSemantics())) + 2u;
-    auto words = Vec<std::uint64_t>((width + 63u) / 64u, 0);
-    auto is_exact = false;
-    ignore = magnitude.convertToInteger(words, width, false, llvm::APFloat::rmTowardZero, &is_exact);
-    auto whole = numex::BigInt(0);
-    auto leading = true;
-    for (auto it = words.rbegin(); it != words.rend(); ++it) {
-      if (leading and *it == 0) { continue; }
-      leading = false;
-      whole = (whole << 32) + numex::BigInt(static_cast<std::int64_t>(*it >> 32));
-      whole = (whole << 32) + numex::BigInt(static_cast<std::int64_t>(*it & 0xFFFF'FFFFu));
-    }
-    canonical = numex::BigDec(value.isNegative() ? -whole : whole, numex::BigInt(1));
-  }
-  else { canonical = numex::BigDec(*WriteFloat(value)); }
-  return cache.emplace(std::move(key), std::move(canonical)).first->second;
+auto spp::utils::numbers::LargestFloatText(
+  Str const &type) -> Str {
+  // An integer, so "WriteFloat" writes every digit.
+  return *WriteFloat(llvm::APFloat::getLargest(FloatSemantics(type)));
 }
 
 /// [CHECKED]
 auto spp::utils::numbers::ToU64(
-  numex::BigInt const &value)
+  llvm::APInt const &value)
   -> Opt<std::uint64_t> {
-  // Within the "u64" range, read back through its text (the
-  // big integer has no native conversion).
-  auto const &[lower, upper] = IntegerBounds().at("u64");
-  if (value < lower or value > upper) { return Nullopt; }
-  return static_cast<std::uint64_t>(std::stoull(value.ToString()));
+  if (value.isNegative() or value.getActiveBits() > 64) { return Nullopt; }
+  return value.getZExtValue();
 }
