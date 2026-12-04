@@ -29,7 +29,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   test_invalid_f8_lower_bound,
   SppFloatOutOfBoundsError, R"(
   fun f() -> Void {
-    let x = -449.0_f8
+    let x = -500.0_f8
   }
 )");
 
@@ -38,7 +38,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   test_invalid_f8_upper_bound,
   SppFloatOutOfBoundsError, R"(
   fun f() -> Void {
-    let x = 449.0_f8
+    let x = 500.0_f8
   }
 )");
 
@@ -64,7 +64,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   test_invalid_f16_lower_bound,
   SppFloatOutOfBoundsError, R"(
   fun f() -> Void {
-    let x = -65505.0_f16
+    let x = -70000.0_f16
   }
 )");
 
@@ -73,7 +73,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   test_invalid_f16_upper_bound,
   SppFloatOutOfBoundsError, R"(
   fun f() -> Void {
-    let x = 65505.0_f16
+    let x = 70000.0_f16
   }
 )");
 
@@ -100,7 +100,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   test_invalid_f32_lower_bound,
   SppFloatOutOfBoundsError, R"(
   fun f() -> Void {
-    let x = -340282360000000000000000000000000000000.0_f32
+    let x = -350000000000000000000000000000000000000.0_f32
   }
 )");
 
@@ -109,7 +109,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   test_invalid_f32_upper_bound,
   SppFloatOutOfBoundsError, R"(
   fun f() -> Void {
-    let x = 340282360000000000000000000000000000000.0_f32
+    let x = 350000000000000000000000000000000000000.0_f32
   }
 )");
 
@@ -259,8 +259,21 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
   FloatLiteralAst,
   test_invalid_out_of_bounds_underlines_the_sign_and_suffix,
-  SppFloatOutOfBoundsError, "-449.0_f8", R"(
+  SppFloatOutOfBoundsError, "-500.0_f8", R"(
   fun f() -> Void {
-    let x = -449.0_f8
+    let x = -500.0_f8
+  }
+)");
+
+// A value is out of bounds when it reads as no finite value of its format, as at run time: one just past the largest
+// rounds to the largest, as a run-time conversion would, when it is less than half a step past it ("449.0_f8" to 448,
+// "65505.0_f16" to 65504, "3.4028235e38" to the largest "f32").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FloatLiteralAst,
+  test_valid_just_past_the_largest_rounds_to_it, R"(
+  fun f() -> Void {
+    let a = 449.0_f8
+    let b = -65505.0_f16
+    let c = 340282350000000000000000000000000000000.0_f32
   }
 )");

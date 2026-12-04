@@ -3,8 +3,7 @@
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
-import numex.big_dec;
-import numex.big_int;
+import spp.utils.numbers;
 
 // A comp value's identity is a tree ("scopes::CompKey"), interned as it is ("InternCompKey"), and read, rewritten and
 // folded without an ast ("scopes::comp_key"): an operation over a comp parameter is substituted and folded at any depth,
@@ -23,19 +22,30 @@ namespace {
   using Node = spp::Opt<CompKey>;
 
   auto Int(const std::int64_t value, spp::Str const &suffix) -> CompKey {
-    return CompKey::OfInt(numex::BigInt(value), suffix);
+    return CompKey::OfInt(spp::utils::numbers::ExactInt(value), suffix);
   }
 
   auto Bool(const bool value) -> CompKey { return CompKey::OfBool(value); }
 
-  /// A float value "num / den" (an exact rational), of the type "suffix" spells.
-  auto Float(const std::int64_t num, const std::int64_t den, spp::Str const &suffix) -> CompKey {
-    return CompKey::OfFloat(numex::BigDec(numex::BigInt(num), numex::BigInt(den)), suffix);
+  /// A float value written as a decimal, in the format of the type "suffix" spells (the nearest value there).
+  auto Float(spp::Str const &text, spp::Str const &suffix) -> CompKey {
+    return CompKey::OfFloat(spp::utils::numbers::ReadFloat(text, suffix), suffix);
   }
 
-  /// A float value written as a decimal, for one too long for "num / den".
-  auto Float(spp::Str const &text, spp::Str const &suffix) -> CompKey {
-    return CompKey::OfFloat(numex::BigDec(text), suffix);
+  /// The value of "num / den" in the format of the type "suffix" spells: the exact quotient (to 400 places, by long
+  /// division), rounded once.
+  auto Float(const std::int64_t num, const std::int64_t den, spp::Str const &suffix) -> CompKey {
+    const auto negative = (num < 0) != (den < 0) and num != 0;
+    const auto n = static_cast<std::uint64_t>(num < 0 ? -num : num);
+    const auto d = static_cast<std::uint64_t>(den < 0 ? -den : den);
+    auto text = spp::Str(negative ? "-" : "") + std::to_string(n / d) + ".";
+    auto rem = n % d;
+    for (auto i = 0; i < 400; ++i) {
+      rem *= 10;
+      text += static_cast<char>('0' + rem / d);
+      rem %= d;
+    }
+    return Float(text, suffix);
   }
 
   auto Param(const std::uint64_t id) -> CompKey { return CompKey::OfParam(id); }
@@ -128,18 +138,20 @@ TEST(TestCompKey, test_fold_values) {
   EXPECT_EQ(FoldCompValues("==", Bool(true), Int(1, "")), spp::Nullopt);
 
   // Past 64 bits, as a "BigInt" holds it.
-  const auto big = numex::BigInt("18446744073709551616");
+  const auto big = *spp::utils::numbers::ParseInteger("18446744073709551616");
   EXPECT_EQ(
     FoldCompValues("*", CompKey::OfInt(big, "u128"), Int(2, "u128")),
-    CompKey::OfInt(numex::BigInt("36893488147419103232"), "u128"));
+    CompKey::OfInt(*spp::utils::numbers::ParseInteger("36893488147419103232"), "u128"));
 }
 
-TEST(TestCompKey, test_float_values_are_exact_rationals) {
-  // A float is its exact value, in lowest terms: however it is spelled or reached, one value is one identity.
-  EXPECT_EQ(InternCompKey(CompKey::OfFloat(numex::BigDec("1.5"), "f64")),
-    InternCompKey(CompKey::OfFloat(numex::BigDec("1.50"), "f64")));
+TEST(TestCompKey, test_float_values_are_their_values_in_format) {
+  // A float is its value in its type's format: however it is spelled or reached, one value is one identity.
+  EXPECT_EQ(InternCompKey(Float("1.5", "f64")), InternCompKey(Float("1.50", "f64")));
   EXPECT_EQ(InternCompKey(Float(1, 3, "f64")), InternCompKey(Float(2, 6, "f64")));
-  EXPECT_EQ(InternCompKey(Float(3, 2, "f64")), InternCompKey(CompKey::OfFloat(numex::BigDec("1.5"), "f64")));
+  EXPECT_EQ(InternCompKey(Float(3, 2, "f64")), InternCompKey(Float("1.5", "f64")));
+
+  // "-0.0" is its own value, as it is at run time.
+  EXPECT_NE(InternCompKey(Float("-0.0", "f64")), InternCompKey(Float("0.0", "f64")));
 
   // Its type is part of it, and a float is never an integer of the same number.
   EXPECT_NE(InternCompKey(Float(3, 2, "f64")), InternCompKey(Float(3, 2, "f32")));
