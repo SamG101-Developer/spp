@@ -4,7 +4,7 @@ description: "The small-libs cache key holds the compiler's banner hash; a runne
 updated: 2026-11-25
 ---
 
-The small-libraries tree (`~/.local`: ColEx, GenEx, NumEx, ...) is cached per lane, and `install-small-libs.sh` skips
+The small-libraries tree (`~/.local`: ColEx, GenEx, ...) is cached per lane, and `install-small-libs.sh` skips
 a library whose stamp matches its manifest record. Until 2026-11-25 neither the key nor the stamp named the compiler
 version, only the runner label. GitHub moved `windows-2025` to the VS 2026 image (MSVC 14.52), so the Windows MSVC
 x64 lane kept linking a `ColEx.lib` the older MSVC built, rolled forward run to run through the restore-key, and
