@@ -130,6 +130,35 @@ SPP_TEST_CMP_VALUES(
   cmp a: S32 = f(3)
 )", {"a", "8_s32"});
 
+// A "let" whose value has a scope of its own: the value is resolved once, by the "let" (resolving it again in the
+// binding walked its scopes twice, and crashed).
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_let_statement_with_block_value, R"(
+  cmp fun f(n: S32) -> S32 {
+    let a = { n + 1 }
+    let b = { a * 2 }
+    ret b
+  }
+
+  cmp a: S32 = f(3)
+)", {"a", "8_s32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_let_statement_with_nested_block_values, R"(
+  cmp fun g(n: S32) -> S32 {
+    let a = {
+      let t = { n + 1 }
+      t * 3
+    }
+    let b = { { a } }
+    ret b
+  }
+
+  cmp a: S32 = g(3)
+)", {"a", "12_s32"});
+
 SPP_TEST_CMP_VALUES(
   TestCompTimeValues,
   test_case_boolean_form_with_return, R"(

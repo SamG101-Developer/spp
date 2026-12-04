@@ -649,3 +649,16 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     f[xs=[0_s32; 0_uz]]()
   }
 )");
+
+// Todo: "-0.0" and "0.0" are distinct values (a function over one returns the other's sign otherwise), but a float
+//  comp key holds a BigDec, which has no negative zero, so both key as one ("ValueKeyOf"). Red until the key can say so.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_comp_arg_negative_zero_is_not_zero,
+  SppTypeMismatchError, R"(
+  cls A[cmp n: F32] { }
+
+  fun g() -> Void {
+    let x: A[0.0_f32] = A[-0.0_f32]()
+  }
+)");
