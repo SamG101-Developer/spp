@@ -31,6 +31,7 @@ import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.utils.interner;
 import genex;
 import std;
 
@@ -262,13 +263,14 @@ auto spp::analyse::utils::sup_attachment::CoalesceMethodMock(
     if (sibling == nullptr or sibling == scope.LinkedTypeSymbol.get()) { continue; }
     for (auto *ext_scope : sm.Tree().SupBlocksOf(sibling)) {
       const auto ext = AstAs<SupPrototypeExtensionAst>(ext_scope->AstNode);
-      if (ext == nullptr or genex::contains(scope.DirectSupScopes, ext_scope)) { continue; }
-      BumpTypeStructureGeneration();
-      scope.DirectSupScopes.emplace_back(ext_scope);
-      if (auto *const fn_scope = sup_blocks::SuperClsScopeOf(*ext_scope);
-        fn_scope != nullptr and not genex::contains(scope.DirectSupScopes, fn_scope)) {
-        scope.DirectSupScopes.emplace_back(fn_scope);
-      }
+      if (ext == nullptr or genex::contains(scope.DirectSupScopesAsIs(), ext_scope)) { continue; }
+      scope.EditSups([&](Vec<Scope*> &sups) {
+        sups.emplace_back(ext_scope);
+        if (auto *const fn_scope = sup_blocks::SuperClsScopeOf(*ext_scope);
+          fn_scope != nullptr and not genex::contains(sups, fn_scope)) {
+          sups.emplace_back(fn_scope);
+        }
+      });
     }
   }
 }
@@ -296,12 +298,12 @@ auto spp::analyse::utils::sup_attachment::SupMeetsCompConstraints(
 auto spp::analyse::utils::sup_attachment::AttachGnConstraintScopes(
   Scope &dummy_scope) -> void {
   auto const &sym = *dummy_scope.LinkedTypeSymbol;
-  BumpTypeStructureGeneration();
-  dummy_scope.DirectSupScopes.clear();
+  // Cleared first: resolving a constraint can instantiate, and nothing then reads the parameter's old constraints.
+  dummy_scope.EditSups([](Vec<Scope*> &sups) { sups.clear(); });
   for (auto const &constraint : sym.TypeConstraints) {
     auto const *const named = TypeRef::Of(*constraint, *sym.ScopeDefinedIn).Symbol;
     if (named != nullptr and named->LinkedScope != nullptr) {
-      dummy_scope.DirectSupScopes.emplace_back(named->LinkedScope);
+      dummy_scope.EditSups([&](Vec<Scope*> &sups) { sups.emplace_back(named->LinkedScope); });
     }
   }
 }
@@ -361,7 +363,7 @@ auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
   Scope &scope) -> void {
   // The blocks attached at this level, as written ("$" mocks' own are none of them).
   const auto blocks_of = [&] {
-    return scope.DirectSupScopes
+    return scope.DirectSupScopesAsIs()
       | genex::views::filter([](auto const *s) { return sup_blocks::IsWrittenSupBlock(s->AstNode); })
       | genex::to<Vec>();
   };
@@ -419,36 +421,40 @@ auto spp::analyse::utils::sup_attachment::SettleExtClashes(
 
 auto spp::analyse::utils::sup_attachment::SettleStatementClashes(
   Scope &scope, Vec<Scope*> const &blocks) -> void {
-  // Each "type" and "cmp" statement by name, in the order first declared.
-  auto by_name = Map<Str, Vec<Pair<Scope*, Ast const*>>>();
-  auto name_order = Vec<Str>();
-  const auto declare = [&](Str key, Scope *block, Ast const *name) {
-    if (not by_name.contains(key)) { name_order.emplace_back(key); }
-    by_name[key].emplace_back(block, name);
+  // Each "type" and "cmp" statement by kind and interned name, in the order first declared (a few per type: a list).
+  struct Named {
+    bool IsType;
+    spp::utils::InternedId Id;
+    Vec<Pair<Scope*, Ast const*>> Declared;
+  };
+  auto by_name = Vec<Named>();
+  const auto declare = [&](const bool is_type, const spp::utils::InternedId id, Scope *block, Ast const *name) {
+    const auto it = genex::find_if(by_name, [&](auto const &n) { return n.IsType == is_type and n.Id == id; });
+    auto &named = it != by_name.end() ? *it : by_name.emplace_back(Named{is_type, id, {}});
+    named.Declared.emplace_back(block, name);
   };
   for (auto *const block : blocks) {
     for (const auto member : AstBody(block->AstNode)) {
       if (auto const *const type_stmt = member->To<TypeStatementAst>(); type_stmt != nullptr) {
-        declare("type " + type_stmt->NewType->ToString(), block, type_stmt->NewType.get());
+        declare(true, type_stmt->NewType->NameId(), block, type_stmt->NewType.get());
       }
       else if (auto const *const cmp_stmt = member->To<CmpStatementAst>();
         cmp_stmt != nullptr and not cmp_stmt->Type->IsCompilerGeneratedType()) {
-        declare("cmp " + cmp_stmt->Name->Val, block, cmp_stmt->Name.get());
+        declare(false, cmp_stmt->Name->NameId(), block, cmp_stmt->Name.get());
       }
     }
   }
 
   // The narrowest's block goes before the others', which it shadows. Among blocks a call binds, the call picks, as
   // for an "ext" or a method: only two each within the other clash.
-  for (auto const &key : name_order) {
-    auto const &declared = by_name[key];
+  for (auto const &[is_type, _, declared] : by_name) {
     if (declared.size() < 2) { continue; }
     const auto group = declared | genex::views::transform([](auto const &d) { return d.first; }) | genex::to<Vec>();
     const auto order = OrderOf(group.size(), BlocksWithin(group), genex::any_of(group, IsCallBound));
     if (const auto clash = order.Clash; clash.has_value()) {
       Raise<errors::SppIdentifierDuplicateError>(ERR_ARGS(
         *declared[clash->first].second, *declared[clash->second].second,
-        key.starts_with("type ") ? "associated type" : "comptime constant"));
+        is_type ? "associated type" : "comptime constant"));
     }
     for (auto i = 0uz; order.Narrowest.has_value() and i < group.size(); ++i) {
       if (i != *order.Narrowest) { MoveSupScopeBefore(scope, group[*order.Narrowest], group[i]); }
@@ -459,12 +465,12 @@ auto spp::analyse::utils::sup_attachment::SettleStatementClashes(
 auto spp::analyse::utils::sup_attachment::SettleMethodClashes(
   Scope &scope, Vec<Scope*> const &blocks) -> void {
   // Each method name, with the blocks declaring it.
-  auto method_names = Map<Str, Pair<Shared<IdentifierAst>, Vec<Scope const*>>>();
+  auto method_names = Map<spp::utils::InternedId, Pair<Shared<IdentifierAst>, Vec<Scope const*>>>();
   for (auto const *const block : blocks) {
     for (auto *const sup_ast : AstBody(block->AstNode) | genex::views::cast_dynamic<SupPrototypeExtensionAst*>) {
       auto const *const proto = AstBody(sup_ast)[0]->To<FunctionPrototypeAst>();
       if (proto == nullptr) { continue; }
-      auto &[name, declaring] = method_names[proto->Name->Val];
+      auto &[name, declaring] = method_names[proto->Name->NameId()];
       if (name == nullptr) { name = proto->Name; }
       if (not genex::contains(declaring, block)) { declaring.emplace_back(block); }
     }
@@ -515,19 +521,22 @@ auto spp::analyse::utils::sup_attachment::WithClsScope(
 
 auto spp::analyse::utils::sup_attachment::MoveSupScopeBefore(
   Scope &scope, Scope *block, Scope const *before) -> void {
-  auto &sups = scope.DirectSupScopes;
-  const auto at = [&](Scope const *s) { return std::find(sups.begin(), sups.end(), s) - sups.begin(); };
-  if (at(block) < at(before)) { return; }
-  const auto moved = WithClsScope(sups, block);
-  BumpTypeStructureGeneration();
-  for (auto const *const s : moved) { std::erase(sups, s); }
-  sups.insert(sups.begin() + at(before), moved.begin(), moved.end());
+  const auto at = [](Vec<Scope*> const &sups, Scope const *s) {
+    return std::find(sups.begin(), sups.end(), s) - sups.begin();
+  };
+  if (at(scope.DirectSupScopesAsIs(), block) < at(scope.DirectSupScopesAsIs(), before)) { return; }
+  scope.EditSups([&](Vec<Scope*> &sups) {
+    const auto moved = WithClsScope(sups, block);
+    for (auto const *const s : moved) { std::erase(sups, s); }
+    sups.insert(sups.begin() + at(sups, before), moved.begin(), moved.end());
+  });
 }
 
 auto spp::analyse::utils::sup_attachment::DetachSupScope(
   Scope &scope, Scope *block) -> void {
-  BumpTypeStructureGeneration();
-  for (auto const *const s : WithClsScope(scope.DirectSupScopes, block)) { std::erase(scope.DirectSupScopes, s); }
+  scope.EditSups([&](Vec<Scope*> &sups) {
+    for (auto const *const s : WithClsScope(sups, block)) { std::erase(sups, s); }
+  });
 }
 
 auto spp::analyse::utils::sup_attachment::OwnBindings(
@@ -545,8 +554,7 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
   if (sup_scopes.empty()) { return; }
 
   // Clear the sup scopes list.
-  BumpTypeStructureGeneration();
-  scope.DirectSupScopes.clear();
+  scope.EditSups([](Vec<Scope*> &sups) { sups.clear(); });
 
   // Matched as a pattern: a template as itself over its own
   // parameters ("GnSelfId"). For example, from Vec, get
@@ -606,10 +614,11 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     // its class scope, if it is different. This "difference" check
     // ensures that "sup [T] T ext A" doesn't create a "sup A ext A"
     // link. One structure change, as nothing reads between them.
-    BumpTypeStructureGeneration();
-    scope.DirectSupScopes.emplace_back(new_sup_scope);
     const auto cls_scope_attached = new_cls_scope and scope.LinkedTypeSymbol != new_cls_scope->LinkedTypeSymbol;
-    if (cls_scope_attached) { scope.DirectSupScopes.emplace_back(new_cls_scope); }
+    scope.EditSups([&](Vec<Scope*> &sups) {
+      sups.emplace_back(new_sup_scope);
+      if (cls_scope_attached) { sups.emplace_back(new_cls_scope); }
+    });
   }
 
   // With every block attached, what more than one of them declares
@@ -622,7 +631,11 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
   // then, so a constraint never reads a half-built graph, and what the sweep leaves is attached when it is read. A read
   // can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach is not
   // part of it: it has a manager and a clean context of its own, as the stage it belongs to.
+  // A scope that can never attach (no type symbol: a block, function or module scope; a generic parameter) is asked
+  // here on every read, so it answers before any manager or context is made: "AttachSpecificSuperScopes"' own guard.
   Scope::OnSupScopesRead = [tree = &sm.Tree()](Scope const &read) {
+    auto const *const sym = read.LinkedTypeSymbol.get();
+    if (sym == nullptr or sym->Kind == TypeKind::GnTypeParam) { return; }
     auto attach_sm = ScopeManager::ForTree(*tree);
     auto attach_meta = CompilerMetaData();
     attach_meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;

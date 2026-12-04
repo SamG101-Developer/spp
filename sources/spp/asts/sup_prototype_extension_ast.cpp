@@ -245,7 +245,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
   // block's owner: read in by identity, before it is analysed.
   if (Name->IsCompilerGeneratedType() and sm->CurrentScope->Parent != sm->CurrentScope->GetParentModule()) {
     SuperCls = self_type::SubstituteSelf(
-      *SuperCls, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope);
+      *SuperCls, sm->CurrentScope->FindEnclosingSelfType().get(), *sm->CurrentScope);
   }
 
   // Analyse the supertype after Self has been added
@@ -320,7 +320,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   // We use "direct" super scopes here because it enforces
   // superimposing "Copy" on the type directly, not via an
   // extension chain.
-  auto sup_scopes = sup_sym->LinkedScope->DirectSupScopes;
+  auto sup_scopes = sup_sym->LinkedScope->DirectSupScopesAsIs();
   sup_scopes |= genex::actions::insert(sup_scopes.begin(), sup_sym->LinkedScope);
   sup_scopes |= genex::actions::remove_if([](auto const &x) {
     return AstAs<ClassPrototypeAst>(x->AstNode) == nullptr;
@@ -330,8 +330,8 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   // in stage 7).
   for (const auto sup_scope : sup_scopes) {
     if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_scope), *sup_scope)) {
-      sm->CurrentScope->FindHeadSymbol(*Name)->IsDirectlyCopyable = true;
-      cls_sym->IsDirectlyCopyable = true;
+      sm->CurrentScope->FindHeadSymbol(*Name)->Markers.Copyable = true;
+      cls_sym->Markers.Copyable = true;
       break;
     }
   }
