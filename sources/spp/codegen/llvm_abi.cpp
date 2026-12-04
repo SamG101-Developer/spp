@@ -302,7 +302,7 @@ auto spp::codegen::GetCAbi()
 auto spp::codegen::AbiOf(
   analyse::scopes::TypeSymbol const &cls)
   -> Abi const& {
-  return cls.DeclaredAbi != nullptr ? *cls.DeclaredAbi : GetSppAbi();
+  return cls.Markers.DeclaredAbi != nullptr ? *cls.Markers.DeclaredAbi : GetSppAbi();
 }
 
 auto spp::codegen::AbiOf(
