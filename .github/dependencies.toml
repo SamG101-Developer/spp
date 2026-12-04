@@ -243,9 +243,3 @@ commit = "9ad6bafe4d9fe9e2d588a3e620299b81ce8814c2"
 name = "GenEx"
 repo = "https://github.com/SamG101-Developer/GenEx.git"
 commit = "fb508b99d1c7827d5b6e58642c9ef361e95352ec"
-
-[[library]]
-name = "NumEx"
-repo = "https://github.com/SamG101-Developer/NumEx.git"
-commit = "5509b40314d8569a707aa7b03ca27eb23081f47d"
-cmake-flags = ["-DNUMEX_BUILD_TESTS=OFF", "-DNUMEX_BUILD_BENCHMARKS=OFF"]
