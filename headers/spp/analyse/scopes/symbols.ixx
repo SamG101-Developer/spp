@@ -660,6 +660,15 @@ SPP_EXP_CLS struct spp::analyse::scopes::AliasInfo {
   /// The scope the alias symbol is declared in, which an instantiation of it is attached to: the one enclosing the
   /// statement's own scope, or a per-instantiation copy's own scope ("WrittenIn").
   SPP_ATTR_NODISCARD auto DeclaredIn() const -> Scope*;
+
+  /// "TypeSymbol::AliasTargetId"'s target keyed again where its stamp had an unresolved part, once that keys resolved,
+  /// with the "Resolved" and "WrittenIn" it was keyed from (held, so a reassigned or copied description misses).
+  struct KeyedTarget {
+    Shared<TypeAst> From;
+    Scope const *In = nullptr;
+    TypeId Target = nullptr;
+  };
+  mutable KeyedTarget _Keyed;
 };
 
 SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
@@ -705,7 +714,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// "spp-perf-hot-path"). Not copied with the symbol.
   struct CopyableAnswer {
     Scope const *Over = nullptr;
-    Vec<Scope*> Sups;
+    /// The "GetSupScopes" answer it was read off ("SupScopeList::Token"): the same token, the same super scopes.
+    Shared<void const> Sups;
     bool Copyable = false;
   };
   mutable Opt<CopyableAnswer> CopyableCache;

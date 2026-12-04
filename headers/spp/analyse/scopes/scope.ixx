@@ -19,7 +19,6 @@ use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeIdentifierAst);
-use(spp::asts::meta, struct CompilerMetaData);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct ScopeTree);
@@ -61,6 +60,9 @@ namespace spp::analyse::scopes {
   /// change (attached during monomorphization)
   SPP_EXP_FUN auto BumpTypeStructureGeneration() -> void;
 
+  /// How many super-scope edits ("Scope::EditSups") have been made; monotonic.
+  SPP_EXP_FUN SPP_ATTR_HOT auto SupEditCount() -> std::uint64_t;
+
   /// A scope's super scopes, as one "GetSupScopes()" answer.
   /// It shares the list with the scope's cache, so the scope
   /// rebuilding its cache - which any lookup made while
@@ -78,6 +80,11 @@ namespace spp::analyse::scopes {
     SPP_ATTR_NODISCARD auto empty() const { return _List->empty(); }
 
     operator Vec<Scope*> const&() const { return *_List; }
+
+    /// This list's identity, for a cache to compare: one "GetSupScopes" answer is handed back while no scope on it has
+    /// had its super scopes edited ("Scope::EditSups"), and a new list replaces it once one has. The token keeps the
+    /// list alive, so an equal token is the same list.
+    SPP_ATTR_NODISCARD auto Token() const -> Shared<void const> { return _List; }
   };
 }
 
@@ -133,11 +140,6 @@ public:
   /// ("memory_state::BodyFlow").
   mutable Shared<utils::memory_state::FlowState> Flow;
 
-  /// The sup-scopes directly attached to this type. Top
-  /// recursively find the super scopes, use the "GetSupScopes()"
-  /// method.
-  Vec<Scope*> DirectSupScopes;
-
   /// The symbol table holder for the 3 internal tables (type,
   /// variable, namespace), that belong to this scope.
   SymbolTable InternalTable;
@@ -168,16 +170,22 @@ public:
   /// scope of its own.
   bool SupsAttached = false;
 
-  /// The last "GetSupScopes()" answer and the "TypeStructureGeneration" it was computed at. The walk is the transitive
-  /// super-scope graph - 29 nodes per call, measured, 4.9M node visits over a std build - and the graph only changes
-  /// when a sup is attached, which bumps that generation. Left out of the copy constructor's list, so a clone starts
-  /// with none: it has a graph of its own. Shared, so a rebuild leaves the answers already handed out intact.
+  /// The last "GetSupScopes()" answer and the "SupEditCount" its walk started at. The walk is the transitive
+  /// super-scope graph - 29 nodes per call, measured, 4.9M node visits over a std build - and the answer stands while
+  /// no scope on it (this one included) has been edited since: a newly reachable scope is reached only through an
+  /// edited one. Left out of the copy constructor's list, so a clone starts with none: it has a graph of its own.
+  /// Shared, so a rebuild leaves the answers already handed out intact.
   mutable Shared<Vec<Scope*> const> _SupScopesCache;
   mutable std::uint64_t _SupScopesGen = 0;
 
   /// "HeadTypeId", once it keys resolved. Not copied: a copy (a "sup" block's instance) keys its head under its
   /// own bindings.
   mutable TypeId _HeadTypeId = nullptr;
+
+  /// A closure's outer scope is re-parented to its module, so its body reaches nothing of the function it is written
+  /// in but what it captures ("ClosureExpressionAst"); this is where it was written, for what still means the same
+  /// inside it ("FindEnclosingSelfType"). Null elsewhere. Not copied: a copy is placed by whoever makes it.
+  Scope *LexicalParent = nullptr;
 
   /// Called with a scope whose super scopes are not attached yet,
   /// before they are read ("GetDirectSupScopes", the one door the
@@ -196,8 +204,15 @@ public:
   /// reaches them through.
   SPP_ATTR_NODISCARD auto GetDirectSupScopes() const -> Vec<Scope*> const& {
     if (not SupsAttached and OnSupScopesRead) { OnSupScopesRead(*this); }
-    return DirectSupScopes;
+    return _DirectSupScopes;
   }
+
+  /// "DirectSupScopes" as they stand, not attached first: for the attachment itself.
+  SPP_ATTR_NODISCARD auto DirectSupScopesAsIs() const -> Vec<Scope*> const& { return _DirectSupScopes; }
+
+  /// The one way the direct super scopes change: "edit" is given the list, and the edit is recorded (this scope's
+  /// version, and "TypeStructureGeneration"), so every "GetSupScopes" answer reaching this scope is rebuilt.
+  auto EditSups(FuncRef<void(Vec<Scope*> &)> edit) -> void;
 
   Scope(
     ScopeName name,
@@ -205,11 +220,12 @@ public:
     Ast *ast = nullptr,
     ErrorFormatter *error_formatter = nullptr);
 
-  Scope(Scope const &other);
-
-  /// A copy of "other" and of its descendants "depth" levels
-  /// down: 0 copies it alone, 1 its children too, and so on.
-  Scope(Scope const &other, std::size_t depth);
+  /// A copy of "other" and of its descendants "depth" levels down: 0 copies it alone, 1 its children too, and so on
+  /// (all of them by default, which makes it the copy constructor). The copies share "other"'s symbol objects,
+  /// except the top "own_depth" levels (0: none), which take their own of each symbol a substitution rewrites
+  /// ("DeepCopyFrom"): an instantiation substitutes into those, and must not rewrite the template's.
+  Scope(
+    Scope const &other, std::size_t depth = std::numeric_limits<std::size_t>::max(), std::size_t own_depth = 0);
 
   ~Scope();
 
@@ -226,20 +242,24 @@ public:
   /// formatter, which will use the same token set (same module).
   SPP_ATTR_NODISCARD auto GetErrorFormatter() const -> ErrorFormatter*;
 
-  /// Whether a node sits in the prelude appended behind this
-  /// scope's file, rather than in what the author wrote.
-  SPP_ATTR_NODISCARD auto IsFromPrelude(Ast const &ast) const -> bool;
-
   /// Whether this scope is inside a template: it, or a scope around
   /// it, declares a generic parameter with no binding (an unbound
   /// type or comp parameter). Nothing written there that depends
   /// on one has a value yet; an instantiation's scopes bind them.
   SPP_ATTR_NODISCARD auto IsInTemplate() const -> bool;
 
-  /// Get the generics associated with this scope, by searching all
-  /// type and variable symbols, filtering them on their generic
-  /// flag, and converting them into generic argument ast nodes.
-  SPP_ATTR_NODISCARD auto GetGns() const -> Vec<Unique<GenericArgumentAst>>;
+  /// One generic binding in scope ("BoundGns"): the parameter it binds (0 when none is recorded), its own symbol (a
+  /// type binding or a comp one), and its identity read from the scope asked.
+  struct BoundGn {
+    std::uint64_t ParamId = 0;
+    TypeSymbol const *Type = nullptr;
+    VariableSymbol const *Comp = nullptr;
+    GnId Value;
+  };
+
+  /// Every generic binding this scope and its ancestors hold, each name once (the nearest), outermost declaration
+  /// first: a "sup" block's generics before a method's own.
+  SPP_ATTR_NODISCARD auto BoundGns() const -> Vec<BoundGn>;
 
   /// Add a variable symbol into the scope, inserting it into the
   /// internal variable table within the main symbol table.
@@ -511,6 +531,13 @@ public:
   /// scope.
   SPP_ATTR_NODISCARD auto GetAncestors() const -> Vec<Scope const*>;
 
+  /// Whether this scope is "outer" or inside it ("GetAncestors" holds it), found without building the list.
+  SPP_ATTR_NODISCARD auto IsWithin(Scope const &outer) const -> bool;
+
+  /// The names of the namespaces this scope is in, itself included, outermost first: what a qualified name is
+  /// written with ("std::never"). Blocks, types and the global scope name none.
+  SPP_ATTR_NODISCARD auto NsPath() const -> Vec<IdentifierAst const*>;
+
   /// The parent module is the scope that is the closest module
   /// scope to the current scope, in the ancestor chain.
   SPP_ATTR_NODISCARD auto GetParentModule() -> Scope*;
@@ -524,7 +551,7 @@ public:
 
   /// The enclosing self type is the type that "Self" represents
   /// when used in this scope.
-  SPP_ATTR_NODISCARD auto FindEnclosingSelfType(CompilerMetaData const &meta) const -> Shared<TypeAst>;
+  SPP_ATTR_NODISCARD auto FindEnclosingSelfType() const -> Shared<TypeAst>;
 
   /// A recursively searched list of sup scopes that forms the
   /// entire tree of externally applied inheritance. This includes
@@ -546,23 +573,17 @@ public:
   /// visitor pattern on the possible variant member scope names.
   SPP_ATTR_NODISCARD auto NameAsString() const -> Str;
 
-  /// Iterate the child scopes and set their parent scope to
-  /// this scope. Recursively apply to their child scopes and so
-  /// on too, fixing the entire subtree under this scope.
-  auto FixChildrenToParentPointer() -> void;
-
   /// Clear the map of opaque comp values recorded as they were
   /// keyed. They are freed in the cleanup process.
   static auto ClearOpaqueCompValues() -> void;
 
 private:
-  /// What a type resolves to here, as a key: equal for two types
-  /// exactly when they are one type.
-  SPP_ATTR_NODISCARD auto _TypeKey(TypeAst const &type) const -> TypeKey;
+  /// The sup-scopes directly attached to this type, changed only through "EditSups". To recursively find the super
+  /// scopes, use "GetSupScopes()".
+  Vec<Scope*> _DirectSupScopes;
 
-  /// What a comp resolves to here, as a key: folds and resolves
-  /// the expression, and generates a comp node from it.
-  SPP_ATTR_NODISCARD auto _CompKey(ExpressionAst const &expr) const -> CompKey;
+  /// The "SupEditCount" this scope's "_DirectSupScopes" were last edited at (0: never).
+  std::uint64_t _SupsVersion = 0;
 
   /// What a type symbol, resolved somewhere else, means from this
   /// scope; typically for generic parameters.

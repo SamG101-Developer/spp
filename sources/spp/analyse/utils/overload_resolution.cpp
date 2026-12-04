@@ -120,7 +120,8 @@ namespace spp::analyse::utils::overload_resolution {
     /// gathered from ("type_members::GetUnimplementedAbstractMethods"
     /// keeps its answer the same way).
     struct MethodTable {
-      std::uint64_t Generation = 0;
+      /// The "GetSupScopes" answer "Sups" was read from (a class's): its "Token", to tell when it is rebuilt.
+      Shared<void const> From;
       Vec<Scope*> Sups;
       Map<std::uint32_t, Vec<MethodEntry>> ByName;
     };
@@ -816,7 +817,7 @@ auto spp::analyse::utils::overload_resolution::PinSelfToReceiver(
 
   // Get the "Self" type from the scope that the function
   // is defined in.
-  const auto declared_self = fn_scope->FindEnclosingSelfType(*meta);
+  const auto declared_self = fn_scope->FindEnclosingSelfType();
   if (call_self == nullptr or declared_self == nullptr) { return; }
 
   // Any function called on a type other than the one that
@@ -1553,7 +1554,7 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
   // owner, read from the instantiation's own scope, where the owner's generics are bound.
   auto self_id = call_self != nullptr ? sm->CurrentScope->TypeIdOf(*call_self) : nullptr;
   if (self_id == nullptr and fn_scope != nullptr) {
-    if (const auto owner = fn_scope->FindEnclosingSelfType(*meta); owner != nullptr) {
+    if (const auto owner = fn_scope->FindEnclosingSelfType(); owner != nullptr) {
       self_id = fn_scope->TypeIdOf(*owner);
     }
   }
@@ -1945,24 +1946,20 @@ auto spp::analyse::utils::overload_resolution::MethodsOf(
   // auto creates the value for this key, which is a
   // "MethodTable". Built-in generation caching is reused.
   auto &table = _MethodTables()[&scope];
-  const auto generation = scopes::TypeStructureGeneration();
   const auto is_cls = AstAs<ClassPrototypeAst>(scope.AstNode) != nullptr;
 
-  // For a new generation, the cache must be invalidated, so
-  // rebuild it; for a class, get all its method on all the
-  // sup scopes. For a specific sup scope, just use that sup
-  // scope.
-  if (table.Generation != generation) {
-    const auto sups = is_cls
-      ? Vec<Scope*>(scope.GetSupScopes())
-      : Vec{const_cast<Scope*>(&scope)};
-
-    if (not genex::equals(table.Sups, sups)) {
-      table.Sups = sups; // Update the scope list to use.
-      table.ByName.clear(); // Clear the cached entries.
+  // A class reads its methods off all its super scopes, so its entries stand while "GetSupScopes" hands back the same
+  // list; a "sup" block reads only its own.
+  if (is_cls) {
+    const auto sups = scope.GetSupScopes();
+    if (table.From == nullptr or table.From != sups.Token()) {
+      table.From = sups.Token();
+      table.Sups = sups;
+      table.ByName.clear();
     }
-
-    table.Generation = generation;
+  }
+  else if (table.Sups.empty()) {
+    table.Sups = {const_cast<Scope*>(&scope)};
   }
 
   // Intern the function name (an identifier), which is the

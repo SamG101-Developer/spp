@@ -196,25 +196,10 @@ namespace spp::analyse::utils::monomorphization {
     -> bool;
 
   /**
-   * Give a scope its own copy of the symbols it was cloned from. A clone starts out sharing the template's symbol
-   * objects (see @c Scope 's copy constructor), so it must be handed its own before anything substitutes a binding
-   * into one, or it would rewrite the template's symbol and leave the template - and every other instantiation -
-   * seeing this instantiation's types.
-   * @param dst The cloned scope being given its own symbols.
-   * @param src The template scope it was cloned from.
-   * @param recurse Whether to do the same for the cloned subtree, or only for @p dst itself.
-   */
-  static auto GiveScopeOwnSymbols(
-    Scope &dst,
-    Scope const &src,
-    const bool recurse)
-    -> void;
-
-  /**
    * The first step of every instantiation: copy the template's scope, "depth" levels down (a class's alone, a
    * function's with its own scope below the mock block, a "sup" block's with each member's mock block and function
    * scope), and give the copy its own symbols - below it too when "own_below" - so substituting into them leaves the
-   * template's alone ("GiveScopeOwnSymbols"). Nothing below "depth" is copied: a body is analysed afresh where it is
+   * template's alone (the copy constructor's "own_depth"). Nothing below "depth" is copied: a body is analysed afresh where it is
    * instantiated.
    * @param tmpl The template's scope.
    * @param depth How many levels of the template's descendants to copy.
@@ -592,26 +577,12 @@ auto spp::analyse::utils::monomorphization::ComputeIsConcrete(
     });
 }
 
-auto spp::analyse::utils::monomorphization::GiveScopeOwnSymbols(
-  Scope &dst,
-  Scope const &src,
-  const bool recurse)
-  -> void {
-  dst.InternalTable.DeepCopyFrom(src.InternalTable);
-  if (not recurse) { return; }
-  for (auto i = 0uz; i < dst.Children.size() and i < src.Children.size(); ++i) {
-    GiveScopeOwnSymbols(*dst.Children[i].get(), *src.Children[i].get(), true);
-  }
-}
-
 auto spp::analyse::utils::monomorphization::CopyTemplateScope(
   Scope const &tmpl,
   const std::size_t depth,
   const bool own_below)
   -> Unique<Scope> {
-  auto copy = MakeUnique<Scope>(tmpl, depth);
-  GiveScopeOwnSymbols(*copy, tmpl, own_below);
-  return copy;
+  return MakeUnique<Scope>(tmpl, depth, own_below ? std::numeric_limits<std::size_t>::max() : 1uz);
 }
 
 auto spp::analyse::utils::monomorphization::RecordClosedBindings(
@@ -1014,7 +985,7 @@ auto spp::analyse::utils::monomorphization::CreateGnFnScope(
   // root's symbols, then the function scope's. "Self" means
   // one thing across the instantiation, so it is looked up
   // once, from the root. This is for the wrapping sup scope.
-  const auto self_type = new_fun_scope_ptr->FindEnclosingSelfType(*meta);
+  const auto self_type = new_fun_scope_ptr->FindEnclosingSelfType();
   ReadVarSymbolTypes(*new_fun_scope_ptr, &tm, meta, self_type.get());
 
   // Remove the old bindings from the cloned function scope
@@ -1287,23 +1258,15 @@ auto spp::analyse::utils::monomorphization::AttachInstanceScope(
   // An aliased type is attached where the alias was written, so
   // that the alias and the type it maps to are reachable from
   // each other; anything else sits beside its own template. It
-  // is found by its identity ("TypeSymbol::Instances"); its name
-  // is only a lookup by spelling, which an instance of packs
-  // given no elements ("V[Ts=()]", spelled "V") does not take:
-  // it would shadow its own template.
-  const auto named_apart = not new_cls_sym->Name->GnArgGroup->Args.empty();
+  // is not filed in a symbol table: a name with arguments is
+  // found by identity ("TypeSymbol::Instances"), and a table is
+  // keyed by bare names, where it would shadow its template.
   if (new_alias != nullptr) {
-    if (named_apart) {
-      new_alias->DeclaredIn()->AddTypeSymbol(new_cls_sym);
-      new_alias->TrackingScope->AddTypeSymbol(new_cls_sym);
-    }
     new_alias->TrackingScope->Children.emplace_back(std::move(new_cls_scope));
     new_cls_sym->Alias = std::move(new_alias);
     return;
   }
-  auto *const parent = new_cls_scope->Parent;
-  if (named_apart) { parent->AddTypeSymbol(new_cls_sym); }
-  parent->Children.emplace_back(std::move(new_cls_scope));
+  new_cls_scope->Parent->Children.emplace_back(std::move(new_cls_scope));
 }
 
 auto spp::analyse::utils::monomorphization::InstanceBoundArgs(
@@ -1383,13 +1346,18 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // and copy over important information, including a property
   // derivation link. Then link the template/instances together
   // at the symbol level.
+  // Where it is declared is where its super scopes are matched (lazily, "AttachSpecificSuperScopesImpl"). An instance
+  // over the asker's own generics ("Tup[T, U]" in "zip[U]") is read where they mean something: the asker's scope, a
+  // template's, which stays. A concrete one reads the same anywhere, and the asker's scope can be discarded (a
+  // function's body scopes are rebuilt per instantiation), so it is declared where its template is.
+  const auto declared_in = scopes::IsConcreteTypeId(args_id) ? old_cls_sym->ScopeDefinedIn : sm->CurrentScope;
   const auto new_cls_sym = MakeShared<TypeSymbol>(
     name_clone, AstAs<ClassPrototypeAst>(new_cls_scope->AstNode),
-    new_cls_scope.get(), sm->CurrentScope, old_cls_sym->Kind,
-    old_cls_sym->IsDirectlyCopyable);
+    new_cls_scope.get(), declared_in, old_cls_sym->Kind,
+    old_cls_sym->Markers.Copyable);
   new_cls_sym->DerivesFromSymbol = old_cls_sym;
   new_cls_sym->InstanceOf = old_cls_sym.get();
-  new_cls_sym->DeclaredAbi = old_cls_sym->DeclaredAbi;
+  new_cls_sym->Markers.DeclaredAbi = old_cls_sym->Markers.DeclaredAbi;
   new_cls_sym->Id = args_id;
   new_cls_sym->IsConcrete = scopes::IsConcreteTypeId(args_id);
   if (const auto tmpl = scopes::HeaderOf(args_id).Symbol(); tmpl != nullptr) {
@@ -1608,7 +1576,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   const auto pinned_self = pin.has_value() and pin->TypeVal != nullptr and pin->TypeVal != scopes::ParamTypeId(0)
     ? sm->CurrentScope->TypeAstOf(pin->TypeVal)
     : nullptr;
-  const auto instance_self = new_fn_scope->FindEnclosingSelfType(*meta);
+  const auto instance_self = new_fn_scope->FindEnclosingSelfType();
 
   // Drop only the parameters this substitution actually
   // bound: an argument named for each (a positional one's
