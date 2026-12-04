@@ -152,7 +152,7 @@ auto spp::analyse::utils::type_resolution::AnalyseWrittenType(
   // current scope. Substituting with Self=nullptr is a no-op
   // so safe to fallthrough.
   const auto self_type = self == SelfPolicy::kSubstitute
-    ? sm.CurrentScope->FindEnclosingSelfType(meta)
+    ? sm.CurrentScope->FindEnclosingSelfType()
     : nullptr;
 
   // Substitute the Self type's legitimate type in, and if a
@@ -170,7 +170,7 @@ auto spp::analyse::utils::type_resolution::AnalyseInferredType(
   TypeAst const &written, generic_inference::Evidence &&evidence,
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   auto type = TypeAst::WithSourceSpanOf(self_type::SubstituteSelf(
-    written, sm.CurrentScope->FindEnclosingSelfType(meta).get(),
+    written, sm.CurrentScope->FindEnclosingSelfType().get(),
     *sm.CurrentScope), written);
   if (not evidence.Equations.empty() or evidence.Subject != nullptr) {
     type->LastTypePart()->InferFrom(std::move(evidence));

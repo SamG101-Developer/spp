@@ -213,12 +213,7 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
           }
           return InternCompKey(CompKey::OfOp(id->Text, lhs, rhs));
         }
-        if (lhs->Kind == CompKey::Part::Value and rhs->Kind == CompKey::Part::Value) {
-          if (auto folded = FoldCompValues(id->Text, *lhs, *rhs); folded.has_value()) {
-            return InternCompKey(std::move(*folded));
-          }
-        }
-        return InternCompKey(CompKey::OfOp(id->Text, lhs, rhs));
+        return InternCompKey(FoldOrOp(id->Text, lhs, rhs));
       }
 
       default:

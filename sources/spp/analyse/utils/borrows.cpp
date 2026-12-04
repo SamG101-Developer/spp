@@ -60,9 +60,7 @@ auto spp::analyse::utils::borrows::RaiseConflict(
 
 auto spp::analyse::utils::borrows::StrictlyInside(
   Scope const *scope, Scope const *outer) -> bool {
-  if (scope == nullptr or outer == nullptr or scope == outer) { return false; }
-  return genex::position(
-    scope->GetAncestors(), genex::operations::eq_fixed{outer}).has_value();
+  return scope != nullptr and outer != nullptr and scope != outer and scope->IsWithin(*outer);
 }
 
 /// [CHECKED]

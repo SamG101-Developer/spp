@@ -66,6 +66,14 @@ auto spp::analyse::scopes::InternCompKey(
   return &*interned.emplace(std::move(node)).first;
 }
 
+auto spp::analyse::scopes::FoldOrOp(
+  const StrView op, const CompId lhs, const CompId rhs) -> CompKey {
+  if (lhs->Kind == CompKey::Part::Value and rhs->Kind == CompKey::Part::Value) {
+    if (auto folded = FoldCompValues(op, *lhs, *rhs); folded.has_value()) { return std::move(*folded); }
+  }
+  return CompKey::OfOp(op, lhs, rhs);
+}
+
 /// [CHECKED]
 auto spp::analyse::scopes::FoldCompValues(
   const StrView op,

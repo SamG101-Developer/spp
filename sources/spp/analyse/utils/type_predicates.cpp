@@ -301,7 +301,7 @@ auto spp::analyse::utils::type_predicates::IsTypeSmartPointer(
   using asts::generate::common_types_precompiled::NON_NULL;
   if (ref.KindSymbol() == nullptr) { return false; }
   auto const *const tmpl = ref.Template();
-  return (tmpl != nullptr and tmpl->IsDirectlySmartPointer) or ref.IsA(*NON_NULL, scope);
+  return (tmpl != nullptr and tmpl->Markers.SmartPointer) or ref.IsA(*NON_NULL, scope);
 }
 
 /// [CHECKED]

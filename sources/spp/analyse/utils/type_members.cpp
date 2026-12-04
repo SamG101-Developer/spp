@@ -65,8 +65,7 @@ namespace spp::analyse::utils::type_members {
     /// A type's unimplemented abstract methods, with what the answer was read off: the generation it was last known
     /// current at, and the super scopes it was gathered from.
     struct UnimplementedAbstractMethods {
-      std::uint64_t Generation = 0;
-      Vec<Scope*> Sups;
+      Shared<void const> Sups;
       Vec<FunctionPrototypeAst const*> Methods;
     };
   }
@@ -378,24 +377,17 @@ auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(
   // what makes it one of the most expensive things in analysis.
   //
   // Keyed on the scope. The methods are the scope's own and its super scopes', which are fixed once each is made, so
-  // the answer stands for as long as the super scopes do. The structure generation moves whenever any type anywhere
-  // gains a super scope (every instantiation does), so when it has moved, the super scopes are compared rather than the
-  // answer thrown away.
+  // the answer stands for as long as the super scopes do: while "GetSupScopes" hands back the same list.
   auto &cache = _UnimplementedAbstractMethodsCache();
-  const auto generation = TypeStructureGeneration();
-  const auto hit = cache.find(&type_scope);
-  if (hit != cache.end() and hit->second.Generation == generation) { return hit->second.Methods; }
   const auto sups = type_scope.GetSupScopes();
-  if (hit != cache.end() and genex::equals(hit->second.Sups, sups)) {
-    hit->second.Generation = generation;
-    return hit->second.Methods;
-  }
+  const auto hit = cache.find(&type_scope);
+  if (hit != cache.end() and hit->second.Sups == sups.Token()) { return hit->second.Methods; }
 
   // Skip on functional types because of the awkward difference with the base method having "args: Args" tuple of
   // args, and implementations having their own individual args.
   // Todo: Autopack and check?
   const auto remember = [&](Vec<FunctionPrototypeAst const*> answer) {
-    cache[&type_scope] = {generation, sups, answer};
+    cache[&type_scope] = {sups.Token(), answer};
     return answer;
   };
 

@@ -221,6 +221,11 @@ namespace spp::analyse::scopes {
   SPP_EXP_FUN auto FoldCompValues(
     StrView op, CompKey const &lhs, CompKey const &rhs) -> Opt<CompKey>;
 
+  /// The operation "op" on two identities: folded into one value when both are values ("FoldCompValues"), else kept
+  /// as the operation ("CompKey::OfOp").
+  SPP_EXP_FUN auto FoldOrOp(
+    StrView op, CompId lhs, CompId rhs) -> CompKey;
+
   /// The parameters an identity names, as the type version: its comp parameters
   /// ("Param" parts) and those of the types it names constants through, by
   /// "ParamId", in order; none inside an opaque spelling, which names nothing by

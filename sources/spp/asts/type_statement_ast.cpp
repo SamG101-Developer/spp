@@ -174,7 +174,7 @@ auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
   const auto sup_name = analyse::utils::sup_blocks::IsSupBlock(enclosing) ? AstName(enclosing) : nullptr;
   OldType = TypeAst::WithSourceSpanOf(sup_name != nullptr and not sup_name->LastTypePart()->GnArgGroup->Args.empty()
     ? self_type::SubstituteSelf(*OldType, sup_name.get(), *sm->CurrentScope)
-    : self_type::SubstituteSelf(*OldType, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope),
+    : self_type::SubstituteSelf(*OldType, sm->CurrentScope->FindEnclosingSelfType().get(), *sm->CurrentScope),
     *OldType);
 
   // An alias names a type, and a borrow is not one a type can be: it is second class, so it cannot be what a name

@@ -107,7 +107,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   auto ret_target = meta->EnclosingFnRetType;
   if (ret_target != nullptr) {
     ret_target = self_type::SubstituteSelf(
-      *ret_target, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope, sm, meta);
+      *ret_target, sm->CurrentScope->FindEnclosingSelfType().get(), *sm->CurrentScope, sm, meta);
   }
 
   // Analyse the expression if it exists, and determine the type of the expression.

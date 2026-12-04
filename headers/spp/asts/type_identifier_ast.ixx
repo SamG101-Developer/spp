@@ -6,6 +6,7 @@ import spp.analyse.scopes.type_key;
 import spp.asts.ast_kind;
 import spp.asts.type_ast;
 import spp.codegen.llvm_ctx;
+import spp.utils.interner;
 import spp.utils.types;
 import llvm;
 import std;
@@ -34,8 +35,9 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   /// "Clone" with the ast and its count in one allocation.
   SPP_ATTR_NODISCARD auto CloneShared() const -> Shared<Ast> override;
 
-  /// The name of the type, such as "Str" or "Vec[BigInt]".
-  Str Name;
+  /// The name of the type, such as "Str" or "Vec" (its arguments are "GnArgGroup"). Fixed once made: "NameId" is
+  /// its interning.
+  const Str Name;
 
   /// The generic arguments used to instantiate the type.
   Unique<GenericArgumentGroupAst> GnArgGroup;
@@ -52,8 +54,18 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
 
   explicit TypeIdentifierAst(
     std::size_t pos,
-    decltype(Name) &&name,
+    Str &&name,
     decltype(GnArgGroup) generic_arg_group);
+
+  /// For a copy: "name_id" is "name" interned already.
+  TypeIdentifierAst(
+    std::size_t pos,
+    Str &&name,
+    utils::InternedId name_id,
+    decltype(GnArgGroup) generic_arg_group);
+
+  /// "Name" interned: what a symbol table keys the type by.
+  SPP_ATTR_NODISCARD SPP_ATTR_ALWAYS_INLINE auto NameId() const noexcept -> utils::InternedId { return _NameId; }
 
   ~TypeIdentifierAst() override;
 
@@ -174,6 +186,8 @@ private:
   Unique<analyse::utils::generic_inference::Evidence> _Evidence;
 
   std::size_t _Pos;
+
+  utils::InternedId _NameId;
 
   bool _IsNeverType;
 

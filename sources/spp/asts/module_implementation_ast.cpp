@@ -78,10 +78,8 @@ auto spp::asts::CheckMember(Ast *const member, F &&check) -> bool {
 }
 
 auto spp::asts::OwnsScope(Ast const &member, Scope const &walk_scope) -> bool {
-  for (auto const *s = &walk_scope; s != nullptr; s = s->Parent) {
-    if (s == member.GetAstScope()) { return false; }
-  }
-  return member.GetAstScope() != nullptr;
+  auto const *const own = member.GetAstScope();
+  return own != nullptr and not walk_scope.IsWithin(*own);
 }
 
 template <typename F>
@@ -89,7 +87,7 @@ auto spp::asts::RunMember(Ast *const member, ScopeManager *const sm, F &&stage) 
   const auto start = sm->Position();
   if (not CheckMember(member, std::forward<F>(stage))) {
     sm->ReturnTo(start);
-    if (OwnsScope(*member, *start.At)) { spp::ignore = sm->SkipSubtree(member->GetAstScope()); }
+    if (OwnsScope(*member, *start.At)) { sm->SkipSubtree(member->GetAstScope()); }
   }
 }
 

@@ -291,20 +291,9 @@ auto spp::lsp::resolution_index::KindOf(
 auto spp::lsp::resolution_index::NamespacePathOf(
   NamespaceSymbol const &sym)
   -> Str {
-  // The current namespace part and all parent scopes up to the
-  // root, but the global scope (the one with no parent), whose
-  // namespace is no part of a path.
-  auto parts = Vec<Str>();
-  for (auto const *scope : sym.LinkedScope->GetAncestors()) {
-    if (scope->Parent == nullptr) { continue; }
-    parts.emplace_back(scope->LinkedNamespaceSymbol->Name->ToString());
-  }
-
-  // Join all the parts into a "::"-joined string, outermost first.
+  // The namespace and the ones it is in, outermost first, joined with "::".
   auto path = Str();
-  for (auto i = parts.size(); i > 0; --i) {
-    path += (path.empty() ? "" : "::") + parts[i - 1];
-  }
+  for (auto const *const ns : sym.LinkedScope->NsPath()) { path += (path.empty() ? "" : "::") + ns->Val; }
   return path;
 }
 

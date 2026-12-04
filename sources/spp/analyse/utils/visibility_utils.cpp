@@ -167,8 +167,7 @@ auto spp::analyse::utils::visibility_utils::IsModuleMemberVisibleImpl(
   if (sym.GetVisibility() == V::kPrivate) { return good_private; }
 
   // Protected: and its descendant modules.
-  const auto good_protected = good_private or genex::contains(
-    accessing_module->GetAncestors(), definition_module);
+  const auto good_protected = good_private or accessing_module->IsWithin(*definition_module);
   if (sym.GetVisibility() == V::kProtected) { return good_protected; }
 
   // Package: and anything sharing a top-level module with it.

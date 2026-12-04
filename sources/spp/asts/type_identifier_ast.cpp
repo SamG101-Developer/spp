@@ -97,11 +97,20 @@ auto spp::asts::TypeIdentifierAst::FromString(
 
 spp::asts::TypeIdentifierAst::TypeIdentifierAst(
   const std::size_t pos,
-  decltype(Name) &&name,
+  Str &&name,
+  decltype(GnArgGroup) generic_arg_group) :
+  TypeIdentifierAst(pos, std::move(name), spp::utils::Intern(name), std::move(generic_arg_group)) {
+}
+
+spp::asts::TypeIdentifierAst::TypeIdentifierAst(
+  const std::size_t pos,
+  Str &&name,
+  const spp::utils::InternedId name_id,
   decltype(GnArgGroup) generic_arg_group) :
   Name(std::move(name)),
   GnArgGroup(std::move(generic_arg_group)),
   _Pos(pos),
+  _NameId(name_id),
   _IsNeverType(false),
   _IsSelfType(false),
   _HasAnalysed(false),
@@ -154,13 +163,13 @@ auto spp::asts::TypeIdentifierAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::TypeIdentifierAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto t = MakeUnique<TypeIdentifierAst>(_Pos, Str(Name), AstClone(GnArgGroup));
+  auto t = MakeUnique<TypeIdentifierAst>(_Pos, Str(Name), _NameId, AstClone(GnArgGroup));
   _CopyStateTo(*t);
   return t;
 }
 
 auto spp::asts::TypeIdentifierAst::CloneShared() const -> Shared<Ast> {
-  auto t = MakeShared<TypeIdentifierAst>(_Pos, Str(Name), AstClone(GnArgGroup));
+  auto t = MakeShared<TypeIdentifierAst>(_Pos, Str(Name), _NameId, AstClone(GnArgGroup));
   _CopyStateTo(*t);
   return t;
 }
@@ -557,7 +566,7 @@ auto spp::asts::TypeIdentifierAst::LastTypePart() -> TypeIdentifierAst* {
 auto spp::asts::TypeIdentifierAst::WithoutGns() const -> Shared<TypeAst> {
   // Use cache if available.
   if (not _CachedWithoutGns) {
-    const auto stripped = MakeShared<TypeIdentifierAst>(_Pos, Str(Name), nullptr);
+    const auto stripped = MakeShared<TypeIdentifierAst>(_Pos, Str(Name), _NameId, nullptr);
     stripped->_IsNeverType = _IsNeverType;
     _CachedWithoutGns = stripped;
   }
