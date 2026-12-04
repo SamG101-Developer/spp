@@ -8,6 +8,7 @@ import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct BooleanLiteralAst);
 use(spp::asts, struct ExpressionAst);
@@ -122,9 +123,9 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   /// cannot fold over.
   SPP_EXP_FUN auto IsZeroDivisor(ExpressionAst const &divisor) -> bool;
 
-  /// The width in bits of an integer type, by its suffix; the pointer-sized
-  /// ones are as wide as a pointer here.
-  SPP_EXP_FUN auto IntegerWidth(StrView type) -> std::int64_t;
+  /// The literal suffix of a sized number type ("s32", "f64"), from its own "w" and "signed" bindings; empty for a
+  /// symbol that is none.
+  SPP_EXP_FUN auto SizedNumericLiteralTypeName(scopes::TypeSymbol const *sym) -> Str;
 
   /// Whether a shift amount is as wide as the type it shifts, or wider: a shift
   /// cannot fold over one.
