@@ -83,6 +83,10 @@ public:
   /// where there is one, else the parameter (or a copy of it).
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindByParam(std::uint64_t id) const -> S*;
 
+  /// The symbol filed under "Self", without hashing the name: the canonicaliser asks it of every scope it climbs
+  /// ("BindingOf"). Null in a table that has none, and in any but a type table.
+  SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindSelf() const -> S* { return _Self; }
+
 private:
   using Key = typename SymbolTableKeyOf<I>::Type;
 
@@ -91,6 +95,9 @@ private:
 
   /// The parameters and bindings in "_Table", by parameter identity ("FindByParam").
   Map<std::uint64_t, S*> _ByParam;
+
+  /// The symbol in "_Table" under "Self" ("FindSelf"), kept by "Add", "Rem" and the copies.
+  S *_Self = nullptr;
 
   auto IndexParam(S *sym) -> void;
   auto UnindexParam(S const *sym) -> void;
