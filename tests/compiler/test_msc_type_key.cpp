@@ -2,6 +2,7 @@
 
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.type_key;
+import spp.utils.interner;
 import spp.utils.numbers;
 
 // A type part that does not resolve is held inline in its parent key (its words, after its length) rather than by its
@@ -78,7 +79,7 @@ TEST(TestTypeKey, test_inline_part_keeps_a_self_named_through_a_constant) {
   // Its "Self" is only the type a comp part names a constant through ("Self::n").
   auto part = TypeKey();
   part.PushText(Tag::Unresolved, "test_inline_part_keeps_a_self_named_through_a_constant");
-  part.PushCompPart(InternCompKey(CompKey::OfMember(TypeIdWord(SelfType()), "n")));
+  part.PushCompPart(InternCompKey(CompKey::OfMember(TypeIdWord(SelfType()), spp::utils::Intern("n"))));
   ASSERT_TRUE(part.HasSelf and part.HasUnresolved);
   const auto decoded = RoundTrip(std::move(part));
   ASSERT_NE(decoded, nullptr);

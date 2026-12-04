@@ -3,6 +3,7 @@
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
+import spp.utils.interner;
 import spp.utils.numbers;
 
 // A comp value's identity is a tree ("scopes::CompKey"), interned as it is ("InternCompKey"), and read, rewritten and
@@ -113,8 +114,10 @@ TEST(TestCompKey, test_interning_is_by_structure) {
   // it ("CompKey::Named", "CompKey::HasSelf").
   const auto t7 = TypeIdWord(ParamTypeId(7));
   const auto t8 = TypeIdWord(ParamTypeId(8));
-  EXPECT_NE(InternCompKey(CompKey::OfMember(t7, "n")), InternCompKey(CompKey::OfMember(t8, "n")));
-  EXPECT_NE(InternCompKey(CompKey::OfMember(t7, "n")), InternCompKey(CompKey::OfMember(t7, "m")));
+  const auto n = spp::utils::Intern("n");
+  const auto m = spp::utils::Intern("m");
+  EXPECT_NE(InternCompKey(CompKey::OfMember(t7, n)), InternCompKey(CompKey::OfMember(t8, n)));
+  EXPECT_NE(InternCompKey(CompKey::OfMember(t7, n)), InternCompKey(CompKey::OfMember(t7, m)));
 }
 
 TEST(TestCompKey, test_fold_values) {
