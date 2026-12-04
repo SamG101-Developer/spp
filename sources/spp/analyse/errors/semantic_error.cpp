@@ -592,14 +592,13 @@ spp::analyse::errors::SppGenericInstantiationDepthError::SppGenericInstantiation
 }
 
 spp::analyse::errors::SppFloatOutOfBoundsError::SppFloatOutOfBoundsError(
-  Ast const &literal, numex::BigDec const &value, numex::BigDec const &lower, numex::BigDec const &upper,
-  const StrView what) {
+  Ast const &literal, const StrView value, const StrView lower, const StrView upper, const StrView what) {
   AddHeader(16, "Float Out Of Bounds Error");
-  AddErr(&literal, "Float introduced here with value " + INLINE_INFO(value.Decimal()));
+  AddErr(&literal, "Float introduced here with value " + INLINE_INFO(value));
   AddFooter(
     "The value of this float is out of bounds for the " + INLINE_NOTE(what) + " type.",
-    "Ensure the value is within the range: " + INLINE_HELP("[") + INLINE_HELP(lower.Decimal()) + INLINE_HELP(", ") +
-    INLINE_HELP(upper.Decimal()) + INLINE_HELP("]") + ".");
+    "Ensure the value is within the range: " + INLINE_HELP("[") + INLINE_HELP(lower) + INLINE_HELP(", ") +
+    INLINE_HELP(upper) + INLINE_HELP("]") + ".");
 }
 
 spp::analyse::errors::SppFloatNotFiniteError::SppFloatNotFiniteError(
@@ -616,14 +615,13 @@ spp::analyse::errors::SppFloatNotFiniteError::SppFloatNotFiniteError(
 }
 
 spp::analyse::errors::SppIntegerOutOfBoundsError::SppIntegerOutOfBoundsError(
-  Ast const &literal, numex::BigInt const &value, numex::BigInt const &lower, numex::BigInt const &upper,
-  const StrView what) {
+  Ast const &literal, const StrView value, const StrView lower, const StrView upper, const StrView what) {
   AddHeader(17, "Integer Out Of Bounds Error");
-  AddErr(&literal, "Integer introduced here with value " + INLINE_INFO(value.ToString()));
+  AddErr(&literal, "Integer introduced here with value " + INLINE_INFO(value));
   AddFooter(
     "The value of this integer is out of bounds for the " + INLINE_NOTE(what) + " type.",
-    "Ensure the value is within the range: " + INLINE_HELP("[") + INLINE_HELP(lower.ToString()) + INLINE_HELP(", ") +
-    INLINE_HELP(upper.ToString()) + INLINE_HELP("]") + ".");
+    "Ensure the value is within the range: " + INLINE_HELP("[") + INLINE_HELP(lower) + INLINE_HELP(", ") +
+    INLINE_HELP(upper) + INLINE_HELP("]") + ".");
 }
 
 spp::analyse::errors::SppOrderInvalidError::SppOrderInvalidError(

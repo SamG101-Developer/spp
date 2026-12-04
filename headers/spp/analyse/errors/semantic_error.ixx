@@ -6,8 +6,6 @@ import spp.utils.error_formatter;
 import spp.utils.errors;
 import spp.utils.types;
 import std;
-import numex.big_dec;
-import numex.big_int;
 
 use(spp::asts, struct Ast);
 use(spp::analyse::errors, struct SemanticError);
@@ -364,8 +362,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFloatNotFiniteError final : Semantic
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFloatOutOfBoundsError final : SemanticError {
-  explicit SppFloatOutOfBoundsError(Ast const &literal, numex::BigDec const &value,
-    numex::BigDec const &lower, numex::BigDec const &upper, StrView what);
+  explicit SppFloatOutOfBoundsError(Ast const &literal, StrView value, StrView lower, StrView upper, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppDivisionByZeroError final : SemanticError {
@@ -378,8 +375,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppShiftAmountOutOfBoundsError final : 
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppIntegerOutOfBoundsError final : SemanticError {
-  explicit SppIntegerOutOfBoundsError(Ast const &literal, numex::BigInt const &value,
-    numex::BigInt const &lower, numex::BigInt const &upper, StrView what);
+  explicit SppIntegerOutOfBoundsError(Ast const &literal, StrView value, StrView lower, StrView upper, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppOrderInvalidError final : SemanticError {
