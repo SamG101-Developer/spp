@@ -138,6 +138,7 @@ export namespace llvm {
   using ::llvm::IndirectBrInst;
   using ::llvm::InlineAsm;
   using ::llvm::IRBuilder;
+  using ::llvm::IRBuilderBase;
   using ::llvm::Instruction;
   using ::llvm::IntegerType;
   using ::llvm::LLVMContext;
