@@ -1,7 +1,7 @@
 ---
 name: llvm-large-aggregate-values-crash
 description: "LLVM's backend segfaults on a whole aggregate load/store/argument of >= 65536 scalars; LowerLargeAggregates keeps 1 KB+ aggregates in memory"
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 LLVM 23's SelectionDAG splits a first-class aggregate `load`/`store`/argument into one node per element and segfaults
@@ -28,6 +28,11 @@ builds one `ConstantArray`/`ConstantStruct`.
 **How to apply:** new codegen that produces a whole aggregate value some other way (a `phi`/`select` of two arrays,
 `insertvalue`) is not lowered unless it is a load, a constant or a `phi`: the pass reports anything else (a `select`,
 `insertvalue`) as an ICE ("large aggregate value(s) stored that are not loaded or constant") instead of the backend
-segfault. Keep such values in memory at the source, or teach the pass the shape.
+segfault. Keep such values in memory at the source, or teach the pass the shape; module code asks
+`codegen::IsLargeAggregate(type, module)` (llvm_passes.hpp), the pass's own measure. `CoerceToSlot`'s element-wise
+array and tuple coercions do this since 2026-12-04 (a large array in a loop, `CoerceArrayInMemory`): built as values
+they were the ICE above. A literal (tuple, array, object initializer, a call fold's tuple) goes through
+`codegen::BuildAggregateInMemory` since 2026-12-05: one constant when it can be, otherwise a stack slot, never an
+`insertvalue` chain.
 Small aggregates (under 1 KB) stay values, so the optimiser keeps them in registers. Check:
 `tests/codegen/check-large-arrays.sh`.

@@ -1,7 +1,7 @@
 ---
 name: codegen-checks-suite
 description: "tests/codegen/run.sh runs the check-*.sh hardening checks (~3 min, ~60 builds); new checks go on lib.sh; not part of gtest"
-updated: 2026-11-24
+updated: 2026-12-04
 ---
 
 Since 2026-10-18 (codegen-test-plan.md P1-P4) the tests are split by suite: `tests/compiler/` is the gtest suite
@@ -11,7 +11,8 @@ hardening checks that used to be `.tools/check-*.sh`. The `spp_tests` glob reads
 `bash tests/codegen/run.sh [spp] [name ...]` runs every `check-*.sh`, or those named (`run.sh <spp> sls seal`). All
 eight took 2m58s locally (~60 build+run cycles, ~3 s each). Each check sources `tests/codegen/lib.sh`: `new_project dir
 "<extra toml>"`, `add_ffi dir pkg source.c|.cpp <<stub`, `build_project name dir mode` (sets `EXE`/`OBJ`, returns 1 on
-failure - caller bumps `failures`; further arguments go to `spp build`), `run_exe exe log` (sets `RC`, never piped),
+failure - caller bumps `failures`; further arguments go to `spp build`; it passes `--emit-ir`, so the `.ll` files a
+check greps exist: a check calling `spp build` itself and reading IR must pass it too), `run_exe exe log` (sets `RC`, never piped),
 `ok`, `fail msg [log]`, `require_x86_64`, `have_tool tool what` / `need_tool tool` (skip without a tool; fail under CI's
 `SPP_CI_REQUIRE_TOOLS`, see [[codegen-cell-debuggers]]), `finish`. A check runs on the platforms its `# platforms: linux
 macos windows` line (second line) names, Linux alone without one; `run.sh` skips the rest, listing them. Since

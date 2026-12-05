@@ -1,7 +1,7 @@
 ---
 name: special-lowering-needs-matching-layout
 description: A type lowered specially (bare pointer, scalar) must be measured the same way in codegen::LayoutOf; Ptr[T] measured 0 bytes, so Vec never allocated for a class holding one
-updated: 2026-11-23
+updated: 2026-12-04
 ---
 
 `size_of` (and every `RawBuf` decision built on it) comes from `codegen::LayoutOf` (llvm_size.cpp), not from the LLVM
@@ -15,6 +15,10 @@ special-cased only `NonNull`. So `size_of[Ptr[T]]` was 0, and so was any class h
 for it, and `append` stored the 8-byte value through the empty buffer's dangling `0x1`. That was every shield test that
 built a `LibCtx` (`Vec[Handle[ProviderKind]]`), as `SIGSEGV at address 0x1`. Fixed by
 `type_predicates::IsTypePointer`, used by all three of lowering, debug info and layout.
+
+Again 2026-12-04: `LayoutOf` listed the named number types (`S8`...`S256`, `F16`...`F128`) while lowering and debug
+info read the width `w` of any `SizedInteger`/`SizedFloat`, so `size_of[SizedIntegerSigned[24_u32]]` (an `i24`, 4
+bytes) was 0. `LayoutOf` now matches the templates and reads `w` as lowering does.
 
 **Why:** lowering, debug info and layout each decide a type's shape. A rule written out in each drifts, and only
 layout's copy is invisible: a wrong size is no build error, only wrong allocation at run time.
