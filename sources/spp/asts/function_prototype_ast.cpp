@@ -253,11 +253,9 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // Todo: Captures, NoFree (in non "del" methods), NoSync, NoRecurse
     //  (detect recursion in stage7), ZExt, SExt?
 
-    // Each parameter's borrow, read as "ApplyFnAttrs" needs it. A "self" parameter's type is a bare "Self", its
-    // convention held apart; "Self" is read as the enclosing type, as "_IsPureGn" reads it. A "&self" is not
-    // "readonly": a method writes through it ("Atom::store", a lock's "&self.handle").
-    // Todo: Nor, then, is a "&" parameter: "a: &Atom[T]" is written through by "a.store(..)". Needs a way to tell a
-    //  type with interior mutability ("Atom", a lock's handle) before "&" can promise no writes.
+    // Each parameter's borrow, read as "ApplyFnAttrs" needs it ("BorrowParamAttrs", shared with closures). A "self"
+    // parameter's type is a bare "Self", its convention held apart; "Self" is read as the enclosing type, as
+    // "_IsPureGn" reads it.
     auto const &scope = *sm->CurrentScope;
     const auto enclosing_self = scope.FindEnclosingSelfType();
     const auto self_id = enclosing_self != nullptr ? scope.TypeIdOf(*enclosing_self) : nullptr;
@@ -268,10 +266,8 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
         if (conv == nullptr) { return codegen::FnParamAttrs(); }
         const auto pointee_id = analyse::scopes::SubstituteSelfId(
           scope.TypeIdOf(*param->Type->WithoutConvention()), self_id);
-        const auto pointee = codegen::GetLlvmTypeOf(TypeRef::Of(pointee_id, scope), ctx);
-        return codegen::FnParamAttrs{
-          .IsBorrow = true, .IsMut = *conv == ConventionTag::MUT, .ReadOnly = self_param == nullptr,
-          .Pointee = pointee != nullptr and pointee->isSized() ? pointee : nullptr};
+        return codegen::BorrowParamAttrs(
+          TypeRef::Of(pointee_id, scope), *conv == ConventionTag::MUT, self_param != nullptr, scope, ctx);
       })
       | genex::to<Vec>();
     codegen::ApplyFnAttrs(*func->Target, param_attrs, 0);

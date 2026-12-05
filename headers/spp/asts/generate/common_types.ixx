@@ -128,6 +128,11 @@ namespace spp::asts::generate::common_types {
   SPP_EXP_FUN auto NonNullType(
     std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst>;
 
+  /// "std::threading::atomic::Atom[inner]": the one std type written through a
+  /// "&" borrow of itself ("store", the "fetch_*" methods take "&self").
+  SPP_EXP_FUN auto AtomType(
+    std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst>;
+
   /// "std::dynamic::Dyn[inner]", which "dyn inner" is written as: a value of
   /// some type extending "inner", known only at run time.
   SPP_EXP_FUN auto DynType(

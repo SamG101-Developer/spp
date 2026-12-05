@@ -552,6 +552,19 @@ auto spp::asts::generate::common_types::NonNullType(
   FINISH_TYPE()
 }
 
+auto spp::asts::generate::common_types::AtomType(
+  std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
+  MAKE_GENERICS()
+  ADD_TYPE_GENERIC(std::move(inner_type))
+  FINISH_GENERICS()
+
+  MAKE_TYPE_WITH_GN("Atom")
+  ADD_NAMESPACE("atomic")
+  ADD_NAMESPACE("threading")
+  ADD_NAMESPACE("std")
+  FINISH_TYPE()
+}
+
 auto spp::asts::generate::common_types::DynType(
   std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
   MAKE_GENERICS()

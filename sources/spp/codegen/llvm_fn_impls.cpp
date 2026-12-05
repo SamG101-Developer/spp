@@ -2110,9 +2110,10 @@ auto spp::codegen::fn_impls::StdVolReplace(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
   const auto uid = "." + utils::Uid();
   const auto [val_field_ptr, val_ty] = SelfField0(sm, ctx, "vol.replace" + uid);
-  const auto new_val_ptr = ParamSym(sm, *proto->FnParamGroup->GetNonSelfParams()[0])->LlvmInfo->Alloca;
+  // Only the cell is volatile: the argument is read from its own slot plainly, as "Vol::write" reads it.
   const auto old_val = ctx->Builder.CreateLoad(val_ty, val_field_ptr, true, "vol.replace.old" + uid);
-  const auto new_val = ctx->Builder.CreateLoad(val_ty, new_val_ptr, true, "vol.replace.new" + uid);
+  const auto new_val = MemOpsValue(
+    sm, *proto->FnParamGroup->GetNonSelfParams()[0], val_ty, ctx, "vol.replace.new" + uid);
   ctx->Builder.CreateStore(new_val, val_field_ptr, true);
   ctx->Builder.CreateRet(old_val);
 }

@@ -2,17 +2,22 @@ module;
 #include <spp/macros.hpp>
 
 module spp.codegen.llvm_fn;
+import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.type_members;
 import spp.asts.function_prototype_ast;
 import spp.asts.type_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
+import spp.codegen.llvm_size;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_target;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
 import spp.utils.types;
+import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -24,6 +29,10 @@ namespace spp::codegen {
   /// The header every closure's environment starts with: "owns"
   /// and "drop_captures" ("ClosureEnvType").
   static auto ClosureEnvHeaderType(LlvmCtx const *ctx) -> llvm::StructType*;
+
+  /// Whether a value of "ref" holds an "Atom" by value: is one, or has one as a field, an element or a variant
+  /// member. Its bytes are then written through a "&" of it ("BorrowParamAttrs").
+  static auto HoldsAtomByValue(TypeRef const &ref, analyse::scopes::Scope const &scope) -> bool;
 }
 
 auto spp::codegen::ClosureEnvHeaderType(LlvmCtx const *ctx) -> llvm::StructType* {
@@ -161,6 +170,36 @@ auto spp::codegen::ClosureEnvType(
   auto fields = Vec<llvm::Type*>(ClosureEnvHeaderType(ctx)->elements());
   fields.append_range(capture_tys);
   return llvm::StructType::create(*ctx->Context, fields, name, false);
+}
+
+auto spp::codegen::BorrowParamAttrs(
+  TypeRef const &pointee, const bool is_mut, const bool is_self, analyse::scopes::Scope const &scope,
+  LlvmCtx const *ctx) -> FnParamAttrs {
+  const auto llvm_pointee = GetLlvmTypeOf(pointee, ctx);
+  return FnParamAttrs{
+    .IsBorrow = true, .IsMut = is_mut, .ReadOnly = not is_mut and not is_self and not HoldsAtomByValue(pointee, scope),
+    .Pointee = llvm_pointee != nullptr and llvm_pointee->isSized() ? llvm_pointee : nullptr};
+}
+
+auto spp::codegen::HoldsAtomByValue(TypeRef const &ref, analyse::scopes::Scope const &scope) -> bool {
+  using analyse::utils::type_members::GetAllAttrs;
+  using analyse::utils::type_members::VariantMemberRefs;
+  if (ref.IsBorrowed() or ref.Symbol == nullptr) { return false; }
+  if (ref.IsA(*asts::generate::common_types_precompiled::ATOM, scope)) { return true; }
+  const auto holds = [&](auto const &refs) {
+    return genex::any_of(refs, [&](TypeRef const &part) { return HoldsAtomByValue(part, scope); });
+  };
+  switch (ShapeOf(ref, scope)) {
+    case TypeShape::Array: return HoldsAtomByValue(ref.Symbol->AsBound()->TypeArgRef("T"), scope);
+    case TypeShape::Tuple: return holds(ref.Symbol->AsBound()->TypeArgRefs());
+    case TypeShape::Variant: return holds(VariantMemberRefs(ref, scope));
+    case TypeShape::Struct: {
+      auto attrs = Vec<TypeRef>();
+      for (auto const &attr : GetAllAttrs(*ref.Symbol->AsBound())) { attrs.emplace_back(spp::get<1>(attr)); }
+      return holds(attrs);
+    }
+    default: return false;
+  }
 }
 
 auto spp::codegen::ApplyFnAttrs(llvm::Function &fn, Vec<FnParamAttrs> const &params, const unsigned first) -> void {

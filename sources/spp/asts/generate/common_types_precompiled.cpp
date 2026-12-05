@@ -51,6 +51,7 @@ auto spp::asts::generate::common_types_precompiled::ClearTypes() -> void {
   FWD_MUT = nullptr;
   FWD_REF = nullptr;
   NON_NULL = nullptr;
+  ATOM = nullptr;
   DYN = nullptr;
   PTR = nullptr;
   SIZED_INTEGER = nullptr;
@@ -108,6 +109,7 @@ auto spp::asts::generate::common_types_precompiled::InitTypes() -> void {
   FWD_MUT = common_types::ForwardMutType(0, common_types::VoidType(0))->WithoutGns();
   FWD_REF = common_types::ForwardRefType(0, common_types::VoidType(0))->WithoutGns();
   NON_NULL = common_types::NonNullType(0, common_types::VoidType(0))->WithoutGns();
+  ATOM = common_types::AtomType(0, common_types::VoidType(0))->WithoutGns();
   DYN = common_types::DynType(0, common_types::VoidType(0))->WithoutGns();
   PTR = common_types::PtrType(0, common_types::VoidType(0))->WithoutGns();
   SIZED_INTEGER = common_types::SizedIntegerType(0);

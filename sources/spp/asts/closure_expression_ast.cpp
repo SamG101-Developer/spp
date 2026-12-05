@@ -429,8 +429,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
 
   // What its definition promises, as a function's does ("ApplyFnAttrs"): it never unwinds; its env at 0, when it has
   // captures, is its own, laid out as "closure_env_ty" (null when there are none); its borrow parameters as a
-  // function's. No "&" parameter is "readonly": what is written through one is not known (the Todo at
-  // "FunctionPrototypeAst::GenerateLlvmDeclaration").
+  // function's ("BorrowParamAttrs").
   llvm_fn->addFnAttr(llvm::Attribute::NoUnwind);
   auto param_attrs = Vec<codegen::FnParamAttrs>{
     PcGroup->CaptureGroup->Captures.empty()
@@ -442,10 +441,9 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       param_attrs.emplace_back();
       continue;
     }
-    const auto pointee = codegen::GetLlvmTypeOf(TypeRef::Of(*param->Type->WithoutConvention(), *sm->CurrentScope), ctx);
-    param_attrs.push_back(codegen::FnParamAttrs{
-      .IsBorrow = true, .IsMut = *conv == ConventionTag::MUT,
-      .Pointee = pointee != nullptr and pointee->isSized() ? pointee : nullptr});
+    param_attrs.push_back(codegen::BorrowParamAttrs(
+      TypeRef::Of(*param->Type->WithoutConvention(), *sm->CurrentScope), *conv == ConventionTag::MUT, false,
+      *sm->CurrentScope, ctx));
   }
   codegen::ApplyFnAttrs(*llvm_fn, param_attrs, 0);
 

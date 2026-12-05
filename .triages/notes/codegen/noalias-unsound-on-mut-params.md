@@ -1,15 +1,15 @@
 ---
 name: noalias-unsound-on-mut-params
 description: "&mut params (and &mut self, closure params) carry llvm noalias since 2026-10-13, sound only because the checker rejects every second way to the place (M7); history of the miscompile"
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 **Now on (2026-10-13, `070a7d4c`).** `codegen::ApplyFnAttrs` (`llvm_fn.cpp`) puts `noalias` on every `&mut` parameter
 (beside `readonly` on `&`, and `nonnull`, `noundef`, `dereferenceable` and, since 2026-11-10, `align` on both). Since
 2026-12-03 it covers `&self`/`&mut self` (their convention is `self_param->Conv`, not on the type) and closures'
 parameters, plus a closure's env (`nonnull`, `dereferenceable`, `align` when it has captures). `readonly` is on
-neither `&self` nor a closure's `&`: std writes through `&self` (`Atom::store`, the locks' `&self.handle`), which
-makes `readonly` on a plain `&` parameter unsound for those types too (Todo at the site). It is sound
+a `&` parameter of a function or a closure, but never on `&self` and never where the pointee holds an `Atom` by value
+(since 2026-12-05: [[readonly-excludes-atom-holders]]). It is sound
 only because the memory checker refuses any call given two ways to one place where one is `&mut`: the memory-analysis
 refactor's M7 (`.triages/docs_closed/memory-analysis-refactor.md`) closed every route found, pinned by
 `test_mem_loans.cpp` and `test_mem_alias_routes.cpp`. A new way to alias a place that the checker misses is a

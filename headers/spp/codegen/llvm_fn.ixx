@@ -7,6 +7,7 @@ import spp.utils.types;
 import llvm;
 import std;
 
+use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct FunctionPrototypeAst);
@@ -92,6 +93,15 @@ namespace spp::codegen {
   /// (from its pointee), "noalias" if "&mut" (the checker refuses a second way to its place) and "readonly" if
   /// "ReadOnly"; "noundef" on a value return.
   SPP_EXP_FUN auto ApplyFnAttrs(llvm::Function &fn, Vec<FnParamAttrs> const &params, unsigned first) -> void;
+
+  /// A borrow parameter's attributes ("ApplyFnAttrs"), the same for a function's and a closure's: "&mut" when
+  /// "is_mut", its pointee's layout, and "readonly" for a "&" nothing writes through. Not a "self" (the method may be
+  /// what writes, an "Atom"'s "store"), and not a pointee holding an "Atom" by value, the one std type written through
+  /// a "&" of itself (directly, or in a field, element or variant member; what a pointer in it points at is other
+  /// memory).
+  SPP_EXP_FUN auto BorrowParamAttrs(
+    TypeRef const &pointee, bool is_mut, bool is_self, analyse::scopes::Scope const &scope,
+    LlvmCtx const *ctx) -> FnParamAttrs;
 
   /// Return from the function being emitted: "ret void" from one returning nothing (a generic instantiated to return
   /// "Void" still writes "ret <expr>"), "ret value", or "unreachable" where one returning a value has none (a body that
