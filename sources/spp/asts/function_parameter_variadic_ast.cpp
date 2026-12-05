@@ -26,6 +26,9 @@ spp::asts::FunctionParameterVariadicAst::FunctionParameterVariadicAst(
     std::move(var), std::move(tok_colon), std::move(type),
     utils::OrderableTag::kVariadicParam),
   TokEllipsis(std::move(tok_ellipsis)) {
+  using lex::SppTokenType;
+  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
+    this->TokEllipsis, SppTokenType::TK_DOUBLE_DOT, "..", this->Type ? this->Type->PosStart() : 0uz);
 }
 
 spp::asts::FunctionParameterVariadicAst::~FunctionParameterVariadicAst() = default;

@@ -13,6 +13,7 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::utils::generic_inference, class GenericSolver);
+use(spp::analyse::utils::generic_inference, struct Evidence);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
@@ -45,6 +46,13 @@ public:
   GenericSolver(
     GenericParameterGroupAst const &params, Scope const &owner_scope,
     ScopeManager &sm, CompilerMetaData &meta);
+
+  /// A solver for what a type name names ("Box", or a "use" or
+  /// "type" alias): its parameters, owned by its scope. An alias's
+  /// declared types (its class's attributes) are read through its
+  /// target, so they name the alias's own parameters.
+  GenericSolver(
+    TypeSymbol const &type_sym, ScopeManager &sm, CompilerMetaData &meta);
 
   GenericSolver(GenericSolver const &) = delete;
   ~GenericSolver();
@@ -90,8 +98,7 @@ public:
   /// Everything given so far, as bindings of the parameters "params"
   /// declares, and of "Self" (0) where it is pinned; nothing when
   /// nothing was given.
-  SPP_ATTR_NODISCARD auto KnownBindings(
-    GenericParameterGroupAst const &params) const -> Opt<GenericSubst>;
+  SPP_ATTR_NODISCARD auto KnownBindings() const -> Opt<GenericSubst>;
 
   /// Solve, raising on a conflict, an uninferred parameter, a comp
   /// argument of the wrong type or an unsatisfied constraint.
@@ -157,6 +164,7 @@ private:
   auto _Bindings(_Entry const *except = nullptr) const -> GenericSubst;
   auto _OfferAll(GenericSubst const &inferred, Shared<TypeAst> const &site,
     FuncRef<bool(_Entry const &)> skip) -> bool;
+  auto _OfferFrom(_Entry &entry, GenericSubst const &from, Shared<TypeAst> const &site) const -> bool;
   auto _Match(TypeAst const &source, TypeAst const &target) const -> GenericSubst;
   auto _MatchIds(TypeId given, TypeId declared) const -> GenericSubst;
   auto _SeedFromOwner() -> void;
@@ -167,11 +175,35 @@ private:
   auto _EnforceNoConflicts() const -> void;
   auto _EnforceAllInferred(Ast const &owner) const -> void;
   auto _CrossSubstitute() -> void;
-  auto _CheckTypeArgs(GenericSubst const &bindings) const -> void;
-  auto _CheckCompArgs(GenericSubst const &bindings) const -> void;
+  auto _CheckTypeArgConstraints(GenericSubst const &bindings) const -> void;
+  auto _CheckCompArgTypes(GenericSubst const &bindings) const -> void;
+  auto _CheckCompArgConstraints(GenericSubst const &bindings, Ast const &owner) const -> void;
 };
 
 namespace spp::analyse::utils::generic_inference {
+  /// Check a type argument against its parameter's constraints
+  /// ("GenericParameterAst::TypeConstraints"): each read with
+  /// "bindings" (every argument of the use, the constraint written
+  /// in "written_scope" and read in "sm"'s scope), and E78 where the
+  /// argument does not meet one. "targets" is what is checked, the
+  /// identity and the type an error shows for it: the argument, or
+  /// each element of a pack's, whose constraints hold per element.
+  SPP_EXP_FUN auto CheckTypeArgConstraint(
+    GenericParameterAst const &param, Vec<Pair<TypeId, Shared<TypeAst>>> const &targets, Scope const &written_scope,
+    GenericSubst const &bindings, ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// Check a comp argument ("value", given or inferred "at"; for a pack, its "elements" as given) against
+  /// its parameter's constraint ("GenericParameterAst::
+  /// GetCompConstraints"): each atom is read with "bindings" (every
+  /// argument of the use, the atom written in "written_scope" and
+  /// read in "sm"'s scope), folded, and E78 where one is false. An
+  /// atom still naming a generic of an enclosing declaration does not
+  /// fold here, and is not checked.
+  SPP_EXP_FUN auto CheckCompArgConstraint(
+    GenericParameterAst const &param, ExpressionAst const &value, Ast const &at,
+    Vec<Shared<ExpressionAst>> const &elements, Scope const &written_scope,
+    GenericSubst const &bindings, ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// The arguments written for "p_group", each named after the
   /// parameter it binds, in parameter order: a positional argument
   /// binds the next parameter not named by a keyword one, and a
@@ -186,4 +218,32 @@ namespace spp::analyse::utils::generic_inference {
   SPP_EXP_FUN auto NamedGnArgs(
     GenericArgumentGroupAst const &written, GenericParameterGroupAst const &p_group, Scope const *params_scope,
     Ast const &owner, ScopeManager &sm, CompilerMetaData &meta) -> Unique<GenericArgumentGroupAst>;
+
+  /// "NamedGnArgs" in place, for a group its owner gives up to be named ("TypeIdentifierAst"'s own).
+  SPP_EXP_FUN auto NameGnArgsIn(
+    GenericArgumentGroupAst &group, GenericParameterGroupAst const &p_group, Scope const *params_scope,
+    Ast const &owner, ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// Give "solver" (over what "type_sym" names) the evidence a use
+  /// site handed a type name ("TypeIdentifierAst::InferFrom"),
+  /// below its written arguments: its equations, and its subject's
+  /// one member of this class (E129 if more than one agrees with
+  /// what was written; "site" is where that error points).
+  SPP_EXP_FUN auto GiveEvidence(
+    GenericSolver &solver, Evidence &&evidence, TypeSymbol const &type_sym, Ast const &site,
+    ScopeManager const &sm) -> void;
 }
+
+/// What a type name's unwritten generic arguments are inferred from,
+/// besides its written ones: what a use site knows, handed to the name
+/// for its next analysis ("TypeIdentifierAst::InferFrom").
+SPP_EXP_CLS struct spp::analyse::utils::generic_inference::Evidence {
+  /// An object initializer's: each attribute's given type against
+  /// the type it is declared with, under the attribute's name
+  /// ("Box(val=1)" is a "Box[S32]").
+  Vec<Tup<Shared<IdentifierAst>, Shared<TypeAst>, Shared<TypeAst>>> Equations;
+
+  /// A destructure's: the type of the value taken apart, whose
+  /// members of the class are the candidates ("let Box(v) = b").
+  Shared<TypeAst> Subject;
+};

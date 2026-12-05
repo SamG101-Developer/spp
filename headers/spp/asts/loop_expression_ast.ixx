@@ -34,9 +34,9 @@ public:
   /// The body of the loop, executed for each iteration.
   Unique<InnerScopeExpressionAst> Body;
 
-  /// The optional "else" block of the loop, executed if the
-  /// original condition is immediately false, or the iterable
-  /// is already exhausted (no loops take place).
+  /// The optional "else" block of the loop, executed when the
+  /// condition ends the loop (or the iterable is exhausted),
+  /// rather than an "exit".
   Unique<LoopElseStatementAst> ElseBlock;
 
   LoopExpressionAst(

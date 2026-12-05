@@ -14,6 +14,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.self_type;
+import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
@@ -170,14 +171,11 @@ auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
   //  leaves "T" uninferred (E72) and "Vec[Box[T]]" becomes "Vec[Box[Box[S32]]]" - SupTypeStatementAstGenericSelfClass,
   //  TestSelfTypePositionsGeneric.test_valid_self_{as_a_type_alias_target,in_a_type_alias_generic_argument}.
   auto *const enclosing = sm->CurrentScope->Parent != nullptr ? sm->CurrentScope->Parent->AstNode : nullptr;
-  const auto sup_name = enclosing != nullptr
-    and (enclosing->To<SupPrototypeFunctionsAst>() != nullptr or enclosing->To<SupPrototypeExtensionAst>() != nullptr)
-    ? AstName(enclosing)
-    : nullptr;
-  OldType = (sup_name != nullptr and not sup_name->LastTypePart()->GnArgGroup->Args.empty()
+  const auto sup_name = analyse::utils::sup_blocks::IsSupBlock(enclosing) ? AstName(enclosing) : nullptr;
+  OldType = TypeAst::WithSourceSpanOf(sup_name != nullptr and not sup_name->LastTypePart()->GnArgGroup->Args.empty()
     ? self_type::SubstituteSelf(*OldType, sup_name.get(), *sm->CurrentScope)
-    : self_type::SubstituteSelf(*OldType, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope)
-  )->WithSourceSpanOf(*OldType);
+    : self_type::SubstituteSelf(*OldType, sm->CurrentScope->FindEnclosingSelfType().get(), *sm->CurrentScope),
+    *OldType);
 
   // An alias names a type, and a borrow is not one a type can be: it is second class, so it cannot be what a name
   // stands for any more than it can be an attribute or a variant member. The new type is checked at stage 2, where
@@ -314,12 +312,13 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
     sm->MoveToNextScope();
     SPP_ASSERT(sm->CurrentScope == _Scope);
 
+    // Its own parameters are analysed here, as a class's are: their
+    // defaults and constraints are checked where they are declared.
+    // Ones taken from the target are the target's to analyse.
+    if (not _AliasSymbol->Alias->IsParamsFromTarget) { GnParamGroup->Stage7_AnalyseSemantics(sm, meta); }
+
     auto const &resolved = _AliasSymbol->Alias->Resolved;
-    {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->AllowAbstractType = true;
-      resolved->Stage7_AnalyseSemantics(sm, meta);
-    }
+    resolved->Stage7_AnalyseSemantics(sm, meta);
 
     _IndexWrittenTarget(sm, meta);
 
@@ -366,8 +365,6 @@ auto spp::asts::TypeStatementAst::_IndexWrittenTarget(
   if (not lsp::resolution_index::IsEnabled()) { return; }
   const auto _back = ScopePositionGuard(*sm);
   try {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->AllowAbstractType = true;
     Source.OriginalOldType->Stage7_AnalyseSemantics(sm, meta);
   }
   catch (SemanticError const &) {}

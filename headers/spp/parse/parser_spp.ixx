@@ -70,7 +70,6 @@ use(spp::asts, struct FoldExpressionAst);
 use(spp::asts, struct LiteralAst);
 use(spp::asts, struct FloatLiteralAst);
 use(spp::asts, struct IntegerLiteralAst);
-use(spp::asts, struct ArrayLiteralAst);
 use(spp::asts, struct ArrayLiteralRepeatedElementAst);
 use(spp::asts, struct ArrayLiteralExplicitElementsAst);
 use(spp::asts, struct StringLiteralAst);
@@ -118,7 +117,6 @@ use(spp::asts, struct UnaryExpressionOperatorAst);
 use(spp::asts, struct UnaryExpressionOperatorAsyncAst);
 use(spp::asts, struct PostfixExpressionOperatorDerefAst);
 use(spp::asts, struct ParenthesisedExpressionAst);
-use(spp::asts, struct DeferStatementAst);
 use(spp::asts, struct RetStatementAst);
 use(spp::asts, struct StatementAst);
 use(spp::asts, struct TokenAst);
@@ -300,7 +298,6 @@ public:
   auto ParseAssignmentTargetPrimaryExpression() -> Unique<ExpressionAst>;
 
   auto ParseRetStatement() -> Unique<RetStatementAst>;
-  auto ParseDeferStatement() -> Unique<DeferStatementAst>;
   auto ParseExitStatement() -> Unique<LoopControlFlowStatementAst>;
   auto ParseExitStatementWithValue() -> Unique<LoopControlFlowStatementAst>;
   auto ParseSkipStatement() -> Unique<LoopControlFlowStatementAst>;
@@ -399,7 +396,7 @@ public:
   auto ParseLiteralInteger() -> Unique<IntegerLiteralAst>;
   auto ParseLiteralBoolean() -> Unique<BooleanLiteralAst>;
   auto ParseLiteralTuple(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<TupleLiteralAst>;
-  auto ParseLiteralArray(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<ArrayLiteralAst>;
+  auto ParseLiteralArray(Func<Unique<ExpressionAst>()> &&elem_parser) -> Unique<LiteralAst>;
 
   auto ParseLiteralFloatB10() -> Unique<FloatLiteralAst>;
   auto ParseLiteralIntegerB10() -> Unique<IntegerLiteralAst>;
@@ -439,6 +436,7 @@ public:
   auto ParseLexemeUpperIdentifier() -> Unique<TokenAst>;
 
   auto ParseNothing() -> Unique<TokenAst>;
+  auto ParseLeadingWhitespace() -> Unique<TokenAst>;
   auto ParseNewline() -> Unique<TokenAst>;
   auto ParseSpace() -> Unique<TokenAst>;
 
@@ -516,7 +514,6 @@ public:
   auto ParseKeywordRet() -> Unique<TokenAst>;
   auto ParseKeywordExit() -> Unique<TokenAst>;
   auto ParseKeywordSkip() -> Unique<TokenAst>;
-  auto ParseKeywordDefer() -> Unique<TokenAst>;
   auto ParseKeywordIs() -> Unique<TokenAst>;
   auto ParseKeywordAs() -> Unique<TokenAst>;
   auto ParseKeywordOr() -> Unique<TokenAst>;
@@ -529,6 +526,7 @@ public:
 
   auto ParseKeywordRes() -> Unique<TokenAst>;
   auto ParseKeywordCaps() -> Unique<TokenAst>;
+  auto ParseKeywordDyn() -> Unique<TokenAst>;
 
   auto ParseTokenRaw(lex::RawTokenType tok, lex::SppTokenType mapped_tok) -> Unique<TokenAst>;
 
@@ -549,6 +547,10 @@ private:
   /// above it. "something\n[1]" should be identifier then array, not an index
   /// operation etc.
   auto _LineFeedAhead() const -> bool;
+
+  /// A type spelled in shorthand ("(A, B)", "[T; n]"), marked as written in
+  /// source, as its long spelling is.
+  static auto _WrittenShorthand(Shared<TypeAst> const &type) -> Unique<TypeAst>;
 
   /// Build a T from the parsed parts, moving every argument in: the parts are
   /// locals that are discarded once the node is made, so the call sites need no

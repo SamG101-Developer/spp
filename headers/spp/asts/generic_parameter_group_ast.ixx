@@ -5,6 +5,7 @@ export module spp.asts.generic_parameter_group_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.codegen.llvm_ctx;
+import spp.utils.interner;
 import spp.utils.types;
 import llvm;
 import std;
@@ -14,6 +15,7 @@ use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::GenericParameterGroupAst final : Ast {
+  SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(GenericParameterGroupAst);
 
   /// The "[" token that opens the generic parameter group.
@@ -53,7 +55,11 @@ SPP_EXP_CLS struct spp::asts::GenericParameterGroupAst final : Ast {
 
   SPP_ATTR_NODISCARD auto GetTypeParams() const -> Vec<GenericParameterAst*>;
 
-  SPP_ATTR_NODISCARD auto GetAllParams() const -> Vec<GenericParameterAst*>;
+  /// The identity ("ParamId") of the parameter named "name" (interned), type or comp; none when no parameter here is
+  /// (or it has no identity yet).
+  SPP_ATTR_NODISCARD auto ParamIdNamed(utils::InternedId name) const -> Opt<std::uint64_t>;
 
   SPP_ATTR_NODISCARD auto OptionalToRequired() const -> Unique<GenericParameterGroupAst>;
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::GenericParameterGroupAst)

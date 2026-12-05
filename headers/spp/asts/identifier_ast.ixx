@@ -44,6 +44,9 @@ private:
 public:
   static auto MappedFromTok(TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst>;
 
+  /// A name made from its interned id, at no position, without interning its text again.
+  static auto OfNameId(utils::InternedId name_id) -> Unique<IdentifierAst>;
+
   ~IdentifierAst() override;
 
   auto operator<=>(IdentifierAst const &that) const -> Ordering;

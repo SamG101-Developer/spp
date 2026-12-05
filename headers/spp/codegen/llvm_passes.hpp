@@ -39,12 +39,14 @@ namespace spp::codegen {
     void *llvm_module, void *target_machine, unsigned opt_level,
     void (*after_coro_split)(void *llvm_module), bool air_integers, bool float_checks) -> void;
 
-  /// Copy "src_module" into "dest_module" (both opaque "llvm::Module" pointers,
-  /// sharing one context), so the optimiser can see across what were separate
-  /// modules. The "dest_module" is always the LTO module, and each individual
-  /// source module is copied into it. The pipeline is ran over the LTO module.
+  /// Move each of "src_modules" (opaque "llvm::Module" pointers, owned and
+  /// freed here, sharing "dest_module"'s context) into "dest_module", the LTO
+  /// module, so the optimiser sees across what were separate modules. One
+  /// linker for them all, as llvm-link does: a linker per module rescanned the
+  /// growing destination's types each time. The index of a module that could
+  /// not be linked, or -1.
   auto LinkIntoLtoModule(
-    void *dest_module, void *src_module) -> bool;
+    void *dest_module, void *const *src_modules, unsigned long count) -> long;
 
   /// Make every symbol inside the LTO module "internal", except for the entry
   /// point, as nothing else needs to be exposed. All symbols were external
@@ -53,6 +55,24 @@ namespace spp::codegen {
   auto RunInternalizePass(
     void *llvm_module, char const *const *preserved_names,
     unsigned long preserved_count) -> void;
+
+  // ==== Large aggregates ("llvm_pass_large_aggregates.cpp") ====
+
+  /// Keep every large aggregate (1 KB or more) in memory: a function passing or
+  /// returning one takes it by pointer ("byval", and an out-pointer last), with
+  /// each call rewritten to match, and a whole one stored is a "memcpy" from
+  /// where it was loaded, or a "memset" or a copy from a private global for a
+  /// constant; one chosen where paths meet (a "phi") goes through a slot each
+  /// path stores into. LLVM's instruction selection makes a node per scalar of
+  /// a whole aggregate value and crashes at 65536. Runs on every module, before
+  /// it is written. The stores left unlowered (a large "select" or
+  /// "insertvalue"), which the backend cannot emit; "changed" says whether it
+  /// rewrote anything (almost never), so the module is only re-verified then.
+  auto LowerLargeAggregates(void *llvm_module, bool *changed) -> unsigned long;
+
+  /// Whether a value of "llvm_type" is a large aggregate in "llvm_module" ("LowerLargeAggregates"' measure): codegen
+  /// keeps one in memory rather than building it as a value ("insertvalue"), which the pass cannot lower.
+  auto IsLargeAggregate(void *llvm_type, void *llvm_module) -> bool;
 
   // ==== Cold paths ("llvm_pass_cold_path.cpp") ====
 

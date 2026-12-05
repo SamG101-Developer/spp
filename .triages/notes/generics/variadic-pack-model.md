@@ -1,7 +1,7 @@
 ---
 name: variadic-pack-model
 description: "Packs after the 2026-11 redesign: every pack (type, comp, function) is a list, never a tuple and never named; a function or comp pack is no value (E123), a type pack no type (E124); tuples and variants are classes over a pack; helpers"
-updated: 2026-11-05
+updated: 2026-12-01
 ---
 
 Three kinds of pack: a type pack (`..Ts`), a comp pack (`cmp ..n`) and a function pack (`..xs: Ts`, `..xs: T`,
@@ -38,7 +38,7 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   `Tup[CompPackOfns]` with `PackInfo{Element}`, so spreads, `ns.0`, forwards and folds take the function pack's path,
   and used whole it is E123 as a function pack is (D5 superseded 2026-11-05; `(..ns)` is its tuple). Named alone as a
   comp generic argument it is forwarded (`AnalyseCompExpr` allows the pack whole there). A forward as a comp argument
-  (`A[ns]`) is checked by the element type (`_CheckCompArgs`), and an instance reads the declared element off
+  (`A[ns]`) is checked by the element type (`_CheckCompArgTypes`), and an instance reads the declared element off
   `PackInfo` (`CreateGnCompSymbol`). An open spread stands for every length (`_ResolveOpenSpread`), so only a variadic
   callee takes it: fixed parameters alone are E51 (#51, N14.1, 2026-11-04).
 - **Calls.** A pack slot holds a list, not a tuple (`ParamSlot::Pack`, a `packs::GivenPack`: its elements' types,
@@ -48,13 +48,19 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   instance's pack symbol, and once for an open forward checked whole (`ValidateArgsMatchParams`). N14.3, 2026-11-04.
   In an instance a closed pack is its elements (`ExpandClosedPack`, `xs#0`, ...); see also [[pack-constraints-pairwise]].
 - **Variants** are their positional members (`Var[S32, Bool]`), normalised, flattened and ordered where written
-  (`TypeIdentifierAst`) and keyed as members (`VariantKey`). Reading a written type's members off its arguments
+  (`TypeIdentifierAst`) and keyed as `Var`'s instance, its pack the members (canonicalised in `InstanceIdOfArgs`). Reading a written type's members off its arguments
   (`type_members::VariantMembers`) is only for `Var` itself: check the written name's own symbol
   (`FindHeadSymbol(...)->UseTarget()->Alias`), not `ForKindCheck`, which resolves an alias (`Opt[T=Opt[S32]]`) to `Var`
   and made its `T` look like members (a refined pattern then bound the inner tag, 2026-11-04).
 - **Spreads and folds**: `expr_utils::ExpandTupleSpread` (a temporary hoisted once, #52); binary and call folds over a
-  function pack (E125 spread in a fold, E126 lengths differ). A call fold is the tuple of its calls' results, or
-  `Void` when the callee returns `Void` (`_FoldIsVoid`), so `drop(xs)..` is a statement.
+  function pack (E125 spread in a fold, E126 lengths differ, E137 nothing to fold over). A call fold is the tuple of its
+  calls' results, or `Void` when the callee returns `Void` (`_FoldIsVoid`), so `drop(xs)..` is a statement; over `()`
+  it makes no calls and is `()` (the callee is then never checked). An open tuple (`t: Tup[Ts]`) folds as an open pack
+  does: one call checked on `t.0`, typed as an open tuple, memory checked whole (`_OpenFolded`). Until 2026-12-01 a
+  fold of no calls segfaulted in `InferType`.
+- **Function types over a pack.** A value called through `FunRef[Tup[Ts], R]` gets a variadic last parameter
+  (`overload_resolution::CreateIndirectPrototype`, from `type_compare::IsOpenTuple`), so `f(..xs)` / `f(..t)` bind the
+  pack; no per-pack instance is made for it (`is_indirect`: it has no function scope). Was E51 until 2026-12-01.
 - **Helpers.** `packs::GivenPack`, `CompPackElements`, `BoundCompPackElements`, `DoesTypeNameAnUnboundPack` (a
   pack bound to a list counts as bound), `DeclareHiddenPack`, `PackElementName`, `FnVariadicParamName`;
   `TupleLiteralAst::ElementTypes` (what a tuple of some values holds, a spread of an open tuple as its elements).

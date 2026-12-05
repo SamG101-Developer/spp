@@ -1,705 +1,802 @@
 #include "test_macros.hpp"
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_superimposition_target, R"(
-    cls A { }
+  TestAbstract,
+  test_abstract_type_as_superimposition_target, R"(
+  cls A { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_superclass, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_abstract_type_as_superclass, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    sup B ext A {
-        fun f(&self) -> Void { }
-    }
+  sup B ext A {
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> B {
-        let b = B()
-        b.f()
-        ret b
-    }
+  fun test_fn() -> B {
+    let b = B()
+    b.f()
+    ret b
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_generic_constraint, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_abstract_type_as_generic_constraint, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    sup B ext A {
-        fun f(&self) -> Void { }
-    }
+  sup B ext A {
+    fun f(&self) -> Void { }
+  }
 
-    fun g[T: A](t: &T) -> Void {
-        t.f()
-    }
+  fun g[T: A](t: &T) -> Void {
+    t.f()
+  }
 
-    fun test_fn() -> Void {
-        let b = B()
-        g(&b)
-        std::mem::ops::drop(b)
-    }
+  fun test_fn() -> Void {
+    let b = B()
+    g(&b)
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_fully_implemented_derived_type_is_concrete, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_fully_implemented_derived_type_is_concrete, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
 
-        !public
-        !abstract_method
-        fun g(&self) -> Void { }
-    }
+    !public
+    !abstract_method
+    fun g(&self) -> Void { }
+  }
 
-    sup B ext A {
-        fun f(&self) -> Void { }
-        fun g(&self) -> Void { }
-    }
+  sup B ext A {
+    fun f(&self) -> Void { }
+    fun g(&self) -> Void { }
+  }
 
-    fun h(b: B) -> Void {
-        std::mem::ops::drop(b)
-    }
+  fun h(b: B) -> Void {
+  }
 
-    fun test_fn() -> Void {
-        let b = B()
-        h(b)
-    }
+  fun test_fn() -> Void {
+    let b = B()
+    h(b)
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_implementation_in_separate_sup_block, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_implementation_in_separate_sup_block, R"(
+  cls A { }
+  cls B { }
 
-    sup B ext A {
-        fun f(&self) -> Void { }
-    }
+  sup B ext A {
+    fun f(&self) -> Void { }
+  }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let b = B()
-        std::mem::ops::drop(b)
-    }
+  fun test_fn() -> Void {
+    let b = B()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_overload_does_not_implement_abstract_method,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_overload_does_not_implement_abstract_method,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
 
-        !public
-        !virtual_method
-        fun f(&self, a: S32) -> Void { }
-    }
+    !public
+    !virtual_method
+    fun f(&self, a: S32) -> Void { }
+  }
 
-    sup B ext A {
-        fun f(&self, a: S32) -> Void { }
-    }
+  sup B ext A {
+    fun f(&self, a: S32) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let b = B()
-    }
+  fun test_fn() -> Void {
+    let b = B()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_derived_type_implementing_nothing_is_abstract,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_derived_type_implementing_nothing_is_abstract,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    sup B ext A { }
+  sup B ext A { }
 
-    fun test_fn() -> Void {
-        let b = B()
-    }
+  fun test_fn() -> Void {
+    let b = B()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_partially_implemented_derived_type_is_abstract,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_partially_implemented_derived_type_is_abstract,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
 
-        !public
-        !abstract_method
-        fun g(&self) -> Void { }
-    }
+    !public
+    !abstract_method
+    fun g(&self) -> Void { }
+  }
 
-    sup B ext A {
-        fun f(&self) -> Void { }
-    }
+  sup B ext A {
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let b = B()
-    }
+  fun test_fn() -> Void {
+    let b = B()
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_abstractness_resolved_down_a_chain, R"(
-    cls A { }
-    cls B { }
-    cls C { }
+  TestAbstract,
+  test_abstractness_resolved_down_a_chain, R"(
+  cls A { }
+  cls B { }
+  cls C { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
 
-        !public
-        !abstract_method
-        fun g(&self) -> Void { }
-    }
+    !public
+    !abstract_method
+    fun g(&self) -> Void { }
+  }
 
-    sup B ext A {
-        fun f(&self) -> Void { }
-    }
+  sup B ext A {
+    fun f(&self) -> Void { }
+  }
 
-    sup C ext B {
-        fun g(&self) -> Void { }
-    }
+  sup C ext B {
+    fun g(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let c = C()
-        std::mem::ops::drop(c)
-    }
+  fun test_fn() -> Void {
+    let c = C()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_object_initializer,
-    SppAbstractTypeUseError, R"(
-    cls A { }
+  TestAbstract,
+  test_abstract_type_object_initializer,
+  SppAbstractTypeUseError, R"(
+  cls A { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let a = A()
-    }
+  fun test_fn() -> Void {
+    let a = A()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_parameter_type,
-    SppAbstractTypeUseError, R"(
-    cls A { }
+  TestAbstract,
+  test_abstract_type_as_parameter_type,
+  SppAbstractTypeUseError, R"(
+  cls A { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun g(a: A) -> Void { }
+  fun g(a: A) -> Void { }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_return_type,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_abstract_type_as_return_type,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    sup B {
-        !public
-        !abstract_method
-        fun g(&self) -> A { }
-    }
+  sup B {
+    !public
+    !abstract_method
+    fun g(&self) -> A { }
+  }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_class_attribute_type,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls B { a: A }
+  TestAbstract,
+  test_abstract_type_as_class_attribute_type,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls B { a: A }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_local_variable_type,
-    SppAbstractTypeUseError, R"(
-    cls A { }
+  TestAbstract,
+  test_abstract_type_as_local_variable_type,
+  SppAbstractTypeUseError, R"(
+  cls A { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let a: A
-    }
+  fun test_fn() -> Void {
+    let a: A
+  }
 )");
 
 // Naming an abstract type as a generic argument produces no value of it; only a type holding one by value does.
 // FIXED
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_generic_argument_no_usage, R"(
-    cls A { }
-    cls B[T] { }
+  TestAbstract,
+  test_abstract_type_as_generic_argument_no_usage, R"(
+  cls A { }
+  cls B[T] { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun g(b: B[A]) -> Void {
-        std::mem::ops::drop(b)
-    }
+  fun g(b: B[A]) -> Void {
+  }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_nested_as_generic_argument_no_usage, R"(
-    cls A { }
-    cls C[T] { t: T }
-    cls B[T] { }
+  TestAbstract,
+  test_abstract_type_nested_as_generic_argument_no_usage, R"(
+  cls A { }
+  cls C[T] { t: T }
+  cls B[T] { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun g(b: B[C[A]]) -> Void {
-        std::mem::ops::drop(b)
-    }
+  fun g(b: B[C[A]]) -> Void {
+  }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_type_holding_an_abstract_type_as_a_parameter,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls C[T] { t: T }
+  TestAbstract,
+  test_type_holding_an_abstract_type_as_a_parameter,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls C[T] { t: T }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun g(c: C[A]) -> Void {
-        std::mem::ops::drop(c)
-    }
+  fun g(c: C[A]) -> Void {
+    std::mem::ops::drop(c)
+  }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_a_parameter_still_rejected,
-    SppAbstractTypeUseError, R"(
-    cls A { }
+  TestAbstract,
+  test_abstract_type_as_a_parameter_still_rejected,
+  SppAbstractTypeUseError, R"(
+  cls A { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun g(a: A) -> Void {
-        std::mem::ops::drop(a)
-    }
+  fun g(a: A) -> Void {
+    std::mem::ops::drop(a)
+  }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_borrow_of_abstract_type_as_parameter_type,
-    SppAbstractTypeUseError, R"(
-    cls A { }
+  TestAbstract,
+  test_borrow_of_abstract_type_as_parameter_type,
+  SppAbstractTypeUseError, R"(
+  cls A { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun g(a: &A) -> Void { }
+  fun g(a: &A) -> Void { }
 
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_alias_of_abstract_type_is_abstract,
-    SppAbstractTypeUseError, R"(
-    cls A { }
+  TestAbstract,
+  test_alias_of_abstract_type_is_abstract,
+  SppAbstractTypeUseError, R"(
+  cls A { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    type AliasA = A
+  type AliasA = A
 
-    fun test_fn() -> Void {
-        let a = AliasA()
-    }
+  fun test_fn() -> Void {
+    let a = AliasA()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_alias_of_propagated_abstract_type_is_abstract,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_alias_of_propagated_abstract_type_is_abstract,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    sup B ext A { }
+  sup B ext A { }
 
-    type AliasB = B
+  type AliasB = B
 
-    fun test_fn() -> Void {
-        let b = AliasB()
-    }
+  fun test_fn() -> Void {
+    let b = AliasB()
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_alias_of_concrete_type_is_usable, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_alias_of_concrete_type_is_usable, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    sup B ext A {
-        fun f(&self) -> Void { }
-    }
+  sup B ext A {
+    fun f(&self) -> Void { }
+  }
 
-    type AliasB = B
+  type AliasB = B
 
-    fun test_fn() -> Void {
-        let b = AliasB()
-        std::mem::ops::drop(b)
-    }
+  fun test_fn() -> Void {
+    let b = AliasB()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_generic_alias_of_abstract_type_is_abstract,
-    SppAbstractTypeUseError, R"(
-    cls A[T] { }
+  TestAbstract,
+  test_generic_alias_of_abstract_type_is_abstract,
+  SppAbstractTypeUseError, R"(
+  cls A[T] { }
 
-    sup [T] A[T] {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup [T] A[T] {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    type AliasA[T] = A[T]
+  type AliasA[T] = A[T]
 
-    fun test_fn() -> Void {
-        let a = AliasA[S32]()
-    }
+  fun test_fn() -> Void {
+    let a = AliasA[S32]()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_generic_abstract_type_substitution_is_abstract,
-    SppAbstractTypeUseError, R"(
-    cls A[T] { }
+  TestAbstract,
+  test_generic_abstract_type_substitution_is_abstract,
+  SppAbstractTypeUseError, R"(
+  cls A[T] { }
 
-    sup [T] A[T] {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup [T] A[T] {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let a = A[S32]()
-    }
+  fun test_fn() -> Void {
+    let a = A[S32]()
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_generic_derived_type_implementing_abstract_method_is_concrete, R"(
-    cls A[T] { }
-    cls B[T] { }
+  TestAbstract,
+  test_generic_derived_type_implementing_abstract_method_is_concrete, R"(
+  cls A[T] { }
+  cls B[T] { }
 
-    sup [T] A[T] {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup [T] A[T] {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    sup [T] B[T] ext A[T] {
-        fun f(&self) -> Void { }
-    }
+  sup [T] B[T] ext A[T] {
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let b = B[S32]()
-        b.f()
-        std::mem::ops::drop(b)
-    }
+  fun test_fn() -> Void {
+    let b = B[S32]()
+    b.f()
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_unsubstituted_generic_parameter_is_not_abstract, R"(
-    cls A { }
+  TestAbstract,
+  test_unsubstituted_generic_parameter_is_not_abstract, R"(
+  cls A { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun g[T](t: T) -> T { ret t }
+  fun g[T](t: T) -> T { ret t }
 
-    fun test_fn() -> Void {
-        let x = g(123)
-    }
+  fun test_fn() -> Void {
+    let x = g(123)
+  }
+)");
+
+// A function's generic argument holds no value by itself: only what is made or returned of it is checked.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_as_an_unused_function_generic_argument, R"(
+  cls A { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  fun g[T]() -> Void { }
+
+  fun test_fn() -> Void {
+    g[A]()
+  }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_substituted_into_function_generic,
-    SppAbstractTypeUseError, R"(
-    cls A { }
+  TestAbstract,
+  test_abstract_type_substituted_into_class_generic,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls B[T] { t: T }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun g[T]() -> Void { }
-
-    fun test_fn() -> Void {
-        g[A]()
-    }
-)");
-
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_substituted_into_class_generic,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls B[T] { t: T }
-
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
-
-    fun test_fn() -> Void {
-        let b = B[A]()
-    }
-)");
-
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_abstract_type_as_optional_generic_default,
-    SppAbstractTypeUseError, R"(
-    cls A { }
-    cls B[T = A] { }
-
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
-
-    fun test_fn() -> Void { }
+  fun test_fn() -> Void {
+    let b = B[A]()
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_abstract_constraint_with_concrete_generic_default, R"(
-    cls A { }
-    cls B { }
+  TestAbstract,
+  test_abstract_type_as_optional_generic_default, R"(
+  cls A { }
+  cls B[T = A] { }
 
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    sup B ext A {
-        fun f(&self) -> Void { }
-    }
-
-    cls C[T: A = B] { }
-
-    fun test_fn() -> Void {
-        let c = C()
-        std::mem::ops::drop(c)
-    }
-)");
-
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_implementation_widening_return_type,
-    SppSuperimpositionExtensionMethodInvalidError, R"(
-    cls A { }
-    cls B { }
-
-    sup A {
-        !public
-        !abstract_method
-        fun f(&self) -> S32 { }
-    }
-
-    sup B ext A {
-        fun f(&self) -> S32 or Bool { ret 123 }
-    }
-
-    fun test_fn() -> Void {
-        let b = B()
-    }
-)");
-
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
-    TestAbstract,
-    test_subroutine_does_not_implement_abstract_coroutine,
-    SppSuperimpositionExtensionMethodInvalidError, R"(
-    cls A { }
-    cls B { }
-
-    sup A {
-        !public
-        !abstract_method
-        cor f(&self) -> Gen[S32] { }
-    }
-
-    sup B ext A {
-        fun f(&self) -> Gen[S32] { }
-    }
-
-    fun test_fn() -> Void {
-        let b = B()
-    }
+  fun test_fn() -> Void { }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_virtual_method_does_not_make_type_abstract, R"(
-    cls A { }
+  TestAbstract,
+  test_abstract_constraint_with_concrete_generic_default, R"(
+  cls A { }
+  cls B { }
 
-    sup A {
-        !public
-        !virtual_method
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let a = A()
-        a.f()
-        std::mem::ops::drop(a)
-    }
+  sup B ext A {
+    fun f(&self) -> Void { }
+  }
+
+  cls C[T: A = B] { }
+
+  fun test_fn() -> Void {
+    let c = C()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_implementation_widening_return_type,
+  SppSuperimpositionExtensionMethodInvalidError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 or Bool { ret 123 }
+  }
+
+  fun test_fn() -> Void {
+    let b = B()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_subroutine_does_not_implement_abstract_coroutine,
+  SppSuperimpositionExtensionMethodInvalidError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    cor f(&self) -> Gen[S32] { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> Gen[S32] { }
+  }
+
+  fun test_fn() -> Void {
+    let b = B()
+  }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-    TestAbstract,
-    test_plain_type_is_not_abstract, R"(
-    cls A { }
+  TestAbstract,
+  test_virtual_method_does_not_make_type_abstract, R"(
+  cls A { }
 
-    sup A {
-        !public
-        fun f(&self) -> Void { }
-    }
+  sup A {
+    !public
+    !virtual_method
+    fun f(&self) -> Void { }
+  }
 
-    fun test_fn() -> Void {
-        let a = A()
-        a.f()
-        std::mem::ops::drop(a)
-    }
+  fun test_fn() -> Void {
+    let a = A()
+    a.f()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_plain_type_is_not_abstract, R"(
+  cls A { }
+
+  sup A {
+    !public
+    fun f(&self) -> Void { }
+  }
+
+  fun test_fn() -> Void {
+    let a = A()
+    a.f()
+  }
+)");
+
+// An abstract type named as a type's generic argument, in a function body, is fine where the type holds no value of
+// it: the argument is checked by the type it is given to (once E45 wherever a body named it, though a parameter type
+// could). A function's generic argument is still refused (above).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_as_generic_argument_in_a_body, R"(
+  cls A { }
+  cls B[T] { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  sup [T] B[T] {
+    !public
+    fun new() -> Self { ret Self() }
+  }
+
+  fun test_fn() -> Void {
+    let b = B[A]()
+    let c: Opt[B[A]] = None
+    let d = B[A]::new()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_behind_an_owning_dyn_pointer, R"(
+  cls A { }
+  cls C { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  sup C ext A {
+    fun f(&self) -> Void { }
+  }
+
+  fun g(a: &dyn A) -> Void { a.f() }
+
+  fun test_fn() -> Void {
+    let s: Single[dyn A] = Single::new(C())
+    let c = C()
+    g(&c)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_held_through_a_generic_argument_in_a_body,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+  cls C[T] { t: T }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  fun test_fn() -> Void {
+    let c: Opt[C[A]] = None
+  }
+)");
+
+// What a generic function returns or makes of its argument is a value: an abstract one, at the call or where made.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_returned_through_a_generic_function,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  fun make[T]() -> T { ret make[T]() }
+
+  fun test_fn() -> Void {
+    let a = make[A]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_abstract_type_made_through_a_generic_function,
+  SppAbstractTypeUseError, R"(
+  cls A { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> Void { }
+  }
+
+  fun build[T]() -> Void { let t = T() }
+
+  fun test_fn() -> Void {
+    build[A]()
+  }
 )");

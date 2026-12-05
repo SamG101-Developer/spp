@@ -18,7 +18,6 @@ import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::asts, AnnotationAst);
-use_alias(spp::asts, ArrayLiteralAst);
 use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, AssignmentStatementAst);
@@ -54,7 +53,6 @@ use_alias(spp::asts, ConventionAst);
 use_alias(spp::asts, ConventionMutAst);
 use_alias(spp::asts, ConventionRefAst);
 use_alias(spp::asts, CoroutinePrototypeAst);
-use_alias(spp::asts, DeferStatementAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, FloatLiteralAst);
 use_alias(spp::asts, FoldExpressionAst);
@@ -481,9 +479,12 @@ auto spp::parse::ParserSpp::ParseGenericParameterCompRequired()
   PARSE_ONCE(p2, ParseIdentifier);
   PARSE_ONCE(p3, ParseTokenColon);
   PARSE_ONCE(p4, ParseTypeExpression);
+  PARSE_OPTIONAL(p5, ParseKeywordAnd);
+  auto p6 = p5 != nullptr ? ParseExpression() : nullptr;
+  if (p5 != nullptr and p6 == nullptr) { return nullptr; }
   return _CreateAst<GenericParameterAst>(
     p1, nullptr, TypeIdentifierAst::FromIdentifier(*p2), nullptr, p3, p4,
-    nullptr, nullptr, nullptr);
+    p5, p6, nullptr, nullptr, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterCompOptional()
@@ -492,11 +493,14 @@ auto spp::parse::ParserSpp::ParseGenericParameterCompOptional()
   PARSE_ONCE(p2, ParseIdentifier);
   PARSE_ONCE(p3, ParseTokenColon);
   PARSE_ONCE(p4, ParseTypeExpression);
-  PARSE_ONCE(p5, ParseTokenAssign);
-  PARSE_ONCE(p6, ParseExpression);
+  PARSE_OPTIONAL(p5, ParseKeywordAnd);
+  auto p6 = p5 != nullptr ? ParseExpression() : nullptr;
+  if (p5 != nullptr and p6 == nullptr) { return nullptr; }
+  PARSE_ONCE(p7, ParseTokenAssign);
+  PARSE_ONCE(p8, ParseExpression);
   return _CreateAst<GenericParameterAst>(
     p1, nullptr, TypeIdentifierAst::FromIdentifier(*p2), nullptr, p3, p4,
-    p5, nullptr, p6);
+    p5, p6, p7, nullptr, p8);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterCompVariadic()
@@ -506,9 +510,12 @@ auto spp::parse::ParserSpp::ParseGenericParameterCompVariadic()
   PARSE_ONCE(p3, ParseIdentifier);
   PARSE_ONCE(p4, ParseTokenColon);
   PARSE_ONCE(p5, ParseTypeExpression);
+  PARSE_OPTIONAL(p6, ParseKeywordAnd);
+  auto p7 = p6 != nullptr ? ParseExpression() : nullptr;
+  if (p6 != nullptr and p7 == nullptr) { return nullptr; }
   return _CreateAst<GenericParameterAst>(
     p1, p2, TypeIdentifierAst::FromIdentifier(*p3), nullptr, p4, p5,
-    nullptr, nullptr, nullptr);
+    p6, p7, nullptr, nullptr, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterType()
@@ -524,7 +531,8 @@ auto spp::parse::ParserSpp::ParseGenericParameterTypeRequired()
   PARSE_ONCE(p1, ParseTypeIdentifier);
   PARSE_OPTIONAL(p2, ParseGenericParameterTypeConstraints);
   return _CreateAst<GenericParameterAst>(
-    nullptr, nullptr, p1, p2, nullptr, nullptr, nullptr, nullptr, nullptr);
+    nullptr, nullptr, p1, p2, nullptr, nullptr, nullptr, nullptr, nullptr,
+    nullptr, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterTypeOptional()
@@ -534,7 +542,8 @@ auto spp::parse::ParserSpp::ParseGenericParameterTypeOptional()
   PARSE_ONCE(p3, ParseTokenAssign);
   PARSE_ONCE(p4, ParseTypeExpression);
   return _CreateAst<GenericParameterAst>(
-    nullptr, nullptr, p1, p2, nullptr, nullptr, p3, p4, nullptr);
+    nullptr, nullptr, p1, p2, nullptr, nullptr, nullptr, nullptr, p3, p4,
+    nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterTypeVariadic()
@@ -544,7 +553,7 @@ auto spp::parse::ParserSpp::ParseGenericParameterTypeVariadic()
   PARSE_OPTIONAL(p3, ParseGenericParameterTypeConstraints);
   p2->MarkPackPosition();
   return _CreateAst<GenericParameterAst>(
-    nullptr, p1, p2, p3, nullptr, nullptr, nullptr, nullptr, nullptr);
+    nullptr, p1, p2, p3, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseGenericParameterTypeConstraints()
@@ -1312,7 +1321,7 @@ auto spp::parse::ParserSpp::ParseStatement()
   PARSE_ALTERNATE(
     p1, StatementAst, ParseTypeStatement, ParseLetStatement, ParseRetStatement,
     ParseExitStatement, ParseExitStatementWithValue, ParseSkipStatement,
-    ParseDeferStatement, ParseAssignmentStatement, ParseGenUnrollExpression,
+    ParseAssignmentStatement, ParseGenUnrollExpression,
     ParseExpression);
   return FORWARD_AST(p1);
 }
@@ -1360,13 +1369,6 @@ auto spp::parse::ParserSpp::ParseAssignmentTargetPrimaryExpression()
   PARSE_ALTERNATE(
     p1, PrimaryExpressionAst, ParseIdentifier, ParseSelfIdentifier);
   return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseDeferStatement()
-  -> Unique<DeferStatementAst> {
-  PARSE_ONCE(p1, ParseKeywordDefer);
-  PARSE_ONCE(p2, ParseExpression);
-  return _CreateAst<DeferStatementAst>(p1, p2);
 }
 
 auto spp::parse::ParserSpp::ParseRetStatement()
@@ -1725,9 +1727,7 @@ auto spp::parse::ParserSpp::ParseClosureExpressionParameterGroup()
 
 auto spp::parse::ParserSpp::ParseClosureExpressionParameter()
   -> Unique<FunctionParameterAst> {
-  PARSE_ALTERNATE(
-    p1, FunctionParameterAst, ParseFunctionParameterVariadic,
-    ParseFunctionParameterRequired);
+  PARSE_ONCE(p1, ParseFunctionParameterRequired);
   return FORWARD_AST(p1);
 }
 
@@ -1810,16 +1810,22 @@ auto spp::parse::ParserSpp::ParseBinaryTypeExpression(const std::uint8_t min_pre
 auto spp::parse::ParserSpp::ParseUnaryTypeExpression()
   -> Unique<TypeAst> {
   PARSE_OPTIONAL(p1, ParseUnaryTypeExpressionOpBorrow)
-  PARSE_ZERO_OR_MORE(p2, ParseUnaryTypeExpressionOp, ParseNothing);
-  PARSE_ONCE(p3, [this] { return unique_cast<TypeAst>(ParseTypeIdentifier()); });
-  if (p1 != nullptr) {
-    p2.insert(p2.begin(), unique_cast<TypeUnaryExpressionOperatorAst>(std::move(p1)));
-  }
-  return genex::fold_left(
-    p2 | genex::views::move_reverse, std::move(p3),
+  PARSE_OPTIONAL(p2, ParseKeywordDyn)
+  PARSE_ZERO_OR_MORE(p3, ParseUnaryTypeExpressionOp, ParseNothing);
+  PARSE_ONCE(p4, [this] { return unique_cast<TypeAst>(ParseTypeIdentifier()); });
+  auto inner = genex::fold_left(
+    p3 | genex::views::move_reverse, std::move(p4),
     [](Unique<TypeAst> &&acc, Unique<TypeUnaryExpressionOperatorAst> &&x) {
       return _CreateAst<TypeUnaryExpressionAst>(x, std::move(acc));
     });
+
+  if (p2 != nullptr) {
+    inner = AstClone(asts::generate::common_types::DynType(
+      p2->PosStart(), shared_cast<TypeAst>(std::move(inner))));
+  }
+  if (p1 == nullptr) { return inner; }
+  return _CreateAst<TypeUnaryExpressionAst>(
+    unique_cast<TypeUnaryExpressionOperatorAst>(std::move(p1)), std::move(inner));
 }
 
 auto spp::parse::ParserSpp::ParseUnaryTypeExpressionOp()
@@ -1931,7 +1937,7 @@ auto spp::parse::ParserSpp::ParseTypeArray()
   PARSE_ONCE(p3, ParseTokenSemicolon);
   PARSE_ONCE(p4, ParseExpression);
   PARSE_ONCE(p5, ParseTokenRightSquareBracket);
-  return AstClone(asts::generate::common_types::ArrayType(
+  return _WrittenShorthand(asts::generate::common_types::ArrayType(
     p1->PosStart(), shared_cast<TypeAst>(std::move(p2)), std::move(p4)));
 }
 
@@ -1947,7 +1953,7 @@ auto spp::parse::ParserSpp::ParseTypeTuple0Types()
   PARSE_ONCE(p1, ParseTokenLeftParenthesis);
   auto p2 = Vec<Shared<TypeAst>>();
   PARSE_ONCE(p3, ParseTokenRightParenthesis);
-  return AstClone(asts::generate::common_types::TupleType(
+  return _WrittenShorthand(asts::generate::common_types::TupleType(
     p1->PosStart(), std::move(p2)));
 }
 
@@ -1961,7 +1967,8 @@ auto spp::parse::ParserSpp::ParseTypeTuple1Types()
   auto temp = Vec<Shared<TypeAst>>();
   p2->LastTypePart()->MarkPackPosition();
   temp.emplace_back(shared_cast<TypeAst>(std::move(p2)));
-  return AstClone(asts::generate::common_types::TupleType(p1->PosStart(), std::move(temp)));
+  return _WrittenShorthand(asts::generate::common_types::TupleType(
+    p1->PosStart(), std::move(temp)));
 }
 
 auto spp::parse::ParserSpp::ParseTypeTupleNTypes()
@@ -1975,8 +1982,15 @@ auto spp::parse::ParserSpp::ParseTypeTupleNTypes()
     x->LastTypePart()->MarkPackPosition();
     temp.emplace_back(shared_cast<TypeAst>(std::move(x)));
   }
-  return AstClone(asts::generate::common_types::TupleType(
+  return _WrittenShorthand(asts::generate::common_types::TupleType(
     p1->PosStart(), std::move(temp)));
+}
+
+auto spp::parse::ParserSpp::_WrittenShorthand(
+  Shared<asts::TypeAst> const &type) -> Unique<asts::TypeAst> {
+  auto written = AstClone(type);
+  written->LastTypePart()->MarkSourceWritten();
+  return written;
 }
 
 auto spp::parse::ParserSpp::ParseIdentifier()
@@ -2066,10 +2080,10 @@ auto spp::parse::ParserSpp::ParseLiteralTuple(
 
 auto spp::parse::ParserSpp::ParseLiteralArray(
   Func<Unique<ExpressionAst>()> &&elem_parser)
-  -> Unique<ArrayLiteralAst> {
+  -> Unique<LiteralAst> {
   auto parser_e = [elem_parser, this] mutable { return ParseLiteralArrayExplicitElements(std::move(elem_parser)); };
   auto parser_r = [elem_parser, this] mutable { return ParseLiteralArrayRepeatedElement(std::move(elem_parser)); };
-  PARSE_ALTERNATE(p1, ArrayLiteralAst, parser_e, parser_r);
+  PARSE_ALTERNATE(p1, LiteralAst, parser_e, parser_r);
   return FORWARD_AST(p1);
 }
 
@@ -2080,7 +2094,7 @@ auto spp::parse::ParserSpp::ParseLiteralFloatB10()
   PARSE_ONCE(p3, ParseTokenDot);
   PARSE_ONCE(p4, ParseLexemeDecInteger);
   PARSE_OPTIONAL(p5, ParseFloatSuffixType);
-  return _CreateAst<FloatLiteralAst>(p1, p2, p3, p4, p5 ? p5->TokenData : "");
+  return _CreateAst<FloatLiteralAst>(p1, p2, p3, p4, p5 ? p5->TokenData : "", p5);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralIntegerB02()
@@ -2088,7 +2102,7 @@ auto spp::parse::ParserSpp::ParseLiteralIntegerB02()
   PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
   PARSE_ONCE(p2, ParseLexemeBinInteger);
   PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "");
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralIntegerB08()
@@ -2096,7 +2110,7 @@ auto spp::parse::ParserSpp::ParseLiteralIntegerB08()
   PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
   PARSE_ONCE(p2, ParseLexemeOctInteger);
   PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "");
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralIntegerB10()
@@ -2104,7 +2118,7 @@ auto spp::parse::ParserSpp::ParseLiteralIntegerB10()
   PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
   PARSE_ONCE(p2, ParseLexemeDecInteger);
   PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "");
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralIntegerB16()
@@ -2112,7 +2126,7 @@ auto spp::parse::ParserSpp::ParseLiteralIntegerB16()
   PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
   PARSE_ONCE(p2, ParseLexemeHexInteger);
   PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "");
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseNumericPrefixOp()
@@ -2224,7 +2238,7 @@ auto spp::parse::ParserSpp::ParseLiteralArrayExplicitElements(
 auto spp::parse::ParserSpp::ParseSpecificCharacters(Str &&s)
   -> Unique<TokenAst> {
   auto identifier = Str();
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto pos = _Pos;
 
   for (auto i = 0uz; i < s.length(); ++i) {
@@ -2240,7 +2254,7 @@ auto spp::parse::ParserSpp::ParseSpecificCharacters(Str &&s)
 
 auto spp::parse::ParserSpp::ParseSpecificCharacter(const char16_t c)
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   PARSE_ONCE(p1, ParseLexemeCharacterOrDigit)
   if (p1->TokenData[0] != c) { return nullptr; }
   return FORWARD_AST(p1);
@@ -2273,7 +2287,7 @@ auto spp::parse::ParserSpp::ParseLexemeCharacterOrDigitOrUnderscore()
 
 auto spp::parse::ParserSpp::ParseLexemeBinInteger()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_NUMBER, Str());
@@ -2299,7 +2313,7 @@ auto spp::parse::ParserSpp::ParseLexemeBinInteger()
 
 auto spp::parse::ParserSpp::ParseLexemeOctInteger()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_NUMBER, Str());
@@ -2325,7 +2339,7 @@ auto spp::parse::ParserSpp::ParseLexemeOctInteger()
 
 auto spp::parse::ParserSpp::ParseLexemeDecInteger()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_NUMBER, Str());
@@ -2343,7 +2357,7 @@ auto spp::parse::ParserSpp::ParseLexemeDecInteger()
 
 auto spp::parse::ParserSpp::ParseLexemeHexInteger()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_NUMBER, Str());
@@ -2369,7 +2383,7 @@ auto spp::parse::ParserSpp::ParseLexemeHexInteger()
 
 auto spp::parse::ParserSpp::ParseLexemeSingleQuoteChar()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_CHAR, Str());
@@ -2390,7 +2404,7 @@ auto spp::parse::ParserSpp::ParseLexemeSingleQuoteChar()
 
 auto spp::parse::ParserSpp::ParseLexemeDoubleQuoteString()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_STRING, Str());
@@ -2411,7 +2425,7 @@ auto spp::parse::ParserSpp::ParseLexemeDoubleQuoteString()
 
 auto spp::parse::ParserSpp::ParseLexemeIdentifier()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_IDENTIFIER, Str());
@@ -2433,7 +2447,7 @@ auto spp::parse::ParserSpp::ParseLexemeIdentifier()
 
 auto spp::parse::ParserSpp::ParseLexemeUpperIdentifier()
   -> Unique<TokenAst> {
-  PARSE_ONCE(_, ParseNothing);
+  PARSE_ONCE(_, ParseLeadingWhitespace);
   auto out = _CreateAst<TokenAst>(
     _ErrorFormatter->PositionOf(_Pos),
     lex::SppTokenType::LX_IDENTIFIER, Str());
@@ -2443,8 +2457,9 @@ auto spp::parse::ParserSpp::ParseLexemeUpperIdentifier()
   out->TokenData += p2->TokenData;
 
   auto t = _Tokens[_Pos].Type;
-  while (t == lex::RawTokenType::LX_CHARACTER or t == lex::RawTokenType::LX_DIGIT) {
-    PARSE_ONCE(p3, ParseLexemeCharacterOrDigit);
+  while (t == lex::RawTokenType::LX_CHARACTER or t == lex::RawTokenType::LX_DIGIT or t ==
+    lex::RawTokenType::TK_UNDERSCORE) {
+    PARSE_ONCE(p3, ParseLexemeCharacterOrDigitOrUnderscore);
     out->TokenData += p3->TokenData;
     t = _Tokens[_Pos].Type;
   }
@@ -2454,6 +2469,15 @@ auto spp::parse::ParserSpp::ParseLexemeUpperIdentifier()
 
 auto spp::parse::ParserSpp::ParseNothing()
   -> Unique<TokenAst> {
+  // The empty separator ("PARSE_ZERO_OR_MORE(.., ParseNothing)") takes nothing, whitespace included: each item skips
+  // its own, and one that must not follow a line break ("_LineFeedAhead": a call, an index) has to see it.
+  return _CreateAst<TokenAst>(
+    _ErrorFormatter->PositionOf(_Pos), lex::SppTokenType::SP_NO_TOK, Str());
+}
+
+auto spp::parse::ParserSpp::ParseLeadingWhitespace()
+  -> Unique<TokenAst> {
+  // Skip the whitespace before a lexeme, so it starts (and is positioned) at its first character.
   PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::SP_NO_TOK, lex::SppTokenType::SP_NO_TOK); });
   return FORWARD_AST(p1);
 }
@@ -2960,12 +2984,6 @@ auto spp::parse::ParserSpp::ParseKeywordWith()
   return FORWARD_AST(p1);
 }
 
-auto spp::parse::ParserSpp::ParseKeywordDefer()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_DEFER, lex::SppTokenType::KW_DEFER); });
-  return FORWARD_AST(p1);
-}
-
 auto spp::parse::ParserSpp::ParseKeywordRet()
   -> Unique<TokenAst> {
   PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_RET, lex::SppTokenType::KW_RET); });
@@ -3047,6 +3065,12 @@ auto spp::parse::ParserSpp::ParseKeywordRes()
 auto spp::parse::ParserSpp::ParseKeywordCaps()
   -> Unique<TokenAst> {
   PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_CAPS, lex::SppTokenType::KW_CAPS); });
+  return FORWARD_AST(p1);
+}
+
+auto spp::parse::ParserSpp::ParseKeywordDyn()
+  -> Unique<TokenAst> {
+  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_DYN, lex::SppTokenType::KW_DYN); });
   return FORWARD_AST(p1);
 }
 

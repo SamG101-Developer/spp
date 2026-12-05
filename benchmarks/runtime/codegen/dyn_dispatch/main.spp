@@ -1,0 +1,69 @@
+use std::console::println
+use std::hints::black_box
+
+cls Shape { }
+
+sup Shape {
+  !public !virtual_method
+  fun area(&self) -> U64 { ret 0_u64 }
+}
+
+cls Square {
+  !public side: U64
+}
+
+sup Square ext Shape {
+  fun area(&self) -> U64 { ret self.side * self.side }
+}
+
+cls Rect {
+  !public w: U64
+  !public h: U64
+}
+
+sup Rect ext Shape {
+  fun area(&self) -> U64 { ret self.w * self.h }
+}
+
+cls Tri {
+  !public b: U64
+  !public h: U64
+}
+
+sup Tri ext Shape {
+  fun area(&self) -> U64 { ret self.b * self.h / 2_u64 }
+}
+
+fun total(shapes: &Vec[Single[dyn Shape]]) -> U64 {
+  let mut sum = 0_u64
+  loop s in shapes.iter_ref() { sum += s.area() }
+  ret sum
+}
+
+fun main() -> Void {
+  let n = black_box(1024_u64)
+  let passes = black_box(100000_u64)
+  let seed = black_box(7_u64)
+
+  # Which type each element is depends on a value the optimiser cannot see, so no call can be devirtualised.
+  let mut shapes = Vec[Single[dyn Shape]]::new()
+  let mut i = 0_u64
+  loop i < n {
+    let k = (i * seed + 3_u64) % 3_u64
+    let x = i % 7_u64 + 1_u64
+    case k == 0_u64 { shapes.append(Single::new(Square(side=x))) }
+    else {
+      case k == 1_u64 { shapes.append(Single::new(Rect(w=x, h=x + 2_u64))) }
+      else { shapes.append(Single::new(Tri(b=x + 1_u64, h=x * 2_u64))) }
+    }
+    i += 1_u64
+  }
+
+  let mut acc = 0_u64
+  let mut p = 0_u64
+  loop p < passes {
+    acc += total(&shapes)
+    p += 1_u64
+  }
+  println("{}", acc)
+}

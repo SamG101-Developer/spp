@@ -130,6 +130,35 @@ SPP_TEST_CMP_VALUES(
   cmp a: S32 = f(3)
 )", {"a", "8_s32"});
 
+// A "let" whose value has a scope of its own: the value is resolved once, by the "let" (resolving it again in the
+// binding walked its scopes twice, and crashed).
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_let_statement_with_block_value, R"(
+  cmp fun f(n: S32) -> S32 {
+    let a = { n + 1 }
+    let b = { a * 2 }
+    ret b
+  }
+
+  cmp a: S32 = f(3)
+)", {"a", "8_s32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_let_statement_with_nested_block_values, R"(
+  cmp fun g(n: S32) -> S32 {
+    let a = {
+      let t = { n + 1 }
+      t * 3
+    }
+    let b = { { a } }
+    ret b
+  }
+
+  cmp a: S32 = g(3)
+)", {"a", "12_s32"});
+
 SPP_TEST_CMP_VALUES(
   TestCompTimeValues,
   test_case_boolean_form_with_return, R"(
@@ -724,6 +753,19 @@ SPP_TEST_CMP_VALUES(
   cmp al: USize = std::mem::ops::align_of[U32]()
 )", {"sz", "8_uz"}, {"al", "4_uz"});
 
+// A raw pointer has no fields, but is lowered to a bare llvm pointer, so it measures as one ("IsTypePointer"); a class
+// holding one, as shield's handles do, is not zero-sized.
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_size_of_a_raw_pointer_and_a_class_holding_one, R"(
+  cls Holder { !public p: std::cffi::CVoidPtr }
+  cls Generic[T] { !public p: std::cffi::CVoidPtr }
+  cmp ptr: USize = std::mem::ops::size_of[std::cffi::CVoidPtr]()
+  cmp held: USize = std::mem::ops::size_of[Holder]()
+  cmp generic: USize = std::mem::ops::size_of[Generic[U8]]()
+  cmp al: USize = std::mem::ops::align_of[Holder]()
+)", {"ptr", "8_uz"}, {"held", "8_uz"}, {"generic", "8_uz"}, {"al", "8_uz"});
+
 // Which of std's constants the target's "!cfg" selects.
 #if SPP_PLATFORM_WINDOWS
 constexpr auto kPathMax = "260_uz";
@@ -875,9 +917,9 @@ SPP_TEST_CMP_VALUES(
   TestCompTimeValues,
   test_case_with_guards_in_a_module_constant, R"(
   cmp a: S32 = case (1, 2) of {
-      is (x, y) and x == 2 { 10 }
-      is (x, y) and y == 2 { 20 }
-      else { 30 }
+    is (x, y) and x == 2 { 10 }
+    is (x, y) and y == 2 { 20 }
+    else { 30 }
   }
 )", {"a", "20_s32"});
 

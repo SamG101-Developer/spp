@@ -9,9 +9,9 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
-import spp.analyse.utils.linear_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
@@ -32,7 +32,8 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.LlvmMaterialize;
 import spp.codegen.llvm_coerce;
-import spp.codegen.llvm_defer;
+import spp.codegen.llvm_drop;
+import spp.codegen.llvm_fn;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.uid;
@@ -69,9 +70,11 @@ auto spp::asts::RetStatementAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::RetStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  return MakeUnique<RetStatementAst>(
+  auto r = MakeUnique<RetStatementAst>(
     AstClone(TokRet),
     AstClone(Expr));
+  r->_OwnedAtExit = _OwnedAtExit;
+  return r;
 }
 
 auto spp::asts::RetStatementAst::ToString() const -> Str {
@@ -93,7 +96,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   // Check the enclosing function is a subroutine and not a subroutine, if a value is being returned.
   const auto function_flavour = meta->EnclosingFnFlavour;
   RaiseIf<SppCoroutineContainsReturnStatementError>(
-    function_flavour->TokenType != lex::SppTokenType::KW_FUN and Expr != nullptr,
+    meta->EnclosingFnKind != meta::FnKind::kSubroutine and Expr != nullptr,
     ERR_ARGS(*function_flavour, *TokRet));
 
   // What is returned into: the enclosing function's return type, with "Self"
@@ -104,7 +107,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   auto ret_target = meta->EnclosingFnRetType;
   if (ret_target != nullptr) {
     ret_target = self_type::SubstituteSelf(
-      *ret_target, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope, sm, meta);
+      *ret_target, sm->CurrentScope->FindEnclosingSelfType().get(), *sm->CurrentScope, sm, meta);
   }
 
   // Analyse the expression if it exists, and determine the type of the expression.
@@ -135,7 +138,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   // is no value.
   if (meta->EnclosingFnRetType == nullptr) {
     _RetType = nullptr;
-    if (meta->ClosureRetJoin != nullptr and function_flavour->TokenType == lex::SppTokenType::KW_FUN) {
+    if (meta->ClosureRetJoin != nullptr and meta->EnclosingFnKind == meta::FnKind::kSubroutine) {
       Ast const &site = Expr != nullptr ? *Expr->To<Ast>() : *TokRet->To<Ast>();
       meta->ClosureRetJoin->Give(site, expr_type, *sm->CurrentScope, expr_type->IsNeverType());
     }
@@ -143,7 +146,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   }
 
   // Type check the expression type against the return type of the enclosing subroutine.
-  if (function_flavour->TokenType == lex::SppTokenType::KW_FUN) {
+  if (meta->EnclosingFnKind == meta::FnKind::kSubroutine) {
     const auto direct_match = type_compare::Assignable(
       TypeRef::Of(*_RetType, *meta->EnclosingFnScope), TypeRef::Of(*expr_type, *sm->CurrentScope),
       *meta->EnclosingFnScope, *sm->CurrentScope);
@@ -176,24 +179,26 @@ auto spp::asts::RetStatementAst::Stage8_CheckMemory(
     {
       const auto _meta_guard = MetaGuard(meta);
       if (meta->AssignmentTarget == nullptr) {
-        meta->AssignmentTarget = MakeShared<IdentifierAst>(TokRet->PosStart(), "$ret");
+        meta->AssignmentTarget = mem_utils::ReturnTarget(TokRet->PosStart());
       }
+      // What the value is returned as: whether it can carry a borrow out ("ClosureExpressionCaptureGroupAst").
+      meta->EnclosingFnRetType = _RetType;
       Expr->Stage8_CheckMemory(sm, meta);
     }
     mem_utils::ValidateSymbolMemory(*Expr, *TokRet, *sm, meta);
+    mem_utils::RequireNoLoansLeave(*Expr, *TokRet, *sm);
   }
 
   // A "ret" leaves every scope up to the function at once, so no
   // closing brace is ever reached for them and their own scope-exit
   // checks never run against this path. Checked after the returned
   // value moves, so returning a value counts as consuming it.
-  linear_utils::CheckLiveUpToFn(
-    *TokRet, "Return", *sm, meta);
+  _OwnedAtExit = drop_utils::OwnedUpToFn(*TokRet, *sm, meta);
 }
 
 auto spp::asts::RetStatementAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  return EmitReturn(Expr.get(), _RetType, *this, sm, meta, ctx);
+  return EmitReturn(Expr.get(), _RetType, *this, sm, meta, ctx, _OwnedAtExit);
 }
 
 auto spp::asts::RetStatementAst::EvaluateCompTime(
@@ -209,7 +214,7 @@ auto spp::asts::RetStatementAst::EvaluateCompTime(
 
 auto spp::asts::RetStatementAst::EmitReturn(
   ExpressionAst *const expr, Shared<TypeAst> const &ret_type_written, Ast const &site, ScopeManager *sm,
-  CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  CompilerMetaData *meta, codegen::LlvmCtx *ctx, analyse::utils::drop_utils::OwnedScopes const &owned) -> llvm::Value* {
   IMPORT_UTILS_AND_UID;
   // A function returning a variant may return any one of its members, or a narrower variant, so the value has to be
   // coerced into the return variant before it leaves the function.
@@ -234,14 +239,15 @@ auto spp::asts::RetStatementAst::EmitReturn(
   if (expr != nullptr) {
     meta->AssignmentTargetType = ret_type;
     if (meta->AssignmentTarget == nullptr) {
-      meta->AssignmentTarget = MakeShared<IdentifierAst>(site.PosStart(), "$ret");
+      meta->AssignmentTarget = mem_utils::ReturnTarget(site.PosStart());
     }
     llvm_ret_val = expr->Stage11_CodeGen(sm, meta, ctx);
   }
 
   // Then every scope between here and the function's own runs
   // what it deferred, and control leaves.
-  codegen::EmitScopeExit(meta->EnclosingFnScope->Parent, sm, meta, ctx);
+  codegen::EmitTemporaryDrops(meta->TemporaryBase, sm, meta, ctx);
+  codegen::EmitScopeExit(meta->EnclosingFnScope->Parent, sm, meta, ctx, owned);
 
   // Inside a coroutine, "ret" ends the generator rather than
   // returning anything (stage 7 rejects one carrying a value),
@@ -252,30 +258,14 @@ auto spp::asts::RetStatementAst::EmitReturn(
     return nullptr;
   }
 
-  // Use the return void instruction if there is no return value.
-  if (expr == nullptr) {
-    // A bare "ret" reached in a function that owes a value is a
-    // "GenOnce" lowered to a subroutine finishing on a path that
-    // never yielded - an ordinary subroutine could not get here,
-    // because stage 7 rejects a valueless "ret" from one. There
-    // is nothing to return, so the coroutine's own guarantee is
-    // what has been broken.
-    const auto block = ctx->Builder.GetInsertBlock();
-    RaiseIf<SppGenOnceFinishesWithoutYieldingError>(
-      block != nullptr and block->getParent() != nullptr and not block->getParent()->getReturnType()->isVoidTy(),
-      ERR_ARGS(site));
-
-    ctx->Builder.CreateRetVoid();
-    return nullptr;
-  }
-
-  // A generic function instantiated so that its return type is
-  // "Void" lowers to an LLVM function returning void, but its
-  // body still reads "ret <expr>". Map to llvm's ret void.
-  ctx->Builder.GetInsertBlock()->getParent()->getReturnType()->isVoidTy()
-    ? ctx->Builder.CreateRetVoid()
-    : ctx->Builder.CreateRet(wrap_variant(llvm_ret_val));
-
+  // The value, coerced into a variant return type. A generic instantiated to return "Void" lowers to a function
+  // returning void whose body still reads "ret <expr>": it returns nothing. A bare "ret" reached in a function that
+  // owes a value is a "GenOnce" (generated as a subroutine) finishing on a path that never yielded - an ordinary
+  // subroutine could not get here, because stage 7 rejects a valueless "ret" from one. There is nothing to return, so
+  // the coroutine's own guarantee is what has been broken.
+  const auto returns_void = ctx->Builder.GetInsertBlock()->getParent()->getReturnType()->isVoidTy();
+  RaiseIf<SppGenOnceFinishesWithoutYieldingError>(expr == nullptr and not returns_void, ERR_ARGS(site));
+  codegen::EmitFnReturn(expr != nullptr and not returns_void ? wrap_variant(llvm_ret_val) : nullptr, ctx);
   return nullptr;
 }
 

@@ -214,26 +214,21 @@ auto spp::analyse::utils::type_compare::ForwardsTo(
 /// [CHECKED]
 auto spp::analyse::utils::type_compare::MockMatches(
   TypeRef const &mock, TypeRef const &func, Scope const &mock_scope, Scope const &func_scope) -> bool {
-  // A closure borrowed as a function type ("&c" for a
-  // "&FunMut[..]" parameter) is that type's fat pointer
-  // already, so its superimposed types are compared with the
-  // target's convention dropped: the caller has matched the
-  // conventions. A named function has no storage to borrow,
-  // so it keeps the convention (and fails a borrowed target).
-  const auto target = mock.Symbol->Kind == scopes::TypeKind::ClosureMock
-    ? func.WithoutConvention()
-    : func;
-
-  // Iterate every super class of the mock type (this gets
-  // the list of FunXXX overloads), and check the type
-  // against the "func" type.
-  for (auto const &sup : type_members::SuperClsRefs(mock, mock_scope)) {
-    if (type_predicates::IsTypeFunction(sup, mock_scope)
-      and AssignableCore(sup, target, mock_scope, func_scope, true)) {
-      return true;
-    }
+  // A named function fits a function type only through one of its overloads, the one a value of it is built from
+  // ("fn_values::MatchFnValue", which code generation reads back): an overload it refuses (a variadic one) would
+  // leave nothing to build. It has no storage to borrow, so a borrowed target fails.
+  if (mock.Symbol->Kind == scopes::TypeKind::FnMock) {
+    return fn_values::MatchFnValue(mock, func, func_scope).has_value();
   }
-  return fn_values::MatchFnValue(mock, func, func_scope).has_value();
+
+  // A closure fits through the function type it superimposes (its mock's super classes, with what that extends). One
+  // borrowed as a function type ("&c" for a "&FunMut[..]" parameter) is that type's fat pointer already, so the
+  // target's convention is dropped: the caller has matched the conventions.
+  const auto target = func.WithoutConvention();
+  return genex::any_of(type_members::SuperClsRefs(mock, mock_scope), [&](auto const &sup) {
+    return type_predicates::IsTypeFunction(sup, mock_scope)
+      and AssignableCore(sup, target, mock_scope, func_scope, true);
+  });
 }
 
 /// [CHECKED]
@@ -305,6 +300,28 @@ auto spp::analyse::utils::type_compare::AssignableCore(
   // check, the conventions having been compared above.
   if (t.Id != nullptr and t.Id == v.Id) { return true; }
 
+  // A borrow of a type meeting the bound "W" fits a borrow of "dyn W" ("&Label" as "&dyn Widget"): the value's address
+  // with its type's vtable ("dyn_dispatch::RequireVtable", "codegen::CoerceToSlot"). "dyn" to another "dyn" is a cast,
+  // not this.
+  // A borrow of another "dyn" type fits too, when the type it is written over meets "W" (an upcast, "&dyn Label" as
+  // "&dyn Widget"): "UnmetConstraint" reads a "dyn" type as the type it is written over.
+  const auto meets_dyn_bound = [&](TypeRef const &dyn, TypeRef const &concrete) {
+    const auto w = type_members::DynTargetOf(dyn, target_scope);
+    const auto w_ast = w.Symbol != nullptr ? w.AstIn(target_scope) : nullptr;
+    return w_ast != nullptr and UnmetConstraint({w_ast}, concrete, false, target_scope, value_scope) == nullptr;
+  };
+  if (target.IsBorrowed() and type_predicates::IsTypeDyn(t, target_scope)) {
+    return meets_dyn_bound(t, v.WithoutConvention());
+  }
+
+  // A "!smart_pointer" (or "NonNull") at a type meeting the bound "W" fits the same one at "dyn W" ("Single[Label]" as
+  // "Single[dyn Widget]"), by value only: its pointer is rebuilt with the vtable beside it, every other attribute
+  // carried over, so its other arguments are the same. Through a borrow the one slot would be read as the other.
+  if (const auto pointees = type_members::SmartPointees(v, t, target_scope);
+    pointees.has_value() and type_predicates::IsTypeDyn(pointees->second, target_scope)) {
+    return meets_dyn_bound(pointees->second, pointees->first);
+  }
+
   // A named function's mock stands for that one function: it
   // carries nothing at runtime, so whatever reads a value of
   // that type calls that function. Nothing else fits one, not
@@ -337,25 +354,20 @@ auto spp::analyse::utils::type_compare::AssignableCore(
 auto spp::analyse::utils::type_compare::IdArgs(const TypeId id) -> Vec<TypeIdArg> {
   if (id == nullptr) { return {}; }
   auto const &head = scopes::HeaderOf(id);
-  if (head.Kind == TypeKey::Tag::Inst) {
-    // A type pack's list is its elements, positionally, as written ("Tup[A, Ts]" is "A", then "Ts").
-    auto out = Vec<TypeIdArg>();
-    for (auto const &arg : scopes::ArgsOf(head.Args)) {
-      if (scopes::IsPackTypeId(arg.TypeVal)) {
-        for (const auto elem : scopes::HeaderOf(arg.TypeVal).PackElements) { out.push_back({.TypeVal = elem}); }
-      }
-      else if (scopes::IsPackCompId(arg.CompVal)) {
-        for (const auto elem : arg.CompVal->Kids) { out.push_back({.CompVal = elem}); }
-      }
-      else { out.push_back(arg); }
+  if (head.Kind != TypeKey::Tag::Inst) { return {}; }
+  // A type pack's list is its elements, positionally, as written ("Tup[A, Ts]" is "A", then "Ts"); a variant's,
+  // its members in their order.
+  auto out = Vec<TypeIdArg>();
+  for (auto const &arg : scopes::ArgsOf(head.Args)) {
+    if (scopes::IsPackTypeId(arg.TypeVal)) {
+      for (const auto elem : scopes::HeaderOf(arg.TypeVal).PackElements) { out.push_back({.TypeVal = elem}); }
     }
-    return out;
+    else if (scopes::IsPackCompId(arg.CompVal)) {
+      for (const auto elem : arg.CompVal->Kids) { out.push_back({.CompVal = elem}); }
+    }
+    else { out.push_back(arg); }
   }
-  auto members = Vec<TypeIdArg>();
-  if (head.Kind == TypeKey::Tag::Variant) {
-    for (const auto m : head.VariantMembers) { members.push_back({.TypeVal = m}); }
-  }
-  return members;
+  return out;
 }
 
 auto spp::analyse::utils::type_compare::IsUnboundPackArg(TypeIdArg const &arg) -> bool {
@@ -386,7 +398,7 @@ auto spp::analyse::utils::type_compare::AssignableArgs(
   // template needs no check: its parameters fix the length.
   const auto has_pack = not value_args.empty() and IsUnboundPackArg(value_args.back());
   const auto fixed_len = has_pack ? value_args.size() - 1 : std::min(target_args.size(), value_args.size());
-  const auto is_variadic = scopes::HeaderOf(target.Id).Kind == Tag::Variant
+  const auto is_variadic = scopes::HeaderOf(target.Id).IsVariant
     or (target.Symbol->Type != nullptr and target.Symbol->Type->GnParamGroup->GetVariadicParam() != nullptr);
   if (has_pack ? target_args.size() < fixed_len : is_variadic and target_args.size() != value_args.size()) {
     return false;
@@ -445,9 +457,35 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
   Vec<Shared<TypeAst>> const &constraints, TypeRef const &concrete, const bool is_self,
   Scope const &constraints_owner_scope, Scope const &concrete_scope) -> TypeAst const* {
   //
+  using asts::generate::common_types_precompiled::COPY;
   using asts::generate::common_types_precompiled::THREAD_SAFE;
   const auto type_sym = concrete.Symbol;
   if (type_sym == nullptr) { return nullptr; }
+
+  // A borrow is never "Copy", whatever it borrows: it is used up where it is passed or bound by name, "&a" lending it
+  // instead ("TypeRef::IsCopy"). So a variant holding one ("&T or None", which a generator yields) moves too. The name
+  // is compared first, as for "ThreadSafe" below: most constraints are not "Copy".
+  if (concrete.IsBorrowed()) {
+    for (auto const &constraint : constraints) {
+      if (constraint->LastTypePart()->Name == COPY->LastTypePart()->Name
+        and TypeRef::ForKindCheck(*constraint, constraints_owner_scope).IsA(*COPY, constraints_owner_scope)) {
+        return constraint.get();
+      }
+    }
+  }
+
+  // A "dyn" type ("Dyn[W]") meets what the type it is written over meets: its value is of some type extending "W", and
+  // a call through it reaches that type's copy of a "W" method, so "fun f[T: W]" accepts "T = dyn W". Except "Copy",
+  // as it has no size to copy, and "ThreadSafe", as the real type (perhaps a thread hazard) is not known.
+  if (const auto target = type_members::DynTargetOf(concrete, concrete_scope); target.Symbol != nullptr) {
+    for (auto const &constraint : constraints) {
+      const auto marker = TypeRef::ForKindCheck(*constraint, constraints_owner_scope);
+      if (marker.IsA(*COPY, constraints_owner_scope) or marker.IsA(*THREAD_SAFE, constraints_owner_scope)) {
+        return constraint.get();
+      }
+    }
+    return UnmetConstraint(constraints, target, false, constraints_owner_scope, concrete_scope);
+  }
 
   // A hidden pack's elements are the type it derives from ("packs::DeclareHiddenPack": "..xs: S32"'s elements are
   // "S32"s), so it meets what that type meets.
@@ -482,7 +520,8 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
   else {
     auto constraint_scopes = Vec<Scope*>();
     for (auto const &constraint : type_sym->TypeConstraints) {
-      const auto constraint_sym = constraints_owner_scope.FindTypeSymbol(constraint.get());
+      // The type the constraint names, an alias followed to it ("GenericParameterGroupAst" attaches the same).
+      auto const *const constraint_sym = TypeRef::Of(*constraint, constraints_owner_scope).Symbol;
       if (constraint_sym != nullptr and constraint_sym->LinkedScope != nullptr) {
         constraint_scopes.emplace_back(constraint_sym->LinkedScope);
       }
@@ -504,8 +543,11 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
 
     // If any constraint is not met, return it so the caller
     // can decide whether to raise an error.
+    // A constraint is "is a", not a value's coercion: "!" fits any type as a value, but is only what its own blocks
+    // make it, so it meets "!" itself and the classes it is superimposed as.
     const auto wanted = TypeRef::Of(*constraint, constraints_owner_scope);
     const auto matched = genex::any_of(sup_info, [&](auto const &sup) {
+      if (sup.first.IsNever) { return wanted.IsNever; }
       return Assignable(wanted, sup.first, constraints_owner_scope, *sup.second);
     });
 

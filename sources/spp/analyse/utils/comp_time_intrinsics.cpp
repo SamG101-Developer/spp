@@ -2,8 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 module spp.analyse.utils.comp_time_intrinsics;
-import spp.analyse.errors.semantic_error;
-import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
@@ -27,20 +25,15 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_size;
-import spp.lex.lexer;
-import spp.lex.tokens;
-import spp.parse.parser_spp;
+import spp.codegen.llvm_target;
 import spp.utils.ice;
 import spp.utils.numbers;
 import spp.utils.strings;
 import genex;
 import llvm;
-import numex.big_dec;
-import numex.big_int;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
-use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, BooleanLiteralAst);
@@ -54,10 +47,23 @@ use_alias(spp::asts, ObjectInitializerArgumentShorthandAst);
 use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
-use_alias(spp::asts, TokenAst);
 use_alias(spp::asts::meta, CompTimeCallArgs);
 
 namespace spp::analyse::utils::comp_time_intrinsics {
+  namespace {
+    /// "Assigning"'s function: the operation's, its result written into the first argument.
+    struct AssigningFn final : CompTimeFn {
+      Unique<CompTimeFn> Op;
+
+      explicit AssigningFn(Unique<CompTimeFn> op) : Op(std::move(op)) {}
+
+      auto Invoke(CompTimeCtx const &ctx, Vec<Unique<ExpressionAst>> &args) -> Unique<ExpressionAst> override {
+        args[0] = Op->Invoke(ctx, args);
+        return nullptr;
+      }
+    };
+  }
+
   using Int = IntegerLiteralAst;
   using Flt = FloatLiteralAst;
   using Any = ExpressionAst;
@@ -78,32 +84,46 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   /// does: to nearest, ties to even.
   static constexpr auto kNearest = llvm::APFloat::rmNearestTiesToEven;
 
-  static auto SizedNumericLiteralTypeName(TypeSymbol const *sym) -> Str;
+  /// "op" over two integer literals' exact values, widened by "extra" bits so the result is exact
+  /// ("utils::numbers::Widened"), then trimmed.
+  template <typename Op>
+  static auto Exact(IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs, unsigned extra, Op op) -> llvm::APInt;
+
+  /// Two integer literals' exact values compared.
+  static auto Compare(IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Ordering;
+
+  /// "op" over two "Bool"s, which std's "Bool::bit_ior" and the others call the intrinsic for, or two integers,
+  /// exactly: "|=", "&=" and "^=" mean one thing on both ("^" on two "Bool"s is "!=").
+  template <typename Op>
+  static auto Bitwise(ExpressionAst const &lhs, ExpressionAst const &rhs, Op op) -> Unique<ExpressionAst>;
+
+  /// Whether two "Bool"s, or two integers, are equal, as "equal" asks ("Eq" or "Ne").
+  static auto Equality(ExpressionAst const &lhs, ExpressionAst const &rhs, bool equal) -> Unique<BooleanLiteralAst>;
 
   static auto SizedNumericLiteralTypeNameOrError(
-    ScopeManager const &sm, Vec<Shared<TypeRef>> const &types,
-    bool is_float) -> Str;
+    CompTimeCtx const &ctx, bool is_float) -> Str;
 
-  /// A float literal's value in its type's format: what its text
-  /// rounds to at run time ("utils::numbers"). Read from the text
-  /// rather than "BigVal", which loses the sign of a zero.
-  static auto ValueOf(
-    FloatLiteralAst const &lit) -> llvm::APFloat;
+  /// "value" as a "Self": the type the method was called on, its only type
+  /// argument ("S32::zero()").
+  static auto IntOf(
+    CompTimeCtx const &ctx, std::int64_t value) -> Unique<IntegerLiteralAst>;
+
+  static auto FloatOf(
+    CompTimeCtx const &ctx, std::int64_t value) -> Unique<FloatLiteralAst>;
+
+  /// The lowest or highest value the type argument can represent (a float's
+  /// largest finite one, negated for the lowest).
+  static auto IntLimit(
+    CompTimeCtx const &ctx, bool max) -> Unique<IntegerLiteralAst>;
+
+  static auto FloatLimit(
+    CompTimeCtx const &ctx, bool max) -> Unique<FloatLiteralAst>;
 
   /// A value in the format of "type" as a literal, its sign of
   /// zero kept. One no constant can hold (an infinity or a NaN) is
   /// marked so ("NonFinite"), for the caller to reject (E128).
   static auto FromValue(
     llvm::APFloat const &value, Str const &type) -> Unique<FloatLiteralAst>;
-
-  static auto AssignInPlace(
-    IntegerLiteralAst &lhs, Unique<IntegerLiteralAst> &&result) -> void;
-
-  static auto AssignInPlace(
-    IntegerLiteralAst &lhs, Unique<ExpressionAst> &&result) -> void;
-
-  static auto AssignInPlace(
-    FloatLiteralAst &lhs, Unique<FloatLiteralAst> &&result) -> void;
 
   /// The argument setting @p name in an object initializer,
   /// if there is one. An autofill argument ("..old") sets no
@@ -116,12 +136,6 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   /// An intrinsic over two literals of one kind, read as the expressions a fold has.
   template <typename Lit, auto Fn>
   static auto Over(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
-
-  /// "and" and "or" are built in, short-circuiting, so no
-  /// intrinsic folds them; over two values, they are this.
-  static auto LogicalAnd(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
-
-  static auto LogicalOr(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst>;
 
   /// ">>" over two integers is what std's "BitShr" is for the
   /// left one's type: arithmetic for a signed type, logical for
@@ -145,8 +159,9 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     {"<=", Over<Int, StdIntrinsicsLe>, Over<Flt, StdIntrinsicsOle>, nullptr},
     {">", Over<Int, StdIntrinsicsGt>, Over<Flt, StdIntrinsicsOgt>, nullptr},
     {">=", Over<Int, StdIntrinsicsGe>, Over<Flt, StdIntrinsicsOge>, nullptr},
-    {"and", nullptr, nullptr, LogicalAnd},
-    {"or", nullptr, nullptr, LogicalOr},
+    // "and" and "or" are built in, short-circuiting, so no intrinsic folds them; over two values, they are "&", "|".
+    {"and", nullptr, nullptr, Over<Any, StdIntrinsicsBitAnd>},
+    {"or", nullptr, nullptr, Over<Any, StdIntrinsicsBitIor>},
   });
 }
 
@@ -167,29 +182,47 @@ auto spp::analyse::utils::comp_time_intrinsics::SizedNumericLiteralTypeName(Type
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::SizedNumericLiteralTypeNameOrError(
-  ScopeManager const &sm, Vec<Shared<TypeRef>> const &types, const bool is_float) -> Str {
+  CompTimeCtx const &ctx, const bool is_float) -> Str {
+  auto const &types = ctx.GnTypeArgs;
   // Get the type suffix for this integer or float
   // type, and check that it is known.
   SPP_ASSERT(not types.empty());
   const auto name = SizedNumericLiteralTypeName(types[0]->Symbol);
-  const auto known = is_float
-    ? spp::utils::numbers::FloatBounds().contains(name)
-    : spp::utils::numbers::IntegerBounds().contains(name);
+  auto const *const number = spp::utils::numbers::FindNumberType(name);
+  const auto known = number != nullptr and number->IsFloat == is_float;
 
   // Every width the language has a sized number type for has
   // bounds ("utils::numbers"); one without is a compiler bug.
   if (not known) {
     SPP_ASSERT(types[0]->Symbol != nullptr);
     const auto type = types[0]->Symbol->FqName();
-    Ice(*type, *sm.CurrentScope, "no numeric bounds for this type");
+    Ice(*type, *ctx.Sm->CurrentScope, "no numeric bounds for this type");
   }
   return name;
 }
 
-auto spp::analyse::utils::comp_time_intrinsics::ValueOf(FloatLiteralAst const &lit) -> llvm::APFloat {
-  const auto is_negative = lit.TokSign != nullptr and lit.TokSign->TokenType == lex::SppTokenType::TK_SUB;
-  const auto digits = spp::utils::strings::NormalizeFloatString(lit.IntVal->TokenData, lit.FracVal->TokenData);
-  return spp::utils::numbers::ReadFloat((is_negative ? "-" : "") + digits, lit.Type);
+auto spp::analyse::utils::comp_time_intrinsics::IntOf(
+  CompTimeCtx const &ctx, const std::int64_t value) -> Unique<IntegerLiteralAst> {
+  return IntegerLiteralAst::FromBigVal(spp::utils::numbers::ExactInt(value), SizedNumericLiteralTypeNameOrError(ctx, false));
+}
+
+auto spp::analyse::utils::comp_time_intrinsics::FloatOf(
+  CompTimeCtx const &ctx, const std::int64_t value) -> Unique<FloatLiteralAst> {
+  const auto name = SizedNumericLiteralTypeNameOrError(ctx, true);
+  return FromValue(spp::utils::numbers::ReadFloat(std::to_string(value), name), name);
+}
+
+auto spp::analyse::utils::comp_time_intrinsics::IntLimit(
+  CompTimeCtx const &ctx, const bool max) -> Unique<IntegerLiteralAst> {
+  const auto name = SizedNumericLiteralTypeNameOrError(ctx, false);
+  auto const &[lo, hi] = spp::utils::numbers::IntegerBounds().at(name);
+  return IntegerLiteralAst::FromBigVal(max ? hi : lo, name);
+}
+
+auto spp::analyse::utils::comp_time_intrinsics::FloatLimit(
+  CompTimeCtx const &ctx, const bool max) -> Unique<FloatLiteralAst> {
+  const auto name = SizedNumericLiteralTypeNameOrError(ctx, true);
+  return FromValue(llvm::APFloat::getLargest(spp::utils::numbers::FloatSemantics(name), not max), name);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::FromValue(llvm::APFloat const &value, Str const &type) -> Unique<FloatLiteralAst> {
@@ -201,36 +234,14 @@ auto spp::analyse::utils::comp_time_intrinsics::FromValue(llvm::APFloat const &v
   return lit;
 }
 
-auto spp::analyse::utils::comp_time_intrinsics::AssignInPlace(
-  IntegerLiteralAst &lhs, Unique<IntegerLiteralAst> &&result) -> void {
-  lhs.TokSign = std::move(result->TokSign);
-  lhs.Val = std::move(result->Val);
-  lhs.Type = std::move(result->Type);
-}
-
-auto spp::analyse::utils::comp_time_intrinsics::AssignInPlace(
-  IntegerLiteralAst &lhs, Unique<ExpressionAst> &&result) -> void {
-  // A bitwise operation folds a "Bool" too, so it hands its
-  // result back as an expression: over integers, an integer.
-  AssignInPlace(lhs, Unique<IntegerLiteralAst>(result.release()->As<IntegerLiteralAst>()));
-}
-
-auto spp::analyse::utils::comp_time_intrinsics::AssignInPlace(
-  FloatLiteralAst &lhs, Unique<FloatLiteralAst> &&result) -> void {
-  lhs.TokSign = std::move(result->TokSign);
-  lhs.IntVal = std::move(result->IntVal);
-  lhs.FracVal = std::move(result->FracVal);
-  lhs.Type = std::move(result->Type);
-}
-
 auto spp::analyse::utils::comp_time_intrinsics::FindNamedArg(
   ObjectInitializerAst const &init,
   IdentifierAst const &name)
   -> ObjectInitializerArgumentAst* {
-  for (auto *const arg : init.ArgGroup->GetAllArgs()) {
+  for (auto const &arg : init.ArgGroup->Args) {
     const auto shorthand = arg->To<ObjectInitializerArgumentShorthandAst>();
     if (shorthand != nullptr and shorthand->TokEllipsis != nullptr) { continue; }
-    if (arg->Name != nullptr and *arg->Name == name) { return arg; }
+    if (arg->Name != nullptr and *arg->Name == name) { return arg.get(); }
   }
   return nullptr;
 }
@@ -240,22 +251,11 @@ auto spp::analyse::utils::comp_time_intrinsics::Over(ExpressionAst const &lhs, E
   return Fn(*lhs.As<Lit>(), *rhs.As<Lit>());
 }
 
-auto spp::analyse::utils::comp_time_intrinsics::LogicalAnd(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
-  return BooleanLiteralAst::FromCppVal(
-    lhs.As<BooleanLiteralAst>()->CppVal() and rhs.As<BooleanLiteralAst>()->CppVal());
-}
-
-auto spp::analyse::utils::comp_time_intrinsics::LogicalOr(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
-  return BooleanLiteralAst::FromCppVal(
-    lhs.As<BooleanLiteralAst>()->CppVal() or rhs.As<BooleanLiteralAst>()->CppVal());
-}
-
 auto spp::analyse::utils::comp_time_intrinsics::ShiftRightOfType(ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
   auto const &l = *lhs.As<IntegerLiteralAst>();
   auto const &r = *rhs.As<IntegerLiteralAst>();
-  auto const &bounds = spp::utils::numbers::IntegerBounds();
-  const auto range = bounds.find(l.TypeOrDefault());
-  const auto is_signed = range != bounds.end() and range->second.first.IsNegative();
+  auto const *const number = spp::utils::numbers::FindNumberType(l.TypeOrDefault());
+  const auto is_signed = number != nullptr and not number->IsFloat and number->IsSigned;
   if (is_signed) { return StdIntrinsicsBitAShr(l, r); }
   return StdIntrinsicsBitShr(l, r);
 }
@@ -342,7 +342,7 @@ auto spp::analyse::utils::comp_time_intrinsics::GetCompTimeAttrValue(
   -> Unique<ExpressionAst> {
   // The argument setting the attribute, or else whatever an autofill argument ("..old") supplies for it.
   if (const auto arg = FindNamedArg(*object, *attribute); arg != nullptr) { return AstClone(arg->Val); }
-  for (const auto arg : object->ArgGroup->GetAllArgs()) {
+  for (auto const &arg : object->ArgGroup->Args) {
     const auto shorthand = arg->To<ObjectInitializerArgumentShorthandAst>();
     const auto source = shorthand != nullptr and shorthand->TokEllipsis != nullptr
       ? shorthand->Val->To<ObjectInitializerAst>()
@@ -353,12 +353,43 @@ auto spp::analyse::utils::comp_time_intrinsics::GetCompTimeAttrValue(
   return nullptr;
 }
 
+template <typename Op>
+auto spp::analyse::utils::comp_time_intrinsics::Exact(
+  IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs, const unsigned extra, Op op) -> llvm::APInt {
+  const auto [l, r] = spp::utils::numbers::Widened(lhs.BigVal(), rhs.BigVal(), extra);
+  return spp::utils::numbers::Trim(op(l, r));
+}
+
+auto spp::analyse::utils::comp_time_intrinsics::Compare(
+  IntegerLiteralAst const &lhs, IntegerLiteralAst const &rhs) -> Ordering {
+  return spp::utils::numbers::CompareInts(lhs.BigVal(), rhs.BigVal());
+}
+
+template <typename Op>
+auto spp::analyse::utils::comp_time_intrinsics::Bitwise(
+  ExpressionAst const &lhs, ExpressionAst const &rhs, Op op) -> Unique<ExpressionAst> {
+  if (const auto l = lhs.To<BooleanLiteralAst>(); l != nullptr) {
+    return BooleanLiteralAst::FromCppVal(op(l->CppVal(), rhs.As<BooleanLiteralAst>()->CppVal()));
+  }
+  auto const &l = *lhs.As<IntegerLiteralAst>();
+  return IntegerLiteralAst::FromBigVal(Exact(l, *rhs.As<IntegerLiteralAst>(), 0, op), l.Type);
+}
+
+auto spp::analyse::utils::comp_time_intrinsics::Equality(
+  ExpressionAst const &lhs, ExpressionAst const &rhs, const bool equal) -> Unique<BooleanLiteralAst> {
+  const auto l = lhs.To<BooleanLiteralAst>();
+  const auto same = l != nullptr
+    ? l->CppVal() == rhs.As<BooleanLiteralAst>()->CppVal()
+    : std::is_eq(Compare(*lhs.As<IntegerLiteralAst>(), *rhs.As<IntegerLiteralAst>()));
+  return BooleanLiteralAst::FromCppVal(same == equal);
+}
+
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsAdd(
   IntegerLiteralAst const &lhs,
   IntegerLiteralAst const &rhs)
   -> Unique<IntegerLiteralAst> {
   // Perform addition on two integer literals.
-  return IntegerLiteralAst::FromBigVal(lhs.BigVal() + rhs.BigVal(), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(Exact(lhs, rhs, 1, [](auto const &a, auto const &b) { return a + b; }), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsSub(
@@ -366,7 +397,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsSub(
   IntegerLiteralAst const &rhs)
   -> Unique<IntegerLiteralAst> {
   // Perform subtraction on two integer literals.
-  return IntegerLiteralAst::FromBigVal(lhs.BigVal() - rhs.BigVal(), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(Exact(lhs, rhs, 1, [](auto const &a, auto const &b) { return a - b; }), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsMul(
@@ -374,7 +405,8 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsMul(
   IntegerLiteralAst const &rhs)
   -> Unique<IntegerLiteralAst> {
   // Perform multiplication on two integer literals.
-  return IntegerLiteralAst::FromBigVal(lhs.BigVal() * rhs.BigVal(), lhs.Type);
+  const auto extra = std::max(lhs.BigVal().getBitWidth(), rhs.BigVal().getBitWidth());
+  return IntegerLiteralAst::FromBigVal(Exact(lhs, rhs, extra, [](auto const &a, auto const &b) { return a * b; }), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsDiv(
@@ -382,7 +414,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsDiv(
   IntegerLiteralAst const &rhs)
   -> Unique<IntegerLiteralAst> {
   // Perform division on two integer literals, exactly.
-  return IntegerLiteralAst::FromBigVal(lhs.BigVal() / rhs.BigVal(), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(Exact(lhs, rhs, 1, [](auto const &a, auto const &b) { return a.sdiv(b); }), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsRem(
@@ -390,14 +422,16 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsRem(
   IntegerLiteralAst const &rhs)
   -> Unique<IntegerLiteralAst> {
   // Perform remainder on two integer literals, exactly.
-  return IntegerLiteralAst::FromBigVal(lhs.BigVal() % rhs.BigVal(), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(Exact(lhs, rhs, 1, [](auto const &a, auto const &b) { return a.srem(b); }), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsSneg(
   IntegerLiteralAst const &val)
   -> Unique<IntegerLiteralAst> {
   // Perform signed negation on an integer literal.
-  return IntegerLiteralAst::FromBigVal(-val.BigVal(), val.Type);
+  auto negated = val.BigVal().sext(val.BigVal().getBitWidth() + 1);
+  negated.negate();
+  return IntegerLiteralAst::FromBigVal(spp::utils::numbers::Trim(negated), val.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitShl(
@@ -407,8 +441,8 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitShl(
   // Perform bitwise left shift on two integer literals. S++ forces U32 too (safe). In the type's width, as the
   // run-time "shl" is: the bits shifted past the top are lost.
   const auto count = rhs.CppVal<std::uint32_t>();
-  const auto shifted = spp::utils::numbers::ShiftLeftLogical(lhs.BigVal(), count, lhs.Type);
-  return IntegerLiteralAst::FromBigVal(shifted.value_or(lhs.BigVal() << count), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(
+    *spp::utils::numbers::ShiftLeftLogical(lhs.BigVal(), count, lhs.TypeOrDefault()), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitShr(
@@ -418,8 +452,8 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitShr(
   // Perform bitwise right shift on two integer literals. S++ forces U32 too (safe). Logical, in the type's width, as
   // the run-time "lshr" is: a negative value's sign bit moves down too.
   const auto count = rhs.CppVal<std::uint32_t>();
-  const auto shifted = spp::utils::numbers::ShiftRightLogical(lhs.BigVal(), count, lhs.Type);
-  return IntegerLiteralAst::FromBigVal(shifted.value_or(lhs.BigVal() >> count), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(
+    *spp::utils::numbers::ShiftRightLogical(lhs.BigVal(), count, lhs.TypeOrDefault()), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitAShr(
@@ -430,47 +464,23 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitAShr(
   // bit is copied in, so a negative value stays negative.
   // An unsuffixed literal is an "s32", which the width-aware shift has to be told.
   const auto count = rhs.CppVal<std::uint32_t>();
-  const auto shifted = spp::utils::numbers::ShiftRightArithmetic(lhs.BigVal(), count, lhs.TypeOrDefault());
-  return IntegerLiteralAst::FromBigVal(shifted.value_or(lhs.BigVal() >> count), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(
+    *spp::utils::numbers::ShiftRightArithmetic(lhs.BigVal(), count, lhs.TypeOrDefault()), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitIor(
-  ExpressionAst const &lhs,
-  ExpressionAst const &rhs)
-  -> Unique<ExpressionAst> {
-  // Perform bitwise OR on two integer literals, or on two "Bool"s, which std's "Bool::bit_ior" calls it for:
-  // "or" of the two.
-  if (const auto l = lhs.To<BooleanLiteralAst>(); l != nullptr) {
-    return BooleanLiteralAst::FromCppVal(l->CppVal() or rhs.As<BooleanLiteralAst>()->CppVal());
-  }
-  auto const &l = *lhs.As<IntegerLiteralAst>();
-  return IntegerLiteralAst::FromBigVal(l.BigVal() | rhs.As<IntegerLiteralAst>()->BigVal(), l.Type);
+  ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
+  return Bitwise(lhs, rhs, [](auto a, auto const &b) { return a |= b; });
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitAnd(
-  ExpressionAst const &lhs,
-  ExpressionAst const &rhs)
-  -> Unique<ExpressionAst> {
-  // Perform bitwise AND on two integer literals, or on two "Bool"s, which std's "Bool::bit_and" calls it for:
-  // "and" of the two.
-  if (const auto l = lhs.To<BooleanLiteralAst>(); l != nullptr) {
-    return BooleanLiteralAst::FromCppVal(l->CppVal() and rhs.As<BooleanLiteralAst>()->CppVal());
-  }
-  auto const &l = *lhs.As<IntegerLiteralAst>();
-  return IntegerLiteralAst::FromBigVal(l.BigVal() & rhs.As<IntegerLiteralAst>()->BigVal(), l.Type);
+  ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
+  return Bitwise(lhs, rhs, [](auto a, auto const &b) { return a &= b; });
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitXor(
-  ExpressionAst const &lhs,
-  ExpressionAst const &rhs)
-  -> Unique<ExpressionAst> {
-  // Perform bitwise XOR on two integer literals, or on two "Bool"s, which std's "Bool::bit_xor" calls it for:
-  // "!=" of the two.
-  if (const auto l = lhs.To<BooleanLiteralAst>(); l != nullptr) {
-    return BooleanLiteralAst::FromCppVal(l->CppVal() != rhs.As<BooleanLiteralAst>()->CppVal());
-  }
-  auto const &l = *lhs.As<IntegerLiteralAst>();
-  return IntegerLiteralAst::FromBigVal(l.BigVal() ^ rhs.As<IntegerLiteralAst>()->BigVal(), l.Type);
+  ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<ExpressionAst> {
+  return Bitwise(lhs, rhs, [](auto a, auto const &b) { return a ^= b; });
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitNot(
@@ -483,29 +493,14 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitNot(
     return BooleanLiteralAst::FromCppVal(not b->CppVal());
   }
   auto const &i = *val.As<IntegerLiteralAst>();
-  const auto inverted = ~i.BigVal();
-  const auto wrapped = spp::utils::numbers::WrapToInteger(inverted, i.Type);
-  return IntegerLiteralAst::FromBigVal(wrapped.value_or(inverted), i.Type);
-}
-
-auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsBitNotAssign(
-  IntegerLiteralAst &lhs)
-  -> void {
-  // Perform bitwise NOT assignment on an integer literal. Written out rather than generated below because it is the
-  // one unary assignment; it used to hand-roll the field copy that "AssignInPlace" does, and had drifted from it.
-  AssignInPlace(lhs, StdIntrinsicsBitNot(static_cast<ExpressionAst const&>(lhs)));
+  auto inverted = i.BigVal();
+  inverted.flipAllBits();
+  return IntegerLiteralAst::FromBigVal(*spp::utils::numbers::WrapToInteger(inverted, i.TypeOrDefault()), i.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsEq(
-  ExpressionAst const &lhs,
-  ExpressionAst const &rhs)
-  -> Unique<BooleanLiteralAst> {
-  // Perform equality comparison on two integer literals, or on two
-  // "Bool"s, which std's "Bool::eq" calls it for.
-  if (const auto l = lhs.To<BooleanLiteralAst>(); l != nullptr) {
-    return BooleanLiteralAst::FromCppVal(l->CppVal() == rhs.As<BooleanLiteralAst>()->CppVal());
-  }
-  return BooleanLiteralAst::FromCppVal(lhs.As<IntegerLiteralAst>()->BigVal() == rhs.As<IntegerLiteralAst>()->BigVal());
+  ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<BooleanLiteralAst> {
+  return Equality(lhs, rhs, true);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOeq(
@@ -514,20 +509,13 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOeq(
   -> Unique<BooleanLiteralAst> {
   // Perform ordered equality comparison on two float literals, on their values in
   // their type's format, as at run time: two texts that round to one value are equal.
-  const auto c = ValueOf(lhs).compare(ValueOf(rhs));
+  const auto c = lhs.ApValue().compare(rhs.ApValue());
   return BooleanLiteralAst::FromCppVal(c == llvm::APFloat::cmpEqual);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsNe(
-  ExpressionAst const &lhs,
-  ExpressionAst const &rhs)
-  -> Unique<BooleanLiteralAst> {
-  // Perform inequality comparison on two integer literals, or on two
-  // "Bool"s, which std's "Bool::ne" calls it for.
-  if (const auto l = lhs.To<BooleanLiteralAst>(); l != nullptr) {
-    return BooleanLiteralAst::FromCppVal(l->CppVal() != rhs.As<BooleanLiteralAst>()->CppVal());
-  }
-  return BooleanLiteralAst::FromCppVal(lhs.As<IntegerLiteralAst>()->BigVal() != rhs.As<IntegerLiteralAst>()->BigVal());
+  ExpressionAst const &lhs, ExpressionAst const &rhs) -> Unique<BooleanLiteralAst> {
+  return Equality(lhs, rhs, false);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsUne(
@@ -536,7 +524,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsUne(
   -> Unique<BooleanLiteralAst> {
   // Perform unordered inequality comparison on two float literals: IEEE 754's "!=",
   // true when either is a NaN, so it is always the negation of "oeq".
-  const auto c = ValueOf(lhs).compare(ValueOf(rhs));
+  const auto c = lhs.ApValue().compare(rhs.ApValue());
   return BooleanLiteralAst::FromCppVal(c != llvm::APFloat::cmpEqual);
 }
 
@@ -545,7 +533,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsLt(
   IntegerLiteralAst const &rhs)
   -> Unique<BooleanLiteralAst> {
   // Perform less-than comparison on two integer literals.
-  return BooleanLiteralAst::FromCppVal(lhs.BigVal() < rhs.BigVal());
+  return BooleanLiteralAst::FromCppVal(std::is_lt(Compare(lhs, rhs)));
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOlt(
@@ -554,7 +542,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOlt(
   -> Unique<BooleanLiteralAst> {
   // Perform ordered less than comparison on two float literals, on their values in
   // their type's format, as at run time: two texts that round to one value are equal.
-  const auto c = ValueOf(lhs).compare(ValueOf(rhs));
+  const auto c = lhs.ApValue().compare(rhs.ApValue());
   return BooleanLiteralAst::FromCppVal(c == llvm::APFloat::cmpLessThan);
 }
 
@@ -563,7 +551,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsLe(
   IntegerLiteralAst const &rhs)
   -> Unique<BooleanLiteralAst> {
   // Perform less-than-or-equal comparison on two integer literals.
-  return BooleanLiteralAst::FromCppVal(lhs.BigVal() <= rhs.BigVal());
+  return BooleanLiteralAst::FromCppVal(std::is_lteq(Compare(lhs, rhs)));
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOle(
@@ -572,7 +560,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOle(
   -> Unique<BooleanLiteralAst> {
   // Perform ordered less than or equal comparison on two float literals, on their values in
   // their type's format, as at run time: two texts that round to one value are equal.
-  const auto c = ValueOf(lhs).compare(ValueOf(rhs));
+  const auto c = lhs.ApValue().compare(rhs.ApValue());
   return BooleanLiteralAst::FromCppVal(c == llvm::APFloat::cmpLessThan or c == llvm::APFloat::cmpEqual);
 }
 
@@ -581,7 +569,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsGt(
   IntegerLiteralAst const &rhs)
   -> Unique<BooleanLiteralAst> {
   // Perform greater-than comparison on two integer literals.
-  return BooleanLiteralAst::FromCppVal(lhs.BigVal() > rhs.BigVal());
+  return BooleanLiteralAst::FromCppVal(std::is_gt(Compare(lhs, rhs)));
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOgt(
@@ -590,7 +578,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOgt(
   -> Unique<BooleanLiteralAst> {
   // Perform ordered greater than comparison on two float literals, on their values in
   // their type's format, as at run time: two texts that round to one value are equal.
-  const auto c = ValueOf(lhs).compare(ValueOf(rhs));
+  const auto c = lhs.ApValue().compare(rhs.ApValue());
   return BooleanLiteralAst::FromCppVal(c == llvm::APFloat::cmpGreaterThan);
 }
 
@@ -599,7 +587,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsGe(
   IntegerLiteralAst const &rhs)
   -> Unique<BooleanLiteralAst> {
   // Perform greater-than-or-equal comparison on two integer literals.
-  return BooleanLiteralAst::FromCppVal(lhs.BigVal() >= rhs.BigVal());
+  return BooleanLiteralAst::FromCppVal(std::is_gteq(Compare(lhs, rhs)));
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOge(
@@ -608,28 +596,20 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsOge(
   -> Unique<BooleanLiteralAst> {
   // Perform ordered greater than or equal comparison on two float literals, on their values in
   // their type's format, as at run time: two texts that round to one value are equal.
-  const auto c = ValueOf(lhs).compare(ValueOf(rhs));
+  const auto c = lhs.ApValue().compare(rhs.ApValue());
   return BooleanLiteralAst::FromCppVal(c == llvm::APFloat::cmpGreaterThan or c == llvm::APFloat::cmpEqual);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsMaxVal(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<IntegerLiteralAst> {
-  // The highest value the type argument can represent.
-  const auto name = SizedNumericLiteralTypeNameOrError(sm, types, false);
-  return IntegerLiteralAst::FromBigVal(
-    spp::utils::numbers::IntegerBounds().at(name).second, name);
+  return IntLimit(ctx, true);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsMinVal(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<IntegerLiteralAst> {
-  // The lowest value the type argument can represent.
-  const auto name = SizedNumericLiteralTypeNameOrError(sm, types, false);
-  return IntegerLiteralAst::FromBigVal(
-    spp::utils::numbers::IntegerBounds().at(name).first, name);
+  return IntLimit(ctx, false);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsMax(
@@ -637,7 +617,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsMax(
   IntegerLiteralAst const &rhs)
   -> Unique<IntegerLiteralAst> {
   // Perform maximum on two integer literals.
-  return IntegerLiteralAst::FromBigVal(lhs.BigVal().Max(rhs.BigVal()), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(std::is_lt(Compare(lhs, rhs)) ? rhs.BigVal() : lhs.BigVal(), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsMin(
@@ -645,7 +625,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsMin(
   IntegerLiteralAst const &rhs)
   -> Unique<IntegerLiteralAst> {
   // Perform minimum on two integer literals.
-  return IntegerLiteralAst::FromBigVal(lhs.BigVal().Min(rhs.BigVal()), lhs.Type);
+  return IntegerLiteralAst::FromBigVal(std::is_gt(Compare(lhs, rhs)) ? rhs.BigVal() : lhs.BigVal(), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsCmp(
@@ -655,9 +635,9 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsCmp(
   // Perform three-way comparison on two integer literals. The
   // result is an "S32" whatever the operands are ("-1" for an
   // unsigned one has no other type to be).
-  const auto cmp = lhs.BigVal() <=> rhs.BigVal();
+  const auto cmp = Compare(lhs, rhs);
   const auto res = std::is_gt(cmp) - std::is_lt(cmp);
-  return IntegerLiteralAst::FromBigVal(numex::BigInt(res), Str("s32"));
+  return IntegerLiteralAst::FromBigVal(spp::utils::numbers::ExactInt(res), Str("s32"));
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFadd(
@@ -665,8 +645,8 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFadd(
   FloatLiteralAst const &rhs)
   -> Unique<FloatLiteralAst> {
   // To add two float literals: in their type's format, rounded as at run time.
-  auto value = ValueOf(lhs);
-  value.add(ValueOf(rhs), kNearest);
+  auto value = lhs.ApValue();
+  value.add(rhs.ApValue(), kNearest);
   return FromValue(value, lhs.Type);
 }
 
@@ -675,8 +655,8 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFsub(
   FloatLiteralAst const &rhs)
   -> Unique<FloatLiteralAst> {
   // To subtract two float literals: in their type's format, rounded as at run time.
-  auto value = ValueOf(lhs);
-  value.subtract(ValueOf(rhs), kNearest);
+  auto value = lhs.ApValue();
+  value.subtract(rhs.ApValue(), kNearest);
   return FromValue(value, lhs.Type);
 }
 
@@ -685,8 +665,8 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFmul(
   FloatLiteralAst const &rhs)
   -> Unique<FloatLiteralAst> {
   // To multiply two float literals: in their type's format, rounded as at run time.
-  auto value = ValueOf(lhs);
-  value.multiply(ValueOf(rhs), kNearest);
+  auto value = lhs.ApValue();
+  value.multiply(rhs.ApValue(), kNearest);
   return FromValue(value, lhs.Type);
 }
 
@@ -695,8 +675,8 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFdiv(
   FloatLiteralAst const &rhs)
   -> Unique<FloatLiteralAst> {
   // To divide two float literals: in their type's format, rounded as at run time.
-  auto value = ValueOf(lhs);
-  value.divide(ValueOf(rhs), kNearest);
+  auto value = lhs.ApValue();
+  value.divide(rhs.ApValue(), kNearest);
   return FromValue(value, lhs.Type);
 }
 
@@ -705,8 +685,8 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFrem(
   FloatLiteralAst const &rhs)
   -> Unique<FloatLiteralAst> {
   // To take the remainder of two float literals ("fmod"): in their type's format, rounded as at run time.
-  auto value = ValueOf(lhs);
-  value.mod(ValueOf(rhs));
+  auto value = lhs.ApValue();
+  value.mod(rhs.ApValue());
   return FromValue(value, lhs.Type);
 }
 
@@ -714,7 +694,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFneg(
   FloatLiteralAst const &val)
   -> Unique<FloatLiteralAst> {
   // To negate a float literal (keeping the sign of a zero): in its type's format, keeping the sign of a zero.
-  auto value = ValueOf(val);
+  auto value = val.ApValue();
   value.changeSign();
   return FromValue(value, val.Type);
 }
@@ -723,29 +703,21 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFabs(
   FloatLiteralAst const &val)
   -> Unique<FloatLiteralAst> {
   // To take the absolute value of a float literal: in its type's format, keeping the sign of a zero.
-  auto value = ValueOf(val);
+  auto value = val.ApValue();
   value.clearSign();
   return FromValue(value, val.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFmaxVal(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<FloatLiteralAst> {
-  // The largest finite value the type argument can represent.
-  const auto name = SizedNumericLiteralTypeNameOrError(sm, types, true);
-  return FloatLiteralAst::FromBigVal(
-    spp::utils::numbers::FloatBounds().at(name).second, name);
+  return FloatLimit(ctx, true);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFminVal(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<FloatLiteralAst> {
-  // The most negative finite value the type argument can represent.
-  const auto name = SizedNumericLiteralTypeNameOrError(sm, types, true);
-  return FloatLiteralAst::FromBigVal(
-    spp::utils::numbers::FloatBounds().at(name).first, name);
+  return FloatLimit(ctx, false);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFmax(
@@ -754,7 +726,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFmax(
   -> Unique<FloatLiteralAst> {
   // To take the maximum of two float literals (IEEE 754-2019 "maximum", as
   // "llvm.maximum": a NaN wins, and +0 is above -0): in their type's format.
-  return FromValue(llvm::maximum(ValueOf(lhs), ValueOf(rhs)), lhs.Type);
+  return FromValue(llvm::maximum(lhs.ApValue(), rhs.ApValue()), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFmin(
@@ -763,7 +735,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFmin(
   -> Unique<FloatLiteralAst> {
   // To take the minimum of two float literals (IEEE 754-2019 "minimum", as
   // "llvm.minimum": a NaN wins, and -0 is below +0): in their type's format.
-  return FromValue(llvm::minimum(ValueOf(lhs), ValueOf(rhs)), lhs.Type);
+  return FromValue(llvm::minimum(lhs.ApValue(), rhs.ApValue()), lhs.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFfloor(
@@ -771,7 +743,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFfloor(
   -> Unique<FloatLiteralAst> {
   // To round a float literal down: in its type's format, keeping the sign of a
   // zero.
-  auto value = ValueOf(val);
+  auto value = val.ApValue();
   value.roundToIntegral(llvm::APFloat::rmTowardNegative);
   return FromValue(value, val.Type);
 }
@@ -781,7 +753,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFceil(
   -> Unique<FloatLiteralAst> {
   // To round a float literal up: in its type's format, keeping the sign of a
   // zero.
-  auto value = ValueOf(val);
+  auto value = val.ApValue();
   value.roundToIntegral(llvm::APFloat::rmTowardPositive);
   return FromValue(value, val.Type);
 }
@@ -791,7 +763,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFtrunc(
   -> Unique<FloatLiteralAst> {
   // To round a float literal toward zero: in its type's format, keeping the
   // sign of a zero.
-  auto value = ValueOf(val);
+  auto value = val.ApValue();
   value.roundToIntegral(llvm::APFloat::rmTowardZero);
   return FromValue(value, val.Type);
 }
@@ -802,7 +774,7 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFround(
   // To round a float literal, half away from zero as "llvm.round" does: in its
   // type's format, keeping
   // the sign of a zero.
-  auto value = ValueOf(val);
+  auto value = val.ApValue();
   value.roundToIntegral(llvm::APFloat::rmNearestTiesToAway);
   return FromValue(value, val.Type);
 }
@@ -813,73 +785,51 @@ auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsicsFroundEven(
   // To round a float literal, half to even as "llvm.roundeven" does (IEEE 754's
   // roundToIntegralTiesToEven): in its type's format, keeping the sign of a
   // zero.
-  auto value = ValueOf(val);
+  auto value = val.ApValue();
   value.roundToIntegral(llvm::APFloat::rmNearestTiesToEven);
   return FromValue(value, val.Type);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdNumFloatNegOne(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<FloatLiteralAst> {
-  // "-1.0" as a "Self": the type the method was called on, its only type
-  // argument.
-  const auto type = SizedNumericLiteralTypeNameOrError(sm, types, true);
-  return FloatLiteralAst::FromBigVal(numex::BigDec(numex::BigInt(-1), numex::BigInt(1)), type);
+  return FloatOf(ctx, -1);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdNumFloatZero(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<FloatLiteralAst> {
-  // "0.0" as a "Self".
-  const auto type = SizedNumericLiteralTypeNameOrError(sm, types, true);
-  return FloatLiteralAst::FromBigVal(numex::BigDec(numex::BigInt(0), numex::BigInt(1)), type);
+  return FloatOf(ctx, 0);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdNumFloatOne(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<FloatLiteralAst> {
-  // "1.0" as a "Self".
-  const auto type = SizedNumericLiteralTypeNameOrError(sm, types, true);
-  return FloatLiteralAst::FromBigVal(numex::BigDec(numex::BigInt(1), numex::BigInt(1)), type);
+  return FloatOf(ctx, 1);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdNumIntNegOne(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<IntegerLiteralAst> {
-  // "-1" as a "Self".
-  const auto type = SizedNumericLiteralTypeNameOrError(sm, types, false);
-  return IntegerLiteralAst::FromBigVal(numex::BigInt(-1), type);
+  return IntOf(ctx, -1);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdNumIntZero(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<IntegerLiteralAst> {
-  // "0" as a "Self".
-  const auto type = SizedNumericLiteralTypeNameOrError(sm, types, false);
-  return IntegerLiteralAst::FromBigVal(numex::BigInt(0), type);
+  return IntOf(ctx, 0);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdNumIntOne(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<IntegerLiteralAst> {
-  // "1" as a "Self".
-  const auto type = SizedNumericLiteralTypeNameOrError(sm, types, false);
-  return IntegerLiteralAst::FromBigVal(numex::BigInt(1), type);
+  return IntOf(ctx, 1);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdNumIntTwo(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<IntegerLiteralAst> {
-  // "2" as a "Self".
-  const auto type = SizedNumericLiteralTypeNameOrError(sm, types, false);
-  return IntegerLiteralAst::FromBigVal(numex::BigInt(2), type);
+  return IntOf(ctx, 2);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdHintsBranch(
@@ -897,88 +847,42 @@ auto spp::analyse::utils::comp_time_intrinsics::StdHintsColdPath()
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdMemOpsSizeOf(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<IntegerLiteralAst> {
-  // Get the size of a type as an integer literal.
-  const auto size = codegen::SizeOf(sm, *types[0]);
-  auto tok = MakeUnique<TokenAst>(0, lex::SppTokenType::LX_NUMBER, std::to_string(size));
-  return MakeUnique<IntegerLiteralAst>(nullptr, std::move(tok), "uz");
+  const auto bytes = static_cast<std::int64_t>(codegen::SizeOf(*ctx.Sm, *ctx.GnTypeArgs[0]));
+  return IntegerLiteralAst::FromBigVal(spp::utils::numbers::ExactInt(bytes), "uz");
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::StdMemOpsAlignOf(
-  ScopeManager const &sm,
-  Vec<Shared<TypeRef>> const &types)
+  CompTimeCtx const &ctx)
   -> Unique<IntegerLiteralAst> {
-  // Get the alignment of a type as an integer literal.
-  const auto size = codegen::AlignOf(sm, *types[0]);
-  auto tok = MakeUnique<TokenAst>(0, lex::SppTokenType::LX_NUMBER, std::to_string(size));
-  return MakeUnique<IntegerLiteralAst>(nullptr, std::move(tok), "uz");
+  const auto bytes = static_cast<std::int64_t>(codegen::AlignOf(*ctx.Sm, *ctx.GnTypeArgs[0]));
+  return IntegerLiteralAst::FromBigVal(spp::utils::numbers::ExactInt(bytes), "uz");
 }
-
-// Every binary compound assignment is the same shape: run the operation, then overwrite the left literal with the
-// result. The operations themselves differ and are written out above; only this last step repeats, so it is generated
-// rather than copied eighteen times. The declarations stay written out in the interface, so each name is still
-// searchable there and at its registration in "builtins.cpp".
-#define SPP_CMP_ASSIGN_OP(name, lit_ty)                                \
-  auto spp::analyse::utils::comp_time_intrinsics::StdIntrinsics##name##Assign(  \
-    asts::lit_ty &lhs,                                                 \
-    asts::lit_ty const &rhs)                                           \
-    -> void {                                                          \
-    AssignInPlace(lhs, StdIntrinsics##name(lhs, rhs));                 \
-  }
-
-SPP_CMP_ASSIGN_OP(Add, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(Sub, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(Mul, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(Div, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(Rem, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(BitShl, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(BitShr, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(BitAShr, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(BitIor, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(BitAnd, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(BitXor, IntegerLiteralAst)
-SPP_CMP_ASSIGN_OP(Fadd, FloatLiteralAst)
-SPP_CMP_ASSIGN_OP(Fsub, FloatLiteralAst)
-SPP_CMP_ASSIGN_OP(Fmul, FloatLiteralAst)
-SPP_CMP_ASSIGN_OP(Fdiv, FloatLiteralAst)
-SPP_CMP_ASSIGN_OP(Frem, FloatLiteralAst)
-
-#undef SPP_CMP_ASSIGN_OP
 
 auto spp::analyse::utils::comp_time_intrinsics::IsZeroDivisor(
   ExpressionAst const &divisor) -> bool {
   // Either an integer or a float can divide.
   const auto int_divisor = divisor.To<IntegerLiteralAst>();
   const auto flt_divisor = divisor.To<FloatLiteralAst>();
-  return (int_divisor != nullptr and int_divisor->BigVal() == 0)
-    or (flt_divisor != nullptr and flt_divisor->BigVal() == 0);
-}
-
-auto spp::analyse::utils::comp_time_intrinsics::IntegerWidth(
-  const StrView type) -> std::int64_t {
-  // The digits in the type name ("s32" -> 32); the pointer-sized
-  // names carry none.
-  const auto digits = type
-    | genex::views::filter([](auto c) { return std::isdigit(static_cast<unsigned char>(c)); })
-    | genex::to<Str>();
-  return digits.empty() ? static_cast<std::int64_t>(sizeof(void*)) * 8 : std::stol(digits);
+  return (int_divisor != nullptr and int_divisor->BigVal().isZero())
+    or (flt_divisor != nullptr and flt_divisor->ApValue().isZero());
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::IsShiftTooWide(
   IntegerLiteralAst const &value, IntegerLiteralAst const &amount) -> bool {
   // The amount is a "U32", so never negative.
-  return amount.BigVal() >= numex::BigInt(IntegerWidth(value.TypeOrDefault()));
+  const auto width = *spp::utils::numbers::IntegerWidth(value.TypeOrDefault());
+  return std::is_gteq(spp::utils::numbers::CompareInts(amount.BigVal(), spp::utils::numbers::ExactInt(width)));
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::ValueKeyOf(
   ExpressionAst const &lit) -> Opt<scopes::CompKey> {
   using scopes::CompKey;
   if (const auto flt = lit.To<FloatLiteralAst>(); flt != nullptr) {
-    const auto type = flt->TypeOrDefault();
-    const auto text = spp::utils::numbers::WriteFloat(spp::utils::numbers::ReadFloat(flt->BigVal(), type));
-    return text.has_value() ? Opt(CompKey::OfFloat(numex::BigDec(*text), type)) : Nullopt;
+    // Its value in its type's format ("ApValue", the sign of a zero kept); one the type cannot hold keys no value.
+    const auto value = flt->ApValue();
+    return value.isFinite() ? Opt(CompKey::OfFloat(value, flt->TypeOrDefault())) : Nullopt;
   }
   if (const auto i = lit.To<IntegerLiteralAst>(); i != nullptr) {
     return CompKey::OfInt(i->BigVal(), i->TypeOrDefault());
@@ -992,7 +896,9 @@ auto spp::analyse::utils::comp_time_intrinsics::LiteralOf(
   if (key.Kind != scopes::CompKey::Part::Value) { return nullptr; }
   if (auto const *const val = key.AsBool(); val != nullptr) { return BooleanLiteralAst::FromCppVal(*val); }
   if (auto const *const val = key.AsInt(); val != nullptr) { return IntegerLiteralAst::FromBigVal(*val, key.Text); }
-  if (auto const *const val = key.AsFloat(); val != nullptr) { return FloatLiteralAst::FromBigVal(*val, key.Text); }
+  if (auto const *const val = key.AsFloat(); val != nullptr) {
+    return FromValue(*val, key.Text);
+  }
   return nullptr;
 }
 
@@ -1014,4 +920,9 @@ auto spp::analyse::utils::comp_time_intrinsics::FoldBinaryOp(
     return nullptr;
   }
   return fn(lhs, rhs);
+}
+
+auto spp::analyse::utils::comp_time_intrinsics::Assigning(
+  Unique<CompTimeFn> op) -> Unique<CompTimeFn> {
+  return MakeUnique<AssigningFn>(std::move(op));
 }

@@ -2,7 +2,10 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.type_members;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
+import spp.analyse.scopes.type_key;
+import spp.utils.interner;
 import spp.utils.ptr;
 import spp.utils.types;
 import std;
@@ -31,10 +34,8 @@ SPP_EXP_CLS struct spp::analyse::utils::type_members::TypePart {
   /// the element's index.
   std::size_t Index;
 
-  /// The part's own type.
-  Shared<TypeAst> Type;
-
-  /// The part's own type, as "Where" reads it.
+  /// The part's own type, as "Where" reads it (no AST is built:
+  /// "Ref.AstIn(*Where)" spells it where one is wanted).
   TypeRef Ref;
 
   /// The scope that the part's type resolves in.
@@ -79,11 +80,11 @@ namespace spp::analyse::utils::type_members {
     Scope const &own_scope) -> void;
 
   /**
-   * Drop everything @c GetUnimplementedAbstractMethods has remembered. Its cache is keyed on scope addresses, so it
-   * must not outlive the scopes it names - a later run allocating a scope at a freed address would otherwise be
-   * handed the old scope's answer.
+   * Drop everything this module has remembered for the compile: @c GetUnimplementedAbstractMethods' answers (keyed on
+   * scope addresses) and @c FindDynHeldByValue's (holding symbols). Neither may outlive the scopes and symbols it
+   * names - a later run allocating one at a freed address would otherwise be handed the old answer.
    */
-  SPP_EXP_FUN auto ClearUnimplementedAbstractMethodsCache()
+  SPP_EXP_FUN auto ClearCaches()
     -> void;
 
   /// Collect all the methods on a type that are abstract,
@@ -131,6 +132,15 @@ namespace spp::analyse::utils::type_members {
   SPP_EXP_FUN auto SuperClsReads(
     Vec<Scope*> const &sup_scopes) -> Vec<Pair<TypeRef, Scope const*>>;
 
+  /// "UnifyTypeIds" for "given", else for the first of the classes
+  /// it is superimposed as ("SuperClsReads") that fits "declared":
+  /// what a type is matched as beside itself. "bindings" holds that
+  /// match's bindings, or, when none fits, what matching "given"
+  /// itself left.
+  SPP_EXP_FUN auto UnifyInHierarchy(
+    scopes::TypeId given, Scope const &given_scope, scopes::TypeId declared, Scope const &declared_scope,
+    scopes::GenericSubst &bindings, bool check_variant, bool check_constraints) -> bool;
+
   /// How many pointers a value of the type "ref" is: 2 for the
   /// "Fun*" family (and a "$" mock of one), a { fn_ptr, env_ptr }
   /// pair; 1 for "Gen"/"GenOnce", the bare "llvm.coro.begin"
@@ -157,6 +167,29 @@ namespace spp::analyse::utils::type_members {
   SPP_EXP_FUN auto FindHeldByValue(
     TypeRef const &ref, Scope const &scope,
     FuncRef<bool(TypeRef const &)> matches) -> TypeRef;
+
+  /// The first "dyn" type ("Dyn[W]") a value of @p ref holds by
+  /// value, as "FindHeldByValue" finds it; no type when none is.
+  SPP_EXP_FUN auto FindDynHeldByValue(
+    TypeRef const &ref, Scope const &scope) -> TypeRef;
+
+  /// The type a "dyn" type is written over: "W" for "Dyn[W]"
+  /// ("dyn W", borrowed or not), without a convention. No type
+  /// when @p ref is not a "dyn" type.
+  SPP_EXP_FUN auto DynTargetOf(
+    TypeRef const &ref, Scope const &scope) -> TypeRef;
+
+  /// The type whose members a value of type @p ref has: the type a "dyn"
+  /// type is written over ("W" for "dyn W", known only as that), else the
+  /// type itself.
+  SPP_EXP_FUN auto MemberOwnerOf(
+    TypeRef const &ref, Scope const &scope) -> TypeSymbol*;
+
+  /// The pointees of two of the same smart pointer by value ("Single[Label]"
+  /// and "Single[dyn Widget]"), which differ in their first argument only:
+  /// the value's, then the target's. None for any other pair.
+  SPP_EXP_FUN auto SmartPointees(
+    TypeRef const &value, TypeRef const &target, Scope const &scope) -> Opt<Pair<TypeRef, TypeRef>>;
 
   /// The written type of the first attribute that holds the type
   /// itself by value, directly or through anything it holds by
@@ -187,4 +220,16 @@ namespace spp::analyse::utils::type_members {
   /// reader that needs the members' symbols, not their names, asks.
   SPP_EXP_FUN auto VariantMemberRefs(
     TypeRef const &ref, Scope const &scope) -> Vec<TypeRef>;
+
+  /// A step of a place into a variant, as one of its members (what
+  /// an "is" narrowed it to): "o.<Some[Pair]>.val" is the payload
+  /// of "o", held as "Some[Pair]". Valid only where the variant is
+  /// known to hold that member.
+  SPP_EXP_FUN auto VariantMemberStep(
+    TypeRef const &member) -> spp::utils::InternedId;
+
+  /// The member of the variant "ref" that "step" names
+  /// ("VariantMemberStep"), if it names one.
+  SPP_EXP_FUN auto VariantMemberAt(
+    TypeRef const &ref, spp::utils::InternedId step, Scope const &scope) -> Opt<TypeRef>;
 }

@@ -1,7 +1,7 @@
 ---
 name: third-party-notices
 description: THIRD-PARTY-NOTICES.txt ships in every release zip; update it when spp links a dependency it did not, or a platform starts shipping one
-updated: 2026-11-12
+updated: 2026-12-04
 ---
 
 `THIRD-PARTY-NOTICES.txt` (repo root) goes into every release zip beside `spp` and `LICENSE.md`
@@ -14,8 +14,7 @@ zstd on macOS and Windows (static there); zlib, libxml2, pthreads4w (static, wit
 `docs/CONTRIBUTORS.md`, which Apache-2.0 4(d) and the NOTICE itself require) on Windows. On Linux zlib and zstd are
 the system's shared libraries (`check-self-contained.sh` allows exactly those), so they are not shipped there.
 
-**Left out on purpose:** NumEx (forked from tigertv/BeeNum but rewritten; to be relicensed as its own repo, so no
-BeeNum notice); ColEx (the maintainer's, no licence); range-v3 (in the manifest, linked by nothing); googletest (tests
+**Left out on purpose:** ColEx (the maintainer's, no licence); range-v3 (in the manifest, linked by nothing); googletest (tests
 only); libstdc++ and the MSVC runtime (the GCC Runtime Library Exception and Microsoft's redistribution terms ask for no
 notice).
 

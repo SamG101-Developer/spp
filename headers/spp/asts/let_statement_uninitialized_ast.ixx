@@ -32,6 +32,10 @@ SPP_EXP_CLS struct spp::asts::LetStatementUninitializedAst final : LetStatementA
   /// that values later assigned to it are the correct type.
   Shared<TypeAst> Type;
 
+  /// Made by a function parameter to declare its variable ("FunctionParameterAst"), which checks its own type as
+  /// written: an instance's parameter type here is substituted, so the "let" value checks skip it.
+  bool DeclaresParameter = false;
+
   LetStatementUninitializedAst(
     decltype(TokLet) &&tok_let,
     decltype(Var) &&var,

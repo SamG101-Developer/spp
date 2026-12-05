@@ -105,7 +105,6 @@ target_link_libraries(
   CLI11::CLI11
   ColEx::ColEx
   GenEx::GenEx
-  NumEx::NumEx
 )
 
 if (WIN32)

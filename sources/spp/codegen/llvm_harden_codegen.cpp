@@ -2,8 +2,10 @@ module;
 #include <spp/macros.hpp>
 
 module spp.codegen.llvm_harden_codegen;
+import spp.codegen.llvm_fn_impls;
 import spp.codegen.llvm_support;
 import spp.codegen.llvm_target;
+import spp.codegen.runtime_checks;
 import spp.utils.types;
 import llvm;
 import std;
@@ -100,17 +102,10 @@ auto spp::codegen::ApplyFfiUnwindGuard(
     : triple.getArch() == llvm::Triple::x86 ? "_except_handler3" : "__C_specific_handler";
   auto personality = llvm_mod.getOrInsertFunction(
     personality_name, llvm::FunctionType::get(i32_ty, {}, true));
-  auto check_failed = llvm_mod.getOrInsertFunction(
-    "sppc_check_failed", llvm::FunctionType::get(llvm::Type::getVoidTy(ctx), {i32_ty, i64_ty, i64_ty}, false));
-  if (const auto fn = llvm::dyn_cast<llvm::Function>(check_failed.getCallee())) {
-    fn->setDoesNotReturn();
-    fn->setDoesNotThrow();
-    fn->addFnAttr(llvm::Attribute::Cold);
-  }
+  const auto check_failed = fn_impls::CheckFailedCallee(llvm_mod, llvm_mod.getNamedMetadata("llvm.dbg.cu") != nullptr);
 
   // One landing pad per call, so the report can name the
-  // function the exception came out of. 7 is the runtime's
-  // SPPC_CHECK_FFI_UNWIND (RuntimeCheck::FfiUnwind).
+  // function the exception came out of.
   for (const auto call : calls) {
     const auto fn = call->getFunction();
     if (not fn->hasPersonalityFn()) { fn->setPersonalityFn(llvm::cast<llvm::Constant>(personality.getCallee())); }
@@ -130,7 +125,7 @@ auto spp::codegen::ApplyFfiUnwindGuard(
     const auto name = builder.CreateGlobalString(call->getCalledFunction()->getName(), "ffi.name");
     builder.CreateCall(
       check_failed, {
-        llvm::ConstantInt::get(i32_ty, 7), builder.CreatePtrToInt(name, i64_ty),
+        llvm::ConstantInt::get(i32_ty, std::to_underlying(RuntimeCheck::FfiUnwind)), builder.CreatePtrToInt(name, i64_ty),
         llvm::ConstantInt::get(i64_ty, 0)
       }, bundles)->setDoesNotReturn();
     builder.CreateUnreachable();

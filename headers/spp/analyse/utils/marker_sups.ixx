@@ -65,6 +65,11 @@ namespace spp::analyse::utils::marker_sups {
   SPP_EXP_FUN auto IsGenOnce(
     TypeRef const &gen, Scope const &scope) -> bool;
 
+  /// What a resume sends a generator found by "FindGenSup": its
+  /// "Send" argument, "Void" for a "GenOnce" (which has none).
+  SPP_EXP_FUN auto GenSendOf(
+    TypeRef const &gen, Scope const &scope) -> TypeRef;
+
   /// Resuming a finished "Gen" answers "GenDone", so a yield type
   /// holding it would be indistinguishable from that. Raised on
   /// "expr" when it does. A "GenOnce" has no sentinel, so is
@@ -90,6 +95,12 @@ namespace spp::analyse::utils::marker_sups {
   /// What a forwarding superimposition found by "FindFwdSups" forwards to: its "T". None for no superimposition.
   SPP_EXP_FUN auto FwdTargetOf(
     TypeRef const &fwd) -> TypeRef;
+
+  /// What a borrow forwards to, by its convention: the "T" of the type's "FwdRef" for a "&", of its "FwdMut" for a
+  /// "&mut"; none for a value, or a type that does not forward. The rule the argument check forwards by ("&Str"
+  /// reaches "&StrView", "Str" does not; "type_compare::TypeFwdEq").
+  SPP_EXP_FUN auto BorrowForwardTarget(
+    TypeRef const &borrow, Scope const &scope) -> TypeRef;
 
   /// Manually build the hidden forwarding call that is
   /// abstracted over for things like member access, assignment,

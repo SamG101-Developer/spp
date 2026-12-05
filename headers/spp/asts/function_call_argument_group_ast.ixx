@@ -13,12 +13,14 @@ use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionCallArgumentKeywordAst);
 use(spp::asts, struct FunctionCallArgumentPositionalAst);
 use(spp::asts, struct LetStatementInitializedAst);
+use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
 use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
 
 /// A group of function call arguments, grouping multiple
 /// positional or keyword arguments together in a function call.
 SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
+  SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(FunctionCallArgumentGroupAst);
 
   /// The "(" token that opens the argument group.
@@ -55,11 +57,25 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
 
   SPP_ATTR_NODISCARD auto GetKeywordArgs() const -> Vec<FunctionCallArgumentKeywordAst*>;
 
+  /// Whether "arg"'s value is of type "Void": a value of type "Void" is no
+  /// value, so an argument of it is no argument ("IsVoidParam" for the
+  /// parameter side). It is still evaluated, for what it does.
+  SPP_ATTR_NODISCARD static auto IsVoidArg(
+    FunctionCallArgumentAst const &arg, ScopeManager *sm,
+    CompilerMetaData *meta) -> bool;
+
   auto Stage7_AnalyseSemantics(
     ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
   auto Stage8_CheckMemory(
     ScopeManager *sm, CompilerMetaData *meta) -> void override;
+
+  /// Stage 8 for the arguments of "call": what it resolved to (a
+  /// coroutine pins its borrows), whether it is "async", and which
+  /// argument is its receiver decide the memory rules. Without a call
+  /// (the override), the arguments are checked as plain values.
+  auto CheckMemoryFor(
+    PostfixExpressionOperatorFunctionCallAst const *call, ScopeManager *sm, CompilerMetaData *meta) -> void;
 
   /// Generate "SpreadTemps", which the arguments read: before the call
   /// evaluates anything else.
@@ -71,3 +87,5 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
 
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::FunctionCallArgumentGroupAst)

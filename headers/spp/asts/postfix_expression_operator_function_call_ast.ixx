@@ -3,6 +3,7 @@ module;
 
 export module spp.asts.postfix_expression_operator_function_call_ast;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.convention_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -26,6 +27,7 @@ use(spp::asts, struct GenericArgumentGroupAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct PostfixExpressionAst);
+use(spp::asts, struct PostfixExpressionOperatorStaticMemberAccessAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct TypeAst);
@@ -50,6 +52,12 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   struct {
     Ast *OriginalExpr;
   } Source;
+
+  /// Handle drops for temporaries created from folding, so they all last as
+  /// long as the fold.
+  struct {
+    Vec<analyse::utils::drop_utils::OwnedValue> Fold;
+  } _Drops;
 
   explicit PostfixExpressionOperatorFunctionCallAst(
     decltype(GnArgGroup) &&generic_arg_group,
@@ -80,8 +88,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
   auto MarkAsAsync(Ast *async_token) -> void;
 
-  SPP_ATTR_NODISCARD auto Target() const -> FunctionPrototypeAst*;
-
   /// Whether this is a method called on a value ("obj.m(a)"): its
   /// receiver is the "self" argument, first, and the left-hand side
   /// ("obj.m") names the method rather than being a use of "obj".
@@ -90,8 +96,17 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// Whether "arg" is that receiver: this call's first argument.
   SPP_ATTR_NODISCARD auto IsReceiverArg(FunctionCallArgumentAst const &arg) const -> bool;
 
-  /// The prototype the call resolved to, as resolved ("Target" is
-  /// what is emitted, which for a lowered "GenOnce" is no coroutine).
+  /// A call the compiler inserted to forward a receiver through its "FwdRef"/"FwdMut" sup
+  /// ("marker_sups::BuildFwdCall"): a projection of the receiver, not a use of it. The method
+  /// called on what it yields judges the borrow ("borrows::RefuseReplacingCallLoans").
+  bool IsForwarding = false;
+
+  /// A value called through its function type ("c(x)", "(|| 1)()"): the
+  /// callee, held by the call beside its arguments, and how it is held (a
+  /// "FunRef" borrowed, a "FunMut" borrowed mutably, a "FunMov" taken).
+  SPP_ATTR_NODISCARD auto IndirectCallee() const -> Opt<Pair<ExpressionAst*, ConventionTag>>;
+
+  /// The prototype the call resolved to.
   SPP_ATTR_NODISCARD auto ResolvedProto() const -> FunctionPrototypeAst*;
 
   /// Whether the call is made "async".
@@ -100,6 +115,20 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
 private:
+  /// Stage 7 of a fold ("f(xs).."): one call per element over one callee, a method's receiver evaluated once.
+  auto _AnalyseFold(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  /// Stage 7 for an indirect callee (a closure or function value), called through its function type "indirect":
+  /// how the call holds it ("_Indirect"), and that a "FunMov" is not taken out of a borrow.
+  auto _ResolveIndirect(TypeAst const &indirect, ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  /// After a comp-time call: each "&mut" argument's place (by its
+  /// parameter's name) takes the value the callee left the parameter
+  /// with, as an assignment to it would.
+  static auto _WriteBackMutArgs(
+    Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>> const &mut_places, ScopeManager *sm,
+    CompilerMetaData *meta) -> void;
+
   struct _OInfo {
     Scope const *OverloadScope;
     FunctionPrototypeAst *Proto;
@@ -127,7 +156,6 @@ private:
   /// "{ fn_ptr, env_ptr }"; "FnSup" the function type it superimposes,
   /// whose "Out" is what the value returns.
   struct _IndirectInfo {
-    Shared<TypeAst const> FnType;
     ConventionTag Conv;
     Shared<TypeRef> Callee;
     Shared<TypeRef> FnSup;
@@ -140,11 +168,6 @@ private:
   /// resolved at stage 7 where the overload is: its handle is
   /// read out of it at codegen. Null for a subroutine.
   TypeSymbol const *_CoroRetSym = nullptr;
-
-  /// The borrow of the callee a "FunRef" or "FunMut" call makes, as
-  /// an argument group of its own, checked against what the body
-  /// already holds.
-  Unique<FunctionCallArgumentGroupAst> _CalleeArgGroup;
 
   /// A fold's calls, one per element, each a whole call over
   /// "_FoldCallee" ("PostfixExpressionAst::NewOverAnalysedLhs").
@@ -166,15 +189,17 @@ private:
   /// is no place, folded or not. Each call reads the temporaries.
   Vec<Unique<LetStatementInitializedAst>> _FoldTemps;
 
-  /// A temporary in "_FoldTemps" its calls do not consume (a
+  /// The temporaries in "_FoldTemps" its calls do not take (a
   /// receiver or argument only borrowed, or any, when no call reads
-  /// it) is consumed by the fold after them, as a linear value must
-  /// be ("expr_utils::DropCall").
-  Vec<Unique<PostfixExpressionAst>> _FoldDrops;
+  /// it), and what of them is still owned after the calls: dropped
+  /// there ("_Drops.Fold"), so each lasts as long as
+  /// the fold.
+  Vec<Shared<IdentifierAst>> _FoldUnconsumed;
 
-  /// A template's open packs this fold is over ("j(xs).."): one call is checked, on their first element, and the memory
-  /// checks take each pack whole (pack-design.md phase 7).
-  Vec<Unique<IdentifierAst>> _OpenFoldPacks;
+  /// The variables of unknown length this fold is over, a template's open packs and open tuples ("j(xs)..", "j(t)..",
+  /// "t: Tup[Ts]"): one call is checked, on their first element, and the memory checks take each whole (pack-design.md
+  /// phase 7).
+  Vec<Unique<IdentifierAst>> _OpenFolded;
 
   /// The type of a fold over an open pack: the open tuple of a hidden result pack ("packs::DeclareHiddenPack"), each
   /// element the type of the call checked, as long as the pack.
@@ -188,13 +213,40 @@ private:
   /// and the folded calls' scopes (it was created before them).
   auto _SkipFoldArgsScope(ScopeManager *sm) const -> void;
 
+  /// Generate every argument, in order, for what it does, and give back the
+  /// ones that are values, each with its value: a "Void" one is no argument
+  /// ("FunctionCallArgumentGroupAst::IsVoidArg"), so the call is not given it.
+  auto _ArgValues(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) const
+    -> Vec<Pair<FunctionCallArgumentAst*, llvm::Value*>>;
+
+  /// The argument values ("_ArgValues") as the parameters of "proto" take
+  /// them: widened into a variant parameter, read out of a borrow given to a
+  /// by-value one, and a "!" one as poison of the parameter's type (read off
+  /// "fn_ty" where there is one, a generic "sup" method's not resolving here).
+  /// For a named function and a value called through its function type alike.
+  auto _AdaptedArgs(
+    FunctionPrototypeAst const &proto, llvm::FunctionType const *fn_ty, ScopeManager *sm, CompilerMetaData *meta,
+    codegen::LlvmCtx *ctx) const
+    -> Vec<llvm::Value*>;
+
+  /// The callee's static access, when it left its receiver for this
+  /// call to infer ("Vec" in "Vec::from(&[1, 2])"); null otherwise.
+  SPP_ATTR_NODISCARD auto _DeferredStaticAccess() const -> PostfixExpressionOperatorStaticMemberAccessAst*;
+
+  /// Write the deferred receiver as the analysed arguments infer it
+  /// ("overload_resolution::InferTemplateReceiver"), and analyse the
+  /// callee again; as written when nothing is inferred.
+  auto _InferStaticReceiver(
+    PostfixExpressionOperatorStaticMemberAccessAst &access, ScopeManager *sm, CompilerMetaData *meta) -> void;
+
   Ast *_IsAsync;
   bool _IsCoroAndAutoResume;
 
   auto _HandleFnFolding(
     ScopeManager *sm,
     CompilerMetaData *meta,
-    Vec<Shared<IdentifierAst>> &unconsumed)
+    Vec<Shared<IdentifierAst>> &unconsumed,
+    bool &open)
     -> Vec<Unique<PostfixExpressionAst>>;
 
   /// This call again with other arguments ("group"): a fold's call
@@ -230,6 +282,19 @@ private:
     ScopeManager *sm,
     CompilerMetaData *meta)
     -> void;
+
+  /// For a call through a "dyn" type, the vtable slot of the method
+  /// called ("dyn_dispatch::SlotIndexOf"); none for any other call.
+  Opt<std::size_t> _DynSlot;
+
+  /// Refuse the chosen overload if it returns an abstract type by value
+  /// (E45), or takes, returns or measures a "dyn" type by value (E133).
+  auto _RequireValueTypes(ScopeManager const &sm, CompilerMetaData const &meta) const -> void;
+
+  /// The "dyn" type ("Dyn[W]", no convention) a method is called on
+  /// ("w.m()" with "w: &dyn W"), dispatched on the value's real type
+  /// at run time. No type for any other call.
+  auto _DynReceiver(ScopeManager &sm, CompilerMetaData *meta) const -> TypeRef;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::PostfixExpressionOperatorFunctionCallAst)

@@ -12,20 +12,14 @@ import spp.analyse.scopes.symbol_table;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
-import spp.analyse.utils.packs;
-import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
+import spp.asts.array_literal_explicit_elements_ast;
+import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.binary_expression_ast;
-import spp.asts.boolean_literal_ast;
 import spp.asts.class_prototype_ast;
-import spp.asts.closure_expression_ast;
-import spp.asts.closure_expression_parameter_and_capture_group_ast;
-import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
-import spp.asts.convention_mut_ast;
-import spp.asts.convention_ref_ast;
 import spp.asts.expression_ast;
 import spp.asts.float_literal_ast;
 import spp.asts.generic_argument_ast;
@@ -33,26 +27,19 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.integer_literal_ast;
 import spp.asts.literal_ast;
-import spp.asts.module_prototype_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_keyword_not_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
-import spp.asts.sup_prototype_extension_ast;
-import spp.asts.sup_prototype_functions_ast;
 import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
-import spp.asts.type_statement_ast;
 import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
-import spp.asts.generate.common_types_precompiled;
-import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.compiler.module_tree;
 import spp.lex.tokens;
@@ -64,18 +51,14 @@ import spp.utils.numbers;
 import spp.utils.ptr;
 import spp.utils.stats;
 import genex;
-import llvm;
-import numex.big_dec;
-import numex.big_int;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, TypeKey);
+use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstCloneShared);
 use_alias(spp::asts, BinaryExpressionAst);
-use_alias(spp::asts, ClosureExpressionParameterAndCaptureGroupAst);
 use_alias(spp::asts, ConventionTag);
-use_alias(spp::asts, DeferStatementAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, GenericArgumentAst);
 use_alias(spp::asts, GenericArgumentGroupAst);
@@ -83,12 +66,12 @@ use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, PostfixExpressionAst);
+use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 use_alias(spp::asts, TokenAst);
 use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
-use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::compiler, Module);
 use_alias(spp::utils::errors, ErrorFormatter);
 
@@ -107,13 +90,6 @@ namespace spp::analyse::scopes {
   static thread_local auto keying_aliases = Set<spp::analyse::scopes::TypeSymbol const*>();
 
   namespace {
-    /// A type key, and when the type is a variant, the keys of its members, so a variant member of a variant is
-    /// flattened into it.
-    struct TypeKeyParts {
-      TypeKey Key;
-      Vec<TypeKey> VariantMembers;
-    };
-
 
     /// What keying a type by its stamp came to: keyed; the symbol its stamp names here, for the caller to key; no
     /// stamp, or one naming nothing made yet, so it is looked up by name; or an open instantiation of an alias, which
@@ -135,6 +111,9 @@ namespace spp::analyse::scopes {
 
   static std::uint64_t _TypeStructureGeneration = 1;
 
+  /// "SupEditCount": every "Scope::EditSups" stamps the scope it edits with the next value.
+  static std::uint64_t _SupEditCount = 0;
+
   /// The parent module scope: the first ancestor of "scope" (itself included) with an "IdentifierAst"-wrapped scope
   /// name. One walk for both constnesses ("Scope::GetParentModule").
   template <typename S>
@@ -151,6 +130,13 @@ namespace spp::analyse::scopes {
   template <typename Symbol, typename Name>
   static auto FindInSupScopesByName(Scope const &scope, Name const *name) -> Symbol*;
 
+  /// The symbol "type"'s stamp is bound to in "scope" ("FindBoundTypeSymbolById"); null when it has no stamp or the
+  /// stamp names nothing bound there.
+  static auto FindByStamp(Scope const &scope, TypeAst const &type) -> TypeSymbol*;
+
+  /// Whether a node sits in the prelude appended behind its file, rather than in what the author wrote.
+  static auto IsFromPrelude(Ast const &ast) -> bool;
+
   /// Every symbol in one of "scope"'s tables ("table"), then its ancestors' unless "exclusive", and with
   /// "sup_scope_search" each super scope's own (exclusively, as "FindInSupScopesByName" does): what the
   /// "Scope::GetAll*Symbols" collect.
@@ -164,7 +150,7 @@ namespace spp::analyse::scopes {
   /// code, so a name it imports is reported through the author's side alone.
   template <typename Symbol>
   static auto RaiseIfDuplicate(
-    Scope const &scope, Symbol const &existing, Symbol const &sym, const bool allowed, const StrView what)
+    Symbol const &existing, Symbol const &sym, const bool allowed, const StrView what)
     -> void;
 
   /// The symbol "scope"'s super scopes file for a parameter identity, searched as a name is
@@ -195,23 +181,12 @@ namespace spp::analyse::scopes {
     Scope const &scope, TypeAst const &fq_type)
     -> Pair<Scope const*, TypeIdentifierAst const*>;
 
-  /// The binary operator a comp identity's operation spells ("+", "<<"), as the token a written one carries.
-  static auto CompOperatorToken(
-    const spp::StrView op)
-    -> spp::Opt<spp::lex::SppTokenType>;
-
   /// The template a name with arguments instantiates, found
   /// from "scope", and the identity its arguments give that
   /// instance there ("Scope::InstanceIdOf"). The identity is
   /// only made when the template has instances to match.
   static auto NamedInstance(
     Scope const &scope, TypeIdentifierAst const &name) -> Pair<TypeSymbol*, TypeId>;
-
-  /// Continue "out" with a key already made: a variant's members are carried with it, so a variant it is a member of
-  /// flattens it. Not when "out" already holds a convention: a borrow of a variant ("&Opt[S32]") is one member, a
-  /// pointer, never flattened into the variant holding it.
-  SPP_ATTR_HOT static auto AppendKeyId(
-    TypeKeyParts &out, const TypeId id) -> void;
 
   /// The alias an identity names whole, when it is one: a name stamped as an alias ("NameTypeIdOf") is keyed as the
   /// alias's target when it is read, as the alias itself would be.
@@ -221,7 +196,7 @@ namespace spp::analyse::scopes {
   /// An alias keyed as its target ("TypeSymbol::AliasTargetId"). One already being keyed through (a target naming its
   /// own alias) is keyed as itself; one with no target as "unresolved"'s spelling, where given, else as itself.
   static auto KeyAliasTarget(
-    TypeKeyParts &out, TypeSymbol const &alias, TypeAst const *unresolved) -> void;
+    TypeKey &out, TypeSymbol const &alias, TypeAst const *unresolved) -> void;
 
   /// A type keyed by the identity stamped where it was written ("TypeAst::StampedTypeId"), before any lookup by name.
   /// An open class instantiation is that identity read here ("ReadIn"); an instantiation of an alias is the alias's
@@ -229,18 +204,18 @@ namespace spp::analyse::scopes {
   /// recorded in terms of: that target read here, else "StampKeying::OpenAlias". Anything else is the symbol its stamp
   /// names here ("Scope::FindBoundTypeSymbolById"), as "Scope::FindTypeSymbol" would answer it.
   static auto KeyStamped(
-    TypeKeyParts &out, Scope const &scope, TypeAst const &t) -> StampedKey;
+    TypeKey &out, Scope const &scope, TypeAst const &t) -> StampedKey;
 
   /// A name nothing resolves (an instantiation not made, reached by spelling) is keyed by what it names: its arguments
   /// recorded as the instantiation would record them ("RecordedArgsFor"), then an alias as its target with them
   /// substituted, a class as its template and them. True when "t" is keyed.
   static auto KeyUnmade(
-    TypeKeyParts &out, Scope const &scope, TypeAst const &t) -> bool;
+    TypeKey &out, Scope const &scope, TypeAst const &t) -> bool;
 
   /// A binding ("T" bound to "Str", written "t" where it was written), keyed as it holds its value. What it is bound
   /// to, for "RawTypeKey" to key; null when the binding is keyed whole here.
   static auto KeyBinding(
-    TypeKeyParts &out, TypeSymbol const &sym, TypeAst const *t) -> TypeSymbol const*;
+    TypeKey &out, TypeSymbol const &sym, TypeAst const *t) -> TypeSymbol const*;
 
   /// The value each opaque comp identity (an "Opaque" node, its spelling) stands for, recorded as it is keyed
   /// ("RawCompKey"): no identity names it, so this is the only way back to it ("Scope::CompAstOf"). Keys are
@@ -257,15 +232,9 @@ namespace spp::analyse::scopes {
     spp::analyse::scopes::Scope const &scope)
     -> spp::Pair<spp::analyse::scopes::TypeId, spp::analyse::scopes::Scope const*>;
 
-  /// A variant, by the set of its members (its pack's elements), read in "read_in": flattened, deduplicated,
-  /// and in one order, whatever order they were written or substituted in.
-  static auto VariantKey(
-    TypeSymbol const &tmpl, Vec<TypeAst const*> const &members, Scope const &read_in) -> TypeKeyParts;
-
-  /// The key of a written type ("t"), or of a type already resolved to "given" (a "TypeRef"'s symbol), read in "scope";
-  /// and when it is a variant, the keys of its members, so a variant member of a variant is flattened into it.
+  /// The key of a written type ("t"), or of a type already resolved to "given" (a "TypeRef"'s symbol), read in "scope".
   SPP_ATTR_HOT static auto RawTypeKey(
-    TypeAst const *t, TypeSymbol const *given, Scope const &scope) -> TypeKeyParts;
+    TypeAst const *t, TypeSymbol const *given, Scope const &scope) -> TypeKey;
 
   /// A value no identity names, keyed as its spelling ("x.f()", or a name that is no comp generic), with the value
   /// recorded under it, its names recording what they mean here: the only way back to it ("Scope::CompAstOf").
@@ -286,7 +255,7 @@ namespace spp::analyse::scopes {
 
   /// An expression's identity, as a comp key: folded as it is
   /// built, as a type's key is normalised as it is built
-  /// ("VariantKey"), so "1 + 2" keys as "3". This is used to key
+  /// ("InstanceIdOfArgs"), so "1 + 2" keys as "3". This is used to key
   /// a comp generic.
   static auto RawCompKey(ExpressionAst const &expr, Scope const &scope) -> CompKey;
 }
@@ -321,6 +290,21 @@ auto spp::analyse::scopes::FindInSupScopesByName(Scope const &scope, Name const 
   return nullptr;
 }
 
+auto spp::analyse::scopes::FindByStamp(Scope const &scope, TypeAst const &type) -> TypeSymbol* {
+  const auto id = type.StampedTypeId();
+  return id != nullptr ? scope.FindBoundTypeSymbolById(id) : nullptr;
+}
+
+/// [CHECKED]
+auto spp::analyse::scopes::IsFromPrelude(
+  Ast const &ast) -> bool {
+  // The prelude is appended behind the author's code, so a
+  // position past what they wrote is one of its nodes. Read in
+  // the ast's own file.
+  const auto formatter = ErrorFormatter::Owning(&ast);
+  return formatter != nullptr and formatter->IsPastUserSource(ast.PosStart());
+}
+
 template <typename Symbol, typename Table>
 auto spp::analyse::scopes::AllSymbols(
   Scope const &scope, Table SymbolTable::*table, const bool exclusive, const bool sup_scope_search)
@@ -339,10 +323,10 @@ auto spp::analyse::scopes::AllSymbols(
 
 template <typename Symbol>
 auto spp::analyse::scopes::RaiseIfDuplicate(
-  Scope const &scope, Symbol const &existing, Symbol const &sym, const bool allowed, const StrView what)
+  Symbol const &existing, Symbol const &sym, const bool allowed, const StrView what)
   -> void {
-  const auto existing_from_prelude = scope.IsFromPrelude(*existing.Name);
-  if (existing_from_prelude != scope.IsFromPrelude(*sym.Name)) {
+  const auto existing_from_prelude = IsFromPrelude(*existing.Name);
+  if (existing_from_prelude != IsFromPrelude(*sym.Name)) {
     auto const &mine = existing_from_prelude ? sym : existing;
     RaiseIf<errors::SppIdentifierDuplicateError>(not allowed, ERR_ARGS(*mine.Name, what, mine.IsImport()));
   }
@@ -367,7 +351,6 @@ auto spp::analyse::scopes::BindingOf(
   ByParam const &find_by_param) -> Symbol* {
   // The binding function returns a symbol if that symbol's
   // binding parameter's id is the fixed id.
-  using asts::generate::common_types_precompiled::SELF_TYPE;
   const auto binding = [id](Symbol *found) -> Symbol* {
     return found != nullptr and found->BindsParamId == id ? found : nullptr;
   };
@@ -380,8 +363,7 @@ auto spp::analyse::scopes::BindingOf(
     if (const auto found = binding(find_by_param(*scope, id)); found != nullptr) { return found; }
 
     // Do a search in the class of the "Self" scope.
-    if (const auto self_sym = scope->InternalTable.TypeTable.Find(
-        SELF_TYPE->As<TypeIdentifierAst>());
+    if (const auto self_sym = scope->InternalTable.TypeTable.FindSelf();
       self_sym != nullptr
       and self_sym->IsSelf()
       and self_sym->LinkedScope != nullptr
@@ -425,21 +407,6 @@ auto spp::analyse::scopes::ShiftForNamespacedType(
   return {shifted_scope, type_parts.back()};
 }
 
-auto spp::analyse::scopes::CompOperatorToken(
-  const spp::StrView op)
-  -> spp::Opt<spp::lex::SppTokenType> {
-  using spp::lex::SppTokenType;
-  for (const auto tok : {
-         SppTokenType::TK_ADD, SppTokenType::TK_SUB, SppTokenType::TK_MUL, SppTokenType::TK_DIV, SppTokenType::TK_REM,
-         SppTokenType::TK_BIT_IOR, SppTokenType::TK_BIT_AND, SppTokenType::TK_BIT_XOR, SppTokenType::TK_BIT_SHL,
-         SppTokenType::TK_BIT_SHR, SppTokenType::TK_EQ, SppTokenType::TK_NE, SppTokenType::TK_LT, SppTokenType::TK_LE,
-         SppTokenType::TK_GT, SppTokenType::TK_GE, SppTokenType::KW_AND, SppTokenType::KW_OR
-       }) {
-    if (spp::lex::TokToString(tok) == op) { return tok; }
-  }
-  return spp::Nullopt;
-}
-
 auto spp::analyse::scopes::NamedInstance(
   Scope const &scope, TypeIdentifierAst const &name) -> Pair<TypeSymbol*, TypeId> {
   // Get the template the name's head names (the name without
@@ -450,18 +417,7 @@ auto spp::analyse::scopes::NamedInstance(
 
   // Otherwise, return the template and the identity the
   // name's generic args give its instance here.
-  return {tmpl, scope.InstanceIdOf(*tmpl, name.GnArgGroup->GetAllArgs(), tmpl->GnParams())};
-}
-
-SPP_ATTR_HOT auto spp::analyse::scopes::AppendKeyId(
-  TypeKeyParts &out, const TypeId id) -> void {
-  using namespace spp::analyse::scopes;
-  const auto whole = out.Key.Words.empty();
-  out.Key.PushSpliced(*id);
-  auto const &head = HeaderOf(id);
-  if (whole and head.Kind == TypeKey::Tag::Variant and head.Conv == 0) {
-    for (const auto m : head.VariantMembers) { out.VariantMembers.emplace_back(TypeKey(*m)); }
-  }
+  return {tmpl, scope.InstanceIdOf(*tmpl, name.GnArgGroup->Args, tmpl->GnParams())};
 }
 
 auto spp::analyse::scopes::AliasHeadOf(
@@ -474,18 +430,18 @@ auto spp::analyse::scopes::AliasHeadOf(
 }
 
 auto spp::analyse::scopes::KeyAliasTarget(
-  TypeKeyParts &out, TypeSymbol const &alias, TypeAst const *unresolved) -> void {
+  TypeKey &out, TypeSymbol const &alias, TypeAst const *unresolved) -> void {
   using spp::analyse::scopes::TypeKey;
   // Only the outermost keying of an alias expands it.
   const auto keying = spp::utils::functions::ScopedInsert(keying_aliases, &alias);
   if (not keying.Inserted()) {
-    out.Key.PushSymbol(&alias);
+    out.PushSymbol(&alias);
     return;
   }
   const auto target = alias.AliasTargetId();
   if (target == nullptr) {
-    if (unresolved != nullptr) { out.Key.PushText(TypeKey::Tag::Unresolved, unresolved->ToString()); }
-    else { out.Key.PushSymbol(&alias); }
+    if (unresolved != nullptr) { out.PushText(TypeKey::Tag::Unresolved, unresolved->ToString()); }
+    else { out.PushSymbol(&alias); }
     return;
   }
 
@@ -494,11 +450,11 @@ auto spp::analyse::scopes::KeyAliasTarget(
     KeyAliasTarget(out, *next, nullptr);
     return;
   }
-  AppendKeyId(out, target);
+  out.PushSpliced(*target);
 }
 
 auto spp::analyse::scopes::KeyStamped(
-  TypeKeyParts &out, Scope const &scope, TypeAst const &t) -> StampedKey {
+  TypeKey &out, Scope const &scope, TypeAst const &t) -> StampedKey {
   const auto written = t.LastTypePart()->StampedTypeId();
   if (written == nullptr) { return {.How = StampKeying::ByName}; }
   if (auto const *const alias = AliasHeadOf(written); alias != nullptr) {
@@ -516,7 +472,7 @@ auto spp::analyse::scopes::KeyStamped(
     ? scope.ReadIn(written)
     : nullptr;
   if (read != nullptr) {
-    AppendKeyId(out, read);
+    out.PushSpliced(*read);
     return {.How = StampKeying::Keyed};
   }
   // Not an alias: the symbol its stamp names here - a parameter's binding, a class, a made instance. One naming an
@@ -536,7 +492,7 @@ auto spp::analyse::scopes::KeyStamped(
   // terms as its arguments: that target read here.
   if (const auto target = named->AliasTargetId(); target != nullptr and HeaderOf(target).IsInstance()) {
     if (const auto target_read = scope.ReadIn(target); target_read != nullptr) {
-      AppendKeyId(out, target_read);
+      out.PushSpliced(*target_read);
       return {.How = StampKeying::Keyed};
     }
   }
@@ -544,7 +500,7 @@ auto spp::analyse::scopes::KeyStamped(
 }
 
 auto spp::analyse::scopes::KeyUnmade(
-  TypeKeyParts &out, Scope const &scope, TypeAst const &t) -> bool {
+  TypeKey &out, Scope const &scope, TypeAst const &t) -> bool {
   auto const &written_args = *t.LastTypePart()->GnArgGroup;
   auto const *head = scope.FindHeadSymbol(t);
 
@@ -558,11 +514,10 @@ auto spp::analyse::scopes::KeyUnmade(
     if (keying.Inserted() and alias.Params != nullptr and alias.WrittenIn != nullptr) {
       const auto recorded = spp::analyse::utils::type_resolution::RecordedArgsFor(
         written_args, *alias.Params, scope, *alias.WrittenIn);
-      const auto recorded_args = recorded | genex::views::ptr | genex::to<spp::Vec>();
       if (not recorded.empty()) {
-        if (const auto id = named->AliasTargetId(scope.ArgsIdOf(recorded_args, alias.Params.get())); id !=
+        if (const auto id = named->AliasTargetId(scope.ArgsIdOf(recorded, alias.Params.get())); id !=
           nullptr) {
-          AppendKeyId(out, id);
+          out.PushSpliced(*id);
           return true;
         }
       }
@@ -577,19 +532,19 @@ auto spp::analyse::scopes::KeyUnmade(
   const auto recorded = spp::analyse::utils::type_resolution::RecordedArgsFor(
     written_args, *head->Type->GnParamGroup, scope, *head->LinkedScope);
   if (recorded.empty()) { return false; }
-  AppendKeyId(out, scope.InstanceIdOf(*head, recorded | genex::views::ptr | genex::to<spp::Vec>()));
+  out.PushSpliced(*scope.InstanceIdOf(*head, recorded));
   return true;
 }
 
 auto spp::analyse::scopes::KeyBinding(
-  TypeKeyParts &out, TypeSymbol const &sym, TypeAst const *t) -> TypeSymbol const* {
+  TypeKey &out, TypeSymbol const &sym, TypeAst const *t) -> TypeSymbol const* {
   using namespace spp::analyse::scopes;
   using spp::asts::ConventionTag;
   using Tag = TypeKey::Tag;
 
   // A type pack's binding is its list.
   if (sym.BoundPack != nullptr) {
-    AppendKeyId(out, sym.BoundPack);
+    out.PushSpliced(*sym.BoundPack);
     return nullptr;
   }
 
@@ -597,14 +552,14 @@ auto spp::analyse::scopes::KeyBinding(
   // with a convention of its own.
   const auto held = sym.HeldConvention();
   if (held != ConventionTag::MOV and (t == nullptr or t->GetConvention() == nullptr)) {
-    out.Key.Push(Tag::Conv, static_cast<std::uint64_t>(held));
+    out.Push(Tag::Conv, static_cast<std::uint64_t>(held));
   }
 
   auto const *const bound = sym.AsBound();
   if (bound == &sym) {
     // Bound to "Self" ("Rhs=Self"): "Self", as reading the parameter means here.
     if (sym.BoundTypeVal != nullptr and sym.BoundTypeVal->IsSelfType()) {
-      out.Key.Push(Tag::TypeParam, 0);
+      out.Push(Tag::TypeParam, 0);
       return nullptr;
     }
     // Every other binding links to what it binds (an instance's argument is a symbol, a parameter or "Self"). One
@@ -636,52 +591,21 @@ auto spp::analyse::scopes::SelfOwnerIn(
   return {nullptr, nullptr};
 }
 
-auto spp::analyse::scopes::VariantKey(
-  TypeSymbol const &tmpl, Vec<TypeAst const*> const &members, Scope const &read_in) -> TypeKeyParts {
-  using namespace spp::analyse::scopes;
-  auto out = TypeKeyParts();
-  for (auto const *member : members) {
-    auto parts = RawTypeKey(member, nullptr, read_in);
-
-    // A pack bound to its list ("Bool or Rest" with "Rest" bound to "S32, Str") is the list's elements, as
-    // substitution has it ("SubstituteTypeId"): "Bool or S32 or Str".
-    const auto member_id = parts.VariantMembers.empty() ? InternTypeKey(TypeKey(parts.Key)) : nullptr;
-    auto flat = spp::Vec<TypeKey>();
-    if (IsPackTypeId(member_id)) {
-      for (const auto elem : HeaderOf(member_id).PackElements) {
-        auto const &elem_head = HeaderOf(elem);
-        if (elem_head.Kind != TypeKey::Tag::Variant or elem_head.Conv != 0) { flat.emplace_back(*elem); }
-        else { for (const auto m : elem_head.VariantMembers) { flat.emplace_back(*m); } }
-      }
-    }
-    else if (parts.VariantMembers.empty()) { flat.emplace_back(std::move(parts.Key)); }
-    else { flat = std::move(parts.VariantMembers); }
-    for (auto &m : flat) {
-      if (not genex::contains(out.VariantMembers, m)) { out.VariantMembers.emplace_back(std::move(m)); }
-    }
-  }
-  out.VariantMembers |= genex::actions::sort([](auto const &a, auto const &b) { return StableKeyLess(a, b); });
-  out.Key.Push(TypeKey::Tag::Variant);
-  out.Key.PushSymbol(&tmpl);
-  for (auto const &m : out.VariantMembers) { out.Key.PushTypePart(InternTypeKey(TypeKey(m))); }
-  return out;
-}
-
 SPP_ATTR_HOT auto spp::analyse::scopes::RawTypeKey(
-  TypeAst const *t, TypeSymbol const *given, Scope const &scope) -> TypeKeyParts {
-  auto out = TypeKeyParts();
+  TypeAst const *t, TypeSymbol const *given, Scope const &scope) -> TypeKey {
+  auto out = TypeKey();
 
   if (t != nullptr) {
     // If a convention is present, push it into the key. Only
     // used for & and &mut.
     if (const auto conv = t->GetConvention(); conv != nullptr) {
-      out.Key.Push(TypeKey::Tag::Conv, static_cast<std::uint64_t>(conv->Tag()));
+      out.Push(TypeKey::Tag::Conv, static_cast<std::uint64_t>(conv->Tag()));
     }
 
     // If the type is the "Self" type, push parameter 0 into
     // the key, and return because there will not be any more.
     if (t->IsSelfType()) {
-      out.Key.Push(TypeKey::Tag::TypeParam, 0);
+      out.Push(TypeKey::Tag::TypeParam, 0);
       return out;
     }
   }
@@ -697,8 +621,17 @@ SPP_ATTR_HOT auto spp::analyse::scopes::RawTypeKey(
   if (sym == nullptr and t != nullptr and not t->LastTypePart()->GnArgGroup->Args.empty()
     and KeyUnmade(out, scope, *t)) { return out; }
   if (sym == nullptr) {
-    out.Key.PushText(TypeKey::Tag::Unresolved, t->ToString());
+    out.PushText(TypeKey::Tag::Unresolved, t->ToString());
     return out;
+  }
+
+  // A "use" of a template named bare is that template named bare (not its target over the parameters the "use" took
+  // from it, "Foo[A=A]"): not a type yet, its arguments filled where it is analysed, as "KeyUnmade" follows a "use".
+  if (sym->IsImport() and (t == nullptr or t->LastTypePart()->GnArgGroup->Args.empty())) {
+    if (auto const *const target = sym->UseTarget(); target->IsBareTemplate()) {
+      out.PushSymbol(target);
+      return out;
+    }
   }
 
   // A type resolved to "sym": an alias as its target, a binding as what it is bound to, a parameter by its
@@ -713,11 +646,11 @@ SPP_ATTR_HOT auto spp::analyse::scopes::RawTypeKey(
     if (sym == nullptr) { return out; }
   }
   if (sym->Kind == TypeKind::GnTypeParam) {
-    out.Key.Push(TypeKey::Tag::TypeParam, static_cast<std::uint64_t>(sym->OwnParamId));
+    out.Push(TypeKey::Tag::TypeParam, static_cast<std::uint64_t>(sym->OwnParamId));
   }
-  else if (sym->Kind == TypeKind::Self) { out.Key.Push(TypeKey::Tag::TypeParam, 0); }
-  else if (sym->Kind == TypeKind::Cls and sym->InstanceOf != nullptr) { AppendKeyId(out, sym->Id); }
-  else { out.Key.PushSymbol(sym); }
+  else if (sym->Kind == TypeKind::Self) { out.Push(TypeKey::Tag::TypeParam, 0); }
+  else if (sym->Kind == TypeKind::Cls and sym->InstanceOf != nullptr) { out.PushSpliced(*sym->Id); }
+  else { out.PushSymbol(sym); }
   return out;
 }
 
@@ -756,13 +689,14 @@ auto spp::analyse::scopes::IsBoolOperand(ExpressionAst const &expr, CompKey cons
   using Part = CompKey::Part;
   if (key.AsBool() != nullptr) { return true; }
   if (key.Kind == Part::Op) {
-    return genex::contains(Vec<StrView>{"==", "!=", "<", "<=", ">", ">=", "and", "or"}, StrView(key.Text));
+    const auto op = spp::lex::BinaryOperatorOf(key.Text);
+    return op.has_value() and spp::lex::IsBoolYieldingOperator(*op);
   }
   if (key.Kind != Part::Param) { return false; }
   const auto id = expr.To<spp::asts::IdentifierAst>();
   auto const *const var = id != nullptr ? scope.FindVarSymbol(id) : nullptr;
   return var != nullptr and var->Type != nullptr
-    and spp::analyse::utils::type_predicates::IsTypeBool(TypeRef::Of(*var->Type, scope), scope);
+    and spp::analyse::utils::type_predicates::IsTypeBool(var->TypeRefIn(scope), scope);
 }
 
 /// [CHECKED]
@@ -774,13 +708,11 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // and "1.50_f64". A float is its value in its type's format,
   // as a folded one is ("FoldCompValues"), so "0.1_f32" and
   // "0.05_f32 + 0.05_f32" are one value too. One the type
-  // cannot hold is kept as written, for E16.
+  // cannot hold is kept as written (opaque), for E16.
   if (auto key = spp::analyse::utils::comp_time_intrinsics::ValueKeyOf(expr); key.has_value()) {
     return std::move(*key);
   }
-  if (const auto lit = expr.To<FloatLiteralAst>(); lit != nullptr) {
-    return CompKey::OfFloat(lit->BigVal(), lit->TypeOrDefault());
-  }
+  if (expr.To<FloatLiteralAst>() != nullptr) { return RecordedOpaque(expr, scope); }
 
   // A "cmp" constant ("k", "ns::k") is its value, keyed where
   // it is declared, as a literal is: "f[k]" and "f[5]" with
@@ -791,10 +723,33 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
 
   // A tuple value of elements, recursively interning the
   // inner elements.
+  const auto elems_of = [&scope](auto const &elems) {
+    auto out = Vec<CompId>();
+    for (auto const &elem : elems) { out.push_back(InternCompKey(RawCompKey(*elem, scope))); }
+    return out;
+  };
   if (const auto tup = expr.To<TupleLiteralAst>(); tup != nullptr) {
-    auto elems = Vec<CompId>();
-    for (auto const &elem : tup->Elems) { elems.push_back(InternCompKey(RawCompKey(*elem, scope))); }
-    return CompKey::OfTuple(std::move(elems));
+    return CompKey::OfTuple(elems_of(tup->Elems));
+  }
+
+  // An array value of elements, as a tuple's. A repeated one
+  // ("[x; 2_uz]") is the array of its copies once its count is
+  // a value, so "[1_u64; 2_uz]" and "[1_u64, 1_u64]" are one
+  // value; a count that is not ("[x; k]"), is too large to write
+  // out as a key ("kMaxExpandedRepeat"), or is 0 (no elements to
+  // rebuild the literal from, "CompAstOf"), keeps its spelling.
+  if (const auto arr = expr.To<ArrayLiteralExplicitElementsAst>(); arr != nullptr) {
+    return CompKey::OfArray(elems_of(arr->Elems));
+  }
+
+  if (const auto rep = expr.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
+    const auto size = RawCompKey(*rep->Size, scope);
+    const auto count = U64Of(&size);
+    constexpr auto kMaxExpandedRepeat = 4096uz;
+    if (count.has_value() and *count > 0 and *count <= kMaxExpandedRepeat) {
+      const auto elem = InternCompKey(RawCompKey(*rep->Elem, scope));
+      return CompKey::OfArray(Vec<CompId>(static_cast<std::size_t>(*count), elem));
+    }
   }
 
   // For a parenthesis expression, extract the inner
@@ -823,13 +778,10 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // one value when both operands are values.
   if (const auto bin = expr.To<BinaryExpressionAst>(); bin != nullptr) {
     if (const auto [lhs, rhs] = bin->Operands(); lhs != nullptr and rhs != nullptr) {
-      const auto op = spp::lex::TokToString(bin->TokOp->TokenType);
-      auto lhs_key = RawCompKey(*lhs, scope);
-      auto rhs_key = RawCompKey(*rhs, scope);
-      if (lhs_key.Kind == CompKey::Part::Value and rhs_key.Kind == CompKey::Part::Value) {
-        if (auto folded = FoldCompValues(op, lhs_key, rhs_key); folded.has_value()) { return std::move(*folded); }
-      }
-      return CompKey::OfOp(op, InternCompKey(std::move(lhs_key)), InternCompKey(std::move(rhs_key)));
+      // The operands keyed in order, left then right (as arguments, their order would be unspecified).
+      const auto lhs_id = InternCompKey(RawCompKey(*lhs, scope));
+      const auto rhs_id = InternCompKey(RawCompKey(*rhs, scope));
+      return FoldOrOp(spp::lex::TokToString(bin->TokOp->TokenType), lhs_id, rhs_id);
     }
   }
 
@@ -840,11 +792,8 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
     pf != nullptr and pf->Op->To<PostfixExpressionOperatorKeywordNotAst>() != nullptr) {
     auto operand = RawCompKey(*pf->Lhs, scope);
     if (not IsBoolOperand(*pf->Lhs, operand, scope)) { return RecordedOpaque(expr, scope); }
-    auto false_key = CompKey::OfBool(false);
-    if (operand.Kind == CompKey::Part::Value) {
-      if (auto folded = FoldCompValues("==", operand, false_key); folded.has_value()) { return std::move(*folded); }
-    }
-    return CompKey::OfOp("==", InternCompKey(std::move(operand)), InternCompKey(std::move(false_key)));
+    const auto operand_id = InternCompKey(std::move(operand));
+    return FoldOrOp("==", operand_id, InternCompKey(CompKey::OfBool(false)));
   }
 
   // A constant named through a type ("Self::mo_seq_cst",
@@ -859,17 +808,25 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
       ? SelfOwnerIn(scope)
       : Pair<TypeId, Scope const*>{scope.TypeIdOf(*lhs_type), nullptr};
 
-    if (owner != nullptr) {
-      const auto read = IsClosedTypeId(owner)
-        ? utils::comp_generics::FindCompMemberId(owner, member->Name->ToView(), self_block)
-        : nullptr;
+    if (owner != nullptr) { return *utils::comp_generics::MemberCompId(owner, member->Name->NameId(), self_block); }
+  }
 
-      if (read != nullptr) { return *read; }
-      return CompKey::OfMember(TypeIdWord(owner), member->Name->ToView());
+  // An element of a pack, a tuple or an array ("ws.0"): the element once the indexed identity has its elements, else
+  // the operation "." over it, read through by substitution ("CompElementOf").
+  if (const auto pf = expr.To<PostfixExpressionAst>(); pf != nullptr) {
+    const auto access = pf->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
+    if (const auto index = access != nullptr ? access->ElementIndex() : Nullopt; index.has_value()) {
+      const auto of = InternCompKey(RawCompKey(*pf->Lhs, scope));
+      if (const auto element = CompElementOf(of, *index); element != nullptr) { return *element; }
+      if (not of->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Opaque; })) {
+        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(static_cast<std::int64_t>(*index)), "uz")));
+      }
     }
   }
 
   // Anything else is its spelling ("x.f()").
+  // Todo: an object value ("Some(val=n)") has no part either, so it never unifies with another spelling, nor is it
+  //  rewritten under a substitution (".triages/docs_open/comp-object-keys.md").
   return RecordedOpaque(expr, scope);
 }
 
@@ -898,6 +855,10 @@ auto spp::analyse::scopes::TypeStructureGeneration() -> std::uint64_t {
   return _TypeStructureGeneration;
 }
 
+auto spp::analyse::scopes::SupEditCount() -> std::uint64_t {
+  return _SupEditCount;
+}
+
 /// [CHECKED]
 auto spp::analyse::scopes::BumpTypeStructureGeneration() -> void {
   // A change in the sup-scope or overall scope-reaching
@@ -914,33 +875,27 @@ spp::analyse::scopes::Scope::Scope(
   Name(std::move(name)),
   Parent(parent),
   AstNode(ast),
-  LinkedTypeSymbol(nullptr),
-  LinkedNamespaceSymbol(nullptr),
   NonGnScope(this),
   _ErrorFormatter(error_formatter) {
   spp::utils::stats::Bump(spp::utils::stats::Counter::ScopesCreated);
 }
 
-spp::analyse::scopes::Scope::Scope(Scope const &other) :
-  Scope(other, std::numeric_limits<std::size_t>::max()) {
-}
-
-spp::analyse::scopes::Scope::Scope(Scope const &other, const std::size_t depth) :
+spp::analyse::scopes::Scope::Scope(Scope const &other, const std::size_t depth, const std::size_t own_depth) :
   Name(other.Name),
   Parent(other.Parent),
   AstNode(other.AstNode),
   LinkedTypeSymbol(other.LinkedTypeSymbol),
   LinkedNamespaceSymbol(other.LinkedNamespaceSymbol),
   NonGnScope(other.NonGnScope),
-  Deferred(other.Deferred),
   _ErrorFormatter(nullptr) {
   spp::utils::stats::Bump(spp::utils::stats::Counter::ScopesCopied);
-  InternalTable.ShallowCopyFrom(other.InternalTable);
+  if (own_depth > 0) { InternalTable.DeepCopyFrom(other.InternalTable); }
+  else { InternalTable.ShallowCopyFrom(other.InternalTable); }
 
   // Copy the children recursively, as far down as asked.
   if (depth == 0) { return; }
   for (auto const &child_scope : other.Children) {
-    auto child_copy = MakeUnique<Scope>(*child_scope, depth - 1);
+    auto child_copy = MakeUnique<Scope>(*child_scope, depth - 1, own_depth > 0 ? own_depth - 1 : 0);
     child_copy->Parent = this;
     Children.emplace_back(std::move(child_copy));
   }
@@ -986,16 +941,6 @@ auto spp::analyse::scopes::Scope::GetErrorFormatter() const -> ErrorFormatter* {
     : Parent->GetErrorFormatter();
 }
 
-/// [CHECKED]
-auto spp::analyse::scopes::Scope::IsFromPrelude(
-  Ast const &ast) const -> bool {
-  // The prelude is appended behind the author's code, so a
-  // position past what they wrote is one of its nodes. Read in
-  // the ast's own file.
-  const auto formatter = ErrorFormatter::Owning(&ast);
-  return formatter != nullptr and formatter->IsPastUserSource(ast.PosStart());
-}
-
 auto spp::analyse::scopes::Scope::IsInTemplate() const -> bool {
   for (auto const *s = this; s != nullptr; s = s->Parent) {
     if (genex::any_of(s->GetAllTypeSymbols(true), [](auto const *sym) { return sym->Kind == TypeKind::GnTypeParam; })) {
@@ -1008,59 +953,36 @@ auto spp::analyse::scopes::Scope::IsInTemplate() const -> bool {
   return false;
 }
 
-/// [CHECKED]
-auto spp::analyse::scopes::Scope::GetGns() const -> Vec<Unique<GenericArgumentAst>> {
-  // Create the symbols list. Each binding is kept beside the depth
-  // of the scope declaring the parameter it binds, which orders
-  // them: an enclosing declaration's generics (a "sup" block's)
-  // before a nested one's (a method's own), whatever order the
-  // bindings were registered in.
-  const auto scopes = GetAncestors();
-  auto syms = Vec<Pair<std::size_t, Unique<GenericArgumentAst>>>();
-  auto type_names = Vec<Shared<TypeIdentifierAst>>();
-  auto comp_names = Vec<Shared<IdentifierAst>>();
+auto spp::analyse::scopes::Scope::BoundGns() const -> Vec<BoundGn> {
+  // Each binding beside the depth of the scope declaring the parameter it binds, which orders them whatever order
+  // they were registered in. Bindings only: an unbound parameter is no generic of this scope.
+  auto found = Vec<Pair<std::size_t, BoundGn>>();
+  auto type_names = Vec<spp::utils::InternedId>();
+  auto comp_names = Vec<spp::utils::InternedId>();
   const auto declared_depth = [](auto const *param) {
     return param != nullptr and param->ScopeDefinedIn != nullptr ? param->ScopeDefinedIn->GetAncestors().size() : 0uz;
   };
-
-  // Check each ancestor scope, accumulating generic type
-  // and comp symbols.
-  for (const auto scope : scopes) {
-    auto all_type_syms = scope->GetAllTypeSymbols(true)
-      | genex::views::filter([](auto const &sym) { return sym->IsGn(); })
-      | genex::to<Vec>();
-
-    auto all_comp_syms = scope->GetAllVarSymbols(true)
-      | genex::views::filter([](auto const &sym) { return sym->IsGn(); })
-      | genex::to<Vec>();
-
-    // Bindings only, of both kinds: an unbound parameter
-    // is no generic argument of this scope.
-    for (auto const &t : all_type_syms) {
-      if (t->Kind == TypeKind::GnTypeParam) { continue; }
+  for (auto const *const scope : GetAncestors()) {
+    for (auto const *const t : scope->GetAllTypeSymbols(true)) {
+      if (not t->IsGn() or t->Kind == TypeKind::GnTypeParam) { continue; }
       if (t->LinkedSymbol() == t and t->BoundTypeVal == nullptr) { continue; }
-      if (genex::contains(type_names, *t->Name, genex::meta::deref)) { continue; }
+      if (genex::contains(type_names, t->Name->NameId())) { continue; }
+      type_names.emplace_back(t->Name->NameId());
       auto const *const param = t->BindsParamId != 0 ? FindGnTypeParamById(t->BindsParamId) : nullptr;
-      syms.emplace_back(declared_depth(param), GenericArgumentAst::FromSymbol(*t));
-      type_names.emplace_back(t->Name);
+      found.emplace_back(declared_depth(param), BoundGn{t->BindsParamId, t, nullptr, TypeIdOfSymbol(*t)});
     }
-
-    for (auto const &v : all_comp_syms) {
-      if (genex::contains(comp_names, *v->Name, genex::meta::deref)) { continue; }
-      if (v->Kind == VariableKind::GnCompParam or v->BoundCompVal() == nullptr) { continue; }
+    for (auto const *const v : scope->GetAllVarSymbols(true)) {
+      if (not v->IsGn() or v->Kind == VariableKind::GnCompParam or v->BoundCompVal() == nullptr) { continue; }
+      if (genex::contains(comp_names, v->Name->NameId())) { continue; }
+      comp_names.emplace_back(v->Name->NameId());
       auto const *const param = v->BindsParamId != 0 ? FindGnCompParamById(v->BindsParamId) : nullptr;
-      syms.emplace_back(declared_depth(param), GenericArgumentAst::FromSymbol(*v));
-      comp_names.emplace_back(v->Name);
+      found.emplace_back(declared_depth(param), BoundGn{v->BindsParamId, nullptr, v, CompIdOfSymbol(*v)});
     }
   }
 
   // Outermost declaration first; ties keep the order found.
-  // Todo: genex::actions::stable_sort
-  std::stable_sort(syms.begin(), syms.end(), [](auto const &a, auto const &b) { return a.first < b.first; });
-  auto out = Vec<Unique<GenericArgumentAst>>();
-  out.reserve(syms.size());
-  for (auto &[_, arg] : syms) { out.emplace_back(std::move(arg)); }
-  return out;
+  std::stable_sort(found.begin(), found.end(), [](auto const &a, auto const &b) { return a.first < b.first; });
+  return found | genex::views::transform([](auto const &f) { return f.second; }) | genex::to<Vec>();
 }
 
 /// [CHECKED]
@@ -1084,7 +1006,7 @@ auto spp::analyse::scopes::Scope::AddVarSymbolCheckConflict(
     const auto is_functional = existing_sym->Kind == VariableKind::FnMock;
     const auto is_shadowed_import = existing_sym->IsImport() and not sym->IsImport();
     RaiseIfDuplicate(
-      *this, *existing_sym, *sym, is_functional or is_shadowed_import, "comptime variable identifier");
+      *existing_sym, *sym, is_functional or is_shadowed_import, "comptime variable identifier");
   }
 
   // Add a variable symbol to the corresponding symbol table.
@@ -1112,7 +1034,7 @@ auto spp::analyse::scopes::Scope::AddTypeSymbolCheckConflict(
     // that declares the function, so another block's is met
     // here; it is the same mock, not a redefinition.
     RaiseIfDuplicate(
-      *this, *existing_sym, *sym, existing_sym->IsMock(), "type identifier");
+      *existing_sym, *sym, existing_sym->IsMock(), "type identifier");
   }
 
   // Add a type symbol to the corresponding symbol table.
@@ -1154,10 +1076,33 @@ auto spp::analyse::scopes::Scope::RecordLetBinding(Shared<VariableSymbol> const 
   if (not genex::contains(LetBindings, sym)) { LetBindings.emplace_back(sym); }
 }
 
+auto spp::analyse::scopes::Scope::DeclareLetBinding(Shared<VariableSymbol> const &sym) -> void {
+  // A loop's second pass declares the same binding again.
+  AddVarSymbol(sym);
+  if (not genex::contains(Reached, sym.get())) { Reached.emplace_back(sym.get()); }
+  Declarations.emplace_back(sym.get());
+}
+
+auto spp::analyse::scopes::Scope::TemporaryHome() -> Scope* {
+  auto *home = this;
+  while (home->IsOperandScope and home->Parent != nullptr) { home = home->Parent; }
+  return home;
+}
+
+auto spp::analyse::scopes::Scope::DeclareBoundWhenTrue(
+  Vec<Shared<VariableSymbol>> const &bindings) -> void {
+  for (auto const &binding : bindings) {
+    RecordLetBinding(binding);
+    DeclareLetBinding(binding);
+  }
+}
+
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::HideLetBindings() -> void {
   // Earlier shadows have already been replaced, so remove the
   // instance from this symbol table that remains.
+  Reached.clear();
+  Declarations.clear();
   for (auto const &sym : LetBindings) {
     if (InternalTable.VarTable.Find(sym->Name.get()) == sym.get()) {
       InternalTable.VarTable.Rem(sym->Name.get());
@@ -1176,6 +1121,7 @@ auto spp::analyse::scopes::Scope::RevealLetBindings() -> void {
   const auto own = [this](VariableSymbol const *held) {
     return genex::any_of(LetBindings, [held](auto const &b) { return b.get() == held; });
   };
+  Reached = LetBindings | genex::views::transform([](auto const &b) { return b.get(); }) | genex::to<Vec>();
   auto placed = Set<spp::utils::InternedId>();
   for (auto const &sym : LetBindings | genex::views::reverse) {
     if (not placed.insert(sym->Name->NameId()).second) { continue; }
@@ -1201,6 +1147,8 @@ auto spp::analyse::scopes::Scope::UnrecordLetBinding(IdentifierAst const &name) 
   // this to hide the captures post-processing.
   LetBindings |= genex::actions::remove_if(
     [&name](auto const &sym) { return *sym->Name == name; });
+  Reached |= genex::actions::remove_if(
+    [&name](auto const *sym) { return *sym->Name == name; });
 }
 
 /// [CHECKED]
@@ -1222,6 +1170,15 @@ auto spp::analyse::scopes::Scope::GetAllVarSymbols(
   const bool exclusive, const bool sup_scope_search) const -> Vec<VariableSymbol*> {
   return AllSymbols<VariableSymbol>(
     *this, &SymbolTable::VarTable, exclusive, sup_scope_search);
+}
+
+auto spp::analyse::scopes::Scope::GetOwners() const -> Vec<VariableSymbol*> {
+  // The table first, in its own order, so a scope's errors come as they did before displaced bindings were seen.
+  auto owners = GetAllVarSymbols(true);
+  for (auto *const sym : Reached) {
+    if (not genex::contains(owners, sym)) { owners.emplace_back(sym); }
+  }
+  return owners;
 }
 
 /// [CHECKED]
@@ -1306,13 +1263,15 @@ auto spp::analyse::scopes::Scope::FindBoundVarSymbolById(
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::FindVarSymbolOutermost(
-  Ast const &expr) const -> Pair<VariableSymbol*, Scope const*> {
+  Ast const &expr_written) const -> Pair<VariableSymbol*, Scope const*> {
+  // "(x)" is "x" ("asts::Unparenthesised").
+  auto const &expr = *asts::Unparenthesised(&expr_written);
   if (IsRuntimeMemberAccess(&expr)) {
     // Keep moving into the left-hand-side until there is
     // no left-hand-side: "a.b.c" becomes "a".
     auto adjusted_name = &expr;
     while (IsRuntimeMemberAccess(adjusted_name) or IsDeref(adjusted_name)) {
-      adjusted_name = adjusted_name->To<PostfixExpressionAst>()->Lhs.get();
+      adjusted_name = asts::Unparenthesised(adjusted_name->To<PostfixExpressionAst>()->Lhs.get());
     }
 
     // Get the symbol (will be in this scope), and return
@@ -1359,11 +1318,9 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
   // If a type has been stamped with an identity, then lookup
   // the symbol by the stamped id. If found, return it.
   if (not exclusive) {
-    if (const auto type_id = sym_name->StampedTypeId(); type_id != nullptr) {
-      if (const auto found = FindBoundTypeSymbolById(type_id); found != nullptr) {
-        spp::utils::stats::Bump(spp::utils::stats::Counter::TypeSymbolLookupsByStamp);
-        return found;
-      }
+    if (const auto found = FindByStamp(*this, *sym_name); found != nullptr) {
+      spp::utils::stats::Bump(spp::utils::stats::Counter::TypeSymbolLookupsByStamp);
+      return found;
     }
   }
 
@@ -1384,11 +1341,7 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
   // Re-try the stamped bind lookup now that the qualification
   // had been done by the scopes.
   if (not exclusive and sym_name_extracted != sym_name) {
-    if (const auto written = sym_name_extracted->StampedTypeId(); written != nullptr) {
-      if (const auto found = FindBoundTypeSymbolById(written); found != nullptr) {
-        return found;
-      }
-    }
+    if (const auto found = FindByStamp(*this, *sym_name_extracted); found != nullptr) { return found; }
   }
 
   // An instantiation is answered by identity alone: its template
@@ -1472,11 +1425,11 @@ auto spp::analyse::scopes::Scope::ReadIn(const TypeId written) const -> TypeId {
 }
 
 auto spp::analyse::scopes::Scope::ReadCompIn(const CompId written) const -> CompId {
-  // The comp parameters it names, each replaced by what this scope binds it to.
+  // The parameters it names, each replaced by what this scope binds it to: its comp parameters, and those of a type it
+  // names a constant through ("Box[T]::n"), as "ReadIn".
   if (written == nullptr) { return nullptr; }
-  auto params = TypeIdParams();
-  params.CompParams = ParamsNamedBy(written);
-  if (params.CompParams.empty()) { return written; }
+  auto const &params = ParamsNamedBy(written);
+  if (params.IsEmpty()) { return written; }
   return SubstituteCompId(written, _BindingsOf(params));
 }
 
@@ -1503,7 +1456,7 @@ auto spp::analyse::scopes::Scope::_BindingsOf(TypeIdParams const &params) const 
     // Record the type id -> type id substitution into the
     // type params map on the overall substitution (a pack's
     // binding is its list).
-    subst.TypeParams.emplace_back(gn_param_id, bound);
+    subst.Bind(gn_param_id, bound);
   }
 
   // For every comp parameter, get the comp symbol for each
@@ -1523,7 +1476,7 @@ auto spp::analyse::scopes::Scope::_BindingsOf(TypeIdParams const &params) const 
     // Record the comp id -> comp id substitution into the
     // comp params map on the overall substitution (a pack's
     // binding is its list).
-    subst.CompParams.emplace_back(comp, bound);
+    subst.Bind(comp, bound);
   }
 
   return subst;
@@ -1531,7 +1484,7 @@ auto spp::analyse::scopes::Scope::_BindingsOf(TypeIdParams const &params) const 
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::ArgsIdOf(
-  Vec<GenericArgumentAst*> const &args,
+  const Span<Unique<GenericArgumentAst> const> args,
   GenericParameterGroupAst const *params) const -> TypeId {
   // Start with an empty instance key. This will get built upon
   // as the generics are considered.
@@ -1545,22 +1498,13 @@ auto spp::analyse::scopes::Scope::ArgsIdOf(
   // fills are one; an element that is a bound pack is spliced in. Anything past the parameters stays positional. A keyword naming no parameter is rejected before anything is keyed (E46), so reaching one here is a
   // bug. A comp argument is its value's identity: folded where closed, its parameters by identity where not.
   const auto targets = params != nullptr
-    ? utils::type_resolution::ParamsBoundByArgs(args, params->GetAllParams())
+    ? utils::type_resolution::ParamsBoundByArgs(args, params->Params)
     : Vec<GenericParameterAst*>();
   // The parameter a keyword names: the one its name records ("Self", 0, included), else the one of that name in
   // "params"; none for a name that is no parameter.
   const auto param_named = [params](TypeIdentifierAst const &name) -> Opt<std::uint64_t> {
-    if (const auto stamped = name.StampedTypeId(); stamped != nullptr) {
-      auto const &head = HeaderOf(stamped);
-      if (head.Kind == TypeKey::Tag::TypeParam) { return head.TypeParamId; }
-    }
-    if (params == nullptr) { return Nullopt; }
-    for (auto const *param : params->GetAllParams()) {
-      if (param->ParamId() != 0 and param->Name->As<TypeIdentifierAst>()->ToView() == name.ToView()) {
-        return param->ParamId();
-      }
-    }
-    return Nullopt;
+    if (const auto pid = TypeParamIdOf(name.StampedTypeId()); pid.has_value()) { return pid; }
+    return params != nullptr ? params->ParamIdNamed(name.NameId()) : Nullopt;
   };
 
   auto const *const pack = params != nullptr and params->GetVariadicParam() != nullptr
@@ -1571,10 +1515,9 @@ auto spp::analyse::scopes::Scope::ArgsIdOf(
   auto const *const comp_pack = pack != nullptr and pack->IsCompParam() ? pack : nullptr;
   auto pack_elems = Vec<TypeAst const*>();
   auto comp_pack_elems = Vec<CompId>();
-  auto comp_pack_unkeyed = false;
 
   for (auto i = 0uz; i < args.size(); ++i) {
-    const auto arg = args[i];
+    auto const *const arg = args[i].get();
     const auto param = arg->KeywordName() == nullptr and i < targets.size() ? targets[i] : nullptr;
 
     // An element of the type pack: gathered into its list, keyed below.
@@ -1583,10 +1526,7 @@ auto spp::analyse::scopes::Scope::ArgsIdOf(
       continue;
     }
     if (comp_pack != nullptr and param == comp_pack and arg->IsCompArg()) {
-      const auto elem = CompIdOf(*arg->CompVal);
-      if (elem == nullptr) { comp_pack_unkeyed = true; }
-      else if (IsPackCompId(elem)) { comp_pack_elems.append_range(elem->Kids); }
-      else { comp_pack_elems.push_back(elem); }
+      comp_pack_elems.push_back(CompIdOf(*arg->CompVal));
       continue;
     }
 
@@ -1614,7 +1554,7 @@ auto spp::analyse::scopes::Scope::ArgsIdOf(
     // Once the name has been pushed into the key, we push the
     // type or comp value in afterwards. Note the asymmetric calls
     // below, because types can be unresolved but still need keying.
-    if (arg->IsTypeArg()) { key.PushTypePart(InternTypeKey(_TypeKey(*arg->TypeVal))); }
+    if (arg->IsTypeArg()) { key.PushTypePart(InternTypeKey(RawTypeKey(arg->TypeVal.get(), nullptr, *this))); }
     if (arg->IsCompArg()) { key.PushCompPart(CompIdOf(*arg->CompVal)); }
   }
 
@@ -1625,7 +1565,7 @@ auto spp::analyse::scopes::Scope::ArgsIdOf(
   }
   if (comp_pack != nullptr) {
     key.Push(TypeKey::Tag::Arg, comp_pack->ParamId());
-    key.PushCompPart(comp_pack_unkeyed ? nullptr : InternCompKey(CompKey::OfPack(std::move(comp_pack_elems))));
+    key.PushCompPart(CompPackIdOf(comp_pack_elems));
   }
 
   // Finally, intern the instance key into a type id, which is the
@@ -1637,7 +1577,7 @@ auto spp::analyse::scopes::Scope::PackIdOfElements(
   Vec<TypeAst const*> const &elems) const -> TypeId {
   auto ids = Vec<TypeId>();
   for (auto const *elem : elems) {
-    const auto id = InternTypeKey(_TypeKey(*elem));
+    const auto id = InternTypeKey(RawTypeKey(elem, nullptr, *this));
     if (IsPackTypeId(id)) { ids.append_range(HeaderOf(id).PackElements); }
     else { ids.push_back(id); }
   }
@@ -1646,39 +1586,19 @@ auto spp::analyse::scopes::Scope::PackIdOfElements(
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::InstanceIdOf(
-  TypeSymbol const &named, Vec<GenericArgumentAst*> const &args,
+  TypeSymbol const &named, const Span<Unique<GenericArgumentAst> const> args,
   GenericParameterGroupAst const *params) const -> TypeId {
   // Keyed under the template its instances are filed under: through
   // a "use" of a class, that class, so the instance has one identity
   // whichever name reached it ("TypeSymbol::InstanceTemplate").
   auto const &head = *named.InstanceTemplate();
 
-  // Get the template of the symbol, if the symbol is an instantiation,
-  // otherwise it is itself, a template.
-  using asts::generate::common_types_precompiled::VAR;
-  const auto tmpl = head.InstanceOf != nullptr ? head.InstanceOf : &head;
-
-  // Handle the case where the input symbol is not an alias, and the
-  // template is the variant type template (Var).
-  if (head.Alias == nullptr and tmpl == PrecompiledTemplate(*VAR, *this)) {
-    // Its members are its pack's elements, positionally. A pack
-    // named among them ("Var[Variants]" in its own block) is the
-    // member that stands for all of them, as a pattern binds it,
-    // or its list where it is bound ("VariantKey").
-    auto members = Vec<TypeAst const*>();
-    for (const auto arg : args) {
-      if (arg->KeywordName() == nullptr and arg->IsTypeArg()) { members.emplace_back(arg->TypeVal.get()); }
-    }
-
-    // Create a variant-based instance key and intern it into a
-    // type id.
-    return InternTypeKey(VariantKey(head, members, *this).Key);
-  }
-
-  // Otherwise, this is for any normal type, so build a type id
-  // based off of the args and the type: each argument keyed by the
-  // parameter it is for, of the template it is filed under unless
-  // the caller names the group.
+  // Each argument keyed by the parameter it is for, of the template
+  // it is filed under unless the caller names the group. A variant
+  // ("Var") is one too: its members are its pack's elements, put in
+  // their one order as it is keyed ("InstanceIdOfArgs"); a pack named
+  // among them ("Var[Variants]" in its own block) stands for all of
+  // them, or is its list where it is bound.
   return InstanceIdOfArgs(head, ArgsIdOf(args, params != nullptr ? params : head.GnParams()));
 }
 
@@ -1706,10 +1626,9 @@ auto spp::analyse::scopes::Scope::FindTypeSymbolById(const TypeId id) const -> T
       return self != nullptr ? self->AsBound() : nullptr;
     }
 
-    // For a generic instantiation or variant, find the actual
-    // instantiation based on the type id.
-    case TypeKey::Tag::Inst:
-    case TypeKey::Tag::Variant: {
+    // For a generic instantiation (a variant included), find the
+    // actual instantiation based on the type id.
+    case TypeKey::Tag::Inst: {
       const auto hit = ptr->Instances.find(BareOf(id));
       return hit != ptr->Instances.end() ? hit->second : nullptr;
     }
@@ -1797,21 +1716,6 @@ auto spp::analyse::scopes::Scope::TypeAstOf(const TypeId id) const -> Shared<Typ
         break;
       }
 
-      // For variant types, recursively convert each inner member
-      // of the variant, in the identity's order (its tags'). Build
-      // a variant type and insert the type arguments.
-      case TypeKey::Tag::Variant: {
-        auto members = Vec<Shared<TypeAst>>();
-        for (const auto member : head.VariantMembers) {
-          auto type = TypeAstOf(member);
-          if (type == nullptr) { return nullptr; }
-          members.emplace_back(std::move(type));
-        }
-        out = asts::generate::common_types::VariantType(0, std::move(members));
-        if (IsStampableTypeId(bare)) { out->LastTypePart()->StampTypeId(bare); }
-        break;
-      }
-
       default:
         Ice(std::format("unhandled type key tag: {}", static_cast<int>(head.Kind)));
     }
@@ -1847,14 +1751,19 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
 
     // For a tuple, or a comp pack (an instance binds one to its
     // tuple), convert each element, and then wrap the load inside
-    // a tuple literal ast.
+    // a tuple literal ast; an array's inside an array literal ast
+    // (a repeated one is spelled as its copies).
     case CompKey::Part::Tuple:
-    case CompKey::Part::Pack: {
+    case CompKey::Part::Pack:
+    case CompKey::Part::Array: {
       auto values = Vec<Unique<ExpressionAst>>();
       for (const auto elem : node.Kids) {
         auto value = CompAstOf(elem);
         if (value == nullptr) { return nullptr; }
         values.emplace_back(std::move(value));
+      }
+      if (node.Kind == CompKey::Part::Array) {
+        return MakeUnique<ArrayLiteralExplicitElementsAst>(nullptr, std::move(values), nullptr);
       }
       return MakeUnique<TupleLiteralAst>(nullptr, std::move(values), nullptr);
     }
@@ -1863,7 +1772,15 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
     // extract the operator token, and build the binary
     // expression back up.
     case CompKey::Part::Op: {
-      const auto tok = CompOperatorToken(node.Text);
+      if (node.Text == ".") {
+        auto of = CompAstOf(node.Kids[0]);
+        const auto index = U64Of(node.Kids[1]);
+        if (of == nullptr or not index.has_value()) { return nullptr; }
+        return MakeUnique<PostfixExpressionAst>(
+          std::move(of), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
+            nullptr, MakeShared<IdentifierAst>(0uz, std::to_string(*index))));
+      }
+      const auto tok = spp::lex::BinaryOperatorOf(node.Text);
       auto lhs = CompAstOf(node.Kids[0]);
       auto rhs = CompAstOf(node.Kids[1]);
       if (not tok.has_value() or lhs == nullptr or rhs == nullptr) { return nullptr; }
@@ -1887,7 +1804,7 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
       if (owner == nullptr) { return nullptr; }
       return MakeUnique<PostfixExpressionAst>(
         AstClone(owner.get()), MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
-          nullptr, MakeShared<IdentifierAst>(0uz, node.Text)));
+          nullptr, Shared<IdentifierAst>(IdentifierAst::OfNameId(node.Name))));
     }
 
     default:
@@ -1908,14 +1825,21 @@ auto spp::analyse::scopes::Scope::FoldedCompAstOf(
 auto spp::analyse::scopes::Scope::PartialTypeIdOf(TypeAst const &type) const -> TypeId {
   // Convert the type into an instance key, and then intern that
   // into the TypeId.
-  return InternTypeKey(_TypeKey(type));
+  return InternTypeKey(RawTypeKey(&type, nullptr, *this));
+}
+
+auto spp::analyse::scopes::Scope::HeadTypeId() const -> TypeId {
+  if (_HeadTypeId != nullptr) { return _HeadTypeId; }
+  const auto id = AstNode != nullptr ? TypeIdOf(*asts::AstName(AstNode)) : nullptr;
+  if (id != nullptr and not id->HasUnresolved) { _HeadTypeId = id; }
+  return id;
 }
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::TypeIdOf(TypeAst const &type) const -> TypeId {
   // Convert the type into an instance key. If the type is fully
   // resolved, intern it into the TypeId, otherwise return nullptr.
-  auto key = _TypeKey(type);
+  auto key = RawTypeKey(&type, nullptr, *this);
   return key.HasUnresolved ? nullptr : InternTypeKey(std::move(key));
 }
 
@@ -1923,15 +1847,13 @@ auto spp::analyse::scopes::Scope::TypeIdOf(TypeAst const &type) const -> TypeId 
 auto spp::analyse::scopes::Scope::CompIdOf(ExpressionAst const &value) const -> CompId {
   // Convert the comp into a comp node, and then intern that into
   // the CompId.
-  auto key = _CompKey(value);
-  return InternCompKey(std::move(key));
+  return InternCompKey(RawCompKey(value, *this));
 }
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::TypeIdOfSymbol(TypeSymbol const &sym) const -> TypeId {
-  // Key the type symbol into the scope, and read off the "Key"
-  // field (ignore unused "VariantMembers".
-  auto key = RawTypeKey(nullptr, &sym, *this).Key;
+  // Key the type symbol into the scope.
+  auto key = RawTypeKey(nullptr, &sym, *this);
   return key.HasUnresolved ? nullptr : InternTypeKey(std::move(key));
 }
 
@@ -1972,6 +1894,22 @@ auto spp::analyse::scopes::Scope::GetFinalChildScope() const -> Scope const* {
 }
 
 /// [CHECKED]
+auto spp::analyse::scopes::Scope::NsPath() const -> Vec<IdentifierAst const*> {
+  auto out = Vec<IdentifierAst const*>();
+  for (auto const *s = this; s != nullptr and s->Parent != nullptr; s = s->Parent) {
+    if (const auto ns = get_if<ScopeIdentifierName>(&s->Name); ns != nullptr) { out.emplace_back(ns->Name.get()); }
+  }
+  genex::actions::reverse(out);
+  return out;
+}
+
+auto spp::analyse::scopes::Scope::IsWithin(Scope const &outer) const -> bool {
+  for (auto const *s = this; s != nullptr; s = s->Parent) {
+    if (s == &outer) { return true; }
+  }
+  return false;
+}
+
 auto spp::analyse::scopes::Scope::GetAncestors() const -> Vec<Scope const*> {
   // Get all ancestor scopes, including this scope, and the
   // global scope.
@@ -2001,8 +1939,7 @@ auto spp::analyse::scopes::Scope::GetTopLevelParentModule() const -> Scope const
 }
 
 /// [CHECKED]
-auto spp::analyse::scopes::Scope::FindEnclosingSelfType(
-  CompilerMetaData const &meta) const -> Shared<TypeAst> {
+auto spp::analyse::scopes::Scope::FindEnclosingSelfType() const -> Shared<TypeAst> {
   // If we are already in a module scope, there is no self
   // type. Easy shortcut (and downstream error prevention).
   auto current_scope = this;
@@ -2010,14 +1947,9 @@ auto spp::analyse::scopes::Scope::FindEnclosingSelfType(
     return nullptr;
   }
 
-  const auto is_closure_outer = [](Scope const *scope) {
-    return AstAs<ClosureExpressionParameterAndCaptureGroupAst>(scope->AstNode) != nullptr;
-  };
-
-  // Escape closure scopes for the Self type. Prefer using
-  // the "Self" symbol type first.
-  if (is_closure_outer(current_scope) and meta.OverriddenScopeForClosure != nullptr) {
-    current_scope = meta.OverriddenScopeForClosure;
+  // Escape a closure's scope to where it was written, for the Self type. Prefer using the "Self" symbol type first.
+  if (current_scope->LexicalParent != nullptr) {
+    current_scope = current_scope->LexicalParent;
   }
 
   // Inside a template, "Self" is the template over its own
@@ -2027,19 +1959,12 @@ auto spp::analyse::scopes::Scope::FindEnclosingSelfType(
     return self_sym->LinkedSymbol()->GnSelfName();
   }
 
-  // Use a "seen" walker to prevent scope searching cycles due
-  // to nested closures, whose inner/outer scopes don't follow
-  // normal scoping hierarchies. The parent chain is a tree, so
-  // the only way back to a scope is the closure redirect below;
-  // a once-only flag is not the same guard, as the override can
-  // be an ancestor already walked (the set stops there).
-  auto seen = Set<Scope const*>();
+  // Each step goes up the tree: a closure's lexical parent is an ancestor of where it was written, so no walk
+  // comes back to a scope.
   while (true) {
-    if (not seen.insert(current_scope).second) { return nullptr; }
-
     // Escape closure scopes for the Self type.
-    if (is_closure_outer(current_scope) and meta.OverriddenScopeForClosure != nullptr) {
-      current_scope = meta.OverriddenScopeForClosure;
+    if (current_scope->LexicalParent != nullptr) {
+      current_scope = current_scope->LexicalParent;
       continue;
     }
 
@@ -2069,10 +1994,19 @@ auto spp::analyse::scopes::Scope::GetSupScopes() const -> SupScopeList {
   // Use the cache if available, saving on a massive number of
   // allocations.
   spp::utils::stats::Bump(spp::utils::stats::Counter::SupScopeWalks);
-  const auto generation = TypeStructureGeneration();
-  if (_SupScopesCache != nullptr and _SupScopesGen == generation) {
-    spp::utils::stats::Bump(spp::utils::stats::Counter::SupScopeWalksCached);
-    return SupScopeList(_SupScopesCache);
+  const auto edits = SupEditCount();
+  if (_SupScopesCache != nullptr) {
+    // Valid while nothing on it (this scope included) was edited after the walk began: a scope newly reachable is
+    // reached only through one that was. With no edit anywhere since, that needs no check. A scope on it not attached
+    // yet, once attaching on read is on ("OnSupScopesRead"), is stale too: the walk is what attaches it.
+    const auto unedited = [this](Scope const *s) {
+      return s->_SupsVersion <= _SupScopesGen and (s->SupsAttached or not OnSupScopesRead);
+    };
+    if (_SupScopesGen == edits or (unedited(this) and genex::all_of(*_SupScopesCache, unedited))) {
+      _SupScopesGen = edits;
+      spp::utils::stats::Bump(spp::utils::stats::Counter::SupScopeWalksCached);
+      return SupScopeList(_SupScopesCache);
+    }
   }
 
   // The function for walking scopes; it involves walking the
@@ -2092,14 +2026,26 @@ auto spp::analyse::scopes::Scope::GetSupScopes() const -> SupScopeList {
   // Cache the result given we didn't use the cache if we reach
   // this point. A new list replaces the old one rather than
   // overwriting it, so the answers handed out stay intact.
-  _SupScopesCache = MakeShared<Vec<Scope*> const>(std::move(scopes));
-  _SupScopesGen = TypeStructureGeneration() == generation ? generation : 0;
+  // Stamped with the count the walk began at: a scope it attached on the way (a lazy "OnSupScopesRead") is newer, so
+  // the next call walks again. A walk finding the list it already holds keeps that one, so its "Token" stands and
+  // the caches keyed on it keep their answers (most walks after an edit find the same list).
+  if (_SupScopesCache == nullptr or *_SupScopesCache != scopes) {
+    _SupScopesCache = MakeShared<Vec<Scope*> const>(std::move(scopes));
+  }
+  _SupScopesGen = edits;
   return SupScopeList(_SupScopesCache);
+}
+
+auto spp::analyse::scopes::Scope::EditSups(
+  const FuncRef<void(Vec<Scope*> &)> edit) -> void {
+  edit(_DirectSupScopes);
+  _SupsVersion = ++_SupEditCount;
+  BumpTypeStructureGeneration();
 }
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::FindNsScope(
-  Vec<IdentifierAst const*> const &parts) const -> Scope const* {
+  const Span<IdentifierAst const* const> parts) const -> Scope const* {
   // Starting from this scope (acting current scope), find each
   // part in the list, ["a", "b", "c"] from the below example,
   // moving towards the most nested scope.
@@ -2115,30 +2061,25 @@ auto spp::analyse::scopes::Scope::FindNsScope(
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::FindNsScope(
   ExpressionAst const *postfix_ast) const -> Scope const* {
-  // For the static member access like "a::b::c", this is stored
-  // as "(a::b)::c", which is read as "c", "b", "a".
-  auto parts = Vec<IdentifierAst const*>();
-  auto lhs = postfix_ast;
-
-  // Any other postfix ("f()::c", "a.b::c") makes it a value, not a namespace
-  // path.
-  while (const auto postfix_lhs = lhs->To<PostfixExpressionAst>()) {
-    const auto ns_op = postfix_lhs->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>();
+  // A static member access like "a::b::c" is stored as "(a::b)::c": find
+  // the scope its left side names, then the last part in that. Any other
+  // postfix ("f()::c", "a.b::c") makes it a value, not a namespace path.
+  if (const auto postfix = postfix_ast->To<PostfixExpressionAst>()) {
+    const auto ns_op = postfix->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>();
     if (ns_op == nullptr) { return nullptr; }
-    parts.emplace_back(ns_op->Name.get());
-    lhs = postfix_lhs->Lhs.get();
+    const auto lhs_scope = FindNsScope(postfix->Lhs.get());
+    if (lhs_scope == nullptr) { return nullptr; }
+    const auto sym = lhs_scope->FindNsSymbol(ns_op->Name.get());
+    return sym != nullptr ? sym->LinkedScope : nullptr;
   }
 
-  // The final part isn't a postfix, but it is an identifier, so
-  // add it to the end of the list ("a").
-  if (const auto lhs_as_ident = lhs->To<IdentifierAst>(); lhs_as_ident != nullptr) {
-    parts.emplace_back(lhs_as_ident);
+  // The innermost left side names the first part ("a"), looked up here; a
+  // left side that is not an identifier starts the path here.
+  if (const auto ident = postfix_ast->To<IdentifierAst>()) {
+    const auto sym = FindNsSymbol(ident);
+    return sym != nullptr ? sym->LinkedScope : nullptr;
   }
-
-  // Reverse the list into the actual order "a", "b", "c", and then
-  // find the namespace scope.
-  parts |= genex::actions::reverse;
-  return FindNsScope(parts);
+  return this;
 }
 
 /// [CHECKED]
@@ -2164,36 +2105,9 @@ auto spp::analyse::scopes::Scope::NameAsString() const -> Str {
 }
 
 /// [CHECKED]
-auto spp::analyse::scopes::Scope::FixChildrenToParentPointer() -> void {
-  // Iterate all children, setting their parent pointer to
-  // this scope. Recurse into them. This runs over a scope
-  // tree that has already been read from, so anything cached
-  // against the old shape of it has to go.
-  BumpScopeLinkageGeneration();
-  for (auto const &child : Children) {
-    child->Parent = this;
-    child->FixChildrenToParentPointer();
-  }
-}
-
-/// [CHECKED]
 auto spp::analyse::scopes::Scope::ClearOpaqueCompValues() -> void {
   // Clear the opaque values from the static list.
   OpaqueValues().clear();
-}
-
-/// [CHECKED]
-auto spp::analyse::scopes::Scope::_TypeKey(TypeAst const &type) const -> TypeKey {
-  // Create a raw instance key group for the type, and as this
-  // isn't for variants specifically, just take the type key
-  // of it.
-  return RawTypeKey(&type, nullptr, *this).Key;
-}
-
-/// [CHECKED]
-auto spp::analyse::scopes::Scope::_CompKey(ExpressionAst const &expr) const -> CompKey {
-  // Key the expression here, folded as it is built.
-  return RawCompKey(expr, *this);
 }
 
 /// [CHECKED]

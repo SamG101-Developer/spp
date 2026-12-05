@@ -1,7 +1,7 @@
 ---
 name: codegen-checks-suite
 description: "tests/codegen/run.sh runs the check-*.sh hardening checks (~3 min, ~60 builds); new checks go on lib.sh; not part of gtest"
-updated: 2026-11-17
+updated: 2026-12-04
 ---
 
 Since 2026-10-18 (codegen-test-plan.md P1-P4) the tests are split by suite: `tests/compiler/` is the gtest suite
@@ -11,7 +11,8 @@ hardening checks that used to be `.tools/check-*.sh`. The `spp_tests` glob reads
 `bash tests/codegen/run.sh [spp] [name ...]` runs every `check-*.sh`, or those named (`run.sh <spp> sls seal`). All
 eight took 2m58s locally (~60 build+run cycles, ~3 s each). Each check sources `tests/codegen/lib.sh`: `new_project dir
 "<extra toml>"`, `add_ffi dir pkg source.c|.cpp <<stub`, `build_project name dir mode` (sets `EXE`/`OBJ`, returns 1 on
-failure - caller bumps `failures`; further arguments go to `spp build`), `run_exe exe log` (sets `RC`, never piped),
+failure - caller bumps `failures`; further arguments go to `spp build`; it passes `--emit-ir`, so the `.ll` files a
+check greps exist: a check calling `spp build` itself and reading IR must pass it too), `run_exe exe log` (sets `RC`, never piped),
 `ok`, `fail msg [log]`, `require_x86_64`, `have_tool tool what` / `need_tool tool` (skip without a tool; fail under CI's
 `SPP_CI_REQUIRE_TOOLS`, see [[codegen-cell-debuggers]]), `finish`. A check runs on the platforms its `# platforms: linux
 macos windows` line (second line) names, Linux alone without one; `run.sh` skips the rest, listing them. Since
@@ -19,7 +20,11 @@ macos windows` line (second line) names, Linux alone without one; `run.sh` skips
 `check-self.sh`. A check made portable gets the line; `lib.sh`'s FFI builder (`add_ffi`, `cc -shared … .so`) and GNU
 `timeout` (`run_exe`) are still Linux's. The project is named after its directory, and so is the executable. `SPPC_LIB=`
 works for every check. std is copied from `tests/test_outputs/vcs`, or cloned once per script when there is no fixture
-(CI).
+(CI). **`STD_DIR=../spp-stl`** builds every check against a local SPP-STL checkout instead: its tracked changes
+(committed or not, binaries included; new untracked files are not carried) are applied over a copy of master's
+checkout, so each build's own pull of master has nothing to merge. The fixture's copy is pulled to master first: a
+stale one made every build fail ("local changes would be overwritten by merge"). Use it for a compiler change that
+lands with a std change.
 
 CI (P6): the `codegen` cell of `_test.yaml` (`_build.yaml` input `codegen: true`, on the pr.yaml/post_merge.yaml Linux
 GCC lanes) runs `bash tests/codegen/run.sh build/spp`. Advisory (`continue-on-error`) until a green run proves the

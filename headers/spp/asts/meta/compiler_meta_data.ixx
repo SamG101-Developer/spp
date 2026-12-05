@@ -18,19 +18,17 @@ use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LoopExpressionAst);
-use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeIdentifierAst);
 use(spp::asts::meta, enum class CompilerStage);
+use(spp::asts::meta, enum class FnKind);
 use(spp::asts::meta, enum class SubjectOnMatch);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts::meta, struct CompilerMetaDataState);
-use(spp::asts::meta, struct AllowPackWholeGuard);
 use(spp::asts::meta, struct CompTimeCallArgs);
 use(spp::asts::meta, struct LlvmLoopInfo);
-use(spp::asts::meta, struct IsBindingsScope);
 use(spp::asts::meta, struct MetaGuard);
 use(spp::codegen, struct LlvmCtx);
 
@@ -51,12 +49,10 @@ SPP_EXP_CLS enum class spp::asts::meta::CompilerStage {
 
 /// What a "case" branch's match edge does with the subject, once
 /// its patterns (and guard) have matched: take it (a pattern binds
-/// by move off it), find it owes nothing (it is narrowed to members
-/// that are all "Copy"), or keep it owned.
+/// by move off it), or keep it owned.
 SPP_EXP_CLS enum class spp::asts::meta::SubjectOnMatch {
   kKeep,
   kTake,
-  kDischarge,
 };
 
 /// The LLVM blocks belonging to a single enclosing loop,
@@ -85,6 +81,10 @@ SPP_EXP_CLS struct spp::asts::meta::LlvmLoopInfo {
   /// The loop's own type, which each value reaching the phi node
   /// is coerced into; null when the loop yields no value.
   Shared<TypeRef> Type = nullptr;
+
+  /// How many temporaries were held as the loop began: an "exit" or
+  /// "skip" drops those after it.
+  std::size_t TemporaryDepth = 0;
 };
 
 /// What a "cmp" call binds for its callee when evaluated: its
@@ -175,50 +175,28 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
 
   /// Checking a value evaluated at compile time (a "cmp"'s value):
   /// nothing it makes exists at run time, so no temporary of it is
-  /// owed to anyone.
+  /// dropped.
   bool InCompTimeValue = false;
 
-  /// Whether we are currently operating within a "defer"
-  /// statement's expression - different rules for analysis and
-  /// terminating.
-  TokenAst *WithinDeferTok = nullptr;
 
   /// The scope holding a function's parameters while one of
   /// their defaults is analysed. A default is copied into the
   /// calls that leave it out, so it cannot name a parameter.
   Scope const *ParameterDefaultScope = nullptr;
 
-  /// Every binding an "is" has introduced into its enclosing
-  /// scope, in order. An "is" binding only exists where the match
-  /// is known to have succeeded - on the right of an "and", in the
-  /// branch it conditions - so the users of "is" move the ones
-  /// they no longer cover into "ExpiredIsBindings". Not restored
-  /// by "MetaGuard": it carries bindings up to the "case", "and"
-  /// or block reading them, each slicing off what was added after
-  /// the length it noted. A function body bounds it instead
-  /// ("IsBindingsScope").
-  Vec<VariableSymbol*> AddedIsBindings;
-
-  /// "is" bindings no longer in force: an identifier resolving to
-  /// one is reported as unknown. They stay in their scope, as
-  /// later stages still find them by name for the code that could
-  /// use them. Carried up and bounded as "AddedIsBindings" is.
-  Vec<VariableSymbol*> ExpiredIsBindings;
-
-  /// The actual "current scope" of the program, which has been
-  /// hidden by the isolated closure scope being set to the
-  /// current scope.
-  Scope *OverriddenScopeForClosure;
 
   /// The function scope containing the surrounding function. This
   /// is not reset on a restore, so persists throughout all save/
   /// restore operations on "meta" during analysis.
   Scope *EnclosingFnScope;
 
-  /// The function variant of the surrounding function: whether
-  /// we are inside a subroutine (fun) or coroutine (cor). Needed
-  /// for "ret" and "gen" position checking.
+  /// The keyword of the surrounding function ("fun", "cor"), which
+  /// errors about a "ret" or "gen" in the wrong kind point at.
   TokenAst *EnclosingFnFlavour;
+
+  /// The kind of the surrounding function ("EnterFn" sets it from
+  /// the keyword).
+  FnKind EnclosingFnKind;
 
   /// The return type of the enclosing function type. Again needed
   /// for "ret" and "gen" type checking. Null in a closure with no
@@ -246,11 +224,6 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// symbols from the outer scope, and then move then in.
   Scope *CurrentLambdaOuterScope;
 
-  /// The call whose arguments are being checked: what it resolved
-  /// to (a coroutine pins its borrows), whether it is "async", and
-  /// which argument is its receiver, for the memory rules.
-  PostfixExpressionOperatorFunctionCallAst const *TargetCall;
-
   /// The explicit type, if provided, on a "let" statement,
   /// carried forward for local variable asts to analyse values
   /// against.
@@ -270,20 +243,13 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// could cause scope-desync.
   llvm::Value *LetStatementPrecomputedValue;
 
-  /// Loop depth tracking for "skip" and "exit" statements to
-  /// use.
-  std::size_t LoopCurrentDepth;
-
-  /// Loop ast tracking through multiple depths, for error
-  /// reporting with incompatible "exit" levels.
-  LoopExpressionAst *LoopCurrentAst;
-
-  /// The join each loop's "exit"s agree on their type in, by
-  /// depth ("type_join::TypeJoin"): onto what the loop is assigned
-  /// to, if anything, as a "case"'s branches do. An "exit" at any
-  /// level gives its value to the loop it targets; each loop owns
-  /// its own join while its body is analysed.
-  Vec<TypeJoin*> LoopJoins;
+  /// The loops around what is being analysed, outermost first, each
+  /// with the join its "exit"s agree on their type in
+  /// ("type_join::TypeJoin": onto what the loop is assigned to, if
+  /// anything, as a "case"'s branches do). An "exit" or "skip" counts
+  /// back from the innermost; a function or closure body starts with
+  /// none, as it does not run in the loop it is written in.
+  Vec<Pair<LoopExpressionAst*, TypeJoin*>> EnclosingLoops;
 
   /// There are some instances where we want to analyse a type
   /// but not the generics attached to it, so allow that. Both
@@ -367,11 +333,6 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// guard restores it and "ResetContext" leaves it alone.
   bool IsTestHarness = false;
 
-  /// Whitelist contexts where abstract types are allows to appear,
-  /// such as for generic constraints. Abstract types are very
-  /// limited in where they can be used.
-  bool AllowAbstractType;
-
   /// Set while a generator's or a function type's generic arguments
   /// are analysed, all the way down: they name a borrow (a yield, a
   /// parameter) without a value of the type storing it, so a borrow
@@ -386,6 +347,11 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// else it is "a pack is not a value".
   bool AllowPackWhole = false;
 
+  /// Set while the left-hand side of a static member access is analysed: there
+  /// a name may be a namespace ("std" in "std::x"). Anywhere else a name that
+  /// is only a namespace is no value, so it is an unknown identifier.
+  bool AllowNamespaceName = false;
+
   /// The coroutine being generated into, for "gen" and ".res()"
   /// to interact with in stage 11.
   Shared<codegen::LlvmGenerator> LlvmGenerator;
@@ -393,6 +359,16 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// Additional coroutine information for the "gen" expression
   /// to interact with.
   llvm::AllocaInst *LlvmGeneratorState;
+
+  /// How many temporaries were held ("codegen::TemporaryDepth") as
+  /// the body being generated began: a "ret" drops those after it.
+  std::size_t TemporaryBase;
+
+  /// The temporary a "case" is over (its slot) and its type, while
+  /// its branches are generated: a branch keeping it, not taking
+  /// it, drops it at its end.
+  llvm::Value *LlvmCaseTemporary;
+  Shared<TypeRef> LlvmCaseTemporaryType;
 };
 
 /// The CompilerMetaData inherits the state, which acts as
@@ -400,6 +376,12 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
 /// save and restore capabilities to map properties back.
 /// Hand-rolled pool system to prevent hot paths allocation
 /// churn on save/restore.
+/// The kind of function a body belongs to, for the checks that
+/// depend on it: a "ret" with a value, a "gen", a "?". A "GenOnce"
+/// coroutine lowered for code generation is a subroutine: its
+/// "gen" is its return.
+SPP_EXP_CLS enum class spp::asts::meta::FnKind { kSubroutine, kCoroutine };
+
 SPP_EXP_CLS struct spp::asts::meta::CompilerMetaData :
   CompilerMetaDataState {
 private:
@@ -425,6 +407,15 @@ public:
   /// next is not what the enclosing expression is assigned to.
   /// Pair it with a "MetaGuard", which puts them back.
   auto ClearAssignmentTarget() -> void;
+
+  /// Enter a function's body (a subroutine's, a coroutine's or a
+  /// closure's): its keyword and kind, its return type ("ret") and
+  /// that type as written (errors), and its scope; no closure join.
+  /// What only some bodies set (a "cmp", a join, the temporaries'
+  /// base, the generator) is set after. Pair it with a heavy
+  /// "MetaGuard".
+  auto EnterFn(
+    TokenAst *flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope *scope) -> void;
 
 private:
   friend struct MetaGuard;
@@ -464,36 +455,4 @@ private:
 
   /// Whether to restore the "heavy" fields too.
   bool _Heavy;
-};
-
-/// Sets "AllowPackWhole" for as long as it lives, then puts the outer value
-/// back, an error unwinding included: the one field, where a "MetaGuard" would
-/// save them all for every argument analysed.
-SPP_EXP_CLS struct spp::asts::meta::AllowPackWholeGuard {
-  AllowPackWholeGuard(CompilerMetaData *meta, bool allow);
-  ~AllowPackWholeGuard();
-  AllowPackWholeGuard(AllowPackWholeGuard const &) = delete;
-  auto operator=(AllowPackWholeGuard const &) -> AllowPackWholeGuard& = delete;
-
-private:
-  CompilerMetaData *_Meta;
-  bool _Outer;
-};
-
-/// Bounds the "is" binding lists ("AddedIsBindings",
-/// "ExpiredIsBindings") to a function body: no "is" binding
-/// outlives the function it is written in. Both are cut back to
-/// their lengths at construction when this is destroyed - on an
-/// error too, so a body abandoned midway leaves nothing behind.
-SPP_EXP_CLS struct spp::asts::meta::IsBindingsScope {
-  explicit IsBindingsScope(CompilerMetaData *meta);
-  ~IsBindingsScope();
-
-  IsBindingsScope(IsBindingsScope const &) = delete;
-  auto operator=(IsBindingsScope const &) -> IsBindingsScope& = delete;
-
-private:
-  CompilerMetaData *_Meta;
-  std::size_t _Added;
-  std::size_t _Expired;
 };

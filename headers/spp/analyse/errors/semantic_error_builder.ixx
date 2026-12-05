@@ -112,10 +112,12 @@ struct spp::analyse::errors::SemanticErrorBuilder final :
     return *this;
   }
 
-  /// The internal master "Raise" method for errors. It quotes
-  /// each block through its ast's file, runs the error
-  /// information through the standard stringification process,
-  /// then uses the abstract raise function.
+  /// The internal master "Raise" method for errors. Everything that
+  /// reads an ast is taken now (the asts may not outlive the error):
+  /// each block's file, place and span, and the "Instantiated here"
+  /// block; the message is rendered only if it is read
+  /// ("SemanticError::_Render"), as most raised errors are caught and
+  /// dropped (an overload that does not match).
   SPP_ATTR_COLD SPP_ATTR_NORETURN auto Raise() -> void override {
     const auto cast_error = dynamic_cast<SemanticError*>(this->_ErrObj.get());
     _AddInstantiatedFrom(*cast_error);
@@ -123,44 +125,22 @@ struct spp::analyse::errors::SemanticErrorBuilder final :
     // Each block that quotes source (an error and its context) is
     // quoted through the file its ast was parsed from, which its
     // position names ("ErrorFormatter::Owning"). An ast no file
-    // holds (generated) is written out instead. The header and
-    // footer quote nothing, so they take no formatter.
-    auto messages = Vec<Str>();
+    // holds (generated) is written out instead, and its diagnostic
+    // filed under the error's first block from a file, marked as
+    // generated, so an editor shows it beside the rest of the error.
     auto unowned = Vec<ErrorInformation*>();
     auto file = Str();
     for (auto &info : cast_error->ErrorInfo) {
-      auto formatter = static_cast<spp::utils::errors::ErrorFormatter*>(nullptr);
-      if (info.Kind == ErrorInformationKind::ERROR or info.Kind == ErrorInformationKind::CONTEXT) {
-        formatter = spp::utils::errors::ErrorFormatter::Owning(info.Ast);
-        if (formatter == nullptr) {
-          messages.emplace_back(spp::utils::errors::ErrorFormatter::WithoutSource(info.Ast, info.Tag));
-          unowned.emplace_back(&info);
-          continue;
-        }
-        info.Span = formatter->SpanOfAst(info.Ast);
-        if (file.empty()) { file = info.Span.File; }
+      if (info.Kind != ErrorInformationKind::ERROR and info.Kind != ErrorInformationKind::CONTEXT) { continue; }
+      if (not info.Capture()) {
+        unowned.emplace_back(&info);
+        continue;
       }
-      messages.emplace_back(_StringifyErrorInformation(formatter, info));
+      if (file.empty()) { file = info.Span.File; }
     }
-    cast_error->Messages = std::move(messages);
-
-    // A generated block's diagnostic is filed under the error's
-    // first block from a file, marked as generated, so an editor
-    // shows it beside the rest of the error.
     for (auto *info : unowned) { info->Span = spp::utils::errors::SourceSpan{.File = file}; }
-
-    // Format and append each per-overload sub-error consecutively
-    // beneath the main error.
-    auto i = 1;
-    for (auto const &msg : _SubErrors) {
-      auto header = Str(50, '-') + colex::st_underline + Str("\n\nCandidate ") + std::to_string(i)
-        + ":\n" + colex::reset;
-      cast_error->Messages.emplace_back(header + msg);
-      ++i;
-    }
-
-    // Throw the error object.
-    spp::utils::errors::AbstractErrorBuilder<T>::Raise();
+    cast_error->SubErrors = std::move(_SubErrors);
+    throw T(*this->_ErrObj);
   }
 
 private:
@@ -185,35 +165,4 @@ private:
     error.ErrorInfo.insert(footer, {.Ast = site, .Kind = ErrorInformationKind::CONTEXT, .Tag = "Instantiated here", .Msg = ""});
   }
 
-  static auto _StringifyErrorInformation(
-    spp::utils::errors::ErrorFormatter *formatter,
-    ErrorInformation const &info)
-    -> Str {
-    using namespace std::string_literals;
-
-    // A copy, because the rendering moves the strings out of it,
-    // and the error keeps its own for the consumers that read
-    // the information rather than the message.
-    auto parts = info;
-    switch (parts.Kind) {
-      case ErrorInformationKind::ERROR: {
-        return formatter->ErrorAst(parts.Ast, std::move(parts.Msg), std::move(parts.Tag));
-      }
-      case ErrorInformationKind::CONTEXT: {
-        return formatter->ErrorAstMinimal(parts.Ast, std::move(parts.Tag));
-      }
-      case ErrorInformationKind::HEADER: {
-        return (colex::fg_bright_white & colex::st_bold) + std::move(parts.Msg) + ": "s + std::move(parts.Tag) + "\n"s;
-      }
-      case ErrorInformationKind::FOOTER: {
-        return (colex::fg_bright_cyan & colex::st_bold) + "= Note: " + std::move(parts.Tag) + "\n"s +
-          (colex::fg_bright_red & colex::st_bold) + "= Help: " + std::move(parts.Msg) + "\n"s;
-      }
-      case ErrorInformationKind::WRAPPED: {
-        return std::move(parts.Tag);
-      }
-      default:
-        Ice(std::format("unhandled error information kind {}", static_cast<int>(parts.Kind)));
-    }
-  }
 };

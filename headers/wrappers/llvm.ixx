@@ -35,11 +35,11 @@ module;
 #include <llvm/Transforms/Utils/Local.h>
 #include <llvm/Transforms/Utils/ModuleUtils.h>
 
+/// The llvm module is used for all backend codegen, target/host platform
+/// management, manual IR lowering, etc.
 export module llvm;
 
 export namespace llvm {
-  // The free operators ("StringRef == StringRef", "Twine +"):
-  // found by argument-dependent lookup only if exported.
   using ::llvm::operator==;
   using ::llvm::operator!=;
   using ::llvm::operator<;
@@ -129,13 +129,16 @@ export namespace llvm {
   using ::llvm::DiagnosticPrinterRawOStream;
   using ::llvm::DWARFContext;
   using ::llvm::LoadedObjectInfo;
+  using ::llvm::FixedVectorType;
   using ::llvm::Function;
+  using ::llvm::FunctionCallee;
   using ::llvm::FunctionType;
   using ::llvm::GlobalValue;
   using ::llvm::GlobalVariable;
   using ::llvm::IndirectBrInst;
   using ::llvm::InlineAsm;
   using ::llvm::IRBuilder;
+  using ::llvm::IRBuilderBase;
   using ::llvm::Instruction;
   using ::llvm::IntegerType;
   using ::llvm::LLVMContext;
@@ -254,6 +257,7 @@ export namespace llvm {
     using ::llvm::dwarf::DW_LANG_Rust;
     using ::llvm::dwarf::DW_OP_deref;
     using ::llvm::dwarf::DW_TAG_inlined_subroutine;
+    using ::llvm::dwarf::DW_TAG_subprogram;
   }
 
   namespace PICLevel {

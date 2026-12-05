@@ -2,12 +2,15 @@
 - [Resolved-types generic identity](resolved-types-generic-identity.md) — stamp + Canon + ParamId; 5 rules
 - [Stamps live on the last part](stamps-live-on-last-part.md) — KeyStamped reads LastTypePart; common types stamped
 - [Use of a class files under the class](use-of-class-files-under-class.md) — InstanceTemplate; no spelling fallback
-- [Alias stamping rules](alias-stamping-rules.md) — aliases stamp as themselves; key-time follow
+- [Alias stamping rules](alias-stamping-rules.md) — aliases stamp as themselves; key-time follow; bare template keys as the template; early stamps re-keyed once
 - [Alias names read where written](alias-names-read-where-written.md) — DeclScope first; BoundAlias re-link
 - [use imports are alias symbols](use-imports-are-alias-symbols.md) — TypeRef resolves aliases; raw lookup doesn't
 - [Variant tag order](variant-tag-order-is-address-order.md) — StableKeyLess by Name + Serial, never FqName
+- [Precompiled templates before keying](precompiled-templates-before-keying.md) — Tup/Var/FunXxx recorded after Stage 2; a Var keyed earlier was never normalised; InstanceIdOfArgs ICEs
 - [Borrowed variant is one member](borrowed-variant-is-one-member.md) — &Opt never flattens; VariantMemberRefs still lists it, check the borrow (#55)
 - [TypeEq vs Assignable](typeeq-accepts-forwarding.md) — TypeEq is identity; Assignable widens/forwards
 - [Generic leak into shared instantiations](generic-leak-shared-instantiations.md) — ancestor sweep gone (H18)
 - [Self type resolution](spp-self-type-resolution.md) — Self is stage 3; ~14 sites can't fold into FqName; FqName drops the convention (#54)
 - [Comp keys fold by intrinsics](comp-key-folds-by-intrinsics.md) — FoldBinaryOp op table; key refuses what the call raises (E90/E91)
+- [Comp key structural parts](comp-key-structural-parts.md) — no part = Opaque spelling: no unify, no rewrite; arrays keyed (copies for repeats), objects not yet
+- [Aliased constraint scopes after the sweep](aliased-constraint-scope-after-sweep.md) — at stage 4 an alias links its target's template; generic constraint scopes read via TypeRef::Of in SweepSuperScopes

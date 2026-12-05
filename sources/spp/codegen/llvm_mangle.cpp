@@ -18,6 +18,8 @@ import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.utils.interner;
+import spp.utils.numbers;
+import spp.utils.strings;
 import genex;
 
 namespace spp::codegen::mangle {
@@ -76,7 +78,7 @@ namespace spp::codegen::mangle {
   /// A generic argument list, each argument printed by its
   /// identity ("MangleTypeArg", "MangleCompArg").
   static auto MangleGnArgs(
-    Vec<asts::GenericArgumentAst*> const &args,
+    Span<Unique<asts::GenericArgumentAst> const> args,
     analyse::scopes::Scope const *scope,
     analyse::scopes::TypeSymbol const *naming)
     -> Str;
@@ -89,13 +91,13 @@ namespace spp::codegen::mangle {
     asts::TypeAst const &type)
     -> Str;
 
-  /// A 64-bit FNV-1a hash as 16 hex digits: stable across
-  /// builds and platforms, unlike "std::hash".
-  static auto HashHex(
-    Str const &text)
-    -> Str;
 
   static auto MangleTypeNameResolvingSelf(
+    analyse::scopes::TypeSymbol const &type_sym)
+    -> Str;
+
+  /// "MangleTypeName" without its cache.
+  static auto MangleTypeNameUncached(
     analyse::scopes::TypeSymbol const &type_sym)
     -> Str;
 }
@@ -103,16 +105,18 @@ namespace spp::codegen::mangle {
 auto spp::codegen::mangle::MangleTypeId(
   analyse::scopes::Scope const &scope, const analyse::scopes::TypeId id,
   analyse::scopes::TypeSymbol const *naming) -> Str {
-  const auto named = scope.TypeAstOf(id);
-  const auto out = named != nullptr and named->GetConvention() != nullptr
-    ? named->GetConvention()->ToString()
+  // The convention from the key ("&", "&mut "), then the type by its symbol; spelled from a type built off the key only
+  // when there is none to name it.
+  const auto conv = analyse::scopes::HeaderOf(id).Conv;
+  const auto out = conv != 0
+    ? analyse::scopes::ConventionAstOf(static_cast<asts::ConventionTag>(conv))->ToString()
     : Str();
-  auto const *const sym = scope.FindTypeSymbolById(analyse::scopes::BareOf(id));
-  return out + (sym != nullptr and sym != naming
-    ? MangleTypeName(*sym)
-    : named != nullptr
-    ? named->WithoutConvention()->ToString()
-    : Str("?"));
+  const auto bare = analyse::scopes::BareOf(id);
+  if (auto const *const sym = scope.FindTypeSymbolById(bare); sym != nullptr and sym != naming) {
+    return out + MangleTypeName(*sym);
+  }
+  const auto named = scope.TypeAstOf(bare);
+  return out + (named != nullptr ? named->ToString() : Str("?"));
 }
 
 auto spp::codegen::mangle::MangleTypeArg(
@@ -132,15 +136,15 @@ auto spp::codegen::mangle::MangleCompKey(
     case Kind::Value:
       if (auto const *const value = node.AsBool(); value != nullptr) { return *value ? "Vtrue" : "Vfalse"; }
       if (auto const *const value = node.AsFloat(); value != nullptr) {
-        return "V" + value->ToString() + "_" + node.Text;
+        return "V" + *spp::utils::numbers::WriteFloat(*value) + "_" + node.Text;
       }
-      return "V" + node.AsInt()->ToString() + "_" + node.Text;
+      return "V" + spp::utils::numbers::IntegerText(*node.AsInt()) + "_" + node.Text;
     case Kind::Param:
       return "C" + std::to_string(node.ParamId);
     case Kind::Opaque:
       return "O" + std::to_string(node.Text.size()) + ":" + node.Text;
     case Kind::Member:
-      return "M" + std::to_string(node.Type) + "." + node.Text;
+      return "M" + std::to_string(node.Type) + "." + Str(spp::utils::InternedText(node.Name));
     case Kind::Pack: {
       auto out = Str("P(");
       for (auto i = 0uz; i < node.Kids.size(); ++i) {
@@ -192,13 +196,13 @@ auto spp::codegen::mangle::MangleCompArg(
 }
 
 auto spp::codegen::mangle::MangleGnArgs(
-  Vec<asts::GenericArgumentAst*> const &args,
+  const Span<Unique<asts::GenericArgumentAst> const> args,
   analyse::scopes::Scope const *scope,
   analyse::scopes::TypeSymbol const *naming)
   -> Str {
   auto out = Str("[");
   for (auto i = 0uz; i < args.size(); ++i) {
-    auto const *arg = args[i];
+    auto const *arg = args[i].get();
     if (i != 0) { out += ", "; }
     if (arg->KeywordName() != nullptr) { out += arg->KeywordName()->ToString() + "="; }
     out += arg->IsTypeArg() ? MangleTypeArg(*arg->TypeVal, scope, naming) : MangleCompArg(*arg->CompVal, scope);
@@ -216,14 +220,14 @@ auto spp::codegen::mangle::ShortTypeName(
   if (last == nullptr) { return out + bare->ToString(); }
 
   const auto args = last->GnArgGroup != nullptr
-    ? last->GnArgGroup->GetAllArgs()
-    : spp::Vec<asts::GenericArgumentAst*>();
-  const auto short_arg = [](asts::GenericArgumentAst const *arg) -> Str {
-    return arg->IsTypeArg() ? ShortTypeName(*arg->TypeVal) : arg->CompVal->ToString();
+    ? Span<Unique<asts::GenericArgumentAst> const>(last->GnArgGroup->Args)
+    : Span<Unique<asts::GenericArgumentAst> const>();
+  const auto short_arg = [](asts::GenericArgumentAst const &arg) -> Str {
+    return arg.IsTypeArg() ? ShortTypeName(*arg.TypeVal) : arg.CompVal->ToString();
   };
   const auto join = [&](auto const &list, Str const &sep) {
     auto joined = Str();
-    for (auto i = 0uz; i < list.size(); ++i) { joined += (i != 0 ? sep : Str()) + short_arg(list[i]); }
+    for (auto i = 0uz; i < list.size(); ++i) { joined += (i != 0 ? sep : Str()) + short_arg(*list[i]); }
     return joined;
   };
 
@@ -238,22 +242,6 @@ auto spp::codegen::mangle::ShortTypeName(
   return args.empty() ? out : out + "[" + join(args, ", ") + "]";
 }
 
-auto spp::codegen::mangle::HashHex(
-  Str const &text)
-  -> Str {
-  auto hash = static_cast<std::uint64_t>(14695981039346656037ull);
-  for (const auto c : text) {
-    hash ^= static_cast<unsigned char>(c);
-    hash *= 1099511628211ull;
-  }
-  auto out = Str(16, '0');
-  for (auto i = 16uz; i > 0; --i) {
-    out[i - 1] = "0123456789abcdef"[hash & 0xf];
-    hash >>= 4;
-  }
-  return out;
-}
-
 auto spp::codegen::mangle::MangleTypeNameResolvingSelf(
   analyse::scopes::TypeSymbol const &type_sym)
   -> Str {
@@ -264,6 +252,17 @@ auto spp::codegen::mangle::MangleTypeNameResolvingSelf(
 }
 
 auto spp::codegen::mangle::MangleTypeName(
+  analyse::scopes::TypeSymbol const &type_sym)
+  -> Str {
+  // Cached on the symbol until a type's structure (or the scope tree) changes ("_CachedMangledName").
+  const auto generation = analyse::scopes::TypeStructureGeneration();
+  if (type_sym._CachedMangledNameGen == generation) { return type_sym._CachedMangledName; }
+  type_sym._CachedMangledName = MangleTypeNameUncached(type_sym);
+  type_sym._CachedMangledNameGen = generation;
+  return type_sym._CachedMangledName;
+}
+
+auto spp::codegen::mangle::MangleTypeNameUncached(
   analyse::scopes::TypeSymbol const &type_sym)
   -> Str {
   // An instantiation is printed off its identity: its template's qualified name, then each argument as the symbol filed
@@ -304,7 +303,7 @@ auto spp::codegen::mangle::MangleTypeName(
     return fq_name->ToString();
   }
   return fq_name->WithoutGns()->ToString()
-    + MangleGnArgs(last->GnArgGroup->GetAllArgs(), type_sym.LinkedScope, &type_sym);
+    + MangleGnArgs(last->GnArgGroup->Args, type_sym.LinkedScope, &type_sym);
 }
 
 auto spp::codegen::mangle::MangleModName(
@@ -343,7 +342,7 @@ auto spp::codegen::mangle::MangleFnName(
   const auto mod_name = MangleModName(owner_scope);
 
   // Get the return and parameter types of the function.
-  const auto return_type_sym = owner_scope.FindTypeSymbol(fun_proto.ReturnType.get());
+  const auto return_type_sym = owner_scope.FindTypeSymbol(fun_proto.LoweredReturnType().get());
 
   // An instantiation of a variadic function has a parameter per
   // element ("monomorphization::ExpandClosedPack"), so two differing
@@ -371,10 +370,24 @@ auto spp::codegen::mangle::MangleFnName(
   // for mangling (was merging multiple generic implementations).
   // The owner's generics are printed by identity, as a type's
   // arguments are.
-  const auto owner_generic_args = owner_scope.GetGns();
-  auto owner_args = Vec<asts::GenericArgumentAst*>();
-  for (auto const &arg : owner_generic_args) { owner_args.emplace_back(arg.get()); }
-  const auto owner_name = owner_args.empty() ? Str() : "#" + MangleGnArgs(owner_args, &owner_scope, nullptr);
+  const auto owner_gns = owner_scope.BoundGns();
+  auto owner_list = Str();
+  auto owner_readable = Str();
+  for (auto i = 0uz; i < owner_gns.size(); ++i) {
+    auto const &gn = owner_gns[i];
+    const auto sep = i != 0 ? Str(", ") : Str();
+    const auto key = (gn.Type != nullptr ? gn.Type->Name->ToString() : gn.Comp->Name->ToString()) + "=";
+    if (gn.Value.IsComp()) {
+      const auto value = MangleCompId(owner_scope, gn.Value.Comp);
+      owner_list += sep + key + value;
+      owner_readable += sep + key + value;
+      continue;
+    }
+    owner_list += sep + key + MangleTypeId(owner_scope, gn.Value.Type, nullptr);
+    auto const *const value_sym = owner_scope.FindTypeSymbolById(gn.Value.Type);
+    owner_readable += sep + key + (value_sym != nullptr ? ShortTypeName(*value_sym->FqName()) : Str());
+  }
+  const auto owner_name = owner_gns.empty() ? Str() : "#[" + owner_list + "]";
   const auto full = mod_name + "#" + fun_proto.Name->Val + owner_name + "#" + fun_sig;
 
   // The readable part: the path, the name, and the owner's generics as a backtrace shows them.
@@ -383,22 +396,8 @@ auto spp::codegen::mangle::MangleFnName(
     readable.replace(pos, 1, "::");
   }
   readable += "::" + fun_proto.Name->Val;
-  if (not owner_args.empty()) {
-    readable += '[';
-    for (auto i = 0uz; i < owner_args.size(); ++i) {
-      auto const *arg = owner_args[i];
-      if (i != 0) { readable += ", "; }
-      if (arg->KeywordName() != nullptr) { readable += arg->KeywordName()->ToString() + "="; }
-      if (arg->IsCompArg()) {
-        readable += MangleCompArg(*arg->CompVal, &owner_scope);
-        continue;
-      }
-      auto const *const sym = owner_scope.FindTypeSymbol(arg->TypeVal.get());
-      readable += ShortTypeName(sym != nullptr ? *sym->FqName() : *arg->TypeVal);
-    }
-    readable += ']';
-  }
-  return readable + "$h" + HashHex(full);
+  if (not owner_gns.empty()) { readable += "[" + owner_readable + "]"; }
+  return readable + std::format("$h{:016x}", utils::strings::Fnv1a64(full));
 }
 
 auto spp::codegen::mangle::MangleClosureName(

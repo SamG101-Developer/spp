@@ -9,8 +9,8 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.marker_sups;
-import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -27,14 +27,12 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
 import spp.utils.uid;
-import genex;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -147,25 +145,25 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
 
   // The attributes' types are what the type's arguments are inferred from: each argument's type (pointed at the
   // argument, so a conflict names where it came from rather than "<generated code>") against the declared type of the
-  // attribute it initialises.
+  // attribute it initialises, its own or one it inherits ("GetAllAttrs"), read in the class's terms.
   auto equations = Vec<Tup<Shared<IdentifierAst>, Shared<TypeAst>, Shared<TypeAst>>>();
   if (not base_cls_sym->IsGn()) {
-    for (const auto attr : base_cls_sym->Type->Impl->Members
-         | genex::views::ptr
-         | genex::views::cast_dynamic<ClassAttributeAst*>) {
-      const auto attr_sym = base_cls_sym->LinkedScope->FindTypeSymbol(attr->Type.get());
-      if (attr_sym == nullptr) { continue; }
+    for (auto const &[name, attr_ref, attr_scope] : type_members::GetAllAttrs(*base_cls_sym)) {
+      if (attr_ref.Symbol == nullptr) { continue; }
       for (auto const &arg : ArgGroup->Args) {
-        if (arg->Name == nullptr or *arg->Name != *attr->Name) { continue; }
-        equations.emplace_back(attr->Name, arg->Val->InferType(sm, meta)->WithSourceSpanAt(*arg->Val), attr_sym->FqName());
+        if (arg->Name == nullptr or *arg->Name != *name) { continue; }
+        equations.emplace_back(
+          name, arg->Val->InferType(sm, meta)->WithSourceSpanAt(*arg->Val), attr_ref.AstIn(*base_cls_sym->LinkedScope));
       }
     }
   }
 
-  Type = self_type::SubstituteSelf(*Type, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope)
-    ->WithSourceSpanOf(*Type);
-  Type->LastTypePart()->InferFromAttributes(std::move(equations));
-  Type->Stage7_AnalyseSemantics(sm, meta);
+  Type = type_resolution::AnalyseInferredType(*Type, {.Equations = std::move(equations)}, *sm, *meta);
+
+  // A value of the type is made here: none of an abstract type, or one holding a "dyn" type, can be, a generic
+  // parameter's included once it is bound ("T()" in an instance).
+  common_errors::RequireHoldableByValue(
+    *Type, *Source.OriginalType, "object initializer", *sm->CurrentScope, *meta, true);
 
   // A generator cannot be initialized either.
   auto const *const gen_sym = marker_sups::FindGenSup(
@@ -250,93 +248,27 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
       *type_sym->LlvmInfo, fat_pointer_field_count + attr_index);
   };
 
-  // Runtime pathway.
-  if (not ctx->InConstantContext) {
-    // Every argument is generated up front, paired with the
-    // physical field it fills, because whether the aggregate
-    // as a whole is constant cannot be known until they have
-    // been.
-    auto arg_values = Vec<Pair<std::uint32_t, llvm::Value*>>();
-    arg_values.reserve(ArgGroup->Args.size());
-    for (auto const &arg : ArgGroup->Args) {
-      auto val = arg->Val->Stage11_CodeGen(sm, meta, ctx);
-      const auto attr_index = spp_attr_index_of(*arg);
-      if (val == nullptr or is_valueless(attr_index)) { continue; }
-
-      // An attribute whose type is a variant takes any one of
-      // its member types, and the value has to be tagged and
-      // widened on the way in - the same coercion a by-value
-      // argument gets at a function call.
-      if (auto const &attr_ref = spp::get<1>(attrs[attr_index]); attr_ref.Symbol != nullptr) {
-        val = codegen::CoerceToSlot(
-          val, attr_ref, arg->Val->InferTypeRef(sm, meta), *sm, "obj_init.variant" + uid, ctx);
-      }
-
-      arg_values.emplace_back(MakePair(llvm_attr_index(attr_index), val));
-    }
-
-    // If every field is filled by a constant of the right
-    // type then so is the aggregate, and it can be produced
-    // as a value rather than materialised.
-    const auto llvm_struct_type = llvm::dyn_cast<llvm::StructType>(llvm_type);
-    auto llvm_ct_fields = Vec<llvm::Constant*>(
-      llvm_struct_type != nullptr ? llvm_struct_type->getNumElements() : 0uz, nullptr);
-    auto all_fields_constant = llvm_struct_type != nullptr and arg_values.size() == llvm_ct_fields.size();
-
-    if (all_fields_constant) {
-      for (auto const &[index, val] : arg_values) {
-        if (not llvm::isa<llvm::Constant>(val) or val->getType() != llvm_struct_type->getElementType(index)) {
-          all_fields_constant = false;
-          break;
-        }
-        llvm_ct_fields[index] = llvm::cast<llvm::Constant>(val);
-      }
-    }
-
-    if (all_fields_constant and genex::all_of(llvm_ct_fields, [](auto const *f) { return f != nullptr; })) {
-      return llvm::ConstantStruct::get(llvm_struct_type, llvm_ct_fields);
-    }
-
-    // Set each field value in the aggregate.
-    const auto aggregate = codegen::LlvmEntryAlloca(
-      llvm_type, "obj_init.aggregate" + uid, ctx);
-    for (auto const &[index, val] : arg_values) {
-      const auto attr_ptr = ctx->Builder.CreateStructGEP(
-        llvm_type, aggregate, index, "obj_init.field" + uid);
-      SPP_ASSERT(attr_ptr != nullptr);
-      ctx->Builder.CreateStore(val, attr_ptr);
-    }
-
-    // Return the aggregate.
-    SPP_ASSERT(aggregate != nullptr);
-    return ctx->Builder.CreateLoad(llvm_type, aggregate, "obj_init.result" + uid);
-  }
-
-  // Set each field value in the constant, indexed by its
-  // physical position in the struct. The vector is sized
-  // by the struct rather than by the attribute count
-  // (for fat pointer shifting).
-  const auto struct_type = llvm::cast<llvm::StructType>(llvm_type);
-  auto comp_fields = Vec<llvm::Constant*>(struct_type->getNumElements(), nullptr);
+  // Each argument is generated, paired with the physical
+  // field it fills.
+  auto fields = Vec<Pair<unsigned, llvm::Value*>>();
+  fields.reserve(ArgGroup->Args.size());
   for (auto const &arg : ArgGroup->Args) {
-    const auto comp_val = arg->Val->Stage11_CodeGen(sm, meta, ctx);
+    auto val = arg->Val->Stage11_CodeGen(sm, meta, ctx);
     const auto attr_index = spp_attr_index_of(*arg);
-    if (comp_val == nullptr or is_valueless(attr_index)) { continue; }
-    comp_fields[llvm_attr_index(attr_index)] = llvm::cast<llvm::Constant>(comp_val);
+    if (val == nullptr or is_valueless(attr_index)) { continue; }
+
+    // An attribute whose type is a variant takes any one of its member types, and the value has to be tagged and
+    // widened on the way in - the same coercion a by-value argument gets at a function call. A constant's is built
+    // in place ("cmp h: Holder = Holder(o=Some(val=5))" holds an "Opt", not a bare "Some").
+    if (auto const &attr_ref = spp::get<1>(attrs[attr_index]); attr_ref.Symbol != nullptr) {
+      val = codegen::CoerceToSlot(
+        val, attr_ref, arg->Val->InferTypeRef(sm, meta), *sm, "obj_init.variant" + uid, ctx);
+    }
+    fields.emplace_back(llvm_attr_index(attr_index), val);
   }
 
-  // Anything the arguments did not cover - a synthesized
-  // fat-pointer field, or an attribute this initializer
-  // leaves out, still needs a value, because a constant has
-  // to give one for every field.
-  for (auto i = 0uz; i < comp_fields.size(); ++i) {
-    if (comp_fields[i] != nullptr) { continue; }
-    comp_fields[i] = llvm::Constant::getNullValue(
-      struct_type->getElementType(static_cast<unsigned>(i)));
-  }
-
-  // Return the constant struct.
-  return llvm::ConstantStruct::get(struct_type, comp_fields);
+  // A constant object where it can be one, else built in a stack slot ("BuildAggregateInMemory").
+  return codegen::BuildAggregateInMemory(llvm_type, std::move(fields), "obj_init" + uid, ctx);
 }
 
 auto spp::asts::ObjectInitializerAst::EvaluateCompTime(

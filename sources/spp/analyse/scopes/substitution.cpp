@@ -32,19 +32,6 @@ namespace spp::analyse::scopes {
   /// The cache for generic substitution for comps.
   static auto CompMemo() -> Map<Pair<CompId, TypeId>, CompId, MemoHash>&;
 
-  /// Find the TypeId from the type map within the "subst",
-  /// indexed by "param" (if one exists).
-  static auto BoundTypeOf(GenericSubst const &subst, const std::uint64_t param) -> TypeId;
-
-  /// Find the TypeId from the comp map within the "subst",
-  /// indexed by "param" (if one exists).
-  static auto BoundCompOf(GenericSubst const &subst, const std::uint64_t param) -> CompId;
-
-  /// An instantiation's arguments ("ArgsOf") rewritten, keyed as "Scope::ArgsIdOf" keys them: each named or
-  /// positional, a type part or a comp identity ("RewriteCompId"). A type pack's argument is its list, which splices
-  /// the packs bound in it ("RewriteTypeId").
-  static auto RewriteArgsId(const TypeId args, GenericSubst const &subst, const TypeId subst_id) -> TypeId;
-
   /// A type identity rewritten part by part under "subst"
   /// (the type twin of "RewriteCompId"), memoised per ("id",
   /// "subst") once nothing in it is unresolved. Branches on
@@ -75,48 +62,6 @@ auto spp::analyse::scopes::CompMemo() -> Map<Pair<CompId, TypeId>, CompId, MemoH
 }
 
 /// [CHECKED]
-auto spp::analyse::scopes::BoundTypeOf(GenericSubst const &subst, const std::uint64_t param) -> TypeId {
-  const auto it = genex::find(subst.TypeParams, param, &Pair<std::uint64_t, TypeId>::first);
-  return it != subst.TypeParams.end() ? it->second : nullptr;
-}
-
-/// [CHECKED]
-auto spp::analyse::scopes::BoundCompOf(GenericSubst const &subst, const std::uint64_t param) -> CompId {
-  const auto it = genex::find(subst.CompParams, param, &Pair<std::uint64_t, CompId>::first);
-  return it != subst.CompParams.end() ? it->second : nullptr;
-}
-
-/// [CHECKED]
-auto spp::analyse::scopes::RewriteArgsId(const TypeId args, GenericSubst const &subst, const TypeId subst_id) -> TypeId {
-  auto out = TypeKey();
-  // From the interned type id of the args, pull the type
-  // id args out and iterate them.
-  for (auto const &arg : ArgsOf(args)) {
-    const auto tag = arg.Named ? TypeKey::Tag::Arg : TypeKey::Tag::Pos;
-    const auto at = arg.Slot;
-
-    // For a generic comp arg, rewrite the comp id, and
-    // push the tag+name and value. Handles positional,
-    // keyword+name, and the value.
-    if (arg.CompVal != nullptr) {
-      const auto value = RewriteCompId(arg.CompVal, subst, subst_id);
-      if (value == nullptr) { return nullptr; }
-      out.Push(tag, at);
-      out.PushCompPart(value);
-      continue;
-    }
-
-    // A type argument: a standard rewrite, and tag+name and
-    // part push.
-    const auto part = RewriteTypeId(arg.TypeVal, subst, subst_id);
-    if (part == nullptr) { return nullptr; }
-    out.Push(tag, at);
-    out.PushTypePart(part);
-  }
-  return InternTypeKey(std::move(out));
-}
-
-/// [CHECKED]
 auto spp::analyse::scopes::RewriteTypeId(const TypeId id, GenericSubst const &subst, const TypeId subst_id) -> TypeId {
   auto &memo = TypeMemo();
   if (const auto hit = memo.find({id, subst_id}); hit != memo.end()) { return hit->second; }
@@ -129,7 +74,7 @@ auto spp::analyse::scopes::RewriteTypeId(const TypeId id, GenericSubst const &su
       // interning), otherwise return the id back. Handle the
       // convention if there is one.
       case TypeKey::Tag::TypeParam: {
-        const auto bound = BoundTypeOf(subst, head.TypeParamId);
+        const auto bound = subst.TypeOf(head.TypeParamId);
         if (bound == nullptr) { return id; }
         if (head.Conv == 0) { return bound; }
 
@@ -151,48 +96,22 @@ auto spp::analyse::scopes::RewriteTypeId(const TypeId id, GenericSubst const &su
 
       // For an instantiation, push the convention, the tag,
       // the template symbol (off the head), and finally the
-      // args, themselves re-written. Intern the result.
+      // args, themselves re-written. Intern the result. A
+      // variant's members are put back in their one order as
+      // it is keyed ("InstanceIdOfArgs").
       case TypeKey::Tag::Inst: {
         if (head.Symbol() == nullptr or head.Args == nullptr) {
           Ice("instantiation identity has no template or arguments");
         }
-        const auto args = RewriteArgsId(head.Args, subst, subst_id);
+        const auto args = MapArgsId(
+          head.Args, [&](const TypeId type) { return RewriteTypeId(type, subst, subst_id); },
+          [&](const CompId comp) { return RewriteCompId(comp, subst, subst_id); });
         if (args == nullptr) { return nullptr; }
         const auto inst = InstanceIdOfArgs(*head.Symbol(), args);
         if (head.Conv == 0) { return inst; }
         auto key = TypeKey();
         key.Push(TypeKey::Tag::Conv, head.Conv);
         key.PushSpliced(*inst);
-        return InternTypeKey(std::move(key));
-      }
-
-      // For variants, push the tag, the convention, the symbol,
-      // and finally the members. Intern the result. The members
-      // are flattened, deduplicated and stable-sorted.
-      case TypeKey::Tag::Variant: {
-        if (head.Symbol() == nullptr) { Ice("variant identity has no template symbol"); }
-        auto members = Vec<TypeId>();
-        for (const auto written : head.VariantMembers) {
-          const auto member = RewriteTypeId(written, subst, subst_id);
-          if (member == nullptr) { return nullptr; }
-          auto const &member_head = HeaderOf(member);
-
-          // A pack member ("Var[Variants]") bound to its list is the list's elements.
-          const auto flat = member_head.Kind == TypeKey::Tag::Pack
-            ? member_head.PackElements
-            : member_head.Kind == TypeKey::Tag::Variant and member_head.Conv == 0
-            ? member_head.VariantMembers
-            : Vec{member};
-          for (const auto m : flat) {
-            if (not genex::contains(members, m)) { members.push_back(m); }
-          }
-        }
-        members |= genex::actions::sort([](const TypeId a, const TypeId b) { return StableKeyLess(*a, *b); });
-        auto key = TypeKey();
-        if (head.Conv != 0) { key.Push(TypeKey::Tag::Conv, head.Conv); }
-        key.Push(TypeKey::Tag::Variant);
-        key.PushSymbol(head.Symbol());
-        for (const auto m : members) { key.PushTypePart(m); }
         return InternTypeKey(std::move(key));
       }
 
@@ -243,27 +162,22 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
       // access.
       case CompKey::Part::Member: {
         const auto owner = SubstituteTypeId(TypeIdOfWord(id->Type), subst);
-        if (owner == nullptr) { return nullptr; }
-        if (IsClosedTypeId(owner)) {
-          if (const auto read = utils::comp_generics::FindCompMemberId(owner, id->Text); read != nullptr) {
-            return read;
-          }
-        }
-        return InternCompKey(CompKey::OfMember(TypeIdWord(owner), id->Text));
+        return owner != nullptr ? utils::comp_generics::MemberCompId(owner, id->Name) : nullptr;
       }
 
       // For a comp param part, call the bound function to
       // pull it out the cache map.
       case CompKey::Part::Param: {
-        const auto bound = BoundCompOf(subst, id->ParamId);
+        const auto bound = subst.CompOf(id->ParamId);
         return bound != nullptr ? bound : id;
       }
 
-      // For a comp pack's list, or a tuple, rewrite each
+      // For a comp pack's list, a tuple or an array, rewrite each
       // element; one bound to a pack's list is spliced in, as
       // a type pack's is ("RewriteTypeId").
       case CompKey::Part::Pack:
-      case CompKey::Part::Tuple: {
+      case CompKey::Part::Tuple:
+      case CompKey::Part::Array: {
         auto elems = Vec<CompId>();
         for (const auto elem : id->Kids) {
           const auto value = RewriteCompId(elem, subst, subst_id);
@@ -274,9 +188,7 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
           }
           elems.push_back(value);
         }
-        return InternCompKey(IsPackCompId(id)
-          ? CompKey::OfPack(std::move(elems))
-          : CompKey::OfTuple(std::move(elems)));
+        return InternCompKey(CompKey{.Kind = id->Kind, .Kids = std::move(elems)});
       }
 
       // For the binary operator, rewrite the left- and
@@ -286,12 +198,14 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
         const auto lhs = RewriteCompId(id->Kids[0], subst, subst_id);
         const auto rhs = RewriteCompId(id->Kids[1], subst, subst_id);
         if (lhs == nullptr or rhs == nullptr) { return nullptr; }
-        if (lhs->Kind == CompKey::Part::Value and rhs->Kind == CompKey::Part::Value) {
-          if (auto folded = FoldCompValues(id->Text, *lhs, *rhs); folded.has_value()) {
-            return InternCompKey(std::move(*folded));
+        if (id->Text == ".") {
+          const auto index = U64Of(rhs);
+          if (const auto element = index.has_value() ? CompElementOf(lhs, *index) : nullptr; element != nullptr) {
+            return element;
           }
+          return InternCompKey(CompKey::OfOp(id->Text, lhs, rhs));
         }
-        return InternCompKey(CompKey::OfOp(id->Text, lhs, rhs));
+        return InternCompKey(FoldOrOp(id->Text, lhs, rhs));
       }
 
       default:
@@ -309,8 +223,12 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
 auto spp::analyse::scopes::SubstId(GenericSubst const &subst) -> TypeId {
   // Extract the type and comp parameters from the
   // substitution object, and sort them.
-  auto types = subst.TypeParams;
-  auto comps = subst.CompParams;
+  auto types = Vec<Pair<std::uint64_t, TypeId>>();
+  auto comps = Vec<Pair<std::uint64_t, CompId>>();
+  subst.ForEach([&](const std::uint64_t pid, const GnId id) {
+    if (id.IsType()) { types.emplace_back(pid, id.Type); }
+    else { comps.emplace_back(pid, id.Comp); }
+  });
   types |= genex::actions::sort;
   comps |= genex::actions::sort;
 

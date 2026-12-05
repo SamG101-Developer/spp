@@ -11,13 +11,23 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.borrows;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
+import spp.analyse.utils.type_members;
+import spp.analyse.utils.type_predicates;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
+import spp.asts.closure_expression_ast;
+import spp.asts.closure_expression_capture_ast;
+import spp.asts.closure_expression_capture_group_ast;
+import spp.asts.closure_expression_parameter_and_capture_group_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.identifier_ast;
+import spp.asts.object_initializer_argument_ast;
+import spp.asts.object_initializer_argument_group_ast;
+import spp.asts.object_initializer_ast;
+import spp.asts.parenthesised_expression_ast;
 import spp.asts.spread_expression_ast;
 import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
@@ -41,16 +51,13 @@ use_alias(spp::asts::meta, CompilerMetaData);
 namespace spp::analyse::utils::mem_utils {
   /// Raise if using "sym" here breaks a loan: one of it (held by
   /// a coroutine, a future, a closure, or the binding a yielded
-  /// or indexed borrow went to), or one it holds itself.
+  /// or indexed borrow went to), or one it holds itself. "named" is
+  /// what the use names: "sym" itself, or a view of it, whose being
+  /// a borrow is what says one is passed on.
   static auto RaiseIfBadEscapingBorrow(
-    VariableSymbol const &sym, Ast const &value_ast, Ast const &move_ast, const bool moves_value,
-    SymbolMemoryOptions const &options, ScopeManager const &sm) -> void;
+    VariableSymbol const &sym, VariableSymbol const &named, Ast const &value_ast, Ast const &move_ast,
+    bool moves_value, SymbolMemoryOptions const &options, ScopeManager const &sm) -> void;
 
-  /// Specialized move check involving deferred values, as
-  /// we have a special error. No value used in the analysis
-  /// of the expression being deferred, can be uninitialised.
-  static auto RaiseIfMovedDeferred(
-    VariableSymbol const &sym, Scope const *scope) -> void;
 
   /// Raise if "sym" was initialized, moved, partially moved,
   /// or holding an escaping borrow on only some of the paths
@@ -64,25 +71,16 @@ namespace spp::analyse::utils::mem_utils {
 
 /// [CHECKED]
 auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
-  VariableSymbol const &sym, Ast const &value_ast, Ast const &move_ast, const bool moves_value,
-  SymbolMemoryOptions const &options, ScopeManager const &sm) -> void {
+  VariableSymbol const &sym, VariableSymbol const &named, Ast const &value_ast, Ast const &move_ast,
+  const bool moves_value, SymbolMemoryOptions const &options, ScopeManager const &sm) -> void {
   if (not options.CheckMove) { return; }
   auto const *const scope = sm.CurrentScope;
   auto &loans = memory_state::LoansOf(*scope);
-  const auto is_on_sym = [&](memory_state::Loan const &loan) {
-    return not loan.Pending and loan.Borrowed.Of.has_value() and loan.Borrowed.Of->Root == &sym;
-  };
 
   // Check we aren't trying to move a value something still
   // holds a loan of: the holder would be left pointing at
   // nothing, if it is used again ("ConflictWith").
-  if (moves_value) {
-    for (auto &loan : loans) {
-      if (not is_on_sym(loan)) { continue; }
-      borrows::ConflictWith(
-        loan, memory_state::LoanConflict{.Moved = true, .First = loan.Holder->Name.get(), .Second = &move_ast}, sm);
-    }
-  }
+  if (moves_value) { borrows::ConflictWithLoansOn(loans, sym, move_ast, sm); }
 
   // Copying a value out reads it, which a "&mut" loan of it
   // rules out just as it rules out borrowing it: the holder
@@ -91,55 +89,35 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   // is checked against the loans as the call it is.
   const auto reads_memory = value_ast.To<IdentifierAst>() != nullptr or regions::IsAttr(&value_ast, &sm);
   if (not moves_value and reads_memory) {
-    const auto value_place = regions::PlaceAtOf(value_ast, *scope);
-    for (auto &loan : loans) {
-      if (not is_on_sym(loan) or not loan.IsMut or not regions::Overlap(loan.Borrowed, value_place)) { continue; }
-      borrows::ConflictWith(
-        loan, memory_state::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = &value_ast}, sm);
-    }
+    borrows::CheckAgainstLoans(regions::PlaceAtOf(value_ast, *scope), false, loans, {}, value_ast, sm);
   }
 
-  // Check we aren't trying to move the holder of a loan. It
-  // keeps the borrows alive, so moving it propagates them out
-  // of the frame that owns the borrowed values. A holder that
-  // is itself a borrow (a pattern binding "&val", an index
-  // borrow, a borrow a generator yielded) only passes the
-  // borrow on, to whatever it is given to ("TransferLoans").
+  // Check we aren't trying to move the holder of a loan out of
+  // the frame. It keeps the borrows alive, so moving it where
+  // its loans cannot follow propagates them out of the frame
+  // that owns the borrowed values. Moved within the frame, the
+  // receiver takes the loans over ("TransferLoans"). Escaping
+  // is still fine for a holder that is itself a borrow (a
+  // pattern binding "&val", an index borrow, a borrow a
+  // generator yielded), which a callee cannot keep, and for
+  // loans a generator's yields hold of it, which stays here.
   const auto holds = memory_state::LoansHeldBy(loans, sym);
-  const auto is_borrow = sym.MemInfo->AstBorrowed != nullptr
-    or (sym.Type != nullptr and sym.Type->GetConvention() != nullptr);
+  const auto is_borrow = named.IsBorrow();
 
   // A borrow binding passed on somewhere other than a call (which holds it only while it runs) - a block's or a
   // branch's result - leaves its loans with nothing tracking where the borrow went: they are live from here on.
   // Handed on by name ("let z = b"), the loans move to the new holder and are tracked again ("TransferLoans").
-  // A narrowed view ("b" inside "case b of { is &mut S32(..) }") passes on what the symbol it narrows holds. The
-  // binding itself is what is passed on (a borrow reads as "Copy" by what it points at, so "moves_value" does not
-  // say this).
+  // A view ("b" narrowed inside "case b of { is &mut S32(..) }") is its owner here, so its owner's loans are the ones
+  // passed on. The binding itself is what is passed on.
   const auto passes_on = options.MarkMoves and value_ast.To<IdentifierAst>() != nullptr;
   if (passes_on and is_borrow and move_ast.To<FunctionCallArgumentAst>() == nullptr) {
-    for (auto const *s = &sym; s != nullptr; s = s->NarrowsSymbol.get()) {
-      for (auto &loan : loans) {
-        if (loan.Holder == s) { loan.Escaped = true; }
-      }
+    for (auto &loan : loans) {
+      if (loan.Holder == &sym) { loan.Escaped = true; }
     }
   }
-  if (options.CheckEscapingBorrowMove and moves_value and not is_borrow
+  if (options.Dest == MoveDest::kEscapes and moves_value and not is_borrow
     and genex::any_of(holds, [](auto const *loan) { return not loan->Yielded; })) {
     Raise<errors::SppMovingEscapingBorrowedMemoryError>(ERR_ARGS(*sym.Name, move_ast));
-  }
-}
-
-/// [CHECKED]
-auto spp::analyse::utils::mem_utils::RaiseIfMovedDeferred(
-  VariableSymbol const &sym, Scope const *scope) -> void {
-  // Get the where location, and if it is present, then
-  // the value has been moved. In the defer context, throw.
-  const auto where_moved = memory_state::StateOf(*scope, sym).AstMoved;
-  auto const *const flow = memory_state::FlowOf(*scope);
-  if (where_moved and flow != nullptr and flow->Deferring.has_value()) {
-    auto const &exit = *flow->Deferring;
-    Raise<errors::SppDeferConsumesMovedValueError>(
-      ERR_ARGS(*exit.Stmt, *where_moved, *exit.ExitPoint, sym.Name->Val, exit.ExitWhat));
   }
 }
 
@@ -165,7 +143,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
 
   // A loan of it, or one it holds, on only some of the paths that met.
   for (auto const &loan : memory_state::LoansOf(*scope)) {
-    const auto involved = loan.Holder == &sym or (loan.Borrowed.Of.has_value() and loan.Borrowed.Of->Root == &sym);
+    const auto involved = loan.Holder == &sym or memory_state::RootOf(loan) == &sym;
     if (involved and loan.Maybe.has_value() and not loan.Pending) {
       Raise<errors::SppInconsistentlyEscapingBorrows>(ERR_ARGS(usage, *loan.Maybe->First, *loan.Maybe->Other));
     }
@@ -180,19 +158,25 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // "MarkMoves".
   if (const auto arr_literal = value_ast.To<ArrayLiteralRepeatedElementAst>(); arr_literal != nullptr) {
     const auto x = arr_literal->Elem.get();
-    ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves});
+    ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
     return;
   }
   if (const auto arr_literal = value_ast.To<ArrayLiteralExplicitElementsAst>(); arr_literal != nullptr) {
     for (auto &&x : arr_literal->Elems) {
-      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves});
+      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
     }
     return;
   }
   if (const auto tup_literal = value_ast.To<TupleLiteralAst>(); tup_literal != nullptr) {
     for (auto &&x : tup_literal->Elems) {
-      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves});
+      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
     }
+    return;
+  }
+
+  // "(x)" is "x" ("asts::Unparenthesised"): moving it moves "x".
+  if (const auto paren = value_ast.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
+    ValidateSymbolMemory(*paren->Expr, move_ast, sm, meta, options);
     return;
   }
 
@@ -207,22 +191,61 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   auto [var_sym, var_scope] = sm.CurrentScope->FindVarSymbolOutermost(value_ast);
   if (var_sym == nullptr) { return; }
 
+  // A view ("regions::IsView", an "is" binding) is a name for a part
+  // of its owner: what is read or moved is that part of the owner, so
+  // the owner is what is checked and marked, at the place the view
+  // resolves to. A variant's payload is addressed through the member
+  // it holds ("o.<Some[T]>.val"); a path into a variant that names no
+  // member cannot be followed, so using it uses the variant whole.
+  // A view reached through a borrow (a borrowed member: "case a of {
+  // is &A(..) }") is behind that borrow, though its owner is not.
+  // Used whole, though, such a view is the borrow itself, held in its
+  // owner: moving it moves the borrow out of the owner, which is
+  // behind a borrow only if the owner is reached through one.
+  auto view_place = Opt<regions::Place>();
+  auto const &named = *var_sym;
+  const auto moves_borrow_whole = regions::IsView(*var_sym) and value_ast.To<IdentifierAst>() != nullptr
+    and value_ast.InferTypeRef(&sm, meta).IsBorrowed();
+  auto const *where_borrowed = moves_borrow_whole ? nullptr : var_sym->MemInfo->AstBorrowed;
+  for (auto const *link = var_sym; where_borrowed == nullptr and regions::IsView(*link); link = link->ViewRoot) {
+    where_borrowed = link->ViewRoot->MemInfo->AstBorrowed;
+  }
+  if (regions::IsView(*var_sym)) {
+    view_place = regions::PlaceOf(value_ast, *sm.CurrentScope);
+    if (not view_place.has_value()) {
+      auto *root = var_sym;
+      while (regions::IsView(*root)) { root = root->ViewRoot; }
+      view_place = regions::Place{.Root = root};
+    }
+    var_sym = view_place->Root;
+    var_scope = var_sym->ScopeDefinedIn;
+    const auto root_ref = var_sym->TypeRefIn(*var_scope);
+    if (not view_place->Steps.empty() and type_predicates::IsTypeVariant(root_ref, *var_scope)
+      and not type_members::VariantMemberAt(root_ref, view_place->Steps.front().Name, *var_scope).has_value()) {
+      view_place->Steps.clear();
+    }
+  }
+  const auto names_whole = view_place.has_value()
+    ? view_place->Steps.empty()
+    : value_ast.To<IdentifierAst>() != nullptr;
+
   // A holder used again after a conflict with one of its
   // loans means the loan was live then (M9.2).
   borrows::RaiseIfConflictedUse(*var_sym, *sm.CurrentScope);
 
-  // A part that is a borrow (an element of a borrowed pack, "xs.0" for
-  // "..xs: &Ts"; a field never is one) passes the borrow on, so moves nothing.
+  // A borrow is used up by name like any value that is not "Copy" ("TypeRef::IsCopy"): the variable itself (a borrow
+  // parameter, or a binding that borrows, "is A(&n)") or a part that is one (an element of a borrowed pack, "xs.0" for
+  // "..xs: &Ts"; a field never is one).
   const auto value_ref = value_ast.InferTypeRef(&sm, meta);
-  const auto value_type_sym = value_ref.Symbol;
-  const auto outer_is_copyable = var_sym->TypeRefIn(*var_scope).Symbol->IsCopyable();
-  const auto partial_is_copyable = value_ref.IsBorrowed() or (
-    value_type_sym != nullptr and value_type_sym->IsCopyable());
+  const auto outer_is_copyable = not var_sym->IsBorrow() and var_sym->TypeRefIn(*var_scope).IsCopy();
+  const auto partial_is_copyable = value_ref.IsCopy();
 
   // A move only occurs when the value is an identifier that's
   // not copyable, or a field that's not copyable (ie overall
   // not partially copyable).
-  const auto moves_value = value_ast.To<IdentifierAst>() != nullptr
+  // A view's own type says whether reading it copies: a "Copy"
+  // payload of a variant that is not "Copy" is copied out of it.
+  const auto moves_value = names_whole and not view_place.has_value()
     ? not outer_is_copyable
     : not partial_is_copyable;
 
@@ -230,34 +253,36 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // deferred values being moved, general moves, escaping
   // borrows being moved.
   RaiseIfInconsistent(*var_sym, value_ast, options, sm.CurrentScope);
-  RaiseIfMovedDeferred(*var_sym, sm.CurrentScope);
   RaiseIfMoved(*var_sym, value_ast, sm.CurrentScope);
-  RaiseIfBadEscapingBorrow(*var_sym, value_ast, move_ast, moves_value, options, sm);
+  RaiseIfBadEscapingBorrow(*var_sym, named, value_ast, move_ast, moves_value, options, sm);
 
   // Check we aren't trying to move a comptime constant
-  // (unless copyable).
-  if (options.CheckMove and moves_value and var_sym->IsCompTime()) {
+  // (unless copyable). Every use builds the constant again, so
+  // what it owns would be owned twice; a borrow owns nothing (one
+  // held by a "cmp" points at constant data), so using it up is
+  // fine ("cmp x: S32 or &StrView", "x" narrowed to "&StrView").
+  if (options.CheckMove and moves_value and var_sym->IsCompTime() and not value_ref.IsBorrowed()) {
     Raise<errors::SppMovingCompTimeConstantMemoryError>(ERR_ARGS(value_ast, move_ast));
   }
 
   // Check the symbol doesn't have any outstanding partial
   // moved (moving a partially moved object).
   auto const &state = memory_state::StateOf(*sm.CurrentScope, *var_sym);
-  if (options.CheckPartialMove and not state.PartialMoves.empty() and value_ast.To<IdentifierAst>() != nullptr) {
-    const auto where_init = state.AstInitializationOrigin;
+  if (options.CheckPartialMove and not state.PartialMoves.empty() and names_whole) {
+    const auto where_init = state.AstLastInitialization;
     auto const *const where_pm = state.PartialMoves.front().Site;
     Raise<errors::SppPartiallyInitializedMemoryUseError>(ERR_ARGS(value_ast, *where_init, *where_pm));
   }
 
   // Check the symbol doesn't have any outstanding partial
   // moves (directly moving a partial move).
-  if (options.CheckPartialMove and not state.PartialMoves.empty() and value_ast.To<IdentifierAst>() == nullptr) {
+  if (options.CheckPartialMove and not state.PartialMoves.empty() and not names_whole) {
     // "Contains" covers the move naming the place exactly
     // as well as the move naming something the place sits
     // inside of. Writing "o.inner.val" puts the first back
     // but cannot put "o.inner" back, so a write keeps only
     // the second.
-    const auto place = regions::PlaceOf(value_ast, *sm.CurrentScope);
+    const auto place = view_place.has_value() ? view_place : regions::PlaceOf(value_ast, *sm.CurrentScope);
     const auto overlaps = state.PartialMoves
       | genex::views::filter([&](auto const &x) {
         return place.has_value()
@@ -266,7 +291,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
       })
       | genex::to<Vec>();
     if (not overlaps.empty()) {
-      const auto where_init = state.AstInitializationOrigin;
+      const auto where_init = state.AstLastInitialization;
       auto const *const where_pm = overlaps.front().Site;
       Raise<errors::SppUninitializedMemoryUseError>(ERR_ARGS(value_ast, *where_init, *where_pm));
     }
@@ -274,52 +299,61 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
 
   // Check the symbol isn't being moved from a borrowed
   // context.
-  if (options.CheckMoveFromBorrowedCtx and var_sym->MemInfo->AstBorrowed and value_ast.To<
-    IdentifierAst>() == nullptr and not partial_is_copyable) {
-    const auto where_borrow = var_sym->MemInfo->AstBorrowed;
-    Raise<errors::SppMoveFromBorrowedMemoryError>(ERR_ARGS(value_ast, *where_borrow, *where_borrow));
+  if (options.CheckMoveFromBorrowedCtx and where_borrowed != nullptr
+    and (view_place.has_value() or value_ast.To<IdentifierAst>() == nullptr) and not partial_is_copyable) {
+    Raise<errors::SppMoveFromBorrowedMemoryError>(ERR_ARGS(value_ast, *where_borrowed, *where_borrowed));
   }
 
-  // A narrowed view of a value is that value: consuming
-  // "x" inside "case x is Some[T](..)" discharges what
-  // "x" named, not merely the branch-local symbol standing
-  // for it. Walked up the chain, since a pattern can narrow
-  // what an enclosing pattern already narrowed.
-  const auto mark_chain = [](const auto sym, auto &&mark) {
-    for (auto *s = sym; s != nullptr; s = s->NarrowsSymbol.get()) { mark(s); }
-  };
-
-  // Mark the symbol as moved/partially-moved if it is not
-  // copyable.
-  if (options.MarkMoves and value_ast.To<IdentifierAst>() != nullptr and not outer_is_copyable) {
-    mark_chain(var_sym, [&](const auto s) { memory_state::StateOf(*sm.CurrentScope, *s).MovedBy(value_ast); });
+  // Mark what was taken: the whole symbol, or the part of it named
+  // (a view's owner, at the place the view resolves to, above).
+  if (options.MarkMoves and moves_value and names_whole) {
+    memory_state::StateOf(*sm.CurrentScope, *var_sym).MovedBy(value_ast);
   }
-
-  // Only whole moves carry up the chain. A pattern binding
-  // an attribute out of the narrowed view partially moves
-  // that view, but the value it narrows is still whole as
-  // far as anything outside the branch is concerned - and
-  // marking it otherwise makes the subject itself unreadable
-  // at the "case" that introduced the narrowing.
-  else if (options.MarkMoves and value_ast.To<IdentifierAst>() == nullptr and not partial_is_copyable) {
-    memory_state::StateOf(*sm.CurrentScope, *var_sym).PartMovedBy(regions::PlaceAtOf(value_ast, *sm.CurrentScope));
+  else if (options.MarkMoves and moves_value) {
+    const auto place = view_place.has_value()
+      ? regions::PlaceAt(&value_ast, view_place)
+      : regions::PlaceAtOf(value_ast, *sm.CurrentScope);
+    memory_state::StateOf(*sm.CurrentScope, *var_sym).PartMovedBy(place);
   }
+}
+
+auto spp::analyse::utils::mem_utils::TakeApart(
+  VariableSymbol const &sym, Ast const &place, Ast const &by,
+  const bool disarms, ScopeManager const &sm) -> void {
+  // A view ("regions::IsView") is taken apart in its owner: the place
+  // resolves to the owner's ("o.<Some[T]>.val"), which is what is marked.
+  const auto region = regions::PlaceOf(place, *sm.CurrentScope);
+  auto const &owner = region.has_value() ? *region->Root : sym;
+  auto &state = memory_state::StateOf(*sm.CurrentScope, owner);
+  if (region.has_value() and not regions::FirstUnaccountedPart(owner, *region, sm).empty()) {
+    if (disarms) { state.TakenApartAt(regions::PlaceAt(&place, region)); }
+    return;
+  }
+  const auto whole = region.has_value() ? region->Steps.empty() : place.To<IdentifierAst>() != nullptr;
+  if (whole) { state.MovedBy(by); }
+  else { state.PartMovedBy(regions::PlaceAt(&place, region)); }
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::mem_utils::RaiseIfMoved(
   VariableSymbol const &sym, Ast const &use, Scope const *scope) -> void {
-  // Get the state of the symbol, and get where is was
-  // moved (by ast). If it is not moved, return.
+  // Held on only some of the paths that met is not held either.
   auto const &state = memory_state::StateOf(*scope, sym);
+  const auto maybe = state.MaybeInit;
+  RaiseIf<errors::SppInconsistentlyInitializedMemoryUseError>(
+    maybe.has_value(),
+    ERR_ARGS(use, *maybe->First, *maybe->Other, "initialized"));
+
+  // Get where it was moved (by ast). If it is not moved, return.
   const auto where_moved = state.AstMoved;
   if (where_moved == nullptr) { return; }
 
   // Otherwise, get where it was initialised (prior to
   // being moved), and raise an error with the original
   // initialisation location, and the move location.
-  const auto where_init = state.AstInitializationOrigin;
-  Raise<errors::SppUninitializedMemoryUseError>(ERR_ARGS(use, *where_init, *where_moved));
+  const auto where_init = state.AstLastInitialization;
+  Raise<errors::SppUninitializedMemoryUseError>(
+    ERR_ARGS(use, *where_init, *where_moved));
 }
 
 /// [CHECKED]
@@ -335,4 +369,79 @@ auto spp::analyse::utils::mem_utils::AssignmentTargetSymbol(
   return declaring != nullptr and declaring->Name->NameId() == meta.AssignmentTarget->NameId()
     ? declaring
     : scope.FindVarSymbolOutermost(*meta.AssignmentTarget).first;
+}
+
+auto spp::analyse::utils::mem_utils::IsBeingDeclared(
+  VariableSymbol const *holder, CompilerMetaData const &meta) -> bool {
+  return holder != nullptr and holder == meta.AssignmentTargetSymbol;
+}
+
+auto spp::analyse::utils::mem_utils::ReturnTarget(
+  const std::size_t pos) -> Shared<IdentifierAst> {
+  return MakeShared<IdentifierAst>(pos, "$ret");
+}
+
+auto spp::analyse::utils::mem_utils::IntoReturn(
+  CompilerMetaData const &meta) -> bool {
+  return meta.AssignmentTarget != nullptr and meta.AssignmentTarget->Val == "$ret";
+}
+
+auto spp::analyse::utils::mem_utils::WholeParts(
+  asts::ExpressionAst const &value) -> Vec<asts::ExpressionAst const*> {
+  auto parts = Vec<asts::ExpressionAst const*>();
+  const auto add = [&](this auto const &self, asts::ExpressionAst const &part) -> void {
+    if (auto const *const paren = part.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
+      self(*paren->Expr);
+      return;
+    }
+    if (auto const *const tup = part.To<asts::TupleLiteralAst>(); tup != nullptr) {
+      for (auto const &elem : tup->Elems) { self(*elem); }
+      return;
+    }
+    if (auto const *const arr = part.To<asts::ArrayLiteralExplicitElementsAst>(); arr != nullptr) {
+      for (auto const &elem : arr->Elems) { self(*elem); }
+      return;
+    }
+    if (auto const *const arr = part.To<asts::ArrayLiteralRepeatedElementAst>(); arr != nullptr) {
+      self(*arr->Elem);
+      return;
+    }
+    if (auto const *const spread = part.To<asts::SpreadExpressionAst>(); spread != nullptr) {
+      self(*spread->Expr);
+      return;
+    }
+    if (auto const *const obj = part.To<asts::ObjectInitializerAst>(); obj != nullptr) {
+      for (auto const &arg : obj->ArgGroup->Args) { self(*arg->Val); }
+      return;
+    }
+    parts.emplace_back(&part);
+  };
+  add(value);
+  return parts;
+}
+
+auto spp::analyse::utils::mem_utils::HoldersMovedIn(
+  asts::ExpressionAst const &value, Scope const &scope) -> Vec<VariableSymbol*> {
+  auto holders = Vec<VariableSymbol*>();
+  if (memory_state::LoansOf(scope).empty()) { return holders; }
+  for (auto const *part : WholeParts(value)) {
+    if (part->To<asts::IdentifierAst>() == nullptr) { continue; }
+    if (const auto [from, _] = scope.FindVarSymbolOutermost(*part); from != nullptr) { holders.emplace_back(from); }
+  }
+  return holders;
+}
+
+auto spp::analyse::utils::mem_utils::RequireNoLoansLeave(
+  asts::ExpressionAst const &value, asts::Ast const &site, ScopeManager const &sm) -> void {
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  for (auto const *part : WholeParts(value)) {
+    if (loans.empty()) { continue; }
+    const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*part);
+    if (sym == nullptr or sym->IsBorrow()) { continue; }
+    const auto held = memory_state::LoansHeldBy(loans, *sym);
+    if (genex::none_of(held, [](auto const *loan) { return not loan->Yielded; })) { continue; }
+    auto const *const type = sym->TypeRefIn(*sm.CurrentScope).Symbol;
+    RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(
+      type == nullptr or type->CanHoldBorrows(), ERR_ARGS(*sym->Name, site));
+  }
 }

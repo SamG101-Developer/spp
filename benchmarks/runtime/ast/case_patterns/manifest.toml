@@ -3,8 +3,7 @@ layer = "core"
 output = "exact"
 covers = [
   "ast:case_expression_branch",
-  "ast:case_pattern_variant_destructure_tuple",
-  "ast:case_pattern_variant_destructure_array",
+  "ast:case_pattern_variant_destructure",
   "ast:case_pattern_variant_destructure_object",
   "ast:case_pattern_variant_else",
   "ast:pattern_guard",

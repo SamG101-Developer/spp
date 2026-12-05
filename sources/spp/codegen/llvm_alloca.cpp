@@ -14,3 +14,10 @@ auto spp::codegen::LlvmEntryAlloca(
   auto entry_builder = llvm::IRBuilder(entry, entry->begin());
   return entry_builder.CreateAlloca(type, nullptr, name);
 }
+
+auto spp::codegen::LlvmEntrySpill(
+  llvm::Value *const value, Str const &name, LlvmCtx *const ctx) -> llvm::AllocaInst* {
+  const auto slot = LlvmEntryAlloca(value->getType(), name, ctx);
+  ctx->Builder.CreateStore(value, slot);
+  return slot;
+}

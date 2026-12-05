@@ -5,6 +5,7 @@ export module spp.asts.case_pattern_variant_destructure_object_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.case_pattern_variant_ast;
+import spp.asts.case_pattern_variant_destructure_ast;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
@@ -12,28 +13,19 @@ import std;
 
 use_common(CasePatternVariantDestructureObjectAst);
 use(spp::asts, struct LocalVariableAst);
-use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct VariableSymbol);
 
-SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureObjectAst final : CasePatternVariantAst {
+/// An object pattern: "case p of { is Point(x, y=0) { .. } }". On a variant
+/// subject named by an identifier, it narrows the subject to the member it
+/// names for the branch.
+SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureObjectAst final : CasePatternVariantDestructureAst {
   SPP_AST_KEY_FUNCTIONS(CasePatternVariantDestructureObjectAst);
 
   /// The type of the object being destructured, used to
   /// determine the type of the destructured elements (by
   /// attribute type inference).
   Shared<TypeAst> Type;
-
-  /// The "(" token starting the object destructuring pattern.
-  Unique<TokenAst> TokL;
-
-  /// The patterns destructured from the object. Each element
-  /// can be a single identifier, a nested destructuring
-  /// pattern, or a literal.
-  Vec<Unique<CasePatternVariantAst>> Elems;
-
-  /// The ")" token ending the object destructuring pattern.
-  Unique<TokenAst> TokR;
 
   CasePatternVariantDestructureObjectAst(
     decltype(Type) type,
@@ -44,8 +36,6 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureObjectAst final : Cas
   ~CasePatternVariantDestructureObjectAst() override;
 
   static auto FromType(Shared<TypeAst> const &type) -> Unique<CasePatternVariantDestructureObjectAst>;
-
-  SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
   auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
@@ -64,4 +54,9 @@ private:
   /// Put the narrowed subject under its name in the current scope.
   /// Adds the "Some" version of the "Opt" symbol.
   auto _DeclareFlowSymbol(ScopeManager &sm) const -> void;
+
+  /// The subject's symbol as the scope it was declared in holds it now:
+  /// a second binding of the same name in that scope supersedes the one
+  /// captured at analysis.
+  SPP_ATTR_NODISCARD auto _LiveCondSymbol() const -> VariableSymbol const*;
 };

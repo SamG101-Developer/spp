@@ -35,10 +35,7 @@ spp::asts::LocalVariableDestructureTupleAst::LocalVariableDestructureTupleAst(
   decltype(TokL) &&tok_l,
   decltype(Elems) &&elems,
   decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
-  Elems(std::move(elems)),
-  TokR(std::move(tok_r)),
-  _TmpName(nullptr) {
+  LocalVariableDestructureAst(std::move(tok_l), std::move(elems), std::move(tok_r)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokL, lex::SppTokenType::TK_LEFT_PARENTHESIS, "(");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokR, lex::SppTokenType::TK_RIGHT_PARENTHESIS, ")");
 }
@@ -61,24 +58,12 @@ auto spp::asts::LocalVariableDestructureTupleAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  c->_NewAsts = AstCloneVec(_NewAsts);
-  c->_TmpName = AstCloneShared(_TmpName);
+  _CloneInto(*c);
   return c;
 }
 
 auto spp::asts::LocalVariableDestructureTupleAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_APPEND(TokL);
-  SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND(TokR);
-  SPP_STRING_END;
-}
-
-auto spp::asts::LocalVariableDestructureTupleAst::BindsByMove() const -> bool {
-  // A destructure binds if any of its elements does. An empty
-  // one, or one made only of skips, is a shape test and takes
-  // nothing.
-  return genex::any_of(Elems, [](auto const &elem) { return elem->BindsByMove(); });
+  return _PatternString();
 }
 
 auto spp::asts::LocalVariableDestructureTupleAst::Stage7_AnalyseSemantics(
@@ -100,53 +85,6 @@ auto spp::asts::LocalVariableDestructureTupleAst::Stage7_AnalyseSemantics(
     }};
   destructure_utils::DestructureSequenceStage7(
     *this, Elems, shape, _TmpName, _NewAsts, _FromCasePattern, sm, meta);
-}
-
-auto spp::asts::LocalVariableDestructureTupleAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
-  IMPORT_UTILS;
-  // Use the shared helper.
-  destructure_utils::DestructureStage8(
-    *this, Elems, _NewAsts, _TmpName, nullptr, _FromCasePattern, *sm, meta);
-}
-
-auto spp::asts::LocalVariableDestructureTupleAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  // Generate the value into the hidden temporary once, before
-  // the elements index it.
-  IMPORT_UTILS;
-
-  const auto _meta_guard = MetaGuard(meta);
-  const auto llvm_subject = meta->LetStatementPrecomputedValue;
-  meta->LetStatementPrecomputedValue = nullptr;
-
-  if (_TmpName != nullptr) {
-    destructure_utils::DestructureTempStage11(_TmpName, llvm_subject, *sm, meta, ctx);
-  }
-
-  // Generate the "let" statements for each element.
-  for (auto &&ast : _NewAsts) { ast->Stage11_CodeGen(sm, meta, ctx); }
-  return nullptr;
-}
-
-auto spp::asts::LocalVariableDestructureTupleAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
-  IMPORT_UTILS;
-  // Use the shared helper.
-  destructure_utils::DestructureEvaluateCompTime(
-    _NewAsts, _TmpName, nullptr, *sm, meta);
-}
-
-auto spp::asts::LocalVariableDestructureTupleAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {
-  // Walk the nested bindings for variable names.
-  IMPORT_UTILS;
-  return destructure_utils::GetNestedBindingIdentifiers(Elems);
-}
-
-auto spp::asts::LocalVariableDestructureTupleAst::ExtractName() const -> Shared<IdentifierAst> {
-  // No single identifier for destructured bindings.
-  IMPORT_UTILS;
-  return destructure_utils::UnmatchableSingleIdentifier(PosStart());
 }
 
 SPP_MOD_END

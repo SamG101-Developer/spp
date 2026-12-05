@@ -8,7 +8,6 @@ import spp.asts.ast_kind;
 
 namespace spp::asts {
   SPP_EXP_CLS struct AnnotationAst;
-  SPP_EXP_CLS struct ArrayLiteralAst;
   SPP_EXP_CLS struct ArrayLiteralExplicitElementsAst;
   SPP_EXP_CLS struct ArrayLiteralRepeatedElementAst;
   SPP_EXP_CLS struct AssignmentStatementAst;
@@ -19,6 +18,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct CaseExpressionBranchAst;
   SPP_EXP_CLS struct CasePatternVariantAst;
   SPP_EXP_CLS struct CasePatternVariantDestructureArrayAst;
+  SPP_EXP_CLS struct CasePatternVariantDestructureAst;
   SPP_EXP_CLS struct CasePatternVariantDestructureAttributeBindingAst;
   SPP_EXP_CLS struct CasePatternVariantDestructureObjectAst;
   SPP_EXP_CLS struct CasePatternVariantDestructureSkipMultipleArgumentsAst;
@@ -42,7 +42,6 @@ namespace spp::asts {
   SPP_EXP_CLS struct ConventionMutAst;
   SPP_EXP_CLS struct ConventionRefAst;
   SPP_EXP_CLS struct CoroutinePrototypeAst;
-  SPP_EXP_CLS struct DeferStatementAst;
   SPP_EXP_CLS struct ExpressionAst;
   SPP_EXP_CLS struct FloatLiteralAst;
   SPP_EXP_CLS struct FoldExpressionAst;
@@ -76,6 +75,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct LiteralAst;
   SPP_EXP_CLS struct LocalVariableAst;
   SPP_EXP_CLS struct LocalVariableDestructureArrayAst;
+  SPP_EXP_CLS struct LocalVariableDestructureAst;
   SPP_EXP_CLS struct LocalVariableDestructureAttributeBindingAst;
   SPP_EXP_CLS struct LocalVariableDestructureObjectAst;
   SPP_EXP_CLS struct LocalVariableDestructureSkipMultipleArgumentsAst;
@@ -151,13 +151,6 @@ namespace spp::asts {
   };
 
   template <>
-  struct AstKindRange<ArrayLiteralAst> {
-    static constexpr auto Known = true;
-    static constexpr auto First = AstKind::kArrayLiteralAst;
-    static constexpr auto Last = AstKind::kArrayLiteralRepeatedElementAst;
-  };
-
-  template <>
   struct AstKindRange<ArrayLiteralExplicitElementsAst> {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kArrayLiteralExplicitElementsAst;
@@ -225,6 +218,13 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kCasePatternVariantDestructureArrayAst;
     static constexpr auto Last = AstKind::kCasePatternVariantDestructureArrayAst;
+  };
+
+  template <>
+  struct AstKindRange<CasePatternVariantDestructureAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kCasePatternVariantDestructureAst;
+    static constexpr auto Last = AstKind::kCasePatternVariantDestructureTupleAst;
   };
 
   template <>
@@ -386,13 +386,6 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kCoroutinePrototypeAst;
     static constexpr auto Last = AstKind::kCoroutinePrototypeAst;
-  };
-
-  template <>
-  struct AstKindRange<DeferStatementAst> {
-    static constexpr auto Known = true;
-    static constexpr auto First = AstKind::kDeferStatementAst;
-    static constexpr auto Last = AstKind::kDeferStatementAst;
   };
 
   template <>
@@ -624,6 +617,13 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kLocalVariableDestructureArrayAst;
     static constexpr auto Last = AstKind::kLocalVariableDestructureArrayAst;
+  };
+
+  template <>
+  struct AstKindRange<LocalVariableDestructureAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kLocalVariableDestructureAst;
+    static constexpr auto Last = AstKind::kLocalVariableDestructureTupleAst;
   };
 
   template <>

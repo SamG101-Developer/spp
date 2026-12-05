@@ -2,7 +2,8 @@
 
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.type_key;
-import numex.big_int;
+import spp.utils.interner;
+import spp.utils.numbers;
 
 // A type part that does not resolve is held inline in its parent key (its words, after its length) rather than by its
 // id, and decoding it builds its key again from those words ("ArgsOf", "HeaderOf"). The key built again carries the flags
@@ -57,7 +58,7 @@ namespace {
     args.Push(Tag::Pos, kParamN);
     args.PushTypePart(NamedType("test_find_arg_of_c"));
     args.Push(Tag::Arg, kParamN);
-    args.PushCompPart(InternCompKey(CompKey::OfInt(numex::BigInt(4), "USize")));
+    args.PushCompPart(InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(4), "USize")));
     return InternTypeKey(std::move(args));
   }
 }
@@ -78,7 +79,7 @@ TEST(TestTypeKey, test_inline_part_keeps_a_self_named_through_a_constant) {
   // Its "Self" is only the type a comp part names a constant through ("Self::n").
   auto part = TypeKey();
   part.PushText(Tag::Unresolved, "test_inline_part_keeps_a_self_named_through_a_constant");
-  part.PushCompPart(InternCompKey(CompKey::OfMember(TypeIdWord(SelfType()), "n")));
+  part.PushCompPart(InternCompKey(CompKey::OfMember(TypeIdWord(SelfType()), spp::utils::Intern("n"))));
   ASSERT_TRUE(part.HasSelf and part.HasUnresolved);
   const auto decoded = RoundTrip(std::move(part));
   ASSERT_NE(decoded, nullptr);
@@ -106,7 +107,7 @@ TEST(TestTypeKey, test_find_arg_of_finds_a_type_argument) {
 TEST(TestTypeKey, test_find_arg_of_finds_a_comp_argument) {
   const auto arg = FindArgOf(MixedArgs(), kParamN);
   ASSERT_TRUE(arg.has_value());
-  EXPECT_EQ(arg->CompVal, InternCompKey(CompKey::OfInt(numex::BigInt(4), "USize")));
+  EXPECT_EQ(arg->CompVal, InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(4), "USize")));
   EXPECT_EQ(arg->TypeVal, nullptr);
 }
 

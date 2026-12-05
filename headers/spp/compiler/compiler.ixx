@@ -123,6 +123,10 @@ public:
   /// the artefacts of a real build are left as they were.
   auto SetAnalyseOnly(bool analyse_only) -> void;
 
+  /// Write the IR of each module and of the linked one ("CompilerBoot::EmitIr").
+  /// Must be set before "Compile".
+  auto SetEmitIr(bool emit_ir) const -> void;
+
   /// How many unit tests the generated harness ended up running. Valid once
   /// "Compile" has run.
   SPP_ATTR_NODISCARD auto TestCount() const -> std::size_t;

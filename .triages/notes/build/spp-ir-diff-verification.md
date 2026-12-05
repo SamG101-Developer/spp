@@ -1,14 +1,24 @@
 ---
 name: spp-ir-diff-verification
 description: "Verify spp refactors by diffing generated .ll files, but normalise Uid addresses first"
-updated: 2026-11-01
+updated: 2026-12-04
 ---
 
 To prove a refactor is behaviourally transparent, diff `project/out/x86_64-linux-gnu/dev/llvm/**/*.ll` before and
-after (excluding `lto.ll`, see below; compare the binary `spp.o` by its sorted `nm` names instead). The target folder
-was `x86_64-pc-linux-gnu` in older runs; a snapshot of a missing folder copies nothing, so check the file count.
-It is a much stronger check than comparing program stdout, and cheaper than the gtest suite
-(which [[build-workflow]] says not to run).
+after. **The `.ll` files are only written with `--emit-ir`** (`spp build`/`run`/`test`, since 2026-12-04: printing them
+was ~5% of a build): a snapshot taken without it finds no files, trap (3) below. Leave out `lto.ll` (see below), and
+compare the binary `spp.o` by its sorted `nm` names instead. The target folder was `x86_64-pc-linux-gnu` in older
+runs; a snapshot of a missing folder copies nothing, so check the file count. It is a much stronger check than
+comparing program stdout, and cheaper than the gtest suite (which [[build-workflow]] says not to run).
+
+**When IR must stay identical (maintainer, 2026-12-04):** an analysis refactor must leave IR byte-identical (unless it
+fixes a bug that reached codegen). Codegen and pipeline optimisations are expected to change IR: there, check
+behaviour (runtime suite, tests/codegen checks) and say what changed, rather than requiring identity.
+
+**`lto.ll` (rel, optimised) also moves when only the link changes** (2026-12-04): one `llvm::Linker` reused for all
+modules keeps an isomorphic anonymous struct unmerged, and linking the modules themselves instead of clones gives
+another use-list order, so the optimiser names and shapes some blocks differently with the same behaviour. Judge a
+change to the link by the per-module `.ll`, the dev counters (`benchmarks/run.py` records) and the runtime suite.
 
 **Three traps that made a whole session's "IR identical" claims vacuous (2026-09-15):** (1) glob recursively
 (`find -name '*.ll'`) - the top level of `llvm/` holds only `main.ll` and `lto.ll`, every module is in a subdirectory,
@@ -25,8 +35,8 @@ prefer it for any cross-directory comparison. A same-vintage snapshot is the onl
 `pr_s1` against `pr_base` (or `pj_t` against `pj_c`), not against an `irbase7_*` baseline, which was copied out of a
 different project dir and from *unpatched* std. Live dirs: probe `pr_s1`/`pr_base` (93 `.ll`), project `pj_t`/`pj_c`
 (196 compared), output under `out/x86_64-pc-linux-gnu/dev/llvm`. `probeE` is stale - `spp build` re-fetches std from
-SPP-STL, so its copy lacks the local `drop(...)` patch and fails E94 in `option.spp`; that error there means the wrong
-directory was used, not a regression.
+SPP-STL, so its copy lacks local std patches and can fail to build; such an error there means the wrong directory was
+used, not a regression.
 
 **When a change renames things on purpose** (mangling), check equality *up to renaming*: per file, replace every quoted
 llvm name - `%"…"`, `@"…"`, and block labels, which are *defined bare* as `"….exit":` at line start and referenced as
@@ -42,6 +52,10 @@ find <dir> -name '*.ll' -exec sed -i 's/\$[0-9]\{6,\}_/$ADDR_/g' {} +
 
 The trailing `_<counter>` suffix IS deterministic, so after normalising, identical files prove the
 same number and order of AST/Uid allocations.
+
+So one *extra* `Uid()` call shifts every later name (the `$N` value suffixes too): splitting a function into hooks
+that each call it shows as numbering diffs in most files, and gives one function's values different suffixes. Draw it
+once and keep it (`CoroutinePrototypeAst::_EmitUid`, 2026-12-03).
 
 **NOT cosmetic noise** (corrected 2026-08-31): the trailing garbage bytes after `target triple`
 (`"x86_64-pc-linux-gnu\x11\xdb\x02..."`) are the *visible* end of live memory corruption in the LTO

@@ -2,10 +2,10 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.closure_expression_ast;
+import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
-import spp.codegen.llvm_fn;
 import spp.utils.types;
 import llvm;
 import std;
@@ -48,9 +48,16 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   /// that is the only one a "ret" can be written in.
   Unique<ExpressionAst> Body;
 
+  /// A closure is its own scope, so record owned values that need to be dropped
+  /// at the end of the closure.
   struct {
-    Shared<TypeAst> _OriginalRetType;
-  } Source;
+    Vec<analyse::utils::drop_utils::OwnedValue> End;
+  } _Drops;
+
+  /// Made by "async" for "Fut::spawn": its value is handed to the
+  /// future, which holds what it borrows until it is awaited, so
+  /// the value is not checked as returned.
+  bool ForFuture = false;
 
   ClosureExpressionAst(
     decltype(Tok) &&tok,
@@ -73,7 +80,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
 
   auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
 
-  SPP_ATTR_NODISCARD auto GetLlvmFn() const -> Shared<codegen::LlvmFnWrapper>;
 
   /// Release the class prototypes minted for closure types. They
   /// are held for the run because the scopes and symbols built
@@ -84,6 +90,10 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
 private:
+  /// The strongest convention the captures take ("ConvRank"), which decides the
+  /// "Fun" type and where the env lives.
+  SPP_ATTR_NODISCARD auto _StrongestCapture() const -> std::uint8_t;
+
   /// The "FunRef"/"FunMut"/"FunMov" type that the closure's
   /// parameters, return type and captures decide. This is what
   /// the closure's own type superimposes, rather than what it
@@ -124,7 +134,4 @@ private:
   /// with each returning value of the closure body.
   Shared<TypeAst> _TrueRetType;
 
-  /// The LLVM function representing the closure. Generated in
-  /// stage 11, and used to call the closure when it is invoked.
-  Shared<codegen::LlvmFnWrapper> _LlvmFn;
 };

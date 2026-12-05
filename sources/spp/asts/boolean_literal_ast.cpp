@@ -121,13 +121,6 @@ auto spp::asts::BooleanLiteralAst::Stage11_CodeGen(
   return llvm::ConstantInt::get(llvm_type, value);
 }
 
-auto spp::asts::BooleanLiteralAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
-  // Clone and return the boolean literal as is for compile-time
-  // resolution.
-  meta->CompTimeResult = AstClone(this);
-}
-
 auto spp::asts::BooleanLiteralAst::InferTypeRef(
   ScopeManager *sm, CompilerMetaData *) -> TypeRef {
   return TypeRef::Of(

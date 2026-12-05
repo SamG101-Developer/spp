@@ -28,16 +28,6 @@ use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, StatementAst);
 
-namespace spp::analyse::utils::async_utils {
-  /// How strongly a capture uses its variable: a move outranks "&mut", which
-  /// outranks "&".
-  static auto ConvRank(ConventionAst const *conv) -> std::uint8_t;
-}
-
-auto spp::analyse::utils::async_utils::ConvRank(ConventionAst const *conv) -> std::uint8_t {
-  return conv == nullptr ? 2 : *conv == ConventionTag::MUT ? 1 : 0;
-}
-
 auto spp::analyse::utils::async_utils::CaptureOnce(
   Vec<Unique<ClosureExpressionCaptureAst>> &captures, Unique<IdentifierAst> &&name,
   Unique<ConventionAst> &&conv) -> void {
@@ -45,8 +35,8 @@ auto spp::analyse::utils::async_utils::CaptureOnce(
   // than capturing it twice. Returns once found, as this is a
   // single name check.
   for (auto const &cap : captures) {
-    if (cap->Val->As<IdentifierAst>()->Val != name->Val) { continue; }
-    if (ConvRank(conv.get()) > ConvRank(cap->Conv.get())) { cap->Conv = std::move(conv); }
+    if (cap->Val->As<IdentifierAst>()->NameId() != name->NameId()) { continue; }
+    if (asts::ConvRank(conv.get()) > asts::ConvRank(cap->Conv.get())) { cap->Conv = std::move(conv); }
     return;
   }
 
@@ -90,13 +80,18 @@ auto spp::analyse::utils::async_utils::CaptureReceiver(
     return;
   }
 
-  // "self" moves it. A static member needs nothing, a bare
-  // name is captured, and anything else is bound.
+  // "self" moves it. A static member needs nothing.
   const auto sym = scope.FindVarSymbolOutermost(*path.Lhs).first;
   if (sym != nullptr and scope.FindVarSymbol(sym->Name.get()) != sym) { return; }
-  if (const auto ident = path.Lhs->To<IdentifierAst>(); ident != nullptr) {
+  CaptureMoved(path.Lhs, prelude, captures, pos);
+}
+
+auto spp::analyse::utils::async_utils::CaptureMoved(
+  Unique<ExpressionAst> &value, Vec<Unique<StatementAst>> &prelude,
+  Vec<Unique<ClosureExpressionCaptureAst>> &captures, const std::size_t pos) -> void {
+  if (const auto ident = value->To<IdentifierAst>(); ident != nullptr) {
     CaptureOnce(captures, AstClone(ident), nullptr);
     return;
   }
-  CaptureOnce(captures, BindLocal(path.Lhs, prelude, pos), nullptr);
+  CaptureOnce(captures, BindLocal(value, prelude, pos), nullptr);
 }

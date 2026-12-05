@@ -1,7 +1,7 @@
 ---
 name: spp-run-binary-memory-cap
 description: "Why running the compiled S++ binary used to kill WSL, and the ulimit guard that stops it"
-updated: 2026-11-02
+updated: 2026-11-28
 ---
 
 Repeated "WSL crashed" events during 2026-08-31 were **not** the harness: the kernel OOM-killer was
@@ -15,9 +15,14 @@ unreachable by default**: overcommit hands out address space, `malloc` succeeds,
 when it touches the pages. The allocator cannot defend the machine on its own.
 
 Fix: `WithMemoryLimit()` in `sources/spp/cli.cpp` prefixes `ulimit -v <kb> && ` onto the `std::system`
-command in both `HandleRun` and `HandleTest`. Default 16 GiB, overridable with `SPP_MEMORY_LIMIT_KB`
-(0 disables). This makes `malloc` genuinely return null at the cap, so `AllocOomErr` fires as designed
+command in both `HandleRun` and `HandleTest`. Default 90% of physical memory (`sys::GetPhysicalMemoryBytes`;
+16 GiB if `sysconf` fails), overridable with `SPP_MEMORY_LIMIT_KB` (0 disables). This makes `malloc` genuinely return null at the cap, so `AllocOomErr` fires as designed
 and a runaway reports itself instead of killing the box. Verified not to affect a normal run.
+
+**Why a RAM fraction, not a fixed size (2026-11-28):** the old fixed 16 GiB default equalled the WSL VM's
+`memory=16GB`, and `ulimit -v` counts address space, so a program could fill the VM before reaching it; the
+August OOM kill was at ~15.5 GB resident, under the cap. The cap is not tied to std stability: it guards any
+runaway allocation in user `.spp` code.
 
 **No cap on macOS or Windows (2026-11-02):** `WithMemoryLimit` returns the command unchanged on both. macOS's
 `ulimit -v` fails with `cannot modify limit: Invalid argument`, and the `&&` then skipped the binary, so `spp test`

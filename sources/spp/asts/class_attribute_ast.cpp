@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.mem_utils;
+import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -184,7 +185,16 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
 
   const auto var_sym = sm->CurrentScope->FindVarSymbol(Name.get());
   Type->Stage7_AnalyseSemantics(sm, meta);
-  if (not Type->IsSelfType()) { RequireFieldNotBorrowed(*this, *sm); }
+  if (not Type->IsSelfType()) {
+    RequireFieldNotBorrowed(*this, *sm);
+    common_errors::RequireNoDynByValue(*Type, *Source.OriginalType, "class field type", *sm->CurrentScope);
+
+    // An attribute holds a value of its type, judged as written: an instance's "t: T" is judged where its argument
+    // is chosen, as a value holding it ("let c: C[A]"); naming "C[A]" holds none ("B[C[A]]").
+    if (meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
+      common_errors::RequireNotAbstractByValue(*Type, *Source.OriginalType, *sm->CurrentScope, false, Source.OriginalType.get());
+    }
+  }
   var_sym->Type = Type;
 
   if (meta->CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
@@ -203,9 +213,11 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
 
 auto spp::asts::ClassAttributeAst::Stage8_CheckMemory(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // If there is a default value, check it for memory errors.
+  // If there is a default value, check it for memory errors, as a
+  // body of its own, in a flow of its own: it is in no function's.
   IMPORT_UTILS;
   if (DefaultVal == nullptr) { return; }
+  const auto _flow = memory_state::BodyFlow(*sm->CurrentScope);
   DefaultVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
     *DefaultVal, *DefaultVal, *sm, meta);

@@ -14,7 +14,6 @@ import spp.utils.types;
 import llvm;
 import std;
 import sys;
-import numex.big_int;
 
 use_common(IntegerLiteralAst);
 use(spp::analyse::scopes, class Scope);
@@ -40,10 +39,15 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
   /// tag, like "i32" or "u64".
   Str Type;
 
+  /// The postfix tag as written ("uz" of "0_uz"), where the literal
+  /// ends; null for one written without, or built in code.
+  Unique<TokenAst> TokSuffix;
+
   IntegerLiteralAst(
     decltype(TokSign) &&tok_sign,
     decltype(Val) &&val,
-    Str &&type);
+    Str &&type,
+    decltype(TokSuffix) &&tok_suffix);
 
   ~IntegerLiteralAst() override;
 
@@ -55,24 +59,23 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
 
   auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
-
   auto InferType(
     ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(
     ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
 
-  template <typename T> requires spp::utils::traits::integral<T>
+  /// The value as a native unsigned integer ("BigVal"): for a shift's amount or a mask, which fit one.
+  template <typename T> requires std::is_unsigned_v<T>
   auto CppVal() const -> T;
 
-  /// The exact value of this literal, at whatever width it
-  /// takes. Comp-time arithmetic works in this rather than in
-  /// a fixed-width C++ type, so a result which does not fit
-  /// is one the compiler can see and reject, rather than one
-  /// that silently wrapped on the way out.
-  SPP_ATTR_NODISCARD auto BigVal() const -> numex::BigInt;
+  /// Whether a "-" is written before the digits.
+  SPP_ATTR_NODISCARD auto IsNegative() const -> bool;
+
+  /// The exact value of this literal, as an exact integer ("utils::numbers::Trim": signed, as narrow as it allows),
+  /// whatever the type's width. Comp-time arithmetic works in this, so a result which does not fit is one the
+  /// compiler can see and reject, rather than one that silently wrapped on the way out.
+  SPP_ATTR_NODISCARD auto BigVal() const -> llvm::APInt const&;
 
   /// The type's suffix, "s32" for one written without: what
   /// analysis gives it, and what it is keyed by before then.
@@ -83,7 +86,7 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
   /// range checked here - what produced it has no scope to
   /// report an error against - so a caller that can compute
   /// an out of range value pairs this with "ValidateBounds".
-  static auto FromBigVal(numex::BigInt const &value, Str const &type) -> Unique<IntegerLiteralAst>;
+  static auto FromBigVal(llvm::APInt const &value, Str const &type) -> Unique<IntegerLiteralAst>;
 
   /// Raise if this literal's value is one its type cannot
   /// hold. A written literal is checked when it is analysed;
@@ -94,6 +97,10 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
 private:
   /// The precompiled type this literal's suffix names ("S32" for "1", "U8" for "1_u8").
   auto _PrecompiledType(ScopeManager *sm) const -> TypeAst const&;
+
+  /// "BigVal", read from the tokens once: a literal's tokens are never changed, and keying and folding read it often.
+  /// Not copied with the literal: a clone reads its own.
+  mutable Opt<llvm::APInt> _BigVal;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::IntegerLiteralAst)

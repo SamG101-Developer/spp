@@ -9,6 +9,7 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::asts, struct TypeAst);
 
 namespace spp::codegen {
   /// Get the type of tag on a variant-lowered type. This is always a 64-bit
@@ -28,17 +29,12 @@ namespace spp::codegen {
     llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
     Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 
-  /// Get the LLVM pointer of the variant's tag, the variant structured as
-  /// "{ tag, payload }". A simple GEP into the field indexed at 0.
-  SPP_EXP_FUN auto GetVariantTagPtr(
-    llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
-    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
-
   /// Get the LLVM tag of the variant, loaded out of the tag value, used to test
-  /// the current variant being held.
+  /// the current variant being held. The load is given the range of the
+  /// variant's "member_count" tags, so llvm can drop checks for any other.
   SPP_EXP_FUN auto LoadVariantTag(
     llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
-    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    std::uint64_t member_count, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// Build a variant from a type such as "A or B", lowered into "{ tag,
   /// payload }". The tag marks the member being held; the payload is as wide
@@ -78,4 +74,17 @@ namespace spp::codegen {
   SPP_EXP_FUN auto NarrowVariant(
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
     Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+
+  /// Where a pattern narrowing a variant subject to "pattern_type" binds
+  /// from: the subject's storage at "subject_ptr", of "subject_type" (read
+  /// through first, for a borrow), stepped into payload by payload. Each
+  /// level of the pattern selects a member of the subject it applies to,
+  /// whose payload is the subject of the level below ("Some[Some[T]]" on
+  /// "Opt[Opt[T]]"); a pattern naming several members at once ("is
+  /// Opt[S32](..)" on "Some[S32] or None or GenDone") binds the value
+  /// re-tagged as that narrower variant ("NarrowVariant"). Values are named
+  /// "<label>.<what>.<uid>.<level>".
+  SPP_EXP_FUN auto NarrowedPayloadPtr(
+    llvm::Value *subject_ptr, Shared<TypeAst> subject_type, Shared<TypeAst> pattern_type,
+    Scope const &scope, Str const &label, LlvmCtx *ctx) -> llvm::Value*;
 }

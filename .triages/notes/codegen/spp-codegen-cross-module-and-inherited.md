@@ -46,8 +46,8 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
 
 Also fixed there: `IntegerLiteralAst::Stage11_CodeGen` rewrote the `o` of an octal prefix to a zero and read the result
 as decimal (a boost-era hack), so `0o4000` was 4000 rather than 2048 - while the constant-folding path `BigVal()` read
-it correctly, so the two disagreed about the same literal. numex parses `0x`/`0o`/`0b` itself; pass the token as
-written. Red-turned-green tests: `regression::tst::codegen::test_octal_literals_are_read_in_base_eight` and the three
+it correctly, so the two disagreed about the same literal. `utils::numbers::ParseInteger` reads `0x`/`0o`/`0b`
+itself (numex did, until 2026-12-04); pass the token as written. Red-turned-green tests: `regression::tst::codegen::test_octal_literals_are_read_in_base_eight` and the three
 beside it.
 
 Related: [[llvm-info-standins-lose-field-map]], `net-module-findings` (SPP-STL notes), [[spp-cls-layout-reorders-fields]].

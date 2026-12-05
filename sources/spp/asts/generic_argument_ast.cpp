@@ -30,16 +30,12 @@ import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
-import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ConventionAstOf);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, TypeSymbol);
-use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::asts::meta, MetaGuard);
@@ -56,32 +52,6 @@ auto spp::asts::GenericArgumentAst::NewComp(
   Shared<TypeAst> name, decltype(CompVal) val) -> Unique<GenericArgumentAst> {
   // Build a new generic argument for a comp argument.
   return MakeUnique<GenericArgumentAst>(std::move(name), nullptr, nullptr, std::move(val));
-}
-
-auto spp::asts::GenericArgumentAst::FromSymbol(
-  TypeSymbol const &sym) -> Unique<GenericArgumentAst> {
-  IMPORT_UTILS;
-  // A binding, as the type it is bound to: its scope's type, else the value recorded for it. Only a binding is an
-  // argument ("Scope::GetGns" skips the rest).
-  auto const *const linked = sym.LinkedSymbol();
-  if (linked == &sym and sym.BoundTypeVal == nullptr) { Ice(*sym.Name, "Generic argument from an unbound symbol"); }
-  auto value = linked != &sym
-    ? linked->FqName()->WithConvention(ConventionAstOf(sym.Convention))
-    : AstCloneShared(sym.BoundTypeVal);
-  return NewType(sym.Name, std::move(value));
-}
-
-auto spp::asts::GenericArgumentAst::FromSymbol(
-  VariableSymbol const &sym) -> Unique<GenericArgumentAst> {
-  IMPORT_UTILS;
-  // "FromSymbol" for a comp binding, as the value it is bound to.
-  auto const *const bound = sym.BoundCompVal();
-  if (bound == nullptr) { Ice(*sym.Name, "Generic argument from an unbound symbol"); }
-  Shared<ExpressionAst> value = AstClone(bound);
-  if (const auto value_as_type = value->To<TypeIdentifierAst>(); value_as_type != nullptr) {
-    value = IdentifierAst::FromType(*value_as_type);
-  }
-  return NewComp(TypeIdentifierAst::FromIdentifier(*sym.Name), std::move(value));
 }
 
 spp::asts::GenericArgumentAst::GenericArgumentAst(
@@ -154,19 +124,8 @@ auto spp::asts::GenericArgumentAst::KeywordName() const -> Shared<TypeAst> const
   return _KeywordName;
 }
 
-auto spp::asts::GenericArgumentAst::CompNameAsId() const -> Shared<IdentifierAst> const& {
-  if (_CompNameAsId == nullptr and _KeywordName != nullptr) { _CompNameAsId = IdentifierAst::FromType(*_KeywordName); }
-  return _CompNameAsId;
-}
-
 auto spp::asts::GenericArgumentAst::Value() const -> ExpressionAst* {
   return IsTypeArg() ? TypeVal.get() : CompVal.get();
-}
-
-auto spp::asts::GenericArgumentAst::ViewName() const -> StrView {
-  // Get the name from the keyword part.
-  if (_KeywordName == nullptr) { return ""; }
-  return _KeywordName->As<TypeIdentifierAst>()->Name;
 }
 
 auto spp::asts::GenericArgumentAst::Stage7_AnalyseSemantics(
@@ -194,10 +153,11 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
   IMPORT_UTILS;
   // "Self" outside a function body is kept, for the caller
   // to decide per use; inside one it is the enclosing type.
-  if (TypeVal->IsSelfType()
-    and sm->CurrentScope->AstNode != nullptr
-    and AstAs<InnerScopeExpressionAst>(sm->CurrentScope->AstNode) == nullptr) { return; }
-  if (TypeVal->IsSelfType()) { TypeVal = sm->CurrentScope->FindEnclosingSelfType(*meta)->WithSourceSpanOf(*TypeVal); }
+  if (TypeVal->IsSelfType()) {
+    auto const *const node = sm->CurrentScope->AstNode;
+    if (node != nullptr and AstAs<InnerScopeExpressionAst>(node) == nullptr) { return; }
+    TypeVal = sm->CurrentScope->FindEnclosingSelfType()->WithSourceSpanOf(*TypeVal);
+  }
   TypeVal->Stage7_AnalyseSemantics(sm, meta);
   auto const &scope = *sm->CurrentScope;
 
@@ -207,6 +167,8 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
   // is not rewritten to a binding's value: that would re-bind
   // it with an instantiation's own parameters ("Single[Arr[T]]"
   // written inside "Single" never ends).
+  // Already stamped by its own analysis, mostly ("StampType" keeps the first).
+  if (TypeVal->StampedTypeId() != nullptr) { return; }
   if (auto const *const val_sym = scope.FindTypeSymbol(TypeVal.get()); val_sym != nullptr) {
     type_resolution::StampType(*TypeVal, *val_sym);
   }
@@ -282,7 +244,7 @@ auto spp::asts::GenericArgumentAst::AnalyseCompExpr(
   meta->ReturnTypeOverloadResolverType = nullptr;
   meta->ClearAssignmentTarget();
   meta->AllowPackWhole = value.To<IdentifierAst>() != nullptr;
-  if (ExpectedCompType != nullptr) { meta->AssignmentTargetType = ExpectedCompType->AstIn(*sm->CurrentScope); }
+  if (ExpectedCompType != nullptr) { meta->AssignmentTargetType = ExpectedCompType->ViewIn(*sm->CurrentScope); }
   value.Stage7_AnalyseSemantics(sm, meta);
 }
 

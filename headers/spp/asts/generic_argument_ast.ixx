@@ -58,12 +58,6 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   static auto NewComp(
     Shared<TypeAst> name, decltype(CompVal) val) -> Unique<GenericArgumentAst>;
 
-  static auto FromSymbol(
-    TypeSymbol const &sym) -> Unique<GenericArgumentAst>;
-
-  static auto FromSymbol(
-    VariableSymbol const &sym) -> Unique<GenericArgumentAst>;
-
   GenericArgumentAst(
     Shared<TypeAst> name,
     decltype(TokAssign) &&tok_assign,
@@ -82,15 +76,8 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   /// "n=1_uz"), held as a type. Null for a positional one.
   SPP_ATTR_NODISCARD auto KeywordName() const -> Shared<TypeAst> const&;
 
-  /// "KeywordName" as an identifier, which is what a comp argument's
-  /// name ("n=1_uz") means. Built once, on first read.
-  SPP_ATTR_NODISCARD auto CompNameAsId() const -> Shared<IdentifierAst> const&;
-
   /// The value, of whichever kind this argument is.
   SPP_ATTR_NODISCARD auto Value() const -> ExpressionAst*;
-
-  /// The keyword name, or "" for a positional argument.
-  SPP_ATTR_NODISCARD auto ViewName() const -> StrView;
 
   auto Stage7_AnalyseSemantics(
     ScopeManager *sm, CompilerMetaData *meta) -> void override;
@@ -99,14 +86,12 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
     ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
 private:
-  /// The keyword name ("KeywordName"), and the identifier it is read
-  /// as for a comp argument ("CompNameAsId"), built on first read.
+  /// The keyword name ("KeywordName").
   Shared<TypeAst> _KeywordName;
-  mutable Shared<IdentifierAst> _CompNameAsId;
 
-  /// Analyse a type value and rewrite it as its qualified name,
-  /// so it reads the same from a module that never imports it.
-  /// A "Self" outside a function body is kept, for the caller
+  /// Analyse a type value and stamp what it names, so it is read
+  /// by identity from a module that never imports it. A "Self"
+  /// outside a function body is kept, for the caller
   /// to decide per use; a value naming a generic keeps its own
   /// node and written identity, and is resolved on read instead.
   auto AnalyseTypeVal(ScopeManager *sm, CompilerMetaData *meta) -> void;

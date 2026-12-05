@@ -11,6 +11,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -110,17 +111,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
   _GenRef = MakeShared<TypeRef>(gen);
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
-  auto send = MakeUnique<IdentifierAst>(PosStart(), "send");
-  auto field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
-    nullptr, std::move(send));
-  field->Source.Lowered = true;
-  auto member_access = PostfixExpressionAst::NewOverAnalysedLhs(
-    AstClone(Lhs), std::move(field));
-  auto func_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
-    nullptr, std::move(FnArgGroup), nullptr);
-  func_call->Source.OriginalExpr = this;
-  _MappedFn = MakeUnique<PostfixExpressionAst>(std::move(member_access), std::move(func_call));
-  _MappedFn->Stage7_AnalyseSemantics(sm, meta);
+  _MappedFn = analyse::utils::operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), "send", std::move(FnArgGroup), sm, meta, true);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
@@ -131,16 +123,17 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   auto const *const lhs_name = Lhs->To<IdentifierAst>();
   auto *const gen_sym = lhs_name != nullptr ? sm->CurrentScope->FindVarSymbolOutermost(*lhs_name).first : nullptr;
 
-  // Resuming the generator ends every "&mut" borrow it yielded
-  // before: the next yield may be the same element, and two
-  // live "&mut" borrows of one element would alias. Using one
-  // afterwards reads as using memory moved by this resume. Each
-  // is a loan on the generator, held by the binding it went to
-  // (a name rebound since is a new symbol, holding nothing).
+  // Resuming the generator ends every borrow it yielded before:
+  // a borrow into its frame ("gen &a" of a local) is left
+  // pointing at whatever the frame does next, and two live "&mut"
+  // borrows of one element would alias. Using one afterwards reads
+  // as using memory moved by this resume. Each is a loan on the
+  // generator, held by the binding it went to (a name rebound
+  // since is a new symbol, holding nothing).
   auto &loans = memory_state::LoansOf(*sm->CurrentScope);
   if (gen_sym != nullptr) {
     loans |= genex::actions::remove_if([&](auto const &loan) {
-      const auto ends = loan.Yielded and loan.Borrowed.Of.has_value() and loan.Borrowed.Of->Root == gen_sym;
+      const auto ends = loan.Yielded and memory_state::RootOf(loan) == gen_sym;
       if (ends) { memory_state::StateOf(*sm->CurrentScope, *loan.Holder).MovedBy(*this); }
       return ends;
     });
@@ -149,15 +142,18 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // Forward the memory check to the mapped function, which will check the arguments, and the function call.
   _MappedFn->Stage8_CheckMemory(sm, meta);
 
-  // A "&mut" borrow this resume yields, bound to a name, is a
-  // loan on the generator until the next resume.
+  // A borrow this resume yields, bound to a name, is a loan on the
+  // generator until its next resume, drop or move: it may point
+  // into the generator's frame. It may point into what the
+  // generator borrows too ("gen &self.s"), so it holds those loans
+  // as well: moving the owner is refused while it is used.
   const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm->CurrentScope, *meta) : nullptr;
   if (holder != nullptr) {
-    const auto yield_ref = marker_sups::GenYieldOf(*_GenRef);
-    if (yield_ref.Conv == ConventionTag::MUT) {
-      loans.emplace_back(memory_state::MakeLoan(
-        regions::PlaceAtOf(*Lhs, *sm->CurrentScope), true, holder, true,
-        holder == meta->AssignmentTargetSymbol));
+    if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
+      loans.emplace_back(memory_state::Loan{
+        .Borrowed = regions::PlaceAtOf(*Lhs, *sm->CurrentScope), .IsMut = yield_ref.Conv == ConventionTag::MUT,
+        .Holder = holder, .Yielded = true, .Pending = mem_utils::IsBeingDeclared(holder, *meta)});
+      memory_state::ShareLoans(loans, *gen_sym, *holder, true);
     }
   }
 }
@@ -216,9 +212,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
     const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(
       lhs_ref.WithoutConvention(), *sm->CurrentScope)
       ? llvm_generator_addr
-      : ctx->Builder.CreateStructGEP(
-        llvm_gen_type, llvm_generator_addr, codegen::GetPhysicalFieldIndex(*lhs_type_sym->LlvmInfo, 0),
-        "gen.handle.slot");
+      : codegen::EmitPartPtr(
+        llvm_gen_type, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot", ctx);
     const auto llvm_handle = ctx->Builder.CreateLoad(
       llvm::PointerType::get(*ctx->Context, 0), llvm_handle_ptr, "gen.handle");
 
@@ -240,9 +235,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   const auto is_once = marker_sups::IsGenOnce(gen, *sm->CurrentScope);
   const auto llvm_yield_ty = codegen::GetLlvmTypeOf(yield_ref, ctx);
 
-  const auto send_ref = is_once
-    ? TypeRef::Of(*generate::common_types_precompiled::VOID, *sm->CurrentScope)
-    : gen.Symbol->TypeArgRef("Send");
+  const auto send_ref = marker_sups::GenSendOf(gen, *sm->CurrentScope);
   const auto llvm_send_ty = codegen::GetLlvmTypeOf(send_ref, ctx);
   const auto llvm_gen_state_ty = codegen::CreateLlvmGeneratorStateType(llvm_yield_ty, llvm_send_ty, ctx);
 

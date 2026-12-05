@@ -9,6 +9,7 @@ import spp.asts.ast;
 import spp.asts.convention_ast;
 import spp.asts.utils.visibility;
 import spp.codegen.llvm_sym_info;
+import spp.utils.interner;
 import spp.utils.ptr;
 import spp.utils.types;
 import std;
@@ -21,6 +22,7 @@ use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::scopes, struct PackInfo);
+use(spp::analyse::scopes, struct CompConstraintAtom);
 use(spp::analyse::scopes, enum class VariableKind);
 use(spp::analyse::scopes, enum class TypeKind);
 use(spp::asts, struct AnnotationAst);
@@ -42,92 +44,81 @@ use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts::utils, Visibility);
 use_alias(spp::codegen, LlvmTypeSymbolInfo);
 
-/// What a type resolves to: the symbol of the type, and how
-/// a value of it is held. The convention is not part of the
-/// symbol ("&mut Str" and "Str" are one type symbol, borrowed
-/// differently), and "!" is marked rather than resolved: it
-/// names the "Never" class, but fits anywhere that class would
-/// not.
-///
-/// Which factory to build one with depends on what is in hand:
-/// - a type ast (written or inferred): "Of(TypeAst, Scope)";
-/// - a symbol a lookup already found: "Of(TypeSymbol, Scope)";
-/// - an identity already in the scope's terms: "Of(TypeId, Scope)";
-/// - a symbol only asked what it is ("IsA", "Template"):
-///   "ForKindCheck".
+/// A resolved type, containing the symbol it is represented by, convention
+/// information, "!" information, its interned "id", etc.
 SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
-  /// What reading an identity answers when nothing is filed
-  /// under it where it is read: no symbol ("Null"), the symbol
-  /// the read started from ("Open", which the identity then
-  /// names no one symbol of its own), or that instantiation
-  /// made there first, else "Open" ("Make"). Every factory
-  /// that reads takes one, so a caller says which it needs
-  /// instead of inheriting it.
+  /// How to behave when an identity has nothing filed under it when read in a
+  /// certain scope. Either no symbol (null), the symbol the search started from
+  /// (open), or create the symbol.
   enum class OnMissing : std::uint8_t { Null, Open, Make };
 
-  /// No type: what an expression with none, or a name that
-  /// did not resolve, answers with.
+  /// No type: what an expression with "Null", or a name that did not resolve,
+  /// answers with.
   TypeRef() = default;
 
-  /// The type's symbol, as the lookup found it; null when the
-  /// type resolved to none. Identity is "Id", not this: two
-  /// symbols can be one type (a binding and what it is bound to).
+  /// The type's symbol, as the lookup found it; nullptr when the type resolved
+  /// to none.
   TypeSymbol *Symbol = nullptr;
 
-  /// How the value is held. "MOV" is no convention, as
-  /// "ConventionAst" compares it.
+  /// How the value is held. "MOV" is no convention, as "ConventionAst" compares
+  /// it. Can be "&" or "&mut" too.
   ConventionTag Conv = ConventionTag::MOV;
 
-  /// Whether the type is "!".
+  /// Whether the type is "!". This is a single flag so comparisons and lookups
+  /// don't have to be run every time we need to check it.
   bool IsNever = false;
 
-  /// The type's identity without its convention: two references
-  /// are one type exactly when these are equal and so are their
-  /// conventions. Present whenever "Symbol" is.
+  /// The type's identity without its convention. Two references are one type
+  /// exactly when these are equal and so are their conventions. Present
+  /// whenever "Symbol" is.
   TypeId Id = nullptr;
 
-  /// Resolves a type ast, as written or inferred, where "scope"
-  /// reads it. The symbol is found by the type's stamp or by
-  /// name; an instantiation not made from here yet is made now
-  /// ("FindOrMakeTypeSymbol"), and an alias is followed to its
-  /// target. The convention and "!" are the ones written on the
-  /// type. No type if nothing resolves.
-  /// ---
-  /// Use it whenever the type is an ast: parameter, attribute
-  /// and return types, annotations, inferred expression types.
-  static auto Of(
-    TypeAst const &type, Scope const &scope) -> TypeRef;
+  /// Resolves a type ast, as written or inferred, where "scope" reads it. The
+  /// symbol is found by the type's stamp or by name; an instantiation not made
+  /// from here yet is made now, and an alias is followed to its target. The
+  /// convention and "!" are set to the ones written on the type ast. Used
+  /// whenever the type is an ast: parameter, attribute and return types,
+  /// annotations, inferred expression types.
+  static auto Of(TypeAst const &type, Scope const &scope) -> TypeRef;
 
-  /// Wraps a symbol a lookup already found (a class, a super
-  /// class, a template, a parameter, a binding). Its identity is
-  /// read through "scope"'s bindings ("Scope::ReadIn"). The
-  /// symbol filed under that identity is the answer; when there
-  /// is none, "missing" says what to do. An alias is followed to
-  /// its target. Held under "conv", else as "sym" is held (a
-  /// binding to "&Str" is borrowed); "!" when "sym" is named "!".
-  ///---
-  /// Use it when the symbol is in hand and the type ast is not,
-  /// or would only be rebuilt to resolve it again.
+  /// Wraps a symbol a lookup already found (a class, a super class, a template,
+  /// a parameter, a binding). Its identity is read through the scope's bindings
+  /// with "Scope::ReadIn". The symbol filed under that identity is the answer;
+  /// when there is none, "missing" says what to do. An alias is followed to its
+  /// target. Used when the symbol is in hand and the type ast is not, or would
+  /// only be rebuilt to resolve it again.
   static auto Of(
     TypeSymbol &sym, Scope const &scope, Opt<ConventionTag> conv = Nullopt,
     OnMissing missing = OnMissing::Make) -> TypeRef;
 
-  /// Looks up the symbol filed under an identity, where "scope"
-  /// reads it. The identity is taken as already in "scope"'s
-  /// terms (not read through its bindings), and nothing is made
-  /// or substituted: an identity with nothing filed under it,
-  /// or one holding "Self", gives no type. Held under "conv",
-  /// else the convention the identity carries; "!" as "never"
-  /// says, else when the identity names the "Never" class.
-  ///
-  /// Use it for an identity built or substituted already (off
-  /// another "TypeRef", an argument, an inferred binding), when
-  /// only an existing instantiation is wanted. To read one into
-  /// a scope, or to make what is missing, use "ReadIn" or
-  /// "Substitute" on a "TypeRef" instead.
+  /// Looks up the symbol filed under an identity, where "scope" reads it. The
+  /// identity is taken as already in scope's terms (not read through its
+  /// bindings), and nothing is made or substituted: an identity with nothing
+  /// filed under it, or one holding "Self", gives no type. Used for an identity
+  /// built or substituted already, when only an existing instantiation is
+  /// wanted. To read one into a scope, or to make what is missing, use "ReadIn"
+  /// or "Substitute" on a "TypeRef" instead.
   static auto Of(
     TypeId id, Scope const &scope, Opt<ConventionTag> conv = Nullopt,
     Opt<bool> never = Nullopt) -> TypeRef;
+
+  /// "Of" for an identity read to be used (a constraint checked against it): what
+  /// is filed under it, else made, as "Of" for a written type makes it. One holding
+  /// "Self" is the one filed where "Self" is bound; a template over its own
+  /// parameters ("GnSelfId") is the template.
+  static auto FindOrMake(TypeId id, Scope const &scope) -> TypeRef;
+
+  /// "ForKindCheck" for a written type: what its head names here
+  /// ("Vec" for "Vec[Str]"), held as written, so a borrow or "!"
+  /// stays one and the same checks reject it. No instance is
+  /// looked up or made; no type for "!" or a name that does not
+  /// resolve.
+  ///
+  /// Use it to give a written type to the kind checks
+  /// ("type_predicates::IsTypeTuple(TypeRef::ForKindCheck(type,
+  /// scope), scope)").
+  static auto ForKindCheck(
+    TypeAst const &type, Scope const &scope) -> TypeRef;
 
   /// Wraps "sym" for a question about what kind of type it is
   /// ("IsA", "Template", "type_predicates::IsType*"), not for
@@ -143,18 +134,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
   /// happen. Never use the result as a value's type.
   static auto ForKindCheck(
     TypeSymbol const &sym, Scope const &scope) -> TypeRef;
-
-  /// "ForKindCheck" for a written type: what its head names here
-  /// ("Vec" for "Vec[Str]"), held as written, so a borrow or "!"
-  /// stays one and the same checks reject it. No instance is
-  /// looked up or made; no type for "!" or a name that does not
-  /// resolve.
-  ///
-  /// Use it to give a written type to the kind checks
-  /// ("type_predicates::IsTypeTuple(TypeRef::ForKindCheck(type,
-  /// scope), scope)").
-  static auto ForKindCheck(
-    TypeAst const &type, Scope const &scope) -> TypeRef;
 
   /// "ForKindCheck" for the type a scope belongs to (its
   /// "Scope::LinkedTypeSymbol", which it must have), read in
@@ -197,9 +176,25 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
   /// its identity names where "scope" reads it. Null for no-types.
   SPP_ATTR_NODISCARD auto AstIn(Scope const &scope) const -> Shared<TypeAst>;
 
+  /// "AstIn" without the copy where it can: a type held by value is
+  /// its symbol's cached qualified name itself, shared. Only for a
+  /// reader that never changes it (one the analysis of an
+  /// assignment target reads, as "let" hands its written type).
+  SPP_ATTR_NODISCARD auto ViewIn(Scope const &scope) const -> Shared<TypeAst>;
+
   SPP_ATTR_NODISCARD auto IsBorrowed() const -> bool {
     return Conv != ConventionTag::MOV;
   }
+
+  /// Whether a value of this type, held this way, moves when used (and so is dropped where its owner ends, if nothing
+  /// moved it on). A borrow belongs to whoever it borrows, a "Copy" value leaves the original in place, and a "!" value
+  /// never exists. No type is not move-only.
+  SPP_ATTR_NODISCARD auto IsMoveOnly() const -> bool;
+
+  /// Whether using a value of this type, held this way, by name copies it, leaving the original in place: a "Copy"
+  /// type held by value. A borrow, shared or not, is used up where it is passed or bound by name ("f(a)", "let b = a");
+  /// "&a" / "&mut a" lends it instead. Not "not IsMoveOnly()": a borrow is used up, but owns nothing to drop.
+  SPP_ATTR_NODISCARD auto IsCopy() const -> bool;
 
   /// The same type held by value ("Str" for "&Str"), without the
   /// clone a type's own "WithoutConvention" makes.
@@ -322,7 +317,7 @@ SPP_EXP_CLS enum class spp::analyse::scopes::VariableKind {
   Local, // A "let" binding or a function parameter.
   Temporary, // A "$" desugaring temporary, never written by the programmer.
   Import, // A "use" import whose target is not found yet; takes the target's kind in stage 3.
-  Capture, // A closure's capture, owned by the closure's environment. Not "Local": the linear and "is" checks skip it.
+  Capture, // A closure's capture, owned by the closure's environment. Not "Local": the closure, not its body, drops it, and "is" checks skip it.
   FlowNarrowing, // A narrowed view of another symbol's value, from a case pattern. Not "Local", as "Capture".
   Attribute, // A class attribute, reached with ".".
   Constant, // A "cmp" constant, reached with "::".
@@ -391,6 +386,20 @@ namespace spp::analyse::scopes {
 
 }
 
+/// One atom of a comp generic's constraint: a part between its
+/// top-level "and"s ("n > 0_uz" and "n < 8_uz" of "cmp n: USize
+/// and n > 0_uz and n < 8_uz"). Each is checked, reported and
+/// compared on its own.
+SPP_EXP_CLS struct spp::analyse::scopes::CompConstraintAtom {
+  /// The atom as written, for an error to name. Part of the
+  /// template's declaration, which outlives every use.
+  ExpressionAst const *Written = nullptr;
+
+  /// Its identity, keyed where the parameter is declared: what
+  /// a use substitutes its arguments into and folds.
+  CompId Id = nullptr;
+};
+
 /// A function's pack ("..xs: Ts"): a list of values, one per argument a call passes, that is not itself a value
 /// (pack-design.md D1); or a template's comp pack ("cmp ..ns: Bool"), which is not either ("(..ns)" is its tuple; D5
 /// superseded 2026-11-05). Held by its parameter's symbol.
@@ -458,6 +467,15 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// For a function's variadic parameter, what its pack is: a whole use of it is no value ("PackInfo").
   Opt<PackInfo> Pack;
 
+  /// For a comp generic parameter, its constraint's atoms, as the
+  /// type side's "TypeSymbol::TypeConstraints": what an argument is
+  /// checked against, and what a generic using the parameter knows
+  /// of it. Shared by every copy of the declaration, as its
+  /// "ParamId" is, since stage 4 fills it after the copies are made
+  /// ("GenericParameterAst"). Null for anything else; empty for a
+  /// parameter with no constraint, or before stage 4.
+  Shared<Vec<CompConstraintAtom>> CompConstraints;
+
   /// Whether the symbol is mutable, ie can the variable it
   /// represents be re-assigned a new value.
   bool IsMutable = false;
@@ -467,10 +485,18 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// before stage 3 - whose kind is "Import" until then.
   Shared<VariableSymbol> AliasSymbol;
 
-  /// For flow typing, store the variable that this symbol has
-  /// narrowed down from. If this is a variable of "Some[S32]",
-  /// the "NarrowsSymbol" might be the "Opt[S32]" type variable.
-  Shared<VariableSymbol> NarrowsSymbol;
+  /// A view ("regions::IsView", its kind "FlowNarrowing"): a name for
+  /// a part of another value, owning nothing. "ViewRoot" is the value
+  /// and "ViewSteps" the path to the part: field names, and a variant
+  /// member's step ("type_members::VariantMemberStep") where it is
+  /// known to hold that member. A subject narrowed by a pattern is a
+  /// view of it, held as the member ("o.<Some[T]>"); an "is" binding
+  /// is a view of the place it was read off. A place rooted at a view
+  /// is that place in its owner ("regions::PlaceOf"), so reading or
+  /// moving through one reads or moves the owner's part. A pattern's
+  /// binding records its place here before an "is" makes it a view.
+  VariableSymbol *ViewRoot = nullptr;
+  Vec<spp::utils::InternedId> ViewSteps;
 
   /// There is a unique cases with functional types; if we constrain
   /// a generic F to FunMov, and then supply a FunRef, the "f: F"
@@ -506,8 +532,16 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// The compile-time value: a constant's (folded) value, a bound
   /// comp generic's argument, or a local's value while a comp-time
   /// call runs. Null when there is none, as for an unbound comp
-  /// generic.
-  Unique<Ast> CompTimeValue;
+  /// generic. Shared with the symbol's copies (an instantiation's
+  /// scope copies every symbol, and cloning each value, a function
+  /// mock's initialiser most often, was 1.25% of a compile): replace
+  /// it freely, but change it in place only through
+  /// "OwnCompTimeValue".
+  Shared<Ast> CompTimeValue;
+
+  /// "CompTimeValue", made this symbol's own first if a copy shares it, to change in place (a comp-time object's
+  /// field written, a constant evaluated).
+  auto OwnCompTimeValue() -> Ast*;
 
   /// A bound comp generic's value as its identity ("Scope::CompIdOf"), keyed once where the argument was written, as a
   /// type binding's link is resolved there: a chain of bindings to other generics already followed to its end (a value,
@@ -562,6 +596,12 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// Whether this has no runtime storage of its own: a "cmp"
   /// constant, a function's mock constant, or a comp generic.
   SPP_ATTR_NODISCARD auto IsCompTime() const -> bool;
+
+  /// Whether this holds a borrow: bound to one ("&val" in a
+  /// pattern, a borrowed value destructured), or declared as one
+  /// ("x: &T"). What it points at belongs to someone else, so it
+  /// owns nothing, and nothing is moved or destroyed through it.
+  SPP_ATTR_NODISCARD auto IsBorrow() const -> bool;
 
   /// What a "use" names, followed through each "use" in turn
   /// ("AliasSymbol"), stopping on one it comes back to: the
@@ -620,6 +660,15 @@ SPP_EXP_CLS struct spp::analyse::scopes::AliasInfo {
   /// The scope the alias symbol is declared in, which an instantiation of it is attached to: the one enclosing the
   /// statement's own scope, or a per-instantiation copy's own scope ("WrittenIn").
   SPP_ATTR_NODISCARD auto DeclaredIn() const -> Scope*;
+
+  /// "TypeSymbol::AliasTargetId"'s target keyed again where its stamp had an unresolved part, once that keys resolved,
+  /// with the "Resolved" and "WrittenIn" it was keyed from (held, so a reassigned or copied description misses).
+  struct KeyedTarget {
+    Shared<TypeAst> From;
+    Scope const *In = nullptr;
+    TypeId Target = nullptr;
+  };
+  mutable KeyedTarget _Keyed;
 };
 
 SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
@@ -658,6 +707,18 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// "marker_sups::HoldsNoValueOfItsArgs", worked out once for a class or template: its sups are attached before it is
   /// first asked, and do not change after. Not copied with the symbol.
   Opt<bool> HoldsNoValueOfArgs;
+
+  /// "IsCopyable" of an instantiation, with what it was worked out over: its linked scope and that scope's sup scopes.
+  /// Kept only once settled (its sups attached, and every attribute's answer settled too: "_IsCopyable"), and reused
+  /// only while both are the same (a cached answer is checked against its inputs, not a generation;
+  /// "spp-perf-hot-path"). Not copied with the symbol.
+  struct CopyableAnswer {
+    Scope const *Over = nullptr;
+    /// The "GetSupScopes" answer it was read off ("SupScopeList::Token"): the same token, the same super scopes.
+    Shared<void const> Sups;
+    bool Copyable = false;
+  };
+  mutable Opt<CopyableAnswer> CopyableCache;
 
   /// On a generic type parameter, its own identity: non-zero, unique to its declaration and kept by every copy of the
   /// symbol (the name alone is shared by every parameter spelled the same). Zero on anything else.
@@ -728,28 +789,44 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// contains all the alias information required.
   Shared<AliasInfo> Alias;
 
-  /// Track whether this type has been marked as copyable, with
-  /// the Copy type superimposition.
-  bool IsDirectlyCopyable = false;
+  /// What was written on this type itself (not inherited: "IsZeroType" and the others follow "DerivesFromSymbol").
+  /// One struct, so a copy or a binding takes all of them.
+  struct TypeMarkers {
+    /// Marked copyable, by the "Copy" superimposition.
+    bool Copyable = false;
 
-  /// Track whether this type has been marked as zero-type, with
-  /// the "!zero_type" annotation.
-  bool IsDirectlyZeroType = false;
+    /// Marked "!zero_type".
+    bool ZeroType = false;
 
-  /// Track whether this type has been marked as a thread hazard
-  /// with the "!thread_hazard" annotation.
-  bool IsDirectlyThreadHazard = false;
+    /// Marked "!must_use": a value of it is never discarded.
+    bool MustUse = false;
 
-  /// The convention a "!conv" or "!ffi" annotation gave the class:
-  /// how its fields are laid out. Null for the default ("spp"); read
-  /// it through "codegen::AbiOf".
-  Abi const *DeclaredAbi = nullptr;
+    /// Marked "!thread_hazard".
+    bool ThreadHazard = false;
+
+    /// Marked "!smart_pointer" (on the template).
+    bool SmartPointer = false;
+
+    /// The convention a "!conv" or "!ffi" annotation gave the class: how its fields are laid out. Null for the
+    /// default ("spp"); read it through "codegen::AbiOf".
+    Abi const *DeclaredAbi = nullptr;
+  } Markers;
 
   /// The cached fully qualified name of this symbol. This is an
   /// expensive operation given how often it's used, so we can
   /// cache it until a cache generation bump occurs.
   mutable Shared<TypeAst> _CachedFqName;
   mutable std::uint64_t _CachedFqNameGen = 0;
+
+  /// The symbol's mangled name ("codegen::mangle::MangleTypeName"), worked out again only when a type structure (or
+  /// the scope tree, whose bump moves it too) has changed since: a function's name mangles each of its types, so the
+  /// same few are mangled over and over. Cleared with "_CachedFqName"; generations start at 1, so 0 is "none".
+  mutable Str _CachedMangledName;
+  mutable std::uint64_t _CachedMangledNameGen = 0;
+
+  /// "GnSelfId" for a symbol that is no instantiation, once it keys resolved: read for every attach and match of its
+  /// blocks. Not copied (a copy is made anew).
+  mutable TypeId _GnSelfId = nullptr;
 
   /// The order this symbol was made in, among all type symbols (a copy is made anew). With its name it orders the
   /// symbols in a key ("StableKeyLess") by things fixed when the symbol is made, where its address is not
@@ -814,6 +891,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// Whether this symbol is directly zero-type, or it has
   /// inherited zero-typedness from the derives-from symbol.
   SPP_ATTR_NODISCARD auto IsZeroType() const -> bool;
+
+  /// Whether this symbol is directly must-use, or it has inherited
+  /// it from the derives-from symbol.
+  SPP_ATTR_NODISCARD auto IsMustUse() const -> bool;
 
   /// This is more complex. If this type is a direct thread
   /// hazard, it inherits a thread-hazardous property, or any
@@ -934,6 +1015,16 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// a template, and what the sup blocks written over it
   /// are matched against.
   SPP_ATTR_NODISCARD auto GnSelfName() const -> Shared<TypeAst>;
+
+  /// "GnSelfName" by identity, read where the type is declared
+  /// (as the symbol, for a name that does not key). Null for a
+  /// type declared nowhere.
+  SPP_ATTR_NODISCARD auto GnSelfId() const -> TypeId;
+
+private:
+  /// "IsCopyable", clearing "settled" when the answer can still change: a generic parameter's (bound per scope), or
+  /// one read before its sups, or an attribute's, are attached.
+  SPP_ATTR_NODISCARD auto _IsCopyable(bool &settled) const -> bool;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::analyse::scopes::Symbol)

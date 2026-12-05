@@ -17,8 +17,8 @@ fun show_one(s: &Str) -> Void {
 }
 
 fun refs(..xs: &Str) -> Void {
-    show_one(xs.0)
-    show_one(xs.1)
+    show_one(&xs.0)
+    show_one(&xs.1)
 }
 
 fun owned(..xs: S32) -> S32 {

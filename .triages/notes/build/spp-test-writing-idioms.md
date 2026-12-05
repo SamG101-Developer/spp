@@ -1,7 +1,7 @@
 ---
 name: spp-test-writing-idioms
 description: "Syntax that costs a rebuild each time it is guessed wrong when writing s++ tests or benchmarks"
-updated: 2026-11-16
+updated: 2026-12-01
 ---
 
 Collected while writing std unit tests — each of these was found by a failed build, so check here first.
@@ -12,10 +12,12 @@ Collected while writing std unit tests — each of these was found by a failed b
 - **Unary minus only applies to literals.** `-x` on a variable is a syntax error; write `0_s32 - x`.
 - **Comparison-branch values are comma-separated:** `== b'\n', b'\r' { .. }`. `a | b` there is a *bitwise or* (it silently compared against 0x0f in `BufRead::read_line` and never stripped a line ending).
 - `of` is a **keyword** — it cannot be a function name.
-- **Everything non-`Copy` is linear**, including a `Var` holding a non-`Copy` alternative, `Pair`, `Vol` and `Single`. Every test binding one must end by consuming it (`drop(x)`, or a consuming method like `Mutex::take`).
+- **Nothing has to be consumed** (affine since 2026-11-23, [[affine-ownership]]): a test binding a non-`Copy` value needs no `drop(x)`; it is dropped at its scope's end. Only a `!must_use` value (a `Res`, a `Fut`) left as a statement is an error (E95).
 - **`Vec` and `drop` are in scope unqualified** in std test modules; everything else needs its full path, and the path mirrors directories *plus filename* — `src/std/rc/rc.spp` is `std::rc::rc::Rc`, not `std::rc::Rc`.
 - **Keywords that bite as identifiers:** `of` and `ext` cannot be variable or function names.
 - **No escape sequences in string literals** — `\"` is a syntax error.
+- **Deref is postfix `@`** (`x@`, `v[i]@`); there is no prefix `*`. A `Vec` from values is `Vec::from(&[1, 2, 3])` (a
+  borrowed array literal; `Vec::from([..])` is E51), else `Vec[T]()` then `append`, not `push`.
 - `RawBuf` indexes to `&T or None`, not a plain borrow, so `buf[i]@` does not compile; use `take_at`.
 - **`unwrap_or` evaluates its fallback eagerly** — it is an ordinary argument. Use **`unwrap_or_else`** with a closure when the fallback is expensive or can fault. A real bug came from this: `TimePoint::duration_since` fell back on an expression that underflowed and aborted in exactly the case where the fallback was not needed.
 - Test groups: `!test(group="std/x/y")` in `tst/std/x/y.spp`. `spp test` takes **at most one** `-g`.
@@ -40,21 +42,22 @@ Found writing the run-time benchmarks (`benchmarks/runtime`, 2026-11-02), for a 
   annotation".
 - **`None` is a zero type**: `ret None`, not `ret None()`. `Some(val=x)`, `Pass(val=x)`, `Fail(err=x)`; match with
   `is Some[U64](val)`, `is Pass[U64](val)`.
-- **There is no dynamic dispatch through a base type**: an override is called on the derived value. An indirect call is a
-  function value (`FunRef[(U64,), U64]`) passed to a `!no_inline` function (`use std::llvm::no_inline`).
+- **Dynamic dispatch is `dyn`** (since 2026-11-30): a `!virtual_method` on the base, overrides in `sup X ext Base`, and
+  values behind `&dyn Base` or `Single[dyn Base]` (`benchmarks/runtime/codegen/dyn_dispatch`). For an indirect call
+  that is not a method, use a function value (`FunRef[(U64,), U64]`) passed to a `!no_inline` function.
 - `v[mut i]@ = x` writes an element; `v[i]@` reads one. `F64::from(u)`, `S64::from(f)` (truncating) and
   `USize::from(u64)` convert.
 
 Found writing the differential programs (`tests/differential`, 2026-11-13):
 
 - **`caps` is a keyword** (closure captures): not a variable name.
-- **`not c` is a syntax error (seen in a tuple literal), and float literals have no exponent**: write
-  `case c { false } else { true }`, and spell `1.0e-310` out in full.
+- **Logical not is postfix `.not` with no brackets** (`c.not`); prefix `not c` and `c.not()` are errors (`bit_not()` is
+  the bitwise method). **Float literals have no exponent**: spell `1.0e-310` out in full.
 - **A `&` parameter passed on is used up too**, like a `&mut` one: recursing twice with `v` is "uninitialized memory
   used". Reborrow at each call: `f(&v, ..)`.
 - **`let r = &x` is a syntax error**: borrows are made at a call's arguments only.
 - **A shift distance is always `U32`**, for signed and unsigned operands alike.
-- **A class of `Copy` fields is still linear** until `sup C ext std::copy::Copy { }`.
+- **A class of `Copy` fields still moves** until `sup C ext std::copy::Copy { }`, and then cannot superimpose `Drop` (E131).
 - **`v[i]` of a `Vec[Str]` is already a borrow**: pass `words[k]` to a `&StrView` parameter; `&words[k]@` is E70.
 
 **C++ unit tests that lex:** call `lexer.Lex()` before `lexer.PreludeTokenIndex()`, in separate statements, never
@@ -62,4 +65,4 @@ both as arguments of one call (`ForFile(lexer.Lex(), path, lexer.PreludeTokenInd
 arguments are evaluated in, and GCC reads the index first, before lexing has set it, so the prelude reads as the
 author's code (2026-11-11, `test_msc_source_positions.cpp`, `test_msc_error_files.cpp`).
 
-Related: [[spp-linear-types]], [[build-workflow]], [[add-tests-even-if-failing]].
+Related: [[affine-ownership]], [[build-workflow]], [[add-tests-even-if-failing]].

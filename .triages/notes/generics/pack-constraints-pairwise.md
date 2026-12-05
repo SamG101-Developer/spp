@@ -1,11 +1,11 @@
 ---
 name: pack-constraints-pairwise
 description: A type pack's constraints hold per element; one naming the pack itself (..Ts: Add[Ts]) holds for every pair; constraint inference skips packs
-updated: 2026-11-04
+updated: 2026-11-27
 ---
 
 A type pack's constraints hold for each element (`..Args: Format`), checked one by one in
-`generic_inference::CheckTypeArgConstraints`. Since 2026-11-04, a constraint that names the pack itself
+`generic_inference::CheckTypeArgConstraint`. Since 2026-11-04, a constraint that names the pack itself
 (`..Ts: Add[Ts]`) means "with every other element": each element is checked against the constraint read with the pack
 bound to each element in turn, and `Self` bound to the element checked. A fold over a mixed pack is then proven at the
 call, not inside the instance.

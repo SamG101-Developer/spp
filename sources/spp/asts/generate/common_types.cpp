@@ -13,36 +13,36 @@ import spp.asts.type_unary_expression_operator_namespace_ast;
 import genex;
 
 #define MAKE_TYPE(ty) \
-    Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), nullptr);
+  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), nullptr);
 
 #define MAKE_TYPE_WITH_GN(ty) \
-    Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), std::move(generics));
+  Shared<TypeAst> type = MakeShared<TypeIdentifierAst>(pos, Str(ty), std::move(generics));
 
 #define ADD_NAMESPACE(ns) \
-    type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(MakeShared<IdentifierAst>(pos, Str(ns)), nullptr), std::move(type));
+  type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorNamespaceAst>(MakeShared<IdentifierAst>(pos, Str(ns)), nullptr), std::move(type));
 
 #define ADD_BORROW() \
-    type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorBorrowAst>(MakeUnique<ConventionRefAst>(nullptr)), std::move(type));
+  type = MakeShared<TypeUnaryExpressionAst>(MakeShared<TypeUnaryExpressionOperatorBorrowAst>(MakeUnique<ConventionRefAst>(nullptr)), std::move(type));
 
 #define FINISH_TYPE() \
-    return type;
+  return type;
 
 #define MAKE_GENERICS() \
-    auto generics_list = Vec<Unique<GenericArgumentAst>>();
+  auto generics_list = Vec<Unique<GenericArgumentAst>>();
 
 #define ADD_TYPE_GENERIC(gn) \
-    generics_list.push_back(GenericArgumentAst::NewType(nullptr, gn));
+  generics_list.push_back(GenericArgumentAst::NewType(nullptr, gn));
 
 #define ADD_COMP_GENERIC(gn) \
-    generics_list.push_back(GenericArgumentAst::NewComp(nullptr, gn));
+  generics_list.push_back(GenericArgumentAst::NewComp(nullptr, gn));
 
-#define ADD_ALL_GENERICS()                                                                          \
-    for (auto &&inner_type : inner_types) {                                                         \
-        generics_list.push_back(GenericArgumentAst::NewType(nullptr, std::move(inner_type)));       \
-    }
+#define ADD_ALL_GENERICS()                                                                \
+  for (auto &&inner_type : inner_types) {                                                 \
+    generics_list.push_back(GenericArgumentAst::NewType(nullptr, std::move(inner_type))); \
+  }
 
 #define FINISH_GENERICS() \
-    auto generics = MakeUnique<GenericArgumentGroupAst>(nullptr, std::move(generics_list), nullptr);
+  auto generics = MakeUnique<GenericArgumentGroupAst>(nullptr, std::move(generics_list), nullptr);
 
 auto spp::asts::generate::common_types::F8(
   std::size_t pos) -> Shared<TypeAst> {
@@ -503,6 +503,16 @@ auto spp::asts::generate::common_types::FunMovType(
   FINISH_TYPE()
 }
 
+auto spp::asts::generate::common_types::FunTypeFor(
+  const std::size_t pos, const std::uint8_t strongest_rank, Shared<TypeAst> param_types,
+  Shared<TypeAst> ret_type) -> Shared<TypeAst> {
+  switch (strongest_rank) {
+    case 2: return FunMovType(pos, std::move(param_types), std::move(ret_type));
+    case 1: return FunMutType(pos, std::move(param_types), std::move(ret_type));
+    default: return FunRefType(pos, std::move(param_types), std::move(ret_type));
+  }
+}
+
 auto spp::asts::generate::common_types::ForwardRefType(
   std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
   MAKE_GENERICS()
@@ -538,6 +548,18 @@ auto spp::asts::generate::common_types::NonNullType(
   MAKE_TYPE_WITH_GN("NonNull")
   ADD_NAMESPACE("pointer")
   ADD_NAMESPACE("mem")
+  ADD_NAMESPACE("std")
+  FINISH_TYPE()
+}
+
+auto spp::asts::generate::common_types::DynType(
+  std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
+  MAKE_GENERICS()
+  ADD_TYPE_GENERIC(std::move(inner_type))
+  FINISH_GENERICS()
+
+  MAKE_TYPE_WITH_GN("Dyn")
+  ADD_NAMESPACE("dynamic")
   ADD_NAMESPACE("std")
   FINISH_TYPE()
 }

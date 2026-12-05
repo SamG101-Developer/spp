@@ -15,6 +15,7 @@ SPP_EXP_CLS struct spp::codegen::LlvmGenerator {
   llvm::BasicBlock *CleanupBlock;
   llvm::BasicBlock *SuspendBlock;
   llvm::BasicBlock *FinalBlock;
+  llvm::Value *Id = nullptr;
 };
 
 SPP_EXP_CLS enum class spp::codegen::LlvmGeneratorStateStructFields {

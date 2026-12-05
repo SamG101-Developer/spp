@@ -200,11 +200,7 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage7_AnalyseSemantics(
 
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
 
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->AllowAbstractType = true;
-    Name->Stage7_AnalyseSemantics(sm, meta);
-  }
+  Name->Stage7_AnalyseSemantics(sm, meta);
 
   Impl->Stage7_AnalyseSemantics(sm, meta);
   sm->MoveOutOfCurrentScope();

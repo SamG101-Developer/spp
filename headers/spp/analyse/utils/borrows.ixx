@@ -12,9 +12,7 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
-use(spp::asts, struct FunctionCallArgumentAst);
 
-use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::borrows {
   /// "conflict" with "loan", met now: raised at once, unless the
@@ -44,16 +42,33 @@ namespace spp::analyse::utils::borrows {
     memory_state::LoanSet &loans, memory_state::LoanSet const &call_loans,
     Ast const &use, ScopeManager const &sm) -> void;
 
-  /// Detect if an unnamed argument borrow conflicts with the
-  /// normal borrows from a function call. This basically means
-  /// a non-symbolic borrow being validated. This is seen where
-  /// we might have something like "f(&a, a[mut 5])", so a[mut 5]
-  /// does mutably borrow into "a" ie "&mut a". The symbol is
-  /// the outermost for the arg, so "a".
-  SPP_EXP_FUN auto ValidateUnnamedArgumentBorrow(
-    FunctionCallArgumentAst const &arg, VariableSymbol const *sym,
-    memory_state::LoanSet &call_loans, ScopeManager &sm,
-    CompilerMetaData *meta) -> void;
+  /// Raise if a written "&mut" of "place" can replace what an
+  /// enclosing call's earlier argument borrows through an owner
+  /// (a loan of the body held for that call, "Loan::InCall", whose
+  /// place has an opaque step below "place": an index or a method's
+  /// result): "k(v[0], grow(&mut v))", where
+  /// growing reallocates the buffer "v[0]" points into. A whole
+  /// place or an inline field stays put ("k(&s, set(&mut s))").
+  SPP_EXP_FUN auto RefuseReplacingCallLoans(
+    regions::PlaceAt const &place, memory_state::LoanSet const &loans, Ast const &use) -> void;
+
+  /// Record a conflict on every loan of "root" (not still pending): "root", or a part of it, is moved or written over
+  /// by "use", which leaves what the holder borrows gone ("ConflictWith").
+  SPP_EXP_FUN auto ConflictWithLoansOn(
+    memory_state::LoanSet &loans, VariableSymbol const &root, Ast const &use, ScopeManager const &sm) -> void;
+
+  /// "CheckAgainstLoans", then the call holds the borrow too, so the borrows
+  /// after it are checked against it.
+  SPP_EXP_FUN auto HoldBorrow(
+    regions::PlaceAt const &place, bool exclusive, memory_state::LoanSet &loans,
+    memory_state::LoanSet &call_loans, Ast const &use, ScopeManager const &sm) -> void;
+
+  /// "HoldBorrow" against the call's own borrows only: one the body's
+  /// loans were checked against already (a closure's captures, as it
+  /// captured them), or that is itself one of them (a holder's loans).
+  SPP_EXP_FUN auto HoldCallBorrow(
+    regions::PlaceAt const &place, bool exclusive, memory_state::LoanSet &call_loans, Ast const &use) -> void;
+
 
   /// Raise if "holder", just given a value ("owner": a "let" or
   /// an assignment), would outlive what it now borrows: the root

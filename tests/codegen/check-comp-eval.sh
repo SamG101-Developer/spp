@@ -3,7 +3,9 @@
 # End-to-end check that evaluating a "cmp" function at compile time leaves its body as written, at dev and rel. Each
 # function is evaluated once through a "cmp" constant, then called at run time with another argument. Evaluating a
 # tuple, array or repeated array literal used to write its folded elements back into the body, so the run-time call
-# returned the compile-time call's values. The unit tests only build, so that is only seen by running it.
+# returned the compile-time call's values. A "cmp" object with a variant field ("Opt[S32]" given "Some(val=5)") is read
+# at run time too: its constant held the bare "Some" where the variant belongs, so the field read back as "None". The
+# unit tests only build, so that is only seen by running it.
 #
 #   tests/codegen/check-comp-eval.sh [path/to/spp]
 
@@ -18,6 +20,13 @@ cmp fun many(x: S32) -> [S32; 2_uz] { ret [x; 2_uz] }
 cmp p: (S32, S32) = pair(1)
 cmp b: [S32; 2_uz] = both(1)
 cmp m: [S32; 2_uz] = many(1)
+
+cls Holder {
+    !public o: Opt[S32]
+    !public n: S32
+}
+
+cmp h: Holder = Holder(o=Some(val=5), n=7)
 
 fun show(v: S32) -> Void {
     let s = Str::from(v)
@@ -35,6 +44,11 @@ fun main() -> Void {
     let [r0, r1] = many(9)
     show(r0)
     show(r1)
+    case h.o of {
+        is Some(val) { show(val) }
+        else { show(-1) }
+    }
+    show(h.n)
 }
 SPP
 
@@ -45,6 +59,8 @@ read -r -d '' WANT <<'OUT'
 7
 9
 9
+5
+7
 OUT
 
 for mode in dev rel; do
@@ -63,5 +79,18 @@ for mode in dev rel; do
         ok "comp eval [${mode}]"
     fi
 done
+
+# A pointer-sized type is as wide at compile time as on the target: "1_uz << 40_u32" fits a 64-bit "USize" and shifts
+# past a 32-bit one's width (E91). Built for i686, which is refused before any code is made, so no i686 linker is
+# needed; that target has neither KCFI nor BTI, which spp would otherwise refuse to build without.
+dir="${WORK}/comp-eval-i686/compeval"
+new_project "${dir}" $'[binary.codegen]\ncfi = false\nbti = false'
+printf 'cmp a: USize = 1_uz << 40_u32\n\nfun main() -> Void {\n    let b = a\n}\n' > "${dir}/src/main.spp"
+(cd "${dir}" && "${SPP}" build -m dev --target i686-unknown-linux-gnu > "${dir}/build.log" 2>&1)
+if grep -q 'E91: Shift Amount Out Of Bounds Error' "${dir}/build.log"; then
+    ok "comp eval [i686 USize width]"
+else
+    fail "comp eval [i686 USize width]: a shift past a 32-bit USize's width was not refused (E91)" "${dir}/build.log"
+fi
 
 finish

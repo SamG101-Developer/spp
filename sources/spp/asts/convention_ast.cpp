@@ -28,4 +28,8 @@ auto spp::asts::ConventionAst::operator==(
   return _Tag == that_tag;
 }
 
+auto spp::asts::ConvRank(ConventionAst const *conv) -> std::uint8_t {
+  return conv == nullptr ? 2 : *conv == ConventionTag::MUT ? 1 : 0;
+}
+
 SPP_MOD_END

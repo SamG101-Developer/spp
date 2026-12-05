@@ -8,6 +8,7 @@ import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_target;
+import spp.codegen.llvm_type;
 import spp.utils.types;
 import std;
 
@@ -97,10 +98,7 @@ auto spp::codegen::BuildFnValue(
   const auto llvm_mod = ctx->Module.get();
   const auto callee = GetOrAddTargetIntoCurrentModule(target, *llvm_mod);
   const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-  auto type_hex = Str(8, '0');
-  auto t = CfiFnType(fn_sup);
-  for (auto i = 8uz; i > 0; --i, t >>= 4) { type_hex[i - 1] = "0123456789abcdef"[t & 0xfu]; }
-  const auto thunk_name = callee->getName().str() + ".as_value." + type_hex;
+  const auto thunk_name = callee->getName().str() + std::format(".as_value.{:08x}", CfiFnType(fn_sup));
 
   auto thunk = llvm_mod->getFunction(thunk_name);
   if (thunk == nullptr) {
@@ -123,7 +121,21 @@ auto spp::codegen::BuildFnValue(
   }
 
   llvm::Constant *const fields[] = {thunk, llvm::ConstantPointerNull::get(ptr_ty)};
-  return llvm::ConstantStruct::get(llvm::StructType::get(*ctx->Context, {ptr_ty, ptr_ty}), fields);
+  return llvm::ConstantStruct::get(FatPtrType(ctx), fields);
+}
+
+auto spp::codegen::SppcMallocFn(LlvmCtx const *ctx) -> llvm::Function* {
+  const auto fn_ty = llvm::FunctionType::get(
+    llvm::PointerType::get(*ctx->Context, 0), {TargetSizeType(*ctx->Context)}, false);
+  return llvm::cast<llvm::Function>(ctx->Module->getOrInsertFunction("sppc_malloc", fn_ty).getCallee());
+}
+
+auto spp::codegen::SppcFreeFn(LlvmCtx const *ctx) -> llvm::Function* {
+  return llvm::cast<llvm::Function>(ctx->Module->getOrInsertFunction("sppc_free", DropFnType(ctx)).getCallee());
+}
+
+auto spp::codegen::DropFnType(LlvmCtx const *ctx) -> llvm::FunctionType* {
+  return llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {llvm::PointerType::get(*ctx->Context, 0)}, false);
 }
 
 auto spp::codegen::ClosureEnvType(
@@ -135,6 +147,43 @@ auto spp::codegen::ClosureEnvType(
   return llvm::StructType::create(*ctx->Context, fields, name, false);
 }
 
+auto spp::codegen::ApplyFnAttrs(llvm::Function &fn, Vec<FnParamAttrs> const &params, const unsigned first) -> void {
+  auto const &dl = fn.getParent()->getDataLayout();
+  for (auto i = 0u; i < params.size(); ++i) {
+    auto const &param = params[i];
+    const auto j = first + i;
+    fn.addParamAttr(j, llvm::Attribute::NoUndef);
+
+    // A borrow lowered to something other than a pointer (a "dyn" type's "{data, vtable}" pair, "FatPtrType"):
+    // the pointer attributes have nothing to apply to.
+    if (not param.IsBorrow or not fn.getArg(j)->getType()->isPointerTy()) { continue; }
+    fn.addParamAttr(j, llvm::Attribute::NonNull);
+
+    // A "&mut" is the only way to its place while the call runs: the checker refuses any call given two ways to one
+    // place where one is "&mut" (by place identity, a call or index step overlapping its whole position, and every
+    // loan held), which is what "noalias" asks of the callee.
+    if (param.IsMut) { fn.addParamAttr(j, llvm::Attribute::NoAlias); }
+    else if (param.ReadOnly) { fn.addParamAttr(j, llvm::Attribute::ReadOnly); }
+
+    // A borrow is always to a value laid out as its type: every load and store through it already claims the type's
+    // ABI alignment, so "align" says it up front, for the callee before any of them (and where it is not inlined).
+    // Variant payloads are built to their widest member's alignment (up to 16 bytes), and no layout packs fields.
+    if (param.Pointee != nullptr) {
+      fn.addDereferenceableParamAttr(j, dl.getTypeAllocSize(param.Pointee).getFixedValue());
+      fn.addParamAttr(j, llvm::Attribute::getWithAlignment(fn.getContext(), dl.getABITypeAlign(param.Pointee)));
+    }
+  }
+
+  // "noundef" is meaningless on a "void" return (there is no value to be undefined), and llvm rejects it outright.
+  if (not fn.getReturnType()->isVoidTy()) { fn.addRetAttr(llvm::Attribute::NoUndef); }
+}
+
+auto spp::codegen::EmitFnReturn(llvm::Value *const value, LlvmCtx *ctx) -> void {
+  if (ctx->Builder.GetInsertBlock()->getParent()->getReturnType()->isVoidTy()) { ctx->Builder.CreateRetVoid(); }
+  else if (value != nullptr) { ctx->Builder.CreateRet(value); }
+  else { ctx->Builder.CreateUnreachable(); }
+}
+
 auto spp::codegen::EmitNewClosureEnv(
   llvm::StructType *const env_ty, const bool on_heap, llvm::Function *const drop_captures,
   const StrView name, LlvmCtx *ctx) -> llvm::Value* {
@@ -144,11 +193,9 @@ auto spp::codegen::EmitNewClosureEnv(
     env = LlvmEntryAlloca(env_ty, Str(name) + ".alloca", ctx);
   }
   else {
-    const auto size_ty = TargetSizeType(*ctx->Context);
-    const auto malloc_fn = ctx->Module->getOrInsertFunction(
-      "sppc_malloc", llvm::FunctionType::get(llvm::PointerType::get(*ctx->Context, 0), {size_ty}, false));
     const auto size = ctx->Module->getDataLayout().getTypeAllocSize(env_ty).getFixedValue();
-    env = ctx->Builder.CreateCall(malloc_fn, {llvm::ConstantInt::get(size_ty, size)}, Str(name) + ".heap");
+    env = ctx->Builder.CreateCall(
+      SppcMallocFn(ctx), {llvm::ConstantInt::get(TargetSizeType(*ctx->Context), size)}, Str(name) + ".heap");
   }
 
   // Record where it lives, and what drops its captures, once:
@@ -188,10 +235,7 @@ auto spp::codegen::EmitReleaseClosureEnv(
   builder.CreateCondBr(builder.CreateIsNotNull(owned), free_bb, done_bb);
 
   builder.SetInsertPoint(free_bb);
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-  const auto llvm_free = ctx->Module->getOrInsertFunction(
-    "sppc_free", llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {ptr_ty}, false));
-  builder.CreateCall(llvm_free, {env});
+  builder.CreateCall(SppcFreeFn(ctx), {env});
   builder.CreateBr(done_bb);
 
   builder.SetInsertPoint(done_bb);
@@ -216,9 +260,7 @@ auto spp::codegen::EmitDropClosureEnv(
   builder.CreateCondBr(builder.CreateIsNotNull(drop_captures), call_bb, done_bb);
 
   builder.SetInsertPoint(call_bb);
-  builder.CreateCall(
-    llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {ptr_ty}, false), drop_captures, {env},
-    CfiClosureEnvDropCallBundles(ctx));
+  builder.CreateCall(DropFnType(ctx), drop_captures, {env}, CfiClosureEnvDropCallBundles(ctx));
   builder.CreateBr(done_bb);
 
   builder.SetInsertPoint(done_bb);

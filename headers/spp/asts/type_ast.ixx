@@ -51,8 +51,9 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// A clone of this type with "arg_group" on its right-most part.
-  /// A plain name builds its own ("TypeIdentifierAst").
+  /// A clone of this type with "arg_group" on its right-most part,
+  /// keeping what was written (its span, written and pack-position
+  /// flags) but no stamp: different arguments make a different type.
   SPP_ATTR_NODISCARD auto WithGns(
     Unique<GenericArgumentGroupAst> &&arg_group) const -> Shared<TypeAst> override;
 
@@ -74,6 +75,26 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   }
 
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
+
+  /// The symbol this type names where types are being analysed
+  /// ("_AnalysisScope"), read here and held with its written
+  /// convention. A nested type finds its own ("TypePostfixExpressionAst").
+  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+
+  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+
+  /// A type has no convention unless it is a borrow
+  /// ("TypeUnaryExpressionAst" overrides these).
+  SPP_ATTR_NODISCARD auto WithoutConvention() const -> Shared<const TypeAst> override;
+
+  SPP_ATTR_NODISCARD auto GetConvention() const -> ConventionAst* override;
+
+  /// This type, borrowed by "conv" (a copy of it when null).
+  SPP_ATTR_NODISCARD auto WithConvention(Unique<ConventionAst> &&conv) const -> Shared<TypeAst> override;
+
+  /// Whether the last part is compiler generated (a plain name
+  /// reads its own spelling).
+  SPP_ATTR_NODISCARD auto IsCompilerGeneratedType() const -> bool override;
 
   auto Stage11_CodeGen(
     ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
@@ -100,6 +121,22 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   SPP_ATTR_NODISCARD auto WithSourceSpanAt(
     Ast const &site) const -> Shared<TypeAst>;
 
+  /// "WithSourceSpanOf" for a type the caller gives up: stamped in
+  /// place when nothing else holds it (a type "TypeAstOf" just
+  /// built), and copied otherwise (a symbol's cached "FqName").
+  SPP_ATTR_NODISCARD static auto WithSourceSpanOf(
+    Shared<TypeAst> &&type, TypeAst const &written) -> Shared<TypeAst>;
+
+  /// "WithSourceSpanAt" for a type the caller gives up; see the
+  /// "WithSourceSpanOf" overload above.
+  SPP_ATTR_NODISCARD static auto WithSourceSpanAt(
+    Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst>;
+
+  /// "WithSourceSpanAt", only for a type with no span of its own (one made by analysis, like a call's return type),
+  /// so an error pointing at it points at "site" rather than into generated code; one that has a span keeps it.
+  SPP_ATTR_NODISCARD static auto WithSourceSpanAtIfNone(
+    Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst>;
+
   /// The text of the type written in source that this one was
   /// rebuilt from (see "WithSourceSpanOf"), for error messages
   /// to show beside the rebuilt, qualified form. Empty when this
@@ -109,23 +146,34 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   }
 
 protected:
+  /// Where a type is resolved: the scope a qualified name is being
+  /// analysed in ("TypeAnalysisTypeScope"), else the current one.
+  SPP_ATTR_NODISCARD static auto _AnalysisScope(ScopeManager const *sm, CompilerMetaData const *meta) -> Scope*;
+
   mutable Shared<TypeAst> _CachedWithoutGns;
   mutable TypeId _StampedTypeId = nullptr;
-  mutable Str _CachedStringification;
 
-  /// Whether this type reports "_SpanStart" to "_SpanEnd" as its
-  /// position, in place of its parts'; see "WithSourceSpanOf".
-  bool _HasSourceSpan = false;
+  /// The span this type reports as its position, in place of its
+  /// parts', when set ("_HasSourceSpan"); see "WithSourceSpanOf".
   std::size_t _SpanStart = 0;
   std::size_t _SpanEnd = 0;
+
+  /// Whether a span is set: it is only set to a real one (a start
+  /// past 0, an end past the start).
+  SPP_ATTR_NODISCARD auto _HasSourceSpan() const -> bool { return _SpanEnd != 0; }
 
   /// The text this type replaced in source; see "WrittenText".
   Str _WrittenText;
 
   /// Carry the span override, and the written text, onto a
   /// clone of this type.
+  /// Carry the written identity and the span onto a clone of this type.
+  auto CopyTypeStateTo(TypeAst &clone) const -> void {
+    clone._StampedTypeId = _StampedTypeId;
+    CopySourceSpanTo(clone);
+  }
+
   auto CopySourceSpanTo(TypeAst &clone) const -> void {
-    clone._HasSourceSpan = _HasSourceSpan;
     clone._SpanStart = _SpanStart;
     clone._SpanEnd = _SpanEnd;
     clone._WrittenText = _WrittenText;

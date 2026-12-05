@@ -6,8 +6,6 @@ import spp.utils.error_formatter;
 import spp.utils.errors;
 import spp.utils.types;
 import std;
-import numex.big_dec;
-import numex.big_int;
 
 use(spp::asts, struct Ast);
 use(spp::analyse::errors, struct SemanticError);
@@ -49,8 +47,8 @@ use(spp::analyse::errors, struct SppVariableArrayDestructureArrayTypeMismatchErr
 use(spp::analyse::errors, struct SppVariableArrayDestructureArraySizeMismatchError);
 use(spp::analyse::errors, struct SppVariableTupleDestructureTupleTypeMismatchError);
 use(spp::analyse::errors, struct SppVariableTupleDestructureTupleSizeMismatchError);
+use(spp::analyse::errors, struct SppAssignmentCountMismatchError);
 use(spp::analyse::errors, struct SppVariableObjectDestructureWithBoundRestPatternError);
-use(spp::analyse::errors, struct SppDestructureSkipsOwnedPartError);
 use(spp::analyse::errors, struct SppPartialMoveOfDestructibleValueError);
 use(spp::analyse::errors, struct SppExpressionNotBooleanError);
 use(spp::analyse::errors, struct SppExpressionNotGeneratorError);
@@ -65,6 +63,10 @@ use(spp::analyse::errors, struct SppObjectInitializerVariantError);
 use(spp::analyse::errors, struct SppObjectInitializerZeroTypeError);
 use(spp::analyse::errors, struct SppObjectInitializerGeneratorError);
 use(spp::analyse::errors, struct SppAbstractTypeUseError);
+use(spp::analyse::errors, struct SppUnsizedTypeByValueError);
+use(spp::analyse::errors, struct SppDynFieldAccessError);
+use(spp::analyse::errors, struct SppDynCallNotDispatchableError);
+use(spp::analyse::errors, struct SppSmartPointerLayoutError);
 use(spp::analyse::errors, struct SppArgumentNameInvalidError);
 use(spp::analyse::errors, struct SppArgumentMissingError);
 use(spp::analyse::errors, struct SppFunctionCallAbstractFunctionError);
@@ -83,6 +85,7 @@ use(spp::analyse::errors, struct SppDivisionByZeroError);
 use(spp::analyse::errors, struct SppShiftAmountOutOfBoundsError);
 use(spp::analyse::errors, struct SppSuperimpositionDoubleExtensionError);
 use(spp::analyse::errors, struct SppSuperimpositionSelfExtensionError);
+use(spp::analyse::errors, struct SppSuperimpositionCopyAndDropError);
 use(spp::analyse::errors, struct SppSuperimpositionExternalMarkerExtensionError);
 use(spp::analyse::errors, struct SppSuperimpositionExtensionMethodInvalidError);
 use(spp::analyse::errors, struct SppSuperimpositionExtensionNonVirtualMethodOverriddenError);
@@ -97,6 +100,8 @@ use(spp::analyse::errors, struct SppDereferenceNonBorrowedTypeError);
 use(spp::analyse::errors, struct SppNonCopyableTypeError);
 use(spp::analyse::errors, struct SppGenericParameterConflictError);
 use(spp::analyse::errors, struct SppGenericParameterNotInferredError);
+use(spp::analyse::errors, struct SppDestructureGenericAmbiguousError);
+use(spp::analyse::errors, struct SppStaticCallReceiverAmbiguousError);
 use(spp::analyse::errors, struct SppGenericArgumentTooManyError);
 use(spp::analyse::errors, struct SppMissingMainFunctionError);
 use(spp::analyse::errors, struct SppInvalidVoidValueError);
@@ -123,9 +128,7 @@ use(spp::analyse::errors, struct SppCharLiteralOutOfBoundsError);
 use(spp::analyse::errors, struct SppCharLiteralLengthError);
 use(spp::analyse::errors, struct SppDefaultValueNamesParameterError);
 use(spp::analyse::errors, struct SppPatternGuardMovesValueError);
-use(spp::analyse::errors, struct SppLinearValueNotConsumedError);
 use(spp::analyse::errors, struct SppDiscardedValueError);
-use(spp::analyse::errors, struct SppLinearValueSkippedInDestructureError);
 use(spp::analyse::errors, struct SppLoopMissingElseError);
 use(spp::analyse::errors, struct SppCfgUnknownKeyError);
 use(spp::analyse::errors, struct SppCfgInvalidValueError);
@@ -135,10 +138,9 @@ use(spp::analyse::errors, struct SppSpreadNotLastError);
 use(spp::analyse::errors, struct SppPackNotValueError);
 use(spp::analyse::errors, struct SppPackNotTypeError);
 use(spp::analyse::errors, struct SppSpreadInFoldError);
+use(spp::analyse::errors, struct SppFoldWithoutSequenceError);
+use(spp::analyse::errors, struct SppNarrowedSubjectAssignedError);
 use(spp::analyse::errors, struct SppFoldLengthMismatchError);
-use(spp::analyse::errors, struct SppDeferTerminatesError);
-use(spp::analyse::errors, struct SppDeferInCompTimeFunctionError);
-use(spp::analyse::errors, struct SppDeferConsumesMovedValueError);
 use(spp::analyse::errors, struct SppFeatureNotYetSupportedError);
 
 use(spp::analyse::errors, enum class NotYetSupportedFeature);
@@ -200,6 +202,19 @@ SPP_EXP_CLS struct spp::analyse::errors::ErrorInformation {
   /// own positions and a consumer needs nothing else to place
   /// them.
   spp::utils::errors::SourceSpan Span = {};
+
+  /// How the block is quoted, taken as the error is raised (the ast
+  /// may not outlive it): its file's formatter, start and size; or
+  /// for an ast no file holds, its quote written out.
+  spp::utils::errors::ErrorFormatter *Formatter = nullptr;
+  std::size_t Start = 0;
+  std::size_t Size = 0;
+  Str Quoted = {};
+
+  /// Take the quote's parts from the ast, while it lives: its
+  /// file's formatter, start, size and span. False for an ast no
+  /// file holds, whose quote is written out ("Quoted") instead.
+  auto Capture() -> bool;
 };
 
 /// The base semantic error type forms the basis for all the
@@ -243,6 +258,15 @@ SPP_EXP_CLS struct spp::analyse::errors::SemanticError :
   /// Wrap an error that has been caught, re-displaying it within
   /// this error.
   auto AddWrapped(Str &&msg) -> void;
+
+  /// The failed overloads of a call, each already rendered, shown
+  /// beneath the error.
+  Vec<Str> SubErrors;
+
+protected:
+  /// The blocks (quoted as the builder took them) and the sub-errors,
+  /// joined into "FinalMessage".
+  auto _Render() const -> void override;
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidPrimaryExpressionError final : SemanticError {
@@ -338,8 +362,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFloatNotFiniteError final : Semantic
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFloatOutOfBoundsError final : SemanticError {
-  explicit SppFloatOutOfBoundsError(Ast const &literal, numex::BigDec const &value,
-    numex::BigDec const &lower, numex::BigDec const &upper, StrView what);
+  explicit SppFloatOutOfBoundsError(Ast const &literal, StrView value, StrView lower, StrView upper, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppDivisionByZeroError final : SemanticError {
@@ -352,8 +375,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppShiftAmountOutOfBoundsError final : 
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppIntegerOutOfBoundsError final : SemanticError {
-  explicit SppIntegerOutOfBoundsError(Ast const &literal, numex::BigInt const &value,
-    numex::BigInt const &lower, numex::BigInt const &upper, StrView what);
+  explicit SppIntegerOutOfBoundsError(Ast const &literal, StrView value, StrView lower, StrView upper, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppOrderInvalidError final : SemanticError {
@@ -431,13 +453,13 @@ SPP_EXP_CLS struct spp::analyse::errors::SppVariableTupleDestructureTupleSizeMis
     Ast const &val, std::size_t val_size);
 };
 
-SPP_EXP_CLS struct spp::analyse::errors::SppVariableObjectDestructureWithBoundRestPatternError final : SemanticError {
-  explicit SppVariableObjectDestructureWithBoundRestPatternError(Ast const &var, Ast const &rest_pattern);
+SPP_EXP_CLS struct spp::analyse::errors::SppAssignmentCountMismatchError final : SemanticError {
+  explicit SppAssignmentCountMismatchError(Ast const &lhs, std::size_t lhs_count,
+    Ast const &rhs, std::size_t rhs_count);
 };
 
-SPP_EXP_CLS struct spp::analyse::errors::SppDestructureSkipsOwnedPartError final : SemanticError {
-  explicit SppDestructureSkipsOwnedPartError(
-    Ast const &destructure, Ast const &value, StrView part);
+SPP_EXP_CLS struct spp::analyse::errors::SppVariableObjectDestructureWithBoundRestPatternError final : SemanticError {
+  explicit SppVariableObjectDestructureWithBoundRestPatternError(Ast const &var, Ast const &rest_pattern);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppPartialMoveOfDestructibleValueError final : SemanticError {
@@ -496,6 +518,32 @@ SPP_EXP_CLS struct spp::analyse::errors::SppObjectInitializerGeneratorError fina
 
 SPP_EXP_CLS struct spp::analyse::errors::SppAbstractTypeUseError final : SemanticError {
   explicit SppAbstractTypeUseError(Ast const &type, Ast const &unimplemented);
+};
+
+/// A "dyn" type ("Dyn[W]") held by value at "at": a written type that is or holds one, a field an instance substitutes
+/// one into, a by-value parameter or return of a call, or one measured by "size_of"/"align_of". "held" is the "dyn"
+/// type found, "what" the position.
+SPP_EXP_CLS struct spp::analyse::errors::SppUnsizedTypeByValueError final : SemanticError {
+  explicit SppUnsizedTypeByValueError(Ast const &at, Ast const &held, StrView what);
+};
+
+/// A field read through a "dyn" type ("w.name" with "w: &dyn W"): where a field is depends on the value's real type,
+/// which is not known. "field" is the name written, "dyn_type" the "dyn" type it was read through.
+SPP_EXP_CLS struct spp::analyse::errors::SppDynFieldAccessError final : SemanticError {
+  explicit SppDynFieldAccessError(Ast const &field, StrView dyn_type);
+};
+
+/// A method called through a "dyn" type that no vtable slot can hold: "cause" is the
+/// part of its declaration that rules it out, "reason" says what that part does ("takes self by value"). Inside an
+/// instantiation, the site it was asked for is shown too, as the call reaches "dyn" only through what it was given.
+/// A "!smart_pointer" class whose layout is not one "T" behind one "NonNull[T]": "at" is
+/// the part that breaks it, "reason" what is wrong with it.
+SPP_EXP_CLS struct spp::analyse::errors::SppSmartPointerLayoutError final : SemanticError {
+  explicit SppSmartPointerLayoutError(Ast const &annotation, Ast const &at, StrView reason);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppDynCallNotDispatchableError final : SemanticError {
+  explicit SppDynCallNotDispatchableError(Ast const &call, Ast const &cause, StrView reason, StrView dyn_type);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppArgumentNameInvalidError final : SemanticError {
@@ -571,6 +619,11 @@ SPP_EXP_CLS struct spp::analyse::errors::SppSuperimpositionSelfExtensionError fi
     Ast const &second_extension);
 };
 
+/// A "Copy" type superimposing "Drop": every copy would run the destructor on what they all share.
+SPP_EXP_CLS struct spp::analyse::errors::SppSuperimpositionCopyAndDropError final : SemanticError {
+  explicit SppSuperimpositionCopyAndDropError(Ast const &type, Ast const &marker);
+};
+
 SPP_EXP_CLS struct spp::analyse::errors::SppSuperimpositionExternalMarkerExtensionError final : SemanticError {
   explicit SppSuperimpositionExternalMarkerExtensionError(Ast const &type,
     Ast const &marker);
@@ -640,6 +693,19 @@ SPP_EXP_CLS struct spp::analyse::errors::SppGenericParameterNotInferredError fin
   explicit SppGenericParameterNotInferredError(Ast const &param, Ast const &use);
 };
 
+/// A destructure naming a generic class without all its arguments, over a subject holding more than one member of
+/// that class that the written arguments do not tell apart ("first" and "second" are two of them).
+SPP_EXP_CLS struct spp::analyse::errors::SppDestructureGenericAmbiguousError final : SemanticError {
+  explicit SppDestructureGenericAmbiguousError(Ast const &use, Ast const &subject_ty, Ast const &first,
+    Ast const &second);
+};
+
+/// A static call on a generic class without its arguments ("Vec::f(..)"), whose arguments fit more than one of the
+/// class's blocks declaring the method, each standing for a different type ("first" and "second" are two of them).
+SPP_EXP_CLS struct spp::analyse::errors::SppStaticCallReceiverAmbiguousError final : SemanticError {
+  explicit SppStaticCallReceiverAmbiguousError(Ast const &receiver, Ast const &first, Ast const &second);
+};
+
 SPP_EXP_CLS struct spp::analyse::errors::SppGenericArgumentTooManyError final : SemanticError {
   explicit SppGenericArgumentTooManyError(Ast const &param, Ast const &owner,
     Ast const &arg);
@@ -664,7 +730,22 @@ SPP_EXP_CLS struct spp::analyse::errors::SppInvalidCompTimeOperationError final 
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppGenericConstraintError final : SemanticError {
+  /// Change to ::from_type?
   explicit SppGenericConstraintError(Ast const &constraint, Ast const &concrete_type);
+
+  /// A comp argument whose parameter's constraint atom folds to
+  /// "false": the atom, where the value came from ("at": as written,
+  /// or what it was inferred from), the value, and the atom as read
+  /// with every argument substituted in.
+  /// Change to ::from_comp?
+  explicit SppGenericConstraintError(
+    Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint);
+
+  /// A comp argument naming an enclosing generic's parameter
+  /// ("enclosing"), whose constraint does not imply the atom as
+  /// read ("comp_constraints::IsAtomImplied").
+  explicit SppGenericConstraintError(
+    Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint, Ast const &enclosing);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppAnnotationTargetNotAnAnnotationError final : SemanticError {
@@ -752,55 +833,12 @@ SPP_EXP_CLS struct spp::analyse::errors::SppPatternGuardMovesValueError final : 
   explicit SppPatternGuardMovesValueError(Ast const &guard, Ast const &symbol_definition);
 };
 
-SPP_EXP_CLS struct spp::analyse::errors::SppLinearValueNotConsumedError final : SemanticError {
-  explicit SppLinearValueNotConsumedError(
-    Ast const &symbol_definition, Ast const &exit_point,
-    StrView symbol_name, StrView type_name, StrView exit_what);
-
-  /// A linear temporary the expression making it never
-  /// consumes: "use" is where it is left with no owner.
-  explicit SppLinearValueNotConsumedError(
-    Ast const &temporary, Ast const &use, StrView type_name,
-    StrView use_what);
-
-  /// A write over a value reached through a borrow,
-  /// which cannot be moved out first, so the write
-  /// would drop it.
-  explicit SppLinearValueNotConsumedError(
-    Ast const &write, StrView type_name);
-
-  /// The same write, in a copy of a method made for
-  /// "call" (an inherited default method, a generic
-  /// one), whose template could not tell what it would
-  /// drop: the call is what chose the type.
-  explicit SppLinearValueNotConsumedError(
-    Ast const &write, Ast const &call, StrView type_name);
-};
-
 SPP_EXP_CLS struct spp::analyse::errors::SppDiscardedValueError final : SemanticError {
   explicit SppDiscardedValueError(Ast const &expr, StrView type_name);
 };
 
-SPP_EXP_CLS struct spp::analyse::errors::SppDeferTerminatesError final : SemanticError {
-  explicit SppDeferTerminatesError(Ast const &tok_defer, Ast const &expr);
-};
-
 SPP_EXP_CLS struct spp::analyse::errors::SppFeatureNotYetSupportedError final : SemanticError {
   explicit SppFeatureNotYetSupportedError(NotYetSupportedFeature feature, Ast const &context, Ast const &site);
-};
-
-SPP_EXP_CLS struct spp::analyse::errors::SppDeferConsumesMovedValueError final : SemanticError {
-  explicit SppDeferConsumesMovedValueError(Ast const &deferred, Ast const &consumed_at, Ast const &exit_point,
-    StrView symbol_name, StrView exit_what);
-};
-
-SPP_EXP_CLS struct spp::analyse::errors::SppDeferInCompTimeFunctionError final : SemanticError {
-  explicit SppDeferInCompTimeFunctionError(Ast const &tok_defer);
-};
-
-SPP_EXP_CLS struct spp::analyse::errors::SppLinearValueSkippedInDestructureError final : SemanticError {
-  explicit SppLinearValueSkippedInDestructureError(Ast const &skip, Ast const &destructure,
-    StrView attr_name, StrView type_name);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppLoopMissingElseError final : SemanticError {
@@ -848,6 +886,18 @@ SPP_EXP_CLS struct spp::analyse::errors::SppSpreadInFoldError final : SemanticEr
 
 /// A call fold over packs, or a pack and a tuple, of different lengths: each call takes one element of each, so they
 /// must have as many.
+/// A call fold with no tuple or pack among its arguments ("j(x).." for an "x: S32"): nothing gives it a number of calls
+/// to make.
+SPP_EXP_CLS struct spp::analyse::errors::SppFoldWithoutSequenceError final : SemanticError {
+  explicit SppFoldWithoutSequenceError(Ast const &args, Ast const &fold);
+};
+
+/// A "case" subject assigned whole in a branch that narrowed it to one member of its variant ("o = None" under
+/// "is Some(..)"): the branch reads it as that member, which the write may change. A field written through it keeps it.
+SPP_EXP_CLS struct spp::analyse::errors::SppNarrowedSubjectAssignedError final : SemanticError {
+  explicit SppNarrowedSubjectAssignedError(Ast const &subject, Ast const &assigned);
+};
+
 SPP_EXP_CLS struct spp::analyse::errors::SppFoldLengthMismatchError final : SemanticError {
   explicit SppFoldLengthMismatchError(Ast const &first, std::size_t first_length, Ast const &other, std::size_t other_length);
 };

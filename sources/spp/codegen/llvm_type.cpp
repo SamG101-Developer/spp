@@ -1,7 +1,9 @@
 module;
 #include <spp/macros.hpp>
+#include <spp/analyse/macros.hpp>
 
 module spp.codegen.llvm_type;
+import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
@@ -113,9 +115,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   // the function type it superimposes. Walking its (empty) definition instead
   // would measure it as a zero-sized struct.
   if (cls_sym != nullptr and cls_sym->IsMock()) {
-    const auto mock_ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-    cls_sym->LlvmInfo->LlvmType = llvm::StructType::get(
-      *ctx->Context, {mock_ptr_ty, mock_ptr_ty});
+    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
     return;
   }
 
@@ -135,9 +135,15 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     return;
   }
 
+  // A "NonNull[dyn W]" is the pointer beside the vtable, as "&dyn W" is.
+  if (analyse::utils::type_predicates::IsTypeDynPointer(cls_ref, *scope)) {
+    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
+    return;
+  }
+
   // Lower S++ "NonNull[T]" and the nullable "Ptr[T]" to a bare opaque llvm
   // pointer.
-  if (is(*NON_NULL) or is(*PTR)) {
+  if (analyse::utils::type_predicates::IsTypePointer(cls_ref, *scope)) {
     cls_sym->LlvmInfo->LlvmType = llvm::PointerType::get(*ctx->Context, 0);
     return;
   }
@@ -179,9 +185,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     const auto elem_ref = cls_sym->TypeArgRef("T");
     const auto elem_sym = elem_ref.Symbol;
     if (length.has_value() and elem_sym != nullptr) {
-      if (elem_sym->LlvmInfo->LlvmType == nullptr and elem_sym->Type != nullptr) {
-        RegisterLlvmTypeInfo(elem_sym->Type->GetAstScope(), sm, ctx);
-      }
+      EnsureLlvmTypeComplete(*elem_sym, sm, ctx);
       if (const auto elem_llvm_type = GetLlvmTypeOf(elem_ref, ctx); elem_llvm_type != nullptr) {
         cls_sym->LlvmInfo->LlvmType = llvm::ArrayType::get(elem_llvm_type, *length);
       }
@@ -192,8 +196,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   // Lower S++ "Generated[Yield]" to the { ptr, ptr } shape (internal generator
   // yielded value wrapper type).
   if (is(*GENERATED)) {
-    const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-    cls_sym->LlvmInfo->LlvmType = llvm::StructType::get(*ctx->Context, {ptr_ty, ptr_ty});
+    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
     return;
   }
 
@@ -208,9 +211,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
       return;
     }
     case 2: {
-      const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-      cls_sym->LlvmInfo->LlvmType = llvm::StructType::get(
-        *ctx->Context, {ptr_ty, ptr_ty});
+      cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
       return;
     }
     default: break;
@@ -247,10 +248,6 @@ auto spp::codegen::RegisterLlvmTypeInfo(
 
       // A variant can be registered before its members are, so lower any member
       // still missing its llvm type.
-      if (member_sym->LlvmInfo->LlvmType == nullptr and member_sym->Type != nullptr) {
-        RegisterLlvmTypeInfo(member_sym->Type->GetAstScope(), sm, ctx);
-      }
-
       EnsureLlvmTypeComplete(*member_sym, member_sm, ctx);
       const auto member_llvm_type = GetLlvmTypeOf(member, ctx);
       if (member_llvm_type == nullptr or not member_llvm_type->isSized()) { continue; }
@@ -282,8 +279,28 @@ auto spp::codegen::GetLlvmTypeOf(
   TypeRef const &ref, LlvmCtx const *ctx) -> llvm::Type* {
   // Return the opaque pointer for a borrowed type, otherwise use the internal
   // method to get the type off of the symbol.
-  if (ref.IsBorrowed()) { return llvm::PointerType::get(*ctx->Context, 0); }
+  IMPORT_UTILS;
+  if (ref.IsBorrowed()) {
+    if (ctx->Sm != nullptr and type_predicates::IsTypeDynBorrow(ref, *ctx->Sm->CurrentScope)) {
+      return FatPtrType(ctx);
+    }
+    return llvm::PointerType::get(*ctx->Context, 0);
+  }
   return ref.Symbol != nullptr ? LlvmTypeOfSymbol(*ref.Symbol, ctx) : nullptr;
+}
+
+auto spp::codegen::FatPtrType(
+  LlvmCtx const *ctx) -> llvm::StructType* {
+  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  return llvm::StructType::get(*ctx->Context, {ptr_ty, ptr_ty});
+}
+
+auto spp::codegen::LoadVtableSlot(
+  llvm::Value *pair, const std::size_t index, llvm::Type *ty, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto vtable = ctx->Builder.CreateExtractValue(pair, {1}, name + ".vtable");
+  const auto slot = ctx->Builder.CreateConstInBoundsGEP1_64(ptr_ty, vtable, index, name + ".slot");
+  return ctx->Builder.CreateLoad(ty, slot, name);
 }
 
 /// [CHECKED]

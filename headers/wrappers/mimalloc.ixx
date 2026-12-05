@@ -6,6 +6,8 @@ module;
 #include <mimalloc.h>
 #endif
 
+/// The mimalloc module is used for general allocation (subject to certain flags
+/// or configurations being available).
 export module mimalloc;
 
 #if !defined(SPP_NO_MIMALLOC)

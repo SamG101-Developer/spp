@@ -49,7 +49,7 @@ auto spp::asts::FunctionImplementationAst::EvaluateCompTime(
   // put them back on the way out, or a recursive call returns having overwritten the parameters and locals its caller
   // was still working with - and the recursion never converges. Moving them out is also what leaves this call's
   // locals unassigned, which is what entering a call should do.
-  auto caller_values = Vec<Pair<VariableSymbol*, Unique<Ast>>>();
+  auto caller_values = Vec<Pair<VariableSymbol*, Shared<Ast>>>();
   const auto take_values = [&caller_values](auto const &self, Scope const &scope) -> void {
     for (auto *sym : scope.GetAllVarSymbols(true)) {
       caller_values.emplace_back(sym, std::move(sym->CompTimeValue));

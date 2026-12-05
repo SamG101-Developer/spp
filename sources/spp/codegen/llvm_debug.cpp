@@ -33,6 +33,12 @@ namespace spp::codegen {
   using analyse::scopes::TypeRef;
   using analyse::scopes::TypeSymbol;
 
+  /// A pointer to a "dyn" value ("&dyn W", "NonNull[dyn W]"): the
+  /// "data" pointer, described as "data_type", beside the "vtable"
+  /// pointer ("FatPtrType"), named "name".
+  static auto DynPairDebugType(
+    LlvmCtx &ctx, llvm::DIType *data_type, Str const &name) -> llvm::DIType*;
+
   /// Where a move or an assignment of "variable" is: the builder's location,
   /// when it is in the variable's own function. Null elsewhere (a binding of
   /// the parent read inside a closure's body), where nothing is said of it.
@@ -90,6 +96,28 @@ namespace spp::codegen {
   static auto DisplayNameOf(
     LlvmCtx &ctx, TypeSymbol const &sym,
     analyse::scopes::Scope const &scope) -> Str;
+
+  /// The file entry for the source at "path", made once per module. Re-query
+  /// returns the existing pointer for the path (create and store if new).
+  static auto DebugFileOf(
+    LlvmCtx &ctx, StrView path) -> llvm::DIFile*;
+
+  /// Give "fn" its subprogram, at the line of "position" (an ast's start), by
+  /// its S++ name (no linkage name with line tables only). A position with no
+  /// line (generated code) makes an artificial one at line 0, which a debugger
+  /// steps over.
+  static auto AttachSubprogram(
+    LlvmCtx &ctx, llvm::Function &fn, std::size_t position) -> void;
+
+  /// The debug type of an S++ type, made once per module: a basic type for a
+  /// number or "Bool"; a pointer for a borrow ("&T", "&mut T"), "NonNull[T]"
+  /// and "Ptr[T]"; an array for "Arr[T, n]"; a structure of its fields, at
+  /// their offsets in the type's own layout, for a class or a tuple; and for a
+  /// variant, its tag, an enumeration naming each member, beside a union of
+  /// the members. A type it cannot describe (one with no layout) is a structure
+  /// of its size with no fields. Nothing for "Void".
+  static auto DebugTypeOf(
+    LlvmCtx &ctx, TypeRef const &ref) -> llvm::DIType*;
 }
 
 auto spp::codegen::VariableEventAt(
@@ -166,6 +194,24 @@ auto spp::codegen::CanonicalOf(
   }
   // A symbol is only read here; "TypeRef::Of" takes one as codegen keeps them.
   return const_cast<TypeSymbol*>(linked != nullptr ? linked : &sym);
+}
+
+auto spp::codegen::DynPairDebugType(
+  LlvmCtx &ctx, llvm::DIType *data_type, Str const &name) -> llvm::DIType* {
+  auto &di = *ctx.DiBuilder;
+  auto const &dl = ctx.Module->getDataLayout();
+  const auto ptr_bits = dl.getPointerSizeInBits();
+  const auto ptr_align = static_cast<std::uint32_t>(dl.getPointerABIAlignment(0).value() * 8);
+  auto *const pair_ty = FatPtrType(&ctx);
+  auto *pair = di.createStructType(
+    ctx.DiUnit, name, ctx.DiUnit->getFile(), 0, 2 * ptr_bits, ptr_align, llvm::DINode::FlagZero,
+    nullptr, di.getOrCreateArray({}));
+  const auto vtable = di.createPointerType(nullptr, ptr_bits, ptr_align);
+  auto const *const pair_layout = dl.getStructLayout(pair_ty);
+  di.replaceArrays(pair, di.getOrCreateArray({
+    MemberOf(ctx, pair, "data", data_type, pair_ty->getElementType(0), 0),
+    MemberOf(ctx, pair, "vtable", vtable, pair_ty->getElementType(1), pair_layout->getElementOffsetInBits(1))}));
+  return pair;
 }
 
 /// [CHECKED]
@@ -373,6 +419,15 @@ auto spp::codegen::AttachSubprogram(
 }
 
 /// [CHECKED]
+auto spp::codegen::BeginFnBody(
+  LlvmCtx &ctx, llvm::Function &fn, const std::size_t position) -> llvm::BasicBlock* {
+  const auto entry_bb = llvm::BasicBlock::Create(*ctx.Context, "entry", &fn);
+  ctx.Builder.SetInsertPoint(entry_bb);
+  AttachSubprogram(ctx, fn, position);
+  SetDebugLocation(ctx, position);
+  return entry_bb;
+}
+
 auto spp::codegen::SetDebugLocation(
   LlvmCtx &ctx, const std::size_t position) -> void {
   // Get the current debug scope from the builder, and if it's nullptr, then
@@ -433,7 +488,14 @@ auto spp::codegen::DebugTypeOf(
     const auto inner = DebugTypeOf(ctx, ref.WithoutConvention());
     const auto prefix = ref.Conv == asts::ConventionTag::MUT ? "&mut " : "&";
     const auto inner_name = inner != nullptr ? inner->getName().str() : Str("Void");
-    return di.createPointerType(inner, ptr_bits, ptr_align, Nullopt, prefix + inner_name);
+    const auto pointer = di.createPointerType(inner, ptr_bits, ptr_align, Nullopt, prefix + inner_name);
+
+    // A borrow of a "dyn" type is the pointer beside its vtable's ("FatPtrType"). Made where it is asked for, as
+    // the borrow above is: debug types are kept per symbol, and a borrow has none of its own.
+    if (ctx.Sm == nullptr or not analyse::utils::type_predicates::IsTypeDynBorrow(ref, *ctx.Sm->CurrentScope)) {
+      return pointer;
+    }
+    return DynPairDebugType(ctx, pointer, prefix + inner_name);
   }
 
   // Each type is made once per module, for the symbol its layout belongs to.
@@ -489,7 +551,11 @@ auto spp::codegen::DebugTypeOf(
 
   // "NonNull[T]" and "Ptr[T]": a pointer to "T". Remembered before "T" is
   // described, as "T" may point back here.
-  if (is(*NON_NULL) or is(*PTR)) {
+  if (analyse::utils::type_predicates::IsTypeDynPointer(cls_ref, *scope)) {
+    const auto pointee = DebugTypeOf(ctx, sym->TypeArgRef("T"));
+    return remember(DynPairDebugType(ctx, di.createPointerType(pointee, ptr_bits, ptr_align, Nullopt, name), name));
+  }
+  if (analyse::utils::type_predicates::IsTypePointer(cls_ref, *scope)) {
     auto *const pointer = di.createPointerType(nullptr, ptr_bits, ptr_align, Nullopt, name);
     remember(pointer);
     const auto pointee = DebugTypeOf(ctx, sym->TypeArgRef("T"));
@@ -615,7 +681,9 @@ auto spp::codegen::DeclareVariable(
   // A binding that can be moved is described from where it is given a value
   // ("ResumeVariable", by its "let" once the value is stored) to where it is
   // moved ("EndVariable"); any other for its whole block, which nothing ends.
-  const auto movable = not ref.IsBorrowed() and ref.Symbol != nullptr and not ref.Symbol->IsCopyable();
+  // A borrow is never moved by reading it (its pointer is copied), though it is
+  // not "IsCopy": "IsMoveOnly" (a value, not copyable).
+  const auto movable = ref.IsMoveOnly();
   if (movable) {
     info.DiVariable = variable;
     return;
@@ -633,13 +701,20 @@ auto spp::codegen::EndVariable(
     ctx.Builder.GetInsertPoint());
 }
 
+/// [CHECKED]
 auto spp::codegen::ResumeVariable(
   LlvmCtx &ctx, LlvmVarSymbolInfo const &info) -> void {
+  // Check we are in a debugging context, and get the location of the variable
+  // being resumed from the "move" state.
   if (ctx.DiBuilder == nullptr or info.DiVariable == nullptr) { return; }
   const auto at = VariableEventAt(ctx, *info.DiVariable);
   if (at == nullptr) { return; }
+
+  // Insert a debug value where we provide the alloca and debug-variable, and
+  // set its value for the debugger (via the alloca).
   ctx.DiBuilder->insertDbgValueIntrinsic(
     info.Alloca, info.DiVariable,
-    ctx.DiBuilder->createExpression(llvm::ArrayRef<std::uint64_t>{llvm::dwarf::DW_OP_deref}), at,
+    ctx.DiBuilder->createExpression(
+      llvm::ArrayRef<std::uint64_t>{llvm::dwarf::DW_OP_deref}), at,
     ctx.Builder.GetInsertPoint());
 }

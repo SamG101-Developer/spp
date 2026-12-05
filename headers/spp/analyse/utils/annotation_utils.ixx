@@ -26,6 +26,10 @@ SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
   /// is the function's annotation-info's "definition".
   AnnotationAst *Definition = nullptr;
 
+  /// The contexts the annotation may be applied to (its "target" mask, a constant of the definition), worked out the
+  /// first time an application of it is checked ("AnnotationAst::_CheckTarget").
+  Opt<std::uint64_t> AllowedMask;
+
   AnnotationInfo() = default;
   AnnotationInfo(AnnotationInfo const &) = default;
   ~AnnotationInfo() = default;
@@ -37,19 +41,21 @@ SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
 /// "kCfg" is acted on before analysis, by its written name
 /// ("compiler/cfg.cpp"), and "kVersioned" is documentation only.
 SPP_EXP_CLS enum class spp::analyse::utils::annotation_utils::BuiltinAnnotation {
-  kNone,
+  kNone = 0,
+  kPublic = 1,
+  kPackage = 2,
+  kProtected = 3,
+  kPrivate = 4,
   kAnnotation,
   kIntrinsic,
-  kPublic,
-  kPackage,
-  kProtected,
-  kPrivate,
   kVirtualMethod,
   kAbstractMethod,
   kFfi,
   kConv,
   kZeroType,
+  kMustUse,
   kThreadHazard,
+  kSmartPointer,
   kTest,
   kCfg,
   kVersioned,
@@ -75,7 +81,9 @@ namespace spp::analyse::utils::annotation_utils {
     {"std::annotations::ffi", BuiltinAnnotation::kFfi},
     {"std::annotations::conv", BuiltinAnnotation::kConv},
     {"std::annotations::zero_type", BuiltinAnnotation::kZeroType},
+    {"std::annotations::must_use", BuiltinAnnotation::kMustUse},
     {"std::annotations::thread_hazard", BuiltinAnnotation::kThreadHazard},
+    {"std::annotations::smart_pointer", BuiltinAnnotation::kSmartPointer},
     {"std::annotations::test", BuiltinAnnotation::kTest},
     {"std::annotations::cfg", BuiltinAnnotation::kCfg},
     {"std::annotations::versioned", BuiltinAnnotation::kVersioned},

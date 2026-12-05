@@ -13,14 +13,12 @@ import std;
 import sys;
 
 use(spp::asts, struct Ast);
-use(spp::asts, struct DeferStatementAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts, struct TypeIdentifierAst);
-use(spp::asts::meta, struct CompilerMetaData);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct ScopeTree);
@@ -62,6 +60,9 @@ namespace spp::analyse::scopes {
   /// change (attached during monomorphization)
   SPP_EXP_FUN auto BumpTypeStructureGeneration() -> void;
 
+  /// How many super-scope edits ("Scope::EditSups") have been made; monotonic.
+  SPP_EXP_FUN SPP_ATTR_HOT auto SupEditCount() -> std::uint64_t;
+
   /// A scope's super scopes, as one "GetSupScopes()" answer.
   /// It shares the list with the scope's cache, so the scope
   /// rebuilding its cache - which any lookup made while
@@ -79,6 +80,11 @@ namespace spp::analyse::scopes {
     SPP_ATTR_NODISCARD auto empty() const { return _List->empty(); }
 
     operator Vec<Scope*> const&() const { return *_List; }
+
+    /// This list's identity, for a cache to compare: one "GetSupScopes" answer is handed back while no scope on it has
+    /// had its super scopes edited ("Scope::EditSups"), and a new list replaces it once one has. The token keeps the
+    /// list alive, so an equal token is the same list.
+    SPP_ATTR_NODISCARD auto Token() const -> Shared<void const> { return _List; }
   };
 }
 
@@ -129,20 +135,10 @@ public:
   /// will point to itself. "Vec[Str]" -> "Vec", etc.
   Scope *NonGnScope;
 
-  /// The list of deferred statements written directly into
-  /// this scope, in the order they were reached. Leaving the
-  /// scope runs them in reverse.
-  Vec<DeferStatementAst*> Deferred;
-
   /// The memory state of the body this is the outermost scope of
   /// (a function's or a closure's), while Stage 8 walks it
   /// ("memory_state::BodyFlow").
   mutable Shared<utils::memory_state::FlowState> Flow;
-
-  /// The sup-scopes directly attached to this type. Top
-  /// recursively find the super scopes, use the "GetSupScopes()"
-  /// method.
-  Vec<Scope*> DirectSupScopes;
 
   /// The symbol table holder for the 3 internal tables (type,
   /// variable, namespace), that belong to this scope.
@@ -152,47 +148,71 @@ public:
   /// are written ("RecordLetBinding").
   Vec<Shared<VariableSymbol>> LetBindings;
 
+  /// The recorded bindings ("LetBindings") the walk now in this scope has declared, in the order it declared them
+  /// ("DeclareLetBinding"): all of them outside a walk. A binding a later one of its name displaced from the table is
+  /// still here, so it is still an owner ("GetOwners").
+  Vec<VariableSymbol*> Reached;
+
+  /// Every binding the walk now in this scope has declared, each time
+  /// it did, in order (a loop's later pass declares its bindings
+  /// again): a stretch of it is what one part of the walk declared
+  /// ("drop_utils::TemporaryRegion").
+  Vec<VariableSymbol*> Declarations;
+
+  /// The scope of an "and"'s right operand, holding what its left
+  /// operand's "is" bound (where the match is known to hold). It is
+  /// part of the condition around it, so it holds no temporaries of
+  /// its own ("TemporaryHome").
+  bool IsOperandScope = false;
+
   /// Whether this scope's super scopes have been attached: they
   /// are attached once. Not carried by a copy, as a clone is a
   /// scope of its own.
   bool SupsAttached = false;
 
-  /// Whether attaching this scope's super scopes was put off until
-  /// they are first read: the sweep leaves a "$" mock this way, as
-  /// almost none are read. Not carried by a copy, as a clone is a
-  /// scope of its own.
-  bool SupsDeferred = false;
-
-  /// The last "GetSupScopes()" answer and the "TypeStructureGeneration" it was computed at. The walk is the transitive
-  /// super-scope graph - 29 nodes per call, measured, 4.9M node visits over a std build - and the graph only changes
-  /// when a sup is attached, which bumps that generation. Left out of the copy constructor's list, so a clone starts
-  /// with none: it has a graph of its own. Shared, so a rebuild leaves the answers already handed out intact.
+  /// The last "GetSupScopes()" answer and the "SupEditCount" its walk started at. The walk is the transitive
+  /// super-scope graph - 29 nodes per call, measured, 4.9M node visits over a std build - and the answer stands while
+  /// no scope on it (this one included) has been edited since: a newly reachable scope is reached only through an
+  /// edited one. Left out of the copy constructor's list, so a clone starts with none: it has a graph of its own.
+  /// Shared, so a rebuild leaves the answers already handed out intact.
   mutable Shared<Vec<Scope*> const> _SupScopesCache;
   mutable std::uint64_t _SupScopesGen = 0;
 
-  /// Called with a scope before its super scopes are read
-  /// ("GetDirectSupScopes", the one door the reads go through) while
-  /// "ScopeManager::AttachAllSuperScopes" runs, which attaches them
-  /// first: a constraint checked mid-sweep never reads a half-built
-  /// graph. It can run from the middle of any analysis (keying a type,
-  /// a lookup inside a qualified name), so it starts from a clean
-  /// context of its own. Unset outside the sweep, where every scope's
-  /// super scopes are attached already.
+  /// "HeadTypeId", once it keys resolved. Not copied: a copy (a "sup" block's instance) keys its head under its
+  /// own bindings.
+  mutable TypeId _HeadTypeId = nullptr;
+
+  /// A closure's outer scope is re-parented to its module, so its body reaches nothing of the function it is written
+  /// in but what it captures ("ClosureExpressionAst"); this is where it was written, for what still means the same
+  /// inside it ("FindEnclosingSelfType"). Null elsewhere. Not copied: a copy is placed by whoever makes it.
+  Scope *LexicalParent = nullptr;
+
+  /// Called with a scope whose super scopes are not attached yet,
+  /// before they are read ("GetDirectSupScopes", the one door the
+  /// reads go through), from the start of the sweep
+  /// ("sup_attachment::AttachAllSuperScopes") until the scope tree is
+  /// destroyed: it attaches them first, so a constraint checked
+  /// mid-sweep never reads a half-built graph, and what the sweep
+  /// leaves (a "$" mock, as almost none are read; a copy made later)
+  /// is attached when it is first read. It can run from the middle of
+  /// any analysis (keying a type, a lookup inside a qualified name),
+  /// so it starts from a clean context of its own.
   inline static Func<void(Scope const &)> OnSupScopesRead;
 
-  /// Called with a scope before its super scopes are read, if
-  /// attaching them was put off ("SupsDeferred"). Set from the end of
-  /// the sweep until the scope tree is destroyed.
-  inline static Func<void(Scope const &)> OnDeferredSupsRead;
-
-  /// "DirectSupScopes", attached first while the sweep runs
+  /// "DirectSupScopes", attached first if they are not yet
   /// ("OnSupScopesRead"): what every read of the super-scope graph
   /// reaches them through.
   SPP_ATTR_NODISCARD auto GetDirectSupScopes() const -> Vec<Scope*> const& {
-    if (OnSupScopesRead) { OnSupScopesRead(*this); }
-    if (SupsDeferred and OnDeferredSupsRead) { OnDeferredSupsRead(*this); }
-    return DirectSupScopes;
+    if (not SupsAttached and OnSupScopesRead) { OnSupScopesRead(*this); }
+    return _DirectSupScopes;
   }
+
+  /// "DirectSupScopes" as they stand, not attached first: for the attachment itself.
+  SPP_ATTR_NODISCARD auto DirectSupScopesAsIs() const -> Vec<Scope*> const& { return _DirectSupScopes; }
+
+  /// The one way the direct super scopes change: "edit" is given the list, and the edit is recorded (this scope's
+  /// version, and "TypeStructureGeneration"), so every "GetSupScopes" answer reaching this scope is rebuilt.
+  auto EditSups(FuncRef<void(Vec<Scope*> &)> edit) -> void;
 
   Scope(
     ScopeName name,
@@ -200,11 +220,12 @@ public:
     Ast *ast = nullptr,
     ErrorFormatter *error_formatter = nullptr);
 
-  Scope(Scope const &other);
-
-  /// A copy of "other" and of its descendants "depth" levels
-  /// down: 0 copies it alone, 1 its children too, and so on.
-  Scope(Scope const &other, std::size_t depth);
+  /// A copy of "other" and of its descendants "depth" levels down: 0 copies it alone, 1 its children too, and so on
+  /// (all of them by default, which makes it the copy constructor). The copies share "other"'s symbol objects,
+  /// except the top "own_depth" levels (0: none), which take their own of each symbol a substitution rewrites
+  /// ("DeepCopyFrom"): an instantiation substitutes into those, and must not rewrite the template's.
+  Scope(
+    Scope const &other, std::size_t depth = std::numeric_limits<std::size_t>::max(), std::size_t own_depth = 0);
 
   ~Scope();
 
@@ -221,20 +242,24 @@ public:
   /// formatter, which will use the same token set (same module).
   SPP_ATTR_NODISCARD auto GetErrorFormatter() const -> ErrorFormatter*;
 
-  /// Whether a node sits in the prelude appended behind this
-  /// scope's file, rather than in what the author wrote.
-  SPP_ATTR_NODISCARD auto IsFromPrelude(Ast const &ast) const -> bool;
-
   /// Whether this scope is inside a template: it, or a scope around
   /// it, declares a generic parameter with no binding (an unbound
   /// type or comp parameter). Nothing written there that depends
   /// on one has a value yet; an instantiation's scopes bind them.
   SPP_ATTR_NODISCARD auto IsInTemplate() const -> bool;
 
-  /// Get the generics associated with this scope, by searching all
-  /// type and variable symbols, filtering them on their generic
-  /// flag, and converting them into generic argument ast nodes.
-  SPP_ATTR_NODISCARD auto GetGns() const -> Vec<Unique<GenericArgumentAst>>;
+  /// One generic binding in scope ("BoundGns"): the parameter it binds (0 when none is recorded), its own symbol (a
+  /// type binding or a comp one), and its identity read from the scope asked.
+  struct BoundGn {
+    std::uint64_t ParamId = 0;
+    TypeSymbol const *Type = nullptr;
+    VariableSymbol const *Comp = nullptr;
+    GnId Value;
+  };
+
+  /// Every generic binding this scope and its ancestors hold, each name once (the nearest), outermost declaration
+  /// first: a "sup" block's generics before a method's own.
+  SPP_ATTR_NODISCARD auto BoundGns() const -> Vec<BoundGn>;
 
   /// Add a variable symbol into the scope, inserting it into the
   /// internal variable table within the main symbol table.
@@ -272,6 +297,21 @@ public:
   /// and "is" asts, and cleared at the end of a scope.
   auto RecordLetBinding(Shared<VariableSymbol> const &sym) -> void;
 
+  /// Put a recorded binding under its name, where the walk reaches its declaration, and note it as reached
+  /// ("Reached").
+  auto DeclareLetBinding(Shared<VariableSymbol> const &sym) -> void;
+
+  /// The scope a hidden temporary made here lives in: this one, or
+  /// the nearest around it that is not a logical operator's right
+  /// operand's ("IsOperandScope"), so the condition it is part of
+  /// ends it.
+  SPP_ATTR_NODISCARD auto TemporaryHome() -> Scope*;
+
+  /// Declare bindings an "is" made where its match is known to hold,
+  /// on entering the scope that holds them (an "and"'s right operand,
+  /// the body a condition leads into), in every walk.
+  auto DeclareBoundWhenTrue(Vec<Shared<VariableSymbol>> const &bindings) -> void;
+
   /// Take every recorded "let" binding out of the table, for a
   /// walk entering the scope: each "let" declares its own again
   /// where it is written, once its value is done. So a name means
@@ -281,8 +321,10 @@ public:
 
   /// Put every recorded "let" binding back, for a walk leaving the
   /// scope: outside a walk of it, a scope reads as Stage 7 left it,
-  /// each name meaning the binding last declared. A name something
-  /// else holds now (a symbol a later stage added) is left alone.
+  /// each name meaning the binding last declared, an "is" binding
+  /// only where nothing else has its name (it is over by its
+  /// statement's end). A name something else holds now (a symbol
+  /// a later stage added) is left alone.
   auto RevealLetBindings() -> void;
 
   /// "RevealLetBindings" for every scope nested in this one, for a
@@ -307,6 +349,12 @@ public:
   /// table unrolled into a vector.
   SPP_ATTR_NODISCARD auto GetAllVarSymbols(
     bool exclusive = false, bool sup_scope_search = false) const -> Vec<VariableSymbol*>;
+
+  /// Every symbol this scope's own variables are held by where the walk has got to, each once: the table's (what
+  /// the scope declares up front, and the bindings reached that still hold their name), then the bindings reached
+  /// that a later one of the same name displaced. What must be dead when the scope ends is read off these, not off
+  /// the table, which holds one symbol per name.
+  SPP_ATTR_NODISCARD auto GetOwners() const -> Vec<VariableSymbol*>;
 
   /// Get all the type symbols from the internal type table
   /// unrolled into a vector.
@@ -400,7 +448,7 @@ public:
   /// rather than how it is spelled. A function's instantiations
   /// are filed under it; a type's under "InstanceIdOf".
   SPP_ATTR_NODISCARD auto ArgsIdOf(
-    Vec<GenericArgumentAst*> const &args, GenericParameterGroupAst const *params = nullptr) const -> TypeId;
+    Span<Unique<GenericArgumentAst> const> args, GenericParameterGroupAst const *params = nullptr) const -> TypeId;
 
   /// The identity of a type pack's list ("PackIdOf") from the types
   /// written as its elements, read from this scope: an element that
@@ -413,7 +461,7 @@ public:
   /// the variant case specially too. This builds an "instantiation"
   /// for a type, as a type id.
   SPP_ATTR_NODISCARD auto InstanceIdOf(
-    TypeSymbol const &named, Vec<GenericArgumentAst*> const &args,
+    TypeSymbol const &named, Span<Unique<GenericArgumentAst> const> args,
     GenericParameterGroupAst const *params = nullptr) const -> TypeId;
 
   /// Get the type symbol of a type id, by getting its generic
@@ -451,6 +499,11 @@ public:
   /// part of the type does not resolve.
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto TypeIdOf(TypeAst const &type) const -> TypeId;
 
+  /// The identity of the type this scope's declaration names ("sup [T] Vec[T]"'s "Vec[T]"), keyed here ("TypeIdOf"),
+  /// once: a sup block's pattern is read for every class it is attached to and every call through it. Kept only once
+  /// it keys resolved.
+  SPP_ATTR_NODISCARD auto HeadTypeId() const -> TypeId;
+
   /// What an expression resolves to here, interned. Handles
   /// comp folding to intern the expression.
   SPP_ATTR_NODISCARD auto CompIdOf(ExpressionAst const &value) const -> CompId;
@@ -478,6 +531,13 @@ public:
   /// scope.
   SPP_ATTR_NODISCARD auto GetAncestors() const -> Vec<Scope const*>;
 
+  /// Whether this scope is "outer" or inside it ("GetAncestors" holds it), found without building the list.
+  SPP_ATTR_NODISCARD auto IsWithin(Scope const &outer) const -> bool;
+
+  /// The names of the namespaces this scope is in, itself included, outermost first: what a qualified name is
+  /// written with ("std::never"). Blocks, types and the global scope name none.
+  SPP_ATTR_NODISCARD auto NsPath() const -> Vec<IdentifierAst const*>;
+
   /// The parent module is the scope that is the closest module
   /// scope to the current scope, in the ancestor chain.
   SPP_ATTR_NODISCARD auto GetParentModule() -> Scope*;
@@ -491,7 +551,7 @@ public:
 
   /// The enclosing self type is the type that "Self" represents
   /// when used in this scope.
-  SPP_ATTR_NODISCARD auto FindEnclosingSelfType(CompilerMetaData const &meta) const -> Shared<TypeAst>;
+  SPP_ATTR_NODISCARD auto FindEnclosingSelfType() const -> Shared<TypeAst>;
 
   /// A recursively searched list of sup scopes that forms the
   /// entire tree of externally applied inheritance. This includes
@@ -503,7 +563,7 @@ public:
   /// The namespace scope "parts" names from here ("a::b::c" as
   /// "a", "b", "c"), each part looked up in the scope the one
   /// before it names.
-  SPP_ATTR_NODISCARD auto FindNsScope(Vec<IdentifierAst const*> const &parts) const -> Scope const*;
+  SPP_ATTR_NODISCARD auto FindNsScope(Span<IdentifierAst const* const> parts) const -> Scope const*;
 
   /// "FindNsScope" for a postfix chain of static member
   /// accesses ("a::b::c"), read outermost first.
@@ -513,23 +573,17 @@ public:
   /// visitor pattern on the possible variant member scope names.
   SPP_ATTR_NODISCARD auto NameAsString() const -> Str;
 
-  /// Iterate the child scopes and set their parent scope to
-  /// this scope. Recursively apply to their child scopes and so
-  /// on too, fixing the entire subtree under this scope.
-  auto FixChildrenToParentPointer() -> void;
-
   /// Clear the map of opaque comp values recorded as they were
   /// keyed. They are freed in the cleanup process.
   static auto ClearOpaqueCompValues() -> void;
 
 private:
-  /// What a type resolves to here, as a key: equal for two types
-  /// exactly when they are one type.
-  SPP_ATTR_NODISCARD auto _TypeKey(TypeAst const &type) const -> TypeKey;
+  /// The sup-scopes directly attached to this type, changed only through "EditSups". To recursively find the super
+  /// scopes, use "GetSupScopes()".
+  Vec<Scope*> _DirectSupScopes;
 
-  /// What a comp resolves to here, as a key: folds and resolves
-  /// the expression, and generates a comp node from it.
-  SPP_ATTR_NODISCARD auto _CompKey(ExpressionAst const &expr) const -> CompKey;
+  /// The "SupEditCount" this scope's "_DirectSupScopes" were last edited at (0: never).
+  std::uint64_t _SupsVersion = 0;
 
   /// What a type symbol, resolved somewhere else, means from this
   /// scope; typically for generic parameters.

@@ -14,7 +14,9 @@ the right symbol. Probes on a std compile before the fixes:
 
 Generated concrete std types:
 - The precompiled constants (`BOOL`, `S32`, `STR_VIEW`...) are stamped once per compile by
-  `type_resolution::StampPrecompiledTypes`, which runs right after Stage 3 in `Compiler::Compile`.
+  `type_resolution::StampPrecompiledTypes`, which runs right after Stage 3 in `Compiler::Compile`. The templates
+  (`Tup`, `Var`, the function types, `Void`) are recorded earlier, after Stage 2, by `StampPrecompiledTemplates`
+  ([[precompiled-templates-before-keying]]).
 - Fresh ones go through `common_types_precompiled::BoolAt/VoidAt/NeverAt/StrViewAt(pos)`, which copy that stamp.
 
 **Why:** don't use `WithSourceSpanAt(*this)` to place a cloned type at a statement. It calls `PosEnd()`, which

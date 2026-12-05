@@ -412,6 +412,21 @@ fun main() -> Void {
     show(call_ref(a[0_uz]) + 2_u64)
 }'
 
+# A closure's argument is widened into its variant parameter, as a function's is: it was passed as written, so an
+# "Opt" parameter read a "Some" as "None", and a "Str" given to "U64 or Str" was dropped as the wrong alternative.
+check_program "closure-arg-into-variant-param" dev '
+fun main() -> Void {
+    let f = |v: Opt[U64]| case v of {
+        is Some[U64](val) { val }
+        else { 0_u64 }
+    }
+    let g = |v: U64 or Str| case v of {
+        is U64() { v }
+        else { 7_u64 }
+    }
+    show(f(Some(val=42_u64)) + f(None) + g(5_u64) + g(Str::from("a string long enough to live on the heap")))
+}' "54"
+
 # A "gen self" forwarded through "FwdRef" yields a borrow of the variant, a pointer: nothing to coerce. Through a
 # wrapper of the test's own, and through std's "Single::get_ref". The return type was read without its convention, so
 # the pointer was coerced into the variant by value, an ICE (open-bugs #54).

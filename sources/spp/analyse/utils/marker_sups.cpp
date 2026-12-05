@@ -246,7 +246,19 @@ auto spp::analyse::utils::marker_sups::FindGenSup(
 auto spp::analyse::utils::marker_sups::GenYieldOf(
   TypeRef const &gen)
   -> TypeRef {
-  return gen.Symbol != nullptr ? gen.Symbol->TypeArgRef("Yield") : TypeRef();
+  if (gen.Symbol == nullptr) { return TypeRef(); }
+  return gen.Symbol->TypeArgRef("Yield");
+}
+
+auto spp::analyse::utils::marker_sups::GenSendOf(
+  TypeRef const &gen,
+  Scope const &scope)
+  -> TypeRef {
+  // No generator has no send type, as "GenYieldOf" has no yield type; a "GenOnce" is never resumed with one.
+  if (gen.Symbol == nullptr) { return TypeRef(); }
+  return IsGenOnce(gen, scope)
+    ? TypeRef::Of(*asts::generate::common_types_precompiled::VOID, scope)
+    : gen.Symbol->TypeArgRef("Send");
 }
 
 auto spp::analyse::utils::marker_sups::IsGenOnce(
@@ -351,6 +363,14 @@ auto spp::analyse::utils::marker_sups::FwdTargetOf(
   return fwd.Symbol != nullptr ? fwd.Symbol->TypeArgRef("T") : TypeRef();
 }
 
+auto spp::analyse::utils::marker_sups::BorrowForwardTarget(
+  TypeRef const &borrow, Scope const &scope)
+  -> TypeRef {
+  if (borrow.Conv != asts::ConventionTag::REF and borrow.Conv != asts::ConventionTag::MUT) { return {}; }
+  const auto [fwd_ref, fwd_mut] = FindFwdSups(borrow, scope);
+  return FwdTargetOf(borrow.Conv == asts::ConventionTag::REF ? fwd_ref : fwd_mut);
+}
+
 auto spp::analyse::utils::marker_sups::BuildFwdCall(
   ExpressionAst const &receiver,
   TypeRef const &receiver_ref,
@@ -398,6 +418,7 @@ auto spp::analyse::utils::marker_sups::BuildFwdCall(
     std::move(receiver), std::move(field));
   auto func_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
     nullptr, nullptr, nullptr);
+  func_call->IsForwarding = true;
   auto fwd_call = MakeUnique<PostfixExpressionAst>(
     std::move(member_access), std::move(func_call));
 

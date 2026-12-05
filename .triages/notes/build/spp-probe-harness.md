@@ -1,7 +1,7 @@
 ---
 name: spp-probe-harness
 description: "Fast way to fuzz the compiler with many small programs - a scratch copy of the test fixture, and the exit-code trap that hid segfaults"
-updated: 2026-10-20
+updated: 2026-12-04
 ---
 
 To probe many one-file programs without touching `./project` or the gtest binary: copy `tests/test_outputs/{spp.toml,
@@ -32,3 +32,6 @@ edited file before each change. Recreate: `mkdir -p $SP/p2/src $SP/out`, copy `t
 `# EXPECT:` header). Probes worth keeping across sessions belong in `tests/` as real tests.
 Wiped again mid-session 2026-10-20 (backups and the std project gone): the std run project is a copy of
 `./project`'s `spp.toml ffi src tst vcs` into `$SP/irp`, then `spp test --all-libs` from inside it.
+Lost again 2026-12-04 to a `wsl --shutdown`. **Don't wrap `spp test` or `spp run` (nor a tests/codegen check that calls them, check-run-lib) in `ulimit -v`:** the runner raises each test
+binary's limit itself, which a lowered hard limit forbids (`ulimit: error setting limit (Operation not permitted)`),
+so every test fails while the build and IR are fine. Cap the build, not the test run.

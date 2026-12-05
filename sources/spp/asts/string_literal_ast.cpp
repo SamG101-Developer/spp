@@ -116,12 +116,6 @@ auto spp::asts::StringLiteralAst::Stage11_CodeGen(
   return llvm_global_view;
 }
 
-auto spp::asts::StringLiteralAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
-  // Clone and return the float literal as is for compile-time resolution.
-  meta->CompTimeResult = AstClone(this);
-}
-
 auto spp::asts::StringLiteralAst::InferType(
   ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
   // A string literal is a "&StrView", or a "&View[U8]" with the

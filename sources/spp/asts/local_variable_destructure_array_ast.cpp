@@ -38,22 +38,21 @@ spp::asts::LocalVariableDestructureArrayAst::LocalVariableDestructureArrayAst(
   decltype(TokL) &&tok_l,
   decltype(Elems) &&elems,
   decltype(TokR) &&tok_r) :
-  TokL(std::move(tok_l)),
-  Elems(std::move(elems)),
-  TokR(std::move(tok_r)),
-  _TmpName(nullptr) {
+  LocalVariableDestructureAst(std::move(tok_l), std::move(elems), std::move(tok_r)) {
+  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokL, lex::SppTokenType::TK_LEFT_SQUARE_BRACKET, "[");
+  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokR, lex::SppTokenType::TK_RIGHT_SQUARE_BRACKET, "]");
 }
 
 spp::asts::LocalVariableDestructureArrayAst::~LocalVariableDestructureArrayAst() = default;
 
 auto spp::asts::LocalVariableDestructureArrayAst::PosStart() const -> std::size_t {
   // Use the "[" token.
-  return TokL != nullptr ? TokL->PosStart() : Elems.front()->PosStart();
+  return TokL->PosStart();
 }
 
 auto spp::asts::LocalVariableDestructureArrayAst::PosEnd() const -> std::size_t {
   // Use the "]" token.
-  return TokR != nullptr ? TokR->PosEnd() : Elems.back()->PosEnd();
+  return TokR->PosEnd();
 }
 
 auto spp::asts::LocalVariableDestructureArrayAst::Clone() const -> Unique<Ast> {
@@ -62,24 +61,12 @@ auto spp::asts::LocalVariableDestructureArrayAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  c->_NewAsts = AstCloneVec(_NewAsts);
-  c->_TmpName = AstCloneShared(_TmpName);
+  _CloneInto(*c);
   return c;
 }
 
 auto spp::asts::LocalVariableDestructureArrayAst::ToString() const -> Str {
-  SPP_STRING_START;
-  SPP_STRING_APPEND_RAW("[");
-  SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND_RAW("]");
-  SPP_STRING_END;
-}
-
-auto spp::asts::LocalVariableDestructureArrayAst::BindsByMove() const -> bool {
-  // A destructure binds if any of its elements does. An empty
-  // one, or one made only of skips, is a shape test and takes
-  // nothing.
-  return genex::any_of(Elems, [](auto const &elem) { return elem->BindsByMove(); });
+  return _PatternString();
 }
 
 auto spp::asts::LocalVariableDestructureArrayAst::Stage7_AnalyseSemantics(
@@ -103,53 +90,6 @@ auto spp::asts::LocalVariableDestructureArrayAst::Stage7_AnalyseSemantics(
     }};
   destructure_utils::DestructureSequenceStage7(
     *this, Elems, shape, _TmpName, _NewAsts, _FromCasePattern, sm, meta);
-}
-
-auto spp::asts::LocalVariableDestructureArrayAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // Use shared helper.
-  IMPORT_UTILS;
-  destructure_utils::DestructureStage8(
-    *this, Elems, _NewAsts, _TmpName, nullptr, _FromCasePattern, *sm, meta);
-}
-
-auto spp::asts::LocalVariableDestructureArrayAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  // Generate the value into the hidden temporary once,
-  // before the elements index it.
-  IMPORT_UTILS;
-
-  const auto _meta_guard = MetaGuard(meta);
-  const auto llvm_subject = meta->LetStatementPrecomputedValue;
-  meta->LetStatementPrecomputedValue = nullptr;
-
-  if (_TmpName != nullptr) {
-    destructure_utils::DestructureTempStage11(_TmpName, llvm_subject, *sm, meta, ctx);
-  }
-
-  // Generate the "let" statements for each element.
-  for (auto const &ast : _NewAsts) { ast->Stage11_CodeGen(sm, meta, ctx); }
-  return nullptr;
-}
-
-auto spp::asts::LocalVariableDestructureArrayAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // Use shared helper.
-  IMPORT_UTILS;
-  destructure_utils::DestructureEvaluateCompTime(
-    _NewAsts, _TmpName, nullptr, *sm, meta);
-}
-
-auto spp::asts::LocalVariableDestructureArrayAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {
-  // Walk the nested bindings for variable names.
-  IMPORT_UTILS;
-  return destructure_utils::GetNestedBindingIdentifiers(Elems);
-}
-
-auto spp::asts::LocalVariableDestructureArrayAst::ExtractName() const -> Shared<IdentifierAst> {
-  // No single identifier for destructured bindings.
-  IMPORT_UTILS;
-  return destructure_utils::UnmatchableSingleIdentifier(PosStart());
 }
 
 SPP_MOD_END

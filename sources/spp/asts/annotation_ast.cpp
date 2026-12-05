@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.sup_blocks;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
@@ -38,6 +39,7 @@ import spp.codegen.llvm_abi;
 import spp.lex.lexer;
 import spp.parse.parser_spp;
 import spp.utils.strings;
+import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
@@ -49,25 +51,22 @@ use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
   using namespace spp::asts::utils;
+  using namespace spp::analyse::utils;
 
-  /// The visibility a visibility annotation names, or Nullopt for any other
-  /// annotation.
-  static auto VisibilityOf(
-    analyse::utils::annotation_utils::BuiltinAnnotation builtin)
-    -> Opt<Visibility>;
+  /// The visibility a visibility annotation names, or "Nullopt" for any other
+  /// annotation. Casts between the builtin annotation name enum, and the known
+  /// visibility enum (1-to-1).
+  static auto _VisibilityOf(
+    annotation_utils::BuiltinAnnotation builtin) -> Opt<Visibility>;
 }
 
-auto spp::asts::VisibilityOf(
-  const analyse::utils::annotation_utils::BuiltinAnnotation builtin)
-  -> Opt<Visibility> {
-  using A = analyse::utils::annotation_utils::BuiltinAnnotation;
-  switch (builtin) {
-    case A::kPublic: return Visibility::kPublic;
-    case A::kPackage: return Visibility::kPackage;
-    case A::kProtected: return Visibility::kProtected;
-    case A::kPrivate: return Visibility::kPrivate;
-    default: return Nullopt;
-  }
+/// [CHECKED]
+auto spp::asts::_VisibilityOf(
+  const annotation_utils::BuiltinAnnotation builtin) -> Opt<Visibility> {
+  // The visibility builtins share Visibility's values.
+  using A = annotation_utils::BuiltinAnnotation;
+  if (builtin < A::kPublic or builtin > A::kPrivate) { return Nullopt; }
+  return static_cast<Visibility>(std::to_underlying(builtin));
 }
 
 SPP_MOD_BEGIN
@@ -154,7 +153,7 @@ auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
   // function or class is public: it is what C names, or holds.
   const auto vis = Builtin == annotation_utils::BuiltinAnnotation::kFfi
     ? Opt(Visibility::kPublic)
-    : VisibilityOf(Builtin);
+    : _VisibilityOf(Builtin);
   if (vis.has_value()) {
     if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) {
       vis_ctx->Visibility = {*vis, this};
@@ -216,7 +215,7 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
     case A::kPackage:
     case A::kProtected:
     case A::kPrivate:
-      if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) { vis_ctx->Visibility = {*VisibilityOf(Builtin), this}; }
+      if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) { vis_ctx->Visibility = {*_VisibilityOf(Builtin), this}; }
       break;
 
     // Mark a method as "virtual" (overridable) or "abstract" (to
@@ -241,7 +240,7 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
       if (cls_ctx) {
         cls_ctx->FfiAnnotation = this;
         const auto cls_sym = sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name);
-        if (cls_sym->DeclaredAbi == nullptr) { cls_sym->DeclaredAbi = &codegen::GetCAbi(); }
+        if (cls_sym->Markers.DeclaredAbi == nullptr) { cls_sym->Markers.DeclaredAbi = &codegen::GetCAbi(); }
       }
       break;
 
@@ -255,7 +254,7 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
       }
       if (cls_ctx) {
         cls_ctx->ConvAnnotation = this;
-        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->DeclaredAbi = abi;
+        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.DeclaredAbi = abi;
       }
       break;
     }
@@ -269,12 +268,24 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
     // anything holding one may cross a thread boundary.
     case A::kZeroType:
       if (cls_ctx) {
-        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->IsDirectlyZeroType = true;
+        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.ZeroType = true;
         cls_ctx->ZeroTypeAnnotation = this;
       }
       break;
     case A::kThreadHazard:
-      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->IsDirectlyThreadHazard = true; }
+      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.ThreadHazard = true; }
+      break;
+    case A::kMustUse:
+      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.MustUse = true; }
+      break;
+
+    // Mark a class as a smart pointer: one "T" behind one "NonNull[T]" (checked in stage 7), so "P[Label]" coerces
+    // into "P[dyn W]" and "P[dyn W]" carries the vtable.
+    case A::kSmartPointer:
+      if (cls_ctx) {
+        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.SmartPointer = true;
+        cls_ctx->SmartPointerAnnotation = this;
+      }
       break;
 
     // Mark a function's llvm inlining (which kind is read off
@@ -364,7 +375,7 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   // Check the target function is an annotation (via the "!annotation"
   // annotation). The target function is shown from its own scope,
   // which can be another file than the annotation.
-  const auto overload = fn_ptr->Target();
+  const auto overload = fn_ptr->ResolvedProto();
   RaiseIf<SppAnnotationTargetNotAnAnnotationError>(
     not overload->GetAnnotationInfo(),
     ERR_ARGS(*this, *overload));
@@ -394,12 +405,13 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   // only modifies a function or a class, whichever its annotation
   // applies to. Evaluate the context that this annotation can be
   // applied to.
-  const auto annotation_scope_name = INJECT_CODE("std::annotations", ParseExpression);
-  const auto annotation_scope = const_cast<Scope*>(
-    sm->CurrentScope->FindNsScope(annotation_scope_name.get()));
-  auto tm = sm->NewManagerAt(annotation_scope);
-
-  const auto allowed_ctx = [&] {
+  // The mask is a constant of the definition, so it is worked out once and kept on its info: per use, the scope's
+  // name was lexed and parsed and the mask folded again (4.6% of a generic-heavy compile).
+  const auto allowed_ctx = annotation_info->AllowedMask.has_value() ? *annotation_info->AllowedMask : [&] {
+    const auto annotation_scope_name = INJECT_CODE("std::annotations", ParseExpression);
+    const auto annotation_scope = const_cast<Scope*>(
+      sm->CurrentScope->FindNsScope(annotation_scope_name.get()));
+    auto tm = sm->NewManagerAt(annotation_scope);
     // The mask is constants combined by "|", which its key folds
     // without calling anything ("FoldCompValues"). Running the call
     // instead would reach the method "|" desugars to while it may
@@ -415,6 +427,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     const auto result = std::move(meta->CompTimeResult);
     return result->To<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   }();
+  annotation_info->AllowedMask = allowed_ctx;
 
   const auto target = annotation_info->Definition->FnArgGroup->At("target");
 
@@ -457,8 +470,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   // Error for incompatible asts when sup blocks are not valid
   // targets.
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    (_Ctx->To<SupPrototypeFunctionsAst>() or _Ctx->To<SupPrototypeExtensionAst>())
-    and not(allowed_ctx & AnnotationInfo::kSupCtx),
+    analyse::utils::sup_blocks::IsSupBlock(_Ctx) and not(allowed_ctx & AnnotationInfo::kSupCtx),
     ERR_ARGS(*_Ctx, *this, *target));
 }
 

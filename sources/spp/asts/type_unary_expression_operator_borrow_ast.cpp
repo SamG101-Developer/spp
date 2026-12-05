@@ -54,20 +54,12 @@ auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::NsParts() const -> Vec<IdentifierAst const*> {
-  return {};
+auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::NsPartsInto(
+  Vec<IdentifierAst const*> &) const -> void {
 }
 
-auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::NsParts() -> Vec<IdentifierAst*> {
-  return {};
-}
-
-auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::TypeParts() const -> Vec<TypeIdentifierAst const*> {
-  return {};
-}
-
-auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::TypeParts() -> Vec<TypeIdentifierAst*> {
-  return {};
+auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::TypePartsInto(
+  Vec<TypeIdentifierAst const*> &) const -> void {
 }
 
 SPP_MOD_END

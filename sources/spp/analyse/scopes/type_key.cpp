@@ -5,15 +5,25 @@ module spp.analyse.scopes.type_key;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
+import spp.asts.class_prototype_ast;
+import spp.asts.generic_parameter_ast;
+import spp.asts.generic_parameter_group_ast;
+import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.utils.ice;
 import spp.utils.interner;
+import spp.utils.numbers;
 import spp.utils.types;
 import genex;
+import llvm;
 import std;
 
 namespace spp::analyse::scopes {
   using Words = Span<std::uint64_t const>;
+
+  /// Whether "tmpl" is the precompiled "Tup" template.
+  static auto IsTupTemplate(TypeSymbol const &tmpl) -> bool;
 
   /// The inverse of the string-to-word interner. This allows
   /// for strings to be re-created off of interning, once all
@@ -62,6 +72,22 @@ namespace spp::analyse::scopes {
 
   /// What "ParamsNamedBy" has read off each type id.
   static auto ParamsMemo() -> StableMap<TypeId, TypeIdParams>&;
+
+  /// A function type's arguments ("FunMov[Args, Out]") with "Void" taken out of
+  /// its "Args" tuple, as a "Void" parameter is no parameter: "FunMov[(Void,), U]"
+  /// is "FunMov[(), U]". Any other template's arguments are returned as they are.
+  static auto WithoutVoidFnArgs(TypeSymbol const &tmpl, TypeId args) -> TypeId;
+
+  /// The symbol a precompiled type ("TUP", "FUN_MOV", ...) was stamped with up
+  /// front ("StampPrecompiledTypes"): there is no scope here to find it from.
+  static auto PrecompiledSymbolOf(Shared<asts::TypeAst> const &type) -> TypeSymbol const*;
+
+  /// A variant's arguments in their canonical form: its pack's
+  /// members flattened (a member that is itself a variant, with
+  /// no convention, is its members), deduplicated, and put in
+  /// "StableKeyLess" order, which is its tags' order. Written in
+  /// any order or nesting, one set of members is one identity.
+  static auto CanonicalVariantArgs(TypeId args) -> TypeId;
 }
 
 /// [CHECKED]
@@ -101,15 +127,11 @@ auto spp::analyse::scopes::WordsNameSelf(const Words words) -> bool {
         ++i;
         break;
 
-      // For a comp id, check its members (static access)
-      // for a "Self" owner type (ie Self::n).
+      // For a comp id, its "HasSelf" summary: a constant named
+      // through a "Self" owner type (ie Self::n).
       case TypeKey::Tag::CompId:
         if (i + 1 < words.size()) {
-          if (const auto comp = CompIdOfWord(words[i + 1]); comp != nullptr) {
-            for (auto const &[type, name] : MembersNamedBy(comp)) {
-              if (TypeIdOfWord(type)->HasSelf) { return true; }
-            }
-          }
+          if (const auto comp = CompIdOfWord(words[i + 1]); comp != nullptr and comp->HasSelf) { return true; }
         }
         ++i;
         break;
@@ -145,10 +167,17 @@ auto spp::analyse::scopes::StableCompareNodes(
   }
   if (const auto c = lhs.Val.index() <=> rhs.Val.index(); std::is_neq(c)) { return c; }
   if (const auto l = lhs.AsInt(); l != nullptr) {
-    if (const auto c = *l <=> *rhs.AsInt(); std::is_neq(c)) { return c; }
+    if (const auto c = spp::utils::numbers::CompareInts(*l, *rhs.AsInt()); std::is_neq(c)) { return c; }
   }
   if (const auto l = lhs.AsFloat(); l != nullptr) {
-    if (const auto c = *l <=> *rhs.AsFloat(); std::is_neq(c)) { return c; }
+    // By value (finite, of one format: the suffix compared above), then "-0.0" before "0.0".
+    auto const &r = *rhs.AsFloat();
+    switch (l->compare(r)) {
+      case llvm::APFloat::cmpLessThan: return Ordering::less;
+      case llvm::APFloat::cmpGreaterThan: return Ordering::greater;
+      default: break;
+    }
+    if (const auto c = r.isNegative() <=> l->isNegative(); std::is_neq(c)) { return c; }
   }
   if (const auto l = lhs.AsBool(); l != nullptr) {
     if (const auto c = *l <=> *rhs.AsBool(); std::is_neq(c)) { return c; }
@@ -221,8 +250,6 @@ auto spp::analyse::scopes::ParamsMemo() -> StableMap<TypeId, TypeIdParams>& {
   return memo;
 }
 
-#define WORD_CAST(x) \
-  reinterpret_cast<void const*>(static_cast<std::uintptr_t>(x)
 
 SPP_MOD_BEGIN
 /// [CHECKED]
@@ -231,12 +258,21 @@ auto spp::analyse::scopes::HeaderOf(
   // Use the internally cached head on the type id if it exists. Define the
   // "remember" lambda that memoises the head for the type id.
   auto &memo = HeadMemo();
-  if (id != nullptr and id->_CachedHead != nullptr) { return *id->_CachedHead; }
+  if (id->_CachedHead != nullptr) { return *id->_CachedHead; }
   const auto remember = [id, &memo](
     TypeKeyHeader &&answer) -> TypeKeyHeader const& {
     auto const &kept = memo.emplace(id, std::move(answer)).first->second;
-    if (id != nullptr) { id->_CachedHead = &kept; }
+    id->_CachedHead = &kept;
     return kept;
+  };
+  const auto decode_parts = [](auto rest) {
+    auto parts = Vec<TypeId>();
+    while (not rest.empty()) {
+      auto taken = 0uz;
+      parts.push_back(TypeKey::_DecodePart(rest, taken));
+      rest = rest.subspan(taken);
+    }
+    return parts;
   };
 
   // Define an empty header to fill, and the "words" which is the pair
@@ -271,7 +307,7 @@ auto spp::analyse::scopes::HeaderOf(
     // pointer following it.
     case TypeKey::Tag::Symbol:
       if (words.size() >= 2) {
-        head.Ptr = WORD_CAST(words[1]));
+        head.Ptr = std::bit_cast<TypeSymbol*>(static_cast<std::uintptr_t>(words[1]));
       }
       break;
 
@@ -280,24 +316,22 @@ auto spp::analyse::scopes::HeaderOf(
     // none for len=0).
     case TypeKey::Tag::Inst:
       if (words.size() >= 4 and TagOf(words[3]) == TypeKey::Tag::Len) {
-        head.Ptr = WORD_CAST(words[2]));
+        head.Ptr = std::bit_cast<TypeSymbol*>(static_cast<std::uintptr_t>(words[2]));
         auto args = TypeKey();
         args._AppendWords(
           words.subspan(4, PayloadOf(words[3])), id->HasUnresolved, id->HasSelf);
         head.Args = InternTypeKey(std::move(args));
-      }
-      break;
 
-    // For a variant, we need 3+ words, for the variant tag, the symbol tag, the
-    // variant's template pointer, followed by 0+ members. Each variant member
-    // is a "type part".
-    case TypeKey::Tag::Variant:
-      if (words.size() >= 3) {
-        head.Ptr = WORD_CAST(words[2]));
-        for (auto rest = words.subspan(3); not rest.empty();) {
-          auto taken = 0uz;
-          head.VariantMembers.push_back(TypeKey::_DecodePart(rest, taken));
-          rest = rest.subspan(taken);
+        // A variant is the variant template's instance: its members are its
+        // pack's list, normalised as it was keyed ("InstanceIdOfArgs").
+        if (head.Ptr != nullptr and head.Ptr == PrecompiledSymbolOf(asts::generate::common_types_precompiled::VAR)) {
+          head.IsVariant = true;
+          for (auto const &arg : spp::analyse::scopes::ArgsOf(head.Args)) {
+            if (spp::analyse::scopes::IsPackTypeId(arg.TypeVal)) {
+              head.VariantMembers.append_range(spp::analyse::scopes::HeaderOf(arg.TypeVal).PackElements);
+            }
+            else if (arg.TypeVal != nullptr) { head.VariantMembers.push_back(arg.TypeVal); }
+          }
         }
       }
       break;
@@ -305,11 +339,7 @@ auto spp::analyse::scopes::HeaderOf(
     // A type pack's list: the tag (with the count), then each element as a type
     // part.
     case TypeKey::Tag::Pack:
-      for (auto rest = words.subspan(1); not rest.empty();) {
-        auto taken = 0uz;
-        head.PackElements.push_back(TypeKey::_DecodePart(rest, taken));
-        rest = rest.subspan(taken);
-      }
+      head.PackElements = decode_parts(words.subspan(1));
       break;
 
     default: break;
@@ -327,8 +357,7 @@ auto spp::analyse::scopes::BareOf(
   if (id == nullptr or id->Words.empty()) { return id; }
   if (TagOf(id->Words[0]) != TypeKey::Tag::Conv) { return id; }
 
-  // Use the internally cached "bare" on the type id, if it exists, to get the
-  // bare. Define the "remember" lambda that memoises the bare for the type id.
+  // Use the internally cached "bare" on the type id, if it exists.
   if (id->_CachedBare != nullptr) { return id->_CachedBare; }
 
   // Define an empty bare to fill, and the "words" which is the pair
@@ -346,15 +375,11 @@ auto spp::analyse::scopes::ParamsNamedBy(const TypeId id) -> TypeIdParams const&
   // For a type id that hasn't been param-extracted already,
   // no work needs to be done, so return the ids as they are.
   auto &memo = ParamsMemo();
-  if (id != nullptr and id->_CachedParams != nullptr) { return *id->_CachedParams; }
-  if (const auto hit = memo.find(id); hit != memo.end()) { return hit->second; }
+  if (id->_CachedParams != nullptr) { return *id->_CachedParams; }
 
   // Define an empty bare to fill, and the "words" which is
   // the pair [id-words-data, id-words-size].
   auto out = TypeIdParams();
-  const auto add = [](Vec<std::uint64_t> &into, const std::uint64_t x) {
-    if (not genex::contains(into, x)) { into.push_back(x); }
-  };
 
   // Iterate through each part of the word set. We can then
   // check the tag of each part. Example: Type[T, Str, n, 1]
@@ -368,7 +393,9 @@ auto spp::analyse::scopes::ParamsNamedBy(const TypeId id) -> TypeIdParams const&
       // via the TypeId for "T" (see the recursive call to the
       // ParamsNamedBy function).
       case TypeKey::Tag::TypeParam:
-        if (PayloadOf(words[i]) != 0) { add(out.TypeParams, PayloadOf(words[i])); }
+        if (const auto p = PayloadOf(words[i]); p != 0 and not genex::contains(out.TypeParams, p)) {
+          out.TypeParams.push_back(p);
+        }
         break;
 
       // Skip the symbol parts, and the symbol itself, as this
@@ -381,30 +408,19 @@ auto spp::analyse::scopes::ParamsNamedBy(const TypeId id) -> TypeIdParams const&
       // params represented by it. For T, it'll find TypeParam;
       // and for Str, a symbol => nothing to record.
       case TypeKey::Tag::TypeId: {
-        auto const &inner = ParamsNamedBy(TypeIdOfWord(words[i + 1]));
-        for (const auto t : inner.TypeParams) { add(out.TypeParams, t); }
-        for (const auto c : inner.CompParams) { add(out.CompParams, c); }
+        out.Add(ParamsNamedBy(TypeIdOfWord(words[i + 1])));
         ++i;
         break;
       }
 
       // A comp value is one part whatever it is: both "n" and "1"
       // come into here, as "T" and "Str" go to "TypeId", and the
-      // comp id's own "ParamsNamedBy" finds the parameters in it.
+      // comp id's own "ParamsNamedBy" finds the parameters in it
+      // ("n", and a type's it names a constant through, "Box[T]::n";
+      // none for a value that did not key).
       case TypeKey::Tag::CompId: {
-        const auto node = CompIdOfWord(words[i + 1]);
+        out.Add(ParamsNamedBy(CompIdOfWord(words[i + 1])));
         ++i;
-        if (node == nullptr) { break; }
-
-        // Get the comp params being named by the node, which
-        // will be "n".
-        for (const auto param_id : ParamsNamedBy(node)) { add(out.CompParams, param_id); }
-
-        for (auto const &[type, _] : MembersNamedBy(node)) {
-          auto const &inner = ParamsNamedBy(TypeIdOfWord(type));
-          for (const auto t : inner.TypeParams) { add(out.TypeParams, t); }
-          for (const auto comp : inner.CompParams) { add(out.CompParams, comp); }
-        }
         break;
       }
       default:
@@ -461,8 +477,108 @@ auto spp::analyse::scopes::PackIdOf(
   return InternTypeKey(std::move(key));
 }
 
-auto spp::analyse::scopes::InstanceIdOfArgs(
+auto spp::analyse::scopes::WithoutVoidFnArgs(
   TypeSymbol const &tmpl, const TypeId args) -> TypeId {
+  // The precompiled symbols, as stamped up front ("StampPrecompiledTypes"):
+  // there is no scope here to find them from.
+  using namespace asts::generate::common_types_precompiled;
+  const auto is_fn = &tmpl == PrecompiledSymbolOf(FUN_MOV) or &tmpl == PrecompiledSymbolOf(FUN_MUT)
+    or &tmpl == PrecompiledSymbolOf(FUN_REF);
+  if (not is_fn) { return args; }
+  auto const *const tup = PrecompiledSymbolOf(TUP);
+  auto const *const void_sym = PrecompiledSymbolOf(VOID);
+  if (tup == nullptr or void_sym == nullptr) { return args; }
+
+  // The "Args" tuple's pack without its "Void" elements, as a tuple again (an
+  // empty one is "Tup" itself, "InstanceIdOfArgs").
+  const auto is_void = [void_sym](const TypeId elem) {
+    auto const &head = spp::analyse::scopes::HeaderOf(elem);
+    return head.Kind == TypeKey::Tag::Symbol and head.Conv == 0 and head.Symbol() == void_sym;
+  };
+  const auto same_comp = [](const CompId comp) { return comp; };
+  const auto without_void_elems = [&](const TypeId pack) -> TypeId {
+    if (not spp::analyse::scopes::IsPackTypeId(pack)) { return pack; }
+    auto const &elems = spp::analyse::scopes::HeaderOf(pack).PackElements;
+    if (not genex::any_of(elems, is_void)) { return pack; }
+    return spp::analyse::scopes::PackIdOf(
+      elems | genex::views::filter([&](const TypeId e) { return not is_void(e); }) | genex::to<Vec>());
+  };
+  const auto without_void = [&](const TypeId type) -> TypeId {
+    auto const &head = spp::analyse::scopes::HeaderOf(type);
+    if (head.Kind != TypeKey::Tag::Inst or head.Conv != 0 or head.Symbol() != tup) { return type; }
+    const auto args_id = spp::analyse::scopes::MapArgsId(head.Args, without_void_elems, same_comp);
+    return args_id != head.Args ? spp::analyse::scopes::InstanceIdOfArgs(*tup, args_id) : type;
+  };
+
+  // Only the "Args" argument (the first parameter, by its "ParamId", or the
+  // first positional): a tuple "Out" keeps its "Void"s, as the value the
+  // function returns does.
+  if (tmpl.Type == nullptr or tmpl.Type->GnParamGroup == nullptr) { return args; }
+  auto const &params = tmpl.Type->GnParamGroup->Params;
+  if (params.empty()) { return args; }
+  const auto args_param = params.front()->ParamId();
+  auto key = TypeKey();
+  auto changed = false;
+  for (auto arg : spp::analyse::scopes::ArgsOf(args)) {
+    const auto is_args = arg.Named ? arg.Slot == args_param : arg.Slot == 0;
+    if (arg.TypeVal != nullptr and is_args) {
+      const auto value = without_void(arg.TypeVal);
+      changed = changed or value != arg.TypeVal;
+      arg.TypeVal = value;
+    }
+    key.PushArg(arg);
+  }
+  return changed ? spp::analyse::scopes::InternTypeKey(std::move(key)) : args;
+}
+
+auto spp::analyse::scopes::CanonicalVariantArgs(
+  const TypeId args) -> TypeId {
+  auto key = TypeKey();
+  auto changed = false;
+  for (auto arg : spp::analyse::scopes::ArgsOf(args)) {
+    if (not spp::analyse::scopes::IsPackTypeId(arg.TypeVal)) {
+      key.PushArg(arg);
+      continue;
+    }
+    auto members = Vec<TypeId>();
+    for (const auto member : spp::analyse::scopes::HeaderOf(arg.TypeVal).PackElements) {
+      auto const &member_head = spp::analyse::scopes::HeaderOf(member);
+      const auto flat = member_head.IsVariant and member_head.Conv == 0 ? member_head.VariantMembers : Vec{member};
+      for (const auto m : flat) {
+        if (not genex::contains(members, m)) { members.push_back(m); }
+      }
+    }
+    members |= genex::actions::sort([](const TypeId a, const TypeId b) { return StableKeyLess(*a, *b); });
+    const auto pack = spp::analyse::scopes::PackIdOf(members);
+    changed = changed or pack != arg.TypeVal;
+    arg.TypeVal = pack;
+    key.PushArg(arg);
+  }
+  return changed ? InternTypeKey(std::move(key)) : args;
+}
+
+auto spp::analyse::scopes::IsTupTemplate(
+  TypeSymbol const &tmpl) -> bool {
+  // The precompiled "Tup".
+  return PrecompiledSymbolOf(asts::generate::common_types_precompiled::TUP) == &tmpl;
+}
+
+auto spp::analyse::scopes::PrecompiledSymbolOf(
+  Shared<asts::TypeAst> const &type) -> TypeSymbol const* {
+  using namespace asts::generate::common_types_precompiled;
+  if (type == nullptr) { return nullptr; }
+  const auto hit = TEMPLATE_SYMBOLS.find(type.get());
+  return hit != TEMPLATE_SYMBOLS.end() ? hit->second.second : nullptr;
+}
+
+auto spp::analyse::scopes::InstanceIdOfArgs(
+  TypeSymbol const &tmpl, TypeId args) -> TypeId {
+  // A "Void" parameter is no parameter, of a function type too. A
+  // variant's members are a set, in one order.
+  args = WithoutVoidFnArgs(tmpl, args);
+  auto const *const var = PrecompiledSymbolOf(asts::generate::common_types_precompiled::VAR);
+  if (var == nullptr) { spp::Ice("an instance keyed before the precompiled templates are recorded"); }
+  if (&tmpl == var) { args = CanonicalVariantArgs(args); }
   auto key = TypeKey();
   const auto all_args = spp::analyse::scopes::ArgsOf(args);
   const auto empty_packs = not all_args.empty() and genex::all_of(all_args, [](TypeIdArg const &arg) {
@@ -470,7 +586,7 @@ auto spp::analyse::scopes::InstanceIdOfArgs(
     return spp::analyse::scopes::IsPackTypeId(arg.TypeVal)
       and spp::analyse::scopes::HeaderOf(arg.TypeVal).PackElements.empty();
   });
-  if (empty_packs) {
+  if (empty_packs and IsTupTemplate(tmpl)) {
     key.PushSymbol(&tmpl);
     return InternTypeKey(std::move(key));
   }
@@ -490,6 +606,13 @@ auto spp::analyse::scopes::IsSelfTypeId(
   if (id == nullptr) { return false; }
   auto const &head = spp::analyse::scopes::HeaderOf(id);
   return head.Kind == TypeKey::Tag::TypeParam and head.TypeParamId == 0;
+}
+
+auto spp::analyse::scopes::TypeParamIdOf(
+  const TypeId id) -> Opt<std::uint64_t> {
+  if (id == nullptr) { return Nullopt; }
+  auto const &head = spp::analyse::scopes::HeaderOf(id);
+  return head.Kind == TypeKey::Tag::TypeParam ? Opt<std::uint64_t>(head.TypeParamId) : Nullopt;
 }
 
 auto spp::analyse::scopes::ParamCompId(
@@ -516,10 +639,10 @@ auto spp::analyse::scopes::IsClosedTypeId(
 
 SPP_MOD_BEGIN
 /// [CHECKED]
-auto spp::analyse::scopes::ArgsOf(const TypeId args) -> Vec<TypeIdArg> {
-  // Create the empty list of what the arg ids will fill up, then decode each
-  // argument in turn.
-  auto out = Vec<TypeIdArg>();
+auto spp::analyse::scopes::ArgsOf(const TypeId args) -> TypeIdArgs {
+  // Decode each argument in turn, into a list held inline for the
+  // usual number of arguments.
+  auto out = TypeIdArgs();
   if (args == nullptr) { return out; }
   auto words = args->ViewWords();
   while (const auto arg = TypeKey::_DecodeArg(words)) {
@@ -541,7 +664,36 @@ auto spp::analyse::scopes::FindArgOf(
   return Nullopt;
 }
 
+auto spp::analyse::scopes::MapArgsId(
+  const TypeId args, FuncRef<TypeId(TypeId)> on_type, FuncRef<CompId(CompId)> on_comp) -> TypeId {
+  // Each argument re-encoded as it was decoded: its parameter (or position),
+  // then its mapped value.
+  auto key = TypeKey();
+  auto changed = false;
+  for (auto arg : spp::analyse::scopes::ArgsOf(args)) {
+    if (arg.CompVal != nullptr) {
+      const auto value = on_comp(arg.CompVal);
+      if (value == nullptr) { return nullptr; }
+      changed = changed or value != arg.CompVal;
+      arg.CompVal = value;
+    }
+    else {
+      const auto value = on_type(arg.TypeVal);
+      if (value == nullptr) { return nullptr; }
+      changed = changed or value != arg.TypeVal;
+      arg.TypeVal = value;
+    }
+    key.PushArg(arg);
+  }
+  return changed ? spp::analyse::scopes::InternTypeKey(std::move(key)) : args;
+}
+
 /// [CHECKED]
+auto spp::analyse::scopes::TypeIdParams::Add(TypeIdParams const &other) -> void {
+  for (const auto t : other.TypeParams) { if (not genex::contains(TypeParams, t)) { TypeParams.push_back(t); } }
+  for (const auto c : other.CompParams) { if (not genex::contains(CompParams, c)) { CompParams.push_back(c); } }
+}
+
 auto spp::analyse::scopes::TypeKey::_DecodeArg(
   Span<const Word> &words) -> Opt<TypeIdArg> {
   // The parameter (or position) word, then the value. Cut short after the
@@ -584,8 +736,15 @@ auto spp::analyse::scopes::TypeKey::PushCompPart(
   // "unresolved" flag check.
   PushCompId(id);
   if (id == nullptr) { return; }
-  for (auto const &member : MembersNamedBy(id)) { HasSelf = HasSelf or TypeIdOfWord(member.first)->HasSelf; }
+  HasSelf = HasSelf or id->HasSelf;
   HasUnresolved = HasUnresolved or not IsReadableCompId(id);
+}
+
+auto spp::analyse::scopes::TypeKey::PushArg(
+  TypeIdArg const &arg) -> void {
+  Push(arg.Named ? Tag::Arg : Tag::Pos, arg.Slot);
+  if (arg.TypeVal != nullptr) { PushTypePart(arg.TypeVal); }
+  else { PushCompPart(arg.CompVal); }
 }
 
 auto spp::analyse::scopes::TypeKey::_DecodePart(
@@ -611,17 +770,13 @@ auto spp::analyse::scopes::TypeKey::_DecodePart(
 }
 
 auto spp::analyse::scopes::TypeKeyHeader::Symbol() const -> TypeSymbol* {
-  // If this is a symbol or instantiation or variant,
-  // then return from the ptr (cast).
-  const auto names_sym = Kind == TypeKey::Tag::Symbol or IsInstance();
-  return names_sym
-    ? const_cast<TypeSymbol*>(static_cast<TypeSymbol const*>(Ptr))
-    : nullptr;
+  // Set only for a symbol, an instantiation or a variant.
+  return Ptr;
 }
 
 auto spp::analyse::scopes::TypeKeyHeader::IsInstance() const -> bool {
   // An instantiation or variant is an instance.
-  return Kind == TypeKey::Tag::Inst or Kind == TypeKey::Tag::Variant;
+  return Kind == TypeKey::Tag::Inst;
 }
 
 SPP_MOD_END
