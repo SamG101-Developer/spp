@@ -180,8 +180,7 @@ namespace spp::codegen {
           // The copy is the caller's, made for this call: "byval" lets
           // the callee write it, and s390x's and Windows x64's pointer is
           // to a copy the callee owns.
-          const auto slot = LlvmEntryAlloca(value->getType(), "cabi.arg", ctx);
-          ctx->Builder.CreateStore(value, slot);
+          const auto slot = LlvmEntrySpill(value, "cabi.arg", ctx);
           args[i] = declared->isPointerTy() ? static_cast<llvm::Value*>(slot)
             : ctx->Builder.CreateLoad(declared, slot, "cabi.arg.int");
         }
