@@ -79,6 +79,11 @@ auto spp::codegen::IsLarge(
   return type->isAggregateType() and dl.getTypeAllocSize(type).getFixedValue() >= 1024;
 }
 
+auto spp::codegen::IsLargeAggregate(
+  void *llvm_type, void *llvm_module) -> bool {
+  return IsLarge(static_cast<llvm::Type*>(llvm_type), static_cast<llvm::Module*>(llvm_module)->getDataLayout());
+}
+
 auto spp::codegen::HasLargeSignature(
   llvm::FunctionType const *type, llvm::DataLayout const &dl) -> bool {
   if (IsLarge(type->getReturnType(), dl)) { return true; }
@@ -236,7 +241,7 @@ auto spp::codegen::LowerStore(
 }
 
 auto spp::codegen::LowerLargeAggregates(
-  void *llvm_module) -> unsigned long {
+  void *llvm_module, bool *changed) -> unsigned long {
   auto &llvm_mod = *static_cast<llvm::Module*>(llvm_module);
   auto const &dl = llvm_mod.getDataLayout();
 
@@ -299,6 +304,7 @@ auto spp::codegen::LowerLargeAggregates(
       if (store != nullptr and IsLarge(store->getValueOperand()->getType(), dl)) { stores.emplace_back(store); }
     }
   }
+  *changed = not (phis.empty() and calls.empty() and fns.empty() and stores.empty());
   auto left = 0ul;
   for (const auto store : stores) { left += LowerStore(*store, llvm_mod) ? 0 : 1; }
   return left;
