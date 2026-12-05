@@ -35,7 +35,7 @@ namespace spp::codegen {
 
   /// A pointer to a "dyn" value ("&dyn W", "NonNull[dyn W]"): the
   /// "data" pointer, described as "data_type", beside the "vtable"
-  /// pointer ("DynBorrowType"), named "name".
+  /// pointer ("FatPtrType"), named "name".
   static auto DynPairDebugType(
     LlvmCtx &ctx, llvm::DIType *data_type, Str const &name) -> llvm::DIType*;
 
@@ -180,7 +180,7 @@ auto spp::codegen::DynPairDebugType(
   auto const &dl = ctx.Module->getDataLayout();
   const auto ptr_bits = dl.getPointerSizeInBits();
   const auto ptr_align = static_cast<std::uint32_t>(dl.getPointerABIAlignment(0).value() * 8);
-  auto *const pair_ty = DynBorrowType(&ctx);
+  auto *const pair_ty = FatPtrType(&ctx);
   auto *pair = di.createStructType(
     ctx.DiUnit, name, ctx.DiUnit->getFile(), 0, 2 * ptr_bits, ptr_align, llvm::DINode::FlagZero,
     nullptr, di.getOrCreateArray({}));
@@ -468,7 +468,7 @@ auto spp::codegen::DebugTypeOf(
     const auto inner_name = inner != nullptr ? inner->getName().str() : Str("Void");
     const auto pointer = di.createPointerType(inner, ptr_bits, ptr_align, Nullopt, prefix + inner_name);
 
-    // A borrow of a "dyn" type is the pointer beside its vtable's ("DynBorrowType"). Made where it is asked for, as
+    // A borrow of a "dyn" type is the pointer beside its vtable's ("FatPtrType"). Made where it is asked for, as
     // the borrow above is: debug types are kept per symbol, and a borrow has none of its own.
     if (ctx.Sm == nullptr or not analyse::utils::type_predicates::IsTypeDynBorrow(ref, *ctx.Sm->CurrentScope)) {
       return pointer;
