@@ -32,18 +32,6 @@ namespace spp::codegen {
   SPP_EXP_FUN auto FinishDebugInfo(
     LlvmCtx const &ctx) -> void;
 
-  /// The file entry for the source at "path", made once per module. Re-query
-  /// returns the existing pointer for the path (create and store if new).
-  SPP_EXP_FUN auto DebugFileOf(
-    LlvmCtx &ctx, StrView path) -> llvm::DIFile*;
-
-  /// Give "fn" its subprogram, at the line of "position" (an ast's start), by
-  /// its S++ name (no linkage name with line tables only). A position with no
-  /// line (generated code) makes an artificial one at line 0, which a debugger
-  /// steps over.
-  SPP_EXP_FUN auto AttachSubprogram(
-    LlvmCtx &ctx, llvm::Function &fn, std::size_t position) -> void;
-
   /// Update the current debug location so that any debug information emitted
   /// lands in the line/column "position" of the target block, in the innermost
   /// lexical block being generated in the builder's function.
@@ -69,16 +57,6 @@ namespace spp::codegen {
   /// block is part of, which the code after it belongs to.
   SPP_EXP_FUN auto LeaveDebugBlock(
     LlvmCtx &ctx) -> void;
-
-  /// The debug type of an S++ type, made once per module: a basic type for a
-  /// number or "Bool"; a pointer for a borrow ("&T", "&mut T"), "NonNull[T]"
-  /// and "Ptr[T]"; an array for "Arr[T, n]"; a structure of its fields, at
-  /// their offsets in the type's own layout, for a class or a tuple; and for a
-  /// variant, its tag, an enumeration naming each member, beside a union of
-  /// the members. A type it cannot describe (one with no layout) is a structure
-  /// of its size with no fields. Nothing for "Void".
-  SPP_EXP_FUN auto DebugTypeOf(
-    LlvmCtx &ctx, TypeRef const &ref) -> llvm::DIType*;
 
   /// Describe the variable "name", held in "info"'s stack slot, of type "ref",
   /// declared at "position", for a debugger to show. A parameter is numbered

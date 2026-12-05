@@ -29,12 +29,6 @@ namespace spp::codegen {
     llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
     Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 
-  /// Get the LLVM pointer of the variant's tag, the variant structured as
-  /// "{ tag, payload }". A simple GEP into the field indexed at 0.
-  SPP_EXP_FUN auto GetVariantTagPtr(
-    llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
-    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
-
   /// Get the LLVM tag of the variant, loaded out of the tag value, used to test
   /// the current variant being held. The load is given the range of the
   /// variant's "member_count" tags, so llvm can drop checks for any other.

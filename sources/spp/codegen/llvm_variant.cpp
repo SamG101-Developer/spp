@@ -54,6 +54,12 @@ namespace spp::codegen {
   static auto NarrowedLevel(
     TypeAst const &pattern, TypeAst const &alt,
     Scope const &scope) -> Pair<Shared<TypeAst>, Shared<TypeAst>>;
+
+  /// Get the LLVM pointer of the variant's tag, the variant structured as
+  /// "{ tag, payload }". A simple GEP into the field indexed at 0.
+  static auto GetVariantTagPtr(
+    llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
+    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 }
 
 /// [CHECKED]
