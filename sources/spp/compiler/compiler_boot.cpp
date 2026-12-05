@@ -357,12 +357,9 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
     // resolved first, as the verifier reads it.
     codegen::FinishDebugInfo(*ctx);
     const auto verify = [&](Str const &when) {
-      auto details = Str();
-      auto stream = llvm::raw_string_ostream(details);
-      if (not llvm::verifyModule(*ctx->Module, &stream)) { return true; }
-      invalid_modules.emplace_back(
-        ctx->Module->getName().str() + when + ":\n" + details);
-      return false;
+      const auto errors = VerifyErrors(*ctx->Module);
+      if (errors.has_value()) { invalid_modules.emplace_back(ctx->Module->getName().str() + when + ":\n" + *errors); }
+      return not errors.has_value();
     };
 
     // Turn the "cold_path" markers into branch weights over verified codegen,
@@ -384,13 +381,7 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
     if (VerifyOnly or not EmitIr) { continue; }
     const auto file = tree.LlvmOutPathFor(mod->FilePath);
     std::filesystem::create_directories(file.parent_path());
-
-    auto ec = std::error_code();
-    auto out = llvm::raw_fd_ostream(
-      utils::files::NativeString(file), ec,
-      static_cast<llvm::sys::fs::OpenFlags>(0));
-    ctx->Module->print(out, nullptr);
-    out.flush();
+    WriteIr(*ctx->Module, file);
   }
 
   // Report on all the modules now that they have been built. All invalid
