@@ -4,10 +4,10 @@ module;
 export module spp.analyse.utils.destructure_utils;
 import spp.utils.ptr;
 import spp.utils.types;
-import llvm;
 import std;
 
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
@@ -16,7 +16,6 @@ use(spp::asts, struct LocalVariableAst);
 use(spp::asts, struct LocalVariableDestructureSkipMultipleArgumentsAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts::meta, struct CompilerMetaData);
-use(spp::codegen, struct LlvmCtx);
 
 namespace spp::analyse::utils::destructure_utils {
   constexpr auto kUnmatchableTag = "_UNMATCHABLE";
@@ -92,13 +91,13 @@ namespace spp::analyse::utils::destructure_utils {
     Shared<IdentifierAst> const &tmp_name, LetStatementInitializedAst *cond_let,
     bool from_case_pattern, ScopeManager &sm, CompilerMetaData *meta) -> void;
 
-  /// Run uniform stage 11 code generation on the destructure temporary
-  /// materialization, should it exist (this won't be called if not). The value
-  /// bound to the destructure's hidden temporary is generated into the stack
-  /// before the expanded "let" statements use it.
-  SPP_EXP_FUN auto DestructureTempStage11(
-    Shared<IdentifierAst> const &tmp_name, llvm::Value *llvm_subject,
-    ScopeManager &sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+  /// Put the hidden temporary back under its name in the
+  /// current scope. Like a "let" binding, every walk after
+  /// stage 7 enters the scope with it hidden, so it holds
+  /// nothing until the destructure is reached. Its binding was
+  /// recorded at stage 7, so a later stage without it is an ICE.
+  SPP_EXP_FUN auto DeclareDestructureTemp(
+    IdentifierAst const &tmp_name, ScopeManager const &sm) -> VariableSymbol&;
 
   /// Comp-time evaluation of a destructure: resolve the hidden temporary, the
   /// flow-typing "let" if there is one, and each expanded binding.

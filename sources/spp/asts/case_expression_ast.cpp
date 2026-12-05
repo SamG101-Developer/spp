@@ -39,6 +39,7 @@ import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_alloca;
+import spp.codegen.llvm_case;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
@@ -359,7 +360,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   // branches or the fall-through may keep needs a slot to drop it from.
   auto subject_ptr = static_cast<llvm::Value*>(nullptr);
   if (auto const &plan = Plan(sm, meta); plan.ReadsSubject) {
-    subject_ptr = case_utils::BindSubjectValue(plan, llvm_cond, ctx);
+    subject_ptr = codegen::BindSubjectValue(plan, llvm_cond, ctx);
   }
   const auto keeps_temporary = _KeepsTemporaryOnFallThrough or genex::any_of(
     Branches, [](auto const &branch) { return branch->KeepsTemporary(); });

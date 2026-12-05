@@ -25,13 +25,9 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_alloca;
-import spp.codegen.llvm_ctx;
-import spp.codegen.llvm_type;
 import spp.utils.ice;
 import spp.utils.uid;
 import genex;
-import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -46,7 +42,6 @@ use_alias(spp::asts, LocalVariableDestructureSkipMultipleArgumentsAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
-use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::analyse::utils::destructure_utils {
   /// The value a destructure names ("let Self(fd) = self") taken
@@ -71,14 +66,6 @@ namespace spp::analyse::utils::destructure_utils {
   static auto DestructureTempEvaluateCompTime(
     Shared<IdentifierAst> const &tmp_name, ScopeManager const &sm,
     CompilerMetaData const *meta) -> void;
-
-  /// Put the hidden temporary back under its name in the
-  /// current scope. Like a "let" binding, every walk after
-  /// stage 7 enters the scope with it hidden, so it holds
-  /// nothing until the destructure is reached. Its binding was
-  /// recorded at stage 7, so a later stage without it is an ICE.
-  static auto DeclareDestructureTemp(
-    IdentifierAst const &tmp_name, ScopeManager const &sm) -> VariableSymbol&;
 
   /// The hidden temporary's binding recorded at stage 7, not declared ("DeclareDestructureTemp").
   static auto RecordedDestructureTemp(
@@ -225,31 +212,6 @@ auto spp::analyse::utils::destructure_utils::RecordedDestructureTemp(
   Ice(tmp_name, *sm.CurrentScope,
     "The hidden temporary for this destructure has no recorded binding in this scope. It was recorded during "
     "semantic analysis, so the destructure is being walked against a different scope to the one it was analysed in");
-}
-
-auto spp::analyse::utils::destructure_utils::DestructureTempStage11(
-  Shared<IdentifierAst> const &tmp_name, llvm::Value *llvm_subject,
-  ScopeManager &sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
-  // Give the temporary its own stack slot.
-  const auto uid = "." + spp::utils::Uid();
-  const auto sym = &DeclareDestructureTemp(*tmp_name, sm);
-
-  const auto llvm_type = GetLlvmTypeOf(
-    sym->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx);
-  SPP_ASSERT(llvm_type != nullptr);
-
-  const auto alloca = LlvmEntryAlloca(
-    llvm_type, "destructure.alloca" + uid, ctx);
-  sym->LlvmInfo->Alloca = alloca;
-
-  // Generate the value exactly once, into the temporary. The
-  // expanded "let" statements then index the temporary.
-  const auto _meta_guard = MetaGuard(meta);
-  meta->AssignmentTarget = tmp_name;
-  const auto llvm_val = llvm_subject != nullptr
-    ? llvm_subject
-    : meta->LetStatementValue->Stage11_CodeGen(&sm, meta, ctx);
-  ctx->Builder.CreateStore(llvm_val, alloca);
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureEvaluateCompTime(

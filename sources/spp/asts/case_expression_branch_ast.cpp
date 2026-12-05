@@ -29,6 +29,7 @@ import spp.asts.type_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_case;
 import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_type;
@@ -218,7 +219,7 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
   auto *const lazy = _LazyBindingPattern();
   llvm::Value *cond = nullptr;
   if (lazy != nullptr) {
-    const auto checks = case_utils::EmitPatternChecks(
+    const auto checks = codegen::EmitPatternChecks(
       *_CasePlan, _CasePlan->Branches[_CaseIndex].Checks[0], sm, meta, ctx);
     const auto bind_bb = llvm::BasicBlock::Create(*ctx->Context, "case.branch.bind" + uid, func);
     const auto unmatched_bb = Guard != nullptr
@@ -425,7 +426,7 @@ auto spp::asts::CaseExpressionBranchAst::_CodegenCombinePatterns(
     }
     const auto shape = Patterns[i]->Stage11_CodeGen(sm, meta, ctx);
     if (_CasePlan->Branches[_CaseIndex].Checks[i].empty()) { return shape; }
-    const auto checks = case_utils::EmitPatternChecks(
+    const auto checks = codegen::EmitPatternChecks(
       *_CasePlan, _CasePlan->Branches[_CaseIndex].Checks[i], sm, meta, ctx);
     return ctx->Builder.CreateAnd(shape, checks);
   };

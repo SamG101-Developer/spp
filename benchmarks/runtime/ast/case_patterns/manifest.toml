@@ -8,4 +8,5 @@ covers = [
   "ast:case_pattern_variant_else",
   "ast:pattern_guard",
   "ast:is_expression",
+  "codegen:llvm_case",
 ]

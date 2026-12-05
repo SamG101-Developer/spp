@@ -6,7 +6,6 @@ import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.type_join;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.types;
-import llvm;
 import std;
 
 use(spp::analyse::scopes, class ScopeManager);
@@ -18,7 +17,6 @@ use(spp::analyse::utils::pattern_solver, struct SubjectEdges);
 use(spp::asts, struct Ast);
 use(spp::asts, struct CaseExpressionBranchAst);
 use(spp::asts, struct TypeAst);
-use(spp::codegen, struct LlvmCtx);
 
 use_alias(spp::asts::meta, CompilerMetaData);
 
@@ -30,23 +28,6 @@ namespace spp::analyse::utils::case_utils {
   /// only what they bind, so the subject's owner drops the rest.
   SPP_EXP_FUN auto ApplySubjectOnMatch(
     ScopeManager &sm, CompilerMetaData const &meta) -> void;
-
-  /// Point the hidden borrow of a "case" subject (the plan's
-  /// "Subject") at the subject's generated value "llvm_subject": a
-  /// borrowed subject ("SubjectHeld") is an address already, and any
-  /// other is stored in a slot of its own.
-  SPP_EXP_FUN auto BindSubjectValue(
-    MatchPlan const &plan, llvm::Value *llvm_subject,
-    LlvmCtx *ctx) -> llvm::Value*;
-
-  /// Generate "checks" (one pattern's, from the plan) against the
-  /// subject its hidden borrow points at, in order, each only once the
-  /// ones before it hold: "true" when every one holds, and when there
-  /// are none.
-  SPP_EXP_FUN auto EmitPatternChecks(
-    MatchPlan const &plan, Vec<PatternCheck> const &checks,
-    ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx) -> llvm::Value*;
 
   /// Give the plan's hidden borrows the subject's comptime value
   /// "value", each at its own path in it.

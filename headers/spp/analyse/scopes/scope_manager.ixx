@@ -5,7 +5,6 @@ export module spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_iterator;
 import spp.analyse.scopes.scope_tree;
-import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import std;
 

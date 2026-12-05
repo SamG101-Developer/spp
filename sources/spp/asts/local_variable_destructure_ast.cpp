@@ -15,6 +15,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_case;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_variant;
 import genex;
@@ -73,7 +74,7 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
   const auto llvm_subject = meta->LetStatementPrecomputedValue;
   meta->LetStatementPrecomputedValue = nullptr;
   if (_TmpName != nullptr) {
-    destructure_utils::DestructureTempStage11(_TmpName, llvm_subject, *sm, meta, ctx);
+    codegen::EmitDestructureTemp(_TmpName, llvm_subject, *sm, meta, ctx);
   }
 
   // A narrowing "let" from an object pattern. _FlowSymbol replaced
