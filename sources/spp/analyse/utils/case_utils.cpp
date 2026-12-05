@@ -121,7 +121,7 @@ llvm::Value * {
       llvm_of_ty, *step.Of.Symbol->LlvmInfo, ptr, index, type_predicates::IsTypeArray(step.Of, scope),
       "case.pattern.part_ptr" + uid, ctx);
     if (step.Through) {
-      ptr = ctx->Builder.CreateLoad(llvm::PointerType::get(*ctx->Context, 0), ptr, "case.pattern.through" + uid);
+      ptr = ctx->Builder.CreateLoad(ctx->Builder.getPtrTy(), ptr, "case.pattern.through" + uid);
     }
   }
   return ptr;
@@ -176,7 +176,7 @@ auto spp::analyse::utils::case_utils::EmitPatternChecks(
   SPP_ASSERT(plan.Subject != nullptr and plan.Subject->LlvmInfo->Alloca != nullptr);
 
   const auto uid = "." + spp::utils::Uid();
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto func = ctx->Builder.GetInsertBlock()->getParent();
   const auto subject_ptr = ctx->Builder.CreateLoad(ptr_ty, plan.Subject->LlvmInfo->Alloca, "case.subject" + uid);
 

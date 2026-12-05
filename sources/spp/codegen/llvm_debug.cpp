@@ -579,9 +579,10 @@ auto spp::codegen::DebugTypeOf(
       auto enumerators = Vec<llvm::Metadata*>();
       auto alternatives = Vec<llvm::Metadata*>();
       const auto payload_type = llvm::cast<llvm::StructType>(llvm_type)->getElementType(1);
+      const auto [payload_size, payload_align] = BitsOf(ctx, payload_type);
       auto *payload = di.createUnionType(
-        variant, "payload", ctx.DiUnit->getFile(), 0, BitsOf(ctx, payload_type).first,
-        BitsOf(ctx, payload_type).second, llvm::DINode::FlagZero, di.getOrCreateArray({}));
+        variant, "payload", ctx.DiUnit->getFile(), 0, payload_size, payload_align, llvm::DINode::FlagZero,
+        di.getOrCreateArray({}));
       for (auto i = 0uz; i < members.size(); ++i) {
         const auto member_type = DebugTypeOf(ctx, members[i]);
         const auto member_name = NameOf(ctx, members[i]);
@@ -600,8 +601,8 @@ auto spp::codegen::DebugTypeOf(
       return Vec<llvm::Metadata*>{
         MemberOf(ctx, variant, "tag", tag, tag_type, layout->getElementOffsetInBits(0)),
         di.createMemberType(
-          variant, "payload", ctx.DiUnit->getFile(), 0, BitsOf(ctx, payload_type).first,
-          BitsOf(ctx, payload_type).second, layout->getElementOffsetInBits(1), llvm::DINode::FlagZero, payload)
+          variant, "payload", ctx.DiUnit->getFile(), 0, payload_size, payload_align, layout->getElementOffsetInBits(1),
+          llvm::DINode::FlagZero, payload)
       };
     });
   }

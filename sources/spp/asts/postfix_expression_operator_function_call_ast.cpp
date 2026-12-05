@@ -573,7 +573,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // is compiled as "(env*, ...params) -> ret").
   if (_Indirect.has_value()) {
     const auto closure_uid = "." + Uid();
-    const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+    const auto ptr_ty = ctx->Builder.getPtrTy();
     const auto closure_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
 
     // The lhs' static type determines the physical field indices
@@ -690,7 +690,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     const auto pair = llvm_func_args[0];
     llvm_func_args[0] = ctx->Builder.CreateExtractValue(pair, {0}, "dyn.data" + uid);
     callee = codegen::LoadVtableSlot(
-      pair, analyse::utils::dyn_dispatch::kVtableHeaderSlots + *_DynSlot, llvm::PointerType::get(*ctx->Context, 0),
+      pair, analyse::utils::dyn_dispatch::kVtableHeaderSlots + *_DynSlot, ctx->Builder.getPtrTy(),
       "dyn.fn" + uid, ctx);
     bundles = codegen::CfiDynCallBundles(analyse::utils::dyn_dispatch::SlotSignature(*_OverloadInfo->Proto), ctx);
   }

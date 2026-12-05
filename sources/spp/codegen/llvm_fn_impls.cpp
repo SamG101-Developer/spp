@@ -837,7 +837,7 @@ auto spp::codegen::fn_impls::MemOpsAddress(
   const spp::StrView name,
   llvm::Type *elem_ty)
   -> llvm::Value* {
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto borrow = ctx->Builder.CreateLoad(ptr_ty, ParamSym(sm, param)->LlvmInfo->Alloca, spp::Str(name) + ".borrow");
   const auto base = ctx->Builder.CreateLoad(ptr_ty, borrow, spp::Str(name) + ".base");
   if (elem_ty == nullptr) { elem_ty = llvm::Type::getInt8Ty(*ctx->Context); }
@@ -858,7 +858,7 @@ auto spp::codegen::fn_impls::LoadSelf(
   ScopeManager *const sm, LlvmCtx *const ctx, Str const &name) -> SelfBorrow {
   const auto self_sym = SelfSym(sm);
   return {
-    ctx->Builder.CreateLoad(llvm::PointerType::get(*ctx->Context, 0), self_sym->LlvmInfo->Alloca, name),
+    ctx->Builder.CreateLoad(ctx->Builder.getPtrTy(), self_sym->LlvmInfo->Alloca, name),
     self_sym->TypeRefIn(*sm->CurrentScope).WithoutConvention()};
 }
 
@@ -1506,7 +1506,7 @@ auto spp::codegen::fn_impls::RawBufData(
   TypeRef const &raw_buf_ty, llvm::Value *raw_buf, Str const &name, Str const &uid, LlvmCtx *ctx) -> llvm::Value* {
   const auto data_ptr = EmitPartPtr(
     GetLlvmTypeOf(raw_buf_ty, ctx), *raw_buf_ty.Symbol->LlvmInfo, raw_buf, 0, false, name + ".buf_ptr" + uid, ctx);
-  return ctx->Builder.CreateLoad(llvm::PointerType::get(*ctx->Context, 0), data_ptr, name + ".buf" + uid);
+  return ctx->Builder.CreateLoad(ctx->Builder.getPtrTy(), data_ptr, name + ".buf" + uid);
 }
 
 auto spp::codegen::fn_impls::ViewLayoutOf(
@@ -1524,7 +1524,7 @@ auto spp::codegen::fn_impls::LoadView(
   ViewLayout const &layout, llvm::Value *view, Str const &name, Str const &uid, LlvmCtx *ctx)
   -> Pair<llvm::Value*, llvm::Value*> {
   const auto data = ctx->Builder.CreateLoad(
-    llvm::PointerType::get(*ctx->Context, 0),
+    ctx->Builder.getPtrTy(),
     ctx->Builder.CreateStructGEP(layout.Type, view, layout.Data, name + ".data_ptr" + uid), name + ".data" + uid);
   const auto length = ctx->Builder.CreateLoad(
     TargetSizeType(*ctx->Context),
@@ -1573,7 +1573,7 @@ auto spp::codegen::fn_impls::SimpleCoroNonNullFwd(
   // loads, because there are two levels to go through: "NonNull[T]"
   // lowers to a pointer, but this takes it as "&self", so the
   // parameter is a pointer to *that*.
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto self_slot = LoadSelf(sm, ctx, "non_null.fwd.self").Ptr;
 
   // A "NonNull[dyn T]" is the "{data, vtable}" pair, which is just what a "&dyn T" is, so the pair is forwarded whole.
@@ -1945,7 +1945,7 @@ auto spp::codegen::fn_impls::StdNonNullRead(
 
 auto spp::codegen::fn_impls::StdNonNullWrite(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto self_ptr = LoadSelf(sm, ctx, "non_null.write.self").Ptr;
   const auto data_ptr = ctx->Builder.CreateLoad(ptr_ty, self_ptr, "non_null.write.data_ptr");
 
@@ -1972,7 +1972,7 @@ auto spp::codegen::fn_impls::StdNonNullRaw(
   LlvmCtx *ctx,
   llvm::Type *)
   -> void {
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto self_ptr = LoadSelf(sm, ctx, "non_null.raw.self").Ptr;
   const auto data_ptr = ctx->Builder.CreateLoad(ptr_ty, self_ptr, "non_null.raw.data_ptr");
 
@@ -2022,7 +2022,7 @@ auto spp::codegen::fn_impls::StdNonNullDropPointee(
   // slot is the helper destroying a value of the real type in place.
   const auto t_ref = TypeRef::Of(*TypeIdentifierAst::FromString("T"), *sm->CurrentScope);
   const auto self_sym = SelfSym(sm);
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   if (not analyse::utils::type_predicates::IsTypeDyn(t_ref, *sm->CurrentScope)) {
     const auto ptr = ctx->Builder.CreateLoad(ptr_ty, self_sym->LlvmInfo->Alloca, "non_null.drop_pointee.ptr");
     EmitDrop(t_ref, ptr, sm, meta, ctx);
@@ -2057,7 +2057,7 @@ auto spp::codegen::fn_impls::StdPtrNull(
 auto spp::codegen::fn_impls::StdPtrIsNull(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
   // "&self": the borrow, then the pointer it borrows.
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto self_ptr = LoadSelf(sm, ctx, "ptr.is_null.self").Ptr;
   const auto value = ctx->Builder.CreateLoad(ptr_ty, self_ptr, "ptr.is_null.value");
   ctx->Builder.CreateRet(ctx->Builder.CreateIsNull(value, "ptr.is_null"));
@@ -2067,7 +2067,7 @@ auto spp::codegen::fn_impls::StdPtrAddr(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void {
   // Read only: the address, as a "USize". Nothing makes a pointer
   // from one.
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto self_ptr = LoadSelf(sm, ctx, "ptr.addr.self").Ptr;
   const auto value = ctx->Builder.CreateLoad(ptr_ty, self_ptr, "ptr.addr.value");
   ctx->Builder.CreateRet(ctx->Builder.CreatePtrToInt(value, ty, "ptr.addr"));
@@ -2078,7 +2078,7 @@ auto spp::codegen::fn_impls::StdNonNullFromMut(
   // "place" is "&mut T" - a borrow, so its slot holds the address of the value, and a "NonNull[T]" lowers to that same
   // address. "from_ptr_inner"'s "Ptr" is the same bits too ("from_ptr" checked it is not null). A Void generic arg
   // removes the parameter; there is no address to take, and nothing can be read through it.
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto params = proto->FnParamGroup->GetAllParams();
   if (params.empty()) {
     ctx->Builder.CreateRet(llvm::PoisonValue::get(ptr_ty));
@@ -2316,7 +2316,7 @@ auto spp::codegen::fn_impls::StdMemOpsReplace(
   // "dest" is "&mut T" - a borrow, so its slot holds an address that must be loaded before use. "src" is a plain
   // by-value "T", so its own slot already holds it directly.
   const auto dest_param = proto->FnParamGroup->GetAllParams()[0];
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto dest_ptr = MemOpsValue(sm, *dest_param, ptr_ty, ctx, "mem.replace.dest_ptr");
 
   const auto src_param = proto->FnParamGroup->GetAllParams()[1];
@@ -2353,7 +2353,7 @@ auto spp::codegen::fn_impls::StdMemOpsSwap(
   // the return type's, "Void" here, so "T" is read off the parameter.
   const auto params = proto->FnParamGroup->GetAllParams();
   const auto ty = GetLlvmTypeOf(ParamSym(sm, *params[0])->TypeRefIn(*sm->CurrentScope).WithoutConvention(), ctx);
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto a_ptr = MemOpsValue(sm, *params[0], ptr_ty, ctx, "mem.swap.a_ptr");
   const auto b_ptr = MemOpsValue(sm, *params[1], ptr_ty, ctx, "mem.swap.b_ptr");
   const auto a_val = ctx->Builder.CreateLoad(ty, a_ptr, "mem.swap.a");
@@ -2449,7 +2449,7 @@ auto spp::codegen::fn_impls::StdHintsBlackBox(
   const auto value_sym = ParamSym(sm, *params[0]);
   const auto slot = value_sym->LlvmInfo->Alloca;
   const auto borrowed = value_sym->TypeRefIn(*sm->CurrentScope).IsBorrowed();
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto hidden = borrowed
     ? static_cast<llvm::Value*>(ctx->Builder.CreateLoad(ptr_ty, slot, "hint.black_box.ref"))
     : static_cast<llvm::Value*>(slot);

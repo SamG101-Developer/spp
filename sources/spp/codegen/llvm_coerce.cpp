@@ -423,7 +423,7 @@ auto spp::codegen::DynVtableFor(
   // The header: the helper destroying a value of the concrete type in place, declared here and given its body once
   // the module's own code is ("EmitDynDropThunks"), then the concrete type's size and alignment. The vtable's own
   // address is what identifies the type ("is_exactly").
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto size_ty = TargetSizeType(*ctx->Context);
   const auto drop_name = "dyn.drop." + concrete_name;
   auto drop_fn = ctx->Module->getFunction(drop_name);
@@ -505,7 +505,7 @@ auto spp::codegen::CoerceToSlot(
       const auto index = analyse::utils::dyn_dispatch::UpcastSlotIndex(upcast->first, upcast->second);
       if (not index.has_value()) { Ice("an upcast was not analysed"); }
       const auto vtable = LoadVtableSlot(
-        llvm_val, *index, llvm::PointerType::get(*ctx->Context, 0), name + ".upcast.vtable", ctx);
+        llvm_val, *index, ctx->Builder.getPtrTy(), name + ".upcast.vtable", ctx);
       return ctx->Builder.CreateInsertValue(llvm_val, vtable, {1}, name + ".upcast");
     }
     if (const auto rebuilt = CoerceStructurally(llvm_val, target, source, sm, name, ctx); rebuilt != nullptr) {

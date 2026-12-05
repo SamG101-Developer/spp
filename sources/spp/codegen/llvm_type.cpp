@@ -206,8 +206,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   switch (analyse::utils::type_members::FatPointerWidthOf(
     TypeRef::ForKindCheck(*cls_sym, *scope), *scope)) {
     case 1: {
-      cls_sym->LlvmInfo->LlvmType = llvm::PointerType::get(
-        *ctx->Context, 0);
+      cls_sym->LlvmInfo->LlvmType = llvm::PointerType::get(*ctx->Context, 0);
       return;
     }
     case 2: {
@@ -297,7 +296,7 @@ auto spp::codegen::FatPtrType(
 
 auto spp::codegen::LoadVtableSlot(
   llvm::Value *pair, const std::size_t index, llvm::Type *ty, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto vtable = ctx->Builder.CreateExtractValue(pair, {1}, name + ".vtable");
   const auto slot = ctx->Builder.CreateConstInBoundsGEP1_64(ptr_ty, vtable, index, name + ".slot");
   return ctx->Builder.CreateLoad(ty, slot, name);

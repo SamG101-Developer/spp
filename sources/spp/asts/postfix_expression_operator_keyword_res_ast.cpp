@@ -215,7 +215,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
       : codegen::EmitPartPtr(
         llvm_gen_type, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot", ctx);
     const auto llvm_handle = ctx->Builder.CreateLoad(
-      llvm::PointerType::get(*ctx->Context, 0), llvm_handle_ptr, "gen.handle");
+      ctx->Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
 
     rebuilt_generator = MakeUnique<codegen::LlvmGenerator>();
     rebuilt_generator->Handle = llvm_handle;

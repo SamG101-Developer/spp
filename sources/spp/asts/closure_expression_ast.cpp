@@ -401,7 +401,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       return codegen::GetLlvmTypeOf(TypeRef::Of(*param->Type, *sm->CurrentScope), ctx);
     })
     | genex::to<Vec>();
-  llvm_param_types.insert(llvm_param_types.begin(), llvm::PointerType::get(*ctx->Context, 0));
+  llvm_param_types.insert(llvm_param_types.begin(), ctx->Builder.getPtrTy());
   const auto llvm_ret_ty = codegen::GetLlvmTypeOf(TypeRef::Of(*_TrueRetType, *sm->CurrentScope), ctx);
 
   // A "..a: T" parameter is never C varargs, as for a function: the call passes the trailing arguments as one tuple,
@@ -526,7 +526,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   const auto on_heap = _StrongestCapture() == ConvRank(nullptr);
   const auto drop_captures = _BuildDropCaptures(*llvm_fn, closure_env_ty, sm, meta, ctx);
   const auto env = PcGroup->CaptureGroup->Captures.empty()
-    ? static_cast<llvm::Value*>(llvm::ConstantPointerNull::get(llvm::PointerType::get(*ctx->Context, 0)))
+    ? static_cast<llvm::Value*>(llvm::ConstantPointerNull::get(ctx->Builder.getPtrTy()))
     : codegen::EmitNewClosureEnv(closure_env_ty, on_heap, drop_captures, "closure.env" + uid, ctx);
 
   for (auto const &[i, capture] : PcGroup->CaptureGroup->Captures | genex::views::enumerate) {

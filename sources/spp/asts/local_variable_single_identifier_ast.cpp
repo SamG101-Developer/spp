@@ -216,7 +216,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   const auto uid = "." + Uid();
   const auto borrows = Conv != nullptr;
   const auto llvm_type = borrows
-    ? static_cast<llvm::Type*>(llvm::PointerType::get(*ctx->Context, 0))
+    ? static_cast<llvm::Type*>(ctx->Builder.getPtrTy())
     : meta->LetStatementPrecomputedValue != nullptr
     ? meta->LetStatementPrecomputedValue->getType()
     : codegen::GetLlvmTypeOf(TypeRef::Of(*meta->LetStatementExplicitType, *sm->CurrentScope), ctx);

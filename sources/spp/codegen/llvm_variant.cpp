@@ -331,7 +331,7 @@ auto spp::codegen::NarrowedPayloadPtr(
   auto variant_ptr = subject_ptr;
   if (subject_type->GetConvention() != nullptr) {
     variant_ptr = ctx->Builder.CreateLoad(
-      llvm::PointerType::get(*ctx->Context, 0), variant_ptr, label + ".subject" + uid);
+      ctx->Builder.getPtrTy(), variant_ptr, label + ".subject" + uid);
   }
 
   // Each level of the pattern selects a member of the subject

@@ -142,7 +142,7 @@ auto spp::codegen::ClosureEnvType(
   Vec<llvm::Type*> const &capture_tys, const StrView name,
   LlvmCtx const *ctx) -> llvm::StructType* {
   // The header first ("owns", "drop_captures"), then the captures in order.
-  auto fields = Vec<llvm::Type*>{llvm::Type::getInt8Ty(*ctx->Context), llvm::PointerType::get(*ctx->Context, 0)};
+  auto fields = Vec<llvm::Type*>(ClosureEnvHeaderType(ctx)->elements());
   fields.append_range(capture_tys);
   return llvm::StructType::create(*ctx->Context, fields, name, false);
 }
@@ -201,7 +201,7 @@ auto spp::codegen::EmitNewClosureEnv(
   // Record where it lives, and what drops its captures, once:
   // whatever frees or drops a closure's environment reads them
   // there ("EmitReleaseClosureEnv", "EmitDropClosureEnv").
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   ctx->Builder.CreateStore(llvm::ConstantInt::get(llvm::Type::getInt8Ty(*ctx->Context), on_heap ? 1 : 0), env);
   ctx->Builder.CreateStore(
     drop_captures != nullptr
@@ -254,7 +254,7 @@ auto spp::codegen::EmitDropClosureEnv(
   builder.CreateCondBr(builder.CreateIsNull(env), done_bb, read_bb);
 
   builder.SetInsertPoint(read_bb);
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto drop_captures = builder.CreateLoad(
     ptr_ty, builder.CreateStructGEP(ClosureEnvHeaderType(ctx), env, 1), "closure.env.drop_captures");
   builder.CreateCondBr(builder.CreateIsNotNull(drop_captures), call_bb, done_bb);

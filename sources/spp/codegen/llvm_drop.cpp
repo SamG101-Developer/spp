@@ -78,7 +78,7 @@ auto spp::codegen::EmitDrop(
   // one abandoned part-way is parked mid-body, and both hold their frame until someone destroys them. The
   // values the frame still owns are dropped by its own destroy edge, at the "gen" it is parked on.
   if (moved.empty() and analyse::utils::type_predicates::IsTypeGenerator(type, *sm->CurrentScope)) {
-    const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+    const auto ptr_ty = ctx->Builder.getPtrTy();
     const auto handle = ctx->Builder.CreateLoad(ptr_ty, ptr, "drop.gen.handle" + uid);
 
     // A handle is null only if it was never assigned one; destroying that would fault.

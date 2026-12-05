@@ -157,7 +157,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   // coroutine id, size and begin. These form the "boot"
   // instructions for the coroutine.
   const auto llvm_size_ty = codegen::TargetSizeType(*ctx->Context);
-  const auto llvm_ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
+  const auto llvm_ptr_ty = ctx->Builder.getPtrTy();
   const auto llvm_coro_align = codegen::GetLlvmGeneratorFrameAlign(ctx);
 
   // The generator environment holding the yield and send
