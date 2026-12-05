@@ -29,12 +29,13 @@ namespace spp::cli {
   /// index-only, or skip VCS checks. A non-empty "stats_file" gets a json
   /// report of the work each stage did ("spp.utils.stats"). "for_debugger"
   /// builds the program for a debugger to run ("LeaveOutForDebugger").
+  /// "emit_ir" writes the IR ("--emit-ir", "CompilerBoot::EmitIr").
   SPP_EXP_FUN auto HandleBuild(
     compiler::BuildMode build_mode, Str const &target = "",
     bool skip_vcs = false, Str const &message_format = "human",
     bool analyse_only = false, Vec<Str> const &index_files = {},
     bool index_project = false, Str const &stats_file = "",
-    bool for_debugger = false) -> bool;
+    bool for_debugger = false, bool emit_ir = false) -> bool;
 
   /// Compile the project and run what it produced. Only a host build of an
   /// "exe" project can be run; a library is refused before anything is built.
@@ -43,7 +44,7 @@ namespace spp::cli {
   /// was nothing to run. Once the program runs, it exits with its own status.
   SPP_EXP_FUN auto HandleRun(
     compiler::BuildMode mode, Str const &target = "",
-    Vec<Str> const &args = {}) -> bool;
+    Vec<Str> const &args = {}, bool emit_ir = false) -> bool;
 
   /// Remove built artifacts: those of "mode", or of every mode if it is empty.
   /// "target" limits the clean to that target's tree. If the target is empty,
@@ -58,7 +59,7 @@ namespace spp::cli {
     compiler::BuildMode mode, Str const &name_filter = "",
     Str const &group_filter = "", Vec<Str> const &libs = {},
     bool all_libs = false, Str const &runner = "",
-    Str const &target = "") -> void;
+    Str const &target = "", bool emit_ir = false) -> void;
 
   /// Check the current directory has the structure a project needs, and that
   /// each of its dependencies has been fetched and is itself sound, reporting

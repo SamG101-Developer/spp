@@ -339,14 +339,12 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
   bar.Finish();
   utils::stats::BeginPhase("verify-and-lower-coroutines");
 
-  // Write the llvm modules to file. The unit tests only verify IR, not linking;
-  // the unit tests' parallel processes share one project directory, and nothing
-  // reads the files back.
+  // The output's "llvm" folder (the object, and the IR when asked for). The
+  // unit tests only verify IR, not linking; their parallel processes share one
+  // project directory, and nothing reads the files back.
   const auto &out = tree.Out();
-  if (not VerifyOnly) {
-    std::filesystem::create_directories(out.LlvmRoot());
-    std::cout << "Writing LLVM IR to: " << out.LlvmRoot().string() << '\n';
-  }
+  if (not VerifyOnly) { std::filesystem::create_directories(out.LlvmRoot()); }
+  if (not VerifyOnly and EmitIr) { std::cout << "Writing LLVM IR to: " << out.LlvmRoot().string() << '\n'; }
 
   // Every module is verified before any of them stops the run, so one bad
   // module does not hide the rest.
@@ -371,17 +369,19 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
     // while each is still in the block it was emitted into. Nothing else runs
     // per module: coroutines are lowered with the combined module, where a
     // coroutine from another file can be inlined and its frame elided.
+    // Verified again only when the large-aggregate lowering rewrote something, which it almost never does.
     if (verify("")) {
-      if (const auto left = codegen::LowerLargeAggregates(ctx->Module.get()); left != 0) {
+      auto lowered = false;
+      if (const auto left = codegen::LowerLargeAggregates(ctx->Module.get(), &lowered); left != 0) {
         Ice(ctx->Module->getName().str() + ": " + std::to_string(left)
           + " large aggregate value(s) stored that are not loaded or constant, which the backend cannot emit");
       }
-      if (verify(" (large aggregates lowered)")) { codegen::ApplyColdPathHints(ctx->Module.get()); }
+      if (not lowered or verify(" (large aggregates lowered)")) { codegen::ApplyColdPathHints(ctx->Module.get()); }
     }
 
     // Written last: the module as codegen left it, hints applied. It is
     // linked, lowered and optimised with the rest ("lto.ll" holds the result).
-    if (VerifyOnly) { continue; }
+    if (VerifyOnly or not EmitIr) { continue; }
     const auto file = tree.LlvmOutPathFor(mod->FilePath);
     std::filesystem::create_directories(file.parent_path());
 
@@ -407,7 +407,7 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
   // the LTO IR, which itself is not fully complete, as the memory/binary
   // hardness features still need stacking on it.
   return LinkTimeOptimize(
-    _LlvmCtxs, _EntryPointLlvmName(), out, opt_level, VerifyOnly);
+    _LlvmCtxs, _EntryPointLlvmName(), out, opt_level, VerifyOnly, EmitIr);
 }
 
 /// [CHECKED]

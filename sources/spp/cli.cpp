@@ -547,11 +547,17 @@ auto spp::cli::RunCli(
     "Build for a debugger to run: the split stack is left out unless spp.toml "
     "sets it, as a debugger loses track of the variables it moves");
 
+  auto build_emit_ir = false;
+  build_cmd->add_flag(
+    "--emit-ir", build_emit_ir,
+    "Write the LLVM IR of each module and of the linked program (lto.ll) "
+    "under the output's llvm folder");
+
   build_cmd->callback([&] {
     if (not HandleBuild(
       *compiler::ModeFromName(build_mode), build_target, build_skip_vcs,
       build_message_format, build_analyse_only, build_index_files,
-      build_index_project, build_stats_file, build_for_debugger)) {
+      build_index_project, build_stats_file, build_for_debugger, build_emit_ir)) {
       throw CLI_ERR;
     }
   });
@@ -579,8 +585,13 @@ auto spp::cli::RunCli(
     "args", run_args,
     "Arguments for the program, after '--' (spp run -- a b)");
 
+  auto run_emit_ir = false;
+  run_cmd->add_flag(
+    "--emit-ir", run_emit_ir,
+    "Write the LLVM IR of each module and of the linked program (lto.ll)");
+
   run_cmd->callback([&] {
-    if (not HandleRun(*compiler::ModeFromName(run_mode), run_target, run_args)) { throw CLI_ERR; }
+    if (not HandleRun(*compiler::ModeFromName(run_mode), run_target, run_args, run_emit_ir)) { throw CLI_ERR; }
   });
 
   // The "spp clean" command, which deletes artefacts created by the build (such
@@ -651,10 +662,15 @@ auto spp::cli::RunCli(
     "-t,--target", test_target,
     CMD_HELP_TEXT_TEST_TARGET);
 
+  auto test_emit_ir = false;
+  test_cmd->add_flag(
+    "--emit-ir", test_emit_ir,
+    "Write the LLVM IR of each module and of the linked program (lto.ll)");
+
   test_cmd->callback([&] {
     HandleTest(
       *compiler::ModeFromName(test_mode), test_name_filter, test_group_filter,
-      Vec(test_libs), test_all_libs, test_runner, test_target);
+      Vec(test_libs), test_all_libs, test_runner, test_target, test_emit_ir);
   });
 
   // The "spp validate" command, validates the project structure, and the vcs
@@ -972,7 +988,7 @@ auto spp::cli::HandleBuild(
   const compiler::BuildMode build_mode, Str const &target, const bool skip_vcs,
   Str const &message_format, const bool analyse_only,
   Vec<Str> const &index_files, const bool index_project,
-  Str const &stats_file, const bool for_debugger) -> bool {
+  Str const &stats_file, const bool for_debugger, const bool emit_ir) -> bool {
   // Validate the project structure first. This is a failsafe to prevent
   // downstream errors. Select the LLVM target, and perform a failsafe assertion
   // on intrinsic names.
@@ -1022,6 +1038,7 @@ auto spp::cli::HandleBuild(
   // If this is an analysis-only build, mark the compiler as that, to restrict
   // the stages, otherwise enable indexing for the marked files.
   c.SetAnalyseOnly(analyse_only);
+  c.SetEmitIr(emit_ir);
   if (index_project) { lsp::resolution_index::EnableProject(); }
   else { lsp::resolution_index::EnableFiles(index_files); }
 
@@ -1044,7 +1061,7 @@ auto spp::cli::HandleBuild(
 /// [CHECKED]
 auto spp::cli::HandleRun(
   const compiler::BuildMode mode, Str const &target,
-  Vec<Str> const &args) -> bool {
+  Vec<Str> const &args, const bool emit_ir) -> bool {
   // A library has no entry point, so there is nothing to run. Say so before
   // the fetch and compile, rather than after them as a missing executable.
   SPP_VALIDATE_PROJECT_OR(false, false);
@@ -1058,7 +1075,7 @@ auto spp::cli::HandleRun(
 
   // Build the project first (skip VCS). Don't run the old binary when the
   // current code causes an error.
-  if (not HandleBuild(mode, target, false)) { return false; }
+  if (not HandleBuild(mode, target, false, "human", false, {}, false, "", false, emit_ir)) { return false; }
 
   // Nothing this machine can execute comes out of a cross build, so say that
   // rather than reporting the missing executable as though the build had gone
@@ -1169,7 +1186,7 @@ auto spp::cli::HandleClean(
 auto spp::cli::HandleTest(
   const compiler::BuildMode mode, Str const &name_filter,
   Str const &group_filter, Vec<Str> const &libs, const bool all_libs,
-  Str const &runner, Str const &target) -> void {
+  Str const &runner, Str const &target, const bool emit_ir) -> void {
   // Validate the project structure first.
   SPP_VALIDATE_PROJECT(false);
 
@@ -1235,6 +1252,7 @@ auto spp::cli::HandleTest(
   });
   auto &c = *held;
   c.SetTestFilters(name_filter, group_filter);
+  c.SetEmitIr(emit_ir);
   if (not CompileReportingErrors(c)) { std::exit(1); }
 
   // Special case for 0 tests being found in the test selection. This could be

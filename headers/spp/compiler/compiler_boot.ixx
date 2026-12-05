@@ -46,6 +46,10 @@ SPP_EXP_CLS struct spp::compiler::CompilerBoot {
   /// on its analysis.
   bool VerifyOnly = false;
 
+  /// Write each module's IR ("<module>.ll") and the linked module's ("lto.ll") under the output's "llvm" folder:
+  /// only when asked ("--emit-ir"), as printing them was ~5% of a build that nothing reads.
+  bool EmitIr = false;
+
   /// The build mode that a "!cfg(mode=...)" condition is checked against.
   BuildMode Mode = BuildMode::DEV;
 

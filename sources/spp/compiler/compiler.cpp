@@ -258,6 +258,11 @@ auto spp::compiler::Compiler::SetAnalyseOnly(
   _AnalyseOnly = analyse_only;
 }
 
+auto spp::compiler::Compiler::SetEmitIr(
+  const bool emit_ir) const -> void {
+  _Boot->EmitIr = emit_ir;
+}
+
 /// [CHECKED]
 auto spp::compiler::Compiler::TestCount() const -> std::size_t {
   // The test count if the number of tests present, determined by the length of
