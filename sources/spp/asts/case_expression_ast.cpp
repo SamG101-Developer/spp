@@ -364,8 +364,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   const auto keeps_temporary = _KeepsTemporaryOnFallThrough or genex::any_of(
     Branches, [](auto const &branch) { return branch->KeepsTemporary(); });
   if (keeps_temporary and subject_ptr == nullptr and llvm_cond != nullptr) {
-    subject_ptr = codegen::LlvmEntryAlloca(llvm_cond->getType(), "case.temporary" + uid, ctx);
-    ctx->Builder.CreateStore(llvm_cond, subject_ptr);
+    subject_ptr = codegen::LlvmEntrySpill(llvm_cond, "case.temporary" + uid, ctx);
   }
   const auto subject_ref = keeps_temporary
     ? MakeShared<TypeRef>(Plan(sm, meta).SubjectHeld.WithoutConvention())

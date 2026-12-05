@@ -1,5 +1,6 @@
 module;
 #include <spp/macros.hpp>
+#include <spp/codegen/llvm_passes.hpp>
 
 module spp.codegen.llvm_coerce;
 import spp.analyse.scopes.scope;
@@ -152,19 +153,12 @@ auto spp::codegen::CoerceStructurally(
   if (target_llvm_type->getNumElements() != target_attrs.size()
     or source_llvm_type->getNumElements() != source_attrs.size()) { return nullptr; }
 
-  const auto llvm_index = [](LlvmTypeSymbolInfo const &info, const std::size_t spp_index) {
-    const auto it = info.FieldIndexMap.find(spp_index);
-    return static_cast<unsigned>(it != info.FieldIndexMap.end() ? it->second : spp_index);
-  };
-
-  const auto source_slot = LlvmEntryAlloca(source_llvm_type, name + ".widen.from", ctx);
-  ctx->Builder.CreateStore(llvm_val, source_slot);
-  const auto target_slot = LlvmEntryAlloca(target_llvm_type, name + ".widen.to", ctx);
-  ctx->Builder.CreateStore(llvm::Constant::getNullValue(target_llvm_type), target_slot);
+  const auto source_slot = LlvmEntrySpill(llvm_val, name + ".widen.from", ctx);
+  const auto target_slot = LlvmEntrySpill(llvm::Constant::getNullValue(target_llvm_type), name + ".widen.to", ctx);
 
   for (auto i = 0uz; i < target_attrs.size(); ++i) {
-    const auto target_index = llvm_index(*target_sym->LlvmInfo, i);
-    const auto source_index = llvm_index(*source_sym->LlvmInfo, i);
+    const auto target_index = GetPhysicalFieldIndex(*target_sym->LlvmInfo, i);
+    const auto source_index = GetPhysicalFieldIndex(*source_sym->LlvmInfo, i);
     const auto field_uid = name + ".widen." + std::to_string(i);
 
     // The attribute's own type, resolved from the scope the
@@ -304,8 +298,7 @@ auto spp::codegen::CoerceToVariant(
   // Otherwise, one variant widened into another ("Str or Bool"
   // into "Str or Bool or S32"), through memory as the payload is
   // copied; left as it is if it is not one.
-  const auto source_slot = LlvmEntryAlloca(llvm_val->getType(), name + ".from.slot", ctx);
-  ctx->Builder.CreateStore(llvm_val, source_slot);
+  const auto source_slot = LlvmEntrySpill(llvm_val, name + ".from.slot", ctx);
   const auto widened = WidenVariant(source_slot, source, target, scope, name, ctx);
   return widened != nullptr ? ctx->Builder.CreateLoad(target_llvm_type, widened, name) : llvm_val;
 }
@@ -404,8 +397,7 @@ auto spp::codegen::DynVtableFor(
   auto drop_fn = ctx->Module->getFunction(drop_name);
   if (drop_fn == nullptr) {
     drop_fn = llvm::Function::Create(
-      llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {ptr_ty}, false),
-      llvm::GlobalValue::LinkOnceODRLinkage, drop_name, ctx->Module.get());
+      DropFnType(ctx), llvm::GlobalValue::LinkOnceODRLinkage, drop_name, ctx->Module.get());
     drop_fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
     drop_fn->addFnAttr(llvm::Attribute::NoUnwind);
     StampCfiDynSlot(*drop_fn, kDynDropSignature);
@@ -445,7 +437,7 @@ auto spp::codegen::CoerceToDyn(
   llvm::Value *llvm_val, TypeRef const &concrete, TypeRef const &w,
   ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
   const auto vtable = DynVtableFor(concrete, w, sm, ctx);
-  auto pair = static_cast<llvm::Value*>(llvm::PoisonValue::get(DynBorrowType(ctx)));
+  auto pair = static_cast<llvm::Value*>(llvm::PoisonValue::get(FatPtrType(ctx)));
   pair = ctx->Builder.CreateInsertValue(pair, llvm_val, {0}, name + ".dyn.data");
   return ctx->Builder.CreateInsertValue(pair, vtable, {1}, name + ".dyn");
 }

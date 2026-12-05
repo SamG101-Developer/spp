@@ -158,11 +158,9 @@ auto spp::analyse::utils::case_utils::BindSubjectValue(
   const auto uid = "." + spp::utils::Uid();
   auto subject_ptr = llvm_subject;
   if (not plan.SubjectHeld.IsBorrowed()) {
-    subject_ptr = LlvmEntryAlloca(llvm_subject->getType(), "case.subject.value" + uid, ctx);
-    ctx->Builder.CreateStore(llvm_subject, subject_ptr);
+    subject_ptr = LlvmEntrySpill(llvm_subject, "case.subject.value" + uid, ctx);
   }
-  const auto slot = LlvmEntryAlloca(llvm::PointerType::get(*ctx->Context, 0), "case.subject" + uid, ctx);
-  ctx->Builder.CreateStore(subject_ptr, slot);
+  const auto slot = LlvmEntrySpill(subject_ptr, "case.subject" + uid, ctx);
   plan.Subject->LlvmInfo->Alloca = slot;
   return subject_ptr;
 }
@@ -201,8 +199,7 @@ auto spp::analyse::utils::case_utils::EmitPatternChecks(
 
     // A literal: its hidden borrow points at the value, then its
     // "eq" call is generated.
-    const auto slot = LlvmEntryAlloca(ptr_ty, "case.pattern.value" + uid, ctx);
-    ctx->Builder.CreateStore(at, slot);
+    const auto slot = LlvmEntrySpill(at, "case.pattern.value" + uid, ctx);
     check.Value->LlvmInfo->Alloca = slot;
     return check.Call->Stage11_CodeGen(sm, meta, ctx);
   };

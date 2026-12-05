@@ -266,8 +266,7 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
     const auto drop_discarded = [&](llvm::Value *val) {
       if (val == nullptr or i >= _DropsDiscarded.size() or not _DropsDiscarded[i]) { return val; }
       const auto ref = m->To<ExpressionAst>()->InferTypeRef(sm, meta).WithoutConvention();
-      const auto slot = codegen::LlvmEntryAlloca(val->getType(), "discarded." + spp::utils::Uid(), ctx);
-      ctx->Builder.CreateStore(val, slot);
+      const auto slot = codegen::LlvmEntrySpill(val, "discarded." + spp::utils::Uid(), ctx);
       codegen::EmitDrop(ref, slot, sm, meta, ctx);
       return static_cast<llvm::Value*>(nullptr);
     };
