@@ -353,24 +353,20 @@ auto spp::asts::ClosureExpressionAst::_BuildDropCaptures(
   // owned captures in reverse order, as a type drops its fields. A
   // closure is dropped through its function type, which says nothing
   // of what it captured, so its environment's header points here.
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
   const auto drop_fn = llvm::Function::Create(
-    llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {ptr_ty}, false), llvm::Function::InternalLinkage,
+    codegen::DropFnType(ctx), llvm::Function::InternalLinkage,
     closure_fn.getName() + ".drop_captures", closure_fn.getParent());
   codegen::StampCfiClosureEnvDrop(*drop_fn);
 
   // Made by the compiler, so artificial in the debug info, at line 0. The
   // enclosing function's location is put back after.
-  const auto saved_ip = ctx->Builder.saveIP();
-  const auto saved_loc = ctx->Builder.getCurrentDebugLocation();
+  const auto guard = llvm::IRBuilderBase::InsertPointGuard(ctx->Builder);
   codegen::BeginFnBody(*ctx, *drop_fn, 0);
   for (auto const &[index, cap_ref] : owned | genex::views::reverse) {
     const auto field = ctx->Builder.CreateStructGEP(env_ty, drop_fn->getArg(0), index, "closure.drop.capture");
     codegen::EmitDrop(cap_ref, field, sm, meta, ctx);
   }
   ctx->Builder.CreateRetVoid();
-  ctx->Builder.restoreIP(saved_ip);
-  ctx->Builder.SetCurrentDebugLocation(saved_loc);
   return drop_fn;
 }
 
@@ -457,11 +453,10 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   const auto fn_sup = marker_sups::FindFnSup(*InferType(sm, meta), *sm->CurrentScope);
   codegen::StampCfiFn(*llvm_fn, fn_sup);
 
-  const auto saved_ip = ctx->Builder.saveIP();
-  const auto saved_loc = ctx->Builder.getCurrentDebugLocation();
   {
     // The body is generated as its own function: the enclosing one's context is
     // put back after. Its debug info is a subprogram at the closure.
+    const auto guard = llvm::IRBuilderBase::InsertPointGuard(ctx->Builder);
     const auto _fn_guard = MetaGuard(meta, true);
     codegen::BeginFnBody(*ctx, *llvm_fn, PosStart());
     meta->EnterFn(Tok.get(), _TrueRetType, _TrueRetType, sm->CurrentScope);
@@ -521,10 +516,6 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     }
     sm->CurrentScope = parent_scope;
   }
-
-  // Restore the previous context.
-  ctx->Builder.restoreIP(saved_ip);
-  ctx->Builder.SetCurrentDebugLocation(saved_loc);
 
   // An environment holding a capture by value may outlive this frame (the closure is moved out of it), so it goes on
   // the heap. One holding only borrows, "&" or "&mut", stays on the stack: a closure holding a borrow cannot outlive
