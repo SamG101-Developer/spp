@@ -23,7 +23,6 @@ import spp.asts.integer_literal_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
-import spp.asts.generate.common_types_precompiled;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_mangle;
@@ -38,10 +37,6 @@ import spp.utils.types;
 import genex;
 import llvm;
 import std;
-
-// Largest alignment a variant payload buffer will be built out of. Anything needing more than a 16 byte alignment is
-// vector/extended precision territory, which the layout code does not model either.
-constexpr std::uint64_t kMaxVariantPayloadAlign = 16;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
@@ -106,114 +101,67 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   Scope const *scope, ScopeManager const &sm, LlvmCtx const *ctx) -> void {
   // Get the class symbol from the scope that owns it. This pulls the correct
   // generic instantiation for struct types.
-  using namespace spp::asts::generate::common_types_precompiled;
-  using namespace spp::utils;
   const auto cls_sym = scope->LinkedTypeSymbol;
+  auto &lowered = cls_sym->LlvmInfo->LlvmType;
 
-  // A "$" mock reached through its scope rather than its prototype - the shape
-  // a closure's own type has - lowers to the same { fn_ptr, env_ptr } pair as
-  // the function type it superimposes. Walking its (empty) definition instead
-  // would measure it as a zero-sized struct.
-  if (cls_sym != nullptr and cls_sym->IsMock()) {
-    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
-    return;
-  }
+  // Asked of the symbol as it stands ("ForKindCheck"), so nothing is instantiated to classify it.
+  const auto shape = ShapeOf(TypeRef::ForKindCheck(*cls_sym, *scope), *scope);
+  switch (shape) {
+    // A template or a number with no width bound has no layout yet.
+    case TypeShape::Unlaid:
+      return;
+    case TypeShape::Void:
+      lowered = llvm::Type::getVoidTy(*ctx->Context);
+      return;
+    case TypeShape::Bool:
+      lowered = llvm::Type::getInt1Ty(*ctx->Context);
+      return;
 
-  // For compiler known types, specialise the llvm type symbols.
-  const auto cls_ref = TypeRef::Of(*cls_sym, *scope);
-  const auto is = [&](TypeAst const &tmpl) { return cls_ref.IsA(tmpl, *scope); };
+    // An integer is an "iN" (llvm integers carry no signedness). "F8" is its bits, an "i8": llvm has no 8-bit float,
+    // so it is converted by "fpext" and "fptrunc" ("EmitF8Decode", "EmitF8Encode"), and has no arithmetic. A float is
+    // the llvm float of its format.
+    case TypeShape::Int:
+      lowered = llvm::Type::getIntNTy(*ctx->Context, ShapeWidthOf(TypeRef::ForKindCheck(*cls_sym, *scope)));
+      return;
+    case TypeShape::F8:
+      lowered = llvm::Type::getInt8Ty(*ctx->Context);
+      return;
+    case TypeShape::Float:
+      lowered = llvm::Type::getFloatingPointTy(*ctx->Context, utils::numbers::FloatSemantics(
+        std::format("f{}", ShapeWidthOf(TypeRef::ForKindCheck(*cls_sym, *scope)))));
+      return;
 
-  // Lower S++ "Void" to the llvm "void" type.
-  if (is(*VOID)) {
-    cls_sym->LlvmInfo->LlvmType = llvm::Type::getVoidTy(*ctx->Context);
-    return;
-  }
+    // "NonNull[T]", "Ptr[T]" and a generator's "llvm.coro.begin" handle are a bare pointer; "NonNull[dyn W]", a
+    // "Fun*" type (closures share it: one uniform system for function storage), a mock and "Generated[Yield]" are
+    // two.
+    case TypeShape::Ptr:
+    case TypeShape::Handle:
+      lowered = llvm::PointerType::get(*ctx->Context, 0);
+      return;
+    case TypeShape::DynPtr:
+    case TypeShape::FnPair:
+    case TypeShape::Generated:
+      lowered = FatPtrType(ctx);
+      return;
 
-  // Lower S++ "Bool" to the llvm "i1" type.
-  if (is(*BOOL)) {
-    cls_sym->LlvmInfo->LlvmType = llvm::Type::getInt1Ty(*ctx->Context);
-    return;
-  }
-
-  // A "NonNull[dyn W]" is the pointer beside the vtable, as "&dyn W" is.
-  if (analyse::utils::type_predicates::IsTypeDynPointer(cls_ref, *scope)) {
-    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
-    return;
-  }
-
-  // Lower S++ "NonNull[T]" and the nullable "Ptr[T]" to a bare opaque llvm
-  // pointer.
-  if (analyse::utils::type_predicates::IsTypePointer(cls_ref, *scope)) {
-    cls_sym->LlvmInfo->LlvmType = llvm::PointerType::get(*ctx->Context, 0);
-    return;
-  }
-
-  // Lower S++ "S/U[8|16|32|64|128]" to the llvm "i[8|16|32|64|128]" type (llvm
-  // integers carry no signedness).
-  if (is(*SIZED_INTEGER)) {
-    const auto bit_width = U64Of(scope->LinkedTypeSymbol->CompArgId("w"));
-    if (not bit_width.has_value()) { return; }
-    const auto w = static_cast<unsigned>(*bit_width);
-    cls_sym->LlvmInfo->LlvmType = llvm::Type::getIntNTy(*ctx->Context, w);
-    return;
-  }
-
-  // Lower S++ "F8" (FP8 E4M3) to its bits, an llvm "i8": llvm has no 8-bit
-  // float type. It is converted by "fpext" and "fptrunc" ("EmitF8Decode",
-  // "EmitF8Encode"), and has no arithmetic.
-  if (is(*F8)) {
-    cls_sym->LlvmInfo->LlvmType = llvm::Type::getInt8Ty(*ctx->Context);
-    return;
-  }
-
-  // Lower S++ "F[16|32|64|128]" to the llvm float of its format, using the
-  // internal float semantics.
-  if (is(*SIZED_FLOAT)) {
-    const auto bit_width = U64Of(scope->LinkedTypeSymbol->CompArgId("w"));
-    if (not bit_width.has_value()) { return; }
-    const auto w = static_cast<unsigned>(*bit_width);
-    cls_sym->LlvmInfo->LlvmType = llvm::Type::getFloatingPointTy(
-      *ctx->Context, numbers::FloatSemantics(std::format("f{}", w)));
-    return;
-  }
-
-  // Lower S++ "Arr" to the llvm "[T * n]" type. The template version has no
-  // layout; generic instantiations are needed for the element type and length.
-  if (is(*ARR)) {
-    if (not cls_sym->IsConcrete or cls_sym->InstanceOf == nullptr) { return; }
-    const auto length = analyse::scopes::U64Of(cls_sym->CompArgId("n"));
-    const auto elem_ref = cls_sym->TypeArgRef("T");
-    const auto elem_sym = elem_ref.Symbol;
-    if (length.has_value() and elem_sym != nullptr) {
-      EnsureLlvmTypeComplete(*elem_sym, sm, ctx);
-      if (const auto elem_llvm_type = GetLlvmTypeOf(elem_ref, ctx); elem_llvm_type != nullptr) {
-        cls_sym->LlvmInfo->LlvmType = llvm::ArrayType::get(elem_llvm_type, *length);
+    // "Arr[T, n]" is "[n x T]". The template has no layout; the instance's element type and length are needed.
+    case TypeShape::Array: {
+      if (not cls_sym->IsConcrete or cls_sym->InstanceOf == nullptr) { return; }
+      const auto length = analyse::scopes::U64Of(cls_sym->CompArgId("n"));
+      const auto elem_ref = cls_sym->TypeArgRef("T");
+      if (length.has_value() and elem_ref.Symbol != nullptr) {
+        EnsureLlvmTypeComplete(*elem_ref.Symbol, sm, ctx);
+        if (const auto elem_llvm_type = GetLlvmTypeOf(elem_ref, ctx); elem_llvm_type != nullptr) {
+          lowered = llvm::ArrayType::get(elem_llvm_type, *length);
+        }
       }
-    }
-    return;
-  }
-
-  // Lower S++ "Generated[Yield]" to the { ptr, ptr } shape (internal generator
-  // yielded value wrapper type).
-  if (is(*GENERATED)) {
-    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
-    return;
-  }
-
-  // A generator is the bare "llvm.coro.begin" handle, one pointer wide; the
-  // "Fun*" family a { fn_ptr, env_ptr } fat pointer, which closures share: one
-  // uniform system for all function type storage.
-  switch (analyse::utils::type_members::FatPointerWidthOf(
-    TypeRef::ForKindCheck(*cls_sym, *scope), *scope)) {
-    case 1: {
-      cls_sym->LlvmInfo->LlvmType = llvm::PointerType::get(*ctx->Context, 0);
       return;
     }
-    case 2: {
-      cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
-      return;
-    }
-    default: break;
+
+    case TypeShape::Variant:
+    case TypeShape::Tuple:
+    case TypeShape::Struct:
+      break;
   }
 
   // If the type already exists in LLVM, skip.
@@ -226,7 +174,8 @@ auto spp::codegen::RegisterLlvmTypeInfo(
 
   // Lower S++ "Var" (the "A or B" variant type) to a { tag, payload } pair.
   // This includes all sorts of internal processing for tag setup.
-  if (is(*VAR)) {
+  if (shape == TypeShape::Variant) {
+    const auto cls_ref = TypeRef::Of(*cls_sym, *scope);
     const auto struct_type = llvm::StructType::create(
       *ctx->Context, mangle::MangleTypeName(*cls_sym));
     cls_sym->LlvmInfo->LlvmType = struct_type;
@@ -258,7 +207,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     // aligned to, rather than out of bytes: a "[n x i8]" buffer is only ever
     // byte-aligned, so storing a member into it would be under-aligned.
     const auto payload_elem_type = llvm::Type::getIntNTy(
-      *ctx->Context, static_cast<unsigned>(std::min(max_align, kMaxVariantPayloadAlign) * 8));
+      *ctx->Context, static_cast<unsigned>(std::min<std::uint64_t>(max_align, kMaxVariantPayloadAlign) * 8));
     const auto payload_elem_size = dl.getTypeAllocSize(payload_elem_type).getFixedValue();
     const auto payload_type = llvm::ArrayType::get(
       payload_elem_type, (max_size + payload_elem_size - 1) / payload_elem_size);

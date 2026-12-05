@@ -1,6 +1,6 @@
 ---
 name: special-lowering-needs-matching-layout
-description: A type lowered specially (bare pointer, scalar) must be measured the same way in codegen::LayoutOf; Ptr[T] measured 0 bytes, so Vec never allocated for a class holding one
+description: Lowering, layout and debug info each switch over codegen::ShapeOf (one TypeShape per type); drift before it made Ptr[T], int24 and Generated mismeasure
 updated: 2026-12-05
 ---
 
@@ -21,12 +21,17 @@ info read the width `w` of any `SizedInteger`/`SizedFloat`, so `size_of[SizedInt
 bytes) was 0. `LayoutOf` now matches the templates and reads `w` as lowering does.
 
 Again 2026-12-05: lowering makes the field-less `Generated[Yield]` a `{ptr, ptr}` pair, but `LayoutOf` had no case for
-it, so `size_of[Generated[S32]]` was 0, not 16. Fixed beside the other fat pointers; codegen-simplify 3.1 replaces the
-three chains with one shape classification.
+it, so `size_of[Generated[S32]]` was 0, not 16. Fixed beside the other fat pointers.
+
+Since 2026-12-05 (codegen-simplify 3.1) the three chains are one classification: `codegen::ShapeOf(ref, scope)`
+(llvm_size) gives a `TypeShape` (`Unlaid`, `Void`, `Bool`, `Int`, `F8`, `Float`, `Ptr`, `DynPtr`, `FnPair`,
+`Generated`, `Handle`, `Array`, `Tuple`, `Variant`, `Struct`), and `RegisterLlvmTypeInfo`, `LayoutOf` and
+`DebugTypeOf` each `switch` over it with no `default`. The variant tag width and payload cap are `kVariantTagBits` and
+`kMaxVariantPayloadAlign`, both exported from llvm_size.
 
 **Why:** lowering, debug info and layout each decide a type's shape. A rule written out in each drifts, and only
 layout's copy is invisible: a wrong size is no build error, only wrong allocation at run time.
 
-**How to apply:** a type with a special lowering gets one predicate, used in `RegisterLlvmTypeInfo`, `DebugTypeOf` and
-`LayoutOf`. Check a new lowering with `tests/codegen/check-pointer-layout.sh`-style run tests, not only IR. A gtest
+**How to apply:** a type with a special lowering gets its own `TypeShape` and a line in `ShapeOf`; the compiler then
+asks for a case in each of the three switches. Check a new lowering with `tests/codegen/check-pointer-layout.sh`-style run tests, not only IR. A gtest
 compiles and verifies but never runs the program. Related: [[opaque-struct-layout-cache]].

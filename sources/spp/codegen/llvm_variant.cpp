@@ -13,6 +13,7 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_ctx;
+import spp.codegen.llvm_size;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
@@ -21,10 +22,6 @@ import spp.utils.uid;
 import genex;
 import llvm;
 import std;
-
-// Width of a variant's discriminant. Matches the "sizeof(std::size_t)"
-// discriminator that "SizeOf" accounts for.
-constexpr auto kVariantTagBits = 64u;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);

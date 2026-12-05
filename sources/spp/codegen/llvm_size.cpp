@@ -61,6 +61,10 @@ namespace spp::codegen {
 
   static auto LayoutOf(
     ScopeManager const &sm, TypeRef const &ref) -> Layout;
+
+  /// The width "w" of a sized number, if it is bound.
+  static auto BoundWidthOf(
+    TypeRef const &ref) -> Opt<unsigned>;
 }
 
 auto spp::codegen::RoundUpTo(const std::size_t size, const std::size_t align) -> std::size_t {
@@ -100,21 +104,54 @@ auto spp::codegen::AggregateLayout(Vec<Layout> const &fields) -> Layout {
   return Layout{.Size = RoundUpTo(size, align), .Align = align};
 }
 
+auto spp::codegen::BoundWidthOf(
+  TypeRef const &ref) -> Opt<unsigned> {
+  // Read off the instance the symbol links to, so an alias ("S32") and a binding read as the type itself.
+  auto const &sym = *ref.Symbol->AsBound();
+  auto const *const inst = sym.LinkedScope != nullptr ? sym.LinkedScope->LinkedTypeSymbol.get() : nullptr;
+  const auto w = inst != nullptr ? analyse::scopes::U64Of(inst->CompArgId("w")) : Nullopt;
+  return w.has_value() ? Opt<unsigned>(static_cast<unsigned>(*w)) : Nullopt;
+}
+
+auto spp::codegen::ShapeWidthOf(
+  TypeRef const &ref) -> unsigned {
+  return BoundWidthOf(ref).value();
+}
+
+auto spp::codegen::ShapeOf(
+  TypeRef const &ref, analyse::scopes::Scope const &scope) -> TypeShape {
+  using namespace asts::generate::common_types_precompiled;
+  using namespace analyse::utils::type_predicates;
+  if (ref.Symbol == nullptr) { return TypeShape::Unlaid; }
+  auto const &sym = *ref.Symbol->AsBound();
+  const auto is = [&](asts::TypeAst const &tmpl) { return ref.IsA(tmpl, scope); };
+
+  // A mock first: reached through its scope it has an empty definition, which would read as a struct.
+  if (sym.IsMock()) { return TypeShape::FnPair; }
+  if (is(*VOID)) { return TypeShape::Void; }
+  if (is(*BOOL)) { return TypeShape::Bool; }
+  if (IsTypeDynPointer(ref, scope)) { return TypeShape::DynPtr; }
+  if (IsTypePointer(ref, scope)) { return TypeShape::Ptr; }
+  if (is(*SIZED_INTEGER)) { return BoundWidthOf(ref).has_value() ? TypeShape::Int : TypeShape::Unlaid; }
+  if (is(*F8)) { return TypeShape::F8; }
+  if (is(*SIZED_FLOAT)) { return BoundWidthOf(ref).has_value() ? TypeShape::Float : TypeShape::Unlaid; }
+  if (is(*ARR)) { return TypeShape::Array; }
+  if (is(*GENERATED)) { return TypeShape::Generated; }
+  if (IsTypeGenerator(ref, scope)) { return TypeShape::Handle; }
+  if (IsTypeFunction(ref, scope)) { return TypeShape::FnPair; }
+  if (is(*VAR)) { return TypeShape::Variant; }
+  if (IsTypeTuple(ref, scope)) { return TypeShape::Tuple; }
+
+  // A type with no scope behind it has no attributes to walk: a bare generic parameter, reached while a template is
+  // measured (a template is never laid out for real).
+  return sym.LinkedScope != nullptr ? TypeShape::Struct : TypeShape::Unlaid;
+}
+
 auto spp::codegen::LayoutOf(
   ScopeManager const &sm, TypeRef const &ref) -> Layout {
   //
-  using namespace spp;
-  using codegen::Layout;
-  using analyse::scopes::TypeRef;
   using analyse::utils::type_members::VariantMemberRefs;
-  using analyse::utils::type_predicates::IsTypeArray;
-  using analyse::utils::type_predicates::IsTypeFunction;
-  using analyse::utils::type_predicates::IsTypePointer;
-  using analyse::utils::type_predicates::IsTypeGenerator;
-  using analyse::utils::type_predicates::IsTypeTuple;
   using analyse::utils::type_predicates::IsTypeDynBorrow;
-  using analyse::utils::type_predicates::IsTypeVariant;
-  using namespace asts::generate::common_types_precompiled;
   auto const &scope = *sm.CurrentScope;
 
   // Borrows (mapped to pointers) are pointer-sized, a
@@ -123,144 +160,78 @@ auto spp::codegen::LayoutOf(
     return IsTypeDynBorrow(ref, scope) ? FatPtrLayout() : PtrLayout();
   }
 
-  // A type resolving to nothing has nothing to measure. (A
-  // "$" mock, a function used as a value, is registered
-  // globally, so it always resolves.) A binding is measured
-  // as its bound type.
-  if (ref.Symbol == nullptr) {
-    return Layout{.Size = 0, .Align = 1};
-  }
-  auto const &sym = *ref.Symbol->AsBound();
+  // Each shape measures as the llvm type it lowers to (see "RegisterLlvmTypeInfo"). A binding is measured as its
+  // bound type.
+  switch (ShapeOf(ref, scope)) {
+    case TypeShape::Unlaid:
+    case TypeShape::Void:
+      return Layout{.Size = 0, .Align = 1};
+    case TypeShape::Bool:
+      return IntLayout(1);
+    case TypeShape::F8:
+      return IntLayout(8);
+    case TypeShape::Int:
+      return IntLayout(ShapeWidthOf(ref));
+    case TypeShape::Float:
+      return LlvmLayout(llvm::Type::getFloatingPointTy(
+        LayoutContext(), utils::numbers::FloatSemantics(std::format("f{}", ShapeWidthOf(ref)))));
+    case TypeShape::Ptr:
+    case TypeShape::Handle:
+      return PtrLayout();
+    case TypeShape::DynPtr:
+    case TypeShape::FnPair:
+    case TypeShape::Generated:
+      return FatPtrLayout();
 
-  // A scalar is matched by identity: the scope a symbol
-  // links to is the type itself, reached alike through an
-  // alias ("S32" is an instance of "SizedInteger") or a
-  // binding. Not by template, which every sized integer
-  // shares.
-  const auto IsScalar = [&sm, &sym](asts::TypeAst const &name) {
-    const auto name_sym = sm.GlobalScope()->FindTypeSymbol(&name);
-    return name_sym != nullptr and sym.LinkedScope != nullptr and sym.LinkedScope == name_sym->LinkedScope;
-  };
-
-  // Void is 0 bytes.
-  if (IsScalar(*VOID)) { return Layout{0, 1}; }
-
-  // The numbers measure as the llvm types they lower to (see
-  // "RegisterLlvmTypeInfo"): Bool an "i1", an integer its "iN",
-  // "F8" its bits (an "i8"), a float the llvm float of its format.
-  const auto FloatLayout = [](const unsigned bits) {
-    return LlvmLayout(llvm::Type::getFloatingPointTy(
-      LayoutContext(), utils::numbers::FloatSemantics(std::format("f{}", bits))));
-  };
-  // A sized integer or float of any width "w" ("SizedIntegerSigned[24_u32]" too), read as lowering reads it.
-  if (IsScalar(*BOOL)) { return IntLayout(1); }
-  if (IsScalar(*F8)) { return IntLayout(8); }
-  const auto width = [&sym] -> Opt<unsigned> {
-    auto const *const inst = sym.LinkedScope != nullptr ? sym.LinkedScope->LinkedTypeSymbol.get() : nullptr;
-    const auto w = inst != nullptr ? analyse::scopes::U64Of(inst->CompArgId("w")) : Nullopt;
-    return w.has_value() ? Opt<unsigned>(static_cast<unsigned>(*w)) : Nullopt;
-  };
-  if (ref.IsA(*SIZED_INTEGER, scope)) {
-    if (const auto w = width(); w.has_value()) { return IntLayout(*w); }
-  }
-  if (ref.IsA(*SIZED_FLOAT, scope)) {
-    if (const auto w = width(); w.has_value()) { return FloatLayout(*w); }
-  }
-
-  // A mock is a function used as a value, so it shares a
-  // function value's shape. "Generated[Yield]" is lowered to
-  // the same pair (see "RegisterLlvmTypeInfo"), though it is
-  // declared with no attributes to walk.
-  if (IsTypeFunction(ref, scope) or sym.IsMock() or ref.IsA(*GENERATED, scope)) {
-    return FatPtrLayout();
-  }
-
-  // "NonNull[T]" and "Ptr[T]" are lowered to a bare llvm
-  // pointer rather than to a struct wrapping one (see
-  // "RegisterLlvmTypeInfo"), so they measure as a pointer;
-  // walking their attributes would measure them as empty.
-  if (analyse::utils::type_predicates::IsTypeDynPointer(ref, scope)) { return FatPtrLayout(); }
-  if (IsTypePointer(ref, scope)) {
-    return PtrLayout();
-  }
-
-  // A generator is *not* a fat pointer: it is the bare
-  // "llvm.coro.begin" handle, one pointer wide. The frame
-  // it refers to belongs to the llvm coroutine intrinsics.
-  if (IsTypeGenerator(ref, scope)) {
-    return PtrLayout();
-  }
-
-  // An array holds its elements end to end, each padded up to
-  // the element alignment, and is aligned like one element.
-  // The length and the element type are the instantiation's
-  // own bindings of "n" and "T".
-  if (IsTypeArray(ref, scope)) {
-    const auto length = U64Of(sym.CompArgId("n")).value();
-    const auto element_layout = LayoutOf(sm, sym.TypeArgRef("T"));
-    return Layout{.Size = element_layout.Size * static_cast<std::size_t>(length), .Align = element_layout.Align};
-  }
-
-  // A tuple's and a variant's arguments are left positional,
-  // so they have no bindings to read; they are read from the
-  // instantiation's own name, which an alias shares through
-  // the scope it links to.
-  auto const &cls = *sym.LinkedSymbol();
-
-  // A tuple lowers to a struct of its generic arguments, keeping declaration order, so the elements are laid out in
-  // that order rather than being sorted the way a class's attributes are.
-  if (IsTypeTuple(ref, scope)) {
-    const auto elems = sym.TypeArgRefs();
-    auto elem_layouts = Vec<Layout>();
-    elem_layouts.reserve(elems.size());
-    for (auto const &elem : elems) {
-      elem_layouts.emplace_back(LayoutOf(sm, elem));
-    }
-    return AggregateLayout(elem_layouts);
-  }
-
-  // A variant lowers to a discriminant (an "i64", see
-  // "GetVariantTagType") paired with a payload buffer wide
-  // enough for its largest member, built out of the widest
-  // integer any member needs to be aligned to, up to 16 bytes
-  // (see "RegisterLlvmTypeInfo").
-  if (IsTypeVariant(ref, scope)) {
-    auto max_size = 0uz;
-    auto max_align = 1uz;
-    const auto self_ref = TypeRef::Of(const_cast<analyse::scopes::TypeSymbol&>(cls), scope);
-    for (auto const &member : VariantMemberRefs(self_ref, scope)) {
-      const auto inner_layout = LayoutOf(sm, member);
-      max_size = std::max(max_size, inner_layout.Size);
-      max_align = std::max(max_align, inner_layout.Align);
+    // An array holds its elements end to end, each padded up to the element alignment, and is aligned like one
+    // element. The length and the element type are the instantiation's own bindings of "n" and "T".
+    case TypeShape::Array: {
+      auto const &sym = *ref.Symbol->AsBound();
+      const auto length = U64Of(sym.CompArgId("n")).value();
+      const auto element_layout = LayoutOf(sm, sym.TypeArgRef("T"));
+      return Layout{.Size = element_layout.Size * static_cast<std::size_t>(length), .Align = element_layout.Align};
     }
 
-    const auto payload_elem = IntLayout(static_cast<unsigned>(std::min(max_align, 16uz) * 8));
-    const auto payload_size = (max_size + payload_elem.Size - 1) / payload_elem.Size * payload_elem.Size;
-    return AggregateLayout(Vec{IntLayout(64), Layout{.Size = payload_size, .Align = payload_elem.Align}});
-  }
+    // A tuple lowers to a struct of its generic arguments, keeping declaration order, so the elements are laid out in
+    // that order rather than being sorted the way a class's attributes are.
+    case TypeShape::Tuple: {
+      auto elem_layouts = Vec<Layout>();
+      for (auto const &elem : ref.Symbol->AsBound()->TypeArgRefs()) { elem_layouts.emplace_back(LayoutOf(sm, elem)); }
+      return AggregateLayout(elem_layouts);
+    }
 
-  // A type with no scope behind it has no attributes to walk;
-  // a bare generic parameter reached while a template being
-  // measured is the usual case. "GetAllAttrs" would read the
-  // superimposition list off the scope it does not have, so
-  // provide an empty layout instead (a template is never laid
-  // out for real anyway)
-  if (sym.LinkedScope == nullptr) {
-    return Layout{.Size = 0, .Align = 1};
-  }
+    // A variant lowers to its tag paired with a payload buffer wide enough for its largest member, built out of the
+    // widest integer any member needs to be aligned to, up to "kMaxVariantPayloadAlign". Its members are read from
+    // the instantiation's own name, which an alias shares through the scope it links to.
+    case TypeShape::Variant: {
+      auto max_size = 0uz;
+      auto max_align = 1uz;
+      auto const &cls = *ref.Symbol->AsBound()->LinkedSymbol();
+      const auto self_ref = TypeRef::Of(const_cast<analyse::scopes::TypeSymbol&>(cls), scope);
+      for (auto const &member : VariantMemberRefs(self_ref, scope)) {
+        const auto inner_layout = LayoutOf(sm, member);
+        max_size = std::max(max_size, inner_layout.Size);
+        max_align = std::max(max_align, inner_layout.Align);
+      }
+      const auto payload_elem = IntLayout(static_cast<unsigned>(std::min(max_align, kMaxVariantPayloadAlign) * 8));
+      const auto payload_size = (max_size + payload_elem.Size - 1) / payload_elem.Size * payload_elem.Size;
+      return AggregateLayout(Vec{IntLayout(kVariantTagBits), Layout{.Size = payload_size, .Align = payload_elem.Align}});
+    }
 
-  // Otherwise lay out the attributes of the struct/class, in
-  // the order the S++ layout puts them in: widest alignment
-  // first, then largest, which is what minimizes the padding
-  // between them.
-  auto attr_layouts = Vec<Layout>();
-  for (auto const &attr : analyse::utils::type_members::GetAllAttrs(sym)) {
-    attr_layouts.emplace_back(LayoutOf(sm, spp::get<1>(attr)));
+    // The attributes of a class, in the order the S++ layout puts them in: widest alignment first, then largest,
+    // which is what minimizes the padding between them.
+    case TypeShape::Struct: {
+      auto attr_layouts = Vec<Layout>();
+      for (auto const &attr : analyse::utils::type_members::GetAllAttrs(*ref.Symbol->AsBound())) {
+        attr_layouts.emplace_back(LayoutOf(sm, spp::get<1>(attr)));
+      }
+      attr_layouts |= genex::actions::stable_sort([](auto const &a, auto const &b) {
+        return a.Align != b.Align ? a.Align > b.Align : a.Size > b.Size;
+      });
+      return AggregateLayout(attr_layouts);
+    }
   }
-  attr_layouts |= genex::actions::stable_sort([](auto const &a, auto const &b) {
-    return a.Align != b.Align ? a.Align > b.Align : a.Size > b.Size;
-  });
-  return AggregateLayout(attr_layouts);
+  std::unreachable();
 }
 
 auto spp::codegen::SizeOf(
