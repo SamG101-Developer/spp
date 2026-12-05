@@ -1181,6 +1181,13 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
   //
   IMPORT_UTILS;
 
+  // A template, or a function generic over a pack it has not closed (a template's, or an instantiation forwarding one),
+  // is generic as written: only the instantiation for each argument count has code to generate, and its types are not
+  // lowered.
+  const auto variadic_param = FnParamGroup->GetVariadicParam();
+  const auto unbound_pack = variadic_param != nullptr and FfiAnnotation == nullptr;
+  if (not GnParamGroup->Params.empty() or unbound_pack) { return {true, nullptr, {}}; }
+
   // Each type is read with "Self" as the enclosing type, by identity: code generation makes nothing, so every type it
   // names exists by now, and a lookup finds it.
   auto const &scope = *sm->CurrentScope;
@@ -1195,7 +1202,6 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
 
   // An instantiation has a parameter per element of its pack ("monomorphization::ExpandClosedPack"), so each
   // parameter lowers as its own type.
-  const auto variadic_param = FnParamGroup->GetVariadicParam();
   auto llvm_param_types = FnParamGroup->GetNonSelfParams()
     | genex::views::transform([&](auto const &x) { return codegen::GetLlvmTypeOf(read_type(*x->Type), ctx); })
     | genex::to<Vec>();
@@ -1220,14 +1226,7 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
   // conversions indicate a generic.
   const auto all_types_converted = llvm_ret_type != nullptr
     and genex::all_of(llvm_param_types, [](auto const &x) { return x != nullptr; });
-
-  // A variadic parameter left (a template's, or an instantiation
-  // forwarding a pack it has not closed) makes the function generic
-  // over its pack, as a generic parameter would: only the
-  // instantiation for each argument count has code to generate.
-  const auto unbound_pack = variadic_param != nullptr and FfiAnnotation == nullptr;
-  const auto is_pure_generic = not GnParamGroup->Params.empty() or not all_types_converted or unbound_pack;
-  return {is_pure_generic, llvm_ret_type, llvm_param_types};
+  return {not all_types_converted, llvm_ret_type, llvm_param_types};
 }
 
 auto spp::asts::FunctionPrototypeAst::AnalysePendingDefaults(
