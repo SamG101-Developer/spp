@@ -185,6 +185,38 @@ auto spp::codegen::CoerceStructurally(
   return ctx->Builder.CreateLoad(target_llvm_type, target_slot, name + ".widen");
 }
 
+auto spp::codegen::CoerceArrayInMemory(
+  llvm::Value *llvm_val, llvm::ArrayType *source_type, llvm::ArrayType *target_type, TypeRef const &target_elem,
+  TypeRef const &source_elem, ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  const auto from = LlvmEntrySpill(llvm_val, name + ".from", ctx);
+  const auto into = LlvmEntryAlloca(target_type, name + ".into", ctx);
+
+  // One element per pass: the index runs from 0 up to the length.
+  const auto i64 = llvm::Type::getInt64Ty(*ctx->Context);
+  const auto i0 = llvm::ConstantInt::get(i64, 0);
+  const auto llvm_fn = ctx->Builder.GetInsertBlock()->getParent();
+  const auto before = ctx->Builder.GetInsertBlock();
+  const auto loop_bb = llvm::BasicBlock::Create(*ctx->Context, name + ".loop", llvm_fn);
+  const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, name + ".done", llvm_fn);
+  ctx->Builder.CreateBr(loop_bb);
+  ctx->Builder.SetInsertPoint(loop_bb);
+  const auto index = ctx->Builder.CreatePHI(i64, 2, name + ".index");
+  index->addIncoming(i0, before);
+  const auto elem = ctx->Builder.CreateLoad(
+    source_type->getElementType(), ctx->Builder.CreateInBoundsGEP(source_type, from, {i0, index}), name + ".elem");
+  const auto coerced = CoerceToSlot(elem, target_elem, source_elem, sm, name + ".elem", ctx);
+  ctx->Builder.CreateStore(coerced, ctx->Builder.CreateInBoundsGEP(target_type, into, {i0, index}));
+
+  // The element's coercion may have left the loop's block ("CoerceToVariant" through memory), so the back edge is
+  // from wherever it ended.
+  const auto next = ctx->Builder.CreateAdd(index, llvm::ConstantInt::get(i64, 1), name + ".next", true, true);
+  index->addIncoming(next, ctx->Builder.GetInsertBlock());
+  ctx->Builder.CreateCondBr(
+    ctx->Builder.CreateICmpULT(next, llvm::ConstantInt::get(i64, target_type->getNumElements())), loop_bb, done_bb);
+  ctx->Builder.SetInsertPoint(done_bb);
+  return ctx->Builder.CreateLoad(target_type, into, name + ".result");
+}
+
 auto spp::codegen::PackedConstant(
   llvm::Type *type, Vec<Pair<std::uint64_t, llvm::Constant*>> const &parts, LlvmCtx *ctx) -> llvm::Constant* {
   auto const &dl = ctx->Module->getDataLayout();
@@ -511,15 +543,32 @@ auto spp::codegen::CoerceToSlot(
     const auto target_args = target.Symbol->TypeArgRefs();
     const auto source_args = source.Symbol->TypeArgRefs();
     if (target_args.size() == source_args.size()) {
+      // A large one is coerced through memory, as a large array is: built as a value ("insertvalue"), it could not be
+      // emitted ("LowerLargeAggregates").
+      const auto in_memory = not llvm::isa<llvm::Constant>(llvm_val)
+        and IsLargeAggregate(target_llvm_type, ctx->Module.get());
+      const auto from = in_memory ? LlvmEntrySpill(llvm_val, name + ".tup.from", ctx) : nullptr;
+      const auto into = in_memory ? LlvmEntryAlloca(target_llvm_type, name + ".tup.into", ctx) : nullptr;
+
       auto elems = Vec<Pair<unsigned, llvm::Value*>>();
       for (auto i = 0uz; i < target_args.size(); ++i) {
         if (IsValuelessType(GetLlvmTypeOf(target_args[i], ctx))) { continue; }
         const auto elem_name = name + ".tup." + std::to_string(i);
-        auto elem = ctx->Builder.CreateExtractValue(
-          llvm_val, {GetPhysicalFieldIndex(*source.Symbol->LlvmInfo, i)}, elem_name + ".from");
+        const auto from_index = GetPhysicalFieldIndex(*source.Symbol->LlvmInfo, i);
+        const auto into_index = GetPhysicalFieldIndex(*target.Symbol->LlvmInfo, i);
+        auto elem = in_memory
+          ? ctx->Builder.CreateLoad(
+            source_llvm_type->getStructElementType(from_index),
+            ctx->Builder.CreateStructGEP(source_llvm_type, from, from_index), elem_name + ".from")
+          : ctx->Builder.CreateExtractValue(llvm_val, {from_index}, elem_name + ".from");
         elem = CoerceToSlot(elem, target_args[i], source_args[i], sm, elem_name, ctx);
-        elems.emplace_back(GetPhysicalFieldIndex(*target.Symbol->LlvmInfo, i), elem);
+        if (not in_memory) {
+          elems.emplace_back(into_index, elem);
+          continue;
+        }
+        ctx->Builder.CreateStore(elem, ctx->Builder.CreateStructGEP(target_llvm_type, into, into_index));
       }
+      if (in_memory) { return ctx->Builder.CreateLoad(target_llvm_type, into, name + ".tup"); }
       return BuildAggregate(target_llvm_type, elems, name + ".tup", ctx);
     }
   }
@@ -532,6 +581,13 @@ auto spp::codegen::CoerceToSlot(
       and target_arr_type->getNumElements() == source_arr_type->getNumElements()) {
       const auto target_elem = target.Symbol->TypeArgRef("T");
       const auto source_elem = source.Symbol->TypeArgRef("T");
+
+      // A large one is coerced through memory, an element per pass of a loop: built as a value ("insertvalue"), it
+      // could not be emitted ("LowerLargeAggregates"), and its elements would be unrolled.
+      if (not llvm::isa<llvm::Constant>(llvm_val) and IsLargeAggregate(target_arr_type, ctx->Module.get())) {
+        return CoerceArrayInMemory(
+          llvm_val, source_arr_type, target_arr_type, target_elem, source_elem, sm, name + ".arr", ctx);
+      }
       auto elems = Vec<Pair<unsigned, llvm::Value*>>();
       for (auto i = 0u; i < static_cast<unsigned>(target_arr_type->getNumElements()); ++i) {
         const auto elem_name = name + ".arr." + std::to_string(i);
