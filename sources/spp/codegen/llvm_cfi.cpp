@@ -8,6 +8,7 @@ import spp.codegen.llvm_support;
 import spp.codegen.llvm_target;
 import spp.utils.features;
 import spp.utils.ice;
+import spp.utils.strings;
 import spp.utils.types;
 import llvm;
 import std;
@@ -22,10 +23,6 @@ namespace spp::codegen {
   /// A coroutine's resume and destroy types, which the functions its lowering
   /// splits it into keep ("StampCfiCoroutine").
   static constexpr char kCfiCoroMd[] = "spp.cfi.coro";
-
-  /// A 32-bit FNV-1a hash: stable across builds and platforms,
-  /// so a build stays reproducible.
-  static auto Fnv32(const StrView text) -> std::uint32_t;
 
   /// Metadata holding "types", each as an "i32".
   static auto CfiMd(llvm::LLVMContext &ctx, const std::initializer_list<std::uint32_t> types) -> llvm::MDNode*;
@@ -62,15 +59,6 @@ namespace spp::codegen {
   static auto TypeCfiFunctions(llvm::Module &llvm_mod) -> void;
 }
 
-auto spp::codegen::Fnv32(const StrView text) -> std::uint32_t {
-  auto hash = 2166136261u;
-  for (const auto c : text) {
-    hash ^= static_cast<unsigned char>(c);
-    hash *= 16777619u;
-  }
-  return hash;
-}
-
 auto spp::codegen::CfiMd(llvm::LLVMContext &ctx, const std::initializer_list<std::uint32_t> types) -> llvm::MDNode* {
   auto ops = spp::Vec<llvm::Metadata*>();
   const auto i32 = llvm::Type::getInt32Ty(ctx);
@@ -83,16 +71,16 @@ auto spp::codegen::CfiMd(llvm::LLVMContext &ctx, const std::initializer_list<std
 auto spp::codegen::CfiGenType(
   TypeRef const &gen_sup, const CoroEdge edge) -> std::uint32_t {
   const auto which = edge == CoroEdge::Destroy ? "destroy " : "resume ";
-  return Fnv32(which + mangle::MangleTypeName(*gen_sup.Symbol));
+  return utils::strings::Fnv1a32(which + mangle::MangleTypeName(*gen_sup.Symbol));
 }
 
 auto spp::codegen::CfiClosureEnvDropType() -> std::uint32_t {
-  return Fnv32("closure env drop");
+  return utils::strings::Fnv1a32("closure env drop");
 }
 
 auto spp::codegen::CfiDynSlotType(const StrView signature) -> std::uint32_t {
   // Prefixed apart from any function type ("fn ...").
-  return Fnv32("dyn " + Str(signature));
+  return utils::strings::Fnv1a32("dyn " + Str(signature));
 }
 
 auto spp::codegen::KcfiBundles(
@@ -135,7 +123,7 @@ auto spp::codegen::CfiFnType(
   // mangled and hashed for CFI.
   const auto args = fn_sup.Symbol->TypeArgRef("Args");
   const auto out = fn_sup.Symbol->TypeArgRef("Out");
-  return Fnv32(
+  return utils::strings::Fnv1a32(
     "fn " + mangle::MangleTypeName(*args.Symbol) +
     " -> " + mangle::MangleTypeName(*out.Symbol));
 }

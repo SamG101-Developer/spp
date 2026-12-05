@@ -50,4 +50,9 @@ namespace spp::utils::strings {
   /// escape sequences (e.g. "\n"). Multi-byte UTF-8 bytes pass
   /// through unchanged.
   SPP_EXP_FUN auto DecodeStringLiteral(StrView token_data) -> Str;
+
+  /// The FNV-1a hash of "text"'s bytes, 64- and 32-bit. Stable across builds and hosts: symbol name hashes
+  /// ("$h..."), the line table's function hashes (sppc computes the same, backtrace/common.h) and CFI type ids.
+  SPP_EXP_FUN auto Fnv1a64(StrView text) -> std::uint64_t;
+  SPP_EXP_FUN auto Fnv1a32(StrView text) -> std::uint32_t;
 }
