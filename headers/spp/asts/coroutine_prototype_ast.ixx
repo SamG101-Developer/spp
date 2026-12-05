@@ -38,7 +38,7 @@ SPP_EXP_CLS struct spp::asts::CoroutinePrototypeAst final : FunctionPrototypeAst
   auto IsCoroutine() const -> bool override;
 
   auto GenerateLlvmDeclaration(
-    ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> Shared<codegen::LlvmFnWrapper> override;
+    ScopeManager *sm, codegen::LlvmCtx *ctx) -> Shared<codegen::LlvmFnWrapper> override;
 
   SPP_ATTR_NODISCARD auto LowersToCoroutine() const -> bool override;
 

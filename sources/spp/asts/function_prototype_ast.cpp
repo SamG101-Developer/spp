@@ -170,11 +170,10 @@ auto spp::asts::FunctionPrototypeAst::ToString() const -> Str {
 }
 
 auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> Shared<codegen::LlvmFnWrapper> {
+  ScopeManager *sm, codegen::LlvmCtx *ctx) -> Shared<codegen::LlvmFnWrapper> {
   IMPORT_UTILS;
   // Generate the return and parameter types.
-  auto [is_generic, llvm_ret_type, llvm_param_types] = _IsPureGn(
-    sm, meta, ctx);
+  auto [is_generic, llvm_ret_type, llvm_param_types] = _IsPureGn(sm, ctx);
 
   if (not is_generic) {
     // An ffi function is declared under the symbol its annotation
@@ -801,7 +800,7 @@ auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager *sm, CompilerMetaData *, codegen::LlvmCtx *ctx) -> llvm::Value* {
   // Create the declaration, but not the definition, of the
   // function. This allows for order-agnostic behaviour.
   sm->MoveToNextScope();
@@ -813,14 +812,14 @@ auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
   _OwnerCtx = ctx;
 
   // Handle the main function prototype.
-  GenerateLlvmDeclaration(sm, meta, ctx);
+  GenerateLlvmDeclaration(sm, ctx);
 
   // Handle generic substitutions of a function.
   for (auto const &sub : _GnSubstitutions) {
     if (not sub.IsRequired or not sub.IsConcrete) { continue; }
     sub.Proto->_OwnerCtx = ctx;
     auto tm = sm->NewManagerAt(sub.WalkScope());
-    sub.Proto->GenerateLlvmDeclaration(&tm, meta, ctx);
+    sub.Proto->GenerateLlvmDeclaration(&tm, ctx);
   }
 
   // Manual scope skipping.
@@ -1176,7 +1175,7 @@ auto spp::asts::FunctionPrototypeAst::_DeduceMockClsType() const -> Shared<TypeA
 }
 
 auto spp::asts::FunctionPrototypeAst::_IsPureGn(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx const *ctx) const
+  ScopeManager *sm, LlvmCtx const *ctx) const
   -> Tup<bool, llvm::Type*, Vec<llvm::Type*>> {
   //
   IMPORT_UTILS;

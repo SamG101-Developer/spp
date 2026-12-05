@@ -90,7 +90,7 @@ namespace spp::codegen {
   static auto CoerceToFnValue(
     llvm::Value *llvm_val, TypeRef const &target,
     TypeRef const &source, ScopeManager const &sm,
-    LlvmCtx const *ctx) -> llvm::Value*;
+    LlvmCtx *ctx) -> llvm::Value*;
 
   /// A member placed into a variant ("S32" into "S32 or Str"),
   /// or a variant into a wider one ("S32 or Str" into "S32 or Str
@@ -244,7 +244,7 @@ auto spp::codegen::FieldOffset(llvm::Type *type, const unsigned index, LlvmCtx *
 auto spp::codegen::CoerceToFnValue(
   llvm::Value *llvm_val, TypeRef const &target,
   TypeRef const &source, ScopeManager const &sm,
-  LlvmCtx const *ctx) -> llvm::Value* {
+  LlvmCtx *ctx) -> llvm::Value* {
   // A named function carries nothing at runtime, so whatever was
   // loaded for it is dropped and the chosen overload built. One
   // with no overload to build is an error here: passing on the
@@ -252,13 +252,11 @@ auto spp::codegen::CoerceToFnValue(
   namespace fv = analyse::utils::fn_values;
   if (llvm_val == nullptr or not fv::NamesFnInto(source, target, *sm.CurrentScope)) { return llvm_val; }
   const auto fn = fv::FindFnValue(source, target, sm);
-  const auto into = " into " + target.Symbol->FqName()->ToString();
-  if (fn == nullptr) { Ice("no overload of a function value was found for its function type" + into); }
-  if (fn->GetLlvmFn() == nullptr or fn->GetLlvmFn()->Target == nullptr) {
-    Ice("the overload of a function value has no llvm function: " + fn->PrintSignature("") + into);
+  if (fn == nullptr) {
+    Ice("no overload of a function value was found for its function type into " + target.Symbol->FqName()->ToString());
   }
   const auto fn_sup = analyse::utils::marker_sups::FindFnSup(*target.Symbol->FqName(), *sm.CurrentScope);
-  return BuildFnValue(*fn->GetLlvmFn()->Target, fn_sup, ctx);
+  return BuildFnValue(*FnOf(*fn, sm, ctx), fn_sup, ctx);
 }
 
 auto spp::codegen::CoerceToVariant(

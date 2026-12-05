@@ -385,8 +385,8 @@ auto spp::asts::CoroutinePrototypeAst::IsCoroutine() const -> bool {
 
 
 auto spp::asts::CoroutinePrototypeAst::GenerateLlvmDeclaration(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> Shared<codegen::LlvmFnWrapper> {
-  auto llvm_fn = FunctionPrototypeAst::GenerateLlvmDeclaration(sm, meta, ctx);
+  ScopeManager *sm, codegen::LlvmCtx *ctx) -> Shared<codegen::LlvmFnWrapper> {
+  auto llvm_fn = FunctionPrototypeAst::GenerateLlvmDeclaration(sm, ctx);
   if (_IsOnce) { _ForceInlineBorrowedYield(); }
   return llvm_fn;
 }

@@ -9,6 +9,7 @@ import std;
 
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TypeAst);
 use(spp::codegen, struct FnParamAttrs);
 use(spp::codegen, struct LlvmFnWrapper);
@@ -39,6 +40,12 @@ namespace spp::codegen {
   SPP_EXP_FUN auto GetOrAddTargetIntoCurrentModule(
     llvm::Function const &target,
     llvm::Module &current_module) -> llvm::Function*;
+
+  /// The llvm function of "proto" (a call's target, a "drop", a function used as a value), in the module being
+  /// emitted. One nothing has declared yet (an instance only codegen reaches) is declared first, into the module that
+  /// owns its definition, from the scope its signature is read in ("GetDeclarationScope"). Ices if it cannot be.
+  SPP_EXP_FUN auto FnOf(
+    asts::FunctionPrototypeAst &proto, ScopeManager const &sm, LlvmCtx *ctx) -> llvm::Function*;
 
   /// The global constant equivalent of the above function; "cmp" statements can
   /// be defined in one module, and accessed in another, so again we need to

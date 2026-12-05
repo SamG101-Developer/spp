@@ -646,27 +646,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
       closure_call, expected_ret_ref, actual_ret_ref, *sm, "closure.ret" + closure_uid, ctx);
   }
 
-  // For generically converted function prototypes, generate
-  // their llvm declaration in-walk if it is still missing.
-  if (ResolvedProto()->GetLlvmFn() == nullptr) {
-    auto tm = sm->NewManagerAt(const_cast<Scope*>(_OverloadInfo->OverloadScope));
-    const auto owner_ctx = ResolvedProto()->OwnerCtx();
-    ResolvedProto()->GenerateLlvmDeclaration(
-      &tm, meta, owner_ctx != nullptr ? owner_ctx : ctx);
-  }
-
+  // The target, declared into the module the call is emitted into (and declared at all first, for an instance only
+  // this call reached: "FnOf").
   const auto uid = "." + Uid();
-  if (ResolvedProto()->GetLlvmFn() == nullptr) {
-    Ice(*this, *sm->CurrentScope, "Call target has no llvm declaration: " + ResolvedProto()->PrintSignature(""));
-  }
-
-  // Because we have individual modules for each compilation
-  // unit, the declaration for the target has to be added to
-  // the module the call is being emitted into.
-  auto llvm_func = ResolvedProto()->GetLlvmFn()->Target;
-  SPP_ASSERT(llvm_func != nullptr);
-  llvm_func = codegen::GetOrAddTargetIntoCurrentModule(
-    *llvm_func, *ctx->Module);
+  const auto llvm_func = codegen::FnOf(*ResolvedProto(), *sm, ctx);
 
   // The arguments have already been reordered to match the
   // parameters, so the two line up index for index.

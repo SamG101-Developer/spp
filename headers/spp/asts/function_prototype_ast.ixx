@@ -322,7 +322,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   virtual auto GenerateLlvmDeclaration(
     ScopeManager *sm,
-    CompilerMetaData *meta,
     LlvmCtx *ctx)
     -> Shared<LlvmFnWrapper>;
 
@@ -445,7 +444,7 @@ protected:
     CompilerMetaData *meta, Ast const *at) -> void;
 
   SPP_ATTR_NODISCARD auto _IsPureGn(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx const *ctx) const
+    ScopeManager *sm, LlvmCtx const *ctx) const
     -> Tup<bool, llvm::Type*, Vec<llvm::Type*>>;
 
   /// Emit the body of every instantiation registered against

@@ -106,32 +106,20 @@ auto spp::codegen::EmitDrop(
       spp::Ice("a value of " + type_sym.FqName()->ToString() + ", with its own destructor, is destroyed with a part missing");
     }
 
-    // A "drop" reached only through this path may not have
-    // been declared yet, because nothing in the source
-    // ever called it. Declare it into the module that owns
-    // its definition, exactly as a written call site would.
-    // Declared from its own scope, where its signature's names ("self: Self", a substitution's bindings) resolve.
-    if (drop_proto->GetLlvmFn() == nullptr) {
-      const auto owner_ctx = drop_proto->OwnerCtx();
-      auto tm = sm->NewManagerAt(drop_proto->GetDeclarationScope());
-      drop_proto->GenerateLlvmDeclaration(&tm, meta, owner_ctx != nullptr ? owner_ctx : ctx);
-    }
+    // A "drop" reached only through this path may not have been declared yet, because nothing in the source ever
+    // called it ("FnOf" declares it).
+    const auto drop_func = FnOf(*drop_proto, *sm, ctx);
 
-    if (drop_proto->GetLlvmFn() != nullptr) {
-      const auto drop_func = GetOrAddTargetIntoCurrentModule(
-        *drop_proto->GetLlvmFn()->Target, *ctx->Module);
-
-      // Destroying a value consumes it, so "drop" takes "self"
-      // by move, which lowers to the value itself rather than
-      // to a pointer to it. The value is loaded out of the
-      // storage this is destroying through, as what "drop"
-      // takes: its own "self" parameter's type, which a "self"
-      // by move always has. "type_sym" may be a bound generic
-      // parameter, which names no layout of its own.
-      const auto self_ty = drop_proto->GetLlvmFn()->Target->getFunctionType()->getParamType(0);
-      const auto self_val = ctx->Builder.CreateLoad(self_ty, ptr, "drop.self" + uid);
-      ctx->Builder.CreateCall(drop_func, {self_val});
-    }
+    // Destroying a value consumes it, so "drop" takes "self"
+    // by move, which lowers to the value itself rather than
+    // to a pointer to it. The value is loaded out of the
+    // storage this is destroying through, as what "drop"
+    // takes: its own "self" parameter's type, which a "self"
+    // by move always has. "type_sym" may be a bound generic
+    // parameter, which names no layout of its own.
+    const auto self_ty = drop_func->getFunctionType()->getParamType(0);
+    const auto self_val = ctx->Builder.CreateLoad(self_ty, ptr, "drop.self" + uid);
+    ctx->Builder.CreateCall(drop_func, {self_val});
     return;
   }
 

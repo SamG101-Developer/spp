@@ -2,13 +2,16 @@ module;
 #include <spp/macros.hpp>
 
 module spp.codegen.llvm_fn;
+import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.asts.function_prototype_ast;
 import spp.asts.type_ast;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_target;
 import spp.codegen.llvm_type;
+import spp.utils.ice;
 import spp.utils.types;
 import std;
 
@@ -54,6 +57,19 @@ auto spp::codegen::GetOrAddTargetIntoCurrentModule(
   mirror->setAttributes(target.getAttributes());
   mirror->setCallingConv(target.getCallingConv());
   return mirror;
+}
+
+auto spp::codegen::FnOf(
+  asts::FunctionPrototypeAst &proto, analyse::scopes::ScopeManager const &sm, LlvmCtx *ctx) -> llvm::Function* {
+  if (proto.GetLlvmFn() == nullptr) {
+    auto tm = sm.NewManagerAt(proto.GetDeclarationScope());
+    const auto owner_ctx = proto.OwnerCtx();
+    proto.GenerateLlvmDeclaration(&tm, owner_ctx != nullptr ? owner_ctx : ctx);
+  }
+  if (proto.GetLlvmFn() == nullptr or proto.GetLlvmFn()->Target == nullptr) {
+    spp::Ice("a function reached by codegen has no llvm declaration: " + proto.PrintSignature(""));
+  }
+  return GetOrAddTargetIntoCurrentModule(*proto.GetLlvmFn()->Target, *ctx->Module);
 }
 
 auto spp::codegen::GetOrAddGlobalIntoCurrentModule(
