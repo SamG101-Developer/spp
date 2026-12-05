@@ -109,8 +109,7 @@ auto spp::codegen::RetagVariant(
 
   // Zero the slot first: a wider target's payload tail is not
   // copied, and a target with no payload is all tag.
-  const auto target_slot = LlvmEntryAlloca(target_llvm_type, name + ".to.slot", ctx);
-  ctx->Builder.CreateStore(llvm::Constant::getNullValue(target_llvm_type), target_slot);
+  const auto target_slot = LlvmEntrySpill(llvm::Constant::getNullValue(target_llvm_type), name + ".to.slot", ctx);
   ctx->Builder.CreateStore(
     target_tag, GetVariantTagPtr(target_slot, target_llvm_type, name + ".to.tag.ptr", ctx));
 
