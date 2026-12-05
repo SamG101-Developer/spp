@@ -40,12 +40,20 @@ namespace spp::codegen {
 
   /// The variant at "source_ptr" re-tagged as "target" through "map", into a
   /// new zeroed slot: the tag stored, and the payload copied over, as much of
-  /// it as the smaller of the two payloads holds. Widening and narrowing share
-  /// this with inversely built maps.
+  /// it as the smaller of the two payloads holds. The tag is loaded as one of
+  /// all the source's tags, which a narrowing's map does not cover. Widening
+  /// and narrowing share this, each with its map as source tag to target tag.
   static auto RetagVariant(
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
-    Vec<Pair<std::uint64_t, std::uint64_t>> const &map, std::uint64_t source_count,
+    Vec<Pair<std::uint64_t, std::uint64_t>> const &map, Scope const &scope,
     Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+
+  /// For each member of the variant "members_of", in order, its index and its tag in the variant "in". None when "in"
+  /// lacks one of them, or either is not a variant: widening maps the source's members into the target, narrowing
+  /// the target's into the source.
+  static auto MemberTagsIn(
+    TypeRef const &members_of, TypeRef const &in,
+    Scope const &scope) -> Opt<Vec<Pair<std::uint64_t, std::uint64_t>>>;
 
   /// A pattern can name a type narrower than any one alternative
   /// of its subject. For example, given a condition of the type
@@ -96,7 +104,7 @@ auto spp::codegen::TranslateVariantTag(
 /// [CHECKED]
 auto spp::codegen::RetagVariant(
   llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
-  Vec<Pair<std::uint64_t, std::uint64_t>> const &map, const std::uint64_t source_count,
+  Vec<Pair<std::uint64_t, std::uint64_t>> const &map, Scope const &scope,
   Str const &name, LlvmCtx *ctx) -> llvm::Value* {
   // Nothing to re-tag if the target has no members; and both types must have
   // an LLVM lowering.
@@ -109,6 +117,7 @@ auto spp::codegen::RetagVariant(
 
   // Load the variant tag from the source variant, using the source type. Then,
   // translate the source's tag, using the target's numbering.
+  const auto source_count = analyse::utils::type_members::VariantMemberRefs(source, scope).size();
   const auto source_tag = LoadVariantTag(
     source_ptr, source_llvm_type, source_count, name + ".from.tag", ctx);
   const auto target_tag = TranslateVariantTag(source_tag, map, name, ctx);
@@ -241,53 +250,45 @@ auto spp::codegen::StoreVariant(
     GetVariantPayloadPtr(llvm_slot, llvm_variant_type, name + ".payload.ptr", ctx));
 }
 
+auto spp::codegen::MemberTagsIn(
+  TypeRef const &members_of, TypeRef const &in,
+  Scope const &scope) -> Opt<Vec<Pair<std::uint64_t, std::uint64_t>>> {
+  using namespace analyse::utils;
+  if (not type_predicates::IsTypeVariant(members_of, scope) or not type_predicates::IsTypeVariant(in, scope)) {
+    return Nullopt;
+  }
+  auto map = Vec<Pair<std::uint64_t, std::uint64_t>>();
+  const auto members = type_members::VariantMemberRefs(members_of, scope);
+  for (auto i = 0uz; i < members.size(); ++i) {
+    const auto tag = GetVariantIndexOfMember(in, members[i], scope);
+    if (not tag.has_value()) { return Nullopt; }
+    map.emplace_back(static_cast<std::uint64_t>(i), *tag);
+  }
+  return map;
+}
+
 /// [CHECKED]
 auto spp::codegen::WidenVariant(
   llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
   Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
-  using namespace analyse::utils;
-  // If the source or the target is not a variant, then no widening can take
-  // place.
-  if (not type_predicates::IsTypeVariant(target, scope)
-    or not type_predicates::IsTypeVariant(source, scope)) {
-    return nullptr;
-  }
-
-  // Where each of the source's members sits in the target. Any member the
-  // target lacks means this is not a widening.
-  auto map = Vec<Pair<std::uint64_t, std::uint64_t>>();
-  const auto source_members = type_members::VariantMemberRefs(source, scope);
-  for (auto i = 0uz; i < source_members.size(); ++i) {
-    const auto target_tag = GetVariantIndexOfMember(target, source_members[i], scope);
-    if (not target_tag.has_value()) { return nullptr; }
-    map.emplace_back(static_cast<std::uint64_t>(i), *target_tag);
-  }
-  return RetagVariant(source_ptr, source, target, map, source_members.size(), name, ctx);
+  // Where each of the source's members sits in the target: one the target
+  // lacks means this is not a widening. The map is source tag to target tag.
+  const auto map = MemberTagsIn(source, target, scope);
+  if (not map.has_value()) { return nullptr; }
+  return RetagVariant(source_ptr, source, target, *map, scope, name, ctx);
 }
 
 /// [CHECKED]
 auto spp::codegen::NarrowVariant(
   llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
   Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
-  using namespace analyse::utils;
-  // If the source or the target is not a variant, then no narrowing can take
-  // place.
-  if (not type_predicates::IsTypeVariant(target, scope)
-    or not type_predicates::IsTypeVariant(source, scope)) {
-    return nullptr;
-  }
-
-  // Where each of the target's members sits in the source. Any member the
-  // source lacks means this is not a sub-variant.
-  auto map = Vec<Pair<std::uint64_t, std::uint64_t>>();
-  const auto target_members = type_members::VariantMemberRefs(target, scope);
-  for (auto i = 0uz; i < target_members.size(); ++i) {
-    const auto source_tag = GetVariantIndexOfMember(source, target_members[i], scope);
-    if (not source_tag.has_value()) { return nullptr; }
-    map.emplace_back(*source_tag, static_cast<std::uint64_t>(i));
-  }
-  const auto source_count = type_members::VariantMemberRefs(source, scope).size();
-  return RetagVariant(source_ptr, source, target, map, source_count, name, ctx);
+  // Where each of the target's members sits in the source: one the source
+  // lacks means this is not a sub-variant. Swapped, so the map is source tag
+  // to target tag, as widening's is.
+  auto map = MemberTagsIn(target, source, scope);
+  if (not map.has_value()) { return nullptr; }
+  for (auto &[from, into] : *map) { std::swap(from, into); }
+  return RetagVariant(source_ptr, source, target, *map, scope, name, ctx);
 }
 
 auto spp::codegen::NarrowedLevel(
