@@ -97,8 +97,8 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.vector.Vec.fwd_mut", Bind<&fn_impls::SimpleCoroVectorFwd>());
 
   Register(map, "std.generator.Gen.send", fn_impls::StdGeneratorSend);
-  Register(map, "std.generator.Gen.drop", fn_impls::StdGeneratorDrop);
-  Register(map, "std.generator.GenOnce.drop", fn_impls::StdGeneratorDrop);
+  Register(map, "std.generator.Gen.drop", fn_impls::StdMemOpsDrop);
+  Register(map, "std.generator.GenOnce.drop", fn_impls::StdMemOpsDrop);
   Register(map, "std.generator.GenOnce.send", fn_impls::StdGeneratorSend);
 
   Register(map, "std.string_view.StrView.slice_ref", Bind<&fn_impls::SimpleCoroViewSlice>());
@@ -108,10 +108,10 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.view.View.index_mut", Bind<&fn_impls::SimpleCoroViewIndex>());
   Register(map, "std.view.View.slice_ref", Bind<&fn_impls::SimpleCoroViewSlice>());
   Register(map, "std.view.View.slice_mut", Bind<&fn_impls::SimpleCoroViewSlice>());
-  Register(map, "std.view.View.iter_ref", Bind<&fn_impls::SimpleCoroViewIter>(false, true));
-  Register(map, "std.view.View.iter_mut", Bind<&fn_impls::SimpleCoroViewIter>(false, true));
-  Register(map, "std.view.View.reverse_iter_ref", Bind<&fn_impls::SimpleCoroViewIter>(true, true));
-  Register(map, "std.view.View.reverse_iter_mut", Bind<&fn_impls::SimpleCoroViewIter>(true, true));
+  Register(map, "std.view.View.iter_ref", Bind<&fn_impls::SimpleCoroViewIter>(false));
+  Register(map, "std.view.View.iter_mut", Bind<&fn_impls::SimpleCoroViewIter>(false));
+  Register(map, "std.view.View.reverse_iter_ref", Bind<&fn_impls::SimpleCoroViewIter>(true));
+  Register(map, "std.view.View.reverse_iter_mut", Bind<&fn_impls::SimpleCoroViewIter>(true));
 
   Register(map, "std.mem.pointer.NonNull.read", fn_impls::StdNonNullRead);
   Register(map, "std.mem.pointer.NonNull.write", fn_impls::StdNonNullWrite);
@@ -127,10 +127,10 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.mem.pointer.NonNull.pointee_align", Bind<&fn_impls::SimpleNonNullPointeeLayout>(true));
   Register(map, "std.mem.pointer.NonNull.drop_pointee", fn_impls::StdNonNullDropPointee, nullptr, "T");
   Register(map, "std.dynamic.is_exactly", fn_impls::StdDynamicIsExactly, nullptr, "", nullptr, {"Derived", "Base"});
-  Register(map, "std.dynamic.narrow_ref", Bind<&fn_impls::SimpleCoroDynNarrow>());
-  Register(map, "std.dynamic.narrow_mut", Bind<&fn_impls::SimpleCoroDynNarrow>());
-  Register(map, "std.dynamic.narrow_pointer", fn_impls::StdDynamicNarrowPointer);
-  Register(map, "std.mem.pointer.NonNull.from_ptr_inner", fn_impls::StdNonNullFromPtrInner);
+  Register(map, "std.dynamic.narrow_ref", Bind<&fn_impls::SimpleDynNarrow>(true));
+  Register(map, "std.dynamic.narrow_mut", Bind<&fn_impls::SimpleDynNarrow>(true));
+  Register(map, "std.dynamic.narrow_pointer", Bind<&fn_impls::SimpleDynNarrow>(false));
+  Register(map, "std.mem.pointer.NonNull.from_ptr_inner", fn_impls::StdNonNullFromMut);
   Register(map, "std.mem.pointer.NonNull.dangling", fn_impls::StdNonNullDangling);
   Register(map, "std.mem.pointer.Ptr.null", fn_impls::StdPtrNull);
   Register(map, "std.mem.pointer.Ptr.is_null", fn_impls::StdPtrIsNull);

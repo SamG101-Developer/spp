@@ -178,9 +178,10 @@ export namespace spp::codegen::fn_impls {
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, bool reverse) -> void;
 
   /// Shared codegen for a coroutine that hands out the elements of a
-  /// dynamically-sized view one at a time, using a loop and counter strategy.
+  /// dynamically-sized view one at a time, borrowed, using a loop and counter
+  /// strategy.
   auto SimpleCoroViewIter(
-    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, bool reverse, bool borrow) -> void;
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, bool reverse) -> void;
 
   /// Shared logic for the two NonNull forwarding calls, to &T and &mut T - in
   /// S++ they are different but in LLVM it's the same pointer technique. Todo:
@@ -189,18 +190,15 @@ export namespace spp::codegen::fn_impls {
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx) -> void;
 
   /// "std::dynamic::narrow_ref"/"narrow_mut": "cor [Derived: Base, Base](w:
-  /// &dyn Base) -> GenOnce[&Derived]", the data pointer, unchecked.
-  auto SimpleCoroDynNarrow(
-    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx) -> void;
+  /// &dyn Base) -> GenOnce[&Derived]", the data pointer, unchecked, yielded
+  /// ("yields"); "narrow_pointer": "(p: NonNull[dyn Base]) -> NonNull[Derived]",
+  /// the data pointer returned.
+  auto SimpleDynNarrow(
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, bool yields) -> void;
 
   /// "std::dynamic::is_exactly": "[Derived: Base, Base](w: &dyn Base) ->
   /// Bool", the vtable compared with "Derived"'s for "dyn Base".
   auto StdDynamicIsExactly(
-    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
-
-  /// "std::dynamic::narrow_pointer": "[Derived: Base, Base](p: NonNull[dyn
-  /// Base]) -> NonNull[Derived]", the data pointer, unchecked.
-  auto StdDynamicNarrowPointer(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
 
   /// The array wrapper of the above lowering codegen for the contiguous view
@@ -248,8 +246,6 @@ export namespace spp::codegen::fn_impls {
 
   auto StdGeneratorSend(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
-  auto StdGeneratorDrop(
-    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
 
   auto StdFunctionFunMovDrop(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
@@ -273,8 +269,6 @@ export namespace spp::codegen::fn_impls {
   /// storage: "T"'s destruction, or for a "dyn" type the vtable's
   /// drop helper's.
   auto StdNonNullDropPointee(
-    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
-  auto StdNonNullFromPtrInner(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
   auto StdNonNullFromMut(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
