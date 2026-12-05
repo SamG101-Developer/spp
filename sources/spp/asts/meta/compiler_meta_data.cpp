@@ -54,7 +54,6 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   TypeAnalysisTypeScope = nullptr;
   AllowMoveDeref = false;
   LlvmEndBB = nullptr;
-  LlvmWantAddress = false;
   LlvmAssignmentTarget = nullptr;
   LlvmCaseCondition = nullptr;
   LlvmPhi = nullptr;
@@ -138,7 +137,6 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.TypeAnalysisTypeScope = TypeAnalysisTypeScope;
   s.AllowMoveDeref = AllowMoveDeref;
   s.LlvmEndBB = LlvmEndBB;
-  s.LlvmWantAddress = LlvmWantAddress;
   s.LlvmAssignmentTarget = LlvmAssignmentTarget;
   s.LlvmCaseCondition = LlvmCaseCondition;
   s.LlvmPhi = LlvmPhi;
@@ -197,7 +195,6 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   TypeAnalysisTypeScope = state.TypeAnalysisTypeScope;
   AllowMoveDeref = state.AllowMoveDeref;
   LlvmEndBB = state.LlvmEndBB;
-  LlvmWantAddress = state.LlvmWantAddress;
   LlvmAssignmentTarget = state.LlvmAssignmentTarget;
   LlvmCaseCondition = state.LlvmCaseCondition;
   LlvmPhi = state.LlvmPhi;

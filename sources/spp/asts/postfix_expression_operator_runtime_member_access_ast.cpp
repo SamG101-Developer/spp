@@ -267,11 +267,18 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen
   // into.
   if (_MappedFwd != nullptr) { return _MappedFwd->Stage11_CodeGen(sm, meta, ctx); }
 
-  // This expression names storage, so it can produce either the
-  // address of the field or the value held in it: assignment
-  // targets and borrows want the address, every other context the
-  // value.
-  const auto want_address = meta->LlvmWantAddress;
+  // The value held in the field. Fields are never borrows (the second class borrow rules forbid storing one), so the
+  // field's own lowered type is always the type held in the slot.
+  const auto field_ptr = FieldPtr(sm, meta, ctx);
+  if (field_ptr == nullptr) { return nullptr; }
+  const auto field_llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
+  return ctx->Builder.CreateLoad(field_llvm_type, field_ptr, "member_access.field");
+}
+
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::FieldPtr(
+  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  IMPORT_UTILS_AND_UID;
+  if (_MappedFwd != nullptr) { return codegen::LlvmPlaceAddr(*_MappedFwd, sm, meta, ctx); }
   const auto uid = "." + Uid();
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
   const auto base_ptr = _EmitBasePtr(lhs_ref, uid, sm, meta, ctx);
@@ -282,13 +289,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen
   // not valid ir.
   const auto field_llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
   if (codegen::IsValuelessType(field_llvm_type)) { return nullptr; }
-  const auto field_ptr = _EmitFieldPtr(lhs_ref, base_ptr, uid, sm, ctx);
-  if (want_address) { return field_ptr; }
-
-  // Fields are never borrows (the second class borrow rules
-  // forbid storing one), so the field's own lowered type is
-  // always the type held in the slot.
-  return ctx->Builder.CreateLoad(field_llvm_type, field_ptr, "member_access.field" + uid);
+  return _EmitFieldPtr(lhs_ref, base_ptr, uid, sm, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
@@ -298,8 +299,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   // of "a.b". A place has one ("LlvmAddrOf": a symbol's storage,
   // a field's, what a borrow or a deref "p@" points at), so a write
   // through it ("p@.a = 1") reaches the object itself.
-  const auto _meta_guard = MetaGuard(meta);
-  meta->LlvmWantAddress = false;
   if (IsRuntimeMemberAccess(Lhs) or IsDeref(Lhs) or lhs_ref.IsBorrowed()
     or sm->CurrentScope->FindVarSymbolOutermost(*Lhs).first != nullptr) {
     return codegen::LlvmAddrOf(*Lhs, sm, meta, ctx);

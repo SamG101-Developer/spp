@@ -272,12 +272,6 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// The LLVM meta context containing the LLVM context, module,
   /// builder, etc. Overarching, persistent, LLVM context fields.
 
-  /// Set when a consumer ast of an expression needs the address
-  /// of the storage it is naming, like an assignment target or
-  /// borrow argument, rather than the value. Only expressions
-  /// naming storage need it.
-  bool LlvmWantAddress;
-
   /// Stage 11 versions of the assignment target fields, needed
   /// for detecting handles etc.
   llvm::Value *LlvmAssignmentTarget;

@@ -29,6 +29,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.LlvmMaterialize;
 import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_drop;
@@ -398,34 +399,10 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
   // finalises the expression swapping support.
   auto llvm_lhs_locs = Vec<llvm::Value*>{};
   llvm_lhs_locs.reserve(Lhs.size());
+  // Each is its place's address ("codegen::LlvmPlaceAddr"): "a = v" a variable's storage (loading it would yield the
+  // value), "x.y = v" the field's, "x@ = v" what the borrow points at.
   for (auto i = 0uz; i < Lhs.size(); ++i) {
-    auto llvm_lhs = static_cast<llvm::Value*>(nullptr);
-
-    // The statement "x@ = v" writes through a borrow: the target is the borrow
-    // pointer itself.
-    if (IsDeref(Lhs[i].get())) {
-      const auto inner = Lhs[i]->To<PostfixExpressionAst>()->Lhs.get();
-      llvm_lhs = inner->Stage11_CodeGen(sm, meta, ctx);
-    }
-
-    // The statement "a = v" targets the variable's allocation directly (loading
-    // it would yield the rvalue).
-    else if (Lhs[i]->To<IdentifierAst>() != nullptr) {
-      const auto var_sym = sm->CurrentScope->FindVarSymbol(
-        Lhs[i]->To<IdentifierAst>());
-      SPP_ASSERT(var_sym->LlvmInfo->Alloca != nullptr);
-      llvm_lhs = var_sym->LlvmInfo->Alloca;
-    }
-
-    // The statement "x.y = v" (attribute): ask the runtime member access for
-    // the field's address rather than its value.
-    else {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->LlvmWantAddress = true;
-      llvm_lhs = Lhs[i]->Stage11_CodeGen(sm, meta, ctx);
-    }
-
-    llvm_lhs_locs.emplace_back(llvm_lhs);
+    llvm_lhs_locs.emplace_back(codegen::LlvmPlaceAddr(*Lhs[i], sm, meta, ctx));
   }
 
   // Now that every value and location has been computed off the

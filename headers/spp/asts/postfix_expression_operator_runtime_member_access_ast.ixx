@@ -44,6 +44,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
 
   auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
 
+  /// The address of the field this names: what an assignment to it writes, and what a borrow of it is
+  /// ("codegen::LlvmPlaceAddr"). Null for a field carrying no value, which has no storage.
+  auto FieldPtr(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value*;
+
   auto EvaluateCompTime(
     ScopeManager *sm, CompilerMetaData *meta) -> void override;
 

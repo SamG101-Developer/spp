@@ -8,20 +8,19 @@ import llvm;
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct IdentifierAst);
 
 namespace spp::codegen {
-  /// A single place to materialise anything at the LLVM level, where we might
-  /// need to hand out an address to a temporary.
-  SPP_EXP_FUN auto LlvmMaterialize(
+  /// The address of the place an expression names: a variable's (or a "cmp"
+  /// global's) storage, a field's ("a.b"), what a borrow "x@" points at. Anything
+  /// else (a call result, a literal) is generated into a stack slot of its own,
+  /// whose address is handed out. What an assignment writes to.
+  SPP_EXP_FUN auto LlvmPlaceAddr(
     ExpressionAst &ast, ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx) -> IdentifierAst*;
+    LlvmCtx *ctx) -> llvm::Value*;
 
-  /// Get the address of the storage an expression names, which is what a borrow
-  /// of it lowers to. A member access generates the address of its field, a
-  /// symbolic expression uses its symbol's allocation, and anything else (a
-  /// call result, a literal) is materialised into a temporary so there is an
-  /// address to hand out.
+  /// The address a borrow of an expression lowers to: an expression that is
+  /// already a borrow is its own (a re-borrow, a forwarding call's result);
+  /// anything else, its place's ("LlvmPlaceAddr").
   SPP_EXP_FUN auto LlvmAddrOf(
     ExpressionAst &ast, ScopeManager *sm, CompilerMetaData *meta,
     LlvmCtx *ctx) -> llvm::Value*;
