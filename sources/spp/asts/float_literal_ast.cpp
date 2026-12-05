@@ -179,17 +179,8 @@ auto spp::asts::FloatLiteralAst::FromText(
 
 auto spp::asts::FloatLiteralAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  // Get the type of the float literal.
-  const auto type_ref = InferTypeRef(sm, meta).WithoutConvention();
-  auto llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
-
-  // If come from stage10 cmp statement, register the float
-  // type here, in case it hasn't been reached yet by the
-  // class prototypes.
-  if (llvm_type == nullptr) {
-    codegen::EnsureLlvmTypeComplete(*type_ref.Symbol, *sm, ctx);
-    llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
-  }
+  // The literal's type, lowered on first use if no class prototype has been yet ("LlvmTypeOfSymbol").
+  const auto llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
 
   // Read in the type's own format, as comp-time arithmetic is.
   // An "F8" has no llvm float: it is its bits, an "i8".
