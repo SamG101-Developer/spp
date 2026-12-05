@@ -58,6 +58,11 @@ namespace spp::codegen::builtins {
   /// overloads, so it reads the mutable scope manager and the metadata.
   static auto NeedsDropAtCompTime(
     ct::CompTimeCtx const &ctx) -> Unique<asts::BooleanLiteralAst>;
+
+  /// Generate the mapping of all S++ functions tagged with "!intrinsic" to the
+  /// llvm function generator, and optionally the c++ comptime function
+  /// generator.
+  static auto MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl>;
 }
 
 auto spp::codegen::builtins::NeedsDropAtCompTime(

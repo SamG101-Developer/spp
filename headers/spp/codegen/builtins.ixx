@@ -64,11 +64,6 @@ SPP_EXP_CLS struct spp::codegen::builtins::LoweredFnImpl {
 };
 
 namespace spp::codegen::builtins {
-  /// Generate the mapping of all S++ functions tagged with "!intrinsic" to the
-  /// llvm function generator, and optionally the c++ comptime function
-  /// generator.
-  auto MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl>;
-
   /// The static const map that will hold the lookup map, so that it only has to
   /// be generated once.
   SPP_EXP_FUN extern const Map<Str, LoweredFnImpl> kBuiltinFuncs;
