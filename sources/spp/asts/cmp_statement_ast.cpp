@@ -358,18 +358,12 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
     SPP_ASSERT(sm->CurrentScope == _Scope);
   }
 
-  // No generation for $ types.
-  const auto llvm_type = codegen::GetLlvmTypeOf(
-    TypeRef::Of(*Type, *sm->CurrentScope), ctx);
-
   // A type with no layout ("T" in an uninstantiated "sup"
   // template) has no constant to emit, and neither has one only
-  // written in terms of such a parameter ("Unit[T]"): its llvm
-  // struct is an unsized placeholder, not the instance's. Nor
-  // has a value naming such a parameter ("k + 1_uz", Stage 7).
-  // The use site folds the value instead.
-  if (llvm_type == nullptr
-    or not type_predicates::IsTypeConcrete(*Type, *sm->CurrentScope)
+  // written in terms of such a parameter ("Unit[T]"). Nor has a
+  // value naming such a parameter ("k + 1_uz", Stage 7). The
+  // use site folds the value instead.
+  if (not type_predicates::IsTypeConcrete(*Type, *sm->CurrentScope)
     or (Value != nullptr and not analyse::scopes::IsClosedCompId(sm->CurrentScope->CompIdOf(*Value)))) {
     if (owns_scope) {
       sm->SkipSubtree(sm->CurrentScope);
@@ -377,6 +371,8 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
     }
     return nullptr;
   }
+  const auto llvm_type = codegen::GetLlvmTypeOf(TypeRef::Of(*Type, *sm->CurrentScope), ctx);
+  SPP_ASSERT(llvm_type != nullptr);
 
   // Generate the value in a constant context. A "cmp" generic
   // parameter reaches here through a placeholder with no "Value"

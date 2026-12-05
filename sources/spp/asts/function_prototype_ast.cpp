@@ -1222,11 +1222,12 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
     }
   }
 
-  // Check if any of the types failed to convert. Any failed
-  // conversions indicate a generic.
-  const auto all_types_converted = llvm_ret_type != nullptr
-    and genex::all_of(llvm_param_types, [](auto const &x) { return x != nullptr; });
-  return {not all_types_converted, llvm_ret_type, llvm_param_types};
+  // Past the generic checks above, every type is one an instance names, so each lowers: one that does not is a
+  // generic the checks above missed.
+  if (llvm_ret_type == nullptr or genex::any_of(llvm_param_types, [](auto const *x) { return x == nullptr; })) {
+    Ice(*Name, *sm->CurrentScope, "a type in a non-generic signature did not lower");
+  }
+  return {false, llvm_ret_type, llvm_param_types};
 }
 
 auto spp::asts::FunctionPrototypeAst::AnalysePendingDefaults(

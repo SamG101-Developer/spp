@@ -126,6 +126,9 @@ auto spp::codegen::ShapeOf(
   auto const &sym = *ref.Symbol->AsBound();
   const auto is = [&](asts::TypeAst const &tmpl) { return ref.IsA(tmpl, scope); };
 
+  // A generic parameter still unbound ("T" in a template) stands for no type yet.
+  if (sym.IsGn()) { return TypeShape::Unlaid; }
+
   // A mock first: reached through its scope it has an empty definition, which would read as a struct.
   if (sym.IsMock()) { return TypeShape::FnPair; }
   if (is(*VOID)) { return TypeShape::Void; }

@@ -447,6 +447,14 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   // Todo: error if attribute's default value if a comp generic
   //  value?? Also TEST THIS
 
+  // A template has no layout: only its instances are laid out, so it is
+  // never lowered (its attributes name unbound parameters). An empty pack's
+  // template is its own only instance.
+  const auto is_empty_pack = type_sym->InstanceOf == nullptr and type_sym->Type != nullptr
+    and type_sym->Type->GnParamGroup->Params.size() == 1 and type_sym->Type->GnParamGroup->GetVariadicParam() !=
+    nullptr;
+  if (not type_sym->IsConcrete and not is_empty_pack) { return; }
+
   // Non-struct types are compiler known special types, so
   // don't have any field generation. Things like numbers,
   // booleans, functions etc.
@@ -457,11 +465,6 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   if (lt == nullptr or not llvm::isa<llvm::StructType>(lt)) {
     return;
   }
-
-  const auto is_empty_pack = type_sym->InstanceOf == nullptr and type_sym->Type != nullptr
-    and type_sym->Type->GnParamGroup->Params.size() == 1 and type_sym->Type->GnParamGroup->GetVariadicParam() !=
-    nullptr;
-  if (not type_sym->IsConcrete and not is_empty_pack) { return; }
 
   // Next we need to handle tuples (anonymous index-attribute
   // based classes) vs standard struct classes.
