@@ -559,9 +559,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   const auto llvm_closure_ty = llvm::cast<llvm::StructType>(
     codegen::GetLlvmTypeOf(InferTypeRef(sm, meta), ctx));
 
-  const auto with_fn = ctx->Builder.CreateInsertValue(
-    llvm::PoisonValue::get(llvm_closure_ty), llvm_fn, {0}, "closure.obj.fn" + uid);
-  return ctx->Builder.CreateInsertValue(with_fn, env, {1}, "closure.obj" + uid);
+  return codegen::BuildAggregate(llvm_closure_ty, {{0, llvm_fn}, {1, env}}, "closure.obj" + uid, ctx);
 }
 
 auto spp::asts::ClosureExpressionAst::InferType(
