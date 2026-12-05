@@ -64,6 +64,14 @@ namespace spp::codegen {
     llvm::Function const &target, TypeRef const &fn_sup,
     LlvmCtx const *ctx) -> llvm::Constant*;
 
+  /// The runtime's "sppc_malloc" ("ptr(usize)") and "sppc_free" ("void(ptr)"), declared into the module being emitted:
+  /// what a closure's heap environment and a coroutine's frame are allocated and freed with.
+  SPP_EXP_FUN auto SppcMallocFn(LlvmCtx const *ctx) -> llvm::Function*;
+  SPP_EXP_FUN auto SppcFreeFn(LlvmCtx const *ctx) -> llvm::Function*;
+
+  /// "void(ptr)": the type of a drop helper (a closure's "drop_captures", a "dyn" vtable's drop slot).
+  SPP_EXP_FUN auto DropFnType(LlvmCtx const *ctx) -> llvm::FunctionType*;
+
   /// A closure's environment type is a header of an "i8" saying whether the
   /// environment owns its storage (heap => 1) or not (stack => 0) and a pointer
   /// to the function dropping its captures ("void(ptr env)", null when none

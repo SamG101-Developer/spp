@@ -124,6 +124,20 @@ auto spp::codegen::BuildFnValue(
   return llvm::ConstantStruct::get(FatPtrType(ctx), fields);
 }
 
+auto spp::codegen::SppcMallocFn(LlvmCtx const *ctx) -> llvm::Function* {
+  const auto fn_ty = llvm::FunctionType::get(
+    llvm::PointerType::get(*ctx->Context, 0), {TargetSizeType(*ctx->Context)}, false);
+  return llvm::cast<llvm::Function>(ctx->Module->getOrInsertFunction("sppc_malloc", fn_ty).getCallee());
+}
+
+auto spp::codegen::SppcFreeFn(LlvmCtx const *ctx) -> llvm::Function* {
+  return llvm::cast<llvm::Function>(ctx->Module->getOrInsertFunction("sppc_free", DropFnType(ctx)).getCallee());
+}
+
+auto spp::codegen::DropFnType(LlvmCtx const *ctx) -> llvm::FunctionType* {
+  return llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {llvm::PointerType::get(*ctx->Context, 0)}, false);
+}
+
 auto spp::codegen::ClosureEnvType(
   Vec<llvm::Type*> const &capture_tys, const StrView name,
   LlvmCtx const *ctx) -> llvm::StructType* {
@@ -179,11 +193,9 @@ auto spp::codegen::EmitNewClosureEnv(
     env = LlvmEntryAlloca(env_ty, Str(name) + ".alloca", ctx);
   }
   else {
-    const auto size_ty = TargetSizeType(*ctx->Context);
-    const auto malloc_fn = ctx->Module->getOrInsertFunction(
-      "sppc_malloc", llvm::FunctionType::get(llvm::PointerType::get(*ctx->Context, 0), {size_ty}, false));
     const auto size = ctx->Module->getDataLayout().getTypeAllocSize(env_ty).getFixedValue();
-    env = ctx->Builder.CreateCall(malloc_fn, {llvm::ConstantInt::get(size_ty, size)}, Str(name) + ".heap");
+    env = ctx->Builder.CreateCall(
+      SppcMallocFn(ctx), {llvm::ConstantInt::get(TargetSizeType(*ctx->Context), size)}, Str(name) + ".heap");
   }
 
   // Record where it lives, and what drops its captures, once:
@@ -223,10 +235,7 @@ auto spp::codegen::EmitReleaseClosureEnv(
   builder.CreateCondBr(builder.CreateIsNotNull(owned), free_bb, done_bb);
 
   builder.SetInsertPoint(free_bb);
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-  const auto llvm_free = ctx->Module->getOrInsertFunction(
-    "sppc_free", llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {ptr_ty}, false));
-  builder.CreateCall(llvm_free, {env});
+  builder.CreateCall(SppcFreeFn(ctx), {env});
   builder.CreateBr(done_bb);
 
   builder.SetInsertPoint(done_bb);
@@ -251,9 +260,7 @@ auto spp::codegen::EmitDropClosureEnv(
   builder.CreateCondBr(builder.CreateIsNotNull(drop_captures), call_bb, done_bb);
 
   builder.SetInsertPoint(call_bb);
-  builder.CreateCall(
-    llvm::FunctionType::get(llvm::Type::getVoidTy(*ctx->Context), {ptr_ty}, false), drop_captures, {env},
-    CfiClosureEnvDropCallBundles(ctx));
+  builder.CreateCall(DropFnType(ctx), drop_captures, {env}, CfiClosureEnvDropCallBundles(ctx));
   builder.CreateBr(done_bb);
 
   builder.SetInsertPoint(done_bb);

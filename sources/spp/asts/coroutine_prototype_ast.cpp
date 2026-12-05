@@ -49,43 +49,6 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
-namespace spp::asts {
-  /// The runtime's allocator. A coroutine frame is allocated
-  /// and released by the coroutine itself rather then through
-  /// the S++ allocator types.
-  /// Todo: Move to stack only coroutine frame allocation?
-  static auto CoroFrameAllocFn(
-    spp::codegen::LlvmCtx const *ctx)
-    -> llvm::Function*;
-
-  /// The runtime's release. Provides the other half of the above
-  /// allocation function.
-  /// Todo: Remove once the stack allocation is in place.
-  static auto CoroFrameFreeFn(
-    spp::codegen::LlvmCtx const *ctx)
-    -> llvm::Function*;
-}
-
-auto spp::asts::CoroFrameAllocFn(
-  spp::codegen::LlvmCtx const *ctx)
-  -> llvm::Function* {
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-  const auto size_ty = spp::codegen::TargetSizeType(*ctx->Context);
-  const auto fn_ty = llvm::FunctionType::get(ptr_ty, {size_ty}, false);
-  return llvm::cast<llvm::Function>(
-    ctx->Module->getOrInsertFunction("sppc_malloc", fn_ty).getCallee());
-}
-
-auto spp::asts::CoroFrameFreeFn(
-  spp::codegen::LlvmCtx const *ctx)
-  -> llvm::Function* {
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-  const auto void_ty = llvm::Type::getVoidTy(*ctx->Context);
-  const auto fn_ty = llvm::FunctionType::get(void_ty, {ptr_ty}, false);
-  return llvm::cast<llvm::Function>(
-    ctx->Module->getOrInsertFunction("sppc_free", fn_ty).getCallee());
-}
-
 SPP_MOD_BEGIN
 spp::asts::CoroutinePrototypeAst::CoroutinePrototypeAst(
   decltype(Annotations) &&annotations,
@@ -235,11 +198,13 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
 
   // The size is only known once the frame has been laid out,
   // which is why it is an intrinsic and not a constant here.
+  // The frame comes from the runtime's allocator, not the S++
+  // allocator types. Todo: stack-only coroutine frames?
   ctx->Builder.SetInsertPoint(dyn_alloc_bb);
   const auto coro_size = ctx->Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_size, {llvm_size_ty}, {}, {}, "coro.size" + uid);
   const auto coro_alloc_mem = ctx->Builder.CreateCall(
-    CoroFrameAllocFn(ctx), {coro_size}, "coro.alloc.mem" + uid);
+    codegen::SppcMallocFn(ctx), {coro_size}, "coro.alloc.mem" + uid);
   ctx->Builder.CreateBr(begin_bb);
 
   // Null on the non-allocating edge: that is what tells llvm the
@@ -383,7 +348,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   ctx->Builder.CreateCondBr(coro_was_alloced, free_bb, suspend_bb);
 
   ctx->Builder.SetInsertPoint(free_bb);
-  ctx->Builder.CreateCall(CoroFrameFreeFn(ctx), {coro_free_mem});
+  ctx->Builder.CreateCall(codegen::SppcFreeFn(ctx), {coro_free_mem});
   ctx->Builder.CreateBr(suspend_bb);
 
   // Final suspend: end the coroutine and return the handle. Like the cleanup block, this was created detached so a
