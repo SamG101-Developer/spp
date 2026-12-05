@@ -8,7 +8,6 @@
 #include <llvm/Target/TargetMachine.h>
 #include <llvm/Transforms/IPO/GlobalDCE.h>
 #include <llvm/Transforms/IPO/Internalize.h>
-#include <llvm/Transforms/Utils/Cloning.h>
 #include <llvm/Transforms/Utils/Mem2Reg.h>
 
 #include <spp/macros.hpp>
@@ -176,10 +175,14 @@ auto spp::codegen::RunOptimizationPipeline(
 }
 
 auto spp::codegen::LinkIntoLtoModule(
-  void *dest_module, void *src_module) -> bool {
-  auto &dest = *static_cast<llvm::Module*>(dest_module);
-  auto clone = llvm::CloneModule(*static_cast<llvm::Module*>(src_module));
-  return not llvm::Linker::linkModules(dest, std::move(clone));
+  void *dest_module, void *const *src_modules, const unsigned long count) -> long {
+  auto linker = llvm::Linker(*static_cast<llvm::Module*>(dest_module));
+  auto failed = -1l;
+  for (auto i = 0ul; i < count; ++i) {
+    auto src = Unique<llvm::Module>(static_cast<llvm::Module*>(src_modules[i]));
+    if (failed < 0 and linker.linkInModule(std::move(src))) { failed = static_cast<long>(i); }
+  }
+  return failed;
 }
 
 auto spp::codegen::RunInternalizePass(
