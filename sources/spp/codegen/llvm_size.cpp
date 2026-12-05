@@ -168,8 +168,10 @@ auto spp::codegen::LayoutOf(
   }
 
   // A mock is a function used as a value, so it shares a
-  // function value's shape.
-  if (IsTypeFunction(ref, scope) or sym.IsMock()) {
+  // function value's shape. "Generated[Yield]" is lowered to
+  // the same pair (see "RegisterLlvmTypeInfo"), though it is
+  // declared with no attributes to walk.
+  if (IsTypeFunction(ref, scope) or sym.IsMock() or ref.IsA(*GENERATED, scope)) {
     return FatPtrLayout();
   }
 
