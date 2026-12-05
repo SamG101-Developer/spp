@@ -19,6 +19,7 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.utils.interner;
 import spp.utils.numbers;
+import spp.utils.strings;
 import genex;
 
 namespace spp::codegen::mangle {
@@ -90,14 +91,6 @@ namespace spp::codegen::mangle {
     asts::TypeAst const &type)
     -> Str;
 
-  /// A 64-bit FNV-1a hash of "text": stable across builds and
-  /// platforms, unlike "std::hash".
-  static auto StableHash(StrView text) -> std::uint64_t;
-
-  /// "StableHash" as 16 hex digits.
-  static auto HashHex(
-    Str const &text)
-    -> Str;
 
   static auto MangleTypeNameResolvingSelf(
     analyse::scopes::TypeSymbol const &type_sym)
@@ -112,16 +105,18 @@ namespace spp::codegen::mangle {
 auto spp::codegen::mangle::MangleTypeId(
   analyse::scopes::Scope const &scope, const analyse::scopes::TypeId id,
   analyse::scopes::TypeSymbol const *naming) -> Str {
-  const auto named = scope.TypeAstOf(id);
-  const auto out = named != nullptr and named->GetConvention() != nullptr
-    ? named->GetConvention()->ToString()
+  // The convention from the key ("&", "&mut "), then the type by its symbol; spelled from a type built off the key only
+  // when there is none to name it.
+  const auto conv = analyse::scopes::HeaderOf(id).Conv;
+  const auto out = conv != 0
+    ? analyse::scopes::ConventionAstOf(static_cast<asts::ConventionTag>(conv))->ToString()
     : Str();
-  auto const *const sym = scope.FindTypeSymbolById(analyse::scopes::BareOf(id));
-  return out + (sym != nullptr and sym != naming
-    ? MangleTypeName(*sym)
-    : named != nullptr
-    ? named->WithoutConvention()->ToString()
-    : Str("?"));
+  const auto bare = analyse::scopes::BareOf(id);
+  if (auto const *const sym = scope.FindTypeSymbolById(bare); sym != nullptr and sym != naming) {
+    return out + MangleTypeName(*sym);
+  }
+  const auto named = scope.TypeAstOf(bare);
+  return out + (named != nullptr ? named->ToString() : Str("?"));
 }
 
 auto spp::codegen::mangle::MangleTypeArg(
@@ -245,29 +240,6 @@ auto spp::codegen::mangle::ShortTypeName(
   if (last->Name.starts_with("$closure$")) { return out + "{closure}"; }
   out += last->Name;
   return args.empty() ? out : out + "[" + join(args, ", ") + "]";
-}
-
-auto spp::codegen::mangle::StableHash(
-  const StrView text)
-  -> std::uint64_t {
-  auto hash = static_cast<std::uint64_t>(14695981039346656037ull);
-  for (const auto c : text) {
-    hash ^= static_cast<unsigned char>(c);
-    hash *= 1099511628211ull;
-  }
-  return hash;
-}
-
-auto spp::codegen::mangle::HashHex(
-  Str const &text)
-  -> Str {
-  auto hash = StableHash(text);
-  auto out = Str(16, '0');
-  for (auto i = 16uz; i > 0; --i) {
-    out[i - 1] = "0123456789abcdef"[hash & 0xf];
-    hash >>= 4;
-  }
-  return out;
 }
 
 auto spp::codegen::mangle::MangleTypeNameResolvingSelf(
@@ -425,7 +397,7 @@ auto spp::codegen::mangle::MangleFnName(
   }
   readable += "::" + fun_proto.Name->Val;
   if (not owner_gns.empty()) { readable += "[" + owner_readable + "]"; }
-  return readable + "$h" + HashHex(full);
+  return readable + std::format("$h{:016x}", utils::strings::Fnv1a64(full));
 }
 
 auto spp::codegen::mangle::MangleClosureName(
