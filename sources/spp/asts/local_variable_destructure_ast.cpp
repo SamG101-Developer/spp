@@ -86,16 +86,11 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
 
     // Narrowing the type is not enough on its own when the value is a variant: its members live behind the
     // discriminant, so a member read against the variant's own address lands on the discriminant rather than on the
-    // field. The flow symbol is given its own llvm info to write into, because it shares the condition's up to here
-    // and narrowing through that would move the condition itself onto the payload. The address is found as a case
-    // pattern's is, level by level ("codegen::NarrowedPayloadPtr").
+    // field. The flow symbol is pointed at the payload as a case pattern's is ("codegen::NarrowFlowSymbol").
     if (_FlowSymbol != nullptr and _CondSymbol != nullptr and _CondSymbol->LlvmInfo->Alloca != nullptr
       and type_predicates::IsTypeVariant(
         TypeRef::ForKindCheck(*_CondSymbol->Type->WithoutConvention(), *sm->CurrentScope), *sm->CurrentScope)) {
-      const auto payload = codegen::NarrowedPayloadPtr(
-        _CondSymbol->LlvmInfo->Alloca, _CondSymbol->Type, _FlowSymbol->Type, *sm->CurrentScope, "destructure", ctx);
-      _FlowSymbol->LlvmInfo = MakeShared<codegen::LlvmVarSymbolInfo>();
-      _FlowSymbol->LlvmInfo->Alloca = payload;
+      codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, _FlowSymbol->Type, *sm->CurrentScope, "destructure", ctx);
     }
   }
 

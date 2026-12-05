@@ -9,6 +9,7 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct TypeAst);
 
 namespace spp::codegen {
@@ -75,16 +76,14 @@ namespace spp::codegen {
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
     Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 
-  /// Where a pattern narrowing a variant subject to "pattern_type" binds
-  /// from: the subject's storage at "subject_ptr", of "subject_type" (read
-  /// through first, for a borrow), stepped into payload by payload. Each
-  /// level of the pattern selects a member of the subject it applies to,
-  /// whose payload is the subject of the level below ("Some[Some[T]]" on
-  /// "Opt[Opt[T]]"); a pattern naming several members at once ("is
-  /// Opt[S32](..)" on "Some[S32] or None or GenDone") binds the value
-  /// re-tagged as that narrower variant ("NarrowVariant"). Values are named
-  /// "<label>.<what>.<uid>.<level>".
-  SPP_EXP_FUN auto NarrowedPayloadPtr(
-    llvm::Value *subject_ptr, Shared<TypeAst> subject_type, Shared<TypeAst> pattern_type,
-    Scope const &scope, Str const &label, LlvmCtx *ctx) -> llvm::Value*;
+  /// Point "flow", the flow-typed symbol narrowing the variant "cond" to
+  /// "pattern_type" (a "case" pattern's, a narrowing "let"'s), at where it
+  /// binds from: the payload that pattern names in "cond"'s storage,
+  /// stepped into level by level. "flow" is given llvm info of its own,
+  /// since it shares "cond"'s until now, and narrowing through that would
+  /// move "cond" itself onto the payload for the rest of the function.
+  /// Values are named "<label>.<what>.<uid>.<level>".
+  SPP_EXP_FUN auto NarrowFlowSymbol(
+    VariableSymbol &flow, VariableSymbol const &cond, Shared<TypeAst> pattern_type,
+    Scope const &scope, Str const &label, LlvmCtx *ctx) -> void;
 }

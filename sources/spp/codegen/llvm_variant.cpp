@@ -29,6 +29,19 @@ use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts, TypeAst);
 
 namespace spp::codegen {
+  /// Where a pattern narrowing a variant subject to "pattern_type" binds
+  /// from: the subject's storage at "subject_ptr", of "subject_type" (read
+  /// through first, for a borrow), stepped into payload by payload. Each
+  /// level of the pattern selects a member of the subject it applies to,
+  /// whose payload is the subject of the level below ("Some[Some[T]]" on
+  /// "Opt[Opt[T]]"); a pattern naming several members at once ("is
+  /// Opt[S32](..)" on "Some[S32] or None or GenDone") binds the value
+  /// re-tagged as that narrower variant ("NarrowVariant"). Values are named
+  /// "<label>.<what>.<uid>.<level>".
+  static auto NarrowedPayloadPtr(
+    llvm::Value *subject_ptr, Shared<TypeAst> subject_type, Shared<TypeAst> pattern_type,
+    Scope const &scope, Str const &label, LlvmCtx *ctx) -> llvm::Value*;
+
   /// "source_tag" translated through "map" (each pair a source tag and the
   /// target tag for it), as a chain of selects, innermost first.
   static auto TranslateVariantTag(
@@ -315,6 +328,14 @@ auto spp::codegen::NarrowedLevel(
     }
   }
   return {nullptr, nullptr};
+}
+
+auto spp::codegen::NarrowFlowSymbol(
+  analyse::scopes::VariableSymbol &flow, analyse::scopes::VariableSymbol const &cond, Shared<TypeAst> pattern_type,
+  Scope const &scope, Str const &label, LlvmCtx *ctx) -> void {
+  const auto payload = NarrowedPayloadPtr(cond.LlvmInfo->Alloca, cond.Type, std::move(pattern_type), scope, label, ctx);
+  flow.LlvmInfo = MakeShared<LlvmVarSymbolInfo>();
+  flow.LlvmInfo->Alloca = payload;
 }
 
 auto spp::codegen::NarrowedPayloadPtr(

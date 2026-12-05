@@ -191,17 +191,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
     }
     SPP_ASSERT(_CondSymbol->LlvmInfo->Alloca != nullptr);
 
-    const auto current_ptr = codegen::NarrowedPayloadPtr(
-      _CondSymbol->LlvmInfo->Alloca, _CondSymbol->Type, Type, *sm->CurrentScope, "case.pattern", ctx);
-
-    // Set the alloca into the flow symbol (more precisely typed).
-    // The flow symbol shares the condition symbol's llvm info up
-    // to this point, so it is given its own here: writing the
-    // payload address through the shared info would narrow the
-    // condition symbol itself onto the payload for the remainder
-    // of the enclosing function.
-    _FlowSymbol->LlvmInfo = MakeShared<codegen::LlvmVarSymbolInfo>();
-    _FlowSymbol->LlvmInfo->Alloca = current_ptr;
+    codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, Type, *sm->CurrentScope, "case.pattern", ctx);
     _DeclareFlowSymbol(*sm);
   }
 
