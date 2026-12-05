@@ -8,6 +8,7 @@ import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_target;
+import spp.codegen.llvm_type;
 import spp.utils.types;
 import std;
 
@@ -97,10 +98,7 @@ auto spp::codegen::BuildFnValue(
   const auto llvm_mod = ctx->Module.get();
   const auto callee = GetOrAddTargetIntoCurrentModule(target, *llvm_mod);
   const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-  auto type_hex = Str(8, '0');
-  auto t = CfiFnType(fn_sup);
-  for (auto i = 8uz; i > 0; --i, t >>= 4) { type_hex[i - 1] = "0123456789abcdef"[t & 0xfu]; }
-  const auto thunk_name = callee->getName().str() + ".as_value." + type_hex;
+  const auto thunk_name = callee->getName().str() + std::format(".as_value.{:08x}", CfiFnType(fn_sup));
 
   auto thunk = llvm_mod->getFunction(thunk_name);
   if (thunk == nullptr) {
@@ -123,7 +121,7 @@ auto spp::codegen::BuildFnValue(
   }
 
   llvm::Constant *const fields[] = {thunk, llvm::ConstantPointerNull::get(ptr_ty)};
-  return llvm::ConstantStruct::get(llvm::StructType::get(*ctx->Context, {ptr_ty, ptr_ty}), fields);
+  return llvm::ConstantStruct::get(FatPtrType(ctx), fields);
 }
 
 auto spp::codegen::ClosureEnvType(
@@ -142,7 +140,7 @@ auto spp::codegen::ApplyFnAttrs(llvm::Function &fn, Vec<FnParamAttrs> const &par
     const auto j = first + i;
     fn.addParamAttr(j, llvm::Attribute::NoUndef);
 
-    // A borrow lowered to something other than a pointer (a "dyn" type's "{data, vtable}" pair, "DynBorrowType"):
+    // A borrow lowered to something other than a pointer (a "dyn" type's "{data, vtable}" pair, "FatPtrType"):
     // the pointer attributes have nothing to apply to.
     if (not param.IsBorrow or not fn.getArg(j)->getType()->isPointerTy()) { continue; }
     fn.addParamAttr(j, llvm::Attribute::NonNull);
