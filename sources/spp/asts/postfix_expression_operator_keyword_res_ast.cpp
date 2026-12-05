@@ -165,66 +165,30 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // store the potential argument into the send slot of the
   // env, resume the coroutine, then use the yielded value.
 
-  // Step 0: Retrieve the correct generator environment from
-  // the llvm context, keyed by the address of the generator's
-  // storage. The left-hand-side is not necessarily a bare
-  // identifier - it can be a field, an element, or a temporary -
-  // so it is resolved to an address rather than to a symbol.
+  // Step 0: the generator's storage. The left-hand-side is not
+  // necessarily a bare identifier - it can be a field, an
+  // element, or a temporary - so it is resolved to an address
+  // rather than to a symbol.
   const auto llvm_generator_addr = codegen::LlvmAddrOf(*Lhs, sm, meta, ctx);
-  const auto llvm_generator_it = ctx->LlvmGenerators.find(llvm_generator_addr);
 
-  // A generator that was produced by a coroutine call in this function was registered when that call was generated.
-  // One that arrived as a value was not: "loop item in self", inside a coroutine taking another generator as "self",
-  // resumes something this function never called. Its handle is not lost though - it is the first field of the
-  // generator value itself, which is exactly what the call site extracts before registering - so rebuild the
-  // environment from the value in storage, the same way and with the same field.
-  //
-  // The registered handle is the call's own SSA value, which only
-  // dominates uses in the block it was made in: a generator that
-  // was assigned in a "case" branch is resumed after the merge,
-  // so anywhere else the handle is reloaded from storage instead.
-  const auto registered_is_local = [&] {
-    if (llvm_generator_it == ctx->LlvmGenerators.end()) { return false; }
-    const auto inst = llvm::dyn_cast<llvm::Instruction>(llvm_generator_it->second->Handle);
-    return inst == nullptr or inst->getParent() == ctx->Builder.GetInsertBlock();
-  }();
-
-  auto rebuilt_generator = Unique<codegen::LlvmGenerator>(nullptr);
-  if (not registered_is_local) {
-    const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-    const auto lhs_type_sym = lhs_ref.Symbol;
-
-    const auto no_env_msg = Str(
-      "No generator environment was registered for this resumption, "
-      "and none could be rebuilt from the value. The resumed value is "
-      "generator-typed but carries no coroutine handle, so there is "
-      "nothing to resume");
-    if (lhs_type_sym == nullptr or lhs_type_sym->LlvmInfo->LlvmType == nullptr) {
-      Ice(*this, *sm->CurrentScope, no_env_msg);
-    }
-
-    // "Gen"/"GenOnce" lower to the handle itself, a plain
-    // pointer, so there is no struct to index into - the
-    // storage holds the handle directly. That is the shape a
-    // "Gen" returned by an ordinary function has. A class
-    // superimposing one carries it in its first field.
-    const auto llvm_gen_type = lhs_type_sym->LlvmInfo->LlvmType;
-    const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(
-      lhs_ref.WithoutConvention(), *sm->CurrentScope)
-      ? llvm_generator_addr
-      : codegen::EmitPartPtr(
-        llvm_gen_type, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot", ctx);
-    const auto llvm_handle = ctx->Builder.CreateLoad(
-      ctx->Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
-
-    rebuilt_generator = MakeUnique<codegen::LlvmGenerator>();
-    rebuilt_generator->Handle = llvm_handle;
-    rebuilt_generator->State = codegen::GetLlvmGeneratorStateFromHandle(llvm_handle, ctx);
+  // The handle is read from the generator's storage at every "res": it lowers to the handle itself ("Gen", "GenOnce",
+  // a plain pointer, so the storage holds it directly) or carries it in its first field (a class superimposing one).
+  // Read here, it dominates the use wherever the generator was made: in this function, in a "case" branch before the
+  // merge, or by a caller ("loop item in self", a generator taken as "self").
+  const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
+  const auto lhs_type_sym = lhs_ref.Symbol;
+  if (lhs_type_sym == nullptr or lhs_type_sym->LlvmInfo->LlvmType == nullptr) {
+    Ice(*this, *sm->CurrentScope, "a resumed generator-typed value has no layout, so no coroutine handle to resume");
   }
-
-  const auto &llvm_generator_env = rebuilt_generator != nullptr
-    ? rebuilt_generator
-    : llvm_generator_it->second;
+  const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(lhs_ref.WithoutConvention(), *sm->CurrentScope)
+    ? llvm_generator_addr
+    : codegen::EmitPartPtr(
+      lhs_type_sym->LlvmInfo->LlvmType, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot",
+      ctx);
+  const auto llvm_handle = ctx->Builder.CreateLoad(ctx->Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
+  auto llvm_generator_env = MakeUnique<codegen::LlvmGenerator>();
+  llvm_generator_env->Handle = llvm_handle;
+  llvm_generator_env->State = codegen::GetLlvmGeneratorStateFromHandle(llvm_handle, ctx);
 
   // The yielded value is read with the yield type's own layout, because that is what the "gen" expression stored
   // into the slot. Reading the slot's raw cell type instead would hand back eight bytes whatever the yield type is,

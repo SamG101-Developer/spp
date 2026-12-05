@@ -154,7 +154,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   }
   ast->_OverloadInfo = _OverloadInfo;
   ast->_Indirect = _Indirect;
-  ast->_CoroRetSym = _CoroRetSym;
   ast->_IsAsync = _IsAsync;
   ast->IsForwarding = IsForwarding;
   ast->_FoldedAsts = AstCloneVec(_FoldedAsts);
@@ -411,7 +410,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     // This needs to be any type that EXTENDS GenOnce, not
     // just GenOnce itself.
     auto const &proto_ret_type = _OverloadInfo->Proto->ReturnType;
-    _CoroRetSym = _OverloadInfo->OverloadScope->FindTypeSymbol(proto_ret_type.get());
     const auto gen = marker_sups::FindGenSup(
       TypeRef::Of(*proto_ret_type, *sm->CurrentScope), *sm->CurrentScope,
       *Lhs, [&] { return proto_ret_type; }, "GenOnce collapse");
@@ -648,12 +646,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
       closure_call, expected_ret_ref, actual_ret_ref, *sm, "closure.ret" + closure_uid, ctx);
   }
 
-  // Coroutine calls: calling a coroutine does not run its body,
-  // it constructs a generator. The frame is owned by the llvm
-  // coroutine intrinsics, and the value handed back is nothing
-  // but the "llvm.coro.begin" handle.
-  const auto is_coroutine_call = ResolvedProto()->LowersToCoroutine();
-
   // For generically converted function prototypes, generate
   // their llvm declaration in-walk if it is still missing.
   if (ResolvedProto()->GetLlvmFn() == nullptr) {
@@ -726,27 +718,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // holds it in one slot per call site ("CoroAnnotationElide"). A coroutine may yield, store or return a generator it
   // made, so two from one site overwrote each other and outlived the slot (note "coro-elide-safe-unsound"). Frames
   // whose lifetime llvm can prove are still elided ("CoroElide").
-
-  // A generator is either bound to something ("let g = f()",
-  // so a later "res" can find it again) or collapsed on the
-  // spot into the one value it yields ("v[0]" reads as the
-  // element, not as a generator over it). Both need the frame's
-  // promise, which is reached through the handle.
-  if (is_coroutine_call and meta->LlvmAssignmentTarget != nullptr) {
-    // "Gen"/"GenOnce" lower to the bare handle; a class superimposing one carries it in its first field.
-    auto llvm_coro_handle = static_cast<llvm::Value*>(llvm_call);
-    if (not type_predicates::IsTypeGenerator(
-      TypeRef::ForKindCheck(*_CoroRetSym, *sm->CurrentScope), *sm->CurrentScope)) {
-      const auto handle_idx = codegen::GetPhysicalFieldIndex(*_CoroRetSym->LlvmInfo, 0);
-      llvm_coro_handle = ctx->Builder.CreateExtractValue(
-        llvm_call, {handle_idx}, "coro.handle" + uid);
-    }
-
-    auto generator = MakeUnique<codegen::LlvmGenerator>();
-    generator->Handle = llvm_coro_handle;
-    generator->State = codegen::GetLlvmGeneratorStateFromHandle(llvm_coro_handle, ctx);
-    ctx->LlvmGenerators[meta->LlvmAssignmentTarget] = std::move(generator);
-  }
 
   return llvm_call;
 }

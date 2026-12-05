@@ -12,7 +12,6 @@ use(spp::analyse::scopes, struct TypeKey);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::codegen, struct PendingTemporaries);
 use(spp::codegen, struct LlvmCtx);
-use(spp::codegen, struct LlvmGenerator);
 
 /// The LLVM context information used throughout stage 10 and 11 of the
 /// compiler's code generation. Like the compiler's meta context but specific to
@@ -58,10 +57,6 @@ SPP_EXP_CLS struct spp::codegen::LlvmCtx {
   /// Whether we are generating into compile-time context or not - some literals
   /// have better generation.
   bool InConstantContext = false;
-
-  /// A list of coroutine handles and their associated generators. Keyed on
-  /// assignment target storage.
-  Map<llvm::Value*, Unique<LlvmGenerator>> LlvmGenerators;
 
   /// The temporaries the walk holds until their statement ends (set from
   /// "PushTemporary").

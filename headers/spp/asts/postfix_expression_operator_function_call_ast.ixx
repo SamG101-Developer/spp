@@ -164,11 +164,6 @@ private:
 
   Opt<_IndirectInfo> _Indirect;
 
-  /// A coroutine's return type, the generator a call to it builds,
-  /// resolved at stage 7 where the overload is: its handle is
-  /// read out of it at codegen. Null for a subroutine.
-  TypeSymbol const *_CoroRetSym = nullptr;
-
   /// A fold's calls, one per element, each a whole call over
   /// "_FoldCallee" ("PostfixExpressionAst::NewOverAnalysedLhs").
   Vec<Unique<PostfixExpressionAst>> _FoldedAsts;
