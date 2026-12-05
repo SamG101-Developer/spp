@@ -212,9 +212,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
     const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(
       lhs_ref.WithoutConvention(), *sm->CurrentScope)
       ? llvm_generator_addr
-      : ctx->Builder.CreateStructGEP(
-        llvm_gen_type, llvm_generator_addr, codegen::GetPhysicalFieldIndex(*lhs_type_sym->LlvmInfo, 0),
-        "gen.handle.slot");
+      : codegen::EmitPartPtr(
+        llvm_gen_type, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot", ctx);
     const auto llvm_handle = ctx->Builder.CreateLoad(
       llvm::PointerType::get(*ctx->Context, 0), llvm_handle_ptr, "gen.handle");
 

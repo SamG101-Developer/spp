@@ -558,13 +558,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     const auto tuple_sym = tuple_ref.Symbol;
     const auto tuple_llvm_type = codegen::GetLlvmTypeOf(tuple_ref, ctx);
     if (tuple_llvm_type == nullptr or not tuple_llvm_type->isStructTy()) { return nullptr; }
-    auto tuple_val = static_cast<llvm::Value*>(llvm::PoisonValue::get(tuple_llvm_type));
+    auto fields = Vec<Pair<unsigned, llvm::Value*>>();
     for (auto i = 0uz; i < results.size(); ++i) {
       if (results[i] == nullptr or codegen::IsValuelessType(results[i]->getType())) { continue; }
-      tuple_val = ctx->Builder.CreateInsertValue(
-        tuple_val, results[i], {codegen::GetPhysicalFieldIndex(*tuple_sym->LlvmInfo, i)});
+      fields.emplace_back(codegen::GetPhysicalFieldIndex(*tuple_sym->LlvmInfo, i), results[i]);
     }
-    return tuple_val;
+    return codegen::BuildAggregateInMemory(tuple_llvm_type, std::move(fields), "fold", ctx);
   }
 
   // Closure calls: the left-hand side is a closure value, a
