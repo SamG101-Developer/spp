@@ -152,17 +152,20 @@ auto spp::codegen::LayoutOf(
     return LlvmLayout(llvm::Type::getFloatingPointTy(
       LayoutContext(), utils::numbers::FloatSemantics(std::format("f{}", bits))));
   };
+  // A sized integer or float of any width "w" ("SizedIntegerSigned[24_u32]" too), read as lowering reads it.
   if (IsScalar(*BOOL)) { return IntLayout(1); }
-  if (IsScalar(*S8) or IsScalar(*U8) or IsScalar(*F8)) { return IntLayout(8); }
-  if (IsScalar(*S16) or IsScalar(*U16)) { return IntLayout(16); }
-  if (IsScalar(*S32) or IsScalar(*U32)) { return IntLayout(32); }
-  if (IsScalar(*S64) or IsScalar(*U64)) { return IntLayout(64); }
-  if (IsScalar(*S128) or IsScalar(*U128)) { return IntLayout(128); }
-  if (IsScalar(*S256) or IsScalar(*U256)) { return IntLayout(256); }
-  if (IsScalar(*F16)) { return FloatLayout(16); }
-  if (IsScalar(*F32)) { return FloatLayout(32); }
-  if (IsScalar(*F64)) { return FloatLayout(64); }
-  if (IsScalar(*F128)) { return FloatLayout(128); }
+  if (IsScalar(*F8)) { return IntLayout(8); }
+  const auto width = [&sym] -> Opt<unsigned> {
+    auto const *const inst = sym.LinkedScope != nullptr ? sym.LinkedScope->LinkedTypeSymbol.get() : nullptr;
+    const auto w = inst != nullptr ? analyse::scopes::U64Of(inst->CompArgId("w")) : Nullopt;
+    return w.has_value() ? Opt<unsigned>(static_cast<unsigned>(*w)) : Nullopt;
+  };
+  if (ref.IsA(*SIZED_INTEGER, scope)) {
+    if (const auto w = width(); w.has_value()) { return IntLayout(*w); }
+  }
+  if (ref.IsA(*SIZED_FLOAT, scope)) {
+    if (const auto w = width(); w.has_value()) { return FloatLayout(*w); }
+  }
 
   // A mock is a function used as a value, so it shares a
   // function value's shape.
