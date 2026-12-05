@@ -25,16 +25,17 @@ namespace spp::codegen {
 
   /// The LLVM type representation, of a resolved S++ type: a borrow is the
   /// opaque pointer type (whatever it borrows, as in modern LLVM convention),
-  /// a borrow of a "dyn" type the pair "DynBorrowType", and anything else its
+  /// a borrow of a "dyn" type the pair "FatPtrType", and anything else its
   /// symbol's type.
   SPP_EXP_FUN auto GetLlvmTypeOf(
     TypeRef const &ref, LlvmCtx const *ctx) -> llvm::Type*;
 
-  /// A borrow of a "dyn" type ("&dyn W"): "{data, vtable}", the borrowed
-  /// value's address and its type's vtable for "W".
-  SPP_EXP_FUN auto DynBorrowType(LlvmCtx const *ctx) -> llvm::StructType*;
+  /// The two-pointer pair every fat pointer lowers to: a borrow of a "dyn"
+  /// type ("&dyn W", "{data, vtable}"), a "Fun*" type or closure ("{fn, env}"),
+  /// and a "Generated" value.
+  SPP_EXP_FUN auto FatPtrType(LlvmCtx const *ctx) -> llvm::StructType*;
 
-  /// Read slot "index" of the vtable in "pair" (a "DynBorrowType" value), as
+  /// Read slot "index" of the vtable in "pair" (a "FatPtrType" value), as
   /// a "ty": a method's function past the header, or a header slot
   /// ("dyn_dispatch::kVtableDropSlot", ...).
   SPP_EXP_FUN auto LoadVtableSlot(

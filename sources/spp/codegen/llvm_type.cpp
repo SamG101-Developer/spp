@@ -115,9 +115,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   // the function type it superimposes. Walking its (empty) definition instead
   // would measure it as a zero-sized struct.
   if (cls_sym != nullptr and cls_sym->IsMock()) {
-    const auto mock_ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-    cls_sym->LlvmInfo->LlvmType = llvm::StructType::get(
-      *ctx->Context, {mock_ptr_ty, mock_ptr_ty});
+    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
     return;
   }
 
@@ -139,7 +137,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
 
   // A "NonNull[dyn W]" is the pointer beside the vtable, as "&dyn W" is.
   if (analyse::utils::type_predicates::IsTypeDynPointer(cls_ref, *scope)) {
-    cls_sym->LlvmInfo->LlvmType = DynBorrowType(ctx);
+    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
     return;
   }
 
@@ -198,8 +196,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   // Lower S++ "Generated[Yield]" to the { ptr, ptr } shape (internal generator
   // yielded value wrapper type).
   if (is(*GENERATED)) {
-    const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-    cls_sym->LlvmInfo->LlvmType = llvm::StructType::get(*ctx->Context, {ptr_ty, ptr_ty});
+    cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
     return;
   }
 
@@ -214,9 +211,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
       return;
     }
     case 2: {
-      const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-      cls_sym->LlvmInfo->LlvmType = llvm::StructType::get(
-        *ctx->Context, {ptr_ty, ptr_ty});
+      cls_sym->LlvmInfo->LlvmType = FatPtrType(ctx);
       return;
     }
     default: break;
@@ -287,14 +282,14 @@ auto spp::codegen::GetLlvmTypeOf(
   IMPORT_UTILS;
   if (ref.IsBorrowed()) {
     if (ctx->Sm != nullptr and type_predicates::IsTypeDynBorrow(ref, *ctx->Sm->CurrentScope)) {
-      return DynBorrowType(ctx);
+      return FatPtrType(ctx);
     }
     return llvm::PointerType::get(*ctx->Context, 0);
   }
   return ref.Symbol != nullptr ? LlvmTypeOfSymbol(*ref.Symbol, ctx) : nullptr;
 }
 
-auto spp::codegen::DynBorrowType(
+auto spp::codegen::FatPtrType(
   LlvmCtx const *ctx) -> llvm::StructType* {
   const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
   return llvm::StructType::get(*ctx->Context, {ptr_ty, ptr_ty});
