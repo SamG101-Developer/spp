@@ -31,6 +31,19 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 
+namespace spp::codegen {
+  /// The symbol "value" names in "scope": of the scope's owners (never a view of one), the one of its name declared
+  /// where it was, as two of one name can be owned there; else whatever holds the name, for a value nothing declares.
+  static auto FindOwned(
+    analyse::scopes::Scope const &scope,
+    analyse::utils::drop_utils::OwnedValue const &value) -> analyse::scopes::VariableSymbol*;
+
+  /// The paths of "paths" that start at "step", less that step: what was moved out of, or taken apart in, the part
+  /// (a field, an element, a variant's member) "step" leads to.
+  static auto PathsUnder(
+    Vec<Vec<spp::utils::InternedId>> const &paths, spp::utils::InternedId step) -> Vec<Vec<spp::utils::InternedId>>;
+}
+
 auto spp::codegen::EmitDrop(
   analyse::scopes::TypeRef const &type,
   llvm::Value *ptr,
@@ -139,14 +152,7 @@ auto spp::codegen::EmitDrop(
       ctx->Builder.SetInsertPoint(member_bb);
       const auto payload = GetVariantPayloadPtr(ptr, variant_ty, "drop.var.payload" + uid, ctx);
       const auto step = analyse::utils::type_members::VariantMemberStep(members[i]);
-      const auto under_member = [&](Vec<Vec<spp::utils::InternedId>> const &paths) {
-        auto out = Vec<Vec<spp::utils::InternedId>>();
-        for (auto const &path : paths) {
-          if (not path.empty() and path.front() == step) { out.emplace_back(path.begin() + 1, path.end()); }
-        }
-        return out;
-      };
-      EmitDrop(members[i], payload, sm, meta, ctx, under_member(moved), under_member(taken_apart));
+      EmitDrop(members[i], payload, sm, meta, ctx, PathsUnder(moved, step), PathsUnder(taken_apart, step));
       ctx->Builder.CreateBr(done_bb);
     }
     done_bb->insertInto(func);
@@ -177,31 +183,15 @@ auto spp::codegen::EmitDrop(
     if (not NeedsDrop(part.Ref, *sm, meta)) { continue; }
 
     // What was moved out of this part, and taken apart in it, as paths from it.
-    const auto under_part = [&](Vec<Vec<spp::utils::InternedId>> const &paths) {
-      auto out = Vec<Vec<spp::utils::InternedId>>();
-      for (auto const &path : paths) {
-        if (path.empty() or path.front() != part.Step->NameId()) { continue; }
-        out.emplace_back(path.begin() + 1, path.end());
-      }
-      return out;
-    };
-    const auto part_moved = under_part(moved);
+    const auto step = part.Step->NameId();
 
     // An array is one value repeated, so its elements are reached by indexing into it; a tuple's and a struct's
     // are separate fields, found through the layout's index map: the S++ layout re-orders a struct's fields to
     // minimise padding, and a tuple's leaves out its valueless ("Void") elements.
     const auto part_ptr = EmitPartPtr(
       elem_ty, *type_sym.LlvmInfo, ptr, part.Index, is_arr, "drop.part" + uid + "." + part.Step->Val, ctx);
-    EmitDrop(part.Ref, part_ptr, sm, meta, ctx, part_moved, under_part(taken_apart));
+    EmitDrop(part.Ref, part_ptr, sm, meta, ctx, PathsUnder(moved, step), PathsUnder(taken_apart, step));
   }
-}
-
-namespace spp::codegen {
-  /// The symbol "value" names in "scope": of the scope's owners (never a view of one), the one of its name declared
-  /// where it was, as two of one name can be owned there; else whatever holds the name, for a value nothing declares.
-  static auto FindOwned(
-    analyse::scopes::Scope const &scope,
-    analyse::utils::drop_utils::OwnedValue const &value) -> analyse::scopes::VariableSymbol*;
 }
 
 auto spp::codegen::FindOwned(
@@ -215,6 +205,15 @@ auto spp::codegen::FindOwned(
     if (sym->Name->NameId() == value.Name->NameId() and sym->Name->PosStart() == *value.DeclaredAt) { return sym; }
   }
   return nullptr;
+}
+
+auto spp::codegen::PathsUnder(
+  Vec<Vec<spp::utils::InternedId>> const &paths, const spp::utils::InternedId step) -> Vec<Vec<spp::utils::InternedId>> {
+  auto out = Vec<Vec<spp::utils::InternedId>>();
+  for (auto const &path : paths) {
+    if (not path.empty() and path.front() == step) { out.emplace_back(path.begin() + 1, path.end()); }
+  }
+  return out;
 }
 
 auto spp::codegen::EmitDynDropThunks(
