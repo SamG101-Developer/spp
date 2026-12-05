@@ -65,6 +65,12 @@ namespace spp::codegen {
     llvm::Value *llvm_val, TypeRef const &concrete, TypeRef const &w,
     ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 
+  /// "llvm_val", an array of "source_elem"s, as an array of "target_elem"s: stored into a slot, each element loaded,
+  /// coerced and stored into another in a loop, which is loaded back.
+  static auto CoerceArrayInMemory(
+    llvm::Value *llvm_val, llvm::ArrayType *source_type, llvm::ArrayType *target_type, TypeRef const &target_elem,
+    TypeRef const &source_elem, ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+
   /// A constant laid out byte for byte as "type", from constants
   /// at byte offsets in it: a packed struct of them, with zero
   /// bytes between and after. A constant aggregate is built so
@@ -340,6 +346,42 @@ auto spp::codegen::BuildAggregate(
   }
   genex::actions::sort(parts, {}, [](auto const &p) { return p.first; });
   return PackedConstant(type, parts, ctx);
+}
+
+auto spp::codegen::BuildAggregateInMemory(
+  llvm::Type *type, Vec<Pair<unsigned, llvm::Value*>> elems, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  const auto count = type->isArrayTy() ? type->getArrayNumElements() : type->getStructNumElements();
+  const auto slot_type = [type](const unsigned index) {
+    return type->isArrayTy() ? type->getArrayElementType() : type->getStructElementType(index);
+  };
+
+  // A constant context's aggregate is one constant, every slot given a value (a synthesized fat-pointer field, say).
+  if (ctx->InConstantContext) {
+    auto filled = Vec<bool>(count, false);
+    for (auto const &[index, elem] : elems) {
+      SPP_ASSERT(llvm::isa<llvm::Constant>(elem));
+      filled[index] = true;
+    }
+    for (auto i = 0u; i < count; ++i) {
+      if (not filled[i]) { elems.emplace_back(i, llvm::Constant::getNullValue(slot_type(i))); }
+    }
+    return BuildAggregate(type, elems, name, ctx);
+  }
+
+  // Every slot a constant of its own type: one constant, with no stack slot, per-element GEP and store, or load.
+  const auto all_constant = elems.size() == count and genex::all_of(elems, [&](auto const &e) {
+    return llvm::isa<llvm::Constant>(e.second) and e.second->getType() == slot_type(e.first);
+  });
+  if (all_constant) { return BuildAggregate(type, elems, name, ctx); }
+
+  const auto slot = LlvmEntryAlloca(type, name + ".slot", ctx);
+  for (auto const &[index, elem] : elems) {
+    const auto elem_ptr = type->isArrayTy()
+      ? ctx->Builder.CreateConstInBoundsGEP2_64(type, slot, 0, index, name + ".elem")
+      : ctx->Builder.CreateStructGEP(type, slot, index, name + ".elem");
+    ctx->Builder.CreateStore(elem, elem_ptr);
+  }
+  return ctx->Builder.CreateLoad(type, slot, name);
 }
 
 auto spp::codegen::DynVtableFor(

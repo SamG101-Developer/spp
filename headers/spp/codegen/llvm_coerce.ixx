@@ -35,4 +35,11 @@ namespace spp::codegen {
   SPP_EXP_FUN auto BuildAggregate(
     llvm::Type *type, Vec<Pair<unsigned, llvm::Value*>> const &elems,
     Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+
+  /// A literal's tuple, array or object of "type", as "BuildAggregate", built in a stack slot of the enclosing
+  /// function (each element stored, the whole loaded back) unless it can be a constant: in a constant context, where
+  /// a slot no element fills is null, or when every slot is filled by a constant of its own type. A stored
+  /// "insertvalue" of 1 KiB or more Ices LLVM, so a non-constant literal is never built as one.
+  SPP_EXP_FUN auto BuildAggregateInMemory(
+    llvm::Type *type, Vec<Pair<unsigned, llvm::Value*>> elems, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 }

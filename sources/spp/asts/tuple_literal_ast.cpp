@@ -27,7 +27,7 @@ import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_alloca;
+import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
@@ -192,8 +192,7 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
   const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();
   const auto llvm_type = codegen::GetLlvmTypeOf(tuple_ref, ctx);
   SPP_ASSERT(llvm_type != nullptr and tuple_ref.Symbol != nullptr);
-  const auto llvm_struct_type = llvm::cast<llvm::StructType>(llvm_type);
-  auto fields = Vec<Pair<std::uint32_t, llvm::Value*>>();
+  auto fields = Vec<Pair<unsigned, llvm::Value*>>();
   fields.reserve(Elems.size());
   for (auto i = 0uz; i < Elems.size(); ++i) {
     const auto elem_value = Elems[i]->Stage11_CodeGen(sm, meta, ctx);
@@ -201,26 +200,8 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
     fields.emplace_back(codegen::GetPhysicalFieldIndex(*tuple_ref.Symbol->LlvmInfo, i), elem_value);
   }
 
-  // If every field came back constant then so is the tuple, and it is produced as a value rather than materialised:
-  // no stack slot, no per-field GEP and store, and no load to read it back. A constant context's always do.
-  const auto all_constant = genex::all_of(fields, [&](auto const &field) {
-    return llvm::isa<llvm::Constant>(field.second)
-      and field.second->getType() == llvm_struct_type->getElementType(field.first);
-  });
-  if (all_constant or ctx->InConstantContext) {
-    auto consts = Vec<llvm::Constant*>(llvm_struct_type->getNumElements(), nullptr);
-    for (auto const &[index, value] : fields) { consts[index] = llvm::cast<llvm::Constant>(value); }
-    SPP_ASSERT(genex::all_of(consts, [](auto const *c) { return c != nullptr; }));
-    return llvm::ConstantStruct::get(llvm_struct_type, consts);
-  }
-
-  // Otherwise the tuple is built in a stack slot, each field stored, and loaded back out.
-  const auto alloca = codegen::LlvmEntryAlloca(llvm_type, "tuple.alloca" + uid, ctx);
-  SPP_ASSERT(alloca != nullptr);
-  for (auto const &[index, value] : fields) {
-    ctx->Builder.CreateStore(value, ctx->Builder.CreateStructGEP(llvm_type, alloca, index, "tuple.elem.ptr" + uid));
-  }
-  return ctx->Builder.CreateLoad(llvm_type, alloca, "tuple.val" + uid);
+  // A constant tuple where it can be one, else built in a stack slot ("BuildAggregateInMemory").
+  return codegen::BuildAggregateInMemory(llvm_type, std::move(fields), "tuple" + uid, ctx);
 }
 
 auto spp::asts::TupleLiteralAst::EvaluateCompTime(

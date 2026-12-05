@@ -23,7 +23,6 @@ import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
@@ -215,29 +214,8 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
     llvm_elems.emplace_back(static_cast<unsigned>(i), llvm_elem);
   }
 
-  // A constant array, in a constant context, or when every element came back
-  // a constant of the element type: produced as a value, with no stack slot,
-  // per-element GEP and store, or load. In a constant context a variant
-  // member may come back laid out as the variant in another shape, which
-  // makes the array one too ("BuildAggregate").
-  const auto all_constant = genex::all_of(llvm_elems, [&](auto const &elem) {
-    return llvm::isa<llvm::Constant>(elem.second) and elem.second->getType() == llvm_elem_ty;
-  });
-  if (llvm_elems.empty()) { return llvm::ConstantArray::get(llvm_arr_ty, {}); }
-  if (ctx->InConstantContext or all_constant) {
-    SPP_ASSERT(genex::all_of(llvm_elems, [](auto const &elem) { return llvm::isa<llvm::Constant>(elem.second); }));
-    return codegen::BuildAggregate(llvm_arr_ty, llvm_elems, "array.explicit.const" + uid, ctx);
-  }
-
-  // Otherwise the array is built in a stack slot of the enclosing function,
-  // each element stored, and loaded back out.
-  const auto llvm_arr_alloc = codegen::LlvmEntryAlloca(llvm_arr_ty, "array.explicit.alloca" + uid, ctx);
-  const auto i0 = llvm::ConstantInt::get(*ctx->Context, llvm::APInt(64, 0));
-  for (auto const &[i, llvm_elem] : llvm_elems) {
-    const auto i1 = llvm::ConstantInt::get(*ctx->Context, llvm::APInt(64, i));
-    ctx->Builder.CreateStore(llvm_elem, ctx->Builder.CreateInBoundsGEP(llvm_arr_ty, llvm_arr_alloc, {i0, i1}));
-  }
-  return ctx->Builder.CreateLoad(llvm_arr_ty, llvm_arr_alloc, "array.explicit.result" + uid);
+  // A constant array where it can be one, else built in a stack slot ("BuildAggregateInMemory").
+  return codegen::BuildAggregateInMemory(llvm_arr_ty, std::move(llvm_elems), "array.explicit" + uid, ctx);
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::EvaluateCompTime(
