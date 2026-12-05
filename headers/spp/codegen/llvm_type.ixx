@@ -35,13 +35,6 @@ namespace spp::codegen {
   /// and a "Generated" value.
   SPP_EXP_FUN auto FatPtrType(LlvmCtx const *ctx) -> llvm::StructType*;
 
-  /// Read slot "index" of the vtable in "pair" (a "FatPtrType" value), as
-  /// a "ty": a method's function past the header, or a header slot
-  /// ("dyn_dispatch::kVtableDropSlot", ...).
-  SPP_EXP_FUN auto LoadVtableSlot(
-    llvm::Value *pair, std::size_t index, llvm::Type *ty, Str const &name,
-    LlvmCtx *ctx) -> llvm::Value*;
-
   /// Ensure the provided type symbol has its LLVM type information registered
   /// all the way down its field types (so that the actual struct size is known
   /// and DataLayout is valid. This is needed when stage 10 does something that

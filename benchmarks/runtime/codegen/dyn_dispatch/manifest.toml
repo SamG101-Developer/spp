@@ -5,6 +5,7 @@ covers = [
   "codegen:llvm_coerce",
   "codegen:llvm_cfi",
   "codegen:llvm_drop",
+  "codegen:llvm_dyn",
   "ast:postfix_expression_operator_function_call",
 ]
 gaps = [

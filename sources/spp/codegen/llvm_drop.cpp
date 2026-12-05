@@ -204,25 +204,6 @@ auto spp::codegen::PathsUnder(
   return out;
 }
 
-auto spp::codegen::EmitDynDropThunks(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
-  // Each helper's body, in a function of its own: the builder's place and debug
-  // location are put back after, and a helper has no debug scope, so none of
-  // the caller's location may leak into it. Destroying one value may declare
-  // another helper (a vtable built inside a destructor), so this runs until
-  // none is left.
-  const auto guard = llvm::IRBuilderBase::InsertPointGuard(ctx->Builder);
-  while (not ctx->DynDropThunks.empty()) {
-    const auto [id, fn] = ctx->DynDropThunks.back();
-    ctx->DynDropThunks.pop_back();
-    if (not fn->empty()) { continue; }
-    ctx->Builder.SetInsertPoint(llvm::BasicBlock::Create(*ctx->Context, "entry", fn));
-    ctx->Builder.SetCurrentDebugLocation(llvm::DebugLoc());
-    EmitDrop(TypeRef::Of(id, *sm->CurrentScope), fn->getArg(0), sm, meta, ctx);
-    ctx->Builder.CreateRetVoid();
-  }
-}
-
 auto spp::codegen::EmitScopeExit(
   analyse::scopes::Scope const *const into,
   analyse::scopes::ScopeManager *const sm,

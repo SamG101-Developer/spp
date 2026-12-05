@@ -34,6 +34,7 @@ import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_drop;
+import spp.codegen.llvm_dyn;
 import spp.compiler.cfg;
 import spp.compiler.compiler_link;
 import spp.compiler.module_tree;

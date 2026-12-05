@@ -51,13 +51,6 @@ namespace spp::codegen {
     Vec<Vec<utils::InternedId>> const &moved = {},
     Vec<Vec<utils::InternedId>> const &taken_apart = {}) -> void;
 
-  /// Give the vtable drop helpers declared while this module's code was
-  /// emitted ("LlvmCtx::DynDropThunks") their bodies: each destroys a value of
-  /// its type in place, through the pointer it is given. Run after the
-  /// module's code, where the metadata the drop needs is to hand.
-  SPP_EXP_FUN auto EmitDynDropThunks(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
-
   /// Leave every scope from the current one out to "into", the scope control
   /// lands in, each dropping what it still owns: "owned" holds one entry per
   /// scope, innermost first, as analysis recorded them for this exit; a scope
