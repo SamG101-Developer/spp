@@ -8,6 +8,7 @@ import spp.analyse.scopes.symbols;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
+import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.postfix_expression_ast;
@@ -44,15 +45,14 @@ auto spp::codegen::LlvmMaterialize(
   // Analyse semantics and generate code for the let statement.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta->LetStatementExplicitType = ast.InferType(sm, meta);
+    const auto type = ast.InferType(sm, meta);
+    meta->LetStatementExplicitType = type;
     meta->LetStatementFromUninitialized = true;
     meta->LetStatementValue = nullptr;
     var->Stage7_AnalyseSemantics(sm, meta);
 
-    // Set the lhs to the variable name.
-    meta->LetStatementFromUninitialized = false; // Need to generate the expression now.
-    meta->LetStatementValue = &ast;
-    var->Stage11_CodeGen(sm, meta, ctx);
+    // The temporary binds the expression, generated now.
+    var->Stage11_CodeGen(sm, meta, ctx, asts::LocalInit{.Value = &ast, .Type = type});
   }
   const auto materialized_val = var->To<LocalVariableSingleIdentifierAst>()->Name.get();
   return materialized_val;

@@ -238,11 +238,6 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// that's not there.
   bool LetStatementFromUninitialized;
 
-  /// The precomputed LLVM version of the "LetStatementValue",
-  /// so we don't have to regenerate the "let" value, which
-  /// could cause scope-desync.
-  llvm::Value *LetStatementPrecomputedValue;
-
   /// The loops around what is being analysed, outermost first, each
   /// with the join its "exit"s agree on their type in
   /// ("type_join::TypeJoin": onto what the loop is assigned to, if

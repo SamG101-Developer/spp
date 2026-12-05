@@ -210,16 +210,16 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx, LocalInit const &init) -> void {
   IMPORT_UTILS_AND_UID;
   // Create the alloca for the variable.
   const auto uid = "." + Uid();
   const auto borrows = Conv != nullptr;
   const auto llvm_type = borrows
     ? static_cast<llvm::Type*>(ctx->Builder.getPtrTy())
-    : meta->LetStatementPrecomputedValue != nullptr
-    ? meta->LetStatementPrecomputedValue->getType()
-    : codegen::GetLlvmTypeOf(TypeRef::Of(*meta->LetStatementExplicitType, *sm->CurrentScope), ctx);
+    : init.Precomputed != nullptr
+    ? init.Precomputed->getType()
+    : codegen::GetLlvmTypeOf(TypeRef::Of(*init.Type, *sm->CurrentScope), ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
   // The storage for this variable. Normally a fresh alloca at the top of the function, but inside a coroutine the
@@ -242,7 +242,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     if (borrows and not type_ref.IsBorrowed()) {
       type_ref = type_ref.WithConvention(*Conv == ConventionTag::MUT ? ConventionTag::MUT : ConventionTag::REF);
     }
-    const auto argument = llvm::dyn_cast_or_null<llvm::Argument>(meta->LetStatementPrecomputedValue);
+    const auto argument = llvm::dyn_cast_or_null<llvm::Argument>(init.Precomputed);
     codegen::DeclareVariable(
       *ctx, *var_sym->LlvmInfo, (Alias != nullptr ? Alias->Name : Name)->Val, type_ref, Name->PosStart(),
       argument != nullptr ? argument->getArgNo() + 1 : 0);
@@ -251,11 +251,11 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   // Generate the initializer expression. A function/closure
   // parameter has no initializer expression to codegen - its
   // value is an already-generated llvm::Argument, so that takes
-  // priority over evaluating "LetStatementValue".
-  if (meta->LetStatementPrecomputedValue != nullptr and not is_void) {
-    ctx->Builder.CreateStore(meta->LetStatementPrecomputedValue, alloca);
+  // priority over evaluating "init.Value".
+  if (init.Precomputed != nullptr and not is_void) {
+    ctx->Builder.CreateStore(init.Precomputed, alloca);
   }
-  else if (not meta->LetStatementFromUninitialized) {
+  else if (init.Value != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta->AssignmentTarget = Alias != nullptr ? Alias->Name : Name;
     meta->LlvmAssignmentTarget = alloca;
@@ -263,12 +263,12 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     // What a borrow binds is the address of the value, not
     // the value: the same lowering a borrow argument gets.
     auto llvm_val = borrows
-      ? codegen::LlvmAddrOf(*meta->LetStatementValue, sm, meta, ctx)
-      : meta->LetStatementValue->Stage11_CodeGen(sm, meta, ctx);
+      ? codegen::LlvmAddrOf(*init.Value, sm, meta, ctx)
+      : init.Value->Stage11_CodeGen(sm, meta, ctx);
 
     // Read before this binding is declared: "let val = val.val"
     // would otherwise ask the new "val" for a "val" attribute.
-    const auto value_ref = meta->LetStatementValue->InferTypeRef(sm, meta);
+    const auto value_ref = init.Value->InferTypeRef(sm, meta);
 
     // The declared type may be a variant that the initializer
     // is only a member of ("let x: Opt[S32] = Some(val=1)"),
@@ -279,9 +279,9 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     // A "!" value ("let y = loop true { .. }") never arrives, so
     // there is nothing to coerce or store.
     const auto diverged = llvm_val == nullptr;
-    if (not is_void and not borrows and not diverged and meta->LetStatementExplicitType != nullptr) {
+    if (not is_void and not borrows and not diverged and init.Type != nullptr) {
       llvm_val = codegen::CoerceToSlot(
-        llvm_val, TypeRef::Of(*meta->LetStatementExplicitType, *sm->CurrentScope), value_ref, *sm,
+        llvm_val, TypeRef::Of(*init.Type, *sm->CurrentScope), value_ref, *sm,
         "local.variant" + uid, ctx);
     }
 
@@ -292,16 +292,12 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
 
   // A binding that can be moved is shown from here, once it holds its value
   // ("let x: T" only once it is given one).
-  if (not meta->LetStatementFromUninitialized
-    or meta->LetStatementPrecomputedValue != nullptr) {
+  if (init.Value != nullptr or init.Precomputed != nullptr) {
     codegen::ResumeVariable(*ctx, *var_sym->LlvmInfo);
   }
 
   // Declare the binding, now its value is in place.
   ignore = _Declare(sm);
-
-  // Alloca already added; return nullptr.
-  return nullptr;
 }
 
 auto spp::asts::LocalVariableSingleIdentifierAst::EvaluateCompTime(

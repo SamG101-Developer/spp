@@ -149,7 +149,7 @@ auto spp::codegen::EmitPatternChecks(
 }
 
 auto spp::codegen::EmitDestructureTemp(
-  Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject,
+  Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject, asts::ExpressionAst *value,
   ScopeManager &sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
   // Give the temporary its own stack slot.
   const auto uid = "." + spp::utils::Uid();
@@ -169,6 +169,6 @@ auto spp::codegen::EmitDestructureTemp(
   meta->AssignmentTarget = tmp_name;
   const auto llvm_val = llvm_subject != nullptr
     ? llvm_subject
-    : meta->LetStatementValue->Stage11_CodeGen(&sm, meta, ctx);
+    : value->Stage11_CodeGen(&sm, meta, ctx);
   ctx->Builder.CreateStore(llvm_val, alloca);
 }

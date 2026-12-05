@@ -9,6 +9,7 @@ import std;
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 use(spp::analyse::utils::pattern_solver, struct PatternCheck);
+use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::codegen, struct LlvmCtx);
@@ -37,9 +38,8 @@ namespace spp::codegen {
 
   /// Give a destructure's hidden temporary "tmp_name" its own stack slot, and
   /// generate the value bound to it ("llvm_subject" if already generated, else
-  /// the "let"'s value) into it, once, before the expanded "let" statements
-  /// index it.
+  /// "value") into it, once, before the expanded "let" statements index it.
   SPP_EXP_FUN auto EmitDestructureTemp(
-    Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject,
+    Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject, asts::ExpressionAst *value,
     analyse::scopes::ScopeManager &sm, asts::meta::CompilerMetaData *meta, LlvmCtx *ctx) -> void;
 }

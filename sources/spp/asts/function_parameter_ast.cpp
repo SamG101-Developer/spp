@@ -132,20 +132,6 @@ auto spp::asts::FunctionParameterAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::FunctionParameterAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  // Generate the local variable so that the symbol table
-  // receives the alloca.
-  const auto _meta_guard = MetaGuard(meta);
-  meta->LetStatementExplicitType = Type;
-  meta->LetStatementFromUninitialized = true;
-
-  // It's not uninitialized but as the value is external
-  // we need this behaviour
-  Var->Stage11_CodeGen(sm, meta, ctx);
-  return nullptr;
-}
-
 auto spp::asts::FunctionParameterAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {
   // Forward to the variable declaration.
   return Var->ExtractNames();

@@ -16,6 +16,7 @@ import spp.asts.function_parameter_required_ast;
 import spp.asts.function_parameter_self_ast;
 import spp.asts.function_parameter_variadic_ast;
 import spp.asts.identifier_ast;
+import spp.asts.local_variable_ast;
 import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.mixins.orderable_ast;
@@ -143,9 +144,9 @@ auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
   auto arg_index = first_arg;
   for (auto const &param : Params) {
     SPP_ASSERT(arg_index < llvm_fn->arg_size());
-    const auto _meta_guard = MetaGuard(meta);
-    meta->LetStatementPrecomputedValue = llvm_fn->getArg(arg_index);
-    param->Stage11_CodeGen(sm, meta, ctx);
+    // The parameter's binding holds its argument: the value is external, so there is nothing to generate for it.
+    param->Var->Stage11_CodeGen(
+      sm, meta, ctx, LocalInit{.Type = param->Type, .Precomputed = llvm_fn->getArg(arg_index)});
     ++arg_index;
   }
 }

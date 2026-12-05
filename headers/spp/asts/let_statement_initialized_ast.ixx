@@ -53,6 +53,11 @@ SPP_EXP_CLS struct spp::asts::LetStatementInitializedAst final : LetStatementAst
 
   auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
 
+  /// "Stage11_CodeGen" binding a value already generated ("subject", a "case" subject a pattern destructures)
+  /// rather than generating "Val".
+  auto Stage11_CodeGenFrom(
+    ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, llvm::Value *subject) -> llvm::Value*;
+
   auto EvaluateCompTime(
     ScopeManager *sm, CompilerMetaData *meta) -> void override;
 

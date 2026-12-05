@@ -66,15 +66,12 @@ auto spp::asts::LocalVariableDestructureAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx, LocalInit const &init) -> void {
   // Generate the value into the hidden temporary once, before
   // anything indexes it.
   IMPORT_UTILS;
-  const auto _meta_guard = MetaGuard(meta);
-  const auto llvm_subject = meta->LetStatementPrecomputedValue;
-  meta->LetStatementPrecomputedValue = nullptr;
   if (_TmpName != nullptr) {
-    codegen::EmitDestructureTemp(_TmpName, llvm_subject, *sm, meta, ctx);
+    codegen::EmitDestructureTemp(_TmpName, init.Precomputed, init.Value, *sm, meta, ctx);
   }
 
   // A narrowing "let" from an object pattern. _FlowSymbol replaced
@@ -96,7 +93,6 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
 
   // Generate the "let" statements for each element.
   for (auto const &ast : _NewAsts) { ast->Stage11_CodeGen(sm, meta, ctx); }
-  return nullptr;
 }
 
 auto spp::asts::LocalVariableDestructureAst::EvaluateCompTime(

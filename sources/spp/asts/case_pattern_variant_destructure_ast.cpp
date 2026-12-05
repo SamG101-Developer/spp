@@ -84,9 +84,7 @@ auto spp::asts::CasePatternVariantDestructureAst::Stage8_CheckMemory(
 
 auto spp::asts::CasePatternVariantDestructureAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  const auto _meta_guard = MetaGuard(meta);
-  meta->LetStatementPrecomputedValue = meta->LlvmCaseCondition;
-  _MappedLet->Stage11_CodeGen(sm, meta, ctx);
+  _MappedLet->Stage11_CodeGenFrom(sm, meta, ctx, meta->LlvmCaseCondition);
   return llvm::ConstantInt::getTrue(*ctx->Context);
 }
 

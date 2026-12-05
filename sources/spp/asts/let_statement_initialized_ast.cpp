@@ -204,25 +204,18 @@ auto spp::asts::LetStatementInitializedAst::Stage8_CheckMemory(
 
 auto spp::asts::LetStatementInitializedAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  // Setup a lot of meta information for the local variable to
-  // correctly generate the value.
-  // Todo: Inconsistent with lower level stages?
+  return Stage11_CodeGenFrom(sm, meta, ctx, nullptr);
+}
+
+auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
+  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, llvm::Value *subject) -> llvm::Value* {
+  // The variable binds the value, of the declared type or else its own ("LocalInit").
   const auto _meta_guard = MetaGuard(meta);
   meta->AssignmentTarget = Var->ExtractName();
-  meta->AssignmentTargetType = Type;
   const auto val_type = Type ? Type : Val->InferType(sm, meta);
-
   meta->AssignmentTargetType = val_type;
-  meta->LetStatementExplicitType = val_type;
-  meta->LetStatementValue = Val.get();
-
-  // Delegate the code generation to the variable, after setting
-  // up the meta. Note that the "alloca" is returned even though
-  // this isn't an expression, for parent nodes that might need it.
-  // It's a hacky solution that should live on "meta" but no harm
-  // in doing it this way.
-  const auto alloca = Var->Stage11_CodeGen(sm, meta, ctx);
-  return alloca;
+  Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{.Value = Val.get(), .Type = val_type, .Precomputed = subject});
+  return nullptr;
 }
 
 auto spp::asts::LetStatementInitializedAst::EvaluateCompTime(

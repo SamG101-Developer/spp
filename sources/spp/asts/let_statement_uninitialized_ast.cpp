@@ -117,20 +117,9 @@ auto spp::asts::LetStatementUninitializedAst::Stage8_CheckMemory(
 
 auto spp::asts::LetStatementUninitializedAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  // Setup a lot of meta information for the local variable to
-  // correctly generate the value.
-  const auto _meta_guard = MetaGuard(meta);
-  meta->LetStatementValue = nullptr;
-  meta->LetStatementExplicitType = Type;
-  meta->LetStatementFromUninitialized = true;
-
-  // Delegate the code generation to the variable, after setting
-  // up the meta. Note that the "alloca" is returned even though
-  // this isn't an expression, for parent nodes that might need it.
-  // It's a hacky solution that should live on "meta" but no harm
-  // in doing it this way.
-  const auto alloca = Var->Stage11_CodeGen(sm, meta, ctx);
-  return alloca;
+  // The variable gets its storage, of the declared type, and no value.
+  Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{.Type = Type});
+  return nullptr;
 }
 
 SPP_MOD_END

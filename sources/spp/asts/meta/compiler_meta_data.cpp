@@ -49,7 +49,6 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   LetStatementExplicitType = nullptr;
   LetStatementValue = nullptr;
   LetStatementFromUninitialized = false;
-  LetStatementPrecomputedValue = nullptr;
   EnclosingLoops.clear();
   SkipTypeAnalysisGnChecks = false;
   TypeAnalysisTypeScope = nullptr;
@@ -134,7 +133,6 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.LetStatementExplicitType = LetStatementExplicitType;
   s.LetStatementValue = LetStatementValue;
   s.LetStatementFromUninitialized = LetStatementFromUninitialized;
-  s.LetStatementPrecomputedValue = LetStatementPrecomputedValue;
   s.EnclosingLoops = EnclosingLoops;
   s.SkipTypeAnalysisGnChecks = SkipTypeAnalysisGnChecks;
   s.TypeAnalysisTypeScope = TypeAnalysisTypeScope;
@@ -194,7 +192,6 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   LetStatementExplicitType = std::move(state.LetStatementExplicitType);
   LetStatementValue = state.LetStatementValue;
   LetStatementFromUninitialized = state.LetStatementFromUninitialized;
-  LetStatementPrecomputedValue = state.LetStatementPrecomputedValue;
   EnclosingLoops = std::move(state.EnclosingLoops);
   SkipTypeAnalysisGnChecks = state.SkipTypeAnalysisGnChecks;
   TypeAnalysisTypeScope = state.TypeAnalysisTypeScope;
