@@ -256,6 +256,7 @@ export namespace llvm {
     using ::llvm::dwarf::DW_LANG_Rust;
     using ::llvm::dwarf::DW_OP_deref;
     using ::llvm::dwarf::DW_TAG_inlined_subroutine;
+    using ::llvm::dwarf::DW_TAG_subprogram;
   }
 
   namespace PICLevel {
