@@ -36,7 +36,7 @@ scratch_project "$SPP" cross
 features_off "$CODEGEN_OFF"
 
 echo "::group::spp build --target ${TRIPLE}"
-LOG="$("$SPP" build -m rel --target "$TRIPLE" 2>&1 | tr '\r' '\n' || true)"
+LOG="$("$SPP" build -m rel --target "$TRIPLE" --emit-ir 2>&1 | tr '\r' '\n' || true)"
 tail -25 <<< "$LOG"
 echo "::endgroup::"
 

@@ -6,7 +6,9 @@
 # stored through the empty buffer's dangling pointer. Builds a scratch project whose C library hands back a null
 # "CVoidPtr", and asserts, at dev and rel:
 #   - "size_of" of a "CVoidPtr", of a class holding one and of a generic class holding one is 8;
-#   - a "Vec" of each class takes its appends and keeps its length.
+#   - a "Vec" of each class takes its appends and keeps its length;
+#   - a sized integer of a width with no named type ("SizedIntegerSigned[24_u32]", lowered to an "i24") measures as
+#     its llvm type, 4 bytes: the layout listed the named widths only, so it measured 0.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-pointer-layout.sh [path/to/spp]
 
@@ -20,6 +22,7 @@ C
 read -r -d '' PROGRAM <<'EOF'
 use std::cffi::CVoidPtr
 use std::mem::ops::size_of
+use std::num::sized_integer_signed::SizedIntegerSigned
 
 cls Holder { !public p: CVoidPtr }
 cls Generic[T] { !public p: CVoidPtr }
@@ -28,6 +31,7 @@ fun main() -> Void {
   case size_of[CVoidPtr]() == 8_uz { std::console::println("pointer 8") }
   case size_of[Holder]() == 8_uz { std::console::println("holder 8") }
   case size_of[Generic[U8]]() == 8_uz { std::console::println("generic 8") }
+  case size_of[SizedIntegerSigned[24_u32]]() == 4_uz { std::console::println("int24 4") }
 
   let mut held = Vec[Holder]::new()
   held.append(Holder(p=nullp::null_handle()))
@@ -57,11 +61,12 @@ SPP
 
     build_project "${name}" "${dir}" "${mode}" || { failures=$((failures + 1)); continue; }
     run_exe "${EXE}" "${dir}/run.log"
-    if [[ ${RC} -eq 0 ]] && diff -q <(printf '%s\n' "pointer 8" "holder 8" "generic 8" "appended 3" "appended 1") \
+    if [[ ${RC} -eq 0 ]] && diff -q <(printf '%s\n' "pointer 8" "holder 8" "generic 8" "int24 4" "appended 3" \
+        "appended 1") \
         "${dir}/run.log" > /dev/null; then
         ok "${name}"
     else
-        fail "${name}: expected the three sizes and both appends, and exit 0 (exit ${RC})" "${dir}/run.log"
+        fail "${name}: expected the four sizes and both appends, and exit 0 (exit ${RC})" "${dir}/run.log"
     fi
 done
 

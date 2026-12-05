@@ -50,7 +50,7 @@ check() {
     new_project "${dir}" "${CONFIG}"
     printf '%s\n' "${PROGRAM}" > "${dir}/src/main.spp"
     # The link may fail without the target's gcc; only the IR is read.
-    (cd "${dir}" && "${SPP}" build -m rel --target "${triple}" > "${dir}/build.log" 2>&1)
+    (cd "${dir}" && "${SPP}" build -m rel --target "${triple}" --emit-ir > "${dir}/build.log" 2>&1)
     if grep -q 'No llvm backend for target' "${dir}/build.log"; then
         echo "skipped: this spp has no ${triple%%-*} backend (build it with -DSPP_ALL_TARGETS=ON)"
         exit 0

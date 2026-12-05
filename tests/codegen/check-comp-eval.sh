@@ -3,7 +3,9 @@
 # End-to-end check that evaluating a "cmp" function at compile time leaves its body as written, at dev and rel. Each
 # function is evaluated once through a "cmp" constant, then called at run time with another argument. Evaluating a
 # tuple, array or repeated array literal used to write its folded elements back into the body, so the run-time call
-# returned the compile-time call's values. The unit tests only build, so that is only seen by running it.
+# returned the compile-time call's values. A "cmp" object with a variant field ("Opt[S32]" given "Some(val=5)") is read
+# at run time too: its constant held the bare "Some" where the variant belongs, so the field read back as "None". The
+# unit tests only build, so that is only seen by running it.
 #
 #   tests/codegen/check-comp-eval.sh [path/to/spp]
 
@@ -18,6 +20,13 @@ cmp fun many(x: S32) -> [S32; 2_uz] { ret [x; 2_uz] }
 cmp p: (S32, S32) = pair(1)
 cmp b: [S32; 2_uz] = both(1)
 cmp m: [S32; 2_uz] = many(1)
+
+cls Holder {
+    !public o: Opt[S32]
+    !public n: S32
+}
+
+cmp h: Holder = Holder(o=Some(val=5), n=7)
 
 fun show(v: S32) -> Void {
     let s = Str::from(v)
@@ -35,6 +44,11 @@ fun main() -> Void {
     let [r0, r1] = many(9)
     show(r0)
     show(r1)
+    case h.o of {
+        is Some(val) { show(val) }
+        else { show(-1) }
+    }
+    show(h.n)
 }
 SPP
 
@@ -45,6 +59,8 @@ read -r -d '' WANT <<'OUT'
 7
 9
 9
+5
+7
 OUT
 
 for mode in dev rel; do

@@ -6,7 +6,9 @@
 # quadratically, 2 GB at 8000) and a non-constant one. LLVM's instruction selection splits a whole-array load, store or
 # argument into a node per element and crashes at 65536 ("llvm-large-aggregate-values-crash"), so a large array is kept
 # in memory: copied with memcpy/memset, passed byval and returned through an out-pointer. The dev IR is checked for it,
-# and for a small array still passed by value (no cost to small arrays).
+# and for a small array still passed by value (no cost to small arrays). A large array coerced element by element
+# ("[Some[S32]; 200_uz]" into "[Opt[S32]; 200_uz]"), alone or in a tuple, is coerced through memory in a loop: built as
+# a value it was a stored "insertvalue" the lowering cannot handle (an ICE).
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-large-arrays.sh [path/to/spp]
 
@@ -99,6 +101,41 @@ for mode in dev rel; do
         fail "large-arrays [ir]: main.ll is $(stat -c %s "${ll}") bytes (the repeated element unrolled?)"
     else
         ok "large-arrays [ir]"
+    fi
+done
+
+# Large arrays, alone and in a tuple, coerced element by element into a variant element type.
+read -r -d '' COERCE <<'SPP'
+use std::console::println
+fun last(b: [Opt[S32]; 200_uz]) -> S32 {
+    ret case b[199_uz]@ of {
+        is Some(val) { val }
+        else { -1 }
+    }
+}
+fun main() -> Void {
+    let mut x = 3_s32
+    let a = [Some(val=x); 200_uz]
+    let b: [Opt[S32]; 200_uz] = a
+    let t = ([Some(val=x); 200_uz], 1_u8)
+    let u: ([Opt[S32]; 200_uz], U8) = t
+    println("{} {}", last(b), last(u.0))
+}
+SPP
+
+for mode in dev rel; do
+    dir="${WORK}/large-arrays-coerce-${mode}"
+    new_project "${dir}"
+    printf '%s\n' "${COERCE}" > "${dir}/src/main.spp"
+    if ! build_project "large-arrays coerce [${mode}]" "${dir}" "${mode}"; then
+        failures=$((failures + 1))
+        continue
+    fi
+    run_exe "${EXE}" "${dir}/run.log"
+    if (( RC != 0 )) || [[ "$(cat "${dir}/run.log")" != "3 3" ]]; then
+        fail "large-arrays coerce [${mode}]: wrong result (exit ${RC})" "${dir}/run.log"
+    else
+        ok "large-arrays coerce [${mode}]"
     fi
 done
 
