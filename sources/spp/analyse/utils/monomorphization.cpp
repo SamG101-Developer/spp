@@ -873,24 +873,28 @@ auto spp::analyse::utils::monomorphization::BindInstance(
       if (not arg.Named) { Ice(*scope.AstNode, *sm->CurrentScope, "Unnamed generic argument at instantiation"); }
     }
 
-    // Create a new generic type symbol per generic type arg,
-    // and register it into the scope.
+    // Create a new generic type symbol per generic type arg, every one made before any is registered, as the comp
+    // ones below are: an argument naming a parameter this scope binds means the asker's parameter. The types are all
+    // registered before the comps, whose declared types ("cmp n: T") read the bound type.
+    auto type_syms = Vec<Shared<TypeSymbol>>();
     for (auto const &arg : args) {
       if (arg.TypeVal == nullptr) { continue; }
       const auto name = BindingTypeName(arg);
-      RegisterGnTypeSymbol(
-        scope, CreateGnTypeSymbol(name, arg.TypeVal, *sm, *meta));
+      type_syms.emplace_back(CreateGnTypeSymbol(name, arg.TypeVal, *sm, *meta));
     }
+    for (auto const &sym : type_syms) { RegisterGnTypeSymbol(scope, sym); }
 
-    // Create a new generic comp symbol per generic comp arg,
-    // and register it into the scope.
+    // Create a new generic comp symbol per generic comp arg, every one keyed before any is registered: an argument
+    // naming a parameter this scope binds means the asker's parameter, so keyed after an earlier binding, "b := a"
+    // of "P[b, a]" in "P[a, b]"'s own block would read "a" as that binding and bind "b" to "b" too.
+    auto comp_syms = Vec<Shared<VariableSymbol>>();
     for (auto const &arg : args) {
       if (arg.CompVal == nullptr) { continue; }
       const auto name = BindingCompName(arg);
       const auto param = scope.FindVarSymbol(name.get(), true);
-      RegisterGnCompSymbol(
-        scope, CreateGnCompSymbol(name, arg.CompVal, *sm, meta, param));
+      comp_syms.emplace_back(CreateGnCompSymbol(name, arg.CompVal, *sm, meta, param));
     }
+    for (auto const &sym : comp_syms) { RegisterGnCompSymbol(scope, sym); }
   }
 
   // Finally add the "Self" symbol if required.
