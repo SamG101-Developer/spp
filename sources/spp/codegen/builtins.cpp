@@ -431,6 +431,8 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.intrinsics.float_sqrt_raised", Bind<&fn_impls::SimpleFloatRaised>(BinOp::FAdd, true));
   Register(map, "std.intrinsics.float_powf", Bind<&fn_impls::SimpleCheckedFloatMath>(FloatOp::Pow));
   Register(map, "std.intrinsics.float_powf_ieee", Bind<&fn_impls::SimpleIntrinsicCall>(llvm::Intrinsic::pow));
+  Register(map, "std.intrinsics.float_fma", Bind<&fn_impls::SimpleCheckedFloatMath>(FloatOp::Fma));
+  Register(map, "std.intrinsics.float_fma_ieee", Bind<&fn_impls::SimpleIntrinsicCall>(llvm::Intrinsic::fma));
   Register(map, "std.intrinsics.float_sin", Bind<&fn_impls::SimpleCheckedFloatMath>(FloatOp::Sin));
   Register(map, "std.intrinsics.float_sin_ieee", Bind<&fn_impls::SimpleIntrinsicCall>(llvm::Intrinsic::sin));
   Register(map, "std.intrinsics.float_cos", Bind<&fn_impls::SimpleCheckedFloatMath>(FloatOp::Cos));

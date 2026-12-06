@@ -1173,7 +1173,8 @@ auto spp::codegen::fn_impls::SimpleAtomicFetchRmw(
 
 auto spp::codegen::fn_impls::SimpleCheckedFloatMath(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, const FloatOp op) -> void {
-  // Each function's intrinsic. "atan2" and "pow" take two operands, as the function is declared.
+  // Each function's intrinsic, given every operand the function is declared with: "atan2" and "pow" take two, "fma"
+  // three.
   const auto intrinsic = [op] {
     switch (op) {
       case FloatOp::Exp: return llvm::Intrinsic::exp;
@@ -1193,6 +1194,7 @@ auto spp::codegen::fn_impls::SimpleCheckedFloatMath(
       case FloatOp::Cosh: return llvm::Intrinsic::cosh;
       case FloatOp::Tanh: return llvm::Intrinsic::tanh;
       case FloatOp::Pow: return llvm::Intrinsic::pow;
+      case FloatOp::Fma: return llvm::Intrinsic::fma;
       default: spp::Ice("not a float maths function");
     }
   }();

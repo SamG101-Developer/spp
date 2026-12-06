@@ -42,6 +42,6 @@ namespace spp::codegen {
     Add = 1, Sub = 2, Mul = 3, Div = 4, Rem = 5, Sqrt = 6, Convert = 7,
     Exp = 8, Exp2 = 9, Exp10 = 10, Log = 11, Log2 = 12, Log10 = 13, Sin = 14,
     Cos = 15, Tan = 16, Asin = 17, Acos = 18, Atan = 19, Atan2 = 20,
-    Sinh = 21, Cosh = 22, Tanh = 23, Pow = 24,
+    Sinh = 21, Cosh = 22, Tanh = 23, Pow = 24, Fma = 25,
   };
 }

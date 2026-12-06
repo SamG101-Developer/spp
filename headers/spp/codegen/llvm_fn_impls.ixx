@@ -126,7 +126,8 @@ export namespace spp::codegen::fn_impls {
   auto SimpleFloatRaised(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, BinOp op, bool unary) -> void;
 
-  /// "(T) -> T" (or "(T, T) -> T" for "Atan2" and "Pow"): the maths function's
+  /// "(T) -> T" (or "(T, T) -> T" for "Atan2" and "Pow", "(T, T, T) -> T" for
+  /// "Fma"): the maths function's
   /// LLVM intrinsic, then the float check of its result (with
   /// "[binary.codegen] float_checks"): a NaN is invalid, an infinity at a pole
   /// ("log(0)", "pow(0, -1)") division by zero, any other overflow.
