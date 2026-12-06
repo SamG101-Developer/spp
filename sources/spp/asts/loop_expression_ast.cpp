@@ -77,8 +77,12 @@ auto spp::asts::LoopExpressionAst::InferType(
 
 auto spp::asts::LoopExpressionAst::InferTypeRef(
   ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
-  // The exit type, checked against the else block as written; resolved where it is read.
+  // The exit type, checked against the else block as written ("InferType"); when that is the type the exits agreed
+  // on at stage 7, it is the one resolved then.
   const auto type = InferType(sm, meta);
+  if (_LoopExitRef != nullptr and _LoopExitTypeInfo.has_value() and type == _LoopExitTypeInfo->Type) {
+    return *_LoopExitRef;
+  }
   return type != nullptr ? TypeRef::Of(*type, *sm->CurrentScope) : TypeRef();
 }
 

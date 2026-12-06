@@ -159,6 +159,8 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   using namespace spp::analyse::utils;
   auto scope_name = ScopeBlockName::FromParts(
     "case-expr", {}, PosStart());
+  _AgreedType = nullptr;
+  _AgreedRef = nullptr;
   sm->CreateAndMoveIntoNewScope(std::move(scope_name), nullptr);
   Ast::Stage2_GenTopLvlScopes(sm, meta);
 
@@ -226,10 +228,13 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
     meta->CaseCondition = Cond.get();
     meta->IgnoreMissingElseBranchForInference = true;
     const auto join = case_utils::JoinBranches(Branches, *sm, meta);
+    const auto agreed = join.Solve();
 
     // A function named as a branch's value stands for the
     // overload the case's type asks for.
-    join.InstantiateFnValues(join.Solve(), sm, meta);
+    join.InstantiateFnValues(agreed, sm, meta);
+    _AgreedType = agreed.Type;
+    _AgreedRef = agreed.Type != nullptr ? MakeShared<TypeRef>(TypeRef::Of(*agreed.Type, *sm->CurrentScope)) : nullptr;
   }
 
   // What the branches match, worked out fresh for each analysis.
@@ -408,7 +413,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     *ctx->Context, "case.end" + uid, func);
 
   auto phi = static_cast<llvm::PHINode*>(nullptr);
-  auto ret_type = Shared<TypeAst>(nullptr);
+  auto ret_ref = Shared<TypeRef>(nullptr);
   if (is_expr) {
     // The phi merges the value yielded by each branch, so it
     // belongs in the end block (where every branch body branches
@@ -425,13 +430,13 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     // manager standing where codegen left it rather than where
     // analysis did, and a disagreement there surfaces as a type
     // mismatch raised from the middle of code generation.
-    // "ret_type" stays null with it, which is what stops the
+    // "ret_ref" stays null with it, which is what stops the
     // branches trying to widen a bool into a variant on the way
     // into the phi.
     const auto llvm_phi_ty = [&] {
       if (LoweredFromIsExpr) { return static_cast<llvm::Type*>(llvm::Type::getInt1Ty(*ctx->Context)); }
-      ret_type = InferType(sm, meta);
-      return codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm->CurrentScope), ctx);
+      ret_ref = MakeShared<TypeRef>(InferTypeRef(sm, meta));
+      return codegen::GetLlvmTypeOf(*ret_ref, ctx);
     }();
 
     if (not codegen::IsValuelessType(llvm_phi_ty)) {
@@ -451,7 +456,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
 
     // Branches need the yielded type, not just the phi's llvm type,
     // so they can wrap a member value into a variant.
-    meta->AssignmentTargetType = ret_type;
+    meta->LlvmCaseResultType = ret_ref;
 
     // Generate each branch (no return value because branches don't
     // return generated ir, rather the PHI nodes get registered as
@@ -533,7 +538,9 @@ auto spp::asts::CaseExpressionAst::InferType(
   //  used as an expression that agreed type should be "Void" - "case x of { == 1 { 1 } else { 2 } }" discards an
   //  "S32" that nothing asked for. A case carries no signal for which of the two positions it is in, which is what
   //  the missing half needs; see the red test in "test_ast_case_expression.cpp".
-  const auto agreed = case_utils::JoinBranches(Branches, *sm, meta).Solve();
+  const auto agreed_type = _AgreedType != nullptr
+    ? _AgreedType
+    : case_utils::JoinBranches(Branches, *sm, meta).Solve().Type;
 
   // A "case" that can fall through every branch has no value on that path, so it needs an "else" to be one: either
   // written, or every value matched by the branches ("pattern_solver::Solve").
@@ -561,15 +568,17 @@ auto spp::asts::CaseExpressionAst::InferType(
 
   // Return the branches' agreed type. If there are any
   // branches, otherwise Void.
-  return agreed.Type == nullptr
+  return agreed_type == nullptr
     ? VoidAt(PosStart())
-    : agreed.Type;
+    : agreed_type;
 }
 
 auto spp::asts::CaseExpressionAst::InferTypeRef(
   ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
-  // The branches' agreed type, checked as written ("case_utils::JoinBranches"); resolved where it is read.
+  // The type "InferType" settles on where it is asked ("Void" when the "case" falls through, "!" when no path leaves
+  // it); when that is the branches' agreed type, it is the one resolved at stage 7.
   const auto type = InferType(sm, meta);
+  if (_AgreedRef != nullptr and type == _AgreedType) { return *_AgreedRef; }
   return type != nullptr ? TypeRef::Of(*type, *sm->CurrentScope) : TypeRef();
 }
 

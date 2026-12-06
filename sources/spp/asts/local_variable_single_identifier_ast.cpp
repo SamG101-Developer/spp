@@ -212,20 +212,21 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
 auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx, LocalInit const &init) -> void {
   IMPORT_UTILS_AND_UID;
-  // Create the alloca for the variable.
-  const auto uid = "." + Uid();
-  const auto borrows = Conv != nullptr;
-  const auto llvm_type = borrows
-    ? static_cast<llvm::Type*>(ctx->Builder.getPtrTy())
-    : init.Precomputed != nullptr
-    ? init.Precomputed->getType()
-    : codegen::GetLlvmTypeOf(TypeRef::Of(*init.Type, *sm->CurrentScope), ctx);
-  SPP_ASSERT(llvm_type != nullptr);
-
   // The storage for this variable. Normally a fresh alloca at the top of the function, but inside a coroutine the
   // resume prologue has already pointed the symbol at its env field (its frame lives on the caller's stack). Reuse
   // that pre-set alloca storage instead of allocating a fresh non-persisting slot.
   const auto var_sym = _Binding(sm);
+
+  // The slot's type, settled at stage 7: the "let"'s, else the binding's own, a borrow included ("a: &T" is a pointer).
+  const auto uid = "." + Uid();
+  const auto borrows = Conv != nullptr;
+  const auto slot_ref = init.Type != nullptr ? *init.Type : var_sym->TypeRefIn(*sm->CurrentScope);
+  const auto llvm_type = borrows
+    ? static_cast<llvm::Type*>(ctx->Builder.getPtrTy())
+    : init.Precomputed != nullptr
+    ? init.Precomputed->getType()
+    : codegen::GetLlvmTypeOf(slot_ref, ctx);
+  SPP_ASSERT(llvm_type != nullptr);
 
   // Void could have been introduced via a generic implementation,
   // so just prevent allocas from Void types.
@@ -279,9 +280,9 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     // A "!" value ("let y = loop true { .. }") never arrives, so
     // there is nothing to coerce or store.
     const auto diverged = llvm_val == nullptr;
-    if (not is_void and not borrows and not diverged and init.Type != nullptr) {
+    if (not is_void and not borrows and not diverged) {
       llvm_val = codegen::CoerceToSlot(
-        llvm_val, TypeRef::Of(*init.Type, *sm->CurrentScope), value_ref, *sm,
+        llvm_val, slot_ref, value_ref, *sm,
         "local.variant" + uid, ctx);
     }
 

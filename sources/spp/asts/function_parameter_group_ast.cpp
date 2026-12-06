@@ -146,7 +146,7 @@ auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
     SPP_ASSERT(arg_index < llvm_fn->arg_size());
     // The parameter's binding holds its argument: the value is external, so there is nothing to generate for it.
     param->Var->Stage11_CodeGen(
-      sm, meta, ctx, LocalInit{.Type = param->Type, .Precomputed = llvm_fn->getArg(arg_index)});
+      sm, meta, ctx, LocalInit{.Precomputed = llvm_fn->getArg(arg_index)});
     ++arg_index;
   }
 }

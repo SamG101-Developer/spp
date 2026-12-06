@@ -358,6 +358,12 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// it, drops it at its end.
   llvm::Value *LlvmCaseTemporary;
   Shared<TypeRef> LlvmCaseTemporaryType;
+
+  /// The type a "case" yields, while its branches are generated: each
+  /// branch's value is coerced into it (a member into its variant, a named
+  /// function into its function value). Null when the "case" yields
+  /// nothing, or is a lowered "is" (a "Bool" by construction).
+  Shared<TypeRef> LlvmCaseResultType;
 };
 
 /// The CompilerMetaData inherits the state, which acts as

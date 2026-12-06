@@ -77,6 +77,7 @@ auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
   cloned->EndsWithLoop = EndsWithLoop;
   cloned->LoweredFrom = LoweredFrom;
   cloned->_LoopExitTypeInfo = _LoopExitTypeInfo;
+  cloned->_LoopExitRef = _LoopExitRef;
   cloned->_FirstExitSite = _FirstExitSite;
   cloned->_Scope = _Scope;
   cloned->_Drops = _Drops;
@@ -148,10 +149,15 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
     }
   }
   _LoopExitTypeInfo = Nullopt;
+  _LoopExitRef = nullptr;
   _FirstExitSite = nullptr;
   if (not join.Empty()) {
     _LoopExitTypeInfo = join.Solve();
     join.InstantiateFnValues(*_LoopExitTypeInfo, sm, meta);
+    if (auto const &agreed = *_LoopExitTypeInfo; agreed.Type != nullptr) {
+      _LoopExitRef = MakeShared<TypeRef>(
+        TypeRef::Of(*agreed.Type, agreed.TypeScope != nullptr ? *agreed.TypeScope : *sm->CurrentScope));
+    }
     const auto first = genex::find_if(join.Values(), [](auto const &v) { return not v.Diverges; });
     _FirstExitSite = first != join.Values().end() ? first->Site : join.Values().front().Site;
   }
@@ -441,8 +447,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
   // passes it straight to a call - which, without the phi,
   // left the "exit" nothing to feed and crashed the compiler.
   const auto uid = "." + Uid();
-  const auto ret_type = InferType(sm, meta);
-  const auto ret_ref = TypeRef::Of(*ret_type, *sm->CurrentScope);
+  const auto ret_ref = InferTypeRef(sm, meta);
   const auto is_expr = not type_predicates::IsTypeVoid(
     ret_ref, *sm->CurrentScope) and not ret_ref.IsNever;
 
@@ -485,7 +490,6 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
     meta->LlvmLoopStack.emplace_back(
       loop_cond_bb, loop_end_bb, phi, sm->CurrentScope,
       phi != nullptr ? MakeShared<TypeRef>(ret_ref) : nullptr, codegen::TemporaryDepth(ctx));
-    meta->AssignmentTargetType = ret_type;
 
     // Generate the condition. This block is branched back to
     // at the end of every iteration, so the condition is

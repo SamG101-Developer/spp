@@ -8,19 +8,20 @@ import llvm;
 import std;
 
 use_common(LocalVariableAst);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct TypeAst);
 
 namespace spp::asts {
   /// What a local binding's code is generated from ("LocalVariableAst::Stage11_CodeGen"): the value to generate
   /// ("Value", a "let"'s), or one already generated ("Precomputed": a parameter's argument, a "case" subject, which
-  /// wins over "Value"), or neither ("let x: T"); and the declared type, if there is one ("Type"). Given by whatever
-  /// declares the binding: a "let", a parameter, a materialised temporary.
+  /// wins over "Value"), or neither ("let x: T"); and the type its storage holds ("Type", an initialised "let"'s,
+  /// recorded at stage 7), or null for the binding symbol's own (a parameter, "let x: T"). Given by whatever declares
+  /// the binding: a "let", a parameter.
   SPP_EXP_CLS struct LocalInit {
     ExpressionAst *Value = nullptr;
-    Shared<TypeAst> Type = nullptr;
     llvm::Value *Precomputed = nullptr;
+    analyse::scopes::TypeRef const *Type = nullptr;
   };
 }
 

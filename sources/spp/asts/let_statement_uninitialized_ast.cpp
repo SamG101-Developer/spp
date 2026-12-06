@@ -117,8 +117,8 @@ auto spp::asts::LetStatementUninitializedAst::Stage8_CheckMemory(
 
 auto spp::asts::LetStatementUninitializedAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  // The variable gets its storage, of the declared type, and no value.
-  Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{.Type = Type});
+  // The variable gets its storage, of its declared type, and no value.
+  Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{});
   return nullptr;
 }
 

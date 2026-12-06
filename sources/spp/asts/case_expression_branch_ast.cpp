@@ -284,10 +284,10 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
   // the target's type asks for, one branch at a time, as each
   // branch may name a different one. The "case" sets the type
   // only when it yields a value, assigned or not ("f(case ..)").
-  if (meta->AssignmentTargetType != nullptr and llvm_val != nullptr) {
-    const auto target_ref = TypeRef::Of(*meta->AssignmentTargetType, *sm->CurrentScope);
+  if (meta->LlvmCaseResultType != nullptr and llvm_val != nullptr) {
     const auto body_ref = Body->InferTypeRef(sm, meta);
-    llvm_val = codegen::CoerceToSlot(llvm_val, target_ref, body_ref, *sm, "case.branch.variant" + uid, ctx);
+    llvm_val = codegen::CoerceToSlot(
+      llvm_val, *meta->LlvmCaseResultType, body_ref, *sm, "case.branch.variant" + uid, ctx);
   }
 
   // A body that never finishes has no value to hand on, and

@@ -26,6 +26,7 @@ spp::asts::meta::CompilerMetaData::CompilerMetaData() {
   TemporaryBase = 0;
   LlvmCaseTemporary = nullptr;
   LlvmCaseTemporaryType = nullptr;
+  LlvmCaseResultType = nullptr;
 }
 
 auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
@@ -159,6 +160,7 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.TemporaryBase = TemporaryBase;
   s.LlvmCaseTemporary = LlvmCaseTemporary;
   s.LlvmCaseTemporaryType = LlvmCaseTemporaryType;
+  s.LlvmCaseResultType = LlvmCaseResultType;
 }
 
 auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
@@ -214,6 +216,7 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   TemporaryBase = state.TemporaryBase;
   LlvmCaseTemporary = state.LlvmCaseTemporary;
   LlvmCaseTemporaryType = std::move(state.LlvmCaseTemporaryType);
+  LlvmCaseResultType = std::move(state.LlvmCaseResultType);
 }
 
 spp::asts::meta::MetaGuard::MetaGuard(

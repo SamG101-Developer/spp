@@ -114,6 +114,11 @@ private:
   /// hidden borrow ("pattern_solver::DeclareSubjectValue"), declared
   /// before the branches compare it.
   Shared<TypeAst> _SubjectType;
+
+  /// The type the branches agreed on at stage 7 ("case_utils::JoinBranches"), as written and resolved, so neither
+  /// inference afterwards nor codegen joins the branches again. Null for a discarded "case", which joins nothing.
+  Shared<TypeAst> _AgreedType;
+  Shared<TypeRef> _AgreedRef;
   Shared<VariableSymbol> _SubjectValue;
 
   /// The "case" is over a temporary that falling through every

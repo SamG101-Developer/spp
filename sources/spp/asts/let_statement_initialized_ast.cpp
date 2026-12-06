@@ -150,6 +150,7 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
   // Check the value is a valid expression type.
   Val->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequirePrimary(*Val, *sm);
+  _SlotRef = MakeShared<TypeRef>(TypeRef::Of(*(Type != nullptr ? Type : Val->InferType(sm, meta)), *sm->CurrentScope));
 
   meta->AssignmentTarget = Var->ExtractName();
 
@@ -209,12 +210,12 @@ auto spp::asts::LetStatementInitializedAst::Stage11_CodeGen(
 
 auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, llvm::Value *subject) -> llvm::Value* {
-  // The variable binds the value, of the declared type or else its own ("LocalInit").
+  // The variable binds the value, into storage of the type stage 7 settled on ("_SlotRef").
   const auto _meta_guard = MetaGuard(meta);
   meta->AssignmentTarget = Var->ExtractName();
-  const auto val_type = Type ? Type : Val->InferType(sm, meta);
-  meta->AssignmentTargetType = val_type;
-  Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{.Value = Val.get(), .Type = val_type, .Precomputed = subject});
+  meta->AssignmentTargetType = Type ? Type : Val->InferType(sm, meta);
+  Var->Stage11_CodeGen(
+    sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = _SlotRef.get()});
   return nullptr;
 }
 

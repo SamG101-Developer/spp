@@ -10,6 +10,7 @@ import llvm;
 import std;
 
 use_common(LetStatementInitializedAst);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LocalVariableAst);
 use(spp::asts, struct TokenAst);
@@ -64,6 +65,11 @@ SPP_EXP_CLS struct spp::asts::LetStatementInitializedAst final : LetStatementAst
   /// A "let" runs its value, so it diverges when that does.
   SPP_ATTR_NODISCARD auto Diverges(
     ScopeManager *sm, CompilerMetaData *meta) -> bool override;
+
+private:
+  /// The type the variable's storage holds, settled at stage 7: the declared type, else the value's. Not the binding
+  /// symbol's, which a narrowing "let" narrows while its storage holds the whole, wider subject.
+  Shared<TypeRef> _SlotRef;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::LetStatementInitializedAst)
