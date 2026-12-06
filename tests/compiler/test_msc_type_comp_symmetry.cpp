@@ -293,3 +293,284 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     b.a.f()
   }
 )");
+
+// A method called inside a block on its own class with the block's parameters swapped.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_params_swapped_receiver_inside_own_block, R"(
+  cls P[cmp a: USize, cmp b: USize] { }
+  sup [cmp a: USize, cmp b: USize] P[a, b] {
+    !public fun nothing(self) -> Bool { ret true }
+    !public fun test() -> Bool { ret P[b, a]().nothing() }
+  }
+  fun g() -> Void {
+    let x = P[1_uz, 2_uz]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_type_params_swapped_receiver_inside_own_block, R"(
+  cls Q[A, B] { }
+  sup [A, B] Q[A, B] {
+    !public fun nothing(self) -> Bool { ret true }
+    !public fun test() -> Bool { ret Q[B, A]().nothing() }
+  }
+  fun g() -> Void {
+    let x = Q[S32, Bool]::test()
+  }
+)");
+
+// Its result type is the method's return type with the swap applied: "P[b, a]" flipped is "P[a, b]", never "P[b, a]"
+// again. The block instance names its bound parameters by their values, which here are the block's own parameters
+// permuted, so the receiver's match must not read them back as its variables.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_params_swapped_receiver_result_type_inside_own_block, R"(
+  cls P[cmp a: USize, cmp b: USize] { }
+  sup [cmp a: USize, cmp b: USize] P[a, b] {
+    !public fun flip(self) -> P[b, a] { ret P[b, a]() }
+    !public fun test() -> P[a, b] { ret P[b, a]().flip() }
+  }
+  fun g() -> Void {
+    let x = P[1_uz, 2_uz]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_type_params_swapped_receiver_result_type_inside_own_block, R"(
+  cls Q[A, B] { }
+  sup [A, B] Q[A, B] {
+    !public fun flip(self) -> Q[B, A] { ret Q[B, A]() }
+    !public fun test() -> Q[A, B] { ret Q[B, A]().flip() }
+  }
+  fun g() -> Void {
+    let x = Q[S32, Bool]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_invalid_comp_params_swapped_receiver_result_type_unswapped,
+  SppTypeMismatchError, R"(
+  cls P[cmp a: USize, cmp b: USize] { }
+  sup [cmp a: USize, cmp b: USize] P[a, b] {
+    !public fun flip(self) -> P[b, a] { ret P[b, a]() }
+    !public fun test() -> P[b, a] { ret P[b, a]().flip() }
+  }
+  fun g() -> Void {
+    let x = P[1_uz, 2_uz]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_invalid_type_params_swapped_receiver_result_type_unswapped,
+  SppTypeMismatchError, R"(
+  cls Q[A, B] { }
+  sup [A, B] Q[A, B] {
+    !public fun flip(self) -> Q[B, A] { ret Q[B, A]() }
+    !public fun test() -> Q[B, A] { ret Q[B, A]().flip() }
+  }
+  fun g() -> Void {
+    let x = Q[S32, Bool]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_params_swapped_receiver_flipped_twice, R"(
+  cls P[cmp a: USize, cmp b: USize] { }
+  sup [cmp a: USize, cmp b: USize] P[a, b] {
+    !public fun flip(self) -> P[b, a] { ret P[b, a]() }
+    !public fun test() -> P[b, a] { ret P[b, a]().flip().flip() }
+  }
+  fun g() -> Void {
+    let x = P[1_uz, 2_uz]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_params_swapped_receiver_static_call, R"(
+  cls P[cmp a: USize, cmp b: USize] { }
+  sup [cmp a: USize, cmp b: USize] P[a, b] {
+    !public fun make() -> Self { ret Self() }
+    !public fun flip(self) -> P[b, a] { ret P[b, a]() }
+    !public fun test() -> P[a, b] { ret P[b, a]::make().flip() }
+  }
+  fun g() -> Void {
+    let x = P[1_uz, 2_uz]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_params_swapped_receiver_method_with_own_generic, R"(
+  cls P[cmp a: USize, cmp b: USize] { }
+  sup [cmp a: USize, cmp b: USize] P[a, b] {
+    !public fun pair_with[cmp c: USize](self) -> P[b, c] { ret P[b, c]() }
+    !public fun test() -> P[a, 7_uz] { ret P[b, a]().pair_with[7_uz]() }
+  }
+  fun g() -> Void {
+    let x = P[1_uz, 2_uz]::test()
+  }
+)");
+
+// A rotation of three, where no parameter maps back to itself after one step.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_params_rotated_receiver_result_type, R"(
+  cls R[cmp a: USize, cmp b: USize, cmp c: USize] { }
+  sup [cmp a: USize, cmp b: USize, cmp c: USize] R[a, b, c] {
+    !public fun rot(self) -> R[b, c, a] { ret R[b, c, a]() }
+    !public fun test() -> R[c, a, b] { ret R[b, c, a]().rot() }
+  }
+  fun g() -> Void {
+    let x = R[1_uz, 2_uz, 3_uz]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_invalid_comp_params_rotated_receiver_result_type_unrotated,
+  SppTypeMismatchError, R"(
+  cls R[cmp a: USize, cmp b: USize, cmp c: USize] { }
+  sup [cmp a: USize, cmp b: USize, cmp c: USize] R[a, b, c] {
+    !public fun rot(self) -> R[b, c, a] { ret R[b, c, a]() }
+    !public fun test() -> R[b, c, a] { ret R[b, c, a]().rot() }
+  }
+  fun g() -> Void {
+    let x = R[1_uz, 2_uz, 3_uz]::test()
+  }
+)");
+
+// A type parameter beside the swapped comp ones, as a matrix's transpose is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_mixed_params_swapped_receiver_result_type, R"(
+  cls M[T, cmp n: USize, cmp m: USize] { }
+  sup [T, cmp n: USize, cmp m: USize] M[T, n, m] {
+    !public fun transposed(self) -> M[T, m, n] { ret M[T, m, n]() }
+    !public fun from_cols() -> Self { ret M[T, m, n]().transposed() }
+  }
+  fun g() -> Void {
+    let x = M[S32, 2_uz, 3_uz]::from_cols()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_invalid_mixed_params_swapped_receiver_result_type_unswapped,
+  SppTypeMismatchError, R"(
+  cls M[T, cmp n: USize, cmp m: USize] { }
+  sup [T, cmp n: USize, cmp m: USize] M[T, n, m] {
+    !public fun transposed(self) -> M[T, m, n] { ret M[T, m, n]() }
+    !public fun from_cols() -> M[T, m, n] { ret M[T, m, n]().transposed() }
+  }
+  fun g() -> Void {
+    let x = M[S32, 2_uz, 3_uz]::from_cols()
+  }
+)");
+
+// A block whose super class names its own class swapped: attaching it to "P[1, 2]" binds "a" and "b" at once, so the
+// super class is "Tr[P[2, 1]]".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_comp_params_swapped_in_own_super_class, R"(
+  cls Tr[X] { }
+  cls P[cmp a: USize, cmp b: USize] { }
+  sup [cmp a: USize, cmp b: USize] P[a, b] ext Tr[P[b, a]] { }
+  fun h[X: Tr[P[2_uz, 1_uz]]](x: X) -> Void { }
+  fun g() -> Void {
+    h(P[1_uz, 2_uz]())
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_invalid_comp_params_swapped_in_own_super_class_unswapped,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Tr[X] { }
+  cls P[cmp a: USize, cmp b: USize] { }
+  sup [cmp a: USize, cmp b: USize] P[a, b] ext Tr[P[b, a]] { }
+  fun h[X: Tr[P[1_uz, 2_uz]]](x: X) -> Void { }
+  fun g() -> Void {
+    h(P[1_uz, 2_uz]())
+  }
+)");
+
+// The type form of the permuted receiver with the arguments built from the parameters ("Box[B]"), made or not yet
+// made when the instance binds them, and through an alias: each binds to the asker's parameter, never to a binding
+// the same instance made before it.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_type_params_swapped_nested_receiver_result_type, R"(
+  cls Q[A, B] { }
+  cls Box[X] { }
+  sup [A, B] Q[A, B] {
+    !public fun flip(self) -> Q[B, A] { ret Q[B, A]() }
+    !public fun test() -> Q[A, Box[B]] { ret Q[Box[B], A]().flip() }
+  }
+  fun g() -> Void {
+    let x = Q[S32, Bool]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_invalid_type_params_swapped_nested_receiver_result_type_unswapped,
+  SppTypeMismatchError, R"(
+  cls Q[A, B] { }
+  cls Box[X] { }
+  sup [A, B] Q[A, B] {
+    !public fun flip(self) -> Q[B, A] { ret Q[B, A]() }
+    !public fun test() -> Q[Box[B], A] { ret Q[Box[B], A]().flip() }
+  }
+  fun g() -> Void {
+    let x = Q[S32, Bool]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_type_params_swapped_unmade_nested_receiver_result_type, R"(
+  cls Q[A, B] { }
+  cls Box[X] { }
+  sup [A, B] Q[A, B] {
+    !public fun flip(self) -> Q[B, A] { ret Q[B, A]() }
+    !public fun test() -> Q[Box[Box[A]], Box[Box[B]]] { ret Q[Box[Box[B]], Box[Box[A]]]().flip() }
+  }
+  fun g() -> Void {
+    let x = Q[S32, Bool]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_type_params_swapped_aliased_receiver_result_type, R"(
+  cls Q[A, B] { }
+  cls Box[X] { }
+  type Boxed[Y] = Box[Y]
+  sup [A, B] Q[A, B] {
+    !public fun flip(self) -> Q[B, A] { ret Q[B, A]() }
+    !public fun test() -> Q[A, Boxed[B]] { ret Q[Boxed[B], A]().flip() }
+  }
+  fun g() -> Void {
+    let x = Q[S32, Bool]::test()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeCompSymmetry,
+  test_valid_type_params_rotated_receiver_result_type, R"(
+  cls R[A, B, C] { }
+  sup [A, B, C] R[A, B, C] {
+    !public fun rot(self) -> R[B, C, A] { ret R[B, C, A]() }
+    !public fun test() -> R[C, A, B] { ret R[B, C, A]().rot() }
+  }
+  fun g() -> Void {
+    let x = R[S32, Bool, Str]::test()
+  }
+)");
