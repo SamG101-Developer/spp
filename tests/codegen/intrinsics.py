@@ -1140,6 +1140,35 @@ def runtime_float_cases() -> None:
                     tol,
                 )
             )
+        # "a * b + c" rounded once. The last case is only right fused: "(1 + e)(1 - e)" is "1 - e²", which rounds to 1
+        # unfused (e² is under half an ulp of 1), so "- 1" would leave 0 rather than "-e²".
+        covers("float_fma", "float_fma_ieee")
+        e = 2.0 ** -(12 if t == "F32" else 27)
+        for op in ("float_fma", "float_fma_ieee"):
+            for a, b, c, r in ((2.0, 3.0, 1.0, 7.0), (-1.5, 4.0, 0.5, -5.5), (1.0 + e, 1.0 - e, -1.0, -(e * e))):
+                CASES.append(
+                    Case(
+                        prog,
+                        f"{op} {t} ({a!r}, {b!r}, {c!r})",
+                        t,
+                        None,
+                        [],
+                        f"std::intrinsics::{op}(hide({f_lit(t, a)}), hide({f_lit(t, b)}), hide({f_lit(t, c)}))",
+                        r,
+                    )
+                )
+        CASES.append(
+            Case(
+                prog,
+                f"float_fma {t} (max, 2.0, 0.0)",
+                t,
+                None,
+                [],
+                f"std::intrinsics::float_fma(hide({f_lit(t, f_max(t))}), hide({f_lit(t, 2.0)}), hide({f_lit(t, 0.0)}))",
+                None,
+                trap=f"[sppc] check failed: float overflow: the result is infinite ({t} ",
+            )
+        )
         # What a constant cannot hold: infinities and NaN, made at run time, on purpose (the IEEE form).
         inf, nan = (
             "std::intrinsics::float_div_ieee(hide({one}), hide({zero}))",
