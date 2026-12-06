@@ -3,6 +3,7 @@ module;
 
 module spp.codegen.llvm_size;
 import spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_members;
