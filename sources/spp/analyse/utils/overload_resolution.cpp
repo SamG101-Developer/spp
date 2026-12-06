@@ -782,7 +782,14 @@ auto spp::analyse::utils::overload_resolution::ReceiverGns(
   auto inferred = scopes::GenericSubst();
   if (receiver_id == nullptr or not type_members::UnifyInHierarchy(
     receiver_id, *sm.CurrentScope, pattern_id, *sup_scope, inferred, false, false)) { return {}; }
-  return scopes::BindingsFor(inferred, *params);
+
+  // A parameter the instance binds is no variable of its pattern, so whatever the match bound it to is dropped: the
+  // pattern names it by its value, which is another scope's parameter, never one of the block's own, except in the
+  // block's own body, where "P[b, a]" in "P[a, b]"'s instance holds the block's own "b" and "a", and the match would
+  // read those back as the block's parameters, binding each to itself and undoing the swap "BoundGnsOf" passes on.
+  auto out = scopes::BindingsFor(inferred, *params);
+  BoundGnsOf(*sup_scope).Any([&out](const std::uint64_t pid, scopes::GnId) { out.Erase(pid); return false; });
+  return out;
 }
 
 /// [CHECKED]
