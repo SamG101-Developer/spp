@@ -1200,9 +1200,9 @@ auto spp::codegen::fn_impls::SimpleCheckedFloatMath(
   const auto uid = "." + utils::Uid();
   const auto fn = DeclaredFn(proto);
   const auto x = fn->arg_begin();
-  const auto result = fn->arg_size() == 2
-    ? ctx->Builder.CreateIntrinsic(intrinsic, {ty}, {x, fn->arg_begin() + 1}, {}, "intrinsic.result" + uid)
-    : ctx->Builder.CreateIntrinsic(intrinsic, {ty}, {x}, {}, "intrinsic.result" + uid);
+  auto args = Vec<llvm::Value*>();
+  for (auto &arg : fn->args()) { args.emplace_back(&arg); }
+  const auto result = ctx->Builder.CreateIntrinsic(intrinsic, {ty}, args, {}, "intrinsic.result" + uid);
 
   // The poles, whose infinity is a division by zero (IEEE 754's divideByZero): a logarithm of zero, and zero to a
   // negative power. Every other infinity from these functions is an overflow ("exp(1000)").
