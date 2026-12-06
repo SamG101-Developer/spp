@@ -99,6 +99,18 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cls Vec { }
 )");
 
+// An alias declared over a prelude name is the same redefinition. Its target being a generic instance used to ICE
+// first ("an instance keyed before the precompiled templates are recorded"): the prelude's own "Vec" alias checked
+// its new name for a borrow by resolving it, which found the author's alias and keyed its target at stage 2.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestPrelude,
+  test_invalid_alias_of_an_instance_declared_over_a_prelude_type,
+  SppIdentifierDuplicateError, R"(
+  cls Box[T] { }
+
+  type Vec = Box[S32]
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestPrelude,
   test_invalid_alias_declared_over_a_prelude_type,
