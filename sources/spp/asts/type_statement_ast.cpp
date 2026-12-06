@@ -127,8 +127,12 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   IMPORT_UTILS;
   for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
 
-  // Check there are no conventions on the new type. Todo: Move to later stage? nothing is loaded in atm
-  common_errors::RequireNotBorrowed(*NewType, *this, "type statement new type", *sm, false);
+  // The new name carries no convention ("type &X = .." is no alias). Read as written, not resolved: the name is being
+  // declared, so resolving it finds whatever else has it - another alias of that name (the prelude's "Vec" beside the
+  // author's), whose target an instance cannot be keyed yet at this stage. The clash itself is reported just below
+  // ("AddTypeSymbolCheckConflict", "the prelude already imports ..").
+  RaiseIf<SppSecondClassBorrowViolationError>(
+    NewType->GetConvention() != nullptr, ERR_ARGS(*this, *NewType, "type statement new type"));
 
   // Create the type symbol for this type, that will point to the old type.
   _AliasSymbol = MakeShared<TypeSymbol>(
