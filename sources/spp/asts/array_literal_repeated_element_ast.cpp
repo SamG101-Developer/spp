@@ -176,8 +176,17 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
   // ("n + 1_uz", or a "case" reading "n"), so it is not evaluated, it is kept
   // as written, as a comp generic argument is, and each instantiation folds its
   // own clone.
+  // It must still be a comp-time expression: a runtime name ("i" of a loop)
+  // is E3 here as it is outside a template, not an unknown comp name (E26)
+  // once it is written into the array type.
   if (sm->CurrentScope->IsInTemplate()) {
-    _ArrayType = ArrayType(TokL->PosStart(), AstCloneShared(elem_type), AstClone(Size));
+    RaiseIf<SppCompTimeConstantError>(
+      analyse::utils::type_predicates::AnyCompPart(*_AnalysedSize, [&](IdentifierAst const &name) {
+        auto const *const var = sm->CurrentScope->FindVarSymbol(&name);
+        return var != nullptr and not var->IsCompTime();
+      }),
+      ERR_ARGS(*_AnalysedSize));
+    _ArrayType =ArrayType(TokL->PosStart(), AstCloneShared(elem_type), AstClone(Size));
     _ArrayType->Stage7_AnalyseSemantics(sm, meta);
     sm->MoveOutOfCurrentScope();
     return;

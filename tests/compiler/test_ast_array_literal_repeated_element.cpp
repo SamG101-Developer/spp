@@ -48,6 +48,27 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   ArrayLiteralRepeatedElementAst,
+  test_invalid_non_constant_size_in_template,
+  SppCompTimeConstantError, R"(
+  fun g[cmp n: USize]() -> Void {
+    let b = 100_uz
+    let a = [1_u32; b]
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ArrayLiteralRepeatedElementAst,
+  test_invalid_loop_variable_size_with_comp_generic_in_template,
+  SppCompTimeConstantError, R"(
+  fun g[cmp n: USize]() -> Void {
+    loop i in std::range::Range::between(0_uz, n) {
+      let a = [1_u32; n - i]
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ArrayLiteralRepeatedElementAst,
   test_invalid_size_ast,
   SppInvalidPrimaryExpressionError, R"(
   fun f() -> Void {
