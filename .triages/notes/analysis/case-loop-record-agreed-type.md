@@ -1,7 +1,7 @@
 ---
 name: case-loop-record-agreed-type
 description: "case and loop record their branches'/exits' agreed type at stage 7, as TypeAst and TypeRef; InferTypeRef returns the TypeRef by identity"
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 A `case`'s type is its branches' join (`case_utils::JoinBranches`), a loop's its `exit`s' and `else`'s
@@ -17,6 +17,9 @@ own codegen and once per branch (codegen-simplify 4.1), with codegen's scope pos
 warned could disagree with analysis. The branch's coercion target is now `meta->LlvmCaseResultType`, a `TypeRef`.
 
 **How to apply:** a type worked out by joining values is recorded where the join runs, with its `TypeRef`; return it
-from `InferTypeRef` by identity with the `InferType` result rather than duplicating `InferType`'s conditions. A
+from `InferTypeRef` by identity with the `InferType` result rather than duplicating `InferType`'s conditions. Only
+where work repeats: recording a closure's signature (2026-12-06) resolved in the same scope codegen already used,
+saved nothing measurable and added a clone fallback path, so it was reverted; the other "TypeAst resolved where
+read" sites (tuples, literals, declared types) were closed the same way. A
 `case` clone does not carry the record (it joins again), a loop clone does. Related:
 [[ast-clone-carries-cached-analysis]].

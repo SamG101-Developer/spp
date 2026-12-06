@@ -36,5 +36,5 @@
 - [Memory state outside flows](memory-state-outside-flows.md) — Stage 8 bodies (a cmp value is one) use the flow; Stage 2/7 use MemInfo (state as declared); Stage 8 always has a flow
 - [Template instances include open ones](template-instances-include-open-ones.md) — Instances holds open instances, so says nothing about use; never gate analysis on use (AnyDynMade removed)
 - [Diverges depends on the stage](diverges-depends-on-stage.md) — a gen diverges once a GenOnce generates as a subroutine; never cache Diverges on the AST across stages
-- [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded at stage 7 as TypeAst + TypeRef; InferTypeRef returns the ref by identity with InferType
+- [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded at stage 7 as TypeAst + TypeRef; InferTypeRef returns the ref by identity; only where work repeats
 - [Injected receiver copy is thin](injected-receiver-copy-is-thin.md) — a call's self arg copies its receiver; a nested call's own receiver there is `$receiver`; read self, not the written one

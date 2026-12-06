@@ -29,3 +29,5 @@
 - [Method inherited params not positional](method-inherited-params-not-positional.md) — a method's copy of its sup block's params sits before its own optional/variadic ones; positionals and GetVariadicParam skip them
 - [Constraint checks make on read](constraint-checks-read-for-constraints.md) — TypeRef::FindOrMake: a checked type is made (blocks attached); "no type" once counted as met (false E60)
 - [Call-bound packs attach as written](call-bound-packs-attach-as-written.md) — a pack only a call binds (type or cmp) is no "block over a pack"; no instance at attach (was E26 on $method)
+- [Call-bound param growing output was E109](call-bound-param-growing-output-e109.md) — a block skips types naming its own call-bound params (`Box[n + m]`); fixed 2026-12-06
+- [Detach a sup block by position](detach-sup-block-by-position.md) — twins share a class scope entry; erasing by value lost `Ser` on `Box[Num]` (E26 on `Vec[Vec[U8]]::save`); TakeWithClsScope
