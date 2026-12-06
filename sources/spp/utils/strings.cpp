@@ -56,15 +56,6 @@ auto spp::StripLiteralQuotes(const StrView token_data) -> StrView {
   return token_data.size() >= 2 ? token_data.substr(1, token_data.size() - 2) : StrView();
 }
 
-auto spp::utils::strings::IsAlNum(const char c) -> bool {
-  // Character comparison against constants to make sure the
-  // provided character is in range.
-  return (c >= 'a' and c <= 'z')
-    or (c >= 'A' and c <= 'Z')
-    or (c >= '0' and c <= '9')
-    or (c == '_');
-}
-
 auto spp::utils::strings::ClosestMatch(
   const StrView query, Vec<Str> const &choices) -> Opt<Str> {
   constexpr auto kMinScore = 0.5;

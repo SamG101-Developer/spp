@@ -6,9 +6,11 @@ import spp.utils.types;
 import std;
 
 namespace spp::utils::strings {
-  /// Check if a character is alphanumeric (a-z, A-Z, 0-9) or
-  /// an underscore.
-  SPP_EXP_FUN auto IsAlNum(char c) -> bool;
+  /// Check if a character is alphanumeric (a-z, A-Z, 0-9) or an underscore.
+  /// Inline, because the lexer asks it of every character.
+  SPP_EXP_FUN SPP_ATTR_HOT inline auto IsAlNum(const char c) -> bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_';
+  }
 
   /// Find the closest match to "query" among "choices", or
   /// "Nullopt" if none is at least half alike ("SimilarityRatio"
