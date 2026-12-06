@@ -129,6 +129,15 @@ namespace spp::analyse::utils::sup_attachment {
   static auto IsCallBound(
     Scope const *block) -> bool;
 
+  /// Whether "type" names one of "block"'s call-bound parameters: a
+  /// type made inside the block itself ("Box[n + m]" in "sup [cmp n,
+  /// cmp m] Box[n] ext Add[Box[m], Box[n + m]]"). The block does not
+  /// attach to it: that would bind its head to "n + m", whose super
+  /// class names "Box[n + m + m]", without end (E109). Only a call
+  /// gives the parameter a value, and the type it makes is attached.
+  static auto NamesOwnCallBoundParam(
+    TypeId type, Scope const &block) -> bool;
+
   /// "OrderOf"'s relation for a group of blocks: block "i" within
   /// block "j" ("sup_blocks::IsWithin").
   static auto BlocksWithin(
@@ -165,11 +174,13 @@ namespace spp::analyse::utils::sup_attachment {
   static auto SettleMethodClashes(
     Scope &scope, Vec<Scope*> const &blocks) -> void;
 
-  /// "block" and the class scope attached with it, which is the
-  /// entry after it in "sups" when that is no block: each block is
-  /// attached followed by its class scope, if it has one.
-  static auto WithClsScope(
-    Vec<Scope*> const &sups, Scope *block) -> Vec<Scope*>;
+  /// Take "block" out of "sups" with the class scope attached with
+  /// it, which is the entry after it when that is no block: each
+  /// block is attached followed by its class scope, if it has one.
+  /// By position: two blocks extending one class are each followed
+  /// by the same scope, and the other block's copy stays.
+  static auto TakeWithClsScope(
+    Vec<Scope*> &sups, Scope *block) -> Vec<Scope*>;
 
   /// Move "block", with the class scope attached with it, to just
   /// before "before" in "scope"'s direct sup scopes.
@@ -351,6 +362,14 @@ auto spp::analyse::utils::sup_attachment::IsCallBound(
   return not sup_blocks::CallBoundParamsOf(*block).empty();
 }
 
+auto spp::analyse::utils::sup_attachment::NamesOwnCallBoundParam(
+  const TypeId type, Scope const &block) -> bool {
+  if (type == nullptr) { return false; }
+  const auto call_bound = sup_blocks::CallBoundParamsOf(block);
+  return not call_bound.empty()
+    and scopes::ParamsNamedBy(type).Any([&](const std::uint64_t pid) { return genex::contains(call_bound, pid); });
+}
+
 auto spp::analyse::utils::sup_attachment::BlocksWithin(
   Vec<Scope*> const &group) -> Func<bool(std::size_t, std::size_t)> {
   return [&group](const std::size_t i, const std::size_t j) {
@@ -509,13 +528,14 @@ auto spp::analyse::utils::sup_attachment::SettleMethodClashes(
   }
 }
 
-auto spp::analyse::utils::sup_attachment::WithClsScope(
-  Vec<Scope*> const &sups, Scope *block) -> Vec<Scope*> {
-  auto out = Vec<Scope*>{block};
+auto spp::analyse::utils::sup_attachment::TakeWithClsScope(
+  Vec<Scope*> &sups, Scope *block) -> Vec<Scope*> {
   const auto at = std::find(sups.begin(), sups.end(), block);
-  if (at != sups.end() and at + 1 != sups.end() and not sup_blocks::IsSupBlock((*(at + 1))->AstNode)) {
-    out.emplace_back(*(at + 1));
-  }
+  if (at == sups.end()) { return {}; }
+  const auto with_cls = at + 1 != sups.end() and not sup_blocks::IsSupBlock((*(at + 1))->AstNode);
+  const auto end = at + (with_cls ? 2 : 1);
+  auto out = Vec<Scope*>(at, end);
+  sups.erase(at, end);
   return out;
 }
 
@@ -526,8 +546,7 @@ auto spp::analyse::utils::sup_attachment::MoveSupScopeBefore(
   };
   if (at(scope.DirectSupScopesAsIs(), block) < at(scope.DirectSupScopesAsIs(), before)) { return; }
   scope.EditSups([&](Vec<Scope*> &sups) {
-    const auto moved = WithClsScope(sups, block);
-    for (auto const *const s : moved) { std::erase(sups, s); }
+    const auto moved = TakeWithClsScope(sups, block);
     sups.insert(sups.begin() + at(sups, before), moved.begin(), moved.end());
   });
 }
@@ -535,7 +554,7 @@ auto spp::analyse::utils::sup_attachment::MoveSupScopeBefore(
 auto spp::analyse::utils::sup_attachment::DetachSupScope(
   Scope &scope, Scope *block) -> void {
   scope.EditSups([&](Vec<Scope*> &sups) {
-    for (auto const *const s : WithClsScope(sups, block)) { std::erase(sups, s); }
+    ignore = TakeWithClsScope(sups, block);
   });
 }
 
@@ -572,6 +591,7 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     const auto is_blanket = genex::contains(sm.Tree().GnSupBlocks, sup_scope);
     const auto own_mock_block = is_mock and not is_blanket;
     const auto pattern_id = sup_scope->HeadTypeId();
+    if (NamesOwnCallBoundParam(type_id, *sup_scope)) { continue; }
 
     // Bind the block's generics whilst checking that the
     // types match. Constraint checking is disabled here. A

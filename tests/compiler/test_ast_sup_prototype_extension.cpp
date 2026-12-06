@@ -719,3 +719,57 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     c.take(Tags[1_u32, 2_u32]())
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_call_bound_comp_param_grows_super_unused, R"(
+  cls Tr[A] { }
+  cls Box[cmp n: USize] { }
+  sup [cmp n: USize, cmp m: USize] Box[n] ext Tr[Box[n + m]] { }
+
+  fun f() -> Void {
+    let a = Box[2_uz]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_call_bound_comp_param_grows_output, R"(
+  cls Box[cmp n: USize] { }
+  sup [cmp n: USize, cmp m: USize] Box[n] ext std::ops::add::Add[Box[m], Box[n + m]] {
+    fun add(self, that: Box[m]) -> Box[n + m] { ret Box[n + m]() }
+  }
+
+  fun f() -> Void {
+    let c: Box[5_uz] = Box[2_uz]() + Box[3_uz]()
+    let d: Box[6_uz] = c + Box[1_uz]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_valid_call_bound_type_param_grows_output, R"(
+  cls Wrap[A] { }
+  sup [A, B] Wrap[A] ext std::ops::add::Add[Wrap[B], Wrap[(A, B)]] {
+    fun add(self, that: Wrap[B]) -> Wrap[(A, B)] { ret Wrap[(A, B)]() }
+  }
+
+  fun f() -> Void {
+    let a = Wrap[S32]() + Wrap[Bool]()
+    let b: Wrap[((S32, Bool), Str)] = a + Wrap[Str]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstSupPrototypeExtensionAst,
+  test_invalid_call_bound_comp_param_grows_output_wrong_type,
+  SppTypeMismatchError, R"(
+  cls Box[cmp n: USize] { }
+  sup [cmp n: USize, cmp m: USize] Box[n] ext std::ops::add::Add[Box[m], Box[n + m]] {
+    fun add(self, that: Box[m]) -> Box[n + m] { ret Box[n + m]() }
+  }
+
+  fun f() -> Void {
+    let c: Box[4_uz] = Box[2_uz]() + Box[3_uz]()
+  }
+)");

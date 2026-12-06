@@ -163,3 +163,44 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let y = x.second_is_s32()
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSpecialization,
+  test_narrower_twin_keeps_super_class_for_nested_use, R"(
+  cls Ser { }
+  sup Ser {
+    !public !abstract_method
+    fun save(obj: &Self) -> S32 { }
+  }
+  cls Wire { }
+  cls Num { }
+  sup Num ext Wire { }
+  cls Box[T] { }
+  sup [T: Wire] T ext Ser { fun save(obj: &Self) -> S32 { ret 1 } }
+  sup [T: Ser] Box[T] ext Ser { fun save(obj: &Self) -> S32 { ret 2 } }
+  sup [T: Wire and Ser] Box[T] ext Ser { fun save(obj: &Self) -> S32 { ret 3 } }
+
+  fun f() -> Void {
+    let mut a = Box[Num]::save(&Box[Num]())
+    a = Box[Box[Num]]::save(&Box[Box[Num]]())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSpecialization,
+  test_narrower_twin_keeps_super_class_for_constraint, R"(
+  cls Ser { }
+  cls Wire { }
+  cls Num { }
+  sup Num ext Wire { }
+  cls Box[T] { }
+  sup [T: Wire] T ext Ser { }
+  sup [T: Ser] Box[T] ext Ser { }
+  sup [T: Wire and Ser] Box[T] ext Ser { }
+
+  fun g[T: Ser](x: &T) -> Void { }
+
+  fun f() -> Void {
+    g(&Box[Num]())
+  }
+)");
