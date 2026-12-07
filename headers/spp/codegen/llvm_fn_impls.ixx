@@ -262,6 +262,10 @@ export namespace spp::codegen::fn_impls {
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void;
   auto SimpleNonNullOffsetBytes(
     SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, bool backwards) -> void;
+  /// "(NonNull[T], USize) -> NonNull[T]": the address "n" whole "T"s on
+  /// (or back, "backwards"), an inbounds step; a zero-sized "T" stays put.
+  auto SimpleNonNullOffset(
+    SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, bool backwards) -> void;
   /// "(&NonNull[T]) -> USize": the size (or the alignment, "align") of
   /// the value pointed at: "T"'s, or for a "dyn" type the vtable's.
   auto SimpleNonNullPointeeLayout(

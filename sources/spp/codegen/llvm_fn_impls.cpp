@@ -2002,6 +2002,26 @@ auto spp::codegen::fn_impls::SimpleNonNullOffsetBytes(
     llvm::Type::getInt8Ty(*ctx->Context), self_ptr, n, "non_null.offset_bytes"));
 }
 
+auto spp::codegen::fn_impls::SimpleNonNullOffset(
+  SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, const bool backwards) -> void {
+  // As "SimpleNonNullOffsetBytes", but stepping over "T"s: a GEP over "T" scales "n" by its allocation size. A "dyn"
+  // pointer is a "{data, vtable}" pair with no static element size, and std never offsets one.
+  const auto t_ref = TypeRef::Of(*TypeIdentifierAst::FromString("T"), *sm->CurrentScope);
+  if (analyse::utils::type_predicates::IsTypeDyn(t_ref, *sm->CurrentScope)) {
+    spp::Ice("NonNull element offset on a dyn pointee");
+  }
+  const auto self_ptr = LoadSelf(sm, ctx, "non_null.offset.self").Ptr;
+  const auto elem_ty = GetLlvmTypeOf(t_ref, ctx);
+  if (IsValuelessType(elem_ty)) {
+    ctx->Builder.CreateRet(self_ptr);
+    return;
+  }
+  const auto n_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  auto n = MemOpsValue(sm, *n_param, TargetSizeType(*ctx->Context), ctx, "non_null.offset.n");
+  if (backwards) { n = ctx->Builder.CreateNeg(n, "non_null.offset.neg"); }
+  ctx->Builder.CreateRet(ctx->Builder.CreateInBoundsGEP(elem_ty, self_ptr, n, "non_null.offset"));
+}
+
 auto spp::codegen::fn_impls::SimpleNonNullPointeeLayout(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, const bool align) -> void {
   // A static "T" is measured where it is known. A "dyn" one is read off the vtable's header: "&self" holds the address
