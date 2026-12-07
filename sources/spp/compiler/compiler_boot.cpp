@@ -77,7 +77,7 @@ auto spp::compiler::CompilerBoot::Parse(
   // with the system info.
   for (auto const &mod : tree) {
     if (mod->IsTestHarness) { continue; }
-    mod->ModuleAst = parse::ParserSpp(mod->Tokens, mod->Formatter).Parse();
+    mod->ModuleAst = parse::ParserSpp(std::move(mod->Tokens), mod->Formatter).Parse();
 
     // What "!cfg" leaves out of this build goes before any scope is made, so it
     // never names anything; an editor greys it out. Not a line of the prelude
@@ -104,7 +104,7 @@ auto spp::compiler::CompilerBoot::Parse(
     mod->Formatter = utils::errors::ErrorFormatter::ForFile(
       mod->Tokens, utils::files::DisplayString(mod->Path),
       lexer.PreludeTokenIndex());
-    mod->ModuleAst = parse::ParserSpp(mod->Tokens, mod->Formatter).Parse();
+    mod->ModuleAst = parse::ParserSpp(std::move(mod->Tokens), mod->Formatter).Parse();
 
     // The harness has the prelude too, whose "!cfg" lines are filtered as any
     // module's are; no editor shows it, so nothing is greyed out.
