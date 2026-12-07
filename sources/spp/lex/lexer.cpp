@@ -25,17 +25,21 @@ auto spp::lex::Lexer::Lex() -> Vec<RawToken> {
   auto in_char = false;
   auto in_string = false;
   auto in_single_line_comment = false;
-  tokens.reserve(_Code.length() / 2);
+  tokens.reserve(_Code.length() + 1);
 
-  // Save keywords into a cached map to increase performance.
-  auto keywords = Map<RawTokenType, Str>();
-  for (auto [kw, kw_string] : magic_enum::enum_entries<RawTokenType>()) {
-    if (kw_string.starts_with("KW_")) {
-      keywords[kw] = kw_string.substr(3)
-        | genex::views::transform([](auto c) { return static_cast<char>(std::tolower(c)); })
-        | genex::to<Str>();
+  // The keywords' spellings, from their names ("KW_CLS" is "cls"), built once.
+  static const auto keywords = [] {
+    auto out = Vec<Pair<Str, RawTokenType>>();
+    for (auto [kw, kw_string] : magic_enum::enum_entries<RawTokenType>()) {
+      if (kw_string.starts_with("KW_")) {
+        out.emplace_back(
+          kw_string.substr(3)
+          | genex::views::transform([](auto c) { return static_cast<char>(std::tolower(c)); })
+          | genex::to<Str>(), kw);
+      }
     }
-  }
+    return out;
+  }();
 
   auto i = 0uz;
   while (i < _Code.length()) {
@@ -236,23 +240,18 @@ auto spp::lex::Lexer::Lex() -> Vec<RawToken> {
         ;
     }
 
-    // No symbolic tokens match, so try to match a keyword.
-    auto found_kw = false;
-    const auto is_prev_alnum = i > 0 and utils::strings::IsAlNum(_Code[i - 1]);
-    for (auto const &[kw_enum, kw_string] : keywords) {
-      const auto is_next_alnum = i + kw_string.length() < _Code.length() and utils::strings::IsAlNum(
-        _Code[i + kw_string.length()]);
-      const auto remaining = StrView(_Code).substr(i);
-
-      if (remaining.starts_with(kw_string) and not is_prev_alnum and not is_next_alnum) {
-        tokens.emplace_back(kw_enum, kw_string);
-        i += kw_string.length();
-        found_kw = true;
-        break;
+    // No symbolic tokens match, so try to match a keyword: a whole word (a run of "IsAlNum" characters) spelled as
+    // one. Only at a word's start; mid-word nothing can match.
+    if (i == 0 or not utils::strings::IsAlNum(_Code[i - 1])) {
+      auto end = i;
+      while (end < _Code.length() and utils::strings::IsAlNum(_Code[end])) { ++end; }
+      const auto word = StrView(_Code).substr(i, end - i);
+      const auto kw = genex::find_if(keywords, [word](auto const &k) { return k.first == word; });
+      if (kw != keywords.end()) {
+        tokens.emplace_back(kw->second, kw->first);
+        i = end;
+        continue;
       }
-    }
-    if (found_kw) {
-      continue;
     }
 
     // Try to match individual characters or numbers, otherwise the token is
@@ -276,7 +275,6 @@ auto spp::lex::Lexer::Lex() -> Vec<RawToken> {
 
   // Add a final EOF token.
   tokens.emplace_back(RawTokenType::SP_EOF, "");
-  tokens.shrink_to_fit();
   return tokens;
 }
 
