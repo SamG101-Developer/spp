@@ -33,6 +33,7 @@ namespace spp::asts::generate::common_types_precompiled {
   SPP_EXP_CMP Shared<TypeAst> FWD_MUT = nullptr;
   SPP_EXP_CMP Shared<TypeAst> FWD_REF = nullptr;
   SPP_EXP_CMP Shared<TypeAst> NON_NULL = nullptr;
+  SPP_EXP_CMP Shared<TypeAst> RAW_BUF = nullptr;
   SPP_EXP_CMP Shared<TypeAst> ATOM = nullptr;
   SPP_EXP_CMP Shared<TypeAst> DYN = nullptr;
   SPP_EXP_CMP Shared<TypeAst> PTR = nullptr;

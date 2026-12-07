@@ -552,6 +552,19 @@ auto spp::asts::generate::common_types::NonNullType(
   FINISH_TYPE()
 }
 
+auto spp::asts::generate::common_types::RawBufType(
+  std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
+  MAKE_GENERICS()
+  ADD_TYPE_GENERIC(std::move(inner_type))
+  FINISH_GENERICS()
+
+  MAKE_TYPE_WITH_GN("RawBuf")
+  ADD_NAMESPACE("raw_buf")
+  ADD_NAMESPACE("mem")
+  ADD_NAMESPACE("std")
+  FINISH_TYPE()
+}
+
 auto spp::asts::generate::common_types::AtomType(
   std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
   MAKE_GENERICS()

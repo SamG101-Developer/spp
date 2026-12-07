@@ -128,6 +128,11 @@ namespace spp::asts::generate::common_types {
   SPP_EXP_FUN auto NonNullType(
     std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst>;
 
+  /// "std::mem::raw_buf::RawBuf[inner]": the one holder of a "NonNull" whose
+  /// zeroed value (null, capacity 0) is valid.
+  SPP_EXP_FUN auto RawBufType(
+    std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst>;
+
   /// "std::threading::atomic::Atom[inner]": the one std type written through a
   /// "&" borrow of itself ("store", the "fetch_*" methods take "&self").
   SPP_EXP_FUN auto AtomType(
