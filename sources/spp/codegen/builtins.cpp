@@ -128,6 +128,8 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.mem.pointer.NonNull.cast", fn_impls::StdNonNullRetype);
   Register(map, "std.mem.pointer.NonNull.add_bytes", Bind<&fn_impls::SimpleNonNullOffsetBytes>(false));
   Register(map, "std.mem.pointer.NonNull.sub_bytes", Bind<&fn_impls::SimpleNonNullOffsetBytes>(true));
+  Register(map, "std.mem.pointer.NonNull.add", Bind<&fn_impls::SimpleNonNullOffset>(false));
+  Register(map, "std.mem.pointer.NonNull.sub", Bind<&fn_impls::SimpleNonNullOffset>(true));
   Register(map, "std.mem.pointer.NonNull.pointee_size", Bind<&fn_impls::SimpleNonNullPointeeLayout>(false));
   Register(map, "std.mem.pointer.NonNull.pointee_align", Bind<&fn_impls::SimpleNonNullPointeeLayout>(true));
   Register(map, "std.mem.pointer.NonNull.drop_pointee", fn_impls::StdNonNullDropPointee, nullptr, "T");
