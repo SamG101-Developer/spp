@@ -80,6 +80,9 @@ on:
       tests-sha256:
         description: "sha256 of the lane's staged spp_tests."
         value: ${{ jobs.build.outputs.tests-sha256 }}
+      release-label:
+        description: "The lane's release label, from CMake; empty where none is published."
+        value: ${{ jobs.build.outputs.release-label }}
 
 permissions: { }
 

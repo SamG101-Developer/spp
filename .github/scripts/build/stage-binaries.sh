@@ -25,9 +25,16 @@ cp "build/spp${exe}" "${out}/spp${exe}"
 spp="$(sha256_of "${out}/spp${exe}")"
 echo "spp${exe}             ${spp}"
 
+# The release label CMake gave this platform (SPP_RELEASE_LABEL,
+# what `spp self update` downloads), so the release names each
+# lane's zip from the build itself; empty where none is published.
+label="$(sed -n 's/^constexpr auto SPP_RELEASE_LABEL = "\(.*\)";$/\1/p' build/generated/spp/version.hpp)"
+[[ -z "$label" || "$label" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "::error::bad release label '${label}'"; exit 1; }
+
 {
   echo "artifact=bin-${STAGE_OS}-${STAGE_COMPILER}-${STAGE_VARIANT}"
   echo "spp-sha256=${spp}"
+  echo "release-label=${label}"
 } >> "$GITHUB_OUTPUT"
 
 if [ "$with_tests" = true ]; then

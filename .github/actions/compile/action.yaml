@@ -49,6 +49,9 @@ outputs:
   tests-sha256:
     description: "sha256 of the staged spp_tests; empty unless the staged build has tests."
     value: ${{ steps.stage.outputs.tests-sha256 }}
+  release-label:
+    description: "The platform's release label (CMake's SPP_RELEASE_LABEL); empty where none is published."
+    value: ${{ steps.stage.outputs.release-label }}
 
 runs:
   using: composite

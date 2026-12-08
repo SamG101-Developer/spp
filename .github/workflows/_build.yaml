@@ -97,6 +97,9 @@ on:
       tests-sha256:
         description: "sha256 of the staged spp_tests; empty when the build has no tests."
         value: ${{ jobs.build.outputs.tests-sha256 }}
+      release-label:
+        description: "The platform's release label, from CMake; empty where none is published."
+        value: ${{ jobs.build.outputs.release-label }}
 
 permissions: { }
 
@@ -121,6 +124,7 @@ jobs:
       advisory: ${{ inputs.advisory }}
       tests: ${{ steps.plan.outputs.tests }}
       artifact: ${{ steps.compile.outputs.artifact }}
+      release-label: ${{ steps.compile.outputs.release-label }}
       spp-sha256: ${{ steps.compile.outputs.spp-sha256 }}
       tests-sha256: ${{ steps.compile.outputs.tests-sha256 }}
     steps:
