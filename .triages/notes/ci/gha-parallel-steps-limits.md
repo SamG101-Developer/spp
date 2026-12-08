@@ -1,7 +1,7 @@
 ---
 name: gha-parallel-steps-limits
 description: "GH Actions parallel steps (June 2026) cannot be used inside composite actions, so the spp build matrix can't use them; actionlint needs an ignore"
-updated: 2026-11-08
+updated: 2026-12-08
 ---
 
 GitHub shipped step-level concurrency on 2026-06-25 (`background: true`, `wait`/`wait-all`,
@@ -18,7 +18,8 @@ GitHub shipped step-level concurrency on 2026-06-25 (`background: true`, `wait`/
    collapse. See [[ci-runner-core-topology]] — collapsing the 4 same-image `build-test` cells onto
    one 2-physical-core box would be ~4x slower and OOM.
 3. **actionlint v1.7.12 rejects the keys** (rhysd/actionlint#693). `.github/actionlint.yaml`
-   suppresses it, scoped per-file. Delete those entries when the pre-commit rev is bumped.
+   suppresses it, scoped per-file: one `_{docs,security,test}.yaml` brace-glob block, matching only `parallel`; a
+   new file using the key joins the braces, a new key joins the pattern. Delete it when the pre-commit rev is bumped.
    SchemaStore (`check-github-workflows`) and zizmor already accept them.
 
 Applied in `_docs.yaml` (doxygen install ∥ uv sync), `_security.yaml` (the two OSV scans) and `_test.yaml`'s job (2026-10-21: every suite of a cell in one group; since 2026-11-08 a gtest cell holds only gtest and one other cell runs STL and the Linux-only suites together). A composite (`run-tests`) works as a member. actionlint also misses step ids set inside a group (`steps.tests`), ignored per file.

@@ -1,7 +1,7 @@
 ---
 name: cross-run-blockers-sparc64
 description: "Why sparc64 is the one Linux cross-codegen entry that is emit-only (its ABI's PLT is writable and executable), and why m68k's unit tests cannot link (LLVM's 16-bit PIC reach)"
-updated: 2026-12-01
+updated: 2026-12-08
 ---
 
 As of 2026-10-26, 15 Linux cross targets link and run under qemu in `_cross_codegen.yaml`, and musl links and runs in
@@ -16,4 +16,6 @@ gcc: `toolchain: "arm-gnu"` fetches Arm's release (`[pin.arm-gnu]`), whose sysro
   - **Cause (2026-12-01): LLVM m68k backend puts a register copy between a flag-setting op and its branch.** On m68k `move` to a data register sets N/Z, so `or.l %d2,%d0; move.l %d4,%d0; beq` tests the copy, not the `or`. In `try_capacity_grow_amortised` a successful realloc then returns `Err` (i64 0); since ~2026-11 even the emit step's hello-world dies (an append aborts, abort's eprintln appends again, recursion to the 8 MB guard: SIGSEGV at `0xc0000ffc`). Stock `llc-23` (23.1.7) reproduces it at -O1/-O2 from CI's `cross-ir-m68k` artefact; -O0 spills with `movem` (flags untouched) but has other failures. `[upstream-watch]` entry pending.
 
 **Why:** these look like CI breakage but are target ABI/backend limits.
-**How to apply:** don't add `qemu:` to sparc64 until the above is decided. A new 32-bit target failing with "segment both writable and executable": check for a secure-PLT-style target feature before blaming the linker. Local harness gotcha: PyYAML (YAML 1.1) parses a matrix key `off` as boolean False; GitHub (YAML 1.2) doesn't. See `ci-pipeline-refactor-plan`.
+**How to apply:** don't move sparc64 into the run-capable `emit` matrix (with `qemu:`) until the above is decided; since
+2026-12-08 it and the other object-only targets are rows of the `emit-only` job's `TARGETS` table
+(`triple;arch;layout;off`) in `_cross_codegen.yaml`, run in turn in one job. A new 32-bit target failing with "segment both writable and executable": check for a secure-PLT-style target feature before blaming the linker. Local harness gotcha: PyYAML (YAML 1.1) parses a matrix key `off` as boolean False; GitHub (YAML 1.2) doesn't. See `ci-pipeline-refactor-plan`.

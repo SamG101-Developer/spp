@@ -35,6 +35,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Triage docs aren't staged](conventions/triage-docs-not-staged.md) — in .triages only notes/ (+ upstream-watch.md) are tracked; never git add docs_*, tickets, resources
 - [Tickets: a folder each](conventions/tickets-one-folder-each.md) — .triages/tickets/<slug>/ with README.md + repro files; URL in the status line once filed
 - [Commit subject format](conventions/commit-subject-format.md) — `type(scope): lowercase desc` like PR titles; commit-msg hook reads pr_title.yaml's types
+- [Workflow steps call scripts](conventions/workflow-steps-call-scripts.md) — a run: step is one command; loops, branches, sourced libs go in .github/scripts
 
 ## Build, test, verify
 - [Build workflow](build/build-workflow.md) — release build; probe loop; targeted suite for targeted changes; rebuild first, count failed/, wipe after kills

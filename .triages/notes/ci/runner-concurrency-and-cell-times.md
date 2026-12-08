@@ -37,12 +37,16 @@ measure.
 **xcode-27 (2026-12-08, run 48052994098, GTest Rel 1/2):** same 3-vCPU virtual M1, but a median 8.6 s a test, 2.0x
 macos-26's on the same tests (p10 1.39, p90 2.69), while Linux ARM moved 1.08x between the same commits; so the image,
 not the code. Every macOS shard hit the 90-minute cell timeout at about 1,964 of 2,088 tests. Test cells (gtest and the
-extras cell) now time out at 120 minutes (`plan-tests.sh`), as the build job already did; 2,088 tests at 8.6 s over 3
-workers is ~100 minutes, so a 2-shard macOS cell barely fits. The cost is not per process (tests under 200 ms gain ~16 ms) but
+extras cell) now time out at 120 minutes (one `timeout-minutes` in `_test.yaml` since 2026-12-08, no longer per
+suite), as the build job already did; 2,088 tests at 8.6 s over 3 workers is ~100 minutes, so a 2-shard macOS cell
+barely fits. The cost is not per process (tests under 200 ms gain ~16 ms) but
 proportional to the work (2.0-2.2x for anything over 200 ms), with the same brew LLVM 23.1.6 (its `arm64_golden_gate`
 bottle against `arm64_tahoe`). No runner-images issue or community discussion reported it (searched 2026-12-08); the
 nearest are #15460 (brew bottles there want macOS 27.2, the image was 27.0.1) and #15313 (xcode-27 xlarge under memory
-pressure never swaps). Image 20261207 (macOS 27.2.1, #15491) was rolling out the same day.
+pressure never swaps). Image 20261207 (macOS 27.2.1, #15491) was rolling out the same day. Since then `gtest.sh` runs `.github/scripts/test/macos-load-probe.sh`
+on macOS: a snapshot before the tests (RAM, OS build, load, memory free %, swap, compressor and pageout counters, top
+processes), then a sample every 5 minutes and one at the end, all as `probe:` lines in the shard's log (`grep probe:`).
+Remove it once the xcode-27 slowdown is explained.
 
 **Shard counts (2026-11-13; Windows 3 since 2026-12-08):** the Windows lanes (MSVC, clang-cl, ARM MSVC; the release
 Windows lane) run 3 gtest shards, Linux and macOS 2. Windows went from 4 to 3 when clang-cl's build first passed

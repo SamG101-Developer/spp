@@ -263,7 +263,8 @@ Each entry gives:
   module handling "a mess" that needs an entirely different approach.
 - **Check:** the ccache and sccache release notes for GCC module support, and ccache#1523 and sccache#2630. Confirm on
   CI: the ccache stats on a second GCC build should show hits rather than `unsupported_compiler_option`.
-- **When it lands:** bump `[pin.ccache]`/`[pin.sccache]`. Before trusting it, check that a change to a module interface
+- **When it lands:** bump `[pin.ccache]`/`[pin.sccache]` and add `gcc` to setup-toolchain's compiler-cache condition
+  (clang only since 2026-12-08). Before trusting it, check that a change to a module interface
   alone makes its importers miss: export `f(int)`, compile an importer through the cache, change it to
   `f(int, int = 0)`, rebuild the module and the importer, and `nm` must show the new mangling (`_ZW1m1fii`).
 - **Last checked:** 2026-11-25 (ccache 4.14.3 still latest; sccache 0.20.0 2026-11-23 and 0.20.1 2026-11-24 have
@@ -283,7 +284,8 @@ Each entry gives:
   on hits, clang-cl profiles) touch no module flag. `/headerUnit` would stay uncacheable. ccache#1837 (stop ccache
   caching MSVC module compiles) merged 2026-11-15, after 4.14.3, the latest release.
 - **Check:** the sccache release notes for #2934, then the MSVC job's sccache stats on a second build.
-- **When it lands:** bump `[pin.sccache]` and confirm that a module-interface-only change makes importers miss.
+- **When it lands:** bump `[pin.sccache]`, add `msvc` to setup-toolchain's compiler-cache condition (clang only since
+  2026-12-08), and confirm that a module-interface-only change makes importers miss.
 - **Last checked:** 2026-11-25 (sccache 0.20.1, 2026-11-24, latest; its notes and 0.20.0's have nothing on modules).
 
 ## U13. LLVM: PC-relative EH pointers on m68k under PIC

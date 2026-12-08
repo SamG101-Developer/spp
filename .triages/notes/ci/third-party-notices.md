@@ -1,11 +1,11 @@
 ---
 name: third-party-notices
 description: THIRD-PARTY-NOTICES.txt ships in every release zip; update it when spp links a dependency it did not, or a platform starts shipping one
-updated: 2026-12-04
+updated: 2026-12-08
 ---
 
 `THIRD-PARTY-NOTICES.txt` (repo root) goes into every release zip beside `spp` and `LICENSE.md`
-(`release/collect.sh add` → `release/pack.py`). It holds, per statically linked dependency, its name, upstream, licence,
+(`release/collect.py`). It holds, per statically linked dependency, its name, upstream, licence,
 the platforms whose build contains it, and its licence text verbatim. Written 2026-11-12 for 0.7.0.
 
 **What is in it, and why:** what `spp` links (`target_link_libraries` in `CMakeLists.txt`, `cmake/Dependencies.cmake`):

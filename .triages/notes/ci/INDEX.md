@@ -11,6 +11,7 @@
 - [Package installs retry](package-installs-retry.md) — apt/llvm.sh/brew installs go through lib/retry.sh; whole-run-only re-runs make a blip costly
 - [macOS LLVM has no RTTI](macos-llvm-has-no-rtti.md) — release tarball is -fno-rtti (ValueMap needs CallbackVH typeinfo); macOS now on brew llvm, floor 27.0; its zstd/z3 dylibs rewritten out in Dependencies.cmake
 - [macOS 27 is the xcode-27 image](macos-27-image-is-xcode-27.md) — no macos-27 label; floor 27.0; pins.py accepts xcode-; new labels go in actionlint.yaml
+- [Runner labels are literals](runner-labels-are-literals.md) — runs-on can't read the manifest; [runner] is the allow-list check-workflows.py enforces
 - [macOS libc++ is static](macos-libcxxabi-link.md) — link libc++.a + libc++abi.a, not dylibs; -load_hidden vs system weak-symbol coalescing (2026-10-25)
 - [MSVC strong_ordering + import std](msvc-strong-ordering-import-std.md) — LNK2019 ::less etc.; response file
 - [MSVC GMF inline bodies](msvc-gmf-inline-bodies-in-importers.md) — CLI11 sentry; CLI11_COMPILE + plain TU
@@ -24,7 +25,8 @@
 - [Codegen cell debuggers](codegen-cell-debuggers.md) — test job installs lldb-23, DWARF tools, pinned gdb; SPP_CI_REQUIRE_TOOLS fails a missing one
 - [Valgrind runs the whole STL](valgrind-runs-whole-stl.md) — valgrind-conformance.sh: every !test under valgrind, ~6 min locally; read the re-run section; first leaks found
 - [Runner concurrency and cell times](runner-concurrency-and-cell-times.md) — 20 jobs until ~2026-11-13 then 40; a PR asks ~78; gtest shard minutes per lane; cheap cuts if it queues
-- [Release labels in two places](release-labels-in-two-places.md) — SPP_RELEASE_LABEL (CMake, what self-update fetches) and post_merge.yaml's collect steps must agree
+- [Release labels from CMake](release-labels-from-cmake.md) — SPP_RELEASE_LABEL alone: self-update fetches it, collect-release names zips from each lane's build output
+- [Release from master only](release-from-master-only.md) — release-gate checks the ref; a tag on another commit fails; `release` environment needs a master branch policy (setting)
 - [Third-party notices](third-party-notices.md) — THIRD-PARTY-NOTICES.txt ships in each release zip; update when spp links a new dependency or a platform starts shipping one
 - [Released changelogs are frozen](released-changelogs-are-frozen.md) — changelog/<v>.md with v ≤ base VERSION cannot change; add to the head VERSION's entry; check-version.sh enforces
 - [CodeQL is the -g build](codeql-is-the-debug-build.md) — only Debug/-g build in CI; Release matrix misses debug-info ICEs; repro with local Debug GCC

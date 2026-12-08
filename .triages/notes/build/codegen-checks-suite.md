@@ -1,7 +1,7 @@
 ---
 name: codegen-checks-suite
 description: "tests/codegen/run.sh runs the check-*.sh hardening checks (~3 min, ~60 builds); new checks go on lib.sh; not part of gtest"
-updated: 2026-12-04
+updated: 2026-12-08
 ---
 
 Since 2026-10-18 (codegen-test-plan.md P1-P4) the tests are split by suite: `tests/compiler/` is the gtest suite
@@ -27,7 +27,8 @@ stale one made every build fail ("local changes would be overwritten by merge").
 lands with a std change.
 
 CI (P6): the `codegen` cell of `_test.yaml` (`_build.yaml` input `codegen: true`, on the pr.yaml/post_merge.yaml Linux
-GCC lanes) runs `bash tests/codegen/run.sh build/spp`. Advisory (`continue-on-error`) until a green run proves the
+GCC lanes) runs `.github/scripts/test/codegen.sh`, which calls `tests/codegen/run.sh` on `build/spp` (`.exe` on
+Windows) with any check names passed through. Advisory (`continue-on-error`) until a green run proves the
 hosted kernel has mseal/MDWE; then delete that line. That build links only the host backend, so `check-c-abi.sh`, which
 emits for ppc32, s390x and riscv64, skips there; it runs in the cross-codegen lane's ppc32 entry instead, on that lane's
 all-targets build. The maintainer decided 2026-10-18 the rest of codegen-test-plan.md (C0-C7, the Python driver) is

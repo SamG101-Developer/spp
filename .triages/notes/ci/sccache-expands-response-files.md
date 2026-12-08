@@ -22,7 +22,8 @@ names no compiler. A C/C++ patch would fix only this case, so it belongs under #
 **Why:** it grows with every AST module `_all` re-exports, so shortening paths only buys time.
 
 **How to apply:** a lane whose build reaches `_all.ixx` under sccache on Windows needs sccache off for that lane (or
-the C/C++ side of #3026 upstream). The clang-cl lane has `compiler-cache: false` in `pr.yaml` since 2026-12-08; the
-input runs `_lane` → `_build` → `compile` → `setup-toolchain`, and `configure.sh` then clears the launcher (a restored
-build tree would otherwise keep `sccache`). Turn it back on once an sccache release has the C/C++ fix. The MSVC lanes build `_all.ixx` under the same sccache (run 48049505474); why they
+the C/C++ side of #3026 upstream). Since 2026-12-08 setup-toolchain turns the cache on for `clang`
+only (GCC and cl.exe module compiles are uncacheable anyway, U11/U12), so clang-cl and MSVC run without sccache and
+`configure.sh` clears the launcher (a restored build tree would otherwise keep `sccache`). Widen that condition once an
+sccache release has the C/C++ fix. The MSVC lanes build `_all.ixx` under the same sccache (run 48049505474); why they
 escape it was not checked.
