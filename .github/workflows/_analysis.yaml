@@ -96,7 +96,7 @@ jobs:
           build-type: Debug
 
       - name: Build
-        run: cmake --build build --parallel
+        run: bash .github/scripts/build/build.sh
 
       # Uploads the results too.
       - name: Analyze
@@ -163,49 +163,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Python and load pins
-        uses: ./.github/actions/setup-python
-
-      - name: Restore source mtimes
-        uses: ./.github/actions/restore-mtimes
-
-      - name: Set up toolchain
-        uses: ./.github/actions/setup-toolchain
-        with:
-          runner-image: ubuntu-26.04
-          compiler: gcc
-          version: ${{ env.GCC_VERSION }}
-          cache-key-suffix: sonar
-
-      # The key comes from the same action the compile action
-      # writes the tree with, so restoring it needs only the
-      # variant name to agree.
-      - name: Compose build tree cache key
-        id: cache-key
-        uses: ./.github/actions/build-cache-key
+      # The GCC lane's tree, by the same key; compile_commands.json is what the scanner reads.
+      - name: Build
+        uses: ./.github/actions/compile
         with:
           os: ubuntu-26.04
           compiler: gcc
-          version: ${{ env.GCC_VERSION }}
           variant: release
-
-      - name: Restore build tree
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build
-          key: ${{ steps.cache-key.outputs.key }}
-          restore-keys: |
-            ${{ steps.cache-key.outputs.prefix }}
-
-      - name: Configure
-        uses: ./.github/actions/configure-cmake
-        with:
-          extra-flags: -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-
-      # Needed for the compile_commands.json the scanner reads, not
-      # for the objects.
-      - name: Build
-        run: cmake --build build --parallel
+          cmake-flags: -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          save-tree: "false"
 
       - name: Download coverage report
         if: inputs.coverage-artifact != ''
@@ -245,47 +211,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Python and load pins
-        uses: ./.github/actions/setup-python
-
-      - name: Restore source mtimes
-        uses: ./.github/actions/restore-mtimes
-
-      - name: Set up toolchain
-        uses: ./.github/actions/setup-toolchain
-        with:
-          runner-image: ubuntu-26.04
-          compiler: clang
-          version: ${{ env.LLVM_LIB_VERSION }}
-          cache-key-suffix: clang-tidy
-
-      - name: Install clang-tidy
-        run: bash .github/scripts/setup/install-clang-tidy.sh
-
-      - name: Compose build tree cache key
-        id: cache-key
-        uses: ./.github/actions/build-cache-key
+      # The Linux Clang lane's tree, by the same key.
+      - name: Build
+        uses: ./.github/actions/compile
         with:
           os: ubuntu-26.04
           compiler: clang
-          version: ${{ env.LLVM_LIB_VERSION }}
           variant: release
+          cmake-flags: -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          save-tree: "false"
 
-      - name: Restore build tree
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build
-          key: ${{ steps.cache-key.outputs.key }}
-          restore-keys: |
-            ${{ steps.cache-key.outputs.prefix }}
-
-      - name: Configure
-        uses: ./.github/actions/configure-cmake
-        with:
-          extra-flags: -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-
-      - name: Build
-        run: cmake --build build --parallel
+      - name: Install clang-tidy
+        run: bash .github/scripts/setup/install-clang-tidy.sh
 
       - name: Run clang-tidy
         env:
