@@ -1,7 +1,7 @@
 ---
 name: spp-perf-hot-path
 description: "spp compiler time has moved from type analysis to monomorphization; what's already optimised"
-updated: 2026-12-04
+updated: 2026-12-08
 ---
 
 Updated 2026-08-22 after a round of optimisation. Profile with a debug-build flamegraph over ./project;
@@ -107,3 +107,20 @@ flamegraph's +18% "clone work" was the page-fault cost moving onto the frame tha
 default `Ast::CloneShared` returning `Shared<Ast>(Clone())` leaves the `enable_shared_from_this` base of
 `IdentifierAst`/`TypeAst` (below `Ast`) unset, so `shared_from_this` on the clone throws `bad_weak_ptr`; the default
 returns null and `AstCloneShared` wraps `Clone` as the type asked for (`test_msc_ast_clone.cpp`).
+
+**2026-12-08 release profile (`./project`, `build -m dev --skip-vcs`, 3.9 s user, peak RSS 1.93 GB, `--emit-stats`
+for counts):** sup instances are 63,581 (58,648 in Stage 5.5) against 27,289 on 2026-11-01, from 7,900 class
+instances, with 514k scope copies in 5.5. Traced per instance (stderr lines in `MakeSupInstance` and
+`FindOrMakeClsInstance`, since removed): no (block, class scope) pair is made twice. 81% of sup instances belong to
+*open* class instances (10,940 of 13,987 class instances have generic args), each declared in the asking scope
+(`FindOrMakeClsInstance`'s `declared_in`), so `NonNull[T=T]` is 297 class scopes, each attached with every block.
+Asked from sup blocks at stages 4-5 (46k of 53k): `std/linalg/matrix` about 12.5k, `Arr`'s
+`ext Add[Arr[T, m], Arr[T, (n + m)]]` about 6k (each open `Arr` makes new open `Arr`s), the numeric families
+(46-80 blocks each) about 11k. Stage 5.5
+is 25.5% of samples (14% on 11-25), Stage 7 21.4%, page faults under `mi_page_free_list_extend` 15.7%. Attributed to
+the innermost attach frame, `MakeSupInstance`'s own work is about 18% of the run (re-analysing the instance's type
+ASTs 4.3%, `ReadVarSymbolTypes` 4.1%, `Scope::Scope` 3.6%, `BindInstance` 1.6%); matching blocks
+(`UnifyTypeIds` + `ArgsIdOfBindings`) only about 4%. `UnmetConstraint`'s 8.6% is nearly all nested lazy attach
+(`GetSupScopes` -> `SweepSuperScopes`), so read outermost figures with nesting removed. Stage 7: overload
+resolution 7.6%, of which `FindOrMakeFnInstance` per candidate 3.9%; `FindHeldByValue` (abstract/dyn by-value
+checks) 2.1%.

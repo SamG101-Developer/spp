@@ -19,7 +19,8 @@ bisected further, and not reported upstream, so it may come back with another im
 48049505474) both files compile (sccache hits, which only exist for successful compiles). The lane now stops on
 [[sccache-expands-response-files]] instead.
 
-**Why:** the clang-cl lane is advisory; fixing it means a reduced reproducer for LLVM, not more source workarounds.
+**Why:** fixing it means a reduced reproducer for LLVM, not more source workarounds (the lane was advisory then; it is
+required in `ci-success` since 2026-12-08).
 
 **How to apply:** don't remove the `apply` re-export again for this. On a crash, the
 failed-build artifact `buildlog-<job>-<os>-<compiler>-<variant>` (job id since 2026-12-08) has `crash/` with clang's `.cppm`/`.cpp` and `.sh`

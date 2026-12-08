@@ -16,7 +16,7 @@ runner-minutes of gtest per run, half of it Dev. Linux Clang's shards take twice
 **Per-test time (2026-11-11, run 42876363131, GTest Rel 1/2, 1734 tests, 4 at a time):** median Linux ARM Clang 2.9 s,
 Linux Clang 5.5 s, Linux GCC 5.0 s, Windows MSVC 8.2 s. One compile on its own is about as fast on each (the STL
 conformance step: 25-35 s on Linux x64, 28 s on ARM, 30 s on Windows), so the gap is in running four at once.
-gtest-parallel starts one worker per CPU, 4 everywhere. The x64 runners' 4 vCPUs are most likely 2 cores with SMT, while
+gtest-parallel starts one worker per CPU (`--workers` from `gtest.sh`), 4 everywhere but macOS (3 CPUs, 2 workers since 2026-12-08). The x64 runners' 4 vCPUs are most likely 2 cores with SMT, while
 ARM's are 4 real cores, which matches x64 Linux at ~2x. Windows' extra ~1.5x is not per-process cost: measured
 2026-11-13 from gtest-parallel's per-test times, a test that does nearly nothing takes 16 ms on Windows against 6 ms on
 Linux, ~10 ms a process, ~20 s a 1,747-test shard. The time is in each test's compile (median 5.2 s Windows, 3.4 s
@@ -48,6 +48,17 @@ on macOS: a snapshot before the tests (RAM, OS build, load, memory free %, swap,
 processes), then a sample every 5 minutes and one at the end, all as `probe:` lines in the shard's log (`grep probe:`).
 Remove it once the xcode-27 slowdown is explained.
 
+**First probe output (2026-12-08, run 48131053018, xcode-27):** the memory compressor is thrashing. Over 35 minutes
+cumulative compressions went 67 GB → 458 GB and decompressions 32 → 213 GB (~190 MB/s compressed), with the compressor
+holding 2.7-3.3 GB of pages in 0.9-1.1 GB and 0.2-1.5 GB free; never any swap-outs (as in runner-images #15313).
+`memory_pressure`'s "free percentage" (72-76%) counts compressible memory and is no guide here. The three `spp_tests`
+workers (0.2-1.2 GB RSS each) get 75-93% CPU each; the load average is 37-70 on 3 CPUs, threads stalled on
+decompression faults, since spp itself starts no thread pool. The GitHub agent `provjobd` takes 10-18% of a core.
+No macos-26 probe to compare yet, so whether 27 compresses more aggressively or has less free RAM is open. So `gtest.sh` runs macOS at 2 workers (of 3) from 2026-12-08, on trial: it
+pays only if a test gets more than 1.5x faster (median 8.6 s at 3 workers), and the probe's compression rate should
+drop. Compare both on the next run; go back to `cpus` if not. The Windows 2-worker trial (2026-11-11) was a wash, but
+Windows was compute-bound, not short of memory.
+
 **Shard counts (2026-11-13; Windows 3 since 2026-12-08):** the Windows lanes (MSVC, clang-cl, ARM MSVC; the release
 Windows lane) run 3 gtest shards, Linux and macOS 2. Windows went from 4 to 3 when clang-cl's build first passed
 (sccache off) and its 8 shards, with Windows ARM's 8, held 16 of the 40 slots while the required Linux GCC lane's tests
@@ -61,5 +72,5 @@ cap and share the 40.
 **Why:** sharding and modes are chosen against this budget; with 20 slots the cells queue behind each other.
 
 **How to apply:** if runs queue badly, the cheap cuts are Dev mode on Linux GCC and Windows MSVC only, and Rel-only
-single-shard advisory lanes (clang-cl, Windows ARM): `modes:`/`shard-count:` inputs in `pr.yaml`, ~35-40% fewer
+single-shard lanes for clang-cl and Windows ARM (required since 2026-12-08, so a cut there is a coverage call): `modes:`/`shard-count:` inputs in `pr.yaml`, ~35-40% fewer
 runner-minutes. See [[job-graph-layout]].
