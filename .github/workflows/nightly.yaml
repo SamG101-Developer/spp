@@ -79,7 +79,7 @@ jobs:
   # permissions, action pinning, branch protection.
   scorecard:
     name: OpenSSF Scorecard
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -121,7 +121,7 @@ jobs:
   # trees survive the night.
   prune-caches:
     name: Prune Stale Caches
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -153,7 +153,7 @@ jobs:
 
   prune-runs:
     name: Prune Old Workflow Runs
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Roughly one second per run deleted: Octokit's throttling
     # plugin serialises the writes. A steady night is a minute,
     # and whatever a backlog does not reach is picked up by the

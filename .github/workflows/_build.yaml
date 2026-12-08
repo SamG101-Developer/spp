@@ -12,7 +12,7 @@ on:
         description: "Runner image; one listed under [runner] in .github/dependencies.toml."
         required: false
         type: string
-        default: "ubuntu-24.04"
+        default: "ubuntu-26.04"
       compiler:
         description: "Compiler (gcc | clang | msvc | clang-cl); its version comes from the manifest."
         required: false

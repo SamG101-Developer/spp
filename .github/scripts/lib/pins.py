@@ -52,7 +52,7 @@ GENERATION = re.compile(r"^v[1-9][0-9]*$")
 
 # Runner images are not exported: `runs-on` cannot read the env context, and RUNNER_* is GitHub's own namespace. The
 # manifest is the canonical list; .github/scripts/ci/check-workflows.py holds the YAML to it.
-IMAGE = re.compile(r"^(ubuntu|macos|windows)-[a-z0-9.-]+$")
+IMAGE = re.compile(r"^(ubuntu|macos|xcode|windows)-[a-z0-9.-]+$")
 
 # The oldest system a release must run on. Exported as SPP_CI_FLOOR_<KEY> and read by check-floor.sh.
 FLOOR_KEYS = {"glibc", "linux", "binutils", "macos"}

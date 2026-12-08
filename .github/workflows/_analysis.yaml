@@ -38,7 +38,7 @@ on:
         description: "Must match the os the variant below was built on, or the build-tree cache never hits."
         required: false
         type: string
-        default: "ubuntu-24.04"
+        default: "ubuntu-26.04"
       sonar-variant:
         description: "Build variant whose tree Sonar restores. Must be one _build.yaml actually builds on that os."
         required: false
@@ -59,7 +59,7 @@ jobs:
   codeql-cpp:
     name: CodeQL (CPP)
     if: inputs.codeql-cpp
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     permissions:
       contents: read          # checkout
@@ -87,7 +87,7 @@ jobs:
       - name: Set up toolchain
         uses: ./.github/actions/setup-toolchain
         with:
-          runner-image: ubuntu-24.04
+          runner-image: ubuntu-26.04
           compiler: gcc
           version: ${{ env.GCC_VERSION }}
           compiler-cache: "false"
@@ -117,7 +117,7 @@ jobs:
   codeql-python:
     name: CodeQL (Python)
     if: inputs.codeql-python
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read          # checkout
@@ -238,7 +238,7 @@ jobs:
   clang-tidy:
     name: Clang-Tidy (Advisory)
     if: inputs.clang-tidy
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     continue-on-error: true
     permissions:
@@ -264,7 +264,7 @@ jobs:
       - name: Set up toolchain
         uses: ./.github/actions/setup-toolchain
         with:
-          runner-image: ubuntu-24.04
+          runner-image: ubuntu-26.04
           compiler: clang
           version: ${{ env.LLVM_LIB_VERSION }}
           cache-key-suffix: clang-tidy
@@ -276,7 +276,7 @@ jobs:
         id: cache-key
         uses: ./.github/actions/build-cache-key
         with:
-          os: ubuntu-24.04
+          os: ubuntu-26.04
           compiler: clang
           version: ${{ env.LLVM_LIB_VERSION }}
           variant: release

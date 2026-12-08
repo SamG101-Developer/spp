@@ -27,10 +27,10 @@ retry brew update --quiet
 formula="gcc@${major}"
 brew info --formula "$formula" > /dev/null 2>&1 || formula="gcc"
 
-# Homebrew's GCC is configured against Homebrew's binutils and emits
-# directives, ".base64" among them, that the assembler on the runner
-# image (2.42) does not know.
-retry brew install --quiet "$formula" binutils
+# Homebrew's binutils comes in as a dependency but is not used: GCC
+# runs the image's "as" and "ld" from PATH (2.46 on 26.04 knows the
+# ".base64" directive that 24.04's 2.42 rejected).
+retry brew install --quiet "$formula"
 
 prefix="$(brew --prefix "$formula")"
 cc="${prefix}/bin/gcc-${major}"
@@ -50,15 +50,6 @@ case "${full}." in
     exit 1
     ;;
 esac
-
-# COMPILER_PATH is where GCC looks for "as" and "ld", and is read
-# before PATH, so only the compiler's own subprograms move - nothing
-# else on the runner sees a different binutils.
-binutils="$(brew --prefix binutils)/bin"
-if [ ! -x "${binutils}/as" ]; then
-  echo "::error::homebrew binutils installed no assembler under ${binutils}" >&2
-  exit 1
-fi
 
 # SPP_STATIC_RUNTIME links these statically (the sanitizer runtimes when sanitized); -print-file-name echoes the bare name when it is missing.
 for archive in libstdc++.a libasan.a libubsan.a; do
@@ -94,5 +85,4 @@ fi
 {
   echo "CC=${cc}"
   echo "CXX=${cxx}"
-  echo "COMPILER_PATH=${binutils}"
 } >> "$GITHUB_ENV"

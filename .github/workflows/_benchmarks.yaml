@@ -40,7 +40,7 @@ permissions: { }
 jobs:
   compile-time:
     name: Compile Time
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: read
@@ -107,7 +107,7 @@ jobs:
   # Sudo for llvm.sh, which installs Clang through apt.
   run-time:
     name: Run Time
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: read

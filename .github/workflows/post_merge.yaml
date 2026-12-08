@@ -21,7 +21,7 @@ concurrency:
 jobs:
   changes:
     name: Detect Code Changes
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -70,7 +70,7 @@ jobs:
   publish-docs:
     name: Publish Docs
     needs: [ docs ]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       pages: write     # deploy the built site
@@ -98,7 +98,7 @@ jobs:
     name: Release Gate
     needs: [ changes ]
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.version == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -170,7 +170,7 @@ jobs:
   publish-benchmarks:
     name: Publish Benchmarks
     needs: [ benchmarks ]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write  # push the records to the benchmarks branch
@@ -242,7 +242,7 @@ jobs:
     permissions: *read
     uses: ./.github/workflows/_lane.yaml
     with:
-      os: ubuntu-24.04-arm
+      os: ubuntu-26.04-arm
       check-floor: true
       shard-count: 2
 
@@ -254,7 +254,7 @@ jobs:
     permissions: *read
     uses: ./.github/workflows/_lane.yaml
     with:
-      os: macos-26
+      os: xcode-27
       compiler: clang
       check-floor: true
       off: sls
@@ -279,7 +279,7 @@ jobs:
     name: Collect Release
     needs: [ release-gate, linux-gcc, release-linux-arm64, release-macos-arm64, release-windows-x64 ]
     if: needs.release-gate.outputs.release == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -387,7 +387,7 @@ jobs:
   attest-release:
     name: Attest Release
     needs: [ collect-release ]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       id-token: write      # the Sigstore certificate is issued against this workflow's OIDC identity
@@ -420,7 +420,7 @@ jobs:
   publish-release:
     name: Publish Release
     needs: [ release-gate, collect-release, attest-release ]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: write  # create the tag, the release and its assets

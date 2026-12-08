@@ -15,9 +15,8 @@ source .github/scripts/lib/retry.sh
 
 retry sudo "${RUNNER_TEMP}/llvm.sh" "${CLANG_VERSION}"
 
-# Installs Homebrew's GCC and writes its CC/CXX/COMPILER_PATH to
-# GITHUB_ENV; CC/CXX are replaced below, and COMPILER_PATH (its
-# binutils) stays, so clang links with the same "ld" as GCC.
+# Installs Homebrew's GCC and writes its CC/CXX to GITHUB_ENV;
+# they are replaced below.
 bash .github/scripts/setup/install-gcc-linux.sh
 gcc_cxx="$(sed -n 's/^CXX=//p' "$GITHUB_ENV" | tail -1)"
 gcc_dir="$(dirname "$("$gcc_cxx" -print-libgcc-file-name)")"

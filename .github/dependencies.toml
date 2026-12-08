@@ -62,10 +62,10 @@ commit = "06e7608bfe926d2bd7176c0b02be0c98f40cced4"
 
 # macOS toolchains are tied to the Xcode app on the runner image.
 # Pin the developer directory explicitly so CI does not drift when GitHub updates the image. One key per image,
-# because images do not share a default Xcode (macos-26 boots on 26.6). refresh-pins.sh reports a newer image
+# because images do not share a default Xcode (xcode-27 boots on 27.1). refresh-pins.sh reports a newer image
 # default or a pin the image dropped, but never moves these.
 [pin.xcode]
-developer-dir-macos-26 = "/Applications/Xcode_26.6.app/Contents/Developer"
+developer-dir-xcode-27 = "/Applications/Xcode_27.1.app/Contents/Developer"
 
 # Rust for the run-time benchmarks' comparison programs: the standalone
 # rustc and rust-std component tarballs, so the version is ours rather
@@ -141,9 +141,9 @@ version = "2.22.0"
 commit = "a436ca35ed1887bee789765122b65ed2d7a7e045"
 
 [runner]
-linux = "ubuntu-24.04"
-linux-arm = "ubuntu-24.04-arm"
-macos = "macos-26"
+linux = "ubuntu-26.04"
+linux-arm = "ubuntu-26.04-arm"
+macos = "xcode-27"
 windows = "windows-2025"
 windows-vs2026 = "windows-2025-vs2026"
 windows-arm = "windows-11-arm"
@@ -152,7 +152,7 @@ windows-arm = "windows-11-arm"
 glibc = "2.28"
 linux = "4.18"
 binutils = "2.30"
-macos = "26.0"
+macos = "27.0"
 
 # Install prefixes, exported as SPP_CI_<KEY>_PREFIX. {home} expands at load time.
 [prefix]

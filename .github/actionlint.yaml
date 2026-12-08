@@ -3,6 +3,11 @@
 # and `wait-all` all read as malformed steps. Tracked as
 # rhysd/actionlint#693; drop these ignores once the pinned
 # rev in .pre-commit-config.yaml knows the keys.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm
+    - xcode-27
 paths:
   .github/workflows/_docs.yaml:
     ignore:
