@@ -1,0 +1,56 @@
+# Delete the Actions caches nothing can restore any more, every
+# few hours: a busy pull request fills the 10 GB budget within a
+# day, and over budget GitHub evicts by age, master's warm trees
+# first. Scheduled rather than on each run's completion, which
+# would hand a write token to events a fork can start.
+
+name: Prune Caches
+
+on:
+  schedule:
+    - cron: '17 */4 * * *'  # every 4 hours
+  workflow_dispatch:
+
+permissions: { }
+
+# harden-runner allow-lists; check-workflows.py keeps each set the same in every workflow.
+env:
+  SPP_CI_EGRESS_GITHUB: >-
+    api.github.com:443
+    codeload.github.com:443
+    github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
+
+concurrency:
+  group: prune-caches
+  cancel-in-progress: false
+
+jobs:
+  prune-caches:
+    name: Prune Stale Caches
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write  # delete the repository's Actions caches
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: block
+          disable-sudo: true
+          allowed-endpoints: >
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Delete superseded caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/maint/prune-caches.sh

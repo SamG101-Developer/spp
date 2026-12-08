@@ -1,7 +1,7 @@
 # The long jobs that would conflict with pushing code: the
 # full-history scans, the Scorecard grade, and pruning the
-# caches and runs that have gone stale. Link rot is checked
-# by the lychee pre-commit hook, not here.
+# runs that have gone stale (caches: prune_caches.yaml). Link
+# rot is checked by the lychee pre-commit hook, not here.
 
 name: Nightly
 
@@ -128,34 +128,6 @@ jobs:
   # against the repository's 10 GB budget until they are evicted,
   # and that budget is what decides whether master's warm build
   # trees survive the night.
-  prune-caches:
-    name: Prune Stale Caches
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: write  # delete the repository's Actions caches
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          egress-policy: block
-          disable-sudo: true
-          allowed-endpoints: >
-            ${{ env.SPP_CI_EGRESS_GITHUB }}
-
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Delete superseded caches
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: bash .github/scripts/maint/prune-caches.sh
-
   prune-runs:
     name: Prune Old Workflow Runs
     runs-on: ubuntu-26.04
