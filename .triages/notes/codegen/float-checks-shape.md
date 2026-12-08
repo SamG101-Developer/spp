@@ -1,7 +1,7 @@
 ---
 name: float-checks-shape
 description: "Float checks: one hot uno (r - r),0 branch to a cold classifier; AIR defers only the hot flag (kind 0x23) and drops a +-* check its checked user covers"
-updated: 2026-11-17
+updated: 2026-12-06
 ---
 
 `EmitFloatCheck` (`llvm_fn_impls.cpp`) checks a float result with one hot branch, `uno (r - r), 0 ? classify : ok`
@@ -40,7 +40,8 @@ store to a loop-invariant address. Elsewhere the flags cost more than the predic
 1.7x not).
 
 **Maths functions** (F7): `SimpleCheckedFloatMath` calls the libm intrinsic and checks its result the same way; an
-infinity at a pole is a division by zero. `FloatOp` 8-24 name the functions (sppc's `_sppc_float_op_name`); a new one
+infinity at a pole is a division by zero. It passes every declared operand, so `fma` (three) goes through it too.
+`FloatOp` 8-25 name the functions (sppc's `_sppc_float_op_name`); a new one
 needs both sides, as does a new check kind.
 
 Float deferral needs no 256-bit vectors (float compares vectorise on SSE2); a loop with float checks defers its

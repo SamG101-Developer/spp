@@ -1,3 +1,4 @@
+- [Multi-character tokens are glued](multi-character-tokens-are-glued.md) — "::", "->", "<<=", number parts written together; _GlueScope makes ParseTokenRaw skip no whitespace
 - [Affine ownership](affine-ownership.md) — move at most once; compiler drops at each lifetime end; drop-point table; no drop flags
 - [Drop needs forced instantiation](drop-needs-forced-instantiation.md) — every synthesised drop calls EnsureDropInstantiated; a miss drops field by field (Vec loses its elements)
 - [zero_type is not Copy](zero-type-implies-copy.md) — layout only; a marker moves unless Copy
@@ -33,3 +34,4 @@
 - [Value checks at value positions](abstract-generic-arguments.md) — E45/E133 judged where a value is held (let, attr, param, return, object init, call), as written; no per-name check or flags; &A stays E45
 - [User callables extend closure types](user-callables-extend-closure-types.md) — user `ext FunMut` inherits closure Drop/Copy; call_mut tuple cannot hold borrows; avoid until Call* split
 - [async of a Gen is lazy](async-of-generator-is-lazy.md) — `async g()` is Fut[Gen[..]]: the body runs at each res on the awaiting thread; GenOnce runs on the task
+- [Trait impl method rules](trait-impl-method-rules.md) — impl params named as the trait's (E62), no !public (E81), same-signature inherent method is E23

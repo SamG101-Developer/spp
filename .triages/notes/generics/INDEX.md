@@ -31,3 +31,4 @@
 - [Call-bound packs attach as written](call-bound-packs-attach-as-written.md) — a pack only a call binds (type or cmp) is no "block over a pack"; no instance at attach (was E26 on $method)
 - [Call-bound param growing output was E109](call-bound-param-growing-output-e109.md) — a block skips types naming its own call-bound params (`Box[n + m]`); fixed 2026-12-06
 - [Detach a sup block by position](detach-sup-block-by-position.md) — twins share a class scope entry; erasing by value lost `Ser` on `Box[Num]` (E26 on `Vec[Vec[U8]]::save`); TakeWithClsScope
+- [Swapped comp params receiver](comp-params-swapped-receiver-e51.md) — fixed: `P[b, a].f()` in `P[a, b]`'s block; BindInstance keys comp bindings together, ReceiverGns drops what the instance binds
