@@ -27,15 +27,15 @@ sha256 = "03878e08f47b66cc95bc4b544b0db3c6d9ce8d60e6cf2492ae357984330a9eae"
 # Refreshed to the newest final release of the [pin.llvm-lib]
 # major. macOS takes brew's llvm instead (built with RTTI).
 [pin.llvm-win]
-tag = "llvmorg-23.1.6"
-asset = "clang+llvm-23.1.6-x86_64-pc-windows-msvc.tar.xz"
-sha256 = "16af05919cf36958dfb4ddaa4fc4d9d4ff577f5daeb76bc112ea49cd8ced82b2"
+tag = "llvmorg-23.1.7"
+asset = "clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.xz"
+sha256 = "3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0"
 
 # The same release for the windows-11-arm runner.
 [pin.llvm-win-arm]
-tag = "llvmorg-23.1.6"
-asset = "clang+llvm-23.1.6-aarch64-pc-windows-msvc.tar.xz"
-sha256 = "fa5a25df6a1405fdfb9942f4d5cc73bfc3b8b31cfd43ee2fbd43bd2e3168be01"
+tag = "llvmorg-23.1.7"
+asset = "clang+llvm-23.1.7-aarch64-pc-windows-msvc.tar.xz"
+sha256 = "68c706884a3f12f1946affcb70f1b35563324a35c0a1c4b8daf1d50f2cb8fd9c"
 
 # That Windows release names ZLIB::ZLIB, zstd::libzstd_static
 # and LibXml2::LibXml2 in its exported targets, and the runner
@@ -94,16 +94,16 @@ version = "18.1"
 sha256 = "cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f"
 
 [pin.qemu-user]
-tag = "spp-2026.11.30"
-sha256 = "95cebffa04f8af45f587e63377326fa51938d569090ac269422cbc8ab4fae68e"
+tag = "spp-2026.12.07"
+sha256 = "a78ffda038055b055465f95442c7258650750c73b96537bb5599baf215a5439c"
 
 [pin.arm-gnu]
 version = "15.3.rel2"
 sha256-aarch64-be = "bdf8e9b4c62791c5c3aeeb8ba3791421d73c7d147dd04f0da502716885bcc1d2"
 
 [pin.alpine]
-version = "3.24.4"
-sha256 = "f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
+version = "3.25.0"
+sha256 = "69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc"
 
 # Executed by python3 against the built test binary,
 # so pinned by commit.
@@ -119,9 +119,9 @@ sha256-linux-aarch64 = "9d0232495e07dc10ba498b33a3650db339b8970ed022f254af6d8270
 sha256-darwin = "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
 
 [pin.sccache]
-version = "0.20.1"
-sha256-x86-64 = "d96117e04c04449151a84818596356df7887026809f6fb988817ff76460d1073"
-sha256-aarch64 = "5c6ccc53c310bbcfaf5909f1ca77ea0b8fe237c4c6c553ae342a7c88e23170c2"
+version = "0.21.0"
+sha256-x86-64 = "70c0123db19dca4599c572908846b974c4e1a24525e34a311ce2c6476504ca22"
+sha256-aarch64 = "48c797c348701e6afd1f16df28edbfb16713163c08829608b14aae40c65c7b5c"
 
 [pin.osv-scanner]
 version = "2.7.1"
@@ -175,7 +175,7 @@ generation = "v3"
 [[library]]
 name = "unordered_dense"
 repo = "https://github.com/martinus/unordered_dense.git"
-commit = "a3a77143dbba5ec1835924d58eda935b4edc031a"
+commit = "6d8ee70d02c1aed774c0070129ced6e71dfaccbd"
 
 [[library]]
 name = "mimalloc"
@@ -187,13 +187,13 @@ cmake-flags-windows = ["-DMI_OVERRIDE=OFF"]
 [[library]]
 name = "json"
 repo = "https://github.com/nlohmann/json.git"
-commit = "322063822f66533bb81ef8e938fd07e5f6394917"
+commit = "0d64be771432e05b25eca119918c666cf8e9aa0e"
 cmake-flags = ["-DJSON_BuildTests=OFF"]
 
 [[library]]
 name = "tomlplusplus"
 repo = "https://github.com/marzer/tomlplusplus.git"
-commit = "efd80e03356af65c7d4e61c56ffb326b34f8d0f4"
+commit = "9cd09ed7cbbe48dcf00130540d556620b1b583e0"
 
 [[library]]
 name = "magic_enum"
