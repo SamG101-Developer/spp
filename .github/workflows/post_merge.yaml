@@ -116,7 +116,11 @@ jobs:
   release-gate:
     name: Release Gate
     needs: [ changes ]
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.version == 'true'
+    # Master only: a dispatch runs on whatever ref it names, and a release cut from an unreviewed branch would still
+    # attest and publish.
+    if: |
+      github.ref == 'refs/heads/master'
+      && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.version == 'true')
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -373,6 +377,7 @@ jobs:
   # and before anything is published.
   attest-release:
     name: Attest Release
+    environment: release
     needs: [ collect-release ]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -406,6 +411,7 @@ jobs:
   # dispatch later.
   publish-release:
     name: Publish Release
+    environment: release
     needs: [ release-gate, collect-release, attest-release ]
     runs-on: ubuntu-26.04
     timeout-minutes: 15

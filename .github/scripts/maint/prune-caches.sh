@@ -37,7 +37,7 @@ mapfile -t families < <(python3 .github/scripts/lib/pins.py caches)
 # date, so three segments), both reached through a prefix
 # restore-key that picks the newest match, and a hash of the
 # defining files for the rest.
-for spec in "spp-libs-:1" "ccache-:3" "sccache-:3" "tool-:2" "gtest-parallel-:1" \
+for spec in "spp-libs-:1" "ccache-:3" "sccache-:3" "tool-:2" "gtest-parallel-:1" "pre-commit-:1" \
   "llvm-win-:1" "llvm-deps-win-:1" "${families[@]/%/:2}"; do
   prefix="${spec%:*}"
   drop="${spec##*:}"
@@ -52,9 +52,9 @@ for spec in "spp-libs-:1" "ccache-:3" "sccache-:3" "tool-:2" "gtest-parallel-:1"
 done
 
 # Whatever is left: third-party actions write keys this script cannot
-# name - get-cmake hashes its inputs to a bare number, setup-uv and
-# pre-commit key on a lockfile - and nothing restores an entry that
-# has gone a week without being read.
+# name - get-cmake hashes its inputs to a bare number, setup-uv keys
+# on a lockfile - and nothing restores an entry that has gone a week
+# without being read.
 echo "dropping anything not accessed in ${STALE_DAYS:-7} days"
 # shellcheck disable=SC2016
 prune 'map(select(.lastAccessedAt < $cutoff)) | .[] | [.id, "\(.key) on \(.ref)"] | @tsv' \

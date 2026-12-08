@@ -20,8 +20,9 @@ CALLERS = (Path(".github/workflows/pr.yaml"), Path(".github/workflows/post_merge
 NO_BASE = {"", "0" * 40}
 
 # A pinned `uses:`, as a step key or a list item, with the
-# version comment dependabot keeps beside it.
-PIN = re.compile(r"^[+-]\s*(-\s+)?uses:\s*\S+@[0-9a-fA-F]{40}(\s+#.*)?$")
+# version comment dependabot keeps beside it; group 2 is the
+# action's path.
+PIN = re.compile(r"^[+-]\s*(-\s+)?uses:\s*(\S+)@[0-9a-fA-F]{40}(\s+#.*)?$")
 
 
 class Gate:
@@ -174,13 +175,24 @@ def pins_only(base: str, head: str, changed: list[str], scope: list[str]) -> boo
         return False
 
     # -U0 leaves the file headers, which start with the same +/-
-    # as a change, and the changes themselves.
+    # as a change, and the changes themselves. A bump moves a SHA
+    # and its comment, never the action: the paths removed and
+    # added must match, or `attacker/checkout@<sha>` in place of
+    # `actions/checkout@<sha>` would pass as a bump and skip every
+    # build and review.
+    removed: list[str] = []
+    added: list[str] = []
     for line in git("diff", "-U0", base, head, "--", *changed).splitlines():
         if line.startswith(("+++ ", "--- ")) or not line.startswith(("+", "-")):
             continue
-        if not PIN.match(line):
+        match = PIN.match(line)
+        if not match:
             print(f"not a pin bump: {line}")
             return False
+        (added if line.startswith("+") else removed).append(match.group(2))
+    if sorted(removed) != sorted(added):
+        print(f"not a pin bump: the actions changed ({sorted(set(removed) ^ set(added))})")
+        return False
     return True
 
 

@@ -115,6 +115,15 @@ else
   echo " -> ${std_new}"
 fi
 
+# PRE-COMMIT (the Lint job's install, hash-locked)
+echo
+echo "pre-commit (.github/requirements/pre-commit.txt)"
+if ! uv pip compile --quiet --upgrade --python-version "$(pinned pin.python.version)" --generate-hashes --universal \
+  .github/requirements/pre-commit.in -o .github/requirements/pre-commit.txt; then
+  echo "::error::could not recompile .github/requirements/pre-commit.txt"
+  status=1
+fi
+
 # LLVM.SH
 echo
 echo "apt.llvm.org installer (${MANIFEST})"
