@@ -52,11 +52,7 @@ case "$RUNNER_OS" in
     model="$(sysctl -n machdep.cpu.brand_string 2> /dev/null)" || model=""
     ;;
 esac
-# macOS runs 2 of its 3: at 3, each compile's memory is
-# compressed and decompressed nonstop (~190 MB/s on xcode-27, no
-# swap), and every test takes twice as long.
 workers="$cpus"
-[ "$RUNNER_OS" = "macOS" ] && [ "$cpus" -gt 2 ] && workers=2
 echo "cpu: ${cpus} logical, ${cores} physical (${model:-unknown model}); workers ${workers}"
 
 # gtest-parallel strides its enumeration rather than splitting by

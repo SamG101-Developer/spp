@@ -24,7 +24,7 @@ float rather than pin a tag.
 
 Fixed 2026-11-09 by moving macOS to brew's `llvm` (`install-llvm-macos.sh` fails if `llvm-config --has-rtti` is not
 YES). The cost: brew builds bottles for the runner's macOS, so the static LLVM and libc++ archives raise `[floor]
-macos` from 11.0 to 26.0, and 27.0 since the move to the `xcode-27` image on 2026-12-08 (`MACOSX_DEPLOYMENT_TARGET` is exported from it in `install-clang-macos.sh`). The
+macos` from 11.0 to 26.0, back to 26.0 when the `xcode-27` image was reverted the same day (`MACOSX_DEPLOYMENT_TARGET` is exported from it in `install-clang-macos.sh`). The
 alternative, kept in reserve, was a plain TU with no `import`s holding the `ValueMap` code, built `-fno-rtti` when
 `LLVM_ENABLE_RTTI` is OFF.
 

@@ -194,7 +194,7 @@ jobs:
     permissions: *read
     uses: ./.github/workflows/_lane.yaml
     with:
-      os: xcode-27
+      os: macos-26
       compiler: clang
       off: sls
       shard-count: 2

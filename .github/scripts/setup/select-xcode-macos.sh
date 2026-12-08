@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Point the toolchain at the Xcode pinned for this runner
 # image. Keyed on the image rather than taking the default,
-# because images share no default Xcode (xcode-27 boots on
-# 27.1), and the SDK that comes with each is what clang links
+# because images share no default Xcode (macos-26 boots on
+# 26.6), and the SDK that comes with each is what clang links
 # against.
 set -euo pipefail
 

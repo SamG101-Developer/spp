@@ -17,12 +17,15 @@ draws the same, so the lanes call the shared workflows:
   valgrind, codegen and differential on, `shard-count: 1`); a new input to either has to be added here too. Outputs:
   the build's `artifact` and digests. A lane's cells (2026-11-08) are a gtest cell per mode and shard ("GTest Rel",
   or "GTest Rel 1/3" when sharded) plus one cell for the rest ("STL + Valgrind + Codegen + Differential" on Linux,
-  "STL Conformance" elsewhere); a gtest cell never holds anything else, so its shards take equal time. `_lane.yaml` runs the test cells only when the build staged binaries (`needs.build.outputs.artifact`), as an advisory build's failure still reads as a success. Shards: 2
+  "STL Conformance" elsewhere); a gtest cell never holds anything else, so its shards take equal time. Since 2026-12-08 the rest is a second `_test.yaml` call, `Extras` (`cells: extras`,
+the planner's `extras` output, empty for none), which `needs` the gtest call and runs once it is done, pass or fail
+(`!cancelled()`), so it never takes a runner slot a gtest shard is queued for; a lane ends ~15 minutes later on Linux. `_lane.yaml` runs the test cells only when the build staged binaries (`needs.build.outputs.artifact`), as an advisory build's failure still reads as a success. Shards: 2
   for every lane in `pr.yaml` (Windows had 3 until 2026-11-08: its ~16-min shards sat in the queue behind Linux's),
   1 elsewhere. The nightly sanitizer lane narrows them (rel only, no extras, 4 shards). The extras are Linux-only in `plan-tests.sh` apart from STL, and valgrind's
   cache key carries `runner.arch`, as the ARM lanes run it too.
-- `_coverage.yaml` (post_merge): `_build.yaml`, `_test.yaml`, then an inline report job that waits on every cell to
-  merge their profiles. Outputs `coverage-report` (empty when it did not upload) for Sonar.
+- `_coverage.yaml` (post_merge): `_build.yaml`, `_test.yaml` twice (the gtest cells and, alongside rather than after,
+  the extras; profile artifacts are named per call), then an inline report job that waits on every cell to merge their
+  profiles. Outputs `coverage-report` (empty when it did not upload) for Sonar.
 - `_cross_codegen.yaml` (pr; since 2026-11-08 it waits for the four Linux lanes to finish, pass or fail, so its ~23
   short jobs stop taking runner slots while the lanes' test shards queue): `_build.yaml` (all targets), then the inline emit matrix (which also runs the s++
   conformance).

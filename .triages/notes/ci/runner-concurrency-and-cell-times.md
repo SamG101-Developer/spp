@@ -46,7 +46,7 @@ nearest are #15460 (brew bottles there want macOS 27.2, the image was 27.0.1) an
 pressure never swaps). Image 20261207 (macOS 27.2.1, #15491) was rolling out the same day. Since then `gtest.sh` runs `.github/scripts/test/macos-load-probe.sh`
 on macOS: a snapshot before the tests (RAM, OS build, load, memory free %, swap, compressor and pageout counters, top
 processes), then a sample every 5 minutes and one at the end, all as `probe:` lines in the shard's log (`grep probe:`).
-Remove it once the xcode-27 slowdown is explained.
+Remove it once the xcode-27 slowdown is explained. **CI went back to macos-26 on 2026-12-08** (2 workers reverted to 3 with it; the probe and the Spotlight step stay).
 
 **First probe output (2026-12-08, run 48131053018, xcode-27):** the memory compressor is thrashing. Over 35 minutes
 cumulative compressions went 67 GB → 458 GB and decompressions 32 → 213 GB (~190 MB/s compressed), with the compressor
@@ -57,7 +57,12 @@ decompression faults, since spp itself starts no thread pool. The GitHub agent `
 No macos-26 probe to compare yet, so whether 27 compresses more aggressively or has less free RAM is open. So `gtest.sh` runs macOS at 2 workers (of 3) from 2026-12-08, on trial: it
 pays only if a test gets more than 1.5x faster (median 8.6 s at 3 workers), and the probe's compression rate should
 drop. Compare both on the next run; go back to `cpus` if not. The Windows 2-worker trial (2026-11-11) was a wash, but
-Windows was compute-bound, not short of memory.
+Windows was compute-bound, not short of memory. At 2 workers (run 48150627009, 20:35-20:45) compressions fell to 32-52 MB/s (from ~190),
+decompressions to 6-13 MB/s, load to 6-8, with each `spp_tests` at 1.0-1.5 GB and 76-99% CPU; free memory still ~70 MB.
+The freed core then showed Spotlight indexing (`mdsync` up to 25%, `mds`, `mds_stores`), presumably of the files the
+tests write, and `provjobd` at 13-22%. Shard throughput at 2 workers not yet measured (baseline at 3: 176 tests in the
+first 10 minutes, median 10.4 s, run 48131053018). Since then `_test.yaml` runs `disable-spotlight-macos.sh` (`sudo mdutil -a -i off`) before
+every macOS cell, gtest and extras; the probe's top-6 list should no longer show `mds`/`mdsync`.
 
 **Shard counts (2026-11-13; Windows 3 since 2026-12-08):** the Windows lanes (MSVC, clang-cl, ARM MSVC; the release
 Windows lane) run 3 gtest shards, Linux and macOS 2. Windows went from 4 to 3 when clang-cl's build first passed
@@ -74,3 +79,9 @@ cap and share the 40.
 **How to apply:** if runs queue badly, the cheap cuts are Dev mode on Linux GCC and Windows MSVC only, and Rel-only
 single-shard lanes for clang-cl and Windows ARM (required since 2026-12-08, so a cut there is a coverage call): `modes:`/`shard-count:` inputs in `pr.yaml`, ~35-40% fewer
 runner-minutes. See [[job-graph-layout]].
+
+**Starvation at 40 (2026-12-08, run 48147629384):** with the Windows lanes at 3 shards, the test cells alone asked
+46 slots (Linux 4 × 5, Windows 3 × 7, macOS 5) plus Clang-Tidy and CodeQL, so 40 ran and macOS's 5 cells, queued last
+(its build finishes last), waited for a slot; Actions has no job priority. All PR lanes went back to `shard-count: 2`
+(40 test cells); the Windows x64 release lane in `post_merge.yaml` keeps 3, as a release run has few lanes.
+**How to apply:** count a PR run's test cells (lanes × (2 × shards + 1)) against 40 before adding a shard.
