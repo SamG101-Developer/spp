@@ -824,6 +824,30 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// A constant read through an instance inside another's type argument ("Other[Wrap[3_uz]::same]") is unresolved until
+// that instance is made. "Other" was made under the unresolved identity, which nothing can look up, so a blanket "sup"
+// (one attaching to every type) binding its "T" to "Other" asked for it again, and again, until E109.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorStaticMemberAccessAst,
+  test_valid_sup_constant_read_in_a_type_argument_beside_a_blanket_sup, R"(
+  cls Marker { }
+  cls Iface { }
+  sup [T: Marker] T ext Iface { }
+
+  cls Wrap[cmp n: USize] { }
+  sup [cmp k: USize] Wrap[k] {
+    !public cmp same: USize = k
+  }
+
+  cls Other[cmp n: USize] { }
+
+  fun g(o: Other[3_uz]) -> Void { }
+
+  fun f(o: Other[Wrap[3_uz]::same]) -> Void {
+    g(o)
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorStaticMemberAccessAst,
   test_invalid_sup_constant_read_in_its_declaring_block,
