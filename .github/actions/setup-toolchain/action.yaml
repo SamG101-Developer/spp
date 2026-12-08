@@ -37,11 +37,6 @@ runs:
         ninjaVersion: ${{ env.NINJA_VERSION }}
 
     # Compiler.
-    - name: Fetch llvm.sh (Linux)
-      if: runner.os == 'Linux'
-      shell: bash
-      run: bash .github/scripts/setup/fetch-llvm-sh.sh
-
     - name: Install GCC (Linux)
       if: inputs.compiler == 'gcc' && runner.os == 'Linux'
       shell: bash

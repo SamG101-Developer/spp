@@ -3,9 +3,9 @@
 # is the GCC lane's, from ppa:ubuntu-toolchain-r/ppa: clang picks
 # the newest GCC under /usr/lib/gcc by itself.
 set -euo pipefail
-source .github/scripts/lib/retry.sh
+source .github/scripts/lib/llvm-apt.sh
 
-retry sudo "${RUNNER_TEMP}/llvm.sh" "${CLANG_VERSION}"
+llvm_apt "$CLANG_VERSION"
 
 # Writes the GCC's CC/CXX to GITHUB_ENV; they are replaced below.
 bash .github/scripts/setup/install-gcc-linux.sh

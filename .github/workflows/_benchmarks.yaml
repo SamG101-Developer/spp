@@ -120,9 +120,6 @@ jobs:
           spp-sha256: ${{ inputs.spp-sha256 }}
           tests-sha256: ${{ inputs.tests-sha256 }}
 
-      - name: Fetch llvm.sh
-        run: bash .github/scripts/setup/fetch-llvm-sh.sh
-
       - name: Install Clang
         run: bash .github/scripts/setup/install-clang-c-linux.sh
 

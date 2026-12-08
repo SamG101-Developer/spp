@@ -98,10 +98,6 @@ jobs:
       # built against, and gdb, built from its pinned release with
       # Python and cached as valgrind is. Neither is on the image.
       # Linux only: the checks that read them run there alone.
-      - name: Fetch llvm.sh
-        if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
-        run: bash .github/scripts/setup/fetch-llvm-sh.sh
-
       - name: Install lldb and LLVM's DWARF tools
         if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
         run: bash .github/scripts/setup/install-debuggers-linux.sh
