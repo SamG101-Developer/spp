@@ -258,7 +258,7 @@ jobs:
       compiler: clang
       check-floor: true
       off: sls
-      shard-count: 3
+      shard-count: 2
 
   release-windows-x64:
     name: Release · Windows x64

@@ -1,7 +1,7 @@
 ---
 name: runner-concurrency-and-cell-times
 description: "20 concurrent jobs (free) until ~2026-11-13, then 40 (Pro via the student pack); a PR run asks ~48 lane jobs + ~30 others; per-cell times"
-updated: 2026-11-13
+updated: 2026-12-08
 ---
 
 The account's runner limit is 20 concurrent jobs, all OSes together (macOS 5 of them), until about 2026-11-13, when
@@ -29,7 +29,11 @@ but the shard is slower. Compare the median per test as well as the cell time.
 
 **Shard counts (2026-11-13):** the Windows lanes (MSVC, clang-cl, ARM MSVC; the release Windows lane) run 4 gtest
 shards, Linux and macOS 2. macOS stays at 2 because of its 5-slot cap: Rel/Dev at 2 shards plus the extras cell is
-exactly 5 cells. At 4 shards the 9 cells take two rounds of half-length shards, which ends no sooner.
+exactly 5 cells. At 4 shards the 9 cells take two rounds of half-length shards, which ends no sooner. The cap is
+still 5 on Pro: macOS went to 3 shards (152bbbec), 7 cells, and run 48031866536 (2026-12-08) held exactly 5 macOS jobs
+with 18 of 40 slots in use; the 7th cell (Rel 3/3 there) waits for a whole shard to finish. Back to 2 the same day (pr.yaml and post_merge.yaml's
+release lane). The macOS cap is GitHub's per-plan hosted-runner limit (5 on Free, Pro and Team); other OSes have no own
+cap and share the 40.
 
 **Why:** sharding and modes are chosen against this budget; with 20 slots the cells queue behind each other.
 

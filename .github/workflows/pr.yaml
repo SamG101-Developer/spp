@@ -194,7 +194,7 @@ jobs:
       os: macos-26
       compiler: clang
       off: sls
-      shard-count: 3
+      shard-count: 2
 
   # Todo: drop "off" once LLVM's split stack checks MSVC's canary; see .triages/upstream-watch.md U15.
   windows-msvc:
