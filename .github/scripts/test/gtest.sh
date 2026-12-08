@@ -26,6 +26,7 @@ fi
 # upload steps expect them: tests/gtest-parallel-logs, as a
 # local tests/compiler/run.sh leaves them.
 log_dir="${PWD}/tests"
+probe="${PWD}/.github/scripts/test/macos-load-probe.sh"
 
 # The tests read and write their fixture relative to the cwd,
 # as tests/compiler/run.sh does.
@@ -89,6 +90,25 @@ if [ -n "${SPP_CI_GTEST_FILTER:-}" ]; then
   echo "filter: ${SPP_CI_GTEST_FILTER}"
 fi
 
+# macOS: memory and CPU load before and every 5 minutes during the
+# run, straight into the log so a timed-out cell keeps it.
+probe_pid=""
+if [ "$RUNNER_OS" = "macOS" ]; then
+  bash "$probe" snapshot || true
+  # The sleep is waited on, so a TERM ends it too rather than
+  # leaving it holding the log open.
+  (
+    trap 'kill "$nap" 2> /dev/null; exit 0' TERM
+    while :; do
+      sleep 300 &
+      nap=$!
+      wait "$nap"
+      bash "$probe" sample || true
+    done
+  ) &
+  probe_pid=$!
+fi
+
 status=0
 # shellcheck disable=SC2086
 python3 "$runner" \
@@ -96,6 +116,11 @@ python3 "$runner" \
   --output_dir="$log_dir" \
   ${filter_flags[@]+"${filter_flags[@]}"} \
   $shard_flags || status=$?
+
+if [ -n "$probe_pid" ]; then
+  kill "$probe_pid" 2> /dev/null || true
+  bash "$probe" sample || true
+fi
 
 # An empty vcs/ passes the compiler's structure validation, so
 # on its own it surfaces only as every std symbol being
