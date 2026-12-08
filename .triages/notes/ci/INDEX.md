@@ -1,4 +1,4 @@
-- [CI gcc from Homebrew](ci-gcc-from-homebrew.md) — PPA is stale; Clang lanes borrow it via clang.cfg; image binutils since 26.04; specs inject rpath+loader
+- [CI gcc from the toolchain PPA](ci-gcc-from-ppa.md) — stable ppa:ubuntu-toolchain-r/ppa, not /test; Clang uses its libstdc++ unaided; never pin the Debian version
 - [ccache-action key quirks](ccache-action-key-quirks.md) — append-timestamp:false broken in v1.2.24; keys end in ISO date (prune :3)
 - [ccache serves stale clang module objects](ccache-stale-clang-modules.md) — <4.14.1 ignores BMIs (fixed #1774); CI pins ccache 4.14.2 + sccache; GCC uncacheable
 - [Libs cache keyed on compiler](libs-cache-keyed-on-compiler.md) — label moved compiler (windows-2025 → MSVC 14.52), stale ColEx.lib: undefined $$_A symbols; key holds compiler-id hash

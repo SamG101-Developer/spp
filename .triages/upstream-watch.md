@@ -26,7 +26,6 @@ Each entry gives:
 | U7  | MSVC             | Inline bodies from a GMF instantiated in importers              | 2026-11-25   |
 | U8  | CMake            | `vs_link_exe` treating a leading `@` as a response file         | 2026-11-25   |
 | U9  | ccache-action    | `append-timestamp: false`                                       | 2026-11-25   |
-| U10 | Ubuntu toolchain | A current GCC release for the runner images                     | 2026-11-25   |
 | U11 | ccache, sccache  | Caching C++20 module compiles from GCC                          | 2026-11-25   |
 | U12 | sccache          | Caching C++20 module compiles from cl.exe                       | 2026-11-25   |
 | U13 | LLVM             | PC-relative EH pointers on m68k under PIC                       | 2026-11-25   |
@@ -251,29 +250,6 @@ Each entry gives:
 - **When it lands:** switching to `append-timestamp: false` is possible; keep the prune segment count in step with the
   key shape.
 - **Last checked:** 2026-11-25 (v1.2.25 2026-11-11 and v1.2.26 2026-11-21: dependency and release-tag changes only).
-
-## U10. Ubuntu toolchain: a current GCC for the runner images
-
-- **Library:** `ppa:ubuntu-toolchain-r/test`, and Ubuntu's own packages.
-- **Want:** a GCC 16 release (with the fix for PR125768, the imported-incomplete-type modules ICE in `symbols.cpp`)
-  for the Ubuntu versions the GitHub runner images use.
-- **Why:** CI could take GCC from apt rather than Homebrew.
-- **Meanwhile:** `../.github/scripts/setup/install-gcc-linux.sh` installs GCC from Homebrew, pinned by `[pin.gcc]`
-  in `../.github/dependencies.toml` (matched against `g++ -dumpfullversion`). It strips Homebrew's specs-file loader and rpath
-  additions (Homebrew's binutils, for `.base64`, went with the move to 26.04's binutils 2.46). The clang jobs still take libstdc++ from the PPA.
-- **Status (2026-11-25):** the PPA's newest gcc-16 for noble is still the 2026-03-15 trunk snapshot
-  (`16-20260315-1ubuntu1~24~ppa1`), before the PR125768 fix (fixed for 16.2). GCC 16.2 packaging exists only in Ubuntu
-  26.10 (16.2.0-3ubuntu1) and 27.04 dev (16.2.0-4ubuntu1; -5ubuntu1 proposed 2026-11-20), neither with a runner image.
-  The `ubuntu-26.04` image (20261116.202.1) still defaults to GCC 15.2 (13.4, 14.3, 15.2), and 26.04's gcc-16 is the
-  2026-03-22 snapshot. CI moved to `ubuntu-26.04` on 2026-12-08 and dropped Homebrew's binutils (26.04's 2.46 takes
-  `.base64`); `ubuntu-latest` is 26.04 too.
-- **Check:** the PPA's gcc-16 package date for the runner's Ubuntu release, and whether GitHub ships an image on a
-  release with GCC 16.2 or later.
-- **When it lands:** go back to apt for GCC; the Homebrew specs workaround goes with it.
-- **2026-12-08:** unchanged for 26.04 (resolute): its archive still has only `16-20260322-1ubuntu1`, and the PPA
-  publishes no gcc-16 for it. 16.2 is in 26.10 (`16.2.0-3ubuntu1`) and 27.04 (`16.2.0-4ubuntu1`, -8ubuntu1
-  proposed), and the 26.04 images still default to GCC 15.2.
-- **Last checked:** 2026-12-08 (Launchpad API for the PPA and the archive, runner-images Ubuntu 26.04 readmes).
 
 ## U11. ccache, sccache: caching GCC's C++20 module compiles
 
@@ -715,6 +691,11 @@ Each entry gives:
 
 ## Resolved
 
+- **A current GCC for the runner images** (was U10: `ppa:ubuntu-toolchain-r/test` only had a pre-PR125768 gcc-16
+  snapshot, so CI took GCC 16.2 from Homebrew, with its binutils and a specs-file strip, and the Clang lanes borrowed
+  its libstdc++ through a `clang.cfg`). The stable `ppa:ubuntu-toolchain-r/ppa` published gcc-16 `16.2.0-8ubuntu1~26.04`
+  for resolute (amd64, arm64) on 2026-12-05; on 2026-12-08 CI moved to `ubuntu-26.04` and `install-gcc-linux.sh` to
+  that PPA, and every Homebrew piece on Linux went (see \[[ci-gcc-from-ppa]\]).
 - **CMake `import std` with clang-cl and the MSVC STL** (was U14: CMake 4.4 accepted only libc++ and libstdc++ for
   Clang, so `CXX_MODULE_STD` failed to configure for clang-cl). Fixed by commit `1610aa22f4` (closes CMake #26761),
   released in 4.5.0 (2026-11-12); `[pin.cmake]` is 4.5.1 with `lukka/get-cmake` v4.5.1 since 2026-11-25 (the RC pin
