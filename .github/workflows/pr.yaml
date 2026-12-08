@@ -211,11 +211,11 @@ jobs:
       compiler: msvc
       shard-count: 3
 
-  # Todo: drop advisory once it builds and passes. No sccache: it expands _all.ixx's @modmap past
-  # Windows' command-line limit (sccache #2397; .triages/notes/ci/sccache-expands-response-files.md).
+  # No sccache: it expands _all.ixx's @modmap past Windows' command-line limit (sccache #2397;
+  # .triages/notes/ci/sccache-expands-response-files.md), and setup-toolchain caches clang only.
   # On the VS 2026 image, to try the newer MSVC STL before the MSVC lanes move.
   windows-clang-cl:
-    name: Windows clang-cl (Advisory)
+    name: Windows clang-cl
     needs: *lane-needs
     if: *lane-gate
     permissions: *read
@@ -223,12 +223,10 @@ jobs:
     with:
       os: windows-2025-vs2026
       compiler: clang-cl
-      advisory: true
       shard-count: 3
 
-  # Todo: drop advisory once it builds and passes as the x64 lane does; see .triages/next-steps.md N15.
   windows-arm-msvc:
-    name: Windows ARM MSVC (Advisory)
+    name: Windows ARM MSVC
     needs: *lane-needs
     if: *lane-gate
     permissions: *read
@@ -236,7 +234,6 @@ jobs:
     with:
       os: windows-11-arm
       compiler: msvc
-      advisory: true
       shard-count: 3
 
   # Todo: Add to ci-success once more stable.
@@ -353,6 +350,8 @@ jobs:
       - linux-arm-clang
       - macos-clang
       - windows-msvc
+      - windows-arm-msvc
+      - windows-clang-cl
       - analysis
     runs-on: ubuntu-26.04
     timeout-minutes: 5
