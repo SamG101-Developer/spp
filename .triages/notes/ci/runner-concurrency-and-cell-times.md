@@ -34,6 +34,12 @@ Darwin term, aaa77d6a 2026-09-11 "for now", after spp_tests crashed listing its 
 crashes or how much it costs. The STL + Codegen cell runs its steps in parallel, so its step times are no single-compile
 measure.
 
+**xcode-27 (2026-12-08, run 48052994098, GTest Rel 1/2):** same 3-vCPU virtual M1, but a median 8.6 s a test, 2.0x
+macos-26's on the same tests (p10 1.39, p90 2.69), while Linux ARM moved 1.08x between the same commits; so the image,
+not the code. Every macOS shard hit the 90-minute cell timeout at about 1,964 of 2,088 tests. Test cells (gtest and the
+extras cell) now time out at 120 minutes (`plan-tests.sh`), as the build job already did; 2,088 tests at 8.6 s over 3
+workers is ~100 minutes, so a 2-shard macOS cell barely fits.
+
 **Shard counts (2026-11-13):** the Windows lanes (MSVC, clang-cl, ARM MSVC; the release Windows lane) run 4 gtest
 shards, Linux and macOS 2. macOS stays at 2 because of its 5-slot cap: Rel/Dev at 2 shards plus the extras cell is
 exactly 5 cells. At 4 shards the 9 cells take two rounds of half-length shards, which ends no sooner. The cap is

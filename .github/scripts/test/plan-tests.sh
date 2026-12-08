@@ -23,10 +23,10 @@ read -ra mode_list <<< "$MODES"
 # platforms its "# platforms:" line names (tests/codegen/run.sh).
 # All three are advisory until each has run clean for a while.
 extras=()
-[ "$STL" = true ] && extras+=("stl|STL Conformance|90|false")
-[[ "$OS" == ubuntu* && "$VALGRIND" = true ]] && extras+=("valgrind|Valgrind Conformance|90|true")
-[ "$CODEGEN" = true ] && extras+=("codegen|Codegen Checks|90|true")
-[[ "$OS" == ubuntu* && "$DIFFERENTIAL" = true ]] && extras+=("differential|Differential Suite|90|true")
+[ "$STL" = true ] && extras+=("stl|STL Conformance|120|false")
+[[ "$OS" == ubuntu* && "$VALGRIND" = true ]] && extras+=("valgrind|Valgrind Conformance|120|true")
+[ "$CODEGEN" = true ] && extras+=("codegen|Codegen Checks|120|true")
+[[ "$OS" == ubuntu* && "$DIFFERENTIAL" = true ]] && extras+=("differential|Differential Suite|120|true")
 
 entries=()
 add() {  # suites label timeout advisory [mode shard]
@@ -42,7 +42,7 @@ for mode in "${mode_list[@]}"; do
   for ((shard = 0; shard < SHARD_COUNT; shard++)); do
     label="GTest ${mode_label}"
     [ "$SHARD_COUNT" -gt 1 ] && label+=" $((shard + 1))/${SHARD_COUNT}"
-    add gtest "$label" 90 false "$mode" "$shard"
+    add gtest "$label" 120 false "$mode" "$shard"
   done
 done
 
