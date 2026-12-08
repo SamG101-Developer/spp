@@ -699,9 +699,10 @@ Each entry gives:
 - **CMake `import std` with clang-cl and the MSVC STL** (was U14: CMake 4.4 accepted only libc++ and libstdc++ for
   Clang, so `CXX_MODULE_STD` failed to configure for clang-cl). Fixed by commit `1610aa22f4` (closes CMake #26761),
   released in 4.5.0 (2026-11-12); `[pin.cmake]` is 4.5.1 with `lukka/get-cmake` v4.5.1 since 2026-11-25 (the RC pin
-  already got the lane compiling, 2026-11-18). The `windows clang-cl` lane stays `advisory: true` for the `std::apply`
-  mangling crash (\[[clang-cl-std-apply-mangling-crash]\]): once it is green, drop `advisory: true` and "(advisory)"
-  from its name in `pr.yaml`, and consider adding it to `ci-success`.
+  already got the lane compiling, 2026-11-18). The `windows clang-cl` lane stays `advisory: true`: the `std::apply`
+  mangling crash (\[[clang-cl-std-apply-mangling-crash]\]) is gone since 2026-12-04, and it builds without sccache since
+  2026-12-08 (\[[sccache-expands-response-files]\]). Once it is green, drop `advisory: true` and "(advisory)" from its
+  name in `pr.yaml`, and consider adding it to `ci-success`.
 - **GCC PR 127228** (libstdc++ `basic_string::_M_create` writing back the rounded capacity, which broke old-ABI inline
   callers in the prebuilt LLVM archives: padded intrinsic names, over-long triples, coroutine passes missing
   `llvm.coro.suspend`). Fixed by libstdc++ commit 8ba83d3dab2, in the local GCC since 2026-10-18. Its workarounds were
