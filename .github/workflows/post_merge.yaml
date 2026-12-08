@@ -14,6 +14,29 @@ on:
 
 permissions: { }
 
+# harden-runner allow-lists; check-workflows.py keeps each set the same in every workflow.
+env:
+  SPP_CI_EGRESS_GITHUB: >-
+    api.github.com:443
+    codeload.github.com:443
+    github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
+  SPP_CI_EGRESS_ARTIFACTS: >-
+    results-receiver.actions.githubusercontent.com:443
+    productionresultssa0.blob.core.windows.net:443
+    productionresultssa1.blob.core.windows.net:443
+    productionresultssa2.blob.core.windows.net:443
+    productionresultssa3.blob.core.windows.net:443
+    productionresultssa4.blob.core.windows.net:443
+    productionresultssa5.blob.core.windows.net:443
+    productionresultssa6.blob.core.windows.net:443
+    productionresultssa7.blob.core.windows.net:443
+    productionresultssa8.blob.core.windows.net:443
+    productionresultssa9.blob.core.windows.net:443
+  SPP_CI_EGRESS_UPLOADS: >-
+    uploads.github.com:443
+
 concurrency:
   group: post-merge
   cancel-in-progress: false
@@ -37,11 +60,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
       # Full history so the before..sha diff can be resolved.
       - name: Checkout repository
@@ -112,11 +131,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,22 +196,8 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-            results-receiver.actions.githubusercontent.com:443
-            productionresultssa0.blob.core.windows.net:443
-            productionresultssa1.blob.core.windows.net:443
-            productionresultssa2.blob.core.windows.net:443
-            productionresultssa3.blob.core.windows.net:443
-            productionresultssa4.blob.core.windows.net:443
-            productionresultssa5.blob.core.windows.net:443
-            productionresultssa6.blob.core.windows.net:443
-            productionresultssa7.blob.core.windows.net:443
-            productionresultssa8.blob.core.windows.net:443
-            productionresultssa9.blob.core.windows.net:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
+            ${{ env.SPP_CI_EGRESS_ARTIFACTS }}
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -292,22 +293,8 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-            results-receiver.actions.githubusercontent.com:443
-            productionresultssa0.blob.core.windows.net:443
-            productionresultssa1.blob.core.windows.net:443
-            productionresultssa2.blob.core.windows.net:443
-            productionresultssa3.blob.core.windows.net:443
-            productionresultssa4.blob.core.windows.net:443
-            productionresultssa5.blob.core.windows.net:443
-            productionresultssa6.blob.core.windows.net:443
-            productionresultssa7.blob.core.windows.net:443
-            productionresultssa8.blob.core.windows.net:443
-            productionresultssa9.blob.core.windows.net:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
+            ${{ env.SPP_CI_EGRESS_ARTIFACTS }}
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -431,23 +418,9 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-            uploads.github.com:443
-            results-receiver.actions.githubusercontent.com:443
-            productionresultssa0.blob.core.windows.net:443
-            productionresultssa1.blob.core.windows.net:443
-            productionresultssa2.blob.core.windows.net:443
-            productionresultssa3.blob.core.windows.net:443
-            productionresultssa4.blob.core.windows.net:443
-            productionresultssa5.blob.core.windows.net:443
-            productionresultssa6.blob.core.windows.net:443
-            productionresultssa7.blob.core.windows.net:443
-            productionresultssa8.blob.core.windows.net:443
-            productionresultssa9.blob.core.windows.net:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
+            ${{ env.SPP_CI_EGRESS_ARTIFACTS }}
+            ${{ env.SPP_CI_EGRESS_UPLOADS }}
 
       # The changelog entry for this version is the release body.
       - name: Checkout repository

@@ -8,6 +8,19 @@ on:
 
 permissions: { }
 
+# harden-runner allow-lists; check-workflows.py keeps each set the same in every workflow.
+env:
+  SPP_CI_EGRESS_GITHUB: >-
+    api.github.com:443
+    codeload.github.com:443
+    github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
+  SPP_CI_EGRESS_GITHUB_API: >-
+    api.github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
+
 concurrency:
   # One group per PR branch / dispatch ref / merge-queue ref.
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -43,11 +56,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
       # Full history so the base..head diff can be resolved, for
       # classify-changes.py to mark which gates the diff touches.
@@ -82,11 +91,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
       # Tags as well as history: the check refuses a version
       # that is already released, and a tag lookup that failed
@@ -365,9 +370,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB_API }}
 
       # Inline: a script would need a checkout, and this job
       # holds no `contents: read`.

@@ -11,6 +11,13 @@ on:
 
 permissions: { }
 
+# harden-runner allow-lists; check-workflows.py keeps each set the same in every workflow.
+env:
+  SPP_CI_EGRESS_GITHUB_API: >-
+    api.github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
+
 # Keyed on the pull request rather than the ref: consecutive
 # edits supersede each other, and cancelling this costs
 # nothing because it takes seconds.
@@ -36,9 +43,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB_API }}
 
       # https://github.com/amannn/action-semantic-pull-request
       # Use this action to enforce semantic pull request titles,
