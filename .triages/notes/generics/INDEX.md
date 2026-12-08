@@ -32,3 +32,4 @@
 - [Call-bound param growing output was E109](call-bound-param-growing-output-e109.md) — a block skips types naming its own call-bound params (`Box[n + m]`); fixed 2026-12-06
 - [Detach a sup block by position](detach-sup-block-by-position.md) — twins share a class scope entry; erasing by value lost `Ser` on `Box[Num]` (E26 on `Vec[Vec[U8]]::save`); TakeWithClsScope
 - [Swapped comp params receiver](comp-params-swapped-receiver-e51.md) — fixed: `P[b, a].f()` in `P[a, b]`'s block; BindInstance keys comp bindings together, ReceiverGns drops what the instance binds
+- [Instance made under an unresolved id](instance-made-under-unresolved-id.md) — unfindable, so a blanket sup re-asking while attaching looped to E109; MakeFromId makes constant owners, re-keys
