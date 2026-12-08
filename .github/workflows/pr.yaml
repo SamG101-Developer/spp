@@ -209,7 +209,7 @@ jobs:
     with:
       os: windows-2025
       compiler: msvc
-      shard-count: 3
+      shard-count: 2
 
   # No sccache: it expands _all.ixx's @modmap past Windows' command-line limit (sccache #2397;
   # .triages/notes/ci/sccache-expands-response-files.md), and setup-toolchain caches clang only.
@@ -223,7 +223,7 @@ jobs:
     with:
       os: windows-2025-vs2026
       compiler: clang-cl
-      shard-count: 3
+      shard-count: 2
 
   windows-arm-msvc:
     name: Windows ARM MSVC
@@ -234,7 +234,7 @@ jobs:
     with:
       os: windows-11-arm
       compiler: msvc
-      shard-count: 3
+      shard-count: 2
 
   # Todo: Add to ci-success once more stable.
   # After the Linux lanes, finished or not: its 20-odd short jobs
