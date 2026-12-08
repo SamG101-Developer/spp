@@ -1,6 +1,7 @@
 # One platform's lane: its _build.yaml build, then the
-# _test.yaml matrix against it, drawn as one box in the job
-# graph. A failed build fails the lane, so a caller gating on
+# _test.yaml gtest cells against it, then its other suites,
+# drawn as one row in the job graph. The other suites wait for
+# the gtest cells so they never hold a runner a shard needs. A failed build fails the lane, so a caller gating on
 # the lane cannot mistake its skipped tests for a pass. The
 # inputs are those two workflows', passed through.
 
@@ -120,4 +121,17 @@ jobs:
       build: ${{ toJSON(needs.build.outputs) }}
       gtest-filter: ${{ inputs.gtest-filter }}
       asan-options: ${{ inputs.asan-options }}
+      off: ${{ inputs.off }}
+
+  # After the gtest cells, pass or fail.
+  extras:
+    name: Extras
+    needs: [ build, test ]
+    if: ${{ !cancelled() && needs.build.outputs.artifact != '' && needs.build.outputs.extras != '' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_test.yaml
+    with:
+      build: ${{ toJSON(needs.build.outputs) }}
+      cells: extras
       off: ${{ inputs.off }}

@@ -1,7 +1,8 @@
-# The test matrix _build.yaml planned, against its digest-checked
-# binaries: a gtest cell per mode and shard, then one cell for
-# STL conformance and, on Linux, valgrind, the codegen checks and
-# the differential suite when asked for.
+# One of the test matrices _build.yaml planned, against its
+# digest-checked binaries: "tests", a gtest cell per mode and
+# shard, or "extras", one cell for STL conformance and, on Linux,
+# valgrind, the codegen checks and the differential suite when
+# asked for.
 
 name: test
 
@@ -12,6 +13,11 @@ on:
         description: "The build job's outputs, as JSON: `toJSON(needs.<build job>.outputs)`."
         required: true
         type: string
+      cells:
+        description: "Which of the build's matrices to run: tests (the gtest cells) or extras."
+        required: false
+        type: string
+        default: "tests"
       gtest-filter:
         description: "A --gtest_filter pattern for the gtest cells; every test when empty."
         required: false
@@ -51,7 +57,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(fromJSON(inputs.build).tests) }}
+      matrix: ${{ fromJSON(fromJSON(inputs.build)[inputs.cells]) }}
     steps:
       # Only valgrind and the codegen checks need sudo: valgrind for
       # libc6-dbg, which it reads only from /usr/lib/debug, and the
@@ -75,6 +81,10 @@ jobs:
       - name: Exclude the workspace from Defender (Windows)
         if: runner.os == 'Windows'
         run: bash .github/scripts/setup/exclude-defender-windows.sh
+
+      - name: Turn off Spotlight indexing (macOS)
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/setup/disable-spotlight-macos.sh
 
       - name: Fetch and verify binaries
         uses: ./.github/actions/setup-runtime
@@ -174,7 +184,7 @@ jobs:
         if: ${{ !cancelled() && fromJSON(inputs.build).coverage == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: prof-${{ fromJSON(inputs.build).os }}-${{ fromJSON(inputs.build).variant }}-${{ strategy.job-index }}
+          name: prof-${{ fromJSON(inputs.build).os }}-${{ fromJSON(inputs.build).variant }}-${{ inputs.cells }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/prof
           if-no-files-found: warn
           retention-days: 1

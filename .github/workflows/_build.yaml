@@ -1,5 +1,5 @@
 # One build, staged as a digest-checked artifact, and the test
-# matrix _test.yaml runs against it. Every output _test.yaml
+# matrices _test.yaml runs against it. Every output _test.yaml
 # needs is here, so a lane hands it the whole set:
 # `build: ${{ toJSON(needs.build.outputs) }}`.
 
@@ -86,8 +86,11 @@ on:
       advisory:
         value: ${{ jobs.build.outputs.advisory }}
       tests:
-        description: "The test matrix, as JSON."
+        description: "The gtest cells' matrix, as JSON."
         value: ${{ jobs.build.outputs.tests }}
+      extras:
+        description: "The other suites' cell (STL, valgrind, codegen, differential) as a matrix in JSON; empty for none."
+        value: ${{ jobs.build.outputs.extras }}
       artifact:
         description: "Name of the staged binaries artifact."
         value: ${{ jobs.build.outputs.artifact }}
@@ -123,6 +126,7 @@ jobs:
       coverage: ${{ inputs.coverage }}
       advisory: ${{ inputs.advisory }}
       tests: ${{ steps.plan.outputs.tests }}
+      extras: ${{ steps.plan.outputs.extras }}
       artifact: ${{ steps.compile.outputs.artifact }}
       release-label: ${{ steps.compile.outputs.release-label }}
       spp-sha256: ${{ steps.compile.outputs.spp-sha256 }}

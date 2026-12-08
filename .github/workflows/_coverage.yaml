@@ -34,10 +34,21 @@ jobs:
     with:
       build: ${{ toJSON(needs.build.outputs) }}
 
+  extras:
+    name: Extras
+    needs: [ build ]
+    if: needs.build.outputs.extras != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_test.yaml
+    with:
+      build: ${{ toJSON(needs.build.outputs) }}
+      cells: extras
+
   # Waits on every cell, as it merges all their profiles.
   report:
     name: Report
-    needs: [ build, test ]
+    needs: [ build, test, extras ]
     if: ${{ !cancelled() && needs.build.outputs.artifact != '' }}
     runs-on: ${{ needs.build.outputs.os }}
     timeout-minutes: 30
