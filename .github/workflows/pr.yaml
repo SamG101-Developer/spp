@@ -142,7 +142,7 @@ jobs:
   # are reused by every lane. Dev mode (O0 with debug info) runs
   # on one lane per debug-info format: Linux ARM Clang (DWARF)
   # and Windows MSVC (CodeView); the rest run Rel only. Post-merge
-  # runs both modes everywhere.
+  # does the same, plus both modes on the coverage lane.
   linux-gcc:
     name: Linux GCC
     needs: &lane-needs [ changes, cppcheck ]

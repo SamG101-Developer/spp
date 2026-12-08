@@ -166,6 +166,8 @@ jobs:
     uses: ./.github/workflows/_lane.yaml
     with:
       check-floor: ${{ needs.release-gate.outputs.release == 'true' }}
+      modes: rel
+      shard-count: 3
 
   # The benchmark record of this commit, against the one before it,
   # for every later pull request to compare against.
@@ -249,6 +251,7 @@ jobs:
     with:
       os: ubuntu-26.04-arm
       check-floor: true
+      modes: rel
       shard-count: 2
 
   # Todo: drop "off" once LLVM's AArch64 SLS thunks link on Mach-O; see .triages/upstream-watch.md U16.
@@ -263,7 +266,8 @@ jobs:
       compiler: clang
       check-floor: true
       off: sls
-      shard-count: 2
+      modes: rel
+      shard-count: 4
 
   release-windows-x64:
     name: Release · Windows x64
@@ -275,7 +279,7 @@ jobs:
       os: windows-2025
       compiler: msvc
       check-floor: true
-      shard-count: 3
+      shard-count: 4
 
   # Read-only: verifies each lane's tested spp against that lane's
   # digests and names it for the release. A lane that failed,

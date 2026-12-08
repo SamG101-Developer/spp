@@ -79,7 +79,10 @@ cap and share the 40.
 **PR modes (2026-12-08):** Dev (O0 with debug info, the only mode that runs spp's debug-info emission) runs on one
 PR lane per debug-info format, Linux ARM Clang (DWARF) and Windows MSVC (CodeView); the other six lanes are
 `modes: rel`, and macOS takes 3 Rel shards (3 jobs, under its 5-job cap). 21 gtest jobs a PR instead of 32.
-Post-merge keeps both modes everywhere. The differential suite (21 programs, Linux) is no substitute for Dev: it
+Post-merge mirrors it: Linux GCC Rel x3, the release lanes Linux ARM Rel x2, macOS Rel x4, Windows Rel+Dev x4
+(CodeView); only the coverage lane keeps Rel+Dev on Linux, since the debug-info code runs only in Dev and would
+otherwise show as uncovered. Linux GCC and coverage (`_coverage.yaml`'s build call) run 3 shards since 2026-12-08: at 1 shard each mode was ~4,180 tests, ~90 minutes for GCC and past the 120-minute cell timeout with
+coverage instrumentation. The differential suite (21 programs, Linux) is no substitute for Dev: it
 compares program output, not the compile of every gtest fixture at O0.
 
 **How to apply:** if runs queue badly, the cheap cuts are Dev mode on Linux GCC and Windows MSVC only, and Rel-only

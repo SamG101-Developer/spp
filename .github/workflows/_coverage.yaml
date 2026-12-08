@@ -24,6 +24,7 @@ jobs:
       compiler: clang
       variant: coverage
       coverage: true
+      shard-count: 3
 
   test:
     name: Test
