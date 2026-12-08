@@ -206,7 +206,7 @@ jobs:
     with:
       os: windows-2025
       compiler: msvc
-      shard-count: 4
+      shard-count: 3
 
   # Todo: drop advisory once it builds and passes. No sccache: it expands _all.ixx's @modmap past
   # Windows' command-line limit (sccache #2397; .triages/notes/ci/sccache-expands-response-files.md).
@@ -222,7 +222,7 @@ jobs:
       compiler: clang-cl
       advisory: true
       compiler-cache: false
-      shard-count: 4
+      shard-count: 3
 
   # Todo: drop advisory once it builds and passes as the x64 lane does; see .triages/next-steps.md N15.
   windows-arm-msvc:
@@ -235,7 +235,7 @@ jobs:
       os: windows-11-arm
       compiler: msvc
       advisory: true
-      shard-count: 4
+      shard-count: 3
 
   # Todo: Add to ci-success once more stable.
   # After the Linux lanes, finished or not: its 20-odd short jobs

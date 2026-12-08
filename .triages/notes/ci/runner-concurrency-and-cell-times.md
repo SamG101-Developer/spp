@@ -38,10 +38,16 @@ measure.
 macos-26's on the same tests (p10 1.39, p90 2.69), while Linux ARM moved 1.08x between the same commits; so the image,
 not the code. Every macOS shard hit the 90-minute cell timeout at about 1,964 of 2,088 tests. Test cells (gtest and the
 extras cell) now time out at 120 minutes (`plan-tests.sh`), as the build job already did; 2,088 tests at 8.6 s over 3
-workers is ~100 minutes, so a 2-shard macOS cell barely fits.
+workers is ~100 minutes, so a 2-shard macOS cell barely fits. The cost is not per process (tests under 200 ms gain ~16 ms) but
+proportional to the work (2.0-2.2x for anything over 200 ms), with the same brew LLVM 23.1.6 (its `arm64_golden_gate`
+bottle against `arm64_tahoe`). No runner-images issue or community discussion reported it (searched 2026-12-08); the
+nearest are #15460 (brew bottles there want macOS 27.2, the image was 27.0.1) and #15313 (xcode-27 xlarge under memory
+pressure never swaps). Image 20261207 (macOS 27.2.1, #15491) was rolling out the same day.
 
-**Shard counts (2026-11-13):** the Windows lanes (MSVC, clang-cl, ARM MSVC; the release Windows lane) run 4 gtest
-shards, Linux and macOS 2. macOS stays at 2 because of its 5-slot cap: Rel/Dev at 2 shards plus the extras cell is
+**Shard counts (2026-11-13; Windows 3 since 2026-12-08):** the Windows lanes (MSVC, clang-cl, ARM MSVC; the release
+Windows lane) run 3 gtest shards, Linux and macOS 2. Windows went from 4 to 3 when clang-cl's build first passed
+(sccache off) and its 8 shards, with Windows ARM's 8, held 16 of the 40 slots while the required Linux GCC lane's tests
+queued (run 48069898794); 3 frees 6 slots a PR. macOS stays at 2 because of its 5-slot cap: Rel/Dev at 2 shards plus the extras cell is
 exactly 5 cells. At 4 shards the 9 cells take two rounds of half-length shards, which ends no sooner. The cap is
 still 5 on Pro: macOS went to 3 shards (152bbbec), 7 cells, and run 48031866536 (2026-12-08) held exactly 5 macOS jobs
 with 18 of 40 slots in use; the 7th cell (Rel 3/3 there) waits for a whole shard to finish. Back to 2 the same day (pr.yaml and post_merge.yaml's

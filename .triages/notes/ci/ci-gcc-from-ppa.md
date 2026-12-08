@@ -22,3 +22,9 @@ leaks; keep it.
 **How to apply:** the PPA keeps only its newest build, so never pin a Debian version (`g++-16=16.2.0-8...`); a GCC bump is
 `[pin.gcc]` alone once the PPA has it. If the PPA ever lags a needed release again, check its Launchpad API
 (`getPublishedSources`, `source_name=gcc-N`) before reaching for another source.
+
+**A PPA rebuild costs one full GCC build:** the build-tree cache key fingerprints `g++ --version`'s first line, which
+from the PPA carries the package revision (`g++-16 (Ubuntu 16.2.0-8ubuntu1~26.04) 16.2.0`). A new `-9ubuntu1` of the
+same 16.2 misses the tree, and as ccache cannot cache GCC's module compiles (upstream-watch U11), both GCC lanes then
+compile everything (~10.5 min against 2-3 with a tree; run 48069898794, 2026-12-08, where `configure.sh` changes had
+the same effect). Clang lanes hardly notice: ccache covers them.
