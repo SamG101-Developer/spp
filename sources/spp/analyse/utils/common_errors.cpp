@@ -13,12 +13,14 @@ import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
+import spp.asts.class_attribute_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.identifier_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import genex;
 import std;
@@ -36,6 +38,16 @@ namespace spp::analyse::utils::common_errors {
   /// Whether a written type names a generic parameter or "Self": a template's "T", or an instance's binding of it,
   /// spelled the same. Such a type is whatever binds it, so a value check is made where that is chosen.
   static auto WrittenWithAGn(TypeAst const &type, Scope const &scope) -> bool;
+
+  /// The path ("r.pointer", "[].pointer") to a "NonNull" that filling a value of "ref" with zero would leave null, or
+  /// none: through its attributes (those without a default value, which is used instead), an array's element type and
+  /// a tuple's elements. It stops at a "RawBuf", whose zero (null, capacity 0) is a valid empty buffer, and at a
+  /// generic parameter, which is checked once bound.
+  static auto ZeroedNonNullPath(
+    scopes::TypeRef const &ref, Scope const &scope, Set<scopes::TypeSymbol const*> &seen) -> Opt<Str>;
+
+  /// "outer" then "inner" as one path: an element ("[]...") joins without a dot.
+  static auto JoinPath(Str const &outer, Str const &inner) -> Str;
 }
 
 auto spp::analyse::utils::common_errors::WrittenWithAGn(
@@ -45,6 +57,85 @@ auto spp::analyse::utils::common_errors::WrittenWithAGn(
     auto const *const sym = scope.FindTypeSymbol(&part);
     return sym != nullptr and (sym->Kind == scopes::TypeKind::GnTypeParam or sym->Kind == scopes::TypeKind::GnTypeArg);
   });
+}
+
+auto spp::analyse::utils::common_errors::JoinPath(
+  Str const &outer, Str const &inner) -> Str {
+  if (inner.empty()) { return outer; }
+  if (outer.empty()) { return inner; }
+  return inner.starts_with("[") ? outer + inner : outer + "." + inner;
+}
+
+auto spp::analyse::utils::common_errors::ZeroedNonNullPath(
+  scopes::TypeRef const &ref, Scope const &scope, Set<scopes::TypeSymbol const*> &seen) -> Opt<Str> {
+  using namespace asts::generate::common_types_precompiled;
+  if (ref.Symbol == nullptr) { return Nullopt; }
+  auto const *const sym = ref.Symbol->AsBound();
+  if (sym == nullptr or sym->IsGn()) { return Nullopt; }
+  if (ref.IsA(*NON_NULL, scope)) { return Str(); }
+  if (ref.IsA(*RAW_BUF, scope)) { return Nullopt; }
+
+  // A type met again further down (a recursive type, through a field the walk has not ruled out yet) adds nothing.
+  if (not seen.insert(sym).second) { return Nullopt; }
+
+  if (ref.IsA(*ARR, scope)) {
+    const auto inner = ZeroedNonNullPath(sym->TypeArgRef("T"), scope, seen);
+    return inner.has_value() ? Opt<Str>(JoinPath("[]", *inner)) : Nullopt;
+  }
+  if (type_predicates::IsTypeTuple(ref, scope)) {
+    auto index = 0uz;
+    for (auto const &elem : sym->TypeArgRefs()) {
+      if (const auto inner = ZeroedNonNullPath(elem, scope, seen); inner.has_value()) {
+        return JoinPath(std::to_string(index), *inner);
+      }
+      ++index;
+    }
+    return Nullopt;
+  }
+  for (auto const &[name, attr_ref, attr_scope] : type_members::GetAllAttrs(*sym)) {
+    auto const *const attr_ast = type_members::AttrAstOf(*attr_scope, *name);
+    if (attr_ast != nullptr and attr_ast->DefaultVal != nullptr) { continue; }
+    if (const auto inner = ZeroedNonNullPath(attr_ref, scope, seen); inner.has_value()) {
+      return JoinPath(name->Val, *inner);
+    }
+  }
+  return Nullopt;
+}
+
+auto spp::analyse::utils::common_errors::RequireNoZeroedNonNull(
+  TypeAst const &type, TypeAst const &written, Vec<asts::IdentifierAst const*> const &given, Ast const &at,
+  Scope const &scope) -> void {
+  using namespace asts::generate::common_types_precompiled;
+  using errors::SppObjectInitializerNullPointerError;
+  const auto ref = scopes::TypeRef::Of(type, scope);
+  auto const *const sym = ref.Symbol != nullptr ? ref.Symbol->AsBound() : nullptr;
+  if (sym == nullptr or sym->IsGn() or ref.IsA(*RAW_BUF, scope)) { return; }
+
+  // No attributes: the value is all zero (an array, a "NonNull"). Otherwise each attribute left out without a default.
+  auto seen = Set<scopes::TypeSymbol const*>();
+  auto path = Opt<Str>();
+  const auto attrs = type_members::GetAllAttrs(*sym);
+  if (attrs.empty()) {
+    path = ZeroedNonNullPath(ref, scope, seen);
+  }
+  else {
+    seen.insert(sym);
+    for (auto const &[name, attr_ref, attr_scope] : attrs) {
+      const auto is_given = genex::any_of(given, [&name](auto const *x) { return *x == *name; });
+      auto const *const attr_ast = type_members::AttrAstOf(*attr_scope, *name);
+      if (is_given or (attr_ast != nullptr and attr_ast->DefaultVal != nullptr)) { continue; }
+      if (const auto inner = ZeroedNonNullPath(attr_ref, scope, seen); inner.has_value()) {
+        path = JoinPath(name->Val, *inner);
+        break;
+      }
+    }
+  }
+  if (not path.has_value()) { return; }
+
+  // The type as written, and for a generic parameter (in an instance) what it is bound to.
+  auto type_text = written.ToString();
+  if (WrittenWithAGn(written, scope)) { type_text += " (" + sym->FqName()->ToString() + ")"; }
+  Raise<SppObjectInitializerNullPointerError>(ERR_ARGS(at, type_text, *path));
 }
 
 /// [CHECKED]

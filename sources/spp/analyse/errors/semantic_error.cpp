@@ -939,6 +939,18 @@ spp::analyse::errors::SppObjectInitializerZeroTypeError::SppObjectInitializerZer
     "Write " + INLINE_HELP(type.ToString()) + ", not " + INLINE_HELP(type.ToString() + "()") + ".");
 }
 
+spp::analyse::errors::SppObjectInitializerNullPointerError::SppObjectInitializerNullPointerError(
+  Ast const &initializer, Str const &type, Str const &path) {
+  AddHeader(139, "Object Initializer Null Pointer Error");
+  AddErr(&initializer, "Default-constructed here");
+  const auto what = path.empty() ? Str("it") : "the " + INLINE_NOTE("NonNull") + " at " + INLINE_NOTE(path);
+  AddFooter(
+    INLINE_NOTE(type) + " cannot be default-constructed: " + what + " would be null, as a default construction (or "
+    "an attribute left out) is filled with zero, and a null " + INLINE_NOTE("NonNull") + " is used or freed as a real "
+    "pointer.",
+    "Give the attribute a value, or build an array with " + INLINE_HELP("Arr::from_fn") + ".");
+}
+
 spp::analyse::errors::SppObjectInitializerGeneratorError::SppObjectInitializerGeneratorError(
   Ast const &type, Ast const &generator_type) {
   AddHeader(44, "Object Initializer Generator Error");

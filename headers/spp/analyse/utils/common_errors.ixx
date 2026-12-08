@@ -12,6 +12,7 @@ use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
+use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
@@ -77,6 +78,15 @@ namespace spp::analyse::utils::common_errors {
   SPP_EXP_FUN auto RequireHoldableByValue(
     TypeAst const &type, Ast const &at, StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,
     bool judge_substituted = false, TypeAst const *written = nullptr) -> void;
+
+  /// An object initializer of "type" ("written" as the author spelled it) fills every attribute not "given" with zero,
+  /// as a default construction fills all of them (an array or a pointer has no attributes: it is all zero). E139 at
+  /// "at" if that would leave a "NonNull" null anywhere inside, naming the path to it ("inner.pointer", "[].pointer"):
+  /// it would be used, or freed, as a real pointer. A "RawBuf" (null, capacity 0) is the one valid zero holding one;
+  /// an attribute with a default value is not zero-filled; a generic parameter is checked once bound, in an instance.
+  SPP_EXP_FUN auto RequireNoZeroedNonNull(
+    TypeAst const &type, TypeAst const &written, Vec<IdentifierAst const*> const &given, Ast const &at,
+    Scope const &scope) -> void;
 
   /// Check that a symbol can be mutably borrowed, without as mutation failure
   /// based on the definitions mutability, and without a conflict of borrows,

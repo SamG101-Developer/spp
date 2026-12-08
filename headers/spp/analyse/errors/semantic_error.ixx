@@ -61,6 +61,7 @@ use(spp::analyse::errors, struct SppObjectInitializerMultipleAutofillArgumentsEr
 use(spp::analyse::errors, struct SppObjectInitializerInvalidArgumentError);
 use(spp::analyse::errors, struct SppObjectInitializerVariantError);
 use(spp::analyse::errors, struct SppObjectInitializerZeroTypeError);
+use(spp::analyse::errors, struct SppObjectInitializerNullPointerError);
 use(spp::analyse::errors, struct SppObjectInitializerGeneratorError);
 use(spp::analyse::errors, struct SppAbstractTypeUseError);
 use(spp::analyse::errors, struct SppUnsizedTypeByValueError);
@@ -510,6 +511,10 @@ SPP_EXP_CLS struct spp::analyse::errors::SppObjectInitializerVariantError final 
 
 SPP_EXP_CLS struct spp::analyse::errors::SppObjectInitializerZeroTypeError final : SemanticError {
   explicit SppObjectInitializerZeroTypeError(Ast const &initializer, Ast const &type);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppObjectInitializerNullPointerError final : SemanticError {
+  explicit SppObjectInitializerNullPointerError(Ast const &initializer, Str const &type, Str const &path);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppObjectInitializerGeneratorError final : SemanticError {

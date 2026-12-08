@@ -175,6 +175,16 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
     Raise<SppObjectInitializerGeneratorError>(ERR_ARGS(*Source.OriginalType, *gen_type));
   }
 
+  // A "NonNull" left null by the zero filling of the attributes left out ("Holder()", "Arr[Rc[X], 2]()"). Checked
+  // where the author wrote the initializer, so the error names what they asked for; an "..other" fills them all.
+  if (Source.IsWritten and ArgGroup->GetAutoFillArg() == nullptr) {
+    auto given = Vec<IdentifierAst const*>();
+    for (auto const *arg : ArgGroup->GetNonAutoFillArgs()) {
+      if (not arg->IsCompilerGenerated and arg->Name != nullptr) { given.emplace_back(arg->Name.get()); }
+    }
+    common_errors::RequireNoZeroedNonNull(*Type, *Source.OriginalType, given, *this, *sm->CurrentScope);
+  }
+
   const auto _meta_guard = MetaGuard(meta);
   ArgGroup->InitType = Type;
   ArgGroup->Stage7_AnalyseSemantics(sm, meta);
