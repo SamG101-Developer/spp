@@ -24,10 +24,6 @@ if [ "$RUNNER_OS" = "macOS" ]; then
   args+=(-DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)")
 fi
 
-# Ubuntu injects -D_FORTIFY_SOURCE=3, which trips a GCC 16
-# ICE and fails the whole build.
-FORTIFY_OFF="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"
-
 # Ninja lives in a per-run RUNNER_TEMP directory, so its
 # absolute path changes every run. A restored build tree
 # still names the previous run's path in CMAKE_MAKE_PROGRAM,
@@ -50,8 +46,6 @@ run_configure() {
   # shellcheck disable=SC2086
   cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-    -DCMAKE_C_FLAGS="$FORTIFY_OFF" \
-    -DCMAKE_CXX_FLAGS="$FORTIFY_OFF" \
     -DSPP_WERROR=ON \
     -DSPP_BUILD_TESTS=ON \
     -DSPP_USE_DEV_RPATH=OFF \

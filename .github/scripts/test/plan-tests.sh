@@ -16,21 +16,21 @@ done
 read -ra mode_list <<< "$MODES"
 [ "${#mode_list[@]}" -gt 0 ] || { echo "::error::no test modes"; exit 1; }
 
-# The suites beyond gtest: name, label, timeout, advisory.
+# The suites beyond gtest: name, label, advisory.
 # STL conformance runs once per lane: it never reads
 # SPP_TEST_MODE. Valgrind and the differential suite are Linux
 # only. The codegen checks run on every lane, each check on the
 # platforms its "# platforms:" line names (tests/codegen/run.sh).
 # All three are advisory until each has run clean for a while.
 extras=()
-[ "$STL" = true ] && extras+=("stl|STL Conformance|120|false")
-[[ "$OS" == ubuntu* && "$VALGRIND" = true ]] && extras+=("valgrind|Valgrind Conformance|120|true")
-[ "$CODEGEN" = true ] && extras+=("codegen|Codegen Checks|120|true")
-[[ "$OS" == ubuntu* && "$DIFFERENTIAL" = true ]] && extras+=("differential|Differential Suite|120|true")
+[ "$STL" = true ] && extras+=("stl|STL Conformance|false")
+[[ "$OS" == ubuntu* && "$VALGRIND" = true ]] && extras+=("valgrind|Valgrind Conformance|true")
+[ "$CODEGEN" = true ] && extras+=("codegen|Codegen Checks|true")
+[[ "$OS" == ubuntu* && "$DIFFERENTIAL" = true ]] && extras+=("differential|Differential Suite|true")
 
 entries=()
-add() {  # suites label timeout advisory [mode shard]
-  entries+=("{\"suites\":\"$1\",\"label\":\"$2\",\"timeout\":$3,\"advisory\":$4,\"mode\":\"${5:-}\",\"shard\":${6:-0},\"shards\":${SHARD_COUNT}}")
+add() {  # suites label advisory [mode shard]
+  entries+=("{\"suites\":\"$1\",\"label\":\"$2\",\"advisory\":$3,\"mode\":\"${4:-}\",\"shard\":${5:-0},\"shards\":${SHARD_COUNT}}")
 }
 
 for mode in "${mode_list[@]}"; do
@@ -42,7 +42,7 @@ for mode in "${mode_list[@]}"; do
   for ((shard = 0; shard < SHARD_COUNT; shard++)); do
     label="GTest ${mode_label}"
     [ "$SHARD_COUNT" -gt 1 ] && label+=" $((shard + 1))/${SHARD_COUNT}"
-    add gtest "$label" 120 false "$mode" "$shard"
+    add gtest "$label" false "$mode" "$shard"
   done
 done
 
@@ -52,16 +52,15 @@ done
 # is; an advisory suite beside a required one stays advisory
 # through its own step's continue-on-error.
 if [ "${#extras[@]}" -gt 0 ]; then
-  suites="" label="" timeout=0 advisory=true
+  suites="" label="" advisory=true
   for extra in "${extras[@]}"; do
-    IFS='|' read -r name name_label name_timeout name_advisory <<< "$extra"
+    IFS='|' read -r name name_label name_advisory <<< "$extra"
     suites+="${suites:+ }${name}"
     label+="${label:+ + }${name_label%% *}"
-    [ "$name_timeout" -gt "$timeout" ] && timeout="$name_timeout"
     [ "$name_advisory" = false ] && advisory=false
   done
   [ "${#extras[@]}" -eq 1 ] && label="$name_label"
-  add "$suites" "$label" "$timeout" "$advisory"
+  add "$suites" "$label" "$advisory"
 fi
 
 tests="{\"include\":[$(IFS=,; echo "${entries[*]}")]}"

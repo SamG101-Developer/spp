@@ -1,8 +1,9 @@
 # Where the release version and its notes live, and what a version looks like.
 # shellcheck shell=bash
 
-VERSION_FILE="${VERSION_FILE:-VERSION}"
-CHANGELOG_DIR="${CHANGELOG_DIR:-changelog}"
+VERSION_FILE=VERSION
+# shellcheck disable=SC2034  # read by the scripts that source this
+CHANGELOG_DIR=changelog
 
 # is_semver <text>: MAJOR.MINOR.PATCH, no leading zeros, nothing else.
 is_semver() {

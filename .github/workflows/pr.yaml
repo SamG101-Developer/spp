@@ -49,9 +49,8 @@ jobs:
             objects.githubusercontent.com:443
             release-assets.githubusercontent.com:443
 
-      # Full history so the base..head diff can be resolved. This
-      # allows for the detect-changes action to mark which groups
-      # of files have changed.
+      # Full history so the base..head diff can be resolved, for
+      # classify-changes.py to mark which gates the diff touches.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,10 +59,10 @@ jobs:
 
       - name: Detect changed paths
         id: filter
-        uses: ./.github/actions/detect-changes
-        with:
-          base: ${{ github.event.pull_request.base.sha }}
-          head: ${{ github.event.pull_request.head.sha || github.sha }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .github/scripts/ci/classify-changes.py
 
   # Every code change ships as a release, so it has to bump
   # VERSION and bring its changelog entry. Docs and CI-only
@@ -299,11 +298,6 @@ jobs:
   analysis:
     name: Analysis
     needs: [ changes ]
-    if: |
-      (needs.changes.outputs.security == 'true' && needs.changes.outputs.ci_pins_only != 'true')
-      || needs.changes.outputs.codeql_python == 'true'
-      || needs.changes.outputs.clang_tidy == 'true'
-      || needs.changes.outputs.sonar == 'true'
     permissions:
       contents: read
       security-events: write

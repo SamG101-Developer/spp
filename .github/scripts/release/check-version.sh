@@ -76,7 +76,6 @@ entry="${CHANGELOG_DIR}/${head_version}.md"
 [ -f "$entry" ] || fail "${entry} is missing; it becomes the body of the S++ ${head_version} release"
 [ -s "$entry" ] || fail "${entry} is empty; it becomes the body of the S++ ${head_version} release"
 
-echo "version=${head_version}" >> "${GITHUB_OUTPUT:-/dev/null}"
 echo "${base_version} -> ${head_version}, notes in ${entry}"
 
 {

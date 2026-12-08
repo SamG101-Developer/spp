@@ -7,8 +7,7 @@ inputs:
     required: true
   compiler:
     description: "Compiler family, e.g. `gcc`, `clang`, `msvc`."
-    required: false
-    default: "gcc"
+    required: true
   version:
     description: "Compiler major version. Empty for the compilers that ship with the image, e.g. MSVC."
     required: false

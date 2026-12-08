@@ -52,10 +52,10 @@ jobs:
 
       - name: Detect changed paths
         id: filter
-        uses: ./.github/actions/detect-changes
-        with:
-          base: ${{ github.event.before }}
-          head: ${{ github.sha }}
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: python3 .github/scripts/ci/classify-changes.py
 
   docs:
     name: Docs

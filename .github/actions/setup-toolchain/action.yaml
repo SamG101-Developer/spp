@@ -25,10 +25,6 @@ inputs:
     description: "Extra text folded into the compiler-cache key, so variants do not share a cache."
     required: false
     default: ""
-  dependencies:
-    description: "Install the project's third-party dependencies. 'false' for jobs that never configure CMake."
-    required: false
-    default: "true"
 
 runs:
   using: composite
@@ -112,7 +108,7 @@ runs:
     # Project dependencies. LLVM is the awkward one to build, so it comes prebuilt.
     # CMAKE_LINKER_TYPE=LLD makes GCC pass -fuse-ld=lld, and GCC only looks for a plain 'ld.lld' on PATH.
     - name: Install LLVM dev libraries and ld.lld (Linux)
-      if: inputs.dependencies == 'true' && runner.os == 'Linux'
+      if: runner.os == 'Linux'
       shell: bash
       run: |
         bash .github/scripts/setup/install-llvm-linux.sh
@@ -121,7 +117,7 @@ runs:
     # Windows gets the official clang+llvm release tarball, which ships the static libs and lib/cmake/llvm that
     # find_package(LLVM) needs, plus the three libraries that release's exported targets name and the image lacks.
     - name: Cache LLVM dev libraries (Windows)
-      if: inputs.dependencies == 'true' && runner.os == 'Windows'
+      if: runner.os == 'Windows'
       id: llvm-win-cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -129,12 +125,12 @@ runs:
         key: ${{ runner.arch == 'ARM64' && format('llvm-win-arm64-{0}', env.LLVM_WIN_ARM_SHA256) || format('llvm-win-{0}', env.LLVM_WIN_SHA256) }}
 
     - name: Install LLVM dev libraries (Windows, cache miss)
-      if: inputs.dependencies == 'true' && runner.os == 'Windows' && steps.llvm-win-cache.outputs.cache-hit != 'true'
+      if: runner.os == 'Windows' && steps.llvm-win-cache.outputs.cache-hit != 'true'
       shell: bash
       run: bash .github/scripts/setup/install-llvm-windows.sh
 
     - name: Cache the Windows-only dependencies
-      if: inputs.dependencies == 'true' && runner.os == 'Windows'
+      if: runner.os == 'Windows'
       id: llvm-deps-win-cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -142,19 +138,19 @@ runs:
         key: llvm-deps-win-${{ runner.arch == 'ARM64' && 'arm64-' || '' }}${{ hashFiles('.github/dependencies.toml', '.github/scripts/setup/install-llvm-deps-windows.sh') }}
 
     - name: Install the Windows-only dependencies (cache miss)
-      if: inputs.dependencies == 'true' && runner.os == 'Windows' && steps.llvm-deps-win-cache.outputs.cache-hit != 'true'
+      if: runner.os == 'Windows' && steps.llvm-deps-win-cache.outputs.cache-hit != 'true'
       shell: bash
       run: bash .github/scripts/setup/install-llvm-deps-windows.sh
 
     # macOS takes its compiler, libc++ and dev libraries from brew's llvm, which is built with RTTI (the release
     # tarball is not). Bottles come from brew's own CDN, so there is nothing to cache.
     - name: Install LLVM toolchain (macOS)
-      if: inputs.dependencies == 'true' && runner.os == 'macOS'
+      if: runner.os == 'macOS'
       shell: bash
       run: bash .github/scripts/setup/install-llvm-macos.sh
 
     - name: Select Clang (macOS)
-      if: inputs.dependencies == 'true' && inputs.compiler == 'clang' && runner.os == 'macOS'
+      if: inputs.compiler == 'clang' && runner.os == 'macOS'
       shell: bash
       env:
         CLANG_VERSION: ${{ inputs.version }}
@@ -163,7 +159,6 @@ runs:
     # The compiler's own banner, not the runner label: an image can change compiler under the same label, and a
     # module library the old one built then fails to link.
     - name: Identify compiler
-      if: inputs.dependencies == 'true'
       id: compiler-id
       shell: bash
       run: bash .github/scripts/setup/compiler-id.sh
@@ -172,7 +167,6 @@ runs:
     # the files that decide what the tree contains and where it goes, and on the compiler that builds it; the
     # restore prefix keeps the compiler, so a tree another compiler built is never restored.
     - name: Restore small libraries
-      if: inputs.dependencies == 'true'
       id: libs-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -184,20 +178,19 @@ runs:
     # A restored tree is only usable if the install that filled it ran to the end; a half-installed prefix otherwise
     # looks like a hit forever and every find_package() past the missing library fails.
     - name: Check small libraries
-      if: inputs.dependencies == 'true'
       id: libs-check
       shell: bash
       run: bash .github/scripts/setup/check-small-libs.sh
 
     - name: Clone & install small libraries (cache miss or partial tree)
-      if: inputs.dependencies == 'true' && steps.libs-check.outputs.complete != 'true'
+      if: steps.libs-check.outputs.complete != 'true'
       shell: bash
       run: bash .github/scripts/setup/install-small-libs.sh
 
     # Only after the install succeeded: a save on the combined action runs from the post step, which is also reached
     # when the install failed.
     - name: Save small libraries
-      if: inputs.dependencies == 'true' && steps.libs-cache.outputs.cache-hit != 'true'
+      if: steps.libs-cache.outputs.cache-hit != 'true'
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -205,6 +198,5 @@ runs:
         key: ${{ steps.libs-cache.outputs.cache-primary-key }}
 
     - name: Expose dependency prefixes
-      if: inputs.dependencies == 'true'
       shell: bash
       run: bash .github/scripts/setup/expose-prefixes.sh

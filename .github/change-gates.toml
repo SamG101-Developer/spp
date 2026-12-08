@@ -16,7 +16,6 @@ also = [
   ".github/dependencies.toml",
   ".github/change-gates.toml",
   ".github/scripts/lib/*",
-  ".github/actions/detect-changes/*",
   ".github/scripts/ci/classify-changes.py",
 ]
 
@@ -70,6 +69,7 @@ paths = [
   ".github/scripts/test/gtest.sh",
   ".github/scripts/test/stl-conformance.sh",
   ".github/scripts/test/valgrind-conformance.sh",
+  ".github/scripts/test/valgrind.supp",
   ".github/scripts/test/coverage-report.sh",
 ]
 include = ["toolchain"]
@@ -84,6 +84,7 @@ paths = [
   ".github/actions/setup-runtime/*",
   ".github/scripts/build/*",
   ".github/scripts/test/cross-codegen.sh",
+  ".github/scripts/test/cross-unit-tests.sh",
 ]
 include = ["toolchain"]
 

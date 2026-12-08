@@ -29,7 +29,7 @@ prune() {
 # script, and by their bare name rather than their current
 # generation: a bump orphans the whole previous generation,
 # and those trees are the largest thing cached.
-mapfile -t families < <(python3 .github/scripts/lib/pins.py caches | cut -f3)
+mapfile -t families < <(python3 .github/scripts/lib/pins.py caches)
 
 # Every cache this repository writes ends in a segment that
 # changes whenever its contents should: a commit sha for the
@@ -37,7 +37,7 @@ mapfile -t families < <(python3 .github/scripts/lib/pins.py caches | cut -f3)
 # date, so three segments), both reached through a prefix
 # restore-key that picks the newest match, and a hash of the
 # defining files for the rest.
-for spec in "spp-libs-:1" "ccache-:3" "sccache-:3" "doxygen-:1" "valgrind-:1" "gtest-parallel-:1" "cppcheck-:2" \
+for spec in "spp-libs-:1" "ccache-:3" "sccache-:3" "doxygen-:1" "valgrind-:1" "gdb-:1" "rust-:1" "gtest-parallel-:1" "cppcheck-:2" \
   "llvm-win-:1" "llvm-deps-win-:1" "${families[@]/%/:2}"; do
   prefix="${spec%:*}"
   drop="${spec##*:}"

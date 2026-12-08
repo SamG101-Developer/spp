@@ -5,7 +5,7 @@
 set -euo pipefail
 
 output="${1:-cppcheck.sarif}"
-jobs="${2:-$(nproc)}"
+jobs="$(nproc)"
 
 status=0
 cppcheck \

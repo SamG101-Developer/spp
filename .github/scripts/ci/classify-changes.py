@@ -2,7 +2,7 @@
 """
 Decide, per gated job, whether a diff can move that job's result, from the globs in .github/change-gates.toml.
   - classify-changes.py           classify BASE_SHA..HEAD_SHA and write one output per gate
-  - classify-changes.py check     validate the gates file against the tree and the detect-changes wiring
+  - classify-changes.py check     validate the gates file against the tree and the changes jobs' outputs
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import tomllib
 from pathlib import Path
 
 GATES = Path(".github/change-gates.toml")
-ACTION = Path(".github/actions/detect-changes/action.yaml")
 CALLERS = (Path(".github/workflows/pr.yaml"), Path(".github/workflows/post_merge.yaml"))
 NO_BASE = {"", "0" * 40}
 
@@ -201,7 +200,6 @@ def classify() -> None:
     # everything changed - all jobs will run.
     if not base_usable(base):
         print("no usable base commit; assuming everything changed")
-        emit("code", True)
         emit("ci_pins_only", False)
         for gate in gates:
             emit(gate.name, True)
@@ -223,7 +221,6 @@ def classify() -> None:
     )
     pins = pins_only(base, head, changed, data.get("pins", {}).get("paths", []))
 
-    emit("code", code)
     emit("ci_pins_only", pins)
 
     # Based on the paths that a gate contains, determine if the
@@ -267,24 +264,17 @@ def check() -> None:
         if not any(fnmatch.fnmatchcase(f, pattern) for f in files)
     )
 
-    # Group the gates as a set with some fixed options too. Load the
-    # outputs from the action.yaml file and compare them to the
-    # declared outputs.
-    produced = {"code", "ci_pins_only"} | {g.name for g in gates}
-    action = yaml.safe_load(ACTION.read_text())
-    declared = set(action.get("outputs", {}))
-    problems.extend(f"{ACTION} declares no output for gate '{name}'" for name in sorted(produced - declared))
-    problems.extend(
-        f"{ACTION} declares output '{name}', which no gate produces" for name in sorted(declared - produced)
-    )
+    # Every output a changes job reads must be one classify()
+    # writes: one per gate, plus ci_pins_only.
+    produced = {"ci_pins_only"} | {g.name for g in gates}
 
     for caller in CALLERS:
         outputs = yaml.safe_load(caller.read_text())["jobs"]["changes"].get("outputs", {})
         for key, value in outputs.items():
             ref = re.search(r"steps\.filter\.outputs\.([A-Za-z0-9_]+)", str(value))
-            if not ref or ref.group(1) not in declared:
+            if not ref or ref.group(1) not in produced:
                 problems.append(
-                    f"{caller}: changes.outputs.{key} reads '{value}', which detect-changes does not output"
+                    f"{caller}: changes.outputs.{key} reads '{value}', which classify-changes.py does not output"
                 )
 
     for problem in problems:

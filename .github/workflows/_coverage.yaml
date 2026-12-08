@@ -76,7 +76,8 @@ jobs:
       - name: Install llvm-profdata and llvm-cov
         run: |
           bash .github/scripts/setup/fetch-llvm-sh.sh
-          sudo "$RUNNER_TEMP/llvm.sh" "$LLVM_LIB_VERSION"
+          source .github/scripts/lib/retry.sh
+          retry sudo "$RUNNER_TEMP/llvm.sh" "$LLVM_LIB_VERSION"
 
       - name: Merge and report
         run: bash .github/scripts/test/coverage-report.sh

@@ -21,10 +21,6 @@ on:
         required: false
         type: string
         default: "release"
-      build-type:
-        required: false
-        type: string
-        default: "Release"
       cmake-flags:
         required: false
         type: string
@@ -101,7 +97,6 @@ jobs:
       os: ${{ inputs.os }}
       compiler: ${{ inputs.compiler }}
       variant: ${{ inputs.variant }}
-      build-type: ${{ inputs.build-type }}
       cmake-flags: ${{ inputs.cmake-flags }}
       check-floor: ${{ inputs.check-floor }}
       modes: ${{ inputs.modes }}

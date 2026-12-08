@@ -45,7 +45,7 @@ jobs:
   test:
     name: ${{ matrix.label }}
     runs-on: ${{ fromJSON(inputs.build).os }}
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: 120
     continue-on-error: ${{ matrix.advisory || fromJSON(inputs.build).advisory == 'true' }}
     permissions:
       contents: read

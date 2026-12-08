@@ -4,7 +4,7 @@
 set -euo pipefail
 source .github/scripts/lib/version.sh
 
-DIST_DIR="${DIST_DIR:-dist}"
+DIST_DIR=dist
 notes="${CHANGELOG_DIR}/${VERSION}.md"
 
 [ -f "$notes" ] || { echo "::error::${notes} is missing"; exit 1; }

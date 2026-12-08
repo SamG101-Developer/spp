@@ -23,10 +23,6 @@ on:
         required: false
         type: string
         default: "release"
-      build-type:
-        required: false
-        type: string
-        default: "Release"
       cmake-flags:
         description: "Extra CMake flags for the build, e.g. sanitizers. Give such a build its own variant."
         required: false
@@ -168,7 +164,6 @@ jobs:
           os: ${{ inputs.os }}
           compiler: ${{ inputs.compiler }}
           variant: ${{ inputs.variant }}
-          build-type: ${{ inputs.build-type }}
           cmake-flags: ${{ inputs.cmake-flags }}${{ inputs.coverage && ' -DSPP_COVERAGE=ON' || '' }}
           check-floor: ${{ inputs.check-floor }}
           compiler-cache: ${{ inputs.compiler-cache }}

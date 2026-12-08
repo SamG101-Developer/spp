@@ -10,9 +10,6 @@ inputs:
   variant:
     description: "Build variant name; names the build tree's cache entry and the job's artefacts."
     required: true
-  build-type:
-    description: "CMake build type (Release | RelWithDebInfo | Debug)."
-    required: true
   os:
     description: "Runner image; one of the images listed under [runner] in .github/dependencies.toml."
     required: false
@@ -105,7 +102,6 @@ runs:
       id: configure
       uses: ./.github/actions/configure-cmake
       with:
-        build-type: ${{ inputs.build-type }}
         extra-flags: ${{ inputs.cmake-flags }}
 
     - name: Build
