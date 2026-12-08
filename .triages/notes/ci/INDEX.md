@@ -1,4 +1,4 @@
-- [CI gcc from Homebrew](ci-gcc-from-homebrew.md) — PPA is stale; Clang lanes borrow it via clang.cfg; needs brew binutils; specs inject rpath+loader
+- [CI gcc from Homebrew](ci-gcc-from-homebrew.md) — PPA is stale; Clang lanes borrow it via clang.cfg; image binutils since 26.04; specs inject rpath+loader
 - [ccache-action key quirks](ccache-action-key-quirks.md) — append-timestamp:false broken in v1.2.24; keys end in ISO date (prune :3)
 - [ccache serves stale clang module objects](ccache-stale-clang-modules.md) — <4.14.1 ignores BMIs (fixed #1774); CI pins ccache 4.14.2 + sccache; GCC uncacheable
 - [Libs cache keyed on compiler](libs-cache-keyed-on-compiler.md) — label moved compiler (windows-2025 → MSVC 14.52), stale ColEx.lib: undefined $$_A symbols; key holds compiler-id hash
@@ -9,7 +9,8 @@
 - [harden-runner refused an allowed endpoint](harden-runner-refused-allowed-endpoint.md) — instant "Couldn't connect" to github.com in Detect Code Changes; all jobs skipped, run shows cancelled; re-run
 - [Caller grants every nested job](reusable-workflow-caller-grants-every-job.md) — a reusable-workflow call needs every called job's permissions, skipped or not; post-merge invalid otherwise
 - [Package installs retry](package-installs-retry.md) — apt/llvm.sh/brew installs go through lib/retry.sh; whole-run-only re-runs make a blip costly
-- [macOS LLVM has no RTTI](macos-llvm-has-no-rtti.md) — release tarball is -fno-rtti (ValueMap needs CallbackVH typeinfo); macOS now on brew llvm, floor 26.0; its zstd/z3 dylibs rewritten out in Dependencies.cmake
+- [macOS LLVM has no RTTI](macos-llvm-has-no-rtti.md) — release tarball is -fno-rtti (ValueMap needs CallbackVH typeinfo); macOS now on brew llvm, floor 27.0; its zstd/z3 dylibs rewritten out in Dependencies.cmake
+- [macOS 27 is the xcode-27 image](macos-27-image-is-xcode-27.md) — no macos-27 label; floor 27.0; pins.py accepts xcode-; new labels go in actionlint.yaml
 - [macOS libc++ is static](macos-libcxxabi-link.md) — link libc++.a + libc++abi.a, not dylibs; -load_hidden vs system weak-symbol coalescing (2026-10-25)
 - [MSVC strong_ordering + import std](msvc-strong-ordering-import-std.md) — LNK2019 ::less etc.; response file
 - [MSVC GMF inline bodies](msvc-gmf-inline-bodies-in-importers.md) — CLI11 sentry; CLI11_COMPILE + plain TU

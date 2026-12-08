@@ -1,7 +1,7 @@
 ---
 name: ci-gcc-from-homebrew
-description: "Linux CI gets GCC from Homebrew (not the PPA), the Clang lanes their libstdc++ too (a clang.cfg); needs brew binutils; brew specs inject rpath + loader"
-updated: 2026-11-18
+description: "Linux CI gets GCC from Homebrew (not the PPA), the Clang lanes their libstdc++ too (a clang.cfg); the image's binutils since 26.04; brew specs inject rpath + loader"
+updated: 2026-12-08
 ---
 
 Since 2026-09-18, `.github/scripts/setup/install-gcc-linux.sh` installs GCC from Homebrew (pre-installed on
@@ -16,9 +16,10 @@ export is gone; the script instead fails if brew ships no `libstdc++.a`.
 before the fix for PR125768, the imported-incomplete-type modules ICE this project was hitting in `symbols.cpp`. Real
 16.2.0 packaging exists only in Ubuntu 26.10 and Debian sid, neither of which has a runner image.
 
-**How to apply:** Homebrew's GCC is configured against Homebrew's binutils, so it emits `.base64` and the runner's
-assembler (2.42) rejects it - the script installs `binutils` too and exports `COMPILER_PATH` at it, which moves only the
-compiler's own `as`/`ld`. If this path ever needs
+**How to apply:** Homebrew's GCC emits `.base64`, which 24.04's assembler (2.42) rejected, so until 2026-12-08 the
+script installed Homebrew's `binutils` and exported `COMPILER_PATH` at it. On `ubuntu-26.04` (binutils 2.46) that is
+gone: GCC is not configured `--with-as`, so it runs the image's `as`/`ld` from PATH (brew still pulls `binutils` in as a
+dependency, unused). If an older image comes back, so does `COMPILER_PATH`. If this path ever needs
 abandoning, the known-green fallback is the PPA snapshot plus per-file `-Wno-uninitialized` on `symbols.cpp`, for the
 reason in `gcc-source-tree-for-ice`.
 

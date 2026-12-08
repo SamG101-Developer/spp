@@ -1,7 +1,7 @@
 ---
 name: macos-llvm-has-no-rtti
 description: "The LLVM release tarball is built -fno-rtti; ValueMap in our TU needed typeinfo it lacks; macOS moved to brew llvm (RTTI on), floor 26"
-updated: 2026-11-09
+updated: 2026-12-08
 ---
 
 macOS linked the official `LLVM-<v>-macOS-ARM64.tar.xz` (`[pin.llvm-mac]`, until 2026-11-09), built with `LLVM_ENABLE_RTTI=OFF`. spp
@@ -24,7 +24,7 @@ float rather than pin a tag.
 
 Fixed 2026-11-09 by moving macOS to brew's `llvm` (`install-llvm-macos.sh` fails if `llvm-config --has-rtti` is not
 YES). The cost: brew builds bottles for the runner's macOS, so the static LLVM and libc++ archives raise `[floor]
-macos` from 11.0 to 26.0 (`MACOSX_DEPLOYMENT_TARGET` is exported from it in `install-clang-macos.sh`). The
+macos` from 11.0 to 26.0, and 27.0 since the move to the `xcode-27` image on 2026-12-08 (`MACOSX_DEPLOYMENT_TARGET` is exported from it in `install-clang-macos.sh`). The
 alternative, kept in reserve, was a plain TU with no `import`s holding the `ValueMap` code, built `-fno-rtti` when
 `LLVM_ENABLE_RTTI` is OFF.
 

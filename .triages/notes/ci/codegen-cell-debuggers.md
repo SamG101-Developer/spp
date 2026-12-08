@@ -1,10 +1,10 @@
 ---
 name: codegen-cell-debuggers
 description: The codegen cell installs lldb-23, LLVM's DWARF tools and a pinned gdb itself; a missing tool fails there (SPP_CI_REQUIRE_TOOLS)
-updated: 2026-11-13
+updated: 2026-12-08
 ---
 
-The test job has no toolchain (`setup-runtime` only fetches the built binaries), and the `ubuntu-24.04` image has no gdb
+The test job has no toolchain (`setup-runtime` only fetches the built binaries), and the `ubuntu-26.04` image (as 24.04 before it) has no gdb
 and no lldb. The debug-info checks (`check-debug-info`, `-formatters`, `-scopes`, `-moves`) need gdb, `lldb-23` (with
 `python3-lldb-23`) and `llvm-dwarfdump-23`/`llvm-symbolizer-23`, so `_test.yaml` installs them in Linux cells that hold
 `codegen` (macOS and Windows codegen cells run only portable checks, none of which read debug info): `fetch-llvm-sh.sh`

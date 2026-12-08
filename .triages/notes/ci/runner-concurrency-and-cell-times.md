@@ -27,6 +27,13 @@ compute-bound), so the input was removed again (2026-11-13) and every lane runs 
 only pays if each test gets more than 2x faster (the shard then finishes sooner); between 1x and 2x it shows contention
 but the shard is slower. Compare the median per test as well as the cell time.
 
+**macOS (2026-12-08, run 48031866536, GTest Rel 1/3):** 3 vCPUs (`Apple M1 (Virtual)`), so 3 workers; median 4.5 s a test
+against Linux ARM Clang's 3.2 s at 4 workers (same tests: mac/ARM ratio median 1.48, p10 1.23, p90 1.81), a do-nothing
+test 20 ms against 8 ms. Throughput is ~2x below ARM a shard. macOS builds without mimalloc (`SPP_NO_MIMALLOC_GENEX`'s
+Darwin term, aaa77d6a 2026-09-11 "for now", after spp_tests crashed listing its tests); untested whether that still
+crashes or how much it costs. The STL + Codegen cell runs its steps in parallel, so its step times are no single-compile
+measure.
+
 **Shard counts (2026-11-13):** the Windows lanes (MSVC, clang-cl, ARM MSVC; the release Windows lane) run 4 gtest
 shards, Linux and macOS 2. macOS stays at 2 because of its 5-slot cap: Rel/Dev at 2 shards plus the extras cell is
 exactly 5 cells. At 4 shards the 9 cells take two rounds of half-length shards, which ends no sooner. The cap is
