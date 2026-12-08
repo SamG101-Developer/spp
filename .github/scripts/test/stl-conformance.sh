@@ -8,11 +8,9 @@
 # matched none, so a clean run is the whole conformance check.
 set -euo pipefail
 source .github/scripts/lib/scratch-project.sh
+source .github/scripts/lib/binaries.sh
 
-exe="${PWD}/build/spp"
-if [ "${RUNNER_OS:-Linux}" = "Windows" ]; then
-  exe="${exe}.exe"
-fi
+exe="${PWD}/build/spp$(exe_suffix)"
 
 scratch_project "$exe" conformance
 

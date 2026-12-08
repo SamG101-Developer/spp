@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # Fail unless the built binaries need nothing beyond what the OS ships.
 set -euo pipefail
+source .github/scripts/lib/binaries.sh
 
-exe=""
-[ "$RUNNER_OS" = "Windows" ] && exe=".exe"
-
-bins=("build/spp${exe}")
-[ -f "build/tests/spp_tests${exe}" ] && bins+=("build/tests/spp_tests${exe}")
+mapfile -t bins < <(built_binaries)
 
 status=0
 bad() {

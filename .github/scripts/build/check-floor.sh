@@ -3,15 +3,12 @@
 # .github/dependencies.toml allows. FLOOR_ADVISORY=true warns
 # instead, until the release builds reach the floor (P1.4).
 set -euo pipefail
+source .github/scripts/lib/binaries.sh
 
 level=error
 [ "${FLOOR_ADVISORY:-}" = "true" ] && level=warning
 
-exe=""
-[ "$RUNNER_OS" = "Windows" ] && exe=".exe"
-
-bins=("build/spp${exe}")
-[ -f "build/tests/spp_tests${exe}" ] && bins+=("build/tests/spp_tests${exe}")
+mapfile -t bins < <(built_binaries)
 
 status=0
 bad() {

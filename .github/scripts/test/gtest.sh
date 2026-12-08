@@ -2,11 +2,11 @@
 # Drive the gtest suite through gtest-parallel, writing
 # one log per test.
 set -euo pipefail
+source .github/scripts/lib/binaries.sh
 
 # The build step guarantees this, but a missing binary reads
 # far better here than as every test failing.
-binary="${PWD}/build/tests/spp_tests"
-[ "$RUNNER_OS" = "Windows" ] && binary="${PWD}/build/tests/spp_tests.exe"
+binary="${PWD}/build/tests/spp_tests$(exe_suffix)"
 if ! [ -x "$binary" ]; then
   echo "::error::test binary not found at $binary"
   exit 1

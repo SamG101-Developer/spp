@@ -2,14 +2,14 @@
 # Stage exactly the binaries the test jobs run; publish the artifact name and each sha256 as step outputs.
 set -euo pipefail
 source .github/scripts/lib/verified-fetch.sh
+source .github/scripts/lib/binaries.sh
 
 # These land in GITHUB_OUTPUT, so they are validated rather than quoted.
 [[ "$STAGE_OS" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::bad os '${STAGE_OS}'"; exit 1; }
 [[ "$STAGE_COMPILER" =~ ^[a-z-]+$ ]] || { echo "::error::bad compiler '${STAGE_COMPILER}'"; exit 1; }
 [[ "$STAGE_VARIANT" =~ ^[a-z0-9-]+$ ]] || { echo "::error::bad variant '${STAGE_VARIANT}'"; exit 1; }
 
-exe=""
-[ "$RUNNER_OS" = "Windows" ] && exe=".exe"
+exe="$(exe_suffix)"
 out="staged-bin"
 
 # Tests go when this configure enabled them, not when a restored tree happens to hold the file.

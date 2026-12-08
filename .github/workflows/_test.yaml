@@ -165,9 +165,8 @@ jobs:
             env:
               SPP_CI_REQUIRE_TOOLS: "1"
             run: |
-              exe=""
-              [ "$RUNNER_OS" = Windows ] && exe=".exe"
-              bash tests/codegen/run.sh "build/spp${exe}"
+              source .github/scripts/lib/binaries.sh
+              bash tests/codegen/run.sh "build/spp$(exe_suffix)"
 
           # Each program built at dev and at rel, run, and its
           # output and exit status compared.
