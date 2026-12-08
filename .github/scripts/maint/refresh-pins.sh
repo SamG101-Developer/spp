@@ -12,6 +12,7 @@ if ! [ -f "$MANIFEST" ] || ! [ -f "$PINS" ]; then
   exit 1
 fi
 source .github/scripts/lib/version.sh
+source .github/scripts/lib/verified-fetch.sh
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -23,9 +24,12 @@ if [ -n "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]; then
   auth=(-H "Authorization: Bearer ${GH_TOKEN:-$GITHUB_TOKEN}")
 fi
 
-# General purpose secure fetch command, forcing https and retry
-# options. Adds all subsequent text after it.
-fetch() { curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 3 --retry-all-errors "$@"; }
+# <repo url> -> the commit its HEAD names, or nothing.
+remote_head() {
+  local sha
+  sha="$(git ls-remote "$1" HEAD 2> /dev/null | cut -f 1)"
+  if [ "${#sha}" -eq 40 ]; then echo "$sha"; fi
+}
 
 # Everything below addresses the manifest by dotted path,
 # and both directions go through pins.py, so the rules
@@ -61,7 +65,7 @@ set_pin() {
 # nothing when that tag publishes no such asset. The digest
 # is served by the release API.
 asset_digest() {
-  fetch "${auth[@]}" "https://api.github.com/repos/$1/releases/tags/$2" 2> /dev/null \
+  https_get "${auth[@]}" "https://api.github.com/repos/$1/releases/tags/$2" 2> /dev/null \
     | python3 -c '
 import json, sys
 want = sys.argv[1]
@@ -78,9 +82,8 @@ for a in json.load(sys.stdin).get("assets", []):
 echo "dependency commits (${MANIFEST})"
 while IFS=$'\t' read -r -u 3 name repo _commit _flags; do
 
-  # Try to read from the target repo, to get the newest hash.
-  sha="$(git ls-remote "$repo" HEAD 2> /dev/null | cut -f 1)"
-  if [ "${#sha}" -ne 40 ]; then
+  sha="$(remote_head "$repo")"
+  if [ -z "$sha" ]; then
     echo "::error::could not resolve HEAD for ${repo}"
     status=1
     continue
@@ -91,7 +94,7 @@ done 3< <(python3 "$PINS" libraries)
 # GOOGLE-TEST-PARALLEL
 echo
 echo "gtest-parallel (${MANIFEST})"
-set_pin pin.gtest-parallel.commit "$(git ls-remote https://github.com/google/gtest-parallel.git HEAD 2> /dev/null | cut -f 1)"
+set_pin pin.gtest-parallel.commit "$(remote_head https://github.com/google/gtest-parallel.git)"
 
 # STD (the benchmarks' std commit). Kept in benchmarks/std.rev
 # rather than the manifest; a bump makes the next benchmark run
@@ -99,8 +102,8 @@ set_pin pin.gtest-parallel.commit "$(git ls-remote https://github.com/google/gte
 echo
 echo "std (benchmarks/std.rev)"
 std_old="$(cat benchmarks/std.rev)"
-std_new="$(git ls-remote https://github.com/SamG101-Developer/SPP-STL.git HEAD 2> /dev/null | cut -f 1)"
-if [ "${#std_new}" -ne 40 ]; then
+std_new="$(remote_head https://github.com/SamG101-Developer/SPP-STL.git)"
+if [ -z "$std_new" ]; then
   echo "::error::could not resolve HEAD for SPP-STL"
   status=1
 elif [ "$std_old" = "$std_new" ]; then
@@ -115,12 +118,12 @@ fi
 # LLVM.SH
 echo
 echo "apt.llvm.org installer (${MANIFEST})"
-fetch -o "$tmp/llvm.sh" https://apt.llvm.org/llvm.sh
-set_pin pin.llvm-sh.sha256 "$(sha256sum "$tmp/llvm.sh" | cut -d ' ' -f 1)"
+https_get -o "$tmp/llvm.sh" https://apt.llvm.org/llvm.sh
+set_pin pin.llvm-sh.sha256 "$(sha256_of "$tmp/llvm.sh")"
 
 # <owner/repo> -> the tag of its latest release, or nothing.
 latest_tag() {
-  fetch "${auth[@]}" "https://api.github.com/repos/$1/releases/latest" 2> /dev/null \
+  https_get "${auth[@]}" "https://api.github.com/repos/$1/releases/latest" 2> /dev/null \
     | python3 -c 'import json,sys; print(json.load(sys.stdin).get("tag_name",""))'
 }
 
@@ -184,50 +187,50 @@ fi
 # CPPCHECK
 echo
 echo "cppcheck (${MANIFEST})"
-cppcheck_tag="$(fetch "${auth[@]}" 'https://api.github.com/repositories/143131/tags?per_page=1' \
+cppcheck_tag="$(https_get "${auth[@]}" 'https://api.github.com/repositories/143131/tags?per_page=1' \
   | python3 -c 'import json,sys; t=json.load(sys.stdin); print(t[0]["name"] if t else "")')"
 if [ -z "$cppcheck_tag" ]; then
   echo "::error::could not read the latest cppcheck tag"
   status=1
 else
   set_pin pin.cppcheck.version "$cppcheck_tag"
-  set_pin pin.cppcheck.commit "$(fetch "${auth[@]}" "https://api.github.com/repositories/143131/git/ref/tags/${cppcheck_tag}" \
+  set_pin pin.cppcheck.commit "$(https_get "${auth[@]}" "https://api.github.com/repositories/143131/git/ref/tags/${cppcheck_tag}" \
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["object"]["sha"])')"
 fi
 
 # VALGRIND
 echo
 echo "valgrind (${MANIFEST})"
-valgrind_version="$(fetch https://sourceware.org/pub/valgrind/ \
+valgrind_version="$(https_get https://sourceware.org/pub/valgrind/ \
   | grep -oE 'valgrind-[0-9]+\.[0-9]+\.[0-9]+\.tar\.bz2' | sed -E 's/^valgrind-|\.tar\.bz2$//g' | sort -uV | tail -1)"
 if [ -z "$valgrind_version" ]; then
   echo "::error::could not read the latest valgrind release"
   status=1
 else
-  fetch -o "$tmp/valgrind.tar.bz2" "https://sourceware.org/pub/valgrind/valgrind-${valgrind_version}.tar.bz2"
+  https_get -o "$tmp/valgrind.tar.bz2" "https://sourceware.org/pub/valgrind/valgrind-${valgrind_version}.tar.bz2"
   set_pin pin.valgrind.version "$valgrind_version"
-  set_pin pin.valgrind.sha256 "$(sha256sum "$tmp/valgrind.tar.bz2" | cut -d ' ' -f 1)"
+  set_pin pin.valgrind.sha256 "$(sha256_of "$tmp/valgrind.tar.bz2")"
 fi
 
 # GDB (the codegen checks' debugger, built from its release tarball)
 echo
 echo "gdb (${MANIFEST})"
-gdb_version="$(fetch https://ftp.gnu.org/gnu/gdb/ \
+gdb_version="$(https_get https://ftp.gnu.org/gnu/gdb/ \
   | grep -oE 'gdb-[0-9]+\.[0-9]+(\.[0-9]+)?\.tar\.xz' | sed -E 's/^gdb-|\.tar\.xz$//g' | sort -uV | tail -1)"
 if [ -z "$gdb_version" ]; then
   echo "::error::could not read the latest gdb release"
   status=1
 else
-  fetch -o "$tmp/gdb.tar.xz" "https://ftp.gnu.org/gnu/gdb/gdb-${gdb_version}.tar.xz"
+  https_get -o "$tmp/gdb.tar.xz" "https://ftp.gnu.org/gnu/gdb/gdb-${gdb_version}.tar.xz"
   set_pin pin.gdb.version "$gdb_version"
-  set_pin pin.gdb.sha256 "$(sha256sum "$tmp/gdb.tar.xz" | cut -d ' ' -f 1)"
+  set_pin pin.gdb.sha256 "$(sha256_of "$tmp/gdb.tar.xz")"
 fi
 
 # RUST (stable; the run-time benchmarks' rustc). Hashed here rather
 # than read from the .sha256 files beside them, like every other pin.
 echo
 echo "rust (${MANIFEST})"
-rust_version="$(fetch https://static.rust-lang.org/dist/channel-rust-stable.toml \
+rust_version="$(https_get https://static.rust-lang.org/dist/channel-rust-stable.toml \
   | python3 -c 'import sys, tomllib; print(tomllib.load(sys.stdin.buffer)["pkg"]["rust"]["version"].split()[0])')"
 if [ -z "$rust_version" ]; then
   echo "::error::could not read the latest stable Rust release"
@@ -235,9 +238,9 @@ if [ -z "$rust_version" ]; then
 else
   set_pin pin.rust.version "$rust_version"
   for component in rustc rust-std; do
-    fetch -o "$tmp/${component}.tar.xz" \
+    https_get -o "$tmp/${component}.tar.xz" \
       "https://static.rust-lang.org/dist/${component}-${rust_version}-x86_64-unknown-linux-gnu.tar.xz"
-    set_pin "pin.rust.sha256-${component}" "$(sha256sum "$tmp/${component}.tar.xz" | cut -d ' ' -f 1)"
+    set_pin "pin.rust.sha256-${component}" "$(sha256_of "$tmp/${component}.tar.xz")"
   done
 fi
 
@@ -245,8 +248,7 @@ fi
 echo
 echo "qemu (${MANIFEST})"
 qemu_repo="SamG101-Developer/qemu"
-qemu_tag="$(fetch "${auth[@]}" "https://api.github.com/repos/${qemu_repo}/releases/latest" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin).get("tag_name", ""))')"
+qemu_tag="$(latest_tag "$qemu_repo")"
 qemu_digest=""
 if [ -n "$qemu_tag" ]; then
   qemu_digest="$(asset_digest "$qemu_repo" "$qemu_tag" "qemu-user-static-${qemu_tag}-x86_64.tar.xz")"
@@ -262,7 +264,7 @@ fi
 # ALPINE
 echo
 echo "alpine (${MANIFEST})"
-alpine_latest="$(fetch 'https://hub.docker.com/v2/repositories/library/alpine/tags?page_size=100' \
+alpine_latest="$(https_get 'https://hub.docker.com/v2/repositories/library/alpine/tags?page_size=100' \
   | python3 -c 'import json, re, sys
 tags = [t for t in json.load(sys.stdin)["results"] if re.fullmatch(r"\d+\.\d+\.\d+", t["name"])]
 tags.sort(key=lambda t: [int(p) for p in t["name"].split(".")])
@@ -279,7 +281,7 @@ fi
 echo
 echo "arm-gnu (${MANIFEST})"
 arm_api="https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm"
-arm_version="$(fetch "${arm_api}/repository/files/README.md/raw?ref=main" \
+arm_version="$(https_get "${arm_api}/repository/files/README.md/raw?ref=main" \
   | grep -oE 'Arm GNU Toolchain [0-9]+\.[0-9]+\.rel[0-9]+' | sed 's/^Arm GNU Toolchain //' | sort -uV | tail -1)"
 if [ -z "$arm_version" ]; then
   echo "::error::could not read the latest Arm GNU Toolchain release"
@@ -288,7 +290,7 @@ else
   arm_tar="arm-gnu-toolchain-${arm_version}-x86_64-aarch64_be-none-linux-gnu.tar.xz"
   set_pin pin.arm-gnu.version "$arm_version"
   set_pin pin.arm-gnu.sha256-aarch64-be \
-    "$(fetch "${arm_api}/packages/generic/gnu-toolchain/${arm_version}/${arm_tar}.sha256asc" | cut -d ' ' -f 1)"
+    "$(https_get "${arm_api}/packages/generic/gnu-toolchain/${arm_version}/${arm_tar}.sha256asc" | cut -d ' ' -f 1)"
 fi
 
 # LLVM (WINDOWS): the newest final release of the major
@@ -298,7 +300,7 @@ fi
 echo
 echo "Windows LLVM (${MANIFEST})"
 llvm_major="$(pinned pin.llvm-lib.version)"
-llvm_tag="$(fetch "${auth[@]}" "https://api.github.com/repos/llvm/llvm-project/releases?per_page=100" \
+llvm_tag="$(https_get "${auth[@]}" "https://api.github.com/repos/llvm/llvm-project/releases?per_page=100" \
   | python3 -c '
 import json, re, sys
 tags = [r["tag_name"] for r in json.load(sys.stdin) if not r["prerelease"] and not r["draft"]]
@@ -340,7 +342,7 @@ echo "Xcode (report only; ${MANIFEST})"
 while IFS=$'\t' read -r image dir; do
   pinned_version="$(sed -nE 's|.*/Xcode_([0-9.]+)\.app/.*|\1|p' <<< "$dir")"
   readme="https://raw.githubusercontent.com/actions/runner-images/main/images/macos/${image}-arm64-Readme.md"
-  listed="$(fetch "$readme" 2> /dev/null | python3 -c '
+  listed="$(https_get "$readme" 2> /dev/null | python3 -c '
 import re, sys
 text = sys.stdin.read()
 section = text.split("### Xcode", 1)[1].split("####", 1)[0] if "### Xcode" in text else ""
@@ -368,11 +370,12 @@ for row in section.splitlines():
     echo "  developer-dir-${image}: Xcode ${pinned_version} (the image's default is the older ${default_version})"
   fi
 done < <(python3 -c '
-import tomllib
-with open(".github/dependencies.toml", "rb") as f:
-    for key, value in tomllib.load(f)["pin"]["xcode"].items():
-        if key.startswith("developer-dir-"):
-            print(key.removeprefix("developer-dir-"), value, sep="\t")
+import sys
+sys.path.insert(0, ".github/scripts/lib")
+import pins
+for key, value in pins.load()["pin"]["xcode"].items():
+    if key.startswith("developer-dir-"):
+        print(key.removeprefix("developer-dir-"), value, sep="\t")
 ')
 
 echo

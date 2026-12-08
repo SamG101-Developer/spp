@@ -15,6 +15,14 @@ sha256_of() {
   fi
 }
 
+# https_get [curl args...]: curl held to https (redirects too) and
+# TLS 1.2, failing on an HTTP error, retrying a dropped connection.
+https_get() {
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
+    --fail --silent --show-error --location \
+    --retry 3 --retry-all-errors "$@"
+}
+
 # verified_fetch <url> <destination> <expected-sha256>
 verified_fetch() {
   local url="$1" dest="$2" want="$3" got
@@ -24,10 +32,7 @@ verified_fetch() {
     return 1
   fi
 
-  curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
-    --fail --silent --show-error --location \
-    --retry 3 --retry-all-errors \
-    --output "$dest" "$url"
+  https_get --output "$dest" "$url"
 
   # A mismatch is a security failure, so the file goes rather than
   # being left behind.
