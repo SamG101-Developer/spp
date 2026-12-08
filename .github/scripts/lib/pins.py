@@ -100,11 +100,14 @@ def exports(data: dict) -> dict[str, str]:
             out[env_name(pin, key)] = value
 
     # Prefixes carry {home} rather than $HOME because they land in GITHUB_ENV, where a shell variable would never be
-    # expanded by anything.
+    # expanded by anything. On Windows they come out as C:/..., the one form Git Bash, CMake and cl.exe all read, so
+    # no consumer converts them.
     for key, value in data.get("prefix", {}).items():
         if not isinstance(value, str):
             fail(f"prefix.{key} must be a string")
         path = value.replace("{home}", home)
+        if os.name == "nt":
+            path = path.replace("\\", "/")
         if "\n" in path or "\r" in path:
             fail(f"prefix.{key} contains a newline")
         out[f"SPP_CI_{key}_PREFIX".upper().replace("-", "_")] = path
