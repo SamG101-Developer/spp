@@ -92,7 +92,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let a = A()
     let mut x = async a.method()
     std::mem::ops::drop(x)
-    x = Fut[Str]()
+    x = async A().method()
   }
 )");
 
@@ -109,7 +109,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void {
     let a = A()
     let mut x = async a.method()
-    x = Fut[Str]()
+    x = async a.method()
   }
 )");
 
@@ -120,7 +120,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void {
     let mut x = async f()
     std::mem::ops::drop(x)
-    x = Fut[Str]()
+    x = async f()
   }
 )");
 
@@ -131,7 +131,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void {
     let mut x = async f("hello")
     std::mem::ops::drop(x)
-    x = Fut[Void]()
+    x = async f("bye")
   }
 )");
 

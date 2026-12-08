@@ -27,7 +27,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAstMemoryReinitialization,
   test_valid_memory_reinitialize_attribute_after_partial_move_then_use_whole, R"(
-  cls A { !public str: StrView }
+  cls A { !public str: Str }
   cls B { !public a: A }
   fun f() -> Void {
     let mut b = B()
@@ -56,7 +56,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestAstMemoryReinitialization,
   test_invalid_memory_use_whole_after_reinitializing_only_one_partial_move,
   SppPartiallyInitializedMemoryUseError, R"(
-  cls Inner { !public str: StrView }
+  cls Inner { !public str: Str }
   cls A {
     !public a: Inner
     !public b: Inner

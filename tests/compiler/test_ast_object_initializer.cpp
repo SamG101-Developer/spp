@@ -311,3 +311,109 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let e: D[S32] = d
   }
 )");
+
+// A default construction (or an attribute left out) fills with zero, which a "NonNull" anywhere inside cannot be: E139,
+// at the initializer the author wrote, naming the path to it. A "RawBuf" (null, capacity 0) is the one valid zero
+// holding one, so "Vec()" and "Str()" stay allowed, as does any type of numbers.
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(
+  AstObjectInitializerAst,
+  test_invalid_non_null_default_constructed,
+  SppObjectInitializerNullPointerError, "std::mem::pointer::NonNull[S32]()", R"(
+  fun f() -> Void {
+    let p = std::mem::pointer::NonNull[S32]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerAst,
+  test_invalid_smart_pointer_default_constructed,
+  SppObjectInitializerNullPointerError, R"(
+  fun f() -> Void {
+    let s = Single[S32]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerAst,
+  test_invalid_attribute_holding_a_non_null_left_out,
+  SppObjectInitializerNullPointerError, R"(
+  cls Holder {
+    !public a: S32
+    !public inner: Single[S32]
+  }
+
+  fun f() -> Void {
+    let h = Holder(a=1)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerAst,
+  test_invalid_array_of_smart_pointers_default_constructed,
+  SppObjectInitializerNullPointerError, R"(
+  fun f() -> Void {
+    let a = Arr[Single[S32], 2_uz]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerAst,
+  test_invalid_tuple_attribute_holding_a_smart_pointer_left_out,
+  SppObjectInitializerNullPointerError, R"(
+  cls Holder {
+    !public pair: (S32, Single[S32])
+  }
+
+  fun f() -> Void {
+    let h = Holder()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerAst,
+  test_invalid_generic_default_construction_instantiated_with_a_smart_pointer,
+  SppObjectInitializerNullPointerError, R"(
+  fun make[T]() -> T {
+    ret T()
+  }
+
+  fun f() -> Void {
+    let s = make[Single[S32]]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_default_constructions_whose_zero_is_valid, R"(
+  cls Point {
+    !public x: S32
+    !public y: F64
+  }
+
+  fun make[T]() -> T {
+    ret T()
+  }
+
+  fun f() -> Void {
+    let v = Vec[S32]()
+    let s = Str()
+    let a = Arr[F64, 4_uz]()
+    let p = Point()
+    let q = make[Vec[Str]]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_attribute_holding_a_non_null_given_or_filled, R"(
+  cls Holder {
+    !public a: S32
+    !public inner: Single[S32]
+  }
+
+  fun f() -> Void {
+    let h = Holder(a=1, inner=Single[S32]::new(5_s32))
+    let g = Holder(a=2, ..h)
+  }
+)");
