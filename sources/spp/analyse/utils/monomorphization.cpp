@@ -255,6 +255,12 @@ namespace spp::analyse::utils::monomorphization {
     packs::GivenPack const *given_pack,
     Scope const *scope) -> TypeId;
 
+  /// Make each instance a constant in "id"'s comp arguments is read through ("Wrap[3_uz]" in
+  /// "Other[n=Wrap[3_uz]::m]"), not made yet: until it is, the constant cannot be read, so "id" stays unresolved and
+  /// an instance made under it could never be found again.
+  static auto MakeConstantOwners(
+    const TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> void;
+
   /**
    * Create the symbol that binds a type parameter to "value", the identity of the type given for it, held as that
    * identity holds it (a binding to "&Str" is borrowed).
@@ -1135,6 +1141,22 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
   return MakeFromId(id, scope, &tm, &stage_meta);
 }
 
+auto spp::analyse::utils::monomorphization::MakeConstantOwners(
+  const TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> void {
+  for (auto const &arg : scopes::ArgsOf(scopes::HeaderOf(id).Args)) {
+    if (arg.CompVal == nullptr) { continue; }
+    auto owners = Vec<TypeId>();
+    ignore = arg.CompVal->Any([&owners](scopes::CompKey const &part) {
+      if (part.Kind == scopes::CompKey::Part::Member) { owners.emplace_back(scopes::TypeIdOfWord(part.Type)); }
+      return false;
+    });
+    for (const auto owner : owners) {
+      if (owner == nullptr or not scopes::IsConcreteTypeId(owner)) { continue; }
+      if (scope.FindTypeSymbolById(owner) == nullptr) { MakeFromId(owner, scope, tm, meta); }
+    }
+  }
+}
+
 auto spp::analyse::utils::monomorphization::MakeFromId(
   const TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> TypeSymbol* {
   // The name the identity stands for.
@@ -1162,7 +1184,18 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
       meta->AllowBorrowedTypeArgs = true;
       meta->TypeAnalysisTypeScope = nullptr;
       name.GnArgGroup->Stage7_AnalyseSemantics(tm, meta);
-      return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), id, tm, meta);
+
+      // An argument naming a constant read through another instance ("Other[Wrap[3_uz]::n]") is unresolved until
+      // that instance is made, which analysing the arguments has just done: keyed again, the instance is made (or
+      // found) under the identity it resolves to. Made under the unresolved one, nothing could look it up
+      // ("FindTypeSymbolById"), so a blanket "sup [T: C] T ext I" binding "T" to it while attaching asked for it
+      // again, and again, until E109.
+      auto made_id = id;
+      if (id->HasUnresolved) {
+        MakeConstantOwners(id, scope, tm, meta);
+        if (const auto resolved = tm->CurrentScope->TypeIdOf(*type); resolved != nullptr) { made_id = resolved; }
+      }
+      return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), made_id, tm, meta);
     }
   }
 
