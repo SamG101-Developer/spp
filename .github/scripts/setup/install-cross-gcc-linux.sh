@@ -20,10 +20,8 @@ key="ARM_GNU_SHA256_$(tr 'a-z_-' 'A-Z__' <<< "${1%%-*}")"
 url="https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/${ARM_GNU_VERSION}/arm-gnu-toolchain-${ARM_GNU_VERSION}-x86_64-${arm}.tar.xz"
 root="${RUNNER_TEMP}/arm-gnu"
 
-rm -rf "$root"
+verified_extract "$url" "${!key:-}" "$root" 1
 mkdir -p "$root/wrap"
-verified_fetch "$url" "${RUNNER_TEMP}/arm-gnu.tar.xz" "${!key:-}"
-tar -xJf "${RUNNER_TEMP}/arm-gnu.tar.xz" -C "$root" --strip-components=1
 
 printf '#!/bin/sh\nexec %q "$@"\n' "${root}/bin/${arm}-gcc" > "${root}/wrap/$1-gcc"
 chmod +x "${root}/wrap/$1-gcc"
