@@ -66,21 +66,11 @@ jobs:
           spp-sha256: ${{ inputs.spp-sha256 }}
           tests-sha256: ${{ inputs.tests-sha256 }}
 
-      - name: Cache valgrind
-        id: valgrind-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up valgrind
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/valgrind
-          key: valgrind-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-valgrind-linux.sh') }}
-
-      - name: Install valgrind (cache miss)
-        if: steps.valgrind-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-valgrind-linux.sh
-
-      - name: Expose valgrind
-        run: |
-          echo "$SPP_CI_VALGRIND_PREFIX/bin" >> "$GITHUB_PATH"
-          "$SPP_CI_VALGRIND_PREFIX/bin/valgrind" --version
+          tool: valgrind
+          script: .github/scripts/setup/install-valgrind-linux.sh
 
       - name: Fetch the baseline
         env:
@@ -136,32 +126,18 @@ jobs:
       - name: Install Clang
         run: bash .github/scripts/setup/install-clang-c-linux.sh
 
-      - name: Cache Rust
-        id: rust-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Rust
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/rust
-          key: rust-${{ runner.os }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-rust-linux.sh') }}
+          tool: rust
+          script: .github/scripts/setup/install-rust-linux.sh
+          binary: rustc
 
-      - name: Install Rust (cache miss)
-        if: steps.rust-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-rust-linux.sh
-
-      - name: Cache valgrind
-        id: valgrind-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up valgrind
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/valgrind
-          key: valgrind-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-valgrind-linux.sh') }}
-
-      - name: Install valgrind (cache miss)
-        if: steps.valgrind-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-valgrind-linux.sh
-
-      - name: Expose valgrind
-        run: |
-          echo "$SPP_CI_VALGRIND_PREFIX/bin" >> "$GITHUB_PATH"
-          "$SPP_CI_VALGRIND_PREFIX/bin/valgrind" --version
+          tool: valgrind
+          script: .github/scripts/setup/install-valgrind-linux.sh
 
       - name: Fetch the baseline
         env:

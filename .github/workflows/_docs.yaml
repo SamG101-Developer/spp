@@ -46,31 +46,18 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
 
-      # Cache a Doxygen installation so that it doesn't need to be
-      # re-downloaded on every run.
-      - name: Cache Doxygen
-        id: doxygen-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.tools/doxygen
-          key: doxygen-${{ runner.os }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-doxygen.sh') }}
-
       # Two independent downloads, so they overlap rather than queue.
-      # `Expose Doxygen` stays outside the group: a background step's
-      # GITHUB_PATH write only lands at the implicit wait that closes
-      # it.
+      # Doxygen's GITHUB_PATH write lands at the implicit wait that
+      # closes the group, before anything runs doxygen.
       - parallel:
-          - name: Install Doxygen (cache miss)
-            if: steps.doxygen-cache.outputs.cache-hit != 'true'
-            run: bash .github/scripts/setup/install-doxygen.sh
+          - name: Set up Doxygen
+            uses: ./.github/actions/cached-tool
+            with:
+              tool: doxygen
+              script: .github/scripts/setup/install-doxygen.sh
 
           - name: Install Python dependencies
             run: uv sync --locked
-
-      # Push the Doxygen prefix to the GITHUB_PATH, so that the Doxygen
-      # binary is available to the rest of the workflow.
-      - name: Expose Doxygen
-        run: echo "$SPP_CI_DOXYGEN_PREFIX/bin" >> "$GITHUB_PATH"
 
       # Check the versions of the tools we use.
       - name: Check versions

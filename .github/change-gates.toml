@@ -46,6 +46,8 @@ paths = [
   ".github/workflows/pr.yaml",
   ".github/workflows/_cppcheck.yaml",
   ".github/actions/setup-python/*",
+  ".github/actions/cached-tool/*",
+  ".github/scripts/setup/cached-tool.sh",
   ".github/scripts/setup/install-cppcheck.sh",
   ".github/scripts/scan/cppcheck.sh",
 ]
@@ -64,6 +66,7 @@ paths = [
   ".github/actions/setup-runtime/*",
   ".github/actions/restore-mtimes/*",
   ".github/actions/run-tests/*",
+  ".github/actions/cached-tool/*",
   ".github/scripts/build/*",
   ".github/scripts/test/plan-tests.sh",
   ".github/scripts/test/gtest.sh",

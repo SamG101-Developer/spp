@@ -1,0 +1,45 @@
+name: cached-tool
+description: "Restore a pinned tool's install prefix from the cache, install it on a miss, and put its bin on PATH."
+
+inputs:
+  tool:
+    description: "The tool's name in .github/dependencies.toml, which gives it a [pin.<tool>] table and a [prefix] entry."
+    required: true
+  script:
+    description: "The install script that fills the prefix on a cache miss; part of the key."
+    required: true
+  binary:
+    description: "The executable checked with --version once on PATH; the tool's name when empty."
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Compose ${{ inputs.tool }} cache key
+      id: key
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+      run: bash .github/scripts/setup/cached-tool.sh key
+
+    - name: Cache ${{ inputs.tool }}
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.prefix }}
+        key: ${{ steps.key.outputs.key }}-${{ hashFiles(inputs.script) }}
+
+    - name: Install ${{ inputs.tool }} (cache miss)
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        SCRIPT: ${{ inputs.script }}
+      run: bash "$SCRIPT"
+
+    - name: Expose ${{ inputs.tool }}
+      shell: bash
+      env:
+        TOOL_PREFIX: ${{ steps.key.outputs.prefix }}
+        BINARY: ${{ inputs.binary || inputs.tool }}
+      run: bash .github/scripts/setup/cached-tool.sh expose

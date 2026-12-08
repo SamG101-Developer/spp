@@ -86,23 +86,12 @@ jobs:
       # Valgrind's set-up runs first, so its GITHUB_PATH write has
       # landed before the suites start. Valgrind is built into the
       # home directory.
-      - name: Cache valgrind
-        id: valgrind-cache
+      - name: Set up valgrind
         if: contains(matrix.suites, 'valgrind')
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/valgrind
-          key: valgrind-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-valgrind-linux.sh') }}
-
-      - name: Install valgrind (cache miss)
-        if: contains(matrix.suites, 'valgrind') && steps.valgrind-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-valgrind-linux.sh
-
-      - name: Expose valgrind
-        if: contains(matrix.suites, 'valgrind')
-        run: |
-          echo "$SPP_CI_VALGRIND_PREFIX/bin" >> "$GITHUB_PATH"
-          "$SPP_CI_VALGRIND_PREFIX/bin/valgrind" --version
+          tool: valgrind
+          script: .github/scripts/setup/install-valgrind-linux.sh
 
       # What the codegen checks read a program with: lldb and LLVM's
       # DWARF tools from apt.llvm.org, at the LLVM release spp is
@@ -117,23 +106,12 @@ jobs:
         if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
         run: bash .github/scripts/setup/install-debuggers-linux.sh
 
-      - name: Cache gdb
-        id: gdb-cache
+      - name: Set up gdb
         if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/gdb
-          key: gdb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-gdb-linux.sh') }}
-
-      - name: Install gdb (cache miss)
-        if: contains(matrix.suites, 'codegen') && runner.os == 'Linux' && steps.gdb-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-gdb-linux.sh
-
-      - name: Expose gdb
-        if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
-        run: |
-          echo "$SPP_CI_GDB_PREFIX/bin" >> "$GITHUB_PATH"
-          "$SPP_CI_GDB_PREFIX/bin/gdb" --version | head -1
+          tool: gdb
+          script: .github/scripts/setup/install-gdb-linux.sh
 
       - name: Install glibc debug symbols
         if: contains(matrix.suites, 'valgrind')

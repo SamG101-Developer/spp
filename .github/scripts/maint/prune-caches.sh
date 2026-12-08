@@ -37,7 +37,7 @@ mapfile -t families < <(python3 .github/scripts/lib/pins.py caches)
 # date, so three segments), both reached through a prefix
 # restore-key that picks the newest match, and a hash of the
 # defining files for the rest.
-for spec in "spp-libs-:1" "ccache-:3" "sccache-:3" "doxygen-:1" "valgrind-:1" "gdb-:1" "rust-:1" "gtest-parallel-:1" "cppcheck-:2" \
+for spec in "spp-libs-:1" "ccache-:3" "sccache-:3" "tool-:2" "gtest-parallel-:1" \
   "llvm-win-:1" "llvm-deps-win-:1" "${families[@]/%/:2}"; do
   prefix="${spec%:*}"
   drop="${spec##*:}"
