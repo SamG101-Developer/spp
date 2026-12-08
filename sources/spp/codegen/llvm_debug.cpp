@@ -17,6 +17,7 @@ import spp.asts.generate.common_types_precompiled;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_mangle;
+import spp.codegen.llvm_size;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_target;
 import spp.codegen.llvm_type;
@@ -32,6 +33,12 @@ import std;
 namespace spp::codegen {
   using analyse::scopes::TypeRef;
   using analyse::scopes::TypeSymbol;
+
+  /// A pointer to a "dyn" value ("&dyn W", "NonNull[dyn W]"): the
+  /// "data" pointer, described as "data_type", beside the "vtable"
+  /// pointer ("FatPtrType"), named "name".
+  static auto DynPairDebugType(
+    LlvmCtx &ctx, llvm::DIType *data_type, Str const &name) -> llvm::DIType*;
 
   /// Where a move or an assignment of "variable" is: the builder's location,
   /// when it is in the variable's own function. Null elsewhere (a binding of
@@ -90,6 +97,28 @@ namespace spp::codegen {
   static auto DisplayNameOf(
     LlvmCtx &ctx, TypeSymbol const &sym,
     analyse::scopes::Scope const &scope) -> Str;
+
+  /// The file entry for the source at "path", made once per module. Re-query
+  /// returns the existing pointer for the path (create and store if new).
+  static auto DebugFileOf(
+    LlvmCtx &ctx, StrView path) -> llvm::DIFile*;
+
+  /// Give "fn" its subprogram, at the line of "position" (an ast's start), by
+  /// its S++ name (no linkage name with line tables only). A position with no
+  /// line (generated code) makes an artificial one at line 0, which a debugger
+  /// steps over.
+  static auto AttachSubprogram(
+    LlvmCtx &ctx, llvm::Function &fn, std::size_t position) -> void;
+
+  /// The debug type of an S++ type, made once per module: a basic type for a
+  /// number or "Bool"; a pointer for a borrow ("&T", "&mut T"), "NonNull[T]"
+  /// and "Ptr[T]"; an array for "Arr[T, n]"; a structure of its fields, at
+  /// their offsets in the type's own layout, for a class or a tuple; and for a
+  /// variant, its tag, an enumeration naming each member, beside a union of
+  /// the members. A type it cannot describe (one with no layout) is a structure
+  /// of its size with no fields. Nothing for "Void".
+  static auto DebugTypeOf(
+    LlvmCtx &ctx, TypeRef const &ref) -> llvm::DIType*;
 }
 
 auto spp::codegen::VariableEventAt(
@@ -166,6 +195,24 @@ auto spp::codegen::CanonicalOf(
   }
   // A symbol is only read here; "TypeRef::Of" takes one as codegen keeps them.
   return const_cast<TypeSymbol*>(linked != nullptr ? linked : &sym);
+}
+
+auto spp::codegen::DynPairDebugType(
+  LlvmCtx &ctx, llvm::DIType *data_type, Str const &name) -> llvm::DIType* {
+  auto &di = *ctx.DiBuilder;
+  auto const &dl = ctx.Module->getDataLayout();
+  const auto ptr_bits = dl.getPointerSizeInBits();
+  const auto ptr_align = static_cast<std::uint32_t>(dl.getPointerABIAlignment(0).value() * 8);
+  auto *const pair_ty = FatPtrType(&ctx);
+  auto *pair = di.createStructType(
+    ctx.DiUnit, name, ctx.DiUnit->getFile(), 0, 2 * ptr_bits, ptr_align, llvm::DINode::FlagZero,
+    nullptr, di.getOrCreateArray({}));
+  const auto vtable = di.createPointerType(nullptr, ptr_bits, ptr_align);
+  auto const *const pair_layout = dl.getStructLayout(pair_ty);
+  di.replaceArrays(pair, di.getOrCreateArray({
+    MemberOf(ctx, pair, "data", data_type, pair_ty->getElementType(0), 0),
+    MemberOf(ctx, pair, "vtable", vtable, pair_ty->getElementType(1), pair_layout->getElementOffsetInBits(1))}));
+  return pair;
 }
 
 /// [CHECKED]
@@ -373,6 +420,15 @@ auto spp::codegen::AttachSubprogram(
 }
 
 /// [CHECKED]
+auto spp::codegen::BeginFnBody(
+  LlvmCtx &ctx, llvm::Function &fn, const std::size_t position) -> llvm::BasicBlock* {
+  const auto entry_bb = llvm::BasicBlock::Create(*ctx.Context, "entry", &fn);
+  ctx.Builder.SetInsertPoint(entry_bb);
+  AttachSubprogram(ctx, fn, position);
+  SetDebugLocation(ctx, position);
+  return entry_bb;
+}
+
 auto spp::codegen::SetDebugLocation(
   LlvmCtx &ctx, const std::size_t position) -> void {
   // Get the current debug scope from the builder, and if it's nullptr, then
@@ -421,7 +477,6 @@ auto spp::codegen::LeaveDebugBlock(LlvmCtx &ctx) -> void {
 
 auto spp::codegen::DebugTypeOf(
   LlvmCtx &ctx, TypeRef const &ref) -> llvm::DIType* {
-  using namespace asts::generate::common_types_precompiled;
   if (ctx.DiBuilder == nullptr or not ctx.DiVariables or ref.Symbol == nullptr) { return nullptr; }
   auto &di = *ctx.DiBuilder;
   auto const &dl = ctx.Module->getDataLayout();
@@ -433,7 +488,14 @@ auto spp::codegen::DebugTypeOf(
     const auto inner = DebugTypeOf(ctx, ref.WithoutConvention());
     const auto prefix = ref.Conv == asts::ConventionTag::MUT ? "&mut " : "&";
     const auto inner_name = inner != nullptr ? inner->getName().str() : Str("Void");
-    return di.createPointerType(inner, ptr_bits, ptr_align, Nullopt, prefix + inner_name);
+    const auto pointer = di.createPointerType(inner, ptr_bits, ptr_align, Nullopt, prefix + inner_name);
+
+    // A borrow of a "dyn" type is the pointer beside its vtable's ("FatPtrType"). Made where it is asked for, as
+    // the borrow above is: debug types are kept per symbol, and a borrow has none of its own.
+    if (ctx.Sm == nullptr or not analyse::utils::type_predicates::IsTypeDynBorrow(ref, *ctx.Sm->CurrentScope)) {
+      return pointer;
+    }
+    return DynPairDebugType(ctx, pointer, prefix + inner_name);
   }
 
   // Each type is made once per module, for the symbol its layout belongs to.
@@ -459,90 +521,106 @@ auto spp::codegen::DebugTypeOf(
       ctx, sym, mangle::MangleTypeName(*sym), llvm_type, [](llvm::DIScope*) { return Vec<llvm::Metadata*>(); });
   }
   const auto cls_ref = TypeRef::Of(*sym, *scope);
-  const auto is = [&](asts::TypeAst const &tmpl) { return cls_ref.IsA(tmpl, *scope); };
+  const auto shape = ShapeOf(cls_ref, *scope);
 
-  // "Bool", the numbers, and "F8", stored as its bits.
-  if (is(*BOOL)) {
-    return remember(di.createBasicType("Bool", size, llvm::dwarf::DW_ATE_boolean));
-  }
-  if (is(*SIZED_INTEGER)) {
-    const auto is_signed = [&] {
+  // Anything not a number is named as S++ spells it ("DisplayNameOf").
+  const auto name_of = [&] { return DisplayNameOf(ctx, *sym, *scope); };
+  switch (shape) {
+    // "Bool", the numbers, and "F8", stored as its bits.
+    case TypeShape::Bool:
+      return remember(di.createBasicType("Bool", size, llvm::dwarf::DW_ATE_boolean));
+    case TypeShape::Int: {
       const auto id = sym->CompArgId("signed");
       auto const *const value = id != nullptr ? id->AsBool() : nullptr;
-      return value != nullptr and *value;
-    }();
-    const auto width = llvm_type->getIntegerBitWidth();
-    return remember(di.createBasicType(
-      std::format("{}{}", is_signed ? 'S' : 'U', width), size,
-      is_signed ? llvm::dwarf::DW_ATE_signed : llvm::dwarf::DW_ATE_unsigned));
-  }
-  if (is(*F8)) {
-    return remember(di.createBasicType("F8", size, llvm::dwarf::DW_ATE_unsigned));
-  }
-  if (is(*SIZED_FLOAT)) {
-    return remember(di.createBasicType(
-      std::format("F{}", llvm_type->getPrimitiveSizeInBits().getFixedValue()), size, llvm::dwarf::DW_ATE_float));
-  }
+      const auto is_signed = value != nullptr and *value;
+      return remember(di.createBasicType(
+        std::format("{}{}", is_signed ? 'S' : 'U', llvm_type->getIntegerBitWidth()), size,
+        is_signed ? llvm::dwarf::DW_ATE_signed : llvm::dwarf::DW_ATE_unsigned));
+    }
+    case TypeShape::F8:
+      return remember(di.createBasicType("F8", size, llvm::dwarf::DW_ATE_unsigned));
+    case TypeShape::Float:
+      return remember(di.createBasicType(
+        std::format("F{}", llvm_type->getPrimitiveSizeInBits().getFixedValue()), size, llvm::dwarf::DW_ATE_float));
 
-  // Anything else is named as S++ spells it ("DisplayNameOf").
-  const auto name = DisplayNameOf(ctx, *sym, *scope);
+    // "NonNull[T]" and "Ptr[T]": a pointer to "T". Remembered before "T" is
+    // described, as "T" may point back here. "NonNull[dyn W]" beside its vtable.
+    case TypeShape::DynPtr: {
+      const auto name = name_of();
+      const auto pointee = DebugTypeOf(ctx, sym->TypeArgRef("T"));
+      return remember(DynPairDebugType(ctx, di.createPointerType(pointee, ptr_bits, ptr_align, Nullopt, name), name));
+    }
+    case TypeShape::Ptr: {
+      const auto name = name_of();
+      remember(di.createPointerType(nullptr, ptr_bits, ptr_align, Nullopt, name));
+      const auto pointee = DebugTypeOf(ctx, sym->TypeArgRef("T"));
+      return remember(di.createPointerType(pointee, ptr_bits, ptr_align, Nullopt, name));
+    }
 
-  // "NonNull[T]" and "Ptr[T]": a pointer to "T". Remembered before "T" is
-  // described, as "T" may point back here.
-  if (is(*NON_NULL) or is(*PTR)) {
-    auto *const pointer = di.createPointerType(nullptr, ptr_bits, ptr_align, Nullopt, name);
-    remember(pointer);
-    const auto pointee = DebugTypeOf(ctx, sym->TypeArgRef("T"));
-    auto *const typed = di.createPointerType(pointee, ptr_bits, ptr_align, Nullopt, name);
-    return remember(typed);
-  }
+    // A generator's handle: a pointer to a frame the debugger cannot describe.
+    case TypeShape::Handle:
+      return remember(di.createPointerType(nullptr, ptr_bits, ptr_align, Nullopt, name_of()));
 
-  // "Arr[T, n]": "n" of "T".
-  if (is(*ARR)) {
-    const auto elem = DebugTypeOf(ctx, sym->TypeArgRef("T"));
-    const auto count = static_cast<std::int64_t>(llvm::cast<llvm::ArrayType>(llvm_type)->getNumElements());
-    return remember(di.createArrayType(
-      size, align, elem, di.getOrCreateArray({di.getOrCreateSubrange(0, count)})));
-  }
+    // "Arr[T, n]": "n" of "T".
+    case TypeShape::Array: {
+      const auto elem = DebugTypeOf(ctx, sym->TypeArgRef("T"));
+      const auto count = static_cast<std::int64_t>(llvm::cast<llvm::ArrayType>(llvm_type)->getNumElements());
+      return remember(di.createArrayType(
+        size, align, elem, di.getOrCreateArray({di.getOrCreateSubrange(0, count)})));
+    }
 
-  // A variant: its tag, an enumeration named by each member in tag order, and
-  // its payload, a union of the members.
-  if (is(*VAR)) {
-    return StructureOf(ctx, sym, name, llvm_type, [&](llvm::DIScope *variant) {
-      const auto members = analyse::utils::type_members::VariantMemberRefs(cls_ref, *scope);
-      auto enumerators = Vec<llvm::Metadata*>();
-      auto alternatives = Vec<llvm::Metadata*>();
-      const auto payload_type = llvm::cast<llvm::StructType>(llvm_type)->getElementType(1);
-      auto *payload = di.createUnionType(
-        variant, "payload", ctx.DiUnit->getFile(), 0, BitsOf(ctx, payload_type).first,
-        BitsOf(ctx, payload_type).second, llvm::DINode::FlagZero, di.getOrCreateArray({}));
-      for (auto i = 0uz; i < members.size(); ++i) {
-        const auto member_type = DebugTypeOf(ctx, members[i]);
-        const auto member_name = NameOf(ctx, members[i]);
-        enumerators.push_back(di.createEnumerator(member_name, static_cast<std::uint64_t>(i), true));
-        if (member_type != nullptr) {
-          alternatives.push_back(MemberOf(ctx, payload, member_name, member_type, GetLlvmTypeOf(members[i], &ctx), 0));
+    // A variant: its tag, an enumeration named by each member in tag order, and
+    // its payload, a union of the members.
+    case TypeShape::Variant: {
+      const auto name = name_of();
+      return StructureOf(ctx, sym, name, llvm_type, [&](llvm::DIScope *variant) {
+        const auto members = analyse::utils::type_members::VariantMemberRefs(cls_ref, *scope);
+        auto enumerators = Vec<llvm::Metadata*>();
+        auto alternatives = Vec<llvm::Metadata*>();
+        const auto payload_type = llvm::cast<llvm::StructType>(llvm_type)->getElementType(1);
+        const auto [payload_size, payload_align] = BitsOf(ctx, payload_type);
+        auto *payload = di.createUnionType(
+          variant, "payload", ctx.DiUnit->getFile(), 0, payload_size, payload_align, llvm::DINode::FlagZero,
+          di.getOrCreateArray({}));
+        for (auto i = 0uz; i < members.size(); ++i) {
+          const auto member_type = DebugTypeOf(ctx, members[i]);
+          const auto member_name = NameOf(ctx, members[i]);
+          enumerators.push_back(di.createEnumerator(member_name, static_cast<std::uint64_t>(i), true));
+          if (member_type != nullptr) {
+            alternatives.push_back(MemberOf(ctx, payload, member_name, member_type, GetLlvmTypeOf(members[i], &ctx), 0));
+          }
         }
-      }
-      di.replaceArrays(payload, di.getOrCreateArray(alternatives));
-      const auto tag_type = GetVariantTagType(&ctx);
-      const auto [tag_size, tag_align] = BitsOf(ctx, tag_type);
-      const auto tag = di.createEnumerationType(
-        variant, name + "::tag", ctx.DiUnit->getFile(), 0, tag_size, tag_align, di.getOrCreateArray(enumerators),
-        di.createBasicType("tag", tag_size, llvm::dwarf::DW_ATE_unsigned), 0, "", true);
-      auto const *const layout = dl.getStructLayout(llvm::cast<llvm::StructType>(llvm_type));
-      return Vec<llvm::Metadata*>{
-        MemberOf(ctx, variant, "tag", tag, tag_type, layout->getElementOffsetInBits(0)),
-        di.createMemberType(
-          variant, "payload", ctx.DiUnit->getFile(), 0, BitsOf(ctx, payload_type).first,
-          BitsOf(ctx, payload_type).second, layout->getElementOffsetInBits(1), llvm::DINode::FlagZero, payload)
-      };
-    });
+        di.replaceArrays(payload, di.getOrCreateArray(alternatives));
+        const auto tag_type = GetVariantTagType(&ctx);
+        const auto [tag_size, tag_align] = BitsOf(ctx, tag_type);
+        const auto tag = di.createEnumerationType(
+          variant, name + "::tag", ctx.DiUnit->getFile(), 0, tag_size, tag_align, di.getOrCreateArray(enumerators),
+          di.createBasicType("tag", tag_size, llvm::dwarf::DW_ATE_unsigned), 0, "", true);
+        auto const *const layout = dl.getStructLayout(llvm::cast<llvm::StructType>(llvm_type));
+        return Vec<llvm::Metadata*>{
+          MemberOf(ctx, variant, "tag", tag, tag_type, layout->getElementOffsetInBits(0)),
+          di.createMemberType(
+            variant, "payload", ctx.DiUnit->getFile(), 0, payload_size, payload_align, layout->getElementOffsetInBits(1),
+            llvm::DINode::FlagZero, payload)
+        };
+      });
+    }
+
+    // Structures, below. "Void" and an unlaid type have no llvm type, so never
+    // reach here.
+    case TypeShape::FnPair:
+    case TypeShape::Generated:
+    case TypeShape::Tuple:
+    case TypeShape::Struct:
+    case TypeShape::Void:
+    case TypeShape::Unlaid:
+      break;
   }
 
-  // A structure: a tuple's elements ("0", "1", ...), or a class's attributes,
-  // after the fat pointer of a class superimposing a "Fun*" or "Gen*" type,
-  // each at its offset in the layout the class was given.
+  // A structure: a function value's pair, a tuple's elements ("0", "1", ...),
+  // or a class's attributes, after the fat pointer of a class superimposing a
+  // "Fun*" or "Gen*" type, each at its offset in the layout the class was given.
+  const auto name = name_of();
   if (const auto structure = llvm::dyn_cast<llvm::StructType>(llvm_type); structure != nullptr and
     not structure->isOpaque()) {
     return StructureOf(ctx, sym, name, llvm_type, [&](llvm::DIScope *owner) {
@@ -556,7 +634,7 @@ auto spp::codegen::DebugTypeOf(
       };
 
       // A function value's own pair, which is all a "Fun*" type or closure is.
-      if (analyse::utils::type_members::FatPointerWidthOf(TypeRef::ForKindCheck(*sym, *scope), *scope) == 2) {
+      if (shape == TypeShape::FnPair) {
         const auto void_ptr = di.createPointerType(nullptr, ptr_bits, ptr_align);
         fields.push_back(MemberOf(ctx, owner, "fn", void_ptr, structure->getElementType(0), 0));
         fields.push_back(MemberOf(
@@ -564,7 +642,7 @@ auto spp::codegen::DebugTypeOf(
         return fields;
       }
 
-      if (analyse::utils::type_predicates::IsTypeTuple(TypeRef::ForKindCheck(*sym, *scope), *scope)) {
+      if (shape == TypeShape::Tuple) {
         const auto elems = sym->TypeArgRefs();
         for (auto i = 0uz; i < elems.size(); ++i) { add(std::format("{}", i), i, DebugTypeOf(ctx, elems[i])); }
         return fields;
@@ -583,11 +661,6 @@ auto spp::codegen::DebugTypeOf(
       }
       return fields;
     });
-  }
-
-  // A single pointer (a generator's handle), or anything else of a size.
-  if (llvm_type->isPointerTy()) {
-    return remember(di.createPointerType(nullptr, ptr_bits, ptr_align, Nullopt, name));
   }
   return StructureOf(ctx, sym, name, llvm_type, [](llvm::DIScope*) { return Vec<llvm::Metadata*>(); });
 }
@@ -615,7 +688,9 @@ auto spp::codegen::DeclareVariable(
   // A binding that can be moved is described from where it is given a value
   // ("ResumeVariable", by its "let" once the value is stored) to where it is
   // moved ("EndVariable"); any other for its whole block, which nothing ends.
-  const auto movable = not ref.IsBorrowed() and ref.Symbol != nullptr and not ref.Symbol->IsCopyable();
+  // A borrow is never moved by reading it (its pointer is copied), though it is
+  // not "IsCopy": "IsMoveOnly" (a value, not copyable).
+  const auto movable = ref.IsMoveOnly();
   if (movable) {
     info.DiVariable = variable;
     return;
@@ -633,13 +708,20 @@ auto spp::codegen::EndVariable(
     ctx.Builder.GetInsertPoint());
 }
 
+/// [CHECKED]
 auto spp::codegen::ResumeVariable(
   LlvmCtx &ctx, LlvmVarSymbolInfo const &info) -> void {
+  // Check we are in a debugging context, and get the location of the variable
+  // being resumed from the "move" state.
   if (ctx.DiBuilder == nullptr or info.DiVariable == nullptr) { return; }
   const auto at = VariableEventAt(ctx, *info.DiVariable);
   if (at == nullptr) { return; }
+
+  // Insert a debug value where we provide the alloca and debug-variable, and
+  // set its value for the debugger (via the alloca).
   ctx.DiBuilder->insertDbgValueIntrinsic(
     info.Alloca, info.DiVariable,
-    ctx.DiBuilder->createExpression(llvm::ArrayRef<std::uint64_t>{llvm::dwarf::DW_OP_deref}), at,
+    ctx.DiBuilder->createExpression(
+      llvm::ArrayRef<std::uint64_t>{llvm::dwarf::DW_OP_deref}), at,
     ctx.Builder.GetInsertPoint());
 }

@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.member_lookup;
@@ -31,6 +32,7 @@ import spp.asts.sup_prototype_extension_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.interner;
@@ -63,8 +65,7 @@ namespace spp::analyse::utils::type_members {
     /// A type's unimplemented abstract methods, with what the answer was read off: the generation it was last known
     /// current at, and the super scopes it was gathered from.
     struct UnimplementedAbstractMethods {
-      std::uint64_t Generation = 0;
-      Vec<Scope*> Sups;
+      Shared<void const> Sups;
       Vec<FunctionPrototypeAst const*> Methods;
     };
   }
@@ -92,6 +93,9 @@ namespace spp::analyse::utils::type_members {
 
   static auto _UnimplementedAbstractMethodsCache() -> Map<Scope const*, UnimplementedAbstractMethods>&;
 
+  /// "FindDynHeldByValue"'s answer per concrete type, for the compile ("ClearCaches").
+  static auto _DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>&;
+
   static auto SupMemberAsMethod(
     Ast const *member)
     -> FunctionPrototypeAst const*;
@@ -102,7 +106,7 @@ namespace spp::analyse::utils::type_members {
    * to walk separately - one over the symbol table, one over the class prototype's members, and only one of them
    * skipping generic symbols - so a single generic-typed attribute silently desynchronised them.
    * @param cls_sym The symbol of the type whose attributes are wanted.
-   * @return One pair per attribute, ordered by the type itself then its super scopes.
+   * @return One pair per attribute, ordered by the type itself then its super scopes, each in declaration order.
    */
   SPP_ATTR_HOT static auto CollectAttrSymbols(
     TypeSymbol const &cls_sym)
@@ -148,6 +152,68 @@ auto spp::analyse::utils::type_members::FindHeldByValueImpl(
   return TypeRef();
 }
 
+auto spp::analyse::utils::type_members::FindDynHeldByValue(
+  TypeRef const &ref,
+  Scope const &scope)
+  -> TypeRef {
+  if (ref.Symbol == nullptr or ref.IsBorrowed()) { return TypeRef(); }
+
+  // A property of the type, not of where it is asked: an instance's attributes are fixed when it is made, and a "dyn"
+  // type is one by identity. It is asked at every value position, every call's parameters included, so it is
+  // remembered per concrete type (an open one reads its parts through the asking scope's bindings).
+  const auto id = scopes::BareOf(ref.Id);
+  const auto concrete = id != nullptr and scopes::IsConcreteTypeId(id);
+  auto &cache = _DynHeldByValueCache();
+  if (concrete) {
+    if (const auto hit = cache.find(id); hit != cache.end()) { return hit->second; }
+  }
+  auto found = FindHeldByValue(ref, scope, [&scope](TypeRef const &held) {
+    return type_predicates::IsTypeDyn(held, scope);
+  });
+  if (concrete) { cache.emplace(id, found); }
+  return found;
+}
+
+auto spp::analyse::utils::type_members::_DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>& {
+  static auto cache = Map<scopes::TypeId, TypeRef>();
+  return cache;
+}
+
+auto spp::analyse::utils::type_members::DynTargetOf(
+  TypeRef const &ref,
+  Scope const &scope)
+  -> TypeRef {
+  if (ref.Symbol == nullptr or not type_predicates::IsTypeDyn(ref, scope)) { return TypeRef(); }
+  const auto args = ref.Symbol->TypeArgRefs();
+  return args.empty() ? TypeRef() : args[0];
+}
+
+auto spp::analyse::utils::type_members::MemberOwnerOf(
+  TypeRef const &ref,
+  Scope const &scope)
+  -> TypeSymbol* {
+  const auto dyn_target = DynTargetOf(ref, scope);
+  return dyn_target.Symbol != nullptr ? dyn_target.Symbol : ref.Symbol;
+}
+
+auto spp::analyse::utils::type_members::SmartPointees(
+  TypeRef const &value,
+  TypeRef const &target,
+  Scope const &scope)
+  -> Opt<Pair<TypeRef, TypeRef>> {
+  // The template compared first: it is a pointer compare, and rules out most pairs.
+  if (value.Symbol == nullptr or target.Symbol == nullptr or value.IsBorrowed() or target.IsBorrowed()) { return Nullopt; }
+  if (target.Template() == nullptr or target.Template() != value.Template()) { return Nullopt; }
+  if (not type_predicates::IsTypeSmartPointer(target, scope)) { return Nullopt; }
+  const auto target_args = target.Symbol->TypeArgRefs();
+  const auto value_args = value.Symbol->TypeArgRefs();
+  if (target_args.empty() or target_args.size() != value_args.size()) { return Nullopt; }
+  for (auto i = 1uz; i < target_args.size(); ++i) {
+    if (target_args[i].Id != value_args[i].Id) { return Nullopt; }
+  }
+  return Pair<TypeRef, TypeRef>{value_args[0], target_args[0]};
+}
+
 auto spp::analyse::utils::type_members::IndexableLen(
   TypeRef const &ref,
   Scope const &scope)
@@ -190,11 +256,18 @@ SPP_ATTR_HOT auto spp::analyse::utils::type_members::CollectAttrSymbols(
   auto all_scopes = Vec{cls_sym.LinkedScope};
   all_scopes.append_range(cls_sym.LinkedScope->GetSupScopes());
 
+  // Walked in the order the class declares them, each symbol found in that class's own table: the table's order is
+  // incidental (re-binding a comp parameter on instantiation moves entries), and a "!conv("C")" layout and
+  // "transmute" read this order.
   auto attrs = Vec<Pair<Scope*, VariableSymbol*>>{};
   for (auto *sup_scope : all_scopes) {
-    if (AstAs<ClassPrototypeAst>(sup_scope->AstNode) == nullptr) { continue; }
-    for (auto *sym : sup_scope->GetAllVarSymbols(true)) {
-      if (sym->Kind != VariableKind::Attribute) { continue; }
+    const auto cls = AstAs<ClassPrototypeAst>(sup_scope->AstNode);
+    if (cls == nullptr) { continue; }
+    for (auto const &member : cls->Impl->Members) {
+      const auto attr = member->To<ClassAttributeAst>();
+      if (attr == nullptr) { continue; }
+      const auto sym = sup_scope->FindVarSymbol(attr->Name.get(), true, false);
+      if (sym == nullptr or sym->Kind != VariableKind::Attribute) { continue; }
       attrs.push_back(MakePair(sup_scope, sym));
     }
   }
@@ -228,9 +301,7 @@ auto spp::analyse::utils::type_members::GetAllParts(
     if (collapse_arrays and type_predicates::IsTypeArray(value, scope)) { elems = std::min(elems, 1uz); }
 
     for (auto i = 0uz; i < elems; ++i) {
-      auto elem_ref = IndexableElem(value, scope, i);
-      auto elem_type = elem_ref.AstIn(scope);
-      parts.emplace_back(MakeShared<IdentifierAst>(0uz, std::to_string(i)), i, std::move(elem_type), elem_ref, &scope);
+      parts.emplace_back(MakeShared<IdentifierAst>(0uz, std::to_string(i)), i, IndexableElem(value, scope, i), &scope);
     }
     return parts;
   }
@@ -241,8 +312,7 @@ auto spp::analyse::utils::type_members::GetAllParts(
   // Named by the symbol it resolved to where one did, else from its identity: an identity naming "Self" is keyed by the
   // spelling, which would mean another type wherever the part is read.
   for (auto const &[name, attr_ref, attr_scope] : GetAllAttrs(*ref.Symbol->AsBound())) {
-    auto type = attr_ref.AstIn(*attr_scope);
-    parts.emplace_back(name, index++, std::move(type), attr_ref, attr_scope);
+    parts.emplace_back(name, index++, attr_ref, attr_scope);
   }
   return parts;
 }
@@ -292,9 +362,10 @@ auto spp::analyse::utils::type_members::CheckShadowedCmpAgreesInType(
   }
 }
 
-auto spp::analyse::utils::type_members::ClearUnimplementedAbstractMethodsCache()
+auto spp::analyse::utils::type_members::ClearCaches()
   -> void {
   _UnimplementedAbstractMethodsCache().clear();
+  _DynHeldByValueCache().clear();
 }
 
 auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(
@@ -306,24 +377,17 @@ auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(
   // what makes it one of the most expensive things in analysis.
   //
   // Keyed on the scope. The methods are the scope's own and its super scopes', which are fixed once each is made, so
-  // the answer stands for as long as the super scopes do. The structure generation moves whenever any type anywhere
-  // gains a super scope (every instantiation does), so when it has moved, the super scopes are compared rather than the
-  // answer thrown away.
+  // the answer stands for as long as the super scopes do: while "GetSupScopes" hands back the same list.
   auto &cache = _UnimplementedAbstractMethodsCache();
-  const auto generation = TypeStructureGeneration();
-  const auto hit = cache.find(&type_scope);
-  if (hit != cache.end() and hit->second.Generation == generation) { return hit->second.Methods; }
   const auto sups = type_scope.GetSupScopes();
-  if (hit != cache.end() and genex::equals(hit->second.Sups, sups)) {
-    hit->second.Generation = generation;
-    return hit->second.Methods;
-  }
+  const auto hit = cache.find(&type_scope);
+  if (hit != cache.end() and hit->second.Sups == sups.Token()) { return hit->second.Methods; }
 
   // Skip on functional types because of the awkward difference with the base method having "args: Args" tuple of
   // args, and implementations having their own individual args.
   // Todo: Autopack and check?
   const auto remember = [&](Vec<FunctionPrototypeAst const*> answer) {
-    cache[&type_scope] = {generation, sups, answer};
+    cache[&type_scope] = {sups.Token(), answer};
     return answer;
   };
 
@@ -447,6 +511,27 @@ auto spp::analyse::utils::type_members::SuperClsReads(
   return out;
 }
 
+auto spp::analyse::utils::type_members::UnifyInHierarchy(
+  const scopes::TypeId given, Scope const &given_scope, const scopes::TypeId declared, Scope const &declared_scope,
+  scopes::GenericSubst &bindings, const bool check_variant, const bool check_constraints)
+  -> bool {
+  if (scopes::UnifyTypeIds(given, declared, given_scope, declared_scope, bindings, check_variant, check_constraints)) {
+    return true;
+  }
+  auto const *const given_sym = TypeRef::Of(given, given_scope).Symbol;
+  if (given_sym == nullptr or given_sym->LinkedScope == nullptr) { return false; }
+  for (auto const &[cls, cls_scope] : SuperClsReads(given_sym->LinkedScope->GetSupScopes())) {
+    if (cls.Id == nullptr) { continue; }
+    auto sup_bindings = scopes::GenericSubst();
+    if (scopes::UnifyTypeIds(
+      scopes::BareOf(cls.Id), declared, *cls_scope, declared_scope, sup_bindings, check_variant, check_constraints)) {
+      bindings = std::move(sup_bindings);
+      return true;
+    }
+  }
+  return false;
+}
+
 auto spp::analyse::utils::type_members::FatPointerWidthOf(
   TypeRef const &ref, Scope const &scope)
   -> std::size_t {
@@ -543,6 +628,19 @@ auto spp::analyse::utils::type_members::VariantMembers(
 }
 
 /// [CHECKED]
+auto spp::analyse::utils::type_members::VariantMemberStep(
+  TypeRef const &member) -> spp::utils::InternedId {
+  return spp::utils::Intern("<" + member.Symbol->AsBound()->FqName()->ToString() + ">");
+}
+
+auto spp::analyse::utils::type_members::VariantMemberAt(
+  TypeRef const &ref, const spp::utils::InternedId step, Scope const &scope) -> Opt<TypeRef> {
+  for (auto const &member : VariantMemberRefs(ref, scope)) {
+    if (member.Symbol != nullptr and VariantMemberStep(member) == step) { return member; }
+  }
+  return Nullopt;
+}
+
 auto spp::analyse::utils::type_members::VariantMemberRefs(
   TypeRef const &ref, Scope const &scope) -> Vec<TypeRef> {
   // Never types won't have variant members so guard against
@@ -552,7 +650,7 @@ auto spp::analyse::utils::type_members::VariantMemberRefs(
 
   // Its identity lists its members, flattened and in order,
   // each what it means; anything else is not a variant.
-  if (ref.Id == nullptr or scopes::HeaderOf(ref.Id).Kind != TypeKey::Tag::Variant) { return {}; }
+  if (ref.Id == nullptr or not scopes::HeaderOf(ref.Id).IsVariant) { return {}; }
   auto members = Vec<TypeRef>();
   // Read straight off each member's identity, one per member:
   // a member's index is its tag.

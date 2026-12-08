@@ -19,4 +19,9 @@ namespace spp::codegen {
   ///   the stack until the function returns.
   SPP_EXP_FUN auto LlvmEntryAlloca(
     llvm::Type *type, Str const &name, LlvmCtx const *ctx) -> llvm::AllocaInst*;
+
+  /// An entry-block slot of "value"'s type ("LlvmEntryAlloca"), with "value"
+  /// stored into it where the builder is.
+  SPP_EXP_FUN auto LlvmEntrySpill(
+    llvm::Value *value, Str const &name, LlvmCtx *ctx) -> llvm::AllocaInst*;
 }

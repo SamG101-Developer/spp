@@ -82,14 +82,6 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
   //
   IMPORT_UTILS;
 
-  // A deferred expression runs at the exits of its scope,
-  // so the "ret" this lowers to would have to be emitted at
-  // each of them - returning out of the return that is
-  // already in progress.
-  RaiseIf<SppDeferTerminatesError>(
-    meta->WithinDeferTok != nullptr,
-    ERR_ARGS(*meta->WithinDeferTok, *this));
-
   // The operand is read three times (whether it holds a value, then the value
   // or the residual), so is evaluated once with hoisting: a place where it is,
   // anything else into a temporary, placed in the lowering's own scope (below).
@@ -145,7 +137,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
     std::move(residual_target), std::move(residual_call));
 
   auto residual_statements = Vec<Unique<StatementAst>>();
-  if (meta->EnclosingFnFlavour->TokenType == lex::SppTokenType::KW_FUN) {
+  if (meta->EnclosingFnKind == meta::FnKind::kSubroutine) {
     residual_statements.emplace_back(MakeUnique<RetStatementAst>(nullptr, std::move(residual_extract)));
   }
   else {
@@ -156,11 +148,8 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
 
   // Build the "else" branch with the residual unwrap, which will
   // get returned/yielded (depending on the function flavour).
-  auto else_patterns = Vec<Unique<CasePatternVariantAst>>();
-  else_patterns.emplace_back(MakeUnique<CasePatternVariantElseAst>(nullptr));
   auto branches = Vec<Unique<CaseExpressionBranchAst>>();
-  branches.emplace_back(
-    MakeUnique<CaseExpressionBranchAst>(nullptr, std::move(else_patterns), nullptr, std::move(residual_body)));
+  branches.emplace_back(CaseExpressionBranchAst::Else(std::move(residual_body), nullptr));
 
   // Build the `case` expression with the value "branch" as the
   // main case body, and attach the else branch.

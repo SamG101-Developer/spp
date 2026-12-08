@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.packs;
@@ -66,6 +67,11 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   using type_resolution::SelfPolicy;
   Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta, SelfPolicy::kKeep);
 
+  // A parameter holds a value of its type (behind a borrow, of what it borrows), judged as written: an instance's
+  // substituted parameter is judged where its argument is chosen.
+  auto const *const written = Source.OriginalType.get();
+  common_errors::RequireHoldableByValue(*Type, *Type, "parameter", *sm->CurrentScope, *meta, false, written);
+
   // A template's variadic parameter holds, as a whole, an open tuple of its pack, of a length only an instance knows:
   // "Tup[Ts]" for "..b: Ts". A pack of one element type ("..b: T", "..b: S32") has no type pack of its own to name its
   // length, so it is given one: the hidden parameter an instance binds to the pack's tuple ("packs::
@@ -91,6 +97,7 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   // and put them back).
   const auto ast = MakeUnique<LetStatementUninitializedAst>(
     nullptr, std::move(Var), nullptr, var_type);
+  ast->DeclaresParameter = true;
   ast->Stage7_AnalyseSemantics(sm, meta);
   Var = std::move(ast->Var);
 
@@ -123,20 +130,6 @@ auto spp::asts::FunctionParameterAst::Stage8_CheckMemory(
     const auto sym = sm->CurrentScope->FindVarSymbol(name.get());
     memory_state::StateOf(*sm->CurrentScope, *sym).InitializedBy(*this);
   }
-}
-
-auto spp::asts::FunctionParameterAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  // Generate the local variable so that the symbol table
-  // receives the alloca.
-  const auto _meta_guard = MetaGuard(meta);
-  meta->LetStatementExplicitType = Type;
-  meta->LetStatementFromUninitialized = true;
-
-  // It's not uninitialized but as the value is external
-  // we need this behaviour
-  Var->Stage11_CodeGen(sm, meta, ctx);
-  return nullptr;
 }
 
 auto spp::asts::FunctionParameterAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {

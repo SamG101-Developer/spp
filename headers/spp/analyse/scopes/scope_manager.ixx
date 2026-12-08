@@ -5,7 +5,6 @@ export module spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_iterator;
 import spp.analyse.scopes.scope_tree;
-import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import std;
 
@@ -29,10 +28,9 @@ SPP_EXP_CLS class spp::analyse::scopes::ScopeManager {
   /// every manager over it.
   ScopeTree *_Tree;
 
-  /// Over "tree", standing at "current_scope" (the global scope
-  /// if null). Managers come from "ForTree" or another manager's
-  /// "NewManagerAt".
-  explicit ScopeManager(ScopeTree &tree, Scope *current_scope = nullptr);
+  /// Over "tree", at its global scope until the factory places it ("RestartWalk", "ReturnTo"). Managers come from
+  /// "ForTree" or another manager's "NewManagerAt".
+  explicit ScopeManager(ScopeTree &tree);
 
 public:
   /// The current scope is the scope that has been iterated
@@ -58,8 +56,8 @@ public:
   /// child. Positioning allocates nothing ("ScopeIterator").
   SPP_ATTR_NODISCARD auto NewManagerAt(Scope *scope) const -> ScopeManager;
 
-  /// A new manager resuming a walk where "pos" stood (replaying
-  /// a "defer", walking a loop body again).
+  /// A new manager resuming a walk where "pos" stood (walking a
+  /// loop body again).
   SPP_ATTR_NODISCARD auto NewManagerAt(ScopePosition const &pos) const -> ScopeManager;
 
   /// Where this manager's walk stands: its scope and iterator.
@@ -101,9 +99,8 @@ public:
   /// subtree it has got to, leaving the current scope on "scope"
   /// itself - so a following "MoveOutOfCurrentScope" reaches its
   /// parent, and one more "MoveToNextScope" its next sibling.
-  /// False if the walk ran out first. A null "scope" (a member
-  /// with no scope of its own) skips nothing.
-  auto SkipSubtree(Scope *scope) -> bool;
+  /// "scope" must not be null (an internal error).
+  auto SkipSubtree(Scope *scope) -> void;
 };
 
 /// A detour on a manager: stand anywhere, walk anywhere, and on

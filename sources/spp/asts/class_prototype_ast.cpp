@@ -20,6 +20,7 @@ import spp.asts.class_implementation_ast;
 import spp.asts.convention_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
+import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.token_ast;
@@ -41,7 +42,6 @@ import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::analyse::scopes, ScopeIdentifierName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, ScopeTypeIdentifierName);
 use_alias(spp::analyse::scopes, TypeKind);
@@ -92,6 +92,7 @@ auto spp::asts::ClassPrototypeAst::Clone() const -> Unique<Ast> {
     AstClone(Impl));
   ast->Visibility = Visibility;
   ast->ZeroTypeAnnotation = ZeroTypeAnnotation;
+  ast->SmartPointerAnnotation = SmartPointerAnnotation;
   ast->FfiAnnotation = FfiAnnotation;
   ast->ConvAnnotation = ConvAnnotation;
   ast->_Ctx = _Ctx;
@@ -183,8 +184,8 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   // `TypeEq` calls.
   if (_ClsSymbol != nullptr and Name->LastTypePart()->Name == COPY->LastTypePart()->Name) {
     if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*_ClsSymbol, *sm->CurrentScope), *sm->CurrentScope)) {
-      sm->CurrentScope->FindHeadSymbol(*Name)->IsDirectlyCopyable = true;
-      _ClsSymbol->IsDirectlyCopyable = true;
+      sm->CurrentScope->FindHeadSymbol(*Name)->Markers.Copyable = true;
+      _ClsSymbol->Markers.Copyable = true;
     }
   }
 
@@ -193,7 +194,7 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   // copy, and a call through a value of it does not consume
   // the value.
   if (_ClsSymbol != nullptr and Name->IsCompilerGeneratedType()) {
-    _ClsSymbol->IsDirectlyCopyable = true;
+    _ClsSymbol->Markers.Copyable = true;
   }
 
   // Re-register "Self" now that the name resolves precisely.
@@ -236,12 +237,16 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
   // A "!zero_type" class is guaranteed to occupy no storage -
   // every use of one assumes as much - so it cannot declare
   // state of its own. Being zero-sized says nothing about
-  // copying: a marker is still linear unless it is "Copy".
+  // copying: a marker moves unless it is "Copy".
   RaiseIf<SppEmptyBodyRequiredError>(
     ZeroTypeAnnotation != nullptr and not Impl->Members.empty(),
     ERR_ARGS(
       *ZeroTypeAnnotation, *Impl->Members.front(), "a '!zero_type' class",
       "the type is guaranteed to occupy no storage, and an attribute would give it a size"));
+
+  // A "!smart_pointer" class points at its first generic parameter's "T" through exactly one attribute, of type exactly
+  // "NonNull[T]", and holds "T" nowhere else: a "dyn" pointee then only changes that one attribute.
+  if (SmartPointerAnnotation != nullptr) { _CheckSmartPointerLayout(*sm); }
 
   // An "!ffi" class mirrors a C struct, so a "!conv" on it has to
   // name a foreign convention ("C" itself, or a platform's).
@@ -251,6 +256,44 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
 
   Impl->Stage7_AnalyseSemantics(sm, meta);
   sm->MoveOutOfCurrentScope();
+}
+
+auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
+  ScopeManager const &sm) const -> void {
+  IMPORT_UTILS;
+  using generate::common_types_precompiled::NON_NULL;
+  auto const &annotation = *SmartPointerAnnotation;
+
+  // The pointee is the first generic parameter, a type.
+  const auto type_params = GnParamGroup->GetTypeParams();
+  if (GnParamGroup->Params.empty() or type_params.empty() or type_params.front() != GnParamGroup->Params.front().get()) {
+    Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *Name, "no first generic type parameter for the pointee"));
+  }
+  auto const &pointee_param = *GnParamGroup->Params.front();
+  auto const &pointee = *pointee_param.Name->As<TypeIdentifierAst>();
+
+  // Exactly one attribute names it, and that one is "NonNull[T]" itself.
+  auto const *holder = static_cast<ClassAttributeAst const*>(nullptr);
+  for (auto const &member : Impl->Members) {
+    auto const *const attr = member->To<ClassAttributeAst>();
+    if (attr == nullptr or not type_predicates::DoesTypeNameAGnParam(*attr->Type, pointee_param, *sm.CurrentScope)) {
+      continue;
+    }
+    if (holder != nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *attr->Type, "a second attribute holding the pointee")); }
+    holder = attr;
+  }
+  if (holder == nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *Name, "no attribute holding the pointee")); }
+  // cppcheck-suppress nullPointerRedundantCheck
+  auto const &held = *holder->Type;
+  auto const *const part = held.LastTypePart();
+  const auto args = part->GnArgGroup->GetTypeArgs();
+  const auto is_non_null = held.GetConvention() == nullptr
+    and TypeRef::ForKindCheck(held, *sm.CurrentScope).IsA(*NON_NULL, *sm.CurrentScope);
+  const auto of_pointee = args.size() == 1 and args[0]->TypeVal->LastTypePart()->NameId() == pointee.NameId()
+    and args[0]->TypeVal->TypeParts().size() == 1 and args[0]->TypeVal->LastTypePart()->GnArgGroup->Args.empty();
+  if (not is_non_null or not of_pointee) {
+    Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, held, "the pointee held other than as NonNull[T]"));
+  }
 }
 
 auto spp::asts::ClassPrototypeAst::Stage8_CheckMemory(
@@ -313,15 +356,8 @@ auto spp::asts::ClassPrototypeAst::GetClsSymbol() const -> Shared<TypeSymbol> {
 static auto IsStdNeverModule(
   Scope const &scope) -> bool {
   // Todo: Maybe remove this and require "!" be used.
-  // The namespace names from this scope up to the root, the
-  // same parts "FqName" qualifies with, innermost first.
-  auto names = spp::Vec<spp::Str>();
-  for (auto const *s = &scope; s != nullptr and s->Parent != nullptr; s = s->Parent) {
-    if (const auto id = get_if<ScopeIdentifierName>(&s->Name); id != nullptr) {
-      names.emplace_back(id->Name->Val);
-    }
-  }
-  return names.size() == 2 and names[0] == "never" and names[1] == "std";
+  const auto names = scope.NsPath();
+  return names.size() == 2 and names[0]->Val == "std" and names[1]->Val == "never";
 }
 
 auto spp::asts::ClassPrototypeAst::_GenerateSymbols(
@@ -411,6 +447,14 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   // Todo: error if attribute's default value if a comp generic
   //  value?? Also TEST THIS
 
+  // A template has no layout: only its instances are laid out, so it is
+  // never lowered (its attributes name unbound parameters). An empty pack's
+  // template is its own only instance.
+  const auto is_empty_pack = type_sym->InstanceOf == nullptr and type_sym->Type != nullptr
+    and type_sym->Type->GnParamGroup->Params.size() == 1 and type_sym->Type->GnParamGroup->GetVariadicParam() !=
+    nullptr;
+  if (not type_sym->IsConcrete and not is_empty_pack) { return; }
+
   // Non-struct types are compiler known special types, so
   // don't have any field generation. Things like numbers,
   // booleans, functions etc.
@@ -421,11 +465,6 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   if (lt == nullptr or not llvm::isa<llvm::StructType>(lt)) {
     return;
   }
-
-  const auto is_empty_pack = type_sym->InstanceOf == nullptr and type_sym->Type != nullptr
-    and type_sym->Type->GnParamGroup->Params.size() == 1 and type_sym->Type->GnParamGroup->GetVariadicParam() !=
-    nullptr;
-  if (not type_sym->IsConcrete and not is_empty_pack) { return; }
 
   // Next we need to handle tuples (anonymous index-attribute
   // based classes) vs standard struct classes.

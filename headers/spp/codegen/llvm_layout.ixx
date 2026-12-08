@@ -30,4 +30,13 @@ namespace spp::codegen {
   SPP_EXP_FUN auto GetPhysicalFieldIndex(
     LlvmTypeSymbolInfo const &sym_info,
     std::size_t decl_index) -> std::uint32_t;
+
+  /// The address of part "index" of the value at "ptr", of llvm type
+  /// "owner_ty": an array's element, indexed through the array itself (the
+  /// leading zero steps over the pointer); or a struct's (tuple's, class's)
+  /// field by declaration index, through the layout's index map
+  /// ("GetPhysicalFieldIndex").
+  SPP_EXP_FUN auto EmitPartPtr(
+    llvm::Type *owner_ty, LlvmTypeSymbolInfo const &owner_info, llvm::Value *ptr,
+    std::size_t index, bool is_array, Str const &label, LlvmCtx *ctx) -> llvm::Value*;
 }

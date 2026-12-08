@@ -15,11 +15,9 @@ import spp.analyse.utils.type_resolution;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_ast;
-import spp.asts.local_variable_destructure_array_ast;
+import spp.asts.local_variable_destructure_ast;
 import spp.asts.local_variable_destructure_attribute_binding_ast;
-import spp.asts.local_variable_destructure_object_ast;
 import spp.asts.local_variable_destructure_skip_multiple_arguments_ast;
-import spp.asts.local_variable_destructure_tuple_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.token_ast;
@@ -33,11 +31,9 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, LocalVariableAst);
-use_alias(spp::asts, LocalVariableDestructureArrayAst);
+use_alias(spp::asts, LocalVariableDestructureAst);
 use_alias(spp::asts, LocalVariableDestructureAttributeBindingAst);
-use_alias(spp::asts, LocalVariableDestructureObjectAst);
 use_alias(spp::asts, LocalVariableDestructureSkipMultipleArgumentsAst);
-use_alias(spp::asts, LocalVariableDestructureTupleAst);
 use_alias(spp::asts, LocalVariableSingleIdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
@@ -58,14 +54,8 @@ auto spp::asts::CollectBoundNames(LocalVariableAst const &var, spp::Vec<Identifi
   if (auto const *single = var.To<LocalVariableSingleIdentifierAst>(); single != nullptr) {
     out.emplace_back(single->Alias != nullptr ? single->Alias->Name.get() : single->Name.get());
   }
-  else if (auto const *tup = var.To<LocalVariableDestructureTupleAst>(); tup != nullptr) {
-    for (auto const &elem : tup->Elems) { CollectBoundNames(*elem, out); }
-  }
-  else if (auto const *arr = var.To<LocalVariableDestructureArrayAst>(); arr != nullptr) {
-    for (auto const &elem : arr->Elems) { CollectBoundNames(*elem, out); }
-  }
-  else if (auto const *obj = var.To<LocalVariableDestructureObjectAst>(); obj != nullptr) {
-    for (auto const &elem : obj->Elems) { CollectBoundNames(*elem, out); }
+  else if (auto const *destructure = var.To<LocalVariableDestructureAst>(); destructure != nullptr) {
+    for (auto const &elem : destructure->Elems) { CollectBoundNames(*elem, out); }
   }
   else if (auto const *attr = var.To<LocalVariableDestructureAttributeBindingAst>(); attr != nullptr) {
     CollectBoundNames(*attr->Val, out);
@@ -140,7 +130,9 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
   // Analyse the type if it has been given.
   const auto written_type = Type;
   if (Type != nullptr) {
+    // The variable holds a value of it.
     Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta);
+    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm->CurrentScope, *meta);
   }
 
   // Add the type into the return type overload resolver.
@@ -158,6 +150,7 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
   // Check the value is a valid expression type.
   Val->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequirePrimary(*Val, *sm);
+  _SlotRef = MakeShared<TypeRef>(TypeRef::Of(*(Type != nullptr ? Type : Val->InferType(sm, meta)), *sm->CurrentScope));
 
   meta->AssignmentTarget = Var->ExtractName();
 
@@ -212,25 +205,18 @@ auto spp::asts::LetStatementInitializedAst::Stage8_CheckMemory(
 
 auto spp::asts::LetStatementInitializedAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  // Setup a lot of meta information for the local variable to
-  // correctly generate the value.
-  // Todo: Inconsistent with lower level stages?
+  return Stage11_CodeGenFrom(sm, meta, ctx, nullptr);
+}
+
+auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
+  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, llvm::Value *subject) -> llvm::Value* {
+  // The variable binds the value, into storage of the type stage 7 settled on ("_SlotRef").
   const auto _meta_guard = MetaGuard(meta);
   meta->AssignmentTarget = Var->ExtractName();
-  meta->AssignmentTargetType = Type;
-  const auto val_type = Type ? Type : Val->InferType(sm, meta);
-
-  meta->AssignmentTargetType = val_type;
-  meta->LetStatementExplicitType = val_type;
-  meta->LetStatementValue = Val.get();
-
-  // Delegate the code generation to the variable, after setting
-  // up the meta. Note that the "alloca" is returned even though
-  // this isn't an expression, for parent nodes that might need it.
-  // It's a hacky solution that should live on "meta" but no harm
-  // in doing it this way.
-  const auto alloca = Var->Stage11_CodeGen(sm, meta, ctx);
-  return alloca;
+  meta->AssignmentTargetType = Type ? Type : Val->InferType(sm, meta);
+  Var->Stage11_CodeGen(
+    sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = _SlotRef.get()});
+  return nullptr;
 }
 
 auto spp::asts::LetStatementInitializedAst::EvaluateCompTime(

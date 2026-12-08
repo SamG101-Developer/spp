@@ -52,7 +52,6 @@ auto spp::asts::CasePatternVariantSingleIdentifierAst::Clone() const -> Unique<A
     AstClone(TokMut),
     AstCloneShared(Name),
     AstClone(Alias));
-  a->_MappedLet = AstClone(_MappedLet);
   return a;
 }
 

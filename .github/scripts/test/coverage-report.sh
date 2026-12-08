@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Merge a coverage lane's profiles and write its reports: llvm-cov's text for Sonar, lcov, and the totals.
 set -euo pipefail
+source .github/scripts/lib/llvm-apt.sh
+
+llvm_apt "$LLVM_LIB_VERSION" "llvm-${LLVM_LIB_VERSION}"
 
 profdata="llvm-profdata-${LLVM_LIB_VERSION}"
 cov="llvm-cov-${LLVM_LIB_VERSION}"

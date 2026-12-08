@@ -56,8 +56,16 @@ namespace spp_sys_legacy {
   inline constexpr auto kMaxDword = DWORD{MAXDWORD};
   inline constexpr auto kOpenAlways = DWORD{OPEN_ALWAYS};
 #else
-  inline auto IfExited(int status) -> bool { return WIFEXITED(status); }
-  inline auto ExitStatus(int status) -> int { return WEXITSTATUS(status); }
+  inline auto IfExited(const int status) -> bool { return WIFEXITED(status); }
+  inline auto ExitStatus(const int status) -> int { return WEXITSTATUS(status); }
+
+  inline auto PhysicalMemoryBytes() -> unsigned long long {
+    const auto pages = sysconf(_SC_PHYS_PAGES);
+    const auto page_size = sysconf(_SC_PAGESIZE);
+    return pages > 0 and page_size > 0
+      ? static_cast<unsigned long long>(pages) * static_cast<unsigned long long>(page_size)
+      : 0;
+  }
 
   inline constexpr auto kLockEx = LOCK_EX;
   inline constexpr auto kLockSh = LOCK_SH;

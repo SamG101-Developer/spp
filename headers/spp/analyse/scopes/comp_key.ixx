@@ -2,14 +2,34 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.type_key;
+import spp.utils.interner;
 import spp.utils.stats;
 import spp.utils.types;
 import genex;
+import llvm;
 import std;
-import numex.big_dec;
-import numex.big_int;
 
 namespace spp::analyse::scopes {
+  /// An integer comp value, exact: a signed "APInt" as narrow as the value allows ("utils::numbers::Trim"), so one
+  /// value is one width and one bit pattern, whatever its type's width.
+  SPP_EXP_CLS struct IntValue {
+    llvm::APInt Value;
+
+    auto operator==(IntValue const &that) const -> bool {
+      return Value.getBitWidth() == that.Value.getBitWidth() and Value == that.Value;
+    }
+  };
+
+  /// A float comp value: the value in its type's format. One value is one bit pattern there, so two are the same
+  /// exactly when their bits are: "-0.0" is its own value, as it is at run time (it divides to "-inf").
+  SPP_EXP_CLS struct FloatValue {
+    llvm::APFloat Value;
+
+    auto operator==(FloatValue const &that) const -> bool {
+      return Value.bitwiseIsEqual(that.Value);
+    }
+  };
   /// The "comp key" is an identity that a comp expression is tagged as. It
   /// holds all the internal expressions, performs folding where possible etc,
   /// in order to unify A[1 + 2] and A[3] etc. Uses a tree structure rather than
@@ -18,7 +38,7 @@ namespace spp::analyse::scopes {
     /// A large set of possible types of a comp, which might require certain
     /// behaviour and handling.
     enum class Part : std::uint8_t {
-      Value, Param, Pack, Op, Opaque, Member, Tuple
+      Value, Param, Pack, Op, Opaque, Member, Tuple, Array
     };
 
     /// The kind is on the node because the node takes part in the tree itself,
@@ -26,13 +46,13 @@ namespace spp::analyse::scopes {
     Part Kind = Part::Value;
 
     /// "Value": an [integer/float]'s type suffix; "Op": the operator ("+");
-    /// "Opaque": the spelling; "Member": the constant's name
+    /// "Opaque": the spelling
     Str Text;
 
     /// "Param": the comp parameter's "ParamId"
     std::uint64_t ParamId = 0;
 
-    /// "Pack", "Tuple": the elements; "Op": the two operands. Each is interned
+    /// "Pack", "Tuple", "Array": the elements; "Op": the two operands. Each is interned
     /// with "InternCompKey", as a type key's nested types are, so a node's
     /// equality and hash read one pointer per part rather than walking the
     /// parts.
@@ -42,93 +62,89 @@ namespace spp::analyse::scopes {
     /// word.
     std::uint64_t Type = 0;
 
+    /// "Member": the constant's name, by its interned id.
+    spp::utils::InternedId Name = spp::utils::InternedId::Empty;
+
     /// "Value": the value, an integer, a float or a bool. These are the only 3
-    /// literals that will fill a cmp raw. Todo: future support for arrays?
-    /// Currently they are opaque, but [2] is the same as [1 + 1].
-    Variant<numex::BigInt, numex::BigDec, bool> Val;
+    /// literals that will fill a cmp raw; an array or a tuple of them is its
+    /// elements ("Array", "Tuple").
+    Variant<IntValue, FloatValue, bool> Val;
+
+    /// Derived from the parts above when the node is interned ("InternCompKey"),
+    /// as a type key's "HasSelf" and "ParamsNamedBy" are: the parameters it
+    /// names, a comp parameter of its own and those of each type it names a
+    /// constant through ("Box[T]::n" names "T"); and whether such a type names
+    /// "Self" ("Self::n"). Not part of the identity.
+    TypeIdParams Named;
+    bool HasSelf = false;
 
     /// Create a comp key part for an integer literal, using its big int
     /// internal value, and type suffix.
-    static auto OfInt(numex::BigInt value, const StrView suffix) -> CompKey {
-      return CompKey{
-        .Kind = Part::Value, .Text = Str(suffix), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = value
-      };
+    static auto OfInt(llvm::APInt const &value, const StrView suffix) -> CompKey {
+      // Trimmed here as well, so a key is canonical however its value was made.
+      const auto bits = std::max(value.getSignificantBits(), 1u);
+      return {.Kind = Part::Value, .Text = Str(suffix), .Val = IntValue{value.trunc(bits)}};
     }
 
-    /// Create a comp key part for a float literal, using its big dec internal
-    /// value, and type suffix.
-    static auto OfFloat(numex::BigDec value, const StrView suffix) -> CompKey {
-      return CompKey{
-        .Kind = Part::Value, .Text = Str(suffix), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = value
-      };
+    /// Create a comp key part for a float, by its value in its type's format (finite), and its type suffix.
+    static auto OfFloat(llvm::APFloat value, const StrView suffix) -> CompKey {
+      return {.Kind = Part::Value, .Text = Str(suffix), .Val = FloatValue{std::move(value)}};
     }
 
     /// Create a comp key part for a bool literal, using the raw bool value.
     static auto OfBool(const bool value) -> CompKey {
-      return CompKey{
-        .Kind = Part::Value, .Text = {}, .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = value
-      };
+      return {.Kind = Part::Value, .Val = value};
     }
 
     /// A comp parameter, by its "ParamId", and a constant named through a type,
     /// the type by its "TypeId"'s word ("Box[S32]::N").
     static auto OfParam(const std::uint64_t param_id) -> CompKey {
-      return CompKey{
-        .Kind = Part::Param, .Text = {}, .ParamId = param_id, .Kids = {},
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Param, .ParamId = param_id};
     }
 
     /// A comp parameter, by its interned owning type, and the name that is
     /// being accessed.
-    static auto OfMember(const std::uint64_t type, const StrView name) -> CompKey {
-      return CompKey{
-        .Kind = Part::Member, .Text = Str(name), .ParamId = 0, .Kids = {},
-        .Type = type, .Val = {}
-      };
+    static auto OfMember(const std::uint64_t type, const spp::utils::InternedId name) -> CompKey {
+      return {.Kind = Part::Member, .Type = type, .Name = name};
     }
 
     /// The fallback "opaque" version for all non-specialized asts.
     static auto OfOpaque(const StrView spelling) -> CompKey {
-      return CompKey{
-        .Kind = Part::Opaque, .Text = Str(spelling), .ParamId = 0, .Kids = {},
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Opaque, .Text = Str(spelling)};
     }
 
     /// A comp pack's list of interned elements.
     static auto OfPack(Vec<CompKey const*> elems) -> CompKey {
-      return CompKey{
-        .Kind = Part::Pack, .Text = {}, .ParamId = 0, .Kids = std::move(elems),
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Pack, .Kids = std::move(elems)};
     }
 
     /// A tuple value of interned elements.
     static auto OfTuple(Vec<CompKey const*> elems) -> CompKey {
-      return CompKey{
-        .Kind = Part::Tuple, .Text = {}, .ParamId = 0, .Kids = std::move(elems),
-        .Type = 0, .Val = {}
-      };
+      return {.Kind = Part::Tuple, .Kids = std::move(elems)};
+    }
+
+    /// An array value of interned elements, a repeated one ("[x; 2_uz]") as its
+    /// copies.
+    static auto OfArray(Vec<CompKey const*> elems) -> CompKey {
+      return {.Kind = Part::Array, .Kids = std::move(elems)};
     }
 
     /// The binary expression where its two operands are stored as kids and the
     /// operator as the text.
     static auto OfOp(const StrView op, CompKey const *lhs, CompKey const *rhs) -> CompKey {
-      return CompKey{.Kind = Part::Op, .Text = Str(op), .ParamId = 0, .Kids = {lhs, rhs}, .Type = 0, .Val = {}};
+      return {.Kind = Part::Op, .Text = Str(op), .Kids = {lhs, rhs}};
     }
 
     /// The reverse integer creator - extract the integer value from a node.
-    SPP_ATTR_NODISCARD auto AsInt() const -> numex::BigInt const* {
-      return Kind == Part::Value ? get_if<numex::BigInt>(&Val) : nullptr;
+    SPP_ATTR_NODISCARD auto AsInt() const -> llvm::APInt const* {
+      auto const *const value = Kind == Part::Value ? get_if<IntValue>(&Val) : nullptr;
+      return value != nullptr ? &value->Value : nullptr;
     }
 
     /// The reverse float creator - extract the float value from a node.
-    SPP_ATTR_NODISCARD auto AsFloat() const -> numex::BigDec const* {
-      return Kind == Part::Value ? get_if<numex::BigDec>(&Val) : nullptr;
+    SPP_ATTR_NODISCARD auto AsFloat() const -> llvm::APFloat const* {
+      auto const *const value = Kind == Part::Value ? get_if<FloatValue>(&Val) : nullptr;
+      return value != nullptr ? &value->Value : nullptr;
     }
 
     /// The reverse boolean creator - extract the boolean value from a node.
@@ -142,17 +158,14 @@ namespace spp::analyse::scopes {
       return pred(*this) or genex::any_of(Kids, [&pred](CompKey const *kid) { return kid->Any(pred); });
     }
 
-    /// Visit this node and every node below it, parents before their parts.
-    auto Visit(FuncRef<void(CompKey const &)> visit) const -> void {
-      visit(*this);
-      for (auto const *kid : Kids) { kid->Visit(visit); }
-    }
-
     /// Two nodes are one identity exactly when they are the same tree: this is
     /// what interning compares, so it is what makes a "CompId" injective (the
     /// hash below only has to spread the nodes, never tell them apart). The
     /// parts are interned, so the same parts are the same pointers.
-    auto operator==(CompKey const &that) const -> bool = default;
+    auto operator==(CompKey const &that) const -> bool {
+      return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
+        and Type == that.Type and Name == that.Name and Val == that.Val;
+    }
   };
 
   /// A "comp id" is a pointer to an interned comp key, representing an interned
@@ -172,9 +185,16 @@ namespace spp::analyse::scopes {
       mix(Hash<StrView>()(node.Text));
       mix(node.ParamId);
       mix(node.Type);
+      mix(static_cast<std::uint64_t>(node.Name));
       mix(node.Val.index());
-      if (const auto value = node.AsInt(); value != nullptr) { mix(value->Hash()); }
-      if (const auto value = node.AsFloat(); value != nullptr) { mix(value->Hash()); }
+      if (const auto value = node.AsInt(); value != nullptr) {
+        mix(value->getBitWidth());
+        for (auto i = 0u; i < value->getNumWords(); ++i) { mix(value->getRawData()[i]); }
+      }
+      if (const auto value = node.AsFloat(); value != nullptr) {
+        const auto bits = value->bitcastToAPInt();
+        for (auto i = 0u; i < bits.getNumWords(); ++i) { mix(bits.getRawData()[i]); }
+      }
       if (const auto value = node.AsBool(); value != nullptr) { mix(*value ? 2 : 1); }
       for (auto const *kid : node.Kids) { mix(reinterpret_cast<std::uintptr_t>(kid)); }
       return Hash<std::uint64_t>()(h);
@@ -190,13 +210,9 @@ namespace spp::analyse::scopes {
 
   /// The one canonical node equal to "node" by hash. Its parts must be interned
   /// already. This says "given this comp key, if an interned one is already
-  /// equal, use this interned version".
-  SPP_EXP_FUN inline auto InternCompKey(CompKey &&node) -> CompId {
-    spp::utils::stats::Bump(spp::utils::stats::Counter::CompKeyInterns);
-    auto &interned = InternedCompKeys();
-    if (const auto hit = interned.find(node); hit != interned.end()) { return &*hit; }
-    return &*interned.emplace(std::move(node)).first;
-  }
+  /// equal, use this interned version". A new node's derived summaries
+  /// ("Named", "HasSelf") are filled from its parts.
+  SPP_EXP_FUN auto InternCompKey(CompKey &&node) -> CompId;
 
   /// A lightweight comp-time evaluation, where a number of operations are
   /// computable in isolation. Allows for A[1 + 2] to be the same type as A[3]
@@ -204,14 +220,21 @@ namespace spp::analyse::scopes {
   SPP_EXP_FUN auto FoldCompValues(
     StrView op, CompKey const &lhs, CompKey const &rhs) -> Opt<CompKey>;
 
-  /// The comp parameters an identity names ("Param" parts), by "ParamId", in
-  /// order; none inside an opaque spelling, which names nothing by identity.
-  /// Only difference to the type version is this is not cached.
-  SPP_EXP_FUN auto ParamsNamedBy(CompId id) -> Vec<std::uint64_t>;
+  /// The operation "op" on two identities: folded into one value when both are values ("FoldCompValues"), else kept
+  /// as the operation ("CompKey::OfOp").
+  SPP_EXP_FUN auto FoldOrOp(
+    StrView op, CompId lhs, CompId rhs) -> CompKey;
 
-  /// The constants an identity names through types ("Member" parts): each
-  /// type's "TypeId" word and the name, in order.
-  SPP_EXP_FUN auto MembersNamedBy(CompId id) -> Vec<Pair<std::uint64_t, Str>>;
+  /// The parameters an identity names, as the type version: its comp parameters
+  /// ("Param" parts) and those of the types it names constants through, by
+  /// "ParamId", in order; none inside an opaque spelling, which names nothing by
+  /// identity.
+  SPP_EXP_FUN auto ParamsNamedBy(CompId id) -> TypeIdParams const&;
+
+  /// A comp pack's list ("CompKey::OfPack") of "elems", as "PackIdOf" a type
+  /// pack's: an element that is a bound pack is spliced in. Null if an element
+  /// does not key.
+  SPP_EXP_FUN auto CompPackIdOf(Vec<CompId> const &elems) -> CompId;
 
   /// Whether an identity is a value all the way down: a value, or a pack of
   /// comp values (recursive check). Anything naming a comp parameter, a
@@ -222,6 +245,11 @@ namespace spp::analyse::scopes {
   /// Whether "id" is a comp pack's list ("CompKey::OfPack"), as "IsPackTypeId" is
   /// for a type pack's.
   SPP_EXP_FUN auto IsPackCompId(CompId id) -> bool;
+
+  /// The element at "index" of a comp pack's list, a tuple or an array ("ws.0" with "ws" bound to "(1_u32, 2_u32)");
+  /// null for anything else or past its end. An index of an identity with no elements yet (a template's "ws") is the
+  /// operation "." ("CompKey::OfOp", its index a "uz" value), which substitution reads through once it has them.
+  SPP_EXP_FUN auto CompElementOf(CompId of, std::uint64_t index) -> CompId;
 
   /// The integer value an identity is, as a "u64" ("numbers::ToU64"): nothing
   /// for no identity, one that is not an integer value, or one out of range.

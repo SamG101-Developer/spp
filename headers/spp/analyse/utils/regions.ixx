@@ -16,10 +16,12 @@ use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 
 namespace spp::analyse::utils::regions {
-  /// One step into a place: an attribute or a tuple element
-  /// by its name, or a method called on it. A method's step
-  /// is opaque: what the call hands back can be anywhere
-  /// inside its receiver.
+  /// A single step into a place. This represents either a field access, or
+  /// numbered tuple access, into some storage. The field is interned here for
+  /// faster operations. A method call's step is "opaque": the borrow it returns
+  /// may point anywhere inside its receiver, so it overlaps every other step
+  /// from that receiver rather than being disjoint. For example, "a[mut index]"
+  /// has a runtime index, so we can't know the subregion being borrowed from.
   SPP_EXP_CLS struct PlaceStep {
     spp::utils::InternedId Name;
     bool Opaque = false;
@@ -27,26 +29,18 @@ namespace spp::analyse::utils::regions {
     auto operator<=>(PlaceStep const &) const = default;
   };
 
-  /// A place by identity: the variable it hangs off, and the
-  /// steps taken into it, outermost first ("v[mut i]" is
-  /// "v.index_mut(i)": what the call hands back is derived from
-  /// "v"). A dereference takes no step.
+  /// A "place" is the root variable symbol, and the steps taken (ie via fields)
+  /// to reach an inner section. The "place steps" are interned.
   SPP_EXP_CLS struct Place {
     VariableSymbol *Root = nullptr;
-    Vec<PlaceStep> Steps; // Interned identifier ast.
+    Vec<PlaceStep> Steps;
     auto operator==(Place const &) const -> bool = default;
     auto operator<=>(Place const &) const = default;
   };
 
-  /// A place, kept with the expression it was taken from (what
-  /// an error points at). The place is read where the expression
-  /// is written, so it means the variable it named there,
-  /// whatever a later "let" shadows; none for an expression
-  /// naming no place.
-  ///
-  /// The special members are defined out of line: clang 23.1
-  /// segfaults generating the implicit destructor in some
-  /// importers (GetVTTParameter, in symbols.cpp).
+  /// A "place at" is just a "place", at a "site". This is used in the partial
+  /// moves list on a symbols memory state for example, to store the partial
+  /// move itself, and where that partial move was taken.
   SPP_EXP_CLS struct PlaceAt {
     Ast const *Site = nullptr;
     Opt<Place> Of;
@@ -69,12 +63,14 @@ SPP_EXP_CLS enum class spp::analyse::utils::regions::MemRegionRelation {
 };
 
 namespace spp::analyse::utils::regions {
-  /// The place an expression names, read where "scope" reads
-  /// it: its root variable ("Scope::FindVarSymbolOutermost"),
-  /// then a step per attribute or method called. Nothing for
-  /// a value that names no place: a temporary or a literal.
-  SPP_EXP_FUN auto PlaceOf(
-    Ast const &ast, Scope const &scope) -> Opt<Place>;
+  /// The place an expression names, within the "scope". The root variable will
+  /// be the outermost symbol for the ast, followed by a step per attribute or
+  /// method called. Nothing for a placeless value (a temporary or a literal).
+  SPP_EXP_FUN auto PlaceOf(Ast const &ast, Scope const &scope) -> Opt<Place>;
+
+  /// Whether "sym" is a view. An "is" binding, naming a part of its owner, so a
+  /// place rooted at it is that part of the owner.
+  SPP_EXP_FUN auto IsView(VariableSymbol const &sym) -> bool;
 
   /// How two places relate: disjoint unless they hang off the
   /// same variable and one's steps begin with the other's; then
@@ -102,11 +98,10 @@ namespace spp::analyse::utils::regions {
   SPP_EXP_FUN auto FirstUnaccountedPart(
     VariableSymbol const &sym, Place const &region, ScopeManager const &sm) -> Str;
 
-  /// Check if an ast is an attribute access ("a.b") whose
-  /// outermost part names a variable. Assignment and moves
-  /// apply the attribute mutability/memory rules to it.
-  SPP_EXP_FUN auto IsAttr(
-    Ast const *expr, ScopeManager const *sm) -> bool;
+  /// Check if an ast is an attribute access ("a.b") whose outermost part names
+  /// a variable. Assignment and moves apply the attribute mutability/memory
+  /// rules to it.
+  SPP_EXP_FUN auto IsAttr(Ast const *expr, ScopeManager const *sm) -> bool;
 
   /// The type of the place "steps" names after "count" of its
   /// steps ("type_members::GetAllParts"), and the scope it

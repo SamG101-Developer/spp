@@ -11,22 +11,10 @@ use(spp::analyse::scopes, struct NamespaceSymbol);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::scopes, class SymbolTable);
-use(spp::analyse::scopes, struct TransparentStringHash);
 use(spp::analyse::scopes, (typename I, typename S) class IndividualSymbolTable);
 use(spp::analyse::scopes, (typename I) struct SymbolTableKeyOf;);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeIdentifierAst);
-
-/// Optimized hashing strategy for the extremely hot paths
-/// of symbol table access.
-SPP_EXP_CLS struct spp::analyse::scopes::TransparentStringHash {
-  using is_transparent = void;
-  using is_avalanching = void;
-
-  auto operator()(const StrView sv) const noexcept -> std::uint64_t {
-    return Hash<StrView>{}(sv);
-  }
-};
 
 /// A plain identifier is indexed by its interned id. As the
 /// name never mutates after the node is built, the interning
@@ -38,13 +26,12 @@ struct spp::analyse::scopes::SymbolTableKeyOf<IdentifierAst> {
   using Eq = std::equal_to<>;
 };
 
-/// A type is more complex, and is indexed by its name and
-/// generic arguments, so that "Vec[Str]" and "Vec[U8]" are
-/// distinct. Type names can mutate, so no interning.
+/// A type is keyed by its interned name, as an identifier is: only a name without generic arguments is filed or
+/// looked up here (an instantiation is found by identity, in its template's "Instances").
 template <>
 struct spp::analyse::scopes::SymbolTableKeyOf<TypeIdentifierAst> {
-  using Type = Str;
-  using Hasher = TransparentStringHash;
+  using Type = utils::InternedId;
+  using Hasher = Hash<utils::InternedId>;
   using Eq = std::equal_to<>;
 };
 
@@ -96,6 +83,10 @@ public:
   /// where there is one, else the parameter (or a copy of it).
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindByParam(std::uint64_t id) const -> S*;
 
+  /// The symbol filed under "Self", without hashing the name: the canonicaliser asks it of every scope it climbs
+  /// ("BindingOf"). Null in a table that has none, and in any but a type table.
+  SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindSelf() const -> S* { return _Self; }
+
 private:
   using Key = typename SymbolTableKeyOf<I>::Type;
 
@@ -104,6 +95,9 @@ private:
 
   /// The parameters and bindings in "_Table", by parameter identity ("FindByParam").
   Map<std::uint64_t, S*> _ByParam;
+
+  /// The symbol in "_Table" under "Self" ("FindSelf"), kept by "Add", "Rem" and the copies.
+  S *_Self = nullptr;
 
   auto IndexParam(S *sym) -> void;
   auto UnindexParam(S const *sym) -> void;

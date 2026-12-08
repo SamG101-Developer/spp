@@ -7,6 +7,8 @@
 - [NonNull and Ptr lower to ptr](nonnull-lowers-to-ptr.md) — is(*NON_NULL) / is(*PTR) special case; Ptr has no fields since O14
 - [Runtime allocator attrs](runtime-allocator-attrs.md) — sppc allocators declared as LLVM allocators; keep them plain wrappers
 - [noalias on &mut params](noalias-unsound-on-mut-params.md) — on since 2026-10-13, sound only via the checker (M7); history of the miscompile
+- [readonly excludes Atom holders](readonly-excludes-atom-holders.md) — & params readonly for fns and closures, not self or a pointee holding an Atom (BorrowParamAttrs)
+- [No CoroElideSafe](coro-elide-safe-unsound.md) — it put a coroutine's generators from one call site in one slot of its frame; rel miscompiled; CoroElide still elides
 - [GetAllParams includes self](getallparams-includes-self.md) — [0] on a method is `self`
 - [llvm.expect at the call site](expect-lowered-before-inlining.md) — hints via CallSiteImpl; expect in the branch's own block, else dropped
 - [rel miscompiles with intrinsics](rel-profile-miscompiles-with-intrinsics.md) — strip inliner lifetime markers
@@ -21,7 +23,6 @@
 - [Hardening checks fail closed](hardening-checks-fail-closed.md) — artefact checks answer Expected<Opt<Str>, Str>; unreadable = refused; check_unreadable_ffi case
 - [spp.toml feature schema](spp-toml-feature-schema.md) — schema-checked; features::Enabled
 - [Float literal bounds are exact](float-literal-bounds-exact.md) — E16 on the exact written value, not rounding; WriteFloat writes integers exactly
-- [BigDec::ToString is a fraction](bigdec-tostring-is-rational.md) — "5/4"; use Decimal()
 - [ARM narrow atomics miscompare](arm-narrow-atomics-sync-libcall-extension.md) — pre-v6: LLVM assumes __sync_* results zero-extended, libgcc sign-extends; U8 > 127 fails
 - [musl programs need libgcc_s](musl-programs-need-libgcc-s.md) — __gcc_personality_v0; bare Alpine needs `apk add libgcc`, not an sppc gap
 - [ffi params in the C ABI](ffi-struct-params-c-abi.md) — structs byval/by pointer on ppc32, m68k, s390x; small ints signext/zeroext per target; one-field structs are scalars, params and returns
@@ -39,5 +40,10 @@
 - [Debug info: line tables](debug-info-line-tables.md) — [binary.debug] info; CU per module, subprogram per body, location per statement; verify spp.o with dwarfdump 23; no .debug_names
 - [Source-line table](source-line-table.md) — crash-report lines: llvm_lines builds a table from spp.o's DWARF, keyed by name hash; no IR refs (BTI); LoadedObjectInfo for sections at 0
 - [Opaque struct layout cache](opaque-struct-layout-cache.md) — never size a registered-but-unfilled struct: LLVM caches an empty layout per module; Opt[BigInt] had a [0 x i8] payload
+- [Special lowering, matching layout](special-lowering-needs-matching-layout.md) — lowering, layout, debug info switch over ShapeOf (TypeShape); drift mismeasured Ptr[T], int24, Generated
 - [Builtin coroutine bodies](builtin-coroutine-bodies.md) — mock gens are never analysed: SetOwnedAtSuspend per gen; a by-move self slot holds the value, no load
 - [Float checks shape](float-checks-shape.md) — one hot uno(r-r) branch, cold classifier; deferral reads only the hot flag (0x23); +-* checks elided into their checked users
+- [Hash-table intrinsics](hash-table-intrinsics.md) — *mul_wide is (low, high); byte masks bit i = byte i; unaligned index in bytes, prefetch index in Ts; lanes 1-64, locality 0-3
+- [LLVM optimisation hints](llvm-optimisation-hints.md) — index GEPs inbounds (not MemOpsAddress: prefetch), tag loads !range; no lifetime/mustprogress/willreturn/TBAA on purpose
+- [LLVM large aggregate values crash](llvm-large-aggregate-values-crash.md) — >= 65536-element first-class load/store/arg segfaults llc; spp emits arrays as SSA values
+- [Comp args kept](comp-time-intrinsic-comp-args-kept.md) — CompTimeCtx::GnCompArgs unused but kept for future builtins; not dead code

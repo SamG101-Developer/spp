@@ -11,6 +11,13 @@ use(spp::lex, class RawToken);
 
 namespace spp::lex {
   SPP_EXP_FUN auto TokToString(SppTokenType token) noexcept -> Str;
+
+  /// The binary operator a spelling is ("+", "<=", "and"), among those a compile-time expression can be: arithmetic,
+  /// bitwise, comparisons, "and"/"or". Spelled as "TokToString" spells them.
+  SPP_EXP_FUN auto BinaryOperatorOf(StrView spelling) -> Opt<SppTokenType>;
+
+  /// Whether a binary operator yields "Bool": the comparisons and "and"/"or".
+  SPP_EXP_FUN auto IsBoolYieldingOperator(SppTokenType token) noexcept -> bool;
 }
 
 // TODO: Rename all constants to kConstant format.
@@ -77,7 +84,6 @@ SPP_EXP_CLS enum class spp::lex::RawTokenType {
   KW_RET,
   KW_EXIT,
   KW_SKIP,
-  KW_DEFER,
   KW_IS,
   KW_AS,
   KW_OR,
@@ -89,6 +95,7 @@ SPP_EXP_CLS enum class spp::lex::RawTokenType {
   KW_RES,
   KW_AWAIT,
   KW_CAPS,
+  KW_DYN,
 };
 
 /// The composed tokens that are registered on TokenAst ASTs. These are used in
@@ -124,7 +131,6 @@ SPP_EXP_CLS enum class spp::lex::SppTokenType {
   KW_RET,
   KW_EXIT,
   KW_SKIP,
-  KW_DEFER,
   KW_IS,
   KW_AS,
   KW_OR,
@@ -136,6 +142,7 @@ SPP_EXP_CLS enum class spp::lex::SppTokenType {
   KW_RES,
   KW_AWAIT,
   KW_CAPS,
+  KW_DYN,
 
   TK_EQ,
   TK_NE,
@@ -236,7 +243,6 @@ SPP_EXP_FUN auto spp::lex::TokToString(
     case SppTokenType::KW_RET: return "ret";
     case SppTokenType::KW_EXIT: return "exit";
     case SppTokenType::KW_SKIP: return "skip";
-    case SppTokenType::KW_DEFER: return "defer";
     case SppTokenType::KW_IS: return "is";
     case SppTokenType::KW_AS: return "as";
     case SppTokenType::KW_OR: return "or";
@@ -248,6 +254,7 @@ SPP_EXP_FUN auto spp::lex::TokToString(
     case SppTokenType::KW_RES: return "res";
     case SppTokenType::KW_AWAIT: return "await";
     case SppTokenType::KW_CAPS: return "caps";
+    case SppTokenType::KW_DYN: return "dyn";
     case SppTokenType::TK_EQ: return "==";
     case SppTokenType::TK_NE: return "!=";
     case SppTokenType::TK_GT: return ">";
@@ -303,5 +310,38 @@ SPP_EXP_FUN auto spp::lex::TokToString(
     case SppTokenType::TK_NEWLINE: return "\n";
     case SppTokenType::SP_NO_TOK: return "";
     default: return "";
+  }
+}
+
+SPP_EXP_FUN auto spp::lex::BinaryOperatorOf(
+  const StrView spelling) -> Opt<SppTokenType> {
+  for (const auto token : {
+         SppTokenType::TK_ADD, SppTokenType::TK_SUB,
+         SppTokenType::TK_MUL, SppTokenType::TK_DIV,
+         SppTokenType::TK_REM, SppTokenType::TK_BIT_XOR,
+         SppTokenType::TK_BIT_IOR, SppTokenType::TK_BIT_AND,
+         SppTokenType::TK_BIT_SHL, SppTokenType::TK_BIT_SHR,
+         SppTokenType::TK_EQ, SppTokenType::TK_NE,
+         SppTokenType::TK_LT, SppTokenType::TK_LE,
+         SppTokenType::TK_GT, SppTokenType::TK_GE,
+         SppTokenType::KW_AND, SppTokenType::KW_OR
+       }) {
+    if (TokToString(token) == spelling) { return token; }
+  }
+  return Nullopt;
+}
+
+SPP_EXP_FUN auto spp::lex::IsBoolYieldingOperator(
+  const SppTokenType token) noexcept -> bool {
+  switch (token) {
+    case SppTokenType::TK_EQ:
+    case SppTokenType::TK_NE:
+    case SppTokenType::TK_LT:
+    case SppTokenType::TK_LE:
+    case SppTokenType::TK_GT:
+    case SppTokenType::TK_GE:
+    case SppTokenType::KW_AND:
+    case SppTokenType::KW_OR: return true;
+    default: return false;
   }
 }

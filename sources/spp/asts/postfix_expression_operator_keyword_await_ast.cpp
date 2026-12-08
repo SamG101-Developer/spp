@@ -10,8 +10,10 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
+import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
@@ -101,27 +103,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantic
   // Map to the private "await_" method, so the wait
   // itself stays written in s++ rather than being built
   // here.
-  auto name = MakeUnique<IdentifierAst>(PosStart(), "await_");
-  auto field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
-    nullptr, std::move(name));
-  field->Source.Lowered = true;
-  auto member_access = PostfixExpressionAst::NewOverAnalysedLhs(
-    AstClone(Lhs), std::move(field));
-
-  // Convert the "await_" field into a function call by
-  // applying the "()"; there are no arguments that this
-  // function can receive.
-  auto arg_group = MakeUnique<FunctionCallArgumentGroupAst>(
-    nullptr, Vec<Unique<FunctionCallArgumentAst>>(), nullptr);
-  auto func_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
-    nullptr, std::move(arg_group), nullptr);
-  func_call->Source.OriginalExpr = this;
-
-  // Analyse the function call to the private "await_"
-  // method, which the lowered access may call.
-  _MappedFn = MakeUnique<PostfixExpressionAst>(
-    std::move(member_access), std::move(func_call));
-  _MappedFn->Stage7_AnalyseSemantics(sm, meta);
+  _MappedFn = analyse::utils::operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), "await_", Vec<Unique<ExpressionAst>>(), sm, meta, true);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
@@ -139,7 +122,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
     if (const auto sym = sm->CurrentScope->FindVarSymbolOutermost(*lhs).first; sym != nullptr) {
       auto &loans = memory_state::LoansOf(*sm->CurrentScope);
       if (handle_sym != nullptr) {
-        memory_state::TransferLoans(loans, *sym, *handle_sym, handle_sym == meta->AssignmentTargetSymbol);
+        memory_state::TransferLoans(loans, *sym, *handle_sym, mem_utils::IsBeingDeclared(handle_sym, *meta));
       }
       else { memory_state::ReleaseLoans(loans, *sym); }
     }

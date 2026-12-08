@@ -12,7 +12,7 @@ permissions: { }
 jobs:
   cppcheck:
     name: Cppcheck
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -34,32 +34,20 @@ jobs:
       - name: Set up Python and load pins
         uses: ./.github/actions/setup-python
 
-      # Keyed on the pinned commit and the script that builds
-      # it, so a change to either rebuilds.
-      - name: Cache cppcheck
-        id: cppcheck-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.tools/cppcheck
-          key: cppcheck-${{ runner.os }}-${{ env.CPPCHECK_COMMIT }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/setup/install-cppcheck.sh') }}
-
-      # Only needed to build cppcheck itself: the runner's own
-      # GCC compiles it, and no project toolchain is set up.
-      - name: Install CMake & Ninja (cache miss)
-        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
-        uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # v4.5.0-rc3
+      # Only needed to build cppcheck on a cache miss (the runner's
+      # own GCC compiles it, no project toolchain is set up), but
+      # cached-tool installs inside itself, so it comes first.
+      - name: Install CMake & Ninja
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: ${{ env.CMAKE_VERSION }}
           ninjaVersion: ${{ env.NINJA_VERSION }}
 
-      # Build the cppcheck binary, and cache it. This will be
-      # reused by all subsequent jobs (unless the key changes).
-      - name: Build cppcheck (cache miss)
-        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-cppcheck.sh
-
-      - name: Expose cppcheck
-        run: echo "$SPP_CI_CPPCHECK_PREFIX/bin" >> "$GITHUB_PATH"
+      - name: Set up cppcheck
+        uses: ./.github/actions/cached-tool
+        with:
+          tool: cppcheck
+          script: .github/scripts/setup/install-cppcheck.sh
 
       # Findings fail the job. The rule selection lives in the
       # script and in .cppcheck-suppressions.

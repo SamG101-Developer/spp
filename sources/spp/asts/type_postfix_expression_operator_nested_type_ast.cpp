@@ -62,22 +62,6 @@ auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::ToString() const -> 
   SPP_STRING_END;
 }
 
-auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::NsParts() const -> Vec<IdentifierAst const*> {
-  return {};
-}
-
-auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::NsParts() -> Vec<IdentifierAst*> {
-  return {};
-}
-
-auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::TypeParts() const -> Vec<TypeIdentifierAst const*> {
-  return {Name.get()};
-}
-
-auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::TypeParts() -> Vec<TypeIdentifierAst*> {
-  return {Name.get()};
-}
-
 auto spp::asts::TypePostfixExpressionOperatorNestedTypeAst::NsPartsInto(
   Vec<IdentifierAst const*>&) const -> void {
 }

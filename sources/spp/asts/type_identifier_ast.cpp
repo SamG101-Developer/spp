@@ -16,6 +16,7 @@ import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.packs;
+import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -63,6 +64,15 @@ namespace spp::asts {
   /// way (a variant, a namespaced name) answers yes, so it is looked at
   /// properly; this only spares the common case its sup lookup.
   static auto MayHoldWrittenBorrow(TypeAst const &type) -> bool;
+
+  /// The instances, by identity, whose arguments have passed their checks against their parameters: the type
+  /// arguments' constraints, from the pre-analysis stage unless a substituted type is read
+  /// ("SkipSubstitutedConstraintChecks"), and the comp arguments' types, once the sups are attached
+  /// ("GenericSolver::Solve"). A check is the instance's, so a name whose instance another name checked is not checked
+  /// again ("TypeIdentifierAst::_RecheckArgs"). Only a check that passed is recorded. Per compile
+  /// ("TypeIdentifierAst::ClearCompileState"). Here, not in the class: a static "Set" member ICEs GCC.
+  static auto TypeArgsChecked = Set<analyse::scopes::TypeId>();
+  static auto CompArgsChecked = Set<analyse::scopes::TypeId>();
 }
 
 auto spp::asts::MayHoldWrittenBorrow(TypeAst const &type) -> bool {
@@ -87,15 +97,23 @@ auto spp::asts::TypeIdentifierAst::FromString(
 
 spp::asts::TypeIdentifierAst::TypeIdentifierAst(
   const std::size_t pos,
-  decltype(Name) &&name,
+  Str &&name,
+  decltype(GnArgGroup) generic_arg_group) :
+  TypeIdentifierAst(pos, std::move(name), spp::utils::Intern(name), std::move(generic_arg_group)) {
+}
+
+spp::asts::TypeIdentifierAst::TypeIdentifierAst(
+  const std::size_t pos,
+  Str &&name,
+  const spp::utils::InternedId name_id,
   decltype(GnArgGroup) generic_arg_group) :
   Name(std::move(name)),
   GnArgGroup(std::move(generic_arg_group)),
   _Pos(pos),
+  _NameId(name_id),
   _IsNeverType(false),
   _IsSelfType(false),
   _HasAnalysed(false),
-  _Resolved(false),
   _IsSourceWritten(false) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnArgGroup);
   if (Name == "Self") { _IsSelfType = true; }
@@ -129,7 +147,7 @@ auto spp::asts::TypeIdentifierAst::Equals(
 
 auto spp::asts::TypeIdentifierAst::PosStart() const -> std::size_t {
   // Use the static pos field, unless this replaces a written type.
-  if (_HasSourceSpan) { return _SpanStart; }
+  if (_HasSourceSpan()) { return _SpanStart; }
   return _Pos;
 }
 
@@ -137,25 +155,31 @@ auto spp::asts::TypeIdentifierAst::PosEnd() const -> std::size_t {
   // Use the "]" of the generic arguments written after the name,
   // else the name. Arguments the compiler filled in have no "]"
   // of their own, or one that is not after this name.
-  if (_HasSourceSpan) { return _SpanEnd; }
+  if (_HasSourceSpan()) { return _SpanEnd; }
   const auto name_end = _Pos + Name.length();
-  const auto tok_r = GnArgGroup != nullptr ? GnArgGroup->TokR.get() : nullptr;
+  const auto tok_r = GnArgGroup->TokR.get();
   return tok_r != nullptr and tok_r->PosStart() >= name_end ? tok_r->PosEnd() : name_end;
 }
 
 auto spp::asts::TypeIdentifierAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto t = MakeUnique<TypeIdentifierAst>(
-    _Pos,
-    Str(Name),
-    AstClone(GnArgGroup));
-  t->_IsNeverType = _IsNeverType;
-  t->_IsSourceWritten = _IsSourceWritten;
-  t->_IsPackPosition = _IsPackPosition;
-  t->_StampedTypeId = _StampedTypeId;
-  t->_StampedTemplateId = _StampedTemplateId;
-  CopySourceSpanTo(*t);
+  auto t = MakeUnique<TypeIdentifierAst>(_Pos, Str(Name), _NameId, AstClone(GnArgGroup));
+  _CopyStateTo(*t);
   return t;
+}
+
+auto spp::asts::TypeIdentifierAst::CloneShared() const -> Shared<Ast> {
+  auto t = MakeShared<TypeIdentifierAst>(_Pos, Str(Name), _NameId, AstClone(GnArgGroup));
+  _CopyStateTo(*t);
+  return t;
+}
+
+auto spp::asts::TypeIdentifierAst::_CopyStateTo(TypeIdentifierAst &t) const -> void {
+  t._IsNeverType = _IsNeverType;
+  t._IsSourceWritten = _IsSourceWritten;
+  t._IsPackPosition = _IsPackPosition;
+  t._StampedTemplateId = _StampedTemplateId;
+  CopyTypeStateTo(t);
 }
 
 auto spp::asts::TypeIdentifierAst::ToString() const -> Str {
@@ -168,92 +192,11 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   // Todo: Add higher order generic checks into the unit tests (self and generic type).
   IMPORT_UTILS;
-  auto *solved_instance = static_cast<TypeSymbol*>(nullptr);
+  auto solved_instance = analyse::scopes::TypeId(nullptr);
+  const auto scope = _AnalysisScope(sm, meta);
 
-  // Reject abstract types everywhere except the few positions that name a type without ever producing a value of it.
-  // Only allow an abstract self if we are in the abstract class itself. For example, `Clone::clone_from` must be allowed
-  // to use `Clone::clone` as the default, which returns "Self", but will never be used from `Clone`, but rather the
-  // implementation type.
-  const auto check_abstract = [&](Scope const &scope) {
-    // Judged from pre-analysis on. Signatures are compared by identity ("fn_signatures::SameSignature"), which makes
-    // nothing, so the answer does not depend on whether instantiations can still be made (code generation).
-    if (meta->AllowAbstractType or meta->CurrentStage<CompilerStage::kPreAnalyseSemantics) { return; }
-    const auto resolved_sym = scope.FindTypeSymbol(this);
-    if (resolved_sym == nullptr or resolved_sym->IsGn() or resolved_sym->LinkedScope == nullptr) { return; }
-
-    // An instance still naming an unbound parameter ("Vec[Box[T]]"
-    // in "Box"'s own generic sup) is not yet a type with a fixed
-    // set of superimpositions, some of which depend on what the
-    // parameter becomes, so whether it is abstract is not yet
-    // known. Each concrete instance is checked where it is made.
-    const auto resolved = TypeRef::Of(*this, scope);
-    if (not type_predicates::IsTypeConcrete(resolved)) { return; }
-
-    // The type is abstract, or holds one by value ("C[A]" with an
-    // attribute "t: T"): a value of it needs a value of the
-    // abstract type, which cannot exist. Naming one as a generic
-    // argument does not ("B[A]" with no such attribute).
-    // A method left unimplemented by an error already reported (a
-    // failed extension block, in a recovering compile) does not
-    // count: the use would only repeat that error, once per use.
-    const auto unexplained = [](Scope const &type_scope) {
-      return type_members::GetUnimplementedAbstractMethods(type_scope)
-        | genex::views::filter([&](auto const *fn) {
-          return not type_members::IsLeftUnimplementedByAnError(type_scope, *fn);
-        })
-        | genex::to<Vec>();
-    };
-    const auto is_abstract = [&unexplained](TypeRef const &held) {
-      auto const *const linked = held.Symbol->LinkedScope;
-      return linked != nullptr and not unexplained(*linked).empty();
-    };
-    const auto abstract = type_members::FindHeldByValue(resolved, scope, is_abstract);
-    if (abstract.Symbol == nullptr) { return; }
-    const auto unimplemented = unexplained(*abstract.Symbol->LinkedScope);
-    const auto self_sym = sm->CurrentScope->FindSelfSymbol();
-    if (self_sym == nullptr or self_sym->LinkedScope != resolved_sym->LinkedScope) {
-      Raise<SppAbstractTypeUseError>(ERR_ARGS(*this, *unimplemented[0]));
-    }
-  };
-
-  // A borrow is never stored in a value, so it cannot be a generic argument: "Vec[&Str]" would store one. A generator's
-  // arguments (its yield) and a function type's (its signature) name a borrow without storing it, so they, and
-  // everything inside them (the "(&T, &T)" in "FunRef[(&T, &T), Bool]"), are exempt ("AllowBorrowedTypeArgs"). Read off
-  // the sups, so judged once they are attached. Only a borrow written in source is judged: the types the compiler builds
-  // (a variant's "Var[&A, B]", a variadic's tuple, a closure's type) and the ones an instantiation
-  // substitutes name a borrow judged where it was written (an explicit function argument is judged at its call). A
-  // type with a field of the argument ("Opt[&Str]") is made, and its field judged, before stage 6: that is reported at
-  // the written borrow too ("ClassAttributeAst", "InstantiatedFrom").
-  const auto check_borrowed_args = [&](Scope const &scope, TypeSymbol *tmpl) {
-    if (not _IsSourceWritten or meta->AllowBorrowedTypeArgs) { return; }
-    if (meta->CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
-    for (auto const *const arg : GnArgGroup->GetTypeArgs()) {
-      // A variant holding a borrow ("&Str or None") stores it as well.
-      if (not type_predicates::IsTypeBorrowed(*arg->TypeVal, scope)) { continue; }
-      if (tmpl == nullptr) { tmpl = member_lookup::FindTypeSymbolOrError(scope, *WithoutGns()->As<TypeIdentifierAst>()); }
-      if (marker_sups::HoldsNoValueOfItsArgs(*tmpl, scope)) { return; }
-      Raise<SppSecondClassBorrowViolationError>(ERR_ARGS(*arg->TypeVal, *arg->TypeVal, "generic argument"));
-    }
-  };
-
-  // A type pack ("..Ts") is a list of types, not a type (D2): only a generic argument ("Tup[Ts]") or a variadic
-  // parameter's element type ("..xs: Ts") may name it, as the parser marks ("MarkPackPosition"). An instance binds it,
-  // so only a template's written use is judged. The name is resolved once, with the symbol the main path finds, as a
-  // lookup per analysis of every written type is not free: the pack it names is kept ("_TypePack", not cloned, as an
-  // instance binds it), for the analyses after, which return early. The first is often before the check applies (a
-  // signature's types are resolved while sups are attached).
-  const auto check_type_pack = [&] {
-    if (_TypePack == nullptr or meta->CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
-    Raise<SppPackNotTypeError>(ERR_ARGS(*this, *_TypePack->Name));
-  };
-  const auto find_type_pack = [&](TypeSymbol const &sym) {
-    if (not _IsSourceWritten or _IsPackPosition or not GnArgGroup->Args.empty()) { return; }
-    if (sym.IsGn() and sym.IsVariadic and sym.AsBound() == &sym) { _TypePack = &sym; }
-  };
-
-  // An analysed node is still checked: a symbol's cached qualified name is shared, and can first be analysed where an
-  // abstract type is allowed (a function type's arguments), then reached where it is not (an attribute's type). A
-  // signature's types are first analysed before the sups are attached, so the borrow check is made on the way back.
+  // An analysed node is still checked: a signature's types are first analysed before the sups are attached, so the
+  // borrow check is made on the way back.
 
   // A provisional resolution is made again, once, now the sups are attached: as the analysis before it, from the start.
   if (_HasAnalysed and _Provisional and meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
@@ -263,9 +206,8 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
 
   if (_HasAnalysed) {
     _RecheckArgs(sm, meta);
-    check_abstract(meta->TypeAnalysisTypeScope ? *meta->TypeAnalysisTypeScope : *sm->CurrentScope);
-    check_borrowed_args(meta->TypeAnalysisTypeScope ? *meta->TypeAnalysisTypeScope : *sm->CurrentScope, nullptr);
-    check_type_pack();
+    _CheckBorrowedArgs(*scope, nullptr, meta);
+    _CheckTypePack(meta);
     return;
   }
 
@@ -275,12 +217,11 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // is instantiated (E109).
   const auto _depth = monomorphization::InstantiationDepth(*this);
   RaiseIf<SppHigherOrderGenericsNotSupportedError>(
-    IsSelfType() and GnArgGroup != nullptr and not GnArgGroup->Args.empty(),
+    IsSelfType() and not GnArgGroup->Args.empty(),
     ERR_ARGS(*this, *GnArgGroup));
   if (IsSelfType() and meta->CurrentStage < CompilerStage::kAnalyseSemantics) {
     if (meta->CurrentStage >= CompilerStage::kLoadSupScopes) {
-      const auto self_scope = meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
-      ignore = member_lookup::FindTypeSymbolOrError(*self_scope, *this);
+      ignore = member_lookup::FindTypeSymbolOrError(*scope, *this);
     }
     _HasAnalysed = true;
     return;
@@ -289,17 +230,22 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // Determine the scope and get the type symbol.
   // Resolved once: a name carrying the identity it resolved to where it was written keeps that meaning - through this
   // scope's binding of it, if there is one - rather than being looked up again by its spelling here, where the same
-  // spelling can name something else (a caller's "T" substituted into a callee whose own parameter is "T"). It is still
-  // checked for being abstract, as an analysed node is.
+  // spelling can name something else (a caller's "T" substituted into a callee whose own parameter is "T").
   if (_StampedTypeId != nullptr and GnArgGroup->Args.empty()
     and sm->CurrentScope->FindBoundTypeSymbolById(_StampedTypeId) != nullptr) {
     _HasAnalysed = true;
-    check_abstract(meta->TypeAnalysisTypeScope ? *meta->TypeAnalysisTypeScope : *sm->CurrentScope);
-    check_type_pack();
+    _CheckTypePack(meta);
     return;
   }
 
-  const auto scope = meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
+  // A compiler-built name (read back from an identity, "type_resolution::ReadType") carries its arguments named and
+  // stamped, so where its checks are skipped and nothing is provisional, an instance found through its stamp is what
+  // the full path would find. Not marked analysed: an analysis that does check resolves it then.
+  if (_StampedTypeId != nullptr and not _IsSourceWritten and meta->SkipSubstitutedConstraintChecks
+    and meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics
+    and sm->CurrentScope->FindBoundTypeSymbolById(_StampedTypeId) != nullptr) {
+    return;
+  }
 
   // Using a postfix type expression before stage 5 is
   // currently an error, because nested types are not
@@ -313,8 +259,8 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
     *scope, *WithoutGns()->As<TypeIdentifierAst>());
   _ResolvedSym = type_sym;
   _RecheckedAt = meta->CurrentStage;
-  find_type_pack(*type_sym);
-  check_type_pack();
+  _FindTypePack(*type_sym);
+  _CheckTypePack(meta);
 
   // Use the hook to record information for the resolution and
   // completion plugin.
@@ -337,121 +283,162 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // "use".
   if (not type_sym->IsGn()) { _StampedTemplateId = NameTypeIdOf(*type_sym->InstanceTemplate()); }
 
-  // Which modules can name a package is known from the start, unlike visibility.
-  if (_IsSourceWritten and type_sym->ScopeDefinedIn != nullptr and type_sym->Name->Name == Name) {
-    visibility_utils::CheckPackageAccess(*type_sym, *type_sym->ScopeDefinedIn, *this, *sm, *meta);
-  }
+  // Which modules can name the package it is in, and its visibility ("_CheckAccess").
+  _CheckAccess(*type_sym, sm, meta);
 
-  // Visibility is on a class's symbol from stage 5, so a name read before then (a signature's or an attribute's type)
-  // is checked once every module has finished it. A generic parameter has none of its own: it is its argument.
-  if (_IsSourceWritten and type_sym->ScopeDefinedIn != nullptr and type_sym->Name->Name == Name) {
-    if (meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics) { _CheckVisibility(*type_sym, sm, meta); }
-    else if (not meta->IgnoreAccessModifierViolations and not type_sym->IsGn()) {
-      _PendingVisibility.push_back({.Written = AstClone(this), .Sym = type_sym, .From = sm->CurrentScope});
-    }
-  }
-
-  const auto no_gn_params = GenericParameterGroupAst::NewEmpty();
-  auto *const gn_param_group = type_sym->GnParams() != nullptr ? type_sym->GnParams() : no_gn_params.get();
+  static const auto no_gn_params = GenericParameterGroupAst::NewEmpty();
+  auto const *const gn_param_group = type_sym->GnParams() != nullptr ? type_sym->GnParams() : no_gn_params.get();
 
   if (not type_sym->IsGn()) {
-    // An exempt type ("check_borrowed_args") makes its arguments, and
+    // An exempt type ("_CheckBorrowedArgs") makes its arguments, and
     // everything inside them, exempt: while they are named (which
     // analyses them) and analysed. Only asked when a borrow may be
     // written in them, as reading the sups is not free.
     const auto names_only = _NamesOnly(*type_sym, sm, meta);
-
-    // Name all the generic arguments.
-    const auto name_args = [&] {
-      GnArgGroup = generic_inference::NamedGnArgs(
-        *GnArgGroup, *gn_param_group, type_sym->LinkedScope, *this, *sm, *meta);
-    };
-    if (names_only) {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->AllowBorrowedTypeArgs = true;
-      name_args();
-    }
-    else { name_args(); }
+    _NameArgs(*type_sym, *gn_param_group, names_only, sm, meta);
 
     // Analyse the generic arguments. Naming an abstract type as
     // one ("B[A]") produces no value of it; an instantiation that
     // holds one in an attribute is checked there, where the value
     // would be.
-    if (meta->SkipTypeAnalysisGnChecks) { return; }
+    // Skipping the generic checks leaves a template with parameters not a type yet ("Vec" named bare, its arguments
+    // filled where it is used), so it is not marked analysed; one with none has nothing to skip, and is finished.
+    if (meta->SkipTypeAnalysisGnChecks and not gn_param_group->Params.empty()) { return; }
     meta->TypeAnalysisTypeScope = nullptr;
-    _AnalyseArgs(names_only, sm, meta);
-    if (not names_only) { check_borrowed_args(*sm->CurrentScope, type_sym); }
+    _AnalyseArgs(*GnArgGroup, names_only, sm, meta);
+    if (not names_only) { _CheckBorrowedArgs(*sm->CurrentScope, type_sym, meta); }
 
-    // Solve the arguments not written: from an object initializer's
-    // attributes, the constraints and the defaults.
-    if (not gn_param_group->Params.empty()) {
-      // An alias's attributes are its class's, in the class's terms:
-      // read through the alias's target, they name the
-      // alias's own parameters.
-      auto solver = generic_inference::GenericSolver(*gn_param_group, *type_sym->LinkedScope, *sm, *meta);
-      if (const auto target = type_sym->AliasTargetId(); target != nullptr) {
-        solver.ReadDeclaredWith(InstanceBindings(TypeRef::Of(target, *sm->CurrentScope)));
-      }
-      solver.Give(std::move(GnArgGroup->Args));
-      for (auto &&[name, source, target] : std::exchange(_AttributeEquations, {})) {
-        solver.Unify(name, std::move(source), std::move(target));
-      }
-      solver.Solve(*this);
-      _TypeArgsChecked = meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics
-        and not meta->SkipSubstitutedConstraintChecks;
-      _CompArgsChecked = meta->CurrentStage >= CompilerStage::kAttachSupScopes;
-
-      // The arguments are written into this name to be shown and
-      // read again, recording what they mean, so they are not
-      // analysed again; an instance made already is found by the
-      // solution's identity, so they are not keyed again either.
-      // A variant is keyed by its normalised members instead.
-      const auto is_variant = type_predicates::IsTypeVariant(
-        TypeRef::ForKindCheck(*type_sym, *sm->CurrentScope), *sm->CurrentScope);
-      if (const auto solved = solver.SolvedArgsId(); solved != nullptr and not is_variant) {
-        solved_instance = sm->CurrentScope->FindTypeSymbolById(
-          InstanceIdOfArgs(*type_sym->InstanceTemplate(), solved));
-      }
-      GnArgGroup->Args = solver.TakeArgs();
-    }
+    // Solve the arguments not written: from the evidence a use site
+    // handed this name, the constraints and the defaults.
+    if (not gn_param_group->Params.empty()) { solved_instance = _SolveArgs(*type_sym, sm, meta); }
   }
   else {
     RaiseIf<SppHigherOrderGenericsNotSupportedError>(
-      GnArgGroup != nullptr and not GnArgGroup->Args.empty(),
+      not GnArgGroup->Args.empty(),
       ERR_ARGS(*this, *GnArgGroup));
   }
 
-  // A variant is the set of its members, so it is written as its identity has it ("VariantKey"): duplicates
-  // collapsed ("Str or S32 or Str" is "Str or S32"), a nested variant flattened into its parent, a bound pack's
-  // elements in place, and the members in the identity's one order, which is also their tags' (the identity is the
-  // only thing that orders them, so a written variant, one spelled back from an identity and the tags all agree).
-  // Each member keeps its argument as written where there is one, else is spelled from its identity.
-  if (GnArgGroup != nullptr and not GnArgGroup->GetTypeArgs().empty() and type_sym->UseTarget()->Alias == nullptr
-    and type_predicates::IsTypeVariant(TypeRef::ForKindCheck(*type_sym, *sm->CurrentScope), *sm->CurrentScope)) {
-    auto members = Vec<Shared<TypeAst>>();
-    const auto id = sm->CurrentScope->TypeIdOf(*this);
-    if (id != nullptr and analyse::scopes::HeaderOf(id).Kind == analyse::scopes::TypeKey::Tag::Variant) {
-      auto written = Vec<Pair<analyse::scopes::TypeId, Shared<TypeAst>>>();
-      for (auto const *const arg : GnArgGroup->GetTypeArgs()) {
-        written.emplace_back(sm->CurrentScope->TypeIdOf(*arg->TypeVal), arg->TypeVal);
-      }
-      for (const auto member : analyse::scopes::HeaderOf(id).VariantMembers) {
-        const auto as_written = genex::find_if(written, [member](auto const &w) { return w.first == member; });
-        members.emplace_back(as_written != written.end() ? as_written->second : sm->CurrentScope->TypeAstOf(member));
-        if (members.back() == nullptr) { members.clear(); break; }
-      }
-    }
-    if (not members.empty()) {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->TypeAnalysisTypeScope = scope;
-      GnArgGroup->Args.clear();
-      for (auto &member : members) {
-        member->Stage7_AnalyseSemantics(sm, meta);
-        GnArgGroup->Args.emplace_back(GenericArgumentAst::NewType(nullptr, std::move(member)));
-      }
-    }
-  }
+  // Its instantiation, found or made by identity ("_FindOrMakeInstance").
+  _FindOrMakeInstance(*type_sym, solved_instance, sm, meta);
 
+  // The stringification is dropped rather than kept, because this pass is what settles the value it was built from;
+  // the next reader rebuilds it once and every reader after that shares it, for as long as the value stands.
+  // Resolved once, here, where it is written: the identity a plain name resolved to is recorded, and every later read
+  // (a copy substituted into another scope included) reads that identity through its own bindings
+  // ("Scope::FindBoundTypeSymbolById") rather than the spelling.
+  // A generic template named bare is not a type yet: its arguments are filled in place (inferred from an object
+  // initializer's attributes, or its defaults), after which the name means an instantiation, so it records nothing.
+  if (GnArgGroup->Args.empty() and _StampedTypeId == nullptr) { type_resolution::StampTypeParts(*this, *scope); }
+
+  // Its instance is known now: the checks the solve made are its.
+  _MarkChecked(meta);
+  _HasAnalysed = true;
+  _Provisional = _ResolvedProvisionally(meta);
+  _CachedStringification.clear();
+}
+
+auto spp::asts::TypeIdentifierAst::_CheckBorrowedArgs(
+  Scope const &scope, TypeSymbol *tmpl, CompilerMetaData const *meta) const -> void {
+  IMPORT_UTILS;
+  // A borrow is never stored in a value, so it cannot be a generic argument: "Vec[&Str]" would store one. A generator's
+  // arguments (its yield) and a function type's (its signature) name a borrow without storing it, so they, and
+  // everything inside them (the "(&T, &T)" in "FunRef[(&T, &T), Bool]"), are exempt ("AllowBorrowedTypeArgs"). Read off
+  // the sups, so judged once they are attached. Only a borrow written in source is judged: the types the compiler builds
+  // (a variant's "Var[&A, B]", a variadic's tuple, a closure's type) and the ones an instantiation
+  // substitutes name a borrow judged where it was written (an explicit function argument is judged at its call). A
+  // type with a field of the argument ("Opt[&Str]") is made, and its field judged, before stage 6: that is reported at
+  // the written borrow too ("ClassAttributeAst", "InstantiatedFrom").
+  if (not _IsSourceWritten or meta->AllowBorrowedTypeArgs) { return; }
+  if (meta->CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
+  for (auto const *const arg : GnArgGroup->GetTypeArgs()) {
+    // A variant holding a borrow ("&Str or None") stores it as well.
+    if (not type_predicates::IsTypeBorrowed(*arg->TypeVal, scope)) { continue; }
+    if (tmpl == nullptr) { tmpl = member_lookup::FindTypeSymbolOrError(scope, *WithoutGns()->As<TypeIdentifierAst>()); }
+    if (marker_sups::HoldsNoValueOfItsArgs(*tmpl, scope)) { return; }
+    Raise<SppSecondClassBorrowViolationError>(ERR_ARGS(*arg->TypeVal, *arg->TypeVal, "generic argument"));
+  }
+}
+
+auto spp::asts::TypeIdentifierAst::_CheckTypePack(
+  CompilerMetaData const *meta) const -> void {
+  IMPORT_UTILS;
+  // A type pack ("..Ts") is a list of types, not a type (D2): only a generic argument ("Tup[Ts]") or a variadic
+  // parameter's element type ("..xs: Ts") may name it, as the parser marks ("MarkPackPosition"). An instance binds it,
+  // so only a template's written use is judged. The name is resolved once, with the symbol the main path finds, as a
+  // lookup per analysis of every written type is not free: the pack it names is kept ("_TypePack", not cloned, as an
+  // instance binds it), for the analyses after, which return early. The first is often before the check applies (a
+  // signature's types are resolved while sups are attached).
+  if (_TypePack == nullptr or meta->CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
+  Raise<SppPackNotTypeError>(ERR_ARGS(*this, *_TypePack->Name));
+}
+
+auto spp::asts::TypeIdentifierAst::_FindTypePack(
+  TypeSymbol const &sym) -> void {
+  // The pack a template's written use names, kept for the analyses after ("_CheckTypePack").
+  if (not _IsSourceWritten or _IsPackPosition or not GnArgGroup->Args.empty()) { return; }
+  if (sym.IsGn() and sym.IsVariadic and sym.AsBound() == &sym) { _TypePack = &sym; }
+}
+
+auto spp::asts::TypeIdentifierAst::_CheckAccess(
+  TypeSymbol &type_sym, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  IMPORT_UTILS;
+  // Which modules can name a package is known from the start, unlike visibility. Visibility is on a class's symbol
+  // from stage 5, so a name read before then (a signature's or an attribute's type) is checked once every module has
+  // finished it. A generic parameter has none of its own: it is its argument.
+  if (not _IsSourceWritten or type_sym.ScopeDefinedIn == nullptr or type_sym.Name->Name != Name) { return; }
+  visibility_utils::CheckPackageAccess(type_sym, *type_sym.ScopeDefinedIn, *this, *sm, *meta);
+  if (meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics) { _CheckVisibility(type_sym, sm, meta); }
+  else if (not meta->IgnoreAccessModifierViolations and not type_sym.IsGn()) {
+    _PendingVisibility.push_back({.Written = AstClone(this), .Sym = &type_sym, .From = sm->CurrentScope});
+  }
+}
+
+auto spp::asts::TypeIdentifierAst::_NameArgs(
+  TypeSymbol &type_sym, GenericParameterGroupAst const &params, const bool names_only,
+  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  IMPORT_UTILS;
+  if (not names_only) {
+    generic_inference::NameGnArgsIn(*GnArgGroup, params, type_sym.LinkedScope, *this, *sm, *meta);
+    return;
+  }
+  const auto _meta_guard = MetaGuard(meta);
+  meta->AllowBorrowedTypeArgs = true;
+  generic_inference::NameGnArgsIn(*GnArgGroup, params, type_sym.LinkedScope, *this, *sm, *meta);
+}
+
+auto spp::asts::TypeIdentifierAst::_ChecksDue(
+  CompilerMetaData const *meta) -> Pair<bool, bool> {
+  return {
+    meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics and not meta->SkipSubstitutedConstraintChecks,
+    meta->CurrentStage >= CompilerStage::kAttachSupScopes};
+}
+
+auto spp::asts::TypeIdentifierAst::_SolveArgs(
+  TypeSymbol &type_sym, ScopeManager *sm, CompilerMetaData *meta) -> analyse::scopes::TypeId {
+  IMPORT_UTILS;
+  auto solved_instance = analyse::scopes::TypeId(nullptr);
+  auto solver = generic_inference::GenericSolver(type_sym, *sm, *meta);
+  solver.Give(std::move(GnArgGroup->Args));
+  if (auto evidence = std::exchange(_Evidence, nullptr); evidence != nullptr) {
+    generic_inference::GiveEvidence(solver, std::move(*evidence), type_sym, *this, *sm);
+  }
+  solver.Solve(*this);
+
+  // The arguments are written into this name to be shown and
+  // read again, recording what they mean, so they are not
+  // analysed again; an instance made already is found by the
+  // solution's identity, so they are not keyed again either. A
+  // variant's identity is its members' set ("InstanceIdOfArgs").
+  if (const auto solved = solver.SolvedArgsId(); solved != nullptr) {
+    solved_instance = InstanceIdOfArgs(*type_sym.InstanceTemplate(), solved);
+  }
+  GnArgGroup->Args = solver.TakeArgs();
+  return solved_instance;
+}
+
+auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
+  TypeSymbol &type_sym, const analyse::scopes::TypeId solved, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  IMPORT_UTILS;
   // An instantiation is identified by its template and what
   // its arguments resolve to where they are written - not by
   // its spelling, which is all the symbol table keys on:
@@ -461,51 +448,24 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // arguments are read from the current scope: "scope" is
   // the namespace a qualified name ("main::Box[T=T]") is
   // resolved in.
-  auto *instance = static_cast<TypeSymbol*>(nullptr);
-  if (not GnArgGroup->Args.empty()) {
-    // Found, and made, under the identity's own template:
-    // through a "use" of a class, that is the class. One
-    // found by the solution's identity already is that
-    // instance; anything else is keyed from its arguments.
-    instance = solved_instance;
-    if (instance == nullptr) {
-      instance = monomorphization::FindOrMakeClsInstance(
-        *this, type_sym->InstanceTemplate()->SharedFromThis<TypeSymbol>(),
-        sm->CurrentScope->InstanceIdOf(*type_sym, GnArgGroup->GetAllArgs()), sm, meta);
-    }
+  // An instance either way: the solution's (a pack solved to no elements writes no argument), else the written
+  // arguments'. Found, and made, under the identity's own template: through a "use" of a class, that is the class.
+  const auto solved_is_instance = solved != nullptr and analyse::scopes::HeaderOf(solved).Kind == analyse::scopes::TypeKey::Tag::Inst;
+  if (solved_is_instance or not GnArgGroup->Args.empty()) {
+    const auto id = solved_is_instance ? solved : sm->CurrentScope->InstanceIdOf(type_sym, GnArgGroup->Args);
+    auto const *const instance = monomorphization::FindOrMakeClsInstance(
+      *this, type_sym.InstanceTemplate()->SharedFromThis<TypeSymbol>(), id, sm, meta);
 
     // Stamped with it, so a lookup of this name from anywhere finds this instantiation, re-read through the bindings of
     // the scope asking ("Scope::FindBoundTypeSymbolById") rather than by spelling.
     if (_StampedTypeId == nullptr) { _StampedTypeId = NameTypeIdOf(*instance); }
   }
-
-  // The generic substitution above may have created the scope this resolves to, so the symbol is re-fetched rather
-  // than reusing the base "type_sym" from before it existed.
-  if (not type_sym->IsGn()) { check_abstract(*scope); }
-
-  // The stringification is dropped rather than kept, because this pass is what settles the value it was built from;
-  // the next reader rebuilds it once and every reader after that shares it, for as long as the value stands.
-  // Resolved once, here, where it is written: the identity a plain name resolved to is recorded, and every later read
-  // (a copy substituted into another scope included) reads that identity through its own bindings
-  // ("Scope::FindBoundTypeSymbolById") rather than the spelling.
-  // A generic template named bare is not a type yet: its arguments are filled in place (inferred from an object
-  // initializer's attributes, or its defaults), after which the name means an instantiation, so it records nothing.
-  if (GnArgGroup->Args.empty()) {
-    if (auto *const resolved = scope->FindTypeSymbol(this); resolved != nullptr) {
-      type_resolution::StampType(*this, *resolved);
-    }
-  }
-
-  _HasAnalysed = true;
-  _Resolved = true;
-  _Provisional = _ResolvedProvisionally(meta);
-  _CachedStringification.clear();
 }
 
 auto spp::asts::TypeIdentifierAst::_ResolvedProvisionally(
   CompilerMetaData const *meta) const -> bool {
   IMPORT_UTILS;
-  if (meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics or GnArgGroup == nullptr) { return false; }
+  if (meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics) { return false; }
   return genex::any_of(GnArgGroup->Args, [](auto const &arg) {
     if (arg->CompVal != nullptr) { return comp_generics::NeedsSupScopesToType(*arg->CompVal); }
     auto const *const part = arg->TypeVal != nullptr ? arg->TypeVal->LastTypePart() : nullptr;
@@ -522,11 +482,11 @@ auto spp::asts::TypeIdentifierAst::_NamesOnly(
 }
 
 auto spp::asts::TypeIdentifierAst::_AnalyseArgs(
-  const bool names_only, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  GenericArgumentGroupAst &args, const bool names_only, ScopeManager *sm, CompilerMetaData *meta) -> void {
   const auto _meta_guard = MetaGuard(meta);
-  meta->AllowAbstractType = true;
+  meta->TypeAnalysisTypeScope = nullptr;
   if (names_only) { meta->AllowBorrowedTypeArgs = true; }
-  GnArgGroup->Stage7_AnalyseSemantics(sm, meta);
+  args.Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::TypeIdentifierAst::_RecheckArgs(
@@ -534,42 +494,38 @@ auto spp::asts::TypeIdentifierAst::_RecheckArgs(
   IMPORT_UTILS;
   // Once per stage: a check only becomes due when the stage moves on.
   if (_ResolvedSym == nullptr or _ResolvedSym->IsGn() or meta->CurrentStage <= _RecheckedAt) { return; }
-  if (meta->SkipTypeAnalysisGnChecks or GnArgGroup == nullptr) { return; }
+  if (meta->SkipTypeAnalysisGnChecks) { return; }
   _RecheckedAt = meta->CurrentStage;
 
   // The nested arguments first, as the analysis that resolved this name analysed them.
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->TypeAnalysisTypeScope = nullptr;
-    _AnalyseArgs(_NamesOnly(*_ResolvedSym, sm, meta), sm, meta);
-  }
+  const auto names_only = _NamesOnly(*_ResolvedSym, sm, meta);
+  _AnalyseArgs(*GnArgGroup, names_only, sm, meta);
 
-  // Then the argument checks not yet made, by solving again over the arguments the first analysis resolved, named and
-  // analysed as the first analysis gave them to its solve (which is what stamps each name with its parameter): given
-  // every argument, it infers nothing, and only checks ("GenericSolver::Solve").
-  const auto types_due = meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics
-    and not meta->SkipSubstitutedConstraintChecks;
-  const auto comps_due = meta->CurrentStage >= CompilerStage::kAttachSupScopes;
-  if ((not types_due or _TypeArgsChecked) and (not comps_due or _CompArgsChecked)) { return; }
+  // Then the argument checks not yet made, by solving again over the arguments the first analysis resolved: a copy named
+  // as the first solve was given them (naming stamps each comp argument with its parameter), not analysed again, as the
+  // line above rechecked them and the copy keeps their stamps. Given every argument, the solver infers nothing, and only
+  // checks ("GenericSolver::Solve").
+  const auto [types_due, comps_due] = _ChecksDue(meta);
+  const auto checked = [this](auto const &instances) {
+    return _StampedTypeId != nullptr and instances.contains(_StampedTypeId);
+  };
+  if ((not types_due or checked(TypeArgsChecked)) and (not comps_due or checked(CompArgsChecked))) { return; }
   auto const *const gn_params = _ResolvedSym->GnParams();
   if (gn_params != nullptr and not gn_params->Params.empty() and not GnArgGroup->Args.empty()) {
-    auto solver = generic_inference::GenericSolver(*gn_params, *_ResolvedSym->LinkedScope, *sm, *meta);
-    if (const auto target = _ResolvedSym->AliasTargetId(); target != nullptr) {
-      solver.ReadDeclaredWith(InstanceBindings(TypeRef::Of(target, *sm->CurrentScope)));
-    }
-    auto named = generic_inference::NamedGnArgs(*GnArgGroup, *gn_params, _ResolvedSym->LinkedScope, *this, *sm, *meta);
-    {
+    auto solver = generic_inference::GenericSolver(*_ResolvedSym, *sm, *meta);
+    const auto named_copy = [&] {
+      return generic_inference::NamedGnArgs(*GnArgGroup, *gn_params, _ResolvedSym->LinkedScope, *this, *sm, *meta);
+    };
+    auto named = [&] {
+      if (not names_only) { return named_copy(); }
       const auto _meta_guard = MetaGuard(meta);
-      meta->TypeAnalysisTypeScope = nullptr;
-      meta->AllowAbstractType = true;
-      if (_NamesOnly(*_ResolvedSym, sm, meta)) { meta->AllowBorrowedTypeArgs = true; }
-      named->Stage7_AnalyseSemantics(sm, meta);
-    }
+      meta->AllowBorrowedTypeArgs = true;
+      return named_copy();
+    }();
     solver.Give(std::move(named->Args));
     solver.Solve(*this);
   }
-  _TypeArgsChecked = _TypeArgsChecked or types_due;
-  _CompArgsChecked = _CompArgsChecked or comps_due;
+  _MarkChecked(meta);
 }
 
 auto spp::asts::TypeIdentifierAst::IsNeverType() const noexcept -> bool {
@@ -582,14 +538,6 @@ auto spp::asts::TypeIdentifierAst::MarkNeverType() -> void {
 
 auto spp::asts::TypeIdentifierAst::IsSelfType() const noexcept -> bool {
   return _IsSelfType;
-}
-
-auto spp::asts::TypeIdentifierAst::NsParts() const -> Vec<IdentifierAst const*> {
-  return {};
-}
-
-auto spp::asts::TypeIdentifierAst::NsParts() -> Vec<IdentifierAst*> {
-  return {};
 }
 
 auto spp::asts::TypeIdentifierAst::ClearSourceWritten() -> void {
@@ -607,14 +555,6 @@ auto spp::asts::TypeIdentifierAst::MarkPackPosition() -> void {
   _IsPackPosition = true;
 }
 
-auto spp::asts::TypeIdentifierAst::TypeParts() const -> Vec<TypeIdentifierAst const*> {
-  return {this};
-}
-
-auto spp::asts::TypeIdentifierAst::TypeParts() -> Vec<TypeIdentifierAst*> {
-  return {this};
-}
-
 auto spp::asts::TypeIdentifierAst::LastTypePart() const -> TypeIdentifierAst const* {
   return this;
 }
@@ -623,32 +563,10 @@ auto spp::asts::TypeIdentifierAst::LastTypePart() -> TypeIdentifierAst* {
   return this;
 }
 
-auto spp::asts::TypeIdentifierAst::WithoutConvention() const -> Shared<const TypeAst> {
-  return shared_from_this();
-}
-
-auto spp::asts::TypeIdentifierAst::GetConvention() const -> ConventionAst* {
-  return nullptr;
-}
-
-auto spp::asts::TypeIdentifierAst::WithConvention(
-  Unique<ConventionAst> &&conv) const -> Shared<TypeAst> {
-  if (conv == nullptr) { return AstCloneShared(this); }
-
-  auto borrow_op = MakeUnique<TypeUnaryExpressionOperatorBorrowAst>(std::move(conv));
-  auto wrapped = MakeShared<TypeUnaryExpressionAst>(std::move(borrow_op), AstClone(this));
-  wrapped->StampTypeId(_StampedTypeId);
-
-  // A type rebuilt in place of a written one keeps pointing at
-  // what was written once it is borrowed.
-  if (_HasSourceSpan) { CopySourceSpanTo(*wrapped); }
-  return wrapped;
-}
-
 auto spp::asts::TypeIdentifierAst::WithoutGns() const -> Shared<TypeAst> {
   // Use cache if available.
   if (not _CachedWithoutGns) {
-    const auto stripped = MakeShared<TypeIdentifierAst>(_Pos, Str(Name), nullptr);
+    const auto stripped = MakeShared<TypeIdentifierAst>(_Pos, Str(Name), _NameId, nullptr);
     stripped->_IsNeverType = _IsNeverType;
     _CachedWithoutGns = stripped;
   }
@@ -658,18 +576,8 @@ auto spp::asts::TypeIdentifierAst::WithoutGns() const -> Shared<TypeAst> {
   // arrive after the copy is cached, and arguments can be added to a node in place ("ClassPrototypeAst" fills its own
   // name's). The copy is this node's own - "Clone" no longer shares it, as a shared copy took whichever node asked last's.
   _CachedWithoutGns->StampTypeId(
-    GnArgGroup == nullptr or GnArgGroup->Args.empty() ? _StampedTypeId : _StampedTemplateId);
+    GnArgGroup->Args.empty() ? _StampedTypeId : _StampedTemplateId);
   return _CachedWithoutGns;
-}
-
-auto spp::asts::TypeIdentifierAst::WithGns(
-  Unique<GenericArgumentGroupAst> &&arg_group) const -> Shared<TypeAst> {
-  // Attach the new generic argument group to a clone of this type identifier.
-  arg_group = arg_group ? std::move(arg_group) : GenericArgumentGroupAst::NewEmpty();
-  const auto with_generics = MakeShared<TypeIdentifierAst>(_Pos, Str(Name), std::move(arg_group));
-  with_generics->_IsNeverType = _IsNeverType;
-  with_generics->_StampedTemplateId = _StampedTemplateId;
-  return with_generics;
 }
 
 auto spp::asts::TypeIdentifierAst::IsCompilerGeneratedType() const -> bool {
@@ -682,34 +590,19 @@ auto spp::asts::TypeIdentifierAst::IsTypeIdentifier() const noexcept -> bool {
   return true;
 }
 
-auto spp::asts::TypeIdentifierAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
-  // Fully qualify this type name from the scope.
-  // Have to AstClone because PostfixExpressionAst lhs (will change with removal of all shared pointers)
-  const auto type_scope = meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
-  const auto type_sym = type_scope->FindTypeSymbol(this);
-  return type_sym->FqName();
-}
-
-auto spp::asts::TypeIdentifierAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
-  // The symbol this name finds where types are being analysed, read here.
-  const auto type_scope = meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
-  const auto type_sym = type_scope->FindTypeSymbol(this);
-  return type_sym != nullptr ? TypeRef::Of(*type_sym, *sm->CurrentScope) : TypeRef();
-}
-
 auto spp::asts::TypeIdentifierAst::AnkerlHash() const -> std::size_t {
   // Hash based on the name only.
   return Hash<Str>()(Name);
 }
 
 auto spp::asts::TypeIdentifierAst::ToView() const -> StrView {
-  if (GnArgGroup == nullptr or GnArgGroup->Args.empty()) {
+  if (GnArgGroup->Args.empty()) {
     return Name;
   }
 
-  if (_CachedStringification.empty() or not _Resolved) {
+  // Cached once analysed: its arguments are named and settled then (the early returns that also mark it analysed are
+  // for names with none).
+  if (_CachedStringification.empty() or not _HasAnalysed) {
     _CachedStringification = Name;
     _CachedStringification.append(GnArgGroup->ToString());
   }
@@ -725,9 +618,9 @@ auto spp::asts::TypeIdentifierAst::TypePartsInto(
   out.emplace_back(this);
 }
 
-auto spp::asts::TypeIdentifierAst::InferFromAttributes(
-  Vec<Tup<Shared<IdentifierAst>, Shared<TypeAst>, Shared<TypeAst>>> &&equations) -> void {
-  _AttributeEquations = std::move(equations);
+auto spp::asts::TypeIdentifierAst::InferFrom(
+  analyse::utils::generic_inference::Evidence &&evidence) -> void {
+  _Evidence = MakeUnique<analyse::utils::generic_inference::Evidence>(std::move(evidence));
 }
 
 auto spp::asts::TypeIdentifierAst::_CheckVisibility(
@@ -739,12 +632,7 @@ auto spp::asts::TypeIdentifierAst::_CheckVisibility(
   // that block is over, so it follows the type-level rule
   // like the block's attributes and methods do. Anything else
   // is a module member.
-  const auto def_node = type_sym.ScopeDefinedIn->AstNode;
-  const auto in_sup_block = def_node != nullptr and (
-    AstAs<SupPrototypeFunctionsAst>(def_node) != nullptr or AstAs<SupPrototypeExtensionAst>(def_node) != nullptr);
-  const auto owner_sym = in_sup_block
-    ? type_sym.ScopeDefinedIn->FindHeadSymbol(*AstName(def_node))
-    : nullptr;
+  auto const *const owner_sym = analyse::utils::sup_blocks::OwnerSymOf(*type_sym.ScopeDefinedIn);
 
   if (owner_sym != nullptr and owner_sym->LinkedScope != nullptr) {
     visibility_utils::CheckTypeTypeVisibility(type_sym, *this, *owner_sym->LinkedScope->NonGnScope, *sm, *meta);
@@ -767,8 +655,18 @@ auto spp::asts::TypeIdentifierAst::CheckPendingVisibility(
   }
 }
 
-auto spp::asts::TypeIdentifierAst::ClearPendingVisibility() -> void {
+auto spp::asts::TypeIdentifierAst::ClearCompileState() -> void {
   _PendingVisibility.clear();
+  TypeArgsChecked.clear();
+  CompArgsChecked.clear();
+}
+
+auto spp::asts::TypeIdentifierAst::_MarkChecked(
+  CompilerMetaData const *meta) const -> void {
+  if (_StampedTypeId == nullptr) { return; }
+  const auto [types_due, comps_due] = _ChecksDue(meta);
+  if (types_due) { TypeArgsChecked.insert(_StampedTypeId); }
+  if (comps_due) { CompArgsChecked.insert(_StampedTypeId); }
 }
 
 SPP_MOD_END

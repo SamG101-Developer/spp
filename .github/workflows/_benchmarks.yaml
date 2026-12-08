@@ -38,12 +38,22 @@ on:
 permissions: { }
 
 jobs:
-  compile-time:
-    name: Compile Time
-    runs-on: ubuntu-24.04
+  # One job per kind; the kind names the baseline, the record and
+  # its artifact. Run Time keeps sudo, for llvm.sh's apt install.
+  benchmark:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: compile
+            name: Compile Time
+          - kind: runtime
+            name: Run Time
     steps:
       # Egress stays on audit until its endpoints are known: the std
       # mirror, the benchmarks branch and valgrind's tarball.
@@ -51,7 +61,7 @@ jobs:
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
         with:
           egress-policy: audit
-          disable-sudo: true
+          disable-sudo: ${{ matrix.kind == 'compile' }}
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,123 +75,46 @@ jobs:
           artifact: ${{ inputs.artifact }}
           spp-sha256: ${{ inputs.spp-sha256 }}
           tests-sha256: ${{ inputs.tests-sha256 }}
-
-      - name: Cache valgrind
-        id: valgrind-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.tools/valgrind
-          key: valgrind-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-valgrind-linux.sh') }}
-
-      - name: Install valgrind (cache miss)
-        if: steps.valgrind-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-valgrind-linux.sh
-
-      - name: Expose valgrind
-        run: |
-          echo "$SPP_CI_VALGRIND_PREFIX/bin" >> "$GITHUB_PATH"
-          "$SPP_CI_VALGRIND_PREFIX/bin/valgrind" --version
-
-      - name: Fetch the baseline
-        env:
-          BASE_SHA: ${{ inputs.base }}
-        run: bash .github/scripts/bench/fetch-baseline.sh compile "$RUNNER_TEMP/baseline.json"
-
-      - name: Run the benchmarks
-        run: |
-          mkdir -p "$RUNNER_TEMP/record"
-          python3 benchmarks/run.py --spp build/spp --cachegrind --out "$RUNNER_TEMP/record/compile.json"
-
-      - name: Compare with the baseline
-        run: python3 benchmarks/compare.py --record "$RUNNER_TEMP/record/compile.json" --baseline "$RUNNER_TEMP/baseline.json" --report-only
-
-      - name: Upload the record
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: benchmark-record-compile
-          path: ${{ runner.temp }}/record/compile.json
-          if-no-files-found: warn
-          retention-days: 14
-
-  # Sudo for llvm.sh, which installs Clang through apt.
-  run-time:
-    name: Run Time
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          egress-policy: audit
-
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Fetch and verify binaries
-        uses: ./.github/actions/setup-runtime
-        with:
-          artifact: ${{ inputs.artifact }}
-          spp-sha256: ${{ inputs.spp-sha256 }}
-          tests-sha256: ${{ inputs.tests-sha256 }}
-
-      - name: Fetch llvm.sh
-        run: bash .github/scripts/setup/fetch-llvm-sh.sh
 
       - name: Install Clang
+        if: matrix.kind == 'runtime'
         run: bash .github/scripts/setup/install-clang-c-linux.sh
 
-      - name: Cache Rust
-        id: rust-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up Rust
+        if: matrix.kind == 'runtime'
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/rust
-          key: rust-${{ runner.os }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-rust-linux.sh') }}
+          tool: rust
+          script: .github/scripts/setup/install-rust-linux.sh
+          binary: rustc
 
-      - name: Install Rust (cache miss)
-        if: steps.rust-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-rust-linux.sh
-
-      - name: Cache valgrind
-        id: valgrind-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Set up valgrind
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/valgrind
-          key: valgrind-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-valgrind-linux.sh') }}
-
-      - name: Install valgrind (cache miss)
-        if: steps.valgrind-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-valgrind-linux.sh
-
-      - name: Expose valgrind
-        run: |
-          echo "$SPP_CI_VALGRIND_PREFIX/bin" >> "$GITHUB_PATH"
-          "$SPP_CI_VALGRIND_PREFIX/bin/valgrind" --version
+          tool: valgrind
+          script: .github/scripts/setup/install-valgrind-linux.sh
 
       - name: Fetch the baseline
         env:
           BASE_SHA: ${{ inputs.base }}
-        run: bash .github/scripts/bench/fetch-baseline.sh runtime "$RUNNER_TEMP/baseline.json"
+          KIND: ${{ matrix.kind }}
+        run: bash .github/scripts/bench/fetch-baseline.sh "$KIND" "$RUNNER_TEMP/baseline.json"
 
       - name: Run the benchmarks
-        run: |
-          mkdir -p "$RUNNER_TEMP/record"
-          python3 benchmarks/runtime.py --spp build/spp --cc "clang-$LLVM_LIB_VERSION" \
-            --rustc "$SPP_CI_RUST_PREFIX/bin/rustc" --cachegrind --out "$RUNNER_TEMP/record/runtime.json"
+        env:
+          KIND: ${{ matrix.kind }}
+        run: bash .github/scripts/bench/run.sh "$KIND"
 
       - name: Compare with the baseline
-        run: python3 benchmarks/compare.py --record "$RUNNER_TEMP/record/runtime.json" --baseline "$RUNNER_TEMP/baseline.json" --report-only
+        env:
+          KIND: ${{ matrix.kind }}
+        run: python3 benchmarks/compare.py --record "$RUNNER_TEMP/record/${KIND}.json" --baseline "$RUNNER_TEMP/baseline.json" --report-only
 
       - name: Upload the record
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: benchmark-record-runtime
-          path: ${{ runner.temp }}/record/runtime.json
+          name: benchmark-record-${{ matrix.kind }}
+          path: ${{ runner.temp }}/record/${{ matrix.kind }}.json
           if-no-files-found: warn
           retention-days: 14

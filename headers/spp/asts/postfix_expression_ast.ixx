@@ -6,6 +6,7 @@ import spp.asts.ast_kind;
 import spp.asts.expression_ast;
 import spp.codegen.llvm_ctx;
 import spp.utils.functions;
+import spp.utils.interner;
 import spp.utils.types;
 import llvm;
 import std;
@@ -72,6 +73,14 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
 private:
   /// Set by "NewOverAnalysedLhs": stage 7 does not analyse "Lhs".
   bool _LhsAnalysed = false;
+
+  /// "Lhs", when it is itself a field read ("x.a" in "x.a.b").
+  SPP_ATTR_NODISCARD auto _InnerFieldRead() const -> PostfixExpressionAst*;
+
+  /// Stage 8 for the field read ending a chain ("mk().a.b"): a chain
+  /// starting at a temporary drops the rest of it as the statement ends,
+  /// less what is moved out ("DropsReceiverRest" on the first read).
+  auto _TakeFieldsOffTemporary(ScopeManager &sm, CompilerMetaData *meta) -> void;
 };
 
 /// While it lives, a clone of "xs.N", for "xs" a closed pack it names, is the identifier of that element's parameter
@@ -79,10 +88,10 @@ private:
 /// one, so each element is a name of its own to every check (pack-design.md phase 4). An index past the pack is left
 /// as written, an out-of-bounds access (E11). Keyed by the pack's name, to its element count; nests by replacing.
 SPP_EXP_CLS struct spp::asts::PackElementCloneGuard {
-  explicit PackElementCloneGuard(Map<Str, std::size_t> packs);
+  explicit PackElementCloneGuard(Map<utils::InternedId, std::size_t> packs);
 
 private:
-  spp::utils::functions::ScopedAssign<Map<Str, std::size_t>> _Packs;
+  spp::utils::functions::ScopedAssign<Map<utils::InternedId, std::size_t>> _Packs;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::PostfixExpressionAst)

@@ -9,10 +9,12 @@ import spp.utils.ptr;
 import spp.utils.types;
 import std;
 
+use(spp::analyse::errors, struct SemanticError);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::utils::overload_resolution, class OverloadSolver);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct ConventionAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
@@ -32,18 +34,21 @@ namespace spp::analyse::utils::overload_resolution {
   /// inherits; null for a free function or an indirect callee), and
   /// a potential type-forwarding type too.
   SPP_EXP_CLS struct FnOverload {
-    Scope const *FnScope;
-    FunctionPrototypeAst *Proto;
-    Scope const *ReachedThrough;
-    Shared<TypeAst> FwdType;
+    Scope const *FnScope = nullptr;
+    FunctionPrototypeAst *Proto = nullptr;
+    Scope const *ReachedThrough = nullptr;
+    Shared<TypeAst> FwdType = nullptr;
   };
 
   /// How well an argument matched its parameter, best first: the
   /// same type, a type it widens into ("Some" into "Opt", "!" into
   /// anything), a type the argument chose by binding one of the
-  /// callee's generics ("f[T](x: T)"), or reached through forwarding.
-  /// Overloads are chosen by it ("OverloadSolver::Resolve").
-  SPP_EXP_CLS enum class MatchRank : std::uint8_t { Exact, Widened, Bound, Forwarded };
+  /// callee's generics ("f[T](x: T)"), reached through forwarding, or
+  /// taken by no parameter at all (a "Void" argument, which is no
+  /// argument, "BindSlots"): a callee that takes the argument beats one
+  /// that only leaves it out. Overloads are chosen by it
+  /// ("OverloadSolver::Resolve").
+  SPP_EXP_CLS enum class MatchRank : std::uint8_t { Exact, Widened, Bound, Forwarded, Unbound };
 
   /// Where one parameter's value comes from at a call, as the
   /// check of an overload decided it: arguments of the call (one,
@@ -110,7 +115,9 @@ namespace spp::analyse::utils::overload_resolution {
 
   SPP_EXP_CLS struct FailedOverload {
     FunctionPrototypeAst *Proto;
-    Str Error;
+    /// Why it was rejected, rendered only if it is shown (every
+    /// candidate failing).
+    Shared<errors::SemanticError const> Error;
     Str Reason;
   };
 
@@ -152,6 +159,17 @@ namespace spp::analyse::utils::overload_resolution {
     Vec<FnOverload> Overloads;
   };
 
+  /// The type a static call's receiver, a generic class written
+  /// without its arguments, stands for ("Vec" in "Vec::from(&[1, 2])"
+  /// is "Vec[S32]"): each block written over the class that declares
+  /// the method is a candidate, solved against the call's analysed
+  /// arguments; one block left gives its pattern, solved. None when
+  /// none is left (the receiver's own error then stands); more than
+  /// one is E130.
+  SPP_EXP_FUN auto InferTemplateReceiver(
+    PostfixExpressionOperatorFunctionCallAst const &fn_call, TypeAst const &receiver, IdentifierAst const &fn_name,
+    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst>;
+
   /// Rewrite a call's arguments into what the chosen overload
   /// takes: one keyword argument per parameter, in parameter
   /// order, with the defaults, packs, "self" convention and
@@ -182,6 +200,22 @@ namespace spp::analyse::utils::overload_resolution {
   /// one nothing implements. Worked out once per scope and name.
   SPP_EXP_FUN auto MethodsOf(
     Scope const &scope, IdentifierAst const &name) -> Vec<MethodEntry>;
+
+  /// The methods "block" (a "sup" scope) itself declares under "name", in order, each in its own "sup $name ext
+  /// FunXxx" block ("fn_values::FnBlockOf"), reached through "block"; no override applied.
+  SPP_EXP_FUN auto MethodsDeclaredIn(
+    Scope const &block, IdentifierAst const &name) -> Vec<MethodEntry>;
+
+  /// The copy of "method" (one "MethodsOf" gives for some type) a
+  /// call on a "receiver" reaches, made and required: the receiver's
+  /// override of it if it has one, else the method itself, pinned to
+  /// the receiver as a call pins it ("PinSelfToReceiver"), so it is
+  /// compiled for the receiver's layout. Solved as "CheckCandidate"
+  /// solves a call with no arguments of its own, so it is the copy a
+  /// written call makes. Null when the receiver has no such method.
+  SPP_EXP_FUN auto RequireMethodOn(
+    MethodEntry const &method, TypeSymbol const &receiver,
+    ScopeManager *sm, CompilerMetaData *meta) -> FunctionPrototypeAst*;
 
   /// Forget every scope's method table ("GetAllFnScopes") and
   /// every indirect callee's prototype, at the end of a compile.

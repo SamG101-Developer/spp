@@ -4,7 +4,7 @@
 set -euo pipefail
 source .github/scripts/lib/version.sh
 
-DIST_DIR="${DIST_DIR:-dist}"
+DIST_DIR=dist
 notes="${CHANGELOG_DIR}/${VERSION}.md"
 
 [ -f "$notes" ] || { echo "::error::${notes} is missing"; exit 1; }
@@ -29,5 +29,6 @@ gh release create "v${VERSION}" \
   printf -- '- `%s`\n' "${assets[@]##*/}"
   echo
   # shellcheck disable=SC2016
-  printf 'Verify a download with `gh attestation verify <file> --repo %s`.\n' "$GITHUB_REPOSITORY"
+  printf 'Verify a download with `gh attestation verify <file> --repo %s --source-ref refs/heads/master`.\n' \
+    "$GITHUB_REPOSITORY"
 } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

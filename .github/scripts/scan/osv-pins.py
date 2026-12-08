@@ -13,30 +13,19 @@ main() to make findings blocking.
 from __future__ import annotations
 
 import datetime
-import importlib.util
 import json
 import sys
 import tomllib
 import urllib.request
 from pathlib import Path
-from types import ModuleType
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import pins
 
 OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 OSV_VULN = "https://api.osv.dev/v1/vulns/"
-MANIFEST = Path(".github/dependencies.toml")
 IGNORES = Path("osv-scanner.toml")
-PINS = Path(".github/scripts/lib/pins.py")
 TIMEOUT = 30
-
-
-def load_pins_module() -> ModuleType:
-    """Reuse pins.py so the manifest has exactly one reader."""
-    spec = importlib.util.spec_from_file_location("pins", PINS)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {PINS}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def post(url: str, payload: dict) -> dict:
@@ -44,13 +33,11 @@ def post(url: str, payload: dict) -> dict:
     request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # A fixed https URL
         return json.load(response)
-    return None
 
 
 def get(url: str) -> dict:
     with urllib.request.urlopen(url, timeout=TIMEOUT) as response:  # A fixed https URL
         return json.load(response)
-    return None
 
 
 def ignored() -> dict[str, str]:
@@ -72,7 +59,7 @@ def ignored() -> dict[str, str]:
     return out
 
 
-def targets(data: dict, pins: ModuleType) -> list[dict]:
+def targets(data: dict) -> list[dict]:
     """One OSV query per pinned thing, each tagged with where it came from."""
     out = [
         {
@@ -101,7 +88,7 @@ def targets(data: dict, pins: ModuleType) -> list[dict]:
 
 
 def line_of(anchor: str) -> int:
-    for number, line in enumerate(MANIFEST.read_text().splitlines(), start=1):
+    for number, line in enumerate(pins.MANIFEST.read_text().splitlines(), start=1):
         if line.strip() == anchor:
             return number
     return 1
@@ -129,7 +116,7 @@ def sarif(findings: list[dict]) -> dict:
                 "locations": [
                     {
                         "physicalLocation": {
-                            "artifactLocation": {"uri": str(MANIFEST)},
+                            "artifactLocation": {"uri": str(pins.MANIFEST)},
                             "region": {"startLine": finding["line"]},
                         }
                     }
@@ -156,9 +143,8 @@ def sarif(findings: list[dict]) -> dict:
 
 def main() -> int:
     output = Path(sys.argv[1] if len(sys.argv) > 1 else "osv-pins.sarif")
-    pins = load_pins_module()
     data = pins.load()
-    checks = targets(data, pins)
+    checks = targets(data)
     skip = ignored()
 
     try:
@@ -198,7 +184,7 @@ def main() -> int:
     print(f"queried {len(checks)} pinned dependencies; {len(findings)} findings, {muted} ignored")
     for finding in findings:
         print(
-            f"::warning file={MANIFEST},line={finding['line']}::{finding['label']}: {finding['summary']} ({finding['id']})"
+            f"::warning file={pins.MANIFEST},line={finding['line']}::{finding['label']}: {finding['summary']} ({finding['id']})"
         )
     if findings:
         print("::warning::OSV reported vulnerabilities against pinned dependencies; see the Security tab")

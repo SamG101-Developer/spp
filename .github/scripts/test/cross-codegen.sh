@@ -12,6 +12,7 @@
 # [vcs] section clones, plus the entry point an object needs.
 set -euo pipefail
 source .github/scripts/lib/scratch-project.sh
+source .github/scripts/lib/target-runner.sh
 
 TRIPLE="$1"
 EXPECT_ARCH="$2"
@@ -36,7 +37,7 @@ scratch_project "$SPP" cross
 features_off "$CODEGEN_OFF"
 
 echo "::group::spp build --target ${TRIPLE}"
-LOG="$("$SPP" build -m rel --target "$TRIPLE" 2>&1 | tr '\r' '\n' || true)"
+LOG="$("$SPP" build -m rel --target "$TRIPLE" --emit-ir 2>&1 | tr '\r' '\n' || true)"
 tail -25 <<< "$LOG"
 echo "::endgroup::"
 
@@ -101,13 +102,9 @@ else
 fi
 
 # Run: the scratch project's entry point prints one line.
-RUN=()
-if [ -n "$QEMU" ]; then
-  RUN=("qemu-${QEMU}" -L "${SPP_CI_QEMU_SYSROOT:-/usr/${SYSROOT}}" "$EXE")
-elif [ "$RUN_IN" = alpine ]; then
-  RUN=(docker run --rm -v "${PWD}:${PWD}" "$SPP_CI_MUSL_RUN_IMAGE" "${PWD}/${EXE}")
-fi
+read -ra RUN <<< "$(target_runner "$QEMU" "$SYSROOT" "$RUN_IN")"
 if [ "${#RUN[@]}" -gt 0 ]; then
+  RUN+=("${PWD}/${EXE}")
   STATUS=0
   OUTPUT="$(timeout 120 "${RUN[@]}" 2>&1)" || STATUS=$?
   echo "run: ${OUTPUT} (exit ${STATUS})"

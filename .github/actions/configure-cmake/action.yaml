@@ -5,7 +5,7 @@ inputs:
   build-type:
     description: "CMAKE_BUILD_TYPE to configure with."
     required: false
-    default: "RelWithDebInfo"
+    default: "Release"
   extra-flags:
     description: "Additional flags appended verbatim to the CMake configure command."
     required: false

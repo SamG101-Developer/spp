@@ -1,7 +1,7 @@
 # The long jobs that would conflict with pushing code: the
 # full-history scans, the Scorecard grade, and pruning the
-# caches and runs that have gone stale. Link rot is checked
-# by the lychee pre-commit hook, not here.
+# runs that have gone stale (caches: prune_caches.yaml). Link
+# rot is checked by the lychee pre-commit hook, not here.
 
 name: Nightly
 
@@ -16,6 +16,15 @@ on:
         default: true
 
 permissions: { }
+
+# harden-runner allow-lists; check-workflows.py keeps each set the same in every workflow.
+env:
+  SPP_CI_EGRESS_GITHUB: >-
+    api.github.com:443
+    codeload.github.com:443
+    github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
 
 concurrency:
   group: nightly
@@ -72,14 +81,14 @@ jobs:
       codegen: false
       differential: false
       shard-count: 4
-      gtest-filter: "TestMem*:TestAstMemory*:TestAstEscapingBorrows.*:TestAstYieldedBorrow.*:TestLinear*:CaseExpressionAst.*:CasePattern*:TestVariantNarrowing.*:TestGenericInference_*:TestTypeCompSymmetry.*:TestOverrides.*:Closure*:TestFirstClassFunctions.*:TestShadowing.*"
+      gtest-filter: "TestMem*:TestAstMemory*:TestAstEscapingBorrows.*:TestAstYieldedBorrow.*:TestDrop*:CaseExpressionAst.*:CasePattern*:TestVariantNarrowing.*:TestGenericInference_*:TestTypeCompSymmetry.*:TestOverrides.*:Closure*:TestFirstClassFunctions.*:TestShadowing.*"
       asan-options: "malloc_context_size=0:quarantine_size_mb=0"
 
   # Grades what cannot be seen from inside a workflow: token
   # permissions, action pinning, branch protection.
   scorecard:
     name: OpenSSF Scorecard
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -119,41 +128,9 @@ jobs:
   # against the repository's 10 GB budget until they are evicted,
   # and that budget is what decides whether master's warm build
   # trees survive the night.
-  prune-caches:
-    name: Prune Stale Caches
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: write  # delete the repository's Actions caches
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          egress-policy: block
-          disable-sudo: true
-          allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
-
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Delete superseded caches
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: bash .github/scripts/maint/prune-caches.sh
-
   prune-runs:
     name: Prune Old Workflow Runs
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Roughly one second per run deleted: Octokit's throttling
     # plugin serialises the writes. A steady night is a minute,
     # and whatever a backlog does not reach is picked up by the
@@ -168,11 +145,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
       - name: Delete runs outside the retention window
         uses: Mattraks/delete-workflow-runs@b3018382ca039b53d238908238bd35d1fb14f8ee  # v2.1.0

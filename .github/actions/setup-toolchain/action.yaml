@@ -17,35 +17,27 @@ inputs:
     default: ""
   compiler-cache:
     description: >-
-      Install and restore ccache/sccache. 'false' for CodeQL: a cache hit skips the real compiler, so the extractor
-      never sees the translation unit and the database comes out incomplete - a green scan over unanalysed code.
+      Allow ccache/sccache, which is on for clang only. 'false' for CodeQL: a cache hit skips the real compiler, so the
+      extractor never sees the translation unit and the database comes out incomplete - a green scan over unanalysed
+      code.
     required: false
     default: "true"
   cache-key-suffix:
     description: "Extra text folded into the compiler-cache key, so variants do not share a cache."
     required: false
     default: ""
-  dependencies:
-    description: "Install the project's third-party dependencies. 'false' for jobs that never configure CMake."
-    required: false
-    default: "true"
 
 runs:
   using: composite
   steps:
     # Runner images ship an older CMake (3.31.x); the project needs the pinned one to satisfy cmake_minimum_required.
     - name: Install CMake & Ninja
-      uses: lukka/get-cmake@30aea713799f46b5b60e60f5fa83f849abd52c22 # v4.5.0-rc3
+      uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
       with:
         cmakeVersion: ${{ env.CMAKE_VERSION }}
         ninjaVersion: ${{ env.NINJA_VERSION }}
 
     # Compiler.
-    - name: Fetch llvm.sh (Linux)
-      if: runner.os == 'Linux'
-      shell: bash
-      run: bash .github/scripts/setup/fetch-llvm-sh.sh
-
     - name: Install GCC (Linux)
       if: inputs.compiler == 'gcc' && runner.os == 'Linux'
       shell: bash
@@ -81,21 +73,23 @@ runs:
         COMPILER: ${{ inputs.compiler }}
       run: bash .github/scripts/setup/select-windows-compiler.sh
 
+    # Only clang's module compiles are cacheable: ccache and sccache refuse GCC's (upstream-watch U11) and cl.exe's
+    # (U12), so on those lanes a cache would only cost its setup, and sccache cannot drive clang-cl here (#2397).
     - name: Locate compiler cache
-      if: inputs.compiler-cache == 'true'
+      if: inputs.compiler-cache == 'true' && inputs.compiler == 'clang'
       shell: bash
       run: bash .github/scripts/setup/compiler-cache.sh on
 
     # The pinned release, not the action's own: apt's ccache predates hashing C++20 module BMIs.
     - name: Install compiler cache
-      if: inputs.compiler-cache == 'true'
+      if: inputs.compiler-cache == 'true' && inputs.compiler == 'clang'
       shell: bash
       run: bash .github/scripts/setup/install-compiler-cache.sh
 
-    # Windows gets sccache, which can drive cl and clang-cl; ccache cannot. The action appends a timestamp to the
+    # Windows gets sccache, ccache elsewhere. The action appends a timestamp to the
     # key and restores the newest entry under it, so its key carries no sha.
     - name: Set up compiler cache
-      if: inputs.compiler-cache == 'true'
+      if: inputs.compiler-cache == 'true' && inputs.compiler == 'clang'
       uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
       with:
         install: "no"
@@ -105,23 +99,20 @@ runs:
         max-size: 500M
 
     - name: Disable compiler cache
-      if: inputs.compiler-cache != 'true'
+      if: inputs.compiler-cache != 'true' || inputs.compiler != 'clang'
       shell: bash
       run: bash .github/scripts/setup/compiler-cache.sh off
 
     # Project dependencies. LLVM is the awkward one to build, so it comes prebuilt.
-    # CMAKE_LINKER_TYPE=LLD makes GCC pass -fuse-ld=lld, and GCC only looks for a plain 'ld.lld' on PATH.
     - name: Install LLVM dev libraries and ld.lld (Linux)
-      if: inputs.dependencies == 'true' && runner.os == 'Linux'
+      if: runner.os == 'Linux'
       shell: bash
-      run: |
-        bash .github/scripts/setup/install-llvm-linux.sh
-        bash .github/scripts/setup/expose-lld-linux.sh
+      run: bash .github/scripts/setup/install-llvm-linux.sh
 
     # Windows gets the official clang+llvm release tarball, which ships the static libs and lib/cmake/llvm that
     # find_package(LLVM) needs, plus the three libraries that release's exported targets name and the image lacks.
     - name: Cache LLVM dev libraries (Windows)
-      if: inputs.dependencies == 'true' && runner.os == 'Windows'
+      if: runner.os == 'Windows'
       id: llvm-win-cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -129,12 +120,12 @@ runs:
         key: ${{ runner.arch == 'ARM64' && format('llvm-win-arm64-{0}', env.LLVM_WIN_ARM_SHA256) || format('llvm-win-{0}', env.LLVM_WIN_SHA256) }}
 
     - name: Install LLVM dev libraries (Windows, cache miss)
-      if: inputs.dependencies == 'true' && runner.os == 'Windows' && steps.llvm-win-cache.outputs.cache-hit != 'true'
+      if: runner.os == 'Windows' && steps.llvm-win-cache.outputs.cache-hit != 'true'
       shell: bash
       run: bash .github/scripts/setup/install-llvm-windows.sh
 
     - name: Cache the Windows-only dependencies
-      if: inputs.dependencies == 'true' && runner.os == 'Windows'
+      if: runner.os == 'Windows'
       id: llvm-deps-win-cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -142,53 +133,59 @@ runs:
         key: llvm-deps-win-${{ runner.arch == 'ARM64' && 'arm64-' || '' }}${{ hashFiles('.github/dependencies.toml', '.github/scripts/setup/install-llvm-deps-windows.sh') }}
 
     - name: Install the Windows-only dependencies (cache miss)
-      if: inputs.dependencies == 'true' && runner.os == 'Windows' && steps.llvm-deps-win-cache.outputs.cache-hit != 'true'
+      if: runner.os == 'Windows' && steps.llvm-deps-win-cache.outputs.cache-hit != 'true'
       shell: bash
       run: bash .github/scripts/setup/install-llvm-deps-windows.sh
 
     # macOS takes its compiler, libc++ and dev libraries from brew's llvm, which is built with RTTI (the release
     # tarball is not). Bottles come from brew's own CDN, so there is nothing to cache.
     - name: Install LLVM toolchain (macOS)
-      if: inputs.dependencies == 'true' && runner.os == 'macOS'
+      if: runner.os == 'macOS'
       shell: bash
       run: bash .github/scripts/setup/install-llvm-macos.sh
 
     - name: Select Clang (macOS)
-      if: inputs.dependencies == 'true' && inputs.compiler == 'clang' && runner.os == 'macOS'
+      if: inputs.compiler == 'clang' && runner.os == 'macOS'
       shell: bash
       env:
         CLANG_VERSION: ${{ inputs.version }}
       run: bash .github/scripts/setup/install-clang-macos.sh
 
+    # The compiler's own banner, not the runner label: an image can change compiler under the same label, and a
+    # module library the old one built then fails to link.
+    - name: Identify compiler
+      id: compiler-id
+      shell: bash
+      run: bash .github/scripts/setup/compiler-id.sh
+
     # The remaining libraries are header/CMake projects: check out, install, cache. The key is content-addressed on
-    # the files that decide what the tree contains and where it goes.
+    # the files that decide what the tree contains and where it goes, and on the compiler that builds it; the
+    # restore prefix keeps the compiler, so a tree another compiler built is never restored.
     - name: Restore small libraries
-      if: inputs.dependencies == 'true'
       id: libs-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.local
-        key: spp-libs-v2-${{ inputs.runner-image }}-${{ inputs.compiler }}${{ inputs.version }}-${{ hashFiles('.github/scripts/setup/install-small-libs.sh', '.github/scripts/lib/pins.py') }}-${{ hashFiles('.github/dependencies.toml') }}
+        key: spp-libs-v3-${{ inputs.runner-image }}-${{ inputs.compiler }}${{ inputs.version }}-${{ steps.compiler-id.outputs.id }}-${{ hashFiles('.github/scripts/setup/install-small-libs.sh', '.github/scripts/lib/pins.py') }}-${{ hashFiles('.github/dependencies.toml') }}
         restore-keys: |
-          spp-libs-v2-${{ inputs.runner-image }}-${{ inputs.compiler }}${{ inputs.version }}-${{ hashFiles('.github/scripts/setup/install-small-libs.sh', '.github/scripts/lib/pins.py') }}-
+          spp-libs-v3-${{ inputs.runner-image }}-${{ inputs.compiler }}${{ inputs.version }}-${{ steps.compiler-id.outputs.id }}-${{ hashFiles('.github/scripts/setup/install-small-libs.sh', '.github/scripts/lib/pins.py') }}-
 
     # A restored tree is only usable if the install that filled it ran to the end; a half-installed prefix otherwise
     # looks like a hit forever and every find_package() past the missing library fails.
     - name: Check small libraries
-      if: inputs.dependencies == 'true'
       id: libs-check
       shell: bash
       run: bash .github/scripts/setup/check-small-libs.sh
 
     - name: Clone & install small libraries (cache miss or partial tree)
-      if: inputs.dependencies == 'true' && steps.libs-check.outputs.complete != 'true'
+      if: steps.libs-check.outputs.complete != 'true'
       shell: bash
       run: bash .github/scripts/setup/install-small-libs.sh
 
     # Only after the install succeeded: a save on the combined action runs from the post step, which is also reached
     # when the install failed.
     - name: Save small libraries
-      if: inputs.dependencies == 'true' && steps.libs-cache.outputs.cache-hit != 'true'
+      if: steps.libs-cache.outputs.cache-hit != 'true'
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -196,6 +193,5 @@ runs:
         key: ${{ steps.libs-cache.outputs.cache-primary-key }}
 
     - name: Expose dependency prefixes
-      if: inputs.dependencies == 'true'
       shell: bash
       run: bash .github/scripts/setup/expose-prefixes.sh

@@ -8,16 +8,13 @@ source .github/scripts/lib/verified-fetch.sh
 triple="x86_64-unknown-linux-gnu"
 work="${RUNNER_TEMP}/rust"
 
-rm -rf "$work"
-mkdir -p "$work"
 for component in rustc rust-std; do
   case "$component" in
     rustc) digest="$RUST_SHA256_RUSTC" ;;
     rust-std) digest="$RUST_SHA256_RUST_STD" ;;
   esac
   name="${component}-${RUST_VERSION}-${triple}"
-  verified_fetch "https://static.rust-lang.org/dist/${name}.tar.xz" "${work}/${name}.tar.xz" "$digest"
-  tar xJf "${work}/${name}.tar.xz" -C "$work"
-  "${work}/${name}/install.sh" --prefix="$SPP_CI_RUST_PREFIX" --disable-ldconfig > /dev/null
+  verified_extract "https://static.rust-lang.org/dist/${name}.tar.xz" "$digest" "${work}/${component}" 1
+  "${work}/${component}/install.sh" --prefix="$SPP_CI_RUST_PREFIX" --disable-ldconfig > /dev/null
 done
 "${SPP_CI_RUST_PREFIX}/bin/rustc" --version

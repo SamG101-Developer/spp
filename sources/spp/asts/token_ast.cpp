@@ -37,7 +37,7 @@ auto spp::asts::TokenAst::PosEnd() const -> std::size_t {
   // All other tokens use one raw token per source character, so data.length() gives the span.
   const auto is_single_raw_token_keyword =
     TokenType >= lex::SppTokenType::KW_CLS &&
-    TokenType <= lex::SppTokenType::KW_CAPS;
+    TokenType <= lex::SppTokenType::KW_DYN;
   return is_single_raw_token_keyword ? _Pos + 1 : _Pos + TokenData.length();
 }
 

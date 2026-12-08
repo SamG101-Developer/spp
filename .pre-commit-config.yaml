@@ -52,6 +52,12 @@ repos:
         language: python
         files: \.(hpp|cpp|ixx)$
 
+      - id: msvc-impl-units
+        name: check implementation units for names MSVC cannot see
+        entry: python3 .github/precommit/msvc_impl_units.py
+        language: python
+        files: ^(sources/.*\.cpp|headers/.*\.ixx)$
+
       - id: ast-kinds
         name: check generated ast kinds
         entry: python3 .tools/generate-ast-kinds.py --check
@@ -189,9 +195,6 @@ repos:
     hooks:
       - id: actionlint
         language_version: "1.25.7"
-    ignore: # until actionlint supports "parallel"
-      ./.github/workflows/_docs.yaml
-      ./.github/workflows/_security.yaml
 
   - repo: https://github.com/adrienverge/yamllint
     rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # v1.38.0

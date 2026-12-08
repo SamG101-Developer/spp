@@ -1,6 +1,7 @@
-- [CI gcc from Homebrew](ci-gcc-from-homebrew.md) — PPA is stale; Clang lanes borrow it via clang.cfg; needs brew binutils; specs inject rpath+loader
+- [CI gcc from the toolchain PPA](ci-gcc-from-ppa.md) — stable ppa:ubuntu-toolchain-r/ppa, not /test; Clang uses its libstdc++ unaided; never pin the Debian version
 - [ccache-action key quirks](ccache-action-key-quirks.md) — append-timestamp:false broken in v1.2.24; keys end in ISO date (prune :3)
 - [ccache serves stale clang module objects](ccache-stale-clang-modules.md) — <4.14.1 ignores BMIs (fixed #1774); CI pins ccache 4.14.2 + sccache; GCC uncacheable
+- [Libs cache keyed on compiler](libs-cache-keyed-on-compiler.md) — label moved compiler (windows-2025 → MSVC 14.52), stale ColEx.lib: undefined $$_A symbols; key holds compiler-id hash
 - [CI runner core topology](ci-runner-core-topology.md) — x86 4 vCPU = 2 cores on a varying CPU pool, ARM 4 real cores; don't lower workers
 - [Cross-run blocker sparc64](cross-run-blockers-sparc64.md) — sparc64 RWX PLT keeps it emit-only; m68k tests overflow 16-bit PIC reach; ppc32 fixed; musl in Alpine; aarch64_be via arm-gnu
 - [GHA parallel steps](gha-parallel-steps-limits.md) — not inside composite actions; actionlint ignore
@@ -9,6 +10,8 @@
 - [Caller grants every nested job](reusable-workflow-caller-grants-every-job.md) — a reusable-workflow call needs every called job's permissions, skipped or not; post-merge invalid otherwise
 - [Package installs retry](package-installs-retry.md) — apt/llvm.sh/brew installs go through lib/retry.sh; whole-run-only re-runs make a blip costly
 - [macOS LLVM has no RTTI](macos-llvm-has-no-rtti.md) — release tarball is -fno-rtti (ValueMap needs CallbackVH typeinfo); macOS now on brew llvm, floor 26.0; its zstd/z3 dylibs rewritten out in Dependencies.cmake
+- [macOS 27 is the xcode-27 image](macos-27-image-is-xcode-27.md) — no macos-27 label; tried and reverted 2026-12-08 (2x slower tests); new labels go in actionlint.yaml
+- [Runner labels are literals](runner-labels-are-literals.md) — runs-on can't read the manifest; [runner] is the allow-list check-workflows.py enforces
 - [macOS libc++ is static](macos-libcxxabi-link.md) — link libc++.a + libc++abi.a, not dylibs; -load_hidden vs system weak-symbol coalescing (2026-10-25)
 - [MSVC strong_ordering + import std](msvc-strong-ordering-import-std.md) — LNK2019 ::less etc.; response file
 - [MSVC GMF inline bodies](msvc-gmf-inline-bodies-in-importers.md) — CLI11 sentry; CLI11_COMPILE + plain TU
@@ -18,11 +21,12 @@
 - [MSVC ICE via MachineMemOperand](msvc-ice-machinememoperand.md) — no CodeGen headers in llvm.ixx GMF; PointerUnion C1001
 - [MSVC exported inline vars](msvc-exported-inline-vars.md) — mutable export inline vars undefined at link, even constant-initialised (stats::Counts); extern + .cpp
 - [No "/" substring path checks](no-slash-substring-path-checks.md) — Windows paths use `\`; broke prelude-on-std (E14) and test path checks; compare Path components
-- [Job graph layout](job-graph-layout.md) — graph flattens called workflows, columns by needs depth; lanes call _build+_test, one row each; all lanes run the same defaults; ci-success needs lanes
+- [Job graph layout](job-graph-layout.md) — graph flattens called workflows, columns by needs depth; lanes call _build+_test, one row each; Dev on 2 PR lanes, Rel elsewhere; ci-success needs lanes
 - [Codegen cell debuggers](codegen-cell-debuggers.md) — test job installs lldb-23, DWARF tools, pinned gdb; SPP_CI_REQUIRE_TOOLS fails a missing one
 - [Valgrind runs the whole STL](valgrind-runs-whole-stl.md) — valgrind-conformance.sh: every !test under valgrind, ~6 min locally; read the re-run section; first leaks found
 - [Runner concurrency and cell times](runner-concurrency-and-cell-times.md) — 20 jobs until ~2026-11-13 then 40; a PR asks ~78; gtest shard minutes per lane; cheap cuts if it queues
-- [Release labels in two places](release-labels-in-two-places.md) — SPP_RELEASE_LABEL (CMake, what self-update fetches) and post_merge.yaml's collect steps must agree
+- [Release labels from CMake](release-labels-from-cmake.md) — SPP_RELEASE_LABEL alone: self-update fetches it, collect-release names zips from each lane's build output
+- [Release from master only](release-from-master-only.md) — release-gate checks the ref; a tag on another commit fails; `release` environment needs a master branch policy (setting)
 - [Third-party notices](third-party-notices.md) — THIRD-PARTY-NOTICES.txt ships in each release zip; update when spp links a new dependency or a platform starts shipping one
 - [Released changelogs are frozen](released-changelogs-are-frozen.md) — changelog/<v>.md with v ≤ base VERSION cannot change; add to the head VERSION's entry; check-version.sh enforces
 - [CodeQL is the -g build](codeql-is-the-debug-build.md) — only Debug/-g build in CI; Release matrix misses debug-info ICEs; repro with local Debug GCC
@@ -33,9 +37,10 @@
 - [sys module has no std](sys-module-has-no-std.md) — no braced-list loops or std types in sys.ixx; builds on Linux, fails every Windows lane
 - [windows.h before SDK headers](windows-h-before-sdk-headers.md) — psapi.h etc. need windows.h first; sorted includes break MSVC sys.ixx with WINAPI/BOOL errors
 - [LLVM Windows pins](llvm-win-mac-pins-refreshed.md) — fixed tags refresh-pins.sh moves to the newest final <llvm-lib major>.x.y; Linux floats on apt, macOS on brew llvm
-- [MSVC: interface names not inherited](msvc-interface-names-not-inherited.md) — .cpp misses its interface use() decls; templates lose them when instantiated elsewhere; use_alias / qualify
+- [MSVC: interface names not inherited](msvc-interface-names-not-inherited.md) — .cpp misses its interface use() decls (msvc-impl-units hook); templates lose them when instantiated elsewhere; use_alias / qualify
 - [MSVC: imported type redeclared](msvc-imported-type-redeclared.md) — use(…, struct/enum X) while importing X's module: C1117 (enum) / C2027 (struct); use use_alias
-- [clang-cl: std::apply mangling crash](clang-cl-std-apply-mangling-crash.md) — segfault mangling std::apply in comp_key.ixx and diagnostic.cpp; unfixed; reproducer + BMIs in the buildlog artifact
+- [clang-cl: std::apply mangling crash](clang-cl-std-apply-mangling-crash.md) — gone since the NumEx removal (2026-12-04), same clang; reproducer method kept
+- [sccache expands response files](sccache-expands-response-files.md) — _all.ixx's 321 -fmodule-file args over 32767 chars on Windows (os error 206); clang-cl lane blocker
 - [clang-cl: -Wall is -Weverything](clang-cl-wall-is-weverything.md) — ~46k C++98-compat warnings; Warnings.cmake gives clang-cl /W4
 - [Defender already off on x64](windows-defender-already-off-x64.md) — windows-2025 x64 runs with real-time scan off (ARM on); exclusions can't speed the x64 shards
 - [clang-tidy CI job](clang-tidy-ci-job.md) — advisory in _analysis.yaml on the Linux Clang tree; PRs --since base, nightly full; shared scan script

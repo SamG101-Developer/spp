@@ -4,18 +4,18 @@ module;
 export module spp.analyse.utils.destructure_utils;
 import spp.utils.ptr;
 import spp.utils.types;
-import llvm;
 import std;
 
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct LocalVariableAst);
+use(spp::asts, struct LocalVariableDestructureSkipMultipleArgumentsAst);
 use(spp::asts, struct TypeAst);
 use(spp::asts::meta, struct CompilerMetaData);
-use(spp::codegen, struct LlvmCtx);
 
 namespace spp::analyse::utils::destructure_utils {
   constexpr auto kUnmatchableTag = "_UNMATCHABLE";
@@ -36,6 +36,24 @@ namespace spp::analyse::utils::destructure_utils {
   SPP_EXP_FUN auto BindDestructureTemporary(
     ExpressionAst *val, Shared<TypeAst> const &val_type,
     ScopeManager &sm) -> Shared<IdentifierAst>;
+
+  /// The one ".." in "elems", or null; a second is an error.
+  SPP_EXP_FUN auto SingleRest(
+    LocalVariableAst const &self, Vec<Unique<LocalVariableAst>> const &elems)
+    -> LocalVariableDestructureSkipMultipleArgumentsAst const*;
+
+  /// What a destructure's elements index: "val" when it names a place (or
+  /// the "let" is uninitialized), else a hidden temporary bound to it
+  /// ("tmp_name", cleared otherwise, as a clone may carry one).
+  SPP_EXP_FUN auto MaterializeDestructureValue(
+    ExpressionAst *val, Shared<TypeAst> const &val_type, Shared<IdentifierAst> &tmp_name,
+    ScopeManager &sm, CompilerMetaData const &meta) -> ExpressionAst const*;
+
+  /// One element's "let" ("let <var> = <value>"), marked as from a case
+  /// pattern if the destructure is, analysed and kept in "new_asts".
+  SPP_EXP_FUN auto AddElementLet(
+    Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value, bool from_case_pattern,
+    Vec<Unique<LetStatementInitializedAst>> &new_asts, ScopeManager *sm, CompilerMetaData *meta) -> void;
 
   /// What an array or tuple destructure ("let [a, b] = x", "let (a, ..r) = t")
   /// supplies to "DestructureSequenceStage7": the only parts the two kinds do
@@ -65,22 +83,21 @@ namespace spp::analyse::utils::destructure_utils {
     ScopeManager *sm, CompilerMetaData *meta) -> void;
 
   /// Stage 8 for a destructure: check the hidden temporary, the flow-typing
-  /// "let" if there is one, and each expanded binding, then consume what was
-  /// taken apart - the temporary if there is one, otherwise the source value.
+  /// "let" if there is one, and each expanded binding, then take apart the
+  /// temporary if there is one, otherwise the source value.
   SPP_EXP_FUN auto DestructureStage8(
     LocalVariableAst const &destructure,
-    Vec<Unique<LocalVariableAst>> const &elems,
     Vec<Unique<LetStatementInitializedAst>> const &new_asts,
     Shared<IdentifierAst> const &tmp_name, LetStatementInitializedAst *cond_let,
     bool from_case_pattern, ScopeManager &sm, CompilerMetaData *meta) -> void;
 
-  /// Run uniform stage 11 code generation on the destructure temporary
-  /// materialization, should it exist (this won't be called if not). The value
-  /// bound to the destructure's hidden temporary is generated into the stack
-  /// before the expanded "let" statements use it.
-  SPP_EXP_FUN auto DestructureTempStage11(
-    Shared<IdentifierAst> const &tmp_name, llvm::Value *llvm_subject,
-    ScopeManager &sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+  /// Put the hidden temporary back under its name in the
+  /// current scope. Like a "let" binding, every walk after
+  /// stage 7 enters the scope with it hidden, so it holds
+  /// nothing until the destructure is reached. Its binding was
+  /// recorded at stage 7, so a later stage without it is an ICE.
+  SPP_EXP_FUN auto DeclareDestructureTemp(
+    IdentifierAst const &tmp_name, ScopeManager const &sm) -> VariableSymbol&;
 
   /// Comp-time evaluation of a destructure: resolve the hidden temporary, the
   /// flow-typing "let" if there is one, and each expanded binding.

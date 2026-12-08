@@ -5,6 +5,7 @@ module spp.codegen.llvm_lines;
 import spp.codegen.llvm_target;
 import spp.utils.files;
 import spp.utils.ice;
+import spp.utils.strings;
 import spp.utils.types;
 import genex;
 import llvm;
@@ -43,6 +44,7 @@ namespace spp::codegen {
       Map<Str, std::uint32_t> StringAt;
       Vec<Frame> Frames;
       Map<Str, std::uint32_t> FrameAt;
+      Map<Str, std::uint32_t> FileAt;
 
       auto StringOf(Str const &s) -> std::uint32_t {
         if (const auto it = StringAt.find(s); it != StringAt.end()) { return it->second; }
@@ -57,12 +59,15 @@ namespace spp::codegen {
       /// records it so already ("./src/main.spp" as LLVM joins it to the
       /// compile directory); a whole path under the project is made so too.
       auto FileOf(Str const &file) -> std::uint32_t {
+        if (const auto it = FileAt.find(file); it != FileAt.end()) { return it->second; }
         auto path = Path(file).lexically_normal();
         if (path.is_absolute()) {
           const auto relative = path.lexically_relative(Root);
           if (not relative.empty() and *relative.begin() != "..") { path = relative; }
         }
-        return StringOf(utils::files::DisplayString(path));
+        const auto at = StringOf(utils::files::DisplayString(path));
+        FileAt.emplace(file, at);
+        return at;
       }
 
       auto FrameOf(Frame const &f) -> std::uint32_t {
@@ -79,13 +84,15 @@ namespace spp::codegen {
       /// leaving its caller's; none at all for an address with no line.
       auto ChainOf(llvm::DIInliningInfo const &chain) -> std::uint32_t {
         auto inner = kNone;
-        for (auto i = chain.getNumberOfFrames(); i-- > 0;) {
-          auto const &at = chain.getFrame(i);
-          if (at.Line == 0 or at.FileName == llvm::DILineInfo::BadString) { continue; }
-          const auto name = at.FunctionName == llvm::DILineInfo::BadString ? Str() : Str(at.FunctionName);
-          inner = FrameOf({StringOf(name), FileOf(at.FileName), at.Line, at.Column, inner});
-        }
+        for (auto i = chain.getNumberOfFrames(); i-- > 0;) { inner = FrameIn(chain.getFrame(i), inner); }
         return inner;
+      }
+
+      /// "at" as the frame inside "outer"; "outer" itself for a place with no line.
+      auto FrameIn(llvm::DILineInfo const &at, const std::uint32_t outer) -> std::uint32_t {
+        if (at.Line == 0 or at.FileName == llvm::DILineInfo::BadString) { return outer; }
+        const auto name = at.FunctionName == llvm::DILineInfo::BadString ? Str() : Str(at.FunctionName);
+        return FrameOf({StringOf(name), FileOf(at.FileName), at.Line, at.Column, outer});
       }
     };
 
@@ -132,18 +139,6 @@ namespace spp::codegen {
   static constexpr auto kTableSymbol = "__spp_lines";
 
   static constexpr auto kRegisterFn = "sppc_set_source_lines";
-
-  /// The 64-bit FNV-1a hash of a symbol name, as sppc computes it.
-  static auto HashOf(const llvm::StringRef name) -> std::uint64_t;
-}
-
-auto spp::codegen::HashOf(const llvm::StringRef name) -> std::uint64_t {
-  auto h = std::uint64_t{0xcbf29ce484222325};
-  for (const auto c : name) {
-    h ^= static_cast<std::uint8_t>(c);
-    h *= 0x100000001b3;
-  }
-  return h;
 }
 
 auto spp::codegen::BuildLineTable(
@@ -201,20 +196,30 @@ auto spp::codegen::BuildLineTable(
 
   // Where each inlined call's code starts and ends. A line-table row need not
   // change there: a row with no line (code the compiler made) can run on into
-  // an inlined call, whose caller's line is then the one to report.
+  // an inlined call, whose caller's line is then the one to report. The ranges
+  // of the inlined calls and of the functions too: an address in a function and
+  // in no inlined call has a chain of one frame, its row's.
   auto inline_edges = Map<std::uint64_t, Vec<std::uint64_t>>();
+  auto inline_ranges = Map<std::uint64_t, Vec<Pair<std::uint64_t, std::uint64_t>>>();
+  auto fn_ranges = Map<std::uint64_t, Vec<Pair<std::uint64_t, std::uint64_t>>>();
   for (auto const &unit : dwarf->compile_units()) {
     for (auto i = 0u; i < unit->getNumDIEs(); ++i) {
       const auto die = unit->getDIEAtIndex(i);
-      if (die.getTag() != llvm::dwarf::DW_TAG_inlined_subroutine) { continue; }
+      const auto is_fn = die.getTag() == llvm::dwarf::DW_TAG_subprogram;
+      if (not is_fn and die.getTag() != llvm::dwarf::DW_TAG_inlined_subroutine) { continue; }
       auto ranges = die.getAddressRanges();
       if (not ranges) {
         llvm::consumeError(ranges.takeError());
         continue;
       }
       for (auto const &r : *ranges) {
+        if (is_fn) {
+          fn_ranges[r.SectionIndex].emplace_back(r.LowPC, r.HighPC);
+          continue;
+        }
         inline_edges[r.SectionIndex].push_back(r.LowPC);
         inline_edges[r.SectionIndex].push_back(r.HighPC);
+        inline_ranges[r.SectionIndex].emplace_back(r.LowPC, r.HighPC);
       }
     }
   }
@@ -238,7 +243,8 @@ auto spp::codegen::BuildLineTable(
       if (end <= start) { continue; }
 
       auto addresses = Vec<std::uint64_t>{start};
-      for (auto const &[address, row] : dwarf->getLineInfoForAddressRange({start, index}, end - start, spec)) {
+      const auto rows = dwarf->getLineInfoForAddressRange({start, index}, end - start, spec);
+      for (auto const &[address, row] : rows) {
         static_cast<void>(row);
         addresses.push_back(address);
       }
@@ -248,9 +254,23 @@ auto spp::codegen::BuildLineTable(
       addresses |= genex::actions::sort;
       addresses |= genex::actions::unique;
 
-      auto function = Function{.Hash = HashOf(symbols[i].Name), .Ranges = {}};
+      // An address in a function and in no inlined call is one frame, its row's, already read (when the row names its
+      // function); any other is asked for its chain.
+      const auto in_any = [](auto const &ranges, const std::uint64_t address) {
+        return genex::any_of(ranges, [address](auto const &r) { return r.first <= address and address < r.second; });
+      };
+      auto const &inlined = inline_ranges[index];
+      auto const &fns = fn_ranges[index];
+      auto row = rows.begin();
+      auto function = Function{.Hash = utils::strings::Fnv1a64(symbols[i].Name), .Ranges = {}};
       for (const auto address : addresses) {
-        const auto frame = places.ChainOf(dwarf->getInliningInfoForAddress({address, index}, spec));
+        while (row != rows.end() and row->first < address) { ++row; }
+        const auto row_is_chain = row != rows.end() and row->first == address
+          and row->second.FunctionName != llvm::DILineInfo::BadString
+          and in_any(fns, address) and not in_any(inlined, address);
+        const auto frame = row_is_chain
+          ? places.FrameIn(row->second, kNone)
+          : places.ChainOf(dwarf->getInliningInfoForAddress({address, index}, spec));
         const auto same = function.Ranges.empty() ? frame == kNone : function.Ranges.back().Frame == frame;
         if (not same) { function.Ranges.push_back({static_cast<std::uint32_t>(address - start), frame}); }
       }

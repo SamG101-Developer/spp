@@ -4,6 +4,7 @@
 # the scratch project cross-codegen.sh made, so the hardening it
 # switched off for the target is off for these too.
 set -euo pipefail
+source .github/scripts/lib/target-runner.sh
 
 TRIPLE="$1"
 QEMU="${2:-}"
@@ -13,14 +14,9 @@ RUN_IN="${4:-}"
 SPP="${PWD}/build/spp"
 cd "${RUNNER_TEMP:-/tmp}/cross"
 
-# The runner goes in front of the test executable; SPP_TEST_ONLY,
-# which picks one test when a failure is re-run alone, has to reach
-# the program through it (qemu passes the environment on).
-if [ -n "$QEMU" ]; then
-  RUNNER="qemu-${QEMU} -L ${SPP_CI_QEMU_SYSROOT:-/usr/${SYSROOT}}"
-elif [ "$RUN_IN" = alpine ]; then
-  RUNNER="docker run --rm -e SPP_TEST_ONLY -v ${PWD}:${PWD} ${SPP_CI_MUSL_RUN_IMAGE}"
-else
+# The runner goes in front of the test executable.
+RUNNER="$(target_runner "$QEMU" "$SYSROOT" "$RUN_IN")"
+if [ -z "$RUNNER" ]; then
   echo "::error::${TRIPLE} has nothing to run its tests under"
   exit 1
 fi

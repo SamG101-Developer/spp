@@ -22,6 +22,9 @@ protected:
   /// ("type_join::TypeJoin"); none for a loop with no "exit".
   Opt<analyse::utils::type_join::JoinedValue> _LoopExitTypeInfo;
 
+  /// "_LoopExitTypeInfo"'s type resolved where it is read ("JoinedValue::TypeScope"), once, at stage 7.
+  Shared<TypeRef> _LoopExitRef;
+
   /// Where the first value given to the loop was written (an
   /// "exit"'s), for an error about the loop's value: the agreed
   /// value may be what the loop is assigned to, which has none.
@@ -34,9 +37,9 @@ public:
   /// The body of the loop, executed for each iteration.
   Unique<InnerScopeExpressionAst> Body;
 
-  /// The optional "else" block of the loop, executed if the
-  /// original condition is immediately false, or the iterable
-  /// is already exhausted (no loops take place).
+  /// The optional "else" block of the loop, executed when the
+  /// condition ends the loop (or the iterable is exhausted),
+  /// rather than an "exit".
   Unique<LoopElseStatementAst> ElseBlock;
 
   LoopExpressionAst(

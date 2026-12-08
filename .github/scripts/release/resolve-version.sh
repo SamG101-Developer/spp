@@ -30,4 +30,15 @@ if gh release view "v${version}" >/dev/null 2>&1; then
   emit false "$version" "v${version} is already released"
 fi
 
+# gh release create attaches to an existing tag and ignores
+# --target, so a stray v<version> on another commit would ship
+# these binaries under that commit's tag and source archive.
+# A missing tag is an API error, which prints its own JSON:
+# only a successful lookup names a commit.
+if tagged="$(gh api "repos/${GH_REPO}/commits/v${version}" --jq .sha 2> /dev/null)" \
+  && [ "$tagged" != "$GITHUB_SHA" ]; then
+  echo "::error::tag v${version} already exists at ${tagged}, not this commit ${GITHUB_SHA}; delete it or bump ${VERSION_FILE}"
+  exit 1
+fi
+
 emit true "$version" "releasing S++ ${version}"

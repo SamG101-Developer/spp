@@ -8,9 +8,8 @@ Subcommands:
     env         NAME=value lines for GITHUB_ENV (pins and install prefixes)
     libraries   one tab-separated record per small CMake library: name, repo, commit, space-joined cmake flags;
                 with --os Windows, the flags include the library's cmake-flags-windows
-    runners     one tab-separated record per canonical runner image
-    caches      one tab-separated record per build-tree cache family: name, generation, key prefix
-    get NAME    print one exported value, for scripts that want a single pin without loading the lot
+    caches      one key prefix per build-tree cache family
+    get PATH    print one value by dotted path (pin.gcc.version), for scripts that want a single pin
     set PATH V  rewrite one value in place, preserving comments and layout; used by refresh-pins.sh
     check       validate the file and print what it exports
 """
@@ -52,7 +51,7 @@ GENERATION = re.compile(r"^v[1-9][0-9]*$")
 
 # Runner images are not exported: `runs-on` cannot read the env context, and RUNNER_* is GitHub's own namespace. The
 # manifest is the canonical list; .github/scripts/ci/check-workflows.py holds the YAML to it.
-IMAGE = re.compile(r"^(ubuntu|macos|windows)-[a-z0-9.-]+$")
+IMAGE = re.compile(r"^(ubuntu|macos|xcode|windows)-[a-z0-9.-]+$")
 
 # The oldest system a release must run on. Exported as SPP_CI_FLOOR_<KEY> and read by check-floor.sh.
 FLOOR_KEYS = {"glibc", "linux", "binutils", "macos"}
@@ -73,7 +72,6 @@ def load() -> dict:
         fail(f"{MANIFEST} not found; run from the repository root")
     with MANIFEST.open("rb") as handle:
         return tomllib.load(handle)
-    return None
 
 
 def exports(data: dict) -> dict[str, str]:
@@ -102,11 +100,14 @@ def exports(data: dict) -> dict[str, str]:
             out[env_name(pin, key)] = value
 
     # Prefixes carry {home} rather than $HOME because they land in GITHUB_ENV, where a shell variable would never be
-    # expanded by anything.
+    # expanded by anything. On Windows they come out as C:/..., the one form Git Bash, CMake and cl.exe all read, so
+    # no consumer converts them.
     for key, value in data.get("prefix", {}).items():
         if not isinstance(value, str):
             fail(f"prefix.{key} must be a string")
         path = value.replace("{home}", home)
+        if os.name == "nt":
+            path = path.replace("\\", "/")
         if "\n" in path or "\r" in path:
             fail(f"prefix.{key} contains a newline")
         out[f"SPP_CI_{key}_PREFIX".upper().replace("-", "_")] = path
@@ -183,15 +184,10 @@ def caches(data: dict) -> dict[str, str]:
     return out
 
 
-def cmd_runners(data: dict) -> None:
-    for key, value in runners(data).items():
-        print(f"{key}\t{value}")
-
-
 def cmd_caches(data: dict) -> None:
     """The prefix is the family alone, not the generation: pruning has to reach the trees a bump orphaned too."""
-    for family, generation in caches(data).items():
-        print(f"{family}\t{generation}\t{family}-")
+    for family in caches(data):
+        print(f"{family}-")
 
 
 def cmd_env(data: dict) -> None:
@@ -208,34 +204,23 @@ def cmd_libraries(data: dict, os_name: str) -> None:
 
 
 def cmd_get(data: dict, name: str) -> None:
-    """Accept either an exported name (GCC_VERSION) or a dotted path (pin.gcc.version).
-
-    refresh-pins.sh addresses everything by path, because that is what it writes back; other scripts think in
-    environment variables. Both reach the same value.
-    """
-    if "." in name:
-        node: object = data
-        for part in name.split("."):
-            if part.isdigit() and isinstance(node, list):
-                node = node[int(part)]
-                continue
-            if isinstance(node, list):
-                node = next((e for e in node if e.get("name") == part), None)
-            elif isinstance(node, dict):
-                node = node.get(part)
-            else:
-                node = None
-            if node is None:
-                fail(f"{name} does not resolve in {MANIFEST}")
-        if not isinstance(node, str):
-            fail(f"{name} is not a single value in {MANIFEST}")
-        print(node)
-        return
-
-    values = exports(data)
-    if name not in values:
-        fail(f"{name} is not exported by {MANIFEST}")
-    print(values[name])
+    """Print the value at a dotted path (pin.gcc.version), the same path `set` writes back."""
+    node: object = data
+    for part in name.split("."):
+        if part.isdigit() and isinstance(node, list):
+            node = node[int(part)]
+            continue
+        if isinstance(node, list):
+            node = next((e for e in node if e.get("name") == part), None)
+        elif isinstance(node, dict):
+            node = node.get(part)
+        else:
+            node = None
+        if node is None:
+            fail(f"{name} does not resolve in {MANIFEST}")
+    if not isinstance(node, str):
+        fail(f"{name} is not a single value in {MANIFEST}")
+    print(node)
 
 
 def cmd_check(data: dict, quiet: bool) -> None:
@@ -309,7 +294,6 @@ def main() -> None:
     sub.add_parser("env")
     libs = sub.add_parser("libraries")
     libs.add_argument("--os", default="", help="the runner OS, as RUNNER_OS names it")
-    sub.add_parser("runners")
     sub.add_parser("caches")
     check = sub.add_parser("check")
     check.add_argument("-q", "--quiet", action="store_true")
@@ -334,8 +318,6 @@ def main() -> None:
         cmd_env(data)
     elif args.command == "libraries":
         cmd_libraries(data, args.os)
-    elif args.command == "runners":
-        cmd_runners(data)
     elif args.command == "caches":
         cmd_caches(data)
     elif args.command == "get":

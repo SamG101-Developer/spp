@@ -66,6 +66,11 @@ spp::asts::IdentifierAst::IdentifierAst(
   _NameId(name_id) {
 }
 
+auto spp::asts::IdentifierAst::OfNameId(
+  const spp::utils::InternedId name_id) -> Unique<IdentifierAst> {
+  return Unique<IdentifierAst>(new IdentifierAst(0uz, Str(spp::utils::InternedText(name_id)), name_id));
+}
+
 auto spp::asts::IdentifierAst::MappedFromTok(
   TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst> {
   //
@@ -158,16 +163,12 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   // there.
   if (sym != nullptr) { type_resolution::StampComp(*this, *sym); }
 
-  if (sym == nullptr and not sm->CurrentScope->HasNsSymbol(this)) {
+  // A namespace is only named as the left-hand side of a static member access
+  // ("std::x"); anywhere else it is no value. Todo: Possibly change "allow ns"
+  // to "what are we looking for?" (var or ns -> compare).
+  if (sym == nullptr and not (meta->AllowNamespaceName and sm->CurrentScope->HasNsSymbol(this))) {
     RaiseIf<SppSelfIdentifierInvalidContextError>(Val == "self", ERR_ARGS(*this));
     member_lookup::RaiseMissingIdentifierAndClosestOptions(*this, sm->CurrentScope->GetAllVarSymbols(), {});
-  }
-
-  // A binding from an "is" read where the match is not known to
-  // have succeeded (after the statement, in an "else", on the
-  // right of an "or") names nothing there.
-  if (sym != nullptr and genex::contains(meta->ExpiredIsBindings, sym)) {
-    member_lookup::RaiseMissingIdentifierAndClosestOptions(*this, {}, {});
   }
 
   // A pack, a function's or a comp one, is no value: it is named whole only
@@ -272,42 +273,22 @@ auto spp::asts::IdentifierAst::EvaluateCompTime(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
 
-  // Extract the value from the symbol table and return
-  // it.
+  // Extract the value from the symbol table and return it. The name was resolved when it was analysed, which comes
+  // first (an unknown one raises E26 there), so the symbol is found.
   const auto var_sym = sm->CurrentScope->FindVarSymbol(this);
-  auto tm = sm->NewManagerAt(var_sym->ScopeDefinedIn ? var_sym->ScopeDefinedIn : sm->CurrentScope);
+  SPP_ASSERT(var_sym != nullptr);
 
   // An unbound comp generic has no value yet, and stands for
   // itself - as it does in a template's signature.
-  if (var_sym != nullptr
-    and var_sym->Kind == VariableKind::GnCompParam
+  if (var_sym->Kind == VariableKind::GnCompParam
     and var_sym->CompTimeValue == nullptr) {
     meta->CompTimeResult = AstClone(this);
     return;
   }
 
-  // A constant stage 7 has not reached yet holds its value as
-  // written, which is analysed and folded first.
-  if (var_sym != nullptr and var_sym->Stmt != nullptr) { var_sym->Stmt->AnalyseAhead(*this, sm, meta); }
-
-  // Anything else resolves through its value, and having none
-  // is an error.
-  auto *const value = var_sym != nullptr ? var_sym->CompTimeValue.get() : nullptr;
-  RaiseIf<SppCompTimeConstantError>(
-    var_sym != nullptr and value == nullptr,
-    ERR_ARGS(*this));
-
-  // A constant whose value reaches its own symbol again has
-  // no value to resolve to: the walk below would re-enter
-  // here for the same symbol and never terminate.
-  RaiseIf<SppCompTimeConstantError>(
-    comp_generics::CompTimeResolutionGuard::IsResolving(var_sym),
-    ERR_ARGS(*this));
-
-  // Call the inner resolution on the provided value for
-  // "walking" the comptime resolution.
-  const auto guard = comp_generics::CompTimeResolutionGuard(var_sym);
-  value->EvaluateCompTime(&tm, meta);
+  // Anything else resolves through its value, read where it is declared.
+  comp_generics::EvaluateConstant(
+    *var_sym, *this, var_sym->ScopeDefinedIn ? var_sym->ScopeDefinedIn : sm->CurrentScope, sm, meta);
 }
 
 auto spp::asts::IdentifierAst::InferType(

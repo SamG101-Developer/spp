@@ -1,7 +1,7 @@
 ---
 name: gcc-module-forward-decl-chain
 description: "Every AST forward decl is SPP_EXP_CLS in the module purview (SPP_FWD_CLS was deleted) because GCC mishandles non-exported and GMF extern \\\"C++\\\" decls across modules; plus the redeclare-every-intermediate rule"
-updated: 2026-11-12
+updated: 2026-12-02
 ---
 
 **Current policy (2026-09-11):** every forward decl in the AST headers is `SPP_EXP_CLS` (`export extern "C++"`) inside the module purview. The per-file form is `SPP_AST_COMMON_FWD_DECL(Self) { SPP_EXP_CLS struct X; }`, placed after the imports; the macro also declares `ScopeManager`, `CompilerMetaData` and the exported self decl. `SPP_FWD_CLS` was deleted from `macros.hpp`. The global module fragment holds `#include`s only. Keep it this way until GCC is fixed. At that point the goal is non-exported (`extern "C++"`) purview decls - The maintainer doesn't want these names exported.
@@ -31,6 +31,8 @@ GCC 17 trunk gets `extern "C++"` forward decls across modules wrong in three way
 - 2026-10-26: bug 2 again, as an ICE this time: "internal compiler error: in finalize_dependencies, at
   cp/module.cc" on `export module spp.asts.cmp_statement_ast;`, after adding `use(spp::asts, struct Ast);` there
   (`Ast` is reachable only through `statement_ast`). Replacing the `use` with `import spp.asts.ast;` fixed it.
+- 2026-12-02: again: `use(spp::analyse::scopes, struct TypeKey);` added to `sup_blocks.ixx` ICEd it the same way;
+  `import spp.analyse.scopes.type_key;` (a low-level module, no cycle) fixed it.
 
 Related: `expression-generic-substitution`, [[msvc-requires-clause-token-match]].
 - 2026-10-08: "fatal error: failed to load pendings for 'std::allocator'" plus "failed to read compiled module cluster

@@ -8,6 +8,8 @@
 #   - "std::process::abort" takes the same path, not "SIGABRT" and its handler.
 #   - an arithmetic overflow reports its check by name, not "SIGILL";
 #   - arithmetic in range exits 0 and reports nothing;
+#   - negating (or taking "abs" of) the lowest S32 reports a signed overflow; a
+#     negation in range exits 0;
 #   - a slice ending before it starts, or past the view, reports both bounds;
 #   - a slice in bounds exits 0 and reports nothing;
 #   - a float converted to an integer it does not fit (too large, negative
@@ -92,6 +94,14 @@ fun to_u8(x: F64) -> U8 {
   ret U8::from(x)
 }
 
+fun to_s64(x: F64) -> S64 {
+  ret S64::from(x)
+}
+
+fun to_u64(x: F64) -> U64 {
+  ret U64::from(x)
+}
+
 fun nan() -> F64 {
   ret F64::nan()
 }
@@ -140,6 +150,11 @@ for mode in dev rel; do
     check "${mode}" "unsigned subtract underflow" "let x = sub(0_u64, 1_u64)" 134 \
         "[sppc] check failed: unsigned subtract underflowed"
     check "${mode}" "arithmetic in range" "let x = add(1_s32, 2_s32)" 0 ""
+    check "${mode}" "lowest S32 negated" "let x = std::hints::black_box(-2147483648_s32).neg()" 134 \
+        "[sppc] check failed: signed subtract overflowed"
+    check "${mode}" "lowest S32 abs" "let x = std::hints::black_box(-2147483648_s32).abs()" 134 \
+        "[sppc] check failed: signed subtract overflowed"
+    check "${mode}" "negation in range" "let x = std::hints::black_box(-5_s32).neg()" 0 ""
     check "${mode}" "slice ends before it starts" "let x = sl(2_uz, 1_uz)" 134 \
         "[sppc] check failed: slice 2..1 ends before it starts"
     check "${mode}" "slice end out of bounds" "let x = sl(0_uz, 100_uz)" 134 \
@@ -153,6 +168,19 @@ for mode in dev rel; do
         "[sppc] check failed: float out of range for S32, or NaN"
     check "${mode}" "float truncating to the lowest S32" "let x = to_s32(-2147483648.9_f64)" 0 ""
     check "${mode}" "float in range" "let x = to_s32(3.7_f64)" 0 ""
+    # The bounds are compared on the value, not its truncation: "x > lo - 1" (or "x >= lo" where "lo - 1" is not
+    # exact, as for S64 in F64) and "x < hi".
+    check "${mode}" "float just past the lowest S32" "let x = to_s32(-2147483649.0_f64)" 134 \
+        "[sppc] check failed: float out of range for S32, or NaN"
+    check "${mode}" "float just below 2^31 for S32" "let x = to_s32(2147483647.5_f64)" 0 ""
+    check "${mode}" "2^31 for S32" "let x = to_s32(2147483648.0_f64)" 134 \
+        "[sppc] check failed: float out of range for S32, or NaN"
+    check "${mode}" "float truncating to 0 for U8" "let x = to_u8(-0.9_f64)" 0 ""
+    check "${mode}" "-1 for U8" "let x = to_u8(-1.0_f64)" 134 \
+        "[sppc] check failed: float out of range for U8, or NaN"
+    check "${mode}" "the lowest S64" "let x = to_s64(-9223372036854775808.0_f64)" 0 ""
+    check "${mode}" "2^64 for U64" "let x = to_u64(18446744073709551616.0_f64)" 134 \
+        "[sppc] check failed: float out of range for U64, or NaN"
     check "${mode}" "division by zero" "let x = div_s32(1_s32, 0_s32)" 134 \
         "[sppc] check failed: division by zero"
     check "${mode}" "remainder by zero" "let x = rem_u64(1_u64, 0_u64)" 134 \

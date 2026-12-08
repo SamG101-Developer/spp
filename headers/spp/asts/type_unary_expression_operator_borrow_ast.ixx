@@ -29,13 +29,9 @@ SPP_EXP_CLS struct spp::asts::TypeUnaryExpressionOperatorBorrowAst final : TypeU
 
   SPP_ATTR_NODISCARD auto Equals(TypeUnaryExpressionOperatorAst const &) const -> Ordering override;
 
-  SPP_ATTR_NODISCARD auto NsParts() const -> Vec<IdentifierAst const*> override;
+  auto NsPartsInto(Vec<IdentifierAst const*> &out) const -> void override;
 
-  SPP_ATTR_NODISCARD auto NsParts() -> Vec<IdentifierAst*> override;
-
-  SPP_ATTR_NODISCARD auto TypeParts() const -> Vec<TypeIdentifierAst const*> override;
-
-  SPP_ATTR_NODISCARD auto TypeParts() -> Vec<TypeIdentifierAst*> override;
+  auto TypePartsInto(Vec<TypeIdentifierAst const*> &out) const -> void override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::TypeUnaryExpressionOperatorBorrowAst)

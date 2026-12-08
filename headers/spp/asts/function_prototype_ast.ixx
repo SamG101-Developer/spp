@@ -4,6 +4,7 @@ module;
 export module spp.asts.function_prototype_ast;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.drop_utils;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
@@ -37,6 +38,7 @@ use(spp::codegen, class Abi);
 /// This is further inherited into the subroutine and coroutine
 /// prototypes, which add additional analysis checks.
 SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMemberAst, mixins::VisibilityAst {
+  SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(FunctionPrototypeAst);
 
   /// Optional "!abstract_method" annotation, marking the
@@ -129,6 +131,12 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
     Unique<FunctionImplementationAst> OriginalImpl;
   } Source;
 
+  /// A function is its own scope, so record owned values that need to be
+  /// dropped at the end of the closure.
+  struct {
+    Vec<analyse::utils::drop_utils::OwnedValue> End;
+  } _Drops;
+
   FunctionPrototypeAst(
     decltype(Annotations) &&annotations,
     decltype(TokCmp) &&tok_cmp,
@@ -160,6 +168,8 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   auto Stage10_PreCodeGen(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
 
+  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+
   /// The linkage name an "!ffi" function is declared under:
   /// the "symbol" argument of its annotation, which is the
   /// name the shared library actually exports. An ffi function
@@ -169,6 +179,11 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// the function's own name without one. None if this is not
   /// an ffi function.
   SPP_ATTR_NODISCARD auto GetFfiSymbolName() const -> Opt<Str>;
+
+  /// The name an "!intrinsic" function is registered under
+  /// ("std.mem.ops.drop"), as its annotation's "name" writes it.
+  /// None if this is not an intrinsic.
+  SPP_ATTR_NODISCARD auto GetIntrinsicName() const -> Opt<Str>;
 
   SPP_ATTR_NODISCARD auto GetLlvmFn() const -> Shared<LlvmFnWrapper>;
 
@@ -307,11 +322,17 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   virtual auto GenerateLlvmDeclaration(
     ScopeManager *sm,
-    CompilerMetaData *meta,
     LlvmCtx *ctx)
     -> Shared<LlvmFnWrapper>;
 
   virtual auto IsCoroutine() const -> bool = 0;
+
+  /// Whether code generation makes a coroutine (a frame, a generator handed back): a "GenOnce" coroutine is generated
+  /// as a subroutine returning what it yields, its one "gen" the return ("CoroutinePrototypeAst").
+  SPP_ATTR_NODISCARD virtual auto LowersToCoroutine() const -> bool;
+
+  /// The return type code generation declares and returns: "ReturnType", except a "GenOnce" coroutine's yield type.
+  SPP_ATTR_NODISCARD virtual auto LoweredReturnType() const -> Shared<TypeAst>;
 
   /// A copy of the prototype without its body (the empty one a
   /// prototype is made with), as an instantiation is made: it takes
@@ -321,6 +342,28 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   SPP_ATTR_NODISCARD virtual auto CloneSignature() const -> Unique<FunctionPrototypeAst> = 0;
 
 protected:
+  /// Stage 7 of the signature: the parameters, return type and generic parameters, leaving the function's scope
+  /// open for the body.
+  auto _AnalyseSignature(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  /// What a kind of function checks of its body, before and after it is analysed, in the body's context ("EnterFn").
+  virtual auto _BeforeBody(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  virtual auto _AfterBody(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
+  /// What a kind of function emits before its parameters, its body, and after the body, in stage 11; the defaults
+  /// are a subroutine's (nothing; the implementation; the end's drops and a terminator).
+  virtual auto _EmitPrologue(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+
+  virtual auto _EmitBody(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+
+  virtual auto _EmitEpilogue(
+    llvm::BasicBlock &entry_bb, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+
+  /// The return type a body is checked against and coerced into ("ret", the "ReturnType" or the "LoweredReturnType"):
+  /// the qualified name, as written.
+  SPP_ATTR_NODISCARD static auto _EnclosingRetType(ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst>;
+
   /// Called by "Stage8_CheckMemory" once the parameters are checked and before the body is, in the function's scope:
   /// what holds at the function's start. Nothing for a subroutine; a coroutine records what its frame owns there.
   virtual auto Stage8_AfterParams(
@@ -335,8 +378,7 @@ protected:
   /// What "Clone" copies besides the children it constructs the copy from: the analysed annotation state, the
   /// original body, the context, scope and lowered function, and the variadic pack type. Re-parents the copy's
   /// annotations onto it.
-  auto _CloneStateInto(
-    FunctionPrototypeAst &ast) const -> void;
+  auto _CloneStateInto(FunctionPrototypeAst &ast, bool with_body = true) const -> void;
 
   /// Using a list because there are times that the collection
   /// is iterated whilst being appended to.
@@ -378,7 +420,7 @@ protected:
 
   inline static Vec<Pair<FunctionPrototypeAst*, bool>> _PendingDefaults = {};
 
-  SPP_ATTR_NODISCARD auto _DeduceMockClsType() const -> Pair<Shared<TypeAst>, Str>;
+  SPP_ATTR_NODISCARD auto _DeduceMockClsType() const -> Shared<TypeAst>;
 
   /// Swap an "!intrinsic" function's parsed body for the
   /// lowered one that dispatches into "kBuiltinFuncs". Done
@@ -390,18 +432,19 @@ protected:
   /// Mint the destructor an instantiation of a builtin will call,
   /// if "sub_proto" (the instantiation just analysed) is a builtin
   /// whose lowering destroys one of its generics (its table entry's
-  /// "DropsGn"). Nothing else needs this: an ordinary body
+  /// "DropsGn"), or reads the vtable two of them name ("VtableGns",
+  /// "dyn_dispatch::RequireVtableFor"). Nothing else needs this: an ordinary body
   /// names what it calls, and analysing it instantiates those, but
   /// a builtin has no S++ body at all - see
   /// "drop_utils::EnsureDropInstantiated". "tm" must be positioned
   /// inside the instantiation's own scope, where its generics are
   /// bound.
-  static auto _EnsureDropsForBuiltin(
+  static auto _EnsureBuiltinRequirements(
     FunctionPrototypeAst const &sub_proto, ScopeManager &tm,
-    CompilerMetaData *meta) -> void;
+    CompilerMetaData *meta, Ast const *at) -> void;
 
   SPP_ATTR_NODISCARD auto _IsPureGn(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx const *ctx) const
+    ScopeManager *sm, LlvmCtx const *ctx) const
     -> Tup<bool, llvm::Type*, Vec<llvm::Type*>>;
 
   /// Emit the body of every instantiation registered against
@@ -413,3 +456,5 @@ protected:
   auto _CodeGenGnSubstitutions(
     ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::FunctionPrototypeAst)

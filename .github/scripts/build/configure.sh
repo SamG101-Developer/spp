@@ -7,29 +7,22 @@ set -euo pipefail
 args=()
 
 # SPP_CI_NO_COMPILER_LAUNCHER is set when the compiler cache is
-# off (CodeQL), which forces the compiler to be invoked
-# directly. Windows gets sccache, which can drive cl and
-# clang-cl; everything else gets ccache.
+# off (every compiler but clang, and CodeQL), which forces the
+# compiler to be invoked directly. Windows gets sccache;
+# everything else gets ccache. Off, the launcher
+# is cleared rather than omitted: a restored tree keeps the
+# last configure's.
+LAUNCHER=""
 if [ -z "${SPP_CI_NO_COMPILER_LAUNCHER:-}" ]; then
   if [ "$RUNNER_OS" = "Windows" ]; then LAUNCHER=sccache; else LAUNCHER=ccache; fi
-  args+=(-DCMAKE_C_COMPILER_LAUNCHER="$LAUNCHER" -DCMAKE_CXX_COMPILER_LAUNCHER="$LAUNCHER")
 fi
+args+=(-DCMAKE_C_COMPILER_LAUNCHER="$LAUNCHER" -DCMAKE_CXX_COMPILER_LAUNCHER="$LAUNCHER")
 
 # macOS needs the SDK spelled out to unlock the macros that
 # otherwise block type definitions.
 if [ "$RUNNER_OS" = "macOS" ]; then
   args+=(-DCMAKE_OSX_SYSROOT="$(xcrun --show-sdk-path)")
 fi
-
-# Ubuntu injects -D_FORTIFY_SOURCE=3, which trips a GCC 16
-# ICE and fails the whole build.
-FORTIFY_OFF="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"
-
-# Clang on Linux borrows Homebrew's GCC (install-clang-linux.sh). Its
-# config file names it for every run; passing it here also puts it in
-# compile_commands.json, for clang-tidy's own driver.
-COMPILER_FLAGS="$FORTIFY_OFF${SPP_CI_GCC_INSTALL_DIR:+ --gcc-install-dir=$SPP_CI_GCC_INSTALL_DIR}"
-CXX_COMPILER_FLAGS="$COMPILER_FLAGS${SPP_CI_CLANG_CXX_FLAGS:+ $SPP_CI_CLANG_CXX_FLAGS}"
 
 # Ninja lives in a per-run RUNNER_TEMP directory, so its
 # absolute path changes every run. A restored build tree
@@ -53,8 +46,6 @@ run_configure() {
   # shellcheck disable=SC2086
   cmake -S . -B build -G Ninja \
     -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-    -DCMAKE_C_FLAGS="$COMPILER_FLAGS" \
-    -DCMAKE_CXX_FLAGS="$CXX_COMPILER_FLAGS" \
     -DSPP_WERROR=ON \
     -DSPP_BUILD_TESTS=ON \
     -DSPP_USE_DEV_RPATH=OFF \

@@ -6,9 +6,6 @@
 set -euo pipefail
 
 PREFIX="$SPP_CI_LOCAL_PREFIX"
-if [ "$RUNNER_OS" = "Windows" ]; then
-  PREFIX="$(cygpath -m "$PREFIX")"
-fi
 
 complete=false
 if [ -f "$PREFIX/.spp-libs-stamp" ] &&

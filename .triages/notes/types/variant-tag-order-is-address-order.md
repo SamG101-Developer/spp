@@ -1,7 +1,7 @@
 ---
 name: variant-tag-order-is-address-order
 description: "Variant tag numbers follow the identity's member order; FIXED 2026-10-05 - StableKeyLess orders by symbol Name + TypeSymbol::Serial, not addresses. Why not FqName, and how to read tag-only IR diffs"
-updated: 2026-11-05
+updated: 2026-12-02
 ---
 
 Variant tags come from `codegen::GetVariantIndexOfMember` -> `type_members::VariantMemberRefs`, which reads the
@@ -22,6 +22,11 @@ its identity (`TypeIdentifierAst::Stage7`), and `Scope::TypeAstOf` no longer re-
 (`OrderVariantMembers` removed), so a written variant, one spelled from an identity and the tags agree. Before, ASTs
 were in qualified-name order and tags in `StableKeyLess` order, which differ across modules ("a::Zed or b::Apple"):
 a pattern two levels deep read the wrong member (open-bugs #56).
+
+**One place (2026-12-02):** a variant is now `Var`'s ordinary instance (`Tag::Variant` is gone): its members are its
+pack argument, canonicalised (flattened, deduped, `StableKeyLess`-sorted) in one place, `CanonicalVariantArgs` inside
+`InstanceIdOfArgs`, which both a written name and `RewriteTypeId` go through. `HeaderOf` derives `IsVariant` and
+`VariantMembers` for a `Var` instance. The std project's IR came out identical across the change.
 
 **How to apply:** a tag-only IR diff now means a member order really changed (a rename, a new type), not allocation.
 Widening between variants often became a straight tag copy (no `select` remap) since both number by name. Tests:

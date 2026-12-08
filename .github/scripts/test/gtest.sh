@@ -2,11 +2,11 @@
 # Drive the gtest suite through gtest-parallel, writing
 # one log per test.
 set -euo pipefail
+source .github/scripts/lib/binaries.sh
 
 # The build step guarantees this, but a missing binary reads
 # far better here than as every test failing.
-binary="${PWD}/build/tests/spp_tests"
-[ "$RUNNER_OS" = "Windows" ] && binary="${PWD}/build/tests/spp_tests.exe"
+binary="${PWD}/build/tests/spp_tests$(exe_suffix)"
 if ! [ -x "$binary" ]; then
   echo "::error::test binary not found at $binary"
   exit 1
@@ -26,6 +26,7 @@ fi
 # upload steps expect them: tests/gtest-parallel-logs, as a
 # local tests/compiler/run.sh leaves them.
 log_dir="${PWD}/tests"
+probe="${PWD}/.github/scripts/test/macos-load-probe.sh"
 
 # The tests read and write their fixture relative to the cwd,
 # as tests/compiler/run.sh does.
@@ -51,7 +52,8 @@ case "$RUNNER_OS" in
     model="$(sysctl -n machdep.cpu.brand_string 2> /dev/null)" || model=""
     ;;
 esac
-echo "cpu: ${cpus} logical, ${cores} physical (${model:-unknown model}); workers ${cpus}"
+workers="$cpus"
+echo "cpu: ${cpus} logical, ${cores} physical (${model:-unknown model}); workers ${workers}"
 
 # gtest-parallel strides its enumeration rather than splitting by
 # name, so the shards balance themselves and need no filter kept
@@ -89,13 +91,38 @@ if [ -n "${SPP_CI_GTEST_FILTER:-}" ]; then
   echo "filter: ${SPP_CI_GTEST_FILTER}"
 fi
 
+# macOS: memory and CPU load before and every 5 minutes during the
+# run, straight into the log so a timed-out cell keeps it.
+probe_pid=""
+if [ "$RUNNER_OS" = "macOS" ]; then
+  bash "$probe" snapshot || true
+  # The sleep is waited on, so a TERM ends it too rather than
+  # leaving it holding the log open.
+  (
+    trap 'kill "$nap" 2> /dev/null; exit 0' TERM
+    while :; do
+      sleep 300 &
+      nap=$!
+      wait "$nap"
+      bash "$probe" sample || true
+    done
+  ) &
+  probe_pid=$!
+fi
+
 status=0
 # shellcheck disable=SC2086
 python3 "$runner" \
   "$binary" \
   --output_dir="$log_dir" \
+  --workers="$workers" \
   ${filter_flags[@]+"${filter_flags[@]}"} \
   $shard_flags || status=$?
+
+if [ -n "$probe_pid" ]; then
+  kill "$probe_pid" 2> /dev/null || true
+  bash "$probe" sample || true
+fi
 
 # An empty vcs/ passes the compiler's structure validation, so
 # on its own it surfaces only as every std symbol being

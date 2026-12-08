@@ -12,6 +12,7 @@ import spp.analyse.utils.type_resolution;
 import spp.asts.convention_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
+import spp.asts.postfix_expression_operator_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_unary_expression_operator_ast;
 import spp.asts.type_unary_expression_operator_borrow_ast;
@@ -63,22 +64,26 @@ auto spp::asts::TypeUnaryExpressionAst::Equals(
 
 auto spp::asts::TypeUnaryExpressionAst::PosStart() const -> std::size_t {
   // Use the operator, unless this replaces a written type.
-  if (_HasSourceSpan) { return _SpanStart; }
+  if (_HasSourceSpan()) { return _SpanStart; }
   return Op->PosStart();
 }
 
 auto spp::asts::TypeUnaryExpressionAst::PosEnd() const -> std::size_t {
   // Use the rhs, unless this replaces a written type.
-  if (_HasSourceSpan) { return _SpanEnd; }
+  if (_HasSourceSpan()) { return _SpanEnd; }
   return Rhs->PosEnd();
 }
 
 auto spp::asts::TypeUnaryExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto t = MakeUnique<TypeUnaryExpressionAst>(
-    Op, AstCloneShared(Rhs));
-  t->_StampedTypeId = _StampedTypeId;
-  CopySourceSpanTo(*t);
+  auto t = MakeUnique<TypeUnaryExpressionAst>(Op, AstCloneShared(Rhs));
+  CopyTypeStateTo(*t);
+  return t;
+}
+
+auto spp::asts::TypeUnaryExpressionAst::CloneShared() const -> Shared<Ast> {
+  auto t = MakeShared<TypeUnaryExpressionAst>(Op, AstCloneShared(Rhs));
+  CopyTypeStateTo(*t);
   return t;
 }
 
@@ -94,10 +99,8 @@ auto spp::asts::TypeUnaryExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
   // Analyse the RHS type.
   if (const auto op_ns = Op->To<TypeUnaryExpressionOperatorNamespaceAst>()) {
-    const auto tm = sm->NewManagerAt(
-      meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope);
     const auto type_scope = member_lookup::FindNsSymbolOrError(
-      *tm.CurrentScope, *op_ns->Ns)->LinkedScope;
+      *_AnalysisScope(sm, meta), *op_ns->Ns)->LinkedScope;
     const auto _meta_guard = MetaGuard(meta);
     meta->TypeAnalysisTypeScope = type_scope;
     Rhs->Stage7_AnalyseSemantics(sm, meta);
@@ -105,24 +108,6 @@ auto spp::asts::TypeUnaryExpressionAst::Stage7_AnalyseSemantics(
   else {
     Rhs->Stage7_AnalyseSemantics(sm, meta);
   }
-}
-
-auto spp::asts::TypeUnaryExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
-  // Infer the RHS type.
-  const auto type_scope = meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
-  const auto type_sym = type_scope->FindTypeSymbol(this);
-  return type_sym->FqName()->WithConvention(AstClone(GetConvention()));
-}
-
-auto spp::asts::TypeUnaryExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
-  // The symbol this type finds, read here, held as written ("&T") and by value otherwise.
-  const auto type_scope = meta->TypeAnalysisTypeScope ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
-  const auto type_sym = type_scope->FindTypeSymbol(this);
-  if (type_sym == nullptr) { return TypeRef(); }
-  const auto conv = GetConvention();
-  return TypeRef::Of(*type_sym, *sm->CurrentScope, conv != nullptr ? conv->Tag() : ConventionTag::MOV);
 }
 
 auto spp::asts::TypeUnaryExpressionAst::IsNeverType() const noexcept -> bool {
@@ -134,30 +119,6 @@ auto spp::asts::TypeUnaryExpressionAst::IsNeverType() const noexcept -> bool {
 auto spp::asts::TypeUnaryExpressionAst::IsSelfType() const noexcept -> bool {
   // Allow for &Self to be considered "Self".
   return Op->To<TypeUnaryExpressionOperatorBorrowAst>() and Rhs->IsSelfType();
-}
-
-auto spp::asts::TypeUnaryExpressionAst::NsParts() const -> Vec<IdentifierAst const*> {
-  auto parts = Vec<IdentifierAst const*>();
-  NsPartsInto(parts);
-  return parts;
-}
-
-auto spp::asts::TypeUnaryExpressionAst::NsParts() -> Vec<IdentifierAst*> {
-  auto parts = Op->NsParts();
-  parts.append_range(Rhs->NsParts());
-  return parts;
-}
-
-auto spp::asts::TypeUnaryExpressionAst::TypeParts() const -> Vec<TypeIdentifierAst const*> {
-  auto parts = Vec<TypeIdentifierAst const*>();
-  TypePartsInto(parts);
-  return parts;
-}
-
-auto spp::asts::TypeUnaryExpressionAst::TypeParts() -> Vec<TypeIdentifierAst*> {
-  auto parts = Op->TypeParts();
-  parts.append_range(Rhs->TypeParts());
-  return parts;
 }
 
 auto spp::asts::TypeUnaryExpressionAst::LastTypePart() const -> TypeIdentifierAst const* {
@@ -214,7 +175,7 @@ auto spp::asts::TypeUnaryExpressionAst::WithConvention(
   // A type rebuilt in place of a written one keeps pointing at
   // what was written, whatever convention it is given. "Rhs" is
   // shared with this type, so it is copied before being marked.
-  if (not _HasSourceSpan) { return result; }
+  if (not _HasSourceSpan()) { return result; }
   if (result == Rhs) { result = AstCloneShared(Rhs); }
   CopySourceSpanTo(*result);
   return result;
@@ -225,13 +186,6 @@ auto spp::asts::TypeUnaryExpressionAst::WithoutGns() const -> Shared<TypeAst> {
     _CachedWithoutGns = MakeShared<TypeUnaryExpressionAst>(Op, Rhs->WithoutGns());
   }
   return _CachedWithoutGns;
-}
-
-auto spp::asts::TypeUnaryExpressionAst::IsCompilerGeneratedType() const -> bool {
-  // Move into the rhs, ie for the type
-  // "std::annotations::$Public", it moves to
-  // the next part.
-  return Rhs->IsCompilerGeneratedType();
 }
 
 auto spp::asts::TypeUnaryExpressionAst::NsPartsInto(

@@ -57,6 +57,22 @@ namespace spp::codegen {
   SPP_EXP_FUN auto CfiClosureEnvDropCallBundles(
     LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef>;
 
+  /// The signature a vtable's drop helper ("void(ptr data)") is stamped and
+  /// called with: every helper has it, and no method's ("self(..)" or
+  /// "&self(..)") can be it.
+  SPP_EXP_CMP constexpr auto kDynDropSignature = StrView("drop");
+
+  /// Record that "fn" is held in a vtable slot, called through a "dyn" type
+  /// as the method whose receiver-erased signature is "signature"
+  /// ("dyn_dispatch::SlotSignature").
+  SPP_EXP_FUN auto StampCfiDynSlot(
+    llvm::Function &fn, StrView signature) -> void;
+
+  /// The operand bundle a call through a vtable slot carries
+  /// ("StampCfiDynSlot").
+  SPP_EXP_FUN auto CfiDynCallBundles(
+    StrView signature, LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef>;
+
   /// The control-flow-integrity type of a function type ("FindFnSup"): a hash
   /// of its "Args" and "Out".
   SPP_EXP_FUN auto CfiFnType(TypeRef const &fn_sup) -> std::uint32_t;

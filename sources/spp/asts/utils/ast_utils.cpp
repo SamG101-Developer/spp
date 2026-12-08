@@ -12,9 +12,12 @@ import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.module_implementation_ast;
 import spp.asts.module_prototype_ast;
+import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_deref_ast;
+import spp.asts.postfix_expression_operator_function_call_ast;
+import spp.asts.postfix_expression_operator_keyword_not_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.statement_ast;
@@ -23,28 +26,30 @@ import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.uid;
 import genex;
 
 auto spp::asts::AstNameOrNull(Ast *ast) -> Shared<TypeAst> {
-  if (const auto cls = ast->To<ClassPrototypeAst>(); cls != nullptr) {
-    return cls->Name;
-  }
-  if (const auto sup = ast->To<SupPrototypeFunctionsAst>(); sup != nullptr) {
-    return sup->Name;
-  }
-  if (const auto ext = ast->To<SupPrototypeExtensionAst>(); ext != nullptr) {
-    return ext->Name;
-  }
+  if (const auto cls = ast->To<ClassPrototypeAst>(); cls != nullptr) { return cls->Name; }
+  if (const auto sup = ast->To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Name; }
+  if (const auto ext = ast->To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Name; }
   return nullptr;
 }
 
 auto spp::asts::AstName(Ast *ast) -> Shared<TypeAst> {
-  if (auto name = AstNameOrNull(ast); name != nullptr) {
-    return name;
-  }
+  if (auto name = AstNameOrNull(ast); name != nullptr) { return name; }
   Ice(*ast, "AstName: this kind of ast has no name");
+}
+
+auto spp::asts::AstMembers(
+  Ast *ast)
+  -> Vec<Unique<Ast>>& {
+  if (const auto mod = ast->To<ModulePrototypeAst>(); mod != nullptr) { return mod->Impl->Members; }
+  if (const auto sup = ast->To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Impl->Members; }
+  if (const auto ext = ast->To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Impl->Members; }
+  Ice(*ast, "AstMembers: not a module or sup body");
 }
 
 auto spp::asts::AstBody(
@@ -73,31 +78,46 @@ auto spp::asts::AstBody(
   Ice(*ast, "AstBody: this kind of ast has no body");
 }
 
-auto spp::asts::IsRuntimeMemberAccess(
-  Ast const *ast) -> bool {
-  // Check the ast is a postfix expression, whose operator is
-  // the runtime member access operator.
+/// [CHECKED]
+auto spp::asts::IsRuntimeMemberAccess(Ast const *ast) -> bool {
   const auto postfix = ast->To<PostfixExpressionAst>();
   return postfix != nullptr
     and postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() != nullptr;
 }
 
-auto spp::asts::IsStaticMemberAccess(
-  Ast const *ast) -> bool {
-  // Check the ast is a postfix expression, whose operator is
-  // the static member access operator.
+/// [CHECKED]
+auto spp::asts::IsStaticMemberAccess(Ast const *ast) -> bool {
   const auto postfix = ast->To<PostfixExpressionAst>();
   return postfix != nullptr
     and postfix->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr;
 }
 
-auto spp::asts::IsDeref(
-  Ast const *ast) -> bool {
-  // Check the ast is a postfix expression, whose operator is
-  // the deref operator.
+/// [CHECKED]
+auto spp::asts::IsDeref(Ast const *ast) -> bool {
   const auto postfix = ast->To<PostfixExpressionAst>();
   return postfix != nullptr
     and postfix->Op->To<PostfixExpressionOperatorDerefAst>() != nullptr;
+}
+
+auto spp::asts::Unparenthesised(Ast const *ast) -> Ast const* {
+  while (const auto paren = ast->To<ParenthesisedExpressionAst>()) {
+    ast = paren->Expr.get();
+  }
+  return ast;
+}
+
+/// [CHECKED]
+auto spp::asts::IsFuncCall(Ast const *ast) -> bool {
+  const auto postfix = ast->To<PostfixExpressionAst>();
+  return postfix != nullptr
+    and postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() != nullptr;
+}
+
+/// [CHECKED]
+auto spp::asts::IsNotExpression(Ast const *ast) -> bool {
+  const auto postfix = ast->To<PostfixExpressionAst>();
+  return postfix != nullptr
+    and postfix->Op->To<PostfixExpressionOperatorKeywordNotAst>() != nullptr;
 }
 
 auto spp::asts::BindLocal(
@@ -106,10 +126,15 @@ auto spp::asts::BindLocal(
   // Bind the expression to a fresh local, "let $uid = <expr>",
   // and read the local where the expression was.
   const auto uid = spp::utils::Uid();
-  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(
-    nullptr, MakeShared<IdentifierAst>(pos, Str(uid)), nullptr);
-  prelude.emplace_back(MakeUnique<LetStatementInitializedAst>(
-    nullptr, std::move(var), nullptr, nullptr, std::move(slot)));
+  prelude.emplace_back(MakeLet(MakeShared<IdentifierAst>(pos, Str(uid)), std::move(slot)));
   slot = MakeUnique<IdentifierAst>(pos, Str(uid));
   return MakeUnique<IdentifierAst>(pos, Str(uid));
+}
+
+auto spp::asts::MakeLet(
+  Shared<IdentifierAst> name, Unique<ExpressionAst> &&value, const bool is_mut)
+  -> Unique<LetStatementInitializedAst> {
+  auto mut = is_mut ? MakeUnique<TokenAst>(name->PosStart(), lex::SppTokenType::KW_MUT, "mut") : nullptr;
+  auto var = MakeUnique<LocalVariableSingleIdentifierAst>(std::move(mut), std::move(name), nullptr);
+  return MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
 }

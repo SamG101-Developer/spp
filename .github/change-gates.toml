@@ -16,7 +16,6 @@ also = [
   ".github/dependencies.toml",
   ".github/change-gates.toml",
   ".github/scripts/lib/*",
-  ".github/actions/detect-changes/*",
   ".github/scripts/ci/classify-changes.py",
 ]
 
@@ -27,6 +26,7 @@ paths = [".github/workflows/*.yaml", ".github/actions/*"]
 toolchain = [
   ".github/actions/setup-python/*",
   ".github/actions/setup-toolchain/*",
+  ".github/actions/restore-mtimes/*",
   ".github/actions/build-cache-key/*",
   ".github/actions/configure-cmake/*",
   ".github/scripts/setup/*",
@@ -47,6 +47,8 @@ paths = [
   ".github/workflows/pr.yaml",
   ".github/workflows/_cppcheck.yaml",
   ".github/actions/setup-python/*",
+  ".github/actions/cached-tool/*",
+  ".github/scripts/setup/cached-tool.sh",
   ".github/scripts/setup/install-cppcheck.sh",
   ".github/scripts/scan/cppcheck.sh",
 ]
@@ -63,14 +65,17 @@ paths = [
   ".github/scripts/bench/*",
   ".github/actions/compile/*",
   ".github/actions/setup-runtime/*",
-  ".github/actions/restore-mtimes/*",
   ".github/actions/run-tests/*",
+  ".github/actions/cached-tool/*",
   ".github/scripts/build/*",
   ".github/scripts/test/plan-tests.sh",
   ".github/scripts/test/gtest.sh",
   ".github/scripts/test/stl-conformance.sh",
   ".github/scripts/test/valgrind-conformance.sh",
+  ".github/scripts/test/valgrind.supp",
   ".github/scripts/test/coverage-report.sh",
+  ".github/scripts/test/coverage-profiles.sh",
+  ".github/scripts/test/codegen.sh",
 ]
 include = ["toolchain"]
 
@@ -79,11 +84,13 @@ paths = [
   ".github/workflows/pr.yaml",
   ".github/workflows/_build.yaml",
   ".github/workflows/_cross_codegen.yaml",
-  ".github/actions/restore-mtimes/*",
   ".github/actions/compile/*",
   ".github/actions/setup-runtime/*",
   ".github/scripts/build/*",
   ".github/scripts/test/cross-codegen.sh",
+  ".github/scripts/test/cross-unit-tests.sh",
+  ".github/scripts/test/cross-emit-only.sh",
+  ".github/scripts/test/codegen.sh",
 ]
 include = ["toolchain"]
 
@@ -112,7 +119,6 @@ code = false
 paths = [
   ".github/workflows/pr.yaml",
   ".github/workflows/_analysis.yaml",
-  ".github/actions/restore-mtimes/*",
   ".github/scripts/scan/clang-tidy.sh",
   ".clang-tidy",
 ]
@@ -120,10 +126,8 @@ include = ["toolchain"]
 
 [gate.sonar]
 paths = [
-  ".github/workflows/pr.yaml",
   ".github/workflows/post_merge.yaml",
   ".github/workflows/_analysis.yaml",
-  ".github/actions/restore-mtimes/*",
   ".github/scripts/test/coverage-report.sh",
 ]
 include = ["toolchain"]

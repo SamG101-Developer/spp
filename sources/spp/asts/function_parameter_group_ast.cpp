@@ -16,6 +16,7 @@ import spp.asts.function_parameter_required_ast;
 import spp.asts.function_parameter_self_ast;
 import spp.asts.function_parameter_variadic_ast;
 import spp.asts.identifier_ast;
+import spp.asts.local_variable_ast;
 import spp.asts.token_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.mixins.orderable_ast;
@@ -133,19 +134,21 @@ auto spp::asts::FunctionParameterGroupAst::Stage8_CheckMemory(
 
 auto spp::asts::FunctionParameterGroupAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  // Bind each parameter's storage to its actual incoming
-  // llvm::Argument, in declaration order. For closures, the
-  // 0th argument is the closure env (skip it).
+  CodeGenParams(sm, meta, ctx, 0);
+  return nullptr;
+}
+
+auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
+  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, const unsigned first_arg) -> void {
   const auto llvm_fn = ctx->Builder.GetInsertBlock()->getParent();
-  auto arg_index = ctx->CurrentClosureType != nullptr ? 1u : 0u;
+  auto arg_index = first_arg;
   for (auto const &param : Params) {
     SPP_ASSERT(arg_index < llvm_fn->arg_size());
-    const auto _meta_guard = MetaGuard(meta);
-    meta->LetStatementPrecomputedValue = llvm_fn->getArg(arg_index);
-    param->Stage11_CodeGen(sm, meta, ctx);
+    // The parameter's binding holds its argument: the value is external, so there is nothing to generate for it.
+    param->Var->Stage11_CodeGen(
+      sm, meta, ctx, LocalInit{.Precomputed = llvm_fn->getArg(arg_index)});
     ++arg_index;
   }
-  return nullptr;
 }
 
 auto spp::asts::FunctionParameterGroupAst::GetAllParams() const -> Vec<FunctionParameterAst*> {
@@ -156,12 +159,11 @@ auto spp::asts::FunctionParameterGroupAst::GetAllParams() const -> Vec<FunctionP
 }
 
 auto spp::asts::FunctionParameterGroupAst::GetSelfParam() const -> FunctionParameterSelfAst* {
-  // Filter by casting.
-  auto out = Vec<FunctionParameterSelfAst*>();
+  // The first (and only) "self" parameter.
   for (auto const &param : Params) {
-    if (auto *self_param = param->To<FunctionParameterSelfAst>()) { out.push_back(self_param); }
+    if (auto *self_param = param->To<FunctionParameterSelfAst>()) { return self_param; }
   }
-  return out.empty() ? nullptr : out[0];
+  return nullptr;
 }
 
 auto spp::asts::FunctionParameterGroupAst::GetOptionalParams() const -> Vec<FunctionParameterOptionalAst*> {
@@ -174,12 +176,11 @@ auto spp::asts::FunctionParameterGroupAst::GetOptionalParams() const -> Vec<Func
 }
 
 auto spp::asts::FunctionParameterGroupAst::GetVariadicParam() const -> FunctionParameterVariadicAst* {
-  // Filter by casting.
-  auto out = Vec<FunctionParameterVariadicAst*>();
+  // The first (and only) variadic parameter.
   for (auto const &param : Params) {
-    if (auto *var_param = param->To<FunctionParameterVariadicAst>()) { out.push_back(var_param); }
+    if (auto *var_param = param->To<FunctionParameterVariadicAst>()) { return var_param; }
   }
-  return out.empty() ? nullptr : out[0];
+  return nullptr;
 }
 
 auto spp::asts::FunctionParameterGroupAst::IsVoidParam(

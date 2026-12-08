@@ -20,6 +20,7 @@
 #include <spp/macros.hpp>
 #include <spp/codegen/llvm_passes.hpp>
 
+import spp.codegen.runtime_checks;
 import spp.utils.types;
 import genex;
 
@@ -94,27 +95,25 @@ namespace spp::codegen {
   /// sum 4.8%, and a 16-element window got 10% slower.
   static constexpr auto kAirMinVectorBits = 256u;
 
-  /// The runtime's numbers for the overflow checks ("RuntimeCheck" in
-  /// "llvm_fn_impls.cpp"): signed and unsigned add, subtract and
-  /// multiply. Division's are not among them: a division must not run
-  /// with the divisor its check refused.
-  static constexpr auto kFirstOverflowKind = 0x10u;
+  /// The runtime's numbers for the overflow checks: signed and unsigned
+  /// add, subtract and multiply. Division's are not among them: a
+  /// division must not run with the divisor its check refused.
+  static constexpr auto kFirstOverflowKind = std::to_underlying(RuntimeCheck::SignedAdd);
 
-  static constexpr auto kLastOverflowKind = 0x15u;
+  static constexpr auto kLastOverflowKind = std::to_underlying(RuntimeCheck::UnsignedMul);
 
   /// The runtime's numbers for the float checks: invalid, division by
-  /// zero, overflow and not finite ("FloatInvalid" and on in
-  /// "llvm_fn_impls.cpp"). Unlike an integer one, a float check defers
-  /// at any vector width: float compares vectorise on baseline x86-64
-  /// too.
-  static constexpr auto kFirstFloatKind = 0x20u;
+  /// zero, overflow and not finite. Unlike an integer one, a float check
+  /// defers at any vector width: float compares vectorise on baseline
+  /// x86-64 too.
+  static constexpr auto kFirstFloatKind = std::to_underlying(RuntimeCheck::FloatInvalid);
 
-  static constexpr auto kLastFloatKind = 0x23u;
+  static constexpr auto kLastFloatKind = std::to_underlying(RuntimeCheck::FloatNotFinite);
 
-  /// What a deferred float check reports ("FloatNotFinite"): a NaN or
-  /// an infinity, as the classifier that names which reads the result,
-  /// which is gone by the loop's exit.
-  static constexpr auto kFloatNotFiniteKind = 0x23u;
+  /// What a deferred float check reports: a NaN or an infinity, as the
+  /// classifier that names which reads the result, which is gone by the
+  /// loop's exit.
+  static constexpr auto kFloatNotFiniteKind = std::to_underlying(RuntimeCheck::FloatNotFinite);
 
   /// The fewest rounds a loop's float checks are deferred for: below
   /// it the vectoriser leaves the loop scalar, where the flags cost

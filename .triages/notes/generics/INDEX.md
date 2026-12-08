@@ -1,5 +1,7 @@
-- [Generic inference engine](generic-inference-engine-shape.md) — GenericSolver: Give, Unify, worklist
+- [Generic inference engine](generic-inference-engine-shape.md) — two constructors, given layers, Evidence, one matcher; shared helpers to hook into
 - [Inference is one-way](spp-generic-inference-is-one-way.md) — from a thing's own args, never its result
+- [Destructures infer from the subject](destructure-infers-from-subject.md) — let/case patterns take unwritten args from the value; written args filter variant members; >1 left is E129
+- [Static calls infer the receiver](static-call-receiver-inference.md) — Vec::from(&[1, 2]): callee defers bare template, call solves each block, writes receiver; E130
 - [Variadic pack model](variadic-pack-model.md) — every pack a list, never named; tuples/variants are classes over a pack; E123/E124; helpers
 - [Pack in a variant flattens](variant-pack-flattens.md) — f[S32, Str] on Bool or Rest is Bool or S32 or Str (maintainer, 2026-10-22)
 - [Generic alias constraints](generic-alias-constraints.md) — aliases::TargetOf; checks from arg scope
@@ -10,8 +12,9 @@
 - [Sup attach is lazy + memoised](sup-attach-fixed-point.md) — attach once on first read
 - [Module-order failures](module-order-failures.md) — 5-10% of shuffled orders crash or fail; a use-after-free holding a reference into NormalSupBlocks; GlobSpp's sort hides it
 - [Lazy attach needs a clean context](lazy-attach-clean-context.md) — ResetContext under a heavy MetaGuard
-- [GetSupScopes is a snapshot](getsupscopes-snapshot.md) — SupScopeList; old const& was a UAF
-- [Sup generics from the receiver](spp-sup-generics-from-receiver.md) — bind blanket/pack sups off the receiver
+- [Instance ScopeDefinedIn](instance-declared-in.md) — concrete: the template's; over the asker's generics: the asker's (sup matching reads it)
+- [GetSupScopes is a snapshot](getsupscopes-snapshot.md) — SupScopeList (const& was a UAF); edit versions + Token; keep identical rewalks; unattached = stale
+- [Sup generics from the receiver](spp-sup-generics-from-receiver.md) — blanket/pack sups unbound at attach; ReceiverGns then BoundGnsOf bind them
 - [E60 is order-dependent](e60-double-extension-order-dependent.md) — CI-only from unsorted module glob order
 - [Tuple sup matching](tuple-sup-matching-broken.md) — history: tuple args were positional; gone in phase 11, tuples are ordinary classes
 - [Constraint failure on a call is E51](constraint-failure-on-a-call-is-e51.md) — E78 only for class/alias/sup constraints; a call wraps it in E51
@@ -21,3 +24,12 @@
 - [Method as a value](spp-method-as-value-gap.md) — `Type::method` via `Owner::$M`; kinds follow self; generic owners: seed bindings, mocks deferred, ICE
 - [Comp args target their param type](comp-args-target-their-param-type.md) — ExpectedCompType, set in NamedGnArgs + ExpectedCompArgTypes; AnalyseCompExpr
 - [Pack constraints pairwise](pack-constraints-pairwise.md) — ..Ts: C per element; ..Ts: Add[Ts] every pair (Self = element); constraint inference skips packs
+- [Cmp generic constraints design](cmp-generic-constraints-design.md) — `cmp n: U32 and n > m`; symbolic args implied by caller's predicates, not deferred; ordered like type constraints (narrower wins)
+- [Narrower overload wins](narrower-overload-wins.md) — IsWithin orders overloads and members reached through several blocks (ext, type, cmp, method): narrowest wins; none is an error at the instance
+- [Method inherited params not positional](method-inherited-params-not-positional.md) — a method's copy of its sup block's params sits before its own optional/variadic ones; positionals and GetVariadicParam skip them
+- [Constraint checks make on read](constraint-checks-read-for-constraints.md) — TypeRef::FindOrMake: a checked type is made (blocks attached); "no type" once counted as met (false E60)
+- [Call-bound packs attach as written](call-bound-packs-attach-as-written.md) — a pack only a call binds (type or cmp) is no "block over a pack"; no instance at attach (was E26 on $method)
+- [Call-bound param growing output was E109](call-bound-param-growing-output-e109.md) — a block skips types naming its own call-bound params (`Box[n + m]`); fixed 2026-12-06
+- [Detach a sup block by position](detach-sup-block-by-position.md) — twins share a class scope entry; erasing by value lost `Ser` on `Box[Num]` (E26 on `Vec[Vec[U8]]::save`); TakeWithClsScope
+- [Swapped comp params receiver](comp-params-swapped-receiver-e51.md) — fixed: `P[b, a].f()` in `P[a, b]`'s block; BindInstance keys comp bindings together, ReceiverGns drops what the instance binds
+- [Instance made under an unresolved id](instance-made-under-unresolved-id.md) — unfindable, so a blanket sup re-asking while attaching looped to E109; MakeFromId makes constant owners, re-keys

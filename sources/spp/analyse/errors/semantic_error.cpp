@@ -24,6 +24,7 @@ import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
+import spp.asts.convention_ast;
 import spp.asts.coroutine_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_group_ast;
@@ -32,6 +33,7 @@ import spp.asts.function_parameter_self_ast;
 import spp.asts.function_parameter_variadic_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_ast;
+import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
@@ -47,8 +49,11 @@ import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
+import spp.utils.ice;
 import colex;
+import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -96,6 +101,12 @@ namespace spp::analyse::errors {
   /// std::num::sized_integer::SizedInteger[...])".
   static auto TypeForMessage(Ast const &ast) -> Str;
 
+  /// A type as it would be written: "A or B" for a variant
+  /// ("std::variant::Var[A, B]"), "dyn W" for a "dyn" type
+  /// ("std::dynamic::Dyn[T=W]"), at any depth; any other type
+  /// as it prints. Names stay qualified.
+  static auto SugaredTypeText(TypeAst const &type) -> Str;
+
   /// Follow a call expression back to the ast that was actually
   /// written (not transformed). Postfix expressions move into
   /// the rhs to test for an mapped function call. Allows for the
@@ -123,9 +134,71 @@ auto spp::analyse::errors::TypeForMessage(Ast const &ast) -> Str {
   // Get the written text, ie how the type was written in the
   // source code, like "S32", and provide the written type
   // alongside the qualified type, if they are different.
+  full = SugaredTypeText(*type);
   auto const &written = type->WrittenText();
   if (written.empty() or written == full) { return full; }
   return written + " (aka " + full + ")";
+}
+
+auto spp::analyse::errors::SugaredTypeText(TypeAst const &type) -> Str {
+  // Only a type naming one of the two is rebuilt; any other prints as it always has. Diagnostics only, so the names are
+  // read as text.
+  auto plain = type.ToString();
+  if (not plain.contains("std::variant::Var[") and not plain.contains("std::dynamic::Dyn[")) { return plain; }
+
+  const auto conv = type.GetConvention();
+  const auto conv_text = conv != nullptr ? conv->ToString() : Str();
+  const auto bare = conv != nullptr ? type.WithoutConvention() : nullptr;
+  auto const &bare_type = bare != nullptr ? *bare : type;
+  const auto ns = bare_type.NsParts()
+    | genex::views::transform([](auto const *part) { return part->ToString(); })
+    | genex::to<Vec>();
+  const auto parts = bare_type.TypeParts();
+  const auto type_args = [](asts::TypeIdentifierAst const &part) {
+    return part.GnArgGroup == nullptr ? Vec<asts::GenericArgumentAst*>() : part.GnArgGroup->GetTypeArgs();
+  };
+
+  // A variant reads as its members joined by "or"; a member that is a variant itself is bracketed, and so is the whole
+  // when it is borrowed ("&(A or B)", not "&A or B", which is a variant of "&A").
+  if (parts.size() == 1 and ns == Vec<Str>{"std", "variant"} and parts[0]->Name == "Var") {
+    auto members = Vec<Str>();
+    for (auto const *arg : type_args(*parts[0])) {
+      auto member = SugaredTypeText(*arg->TypeVal);
+      const auto nested = member.contains(" or ") and arg->TypeVal->GetConvention() == nullptr
+        and not member.starts_with('(');
+      members.push_back(nested ? "(" + member + ")" : std::move(member));
+    }
+    auto joined = Str();
+    for (auto const &[i, member] : members | genex::views::enumerate) { joined += (i == 0 ? "" : " or ") + member; }
+    return conv != nullptr ? conv_text + "(" + joined + ")" : joined;
+  }
+
+  // A "dyn" type reads as "dyn" and the type it is over, bracketed when that is a variant.
+  if (parts.size() == 1 and ns == Vec<Str>{"std", "dynamic"} and parts[0]->Name == "Dyn") {
+    const auto args = type_args(*parts[0]);
+    if (args.size() == 1) {
+      auto over = SugaredTypeText(*args[0]->TypeVal);
+      if (over.contains(" or ") and not over.starts_with('(')) { over = "(" + over + ")"; }
+      return conv_text + "dyn " + over;
+    }
+  }
+
+  // Anything else holds one somewhere in its generic arguments: rebuilt part by part, each argument sugared.
+  auto text = conv_text;
+  for (auto const &name : ns) { text += name + "::"; }
+  for (auto const &[i, part] : parts | genex::views::enumerate) {
+    if (i > 0) { text += "::"; }
+    text += part->Name;
+    if (part->GnArgGroup == nullptr or part->GnArgGroup->Args.empty()) { continue; }
+    text += "[";
+    for (auto const &[j, arg] : part->GnArgGroup->Args | genex::views::enumerate) {
+      if (j > 0) { text += ", "; }
+      if (arg->KeywordName() != nullptr) { text += arg->KeywordName()->ToString() + "="; }
+      text += arg->IsTypeArg() ? SugaredTypeText(*arg->TypeVal) : arg->CompVal->ToString();
+    }
+    text += "]";
+  }
+  return text;
 }
 
 /// [CHECKED]
@@ -180,6 +253,18 @@ auto spp::analyse::errors::NotYetSupportedTexts() -> Map<NotYetSupportedFeature,
 }
 
 SPP_MOD_BEGIN
+auto spp::analyse::errors::ErrorInformation::Capture() -> bool {
+  Formatter = spp::utils::errors::ErrorFormatter::Owning(Ast);
+  if (Formatter == nullptr) {
+    Quoted = spp::utils::errors::ErrorFormatter::WithoutSource(Ast, Tag);
+    return false;
+  }
+  Start = Ast->PosStart();
+  Size = Ast->PosEnd() - Ast->PosStart();
+  Span = Formatter->SpanOfAst(Ast);
+  return true;
+}
+
 auto spp::analyse::errors::InstantiatedFrom() -> asts::Ast const* {
   return instantiated_from;
 }
@@ -250,6 +335,53 @@ auto spp::analyse::errors::SemanticError::AddFooter(
   });
 }
 
+auto spp::analyse::errors::SemanticError::_Render() const -> void {
+  using namespace std::string_literals;
+  auto messages = Vec<Str>();
+  for (auto const &info : ErrorInfo) {
+    switch (info.Kind) {
+      case ErrorInformationKind::ERROR: {
+        messages.emplace_back(info.Formatter != nullptr
+          ? info.Formatter->ErrorRawPos(info.Start, info.Size, Str(info.Msg), Str(info.Tag))
+          : info.Quoted);
+        break;
+      }
+      case ErrorInformationKind::CONTEXT: {
+        messages.emplace_back(info.Formatter != nullptr
+          ? info.Formatter->ErrorRawPosMinimal(info.Start, info.Size, Str(info.Tag))
+          : info.Quoted);
+        break;
+      }
+      case ErrorInformationKind::HEADER: {
+        messages.emplace_back((colex::fg_bright_white & colex::st_bold) + info.Msg + ": "s + info.Tag + "\n"s);
+        break;
+      }
+      case ErrorInformationKind::FOOTER: {
+        messages.emplace_back((colex::fg_bright_cyan & colex::st_bold) + "= Note: " + info.Tag + "\n"s +
+          (colex::fg_bright_red & colex::st_bold) + "= Help: " + info.Msg + "\n"s);
+        break;
+      }
+      case ErrorInformationKind::WRAPPED: {
+        messages.emplace_back(info.Tag);
+        break;
+      }
+      default:
+        Ice(std::format("unhandled error information kind {}", static_cast<int>(info.Kind)));
+    }
+  }
+
+  // Each per-overload sub-error consecutively beneath the main error.
+  for (auto const &[i, msg] : SubErrors | genex::views::enumerate) {
+    messages.emplace_back(Str(50, '-') + colex::st_underline + Str("\n\nCandidate ") + std::to_string(i + 1)
+      + ":\n" + colex::reset + msg);
+  }
+
+  // Terminated with an explicit reset: the message is written in colour, so the console can go back to how it was
+  // once s++ is done.
+  FinalMessage = (messages | genex::views::join_with('\n') | genex::to<Str>()) + "\x1b[0m";
+  Messages = std::move(messages);
+}
+
 auto spp::analyse::errors::SemanticError::AddWrapped(
   Str &&msg) -> void {
   // Add a wrapped error information entry.
@@ -279,7 +411,7 @@ spp::analyse::errors::SppTypeMismatchError::SppTypeMismatchError(
   if (lhs_ty.ToString().starts_with('$') or rhs_ty.ToString().starts_with('$')) {
     AddFooter(
       "The two types are not symbolically equal. A function used as a value has a type of its own, which no other\n"
-      "function has.",
+      "function has. One with a variadic parameter of one element type (\"..xs: S32\") fits no function type.",
       "Declare the function type the value is used as, for example \"let f: FunRef[(S32,), S32] = ..\", so each\n"
       "function is converted into it.");
     return;
@@ -460,14 +592,13 @@ spp::analyse::errors::SppGenericInstantiationDepthError::SppGenericInstantiation
 }
 
 spp::analyse::errors::SppFloatOutOfBoundsError::SppFloatOutOfBoundsError(
-  Ast const &literal, numex::BigDec const &value, numex::BigDec const &lower, numex::BigDec const &upper,
-  const StrView what) {
+  Ast const &literal, const StrView value, const StrView lower, const StrView upper, const StrView what) {
   AddHeader(16, "Float Out Of Bounds Error");
-  AddErr(&literal, "Float introduced here with value " + INLINE_INFO(value.Decimal()));
+  AddErr(&literal, "Float introduced here with value " + INLINE_INFO(value));
   AddFooter(
     "The value of this float is out of bounds for the " + INLINE_NOTE(what) + " type.",
-    "Ensure the value is within the range: " + INLINE_HELP("[") + INLINE_HELP(lower.Decimal()) + INLINE_HELP(", ") +
-    INLINE_HELP(upper.Decimal()) + INLINE_HELP("]") + ".");
+    "Ensure the value is within the range: " + INLINE_HELP("[") + INLINE_HELP(lower) + INLINE_HELP(", ") +
+    INLINE_HELP(upper) + INLINE_HELP("]") + ".");
 }
 
 spp::analyse::errors::SppFloatNotFiniteError::SppFloatNotFiniteError(
@@ -484,14 +615,13 @@ spp::analyse::errors::SppFloatNotFiniteError::SppFloatNotFiniteError(
 }
 
 spp::analyse::errors::SppIntegerOutOfBoundsError::SppIntegerOutOfBoundsError(
-  Ast const &literal, numex::BigInt const &value, numex::BigInt const &lower, numex::BigInt const &upper,
-  const StrView what) {
+  Ast const &literal, const StrView value, const StrView lower, const StrView upper, const StrView what) {
   AddHeader(17, "Integer Out Of Bounds Error");
-  AddErr(&literal, "Integer introduced here with value " + INLINE_INFO(value.ToString()));
+  AddErr(&literal, "Integer introduced here with value " + INLINE_INFO(value));
   AddFooter(
     "The value of this integer is out of bounds for the " + INLINE_NOTE(what) + " type.",
-    "Ensure the value is within the range: " + INLINE_HELP("[") + INLINE_HELP(lower.ToString()) + INLINE_HELP(", ") +
-    INLINE_HELP(upper.ToString()) + INLINE_HELP("]") + ".");
+    "Ensure the value is within the range: " + INLINE_HELP("[") + INLINE_HELP(lower) + INLINE_HELP(", ") +
+    INLINE_HELP(upper) + INLINE_HELP("]") + ".");
 }
 
 spp::analyse::errors::SppOrderInvalidError::SppOrderInvalidError(
@@ -667,6 +797,16 @@ spp::analyse::errors::SppVariableTupleDestructureTupleSizeMismatchError::SppVari
     "Change the size of the destructure pattern" + extra + ".");
 }
 
+spp::analyse::errors::SppAssignmentCountMismatchError::SppAssignmentCountMismatchError(
+  Ast const &lhs, const std::size_t lhs_count, Ast const &rhs, const std::size_t rhs_count) {
+  AddHeader(132, "Assignment Count Mismatch Error");
+  AddCtxForErr(&lhs, "Assigning to " + INLINE_INFO(std::to_string(lhs_count)) + " target(s)");
+  AddErr(&rhs, "Assigning " + INLINE_INFO(std::to_string(rhs_count)) + " value(s)");
+  AddFooter(
+    "A multiple assignment gives each target one value, so both sides need as many elements.",
+    "Add or remove targets or values until the counts match.");
+}
+
 spp::analyse::errors::SppVariableObjectDestructureWithBoundRestPatternError::SppVariableObjectDestructureWithBoundRestPatternError(
   Ast const &var, Ast const &rest_pattern) {
   AddHeader(35, "Variable Object Destructure With Bound Rest Pattern Error");
@@ -675,16 +815,6 @@ spp::analyse::errors::SppVariableObjectDestructureWithBoundRestPatternError::Spp
   AddFooter(
     "An object destructure cannot contain a bound rest pattern.",
     "Remove the bound rest pattern from the destructure.");
-}
-
-spp::analyse::errors::SppDestructureSkipsOwnedPartError::SppDestructureSkipsOwnedPartError(
-  Ast const &destructure, Ast const &value, const StrView part) {
-  AddHeader(105, "Destructure Skips Owned Part Error");
-  AddCtxForErr(&value, "Value taken apart here");
-  AddErr(&destructure, "" + INLINE_INFO(part) + " is left with no owner");
-  AddFooter(
-    "A destructure cannot drop fields in the background.",
-    "Bind " + INLINE_HELP(part) + " and use it, or bind it and drop it explicitly.");
 }
 
 spp::analyse::errors::SppPartialMoveOfDestructibleValueError::SppPartialMoveOfDestructibleValueError(
@@ -809,6 +939,18 @@ spp::analyse::errors::SppObjectInitializerZeroTypeError::SppObjectInitializerZer
     "Write " + INLINE_HELP(type.ToString()) + ", not " + INLINE_HELP(type.ToString() + "()") + ".");
 }
 
+spp::analyse::errors::SppObjectInitializerNullPointerError::SppObjectInitializerNullPointerError(
+  Ast const &initializer, Str const &type, Str const &path) {
+  AddHeader(139, "Object Initializer Null Pointer Error");
+  AddErr(&initializer, "Default-constructed here");
+  const auto what = path.empty() ? Str("it") : "the " + INLINE_NOTE("NonNull") + " at " + INLINE_NOTE(path);
+  AddFooter(
+    INLINE_NOTE(type) + " cannot be default-constructed: " + what + " would be null, as a default construction (or "
+    "an attribute left out) is filled with zero, and a null " + INLINE_NOTE("NonNull") + " is used or freed as a real "
+    "pointer.",
+    "Give the attribute a value, or build an array with " + INLINE_HELP("Arr::from_fn") + ".");
+}
+
 spp::analyse::errors::SppObjectInitializerGeneratorError::SppObjectInitializerGeneratorError(
   Ast const &type, Ast const &generator_type) {
   AddHeader(44, "Object Initializer Generator Error");
@@ -830,6 +972,52 @@ spp::analyse::errors::SppAbstractTypeUseError::SppAbstractTypeUseError(
     "A type is abstract if it contains 1 or more non-overridden abstract methods. Abstract\n"
     "types have very restricted usages",
     "Implement the absent abstract method.");
+}
+
+spp::analyse::errors::SppUnsizedTypeByValueError::SppUnsizedTypeByValueError(
+  Ast const &at, Ast const &held, const StrView what) {
+  AddHeader(133, "Unsized Type By Value Error");
+  AddErr(&at, INLINE_INFO(what) + " holds " + INLINE_INFO(TypeForMessage(held)) + " by value here");
+  AddFooter(
+    "A " + INLINE_NOTE("dyn") + " type has no size of its own: the type of the value is only known at run time. It\n"
+    "can only be reached through a pointer.",
+    "Hold it behind a borrow (" + INLINE_HELP("&dyn W") + ") or a smart pointer (" + INLINE_HELP("Single[dyn W]") + ").");
+}
+
+spp::analyse::errors::SppDynFieldAccessError::SppDynFieldAccessError(
+  Ast const &field, const StrView dyn_type) {
+  AddHeader(134, "Dyn Field Access Error");
+  AddErr(&field, "Field read through " + INLINE_INFO(dyn_type) + " here");
+  AddFooter(
+    "Where a field is stored depends on the value's real type, which a " + INLINE_NOTE("dyn") + " type does not\n"
+    "know: only methods can be called through one.",
+    "Add a method returning the field, and call that.");
+}
+
+spp::analyse::errors::SppSmartPointerLayoutError::SppSmartPointerLayoutError(
+  Ast const &annotation, Ast const &at, const StrView reason) {
+  AddHeader(136, "Smart Pointer Layout Error");
+  AddCtxForErr(&annotation, "Smart pointer declared here");
+  AddErr(&at, Str(reason) + " here");
+  AddFooter(
+    "A " + INLINE_NOTE("!smart_pointer") + " class points at its first generic parameter " + INLINE_NOTE("T") +
+    " through one attribute\nof type " + INLINE_NOTE("NonNull[T]") + ", and holds " + INLINE_NOTE("T") +
+    " nowhere else, so a " + INLINE_NOTE("dyn") + " pointee changes only that attribute.",
+    "Hold the value behind exactly one " + INLINE_HELP("NonNull[T]") + " attribute.");
+}
+
+spp::analyse::errors::SppDynCallNotDispatchableError::SppDynCallNotDispatchableError(
+  Ast const &call, Ast const &cause, const StrView reason, const StrView dyn_type) {
+  AddHeader(135, "Dyn Call Not Dispatchable Error");
+  AddCtxForErr(&cause, "Method " + Str(reason) + " here");
+  if (auto const *const site = InstantiatedFrom(); site != nullptr) {
+    AddCtxForErr(site, "Instantiated here, making the call one through " + INLINE_INFO(dyn_type));
+  }
+  AddErr(&call, "Called through " + INLINE_INFO(dyn_type) + " here");
+  AddFooter(
+    "A call through a " + INLINE_NOTE("dyn") + " type runs the real type's copy of the method, found at run time from\n"
+    "a pointer to the value alone. A method that " + INLINE_NOTE(reason) + " cannot be called that way.",
+    "Call it on the real type, or call another method that does not.");
 }
 
 spp::analyse::errors::SppArgumentNameInvalidError::SppArgumentNameInvalidError(
@@ -1017,6 +1205,17 @@ spp::analyse::errors::SppSuperimpositionSelfExtensionError::SppSuperimpositionSe
     "Remove the self-extension or use a normal " + INLINE_HELP("sup") + " block.");
 }
 
+spp::analyse::errors::SppSuperimpositionCopyAndDropError::SppSuperimpositionCopyAndDropError(
+  Ast const &type, Ast const &marker) {
+  AddHeader(131, "Superimposition Copy And Drop Error");
+  AddCtxForErr(&type, "Copyable type here");
+  AddErr(&marker, "Destructor superimposed here");
+  AddFooter(
+    "Copying a value leaves the original in place, so each copy holds what the original holds; a destructor would "
+    "release it once for every copy, and a copyable value is never dropped, so it would never run at all.",
+    "Remove the \"Copy\" superimposition and move the value instead, or release what it holds without a destructor.");
+}
+
 spp::analyse::errors::SppSuperimpositionExternalMarkerExtensionError::SppSuperimpositionExternalMarkerExtensionError(
   Ast const &type, Ast const &marker) {
   AddHeader(111, "Superimposition External Marker Extension Error");
@@ -1041,12 +1240,15 @@ spp::analyse::errors::SppSuperimpositionExtensionMethodInvalidError::SppSuperimp
 spp::analyse::errors::SppSuperimpositionExtensionNonVirtualMethodOverriddenError::SppSuperimpositionExtensionNonVirtualMethodOverriddenError(
   Ast const &new_method, Ast const &base_method, Ast const &super_class) {
   AddHeader(63, "Superimposition Extension Non-Virtual Method Overridden Error");
-  AddCtxForErr(&base_method, "Base non-virtual method of " + INLINE_INFO(super_class.ToString()) + " defined here");
+  AddCtxForErr(&base_method, "Base non-virtual method of " + INLINE_INFO(TypeForMessage(super_class)) + " defined here");
   AddCtxForErr(&super_class, "Super class extended here");
   AddErr(&new_method, "Override of non-virtual method defined here");
   AddFooter(
-    "Non-virtual methods cannot be overridden in superimposition extensions.",
-    "Make the base method virtual or remove the override.");
+    "Only a virtual method can be overridden, and only in an extension of the type that declares it: an override in "
+    "another type's extension (" + INLINE_NOTE("sup C ext B") + " for a method " + INLINE_NOTE("A") +
+    " declares) is no override of it.",
+    "Override it in an extension of the type that declares it (" + INLINE_HELP("sup C ext A") +
+    "), make that method virtual, or remove the override.");
 }
 
 spp::analyse::errors::SppSuperimpositionOptionalGenericParameterError::SppSuperimpositionOptionalGenericParameterError(
@@ -1148,8 +1350,8 @@ spp::analyse::errors::SppGenericParameterConflictError::SppGenericParameterConfl
   Ast const &param, Ast const &first_infer, Ast const &second_infer, Ast const &first_at, Ast const &second_at) {
   AddHeader(71, "Generic Parameter Inferred Conflict Inferred Error");
   AddCtxForErr(&param, "Generic parameter defined here");
-  AddCtxForErr(&first_at, "Generic inferred as " + INLINE_INFO(first_infer.ToString()));
-  AddErr(&second_at, "Generic inferred as " + INLINE_INFO(second_infer.ToString()));
+  AddCtxForErr(&first_at, "Generic inferred as " + INLINE_INFO(TypeForMessage(first_infer)));
+  AddErr(&second_at, "Generic inferred as " + INLINE_INFO(TypeForMessage(second_infer)));
   AddFooter(
     "There is a conflict between inferred types for this generic parameter.",
     "Resolve the inference conflict.");
@@ -1163,6 +1365,26 @@ spp::analyse::errors::SppGenericParameterNotInferredError::SppGenericParameterNo
   AddFooter(
     "The type for this generic parameter could not be inferred.",
     "Provide an explicit type argument for the generic parameter.");
+}
+
+spp::analyse::errors::SppDestructureGenericAmbiguousError::SppDestructureGenericAmbiguousError(
+  Ast const &use, Ast const &subject_ty, Ast const &first, Ast const &second) {
+  AddHeader(129, "Destructure Generic Ambiguous Error");
+  AddErr(&use, "Generic arguments ambiguous here, over a subject of type " + INLINE_INFO(TypeForMessage(subject_ty)));
+  AddFooter(
+    "The subject holds more than one member this pattern can name, including " + INLINE_NOTE(TypeForMessage(first)) +
+    " and " + INLINE_NOTE(TypeForMessage(second)) + ".",
+    "Write the generic arguments that pick one, for example " + INLINE_HELP(TypeForMessage(first)) + ".");
+}
+
+spp::analyse::errors::SppStaticCallReceiverAmbiguousError::SppStaticCallReceiverAmbiguousError(
+  Ast const &receiver, Ast const &first, Ast const &second) {
+  AddHeader(130, "Static Call Receiver Ambiguous Error");
+  AddErr(&receiver, "Generic arguments ambiguous here, as the call's arguments fit more than one of its blocks");
+  AddFooter(
+    "The call's arguments fit the method in more than one block of this class, including for " +
+    INLINE_NOTE(TypeForMessage(first)) + " and " + INLINE_NOTE(TypeForMessage(second)) + ".",
+    "Write the generic arguments that pick one, for example " + INLINE_HELP(TypeForMessage(first)) + ".");
 }
 
 spp::analyse::errors::SppGenericArgumentTooManyError::SppGenericArgumentTooManyError(
@@ -1215,11 +1437,36 @@ spp::analyse::errors::SppInvalidCompTimeOperationError::SppInvalidCompTimeOperat
 spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
   Ast const &constraint, Ast const &concrete_type) {
   AddHeader(78, "Generic Constraint Error");
-  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(constraint.ToString()));
+  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(TypeForMessage(constraint)));
   AddErr(&concrete_type, "Concrete type provided here as " + INLINE_INFO(TypeForMessage(concrete_type)));
   AddFooter(
     "The concrete type does not satisfy the generic constraint.",
     "Ensure the concrete type meets all requirements of the generic constraint.");
+}
+
+spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
+  Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint) {
+  AddHeader(78, "Generic Constraint Error");
+  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(TypeForMessage(constraint)));
+  AddErr(
+    &at, "Comp value provided here as " + INLINE_INFO(comp_value.ToString()) + "; the constraint folds to "
+    + INLINE_INFO(read_constraint.ToString()) + ", which is false");
+  AddFooter(
+    "The comp value does not satisfy the generic constraint.",
+    "Ensure the comp value meets every part of the generic constraint.");
+}
+
+spp::analyse::errors::SppGenericConstraintError::SppGenericConstraintError(
+  Ast const &constraint, Ast const &at, Ast const &comp_value, Ast const &read_constraint, Ast const &enclosing) {
+  AddHeader(78, "Generic Constraint Error");
+  AddCtxForErr(&constraint, "Generic constraint introduced here as " + INLINE_INFO(TypeForMessage(constraint)));
+  AddCtxForErr(&enclosing, "Enclosing generic parameter declared here");
+  AddErr(
+    &at, "Comp value provided here as " + INLINE_INFO(comp_value.ToString()) + "; the constraint reads as "
+    + INLINE_INFO(read_constraint.ToString()) + ", which the enclosing generic's constraints do not imply");
+  AddFooter(
+    "A generic must state what its uses of its own parameters need.",
+    "Add " + INLINE_HELP(read_constraint.ToString()) + " to the enclosing generic parameter's constraint.");
 }
 
 spp::analyse::errors::SppAnnotationTargetNotAnAnnotationError::SppAnnotationTargetNotAnAnnotationError(
@@ -1417,55 +1664,9 @@ spp::analyse::errors::SppPatternGuardMovesValueError::SppPatternGuardMovesValueE
   AddCtxForErr(&symbol_definition, "Value introduced here");
   AddErr(&guard, "Value moved by this pattern guard");
   AddFooter(
-    "A pattern guard runs before its branch is chosen, so when it answers false the next branch runs with whatever "
-    "the guard moved already gone.",
-    "Borrow the value in the guard, or move it inside the branch body instead.");
-}
-
-spp::analyse::errors::SppLinearValueNotConsumedError::SppLinearValueNotConsumedError(
-  Ast const &symbol_definition, Ast const &exit_point, const StrView symbol_name, const StrView type_name,
-  const StrView exit_what) {
-  AddHeader(94, "Linear Value Not Consumed Error");
-  AddCtxForErr(&symbol_definition, "Value of type " + INLINE_INFO(type_name) + " introduced here");
-  AddErr(&exit_point, Str(exit_what) + " reached with " + INLINE_INFO(symbol_name) + " still holding it");
-  AddFooter(
-    "A value of a non-" + INLINE_NOTE("Copy") + " type must be used exactly once, so no symbol can still own one "
-    "when its scope ends.",
-    "Move " + INLINE_HELP(symbol_name) + " into a consuming function, return it, or take it apart with "
-    + INLINE_HELP("let " + Str(type_name) + "(..) = " + Str(symbol_name)) + ".");
-}
-
-spp::analyse::errors::SppLinearValueNotConsumedError::SppLinearValueNotConsumedError(
-  Ast const &temporary, Ast const &use, const StrView type_name, const StrView use_what) {
-  AddHeader(94, "Linear Value Not Consumed Error");
-  AddCtxForErr(&temporary, "Temporary of type " + INLINE_INFO(type_name) + " made here");
-  AddErr(&use, Str(use_what));
-  AddFooter(
-    "A temporary of a non-" + INLINE_NOTE("Copy") + " type has nothing to hold it once its expression is done, so "
-    "that expression must consume it.",
-    "Bind it with " + INLINE_HELP("let") + " and consume it after, or pass it by value.");
-}
-
-spp::analyse::errors::SppLinearValueNotConsumedError::SppLinearValueNotConsumedError(
-  Ast const &write, const StrView type_name) {
-  AddHeader(94, "Linear Value Not Consumed Error");
-  AddErr(&write, "Writes over a value of type " + INLINE_INFO(type_name) + " through a borrow, dropping it");
-  AddFooter(
-    "A value reached through a borrow belongs to whoever is borrowed from, and cannot be moved out first, so writing "
-    "over it would drop the old one.",
-    "Exchange it with " + INLINE_HELP("std::mem::ops::replace") + ", which hands the old value back to consume.");
-}
-
-spp::analyse::errors::SppLinearValueNotConsumedError::SppLinearValueNotConsumedError(
-  Ast const &write, Ast const &call, const StrView type_name) {
-  AddHeader(94, "Linear Value Not Consumed Error");
-  AddCtxForErr(&write, "Writes over a value of type " + INLINE_INFO(type_name) + " through a borrow, dropping it");
-  AddErr(&call, "Calls a method that, for " + INLINE_INFO(type_name) + ", drops the value it writes over");
-  AddFooter(
-    "A value reached through a borrow belongs to whoever is borrowed from, and cannot be moved out first, so writing "
-    "over it would drop the old one. The method was written for any type, and this call chose one that owns something.",
-    "Override the method for " + INLINE_HELP(type_name) + " so that it exchanges the value with " +
-    INLINE_HELP("std::mem::ops::replace") + ", which hands the old value back to consume.");
+    "A pattern's binding is still a part of the \"case\" subject until its branch is taken, and the next branch "
+    "matches the subject whole when the guard answers false.",
+    "Borrow the binding in the guard, or move it inside the branch body instead.");
 }
 
 spp::analyse::errors::SppCaseBranchUnreachableError::SppCaseBranchUnreachableError(
@@ -1516,33 +1717,11 @@ spp::analyse::errors::SppCfgInvalidValueError::SppCfgInvalidValueError(
 spp::analyse::errors::SppDiscardedValueError::SppDiscardedValueError(
   Ast const &expr, const StrView type_name) {
   AddHeader(95, "Discarded Value Error");
-  AddErrExact(&expr, "Expression of type " + INLINE_INFO(type_name) + " produces a value nothing takes");
+  AddErrExact(&expr, "Expression of type " + INLINE_INFO(type_name) + " produces a value that must be used");
   AddFooter(
-    "An expression in statement position produces a value that nothing consumes; only " + INLINE_NOTE("Void")
-    + " and " + INLINE_NOTE("Never") + " may be discarded.",
-    "Bind the value with " + INLINE_HELP("let") + ", return it with " + INLINE_HELP("ret") + ", or remove the "
-    "expression.");
-}
-
-spp::analyse::errors::SppLinearValueSkippedInDestructureError::SppLinearValueSkippedInDestructureError(
-  Ast const &skip, Ast const &destructure, const StrView attr_name, const StrView type_name) {
-  AddHeader(96, "Linear Value Skipped In Destructure Error");
-  AddCtxForErr(&destructure, "Destructure of " + INLINE_INFO(destructure.ToString()) + " here");
-  AddErr(&skip, "Skip covers " + INLINE_INFO(attr_name) + " of non-Copy type " + INLINE_INFO(type_name));
-  AddFooter(
-    "A destructure consumes the whole value, so an attribute a skip covers is discarded rather than used.",
-    "Bind " + INLINE_HELP(attr_name) + " explicitly in the destructure instead of skipping it.");
-}
-
-spp::analyse::errors::SppDeferTerminatesError::SppDeferTerminatesError(
-  Ast const &tok_defer, Ast const &expr) {
-  AddHeader(97, "Defer Terminates Error");
-  AddCtxForErr(&tok_defer, "Deferred here");
-  AddErrExact(&expr, "Expression leaves the scope rather than running in it");
-  AddFooter(
-    "A deferred expression runs because its scope is being left, so it cannot leave that scope itself.",
-    "Remove the " + INLINE_HELP("ret") + ", " + INLINE_HELP("exit") + ", " + INLINE_HELP("skip") + " or "
-    + INLINE_HELP("?") + " from the deferred expression; handle the failure where the value is still in hand.");
+    "A value of a " + INLINE_NOTE("!must_use") + " type, or of a variant that may hold one, cannot be discarded: "
+    "any other value nothing takes is dropped.",
+    "Bind the value with " + INLINE_HELP("let") + ", return it with " + INLINE_HELP("ret") + ", or handle it.");
 }
 
 spp::analyse::errors::SppFeatureNotYetSupportedError::SppFeatureNotYetSupportedError(
@@ -1552,31 +1731,6 @@ spp::analyse::errors::SppFeatureNotYetSupportedError::SppFeatureNotYetSupportedE
   AddCtxForErr(&context, Str(text.Ctx));
   AddErrExact(&site, Str(text.Site));
   AddFooter(Str(text.Note), Str(text.Help));
-}
-
-spp::analyse::errors::SppDeferConsumesMovedValueError::SppDeferConsumesMovedValueError(
-  Ast const &deferred, Ast const &consumed_at, Ast const &exit_point, const StrView symbol_name,
-  const StrView exit_what) {
-  AddHeader(99, "Defer Consumes Moved Value Error");
-  AddCtxForErr(&consumed_at, INLINE_INFO(symbol_name) + " consumed here");
-  AddCtxForErr(&deferred, "Deferred here, so it runs at every exit of this scope");
-  AddErrExact(
-    &exit_point, Str(exit_what) + " reached here with " + INLINE_INFO(symbol_name) + " already consumed");
-  AddFooter(
-    "A deferred expression is not conditional - it is emitted at every exit,\n\t"
-    "with nothing at runtime to record that one path already consumed the\n\t"
-    "value - so this one would use it after it is gone.",
-    "Discharge " + INLINE_HELP(symbol_name) + " in each branch that does\n\t"
-    "not already consume it, rather than deferring it for all of them.");
-}
-
-spp::analyse::errors::SppDeferInCompTimeFunctionError::SppDeferInCompTimeFunctionError(
-  Ast const &tok_defer) {
-  AddHeader(98, "Defer In Compile-Time Function Error");
-  AddErr(&tok_defer, "Deferred here, inside a function evaluated at compile time");
-  AddFooter(
-    "Compile-time evaluation has no scope exit to run a deferred expression at.",
-    "Run the expression where it is needed instead of deferring it, or make the function a runtime one.");
 }
 
 spp::analyse::errors::SppGenOnceFinishesWithoutYieldingError::SppGenOnceFinishesWithoutYieldingError(
@@ -1653,6 +1807,28 @@ spp::analyse::errors::SppFfiAttributeTypeError::SppFfiAttributeTypeError(
     "the c way.",
     "Mark the attribute's class " + INLINE_NOTE("!ffi") + " (or " + INLINE_NOTE("!conv(\"C\")") + "), or hold it "
     "behind a pointer.");
+}
+
+spp::analyse::errors::SppFoldWithoutSequenceError::SppFoldWithoutSequenceError(
+  Ast const &args, Ast const &fold) {
+  AddHeader(137, "Fold Without Sequence Error");
+  AddCtxForErr(&fold, "Fold here");
+  AddErr(&args, "No tuple or pack among these arguments");
+  AddFooter(
+    "A fold calls once per element of a tuple or pack it is given whole, so it needs one to count its calls by.",
+    "Give the call a tuple or pack, " + INLINE_HELP("f(xs)..") + ", or call it once, without the " + INLINE_HELP("..") +
+    ".");
+}
+
+spp::analyse::errors::SppNarrowedSubjectAssignedError::SppNarrowedSubjectAssignedError(
+  Ast const &subject, Ast const &assigned) {
+  AddHeader(138, "Narrowed Subject Assigned Error");
+  AddCtxForErr(&subject, "Subject declared here");
+  AddErr(&assigned, "Assigned whole where a case narrowed it");
+  AddFooter(
+    "In a branch that matched one member of its variant, the subject is read as that member, which writing all of it "
+    "may change.",
+    "Write a field through it, or assign the subject outside the " + INLINE_HELP("case") + ".");
 }
 
 spp::analyse::errors::SppFoldLengthMismatchError::SppFoldLengthMismatchError(

@@ -8,6 +8,7 @@ import spp.codegen.llvm_support;
 import spp.codegen.llvm_target;
 import spp.utils.features;
 import spp.utils.ice;
+import spp.utils.strings;
 import spp.utils.types;
 import llvm;
 import std;
@@ -23,10 +24,6 @@ namespace spp::codegen {
   /// splits it into keep ("StampCfiCoroutine").
   static constexpr char kCfiCoroMd[] = "spp.cfi.coro";
 
-  /// A 32-bit FNV-1a hash: stable across builds and platforms,
-  /// so a build stays reproducible.
-  static auto Fnv32(const StrView text) -> std::uint32_t;
-
   /// Metadata holding "types", each as an "i32".
   static auto CfiMd(llvm::LLVMContext &ctx, const std::initializer_list<std::uint32_t> types) -> llvm::MDNode*;
 
@@ -38,6 +35,10 @@ namespace spp::codegen {
   /// The control-flow-integrity type of a closure's capture
   /// destructor ("void(ptr env)"), which every closure shares.
   static auto CfiClosureEnvDropType() -> std::uint32_t;
+
+  /// The control-flow-integrity type of a vtable slot's function, by the
+  /// receiver-erased signature of the method it holds.
+  static auto CfiDynSlotType(StrView signature) -> std::uint32_t;
 
   /// The "kcfi" operand bundle checking for "type"; none when
   /// the feature is off.
@@ -58,15 +59,6 @@ namespace spp::codegen {
   static auto TypeCfiFunctions(llvm::Module &llvm_mod) -> void;
 }
 
-auto spp::codegen::Fnv32(const StrView text) -> std::uint32_t {
-  auto hash = 2166136261u;
-  for (const auto c : text) {
-    hash ^= static_cast<unsigned char>(c);
-    hash *= 16777619u;
-  }
-  return hash;
-}
-
 auto spp::codegen::CfiMd(llvm::LLVMContext &ctx, const std::initializer_list<std::uint32_t> types) -> llvm::MDNode* {
   auto ops = spp::Vec<llvm::Metadata*>();
   const auto i32 = llvm::Type::getInt32Ty(ctx);
@@ -79,11 +71,16 @@ auto spp::codegen::CfiMd(llvm::LLVMContext &ctx, const std::initializer_list<std
 auto spp::codegen::CfiGenType(
   TypeRef const &gen_sup, const CoroEdge edge) -> std::uint32_t {
   const auto which = edge == CoroEdge::Destroy ? "destroy " : "resume ";
-  return Fnv32(which + mangle::MangleTypeName(*gen_sup.Symbol));
+  return utils::strings::Fnv1a32(which + mangle::MangleTypeName(*gen_sup.Symbol));
 }
 
 auto spp::codegen::CfiClosureEnvDropType() -> std::uint32_t {
-  return Fnv32("closure env drop");
+  return utils::strings::Fnv1a32("closure env drop");
+}
+
+auto spp::codegen::CfiDynSlotType(const StrView signature) -> std::uint32_t {
+  // Prefixed apart from any function type ("fn ...").
+  return utils::strings::Fnv1a32("dyn " + Str(signature));
 }
 
 auto spp::codegen::KcfiBundles(
@@ -104,13 +101,15 @@ auto spp::codegen::CfiTypeAt(llvm::MDNode const &md, const unsigned i) -> llvm::
 auto spp::codegen::TypeCfiFunctions(llvm::Module &llvm_mod) -> void {
   auto &ctx = llvm_mod.getContext();
   for (auto &fn : llvm_mod) {
+    // A coroutine's split parts are clones of its ramp, carrying the ramp's metadata too: a ramp called through a
+    // "dyn" slot or a function type has "kCfiMd", which is the ramp's type, not its parts'. So a part is typed by its
+    // edge first.
     auto type = static_cast<llvm::ConstantInt*>(nullptr);
-    if (const auto md = fn.getMetadata(kCfiMd)) { type = CfiTypeAt(*md, 0); }
-    else if (const auto coro = fn.getMetadata(kCfiCoroMd)) {
-      const auto name = fn.getName();
-      if (name.ends_with(".resume")) { type = CfiTypeAt(*coro, 0); }
-      else if (name.ends_with(".destroy") or name.ends_with(".cleanup")) { type = CfiTypeAt(*coro, 1); }
-    }
+    const auto name = fn.getName();
+    const auto coro = fn.getMetadata(kCfiCoroMd);
+    if (coro != nullptr and name.ends_with(".resume")) { type = CfiTypeAt(*coro, 0); }
+    else if (coro != nullptr and (name.ends_with(".destroy") or name.ends_with(".cleanup"))) { type = CfiTypeAt(*coro, 1); }
+    else if (const auto md = fn.getMetadata(kCfiMd)) { type = CfiTypeAt(*md, 0); }
     if (type != nullptr) {
       fn.setMetadata(llvm::LLVMContext::MD_kcfi_type, llvm::MDNode::get(ctx, llvm::ConstantAsMetadata::get(type)));
     }
@@ -124,7 +123,7 @@ auto spp::codegen::CfiFnType(
   // mangled and hashed for CFI.
   const auto args = fn_sup.Symbol->TypeArgRef("Args");
   const auto out = fn_sup.Symbol->TypeArgRef("Out");
-  return Fnv32(
+  return utils::strings::Fnv1a32(
     "fn " + mangle::MangleTypeName(*args.Symbol) +
     " -> " + mangle::MangleTypeName(*out.Symbol));
 }
@@ -157,6 +156,17 @@ auto spp::codegen::CfiGenCallBundles(
   TypeRef const &gen_sup, const CoroEdge edge,
   LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
   return KcfiBundles(CfiGenType(gen_sup, edge), ctx);
+}
+
+auto spp::codegen::StampCfiDynSlot(
+  llvm::Function &fn, const StrView signature) -> void {
+  // A slot's function is called with its receiver erased, so it is typed by that signature.
+  fn.setMetadata(kCfiMd, CfiMd(fn.getContext(), {CfiDynSlotType(signature)}));
+}
+
+auto spp::codegen::CfiDynCallBundles(
+  const StrView signature, LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
+  return KcfiBundles(CfiDynSlotType(signature), ctx);
 }
 
 auto spp::codegen::StampCfiClosureEnvDrop(

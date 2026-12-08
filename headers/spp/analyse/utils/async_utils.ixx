@@ -45,4 +45,12 @@ namespace spp::analyse::utils::async_utils {
     Scope const &scope, Vec<Unique<StatementAst>> &prelude,
     Vec<Unique<ClosureExpressionCaptureAst>> &captures,
     std::size_t pos) -> void;
+
+  /// Capture "value" by move: a bare name as itself, so the body
+  /// reads the caller's own symbol (a move reports against the
+  /// right variable), anything else bound to a local the closure
+  /// owns ("BindLocal").
+  SPP_EXP_FUN auto CaptureMoved(
+    Unique<ExpressionAst> &value, Vec<Unique<StatementAst>> &prelude,
+    Vec<Unique<ClosureExpressionCaptureAst>> &captures, std::size_t pos) -> void;
 }

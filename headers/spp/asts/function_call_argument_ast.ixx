@@ -31,12 +31,23 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentAst : Ast, mixins::OrderableAs
   /// positional and keyword arguments have a value.
   Unique<ExpressionAst> Val;
 
+  /// A temporary borrowed here ("f(&mk())"): nothing holds it past
+  /// the call, so its statement drops it at its end. Set by memory
+  /// checking ("borrows").
+  mutable bool DropsTemporary = false;
+
   FunctionCallArgumentAst(
     decltype(Conv) &&conv,
     decltype(Val) &&val,
     utils::OrderableTag order_tag);
 
   ~FunctionCallArgumentAst() override;
+
+  /// Whether the argument spreads a tuple or a pack ("..t"). The
+  /// group expands every closed one into its elements, so one left
+  /// after its analysis spreads an open tuple (a template's variadic
+  /// parameter, of unknown length).
+  SPP_ATTR_NODISCARD auto IsSpread() const -> bool;
 
   auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
 

@@ -4,6 +4,7 @@ module;
 export module spp.analyse.utils.comp_generics;
 import spp.analyse.scopes.type_key;
 import spp.utils.functions;
+import spp.utils.interner;
 import spp.utils.types;
 import std;
 
@@ -13,6 +14,7 @@ use(spp::asts::meta, struct CompilerMetaData);
 use(spp::analyse::utils::comp_generics, struct CompTimeResolutionGuard);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentGroupAst);
 use(spp::asts, struct GenericParameterGroupAst);
@@ -31,16 +33,22 @@ namespace spp::analyse::utils::comp_generics {
   /// is written in, read where the owner's blocks do not declare
   /// the constant yet (not attached to it until stage 5 ends).
   SPP_EXP_FUN auto FindCompMemberId(
-    TypeId owner, StrView name, Scope const *declared_in = nullptr) -> CompId;
+    TypeId owner, spp::utils::InternedId name, Scope const *declared_in = nullptr) -> CompId;
+
+  /// The identity of the constant "name" named through "owner": its value's when the owner is closed and the constant
+  /// can be read ("FindCompMemberId"), else the member itself ("CompKey::OfMember"), read once the owner is.
+  SPP_EXP_FUN auto MemberCompId(
+    TypeId owner, spp::utils::InternedId name, Scope const *declared_in = nullptr) -> CompId;
 
   /// Whether a comp value needs the "sup" scopes attached before
-  /// it can be typed: it (or, for a pack's tuple, any element)
-  /// is more than a bare literal or name. A literal is typed by
-  /// its suffix and a name by its declaration, from stage 4; an
-  /// operation ("n + 1_uz", the call "n.add(1_uz)") or a
-  /// constant named through a type ("Foo::N") is found through
-  /// the "sup" scopes, attached once stage 5 ends, so it is
-  /// analysed and type-checked only after they are.
+  /// it can be typed: it is more than a bare literal or name. A
+  /// literal is typed by its suffix and a name by its declaration,
+  /// from stage 4; an operation ("n + 1_uz", the call
+  /// "n.add(1_uz)"), a constant named through a type ("Foo::N")
+  /// or a repeated array, whose element must be "Copy"
+  /// ("[n; 2_uz]"), is found through the "sup" scopes, attached
+  /// once stage 5 ends, so it is analysed and type-checked only
+  /// after they are.
   SPP_EXP_FUN auto NeedsSupScopesToType(
     ExpressionAst const &value) -> bool;
 
@@ -63,6 +71,19 @@ namespace spp::analyse::utils::comp_generics {
   /// "value" is analysed already.
   SPP_EXP_FUN auto FoldCompCall(
     ExpressionAst &value, ScopeManager *sm, CompilerMetaData *meta) -> Unique<ExpressionAst>;
+
+  /// "value" evaluated with a walk of its own over "scope" (analysed first if "analyse"), as a "cmp" statement's value,
+  /// an array's repeat count and a call folded in place are: a "case" takes the first branch that matches, leaving the
+  /// others' scopes unwalked. What the walk sets is put back, but the result, which is returned (null for none).
+  SPP_EXP_FUN auto EvaluateIn(
+    ExpressionAst &value, Scope *scope, ScopeManager *sm, CompilerMetaData *meta, bool analyse = false)
+    -> Unique<ExpressionAst>;
+
+  /// The constant "sym" ("k", "ns::k", "Self::k") evaluated into "meta->CompTimeResult", read where "in" is (where it
+  /// is declared): analysed first if stage 7 has not reached it. One with no value, or whose value reaches it again
+  /// ("cmp a = b", "cmp b = a", "cmp a = Self::b"), has nothing to resolve to: an error at "at".
+  SPP_EXP_FUN auto EvaluateConstant(
+    VariableSymbol &sym, asts::Ast const &at, Scope *in, ScopeManager *sm, CompilerMetaData *meta) -> void;
 
   /// Whether a comp value (or an element of it) is an operation,
   /// which is analysed on a copy, as its operator call.

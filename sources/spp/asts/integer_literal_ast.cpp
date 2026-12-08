@@ -35,10 +35,12 @@ SPP_MOD_BEGIN
 spp::asts::IntegerLiteralAst::IntegerLiteralAst(
   decltype(TokSign) &&tok_sign,
   decltype(Val) &&val,
-  Str &&type) :
+  Str &&type,
+  decltype(TokSuffix) &&tok_suffix) :
   TokSign(std::move(tok_sign)),
   Val(std::move(val)),
-  Type(std::move(type)) {}
+  Type(std::move(type)),
+  TokSuffix(std::move(tok_suffix)) {}
 
 spp::asts::IntegerLiteralAst::~IntegerLiteralAst() = default;
 
@@ -66,8 +68,8 @@ auto spp::asts::IntegerLiteralAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::IntegerLiteralAst::PosEnd() const -> std::size_t {
-  // Use the value.
-  return Val->PosEnd();
+  // Use the suffix as written, else the value.
+  return TokSuffix != nullptr ? TokSuffix->PosEnd() : Val->PosEnd();
 }
 
 auto spp::asts::IntegerLiteralAst::Clone() const -> Unique<Ast> {
@@ -75,7 +77,8 @@ auto spp::asts::IntegerLiteralAst::Clone() const -> Unique<Ast> {
   return MakeUnique<IntegerLiteralAst>(
     AstClone(TokSign),
     AstClone(Val),
-    Type.c_str());
+    Type.c_str(),
+    AstClone(TokSuffix));
 }
 
 auto spp::asts::IntegerLiteralAst::ToString() const -> Str {
@@ -94,21 +97,24 @@ auto spp::asts::IntegerLiteralAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::IntegerLiteralAst::TypeOrDefault() const -> Str {
-  return Type.empty() ? "s32" : Type;
+  return Type.empty() ? Str(spp::utils::numbers::kDefaultIntegerSuffix) : Type;
 }
 
-auto spp::asts::IntegerLiteralAst::BigVal() const -> numex::BigInt {
+auto spp::asts::IntegerLiteralAst::IsNegative() const -> bool {
+  return TokSign != nullptr and TokSign->TokenType == lex::SppTokenType::TK_SUB;
+}
+
+auto spp::asts::IntegerLiteralAst::BigVal() const -> llvm::APInt const& {
   using spp::utils::strings::NormaliseIntegerString;
 
-  // Same normalisation Stage7 does: underscores out, and the
-  // sign is a separate token. The base prefix is left alone -
-  // numex reads "0x", "0o" and "0b" itself.
-  const auto data = Val->TokenData;
-  auto value = numex::BigInt(NormaliseIntegerString(data));
-  if (TokSign != nullptr and TokSign->TokenType == lex::SppTokenType::TK_SUB) {
-    value = -value;
+  // The digits (a base prefix kept: "ParseInteger" reads "0x", "0o" and "0b"), and the sign, a separate token.
+  if (not _BigVal.has_value()) {
+    const auto value = spp::utils::numbers::ParseInteger(
+      (IsNegative() ? "-" : "") + NormaliseIntegerString(Val->TokenData));
+    SPP_ASSERT(value.has_value());
+    _BigVal = *value;
   }
-  return value;
+  return *_BigVal;
 }
 
 auto spp::asts::IntegerLiteralAst::ValidateBounds(
@@ -119,66 +125,45 @@ auto spp::asts::IntegerLiteralAst::ValidateBounds(
   // it was written down or computed by comp-time maths.
   // Read when used, not kept from start-up: "uz" and "sz" are a
   // pointer wide on the target, which is chosen after that.
+  using spp::utils::numbers::CompareInts;
+  using spp::utils::numbers::IntegerText;
   auto const &[lower, upper] = spp::utils::numbers::IntegerBounds().at(Type);
-  const auto value = BigVal();
-  RaiseIf<SppIntegerOutOfBoundsError>(
-    value < lower or value > upper,
-    ERR_ARGS(owner, value, lower, upper, Type));
+  auto const &value = BigVal();
+  if (std::is_lt(CompareInts(value, lower)) or std::is_gt(CompareInts(value, upper))) {
+    // Named: the error keeps views of its text.
+    const auto value_text = IntegerText(value);
+    const auto lower_text = IntegerText(lower);
+    const auto upper_text = IntegerText(upper);
+    Raise<SppIntegerOutOfBoundsError>(
+      ERR_ARGS(owner, StrView(value_text), StrView(lower_text), StrView(upper_text), Type));
+  }
 }
 
 auto spp::asts::IntegerLiteralAst::FromBigVal(
-  numex::BigInt const &value, Str const &type) -> Unique<IntegerLiteralAst> {
+  llvm::APInt const &value, Str const &type) -> Unique<IntegerLiteralAst> {
   // The sign travels as its own token, so the value token
-  // carries the magnitude alone.
-  const auto is_negative = value.IsNegative();
-  auto magnitude = value;
-  if (is_negative) { magnitude = -magnitude; }
+  // carries the magnitude alone (one bit wider: the most negative value's magnitude needs it).
+  const auto is_negative = value.isNegative();
+  auto magnitude = value.sext(value.getBitWidth() + 1);
+  if (is_negative) { magnitude.negate(); }
 
   auto sign_tok = is_negative
     ? MakeUnique<TokenAst>(0uz, lex::SppTokenType::TK_SUB, spp::lex::TokToString(lex::SppTokenType::TK_SUB))
     : nullptr;
-  auto val_tok = MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, magnitude.ToString());
-  return MakeUnique<IntegerLiteralAst>(std::move(sign_tok), std::move(val_tok), Str(type));
+  auto val_tok = MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, spp::utils::numbers::IntegerText(magnitude));
+  return MakeUnique<IntegerLiteralAst>(std::move(sign_tok), std::move(val_tok), Str(type), nullptr);
 }
 
 auto spp::asts::IntegerLiteralAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  using spp::utils::strings::NormaliseIntegerString;
-
-  // Get the type of the integer literal.
-  const auto type_ref = InferTypeRef(sm, meta).WithoutConvention();
-  auto llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
-
-  // If come from stage10 cmp statement, register the int type
-  // here, in case it hasn't been reached yet by the class
-  // prototypes.
-  if (llvm_type == nullptr) {
-    codegen::RegisterLlvmTypeInfo(type_ref.Symbol->Type->GetAstScope(), *sm, ctx);
-    llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
-  }
-
+  // The literal's type, lowered on first use if no class prototype has been yet ("LlvmTypeOfSymbol").
+  const auto llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
   const auto bit_width = llvm_type->getIntegerBitWidth();
 
-  // Normalise the literal exactly as Stage7 does, then
-  // apply the optional sign.
-  const auto data = Val->TokenData;
-  auto mapped_val = numex::BigInt(NormaliseIntegerString(data));
-  if (TokSign != nullptr and TokSign->TokenType == lex::SppTokenType::TK_SUB) {
-    mapped_val = -mapped_val;
-  }
-
-  // Create the LLVM constant integer value from the
-  // normalised decimal string (APInt handles the sign).
-  const auto ap_int = llvm::APInt(bit_width, mapped_val.ToString(), 10);
+  // The exact value ("BigVal"), as a constant of the type's width: its low bits.
+  const auto ap_int = BigVal().sextOrTrunc(bit_width);
   const auto co_int = llvm::ConstantInt::get(*ctx->Context, ap_int);
   return co_int;
-}
-
-auto spp::asts::IntegerLiteralAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
-  // Clone and return the integer literal as is for compile-time
-  // resolution.
-  meta->CompTimeResult = AstClone(this);
 }
 
 auto spp::asts::IntegerLiteralAst::_PrecompiledType(
@@ -222,12 +207,12 @@ auto spp::asts::IntegerLiteralAst::InferTypeRef(
   return TypeRef::Of(_PrecompiledType(sm), *sm->CurrentScope);
 }
 
-template <typename T> requires spp::utils::traits::integral<T>
+template <typename T> requires std::is_unsigned_v<T>
 auto spp::asts::IntegerLiteralAst::CppVal() const -> T {
-  const auto raw_str = Val->ToString();
-  const auto signed_str = TokSign != nullptr ? "-" + raw_str : raw_str;
-  if constexpr (std::is_unsigned_v<T>) { return static_cast<T>(std::stoull(signed_str)); }
-  else { return static_cast<T>(std::stoll(signed_str)); }
+  // Read as every other use reads it ("BigVal"), not from the raw token: a base prefix, and a sign token that is a "+".
+  const auto value = spp::utils::numbers::ToU64(BigVal());
+  SPP_ASSERT(value.has_value() and *value <= std::numeric_limits<T>::max());
+  return static_cast<T>(*value);
 }
 
 // Manual instantiation of.CppVal function, for the widths

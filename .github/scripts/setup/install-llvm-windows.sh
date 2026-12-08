@@ -15,8 +15,4 @@ case "$RUNNER_ARCH" in
 esac
 
 url="https://github.com/llvm/llvm-project/releases/download/${tag}/${asset//+/%2B}"
-tmp="$(cygpath -u "$RUNNER_TEMP")"
-prefix="$(cygpath -u "$SPP_CI_LLVM_WIN_PREFIX")"
-verified_fetch "$url" "$tmp/llvm.tar.xz" "$sha"
-mkdir -p "$prefix"
-tar xf "$tmp/llvm.tar.xz" -C "$prefix" --strip-components=1
+verified_extract "$url" "$sha" "$SPP_CI_LLVM_WIN_PREFIX" 1

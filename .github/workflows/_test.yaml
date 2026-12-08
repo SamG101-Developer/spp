@@ -1,7 +1,8 @@
-# The test matrix _build.yaml planned, against its digest-checked
-# binaries: a gtest cell per mode and shard, then one cell for
-# STL conformance and, on Linux, valgrind, the codegen checks and
-# the differential suite when asked for.
+# One of the test matrices _build.yaml planned, against its
+# digest-checked binaries: "tests", a gtest cell per mode and
+# shard, or "extras", one cell for STL conformance and, on Linux,
+# valgrind, the codegen checks and the differential suite when
+# asked for.
 
 name: test
 
@@ -12,6 +13,11 @@ on:
         description: "The build job's outputs, as JSON: `toJSON(needs.<build job>.outputs)`."
         required: true
         type: string
+      cells:
+        description: "Which of the build's matrices to run: tests (the gtest cells) or extras."
+        required: false
+        type: string
+        default: "tests"
       gtest-filter:
         description: "A --gtest_filter pattern for the gtest cells; every test when empty."
         required: false
@@ -45,13 +51,13 @@ jobs:
   test:
     name: ${{ matrix.label }}
     runs-on: ${{ fromJSON(inputs.build).os }}
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: 120
     continue-on-error: ${{ matrix.advisory || fromJSON(inputs.build).advisory == 'true' }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(fromJSON(inputs.build).tests) }}
+      matrix: ${{ fromJSON(fromJSON(inputs.build)[inputs.cells]) }}
     steps:
       # Only valgrind and the codegen checks need sudo: valgrind for
       # libc6-dbg, which it reads only from /usr/lib/debug, and the
@@ -76,6 +82,10 @@ jobs:
         if: runner.os == 'Windows'
         run: bash .github/scripts/setup/exclude-defender-windows.sh
 
+      - name: Turn off Spotlight indexing (macOS)
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/setup/disable-spotlight-macos.sh
+
       - name: Fetch and verify binaries
         uses: ./.github/actions/setup-runtime
         with:
@@ -86,65 +96,36 @@ jobs:
       # Valgrind's set-up runs first, so its GITHUB_PATH write has
       # landed before the suites start. Valgrind is built into the
       # home directory.
-      - name: Cache valgrind
-        id: valgrind-cache
+      - name: Set up valgrind
         if: contains(matrix.suites, 'valgrind')
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/valgrind
-          key: valgrind-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-valgrind-linux.sh') }}
-
-      - name: Install valgrind (cache miss)
-        if: contains(matrix.suites, 'valgrind') && steps.valgrind-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-valgrind-linux.sh
-
-      - name: Expose valgrind
-        if: contains(matrix.suites, 'valgrind')
-        run: |
-          echo "$SPP_CI_VALGRIND_PREFIX/bin" >> "$GITHUB_PATH"
-          "$SPP_CI_VALGRIND_PREFIX/bin/valgrind" --version
+          tool: valgrind
+          script: .github/scripts/setup/install-valgrind-linux.sh
 
       # What the codegen checks read a program with: lldb and LLVM's
       # DWARF tools from apt.llvm.org, at the LLVM release spp is
       # built against, and gdb, built from its pinned release with
       # Python and cached as valgrind is. Neither is on the image.
       # Linux only: the checks that read them run there alone.
-      - name: Fetch llvm.sh
-        if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
-        run: bash .github/scripts/setup/fetch-llvm-sh.sh
-
       - name: Install lldb and LLVM's DWARF tools
         if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
         run: bash .github/scripts/setup/install-debuggers-linux.sh
 
-      - name: Cache gdb
-        id: gdb-cache
+      - name: Set up gdb
         if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/cached-tool
         with:
-          path: ~/.tools/gdb
-          key: gdb-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/dependencies.toml', '.github/scripts/lib/pins.py', '.github/scripts/setup/install-gdb-linux.sh') }}
-
-      - name: Install gdb (cache miss)
-        if: contains(matrix.suites, 'codegen') && runner.os == 'Linux' && steps.gdb-cache.outputs.cache-hit != 'true'
-        run: bash .github/scripts/setup/install-gdb-linux.sh
-
-      - name: Expose gdb
-        if: contains(matrix.suites, 'codegen') && runner.os == 'Linux'
-        run: |
-          echo "$SPP_CI_GDB_PREFIX/bin" >> "$GITHUB_PATH"
-          "$SPP_CI_GDB_PREFIX/bin/gdb" --version | head -1
+          tool: gdb
+          script: .github/scripts/setup/install-gdb-linux.sh
 
       - name: Install glibc debug symbols
         if: contains(matrix.suites, 'valgrind')
         run: bash .github/scripts/setup/install-glibc-debuginfo-linux.sh
 
-      # A merge pool: each binary's processes share 8 files rather than writing one each.
       - name: Collect coverage profiles
         if: fromJSON(inputs.build).coverage == 'true'
-        run: |
-          mkdir -p "$RUNNER_TEMP/prof"
-          echo "LLVM_PROFILE_FILE=$RUNNER_TEMP/prof/%8m.profraw" >> "$GITHUB_ENV"
+        run: bash .github/scripts/test/coverage-profiles.sh
 
       # Every suite the cell holds, side by side: a gtest cell holds
       # only gtest, the other cell the rest. A failure fails the job
@@ -190,10 +171,7 @@ jobs:
             continue-on-error: ${{ matrix.suites != 'codegen' }}
             env:
               SPP_CI_REQUIRE_TOOLS: "1"
-            run: |
-              exe=""
-              [ "$RUNNER_OS" = Windows ] && exe=".exe"
-              bash tests/codegen/run.sh "build/spp${exe}"
+            run: bash .github/scripts/test/codegen.sh
 
           # Each program built at dev and at rel, run, and its
           # output and exit status compared.
@@ -206,7 +184,7 @@ jobs:
         if: ${{ !cancelled() && fromJSON(inputs.build).coverage == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: prof-${{ fromJSON(inputs.build).os }}-${{ fromJSON(inputs.build).variant }}-${{ strategy.job-index }}
+          name: prof-${{ fromJSON(inputs.build).os }}-${{ fromJSON(inputs.build).variant }}-${{ inputs.cells }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/prof
           if-no-files-found: warn
           retention-days: 1

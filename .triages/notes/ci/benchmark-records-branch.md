@@ -1,10 +1,10 @@
 ---
 name: benchmark-records-branch
 description: "Benchmark records live on the orphan benchmarks branch, written only by post_merge's Publish Benchmarks job; _benchmarks.yaml stays read-only"
-updated: 2026-11-02
+updated: 2026-12-08
 ---
 
-`_benchmarks.yaml` has two jobs against the Linux GCC lane's `spp`, each compared with `compare.py` (report-only):
+`_benchmarks.yaml` has one matrix job, a cell per kind (`compile`, `runtime`), against the Linux GCC lane's `spp`, each compared with `compare.py` (report-only):
 `Compile Time` (`benchmarks/run.py`) and `Run Time` (`benchmarks/runtime.py`, with Clang from `llvm.sh` at
 `[pin.llvm-lib]` and rustc from `[pin.rust]`, installed by `install-rust-linux.sh` from verified component tarballs).
 Neither writes. Each uploads a `benchmark-record-<kind>` artifact; `post_merge.yaml`'s `Publish Benchmarks` job, the

@@ -18,11 +18,10 @@ find_package(small_vector CONFIG REQUIRED)
 find_package(CLI11 CONFIG REQUIRED)
 find_package(GenEx CONFIG REQUIRED)
 find_package(ColEx CONFIG REQUIRED)
-find_package(NumEx CONFIG REQUIRED)
 
 if (MSVC)
   set_property(
-    TARGET ColEx::ColEx GenEx::GenEx NumEx::NumEx
+    TARGET ColEx::ColEx GenEx::GenEx
     PROPERTY MSVC_RUNTIME_LIBRARY "${CMAKE_MSVC_RUNTIME_LIBRARY}")
 endif ()
 

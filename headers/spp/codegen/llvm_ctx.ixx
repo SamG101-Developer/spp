@@ -8,10 +8,10 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct TypeKey);
 use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::codegen, struct DeferredReached);
+use(spp::codegen, struct PendingTemporaries);
 use(spp::codegen, struct LlvmCtx);
-use(spp::codegen, struct LlvmGenerator);
 
 /// The LLVM context information used throughout stage 10 and 11 of the
 /// compiler's code generation. Like the compiler's meta context but specific to
@@ -28,6 +28,11 @@ SPP_EXP_CLS struct spp::codegen::LlvmCtx {
   /// The LLVM module being emitted into. Needed for generating all LLVM items
   /// like functions, etc, into.
   Unique<llvm::Module> Module;
+
+  /// The vtable drop helpers declared in this module ("dyn.drop.<type>", by
+  /// the identity of the type each destroys), whose bodies are emitted once
+  /// the module's own code is ("EmitDynDropThunks").
+  Vec<Pair<analyse::scopes::TypeKey const*, llvm::Function*>> DynDropThunks;
 
   /// The LLVM builder currently in use. Used to build all LLVM items, into the
   /// "Module" field.
@@ -53,22 +58,9 @@ SPP_EXP_CLS struct spp::codegen::LlvmCtx {
   /// have better generation.
   bool InConstantContext = false;
 
-  /// A list of coroutine handles and their associated generators. Keyed on
-  /// assignment target storage.
-  Map<llvm::Value*, Unique<LlvmGenerator>> LlvmGenerators;
-
-  /// Track the current closure type. Todo: Does this work with nested closures?
-  /// I doubt it.
-  llvm::Type *CurrentClosureType = nullptr;
-
-  /// The current closure scope. Todo: Does this work with nested closures? I
-  /// doubt it.
-  Scope *CurrentClosureScope = nullptr;
-
-  /// The "defer" statements that the walk has reached in each scope, kept here
-  /// rather than on the scope, which a generic template and its instantiations
-  /// share.
-  Unique<DeferredReached> Deferred;
+  /// The temporaries the walk holds until their statement ends (set from
+  /// "PushTemporary").
+  Unique<PendingTemporaries> Pending;
 
   /// Build a new context from the module name that is about to run stage 10/11,
   /// emitting into "context".

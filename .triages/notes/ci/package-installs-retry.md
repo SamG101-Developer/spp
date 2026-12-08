@@ -1,12 +1,13 @@
 ---
 name: package-installs-retry
 description: "apt, add-apt-repository, llvm.sh and brew installs in CI go through lib/retry.sh (3 tries, 10 s then 30 s); a re-run only works once the whole run ends"
-updated: 2026-11-11
+updated: 2026-12-08
 ---
 
 Every CI call that installs from a package server is wrapped in `retry` (`.github/scripts/lib/retry.sh`): three
 attempts, 10 s then 30 s apart, each failure a `::warning::`, the last an `::error::` with the command's own exit code.
-Downloads already retry inside `verified_fetch` (`curl --retry 3 --retry-all-errors`). `brew info` is left bare where its
+`llvm.sh` runs only through `llvm_apt` (`lib/llvm-apt.sh`, since 2026-12-08), so a new caller gets the retry
+without writing it. Downloads already retry inside `verified_fetch` (`curl --retry 3 --retry-all-errors`). `brew info` is left bare where its
 failure picks the formula.
 
 Added 2026-11-11 after post-merge's coverage build died in `install-clang-linux.sh`: `llvm.sh`'s `add-apt-repository`

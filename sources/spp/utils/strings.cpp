@@ -56,15 +56,6 @@ auto spp::StripLiteralQuotes(const StrView token_data) -> StrView {
   return token_data.size() >= 2 ? token_data.substr(1, token_data.size() - 2) : StrView();
 }
 
-auto spp::utils::strings::IsAlNum(const char c) -> bool {
-  // Character comparison against constants to make sure the
-  // provided character is in range.
-  return (c >= 'a' and c <= 'z')
-    or (c >= 'A' and c <= 'Z')
-    or (c >= '0' and c <= '9')
-    or (c == '_');
-}
-
 auto spp::utils::strings::ClosestMatch(
   const StrView query, Vec<Str> const &choices) -> Opt<Str> {
   constexpr auto kMinScore = 0.5;
@@ -216,4 +207,16 @@ auto spp::utils::strings::DecodeStringLiteral(
     }
   }
   return out;
+}
+
+auto spp::utils::strings::Fnv1a64(const StrView text) -> std::uint64_t {
+  auto hash = std::uint64_t{0xcbf29ce484222325};
+  for (const auto c : text) { hash = (hash ^ static_cast<std::uint8_t>(c)) * 0x100000001b3; }
+  return hash;
+}
+
+auto spp::utils::strings::Fnv1a32(const StrView text) -> std::uint32_t {
+  auto hash = std::uint32_t{0x811c9dc5};
+  for (const auto c : text) { hash = (hash ^ static_cast<std::uint8_t>(c)) * 0x01000193u; }
+  return hash;
 }

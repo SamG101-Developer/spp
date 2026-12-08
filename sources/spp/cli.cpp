@@ -91,6 +91,29 @@ build = "exe"
 std = { git = "https://github.com/SamG101-Developer/SPP-STL", branch = "master" })";
 
 namespace spp::cli {
+  namespace {
+    /// The deleter of a "HeldCompile": it frees the compile only in a build
+    /// that exists to see destructors run (SPP_TEARDOWN), and otherwise keeps
+    /// it for the next "StartCompile" to free.
+    struct ParkCompile {
+      auto operator()(compiler::Compiler *c) const -> void;
+    };
+  }
+
+  /// A compile as "StartCompile" made it.
+  using HeldCompile = Unique<compiler::Compiler, ParkCompile>;
+
+  /// The compile the last "HeldCompile" let go of. A process almost always
+  /// compiles once and exits, and freeing a compile is 5-8% of its run, so the
+  /// last one is left to the OS: a raw pointer, which nothing destroys at exit.
+  static compiler::Compiler *parked_compile = nullptr;
+
+  /// Free the kept compile, then make the next with "make". The order matters:
+  /// freeing a compile clears the identities it interned, which the next one
+  /// would otherwise share.
+  template <typename Make>
+  static auto StartCompile(Make &&make) -> HeldCompile;
+
   /// Check the current directory has the structure a project needs, without
   /// looking at its dependencies. This is all that can be asked before a
   /// fetch: a dependency's checkout may be missing, or broken in a way the
@@ -123,9 +146,10 @@ namespace spp::cli {
   static auto LoadProjectFeatures(const bool for_debugger = false) -> bool;
 
   /// Cap the memory of a command this runs (the program "spp run" starts),
-  /// from "SPP_MEMORY_LIMIT_KB" (0 for none): a runaway allocation in the
-  /// compiled program then stops it, rather than exhausting the machine. Only
-  /// needed until the s++ std allocation API is ironed out and stable.
+  /// from "SPP_MEMORY_LIMIT_KB" (0 for none), else 90% of physical memory.
+  /// Linux overcommit means "malloc" never returns null, so without the cap a
+  /// runaway allocation is OOM-killed (taking WSL with it) instead of reaching
+  /// the std allocator's out-of-memory error.
   static auto WithMemoryLimit(Str const &command) -> Str;
 
   /// Run a git command, reporting a non-zero exit instead of discarding it.
@@ -147,6 +171,20 @@ namespace spp::cli {
   /// executable, so for one it prints nothing and returns false.
   static auto PrintExecutable(
     const compiler::BuildMode mode, Str const &target) -> bool;
+}
+
+auto spp::cli::ParkCompile::operator()(compiler::Compiler *c) const -> void {
+#if defined(SPP_TEARDOWN)
+  delete c;
+#else
+  parked_compile = c;
+#endif
+}
+
+template <typename Make>
+auto spp::cli::StartCompile(Make &&make) -> HeldCompile {
+  delete std::exchange(parked_compile, nullptr);
+  return HeldCompile(std::forward<Make>(make)().release());
 }
 
 auto spp::cli::ValidateProject(
@@ -319,10 +357,12 @@ auto spp::cli::WithMemoryLimit(Str const &command) -> Str {
   #else
 
   // For UNIX systems, get the limit from the environment variable if
-  // provided, otherwise 16GB. As long as the limit > 0, then run the
-  // program inside "ulimit".
+  // provided, otherwise 90% of physical memory (16GB if that can't be read).
+  // As long as the limit > 0, then run the program inside "ulimit".
+  const auto physical_kb = sys::GetPhysicalMemoryBytes() / 1024;
+  const auto default_kb = physical_kb > 0 ? physical_kb / 10 * 9 : 16ull * 1024 * 1024;
   const auto limit_kb = utils::env::GetCount(utils::env::Var::MemoryLimitKb)
-    .value_or(16ull * 1024 * 1024);
+    .value_or(default_kb);
   return limit_kb == 0
     ? command
     : "ulimit -v " + std::to_string(limit_kb) + " && " + command;
@@ -507,11 +547,17 @@ auto spp::cli::RunCli(
     "Build for a debugger to run: the split stack is left out unless spp.toml "
     "sets it, as a debugger loses track of the variables it moves");
 
+  auto build_emit_ir = false;
+  build_cmd->add_flag(
+    "--emit-ir", build_emit_ir,
+    "Write the LLVM IR of each module and of the linked program (lto.ll) "
+    "under the output's llvm folder");
+
   build_cmd->callback([&] {
     if (not HandleBuild(
       *compiler::ModeFromName(build_mode), build_target, build_skip_vcs,
       build_message_format, build_analyse_only, build_index_files,
-      build_index_project, build_stats_file, build_for_debugger)) {
+      build_index_project, build_stats_file, build_for_debugger, build_emit_ir)) {
       throw CLI_ERR;
     }
   });
@@ -539,8 +585,13 @@ auto spp::cli::RunCli(
     "args", run_args,
     "Arguments for the program, after '--' (spp run -- a b)");
 
+  auto run_emit_ir = false;
+  run_cmd->add_flag(
+    "--emit-ir", run_emit_ir,
+    "Write the LLVM IR of each module and of the linked program (lto.ll)");
+
   run_cmd->callback([&] {
-    if (not HandleRun(*compiler::ModeFromName(run_mode), run_target, run_args)) { throw CLI_ERR; }
+    if (not HandleRun(*compiler::ModeFromName(run_mode), run_target, run_args, run_emit_ir)) { throw CLI_ERR; }
   });
 
   // The "spp clean" command, which deletes artefacts created by the build (such
@@ -611,10 +662,15 @@ auto spp::cli::RunCli(
     "-t,--target", test_target,
     CMD_HELP_TEXT_TEST_TARGET);
 
+  auto test_emit_ir = false;
+  test_cmd->add_flag(
+    "--emit-ir", test_emit_ir,
+    "Write the LLVM IR of each module and of the linked program (lto.ll)");
+
   test_cmd->callback([&] {
     HandleTest(
       *compiler::ModeFromName(test_mode), test_name_filter, test_group_filter,
-      Vec(test_libs), test_all_libs, test_runner, test_target);
+      Vec(test_libs), test_all_libs, test_runner, test_target, test_emit_ir);
   });
 
   // The "spp validate" command, validates the project structure, and the vcs
@@ -932,7 +988,7 @@ auto spp::cli::HandleBuild(
   const compiler::BuildMode build_mode, Str const &target, const bool skip_vcs,
   Str const &message_format, const bool analyse_only,
   Vec<Str> const &index_files, const bool index_project,
-  Str const &stats_file, const bool for_debugger) -> bool {
+  Str const &stats_file, const bool for_debugger, const bool emit_ir) -> bool {
   // Validate the project structure first. This is a failsafe to prevent
   // downstream errors. Select the LLVM target, and perform a failsafe assertion
   // on intrinsic names.
@@ -974,11 +1030,15 @@ auto spp::cli::HandleBuild(
   // Compile the code, as the "lib" or "exe" the toml config says. Call the
   // resolution index hooks depending on what is being indexed (project,
   // specific files, etc).
-  auto c = compiler::Compiler(build_mode, ProjectBuildType());
+  const auto held = StartCompile([&] {
+    return MakeUnique<compiler::Compiler>(build_mode, ProjectBuildType());
+  });
+  auto &c = *held;
 
   // If this is an analysis-only build, mark the compiler as that, to restrict
   // the stages, otherwise enable indexing for the marked files.
   c.SetAnalyseOnly(analyse_only);
+  c.SetEmitIr(emit_ir);
   if (index_project) { lsp::resolution_index::EnableProject(); }
   else { lsp::resolution_index::EnableFiles(index_files); }
 
@@ -1001,7 +1061,7 @@ auto spp::cli::HandleBuild(
 /// [CHECKED]
 auto spp::cli::HandleRun(
   const compiler::BuildMode mode, Str const &target,
-  Vec<Str> const &args) -> bool {
+  Vec<Str> const &args, const bool emit_ir) -> bool {
   // A library has no entry point, so there is nothing to run. Say so before
   // the fetch and compile, rather than after them as a missing executable.
   SPP_VALIDATE_PROJECT_OR(false, false);
@@ -1015,7 +1075,7 @@ auto spp::cli::HandleRun(
 
   // Build the project first (skip VCS). Don't run the old binary when the
   // current code causes an error.
-  if (not HandleBuild(mode, target, false)) { return false; }
+  if (not HandleBuild(mode, target, false, "human", false, {}, false, "", false, emit_ir)) { return false; }
 
   // Nothing this machine can execute comes out of a cross build, so say that
   // rather than reporting the missing executable as though the build had gone
@@ -1045,7 +1105,7 @@ auto spp::cli::HandleRun(
   // code), and exit with that code, after displaying the output message.
   std::cout
     << "Running: " << utils::files::DisplayString(exe_file)
-    << std::endl;
+    << '\n';
   std::cout.flush();
 
   // Reset the console, so the program's own output is all that is on the
@@ -1053,8 +1113,8 @@ auto spp::cli::HandleRun(
   std::cout << "\033[H\033[2J\033[3J";
   std::cout.flush();
 
-  // Use the memory bound until the stl is stable; todo: also wire to a flag?
-  // There have been instances where allocation issues mangled the WSL instance.
+  // Cap the program's memory, so a runaway allocation fails in the program
+  // rather than OOM-killing the machine; todo: also wire to a flag?
   auto command = utils::shell::Quote(utils::files::NativeString(exe_file));
   for (auto const &arg : args) { command += " " + utils::shell::Quote(arg); }
   const auto status = utils::shell::Run(WithMemoryLimit(command));
@@ -1126,7 +1186,7 @@ auto spp::cli::HandleClean(
 auto spp::cli::HandleTest(
   const compiler::BuildMode mode, Str const &name_filter,
   Str const &group_filter, Vec<Str> const &libs, const bool all_libs,
-  Str const &runner, Str const &target) -> void {
+  Str const &runner, Str const &target, const bool emit_ir) -> void {
   // Validate the project structure first.
   SPP_VALIDATE_PROJECT(false);
 
@@ -1187,9 +1247,12 @@ auto spp::cli::HandleTest(
   const auto scope = compiler::TestScope{
     .Project = true, .AllLibs = all_libs, .Libs = libs
   };
-  auto c = compiler::Compiler(
-    mode, compiler::BuildType::EXE, scope);
+  const auto held = StartCompile([&] {
+    return MakeUnique<compiler::Compiler>(mode, compiler::BuildType::EXE, scope);
+  });
+  auto &c = *held;
   c.SetTestFilters(name_filter, group_filter);
+  c.SetEmitIr(emit_ir);
   if (not CompileReportingErrors(c)) { std::exit(1); }
 
   // Special case for 0 tests being found in the test selection. This could be
@@ -1353,16 +1416,6 @@ auto spp::cli::CreateDefaultConfigFor(Str const &project_name) -> Str {
 /// [CHECKED]
 auto spp::cli::RunCppGoogleTest(
   const compiler::BuildMode mode, Str &&main_code) -> Map<Str, Str> {
-#if !defined(SPP_TEST_TEARDOWN)
-  // A test process almost always compiles once and exits, and freeing a compile
-  // is about 7% of its run. So the last compile is freed only when another one
-  // is about to start, and otherwise left to the OS: never destroyed, as a
-  // static would be at exit. Builds that exist to see destructors run define
-  // SPP_TEST_TEARDOWN.
-  static auto &previous = *new Unique<compiler::Compiler>();
-  previous.reset();
-#endif
-
   // Validate the project structure first.
   SPP_VALIDATE_STRUCTURE_OR(false, {});
 
@@ -1374,15 +1427,9 @@ auto spp::cli::RunCppGoogleTest(
   SPP_VALIDATE_STRUCTURE_OR(false, {});
 
   // Compile the code. It is held before it runs, as a rejected program throws.
-#if defined(SPP_TEST_TEARDOWN)
-  const auto c = compiler::Compiler::ForCppGoogleTest(
-    mode, std::move(main_code));
+  const auto c = StartCompile([&] {
+    return compiler::Compiler::ForCppGoogleTest(mode, std::move(main_code));
+  });
   ignore = c->Compile();
   return c->CompTimeConstants();
-#else
-  previous = compiler::Compiler::ForCppGoogleTest(
-    mode, std::move(main_code));
-  ignore = previous->Compile();
-  return previous->CompTimeConstants();
-#endif
 }

@@ -9,6 +9,8 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::asts, struct TypeAst);
 
 namespace spp::codegen {
   /// Get the type of tag on a variant-lowered type. This is always a 64-bit
@@ -28,17 +30,12 @@ namespace spp::codegen {
     llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
     Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 
-  /// Get the LLVM pointer of the variant's tag, the variant structured as
-  /// "{ tag, payload }". A simple GEP into the field indexed at 0.
-  SPP_EXP_FUN auto GetVariantTagPtr(
-    llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
-    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
-
   /// Get the LLVM tag of the variant, loaded out of the tag value, used to test
-  /// the current variant being held.
+  /// the current variant being held. The load is given the range of the
+  /// variant's "member_count" tags, so llvm can drop checks for any other.
   SPP_EXP_FUN auto LoadVariantTag(
     llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
-    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    std::uint64_t member_count, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// Build a variant from a type such as "A or B", lowered into "{ tag,
   /// payload }". The tag marks the member being held; the payload is as wide
@@ -78,4 +75,15 @@ namespace spp::codegen {
   SPP_EXP_FUN auto NarrowVariant(
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
     Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+
+  /// Point "flow", the flow-typed symbol narrowing the variant "cond" to
+  /// "pattern_type" (a "case" pattern's, a narrowing "let"'s), at where it
+  /// binds from: the payload that pattern names in "cond"'s storage,
+  /// stepped into level by level. "flow" is given llvm info of its own,
+  /// since it shares "cond"'s until now, and narrowing through that would
+  /// move "cond" itself onto the payload for the rest of the function.
+  /// Values are named "<label>.<what>.<uid>.<level>".
+  SPP_EXP_FUN auto NarrowFlowSymbol(
+    VariableSymbol &flow, VariableSymbol const &cond, Shared<TypeAst> pattern_type,
+    Scope const &scope, Str const &label, LlvmCtx *ctx) -> void;
 }

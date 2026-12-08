@@ -23,12 +23,11 @@ import spp.asts.utils.ast_utils;
 import spp.codegen.builtins;
 import spp.codegen.llvm_fn_impls;
 import spp.codegen.llvm_type;
-import spp.lex.tokens;
+import spp.utils.numbers;
 import spp.utils.strings;
 import spp.utils.traits;
 import genex;
 import std;
-import numex.big_int;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -63,64 +62,38 @@ auto spp::asts::FunctionImplementationLoweredAst::SetProtoPtr(
   _ProtoPtr = proto;
 }
 
-auto spp::asts::FunctionImplementationLoweredAst::_ValidateZeroDivision(
+auto spp::asts::FunctionImplementationLoweredAst::_ValidateOperands(
   Vec<Unique<ExpressionAst>> const &args, CompilerMetaData const *meta) const -> void {
   IMPORT_UTILS;
+  using codegen::builtins::CompTimeCheck;
+  if (_Builtin->Check == CompTimeCheck::None or args.size() < 2) { return; }
 
-  // The dividing builtins all take the divisor second. Their
-  // "_assign" forms divide just the same.
-  static const auto dividing_builtins = Vec<Str>{
-    "std.intrinsics.sdiv", "std.intrinsics.sdiv_assign",
-    "std.intrinsics.udiv", "std.intrinsics.udiv_assign",
-    "std.intrinsics.srem", "std.intrinsics.srem_assign",
-    "std.intrinsics.urem", "std.intrinsics.urem_assign",
-    "std.intrinsics.float_div", "std.intrinsics.float_div_assign",
-  };
-  if (not genex::contains(dividing_builtins, _Builtin->Name) or args.size() < 2) { return; }
-
-  // The divisor has already been resolved to a literal, so
-  // whether it is zero is known here. A float "0 / 0" (and any
-  // float "x % 0") is a NaN, an invalid operation, as at run
-  // time: it is left to the result check (E128).
-  auto const &divisor = *args[1];
-  const auto is_float = _Builtin->Name.starts_with("std.intrinsics.float_");
-  const auto is_zero = comp_time_intrinsics::IsZeroDivisor(divisor)
-    and not (is_float and comp_time_intrinsics::IsZeroDivisor(*args[0]));
-
-  // Folded from a call, the division is the call the user
-  // wrote; neither this builtin nor its folded divisor is
+  // Folded from a call, the operation is the call the user
+  // wrote; neither this builtin nor its folded operand is
   // written there.
-  if (meta->CompTimeCallSite != nullptr) {
-    RaiseIf<SppDivisionByZeroError>(is_zero, ERR_ARGS(*meta->CompTimeCallSite, *meta->CompTimeCallSite));
+  auto const &operand = *args[1];
+  auto const &site = meta->CompTimeCallSite != nullptr ? *meta->CompTimeCallSite : static_cast<Ast const&>(*this);
+  auto const &at = meta->CompTimeCallSite != nullptr ? *meta->CompTimeCallSite : static_cast<Ast const&>(operand);
+
+  if (_Builtin->Check == CompTimeCheck::NonZeroDivisor) {
+    // The divisor has already been resolved to a literal, so
+    // whether it is zero is known here. A float "0 / 0" is a
+    // NaN, an invalid operation, as at run time: it is left to
+    // the result check (E128).
+    const auto is_float = args[0]->To<FloatLiteralAst>() != nullptr;
+    const auto is_zero = comp_time_intrinsics::IsZeroDivisor(operand)
+      and not (is_float and comp_time_intrinsics::IsZeroDivisor(*args[0]));
+    RaiseIf<SppDivisionByZeroError>(is_zero, ERR_ARGS(site, at));
+    return;
   }
-  RaiseIf<SppDivisionByZeroError>(is_zero, ERR_ARGS(*this, divisor));
-}
 
-auto spp::asts::FunctionImplementationLoweredAst::_ValidateShiftAmount(
-  Vec<Unique<ExpressionAst>> const &args, CompilerMetaData const *meta) const -> void {
-  IMPORT_UTILS;
-
-  // The shifting builtins take the amount second,
-  // and shift the first operand's type.
-  static const auto shifting_builtins = Vec<Str>{
-    "std.intrinsics.bit_shl", "std.intrinsics.bit_shl_assign",
-    "std.intrinsics.bit_shr", "std.intrinsics.bit_shr_assign",
-    "std.intrinsics.bit_ashr", "std.intrinsics.bit_ashr_assign",
-  };
-  if (not genex::contains(shifting_builtins, _Builtin->Name) or args.size() < 2) { return; }
-
+  // A shift is of the first operand's type, by the second.
   const auto value = args[0]->To<IntegerLiteralAst>();
-  const auto amount = args[1]->To<IntegerLiteralAst>();
+  const auto amount = operand.To<IntegerLiteralAst>();
   if (value == nullptr or amount == nullptr) { return; }
-
-  const auto width = comp_time_intrinsics::IntegerWidth(value->TypeOrDefault());
-  const auto too_wide = comp_time_intrinsics::IsShiftTooWide(*value, *amount);
-  if (meta->CompTimeCallSite != nullptr) {
-    RaiseIf<SppShiftAmountOutOfBoundsError>(
-      too_wide,
-      ERR_ARGS(*meta->CompTimeCallSite, *meta->CompTimeCallSite, value->Type, width));
-  }
-  RaiseIf<SppShiftAmountOutOfBoundsError>(too_wide, ERR_ARGS(*this, *args[1], value->Type, width));
+  const auto width = static_cast<std::int64_t>(*spp::utils::numbers::IntegerWidth(value->TypeOrDefault()));
+  RaiseIf<SppShiftAmountOutOfBoundsError>(
+    comp_time_intrinsics::IsShiftTooWide(*value, *amount), ERR_ARGS(site, at, value->Type, width));
 }
 
 auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
@@ -130,14 +103,14 @@ auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
   // lowering reads the prototype's own scope, so it runs before
   // the scope walk below moves the cursor off it.
   const auto ret_type = self_type::SubstituteSelf(
-    *_ProtoPtr->ReturnType, sm->CurrentScope->FindEnclosingSelfType(*meta).get(),
+    *_ProtoPtr->ReturnType, sm->CurrentScope->FindEnclosingSelfType().get(),
     *sm->CurrentScope, sm, meta);
 
   _Builtin->LlvmImpl(sm, _ProtoPtr, meta, ctx, codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm->CurrentScope), ctx));
 
   // Skip scopes to get back to the parent scope (skipping inner
   // scopes on the lowered function - `!intrinsic` etc).
-  ignore = sm->SkipSubtree(sm->CurrentScope);
+  sm->SkipSubtree(sm->CurrentScope);
   return nullptr;
 }
 
@@ -163,8 +136,7 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   for (auto &arg : extracted_args) {
     if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix != nullptr) {
       const auto byte = spp::utils::strings::DecodeCharLiteral(chr->Val->TokenData) & 0xFFu;
-      arg = MakeUnique<IntegerLiteralAst>(
-        nullptr, MakeUnique<TokenAst>(0uz, lex::SppTokenType::LX_NUMBER, std::to_string(byte)), Str("u8"));
+      arg = IntegerLiteralAst::FromBigVal(spp::utils::numbers::ExactInt(byte), "u8");
     }
   }
 
@@ -172,23 +144,17 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   // runs. As this is the one place every comp-time builtin
   // is invoked from, all operand analysis must be fired
   // off from here.
-  _ValidateZeroDivision(extracted_args, meta);
-  _ValidateShiftAmount(extracted_args, meta);
-  meta->CompTimeResult =
-    lowered_cmp_code
-    .PreloadGns(sm, meta->CompTimeCall.GnTypeArgs, meta->CompTimeCall.GnCompArgs)
-    .Invoke(extracted_args);
+  _ValidateOperands(extracted_args, meta);
+  const auto ctx = analyse::utils::comp_time_intrinsics::CompTimeCtx{
+    .Sm = sm, .Meta = meta, .GnTypeArgs = meta->CompTimeCall.GnTypeArgs, .GnCompArgs = meta->CompTimeCall.GnCompArgs};
+  meta->CompTimeResult = lowered_cmp_code.Invoke(ctx, extracted_args);
 
-  // An "_assign" builtin writes its "&mut" operand in place:
+  // An "_assign" builtin writes its "&mut" operand ("Assigning"):
   // the arguments go back as they were left, for the call to
   // write back to the places they came from.
   for (auto i = 0uz; i < arg_names.size(); ++i) {
     meta->CompTimeCall.FnArgs[arg_names[i]] = std::move(extracted_args[i]);
   }
-
-  // analyse::errors::SemanticErrorBuilder<analyse::errors::SppInvalidCompTimeOperationError>()
-  //     .with_args(*this)
-  //     .raises_from(sm->CurrentScope);
 }
 
 auto spp::asts::FunctionImplementationLoweredAst::SetBuiltin(

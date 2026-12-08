@@ -1,10 +1,10 @@
 ---
 name: clang-tidy-ci-job
 description: "clang-tidy runs advisory in _analysis.yaml on the Linux Clang lane's restored tree: PRs check changed files, nightly every file; one script shared with .tools"
-updated: 2026-11-12
+updated: 2026-12-08
 ---
 
-The `Clang-Tidy (Advisory)` job in `_analysis.yaml` restores the Linux Clang lane's release build tree (ubuntu-24.04,
+The `Clang-Tidy (Advisory)` job in `_analysis.yaml` restores the Linux Clang lane's release build tree (ubuntu-26.04,
 clang at the `llvm-lib` pin, variant `release`), configures with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`, builds, and runs
 `.github/scripts/scan/clang-tidy.sh build`. On a pull request it passes `--since <base sha>`, which checks only the
 changed `.ixx`/`.cpp` files. It falls back to every file when a `.hpp` or `.clang-tidy` changed, because those reach

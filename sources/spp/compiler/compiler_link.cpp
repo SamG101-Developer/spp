@@ -53,13 +53,11 @@ namespace spp::compiler {
 
   // ==== The LTO module ====
 
-  /// One module holding every module of the compile, linked in, so the
-  /// optimiser sees across them; verified before anything reads it.
-  static auto BuildLtoModule(Vec<Unique<codegen::LlvmCtx>> const &ctxs) -> Unique<llvm::Module>;
-
-  /// Dump the LLVM LTO IR into the LTO file for manual inspection. This is
-  /// just for the "out" artefact.
-  static auto WriteLtoIr(llvm::Module const &lto_module, OutLayout const &out) -> void;
+  /// One module holding every module of the compile, moved in (each context's
+  /// "Module" is empty after), so the optimiser sees across them. Verified
+  /// again only when "verify" (the unit tests' end product): each module was
+  /// verified before it was linked.
+  static auto BuildLtoModule(Vec<Unique<codegen::LlvmCtx>> const &ctxs, bool verify) -> Unique<llvm::Module>;
 
   // ==== Hardening ====
 
@@ -259,32 +257,44 @@ auto spp::compiler::StartFileWithoutBti(Str const &linker, Path const &scratch) 
   return Nullopt;
 }
 
-auto spp::compiler::BuildLtoModule(Vec<Unique<codegen::LlvmCtx>> const &ctxs) -> Unique<llvm::Module> {
+auto spp::compiler::BuildLtoModule(
+  Vec<Unique<codegen::LlvmCtx>> const &ctxs, const bool verify) -> Unique<llvm::Module> {
   auto lto_module = MakeUnique<llvm::Module>("spp.lto", *ctxs[0]->Context);
   codegen::ApplyTargetToModule(*lto_module);
 
   // Link every module into the special lto "root" module. This creates one
   // meta-module containing all the definitions.
+  auto names = Vec<Str>();
+  auto modules = Vec<void*>();
   for (auto const &ctx : ctxs | genex::views::ptr) {
-    if (codegen::LinkIntoLtoModule(lto_module.get(), ctx->Module.get())) { continue; }
-    Ice("could not link module " + ctx->Module->getName().str() + " into the lto module");
+    names.emplace_back(ctx->Module->getName().str());
+    modules.emplace_back(ctx->Module.release());
+  }
+  if (const auto failed = codegen::LinkIntoLtoModule(lto_module.get(), modules.data(), modules.size()); failed >= 0) {
+    Ice("could not link module " + names[static_cast<std::size_t>(failed)] + " into the lto module");
   }
 
-  // Do a final pass on the lto module before internalizing. This checks for
-  // errors in the combined module.
-  auto lto_details = Str();
-  auto lto_stream = llvm::raw_string_ostream(lto_details);
-  if (llvm::verifyModule(*lto_module, &lto_stream)) { Ice("invalid lto module:\n" + lto_details); }
+  // The combined module checked, for the unit tests, which stop here.
+  if (not verify) { return lto_module; }
+  if (const auto errors = VerifyErrors(*lto_module); errors.has_value()) { Ice("invalid lto module:\n" + *errors); }
   return lto_module;
 }
 
-auto spp::compiler::WriteLtoIr(llvm::Module const &lto_module, OutLayout const &out) -> void {
+auto spp::compiler::WriteIr(llvm::Module const &module, Path const &path) -> void {
   auto ec = std::error_code();
-  auto ir_out = llvm::raw_fd_ostream(
-    utils::files::NativeString(out.LtoIrFile()), ec,
-    static_cast<llvm::sys::fs::OpenFlags>(0));
-  lto_module.print(ir_out, nullptr);
-  ir_out.flush();
+  auto out = llvm::raw_fd_ostream(utils::files::NativeString(path), ec, llvm::sys::fs::OF_None);
+  if (ec) {
+    llvm::errs() << "Could not write " << utils::files::NativeString(path) << ": " << ec.message() << "\n";
+    return;
+  }
+  module.print(out, nullptr);
+}
+
+auto spp::compiler::VerifyErrors(llvm::Module const &module) -> Opt<Str> {
+  auto details = Str();
+  auto stream = llvm::raw_string_ostream(details);
+  if (not llvm::verifyModule(module, &stream)) { return Nullopt; }
+  return details;
 }
 
 auto spp::compiler::ApplyBranchTargetsIfKept(llvm::Module &lto_module, Path const &object_file) -> bool {
@@ -564,12 +574,12 @@ auto spp::compiler::LinkExecutable(OutLayout const &out) -> bool {
 
 auto spp::compiler::LinkTimeOptimize(
   Vec<Unique<codegen::LlvmCtx>> const &ctxs, const StrView entry,
-  OutLayout const &out, const unsigned opt_level, const bool verify_only) -> bool {
+  OutLayout const &out, const unsigned opt_level, const bool verify_only, const bool emit_ir) -> bool {
   // Failsafe guard; this should never trigger, as there must always be one s++
   // module present for the compiler to build/run.
   if (ctxs.empty()) { return true; }
   utils::stats::BeginPhase("lto-link");
-  const auto lto_module = BuildLtoModule(ctxs);
+  const auto lto_module = BuildLtoModule(ctxs, verify_only);
 
   // The unit tests stop here: the combined module is valid, and optimising,
   // emitting and linking it would add nothing more.
@@ -618,7 +628,7 @@ auto spp::compiler::LinkTimeOptimize(
     utils::features::IsEnabled(utils::features::ConfigKey::BinaryCodegenFloatChecks));
   RecordIrSize(*lto_module, "after_opt");
   utils::stats::BeginPhase("write-ir-and-harden");
-  WriteLtoIr(*lto_module, out);
+  if (emit_ir) { WriteIr(*lto_module, out.LtoIrFile()); }
 
   // Only a program gets built into something runnable. A library has no entry
   // point, so there is nothing for a linker to make an executable out of, and

@@ -1,9 +1,10 @@
 ---
 name: llvm-intrinsic-overload-arity
 description: "An intrinsic overloaded on more than one type crashes in LLVM's IR printer, far from where it was built"
+updated: 2026-12-03
 ---
 
-`SimpleBinaryIntrinsicCall` in `llvm_fn_impls.cpp` passes **one** type for both operands and for the intrinsic's overload list. That is right for intrinsics overloaded on a single type, and wrong for any that are not.
+`SimpleIntrinsicCall` in `llvm_fn_impls.cpp` (once `SimpleBinaryIntrinsicCall`/`SimpleUnaryIntrinsicCall`) passes **one** type for the operands and for the intrinsic's overload list. That is right for intrinsics overloaded on a single type, and wrong for any that are not.
 
 `llvm.powi` is the case that bit: `float_powi(base: T, exponent: S32)` is overloaded on *both* the float and the integer exponent, and its operands are different types. Going through the shared helper built a function taking two floats and asked `getOrInsertDeclaration` for a half-specified overload. `StdIntrinsicsFpowi` now builds it bespoke with `{ty, i32_ty}` for both the signature and the overload list.
 

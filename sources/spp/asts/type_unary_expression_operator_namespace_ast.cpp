@@ -59,22 +59,6 @@ auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::ToString() const -> Str
   SPP_STRING_END;
 }
 
-auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::NsParts() const -> Vec<IdentifierAst const*> {
-  return {Ns.get()};
-}
-
-auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::NsParts() -> Vec<IdentifierAst*> {
-  return {Ns.get()};
-}
-
-auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::TypeParts() const -> Vec<TypeIdentifierAst const*> {
-  return {};
-}
-
-auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::TypeParts() -> Vec<TypeIdentifierAst*> {
-  return {};
-}
-
 auto spp::asts::TypeUnaryExpressionOperatorNamespaceAst::NsPartsInto(
   Vec<IdentifierAst const*> &out) const -> void {
   out.emplace_back(Ns.get());

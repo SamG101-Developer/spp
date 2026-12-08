@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_resolution;
 import spp.asts.identifier_ast;
@@ -55,11 +56,13 @@ auto spp::asts::LetStatementUninitializedAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::LetStatementUninitializedAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  return MakeUnique<LetStatementUninitializedAst>(
+  auto clone = MakeUnique<LetStatementUninitializedAst>(
     AstClone(TokLet),
     AstClone(Var),
     AstClone(TokColon),
     AstCloneShared(Type));
+  clone->DeclaresParameter = DeclaresParameter;
+  return clone;
 }
 
 auto spp::asts::LetStatementUninitializedAst::ToString() const -> Str {
@@ -75,8 +78,11 @@ auto spp::asts::LetStatementUninitializedAst::Stage7_AnalyseSemantics(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
 
-  // Analyse the type, and create a mock value for analysis.
+  // Analyse the type, and create a mock value for analysis. The variable holds a value of it.
   Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta);
+  if (not DeclaresParameter) {
+    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm->CurrentScope, *meta);
+  }
   const auto mock_init = MakeUnique<ObjectInitializerAst>(
     Type, nullptr);
 
@@ -111,20 +117,9 @@ auto spp::asts::LetStatementUninitializedAst::Stage8_CheckMemory(
 
 auto spp::asts::LetStatementUninitializedAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  // Setup a lot of meta information for the local variable to
-  // correctly generate the value.
-  const auto _meta_guard = MetaGuard(meta);
-  meta->LetStatementValue = nullptr;
-  meta->LetStatementExplicitType = Type;
-  meta->LetStatementFromUninitialized = true;
-
-  // Delegate the code generation to the variable, after setting
-  // up the meta. Note that the "alloca" is returned even though
-  // this isn't an expression, for parent nodes that might need it.
-  // It's a hacky solution that should live on "meta" but no harm
-  // in doing it this way.
-  const auto alloca = Var->Stage11_CodeGen(sm, meta, ctx);
-  return alloca;
+  // The variable gets its storage, of its declared type, and no value.
+  Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{});
+  return nullptr;
 }
 
 SPP_MOD_END

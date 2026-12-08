@@ -133,13 +133,6 @@ auto spp::asts::CharLiteralAst::Stage11_CodeGen(
   return llvm::ConstantStruct::get(struct_type, {inner});
 }
 
-auto spp::asts::CharLiteralAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
-  // Clone and return the char literal as is for compile-time
-  // resolution.
-  meta->CompTimeResult = AstClone(this);
-}
-
 auto spp::asts::CharLiteralAst::InferType(
   ScopeManager *, CompilerMetaData *) -> Shared<TypeAst> {
   // A char literal is either a Char or U8 type, depending on

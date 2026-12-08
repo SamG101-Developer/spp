@@ -6,9 +6,11 @@ import spp.utils.types;
 import std;
 
 namespace spp::utils::strings {
-  /// Check if a character is alphanumeric (a-z, A-Z, 0-9) or
-  /// an underscore.
-  SPP_EXP_FUN auto IsAlNum(char c) -> bool;
+  /// Check if a character is alphanumeric (a-z, A-Z, 0-9) or an underscore.
+  /// Inline, because the lexer asks it of every character.
+  SPP_EXP_FUN SPP_ATTR_HOT inline auto IsAlNum(const char c) -> bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_';
+  }
 
   /// Find the closest match to "query" among "choices", or
   /// "Nullopt" if none is at least half alike ("SimilarityRatio"
@@ -35,9 +37,8 @@ namespace spp::utils::strings {
   /// there is none.
   SPP_EXP_FUN auto NormalizeFloatString(StrView s1, StrView s2, StrView exp = "") -> Str;
 
-  /// Strip every underscore from a numeric string, so the numex
-  /// BigInt/BigDec constructors can be called cleanly on it, for
-  /// integers or rationals.
+  /// Strip every underscore from a numeric string, so it can be
+  /// read as a number ("utils::numbers").
   SPP_EXP_FUN auto NormaliseAnyString(StrView s1) -> Str;
 
   /// Decode a single-quoted char literal token (quotes
@@ -51,4 +52,9 @@ namespace spp::utils::strings {
   /// escape sequences (e.g. "\n"). Multi-byte UTF-8 bytes pass
   /// through unchanged.
   SPP_EXP_FUN auto DecodeStringLiteral(StrView token_data) -> Str;
+
+  /// The FNV-1a hash of "text"'s bytes, 64- and 32-bit. Stable across builds and hosts: symbol name hashes
+  /// ("$h..."), the line table's function hashes (sppc computes the same, backtrace/common.h) and CFI type ids.
+  SPP_EXP_FUN auto Fnv1a64(StrView text) -> std::uint64_t;
+  SPP_EXP_FUN auto Fnv1a32(StrView text) -> std::uint32_t;
 }

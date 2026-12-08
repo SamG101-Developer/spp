@@ -10,7 +10,6 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
-use(spp::analyse::utils::pattern_solver, class PatternSolver);
 use(spp::asts, struct CaseExpressionBranchAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
@@ -47,10 +46,6 @@ namespace spp::analyse::utils::pattern_solver {
   /// needed), codegen (whether the fall-through is reachable), and the
   /// memory check (which paths there are).
   SPP_EXP_CLS struct CaseCoverage {
-    /// The members no earlier unguarded branch matched outright, as
-    /// each branch is reached.
-    Vec<Vec<TypeRef>> RemainingBefore;
-
     /// Whether each branch can match at all.
     Vec<bool> Reachable;
 
@@ -58,29 +53,15 @@ namespace spp::analyse::utils::pattern_solver {
     /// everything it matches is matched.
     Vec<Opt<std::size_t>> ShadowedBy;
 
-    /// For each branch, the member of the subject each of its patterns
-    /// selects: one naming a member, or refining one ("Some[Some[T]]"
-    /// for "Some[Opt[T]]"), selects it; anything else (a sub-variant,
-    /// the subject's own type, a test) selects none.
-    Vec<Vec<Opt<TypeRef>>> SelectedMembers;
-
-    /// Whether control can fall through every branch, and the members
-    /// it is left holding if so.
+    /// Whether control can fall through every branch.
     bool FallsThrough = true;
-
-    Vec<TypeRef> Remaining;
   };
 
-  /// What a "case" does with its subject on each way through it: on
-  /// each branch's match edge, and on the edge that falls through
-  /// every branch, if there is one. A branch binding by move off it
-  /// takes it. A branch narrowing it to members that are all "Copy"
-  /// ("is None"), and an "else" or fall-through left only such
-  /// members, find it owes nothing. Anything else keeps it owned on
-  /// that path.
+  /// What a "case" does with its subject on each branch's match edge:
+  /// a branch binding by move off it takes it; any other keeps it,
+  /// as does falling through every branch.
   SPP_EXP_CLS struct SubjectEdges {
     Vec<SubjectOnMatch> OnMatch;
-    SubjectOnMatch OnFallThrough = SubjectOnMatch::kKeep;
   };
 
   /// One thing a pattern tests of the value at "Path": which member a
@@ -113,7 +94,7 @@ namespace spp::analyse::utils::pattern_solver {
     Vec<Vec<PatternCheck>> Checks;
   };
 
-  /// The one answer a "PatternSolver" gives: what each branch's
+  /// The one answer "Solve" gives: what each branch's
   /// patterns check, what the branches cover, and what each way through
   /// the "case" does with its subject.
   SPP_EXP_CLS struct MatchPlan {
@@ -155,45 +136,20 @@ namespace spp::analyse::utils::pattern_solver {
   /// case"), which matches whatever reaches it.
   SPP_EXP_FUN auto IsElseBranch(
     CaseExpressionBranchAst const &branch) -> bool;
+
+  /// Solves the patterns of one "case" against its subject's type: each
+  /// pattern is read once into nodes, each at the position it tests, and
+  /// what the branches cover is worked out from them. An unguarded branch
+  /// matches outright: everything, for an "else" or a pattern that cannot
+  /// fail on the subject's own type; the members it selects, for patterns
+  /// that cannot fail within them; and "true" or "false" of a "Bool" for
+  /// "== true" / "== false". This holds through every position a pattern
+  /// tests (a tuple's elements, an attribute's pattern), so a branch
+  /// matching only what earlier ones match is unreachable, and once every
+  /// value is matched there is no fall-through. The literal checks are
+  /// analysed where "sm" stands (the "case"'s scope, where their hidden
+  /// values are declared).
+  SPP_EXP_FUN auto Solve(
+    Span<Unique<CaseExpressionBranchAst> const> branches, TypeRef const &subject,
+    Shared<VariableSymbol> subject_value, ScopeManager &sm, CompilerMetaData &meta) -> MatchPlan;
 }
-
-/// Solves the patterns of one "case": built from its branches and its
-/// subject's type, it reads each pattern once into nodes, each at the
-/// position it tests, and works out what the branches cover from them.
-/// An unguarded branch matches outright: everything, for an "else" or
-/// a pattern that cannot fail on the subject's own type; the members
-/// it selects, for patterns that cannot fail within them; and "true"
-/// or "false" of a "Bool" for "== true" / "== false". This holds
-/// through every position a pattern tests (a tuple's elements, an
-/// attribute's pattern), so a branch matching only what earlier ones
-/// match is unreachable, and once every value is matched there is no
-/// fall-through.
-SPP_EXP_CLS class spp::analyse::utils::pattern_solver::PatternSolver {
-public:
-  PatternSolver(
-    Vec<CaseExpressionBranchAst*> branches, TypeRef const &subject,
-    Shared<VariableSymbol> subject_value, Scope const &scope);
-
-  PatternSolver(PatternSolver const &) = delete;
-  ~PatternSolver();
-  auto operator=(PatternSolver const &) -> PatternSolver& = delete;
-
-  /// The plan: the nodes; the checks, with the literal ones analysed
-  /// where "sm" stands (the "case"'s scope, where their hidden values
-  /// are declared); then the coverage worked out over the nodes.
-  auto Solve(
-    ScopeManager &sm, CompilerMetaData &meta) const -> MatchPlan;
-
-private:
-  /// All the branches on the case being solved.
-  Vec<CaseExpressionBranchAst*> _Branches;
-
-  /// The case's subject type, inferred from the case's condition.
-  TypeRef _Subject;
-
-  /// The variable symbol created for the condition.
-  Shared<VariableSymbol> _SubjectValue;
-
-  /// The scope for the case's expression.
-  Scope const *_Scope;
-};

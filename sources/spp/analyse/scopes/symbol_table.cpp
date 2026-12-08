@@ -3,12 +3,10 @@ module;
 
 module spp.analyse.scopes.symbol_table;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.mem_utils;
-import spp.asts.convention_ast;
 import spp.asts.identifier_ast;
-import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
+import spp.utils.interner;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -21,14 +19,20 @@ use_alias(spp::asts, TypeIdentifierAst);
 namespace spp::analyse::scopes {
   /// For an IdentifierAst, get the interned id, optimal for
   /// comparisons.
+  /// "Self" interned: the key "FindSelf" keeps track of.
+  static auto SelfNameId() -> spp::utils::InternedId;
+
   SPP_ATTR_ALWAYS_INLINE static auto SymbolKey(
     IdentifierAst const *sym_name) noexcept -> spp::utils::InternedId;
 
-  /// For a TypeIdentifierAst, get the string-based view over
-  /// the entire type. They are mutated so we can't "intern"
-  /// them - hash the view instead.
+  /// For a TypeIdentifierAst, its interned name (filed and looked up without generic arguments).
   SPP_ATTR_ALWAYS_INLINE static auto SymbolKey(
-    TypeIdentifierAst const *sym_name) -> StrView;
+    TypeIdentifierAst const *sym_name) noexcept -> spp::utils::InternedId;
+}
+
+auto spp::analyse::scopes::SelfNameId() -> spp::utils::InternedId {
+  static const auto id = spp::utils::Intern("Self");
+  return id;
 }
 
 SPP_ATTR_ALWAYS_INLINE auto spp::analyse::scopes::SymbolKey(
@@ -37,8 +41,8 @@ SPP_ATTR_ALWAYS_INLINE auto spp::analyse::scopes::SymbolKey(
 }
 
 SPP_ATTR_ALWAYS_INLINE auto spp::analyse::scopes::SymbolKey(
-  TypeIdentifierAst const *sym_name) -> StrView {
-  return sym_name->ToView();
+  TypeIdentifierAst const *sym_name) noexcept -> spp::utils::InternedId {
+  return sym_name->NameId();
 }
 
 SPP_MOD_BEGIN
@@ -78,6 +82,10 @@ template <typename I, typename S>
 auto spp::analyse::scopes::IndividualSymbolTable<I, S>::ReindexParams() -> void {
   _ByParam.clear();
   for (auto const &[_, sym] : _Table) { IndexParam(sym.get()); }
+  if constexpr (std::is_same_v<S, TypeSymbol>) {
+    const auto it = _Table.find(SelfNameId());
+    _Self = it != _Table.end() ? it->second.get() : nullptr;
+  }
 }
 
 template <typename I, typename S>
@@ -97,6 +105,7 @@ auto spp::analyse::scopes::IndividualSymbolTable<I, S>::ShallowCopyFrom(
   // tables name the same symbol objects.
   _Table = that._Table;
   _ByParam = that._ByParam;
+  _Self = that._Self;
 }
 
 template <typename I, typename S>
@@ -129,6 +138,9 @@ auto spp::analyse::scopes::IndividualSymbolTable<I, S>::Add(
     _Table.emplace(key, sym);
   }
   IndexParam(sym.get());
+  if constexpr (std::is_same_v<S, TypeSymbol>) {
+    if (key == SelfNameId()) { _Self = sym.get(); }
+  }
 }
 
 template <typename I, typename S>
@@ -140,6 +152,7 @@ auto spp::analyse::scopes::IndividualSymbolTable<I, S>::Rem(
     auto sym = it->second;
     _Table.erase(it);
     UnindexParam(sym.get());
+    if (sym.get() == _Self) { _Self = nullptr; }
     return sym;
   }
   return nullptr;

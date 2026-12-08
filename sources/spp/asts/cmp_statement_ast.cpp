@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
@@ -223,7 +224,7 @@ auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
   // The scopes "AnalyseAhead" built are where this walk would
   // have built them, so it only has to step past them.
   if (_Stage7 == _Stage7Progress::kAnalysedAhead) {
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     _Stage7 = _Stage7Progress::kDone;
   }
   else {
@@ -300,16 +301,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
       var_sym->CompTimeValue = AstClone(Value);
     }
     else {
-      // The resolution takes the first "case" branch that matches,
-      // leaving the others' scopes unwalked, so it walks a manager
-      // of its own.
-      auto tm = sm->NewManagerAt(sm->CurrentScope);
-      {
-        const auto _meta_guard = MetaGuard(meta);
-        meta->CompTimeResult = nullptr;
-        Value->EvaluateCompTime(&tm, meta);
-        _FoldedValue = std::move(meta->CompTimeResult);
-      }
+      _FoldedValue = analyse::utils::comp_generics::EvaluateIn(*Value, sm->CurrentScope, sm, meta);
       var_sym->CompTimeValue = AstClone(_FoldedValue);
 
       // Use the hook to record information for the resolution and
@@ -328,13 +320,20 @@ auto spp::asts::CmpStatementAst::Stage8_CheckMemory(
   sm->MoveToNextScope();
   SPP_ASSERT(sm->CurrentScope == _Scope);
   {
-    // Evaluated at compile time: what the value makes never
-    // exists at run time.
-    const auto _meta_guard = MetaGuard(meta);
-    meta->InCompTimeValue = true;
-    Value->Stage8_CheckMemory(sm, meta);
+    // The value is checked as a body of its own, in a flow of its
+    // own, as a function's is: its "case" branches and short-circuit
+    // operands snapshot and join states, which needs a flow, and a
+    // module-level statement is in no body's.
+    const auto _flow = memory_state::BodyFlow(*sm->CurrentScope);
+    {
+      // Evaluated at compile time: what the value makes never
+      // exists at run time.
+      const auto _meta_guard = MetaGuard(meta);
+      meta->InCompTimeValue = true;
+      Value->Stage8_CheckMemory(sm, meta);
+    }
+    mem_utils::ValidateSymbolMemory(*Value, *Value, *sm, meta);
   }
-  mem_utils::ValidateSymbolMemory(*Value, *Value, *sm, meta);
 
   // The value is checked as it was analysed, and is the folded one
   // from here on.
@@ -359,25 +358,21 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
     SPP_ASSERT(sm->CurrentScope == _Scope);
   }
 
-  // No generation for $ types.
-  const auto llvm_type = codegen::GetLlvmTypeOf(
-    TypeRef::Of(*Type, *sm->CurrentScope), ctx);
-
   // A type with no layout ("T" in an uninstantiated "sup"
   // template) has no constant to emit, and neither has one only
-  // written in terms of such a parameter ("Unit[T]"): its llvm
-  // struct is an unsized placeholder, not the instance's. Nor
-  // has a value naming such a parameter ("k + 1_uz", Stage 7).
-  // The use site folds the value instead.
-  if (llvm_type == nullptr
-    or not type_predicates::IsTypeConcrete(*Type, *sm->CurrentScope)
+  // written in terms of such a parameter ("Unit[T]"). Nor has a
+  // value naming such a parameter ("k + 1_uz", Stage 7). The
+  // use site folds the value instead.
+  if (not type_predicates::IsTypeConcrete(*Type, *sm->CurrentScope)
     or (Value != nullptr and not analyse::scopes::IsClosedCompId(sm->CurrentScope->CompIdOf(*Value)))) {
     if (owns_scope) {
-      ignore = sm->SkipSubtree(sm->CurrentScope);
+      sm->SkipSubtree(sm->CurrentScope);
       sm->MoveOutOfCurrentScope();
     }
     return nullptr;
   }
+  const auto llvm_type = codegen::GetLlvmTypeOf(TypeRef::Of(*Type, *sm->CurrentScope), ctx);
+  SPP_ASSERT(llvm_type != nullptr);
 
   // Generate the value in a constant context. A "cmp" generic
   // parameter reaches here through a placeholder with no "Value"
@@ -452,7 +447,7 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
   // value owns are stepped over rather than walked.
   var_sym->LlvmInfo->Alloca = llvm_global_var;
   if (owns_scope) {
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     sm->MoveOutOfCurrentScope();
   }
   return nullptr;
@@ -467,7 +462,7 @@ auto spp::asts::CmpStatementAst::Stage11_CodeGen(
   if (_Scope != nullptr) {
     sm->MoveToNextScope();
     SPP_ASSERT(sm->CurrentScope == _Scope);
-    ignore = sm->SkipSubtree(sm->CurrentScope);
+    sm->SkipSubtree(sm->CurrentScope);
     sm->MoveOutOfCurrentScope();
   }
   return nullptr;

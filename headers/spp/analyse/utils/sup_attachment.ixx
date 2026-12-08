@@ -20,22 +20,19 @@ namespace spp::analyse::utils::sup_attachment {
   /// against the constrained type's own supertypes, which may
   /// not be attached yet, so reading a scope's supertypes during
   /// the sweep attaches them first ("Scope::OnSupScopesRead"). A "$"
-  /// mock's wait until they are read ("Scope::SupsDeferred"), as
-  /// almost none are.
+  /// mock's wait until they are read (the same hook, kept until the
+  /// tree goes), as almost none are.
   SPP_EXP_FUN auto AttachAllSuperScopes(
     ScopeManager &sm, CompilerMetaData *meta) -> void;
 
-  /// Stop attaching what the sweep put off ("Scope::SupsDeferred"),
-  /// as the scope tree it belongs to is going away.
-  SPP_EXP_FUN auto StopAttachingDeferredSups() -> void;
+  /// Stop attaching super scopes on their first read
+  /// ("Scope::OnSupScopesRead"), as the scope tree they belong to is
+  /// going away.
+  SPP_EXP_FUN auto StopAttachingOnRead() -> void;
 
   /// Attach the super scopes to one type, once ("Scope::SupsAttached"),
   /// returning whether it attached them now. Called by the sweep,
   /// and when a generic class is instantiated.
   SPP_EXP_FUN auto AttachSpecificSuperScopes(
     Scope &scope, ScopeManager const &sm, CompilerMetaData *meta) -> bool;
-
-  /// Forget the sup statements gathered per scope, for the end of
-  /// a compile ("ScopeTree").
-  SPP_EXP_FUN auto ClearSupStatementsCache() -> void;
 }

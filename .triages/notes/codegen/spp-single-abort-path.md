@@ -1,11 +1,13 @@
 ---
 name: spp-single-abort-path
 description: "Runtime checks fail via sppc_check_failed (_exit 134); never emit willreturn from the frontend"
-updated: 2026-10-17
+updated: 2026-12-03
 ---
 
 S15.2 (2026-10-17): every compiler-emitted runtime check calls `sppc_check_failed(u32 check, u64 a, u64 b)` via
-`EmitCheckFailed` in llvm_fn_impls.cpp. `RuntimeCheck` numbers mirror sppc's `SPPC_CHECK_*` enum in
+`EmitCheckFailed` in llvm_fn_impls.cpp, declared once by `fn_impls::CheckFailedCallee` (the FFI-unwind guard uses it
+too). `RuntimeCheck` (`headers/spp/codegen/runtime_checks.ixx`, no `llvm` import, so the plain-TU passes name it)
+numbers mirror sppc's `SPPC_CHECK_*` enum in
 `headers/sppc/platform/posix.h`, so messages live in sppc and numbers are append-only. It reports + backtraces through
 the crash reporter's buffer (`_sppc_bt_fail_begin/_end` in backtrace/elf.h) then `_exit(134)`; `sppc_abort` takes the
 same path. Overflow joined it in S3.8 (by name only, so failure blocks merge per kind per function; cost: a

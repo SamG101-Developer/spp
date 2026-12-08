@@ -2,7 +2,8 @@
 - [IMPORT_UTILS convention](import-utils-macro-convention.md) — utils as module::F, errors unqualified
 - [Scope symbol family duplication](scope-symbol-family-duplication.md) — one member per kind (symmetric), shared bodies; FindTypeSymbol kept apart
 - [ScopeDefinedIn can dangle](scope-defined-in-can-dangle.md) — resolve through LinkedScope
-- [Same-scope shadowing](spp-same-scope-shadowing.md) — lets declare at their position each walk (M2); hide on entry, reveal on exit
+- [Same-scope shadowing](spp-same-scope-shadowing.md) — lets declare at their position each walk (M2); hide on entry, reveal on exit; $_dst_ temps; is bindings declared only where their match holds
+- [Parameters declared through a mock let](parameters-declared-through-a-mock-let.md) — let-statement checks run for params too; skip DeclaresParameter, TokLet is never null
 - [Visibility stage ordering](spp-visibility-stage-ordering.md) — attribute visibility syncs in Stage4; pre-stage-6 type names deferred (bug 45)
 - [Meta flags are per-stage](spp-meta-flags-are-per-stage.md) — stage 7 flags don't reach 8; new keywords
 - [Heavy guards, symmetric](meta-guard-heavy-symmetric.md) — Save/Restore only via MetaGuard; set an Enclosing* field = heavy guard, every stage
@@ -12,6 +13,7 @@
 - [Evaluators only read their AST](evaluators-only-read-their-ast.md) — EvaluateCompTime never writes back; a cmp fun body is shared by calls and codegen
 - [Folded template bodies read bindings](folded-template-body-reads-bindings.md) — cmp folds run the template; nested calls substitute Self/type args via the folded call's bindings
 - [Clone() carries cached analysis](ast-clone-carries-cached-analysis.md) — rewriting a clone's child does nothing
+- [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original opens scopes no stage walks; clone places, hoist, or NewOverAnalysedLhs
 - [Call args replaced after analysis](call-args-replaced-after-analysis.md) — args moved into the winner
 - [ExhaustScope leaves CurrentScope](exhaust-scope-current-scope.md) — now SkipSubtree; folded-expr scope pattern; comp arrays
 - [ScopeManager walk API](scope-manager-walk-api.md) — NewManagerAt (positioned), ScopePositionGuard, SkipSubtree, ScopeTree
@@ -29,3 +31,10 @@
 - [JSON inline backticks](json-diagnostics-inline-backticks.md) — INLINE_* spans become `backticks` in JSON diagnostics, matched by exact colour codes
 - [Overridables recorded at stage 7](overridables-recorded-at-stage-7.md) — sup-ext 'still to override' record; MethodsOf caches, so not before stage 7; names as written
 - [Guards through ScopedInsert/Assign](thread-local-guards-scoped.md) — thread_local guard sets and saved values: utils::functions helpers only; a hand erase skipped by a throw leaks into the next compile
+- [Open instances made by analysis](open-instances-made-by-analysis.md) — open instantiation exists only once its type is analysed; analyse types spelled from an id
+- [Comp-time builtin needing meta](comp-time-builtin-needing-meta.md) — needs Sm, Meta or generic args: take CompTimeCtx first (MakeCompTimeFn tells); no subclass
+- [Memory state outside flows](memory-state-outside-flows.md) — Stage 8 bodies (a cmp value is one) use the flow; Stage 2/7 use MemInfo (state as declared); Stage 8 always has a flow
+- [Template instances include open ones](template-instances-include-open-ones.md) — Instances holds open instances, so says nothing about use; never gate analysis on use (AnyDynMade removed)
+- [Diverges depends on the stage](diverges-depends-on-stage.md) — a gen diverges once a GenOnce generates as a subroutine; never cache Diverges on the AST across stages
+- [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded at stage 7 as TypeAst + TypeRef; InferTypeRef returns the ref by identity; only where work repeats
+- [Injected receiver copy is thin](injected-receiver-copy-is-thin.md) — a call's self arg copies its receiver; a nested call's own receiver there is `$receiver`; read self, not the written one

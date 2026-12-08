@@ -7,56 +7,24 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.let_statement_initialized_ast;
-import spp.asts.local_variable_single_identifier_alias_ast;
-import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.postfix_expression_ast;
-import spp.asts.token_ast;
-import spp.asts.type_ast;
+import spp.asts.postfix_expression_operator_ast;
+import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_fn;
 import spp.utils.ice;
 import spp.utils.types;
-import spp.utils.uid;
 import llvm;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts, ExpressionAst);
-use_alias(spp::asts, IdentifierAst);
-use_alias(spp::asts, LocalVariableSingleIdentifierAst);
 use_alias(spp::asts, PostfixExpressionAst);
+use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, MetaGuard);
-
-auto spp::codegen::LlvmMaterialize(
-  ExpressionAst &ast, ScopeManager *sm, CompilerMetaData *meta,
-  LlvmCtx *ctx) -> IdentifierAst* {
-  // Materialise an expression by assigning it to a temporary
-  // variable.
-  const auto uid = "." + spp::utils::Uid();
-  auto var_name = MakeShared<IdentifierAst>(ast.PosStart(), "$temp" + uid);
-  const auto var = MakeUnique<LocalVariableSingleIdentifierAst>(
-    nullptr, std::move(var_name), nullptr);
-
-  // Analyse semantics and generate code for the let statement.
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->LetStatementExplicitType = ast.InferType(sm, meta);
-    meta->LetStatementFromUninitialized = true;
-    meta->LetStatementValue = nullptr;
-    var->Stage7_AnalyseSemantics(sm, meta);
-
-    // Set the lhs to the variable name.
-    meta->LetStatementFromUninitialized = false; // Need to generate the expression now.
-    meta->LetStatementValue = &ast;
-    var->Stage11_CodeGen(sm, meta, ctx);
-  }
-  const auto materialized_val = var->To<LocalVariableSingleIdentifierAst>()->Name.get();
-  return materialized_val;
-}
 
 auto spp::codegen::LlvmAddrOf(
   ExpressionAst &ast, ScopeManager *sm, CompilerMetaData *meta,
@@ -72,6 +40,12 @@ auto spp::codegen::LlvmAddrOf(
     return borrow_val;
   }
 
+  return LlvmPlaceAddr(ast, sm, meta, ctx);
+}
+
+auto spp::codegen::LlvmPlaceAddr(
+  ExpressionAst &ast, ScopeManager *sm, CompilerMetaData *meta,
+  LlvmCtx *ctx) -> llvm::Value* {
   // "x@" names the value the borrow points at, so its address
   // is the pointer that "x" holds - not the address of "x"
   // itself, (the borrow)
@@ -84,13 +58,8 @@ auto spp::codegen::LlvmAddrOf(
   // lookup below cannot be used for one, because it resolves
   // to the head of the chain ("a" in "a.b").
   if (IsRuntimeMemberAccess(&ast)) {
-    const auto field_ptr = [&] {
-      const auto _meta_guard = MetaGuard(meta);
-      meta->LlvmWantAddress = true;
-      return ast.Stage11_CodeGen(sm, meta, ctx);
-    }();
-    SPP_ASSERT(field_ptr->getType()->isPointerTy());
-    return field_ptr;
+    return ast.To<PostfixExpressionAst>()->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->FieldPtr(
+      sm, meta, ctx);
   }
 
   // A symbolic expression (a variable, or a static member
@@ -114,10 +83,9 @@ auto spp::codegen::LlvmAddrOf(
     return llvm_alloca;
   }
 
-  // Anything else has no storage of its own, so give it
-  // some by binding it to a temporary.
-  const auto materialized_val = LlvmMaterialize(ast, sm, meta, ctx);
-  const auto materialized_sym = sm->CurrentScope->FindVarSymbol(materialized_val);
-  SPP_ASSERT(materialized_sym->LlvmInfo->Alloca->getType()->isPointerTy());
-  return materialized_sym->LlvmInfo->Alloca;
+  // Anything else has no storage of its own, so it is
+  // generated into a stack slot of its own.
+  const auto value = ast.Stage11_CodeGen(sm, meta, ctx);
+  SPP_ASSERT(value != nullptr);
+  return LlvmEntrySpill(value, "materialized", ctx);
 }

@@ -5,12 +5,17 @@ module;
 module spp.asts.type_ast;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
+import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_resolution;
+import spp.asts.convention_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.type_unary_expression_ast;
+import spp.asts.type_unary_expression_operator_borrow_ast;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -24,12 +29,57 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
-spp::asts::TypeAst::TypeAst() :
-  _CachedWithoutGns(nullptr),
-  _CachedStringification("") {
-}
+spp::asts::TypeAst::TypeAst() = default;
 
 spp::asts::TypeAst::~TypeAst() = default;
+
+auto spp::asts::TypeAst::_AnalysisScope(
+  ScopeManager const *sm, CompilerMetaData const *meta) -> Scope* {
+  return meta->TypeAnalysisTypeScope != nullptr ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
+}
+
+auto spp::asts::TypeAst::InferType(
+  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  auto const *const conv = GetConvention();
+  auto const &fq = _AnalysisScope(sm, meta)->FindTypeSymbol(this)->FqName();
+  return conv != nullptr ? fq->WithConvention(AstClone(conv)) : fq;
+}
+
+auto spp::asts::TypeAst::InferTypeRef(
+  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  const auto type_sym = _AnalysisScope(sm, meta)->FindTypeSymbol(this);
+  if (type_sym == nullptr) { return TypeRef(); }
+  auto const *const conv = GetConvention();
+  return TypeRef::Of(*type_sym, *sm->CurrentScope, conv != nullptr ? Opt(conv->Tag()) : Nullopt);
+}
+
+auto spp::asts::TypeAst::WithoutConvention() const -> Shared<const TypeAst> {
+  return shared_from_this();
+}
+
+auto spp::asts::TypeAst::GetConvention() const -> ConventionAst* {
+  return nullptr;
+}
+
+auto spp::asts::TypeAst::WithConvention(
+  Unique<ConventionAst> &&conv) const -> Shared<TypeAst> {
+  if (conv == nullptr) { return AstCloneShared(this); }
+
+  auto borrow_op = MakeUnique<TypeUnaryExpressionOperatorBorrowAst>(std::move(conv));
+  auto wrapped = MakeShared<TypeUnaryExpressionAst>(std::move(borrow_op), AstClone(this));
+  wrapped->StampTypeId(_StampedTypeId);
+
+  // A type rebuilt in place of a written one keeps pointing at
+  // what was written once it is borrowed.
+  if (_HasSourceSpan()) { CopySourceSpanTo(*wrapped); }
+  return wrapped;
+}
+
+auto spp::asts::TypeAst::IsCompilerGeneratedType() const -> bool {
+  // A method's "$" mock is named through its owner
+  // ("main::A::$Method"), so check the last part.
+  return LastTypePart()->IsCompilerGeneratedType();
+}
 
 auto spp::asts::TypeAst::ReadExpr(
   ExprSubst const &sub) const -> Shared<ExpressionAst> {
@@ -59,28 +109,46 @@ auto spp::asts::TypeAst::IsAllowedInDefault() const -> bool {
 
 auto spp::asts::TypeAst::WithSourceSpanOf(
   TypeAst const &written) const -> Shared<TypeAst> {
-  // A type rewritten more than once ("Self" substituted, then
-  // qualified) keeps the text first written, not a rewrite's.
-  auto copy = WithSourceSpanAt(written);
-  if (copy->_HasSourceSpan) {
-    copy->_WrittenText = written._WrittenText.empty() ? written.ToString() : written._WrittenText;
-  }
-  return copy;
+  return WithSourceSpanOf(AstCloneShared(this), written);
 }
 
 auto spp::asts::TypeAst::WithSourceSpanAt(
   Ast const &site) const -> Shared<TypeAst> {
-  // Copied rather than stamped in place: a qualified name is
-  // cached on its symbol and shared by every use of it.
-  auto copy = AstCloneShared(this);
+  return WithSourceSpanAt(AstCloneShared(this), site);
+}
+
+auto spp::asts::TypeAst::WithSourceSpanOf(
+  Shared<TypeAst> &&type, TypeAst const &written) -> Shared<TypeAst> {
+  // A type rewritten more than once ("Self" substituted, then
+  // qualified) keeps the text first written, not a rewrite's.
+  auto out = WithSourceSpanAt(std::move(type), written);
+  if (out->_HasSourceSpan()) {
+    out->_WrittenText = written._WrittenText.empty() ? written.ToString() : written._WrittenText;
+  }
+  return out;
+}
+
+auto spp::asts::TypeAst::WithSourceSpanAtIfNone(
+  Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst> {
+  if (type == nullptr or type->_HasSourceSpan()) { return std::move(type); }
+  return WithSourceSpanAt(std::move(type), site);
+}
+
+auto spp::asts::TypeAst::WithSourceSpanAt(
+  Shared<TypeAst> &&type, Ast const &site) -> Shared<TypeAst> {
+  // Only the root is stamped, so a fresh tree sharing subtrees
+  // with cached names is stamped in place. A root held anywhere
+  // else (a qualified name, cached on its symbol and shared by
+  // every use of it) is copied first.
+  auto out = std::move(type);
+  if (out.use_count() != 1) { out = AstCloneShared(out.get()); }
   const auto start = site.PosStart();
   const auto end = site.PosEnd();
   if (start != 0 and end > start) {
-    copy->_HasSourceSpan = true;
-    copy->_SpanStart = start;
-    copy->_SpanEnd = end;
+    out->_SpanStart = start;
+    out->_SpanEnd = end;
   }
-  return copy;
+  return out;
 }
 
 auto spp::asts::TypeAst::WithGns(

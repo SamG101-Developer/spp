@@ -125,8 +125,13 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage7_AnalyseSema
   sm->CreateAndMoveIntoNewScope(std::move(scope_name), this);
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
 
-  // Analyse the parameters and captures.
+  // Analyse the parameters and captures. A parameter whose type
+  // is "Void" is no parameter, as a function's is not
+  // ("FunctionPrototypeAst"): its symbol stays, as the body may
+  // name it, but the closure's type and its generated function
+  // take no argument for it.
   ParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  ParamGroup->RemoveVoidParams(*sm->CurrentScope);
   CaptureGroup->Stage7_AnalyseSemantics(sm, meta);
 }
 
@@ -144,19 +149,20 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory
   // New scope for parameters.
   sm->MoveToNextScope();
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
+}
 
+auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckOwnSymbolsMemory(
+  ScopeManager *sm, CompilerMetaData *meta) -> void {
   // Check the parameters and captures.
   ParamGroup->Stage8_CheckMemory(sm, meta);
   CaptureGroup->Stage8_CheckMemory(sm, meta);
 }
 
-auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  // Generate the parameters into the current scope.
+auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CodeGenInClosure(
+  llvm::StructType *const env_ty, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
   sm->MoveToNextScope();
-  ParamGroup->Stage11_CodeGen(sm, meta, ctx);
-  CaptureGroup->Stage11_CodeGen(sm, meta, ctx);
-  return nullptr;
+  ParamGroup->CodeGenParams(sm, meta, ctx, 1);
+  CaptureGroup->BindFromEnv(env_ty, sm, meta, ctx);
 }
 
 SPP_MOD_END

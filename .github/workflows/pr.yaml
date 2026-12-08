@@ -8,9 +8,22 @@ on:
 
 permissions: { }
 
+# harden-runner allow-lists; check-workflows.py keeps each set the same in every workflow.
+env:
+  SPP_CI_EGRESS_GITHUB: >-
+    api.github.com:443
+    codeload.github.com:443
+    github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
+  SPP_CI_EGRESS_GITHUB_API: >-
+    api.github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
+
 concurrency:
   # One group per PR branch / dispatch ref / merge-queue ref.
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +35,7 @@ jobs:
   # that read the file it touched.
   changes:
     name: Detect Code Changes
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -35,7 +48,6 @@ jobs:
       security: ${{ steps.filter.outputs.security }}
       codeql_python: ${{ steps.filter.outputs.codeql_python }}
       clang_tidy: ${{ steps.filter.outputs.clang_tidy }}
-      sonar: ${{ steps.filter.outputs.sonar }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -43,15 +55,10 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
-      # Full history so the base..head diff can be resolved. This
-      # allows for the detect-changes action to mark which groups
-      # of files have changed.
+      # Full history so the base..head diff can be resolved, for
+      # classify-changes.py to mark which gates the diff touches.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,10 +67,10 @@ jobs:
 
       - name: Detect changed paths
         id: filter
-        uses: ./.github/actions/detect-changes
-        with:
-          base: ${{ github.event.pull_request.base.sha }}
-          head: ${{ github.event.pull_request.head.sha || github.sha }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .github/scripts/ci/classify-changes.py
 
   # Every code change ships as a release, so it has to bump
   # VERSION and bring its changelog entry. Docs and CI-only
@@ -72,7 +79,7 @@ jobs:
     name: Version & Changelog
     needs: [ changes ]
     if: needs.changes.outputs.release_gate == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -83,11 +90,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
       # Tags as well as history: the check refuses a version
       # that is already released, and a tag lookup that failed
@@ -136,8 +139,10 @@ jobs:
   # `needs`, because cppcheck has its own filter and can be
   # skipped while this runs; a skipped need would otherwise skip
   # the lane too. Red cppcheck still stops it. The anchors here
-  # are reused by every lane. Every lane runs the same tests,
-  # _lane.yaml's defaults; only the platform differs.
+  # are reused by every lane. Dev mode (O0 with debug info) runs
+  # on one lane per debug-info format: Linux ARM Clang (DWARF)
+  # and Windows MSVC (CodeView); the rest run Rel only. Post-merge
+  # does the same, plus both modes on the coverage lane.
   linux-gcc:
     name: Linux GCC
     needs: &lane-needs [ changes, cppcheck ]
@@ -150,7 +155,8 @@ jobs:
       contents: read
     uses: ./.github/workflows/_lane.yaml
     with:
-      shard-count: 2
+      modes: rel
+      shard-count: 3
 
   linux-clang:
     name: Linux Clang
@@ -160,7 +166,8 @@ jobs:
     uses: ./.github/workflows/_lane.yaml
     with:
       compiler: clang
-      shard-count: 2
+      modes: rel
+      shard-count: 3
 
   linux-arm-gcc:
     name: Linux ARM GCC
@@ -169,7 +176,8 @@ jobs:
     permissions: *read
     uses: ./.github/workflows/_lane.yaml
     with:
-      os: ubuntu-24.04-arm
+      os: ubuntu-26.04-arm
+      modes: rel
       shard-count: 2
 
   linux-arm-clang:
@@ -179,7 +187,7 @@ jobs:
     permissions: *read
     uses: ./.github/workflows/_lane.yaml
     with:
-      os: ubuntu-24.04-arm
+      os: ubuntu-26.04-arm
       compiler: clang
       shard-count: 2
 
@@ -194,7 +202,8 @@ jobs:
       os: macos-26
       compiler: clang
       off: sls
-      shard-count: 2
+      modes: rel
+      shard-count: 4
 
   # Todo: drop "off" once LLVM's split stack checks MSVC's canary; see .triages/upstream-watch.md U15.
   windows-msvc:
@@ -208,10 +217,11 @@ jobs:
       compiler: msvc
       shard-count: 4
 
-  # Todo: drop advisory once CMake 4.5 (import std for clang-cl) is pinned; see .triages/upstream-watch.md U14.
+  # No sccache: it expands _all.ixx's @modmap past Windows' command-line limit (sccache #2397;
+  # .triages/notes/ci/sccache-expands-response-files.md), and setup-toolchain caches clang only.
   # On the VS 2026 image, to try the newer MSVC STL before the MSVC lanes move.
   windows-clang-cl:
-    name: Windows clang-cl (Advisory)
+    name: Windows clang-cl
     needs: *lane-needs
     if: *lane-gate
     permissions: *read
@@ -219,12 +229,11 @@ jobs:
     with:
       os: windows-2025-vs2026
       compiler: clang-cl
-      advisory: true
+      modes: rel
       shard-count: 4
 
-  # Todo: drop advisory once it builds and passes as the x64 lane does; see .triages/next-steps.md N15.
   windows-arm-msvc:
-    name: Windows ARM MSVC (Advisory)
+    name: Windows ARM MSVC
     needs: *lane-needs
     if: *lane-gate
     permissions: *read
@@ -232,7 +241,7 @@ jobs:
     with:
       os: windows-11-arm
       compiler: msvc
-      advisory: true
+      modes: rel
       shard-count: 4
 
   # Todo: Add to ci-success once more stable.
@@ -290,18 +299,14 @@ jobs:
       actions: read
     uses: ./.github/workflows/_security.yaml
 
-  # CodeQL, clang-tidy and Sonar each build the whole project.
+  # CodeQL and clang-tidy each build the whole project.
   # Not behind cppcheck, so the build column holds only builds;
-  # on a red cppcheck they still run. clang-tidy and Sonar are
-  # advisory inside the call, so only CodeQL can fail it.
+  # on a red cppcheck they still run. clang-tidy is advisory
+  # inside the call, so only CodeQL can fail it. Sonar runs
+  # post-merge only, on the exact tree the GCC lane saved.
   analysis:
     name: Analysis
     needs: [ changes ]
-    if: |
-      (needs.changes.outputs.security == 'true' && needs.changes.outputs.ci_pins_only != 'true')
-      || needs.changes.outputs.codeql_python == 'true'
-      || needs.changes.outputs.clang_tidy == 'true'
-      || needs.changes.outputs.sonar == 'true'
     permissions:
       contents: read
       security-events: write
@@ -310,12 +315,8 @@ jobs:
     with:
       codeql-cpp: ${{ needs.changes.outputs.security == 'true' && needs.changes.outputs.ci_pins_only != 'true' }}
       codeql-python: ${{ needs.changes.outputs.codeql_python == 'true' }}
-      clang-tidy: ${{ needs.changes.outputs.clang_tidy == 'true' }}
-      sonar: >-
-        ${{ needs.changes.outputs.sonar == 'true'
-        && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    secrets:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      # Todo: restore `needs.changes.outputs.clang_tidy == 'true'` once the test lanes' timings are settled.
+      clang-tidy: false
 
   # Advisory. There is nothing to review in a pin bump, so it
   # sits behind `changes` to skip those rather than spend a
@@ -358,8 +359,10 @@ jobs:
       - linux-arm-clang
       - macos-clang
       - windows-msvc
+      - windows-arm-msvc
+      - windows-clang-cl
       - analysis
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: { }
     steps:
@@ -369,9 +372,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB_API }}
 
       # Inline: a script would need a checkout, and this job
       # holds no `contents: read`.

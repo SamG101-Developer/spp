@@ -72,3 +72,14 @@ auto spp::codegen::GetPhysicalFieldIndex(
   const auto index = it != sym_info.FieldIndexMap.end() ? it->second : decl_index;
   return static_cast<std::uint32_t>(index);
 }
+
+auto spp::codegen::EmitPartPtr(
+  llvm::Type *owner_ty, LlvmTypeSymbolInfo const &owner_info, llvm::Value *ptr,
+  const std::size_t index, const bool is_array, Str const &label, LlvmCtx *ctx) -> llvm::Value* {
+  if (is_array) {
+    const auto i32_ty = llvm::Type::getInt32Ty(*ctx->Context);
+    const auto element = llvm::ConstantInt::get(i32_ty, static_cast<std::uint32_t>(index));
+    return ctx->Builder.CreateInBoundsGEP(owner_ty, ptr, {llvm::ConstantInt::get(i32_ty, 0), element}, label);
+  }
+  return ctx->Builder.CreateStructGEP(owner_ty, ptr, GetPhysicalFieldIndex(owner_info, index), label);
+}

@@ -25,9 +25,15 @@ namespace spp::codegen {
 
   /// The LLVM type representation, of a resolved S++ type: a borrow is the
   /// opaque pointer type (whatever it borrows, as in modern LLVM convention),
-  /// and anything else its symbol's type.
+  /// a borrow of a "dyn" type the pair "FatPtrType", and anything else its
+  /// symbol's type.
   SPP_EXP_FUN auto GetLlvmTypeOf(
     TypeRef const &ref, LlvmCtx const *ctx) -> llvm::Type*;
+
+  /// The two-pointer pair every fat pointer lowers to: a borrow of a "dyn"
+  /// type ("&dyn W", "{data, vtable}"), a "Fun*" type or closure ("{fn, env}"),
+  /// and a "Generated" value.
+  SPP_EXP_FUN auto FatPtrType(LlvmCtx const *ctx) -> llvm::StructType*;
 
   /// Ensure the provided type symbol has its LLVM type information registered
   /// all the way down its field types (so that the actual struct size is known

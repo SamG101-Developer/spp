@@ -15,6 +15,14 @@ sha256_of() {
   fi
 }
 
+# https_get [curl args...]: curl held to https (redirects too) and
+# TLS 1.2, failing on an HTTP error, retrying a dropped connection.
+https_get() {
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
+    --fail --silent --show-error --location \
+    --retry 3 --retry-all-errors "$@"
+}
+
 # verified_fetch <url> <destination> <expected-sha256>
 verified_fetch() {
   local url="$1" dest="$2" want="$3" got
@@ -24,10 +32,7 @@ verified_fetch() {
     return 1
   fi
 
-  curl --proto '=https' --proto-redir '=https' --tlsv1.2 \
-    --fail --silent --show-error --location \
-    --retry 3 --retry-all-errors \
-    --output "$dest" "$url"
+  https_get --output "$dest" "$url"
 
   # A mismatch is a security failure, so the file goes rather than
   # being left behind.
@@ -41,6 +46,30 @@ verified_fetch() {
   fi
 
   echo "verified ${dest##*/} (sha256 ${got})"
+}
+
+# verified_extract <url> <sha256> <dest> [strip-components]: fetch, verify and unpack a
+# .tar.xz/.tar.bz2/.tar.gz into <dest>, which starts empty.
+verified_extract() {
+  local url="$1" want="$2" dest="$3" strip="${4:-0}"
+  local archive="${RUNNER_TEMP}/${url##*/}" flag
+  # tar cannot sniff the compression on stdin.
+  case "$archive" in
+    *.tar.xz) flag=J ;;
+    *.tar.bz2) flag=j ;;
+    *.tar.gz | *.tgz) flag=z ;;
+    *)
+      echo "::error::no known compression for ${archive##*/}"
+      return 1
+      ;;
+  esac
+  [ "${RUNNER_OS:-}" = "Windows" ] && dest="$(cygpath -u "$dest")"
+
+  verified_fetch "$url" "$archive" "$want"
+  rm -rf "${dest:?}"
+  mkdir -p "$dest"
+  # On stdin: GNU tar reads Windows' "D:\..." as a remote "host:path".
+  tar "-x${flag}f" - -C "$dest" --strip-components="$strip" < "$archive"
 }
 
 # verified_install_bin <url> <sha256> <name> [tar-member]: fetch, verify and put <name> on PATH.

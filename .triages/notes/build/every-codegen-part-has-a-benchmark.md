@@ -1,7 +1,7 @@
 ---
 name: every-codegen-part-has-a-benchmark
 description: "A new AST with Stage11_CodeGen, or a new codegen module, needs a run-time benchmark covering it or a reason in benchmarks/exempt.txt; pre-commit fails otherwise"
-updated: 2026-11-02
+updated: 2026-12-03
 ---
 
 `benchmarks/coverage.py` (the `benchmark-coverage` pre-commit hook, so CI's lint job too) lists every
@@ -17,4 +17,8 @@ is an area nobody would notice regressing.
 **How to apply:** adding an AST with codegen or a codegen module, either add it to the `covers` list of the benchmark
 whose hot loop already leans on it, or write a benchmark (`main.spp`, `main.c`, `main.rs` doing the same work and
 printing the same output, see `benchmarks/runtime.py`'s docstring and [[spp-test-writing-idioms]]), or exempt it if
-it emits no code that runs. Renaming or deleting an AST file breaks the check until the manifest or exemption follows.
+it emits no code that runs. Renaming or deleting an AST file breaks the check until the manifest or exemption follows. So does moving a
+`Stage11_CodeGen` definition between ASTs (a base taking a subclass's, a group's codegen called through a named
+method instead): the check reads the text `::Stage11_CodeGen(`, so the file that lost it is "no AST or codegen module"
+in a `covers` list and the one that gained it is uncovered (2026-12-03: `subroutine_`/`coroutine_prototype` ->
+`function_prototype`, the closure's two groups).

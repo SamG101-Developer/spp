@@ -1,7 +1,7 @@
 ---
 name: msvc-imported-type-redeclared
 description: "MSVC: use(ns, struct/enum X) in a file that imports X's module makes a second, empty X (C1117 for enums, C2027 for structs); use use_alias"
-updated: 2026-11-08
+updated: 2026-12-06
 ---
 
 `use(ns, struct X)` / `use(ns, enum class X)` expands to a forward declaration, `namespace ns { struct X; }`, attached
@@ -22,4 +22,4 @@ a55be4f4 added 25 of these (4 enums, 21 structs); 16 more were older and had not
 **How to apply:** if a file imports the module that defines a type, bring the name in with `use_alias(ns, X)`. Use
 `use(ns, struct X)` only without that import (to avoid a module cycle or a heavy import), and for an enum with the
 definition's exact underlying type: `type_identifier_ast.ixx` still declares `CompilerStage : std::uint8_t`, which
-does not match the definition. A `use(ns, struct X)` in a file whose imports already give a global `using ns::X` (another file's `use_alias`) ICEs a checking GCC 16 (`finalize_dependencies`, module.cc:16082, `function_implementation_ast.ixx`): import X's module and `use_alias` it there too. Related: [[msvc-interface-names-not-inherited]].
+does not match the definition. A `use(ns, struct X)` in a file whose imports already give a global `using ns::X` (another file's `use_alias`) ICEs a checking GCC 16 (`finalize_dependencies`, module.cc:16082, `function_implementation_ast.ixx`): import X's module and `use_alias` it there too. A module's `.cpp` that dereferences a type its interface can only forward-declare (`llvm_size.ixx`'s `use(spp::analyse::scopes, class Scope)`, where importing the scope module would cycle) imports the defining module itself, as `llvm_fn.cpp`, `llvm_type.cpp` and the other codegen units do: without it MSVC sees only the forward declaration (C2027 on `sym.LinkedScope->...` in `llvm_size.cpp`, 2026-12-06). Related: [[msvc-interface-names-not-inherited]].

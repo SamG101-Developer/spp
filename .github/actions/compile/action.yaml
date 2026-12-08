@@ -10,13 +10,10 @@ inputs:
   variant:
     description: "Build variant name; names the build tree's cache entry and the job's artefacts."
     required: true
-  build-type:
-    description: "CMake build type (Release | RelWithDebInfo | Debug)."
-    required: true
   os:
     description: "Runner image; one of the images listed under [runner] in .github/dependencies.toml."
     required: false
-    default: "ubuntu-24.04"
+    default: "ubuntu-26.04"
   compiler:
     description: "Compiler (gcc | clang | msvc | clang-cl). Its version comes from the manifest."
     required: false
@@ -35,6 +32,12 @@ inputs:
     description: "Fail when the binaries need a newer glibc, kernel or macOS than [floor] in .github/dependencies.toml."
     required: false
     default: "false"
+  save-tree:
+    description: >-
+      Save the build tree under this commit's key. 'false' for a job that reads a lane's tree with flags of its own
+      (Sonar, clang-tidy), so the lane's entry stays the lane's.
+    required: false
+    default: "true"
 
 outputs:
   artifact:
@@ -46,6 +49,9 @@ outputs:
   tests-sha256:
     description: "sha256 of the staged spp_tests; empty unless the staged build has tests."
     value: ${{ steps.stage.outputs.tests-sha256 }}
+  release-label:
+    description: "The platform's release label (CMake's SPP_RELEASE_LABEL); empty where none is published."
+    value: ${{ steps.stage.outputs.release-label }}
 
 runs:
   using: composite
@@ -90,6 +96,7 @@ runs:
 
     # Falls back to the newest tree for this variant on this branch, then on the base branch.
     - name: Restore build tree
+      id: restore
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build
@@ -100,7 +107,6 @@ runs:
       id: configure
       uses: ./.github/actions/configure-cmake
       with:
-        build-type: ${{ inputs.build-type }}
         extra-flags: ${{ inputs.cmake-flags }}
 
     - name: Build
@@ -128,14 +134,17 @@ runs:
       if: failure()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: buildlog-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.variant }}
+        name: buildlog-${{ github.job }}-${{ inputs.os }}-${{ inputs.compiler }}-${{ inputs.variant }}
         path: build-logs
         if-no-files-found: ignore
         retention-days: 3
 
     # A tree whose configure failed is worse than no tree: its cached check results come back on every later run.
+    # After an exact hit the key is taken (cache entries are immutable), so a save would only tar the tree and fail.
     - name: Save build tree
-      if: ${{ always() && steps.configure.outcome == 'success' }}
+      if: >-
+        ${{ always() && inputs.save-tree == 'true' && steps.configure.outcome == 'success'
+        && steps.restore.outputs.cache-hit != 'true' }}
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

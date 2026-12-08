@@ -33,6 +33,8 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_debug;
+import spp.codegen.llvm_drop;
+import spp.codegen.llvm_dyn;
 import spp.compiler.cfg;
 import spp.compiler.compiler_link;
 import spp.compiler.module_tree;
@@ -75,7 +77,7 @@ auto spp::compiler::CompilerBoot::Parse(
   // with the system info.
   for (auto const &mod : tree) {
     if (mod->IsTestHarness) { continue; }
-    mod->ModuleAst = parse::ParserSpp(mod->Tokens, mod->Formatter).Parse();
+    mod->ModuleAst = parse::ParserSpp(std::move(mod->Tokens), mod->Formatter).Parse();
 
     // What "!cfg" leaves out of this build goes before any scope is made, so it
     // never names anything; an editor greys it out. Not a line of the prelude
@@ -102,7 +104,7 @@ auto spp::compiler::CompilerBoot::Parse(
     mod->Formatter = utils::errors::ErrorFormatter::ForFile(
       mod->Tokens, utils::files::DisplayString(mod->Path),
       lexer.PreludeTokenIndex());
-    mod->ModuleAst = parse::ParserSpp(mod->Tokens, mod->Formatter).Parse();
+    mod->ModuleAst = parse::ParserSpp(std::move(mod->Tokens), mod->Formatter).Parse();
 
     // The harness has the prelude too, whose "!cfg" lines are filtered as any
     // module's are; no editor shows it, so nothing is greyed out.
@@ -136,7 +138,7 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   // Run the top-level scope generation stage. This generates type scopes for
   // classes, function scopes, superimposition scopes, etc. Works with the scope
   // manager and scope tree extensively.
-  asts::TypeIdentifierAst::ClearPendingVisibility();
+  asts::TypeIdentifierAst::ClearCompileState();
   _EachModule(
     tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, &bar,
     [&](const auto i, auto &meta) {
@@ -333,18 +335,17 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
     tree, sm, asts::meta::CompilerStage::kCodeGen, &bar,
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage11_CodeGen(sm, &meta, _LlvmCtxs[i].get());
+      codegen::EmitDynDropThunks(sm, &meta, _LlvmCtxs[i].get());
     });
   bar.Finish();
   utils::stats::BeginPhase("verify-and-lower-coroutines");
 
-  // Write the llvm modules to file. The unit tests only verify IR, not linking;
-  // the unit tests' parallel processes share one project directory, and nothing
-  // reads the files back.
+  // The output's "llvm" folder (the object, and the IR when asked for). The
+  // unit tests only verify IR, not linking; their parallel processes share one
+  // project directory, and nothing reads the files back.
   const auto &out = tree.Out();
-  if (not VerifyOnly) {
-    std::filesystem::create_directories(out.LlvmRoot());
-    std::cout << "Writing LLVM IR to: " << out.LlvmRoot().string() << '\n';
-  }
+  if (not VerifyOnly) { std::filesystem::create_directories(out.LlvmRoot()); }
+  if (not VerifyOnly and EmitIr) { std::cout << "Writing LLVM IR to: " << out.LlvmRoot().string() << '\n'; }
 
   // Every module is verified before any of them stops the run, so one bad
   // module does not hide the rest.
@@ -357,34 +358,31 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
     // resolved first, as the verifier reads it.
     codegen::FinishDebugInfo(*ctx);
     const auto verify = [&](Str const &when) {
-      auto details = Str();
-      auto stream = llvm::raw_string_ostream(details);
-      if (not llvm::verifyModule(*ctx->Module, &stream)) { return true; }
-      invalid_modules.emplace_back(
-        ctx->Module->getName().str() + when + ":\n" + details);
-      return false;
+      const auto errors = VerifyErrors(*ctx->Module);
+      if (errors.has_value()) { invalid_modules.emplace_back(ctx->Module->getName().str() + when + ":\n" + *errors); }
+      return not errors.has_value();
     };
 
     // Turn the "cold_path" markers into branch weights over verified codegen,
     // while each is still in the block it was emitted into. Nothing else runs
     // per module: coroutines are lowered with the combined module, where a
     // coroutine from another file can be inlined and its frame elided.
+    // Verified again only when the large-aggregate lowering rewrote something, which it almost never does.
     if (verify("")) {
-      codegen::ApplyColdPathHints(ctx->Module.get());
+      auto lowered = false;
+      if (const auto left = codegen::LowerLargeAggregates(ctx->Module.get(), &lowered); left != 0) {
+        Ice(ctx->Module->getName().str() + ": " + std::to_string(left)
+          + " large aggregate value(s) stored that are not loaded or constant, which the backend cannot emit");
+      }
+      if (not lowered or verify(" (large aggregates lowered)")) { codegen::ApplyColdPathHints(ctx->Module.get()); }
     }
 
     // Written last: the module as codegen left it, hints applied. It is
     // linked, lowered and optimised with the rest ("lto.ll" holds the result).
-    if (VerifyOnly) { continue; }
+    if (VerifyOnly or not EmitIr) { continue; }
     const auto file = tree.LlvmOutPathFor(mod->FilePath);
     std::filesystem::create_directories(file.parent_path());
-
-    auto ec = std::error_code();
-    auto out = llvm::raw_fd_ostream(
-      utils::files::NativeString(file), ec,
-      static_cast<llvm::sys::fs::OpenFlags>(0));
-    ctx->Module->print(out, nullptr);
-    out.flush();
+    WriteIr(*ctx->Module, file);
   }
 
   // Report on all the modules now that they have been built. All invalid
@@ -401,7 +399,7 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
   // the LTO IR, which itself is not fully complete, as the memory/binary
   // hardness features still need stacking on it.
   return LinkTimeOptimize(
-    _LlvmCtxs, _EntryPointLlvmName(), out, opt_level, VerifyOnly);
+    _LlvmCtxs, _EntryPointLlvmName(), out, opt_level, VerifyOnly, EmitIr);
 }
 
 /// [CHECKED]
@@ -437,7 +435,7 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
       pf != nullptr) {
       if (const auto call = pf->Op->To<
         asts::PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
-        _EntryPoint = call->Target();
+        _EntryPoint = call->ResolvedProto();
       }
     }
   }
@@ -545,11 +543,9 @@ auto spp::compiler::CompilerBoot::_GenerateTestHarness(
     + Str(utils::env::NameOf(utils::env::Var::TestOnly))
     + "\").unwrap_or(std::os::os_string::OsStr::new())\n"
     + "  let only = only_os.to_str_lossy()\n"
-    + "  std::mem::ops::drop(only_os)\n"
     + "  let run_all = only.len() == 0_uz\n"
     + body
-    + "  std::console::println(\"[ DONE ]\")\n"
-    + "  std::mem::ops::drop(only)}\n";
+    + "  std::console::println(\"[ DONE ]\")}\n";
 }
 
 auto spp::compiler::CompilerBoot::_MoveScopeManagerToNs(

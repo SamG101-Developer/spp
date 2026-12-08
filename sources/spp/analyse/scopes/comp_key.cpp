@@ -8,8 +8,6 @@ import spp.utils.numbers;
 import spp.utils.types;
 import genex;
 import std;
-import numex.big_dec;
-import numex.big_int;
 
 namespace spp::analyse::scopes {
   /// Whether a constant named through the "type" (a "TypeId"'s
@@ -17,18 +15,15 @@ namespace spp::analyse::scopes {
   /// is closed and its constant cannot be reached yet. An open
   /// type's constant is read once a substitution closes it.
   static auto MemberUnresolved(
-    const std::uint64_t type, const StrView name) -> bool;
+    std::uint64_t type, spp::utils::InternedId name) -> bool;
 
-  /// "DoesTypeIdNameAnyGnParams" for a comp value: a comp
-  /// parameter of its own ("ParamsNamedBy"), or a parameter of a
-  /// type it names a constant through ("Box[T]::n" names "T"),
-  /// as a type's "ParamsNamedBy" counts both.
-  static auto DoesCompIdNameAnyGnParams(
-    const CompId id) -> bool;
+  /// Fill a node's derived summaries ("CompKey::Named",
+  /// "CompKey::HasSelf") from its parts, which are interned.
+  static auto Summarise(CompKey &node) -> void;
 }
 
 auto spp::analyse::scopes::MemberUnresolved(
-  const std::uint64_t type, const StrView name) -> bool {
+  const std::uint64_t type, const spp::utils::InternedId name) -> bool {
   // Check if the type has the unresolved flag set, or its
   // constant can't be reached.
   const auto owner = TypeIdOfWord(type);
@@ -36,15 +31,37 @@ auto spp::analyse::scopes::MemberUnresolved(
     or (IsClosedTypeId(owner) and utils::comp_generics::FindCompMemberId(owner, name) == nullptr);
 }
 
-/// [CHECKED]
-auto spp::analyse::scopes::DoesCompIdNameAnyGnParams(
-  const CompId id) -> bool {
-  // Its own parameters, then those of the types it names
-  // constants through, as a type's "ParamsNamedBy"
-  // collects both.
-  return not ParamsNamedBy(id).empty() or genex::any_of(MembersNamedBy(id), [](auto const &member) {
-    return DoesTypeIdNameAnyGnParams(TypeIdOfWord(member.first));
-  });
+auto spp::analyse::scopes::Summarise(
+  CompKey &node) -> void {
+  // Its own parameter, the parameters and "Self" of the type
+  // a constant is named through, then each part's, in order.
+  if (node.Kind == CompKey::Part::Param) { node.Named.CompParams.push_back(node.ParamId); }
+  if (node.Kind == CompKey::Part::Member) {
+    const auto owner = TypeIdOfWord(node.Type);
+    node.Named.Add(ParamsNamedBy(owner));
+    node.HasSelf = owner->HasSelf;
+  }
+  for (auto const *kid : node.Kids) {
+    node.Named.Add(kid->Named);
+    node.HasSelf = node.HasSelf or kid->HasSelf;
+  }
+}
+
+auto spp::analyse::scopes::InternCompKey(
+  CompKey &&node) -> CompId {
+  spp::utils::stats::Bump(spp::utils::stats::Counter::CompKeyInterns);
+  auto &interned = InternedCompKeys();
+  if (const auto hit = interned.find(node); hit != interned.end()) { return &*hit; }
+  Summarise(node);
+  return &*interned.emplace(std::move(node)).first;
+}
+
+auto spp::analyse::scopes::FoldOrOp(
+  const StrView op, const CompId lhs, const CompId rhs) -> CompKey {
+  if (lhs->Kind == CompKey::Part::Value and rhs->Kind == CompKey::Part::Value) {
+    if (auto folded = FoldCompValues(op, *lhs, *rhs); folded.has_value()) { return std::move(*folded); }
+  }
+  return CompKey::OfOp(op, lhs, rhs);
 }
 
 /// [CHECKED]
@@ -79,30 +96,22 @@ auto spp::analyse::scopes::FoldCompValues(
   return result != nullptr ? ct::ValueKeyOf(*result) : Nullopt;
 }
 
-/// [CHECKED]
 auto spp::analyse::scopes::ParamsNamedBy(
-  const CompId id) -> Vec<std::uint64_t> {
-  // Collect all the parts of the comp key that are "Param"
-  // parts, and push them into one collection.
-  auto out = Vec<std::uint64_t>();
-  if (id == nullptr) { return out; }
-  id->Visit([&out](CompKey const &part) {
-    if (part.Kind == CompKey::Part::Param) { out.push_back(part.ParamId); }
-  });
-  return out;
+  const CompId id) -> TypeIdParams const& {
+  // Summarised when interned ("InternCompKey").
+  static const auto none = TypeIdParams();
+  return id != nullptr ? id->Named : none;
 }
 
-/// [CHECKED]
-auto spp::analyse::scopes::MembersNamedBy(
-  const CompId id) -> Vec<Pair<std::uint64_t, Str>> {
-  // Collect all the parts of the comp key that are "Member"
-  // parts, and push them into one collection.
-  auto out = Vec<Pair<std::uint64_t, Str>>();
-  if (id == nullptr) { return out; }
-  id->Visit([&out](CompKey const &part) {
-    if (part.Kind == CompKey::Part::Member) { out.emplace_back(part.Type, part.Text); }
-  });
-  return out;
+auto spp::analyse::scopes::CompPackIdOf(
+  Vec<CompId> const &elems) -> CompId {
+  auto spliced = Vec<CompId>();
+  for (const auto elem : elems) {
+    if (elem == nullptr) { return nullptr; }
+    if (IsPackCompId(elem)) { spliced.append_range(elem->Kids); }
+    else { spliced.push_back(elem); }
+  }
+  return InternCompKey(CompKey::OfPack(std::move(spliced)));
 }
 
 /// [CHECKED]
@@ -111,14 +120,23 @@ auto spp::analyse::scopes::IsPackCompId(
   return id != nullptr and id->Kind == CompKey::Part::Pack;
 }
 
+auto spp::analyse::scopes::CompElementOf(
+  const CompId of, const std::uint64_t index) -> CompId {
+  if (of == nullptr) { return nullptr; }
+  const auto has_elements = of->Kind == CompKey::Part::Pack or of->Kind == CompKey::Part::Tuple
+    or of->Kind == CompKey::Part::Array;
+  return has_elements and index < of->Kids.size() ? of->Kids[index] : nullptr;
+}
+
 auto spp::analyse::scopes::IsValueCompId(
   const CompId id) -> bool {
-  // If all the parts of a comp id are values, tuples or packs,
-  // then the comp id can be considered a comp value.
+  // If all the parts of a comp id are values, tuples, arrays or
+  // packs, then the comp id can be considered a comp value.
   return id != nullptr and not id->Any([](CompKey const &part) {
     return part.Kind != CompKey::Part::Value
       and part.Kind != CompKey::Part::Pack
-      and part.Kind != CompKey::Part::Tuple;
+      and part.Kind != CompKey::Part::Tuple
+      and part.Kind != CompKey::Part::Array;
   });
 }
 
@@ -137,8 +155,7 @@ auto spp::analyse::scopes::IsConcreteCompId(
   const CompId id) -> bool {
   // No parameter, and no "Self" in a type it names a constant
   // through, as "IsConcreteTypeId" checks "HasSelf".
-  return id != nullptr and not DoesCompIdNameAnyGnParams(id) and not genex::any_of(
-    MembersNamedBy(id), [](auto const &member) { return TypeIdOfWord(member.first)->HasSelf; });
+  return id != nullptr and id->Named.IsEmpty() and not id->HasSelf;
 }
 
 /// [CHECKED]
@@ -147,7 +164,7 @@ auto spp::analyse::scopes::IsReadableCompId(
   // A readable comp id is a comp id that doesn't have any
   // unresolved parts. It can have generic parts however.
   return id != nullptr and not id->Any([](CompKey const &part) {
-    return part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Text);
+    return part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Name);
   });
 }
 

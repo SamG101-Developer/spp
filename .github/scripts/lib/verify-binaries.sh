@@ -3,13 +3,11 @@
 # `needs`, then make them executable.
 set -euo pipefail
 source .github/scripts/lib/verified-fetch.sh
+source .github/scripts/lib/binaries.sh
 
 # Overridable: the release checks a Windows build from a
 # Linux runner.
-exe="${BIN_EXE-}"
-if [ -z "${BIN_EXE+set}" ] && [ "$RUNNER_OS" = "Windows" ]; then
-  exe=".exe"
-fi
+exe="${BIN_EXE-$(exe_suffix)}"
 dir="${BIN_DIR:-build}"
 
 # The expected set follows the digests: spp always, spp_tests

@@ -7,25 +7,41 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
+import spp.asts.generic_argument_ast;
+import spp.asts.generic_argument_group_ast;
 import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_ctx;
+import spp.codegen.llvm_size;
+import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
 import spp.utils.types;
+import spp.utils.uid;
 import genex;
 import llvm;
 import std;
 
-// Width of a variant's discriminant. Matches the "sizeof(std::size_t)"
-// discriminator that "SizeOf" accounts for.
-constexpr auto kVariantTagBits = 64u;
-
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::asts, TypeAst);
 
 namespace spp::codegen {
+  /// Where a pattern narrowing a variant subject to "pattern_type" binds
+  /// from: the subject's storage at "subject_ptr", of "subject_type" (read
+  /// through first, for a borrow), stepped into payload by payload. Each
+  /// level of the pattern selects a member of the subject it applies to,
+  /// whose payload is the subject of the level below ("Some[Some[T]]" on
+  /// "Opt[Opt[T]]"); a pattern naming several members at once ("is
+  /// Opt[S32](..)" on "Some[S32] or None or GenDone") binds the value
+  /// re-tagged as that narrower variant ("NarrowVariant"). Values are named
+  /// "<label>.<what>.<uid>.<level>".
+  static auto NarrowedPayloadPtr(
+    llvm::Value *subject_ptr, Shared<TypeAst> subject_type, Shared<TypeAst> pattern_type,
+    Scope const &scope, Str const &label, LlvmCtx *ctx) -> llvm::Value*;
+
   /// "source_tag" translated through "map" (each pair a source tag and the
   /// target tag for it), as a chain of selects, innermost first.
   static auto TranslateVariantTag(
@@ -34,12 +50,34 @@ namespace spp::codegen {
 
   /// The variant at "source_ptr" re-tagged as "target" through "map", into a
   /// new zeroed slot: the tag stored, and the payload copied over, as much of
-  /// it as the smaller of the two payloads holds. Widening and narrowing share
-  /// this with inversely built maps.
+  /// it as the smaller of the two payloads holds. The tag is loaded as one of
+  /// all the source's tags, which a narrowing's map does not cover. Widening
+  /// and narrowing share this, each with its map as source tag to target tag.
   static auto RetagVariant(
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
-    Vec<Pair<std::uint64_t, std::uint64_t>> const &map, Str const &name,
-    LlvmCtx *ctx) -> llvm::Value*;
+    Vec<Pair<std::uint64_t, std::uint64_t>> const &map, Scope const &scope,
+    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+
+  /// For each member of the variant "members_of", in order, its index and its tag in the variant "in". None when "in"
+  /// lacks one of them, or either is not a variant: widening maps the source's members into the target, narrowing
+  /// the target's into the source.
+  static auto MemberTagsIn(
+    TypeRef const &members_of, TypeRef const &in,
+    Scope const &scope) -> Opt<Vec<Pair<std::uint64_t, std::uint64_t>>>;
+
+  /// A pattern can name a type narrower than any one alternative
+  /// of its subject. For example, given a condition of the type
+  /// "Opt[Opt[T]]", we need to allow "Some[Some[T]]" - ie inner
+  /// variant narrowing.
+  static auto NarrowedLevel(
+    TypeAst const &pattern, TypeAst const &alt,
+    Scope const &scope) -> Pair<Shared<TypeAst>, Shared<TypeAst>>;
+
+  /// Get the LLVM pointer of the variant's tag, the variant structured as
+  /// "{ tag, payload }". A simple GEP into the field indexed at 0.
+  static auto GetVariantTagPtr(
+    llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
+    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
 }
 
 /// [CHECKED]
@@ -76,8 +114,8 @@ auto spp::codegen::TranslateVariantTag(
 /// [CHECKED]
 auto spp::codegen::RetagVariant(
   llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
-  Vec<Pair<std::uint64_t, std::uint64_t>> const &map, Str const &name,
-  LlvmCtx *ctx) -> llvm::Value* {
+  Vec<Pair<std::uint64_t, std::uint64_t>> const &map, Scope const &scope,
+  Str const &name, LlvmCtx *ctx) -> llvm::Value* {
   // Nothing to re-tag if the target has no members; and both types must have
   // an LLVM lowering.
   if (map.empty()) { return nullptr; }
@@ -89,14 +127,14 @@ auto spp::codegen::RetagVariant(
 
   // Load the variant tag from the source variant, using the source type. Then,
   // translate the source's tag, using the target's numbering.
+  const auto source_count = analyse::utils::type_members::VariantMemberRefs(source, scope).size();
   const auto source_tag = LoadVariantTag(
-    source_ptr, source_llvm_type, name + ".from.tag", ctx);
+    source_ptr, source_llvm_type, source_count, name + ".from.tag", ctx);
   const auto target_tag = TranslateVariantTag(source_tag, map, name, ctx);
 
   // Zero the slot first: a wider target's payload tail is not
   // copied, and a target with no payload is all tag.
-  const auto target_slot = LlvmEntryAlloca(target_llvm_type, name + ".to.slot", ctx);
-  ctx->Builder.CreateStore(llvm::Constant::getNullValue(target_llvm_type), target_slot);
+  const auto target_slot = LlvmEntrySpill(llvm::Constant::getNullValue(target_llvm_type), name + ".to.slot", ctx);
   ctx->Builder.CreateStore(
     target_tag, GetVariantTagPtr(target_slot, target_llvm_type, name + ".to.tag.ptr", ctx));
 
@@ -166,14 +204,24 @@ auto spp::codegen::GetVariantTagPtr(
 
 /// [CHECKED]
 auto spp::codegen::LoadVariantTag(
-  llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type, Str const &name,
-  LlvmCtx *ctx) -> llvm::Value* {
+  llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
+  const std::uint64_t member_count, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
   // The tag is the first field, before the payload: its pointer, then the
   // value underneath.
   const auto llvm_tag_ptr = GetVariantTagPtr(
     llvm_variant_ptr, llvm_variant_type, name + ".ptr", ctx);
   const auto llvm_tag_type = GetVariantTagType(ctx);
-  return ctx->Builder.CreateLoad(llvm_tag_type, llvm_tag_ptr, name);
+  const auto tag = ctx->Builder.CreateLoad(llvm_tag_type, llvm_tag_ptr, name);
+
+  // Every variant is built holding one of its members ("StoreVariant", or the
+  // zeroed slot of a re-tag), so the tag is one of theirs: "!range [0, n)" lets
+  // a switch or comparison over it drop the cases no member has.
+  if (member_count > 0) {
+    tag->setMetadata(llvm::LLVMContext::MD_range, llvm::MDNode::get(*ctx->Context, {
+      llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(llvm_tag_type, 0)),
+      llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(llvm_tag_type, member_count))}));
+  }
+  return tag;
 }
 
 /// [CHECKED]
@@ -212,50 +260,156 @@ auto spp::codegen::StoreVariant(
     GetVariantPayloadPtr(llvm_slot, llvm_variant_type, name + ".payload.ptr", ctx));
 }
 
+auto spp::codegen::MemberTagsIn(
+  TypeRef const &members_of, TypeRef const &in,
+  Scope const &scope) -> Opt<Vec<Pair<std::uint64_t, std::uint64_t>>> {
+  using namespace analyse::utils;
+  if (not type_predicates::IsTypeVariant(members_of, scope) or not type_predicates::IsTypeVariant(in, scope)) {
+    return Nullopt;
+  }
+  auto map = Vec<Pair<std::uint64_t, std::uint64_t>>();
+  const auto members = type_members::VariantMemberRefs(members_of, scope);
+  for (auto i = 0uz; i < members.size(); ++i) {
+    const auto tag = GetVariantIndexOfMember(in, members[i], scope);
+    if (not tag.has_value()) { return Nullopt; }
+    map.emplace_back(static_cast<std::uint64_t>(i), *tag);
+  }
+  return map;
+}
+
 /// [CHECKED]
 auto spp::codegen::WidenVariant(
   llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
   Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
-  using namespace analyse::utils;
-  // If the source or the target is not a variant, then no widening can take
-  // place.
-  if (not type_predicates::IsTypeVariant(target, scope)
-    or not type_predicates::IsTypeVariant(source, scope)) {
-    return nullptr;
-  }
-
-  // Where each of the source's members sits in the target. Any member the
-  // target lacks means this is not a widening.
-  auto map = Vec<Pair<std::uint64_t, std::uint64_t>>();
-  const auto source_members = type_members::VariantMemberRefs(source, scope);
-  for (auto i = 0uz; i < source_members.size(); ++i) {
-    const auto target_tag = GetVariantIndexOfMember(target, source_members[i], scope);
-    if (not target_tag.has_value()) { return nullptr; }
-    map.emplace_back(static_cast<std::uint64_t>(i), *target_tag);
-  }
-  return RetagVariant(source_ptr, source, target, map, name, ctx);
+  // Where each of the source's members sits in the target: one the target
+  // lacks means this is not a widening. The map is source tag to target tag.
+  const auto map = MemberTagsIn(source, target, scope);
+  if (not map.has_value()) { return nullptr; }
+  return RetagVariant(source_ptr, source, target, *map, scope, name, ctx);
 }
 
 /// [CHECKED]
 auto spp::codegen::NarrowVariant(
   llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
   Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  // Where each of the target's members sits in the source: one the source
+  // lacks means this is not a sub-variant. Swapped, so the map is source tag
+  // to target tag, as widening's is.
+  auto map = MemberTagsIn(target, source, scope);
+  if (not map.has_value()) { return nullptr; }
+  for (auto &[from, into] : *map) { std::swap(from, into); }
+  return RetagVariant(source_ptr, source, target, *map, scope, name, ctx);
+}
+
+auto spp::codegen::NarrowedLevel(
+  TypeAst const &pattern, TypeAst const &alt,
+  Scope const &scope) -> Pair<Shared<TypeAst>, Shared<TypeAst>> {
   using namespace analyse::utils;
-  // If the source or the target is not a variant, then no narrowing can take
-  // place.
-  if (not type_predicates::IsTypeVariant(target, scope)
-    or not type_predicates::IsTypeVariant(source, scope)) {
-    return nullptr;
+  const auto arg_at = [](TypeAst const &t, const std::size_t i) -> Shared<TypeAst> {
+    auto const &args = t.LastTypePart()->GnArgGroup->Args;
+    return i < args.size() ? args[i]->TypeVal : nullptr;
+  };
+
+  for (auto i = 0uz; i < pattern.LastTypePart()->GnArgGroup->Args.size(); ++i) {
+    const auto p = arg_at(pattern, i);
+    const auto a = arg_at(alt, i);
+    // An argument can be absent on either side: the accessor above reads "TypeVal", which a comp argument
+    // does not have, and the two argument lists need not be the same length.
+    if (p == nullptr or a == nullptr) { continue; }
+
+    // Check that a variant is being considered, and that
+    // we don't have a direct (non-narrowing) match.
+    if (not type_predicates::IsTypeVariant(TypeRef::ForKindCheck(*a, scope), scope)) { continue; }
+    const auto a_ref = TypeRef::Of(*a, scope);
+    const auto p_ref = TypeRef::Of(*p, scope);
+    if (type_compare::TypeEq(a_ref, p_ref, scope, scope)) { continue; }
+    if (GetVariantIndexOfMember(a_ref, p_ref, scope).has_value()) {
+      return {p, a};
+    }
+  }
+  return {nullptr, nullptr};
+}
+
+auto spp::codegen::NarrowFlowSymbol(
+  analyse::scopes::VariableSymbol &flow, analyse::scopes::VariableSymbol const &cond, Shared<TypeAst> pattern_type,
+  Scope const &scope, Str const &label, LlvmCtx *ctx) -> void {
+  const auto payload = NarrowedPayloadPtr(cond.LlvmInfo->Alloca, cond.Type, std::move(pattern_type), scope, label, ctx);
+  flow.LlvmInfo = MakeShared<LlvmVarSymbolInfo>();
+  flow.LlvmInfo->Alloca = payload;
+}
+
+auto spp::codegen::NarrowedPayloadPtr(
+  llvm::Value *subject_ptr, Shared<TypeAst> subject_type, Shared<TypeAst> pattern_type,
+  Scope const &scope, Str const &label, LlvmCtx *ctx) -> llvm::Value* {
+  using namespace analyse::utils;
+  const auto uid = "." + spp::utils::Uid();
+
+  // A borrowed subject's storage holds the address of the
+  // variant rather than the variant.
+  auto variant_ptr = subject_ptr;
+  if (subject_type->GetConvention() != nullptr) {
+    variant_ptr = ctx->Builder.CreateLoad(
+      ctx->Builder.getPtrTy(), variant_ptr, label + ".subject" + uid);
   }
 
-  // Where each of the target's members sits in the source. Any member the
-  // source lacks means this is not a sub-variant.
-  auto map = Vec<Pair<std::uint64_t, std::uint64_t>>();
-  const auto target_members = type_members::VariantMemberRefs(target, scope);
-  for (auto i = 0uz; i < target_members.size(); ++i) {
-    const auto source_tag = GetVariantIndexOfMember(source, target_members[i], scope);
-    if (not source_tag.has_value()) { return nullptr; }
-    map.emplace_back(*source_tag, static_cast<std::uint64_t>(i));
+  // Each level of the pattern selects a member of the subject
+  // it applies to, whose payload is the subject of the level
+  // below ("Some[Some[T]]" on "Opt[Opt[T]]"). The walk lands on
+  // the innermost payload, which is where the narrowed bindings
+  // live.
+  auto current_ptr = variant_ptr;
+
+  for (auto level = 0uz; ; ++level) {
+    // Named per level, and that matters: several values are
+    // emitted for each one, and this build of llvm does not
+    // handle a repeated value name well - reusing a single
+    // uid across the levels made the whole pattern miscompile,
+    // non-deterministically.
+    const auto level_uid = uid + "." + std::to_string(level);
+    const auto llvm_subject_ty = scope.FindTypeSymbol(
+      subject_type->WithoutConvention().get())->LlvmInfo->LlvmType;
+    SPP_ASSERT(llvm_subject_ty != nullptr);
+
+    // A variant can hold a borrow as a member in its own
+    // right ("&S32 or GenDone", which is what resuming a
+    // "Gen[&S32]" gives), and then the convention is part
+    // of what identifies the member rather than something
+    // attached to the pattern, so the exact type is tried
+    // first.
+    const auto subject_ref = TypeRef::Of(*subject_type, scope);
+    const auto pattern_ref = TypeRef::Of(*pattern_type, scope);
+    auto tag = GetVariantIndexOfMember(
+      subject_ref, pattern_ref, scope);
+    if (not tag.has_value()) {
+      tag = GetVariantIndexOfMember(
+        subject_ref, pattern_ref.WithoutConvention(), scope);
+    }
+
+    // A pattern naming several of the subject's members at once
+    // ("is Opt[S32](..)" on "Some[S32] or None or GenDone") is
+    // not one member, so it binds the value re-tagged as that
+    // narrower variant.
+    if (not tag.has_value()) {
+      // The pattern's tag check has already tested that the subject
+      // holds one of the pattern's members.
+      const auto narrowed = NarrowVariant(
+        current_ptr, TypeRef::Of(*subject_type->WithoutConvention(), scope),
+        pattern_ref.WithoutConvention(), scope, label + ".narrow" + level_uid, ctx);
+      if (narrowed != nullptr) { current_ptr = narrowed; }
+      break;
+    }
+
+    current_ptr = GetVariantPayloadPtr(
+      current_ptr, llvm_subject_ty, label + ".payload" + level_uid, ctx);
+
+    const auto alts = type_members::VariantMembers(
+      *subject_type->WithoutConvention(), scope);
+    if (*tag >= alts.size()) { break; }
+
+    auto [next_pattern, next_subject] = NarrowedLevel(*pattern_type, *alts[*tag], scope);
+    if (next_pattern == nullptr) { break; }
+    pattern_type = std::move(next_pattern);
+    subject_type = std::move(next_subject);
   }
-  return RetagVariant(source_ptr, source, target, map, name, ctx);
+  return current_ptr;
 }

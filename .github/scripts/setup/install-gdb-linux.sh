@@ -8,11 +8,7 @@ set -euo pipefail
 source .github/scripts/lib/verified-fetch.sh
 url="https://ftp.gnu.org/gnu/gdb/gdb-${GDB_VERSION}.tar.xz"
 work="${RUNNER_TEMP}/gdb"
-
-rm -rf "$work"
-mkdir -p "$work"
-verified_fetch "$url" "${work}/gdb.tar.xz" "$GDB_SHA256"
-tar xJf "${work}/gdb.tar.xz" -C "$work" --strip-components=1
+verified_extract "$url" "$GDB_SHA256" "$work" 1
 
 # The system python3, not the one setup-python put first on
 # PATH: gdb links its libpython, which has to be there at run

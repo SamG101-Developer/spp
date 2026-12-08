@@ -2,12 +2,16 @@ module;
 #include <spp/macros.hpp>
 
 module spp.asts.closure_expression_capture_ast;
+import spp.analyse.scopes.scope;
+import spp.analyse.scopes.symbols;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
+import spp.asts.identifier_ast;
 import spp.asts.token_ast;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
@@ -20,6 +24,17 @@ spp::asts::ClosureExpressionCaptureAst::ClosureExpressionCaptureAst(
 }
 
 spp::asts::ClosureExpressionCaptureAst::~ClosureExpressionCaptureAst() = default;
+
+auto spp::asts::ClosureExpressionCaptureAst::ConsumesCapture(
+  Scope const &scope) const -> bool {
+  // A capture written as a borrow ("caps &x") lends; a copyable
+  // value is copied in, so the outer variable and the closure each
+  // have their own. Anything else, a borrow variable included, is
+  // moved in ("TypeRef::IsCopy").
+  if (Conv != nullptr) { return false; }
+  const auto sym = scope.FindVarSymbol(Val->To<IdentifierAst>());
+  return sym == nullptr or sym->IsBorrow() or not sym->TypeRefIn(scope).IsCopy();
+}
 
 auto spp::asts::ClosureExpressionCaptureAst::PosStart() const -> std::size_t {
   // Use the convention or the value.

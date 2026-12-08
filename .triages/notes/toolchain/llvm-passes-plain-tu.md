@@ -1,7 +1,7 @@
 ---
 name: llvm-passes-plain-tu
 description: "The pipeline and s++'s passes are plain TUs (PassBuilder.h TU-local entity, fixed in LLVM 24 by #233326): one header llvm_passes.hpp, sources in codegen/llvm_passes/; never forward declare llvm::Value in it (GCC)"
-updated: 2026-11-12
+updated: 2026-12-03
 ---
 
 The optimisation pipeline and the passes s++ adds to it are plain TUs that `#include` LLVM, not modules: `LoopPassManager.h`, reached through
@@ -41,7 +41,9 @@ tried.
 **How to apply:** new LLVM code goes in a module and gets what it needs exported from `headers/wrappers/llvm.ixx`,
 including free operators (`operator==`/`+` on StringRef/Twine are exported there; ADL needs them). Only code that
 builds a pass pipeline or defines a pass goes in `llvm_passes/`. On the LLVM 24 bump they can all become modules; recheck any LLVM
-header added to them since with the same kind of probe (upstream-watch U25).
+header added to them since with the same kind of probe (upstream-watch U25). Until then a pass cannot reuse a codegen
+module's helper (it would import `llvm`), so a few are copied on the pass side with a Todo for the bump
+(`EntryAlloca` in `llvm_pass_large_aggregates.cpp`, a copy of `LlvmEntryAlloca` without the `LlvmCtx`).
 See [[llvm-module-wrapper-exports]].
 
 **Its functions take `void*` for `llvm::Module` and `llvm::TargetMachine` (2026-11-12), and must until it is a module.**

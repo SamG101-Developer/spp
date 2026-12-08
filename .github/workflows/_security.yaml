@@ -16,10 +16,19 @@ on:
 
 permissions: { }
 
+# harden-runner allow-lists; check-workflows.py keeps each set the same in every workflow.
+env:
+  SPP_CI_EGRESS_GITHUB: >-
+    api.github.com:443
+    codeload.github.com:443
+    github.com:443
+    objects.githubusercontent.com:443
+    release-assets.githubusercontent.com:443
+
 jobs:
   osv:
     name: OSV Dependency Scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read          # read the dependency manifests
@@ -79,7 +88,7 @@ jobs:
 
   secrets:
     name: Secret Scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read          # read the tree and its history
@@ -91,11 +100,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
       # Full history unconditionally: the nightly scan reads every
       # reachable commit, and a depth chosen by an expression is a
@@ -132,7 +137,7 @@ jobs:
   dependency-review:
     name: Dependency Review
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -143,11 +148,7 @@ jobs:
           egress-policy: block
           disable-sudo: true
           allowed-endpoints: >
-            api.github.com:443
-            codeload.github.com:443
-            github.com:443
-            objects.githubusercontent.com:443
-            release-assets.githubusercontent.com:443
+            ${{ env.SPP_CI_EGRESS_GITHUB }}
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

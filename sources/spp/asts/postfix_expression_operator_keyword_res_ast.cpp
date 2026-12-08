@@ -11,6 +11,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -110,17 +111,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
   _GenRef = MakeShared<TypeRef>(gen);
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
-  auto send = MakeUnique<IdentifierAst>(PosStart(), "send");
-  auto field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
-    nullptr, std::move(send));
-  field->Source.Lowered = true;
-  auto member_access = PostfixExpressionAst::NewOverAnalysedLhs(
-    AstClone(Lhs), std::move(field));
-  auto func_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
-    nullptr, std::move(FnArgGroup), nullptr);
-  func_call->Source.OriginalExpr = this;
-  _MappedFn = MakeUnique<PostfixExpressionAst>(std::move(member_access), std::move(func_call));
-  _MappedFn->Stage7_AnalyseSemantics(sm, meta);
+  _MappedFn = analyse::utils::operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), "send", std::move(FnArgGroup), sm, meta, true);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
@@ -131,16 +123,17 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   auto const *const lhs_name = Lhs->To<IdentifierAst>();
   auto *const gen_sym = lhs_name != nullptr ? sm->CurrentScope->FindVarSymbolOutermost(*lhs_name).first : nullptr;
 
-  // Resuming the generator ends every "&mut" borrow it yielded
-  // before: the next yield may be the same element, and two
-  // live "&mut" borrows of one element would alias. Using one
-  // afterwards reads as using memory moved by this resume. Each
-  // is a loan on the generator, held by the binding it went to
-  // (a name rebound since is a new symbol, holding nothing).
+  // Resuming the generator ends every borrow it yielded before:
+  // a borrow into its frame ("gen &a" of a local) is left
+  // pointing at whatever the frame does next, and two live "&mut"
+  // borrows of one element would alias. Using one afterwards reads
+  // as using memory moved by this resume. Each is a loan on the
+  // generator, held by the binding it went to (a name rebound
+  // since is a new symbol, holding nothing).
   auto &loans = memory_state::LoansOf(*sm->CurrentScope);
   if (gen_sym != nullptr) {
     loans |= genex::actions::remove_if([&](auto const &loan) {
-      const auto ends = loan.Yielded and loan.Borrowed.Of.has_value() and loan.Borrowed.Of->Root == gen_sym;
+      const auto ends = loan.Yielded and memory_state::RootOf(loan) == gen_sym;
       if (ends) { memory_state::StateOf(*sm->CurrentScope, *loan.Holder).MovedBy(*this); }
       return ends;
     });
@@ -149,15 +142,18 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // Forward the memory check to the mapped function, which will check the arguments, and the function call.
   _MappedFn->Stage8_CheckMemory(sm, meta);
 
-  // A "&mut" borrow this resume yields, bound to a name, is a
-  // loan on the generator until the next resume.
+  // A borrow this resume yields, bound to a name, is a loan on the
+  // generator until its next resume, drop or move: it may point
+  // into the generator's frame. It may point into what the
+  // generator borrows too ("gen &self.s"), so it holds those loans
+  // as well: moving the owner is refused while it is used.
   const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm->CurrentScope, *meta) : nullptr;
   if (holder != nullptr) {
-    const auto yield_ref = marker_sups::GenYieldOf(*_GenRef);
-    if (yield_ref.Conv == ConventionTag::MUT) {
-      loans.emplace_back(memory_state::MakeLoan(
-        regions::PlaceAtOf(*Lhs, *sm->CurrentScope), true, holder, true,
-        holder == meta->AssignmentTargetSymbol));
+    if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
+      loans.emplace_back(memory_state::Loan{
+        .Borrowed = regions::PlaceAtOf(*Lhs, *sm->CurrentScope), .IsMut = yield_ref.Conv == ConventionTag::MUT,
+        .Holder = holder, .Yielded = true, .Pending = mem_utils::IsBeingDeclared(holder, *meta)});
+      memory_state::ShareLoans(loans, *gen_sym, *holder, true);
     }
   }
 }
@@ -169,67 +165,30 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // store the potential argument into the send slot of the
   // env, resume the coroutine, then use the yielded value.
 
-  // Step 0: Retrieve the correct generator environment from
-  // the llvm context, keyed by the address of the generator's
-  // storage. The left-hand-side is not necessarily a bare
-  // identifier - it can be a field, an element, or a temporary -
-  // so it is resolved to an address rather than to a symbol.
+  // Step 0: the generator's storage. The left-hand-side is not
+  // necessarily a bare identifier - it can be a field, an
+  // element, or a temporary - so it is resolved to an address
+  // rather than to a symbol.
   const auto llvm_generator_addr = codegen::LlvmAddrOf(*Lhs, sm, meta, ctx);
-  const auto llvm_generator_it = ctx->LlvmGenerators.find(llvm_generator_addr);
 
-  // A generator that was produced by a coroutine call in this function was registered when that call was generated.
-  // One that arrived as a value was not: "loop item in self", inside a coroutine taking another generator as "self",
-  // resumes something this function never called. Its handle is not lost though - it is the first field of the
-  // generator value itself, which is exactly what the call site extracts before registering - so rebuild the
-  // environment from the value in storage, the same way and with the same field.
-  //
-  // The registered handle is the call's own SSA value, which only
-  // dominates uses in the block it was made in: a generator that
-  // was assigned in a "case" branch is resumed after the merge,
-  // so anywhere else the handle is reloaded from storage instead.
-  const auto registered_is_local = [&] {
-    if (llvm_generator_it == ctx->LlvmGenerators.end()) { return false; }
-    const auto inst = llvm::dyn_cast<llvm::Instruction>(llvm_generator_it->second->Handle);
-    return inst == nullptr or inst->getParent() == ctx->Builder.GetInsertBlock();
-  }();
-
-  auto rebuilt_generator = Unique<codegen::LlvmGenerator>(nullptr);
-  if (not registered_is_local) {
-    const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-    const auto lhs_type_sym = lhs_ref.Symbol;
-
-    const auto no_env_msg = Str(
-      "No generator environment was registered for this resumption, "
-      "and none could be rebuilt from the value. The resumed value is "
-      "generator-typed but carries no coroutine handle, so there is "
-      "nothing to resume");
-    if (lhs_type_sym == nullptr or lhs_type_sym->LlvmInfo->LlvmType == nullptr) {
-      Ice(*this, *sm->CurrentScope, no_env_msg);
-    }
-
-    // "Gen"/"GenOnce" lower to the handle itself, a plain
-    // pointer, so there is no struct to index into - the
-    // storage holds the handle directly. That is the shape a
-    // "Gen" returned by an ordinary function has. A class
-    // superimposing one carries it in its first field.
-    const auto llvm_gen_type = lhs_type_sym->LlvmInfo->LlvmType;
-    const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(
-      lhs_ref.WithoutConvention(), *sm->CurrentScope)
-      ? llvm_generator_addr
-      : ctx->Builder.CreateStructGEP(
-        llvm_gen_type, llvm_generator_addr, codegen::GetPhysicalFieldIndex(*lhs_type_sym->LlvmInfo, 0),
-        "gen.handle.slot");
-    const auto llvm_handle = ctx->Builder.CreateLoad(
-      llvm::PointerType::get(*ctx->Context, 0), llvm_handle_ptr, "gen.handle");
-
-    rebuilt_generator = MakeUnique<codegen::LlvmGenerator>();
-    rebuilt_generator->Handle = llvm_handle;
-    rebuilt_generator->State = codegen::GetLlvmGeneratorStateFromHandle(llvm_handle, ctx);
+  // The handle is read from the generator's storage at every "res": it lowers to the handle itself ("Gen", "GenOnce",
+  // a plain pointer, so the storage holds it directly) or carries it in its first field (a class superimposing one).
+  // Read here, it dominates the use wherever the generator was made: in this function, in a "case" branch before the
+  // merge, or by a caller ("loop item in self", a generator taken as "self").
+  const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
+  const auto lhs_type_sym = lhs_ref.Symbol;
+  if (lhs_type_sym == nullptr or lhs_type_sym->LlvmInfo->LlvmType == nullptr) {
+    Ice(*this, *sm->CurrentScope, "a resumed generator-typed value has no layout, so no coroutine handle to resume");
   }
-
-  const auto &llvm_generator_env = rebuilt_generator != nullptr
-    ? rebuilt_generator
-    : llvm_generator_it->second;
+  const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(lhs_ref.WithoutConvention(), *sm->CurrentScope)
+    ? llvm_generator_addr
+    : codegen::EmitPartPtr(
+      lhs_type_sym->LlvmInfo->LlvmType, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot",
+      ctx);
+  const auto llvm_handle = ctx->Builder.CreateLoad(ctx->Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
+  auto llvm_generator_env = MakeUnique<codegen::LlvmGenerator>();
+  llvm_generator_env->Handle = llvm_handle;
+  llvm_generator_env->State = codegen::GetLlvmGeneratorStateFromHandle(llvm_handle, ctx);
 
   // The yielded value is read with the yield type's own layout, because that is what the "gen" expression stored
   // into the slot. Reading the slot's raw cell type instead would hand back eight bytes whatever the yield type is,
@@ -240,9 +199,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   const auto is_once = marker_sups::IsGenOnce(gen, *sm->CurrentScope);
   const auto llvm_yield_ty = codegen::GetLlvmTypeOf(yield_ref, ctx);
 
-  const auto send_ref = is_once
-    ? TypeRef::Of(*generate::common_types_precompiled::VOID, *sm->CurrentScope)
-    : gen.Symbol->TypeArgRef("Send");
+  const auto send_ref = marker_sups::GenSendOf(gen, *sm->CurrentScope);
   const auto llvm_send_ty = codegen::GetLlvmTypeOf(send_ref, ctx);
   const auto llvm_gen_state_ty = codegen::CreateLlvmGeneratorStateType(llvm_yield_ty, llvm_send_ty, ctx);
 

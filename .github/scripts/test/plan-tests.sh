@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Expand a lane's test matrix: one gtest cell per mode, and per
-# shard where the lane shards (each carrying the shard count),
-# then one cell for the rest - STL conformance, the codegen
-# checks, and on Linux valgrind and the differential suite -
-# which the test job runs side by side, all against one build.
+# Expand a lane's test matrices: "tests", one gtest cell per mode,
+# and per shard where the lane shards (each carrying the shard
+# count); and "extras", one cell for the rest - STL conformance,
+# the codegen checks, and on Linux valgrind and the differential
+# suite - which _lane.yaml runs after the gtest cells, so it never
+# holds a runner a gtest shard is waiting for. "extras" is empty
+# when the lane has none.
 set -euo pipefail
 
 # These land in GITHUB_OUTPUT as JSON, so they are
@@ -16,21 +18,21 @@ done
 read -ra mode_list <<< "$MODES"
 [ "${#mode_list[@]}" -gt 0 ] || { echo "::error::no test modes"; exit 1; }
 
-# The suites beyond gtest: name, label, timeout, advisory.
+# The suites beyond gtest: name, label, advisory.
 # STL conformance runs once per lane: it never reads
 # SPP_TEST_MODE. Valgrind and the differential suite are Linux
 # only. The codegen checks run on every lane, each check on the
 # platforms its "# platforms:" line names (tests/codegen/run.sh).
 # All three are advisory until each has run clean for a while.
 extras=()
-[ "$STL" = true ] && extras+=("stl|STL Conformance|90|false")
-[[ "$OS" == ubuntu* && "$VALGRIND" = true ]] && extras+=("valgrind|Valgrind Conformance|90|true")
-[ "$CODEGEN" = true ] && extras+=("codegen|Codegen Checks|90|true")
-[[ "$OS" == ubuntu* && "$DIFFERENTIAL" = true ]] && extras+=("differential|Differential Suite|90|true")
+[ "$STL" = true ] && extras+=("stl|STL Conformance|false")
+[[ "$OS" == ubuntu* && "$VALGRIND" = true ]] && extras+=("valgrind|Valgrind Conformance|true")
+[ "$CODEGEN" = true ] && extras+=("codegen|Codegen Checks|true")
+[[ "$OS" == ubuntu* && "$DIFFERENTIAL" = true ]] && extras+=("differential|Differential Suite|true")
 
 entries=()
-add() {  # suites label timeout advisory [mode shard]
-  entries+=("{\"suites\":\"$1\",\"label\":\"$2\",\"timeout\":$3,\"advisory\":$4,\"mode\":\"${5:-}\",\"shard\":${6:-0},\"shards\":${SHARD_COUNT}}")
+add() {  # suites label advisory [mode shard]
+  entries+=("{\"suites\":\"$1\",\"label\":\"$2\",\"advisory\":$3,\"mode\":\"${4:-}\",\"shard\":${5:-0},\"shards\":${SHARD_COUNT}}")
 }
 
 for mode in "${mode_list[@]}"; do
@@ -42,29 +44,37 @@ for mode in "${mode_list[@]}"; do
   for ((shard = 0; shard < SHARD_COUNT; shard++)); do
     label="GTest ${mode_label}"
     [ "$SHARD_COUNT" -gt 1 ] && label+=" $((shard + 1))/${SHARD_COUNT}"
-    add gtest "$label" 90 false "$mode" "$shard"
+    add gtest "$label" false "$mode" "$shard"
   done
 done
+
+matrix() { echo "{\"include\":[$(IFS=,; echo "${entries[*]}")]}"; }
+tests="$(matrix)"
+gtest_cells="${#entries[@]}"
 
 # The rest share one cell, named by each suite's first word
 # ("STL + Valgrind + Codegen + Differential"), or its whole
 # label when alone. It is advisory only if every suite in it
 # is; an advisory suite beside a required one stays advisory
 # through its own step's continue-on-error.
+entries=()
 if [ "${#extras[@]}" -gt 0 ]; then
-  suites="" label="" timeout=0 advisory=true
+  suites="" label="" advisory=true
   for extra in "${extras[@]}"; do
-    IFS='|' read -r name name_label name_timeout name_advisory <<< "$extra"
+    IFS='|' read -r name name_label name_advisory <<< "$extra"
     suites+="${suites:+ }${name}"
     label+="${label:+ + }${name_label%% *}"
-    [ "$name_timeout" -gt "$timeout" ] && timeout="$name_timeout"
     [ "$name_advisory" = false ] && advisory=false
   done
   [ "${#extras[@]}" -eq 1 ] && label="$name_label"
-  add "$suites" "$label" "$timeout" "$advisory"
+  add "$suites" "$label" "$advisory"
 fi
 
-tests="{\"include\":[$(IFS=,; echo "${entries[*]}")]}"
-echo "tests=${tests}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
+extras_matrix=""
+[ "${#entries[@]}" -gt 0 ] && extras_matrix="$(matrix)"
+{
+  echo "tests=${tests}"
+  echo "extras=${extras_matrix}"
+} >> "${GITHUB_OUTPUT:-/dev/stdout}"
 
-echo "test jobs: ${#entries[@]}"
+echo "test jobs: ${gtest_cells} gtest, ${#entries[@]} extras"

@@ -8,6 +8,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.sup_blocks;
@@ -80,16 +81,12 @@ auto spp::analyse::utils::fn_values::GetFnValueName(
     // A method's overloads can be spread over several "sup" blocks
     // of its owner, so a non-generic owner's class scope is named,
     // which gathers the overloads from all of them.
-    const auto block = ext_scope->Parent;
-    const auto block_node = block->AstNode;
-    if (sup_blocks::IsSupBlock(block_node)) {
-      const auto owner_sym = block->FindHeadSymbol(*AstName(block_node));
-      if (owner_sym != nullptr and not owner_sym->IsGn() and owner_sym->LinkedScope != nullptr
-        and owner_sym->Type != nullptr and owner_sym->Type->GnParamGroup->Params.empty()) {
-        return {proto->Name, owner_sym->LinkedScope};
-      }
+    if (auto const *const owner_sym = sup_blocks::OwnerSymOf(*ext_scope->Parent); owner_sym != nullptr
+      and not owner_sym->IsGn() and owner_sym->LinkedScope != nullptr and owner_sym->Type != nullptr
+      and owner_sym->Type->GnParamGroup->Params.empty()) {
+      return {proto->Name, owner_sym->LinkedScope};
     }
-    return {proto->Name, block};
+    return {proto->Name, ext_scope->Parent};
   }
 
   // No overload block: a closure's mock, which has no name.
@@ -145,6 +142,11 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
     const auto target_out = target_generics->At("Out");
     if (own_args == nullptr or own_out == nullptr or target_args == nullptr or target_out == nullptr) { continue; }
 
+    // A variadic parameter of one element type ("..xs: S32") takes any number of arguments, which no function type's
+    // "Args" says: only an unbound pack's open tuple does ("..xs: Ts"). So no function type holds this overload.
+    if (proto->FnParamGroup->GetVariadicParam() != nullptr
+      and not type_compare::IsOpenTuple(TypeRef::Of(*own_args->TypeVal, *ext_scope), *ext_scope)) { continue; }
+
     // A generic overload binds its own generics off the target,
     // by identity, which is why its own signature is the pattern.
     // Either way the signature is then checked exactly.
@@ -158,13 +160,13 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
       if (param->IsCompParam()) {
         auto const *const sym = ext_scope->FindVarSymbol(IdentifierAst::FromType(*param->Name).get());
         if (sym != nullptr and sym->Kind == VariableKind::GnCompArg) {
-          inferred.CompParams.emplace_back(sym->ParamId(), ext_scope->CompIdOfSymbol(*sym));
+          inferred.Bind(sym->ParamId(), ext_scope->CompIdOfSymbol(*sym));
         }
         continue;
       }
       auto const *const sym = ext_scope->FindTypeSymbol(param->Name.get());
       if (sym != nullptr and sym->Kind == TypeKind::GnTypeArg) {
-        inferred.TypeParams.emplace_back(sym->ParamId(), ext_scope->TypeIdOfSymbol(*sym));
+        inferred.Bind(sym->ParamId(), ext_scope->TypeIdOfSymbol(*sym));
       }
     }
     if (not own_params.empty()) {
@@ -180,7 +182,7 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
 
     // Only its own generics, each of which has to be bound.
     const auto bindings = scopes::BindingsFor(inferred, *proto->GnParamGroup);
-    if (bindings.TypeParams.size() + bindings.CompParams.size() != own_params.size()) { continue; }
+    if (bindings.Size() != own_params.size()) { continue; }
 
     // Its own signature with what it inferred bound, read where the target is.
     const auto read = [&](TypeAst const &own) { return type_resolution::ReadType(own, ExprSubst::Across(*ext_scope, bindings, func_scope)); };
@@ -205,6 +207,10 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
 auto spp::analyse::utils::fn_values::InstantiateFnValue(
   TypeRef const &value, TypeRef const &target,
   ScopeManager *sm, CompilerMetaData *meta) -> void {
+
+  // A borrow coerced into a borrow of a "dyn" type needs the value's type's
+  // copy of each of its vtable's slots.
+  dyn_dispatch::RequireVtable(value, target, sm, meta);
 
   // A tuple or an array holds its function values element by
   // element, as "codegen::CoerceToSlot" builds them: "(f, 1)"

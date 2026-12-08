@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.regions;
 import spp.asts.ast;
+import spp.asts.identifier_ast;
 import spp.utils.ice;
 import spp.utils.ptr;
 import genex;
@@ -22,6 +23,12 @@ use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
 
 namespace spp::analyse::utils::memory_state {
+  /// "state" of "sym" with every owned part taken off it, settled
+  /// into a whole move (the first part's move as the witness).
+  static auto SettleFullyTaken(
+    MemoryState state, VariableSymbol const &sym,
+    Scope const &scope) -> MemoryState;
+
   /// What a borrow is compared by across paths: its place (the
   /// root variable and steps, so a shadowed name is another
   /// place), or what it was written as if it names none. Each
@@ -34,14 +41,17 @@ namespace spp::analyse::utils::memory_state {
 
   /// A loan, compared across paths: its holder, the place
   /// borrowed, and how.
-  static auto KeyOf(Loan const &loan) -> Tup<VariableSymbol const*, BorrowKey, bool, bool>;
+  static auto KeyOf(
+    Loan const &loan) -> Tup<VariableSymbol const*, BorrowKey, bool, bool>;
 
   /// The loan in "loans" that is "loan", if any.
-  static auto FindLoan(LoanSet &loans, Loan const &loan) -> Loan*;
+  static auto FindLoan(
+    LoanSet const &loans, Loan const &loan) -> Loan const*;
 
   /// Whether two partial moves took the same part: the same
   /// place ("PartMovedBy" records none without one).
-  static auto SamePart(regions::PlaceAt const &lhs, regions::PlaceAt const &rhs) -> bool;
+  static auto SamePart(
+    regions::PlaceAt const &lhs, regions::PlaceAt const &rhs) -> bool;
 
   /// Whether "parts" holds "part". A "contains" function with
   /// a custom equality test ("SamePart").
@@ -52,7 +62,8 @@ namespace spp::analyse::utils::memory_state {
   /// it already is. An "add element if unique", with a custom
   /// equality test ("SamePart").
   static auto AddMaybePart(
-    Vec<MaybeMovedPart> &maybe, regions::PlaceAt const &part, PathsDisagree const &paths) -> void;
+    Vec<MaybeMovedPart> &maybe, regions::PlaceAt const &part,
+    PathsDisagree const &paths) -> void;
 }
 
 auto spp::analyse::utils::memory_state::BorrowKeyOf(
@@ -62,19 +73,22 @@ auto spp::analyse::utils::memory_state::BorrowKeyOf(
     : BorrowKey(borrow.Site->ToString());
 }
 
-auto spp::analyse::utils::memory_state::KeyOf(Loan const &loan) -> Tup<VariableSymbol const*, BorrowKey, bool, bool> {
+auto spp::analyse::utils::memory_state::KeyOf(
+  Loan const &loan) -> Tup<VariableSymbol const*, BorrowKey, bool, bool> {
   return {loan.Holder, BorrowKeyOf(loan.Borrowed), loan.IsMut, loan.Yielded};
 }
 
-auto spp::analyse::utils::memory_state::FindLoan(LoanSet &loans, Loan const &loan) -> Loan* {
+auto spp::analyse::utils::memory_state::FindLoan(
+  LoanSet const &loans, Loan const &loan) -> Loan const* {
   const auto key = KeyOf(loan);
-  for (auto &x : loans) {
+  for (auto const &x : loans) {
     if (KeyOf(x) == key) { return &x; }
   }
   return nullptr;
 }
 
-auto spp::analyse::utils::memory_state::SamePart(regions::PlaceAt const &lhs, regions::PlaceAt const &rhs) -> bool {
+auto spp::analyse::utils::memory_state::SamePart(
+  regions::PlaceAt const &lhs, regions::PlaceAt const &rhs) -> bool {
   return *lhs.Of == *rhs.Of;
 }
 
@@ -86,7 +100,8 @@ auto spp::analyse::utils::memory_state::HoldsPart(
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::AddMaybePart(
-  Vec<MaybeMovedPart> &maybe, regions::PlaceAt const &part, PathsDisagree const &paths) -> void {
+  Vec<MaybeMovedPart> &maybe, regions::PlaceAt const &part,
+  PathsDisagree const &paths) -> void {
   if (genex::any_of(maybe, [&](auto const &x) { return SamePart(x.Part, part); })) { return; }
   maybe.emplace_back(MaybeMovedPart{.Part = part, .Paths = paths});
 }
@@ -98,16 +113,15 @@ auto spp::analyse::utils::memory_state::MemoryState::InitializedBy(
   // Set the initialisation asts, and clean the "moved" ast.
   // This state has been "given" a value.
   AstInitialization = &ast;
-  AstInitializationOrigin = &ast;
+  AstLastInitialization = &ast;
   AstMoved = nullptr;
   Given = true;
 
-  // Clear the "maybe init" flag, nothing is owed as this is
-  // a fresh value, and there are no partial moves.
-  // Todo: PartialMoves.clear()?
+  // A fresh value: nothing is taken out of it, or apart, on any path.
   MaybeInit = Nullopt;
-  OwesNothing = false;
+  PartialMoves.clear();
   MaybePartialMoves.clear();
+  TakenApart.clear();
 }
 
 auto spp::analyse::utils::memory_state::MemoryState::MovedBy(
@@ -117,11 +131,12 @@ auto spp::analyse::utils::memory_state::MemoryState::MovedBy(
   AstMoved = &ast;
   AstInitialization = nullptr;
 
-  // Clear the partial moves, the "maybe init" and the "maybe
-  // partial moves" too.
+  // Clear the partial moves, the "maybe init", the "maybe
+  // partial moves" and what was taken apart too.
   PartialMoves.clear();
   MaybeInit = Nullopt;
   MaybePartialMoves.clear();
+  TakenApart.clear();
 }
 
 auto spp::analyse::utils::memory_state::MemoryState::PartMovedBy(
@@ -138,21 +153,19 @@ auto spp::analyse::utils::memory_state::MemoryState::PartMovedBy(
   PartialMoves.emplace_back(part);
 }
 
+auto spp::analyse::utils::memory_state::MemoryState::TakenApartAt(
+  regions::PlaceAt const &place) -> void {
+  if (not place.Of.has_value()) { Ice(*place.Site, "a destructure took apart no place"); }
+  if (not HoldsPart(TakenApart, place)) { TakenApart.emplace_back(place); }
+}
+
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::MemoryState::RemovePartialMoves(
-  Ast const &ast, Scope const *scope) -> void {
-  // Determine a "place" for the ast to represent the root
-  // symbol and sny steps into it. If there is no scope, the
-  // region cannot be completed => nullopt.
-  const auto written = scope != nullptr
-    ? regions::PlaceOf(ast, *scope)
-    : Nullopt;
-
+  regions::Place const &written) -> void {
   // A partial move is written over if what is written is its
-  // place. Writing something that is no place (a temporary's
-  // attribute) puts nothing back.
+  // place.
   const auto is_written = [&](regions::PlaceAt const &move) {
-    return written.has_value() and *move.Of == *written;
+    return *move.Of == written;
   };
 
   // Filter off the partial moves that are written. Do the
@@ -160,6 +173,12 @@ auto spp::analyse::utils::memory_state::MemoryState::RemovePartialMoves(
   PartialMoves |= genex::actions::remove_if(is_written);
   MaybePartialMoves |= genex::actions::remove_if(
     [&](auto const &maybe) { return is_written(maybe.Part); });
+
+  // A part written over whole is a fresh value: nothing in it is
+  // taken apart any more.
+  TakenApart |= genex::actions::remove_if([&](auto const &place) {
+    return *place.Of == written or regions::Relate(written, *place.Of) == regions::MemRegionRelation::Contains;
+  });
 }
 
 spp::analyse::utils::memory_state::BodyFlow::BodyFlow(
@@ -174,72 +193,65 @@ spp::analyse::utils::memory_state::BodyFlow::~BodyFlow() {
 
 auto spp::analyse::utils::memory_state::MemoryInfo::Clone() const
   -> Unique<MemoryInfo> {
-  auto out = MakeUnique<MemoryInfo>();
-  static_cast<MemoryState&>(*out) = *this;
-  out->AstBorrowed = AstBorrowed;
-  return out;
+  return MakeUnique<MemoryInfo>(*this);
 }
 
 SPP_MOD_END
 
+auto spp::analyse::utils::memory_state::JoinedSymbols(
+  Scope const &scope, const Span<VariableSymbol* const> extra) -> Vec<VariableSymbol*> {
+  // Left out, as their state never changes from here: a constant or a
+  // function's mock (module-level), and a hidden temporary already
+  // ended (wholly moved: nothing can name one again). Temporaries and
+  // mocks were 97% of a join's symbols (std: 117 on average). The
+  // lookup can reach one symbol by more than one route.
+  auto const *const flow = FlowOf(scope);
+  const auto changes = [&](VariableSymbol const &sym) {
+    if (sym.Kind == scopes::VariableKind::Constant or sym.Kind == scopes::VariableKind::FnMock) { return false; }
+    if (sym.Kind != scopes::VariableKind::Temporary or flow == nullptr) { return true; }
+    const auto found = flow->States.find(&sym);
+    return found == flow->States.end() or found->second.AstMoved == nullptr or found->second.MaybeInit.has_value();
+  };
+  auto out = Vec<VariableSymbol*>();
+  auto seen = Set<VariableSymbol const*>();
+  const auto add = [&](VariableSymbol *sym) { if (seen.insert(sym).second) { out.emplace_back(sym); } };
+  for (auto *const sym : scope.GetAllVarSymbols()) { if (changes(*sym)) { add(sym); } }
+  if (flow != nullptr) {
+    for (auto const &[sym, _] : flow->States) { if (changes(*sym)) { add(const_cast<VariableSymbol*>(sym)); } }
+  }
+  for (auto *const sym : extra) { add(sym); }
+  return out;
+}
+
 auto spp::analyse::utils::memory_state::SnapshotSymbols(
   Vec<VariableSymbol*> const &syms, Scope const &scope) -> ScopeSnapshot {
-  // Create an empty snapshot and load it with the symbols and
-  // the symbols' states.
-  auto out = ScopeSnapshot();
-  for (const auto sym : syms) {
-    out.Symbols.emplace_back(sym->SharedFromThis<VariableSymbol>(), StateOf(scope, *sym));
-  }
-
-  // Assign the "flow" of the scope into snapshot. This can be
-  // nullptr if scope isn't in a function. Otherwise, bring
-  // across the symbols' states and the loans.
-  out.In = FlowOf(scope);
-  if (out.In != nullptr) {
-    out.States = out.In->States;
-    out.Loans = out.In->Loans;
-  }
-  return out;
+  // Each symbol gets its entry in the flow first ("StateOf" adds one for a symbol not yet touched), so the copy holds
+  // every one of them.
+  for (const auto sym : syms) { StateOf(scope, *sym); }
+  return SnapshotFlow(scope);
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::SnapshotFlow(
   Scope const &scope) -> ScopeSnapshot {
-  // Create a new snapshot object, and assign the scope's
-  // "flow" into the snapshot (pointer).
+  // Copy the symbols' states and the loans from the scope's
+  // "flow": snapshots are only taken inside a body ("case"
+  // branches, loops, edges), so there is always one.
   auto out = ScopeSnapshot();
-  out.In = FlowOf(scope);
-
-  // If the scope had no "flow", then snapshot the symbols
-  // from the scope into the scope's "flow".
-  if (out.In == nullptr) {
-    return SnapshotSymbols(scope.GetAllVarSymbols(), scope);
-  }
-
-  // Copy the symbols' states and the loans from the "flow"
-  // to the scope.
-  out.States = out.In->States;
-  out.Loans = out.In->Loans;
+  out.Flow = FlowOf(scope);
+  SPP_ASSERT(out.Flow != nullptr);
+  out.States = out.Flow->States;
+  out.Loans = out.Flow->Loans;
   return out;
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::RestoreSnapshot(
   ScopeSnapshot const &snapshot) -> void {
-  // Inside a body every symbol state and loan goes back
-  // (not the walk's loop and "defer" bookkeeping); outside
-  // one, each symbol's own state.
-  if (snapshot.In != nullptr) {
-    snapshot.In->States = snapshot.States;
-    snapshot.In->Loans = snapshot.Loans;
-    return;
-  }
-
-  // Move the state off the snapshot map into the symbol
-  // itself.
-  for (auto const &[sym, state] : snapshot.Symbols) {
-    static_cast<MemoryState&>(*sym->MemInfo) = state;
-  }
+  // Every symbol state and loan goes back (not the walk's loop
+  // bookkeeping).
+  snapshot.Flow->States = snapshot.States;
+  snapshot.Flow->Loans = snapshot.Loans;
 }
 
 /// [CHECKED]
@@ -252,13 +264,6 @@ auto spp::analyse::utils::memory_state::Join(
   for (auto const &maybe : other.MaybePartialMoves) {
     AddMaybePart(into.MaybePartialMoves, maybe.Part, maybe.Paths);
   }
-
-  // Nothing is owed where every path either moved the value
-  // or holds only a "Copy" one. Read before the witnesses.
-  const auto into_moved = into.AstInitialization == nullptr;
-  const auto other_moved = other.AstInitialization == nullptr;
-  const auto owes_nothing = (into_moved or into.OwesNothing)
-    and (other_moved or other.OwesNothing);
 
   // The "into" state is "maybe initialised" if there is a
   // mismatch in the initialisation or move state in the
@@ -282,11 +287,20 @@ auto spp::analyse::utils::memory_state::Join(
     return true;
   });
 
+  // Taken apart on one path and not the other, the value's own
+  // "drop" may or may not run: the paths disagree, so each path
+  // drops what it holds before they meet.
+  const auto apart_key = [](auto const &list) {
+    auto out = list | genex::views::transform([](auto const &x) { return *x.Of; }) | genex::to<Vec>();
+    genex::actions::sort(out);
+    return out;
+  };
+  if (apart_key(into.TakenApart) != apart_key(other.TakenApart)) { into.MaybeInit = here; }
+
   // An immutable given its value on any path cannot be given
   // another. The "given" is the initial initialisation so
   // from one path at least.
   into.Given = into.Given or other.Given;
-  into.OwesNothing = owes_nothing;
 }
 
 /// [CHECKED]
@@ -311,32 +325,16 @@ auto spp::analyse::utils::memory_state::SameShape(
   return (lhs.AstInitialization == nullptr) == (rhs.AstInitialization == nullptr)
     and (lhs.AstMoved == nullptr) == (rhs.AstMoved == nullptr)
     and lhs.MaybeInit.has_value() == rhs.MaybeInit.has_value()
-    and lhs.OwesNothing == rhs.OwesNothing
     and parts(lhs.PartialMoves, self) == parts(rhs.PartialMoves, self)
-    and parts(lhs.MaybePartialMoves, maybe_part) == parts(rhs.MaybePartialMoves, maybe_part);
-}
-
-/// [CHECKED]
-auto spp::analyse::utils::memory_state::MakeLoan(
-  regions::PlaceAt borrowed, const bool is_mut, VariableSymbol *holder,
-  const bool yielded, const bool pending) -> Loan {
-  // Build a loan based on the parameters passed into this
-  // function. This represents an escaping borrow.
-  auto loan = Loan();
-  loan.Borrowed = std::move(borrowed);
-  loan.IsMut = is_mut;
-  loan.Holder = holder;
-  loan.Yielded = yielded;
-  loan.Pending = pending;
-  return loan;
+    and parts(lhs.MaybePartialMoves, maybe_part) == parts(rhs.MaybePartialMoves, maybe_part)
+    and parts(lhs.TakenApart, self) == parts(rhs.TakenApart, self);
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::FlowOf(
   Scope const &scope) -> FlowState* {
-  // Move up through a scopes ancestors, until a flow is
-  // found, starting in the given scope. Outside any body there
-  // is none.
+  // Move up through a scopes ancestors, until a flow is found, starting in the
+  // given scope. Outside any body there is none.
   for (auto at = &scope; at != nullptr; at = at->Parent) {
     if (at->Flow != nullptr) { return at->Flow.get(); }
   }
@@ -346,9 +344,9 @@ auto spp::analyse::utils::memory_state::FlowOf(
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::StateOf(
   Scope const &scope, VariableSymbol const &sym) -> MemoryState& {
-  // Get the "flow" from the scope, and either get the symbols
-  // cached state, or look it up in the flow. The flow is
-  // nullptr when we aren't in a function/body.
+  // Get the "flow" from the scope, and either get the symbols cached state, or
+  // look it up in the flow. The flow is nullptr when we aren't in a function/
+  // body.
   const auto flow = FlowOf(scope);
   if (flow == nullptr) { return *sym.MemInfo; }
   if (const auto found = flow->States.find(&sym); found != flow->States.end()) {
@@ -364,34 +362,23 @@ auto spp::analyse::utils::memory_state::StateOf(
 /// [CHECKED] - Fallbacks & simplify?
 auto spp::analyse::utils::memory_state::StateIn(
   ScopeSnapshot const &snapshot, VariableSymbol const &sym) -> MemoryState {
-  // Look for the symbol in the snapshot. If it is found in
-  // there, get the symbol;s memory and slice it.
-  if (snapshot.In != nullptr) {
-    const auto found = snapshot.States.find(&sym);
-    return found != snapshot.States.end()
-      ? found->second
-      : static_cast<MemoryState const&>(*sym.MemInfo);
-  }
-
-  // Otherwise, loop through the symbols in the snapshot,
-  // look for a symbol match by pointer and return the
-  // associated state.
-  for (auto const &[s, state] : snapshot.Symbols) {
-    if (s.get() == &sym) { return state; }
-  }
-
-  // Final fallback: take the info from the symbol directly.
-  return static_cast<MemoryState const&>(*sym.MemInfo);
+  // Look for the symbol in the snapshot. One the flow had not
+  // touched when it was taken is still in its state as declared,
+  // which is what "StateOf" would have started its entry from.
+  const auto found = snapshot.States.find(&sym);
+  return found != snapshot.States.end()
+    ? found->second
+    : static_cast<MemoryState const&>(*sym.MemInfo);
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::LoansOf(
   Scope const &scope) -> LoanSet& {
-  // Outside any body (a module-level constant), nothing outlives
-  // the expression, but the checks still need a set.
-  static auto outside_any_body = LoanSet();
+  // Loans are only read in Stage 8, which walks bodies (a "cmp"
+  // statement's value is one of its own), so there is always a flow.
   const auto flow = FlowOf(scope);
-  return flow != nullptr ? flow->Loans : outside_any_body;
+  SPP_ASSERT(flow != nullptr);
+  return flow->Loans;
 }
 
 /// [CHECKED]
@@ -424,6 +411,21 @@ auto spp::analyse::utils::memory_state::ReleaseLoans(
   loans |= genex::actions::remove_if([&](auto const &loan) { return loan.Holder == &holder; });
 }
 
+auto spp::analyse::utils::memory_state::ReleaseCallLoans(
+  LoanSet &loans, Ast const &call) -> void {
+  loans |= genex::actions::remove_if([&](auto const &loan) { return loan.InCall == &call; });
+}
+
+auto spp::analyse::utils::memory_state::HeldAt(
+  Loan const &loan) -> Ast const* {
+  return loan.Holder != nullptr ? static_cast<Ast const*>(loan.Holder->Name.get()) : loan.Borrowed.Site;
+}
+
+auto spp::analyse::utils::memory_state::RootOf(
+  Loan const &loan) -> VariableSymbol* {
+  return loan.Borrowed.Of.has_value() ? loan.Borrowed.Of->Root : nullptr;
+}
+
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::TransferLoans(
   LoanSet &loans, VariableSymbol const &from, VariableSymbol &to,
@@ -439,6 +441,19 @@ auto spp::analyse::utils::memory_state::TransferLoans(
   }
 }
 
+auto spp::analyse::utils::memory_state::ShareLoans(
+  LoanSet &loans, VariableSymbol const &from, VariableSymbol &to, const bool yielded) -> void {
+  // The loans "LoansHeldBy" gives, copied by index: appending would move the ones a pointer to them was taken of.
+  for (auto i = 0uz, n = loans.size(); i < n; ++i) {
+    if (loans[i].Holder != &from or loans[i].Pending) { continue; }
+    auto copy = loans[i];
+    copy.Holder = &to;
+    copy.Escaped = false;
+    copy.Yielded = copy.Yielded or yielded;
+    loans.push_back(std::move(copy));
+  }
+}
+
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::JoinLoans(
   LoanSet &into, LoanSet const &other, Ast *into_path,
@@ -446,14 +461,13 @@ auto spp::analyse::utils::memory_state::JoinLoans(
   // A loan held on either path is held after them; one held on
   // only one of them is held maybe.
   const auto here = PathsDisagree{.First = into_path, .Other = other_path};
-  auto other_copy = other;
 
   // Iterate each loan for "into", and check for state agreement
   // (joined result), or a disagreement.
   for (auto &loan : into) {
     // Look for the load in the "other" list. If it is not
     // present, then it is a disagreement: "maybe".
-    const auto match = FindLoan(other_copy, loan);
+    const auto match = FindLoan(other, loan);
     if (match == nullptr) {
       if (not loan.Maybe.has_value()) { loan.Maybe = here; }
     }
@@ -497,6 +511,23 @@ auto spp::analyse::utils::memory_state::SameLoans(
   return keys(lhs) == keys(rhs);
 }
 
+auto spp::analyse::utils::memory_state::JoinAll(
+  Vec<Pair<MemoryState, Ast*>> paths, VariableSymbol const &sym,
+  Scope const &scope) -> MemoryState {
+  // Moved whole on a path, or on one of the paths an earlier join met.
+  const auto moved_whole = genex::any_of(paths, [](auto const &path) {
+    return path.first.AstMoved != nullptr or path.first.MaybeInit.has_value();
+  });
+  if (moved_whole) {
+    for (auto &path : paths) { path.first = SettleFullyTaken(std::move(path.first), sym, scope); }
+  }
+  auto joined = paths.front().first;
+  for (auto const &[state, path] : paths | genex::views::drop(1)) {
+    Join(joined, state, paths.front().second, path);
+  }
+  return joined;
+}
+
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::SettleFullyTaken(
   MemoryState state, VariableSymbol const &sym,
@@ -512,8 +543,8 @@ auto spp::analyse::utils::memory_state::SettleFullyTaken(
 
   // If the type is copyable, it can't be moved anyway, so
   // return the state as it is too.
-  const auto type = TypeRef::Of(*sym.Type, scope);
-  if (type.Symbol == nullptr or type.Symbol->IsCopyable()) {
+  const auto type = sym.TypeRefIn(scope);
+  if (not type.IsMoveOnly()) {
     return state;
   }
 

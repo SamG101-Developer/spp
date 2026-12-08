@@ -15,10 +15,9 @@ use_alias(spp::utils::errors, ErrorFormatter);
 
 SPP_MOD_BEGIN
 spp::analyse::scopes::ScopeManager::ScopeManager(
-  ScopeTree &tree,
-  Scope *current_scope) :
+  ScopeTree &tree) :
   _Tree(&tree),
-  CurrentScope(current_scope ? current_scope : tree.Global.get()) {
+  CurrentScope(tree.Global.get()) {
 }
 
 auto spp::analyse::scopes::ScopeManager::ForTree(
@@ -40,14 +39,14 @@ spp::analyse::scopes::ScopeManager::~ScopeManager() = default;
 
 auto spp::analyse::scopes::ScopeManager::NewManagerAt(
   Scope *scope) const -> ScopeManager {
-  auto out = ScopeManager(*_Tree, scope);
+  auto out = ScopeManager(*_Tree);
   out.RestartWalk(scope);
   return out;
 }
 
 auto spp::analyse::scopes::ScopeManager::NewManagerAt(
   ScopePosition const &pos) const -> ScopeManager {
-  auto out = ScopeManager(*_Tree, pos.At);
+  auto out = ScopeManager(*_Tree);
   out.ReturnTo(pos);
   return out;
 }
@@ -106,9 +105,7 @@ auto spp::analyse::scopes::ScopeManager::MoveToNextScope() -> Scope* {
 }
 
 auto spp::analyse::scopes::ScopeManager::SkipSubtree(
-  Scope *scope) -> bool {
-  // A member with no scope of its own consumed none of the
-  // walk, so there is nothing to skip.
+  Scope *scope) -> void {
   if (scope == nullptr) { Ice("skipping the subtree of a null scope"); }
 
   // Advance from wherever in the subtree the walk has got to,
@@ -118,7 +115,6 @@ auto spp::analyse::scopes::ScopeManager::SkipSubtree(
   while (_It != end and *_It != final_scope) { ++_It; }
   scope->RevealNestedLetBindings();
   CurrentScope = scope;
-  return _It != end;
 }
 
 spp::analyse::scopes::ScopePositionGuard::ScopePositionGuard(

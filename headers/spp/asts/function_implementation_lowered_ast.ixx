@@ -24,9 +24,9 @@ private:
 
   FunctionPrototypeAst *_ProtoPtr = nullptr;
 
-  auto _ValidateZeroDivision(Vec<Unique<ExpressionAst>> const &args, meta::CompilerMetaData const *meta) const -> void;
-
-  auto _ValidateShiftAmount(Vec<Unique<ExpressionAst>> const &args, meta::CompilerMetaData const *meta) const -> void;
+  /// The operand checks the builtin's row asks for ("CompTimeCheck"), made
+  /// before it is folded: a zero divisor (E90), a shift past the width (E91).
+  auto _ValidateOperands(Vec<Unique<ExpressionAst>> const &args, meta::CompilerMetaData const *meta) const -> void;
 
 public:
   static auto NewEmpty() -> Unique<FunctionImplementationLoweredAst>;

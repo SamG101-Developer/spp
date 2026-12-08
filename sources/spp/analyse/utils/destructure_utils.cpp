@@ -25,13 +25,9 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_alloca;
-import spp.codegen.llvm_ctx;
-import spp.codegen.llvm_type;
 import spp.utils.ice;
 import spp.utils.uid;
 import genex;
-import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -42,32 +38,26 @@ use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, LetStatementInitializedAst);
 use_alias(spp::asts, LocalVariableAst);
+use_alias(spp::asts, LocalVariableDestructureSkipMultipleArgumentsAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
-use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::analyse::utils::destructure_utils {
-  /// When we have a pattern like "let Self(fd) = self", we
-  /// mark "self" as moved, because all non-copyable fields
-  /// have to be moved (for linear system drop rules), and
-  /// this is how in the "drop" methods, we finish consuming
-  /// "self".
+  /// The value a destructure names ("let Self(fd) = self") taken
+  /// apart ("mem_utils::TakeApart"): its type's own "drop" never runs
+  /// (how a type's method disarms it), binding every owned part moves
+  /// it whole, and what the bindings skipped its owner drops field by
+  /// field.
   static auto ConsumeDestructureSource(
-    Ast const &owner, const bool from_case_pattern, const bool any_binding_is_moving,
+    Ast const &owner, bool from_case_pattern,
     ScopeManager &sm, CompilerMetaData const *meta) -> void;
-
-  /// When we have a temporary materialization, mark it as
-  /// consumed by getting the symbol and setting the memory
-  /// fields on it to mark as "moved".
-  static auto ConsumeDestructureTemp(
-    IdentifierAst const &tmp_name, ScopeManager const &sm) -> void;
 
   /// Run uniform stage 8 memory analysis on the destructure
   /// temporary materialization, should it exist (this won't
   /// be called if not).
   static auto DestructureTempStage8(
-    Ast const &owner, IdentifierAst const &tmp_name,
+    Ast const &owner, Shared<IdentifierAst> const &tmp_name,
     ScopeManager &sm, CompilerMetaData *meta) -> void;
 
   /// Run uniform comp-time evaluation on the
@@ -76,10 +66,14 @@ namespace spp::analyse::utils::destructure_utils {
   static auto DestructureTempEvaluateCompTime(
     Shared<IdentifierAst> const &tmp_name, ScopeManager const &sm,
     CompilerMetaData const *meta) -> void;
+
+  /// The hidden temporary's binding recorded at stage 7, not declared ("DeclareDestructureTemp").
+  static auto RecordedDestructureTemp(
+    IdentifierAst const &tmp_name, ScopeManager const &sm) -> Shared<VariableSymbol> const&;
 }
 
 auto spp::analyse::utils::destructure_utils::ConsumeDestructureSource(
-  Ast const &owner, const bool from_case_pattern, const bool any_binding_is_moving,
+  Ast const &owner, const bool from_case_pattern,
   ScopeManager &sm, CompilerMetaData const *meta) -> void {
   // A case pattern only answers for the parts of a subject its
   // "case" can take ("meta->CaseSubject"); the "case" itself takes
@@ -93,77 +87,59 @@ auto spp::analyse::utils::destructure_utils::ConsumeDestructureSource(
   if (val == nullptr or not expr_utils::IsPlace(*val, *sm.CurrentScope)) { return; }
 
   // Get the outermost (root) symbol for the value being
-  // destructured.
+  // destructured: through a view, its owner ("regions::PlaceOf").
   const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*val).first;
   if (sym == nullptr) { Ice(*val, *sm.CurrentScope, "destructured place has no root variable symbol"); }
+  const auto place = regions::PlaceOf(*val, *sm.CurrentScope);
+  auto const *const holder = place->Root;
 
   // Destructuring a borrow reads through it. The value behind
   // it belongs to someone else, so it is not consumed here.
-  if (sym->MemInfo->AstBorrowed != nullptr) { return; }
-  if (sym->Type != nullptr and sym->Type->GetConvention() != nullptr) { return; }
+  if (sym->IsBorrow() or holder->IsBorrow()) { return; }
 
   // The value has to still be there to be taken apart. Each
   // bound part is checked as it is read, but a destructure
   // binding nothing ("let L() = l") reads no part, so a value
   // already moved away was consumed a second time unnoticed.
-  if (val->To<IdentifierAst>() != nullptr) { mem_utils::RaiseIfMoved(*sym, *val, sm.CurrentScope); }
-
-  // A destructure takes the value apart, so what it does
-  // not bind is left with nothing holding it. This creates
-  // leaks because there is then no way to drop those values,
-  // so make sure all movables are bound.
-  if (any_binding_is_moving) {
-    // Get the region path of the value, and check if any parts
-    // have not been considered by the destructure. These cannot
-    // be left unbound, because they would silently drop.
-    const auto region = regions::PlaceOf(*val, *sm.CurrentScope);
-
-    if (const auto skipped = region.has_value() ? regions::FirstUnaccountedPart(*sym, *region, sm) : Str();
-      not skipped.empty()) {
-      Raise<errors::SppDestructureSkipsOwnedPartError>(ERR_ARGS(owner, *val, StrView(skipped)));
-    }
-  }
+  if (val->To<IdentifierAst>() != nullptr) { mem_utils::RaiseIfMoved(*holder, *val, sm.CurrentScope); }
 
   // The "case" subject itself is taken on the branch's
   // match edge; a part nested inside it is taken here. The
   // pattern's "let" holds a copy of the condition, so the
   // two are compared by the place they name.
   if (from_case_pattern and meta->CaseCondition != nullptr
-    and regions::PlaceOf(*val, *sm.CurrentScope) == regions::PlaceOf(*meta->CaseCondition, *sm.CurrentScope)) {
+    and place == regions::PlaceOf(*meta->CaseCondition, *sm.CurrentScope)) {
     return;
   }
-  if (val->To<IdentifierAst>() != nullptr) {
-    memory_state::StateOf(*sm.CurrentScope, *sym).MovedBy(owner);
-  }
-  else {
-    memory_state::StateOf(*sm.CurrentScope, *sym).PartMovedBy(regions::PlaceAtOf(*val, *sm.CurrentScope));
-  }
-}
-
-auto spp::analyse::utils::destructure_utils::ConsumeDestructureTemp(
-  IdentifierAst const &tmp_name, ScopeManager const &sm) -> void {
-  // Every part the bindings read came off the temporary, so
-  // between them they took all of it.
-  const auto sym = sm.CurrentScope->FindVarSymbol(&tmp_name);
-  if (sym == nullptr) { Ice(tmp_name, *sm.CurrentScope, "destructure temporary has no symbol"); }
-  memory_state::StateOf(*sm.CurrentScope, *sym).MovedBy(tmp_name);
+  mem_utils::TakeApart(*sym, *val, owner, true, sm);
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureTempStage8(
-  Ast const &owner, IdentifierAst const &tmp_name,
+  Ast const &owner, Shared<IdentifierAst> const &tmp_name,
   ScopeManager &sm, CompilerMetaData *meta) -> void {
   using mem_utils::ValidateSymbolMemory;
   // The value is moved into the temporary as a whole, so it
   // is checked (and consumed) once here, rather than once
   // per expanded "let". This traversal is also what walks
-  // the scopes the value created in stage 7.
-  meta->LetStatementValue->Stage8_CheckMemory(&sm, meta);
+  // the scopes the value created in stage 7. What the value
+  // lends ("v[0]", a borrow into "v") is held by the temporary,
+  // as by a "let" binding ("AssignmentTargetSymbol").
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta->AssignmentTarget = tmp_name;
+    meta->AssignmentTargetSymbol = RecordedDestructureTemp(*tmp_name, sm).get();
+    meta->LetStatementValue->Stage8_CheckMemory(&sm, meta);
+  }
   ValidateSymbolMemory(
     *meta->LetStatementValue, owner, sm, meta);
 
-  // Mark the temporary as initialized by the value.
-  const auto sym = sm.CurrentScope->FindVarSymbol(&tmp_name);
-  memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(tmp_name);
+  // Declare the temporary only now the value is checked, so
+  // a "ret" before this statement, or out of a "?" in the
+  // value, finds nothing held. Then mark it initialized, and
+  // holding what the value lent it.
+  auto &tmp = DeclareDestructureTemp(*tmp_name, sm);
+  memory_state::StateOf(*sm.CurrentScope, tmp).InitializedBy(*tmp_name);
+  memory_state::ActivateLoans(memory_state::LoansOf(*sm.CurrentScope), tmp);
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureTempEvaluateCompTime(
@@ -173,8 +149,7 @@ auto spp::analyse::utils::destructure_utils::DestructureTempEvaluateCompTime(
   // value, so the temporary takes a copy of that result
   // rather than resolving the value a second time (which
   // would walk the value's scopes twice).
-  const auto sym = sm.CurrentScope->FindVarSymbol(tmp_name.get());
-  sym->CompTimeValue = AstClone(meta->CompTimeResult);
+  DeclareDestructureTemp(*tmp_name, sm).CompTimeValue = AstClone(meta->CompTimeResult);
 }
 
 auto spp::analyse::utils::destructure_utils::GetNestedBindingIdentifiers(
@@ -205,7 +180,7 @@ auto spp::analyse::utils::destructure_utils::BindDestructureTemporary(
   const auto sym = MakeShared<VariableSymbol>(
     name, val_type, sm.CurrentScope, VariableKind::Temporary, true);
   memory_state::StateOf(*sm.CurrentScope, *sym).AstInitialization = name.get();
-  memory_state::StateOf(*sm.CurrentScope, *sym).AstInitializationOrigin = name.get();
+  memory_state::StateOf(*sm.CurrentScope, *sym).AstLastInitialization = name.get();
 
   // Carry the value's convention over, so that destructuring
   // a borrow yields borrowed elements.
@@ -213,39 +188,30 @@ auto spp::analyse::utils::destructure_utils::BindDestructureTemporary(
     sym->MemInfo->AstBorrowed = val;
   }
 
-  sm.CurrentScope->AddVarSymbol(sym);
+  // Recorded as a "let" binding, so later walks hide it until
+  // the destructure declares it again.
+  sm.CurrentScope->RecordLetBinding(sym);
+  sm.CurrentScope->DeclareLetBinding(sym);
   return name;
 }
 
-auto spp::analyse::utils::destructure_utils::DestructureTempStage11(
-  Shared<IdentifierAst> const &tmp_name, llvm::Value *llvm_subject,
-  ScopeManager &sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
-  // Give the temporary its own stack slot.
-  const auto uid = "." + spp::utils::Uid();
-  const auto sym = sm.CurrentScope->FindVarSymbol(tmp_name.get());
+auto spp::analyse::utils::destructure_utils::DeclareDestructureTemp(
+  IdentifierAst const &tmp_name, ScopeManager const &sm) -> VariableSymbol& {
+  auto const &recorded = RecordedDestructureTemp(tmp_name, sm);
+  sm.CurrentScope->DeclareLetBinding(recorded);
+  return *recorded;
+}
 
-  const auto no_tmp_msg = Str(
-    "The hidden temporary for this destructure has no symbol in the scope being generated. Its binding was introduced "
-    "during semantic analysis, so the destructure is being generated against a different scope to the one it was "
-    "analysed in");
-  if (sym == nullptr) { Ice(*tmp_name, *sm.CurrentScope, no_tmp_msg); }
-
-  const auto llvm_type = GetLlvmTypeOf(
-    sym->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx);
-  SPP_ASSERT(llvm_type != nullptr);
-
-  const auto alloca = LlvmEntryAlloca(
-    llvm_type, "destructure.alloca" + uid, ctx);
-  sym->LlvmInfo->Alloca = alloca;
-
-  // Generate the value exactly once, into the temporary. The
-  // expanded "let" statements then index the temporary.
-  const auto _meta_guard = MetaGuard(meta);
-  meta->AssignmentTarget = tmp_name;
-  const auto llvm_val = llvm_subject != nullptr
-    ? llvm_subject
-    : meta->LetStatementValue->Stage11_CodeGen(&sm, meta, ctx);
-  ctx->Builder.CreateStore(llvm_val, alloca);
+auto spp::analyse::utils::destructure_utils::RecordedDestructureTemp(
+  IdentifierAst const &tmp_name, ScopeManager const &sm) -> Shared<VariableSymbol> const& {
+  // The name is a fresh Uid, so no other binding shadows it,
+  // and the first recorded match is the one.
+  for (auto const &recorded : sm.CurrentScope->LetBindings) {
+    if (recorded->Name->NameId() == tmp_name.NameId()) { return recorded; }
+  }
+  Ice(tmp_name, *sm.CurrentScope,
+    "The hidden temporary for this destructure has no recorded binding in this scope. It was recorded during "
+    "semantic analysis, so the destructure is being walked against a different scope to the one it was analysed in");
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureEvaluateCompTime(
@@ -260,14 +226,14 @@ auto spp::analyse::utils::destructure_utils::DestructureEvaluateCompTime(
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureStage8(
-  LocalVariableAst const &destructure, Vec<Unique<LocalVariableAst>> const &elems,
+  LocalVariableAst const &destructure,
   Vec<Unique<LetStatementInitializedAst>> const &new_asts, Shared<IdentifierAst> const &tmp_name,
   LetStatementInitializedAst *const cond_let, const bool from_case_pattern, ScopeManager &sm,
   CompilerMetaData *meta) -> void {
   // The hidden temporary holds the only analysis of the value,
   // so the value is checked (and its scopes walked) here, then
   // the flow-typing variable, if flow typing introduced one.
-  if (tmp_name != nullptr) { DestructureTempStage8(destructure, *tmp_name, sm, meta); }
+  if (tmp_name != nullptr) { DestructureTempStage8(destructure, tmp_name, sm, meta); }
   if (cond_let != nullptr) { cond_let->Stage8_CheckMemory(&sm, meta); }
 
   // Check the memory state of the elements. Each expanded
@@ -276,40 +242,57 @@ auto spp::analyse::utils::destructure_utils::DestructureStage8(
   // whole value moved once they are done.
   for (auto const &x : new_asts) { x->Stage8_CheckMemory(&sm, meta); }
 
-  // A pattern that takes something apart has to account for
-  // every owned part of what it took; one that only tests
-  // the shape, or that binds the rest into a name of its own,
-  // has nothing left over to answer for. A case pattern binding
-  // nothing by move is a test of the shape, and takes nothing;
-  // a "let" always takes its value.
-  const auto accounts_for_parts = destructure.BindsByMove()
-    and not genex::any_of(elems, [](auto const &elem) { return elem->TakesRest(); });
-
-  // A value made on the spot ("let P(a, ..) = mk()") is held
-  // by the hidden temporary, which answers for its parts as
-  // a named value does: one the bindings left behind would be
-  // dropped with nothing to drop it. Otherwise taking every
-  // element off it takes it, so it is left moved rather than
-  // partly moved. Todo: Clean this
+  // A value made on the spot ("let P(a, ..) = mk()") is held by
+  // the hidden temporary, taken apart as a named value is: what the
+  // bindings skipped stays with it, and it drops that where its
+  // scope ends. A case pattern binding nothing by move is a test of
+  // the shape, and takes nothing; a "let" always takes its value.
   if (tmp_name != nullptr) {
-    if (accounts_for_parts and not (from_case_pattern and not destructure.BindsByMove())) {
-      if (auto *const tmp_sym = sm.CurrentScope->FindVarSymbol(tmp_name.get()); tmp_sym != nullptr) {
-        const auto region = regions::Place{.Root = tmp_sym, .Steps = {}};
-        if (auto skipped = regions::FirstUnaccountedPart(*tmp_sym, region, sm); not skipped.empty()) {
-          // Named after the value as written, not the hidden temporary holding it.
-          if (skipped.starts_with(tmp_name->Val)) {
-            skipped = meta->LetStatementValue->ToString() + skipped.substr(tmp_name->Val.size());
-          }
-          Raise<errors::SppDestructureSkipsOwnedPartError>(
-            ERR_ARGS(destructure, *meta->LetStatementValue, StrView(skipped)));
-        }
-      }
+    auto const *const tmp_sym = sm.CurrentScope->FindVarSymbol(tmp_name.get());
+    if (tmp_sym == nullptr) { Ice(*tmp_name, *sm.CurrentScope, "destructure temporary has no symbol"); }
+
+    // A case pattern that moves nothing out only tests the shape of a value the "case" keeps (and drops): the
+    // temporary is a view of it, owning nothing.
+    if (from_case_pattern and not destructure.BindsByMove()) {
+      memory_state::StateOf(*sm.CurrentScope, *tmp_sym).MovedBy(*tmp_name);
+      return;
     }
-    ConsumeDestructureTemp(*tmp_name, sm);
+    mem_utils::TakeApart(*tmp_sym, *tmp_name, *tmp_name, true, sm);
     return;
   }
   if (from_case_pattern and not destructure.BindsByMove()) { return; }
-  ConsumeDestructureSource(destructure, from_case_pattern, accounts_for_parts, sm, meta);
+  ConsumeDestructureSource(destructure, from_case_pattern, sm, meta);
+}
+
+auto spp::analyse::utils::destructure_utils::SingleRest(
+  LocalVariableAst const &self, Vec<Unique<LocalVariableAst>> const &elems)
+  -> LocalVariableDestructureSkipMultipleArgumentsAst const* {
+  const auto rests = elems
+    | genex::views::ptr
+    | genex::views::cast_dynamic<LocalVariableDestructureSkipMultipleArgumentsAst*>
+    | genex::to<Vec>();
+  RaiseIf<errors::SppMultipleRestPatternsError>(rests.size() > 1, ERR_ARGS(self, *rests[0], *rests[1]));
+  return rests.empty() ? nullptr : rests[0];
+}
+
+auto spp::analyse::utils::destructure_utils::MaterializeDestructureValue(
+  ExpressionAst *val, Shared<TypeAst> const &val_type, Shared<IdentifierAst> &tmp_name,
+  ScopeManager &sm, CompilerMetaData const &meta) -> ExpressionAst const* {
+  if (expr_utils::IsPlace(*val, *sm.CurrentScope) or meta.LetStatementFromUninitialized) {
+    tmp_name = nullptr;
+    return val;
+  }
+  tmp_name = BindDestructureTemporary(val, val_type, sm);
+  return tmp_name.get();
+}
+
+auto spp::analyse::utils::destructure_utils::AddElementLet(
+  Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value, const bool from_case_pattern,
+  Vec<Unique<LetStatementInitializedAst>> &new_asts, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  auto new_ast = MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
+  if (from_case_pattern) { new_ast->Var->MarkFromCasePattern(); }
+  new_ast->Stage7_AnalyseSemantics(sm, meta);
+  new_asts.emplace_back(std::move(new_ast));
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureSequenceStage7(
@@ -322,38 +305,25 @@ auto spp::analyse::utils::destructure_utils::DestructureSequenceStage7(
   ScopeManager *sm,
   CompilerMetaData *meta)
   -> void {
-  using asts::LocalVariableDestructureSkipMultipleArgumentsAst;
   using asts::LocalVariableDestructureSkipSingleArgumentAst;
 
-  // Only 1 "multi-skip" allowed in a destructure.
-  const auto multi_arg_skips = elems
-    | genex::views::ptr
-    | genex::views::cast_dynamic<LocalVariableDestructureSkipMultipleArgumentsAst*>
-    | genex::to<Vec>();
-  RaiseIf<errors::SppMultipleRestPatternsError>(
-    multi_arg_skips.size() > 1,
-    ERR_ARGS(self, *multi_arg_skips[0], *multi_arg_skips[1]));
+  // Only 1 "multi-skip" allowed in a destructure. A clone being
+  // analysed again starts its "let"s afresh.
+  const auto rest = SingleRest(self, elems);
+  new_asts.clear();
 
   // The value is of the destructure's kind, with as many elements as are written (fewer only with a "..").
   const auto val = meta->LetStatementValue;
   const auto val_type = val->InferType(sm, meta);
   const auto num_lhs_elems = elems.size();
   const auto num_rhs_elems = shape.CheckAndCount(*val, val_type);
-  if ((num_lhs_elems < num_rhs_elems and multi_arg_skips.empty()) or num_lhs_elems > num_rhs_elems) {
+  if ((num_lhs_elems < num_rhs_elems and rest == nullptr) or num_lhs_elems > num_rhs_elems) {
     shape.RaiseSizeMismatch(num_lhs_elems, *val, num_rhs_elems);
   }
 
   // Bind the value to a hidden temporary, and index that from every element, so the value is analysed and evaluated
   // once for the whole pattern.
-  auto effective_val = static_cast<ExpressionAst const*>(val);
-  if (not expr_utils::IsPlace(*val, *sm->CurrentScope)
-    and not meta->LetStatementFromUninitialized) {
-    tmp_name = BindDestructureTemporary(val, val_type, *sm);
-    effective_val = tmp_name.get();
-  }
-  else {
-    tmp_name = nullptr; // Clear from clone.
-  }
+  const auto effective_val = MaterializeDestructureValue(val, val_type, tmp_name, *sm, *meta);
   const auto index_of = [&](const std::size_t i) -> Unique<ExpressionAst> {
     return expr_utils::ElementAccess(*effective_val, i);
   };
@@ -361,13 +331,13 @@ auto spp::analyse::utils::destructure_utils::DestructureSequenceStage7(
   // Elements before the skip keep their own position; elements after it are counted back from the end of the value
   // (there are "num_lhs_elems - skip_index - 1" of them), not forward from "num_lhs_elems", which would over-count by
   // the (unindexed) skip slot itself.
-  const auto skip_index = not multi_arg_skips.empty()
-    ? genex::position(elems | genex::views::ptr, [&](auto const &x) { return x == multi_arg_skips[0]; }).value()
+  const auto skip_index = rest != nullptr
+    ? genex::position(elems | genex::views::ptr, [&](auto const &x) { return x == rest; }).value()
     : elems.size() - 1;
 
   // A bound ".." ("let [a, ..b, c] = t") collects what it skips.
   auto bound_multi_skip = Unique<ExpressionAst>(nullptr);
-  if (not multi_arg_skips.empty() and multi_arg_skips[0]->Binding != nullptr) {
+  if (rest != nullptr and rest->Binding != nullptr) {
     auto skipped = Vec<Unique<ExpressionAst>>();
     for (auto i = skip_index; i < skip_index + num_rhs_elems - num_lhs_elems + 1; ++i) {
       skipped.emplace_back(index_of(i));
@@ -381,13 +351,10 @@ auto spp::analyse::utils::destructure_utils::DestructureSequenceStage7(
 
   // One "let" per element; a skip ("_", or an unbound "..") converts to nothing.
   const auto add_let = [&](Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value) {
-    auto new_ast = MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
-    if (from_case_pattern) { new_ast->Var->MarkFromCasePattern(); }
-    new_ast->Stage7_AnalyseSemantics(sm, meta);
-    new_asts.emplace_back(std::move(new_ast));
+    AddElementLet(std::move(var), std::move(value), from_case_pattern, new_asts, sm, meta);
   };
   for (auto const &[i, elem] : genex::views::zip(indexes, elems | genex::views::ptr)) {
-    if (const auto rest = elem->To<LocalVariableDestructureSkipMultipleArgumentsAst>(); rest != nullptr) {
+    if (elem == rest) {
       if (rest->Binding != nullptr) { add_let(AstClone(rest->Binding), std::move(bound_multi_skip)); }
     }
     else if (elem->To<LocalVariableDestructureSkipSingleArgumentAst>() == nullptr) {

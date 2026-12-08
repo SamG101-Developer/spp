@@ -27,7 +27,6 @@ cd "${RUNNER_TEMP}/libs"
 # pinned to older policies honour the setting.
 platform_flags=()
 if [ "$RUNNER_OS" = "Windows" ]; then
-  PREFIX="$(cygpath -m "$PREFIX")"
   export CMAKE_PREFIX_PATH="$PREFIX;$llvm_dir"
   platform_flags+=(-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DCMAKE_POLICY_DEFAULT_CMP0091=NEW)
 else

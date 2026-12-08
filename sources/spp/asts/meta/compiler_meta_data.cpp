@@ -4,7 +4,9 @@ module;
 module spp.asts.meta.compiler_meta_data;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
+import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.lex.tokens;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
@@ -21,6 +23,10 @@ spp::asts::meta::CompilerMetaData::CompilerMetaData() {
   CompTimeResult = nullptr;
   LlvmGenerator = nullptr;
   LlvmGeneratorState = nullptr;
+  TemporaryBase = 0;
+  LlvmCaseTemporary = nullptr;
+  LlvmCaseTemporaryType = nullptr;
+  LlvmCaseResultType = nullptr;
 }
 
 auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
@@ -35,34 +41,29 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   InCompTimeValue = false;
   EnclosingFnScope = nullptr;
   EnclosingFnFlavour = nullptr;
+  EnclosingFnKind = FnKind::kSubroutine;
   EnclosingFnRetType = nullptr;
   EnclosingFnSourceRetType = nullptr;
   ClosureRetJoin = nullptr;
   EnclosingFnCmp = nullptr;
-  OverriddenScopeForClosure = nullptr;
   CurrentLambdaOuterScope = nullptr;
-  TargetCall = nullptr;
   LetStatementExplicitType = nullptr;
   LetStatementValue = nullptr;
   LetStatementFromUninitialized = false;
-  LetStatementPrecomputedValue = nullptr;
-  LoopCurrentDepth = 0;
-  LoopCurrentAst = nullptr;
-  LoopJoins.clear();
+  EnclosingLoops.clear();
   SkipTypeAnalysisGnChecks = false;
   TypeAnalysisTypeScope = nullptr;
   AllowMoveDeref = false;
   LlvmEndBB = nullptr;
-  LlvmWantAddress = false;
   LlvmAssignmentTarget = nullptr;
   LlvmCaseCondition = nullptr;
   LlvmPhi = nullptr;
   LlvmLoopStack = {};
   IgnoreAccessModifierViolations = false;
   SkipSubstitutedConstraintChecks = false;
-  AllowAbstractType = false;
   AllowBorrowedTypeArgs = false;
   AllowPackWhole = false;
+  AllowNamespaceName = false;
   CompTimeCallSite = nullptr;
   ParameterDefaultScope = nullptr;
 }
@@ -88,6 +89,18 @@ auto spp::asts::meta::CompilerMetaData::ClearAssignmentTarget() -> void {
   AssignmentTargetType = nullptr;
 }
 
+auto spp::asts::meta::CompilerMetaData::EnterFn(
+  TokenAst *flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope *scope) -> void {
+  EnclosingFnFlavour = flavour;
+  EnclosingFnKind = flavour != nullptr and flavour->TokenType == lex::SppTokenType::KW_COR
+    ? FnKind::kCoroutine
+    : FnKind::kSubroutine;
+  EnclosingFnRetType = std::move(ret_type);
+  EnclosingFnSourceRetType = std::move(source_ret_type);
+  ClosureRetJoin = nullptr;
+  EnclosingFnScope = scope;
+}
+
 auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   // Reuse a parked slot at this depth if one exists, otherwise grow the pool by one. Copy-assigning into an existing
   // slot reuses its buffers (maps/vecs) rather than allocating a fresh state, and the pool is never shrunk so the
@@ -107,30 +120,24 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.CaseSubject = CaseSubject;
   s.CaseSubjectOnMatch = CaseSubjectOnMatch;
   s.InCompTimeValue = InCompTimeValue;
-  s.WithinDeferTok = WithinDeferTok;
-  s.OverriddenScopeForClosure = OverriddenScopeForClosure;
   if (heavy) {
     s.EnclosingFnScope = EnclosingFnScope;
     s.EnclosingFnFlavour = EnclosingFnFlavour;
+    s.EnclosingFnKind = EnclosingFnKind;
     s.EnclosingFnRetType = EnclosingFnRetType;
     s.EnclosingFnSourceRetType = EnclosingFnSourceRetType;
     s.ClosureRetJoin = ClosureRetJoin;
     s.EnclosingFnCmp = EnclosingFnCmp;
   }
   s.CurrentLambdaOuterScope = CurrentLambdaOuterScope;
-  s.TargetCall = TargetCall;
   s.LetStatementExplicitType = LetStatementExplicitType;
   s.LetStatementValue = LetStatementValue;
   s.LetStatementFromUninitialized = LetStatementFromUninitialized;
-  s.LetStatementPrecomputedValue = LetStatementPrecomputedValue;
-  s.LoopCurrentDepth = LoopCurrentDepth;
-  s.LoopCurrentAst = LoopCurrentAst;
-  s.LoopJoins = LoopJoins;
+  s.EnclosingLoops = EnclosingLoops;
   s.SkipTypeAnalysisGnChecks = SkipTypeAnalysisGnChecks;
   s.TypeAnalysisTypeScope = TypeAnalysisTypeScope;
   s.AllowMoveDeref = AllowMoveDeref;
   s.LlvmEndBB = LlvmEndBB;
-  s.LlvmWantAddress = LlvmWantAddress;
   s.LlvmAssignmentTarget = LlvmAssignmentTarget;
   s.LlvmCaseCondition = LlvmCaseCondition;
   s.LlvmPhi = LlvmPhi;
@@ -143,13 +150,17 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   CompTimeCall.Clear();
   s.IgnoreAccessModifierViolations = IgnoreAccessModifierViolations;
   s.SkipSubstitutedConstraintChecks = SkipSubstitutedConstraintChecks;
-  s.AllowAbstractType = AllowAbstractType;
   s.AllowBorrowedTypeArgs = AllowBorrowedTypeArgs;
   s.AllowPackWhole = AllowPackWhole;
+  s.AllowNamespaceName = AllowNamespaceName;
   s.CompTimeCallSite = CompTimeCallSite;
   s.ParameterDefaultScope = ParameterDefaultScope;
   s.LlvmGenerator = LlvmGenerator;
   s.LlvmGeneratorState = LlvmGeneratorState;
+  s.TemporaryBase = TemporaryBase;
+  s.LlvmCaseTemporary = LlvmCaseTemporary;
+  s.LlvmCaseTemporaryType = LlvmCaseTemporaryType;
+  s.LlvmCaseResultType = LlvmCaseResultType;
 }
 
 auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
@@ -168,30 +179,24 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   CaseSubject = state.CaseSubject;
   CaseSubjectOnMatch = state.CaseSubjectOnMatch;
   InCompTimeValue = state.InCompTimeValue;
-  WithinDeferTok = state.WithinDeferTok;
   if (heavy) {
     EnclosingFnScope = state.EnclosingFnScope;
     EnclosingFnFlavour = state.EnclosingFnFlavour;
+    EnclosingFnKind = state.EnclosingFnKind;
     EnclosingFnRetType = std::move(state.EnclosingFnRetType);
     EnclosingFnSourceRetType = std::move(state.EnclosingFnSourceRetType);
     ClosureRetJoin = state.ClosureRetJoin;
     EnclosingFnCmp = state.EnclosingFnCmp;
   }
-  OverriddenScopeForClosure = state.OverriddenScopeForClosure;
   CurrentLambdaOuterScope = state.CurrentLambdaOuterScope;
-  TargetCall = state.TargetCall;
   LetStatementExplicitType = std::move(state.LetStatementExplicitType);
   LetStatementValue = state.LetStatementValue;
   LetStatementFromUninitialized = state.LetStatementFromUninitialized;
-  LetStatementPrecomputedValue = state.LetStatementPrecomputedValue;
-  LoopCurrentDepth = state.LoopCurrentDepth;
-  LoopCurrentAst = state.LoopCurrentAst;
-  LoopJoins = std::move(state.LoopJoins);
+  EnclosingLoops = std::move(state.EnclosingLoops);
   SkipTypeAnalysisGnChecks = state.SkipTypeAnalysisGnChecks;
   TypeAnalysisTypeScope = state.TypeAnalysisTypeScope;
   AllowMoveDeref = state.AllowMoveDeref;
   LlvmEndBB = state.LlvmEndBB;
-  LlvmWantAddress = state.LlvmWantAddress;
   LlvmAssignmentTarget = state.LlvmAssignmentTarget;
   LlvmCaseCondition = state.LlvmCaseCondition;
   LlvmPhi = state.LlvmPhi;
@@ -201,13 +206,17 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   // Note: CompTimeResult deliberately omitted here, allowing to pass back up.
   IgnoreAccessModifierViolations = state.IgnoreAccessModifierViolations;
   SkipSubstitutedConstraintChecks = state.SkipSubstitutedConstraintChecks;
-  AllowAbstractType = state.AllowAbstractType;
   AllowBorrowedTypeArgs = state.AllowBorrowedTypeArgs;
   AllowPackWhole = state.AllowPackWhole;
+  AllowNamespaceName = state.AllowNamespaceName;
   CompTimeCallSite = state.CompTimeCallSite;
   ParameterDefaultScope = state.ParameterDefaultScope;
   LlvmGenerator = state.LlvmGenerator;
   LlvmGeneratorState = state.LlvmGeneratorState;
+  TemporaryBase = state.TemporaryBase;
+  LlvmCaseTemporary = state.LlvmCaseTemporary;
+  LlvmCaseTemporaryType = std::move(state.LlvmCaseTemporaryType);
+  LlvmCaseResultType = std::move(state.LlvmCaseResultType);
 }
 
 spp::asts::meta::MetaGuard::MetaGuard(
@@ -218,31 +227,8 @@ spp::asts::meta::MetaGuard::MetaGuard(
   _Meta->Save(_Heavy);
 }
 
-spp::asts::meta::AllowPackWholeGuard::AllowPackWholeGuard(
-  CompilerMetaData *meta, const bool allow) :
-  _Meta(meta),
-  _Outer(meta->AllowPackWhole) {
-  _Meta->AllowPackWhole = allow;
-}
-
-spp::asts::meta::AllowPackWholeGuard::~AllowPackWholeGuard() {
-  _Meta->AllowPackWhole = _Outer;
-}
-
 spp::asts::meta::MetaGuard::~MetaGuard() {
   _Meta->Restore(_Heavy);
-}
-
-spp::asts::meta::IsBindingsScope::IsBindingsScope(
-  CompilerMetaData *const meta) :
-  _Meta(meta),
-  _Added(meta->AddedIsBindings.size()),
-  _Expired(meta->ExpiredIsBindings.size()) {
-}
-
-spp::asts::meta::IsBindingsScope::~IsBindingsScope() {
-  _Meta->AddedIsBindings.resize(_Added);
-  _Meta->ExpiredIsBindings.resize(_Expired);
 }
 
 SPP_MOD_END

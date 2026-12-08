@@ -7,10 +7,16 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.marker_sups;
+import spp.analyse.utils.sup_blocks;
+import spp.analyse.utils.visibility_utils;
 import spp.asts.ast;
 import spp.asts.identifier_ast;
+import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.meta.compiler_meta_data;
 import spp.utils.ptr;
 import spp.utils.strings;
 import genex;
@@ -20,6 +26,7 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, NamespaceSymbol);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
@@ -27,6 +34,7 @@ use_alias(spp::asts, Ast);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
+use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::member_lookup {
   /// The body that both the wrapper function "ScopesDeclaringVar"
@@ -36,6 +44,12 @@ namespace spp::analyse::utils::member_lookup {
   template <typename Entry, typename Name, typename Lookup>
   static auto ScopesDeclaring(
     Scope &type_scope, Name const &name, Lookup &&lookup) -> Vec<Entry>;
+
+  /// Every scope "root" reaches through its sups, with "Scope::DepthDiff" of it: the depth on the first path a pre-order
+  /// walk finds, which is where a walk that skips scopes already seen first reaches each one. One walk for all of them.
+  template <typename Depth>
+  static auto FirstDepths(
+    Scope const &root) -> Map<Scope const*, Depth>;
 
   /// The body both the "ClosestScopes" wrap.
   template <typename Entry>
@@ -65,12 +79,27 @@ auto spp::analyse::utils::member_lookup::ScopesDeclaring(
   // If we discover the symbol within the scope, keep it, otherwise
   // discard. We are left only with the scopes that found contain
   // the symbol directly.
+  using Depth = decltype(Entry::Depth);
   auto out = Vec<Entry>();
+  auto depths = Opt<Map<Scope const*, Depth>>();
   for (const auto scope : scopes) {
     if (const auto sym = lookup(*scope, name); sym != nullptr) {
-      out.emplace_back(Entry{.Depth = type_scope.DepthDiff(scope), .Where = scope, .Symbol = sym});
+      if (not depths.has_value()) { depths = FirstDepths<Depth>(type_scope); }
+      out.emplace_back(Entry{.Depth = depths->at(scope), .Where = scope, .Symbol = sym});
     }
   }
+  return out;
+}
+
+template <typename Depth>
+auto spp::analyse::utils::member_lookup::FirstDepths(
+  Scope const &root) -> Map<Scope const*, Depth> {
+  auto out = Map<Scope const*, Depth>();
+  const auto walk = [&out](this auto &&self, Scope const *scope, const Depth depth) -> void {
+    if (not out.try_emplace(scope, depth).second) { return; }
+    for (auto const *const sup : scope->GetDirectSupScopes()) { self(sup, depth + 1); }
+  };
+  walk(&root, Depth{0});
   return out;
 }
 
@@ -87,9 +116,26 @@ auto spp::analyse::utils::member_lookup::ClosestScopesImpl(
   // Only keep the info blocks whose depth matches the
   // minimum depth. This could be any number of the
   // scopes, and we check the count for an error later.
-  auto out = Vec<Entry>();
+  auto closest = Vec<Entry>();
   for (auto const &c : candidates) {
-    if (c.Depth == min_depth) { out.emplace_back(c); }
+    if (c.Depth == min_depth) { closest.emplace_back(c); }
+  }
+
+  // Of the blocks a type is superimposed with, a member the narrower declares shadows the wider's: what one instance
+  // reaches through several blocks has a narrowest ("sup_attachment::SettleMemberClashes"). Members of different
+  // classes at one depth stay ambiguous.
+  const auto is_block = [](Scope const *s) { return sup_blocks::IsSupBlock(s->AstNode); };
+  const auto narrower = [](Scope const &a, Scope const &b) {
+    auto a_in_b = scopes::GenericSubst();
+    auto b_in_a = scopes::GenericSubst();
+    return sup_blocks::IsWithin(a, b, a_in_b) and not sup_blocks::IsWithin(b, a, b_in_a);
+  };
+  auto out = Vec<Entry>();
+  for (auto const &c : closest) {
+    const auto shadowed = is_block(c.Where) and genex::any_of(closest, [&](auto const &d) {
+      return d.Where != c.Where and is_block(d.Where) and narrower(*d.Where, *c.Where);
+    });
+    if (not shadowed) { out.emplace_back(c); }
   }
   return out;
 }
@@ -246,4 +292,47 @@ auto spp::analyse::utils::member_lookup::RaiseIfAmbiguous(
   // if there are more than 1 scopes at the equal minimum
   // level => ambiguous lookup.
   RaiseIfAmbiguousImpl(closest, access);
+}
+
+auto spp::analyse::utils::member_lookup::CheckMethodVisible(
+  Scope &type_scope, IdentifierAst const &name,
+  ScopeManager const &sm, CompilerMetaData const &meta) -> VariableSymbol* {
+  const auto methods = ScopesDeclaringVar(type_scope, name)
+    | genex::views::filter([](auto const &x) { return x.Symbol->Kind == scopes::VariableKind::FnMock; })
+    | genex::to<Vec>();
+  if (methods.empty()) { return nullptr; }
+  auto const &cls_scope = *type_scope.NonGnScope;
+  const auto any_visible = genex::any_of(methods, [&](auto const &x) {
+    return visibility_utils::IsTypeMemberVisible(*x.Symbol, cls_scope, sm, meta);
+  });
+  if (not any_visible) { visibility_utils::CheckTypeMemberVisibility(*methods.back().Symbol, name, cls_scope, sm, meta); }
+  return methods.back().Symbol;
+}
+
+auto spp::analyse::utils::member_lookup::CheckClosestMember(
+  Vec<DeclaringVarScope> const &closest, IdentifierAst const &name,
+  ScopeManager const &sm, CompilerMetaData const &meta) -> VariableSymbol* {
+  if (closest.empty()) { return nullptr; }
+  auto const &declared_in = *closest[0].Where->NonGnScope;
+  auto *const declared = declared_in.FindVarSymbol(&name, true);
+  if (declared != nullptr) { visibility_utils::CheckTypeMemberVisibility(*declared, name, declared_in, sm, meta); }
+  else { visibility_utils::CheckTypeMemberVisibility(*closest[0].Symbol, name, *closest[0].Where, sm, meta); }
+  RaiseIfAmbiguous(closest, name);
+  return declared != nullptr ? declared : closest[0].Symbol;
+}
+
+auto spp::analyse::utils::member_lookup::RaiseMemberNotFound(
+  TypeSymbol const &owner, TypeRef const &owner_ref, IdentifierAst const &name,
+  const MemberAccessForm form, Scope const &scope) -> void {
+  auto candidates = owner.LinkedScope->GetAllVarSymbols(true, true);
+  const auto [fwd_ref, fwd_mut] = marker_sups::FindFwdSups(owner_ref, scope);
+  for (auto const &fwd : {fwd_ref, fwd_mut}) {
+    if (auto const *const target = marker_sups::FwdTargetOf(fwd).Symbol; target != nullptr and target->LinkedScope != nullptr) {
+      candidates.append_range(target->LinkedScope->GetAllVarSymbols(true, true));
+    }
+  }
+  RaiseMissingIdentifierAndClosestOptions(
+    name, candidates | genex::views::filter([form](auto const *sym) { return MemberReachableBy(*sym, form); })
+      | genex::to<Vec>(), {});
+  std::unreachable();
 }

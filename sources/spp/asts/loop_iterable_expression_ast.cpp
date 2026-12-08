@@ -22,7 +22,6 @@ import spp.asts.case_pattern_variant_ast;
 import spp.asts.case_pattern_variant_destructure_object_ast;
 import spp.asts.case_pattern_variant_destructure_skip_multiple_arguments_ast;
 import spp.asts.case_pattern_variant_else_ast;
-import spp.asts.defer_statement_ast;
 import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
@@ -36,6 +35,7 @@ import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.loop_conditional_expression_ast;
+import spp.asts.loop_control_flow_statement_ast;
 import spp.asts.loop_else_statement_ast;
 import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
@@ -68,11 +68,7 @@ spp::asts::LoopIterableExpressionAst::LoopIterableExpressionAst(
   LoopExpressionAst(std::move(tok_loop), std::move(body), std::move(else_block)),
   Var(std::move(var)),
   TokIn(std::move(tok_in)),
-  Iterable(std::move(iterable)),
-  _TransformedLet(nullptr),
-  _TransformedFlagLet(nullptr),
-  _TransformedLoop(nullptr),
-  _IterableName(nullptr) {
+  Iterable(std::move(iterable)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokIn, lex::SppTokenType::KW_IN, "in");
 }
 
@@ -102,7 +98,6 @@ auto spp::asts::LoopIterableExpressionAst::Clone() const -> Unique<Ast> {
   ast->_TransformedLet = AstClone(_TransformedLet);
   ast->_TransformedFlagLet = AstClone(_TransformedFlagLet);
   ast->_TransformedLoop = AstClone(_TransformedLoop);
-  ast->_IterableName = AstCloneShared(_IterableName);
   ast->_IterablePosEnd = _IterablePosEnd;
   return ast;
 }
@@ -131,20 +126,13 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   auto iterable_name = MakeShared<IdentifierAst>(PosStart(), "$_iter" + uid);
   auto resume_name = MakeShared<IdentifierAst>(PosStart(), "$_res" + uid);
   auto flag_name = MakeShared<IdentifierAst>(PosStart(), "$_ok" + uid);
-  _IterableName = iterable_name;
 
   // Create the initial let statement to materialize the
   // condition being iterated, and analyse it first: the
   // generator's type is read off its value.
   // Translated: "let $_iter = <iterable>".
-  auto iterable_let = [&] {
-    auto mut = MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_MUT, "mut");
-    auto iterable_var = MakeUnique<LocalVariableSingleIdentifierAst>(std::move(mut), iterable_name, nullptr);
-    _IterablePosEnd = Iterable->PosEnd();
-    auto iterable_val = std::move(Iterable);
-    return MakeUnique<LetStatementInitializedAst>(
-      nullptr, std::move(iterable_var), nullptr, nullptr, std::move(iterable_val));
-  }();
+  _IterablePosEnd = Iterable->PosEnd();
+  auto iterable_let = MakeLet(iterable_name, std::move(Iterable), true);
   iterable_let->Stage7_AnalyseSemantics(sm, meta);
 
   // Grab the generator's inner type.
@@ -159,23 +147,12 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   // Create the let statement holding the loop's continuation
   // flag, to control entering the else block.
   // Translated: "let mut $_ok = true".
-  auto flag_let = [&] {
-    auto mut = MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_MUT, "mut");
-    auto flag_var = MakeUnique<LocalVariableSingleIdentifierAst>(std::move(mut), flag_name, nullptr);
-    auto flag_val = BooleanLiteralAst::True(PosStart());
-    return MakeUnique<LetStatementInitializedAst>(
-      nullptr, std::move(flag_var), nullptr, nullptr, std::move(flag_val));
-  }();
+  auto flag_let = MakeLet(flag_name, BooleanLiteralAst::True(PosStart()), true);
 
   // Create the "let" statement that increments the iterator.
   // Translated: "let $_res = $_iter.resume()".
-  auto resume_let = [&] {
-    auto resume_fn_call = MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr, nullptr);
-    auto resume_val = MakeUnique<PostfixExpressionAst>(AstClone(iterable_name), std::move(resume_fn_call));
-    auto resume_var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, resume_name, nullptr);
-    return MakeUnique<LetStatementInitializedAst>(
-      nullptr, std::move(resume_var), nullptr, nullptr, std::move(resume_val));
-  }();
+  auto resume_let = MakeLet(resume_name, MakeUnique<PostfixExpressionAst>(
+    AstClone(iterable_name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr, nullptr)));
 
   // If the value is the iterable type, then use the inner body.
   // Translated: "<case-of-expr> is &Str::Str(..) { ... }".
@@ -198,12 +175,12 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   }();
 
   // Otherwise, the generator is exhausted, so clear the
-  // continuation flag.
-  // Translated: "<case-of-expr> else { $_ok = false }".
+  // continuation flag and go back to the condition, which ends
+  // the loop: a "skip", so the branch is no path to the "case"'s
+  // end, and its state a way into the loop's head like any other.
+  // Translated: "<case-of-expr> else { $_ok = false; skip }".
   auto case_else_branch = [&] {
-    auto case_else_pattern = MakeUnique<CasePatternVariantElseAst>(nullptr);
     auto case_else_body = InnerScopeExpressionAst::NewEmpty();
-    case_else_pattern->MarkForIterLoopExit();
 
     auto flag_clear_lhs = Vec<Unique<ExpressionAst>>();
     auto flag_clear_rhs = Vec<Unique<ExpressionAst>>();
@@ -212,12 +189,11 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
     auto flag_clear = MakeUnique<AssignmentStatementAst>(
       std::move(flag_clear_lhs), nullptr, std::move(flag_clear_rhs));
 
-    auto is_tok = MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_IS, "is");
-    auto patterns = Vec<Unique<CasePatternVariantAst>>();
-    patterns.emplace_back(std::move(case_else_pattern));
     case_else_body->Members.emplace_back(std::move(flag_clear));
-    return MakeUnique<CaseExpressionBranchAst>(
-      std::move(is_tok), std::move(patterns), nullptr, std::move(case_else_body));
+    case_else_body->Members.emplace_back(MakeUnique<LoopControlFlowStatementAst>(
+      Vec<Unique<TokenAst>>(), MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_SKIP, "skip"), nullptr));
+    return CaseExpressionBranchAst::Else(
+      std::move(case_else_body), MakeUnique<TokenAst>(PosStart(), lex::SppTokenType::KW_IS, "is"));
   }();
 
   // Case block to handle the resume value.
@@ -241,11 +217,9 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   loop_new->LoweredFrom = this;
   _TransformedLoop = std::move(loop_new);
 
-  // The iterator is consumed on every way out of the loop, and
-  // only then, so it is deferred in the loop's own scope.
-  // Translated: "defer std::mem::ops::drop($_iter)".
-  _TransformedLoop->LoopDefer = MakeUnique<DeferStatementAst>(
-    nullptr, expr_utils::DropCall(*iterable_name));
+  // The iterator is dropped on every way out of the loop, and
+  // only then, which ends what it borrows.
+  _TransformedLoop->EndsWithLoop = iterable_name;
 
   // Analyse the other initial let statement.
   _TransformedLet = std::move(iterable_let);
@@ -279,13 +253,6 @@ auto spp::asts::LoopIterableExpressionAst::InferType(
   return _TransformedLoop == nullptr
     ? LoopExpressionAst::InferType(sm, meta)
     : _TransformedLoop->InferType(sm, meta);
-}
-
-auto spp::asts::LoopIterableExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
-  return _TransformedLoop == nullptr
-    ? LoopExpressionAst::InferTypeRef(sm, meta)
-    : _TransformedLoop->InferTypeRef(sm, meta);
 }
 
 SPP_MOD_END

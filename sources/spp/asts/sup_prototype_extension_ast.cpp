@@ -101,14 +101,9 @@ auto spp::asts::FindMatchingExtension(
   for (auto *const sc : scopes) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(sc->AstNode);
     if (ext == nullptr or sc->TypeIdOf(*ext->SuperCls) != super_id) { continue; }
-    const auto ext_id = sc->TypeIdOf(*ext->Name);
+    const auto ext_id = sc->HeadTypeId();
     if (ext_id == nullptr) { continue; }
-    auto fwd = analyse::scopes::GenericSubst();
-    auto rev = analyse::scopes::GenericSubst();
-    if (analyse::scopes::UnifyTypeIds(ext_id, name_id, *sc, check_scope, fwd, false, check_constraints)
-      or analyse::scopes::UnifyTypeIds(name_id, ext_id, check_scope, *sc, rev, false, check_constraints)) {
-      return {sc, ext};
-    }
+    if (analyse::scopes::PatternsOverlap(ext_id, *sc, name_id, check_scope, check_constraints)) { return {sc, ext}; }
   }
   return {nullptr, nullptr};
 }
@@ -250,7 +245,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
   // block's owner: read in by identity, before it is analysed.
   if (Name->IsCompilerGeneratedType() and sm->CurrentScope->Parent != sm->CurrentScope->GetParentModule()) {
     SuperCls = self_type::SubstituteSelf(
-      *SuperCls, sm->CurrentScope->FindEnclosingSelfType(*meta).get(), *sm->CurrentScope);
+      *SuperCls, sm->CurrentScope->FindEnclosingSelfType().get(), *sm->CurrentScope);
   }
 
   // Analyse the supertype after Self has been added
@@ -261,6 +256,9 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
 
   // Check the supertype is not generic.
   const auto sup_sym = sm->CurrentScope->FindTypeSymbol(SuperCls.get());
+  if (sup_sym == nullptr) {
+    Ice(*SuperCls, *sm->CurrentScope, "a superclass analysed does not resolve where its block is");
+  }
   RaiseIf<SppGenericTypeInvalidUsageError>(
     sup_sym->IsGn(),
     ERR_ARGS(*SuperCls, *SuperCls, "superimposition supertype"));
@@ -310,11 +308,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   // they are done in stage 7, then we get misleading errors
   // because when something else correctly fails, a missing
   // constraint enforcement spews some inference error..
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->AllowAbstractType = true;
-    SuperCls->Stage7_AnalyseSemantics(sm, meta);
-  }
+  SuperCls->Stage7_AnalyseSemantics(sm, meta);
 
   // Get the symbols.
   const auto cls_sym = sm->CurrentScope->FindTypeSymbol(Name.get());
@@ -326,7 +320,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   // We use "direct" super scopes here because it enforces
   // superimposing "Copy" on the type directly, not via an
   // extension chain.
-  auto sup_scopes = sup_sym->LinkedScope->DirectSupScopes;
+  auto sup_scopes = sup_sym->LinkedScope->DirectSupScopesAsIs();
   sup_scopes |= genex::actions::insert(sup_scopes.begin(), sup_sym->LinkedScope);
   sup_scopes |= genex::actions::remove_if([](auto const &x) {
     return AstAs<ClassPrototypeAst>(x->AstNode) == nullptr;
@@ -336,8 +330,8 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   // in stage 7).
   for (const auto sup_scope : sup_scopes) {
     if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_scope), *sup_scope)) {
-      sm->CurrentScope->FindHeadSymbol(*Name)->IsDirectlyCopyable = true;
-      cls_sym->IsDirectlyCopyable = true;
+      sm->CurrentScope->FindHeadSymbol(*Name)->Markers.Copyable = true;
+      cls_sym->Markers.Copyable = true;
       break;
     }
   }
@@ -359,15 +353,19 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
 
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
 
-  // Both the superimposition target and the superclass are allowed to be abstract, as neither names a value.
   {
-    const auto _meta_guard = MetaGuard(meta);
-    meta->AllowAbstractType = true;
-
     Name->Stage7_AnalyseSemantics(sm, meta);
     const auto cls_sym = sm->CurrentScope->FindTypeSymbol(Name.get());
 
     SuperCls->Stage7_AnalyseSemantics(sm, meta);
+
+    // A copy holds whatever the original does, so a destructor would release it once per copy: a "Copy" type has no
+    // destructor of its own. Every "Copy" is marked by stage 6, so this sees it whichever block comes first.
+    RaiseIf<SppSuperimpositionCopyAndDropError>(
+      cls_sym->IsCopyable()
+        and marker_sups::IsDropMarker(TypeRef::ForKindCheck(*SuperCls, *sm->CurrentScope), *sm->CurrentScope),
+      ERR_ARGS(*Name, *SuperCls));
+
     if (cls_sym->Type and not cls_sym->IsMock()) {
       const auto sup_sym = sm->CurrentScope->FindTypeSymbol(SuperCls.get());
 
@@ -500,8 +498,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
 }
 
 auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
-  TypeSymbol const &cls_sym, TypeSymbol const *sup_sym, Scope &check_scope) const -> void {
-  //
+  Scope const *super_scope, Scope &check_scope) const -> void {
   IMPORT_UTILS;
 
   // Cyclic: the super class already extends this type, at any
@@ -510,22 +507,15 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
   // class that did not resolve under this instance's arguments
   // ("Try[.., Value=T]" with "T" bound to "Self", still open) has
   // nothing to be cyclic with.
-  if (sup_sym != nullptr and sup_sym->LinkedScope != nullptr) {
-    const auto cycle = FindMatchingExtension(sup_sym->LinkedScope->GetSupScopes(), *Name, *SuperCls, check_scope, true);
+  if (super_scope != nullptr) {
+    const auto cycle = FindMatchingExtension(super_scope->GetSupScopes(), *Name, *SuperCls, check_scope, true);
     RaiseIf<SppSuperimpositionCyclicExtensionError>(
       cycle.second != nullptr,
       ERR_ARGS(*cycle.second->SuperCls, *SuperCls));
   }
 
-  // Double: the same type extended by the same super class, at
-  // this level.
-  const auto twin = FindMatchingExtension(cls_sym.LinkedScope->DirectSupScopes, *SuperCls, *Name, check_scope, false);
-  if (twin.second != nullptr) {
-    Raise<SppSuperimpositionDoubleExtensionError>(ERR_ARGS(*twin.second->SuperCls, *SuperCls));
-  }
-
-  // Self: the same identity, read where both are written.
-  const auto name_id = check_scope.TypeIdOf(*Name);
+  // Self: the same identity, read where both are written ("check_scope" is this block, so its head is "Name").
+  const auto name_id = check_scope.HeadTypeId();
   RaiseIf<SppSuperimpositionSelfExtensionError>(
     name_id != nullptr and name_id == check_scope.TypeIdOf(*SuperCls),
     ERR_ARGS(*Name, *SuperCls));
