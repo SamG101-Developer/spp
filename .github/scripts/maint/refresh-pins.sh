@@ -11,6 +11,7 @@ if ! [ -f "$MANIFEST" ] || ! [ -f "$PINS" ]; then
   echo "error: run this from the repository root" >&2
   exit 1
 fi
+source .github/scripts/lib/version.sh
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -360,7 +361,7 @@ for row in section.splitlines():
     status=1
   elif [ "$default_version" = "$pinned_version" ]; then
     echo "  developer-dir-${image}: Xcode ${pinned_version}, the image's default"
-  elif [ "$(printf '%s\n%s\n' "$pinned_version" "$default_version" | sort -V | tail -1)" = "$default_version" ]; then
+  elif newer "$default_version" "$pinned_version"; then
     echo "  note: ${image} now defaults to Xcode ${default_version}; the pin is ${pinned_version}"
     echo "        move pin.xcode.developer-dir-${image} by hand once a run on ${default_version} passes"
   else

@@ -30,7 +30,7 @@ fi
 head_version="$(read_version)"
 
 # A base predating the VERSION file has no version at all.
-base_version="$(git show "${base}:${VERSION_FILE}" 2>/dev/null | tr -d '[:space:]' || true)"
+base_version="$(read_version <(git show "${base}:${VERSION_FILE}" 2>/dev/null))"
 base_version="${base_version:-0.0.0}"
 
 # A version up to the base's is released, or is being released
@@ -43,7 +43,7 @@ frozen=()
 while read -r path; do
   version="$(basename "$path" .md)"
   is_semver "$version" || continue
-  if [ "$(printf '%s\n%s\n' "$version" "$base_version" | sort -V | tail -1)" = "$base_version" ]; then
+  if ! newer "$version" "$base_version"; then
     frozen+=("$path")
   fi
 done < <(git diff --name-only --no-renames "${base}...HEAD" -- "$CHANGELOG_DIR")
@@ -61,9 +61,7 @@ if [ "$head_version" = "$base_version" ]; then
   fail "${VERSION_FILE} is still ${head_version}; bump it and add ${CHANGELOG_DIR}/<new version>.md"
 fi
 
-# sort -V puts the older version first.
-newest="$(printf '%s\n%s\n' "$head_version" "$base_version" | sort -V | tail -1)"
-[ "$newest" = "$head_version" ] \
+newer "$head_version" "$base_version" \
   || fail "${VERSION_FILE} moved backwards, from ${base_version} to ${head_version}"
 
 # A tagged version was published from another branch while this

@@ -26,8 +26,10 @@ HARDEN = "step-security/harden-runner@"
 DOWNLOAD = "actions/download-artifact@"
 IMAGE_IN_TEXT = re.compile(r"\b(?:ubuntu|macos|xcode|windows)-(?:latest|\d+(?:\.\d+)*)(?:-arm(?:64)?|-vs\d+)?\b")
 LINE = "__line__"
+EGRESS_REF = re.compile(r"\$\{\{\s*env\.(SPP_CI_EGRESS_[A-Z0-9_]+)\s*\}\}")
 
 findings = 0
+egress_sets: dict[str, dict[Path, frozenset[str]]] = {}
 
 
 class LineLoader(yaml.SafeLoader):
@@ -80,6 +82,7 @@ def check_workflow(path: Path) -> None:
     if not isinstance(permissions, dict) or set(permissions) - {LINE}:
         error(path, data, "workflow-level `permissions` must be `{}`; each job grants its own")
 
+    hardened: list[tuple[str, dict]] = []
     for name, job in (data.get("jobs") or {}).items():
         if name == LINE or not isinstance(job, dict):
             continue
@@ -95,14 +98,49 @@ def check_workflow(path: Path) -> None:
         first = steps[0].get("uses", "") if steps else ""
         if not first.startswith(HARDEN):
             error(path, job, f"{where}: harden-runner must be the first step")
+        else:
+            hardened.append((where, steps[0]))
         for step in steps:
             check_step(path, where, step)
+    check_egress(path, data, hardened)
 
 
 def check_action(path: Path) -> None:
     data = yaml.load(path.read_text(), Loader=LineLoader)  # LineLoader is a SafeLoader
     for step in flat_steps((data.get("runs") or {}).get("steps")):
         check_step(path, f"action `{path.parent.name}`", step)
+
+
+def check_egress(path: Path, data: dict, steps: list[tuple[str, dict]]) -> None:
+    """Block-policy allow-lists name sets from the workflow's top-level env, never hosts."""
+    env = {k: str(v) for k, v in (data.get("env") or {}).items() if k != LINE}
+    for name, value in env.items():
+        if name.startswith("SPP_CI_EGRESS_"):
+            egress_sets.setdefault(name, {})[path] = frozenset(value.split())
+    for where, step in steps:
+        with_ = step.get("with") or {}
+        if with_.get("egress-policy") != "block":
+            continue
+        allowed = str(with_.get("allowed-endpoints") or "")
+        refs = EGRESS_REF.findall(allowed)
+        if not refs or EGRESS_REF.sub("", allowed).strip():
+            error(
+                path,
+                step,
+                f"{where}: allowed-endpoints must be ${{{{ env.SPP_CI_EGRESS_* }}}} sets only, no literal hosts",
+            )
+        for ref in refs:
+            if ref not in env:
+                error(path, step, f"{where}: {ref} is not defined in this workflow's env")
+
+
+def check_egress_agree() -> None:
+    """A set is copied into each workflow that uses it (with: cannot read a file), so every copy must match."""
+    global findings
+    for name, copies in sorted(egress_sets.items()):
+        if len(set(copies.values())) > 1:
+            findings += 1
+            print(f"::error::{name} differs between {', '.join(sorted(str(p) for p in copies))}")
 
 
 def check_images(paths: list[Path]) -> None:
@@ -125,6 +163,7 @@ def main() -> int:
         check_workflow(path)
     for path in actions:
         check_action(path)
+    check_egress_agree()
     check_images(workflows + actions)
     if findings:
         print(f"{findings} workflow policy finding(s)", file=sys.stderr)
