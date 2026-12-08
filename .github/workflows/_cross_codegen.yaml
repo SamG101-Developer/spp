@@ -104,7 +104,7 @@ jobs:
       # needs the all-targets build only this lane has; run once.
       - name: Check the C ABI of ffi declarations
         if: matrix.target.triple == 'powerpc-unknown-linux-gnu'
-        run: bash tests/codegen/run.sh build/spp c-abi
+        run: bash .github/scripts/test/codegen.sh c-abi
 
       # The standard library's unit tests, built for the target and
       # run under what ran its program above.

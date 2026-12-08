@@ -74,6 +74,8 @@ paths = [
   ".github/scripts/test/valgrind-conformance.sh",
   ".github/scripts/test/valgrind.supp",
   ".github/scripts/test/coverage-report.sh",
+  ".github/scripts/test/coverage-profiles.sh",
+  ".github/scripts/test/codegen.sh",
 ]
 include = ["toolchain"]
 
@@ -87,6 +89,8 @@ paths = [
   ".github/scripts/build/*",
   ".github/scripts/test/cross-codegen.sh",
   ".github/scripts/test/cross-unit-tests.sh",
+  ".github/scripts/test/cross-emit-only.sh",
+  ".github/scripts/test/codegen.sh",
 ]
 include = ["toolchain"]
 

@@ -73,11 +73,6 @@ jobs:
           path: ${{ runner.temp }}/prof
           merge-multiple: true
 
-      - name: Install llvm-profdata and llvm-cov
-        run: |
-          source .github/scripts/lib/llvm-apt.sh
-          llvm_apt "$LLVM_LIB_VERSION" "llvm-${LLVM_LIB_VERSION}"
-
       - name: Merge and report
         run: bash .github/scripts/test/coverage-report.sh
 

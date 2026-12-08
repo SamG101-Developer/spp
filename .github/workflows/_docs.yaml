@@ -59,11 +59,9 @@ jobs:
           - name: Install Python dependencies
             run: uv sync --locked
 
-      # Check the versions of the tools we use.
-      - name: Check versions
-        run: |
-          doxygen --version
-          uv run sphinx-build --version
+      # Doxygen's version is printed as it is set up.
+      - name: Check Sphinx version
+        run: uv run sphinx-build --version
 
       # Build the documentation.
       - name: Build documentation

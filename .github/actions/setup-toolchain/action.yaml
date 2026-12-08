@@ -104,13 +104,10 @@ runs:
       run: bash .github/scripts/setup/compiler-cache.sh off
 
     # Project dependencies. LLVM is the awkward one to build, so it comes prebuilt.
-    # CMAKE_LINKER_TYPE=LLD makes GCC pass -fuse-ld=lld, and GCC only looks for a plain 'ld.lld' on PATH.
     - name: Install LLVM dev libraries and ld.lld (Linux)
       if: runner.os == 'Linux'
       shell: bash
-      run: |
-        bash .github/scripts/setup/install-llvm-linux.sh
-        bash .github/scripts/setup/expose-lld-linux.sh
+      run: bash .github/scripts/setup/install-llvm-linux.sh
 
     # Windows gets the official clang+llvm release tarball, which ships the static libs and lib/cmake/llvm that
     # find_package(LLVM) needs, plus the three libraries that release's exported targets name and the image lacks.
