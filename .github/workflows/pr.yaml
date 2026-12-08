@@ -48,7 +48,6 @@ jobs:
       security: ${{ steps.filter.outputs.security }}
       codeql_python: ${{ steps.filter.outputs.codeql_python }}
       clang_tidy: ${{ steps.filter.outputs.clang_tidy }}
-      sonar: ${{ steps.filter.outputs.sonar }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -225,7 +224,6 @@ jobs:
       os: windows-2025-vs2026
       compiler: clang-cl
       advisory: true
-      compiler-cache: false
       shard-count: 3
 
   # Todo: drop advisory once it builds and passes as the x64 lane does; see .triages/next-steps.md N15.
@@ -296,10 +294,11 @@ jobs:
       actions: read
     uses: ./.github/workflows/_security.yaml
 
-  # CodeQL, clang-tidy and Sonar each build the whole project.
+  # CodeQL and clang-tidy each build the whole project.
   # Not behind cppcheck, so the build column holds only builds;
-  # on a red cppcheck they still run. clang-tidy and Sonar are
-  # advisory inside the call, so only CodeQL can fail it.
+  # on a red cppcheck they still run. clang-tidy is advisory
+  # inside the call, so only CodeQL can fail it. Sonar runs
+  # post-merge only, on the exact tree the GCC lane saved.
   analysis:
     name: Analysis
     needs: [ changes ]
@@ -312,11 +311,6 @@ jobs:
       codeql-cpp: ${{ needs.changes.outputs.security == 'true' && needs.changes.outputs.ci_pins_only != 'true' }}
       codeql-python: ${{ needs.changes.outputs.codeql_python == 'true' }}
       clang-tidy: ${{ needs.changes.outputs.clang_tidy == 'true' }}
-      sonar: >-
-        ${{ needs.changes.outputs.sonar == 'true'
-        && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    secrets:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   # Advisory. There is nothing to review in a pin bump, so it
   # sits behind `changes` to skip those rather than spend a

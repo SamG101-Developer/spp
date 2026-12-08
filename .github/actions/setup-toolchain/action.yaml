@@ -17,8 +17,9 @@ inputs:
     default: ""
   compiler-cache:
     description: >-
-      Install and restore ccache/sccache. 'false' for CodeQL: a cache hit skips the real compiler, so the extractor
-      never sees the translation unit and the database comes out incomplete - a green scan over unanalysed code.
+      Allow ccache/sccache, which is on for clang only. 'false' for CodeQL: a cache hit skips the real compiler, so the
+      extractor never sees the translation unit and the database comes out incomplete - a green scan over unanalysed
+      code.
     required: false
     default: "true"
   cache-key-suffix:
@@ -72,21 +73,23 @@ runs:
         COMPILER: ${{ inputs.compiler }}
       run: bash .github/scripts/setup/select-windows-compiler.sh
 
+    # Only clang's module compiles are cacheable: ccache and sccache refuse GCC's (upstream-watch U11) and cl.exe's
+    # (U12), so on those lanes a cache would only cost its setup, and sccache cannot drive clang-cl here (#2397).
     - name: Locate compiler cache
-      if: inputs.compiler-cache == 'true'
+      if: inputs.compiler-cache == 'true' && inputs.compiler == 'clang'
       shell: bash
       run: bash .github/scripts/setup/compiler-cache.sh on
 
     # The pinned release, not the action's own: apt's ccache predates hashing C++20 module BMIs.
     - name: Install compiler cache
-      if: inputs.compiler-cache == 'true'
+      if: inputs.compiler-cache == 'true' && inputs.compiler == 'clang'
       shell: bash
       run: bash .github/scripts/setup/install-compiler-cache.sh
 
-    # Windows gets sccache, which can drive cl and clang-cl; ccache cannot. The action appends a timestamp to the
+    # Windows gets sccache, ccache elsewhere. The action appends a timestamp to the
     # key and restores the newest entry under it, so its key carries no sha.
     - name: Set up compiler cache
-      if: inputs.compiler-cache == 'true'
+      if: inputs.compiler-cache == 'true' && inputs.compiler == 'clang'
       uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
       with:
         install: "no"
@@ -96,7 +99,7 @@ runs:
         max-size: 500M
 
     - name: Disable compiler cache
-      if: inputs.compiler-cache != 'true'
+      if: inputs.compiler-cache != 'true' || inputs.compiler != 'clang'
       shell: bash
       run: bash .github/scripts/setup/compiler-cache.sh off
 

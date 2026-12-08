@@ -139,9 +139,10 @@ jobs:
         with:
           category: "/language:python"
 
-  # Restores the release variant's build tree; Sonar only adds
-  # -DCMAKE_EXPORT_COMPILE_COMMANDS, which invalidates no objects,
-  # so the build below is just the configure step catching up.
+  # Post-merge only, after the GCC lane saved this commit's tree;
+  # Sonar only adds -DCMAKE_EXPORT_COMPILE_COMMANDS, which
+  # invalidates no objects, so the build below is just the
+  # configure step catching up.
   sonar:
     name: Sonar (Advisory)
     if: inputs.sonar

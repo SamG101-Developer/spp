@@ -122,7 +122,6 @@ include = ["toolchain"]
 
 [gate.sonar]
 paths = [
-  ".github/workflows/pr.yaml",
   ".github/workflows/post_merge.yaml",
   ".github/workflows/_analysis.yaml",
   ".github/scripts/test/coverage-report.sh",

@@ -32,10 +32,6 @@ inputs:
     description: "Fail when the binaries need a newer glibc, kernel or macOS than [floor] in .github/dependencies.toml."
     required: false
     default: "false"
-  compiler-cache:
-    description: "Build through ccache/sccache; passed to setup-toolchain."
-    required: false
-    default: "true"
 
 outputs:
   artifact:
@@ -73,7 +69,6 @@ runs:
         runner-image: ${{ inputs.os }}
         compiler: ${{ inputs.compiler }}
         version: ${{ env.SPP_CI_TOOLCHAIN_VERSION }}
-        compiler-cache: ${{ inputs.compiler-cache }}
         cache-key-suffix: ${{ inputs.variant }}
 
     - name: Restore source mtimes
@@ -92,6 +87,7 @@ runs:
 
     # Falls back to the newest tree for this variant on this branch, then on the base branch.
     - name: Restore build tree
+      id: restore
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build
@@ -135,8 +131,9 @@ runs:
         retention-days: 3
 
     # A tree whose configure failed is worse than no tree: its cached check results come back on every later run.
+    # After an exact hit the key is taken (cache entries are immutable), so a save would only tar the tree and fail.
     - name: Save build tree
-      if: ${{ always() && steps.configure.outcome == 'success' }}
+      if: ${{ always() && steps.configure.outcome == 'success' && steps.restore.outputs.cache-hit != 'true' }}
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

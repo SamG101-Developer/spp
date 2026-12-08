@@ -7,9 +7,9 @@ set -euo pipefail
 args=()
 
 # SPP_CI_NO_COMPILER_LAUNCHER is set when the compiler cache is
-# off (CodeQL, clang-cl), which forces the compiler to be
-# invoked directly. Windows gets sccache, which can drive cl
-# and clang-cl; everything else gets ccache. Off, the launcher
+# off (every compiler but clang, and CodeQL), which forces the
+# compiler to be invoked directly. Windows gets sccache;
+# everything else gets ccache. Off, the launcher
 # is cleared rather than omitted: a restored tree keeps the
 # last configure's.
 LAUNCHER=""
