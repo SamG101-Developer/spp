@@ -3,7 +3,7 @@
 # running on. Every target's object is inspected; a target with
 # a "qemu" arch is also linked and run, and musl ("run-in") in
 # Alpine; those also run the standard library's unit tests
-# there.
+# there, a job each. The rest share one job (emit-only).
 
 name: cross-codegen
 
@@ -39,8 +39,6 @@ jobs:
           - { triple: "riscv64-unknown-linux-gnu", arch: "RISC-V", layout: "p:64:64", off: "sls scrub cfi bti", qemu: "riscv64", sysroot: "riscv64-linux-gnu" }
           - { triple: "aarch64-unknown-linux-gnu", arch: "ARM aarch64", layout: "i8:8:32", qemu: "aarch64", sysroot: "aarch64-linux-gnu" }
           - { triple: "x86_64-unknown-linux-musl", arch: "x86-64", layout: "e-m:e", run-in: "alpine" }
-          - { triple: "aarch64-unknown-linux-musl", arch: "64-bit LSB.*ARM aarch64", layout: "i8:8:32", off: "bti" }
-          - { triple: "x86_64-unknown-linux-gnux32", arch: "32-bit LSB.*x86-64", layout: "p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64" }
           - { triple: "aarch64_be-unknown-linux-gnu", arch: "64-bit MSB.*ARM aarch64", layout: "E-m:e", qemu: "aarch64_be", sysroot: "aarch64_be-linux-gnu", toolchain: "arm-gnu" }
           - { triple: "armv7-unknown-linux-gnueabihf", arch: "32-bit LSB.*ARM, EABI5", layout: "e-m:e-p:32:32-Fi8", off: "sls scrub cfi bti", qemu: "arm", sysroot: "arm-linux-gnueabihf" }
           - { triple: "arm-unknown-linux-gnueabi", arch: "32-bit LSB.*ARM, EABI5", layout: "e-m:e-p:32:32-Fi8", off: "sls scrub cfi bti", qemu: "arm", sysroot: "arm-linux-gnueabi" }
@@ -50,14 +48,8 @@ jobs:
           - { triple: "mips-unknown-linux-gnu", arch: "32-bit MSB.*MIPS", layout: "E-m:m-p:32:32", off: "sls scrub cfi bti", qemu: "mips", sysroot: "mips-linux-gnu" }
           - { triple: "mipsel-unknown-linux-gnu", arch: "32-bit LSB.*MIPS", layout: "e-m:m-p:32:32", off: "sls scrub cfi bti", qemu: "mipsel", sysroot: "mipsel-linux-gnu" }
           - { triple: "mips64el-unknown-linux-gnuabi64", arch: "64-bit LSB.*MIPS", layout: "e-m:e-i8:8:32", off: "sls scrub cfi bti", qemu: "mips64el", sysroot: "mips64el-linux-gnuabi64" }
-          - { triple: "sparc64-unknown-linux-gnu", arch: "64-bit MSB.*SPARC V9", layout: "E-m:e-i64:64", off: "sls scrub cfi bti" }
           - { triple: "loongarch64-unknown-linux-gnu", arch: "64-bit LSB.*LoongArch", layout: "e-m:e-p:64:64", off: "sls scrub cfi bti", qemu: "loongarch64", sysroot: "loongarch64-linux-gnu", toolchain: "gcc-14-loongarch64-linux-gnu" }
           - { triple: "m68k-unknown-linux-gnu", arch: "32-bit MSB.*m68k", layout: "i32:16:32", off: "sls scrub cfi bti ffi_unwind_guard", qemu: "m68k", sysroot: "m68k-linux-gnu" }
-          - { triple: "x86_64-pc-windows-gnu", arch: "(x86-64|amd64) COFF", layout: "e-m:w" }
-          - { triple: "wasm32-unknown-wasip1", arch: "WebAssembly", layout: "p:32:32-p10:8:8", off: "sls scrub cfi bti pac_ret memory.stack.split" }
-          - { triple: "x86_64-unknown-freebsd", arch: "64-bit LSB.*x86-64.*FreeBSD", layout: "e-m:e" }
-          - { triple: "aarch64-unknown-freebsd", arch: "64-bit LSB.*ARM aarch64.*FreeBSD", layout: "i8:8:32", off: "bti" }
-          - { triple: "x86_64-apple-darwin", arch: "Mach-O 64-bit x86_64", layout: "e-m:o" }
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -132,5 +124,57 @@ jobs:
         with:
           name: cross-ir-${{ matrix.target.triple }}
           path: ${{ steps.emit.outputs.ir }}
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # The targets checked by their object alone: nothing here links
+  # or runs them. One job in turn rather than a job each, which
+  # was mostly set-up around a few seconds of emitting. Fields as
+  # the matrix above's: triple;arch;layout;off.
+  emit-only:
+    name: Emit (Object Only)
+    needs: [ build ]
+    runs-on: ${{ needs.build.outputs.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+          disable-sudo: true
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Fetch and verify spp
+        uses: ./.github/actions/setup-runtime
+        with:
+          artifact: ${{ needs.build.outputs.artifact }}
+          spp-sha256: ${{ needs.build.outputs.spp-sha256 }}
+
+      - name: Emit and check each target
+        env:
+          TARGETS: |
+            aarch64-unknown-linux-musl;64-bit LSB.*ARM aarch64;i8:8:32;bti
+            x86_64-unknown-linux-gnux32;32-bit LSB.*x86-64;p:32:32-p270:32:32-p271:32:32-p272:64:64-i64:64;
+            sparc64-unknown-linux-gnu;64-bit MSB.*SPARC V9;E-m:e-i64:64;sls scrub cfi bti
+            x86_64-pc-windows-gnu;(x86-64|amd64) COFF;e-m:w;
+            wasm32-unknown-wasip1;WebAssembly;p:32:32-p10:8:8;sls scrub cfi bti pac_ret memory.stack.split
+            x86_64-unknown-freebsd;64-bit LSB.*x86-64.*FreeBSD;e-m:e;
+            aarch64-unknown-freebsd;64-bit LSB.*ARM aarch64.*FreeBSD;i8:8:32;bti
+            x86_64-apple-darwin;Mach-O 64-bit x86_64;e-m:o;
+        run: bash .github/scripts/test/cross-emit-only.sh
+
+      - name: Upload emitted IR on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-ir-object-only
+          path: ${{ runner.temp }}/cross-ir
           if-no-files-found: ignore
           retention-days: 3
