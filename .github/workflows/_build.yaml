@@ -77,6 +77,11 @@ on:
         required: false
         type: boolean
         default: false
+      compiler-cache:
+        description: "Build through ccache/sccache. Off for a lane the launcher cannot drive (clang-cl: sccache #2397)."
+        required: false
+        type: boolean
+        default: true
 
     outputs:
       os:
@@ -166,4 +171,5 @@ jobs:
           build-type: ${{ inputs.build-type }}
           cmake-flags: ${{ inputs.cmake-flags }}${{ inputs.coverage && ' -DSPP_COVERAGE=ON' || '' }}
           check-floor: ${{ inputs.check-floor }}
+          compiler-cache: ${{ inputs.compiler-cache }}
           stage: true

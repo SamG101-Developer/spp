@@ -35,6 +35,10 @@ inputs:
     description: "Fail when the binaries need a newer glibc, kernel or macOS than [floor] in .github/dependencies.toml."
     required: false
     default: "false"
+  compiler-cache:
+    description: "Build through ccache/sccache; passed to setup-toolchain."
+    required: false
+    default: "true"
 
 outputs:
   artifact:
@@ -72,6 +76,7 @@ runs:
         runner-image: ${{ inputs.os }}
         compiler: ${{ inputs.compiler }}
         version: ${{ env.SPP_CI_TOOLCHAIN_VERSION }}
+        compiler-cache: ${{ inputs.compiler-cache }}
         cache-key-suffix: ${{ inputs.variant }}
 
     - name: Restore source mtimes
