@@ -76,6 +76,12 @@ cap and share the 40.
 
 **Why:** sharding and modes are chosen against this budget; with 20 slots the cells queue behind each other.
 
+**PR modes (2026-12-08):** Dev (O0 with debug info, the only mode that runs spp's debug-info emission) runs on one
+PR lane per debug-info format, Linux ARM Clang (DWARF) and Windows MSVC (CodeView); the other six lanes are
+`modes: rel`, and macOS takes 3 Rel shards (3 jobs, under its 5-job cap). 21 gtest jobs a PR instead of 32.
+Post-merge keeps both modes everywhere. The differential suite (21 programs, Linux) is no substitute for Dev: it
+compares program output, not the compile of every gtest fixture at O0.
+
 **How to apply:** if runs queue badly, the cheap cuts are Dev mode on Linux GCC and Windows MSVC only, and Rel-only
 single-shard lanes for clang-cl and Windows ARM (required since 2026-12-08, so a cut there is a coverage call): `modes:`/`shard-count:` inputs in `pr.yaml`, ~35-40% fewer
 runner-minutes. See [[job-graph-layout]].

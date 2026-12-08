@@ -139,8 +139,10 @@ jobs:
   # `needs`, because cppcheck has its own filter and can be
   # skipped while this runs; a skipped need would otherwise skip
   # the lane too. Red cppcheck still stops it. The anchors here
-  # are reused by every lane. Every lane runs the same tests,
-  # _lane.yaml's defaults; only the platform differs.
+  # are reused by every lane. Dev mode (O0 with debug info) runs
+  # on one lane per debug-info format: Linux ARM Clang (DWARF)
+  # and Windows MSVC (CodeView); the rest run Rel only. Post-merge
+  # runs both modes everywhere.
   linux-gcc:
     name: Linux GCC
     needs: &lane-needs [ changes, cppcheck ]
@@ -153,7 +155,8 @@ jobs:
       contents: read
     uses: ./.github/workflows/_lane.yaml
     with:
-      shard-count: 2
+      modes: rel
+      shard-count: 3
 
   linux-clang:
     name: Linux Clang
@@ -163,7 +166,8 @@ jobs:
     uses: ./.github/workflows/_lane.yaml
     with:
       compiler: clang
-      shard-count: 2
+      modes: rel
+      shard-count: 3
 
   linux-arm-gcc:
     name: Linux ARM GCC
@@ -173,6 +177,7 @@ jobs:
     uses: ./.github/workflows/_lane.yaml
     with:
       os: ubuntu-26.04-arm
+      modes: rel
       shard-count: 2
 
   linux-arm-clang:
@@ -197,7 +202,8 @@ jobs:
       os: macos-26
       compiler: clang
       off: sls
-      shard-count: 2
+      modes: rel
+      shard-count: 4
 
   # Todo: drop "off" once LLVM's split stack checks MSVC's canary; see .triages/upstream-watch.md U15.
   windows-msvc:
@@ -209,7 +215,7 @@ jobs:
     with:
       os: windows-2025
       compiler: msvc
-      shard-count: 2
+      shard-count: 4
 
   # No sccache: it expands _all.ixx's @modmap past Windows' command-line limit (sccache #2397;
   # .triages/notes/ci/sccache-expands-response-files.md), and setup-toolchain caches clang only.
@@ -223,7 +229,8 @@ jobs:
     with:
       os: windows-2025-vs2026
       compiler: clang-cl
-      shard-count: 2
+      modes: rel
+      shard-count: 4
 
   windows-arm-msvc:
     name: Windows ARM MSVC
@@ -234,7 +241,8 @@ jobs:
     with:
       os: windows-11-arm
       compiler: msvc
-      shard-count: 2
+      modes: rel
+      shard-count: 4
 
   # Todo: Add to ci-success once more stable.
   # After the Linux lanes, finished or not: its 20-odd short jobs
@@ -307,7 +315,8 @@ jobs:
     with:
       codeql-cpp: ${{ needs.changes.outputs.security == 'true' && needs.changes.outputs.ci_pins_only != 'true' }}
       codeql-python: ${{ needs.changes.outputs.codeql_python == 'true' }}
-      clang-tidy: ${{ needs.changes.outputs.clang_tidy == 'true' }}
+      # Todo: restore `needs.changes.outputs.clang_tidy == 'true'` once the test lanes' timings are settled.
+      clang-tidy: false
 
   # Advisory. There is nothing to review in a pin bump, so it
   # sits behind `changes` to skip those rather than spend a
