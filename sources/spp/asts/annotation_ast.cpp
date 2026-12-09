@@ -70,6 +70,7 @@ auto spp::asts::_VisibilityOf(
 }
 
 SPP_MOD_BEGIN
+/// [CHECKED]
 spp::asts::AnnotationAst::AnnotationAst(
   decltype(TokExclamationMark) &&tok_exclamation_mark,
   decltype(Name) &&name,
@@ -85,18 +86,22 @@ spp::asts::AnnotationAst::AnnotationAst(
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->FnArgGroup);
 }
 
+/// [CHECKED]
 spp::asts::AnnotationAst::~AnnotationAst() = default;
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::PosStart() const -> std::size_t {
   // Use the "!" token.
   return TokExclamationMark->PosStart();
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::PosEnd() const -> std::size_t {
   // Use the "name" token.
   return Name->PosEnd();
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<AnnotationAst>(
@@ -104,14 +109,15 @@ auto spp::asts::AnnotationAst::Clone() const -> Unique<Ast> {
     AstClone(Name),
     AstClone(GnArgGroup),
     AstClone(FnArgGroup));
+  ast->Builtin = Builtin;
   ast->_Ctx = _Ctx;
   ast->_Scope = _Scope;
   ast->_Target = _Target;
-  ast->Builtin = Builtin;
   ast->_BuiltinResolved = _BuiltinResolved;
   return ast;
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(TokExclamationMark);
@@ -121,18 +127,21 @@ auto spp::asts::AnnotationAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::operator==(
   AnnotationAst const &that) const -> bool {
   // Annotation equality is based on the name.
   return *Name == *that.Name;
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::Stage1_PreProcess(
   Ast *ctx) -> void {
   // Default AST processing (sets context).
   Ast::Stage1_PreProcess(ctx);
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::Stage2_GenTopLvlScopes(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   // Default AST processing (sets scope).
@@ -142,9 +151,9 @@ auto spp::asts::AnnotationAst::Stage2_GenTopLvlScopes(
 auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
   ScopeManager *sm, CompilerMetaData *) -> void {
   IMPORT_UTILS;
-  // Get the fully qualified name of the annotation, to bypass
-  // "use"-imports annotations. Needed to check if we are
-  // currently analysing a "!annotation" annotation.
+  // Get the fully qualified name of the annotation, to bypass "use"-imports
+  // annotations. Needed to check if we are currently analysing a "!annotation"
+  // annotation.
   if (not _ResolveBuiltin(sm)) { return; }
   const auto func_ctx = _Ctx->To<FunctionPrototypeAst>();
 
@@ -177,16 +186,12 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
 
-  // Analyse the target to ensure that it is valid. This needs
-  // to *not* include the "()" call on it, just the actual
-  // identifier. As "()" are optional, we need to branch on that.
+  // Analyse the target identifier to ensure that it is valid
+  // (the "()" call is held apart, in "FnArgGroup").
   {
     const auto _meta_guard = MetaGuard(meta);
     meta->IgnoreAccessModifierViolations = true;
-    const auto pf = Name->To<PostfixExpressionAst>();
-    pf != nullptr and pf->Op->To<PostfixExpressionOperatorFunctionCallAst>()
-      ? pf->Lhs->Stage7_AnalyseSemantics(sm, meta)
-      : Name->Stage7_AnalyseSemantics(sm, meta);
+    Name->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Resolved in stage 4, unless its function was not found yet.
@@ -307,51 +312,6 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
   }
 }
 
-auto spp::asts::AnnotationAst::ConvName() const -> Str {
-  const auto arg = _ConvNameArg();
-  const auto literal = arg != nullptr ? arg->To<StringLiteralAst>() : nullptr;
-  return literal != nullptr ? literal->CppVal() : Str();
-}
-
-auto spp::asts::AnnotationAst::_ConvNameArg() const -> ExpressionAst const* {
-  // The name is "!conv"'s one argument, given by keyword or not.
-  const auto keyword = FnArgGroup->At("name");
-  const auto arg = keyword != nullptr ? keyword : FnArgGroup->Args.empty() ? nullptr : FnArgGroup->Args.front().get();
-  return arg != nullptr ? arg->Val.get() : nullptr;
-}
-
-auto spp::asts::AnnotationAst::_NamedAbi() const -> Abi const* {
-  IMPORT_UTILS;
-  // With no name, the call to "conv" this is checked as in stage 7
-  // reports the missing argument; anything but a literal names no
-  // convention it can be read from here.
-  const auto arg = _ConvNameArg();
-  if (arg == nullptr) { return nullptr; }
-
-  const auto literal = arg->To<StringLiteralAst>();
-  RaiseIf<SppIdentifierUnknownError>(
-    literal == nullptr,
-    ERR_ARGS(*arg, "convention (a string literal)"));
-
-  const auto name = literal->CppVal();
-  const auto abi = codegen::FindAbi(name);
-  if (abi == nullptr) {
-    Raise<SppIdentifierUnknownError>(
-      ERR_ARGS(*literal, "convention", spp::utils::strings::ClosestMatch(name, codegen::AbiNames())));
-  }
-  return abi;
-}
-
-auto spp::asts::AnnotationAst::_ResolveBuiltin(
-  ScopeManager *sm) -> bool {
-  const auto sym = sm->CurrentScope->FindVarSymbolOutermost(*Name).first;
-  if (sym == nullptr) { return false; }
-  Builtin = analyse::utils::annotation_utils::BuiltinAnnotationOf(
-    sym->FqName()->ToString());
-  _BuiltinResolved = true;
-  return true;
-}
-
 auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
@@ -384,6 +344,12 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   // will be used for extensively for custom annotations.
   _Target = overload;
   _CheckTarget(sm, meta);
+}
+
+auto spp::asts::AnnotationAst::ConvName() const -> Str {
+  const auto arg = _ConvNameArg();
+  const auto literal = arg != nullptr ? arg->To<StringLiteralAst>() : nullptr;
+  return literal != nullptr ? literal->CppVal() : Str();
 }
 
 auto spp::asts::AnnotationAst::_CheckTarget(
@@ -472,6 +438,44 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
     analyse::utils::sup_blocks::IsSupBlock(_Ctx) and not(allowed_ctx & AnnotationInfo::kSupCtx),
     ERR_ARGS(*_Ctx, *this, *target));
+}
+
+auto spp::asts::AnnotationAst::_ResolveBuiltin(ScopeManager const *sm) -> bool {
+  const auto sym = sm->CurrentScope->FindVarSymbolOutermost(*Name).first;
+  if (sym == nullptr) { return false; }
+  Builtin = analyse::utils::annotation_utils::BuiltinAnnotationOf(
+    sym->FqName()->ToString());
+  _BuiltinResolved = true;
+  return true;
+}
+
+auto spp::asts::AnnotationAst::_ConvNameArg() const -> ExpressionAst const* {
+  // The name is "!conv"'s one argument, given by keyword or not.
+  const auto keyword = FnArgGroup->At("name");
+  const auto arg = keyword != nullptr ? keyword : FnArgGroup->Args.empty() ? nullptr : FnArgGroup->Args.front().get();
+  return arg != nullptr ? arg->Val.get() : nullptr;
+}
+
+auto spp::asts::AnnotationAst::_NamedAbi() const -> Abi const* {
+  IMPORT_UTILS;
+  // With no name, the call to "conv" this is checked as in stage 7
+  // reports the missing argument; anything but a literal names no
+  // convention it can be read from here.
+  const auto arg = _ConvNameArg();
+  if (arg == nullptr) { return nullptr; }
+
+  const auto literal = arg->To<StringLiteralAst>();
+  RaiseIf<SppIdentifierUnknownError>(
+    literal == nullptr,
+    ERR_ARGS(*arg, "convention (a string literal)"));
+
+  const auto name = literal->CppVal();
+  const auto abi = codegen::FindAbi(name);
+  if (abi == nullptr) {
+    Raise<SppIdentifierUnknownError>(
+      ERR_ARGS(*literal, "convention", spp::utils::strings::ClosestMatch(name, codegen::AbiNames())));
+  }
+  return abi;
 }
 
 SPP_MOD_END
