@@ -1,43 +1,43 @@
 {
   "keys": {
-    "cpu": "AMD EPYC 7763 64-Core Processor",
-    "llvm": "23.1.6",
-    "os": "Linux-7.0.0-1017-azure-x86_64-with-glibc2.39",
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "llvm": "23.1.8",
+    "os": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
     "rounds": 3,
-    "runner_image": "ubuntu24 20261111.370.1",
-    "spp": "0.8.0",
-    "spp_commit": "8d3bcd42f8dffb847848366d0b7db125fce002f0",
-    "std_rev": "741c0f710e8e0d2eb7c45e6319fca5944f7f4a48",
+    "runner_image": "ubuntu26 20261129.15.1",
+    "spp": "0.9.0",
+    "spp_commit": "7e159165371b652631db5512b86f8ebe804262e5",
+    "std_rev": "dd2417108fae72278777d89d1e503bcae6973fb5",
     "valgrind": "valgrind-3.28.0"
   },
   "schema": 1,
   "workloads": {
     "generic-depth": {
-      "hash": "3c60926e51e5d0c91bf39a6459534278a07159f5b74ee4d6bcfd38fe5a6967f4",
+      "hash": "fbd7f97bd62a5e90afcee90072b5146b6f2cd110cbaf01241cbc31c77f9ad46b",
       "modes": {
         "dev": {
           "counters": {
-            "ast_nodes_created": 18589387,
-            "cls_instances_made": 6622,
-            "comp_key_interns": 260407,
-            "comp_keys_distinct": 1714,
-            "fn_instances_made": 2316,
-            "scope_linkage_generation": 1695,
-            "scopes_copied": 294429,
-            "scopes_created": 25522,
-            "sup_instances_made": 31281,
-            "sup_scope_walks": 905506,
-            "sup_scope_walks_cached": 715209,
-            "type_key_interns": 3891033,
-            "type_keys_distinct": 108495,
-            "type_structure_generation": 120989,
-            "type_symbol_lookups": 3202658,
-            "type_symbol_lookups_by_stamp": 938357,
-            "var_symbol_lookups": 1513051
+            "ast_nodes_created": 10367628,
+            "cls_instances_made": 12846,
+            "comp_key_interns": 152909,
+            "comp_keys_distinct": 2973,
+            "fn_instances_made": 2322,
+            "scope_linkage_generation": 45,
+            "scopes_copied": 541871,
+            "scopes_created": 30965,
+            "sup_instances_made": 60056,
+            "sup_scope_walks": 1087687,
+            "sup_scope_walks_cached": 849994,
+            "type_key_interns": 3768301,
+            "type_keys_distinct": 250917,
+            "type_structure_generation": 72386,
+            "type_symbol_lookups": 1947908,
+            "type_symbol_lookups_by_stamp": 259163,
+            "var_symbol_lookups": 2551458
           },
           "deterministic": true,
-          "instructions": 22693232052,
-          "peak_rss_bytes": 1527721984,
+          "instructions": 16623599988,
+          "peak_rss_bytes": 1746743296,
           "phases": [
             {
               "counters": {
@@ -60,11 +60,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "lexing",
-              "wall_ns": 100175098
+              "wall_ns": 12222583
             },
             {
               "counters": {
-                "ast_nodes_created": 2152069,
+                "ast_nodes_created": 2722201,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -83,11 +83,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "parsing",
-              "wall_ns": 158284860
+              "wall_ns": 114174786
             },
             {
               "counters": {
-                "ast_nodes_created": 448520,
+                "ast_nodes_created": 130025,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -106,260 +106,260 @@
                 "var_symbol_lookups": 0
               },
               "name": "pre-processing",
-              "wall_ns": 45283568
+              "wall_ns": 7683274
             },
             {
               "counters": {
-                "ast_nodes_created": 131244,
+                "ast_nodes_created": 151740,
                 "cls_instances_made": 0,
-                "comp_key_interns": 282,
-                "comp_keys_distinct": 228,
+                "comp_key_interns": 488,
+                "comp_keys_distinct": 406,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 15418,
+                "scopes_created": 18235,
                 "sup_instances_made": 0,
                 "sup_scope_walks": 0,
                 "sup_scope_walks_cached": 0,
-                "type_key_interns": 2048,
-                "type_keys_distinct": 701,
+                "type_key_interns": 2498,
+                "type_keys_distinct": 873,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 60311,
+                "type_symbol_lookups": 30422,
                 "type_symbol_lookups_by_stamp": 0,
-                "var_symbol_lookups": 13732
+                "var_symbol_lookups": 16710
               },
               "name": "generating-top-level-scopes",
-              "wall_ns": 22618981
+              "wall_ns": 20143848
             },
             {
               "counters": {
-                "ast_nodes_created": 208878,
+                "ast_nodes_created": 161879,
                 "cls_instances_made": 0,
-                "comp_key_interns": 15078,
-                "comp_keys_distinct": 9,
+                "comp_key_interns": 4537,
+                "comp_keys_distinct": 10,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 2693,
+                "scopes_created": 3050,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 9293,
-                "sup_scope_walks_cached": 7333,
-                "type_key_interns": 65673,
-                "type_keys_distinct": 406,
+                "sup_scope_walks": 3384,
+                "sup_scope_walks_cached": 1162,
+                "type_key_interns": 57508,
+                "type_keys_distinct": 822,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 158095,
-                "type_symbol_lookups_by_stamp": 21245,
-                "var_symbol_lookups": 11293
+                "type_symbol_lookups": 145245,
+                "type_symbol_lookups_by_stamp": 13961,
+                "var_symbol_lookups": 2603
               },
               "name": "generating-top-level-aliases",
-              "wall_ns": 45130070
+              "wall_ns": 25994327
             },
             {
               "counters": {
-                "ast_nodes_created": 399465,
-                "cls_instances_made": 255,
-                "comp_key_interns": 41234,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 270690,
+                "cls_instances_made": 302,
+                "comp_key_interns": 4502,
+                "comp_keys_distinct": 34,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255,
+                "scopes_copied": 302,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 51455,
-                "sup_scope_walks_cached": 48673,
-                "type_key_interns": 186743,
-                "type_keys_distinct": 2301,
-                "type_structure_generation": 59604,
-                "type_symbol_lookups": 231756,
-                "type_symbol_lookups_by_stamp": 62581,
-                "var_symbol_lookups": 33819
+                "sup_scope_walks": 22718,
+                "sup_scope_walks_cached": 22410,
+                "type_key_interns": 71386,
+                "type_keys_distinct": 2661,
+                "type_structure_generation": 0,
+                "type_symbol_lookups": 100759,
+                "type_symbol_lookups_by_stamp": 15483,
+                "var_symbol_lookups": 18574
               },
               "name": "qualifying-types",
-              "wall_ns": 105589920
+              "wall_ns": 52894731
             },
             {
               "counters": {
-                "ast_nodes_created": 1070112,
-                "cls_instances_made": 3326,
-                "comp_key_interns": 4472,
-                "comp_keys_distinct": 3,
+                "ast_nodes_created": 868729,
+                "cls_instances_made": 4397,
+                "comp_key_interns": 7829,
+                "comp_keys_distinct": 13,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 3326,
+                "scopes_copied": 4397,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 55842,
-                "sup_scope_walks_cached": 52073,
-                "type_key_interns": 213645,
-                "type_keys_distinct": 11494,
+                "sup_scope_walks": 57244,
+                "sup_scope_walks_cached": 53218,
+                "type_key_interns": 217165,
+                "type_keys_distinct": 15526,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 195848,
-                "type_symbol_lookups_by_stamp": 50342,
-                "var_symbol_lookups": 30442
+                "type_symbol_lookups": 192311,
+                "type_symbol_lookups_by_stamp": 32438,
+                "var_symbol_lookups": 45014
               },
               "name": "loading-super-scopes",
-              "wall_ns": 186067852
+              "wall_ns": 99854937
             },
             {
               "counters": {
-                "ast_nodes_created": 4811907,
-                "cls_instances_made": 2595,
-                "comp_key_interns": 82408,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 2198250,
+                "cls_instances_made": 7322,
+                "comp_key_interns": 82815,
+                "comp_keys_distinct": 703,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 256054,
+                "scopes_copied": 494657,
                 "scopes_created": 0,
-                "sup_instances_made": 28257,
-                "sup_scope_walks": 298093,
-                "sup_scope_walks_cached": 175497,
-                "type_key_interns": 1448620,
-                "type_keys_distinct": 80995,
-                "type_structure_generation": 48764,
-                "type_symbol_lookups": 783776,
-                "type_symbol_lookups_by_stamp": 234785,
-                "var_symbol_lookups": 121882
+                "sup_instances_made": 55748,
+                "sup_scope_walks": 552703,
+                "sup_scope_walks_cached": 379554,
+                "type_key_interns": 1774975,
+                "type_keys_distinct": 205591,
+                "type_structure_generation": 62449,
+                "type_symbol_lookups": 698594,
+                "type_symbol_lookups_by_stamp": 100890,
+                "var_symbol_lookups": 317743
               },
               "name": "attaching-super-scopes",
-              "wall_ns": 955308323
+              "wall_ns": 673613581
             },
             {
               "counters": {
-                "ast_nodes_created": 938186,
-                "cls_instances_made": 47,
-                "comp_key_interns": 16402,
-                "comp_keys_distinct": 0,
-                "fn_instances_made": 1,
+                "ast_nodes_created": 294822,
+                "cls_instances_made": 8,
+                "comp_key_interns": 3465,
+                "comp_keys_distinct": 10,
+                "fn_instances_made": 3,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 13099,
+                "scopes_copied": 4080,
                 "scopes_created": 0,
-                "sup_instances_made": 1126,
-                "sup_scope_walks": 82294,
-                "sup_scope_walks_cached": 70291,
-                "type_key_interns": 280850,
-                "type_keys_distinct": 3550,
-                "type_structure_generation": 1765,
-                "type_symbol_lookups": 238448,
-                "type_symbol_lookups_by_stamp": 100390,
-                "var_symbol_lookups": 32822
+                "sup_instances_made": 410,
+                "sup_scope_walks": 38070,
+                "sup_scope_walks_cached": 30746,
+                "type_key_interns": 97489,
+                "type_keys_distinct": 1271,
+                "type_structure_generation": 420,
+                "type_symbol_lookups": 44339,
+                "type_symbol_lookups_by_stamp": 9441,
+                "var_symbol_lookups": 24713
               },
               "name": "pre-analysing-semantics",
-              "wall_ns": 274218857
+              "wall_ns": 89412108
             },
             {
               "counters": {
-                "ast_nodes_created": 6267225,
-                "cls_instances_made": 383,
-                "comp_key_interns": 74354,
-                "comp_keys_distinct": 350,
-                "fn_instances_made": 1849,
-                "scope_linkage_generation": 23,
-                "scopes_copied": 18856,
-                "scopes_created": 5410,
-                "sup_instances_made": 1719,
-                "sup_scope_walks": 227107,
-                "sup_scope_walks_cached": 192470,
-                "type_key_interns": 904804,
-                "type_keys_distinct": 8060,
-                "type_structure_generation": 8883,
-                "type_symbol_lookups": 1009331,
-                "type_symbol_lookups_by_stamp": 286439,
-                "var_symbol_lookups": 721695
+                "ast_nodes_created": 2695028,
+                "cls_instances_made": 798,
+                "comp_key_interns": 36296,
+                "comp_keys_distinct": 477,
+                "fn_instances_made": 1874,
+                "scope_linkage_generation": 43,
+                "scopes_copied": 34590,
+                "scopes_created": 7434,
+                "sup_instances_made": 3614,
+                "sup_scope_walks": 293452,
+                "sup_scope_walks_cached": 252623,
+                "type_key_interns": 1074363,
+                "type_keys_distinct": 22961,
+                "type_structure_generation": 9212,
+                "type_symbol_lookups": 592302,
+                "type_symbol_lookups_by_stamp": 67892,
+                "var_symbol_lookups": 1522262
               },
               "name": "analysing-semantics",
-              "wall_ns": 1134219184
+              "wall_ns": 496965729
             },
             {
               "counters": {
-                "ast_nodes_created": 52845,
+                "ast_nodes_created": 90414,
                 "cls_instances_made": 0,
-                "comp_key_interns": 0,
+                "comp_key_interns": 145,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 11,
+                "fn_instances_made": 91,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 22,
+                "scopes_copied": 182,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 110406,
-                "sup_scope_walks_cached": 108276,
-                "type_key_interns": 193825,
-                "type_keys_distinct": 7,
+                "sup_scope_walks": 65485,
+                "sup_scope_walks_cached": 61459,
+                "type_key_interns": 124929,
+                "type_keys_distinct": 100,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 110782,
-                "type_symbol_lookups_by_stamp": 53304,
-                "var_symbol_lookups": 275196
+                "type_symbol_lookups": 8380,
+                "type_symbol_lookups_by_stamp": 2322,
+                "var_symbol_lookups": 280372
               },
               "name": "checking-memory-safety",
-              "wall_ns": 115965651
+              "wall_ns": 70929999
             },
             {
               "counters": {
-                "ast_nodes_created": 1077127,
-                "cls_instances_made": 16,
-                "comp_key_interns": 18360,
+                "ast_nodes_created": 575085,
+                "cls_instances_made": 19,
+                "comp_key_interns": 4252,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 455,
-                "scope_linkage_generation": 1672,
-                "scopes_copied": 2817,
-                "scopes_created": 2000,
-                "sup_instances_made": 179,
-                "sup_scope_walks": 42693,
-                "sup_scope_walks_cached": 37158,
-                "type_key_interns": 252871,
-                "type_keys_distinct": 961,
-                "type_structure_generation": 1973,
-                "type_symbol_lookups": 207966,
-                "type_symbol_lookups_by_stamp": 56563,
-                "var_symbol_lookups": 203544
+                "fn_instances_made": 354,
+                "scope_linkage_generation": 2,
+                "scopes_copied": 3663,
+                "scopes_created": 2245,
+                "sup_instances_made": 284,
+                "sup_scope_walks": 31540,
+                "sup_scope_walks_cached": 30033,
+                "type_key_interns": 186405,
+                "type_keys_distinct": 1103,
+                "type_structure_generation": 305,
+                "type_symbol_lookups": 77709,
+                "type_symbol_lookups_by_stamp": 7079,
+                "var_symbol_lookups": 249550
               },
               "name": "monomorphising-generics",
-              "wall_ns": 259219611
+              "wall_ns": 87844044
             },
             {
               "counters": {
-                "ast_nodes_created": 723230,
+                "ast_nodes_created": 18076,
                 "cls_instances_made": 0,
-                "comp_key_interns": 7783,
-                "comp_keys_distinct": 1120,
+                "comp_key_interns": 8563,
+                "comp_keys_distinct": 1320,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 10643,
-                "sup_scope_walks_cached": 5805,
-                "type_key_interns": 202690,
-                "type_keys_distinct": 11,
+                "sup_scope_walks": 10061,
+                "sup_scope_walks_cached": 5798,
+                "type_key_interns": 52513,
+                "type_keys_distinct": 0,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 56795,
-                "type_symbol_lookups_by_stamp": 20569,
-                "var_symbol_lookups": 8861
+                "type_symbol_lookups": 34522,
+                "type_symbol_lookups_by_stamp": 6506,
+                "var_symbol_lookups": 11823
               },
               "name": "generating-code-1",
-              "wall_ns": 144847871
+              "wall_ns": 41561789
             },
             {
               "counters": {
-                "ast_nodes_created": 308579,
+                "ast_nodes_created": 190689,
                 "cls_instances_made": 0,
-                "comp_key_interns": 34,
+                "comp_key_interns": 17,
                 "comp_keys_distinct": 0,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 17680,
-                "sup_scope_walks_cached": 17633,
-                "type_key_interns": 139264,
+                "sup_scope_walks": 13030,
+                "sup_scope_walks_cached": 12991,
+                "type_key_interns": 109070,
                 "type_keys_distinct": 9,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 149550,
-                "type_symbol_lookups_by_stamp": 52139,
-                "var_symbol_lookups": 59765
+                "type_symbol_lookups": 23325,
+                "type_symbol_lookups_by_stamp": 3151,
+                "var_symbol_lookups": 62094
               },
               "name": "generating-code-2",
-              "wall_ns": 130875194
+              "wall_ns": 72614550
             },
             {
               "counters": {
@@ -382,7 +382,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "verify-and-lower-coroutines",
-              "wall_ns": 82244298
+              "wall_ns": 12740566
             },
             {
               "counters": {
@@ -405,7 +405,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "lto-link",
-              "wall_ns": 138283868
+              "wall_ns": 23560775
             },
             {
               "counters": {
@@ -428,7 +428,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "optimise",
-              "wall_ns": 4836611
+              "wall_ns": 3306540
             },
             {
               "counters": {
@@ -451,7 +451,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "write-ir-and-harden",
-              "wall_ns": 13260610
+              "wall_ns": 432193
             },
             {
               "counters": {
@@ -474,7 +474,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "emit-object",
-              "wall_ns": 105137142
+              "wall_ns": 51691787
             },
             {
               "counters": {
@@ -497,51 +497,51 @@
                 "var_symbol_lookups": 0
               },
               "name": "link",
-              "wall_ns": 27387424
+              "wall_ns": 21003515
             }
           ],
           "records": {
-            "executable.bytes": 291384,
-            "llvm.after_opt.blocks": 830,
-            "llvm.after_opt.functions": 255,
-            "llvm.after_opt.instructions": 7134,
-            "llvm.before_opt.blocks": 783,
-            "llvm.before_opt.functions": 314,
-            "llvm.before_opt.instructions": 6232,
-            "object.bytes": 283696
+            "executable.bytes": 301032,
+            "llvm.after_opt.blocks": 841,
+            "llvm.after_opt.functions": 244,
+            "llvm.after_opt.instructions": 7345,
+            "llvm.before_opt.blocks": 799,
+            "llvm.before_opt.functions": 305,
+            "llvm.before_opt.instructions": 6313,
+            "object.bytes": 293792
           },
-          "spp": "0.8.0",
+          "spp": "0.9.0",
           "target": "x86_64-linux-gnu",
-          "wall_ns": 4084520081,
+          "wall_ns": 2005139579,
           "wall_ns_rounds": [
-            4289805024,
-            4084520081,
-            4086639976
+            2051633076,
+            2071451823,
+            2005139579
           ]
         },
         "rel": {
           "counters": {
-            "ast_nodes_created": 18471935,
-            "cls_instances_made": 6622,
-            "comp_key_interns": 260407,
-            "comp_keys_distinct": 1714,
-            "fn_instances_made": 2316,
-            "scope_linkage_generation": 1695,
-            "scopes_copied": 294429,
-            "scopes_created": 25522,
-            "sup_instances_made": 31281,
-            "sup_scope_walks": 892240,
-            "sup_scope_walks_cached": 701956,
-            "type_key_interns": 3841039,
-            "type_keys_distinct": 108495,
-            "type_structure_generation": 120989,
-            "type_symbol_lookups": 3196494,
-            "type_symbol_lookups_by_stamp": 932862,
-            "var_symbol_lookups": 1513026
+            "ast_nodes_created": 10367597,
+            "cls_instances_made": 12846,
+            "comp_key_interns": 152909,
+            "comp_keys_distinct": 2973,
+            "fn_instances_made": 2322,
+            "scope_linkage_generation": 45,
+            "scopes_copied": 541871,
+            "scopes_created": 30965,
+            "sup_instances_made": 60056,
+            "sup_scope_walks": 1084560,
+            "sup_scope_walks_cached": 846881,
+            "type_key_interns": 3762469,
+            "type_keys_distinct": 250917,
+            "type_structure_generation": 72386,
+            "type_symbol_lookups": 1947878,
+            "type_symbol_lookups_by_stamp": 259157,
+            "var_symbol_lookups": 2550583
           },
           "deterministic": true,
-          "instructions": 22209198575,
-          "peak_rss_bytes": 1523724288,
+          "instructions": 16546688375,
+          "peak_rss_bytes": 1745993728,
           "phases": [
             {
               "counters": {
@@ -564,11 +564,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "lexing",
-              "wall_ns": 99528077
+              "wall_ns": 13093148
             },
             {
               "counters": {
-                "ast_nodes_created": 2152069,
+                "ast_nodes_created": 2722201,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -587,11 +587,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "parsing",
-              "wall_ns": 158784536
+              "wall_ns": 118361744
             },
             {
               "counters": {
-                "ast_nodes_created": 448499,
+                "ast_nodes_created": 130025,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -610,260 +610,260 @@
                 "var_symbol_lookups": 0
               },
               "name": "pre-processing",
-              "wall_ns": 45968307
+              "wall_ns": 7677927
             },
             {
               "counters": {
-                "ast_nodes_created": 131244,
+                "ast_nodes_created": 151740,
                 "cls_instances_made": 0,
-                "comp_key_interns": 282,
-                "comp_keys_distinct": 228,
+                "comp_key_interns": 488,
+                "comp_keys_distinct": 406,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 15418,
+                "scopes_created": 18235,
                 "sup_instances_made": 0,
                 "sup_scope_walks": 0,
                 "sup_scope_walks_cached": 0,
-                "type_key_interns": 2048,
-                "type_keys_distinct": 701,
+                "type_key_interns": 2498,
+                "type_keys_distinct": 873,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 60311,
+                "type_symbol_lookups": 30422,
                 "type_symbol_lookups_by_stamp": 0,
-                "var_symbol_lookups": 13732
+                "var_symbol_lookups": 16710
               },
               "name": "generating-top-level-scopes",
-              "wall_ns": 22794307
+              "wall_ns": 20105494
             },
             {
               "counters": {
-                "ast_nodes_created": 208878,
+                "ast_nodes_created": 161879,
                 "cls_instances_made": 0,
-                "comp_key_interns": 15078,
-                "comp_keys_distinct": 9,
+                "comp_key_interns": 4537,
+                "comp_keys_distinct": 10,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 2693,
+                "scopes_created": 3050,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 9293,
-                "sup_scope_walks_cached": 7333,
-                "type_key_interns": 65673,
-                "type_keys_distinct": 406,
+                "sup_scope_walks": 3384,
+                "sup_scope_walks_cached": 1162,
+                "type_key_interns": 57508,
+                "type_keys_distinct": 822,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 158095,
-                "type_symbol_lookups_by_stamp": 21245,
-                "var_symbol_lookups": 11293
+                "type_symbol_lookups": 145245,
+                "type_symbol_lookups_by_stamp": 13961,
+                "var_symbol_lookups": 2603
               },
               "name": "generating-top-level-aliases",
-              "wall_ns": 45162285
+              "wall_ns": 25518221
             },
             {
               "counters": {
-                "ast_nodes_created": 399465,
-                "cls_instances_made": 255,
-                "comp_key_interns": 41234,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 270690,
+                "cls_instances_made": 302,
+                "comp_key_interns": 4502,
+                "comp_keys_distinct": 34,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255,
+                "scopes_copied": 302,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 51455,
-                "sup_scope_walks_cached": 48673,
-                "type_key_interns": 186743,
-                "type_keys_distinct": 2301,
-                "type_structure_generation": 59604,
-                "type_symbol_lookups": 231756,
-                "type_symbol_lookups_by_stamp": 62581,
-                "var_symbol_lookups": 33819
+                "sup_scope_walks": 22718,
+                "sup_scope_walks_cached": 22410,
+                "type_key_interns": 71386,
+                "type_keys_distinct": 2661,
+                "type_structure_generation": 0,
+                "type_symbol_lookups": 100759,
+                "type_symbol_lookups_by_stamp": 15483,
+                "var_symbol_lookups": 18574
               },
               "name": "qualifying-types",
-              "wall_ns": 105153780
+              "wall_ns": 50569720
             },
             {
               "counters": {
-                "ast_nodes_created": 1070112,
-                "cls_instances_made": 3326,
-                "comp_key_interns": 4472,
-                "comp_keys_distinct": 3,
+                "ast_nodes_created": 868729,
+                "cls_instances_made": 4397,
+                "comp_key_interns": 7829,
+                "comp_keys_distinct": 13,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 3326,
+                "scopes_copied": 4397,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 55842,
-                "sup_scope_walks_cached": 52073,
-                "type_key_interns": 213645,
-                "type_keys_distinct": 11494,
+                "sup_scope_walks": 57244,
+                "sup_scope_walks_cached": 53218,
+                "type_key_interns": 217165,
+                "type_keys_distinct": 15526,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 195848,
-                "type_symbol_lookups_by_stamp": 50342,
-                "var_symbol_lookups": 30442
+                "type_symbol_lookups": 192311,
+                "type_symbol_lookups_by_stamp": 32438,
+                "var_symbol_lookups": 45014
               },
               "name": "loading-super-scopes",
-              "wall_ns": 185767940
+              "wall_ns": 98981953
             },
             {
               "counters": {
-                "ast_nodes_created": 4811907,
-                "cls_instances_made": 2595,
-                "comp_key_interns": 82408,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 2198250,
+                "cls_instances_made": 7322,
+                "comp_key_interns": 82815,
+                "comp_keys_distinct": 703,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 256054,
+                "scopes_copied": 494657,
                 "scopes_created": 0,
-                "sup_instances_made": 28257,
-                "sup_scope_walks": 298093,
-                "sup_scope_walks_cached": 175497,
-                "type_key_interns": 1448620,
-                "type_keys_distinct": 80995,
-                "type_structure_generation": 48764,
-                "type_symbol_lookups": 783776,
-                "type_symbol_lookups_by_stamp": 234785,
-                "var_symbol_lookups": 121882
+                "sup_instances_made": 55748,
+                "sup_scope_walks": 552703,
+                "sup_scope_walks_cached": 379554,
+                "type_key_interns": 1774975,
+                "type_keys_distinct": 205591,
+                "type_structure_generation": 62449,
+                "type_symbol_lookups": 698594,
+                "type_symbol_lookups_by_stamp": 100890,
+                "var_symbol_lookups": 317743
               },
               "name": "attaching-super-scopes",
-              "wall_ns": 949432465
+              "wall_ns": 677661862
             },
             {
               "counters": {
-                "ast_nodes_created": 938186,
-                "cls_instances_made": 47,
-                "comp_key_interns": 16402,
-                "comp_keys_distinct": 0,
-                "fn_instances_made": 1,
+                "ast_nodes_created": 294822,
+                "cls_instances_made": 8,
+                "comp_key_interns": 3465,
+                "comp_keys_distinct": 10,
+                "fn_instances_made": 3,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 13099,
+                "scopes_copied": 4080,
                 "scopes_created": 0,
-                "sup_instances_made": 1126,
-                "sup_scope_walks": 82294,
-                "sup_scope_walks_cached": 70291,
-                "type_key_interns": 280850,
-                "type_keys_distinct": 3550,
-                "type_structure_generation": 1765,
-                "type_symbol_lookups": 238448,
-                "type_symbol_lookups_by_stamp": 100390,
-                "var_symbol_lookups": 32822
+                "sup_instances_made": 410,
+                "sup_scope_walks": 38070,
+                "sup_scope_walks_cached": 30746,
+                "type_key_interns": 97489,
+                "type_keys_distinct": 1271,
+                "type_structure_generation": 420,
+                "type_symbol_lookups": 44339,
+                "type_symbol_lookups_by_stamp": 9441,
+                "var_symbol_lookups": 24713
               },
               "name": "pre-analysing-semantics",
-              "wall_ns": 273379450
+              "wall_ns": 89452258
             },
             {
               "counters": {
-                "ast_nodes_created": 6267206,
-                "cls_instances_made": 383,
-                "comp_key_interns": 74354,
-                "comp_keys_distinct": 350,
-                "fn_instances_made": 1849,
-                "scope_linkage_generation": 23,
-                "scopes_copied": 18856,
-                "scopes_created": 5410,
-                "sup_instances_made": 1719,
-                "sup_scope_walks": 227107,
-                "sup_scope_walks_cached": 192470,
-                "type_key_interns": 904800,
-                "type_keys_distinct": 8060,
-                "type_structure_generation": 8883,
-                "type_symbol_lookups": 1009315,
-                "type_symbol_lookups_by_stamp": 286436,
-                "var_symbol_lookups": 721686
+                "ast_nodes_created": 2695005,
+                "cls_instances_made": 798,
+                "comp_key_interns": 36296,
+                "comp_keys_distinct": 477,
+                "fn_instances_made": 1874,
+                "scope_linkage_generation": 43,
+                "scopes_copied": 34590,
+                "scopes_created": 7434,
+                "sup_instances_made": 3614,
+                "sup_scope_walks": 293450,
+                "sup_scope_walks_cached": 252621,
+                "type_key_interns": 1074356,
+                "type_keys_distinct": 22961,
+                "type_structure_generation": 9212,
+                "type_symbol_lookups": 592282,
+                "type_symbol_lookups_by_stamp": 67888,
+                "var_symbol_lookups": 1522253
               },
               "name": "analysing-semantics",
-              "wall_ns": 1123829133
+              "wall_ns": 497660154
             },
             {
               "counters": {
-                "ast_nodes_created": 52837,
+                "ast_nodes_created": 90406,
                 "cls_instances_made": 0,
-                "comp_key_interns": 0,
+                "comp_key_interns": 145,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 11,
+                "fn_instances_made": 91,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 22,
+                "scopes_copied": 182,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 110406,
-                "sup_scope_walks_cached": 108276,
-                "type_key_interns": 193821,
-                "type_keys_distinct": 7,
+                "sup_scope_walks": 65485,
+                "sup_scope_walks_cached": 61459,
+                "type_key_interns": 124925,
+                "type_keys_distinct": 100,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 110772,
-                "type_symbol_lookups_by_stamp": 53298,
-                "var_symbol_lookups": 275180
+                "type_symbol_lookups": 8374,
+                "type_symbol_lookups_by_stamp": 2320,
+                "var_symbol_lookups": 280356
               },
               "name": "checking-memory-safety",
-              "wall_ns": 115117995
+              "wall_ns": 69293153
             },
             {
               "counters": {
-                "ast_nodes_created": 1077127,
-                "cls_instances_made": 16,
-                "comp_key_interns": 18360,
+                "ast_nodes_created": 575085,
+                "cls_instances_made": 19,
+                "comp_key_interns": 4252,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 455,
-                "scope_linkage_generation": 1672,
-                "scopes_copied": 2817,
-                "scopes_created": 2000,
-                "sup_instances_made": 179,
-                "sup_scope_walks": 42693,
-                "sup_scope_walks_cached": 37158,
-                "type_key_interns": 252871,
-                "type_keys_distinct": 961,
-                "type_structure_generation": 1973,
-                "type_symbol_lookups": 207966,
-                "type_symbol_lookups_by_stamp": 56563,
-                "var_symbol_lookups": 203544
+                "fn_instances_made": 354,
+                "scope_linkage_generation": 2,
+                "scopes_copied": 3663,
+                "scopes_created": 2245,
+                "sup_instances_made": 284,
+                "sup_scope_walks": 31540,
+                "sup_scope_walks_cached": 30033,
+                "type_key_interns": 186405,
+                "type_keys_distinct": 1103,
+                "type_structure_generation": 305,
+                "type_symbol_lookups": 77709,
+                "type_symbol_lookups_by_stamp": 7079,
+                "var_symbol_lookups": 249550
               },
               "name": "monomorphising-generics",
-              "wall_ns": 256393856
+              "wall_ns": 86956938
             },
             {
               "counters": {
-                "ast_nodes_created": 723230,
+                "ast_nodes_created": 18076,
                 "cls_instances_made": 0,
-                "comp_key_interns": 7783,
-                "comp_keys_distinct": 1120,
+                "comp_key_interns": 8563,
+                "comp_keys_distinct": 1320,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 10643,
-                "sup_scope_walks_cached": 5805,
-                "type_key_interns": 202690,
-                "type_keys_distinct": 11,
+                "sup_scope_walks": 10061,
+                "sup_scope_walks_cached": 5798,
+                "type_key_interns": 52513,
+                "type_keys_distinct": 0,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 56795,
-                "type_symbol_lookups_by_stamp": 20569,
-                "var_symbol_lookups": 8861
+                "type_symbol_lookups": 34522,
+                "type_symbol_lookups_by_stamp": 6506,
+                "var_symbol_lookups": 11823
               },
               "name": "generating-code-1",
-              "wall_ns": 145903469
+              "wall_ns": 41993200
             },
             {
               "counters": {
-                "ast_nodes_created": 191175,
+                "ast_nodes_created": 190689,
                 "cls_instances_made": 0,
-                "comp_key_interns": 34,
+                "comp_key_interns": 17,
                 "comp_keys_distinct": 0,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 4414,
-                "sup_scope_walks_cached": 4380,
-                "type_key_interns": 89278,
+                "sup_scope_walks": 9905,
+                "sup_scope_walks_cached": 9880,
+                "type_key_interns": 103249,
                 "type_keys_distinct": 9,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 143412,
-                "type_symbol_lookups_by_stamp": 46653,
-                "var_symbol_lookups": 59765
+                "type_symbol_lookups": 23321,
+                "type_symbol_lookups_by_stamp": 3151,
+                "var_symbol_lookups": 61244
               },
               "name": "generating-code-2",
-              "wall_ns": 101993171
+              "wall_ns": 67858114
             },
             {
               "counters": {
@@ -886,7 +886,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "verify-and-lower-coroutines",
-              "wall_ns": 72366933
+              "wall_ns": 11021560
             },
             {
               "counters": {
@@ -909,7 +909,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "lto-link",
-              "wall_ns": 117785402
+              "wall_ns": 22041558
             },
             {
               "counters": {
@@ -932,7 +932,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "optimise",
-              "wall_ns": 95179580
+              "wall_ns": 56694289
             },
             {
               "counters": {
@@ -955,7 +955,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "write-ir-and-harden",
-              "wall_ns": 1153964
+              "wall_ns": 101503
             },
             {
               "counters": {
@@ -978,7 +978,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "emit-object",
-              "wall_ns": 23158620
+              "wall_ns": 18613398
             },
             {
               "counters": {
@@ -1001,56 +1001,56 @@
                 "var_symbol_lookups": 0
               },
               "name": "link",
-              "wall_ns": 24132647
+              "wall_ns": 17820620
             }
           ],
           "records": {
-            "executable.bytes": 42712,
-            "llvm.after_opt.blocks": 92,
+            "executable.bytes": 42752,
+            "llvm.after_opt.blocks": 127,
             "llvm.after_opt.functions": 9,
-            "llvm.after_opt.instructions": 414,
-            "llvm.before_opt.blocks": 783,
-            "llvm.before_opt.functions": 314,
-            "llvm.before_opt.instructions": 6232,
-            "object.bytes": 34280
+            "llvm.after_opt.instructions": 491,
+            "llvm.before_opt.blocks": 799,
+            "llvm.before_opt.functions": 305,
+            "llvm.before_opt.instructions": 6313,
+            "object.bytes": 34248
           },
-          "spp": "0.8.0",
+          "spp": "0.9.0",
           "target": "x86_64-linux-gnu",
-          "wall_ns": 3980444983,
+          "wall_ns": 2009414895,
           "wall_ns_rounds": [
-            3980444983,
-            3983206785,
-            4099207926
+            2069121945,
+            2009414895,
+            2049604367
           ]
         }
       }
     },
     "hello": {
-      "hash": "b92f38e3e8a04d77438b5b40a46827d2f1e8fe528b0afdd35e76e171640a631d",
+      "hash": "1696d1f711d3c3322f8945cf8bbe402229b4d868339b28f24da62f6480f78be2",
       "modes": {
         "dev": {
           "counters": {
-            "ast_nodes_created": 14626734,
-            "cls_instances_made": 6495,
-            "comp_key_interns": 253766,
-            "comp_keys_distinct": 1694,
-            "fn_instances_made": 2177,
-            "scope_linkage_generation": 1417,
-            "scopes_copied": 292694,
-            "scopes_created": 25244,
-            "sup_instances_made": 30963,
-            "sup_scope_walks": 833960,
-            "sup_scope_walks_cached": 648409,
-            "type_key_interns": 3501961,
-            "type_keys_distinct": 107549,
-            "type_structure_generation": 120028,
-            "type_symbol_lookups": 3098467,
-            "type_symbol_lookups_by_stamp": 887431,
-            "var_symbol_lookups": 1473906
+            "ast_nodes_created": 9683380,
+            "cls_instances_made": 12719,
+            "comp_key_interns": 151747,
+            "comp_keys_distinct": 2953,
+            "fn_instances_made": 2184,
+            "scope_linkage_generation": 45,
+            "scopes_copied": 540124,
+            "scopes_created": 30688,
+            "sup_instances_made": 59736,
+            "sup_scope_walks": 1064065,
+            "sup_scope_walks_cached": 829465,
+            "type_key_interns": 3647308,
+            "type_keys_distinct": 249524,
+            "type_structure_generation": 71875,
+            "type_symbol_lookups": 1914812,
+            "type_symbol_lookups_by_stamp": 253306,
+            "var_symbol_lookups": 2503707
           },
           "deterministic": true,
-          "instructions": 19966456644,
-          "peak_rss_bytes": 1237327872,
+          "instructions": 15581332564,
+          "peak_rss_bytes": 1722650624,
           "phases": [
             {
               "counters": {
@@ -1073,11 +1073,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "lexing",
-              "wall_ns": 100268450
+              "wall_ns": 12663285
             },
             {
               "counters": {
-                "ast_nodes_created": 2097806,
+                "ast_nodes_created": 2667937,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -1096,11 +1096,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "parsing",
-              "wall_ns": 154203936
+              "wall_ns": 113449554
             },
             {
               "counters": {
-                "ast_nodes_created": 431360,
+                "ast_nodes_created": 128924,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -1119,260 +1119,260 @@
                 "var_symbol_lookups": 0
               },
               "name": "pre-processing",
-              "wall_ns": 44616536
+              "wall_ns": 7564506
             },
             {
               "counters": {
-                "ast_nodes_created": 130920,
+                "ast_nodes_created": 151416,
                 "cls_instances_made": 0,
-                "comp_key_interns": 282,
-                "comp_keys_distinct": 228,
+                "comp_key_interns": 488,
+                "comp_keys_distinct": 406,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 15317,
+                "scopes_created": 18134,
                 "sup_instances_made": 0,
                 "sup_scope_walks": 0,
                 "sup_scope_walks_cached": 0,
-                "type_key_interns": 2018,
-                "type_keys_distinct": 689,
+                "type_key_interns": 2468,
+                "type_keys_distinct": 861,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 60239,
+                "type_symbol_lookups": 30350,
                 "type_symbol_lookups_by_stamp": 0,
-                "var_symbol_lookups": 13690
+                "var_symbol_lookups": 16668
               },
               "name": "generating-top-level-scopes",
-              "wall_ns": 22774061
+              "wall_ns": 19795302
             },
             {
               "counters": {
-                "ast_nodes_created": 208866,
+                "ast_nodes_created": 161867,
                 "cls_instances_made": 0,
-                "comp_key_interns": 15078,
-                "comp_keys_distinct": 9,
+                "comp_key_interns": 4537,
+                "comp_keys_distinct": 10,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 2693,
+                "scopes_created": 3050,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 9293,
-                "sup_scope_walks_cached": 7333,
-                "type_key_interns": 65673,
-                "type_keys_distinct": 406,
+                "sup_scope_walks": 3384,
+                "sup_scope_walks_cached": 1162,
+                "type_key_interns": 57508,
+                "type_keys_distinct": 822,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 158087,
-                "type_symbol_lookups_by_stamp": 21245,
-                "var_symbol_lookups": 11293
+                "type_symbol_lookups": 145237,
+                "type_symbol_lookups_by_stamp": 13961,
+                "var_symbol_lookups": 2603
               },
               "name": "generating-top-level-aliases",
-              "wall_ns": 45148444
+              "wall_ns": 25042230
             },
             {
               "counters": {
-                "ast_nodes_created": 399190,
-                "cls_instances_made": 255,
-                "comp_key_interns": 41234,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 270485,
+                "cls_instances_made": 302,
+                "comp_key_interns": 4502,
+                "comp_keys_distinct": 34,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255,
+                "scopes_copied": 302,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 51455,
-                "sup_scope_walks_cached": 48673,
-                "type_key_interns": 186671,
-                "type_keys_distinct": 2279,
-                "type_structure_generation": 59592,
-                "type_symbol_lookups": 231561,
-                "type_symbol_lookups_by_stamp": 62581,
-                "var_symbol_lookups": 33802
+                "sup_scope_walks": 22718,
+                "sup_scope_walks_cached": 22410,
+                "type_key_interns": 71316,
+                "type_keys_distinct": 2641,
+                "type_structure_generation": 0,
+                "type_symbol_lookups": 100576,
+                "type_symbol_lookups_by_stamp": 15483,
+                "var_symbol_lookups": 18557
               },
               "name": "qualifying-types",
-              "wall_ns": 104706109
+              "wall_ns": 49394213
             },
             {
               "counters": {
-                "ast_nodes_created": 1066085,
-                "cls_instances_made": 3312,
-                "comp_key_interns": 4472,
-                "comp_keys_distinct": 3,
+                "ast_nodes_created": 865935,
+                "cls_instances_made": 4383,
+                "comp_key_interns": 7829,
+                "comp_keys_distinct": 13,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 3312,
+                "scopes_copied": 4383,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 55553,
-                "sup_scope_walks_cached": 51802,
-                "type_key_interns": 212722,
-                "type_keys_distinct": 11453,
+                "sup_scope_walks": 57058,
+                "sup_scope_walks_cached": 53050,
+                "type_key_interns": 216402,
+                "type_keys_distinct": 15483,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 194361,
-                "type_symbol_lookups_by_stamp": 50039,
-                "var_symbol_lookups": 30373
+                "type_symbol_lookups": 191137,
+                "type_symbol_lookups_by_stamp": 32307,
+                "var_symbol_lookups": 44945
               },
               "name": "loading-super-scopes",
-              "wall_ns": 185642750
+              "wall_ns": 95258187
             },
             {
               "counters": {
-                "ast_nodes_created": 4809589,
-                "cls_instances_made": 2591,
-                "comp_key_interns": 82408,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 2197480,
+                "cls_instances_made": 7318,
+                "comp_key_interns": 82815,
+                "comp_keys_distinct": 703,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255888,
+                "scopes_copied": 494491,
                 "scopes_created": 0,
-                "sup_instances_made": 28207,
-                "sup_scope_walks": 297517,
-                "sup_scope_walks_cached": 175105,
-                "type_key_interns": 1447418,
-                "type_keys_distinct": 80917,
-                "type_structure_generation": 48674,
-                "type_symbol_lookups": 783382,
-                "type_symbol_lookups_by_stamp": 234641,
-                "var_symbol_lookups": 121854
+                "sup_instances_made": 55698,
+                "sup_scope_walks": 552219,
+                "sup_scope_walks_cached": 379252,
+                "type_key_interns": 1773828,
+                "type_keys_distinct": 205453,
+                "type_structure_generation": 62360,
+                "type_symbol_lookups": 698340,
+                "type_symbol_lookups_by_stamp": 100798,
+                "var_symbol_lookups": 317715
               },
               "name": "attaching-super-scopes",
-              "wall_ns": 941918582
+              "wall_ns": 655084006
             },
             {
               "counters": {
-                "ast_nodes_created": 936958,
-                "cls_instances_made": 47,
-                "comp_key_interns": 16402,
-                "comp_keys_distinct": 0,
-                "fn_instances_made": 1,
+                "ast_nodes_created": 294521,
+                "cls_instances_made": 8,
+                "comp_key_interns": 3467,
+                "comp_keys_distinct": 10,
+                "fn_instances_made": 3,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 13099,
+                "scopes_copied": 4080,
                 "scopes_created": 0,
-                "sup_instances_made": 1126,
-                "sup_scope_walks": 82021,
-                "sup_scope_walks_cached": 70038,
-                "type_key_interns": 280117,
-                "type_keys_distinct": 3550,
-                "type_structure_generation": 1765,
-                "type_symbol_lookups": 237397,
-                "type_symbol_lookups_by_stamp": 100015,
-                "var_symbol_lookups": 32818
+                "sup_instances_made": 410,
+                "sup_scope_walks": 37989,
+                "sup_scope_walks_cached": 30683,
+                "type_key_interns": 97293,
+                "type_keys_distinct": 1271,
+                "type_structure_generation": 420,
+                "type_symbol_lookups": 44059,
+                "type_symbol_lookups_by_stamp": 9395,
+                "var_symbol_lookups": 24709
               },
               "name": "pre-analysing-semantics",
-              "wall_ns": 272582946
+              "wall_ns": 89828601
             },
             {
               "counters": {
-                "ast_nodes_created": 3302258,
-                "cls_instances_made": 275,
-                "comp_key_interns": 68932,
-                "comp_keys_distinct": 350,
-                "fn_instances_made": 1722,
-                "scope_linkage_generation": 23,
-                "scopes_copied": 17846,
-                "scopes_created": 5390,
-                "sup_instances_made": 1503,
-                "sup_scope_walks": 215658,
-                "sup_scope_walks_cached": 183482,
-                "type_key_interns": 768079,
-                "type_keys_distinct": 7392,
-                "type_structure_generation": 8389,
-                "type_symbol_lookups": 960027,
-                "type_symbol_lookups_by_stamp": 267432,
-                "var_symbol_lookups": 707509
+                "ast_nodes_created": 2265918,
+                "cls_instances_made": 690,
+                "comp_key_interns": 35377,
+                "comp_keys_distinct": 477,
+                "fn_instances_made": 1746,
+                "scope_linkage_generation": 43,
+                "scopes_copied": 33578,
+                "scopes_created": 7414,
+                "sup_instances_made": 3398,
+                "sup_scope_walks": 280028,
+                "sup_scope_walks_cached": 241554,
+                "type_key_interns": 983855,
+                "type_keys_distinct": 21908,
+                "type_structure_generation": 8846,
+                "type_symbol_lookups": 571050,
+                "type_symbol_lookups_by_stamp": 62866,
+                "var_symbol_lookups": 1503273
               },
               "name": "analysing-semantics",
-              "wall_ns": 952386122
+              "wall_ns": 473454838
             },
             {
               "counters": {
-                "ast_nodes_created": 52308,
+                "ast_nodes_created": 89928,
                 "cls_instances_made": 0,
-                "comp_key_interns": 0,
+                "comp_key_interns": 145,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 11,
+                "fn_instances_made": 91,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 22,
+                "scopes_copied": 182,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 77313,
-                "sup_scope_walks_cached": 75297,
-                "type_key_interns": 151133,
-                "type_keys_distinct": 7,
+                "sup_scope_walks": 63074,
+                "sup_scope_walks_cached": 59166,
+                "type_key_interns": 121063,
+                "type_keys_distinct": 100,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 92627,
-                "type_symbol_lookups_by_stamp": 37905,
-                "var_symbol_lookups": 266645
+                "type_symbol_lookups": 8326,
+                "type_symbol_lookups_by_stamp": 2304,
+                "var_symbol_lookups": 272249
               },
               "name": "checking-memory-safety",
-              "wall_ns": 107586605
+              "wall_ns": 68248637
             },
             {
               "counters": {
-                "ast_nodes_created": 885127,
-                "cls_instances_made": 15,
-                "comp_key_interns": 17271,
+                "ast_nodes_created": 440542,
+                "cls_instances_made": 18,
+                "comp_key_interns": 4049,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 443,
-                "scope_linkage_generation": 1394,
-                "scopes_copied": 2272,
-                "scopes_created": 1843,
-                "sup_instances_made": 127,
-                "sup_scope_walks": 27499,
-                "sup_scope_walks_cached": 23781,
-                "type_key_interns": 219396,
-                "type_keys_distinct": 836,
-                "type_structure_generation": 1608,
-                "type_symbol_lookups": 188306,
-                "type_symbol_lookups_by_stamp": 47516,
-                "var_symbol_lookups": 191589
+                "fn_instances_made": 344,
+                "scope_linkage_generation": 2,
+                "scopes_copied": 3108,
+                "scopes_created": 2089,
+                "sup_instances_made": 230,
+                "sup_scope_walks": 25937,
+                "sup_scope_walks_cached": 24704,
+                "type_key_interns": 170275,
+                "type_keys_distinct": 976,
+                "type_structure_generation": 249,
+                "type_symbol_lookups": 71475,
+                "type_symbol_lookups_by_stamp": 6721,
+                "var_symbol_lookups": 233354
               },
               "name": "monomorphising-generics",
-              "wall_ns": 228217199
+              "wall_ns": 75338320
             },
             {
               "counters": {
-                "ast_nodes_created": 151789,
+                "ast_nodes_created": 16125,
                 "cls_instances_made": 0,
-                "comp_key_interns": 7653,
-                "comp_keys_distinct": 1100,
+                "comp_key_interns": 8521,
+                "comp_keys_distinct": 1300,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 10180,
+                "sup_scope_walks": 9609,
                 "sup_scope_walks_cached": 5474,
-                "type_key_interns": 73401,
-                "type_keys_distinct": 11,
+                "type_key_interns": 50057,
+                "type_keys_distinct": 0,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 54524,
-                "type_symbol_lookups_by_stamp": 19773,
-                "var_symbol_lookups": 8821
+                "type_symbol_lookups": 32502,
+                "type_symbol_lookups_by_stamp": 6392,
+                "var_symbol_lookups": 11383
               },
               "name": "generating-code-1",
-              "wall_ns": 106793392
+              "wall_ns": 38909695
             },
             {
               "counters": {
-                "ast_nodes_created": 154478,
+                "ast_nodes_created": 132302,
                 "cls_instances_made": 0,
-                "comp_key_interns": 34,
+                "comp_key_interns": 17,
                 "comp_keys_distinct": 0,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 7471,
-                "sup_scope_walks_cached": 7424,
-                "type_key_interns": 95333,
+                "sup_scope_walks": 12049,
+                "sup_scope_walks_cached": 12010,
+                "type_key_interns": 103243,
                 "type_keys_distinct": 9,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 137956,
-                "type_symbol_lookups_by_stamp": 46284,
-                "var_symbol_lookups": 55512
+                "type_symbol_lookups": 21760,
+                "type_symbol_lookups_by_stamp": 3079,
+                "var_symbol_lookups": 58251
               },
               "name": "generating-code-2",
-              "wall_ns": 102048099
+              "wall_ns": 60611843
             },
             {
               "counters": {
@@ -1395,7 +1395,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "verify-and-lower-coroutines",
-              "wall_ns": 75538302
+              "wall_ns": 12241861
             },
             {
               "counters": {
@@ -1418,7 +1418,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "lto-link",
-              "wall_ns": 127914895
+              "wall_ns": 20101340
             },
             {
               "counters": {
@@ -1441,7 +1441,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "optimise",
-              "wall_ns": 44623
+              "wall_ns": 45148
             },
             {
               "counters": {
@@ -1464,7 +1464,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "write-ir-and-harden",
-              "wall_ns": 1040381
+              "wall_ns": 36775
             },
             {
               "counters": {
@@ -1487,7 +1487,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "emit-object",
-              "wall_ns": 2504144
+              "wall_ns": 2115562
             },
             {
               "counters": {
@@ -1510,51 +1510,51 @@
                 "var_symbol_lookups": 0
               },
               "name": "link",
-              "wall_ns": 23975419
+              "wall_ns": 16989069
             }
           ],
           "records": {
-            "executable.bytes": 36904,
+            "executable.bytes": 42056,
             "llvm.after_opt.blocks": 7,
             "llvm.after_opt.functions": 4,
             "llvm.after_opt.instructions": 19,
             "llvm.before_opt.blocks": 7,
             "llvm.before_opt.functions": 4,
             "llvm.before_opt.instructions": 19,
-            "object.bytes": 33512
+            "object.bytes": 40392
           },
-          "spp": "0.8.0",
+          "spp": "0.9.0",
           "target": "x86_64-linux-gnu",
-          "wall_ns": 3620086467,
+          "wall_ns": 1854114669,
           "wall_ns_rounds": [
-            3638743638,
-            3620086467,
-            3625361461
+            1860392524,
+            1854114669,
+            1885260348
           ]
         },
         "rel": {
           "counters": {
-            "ast_nodes_created": 14621884,
-            "cls_instances_made": 6495,
-            "comp_key_interns": 253766,
-            "comp_keys_distinct": 1694,
-            "fn_instances_made": 2177,
-            "scope_linkage_generation": 1417,
-            "scopes_copied": 292694,
-            "scopes_created": 25244,
-            "sup_instances_made": 30963,
-            "sup_scope_walks": 830654,
-            "sup_scope_walks_cached": 645116,
-            "type_key_interns": 3489872,
-            "type_keys_distinct": 107549,
-            "type_structure_generation": 120028,
-            "type_symbol_lookups": 3096899,
-            "type_symbol_lookups_by_stamp": 886528,
-            "var_symbol_lookups": 1473881
+            "ast_nodes_created": 9683349,
+            "cls_instances_made": 12719,
+            "comp_key_interns": 151747,
+            "comp_keys_distinct": 2953,
+            "fn_instances_made": 2184,
+            "scope_linkage_generation": 45,
+            "scopes_copied": 540124,
+            "scopes_created": 30688,
+            "sup_instances_made": 59736,
+            "sup_scope_walks": 1061654,
+            "sup_scope_walks_cached": 827068,
+            "type_key_interns": 3642424,
+            "type_keys_distinct": 249524,
+            "type_structure_generation": 71875,
+            "type_symbol_lookups": 1914782,
+            "type_symbol_lookups_by_stamp": 253300,
+            "var_symbol_lookups": 2503044
           },
           "deterministic": true,
-          "instructions": 19757098713,
-          "peak_rss_bytes": 1237729280,
+          "instructions": 15522380155,
+          "peak_rss_bytes": 1725898752,
           "phases": [
             {
               "counters": {
@@ -1577,11 +1577,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "lexing",
-              "wall_ns": 98812383
+              "wall_ns": 12442090
             },
             {
               "counters": {
-                "ast_nodes_created": 2097806,
+                "ast_nodes_created": 2667937,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -1600,11 +1600,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "parsing",
-              "wall_ns": 153011324
+              "wall_ns": 117903557
             },
             {
               "counters": {
-                "ast_nodes_created": 431339,
+                "ast_nodes_created": 128924,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -1623,260 +1623,260 @@
                 "var_symbol_lookups": 0
               },
               "name": "pre-processing",
-              "wall_ns": 44723136
+              "wall_ns": 7942689
             },
             {
               "counters": {
-                "ast_nodes_created": 130920,
+                "ast_nodes_created": 151416,
                 "cls_instances_made": 0,
-                "comp_key_interns": 282,
-                "comp_keys_distinct": 228,
+                "comp_key_interns": 488,
+                "comp_keys_distinct": 406,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 15317,
+                "scopes_created": 18134,
                 "sup_instances_made": 0,
                 "sup_scope_walks": 0,
                 "sup_scope_walks_cached": 0,
-                "type_key_interns": 2018,
-                "type_keys_distinct": 689,
+                "type_key_interns": 2468,
+                "type_keys_distinct": 861,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 60239,
+                "type_symbol_lookups": 30350,
                 "type_symbol_lookups_by_stamp": 0,
-                "var_symbol_lookups": 13690
+                "var_symbol_lookups": 16668
               },
               "name": "generating-top-level-scopes",
-              "wall_ns": 22818124
+              "wall_ns": 20374334
             },
             {
               "counters": {
-                "ast_nodes_created": 208866,
+                "ast_nodes_created": 161867,
                 "cls_instances_made": 0,
-                "comp_key_interns": 15078,
-                "comp_keys_distinct": 9,
+                "comp_key_interns": 4537,
+                "comp_keys_distinct": 10,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 2693,
+                "scopes_created": 3050,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 9293,
-                "sup_scope_walks_cached": 7333,
-                "type_key_interns": 65673,
-                "type_keys_distinct": 406,
+                "sup_scope_walks": 3384,
+                "sup_scope_walks_cached": 1162,
+                "type_key_interns": 57508,
+                "type_keys_distinct": 822,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 158087,
-                "type_symbol_lookups_by_stamp": 21245,
-                "var_symbol_lookups": 11293
+                "type_symbol_lookups": 145237,
+                "type_symbol_lookups_by_stamp": 13961,
+                "var_symbol_lookups": 2603
               },
               "name": "generating-top-level-aliases",
-              "wall_ns": 45855190
+              "wall_ns": 25875560
             },
             {
               "counters": {
-                "ast_nodes_created": 399190,
-                "cls_instances_made": 255,
-                "comp_key_interns": 41234,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 270485,
+                "cls_instances_made": 302,
+                "comp_key_interns": 4502,
+                "comp_keys_distinct": 34,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255,
+                "scopes_copied": 302,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 51455,
-                "sup_scope_walks_cached": 48673,
-                "type_key_interns": 186671,
-                "type_keys_distinct": 2279,
-                "type_structure_generation": 59592,
-                "type_symbol_lookups": 231561,
-                "type_symbol_lookups_by_stamp": 62581,
-                "var_symbol_lookups": 33802
+                "sup_scope_walks": 22718,
+                "sup_scope_walks_cached": 22410,
+                "type_key_interns": 71316,
+                "type_keys_distinct": 2641,
+                "type_structure_generation": 0,
+                "type_symbol_lookups": 100576,
+                "type_symbol_lookups_by_stamp": 15483,
+                "var_symbol_lookups": 18557
               },
               "name": "qualifying-types",
-              "wall_ns": 105720397
+              "wall_ns": 49865552
             },
             {
               "counters": {
-                "ast_nodes_created": 1066085,
-                "cls_instances_made": 3312,
-                "comp_key_interns": 4472,
-                "comp_keys_distinct": 3,
+                "ast_nodes_created": 865935,
+                "cls_instances_made": 4383,
+                "comp_key_interns": 7829,
+                "comp_keys_distinct": 13,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 3312,
+                "scopes_copied": 4383,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 55553,
-                "sup_scope_walks_cached": 51802,
-                "type_key_interns": 212722,
-                "type_keys_distinct": 11453,
+                "sup_scope_walks": 57058,
+                "sup_scope_walks_cached": 53050,
+                "type_key_interns": 216402,
+                "type_keys_distinct": 15483,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 194361,
-                "type_symbol_lookups_by_stamp": 50039,
-                "var_symbol_lookups": 30373
+                "type_symbol_lookups": 191137,
+                "type_symbol_lookups_by_stamp": 32307,
+                "var_symbol_lookups": 44945
               },
               "name": "loading-super-scopes",
-              "wall_ns": 185359332
+              "wall_ns": 96373756
             },
             {
               "counters": {
-                "ast_nodes_created": 4809589,
-                "cls_instances_made": 2591,
-                "comp_key_interns": 82408,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 2197480,
+                "cls_instances_made": 7318,
+                "comp_key_interns": 82815,
+                "comp_keys_distinct": 703,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255888,
+                "scopes_copied": 494491,
                 "scopes_created": 0,
-                "sup_instances_made": 28207,
-                "sup_scope_walks": 297517,
-                "sup_scope_walks_cached": 175105,
-                "type_key_interns": 1447418,
-                "type_keys_distinct": 80917,
-                "type_structure_generation": 48674,
-                "type_symbol_lookups": 783382,
-                "type_symbol_lookups_by_stamp": 234641,
-                "var_symbol_lookups": 121854
+                "sup_instances_made": 55698,
+                "sup_scope_walks": 552219,
+                "sup_scope_walks_cached": 379252,
+                "type_key_interns": 1773828,
+                "type_keys_distinct": 205453,
+                "type_structure_generation": 62360,
+                "type_symbol_lookups": 698340,
+                "type_symbol_lookups_by_stamp": 100798,
+                "var_symbol_lookups": 317715
               },
               "name": "attaching-super-scopes",
-              "wall_ns": 956870110
+              "wall_ns": 682583208
             },
             {
               "counters": {
-                "ast_nodes_created": 936958,
-                "cls_instances_made": 47,
-                "comp_key_interns": 16402,
-                "comp_keys_distinct": 0,
-                "fn_instances_made": 1,
+                "ast_nodes_created": 294521,
+                "cls_instances_made": 8,
+                "comp_key_interns": 3467,
+                "comp_keys_distinct": 10,
+                "fn_instances_made": 3,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 13099,
+                "scopes_copied": 4080,
                 "scopes_created": 0,
-                "sup_instances_made": 1126,
-                "sup_scope_walks": 82021,
-                "sup_scope_walks_cached": 70038,
-                "type_key_interns": 280117,
-                "type_keys_distinct": 3550,
-                "type_structure_generation": 1765,
-                "type_symbol_lookups": 237397,
-                "type_symbol_lookups_by_stamp": 100015,
-                "var_symbol_lookups": 32818
+                "sup_instances_made": 410,
+                "sup_scope_walks": 37989,
+                "sup_scope_walks_cached": 30683,
+                "type_key_interns": 97293,
+                "type_keys_distinct": 1271,
+                "type_structure_generation": 420,
+                "type_symbol_lookups": 44059,
+                "type_symbol_lookups_by_stamp": 9395,
+                "var_symbol_lookups": 24709
               },
               "name": "pre-analysing-semantics",
-              "wall_ns": 275201509
+              "wall_ns": 90766228
             },
             {
               "counters": {
-                "ast_nodes_created": 3302239,
-                "cls_instances_made": 275,
-                "comp_key_interns": 68932,
-                "comp_keys_distinct": 350,
-                "fn_instances_made": 1722,
-                "scope_linkage_generation": 23,
-                "scopes_copied": 17846,
-                "scopes_created": 5390,
-                "sup_instances_made": 1503,
-                "sup_scope_walks": 215658,
-                "sup_scope_walks_cached": 183482,
-                "type_key_interns": 768075,
-                "type_keys_distinct": 7392,
-                "type_structure_generation": 8389,
-                "type_symbol_lookups": 960011,
-                "type_symbol_lookups_by_stamp": 267429,
-                "var_symbol_lookups": 707500
+                "ast_nodes_created": 2265895,
+                "cls_instances_made": 690,
+                "comp_key_interns": 35377,
+                "comp_keys_distinct": 477,
+                "fn_instances_made": 1746,
+                "scope_linkage_generation": 43,
+                "scopes_copied": 33578,
+                "scopes_created": 7414,
+                "sup_instances_made": 3398,
+                "sup_scope_walks": 280026,
+                "sup_scope_walks_cached": 241552,
+                "type_key_interns": 983848,
+                "type_keys_distinct": 21908,
+                "type_structure_generation": 8846,
+                "type_symbol_lookups": 571030,
+                "type_symbol_lookups_by_stamp": 62862,
+                "var_symbol_lookups": 1503264
               },
               "name": "analysing-semantics",
-              "wall_ns": 949586012
+              "wall_ns": 484979166
             },
             {
               "counters": {
-                "ast_nodes_created": 52300,
+                "ast_nodes_created": 89920,
                 "cls_instances_made": 0,
-                "comp_key_interns": 0,
+                "comp_key_interns": 145,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 11,
+                "fn_instances_made": 91,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 22,
+                "scopes_copied": 182,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 77313,
-                "sup_scope_walks_cached": 75297,
-                "type_key_interns": 151129,
-                "type_keys_distinct": 7,
+                "sup_scope_walks": 63074,
+                "sup_scope_walks_cached": 59166,
+                "type_key_interns": 121059,
+                "type_keys_distinct": 100,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 92617,
-                "type_symbol_lookups_by_stamp": 37899,
-                "var_symbol_lookups": 266629
+                "type_symbol_lookups": 8320,
+                "type_symbol_lookups_by_stamp": 2302,
+                "var_symbol_lookups": 272233
               },
               "name": "checking-memory-safety",
-              "wall_ns": 108802300
+              "wall_ns": 70542130
             },
             {
               "counters": {
-                "ast_nodes_created": 885127,
-                "cls_instances_made": 15,
-                "comp_key_interns": 17271,
+                "ast_nodes_created": 440542,
+                "cls_instances_made": 18,
+                "comp_key_interns": 4049,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 443,
-                "scope_linkage_generation": 1394,
-                "scopes_copied": 2272,
-                "scopes_created": 1843,
-                "sup_instances_made": 127,
-                "sup_scope_walks": 27499,
-                "sup_scope_walks_cached": 23781,
-                "type_key_interns": 219396,
-                "type_keys_distinct": 836,
-                "type_structure_generation": 1608,
-                "type_symbol_lookups": 188306,
-                "type_symbol_lookups_by_stamp": 47516,
-                "var_symbol_lookups": 191589
+                "fn_instances_made": 344,
+                "scope_linkage_generation": 2,
+                "scopes_copied": 3108,
+                "scopes_created": 2089,
+                "sup_instances_made": 230,
+                "sup_scope_walks": 25937,
+                "sup_scope_walks_cached": 24704,
+                "type_key_interns": 170275,
+                "type_keys_distinct": 976,
+                "type_structure_generation": 249,
+                "type_symbol_lookups": 71475,
+                "type_symbol_lookups_by_stamp": 6721,
+                "var_symbol_lookups": 233354
               },
               "name": "monomorphising-generics",
-              "wall_ns": 229687566
+              "wall_ns": 76451603
             },
             {
               "counters": {
-                "ast_nodes_created": 151789,
+                "ast_nodes_created": 16125,
                 "cls_instances_made": 0,
-                "comp_key_interns": 7653,
-                "comp_keys_distinct": 1100,
+                "comp_key_interns": 8521,
+                "comp_keys_distinct": 1300,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 10180,
+                "sup_scope_walks": 9609,
                 "sup_scope_walks_cached": 5474,
-                "type_key_interns": 73401,
-                "type_keys_distinct": 11,
+                "type_key_interns": 50057,
+                "type_keys_distinct": 0,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 54524,
-                "type_symbol_lookups_by_stamp": 19773,
-                "var_symbol_lookups": 8821
+                "type_symbol_lookups": 32502,
+                "type_symbol_lookups_by_stamp": 6392,
+                "var_symbol_lookups": 11383
               },
               "name": "generating-code-1",
-              "wall_ns": 105727561
+              "wall_ns": 39669456
             },
             {
               "counters": {
-                "ast_nodes_created": 149676,
+                "ast_nodes_created": 132302,
                 "cls_instances_made": 0,
-                "comp_key_interns": 34,
+                "comp_key_interns": 17,
                 "comp_keys_distinct": 0,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 4165,
-                "sup_scope_walks_cached": 4131,
-                "type_key_interns": 83252,
+                "sup_scope_walks": 9640,
+                "sup_scope_walks_cached": 9615,
+                "type_key_interns": 98370,
                 "type_keys_distinct": 9,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 136414,
-                "type_symbol_lookups_by_stamp": 45390,
-                "var_symbol_lookups": 55512
+                "type_symbol_lookups": 21756,
+                "type_symbol_lookups_by_stamp": 3079,
+                "var_symbol_lookups": 57613
               },
               "name": "generating-code-2",
-              "wall_ns": 88377350
+              "wall_ns": 57065382
             },
             {
               "counters": {
@@ -1899,7 +1899,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "verify-and-lower-coroutines",
-              "wall_ns": 67277216
+              "wall_ns": 9937407
             },
             {
               "counters": {
@@ -1922,7 +1922,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "lto-link",
-              "wall_ns": 106754199
+              "wall_ns": 18911335
             },
             {
               "counters": {
@@ -1945,7 +1945,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "optimise",
-              "wall_ns": 1542752
+              "wall_ns": 1293093
             },
             {
               "counters": {
@@ -1968,7 +1968,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "write-ir-and-harden",
-              "wall_ns": 298801
+              "wall_ns": 41633
             },
             {
               "counters": {
@@ -1991,7 +1991,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "emit-object",
-              "wall_ns": 3081528
+              "wall_ns": 3096175
             },
             {
               "counters": {
@@ -2014,11 +2014,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "link",
-              "wall_ns": 23698221
+              "wall_ns": 18023511
             }
           ],
           "records": {
-            "executable.bytes": 16336,
+            "executable.bytes": 16328,
             "llvm.after_opt.blocks": 5,
             "llvm.after_opt.functions": 2,
             "llvm.after_opt.instructions": 15,
@@ -2027,43 +2027,43 @@
             "llvm.before_opt.instructions": 19,
             "object.bytes": 2296
           },
-          "spp": "0.8.0",
+          "spp": "0.9.0",
           "target": "x86_64-linux-gnu",
-          "wall_ns": 3587492913,
+          "wall_ns": 1892391030,
           "wall_ns_rounds": [
-            3603906499,
-            3587492913,
-            3627888505
+            1951587773,
+            1913135434,
+            1892391030
           ]
         }
       }
     },
     "long-function": {
-      "hash": "7bb30bcd70713d2859d9807e314f4b57675384cc346ca694cb1d6748fbe71de6",
+      "hash": "db5533e6f67e59905d652c8083866ec3a7d2151ccb25dd407977b0077d1cab31",
       "modes": {
         "dev": {
           "counters": {
-            "ast_nodes_created": 17250089,
-            "cls_instances_made": 6496,
-            "comp_key_interns": 299908,
-            "comp_keys_distinct": 1695,
-            "fn_instances_made": 2192,
-            "scope_linkage_generation": 1447,
-            "scopes_copied": 293245,
-            "scopes_created": 32782,
-            "sup_instances_made": 31015,
-            "sup_scope_walks": 913196,
-            "sup_scope_walks_cached": 727394,
-            "type_key_interns": 4193590,
-            "type_keys_distinct": 107678,
-            "type_structure_generation": 120148,
-            "type_symbol_lookups": 4232130,
-            "type_symbol_lookups_by_stamp": 1083279,
-            "var_symbol_lookups": 3742613
+            "ast_nodes_created": 11719279,
+            "cls_instances_made": 12720,
+            "comp_key_interns": 166975,
+            "comp_keys_distinct": 2954,
+            "fn_instances_made": 2198,
+            "scope_linkage_generation": 45,
+            "scopes_copied": 540687,
+            "scopes_created": 38225,
+            "sup_instances_made": 59790,
+            "sup_scope_walks": 1149076,
+            "sup_scope_walks_cached": 914302,
+            "type_key_interns": 4286188,
+            "type_keys_distinct": 249659,
+            "type_structure_generation": 71933,
+            "type_symbol_lookups": 2210215,
+            "type_symbol_lookups_by_stamp": 256632,
+            "var_symbol_lookups": 5797409
           },
           "deterministic": true,
-          "instructions": 171228978277,
-          "peak_rss_bytes": 5561466880,
+          "instructions": 171896445679,
+          "peak_rss_bytes": 6032990208,
           "phases": [
             {
               "counters": {
@@ -2086,11 +2086,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "lexing",
-              "wall_ns": 122077479
+              "wall_ns": 15120716
             },
             {
               "counters": {
-                "ast_nodes_created": 3174683,
+                "ast_nodes_created": 3750815,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -2109,11 +2109,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "parsing",
-              "wall_ns": 243229395
+              "wall_ns": 161318031
             },
             {
               "counters": {
-                "ast_nodes_created": 674673,
+                "ast_nodes_created": 128976,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -2132,260 +2132,260 @@
                 "var_symbol_lookups": 0
               },
               "name": "pre-processing",
-              "wall_ns": 58452965
+              "wall_ns": 7530636
             },
             {
               "counters": {
-                "ast_nodes_created": 130931,
+                "ast_nodes_created": 151427,
                 "cls_instances_made": 0,
-                "comp_key_interns": 282,
-                "comp_keys_distinct": 228,
+                "comp_key_interns": 488,
+                "comp_keys_distinct": 406,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 15321,
+                "scopes_created": 18138,
                 "sup_instances_made": 0,
                 "sup_scope_walks": 0,
                 "sup_scope_walks_cached": 0,
-                "type_key_interns": 2018,
-                "type_keys_distinct": 689,
+                "type_key_interns": 2468,
+                "type_keys_distinct": 861,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 60241,
+                "type_symbol_lookups": 30352,
                 "type_symbol_lookups_by_stamp": 0,
-                "var_symbol_lookups": 13692
+                "var_symbol_lookups": 16670
               },
               "name": "generating-top-level-scopes",
-              "wall_ns": 22907855
+              "wall_ns": 19730801
             },
             {
               "counters": {
-                "ast_nodes_created": 208866,
+                "ast_nodes_created": 161867,
                 "cls_instances_made": 0,
-                "comp_key_interns": 15078,
-                "comp_keys_distinct": 9,
+                "comp_key_interns": 4537,
+                "comp_keys_distinct": 10,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 2693,
+                "scopes_created": 3050,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 9293,
-                "sup_scope_walks_cached": 7333,
-                "type_key_interns": 65673,
-                "type_keys_distinct": 406,
+                "sup_scope_walks": 3384,
+                "sup_scope_walks_cached": 1162,
+                "type_key_interns": 57508,
+                "type_keys_distinct": 822,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 158087,
-                "type_symbol_lookups_by_stamp": 21245,
-                "var_symbol_lookups": 11293
+                "type_symbol_lookups": 145237,
+                "type_symbol_lookups_by_stamp": 13961,
+                "var_symbol_lookups": 2603
               },
               "name": "generating-top-level-aliases",
-              "wall_ns": 45591819
+              "wall_ns": 24881601
             },
             {
               "counters": {
-                "ast_nodes_created": 399196,
-                "cls_instances_made": 255,
-                "comp_key_interns": 41234,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 270489,
+                "cls_instances_made": 302,
+                "comp_key_interns": 4502,
+                "comp_keys_distinct": 34,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255,
+                "scopes_copied": 302,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 51455,
-                "sup_scope_walks_cached": 48673,
-                "type_key_interns": 186673,
-                "type_keys_distinct": 2280,
-                "type_structure_generation": 59592,
-                "type_symbol_lookups": 231568,
-                "type_symbol_lookups_by_stamp": 62581,
-                "var_symbol_lookups": 33802
+                "sup_scope_walks": 22718,
+                "sup_scope_walks_cached": 22410,
+                "type_key_interns": 71318,
+                "type_keys_distinct": 2642,
+                "type_structure_generation": 0,
+                "type_symbol_lookups": 100583,
+                "type_symbol_lookups_by_stamp": 15483,
+                "var_symbol_lookups": 18557
               },
               "name": "qualifying-types",
-              "wall_ns": 105833494
+              "wall_ns": 48168836
             },
             {
               "counters": {
-                "ast_nodes_created": 1066192,
-                "cls_instances_made": 3312,
-                "comp_key_interns": 4472,
-                "comp_keys_distinct": 3,
+                "ast_nodes_created": 865997,
+                "cls_instances_made": 4383,
+                "comp_key_interns": 7829,
+                "comp_keys_distinct": 13,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 3312,
+                "scopes_copied": 4383,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 55554,
-                "sup_scope_walks_cached": 51803,
-                "type_key_interns": 212743,
-                "type_keys_distinct": 11454,
+                "sup_scope_walks": 57059,
+                "sup_scope_walks_cached": 53051,
+                "type_key_interns": 216420,
+                "type_keys_distinct": 15484,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 194427,
-                "type_symbol_lookups_by_stamp": 50050,
-                "var_symbol_lookups": 30375
+                "type_symbol_lookups": 191186,
+                "type_symbol_lookups_by_stamp": 32311,
+                "var_symbol_lookups": 44947
               },
               "name": "loading-super-scopes",
-              "wall_ns": 187177722
+              "wall_ns": 92588137
             },
             {
               "counters": {
-                "ast_nodes_created": 4809589,
-                "cls_instances_made": 2591,
-                "comp_key_interns": 82408,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 2197480,
+                "cls_instances_made": 7318,
+                "comp_key_interns": 82815,
+                "comp_keys_distinct": 703,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255888,
+                "scopes_copied": 494491,
                 "scopes_created": 0,
-                "sup_instances_made": 28207,
-                "sup_scope_walks": 297517,
-                "sup_scope_walks_cached": 175105,
-                "type_key_interns": 1447418,
-                "type_keys_distinct": 80917,
-                "type_structure_generation": 48674,
-                "type_symbol_lookups": 783382,
-                "type_symbol_lookups_by_stamp": 234641,
-                "var_symbol_lookups": 121854
+                "sup_instances_made": 55698,
+                "sup_scope_walks": 552219,
+                "sup_scope_walks_cached": 379252,
+                "type_key_interns": 1773828,
+                "type_keys_distinct": 205453,
+                "type_structure_generation": 62360,
+                "type_symbol_lookups": 698340,
+                "type_symbol_lookups_by_stamp": 100798,
+                "var_symbol_lookups": 317715
               },
               "name": "attaching-super-scopes",
-              "wall_ns": 951125933
+              "wall_ns": 660011023
             },
             {
               "counters": {
-                "ast_nodes_created": 937001,
-                "cls_instances_made": 47,
-                "comp_key_interns": 16402,
-                "comp_keys_distinct": 0,
-                "fn_instances_made": 1,
+                "ast_nodes_created": 294497,
+                "cls_instances_made": 8,
+                "comp_key_interns": 3465,
+                "comp_keys_distinct": 10,
+                "fn_instances_made": 3,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 13099,
+                "scopes_copied": 4080,
                 "scopes_created": 0,
-                "sup_instances_made": 1126,
-                "sup_scope_walks": 82025,
-                "sup_scope_walks_cached": 70042,
-                "type_key_interns": 280150,
-                "type_keys_distinct": 3550,
-                "type_structure_generation": 1765,
-                "type_symbol_lookups": 237453,
-                "type_symbol_lookups_by_stamp": 100032,
-                "var_symbol_lookups": 32818
+                "sup_instances_made": 410,
+                "sup_scope_walks": 37989,
+                "sup_scope_walks_cached": 30683,
+                "type_key_interns": 97287,
+                "type_keys_distinct": 1271,
+                "type_structure_generation": 420,
+                "type_symbol_lookups": 44074,
+                "type_symbol_lookups_by_stamp": 9396,
+                "var_symbol_lookups": 24709
               },
               "name": "pre-analysing-semantics",
-              "wall_ns": 273753750
+              "wall_ns": 87883066
             },
             {
               "counters": {
-                "ast_nodes_created": 4488679,
-                "cls_instances_made": 275,
-                "comp_key_interns": 114028,
-                "comp_keys_distinct": 350,
-                "fn_instances_made": 1726,
-                "scope_linkage_generation": 23,
-                "scopes_copied": 17854,
-                "scopes_created": 12891,
-                "sup_instances_made": 1503,
-                "sup_scope_walks": 223264,
-                "sup_scope_walks_cached": 191075,
-                "type_key_interns": 1045192,
-                "type_keys_distinct": 7394,
-                "type_structure_generation": 8392,
-                "type_symbol_lookups": 1475463,
-                "type_symbol_lookups_by_stamp": 351743,
-                "var_symbol_lookups": 2593155
+                "ast_nodes_created": 3173387,
+                "cls_instances_made": 690,
+                "comp_key_interns": 50400,
+                "comp_keys_distinct": 477,
+                "fn_instances_made": 1750,
+                "scope_linkage_generation": 43,
+                "scopes_copied": 33586,
+                "scopes_created": 14915,
+                "sup_instances_made": 3398,
+                "sup_scope_walks": 326646,
+                "sup_scope_walks_cached": 288165,
+                "type_key_interns": 1281562,
+                "type_keys_distinct": 21914,
+                "type_structure_generation": 8848,
+                "type_symbol_lookups": 848827,
+                "type_symbol_lookups_by_stamp": 65906,
+                "var_symbol_lookups": 4468974
               },
               "name": "analysing-semantics",
-              "wall_ns": 1194881416
+              "wall_ns": 595512478
             },
             {
               "counters": {
-                "ast_nodes_created": 64339,
+                "ast_nodes_created": 92972,
                 "cls_instances_made": 0,
-                "comp_key_interns": 0,
+                "comp_key_interns": 145,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 11,
+                "fn_instances_made": 91,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 22,
+                "scopes_copied": 182,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 144832,
-                "sup_scope_walks_cached": 142816,
-                "type_key_interns": 398745,
-                "type_keys_distinct": 7,
+                "sup_scope_walks": 99088,
+                "sup_scope_walks_cached": 95180,
+                "type_key_interns": 356593,
+                "type_keys_distinct": 100,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 275684,
-                "type_symbol_lookups_by_stamp": 75423,
-                "var_symbol_lookups": 497722
+                "type_symbol_lookups": 8335,
+                "type_symbol_lookups_by_stamp": 2307,
+                "var_symbol_lookups": 477826
               },
               "name": "checking-memory-safety",
-              "wall_ns": 1099434709
+              "wall_ns": 589013591
             },
             {
               "counters": {
-                "ast_nodes_created": 920088,
-                "cls_instances_made": 16,
-                "comp_key_interns": 18285,
+                "ast_nodes_created": 453141,
+                "cls_instances_made": 19,
+                "comp_key_interns": 4252,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 454,
-                "scope_linkage_generation": 1424,
-                "scopes_copied": 2815,
-                "scopes_created": 1876,
-                "sup_instances_made": 179,
-                "sup_scope_walks": 28545,
-                "sup_scope_walks_cached": 24590,
-                "type_key_interns": 229379,
-                "type_keys_distinct": 961,
-                "type_structure_generation": 1725,
-                "type_symbol_lookups": 194777,
-                "type_symbol_lookups_by_stamp": 49335,
-                "var_symbol_lookups": 198957
+                "fn_instances_made": 354,
+                "scope_linkage_generation": 2,
+                "scopes_copied": 3663,
+                "scopes_created": 2121,
+                "sup_instances_made": 284,
+                "sup_scope_walks": 26756,
+                "sup_scope_walks_cached": 25357,
+                "type_key_interns": 176209,
+                "type_keys_distinct": 1103,
+                "type_structure_generation": 305,
+                "type_symbol_lookups": 73613,
+                "type_symbol_lookups_by_stamp": 6971,
+                "var_symbol_lookups": 242814
               },
               "name": "monomorphising-generics",
-              "wall_ns": 237540590
+              "wall_ns": 76804158
             },
             {
               "counters": {
-                "ast_nodes_created": 152262,
+                "ast_nodes_created": 16164,
                 "cls_instances_made": 0,
-                "comp_key_interns": 7685,
-                "comp_keys_distinct": 1101,
+                "comp_key_interns": 8525,
+                "comp_keys_distinct": 1301,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 10181,
+                "sup_scope_walks": 9610,
                 "sup_scope_walks_cached": 5474,
-                "type_key_interns": 73503,
-                "type_keys_distinct": 11,
+                "type_key_interns": 50147,
+                "type_keys_distinct": 0,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 54702,
-                "type_symbol_lookups_by_stamp": 19798,
-                "var_symbol_lookups": 8823
+                "type_symbol_lookups": 32700,
+                "type_symbol_lookups_by_stamp": 6408,
+                "var_symbol_lookups": 11385
               },
               "name": "generating-code-1",
-              "wall_ns": 106864108
+              "wall_ns": 43253439
             },
             {
               "counters": {
-                "ast_nodes_created": 223590,
+                "ast_nodes_created": 162067,
                 "cls_instances_made": 0,
-                "comp_key_interns": 34,
+                "comp_key_interns": 17,
                 "comp_keys_distinct": 0,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 10530,
-                "sup_scope_walks_cached": 10483,
-                "type_key_interns": 252096,
+                "sup_scope_walks": 13607,
+                "sup_scope_walks_cached": 13568,
+                "type_key_interns": 202848,
                 "type_keys_distinct": 9,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 566346,
-                "type_symbol_lookups_by_stamp": 118431,
-                "var_symbol_lookups": 200122
+                "type_symbol_lookups": 36968,
+                "type_symbol_lookups_by_stamp": 3091,
+                "var_symbol_lookups": 171209
               },
               "name": "generating-code-2",
-              "wall_ns": 204105811
+              "wall_ns": 102202815
             },
             {
               "counters": {
@@ -2408,7 +2408,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "verify-and-lower-coroutines",
-              "wall_ns": 113215698
+              "wall_ns": 21976615
             },
             {
               "counters": {
@@ -2431,7 +2431,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "lto-link",
-              "wall_ns": 235465881
+              "wall_ns": 31495150
             },
             {
               "counters": {
@@ -2454,7 +2454,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "optimise",
-              "wall_ns": 85462407
+              "wall_ns": 54044395
             },
             {
               "counters": {
@@ -2477,7 +2477,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "write-ir-and-harden",
-              "wall_ns": 140933858
+              "wall_ns": 1543059
             },
             {
               "counters": {
@@ -2500,7 +2500,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "emit-object",
-              "wall_ns": 22730210143
+              "wall_ns": 16381099016
             },
             {
               "counters": {
@@ -2523,51 +2523,51 @@
                 "var_symbol_lookups": 0
               },
               "name": "link",
-              "wall_ns": 57580793
+              "wall_ns": 56539907
             }
           ],
           "records": {
-            "executable.bytes": 2137896,
-            "llvm.after_opt.blocks": 17160,
-            "llvm.after_opt.functions": 117,
-            "llvm.after_opt.instructions": 104725,
-            "llvm.before_opt.blocks": 8150,
-            "llvm.before_opt.functions": 179,
-            "llvm.before_opt.instructions": 32101,
-            "object.bytes": 2526576
+            "executable.bytes": 2143440,
+            "llvm.after_opt.blocks": 17171,
+            "llvm.after_opt.functions": 106,
+            "llvm.after_opt.instructions": 104936,
+            "llvm.before_opt.blocks": 8166,
+            "llvm.before_opt.functions": 170,
+            "llvm.before_opt.instructions": 32182,
+            "object.bytes": 2536680
           },
-          "spp": "0.8.0",
+          "spp": "0.9.0",
           "target": "x86_64-linux-gnu",
-          "wall_ns": 28266161168,
+          "wall_ns": 19078620389,
           "wall_ns_rounds": [
-            28266161168,
-            28446783589,
-            28396221272
+            19078620389,
+            19610558665,
+            19744159145
           ]
         },
         "rel": {
           "counters": {
-            "ast_nodes_created": 17245173,
-            "cls_instances_made": 6496,
-            "comp_key_interns": 299908,
-            "comp_keys_distinct": 1695,
-            "fn_instances_made": 2192,
-            "scope_linkage_generation": 1447,
-            "scopes_copied": 293245,
-            "scopes_created": 32782,
-            "sup_instances_made": 31015,
-            "sup_scope_walks": 906832,
-            "sup_scope_walks_cached": 721043,
-            "type_key_interns": 4173807,
-            "type_keys_distinct": 107678,
-            "type_structure_generation": 120148,
-            "type_symbol_lookups": 4230550,
-            "type_symbol_lookups_by_stamp": 1082368,
-            "var_symbol_lookups": 3742588
+            "ast_nodes_created": 11719248,
+            "cls_instances_made": 12720,
+            "comp_key_interns": 166975,
+            "comp_keys_distinct": 2954,
+            "fn_instances_made": 2198,
+            "scope_linkage_generation": 45,
+            "scopes_copied": 540687,
+            "scopes_created": 38225,
+            "sup_instances_made": 59790,
+            "sup_scope_walks": 1145124,
+            "sup_scope_walks_cached": 910364,
+            "type_key_interns": 4281204,
+            "type_keys_distinct": 249659,
+            "type_structure_generation": 71933,
+            "type_symbol_lookups": 2210185,
+            "type_symbol_lookups_by_stamp": 256626,
+            "var_symbol_lookups": 5796734
           },
           "deterministic": true,
-          "instructions": 35310217055,
-          "peak_rss_bytes": 1358000128,
+          "instructions": 31219200654,
+          "peak_rss_bytes": 1824088064,
           "phases": [
             {
               "counters": {
@@ -2590,11 +2590,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "lexing",
-              "wall_ns": 121265956
+              "wall_ns": 16496153
             },
             {
               "counters": {
-                "ast_nodes_created": 3174683,
+                "ast_nodes_created": 3750815,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -2613,11 +2613,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "parsing",
-              "wall_ns": 242877613
+              "wall_ns": 165594701
             },
             {
               "counters": {
-                "ast_nodes_created": 674652,
+                "ast_nodes_created": 128976,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -2636,260 +2636,260 @@
                 "var_symbol_lookups": 0
               },
               "name": "pre-processing",
-              "wall_ns": 57864875
+              "wall_ns": 8060572
             },
             {
               "counters": {
-                "ast_nodes_created": 130931,
+                "ast_nodes_created": 151427,
                 "cls_instances_made": 0,
-                "comp_key_interns": 282,
-                "comp_keys_distinct": 228,
+                "comp_key_interns": 488,
+                "comp_keys_distinct": 406,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 15321,
+                "scopes_created": 18138,
                 "sup_instances_made": 0,
                 "sup_scope_walks": 0,
                 "sup_scope_walks_cached": 0,
-                "type_key_interns": 2018,
-                "type_keys_distinct": 689,
+                "type_key_interns": 2468,
+                "type_keys_distinct": 861,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 60241,
+                "type_symbol_lookups": 30352,
                 "type_symbol_lookups_by_stamp": 0,
-                "var_symbol_lookups": 13692
+                "var_symbol_lookups": 16670
               },
               "name": "generating-top-level-scopes",
-              "wall_ns": 23173902
+              "wall_ns": 21031395
             },
             {
               "counters": {
-                "ast_nodes_created": 208866,
+                "ast_nodes_created": 161867,
                 "cls_instances_made": 0,
-                "comp_key_interns": 15078,
-                "comp_keys_distinct": 9,
+                "comp_key_interns": 4537,
+                "comp_keys_distinct": 10,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 2693,
+                "scopes_created": 3050,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 9293,
-                "sup_scope_walks_cached": 7333,
-                "type_key_interns": 65673,
-                "type_keys_distinct": 406,
+                "sup_scope_walks": 3384,
+                "sup_scope_walks_cached": 1162,
+                "type_key_interns": 57508,
+                "type_keys_distinct": 822,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 158087,
-                "type_symbol_lookups_by_stamp": 21245,
-                "var_symbol_lookups": 11293
+                "type_symbol_lookups": 145237,
+                "type_symbol_lookups_by_stamp": 13961,
+                "var_symbol_lookups": 2603
               },
               "name": "generating-top-level-aliases",
-              "wall_ns": 45775250
+              "wall_ns": 25889678
             },
             {
               "counters": {
-                "ast_nodes_created": 399196,
-                "cls_instances_made": 255,
-                "comp_key_interns": 41234,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 270489,
+                "cls_instances_made": 302,
+                "comp_key_interns": 4502,
+                "comp_keys_distinct": 34,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255,
+                "scopes_copied": 302,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 51455,
-                "sup_scope_walks_cached": 48673,
-                "type_key_interns": 186673,
-                "type_keys_distinct": 2280,
-                "type_structure_generation": 59592,
-                "type_symbol_lookups": 231568,
-                "type_symbol_lookups_by_stamp": 62581,
-                "var_symbol_lookups": 33802
+                "sup_scope_walks": 22718,
+                "sup_scope_walks_cached": 22410,
+                "type_key_interns": 71318,
+                "type_keys_distinct": 2642,
+                "type_structure_generation": 0,
+                "type_symbol_lookups": 100583,
+                "type_symbol_lookups_by_stamp": 15483,
+                "var_symbol_lookups": 18557
               },
               "name": "qualifying-types",
-              "wall_ns": 105285436
+              "wall_ns": 51477197
             },
             {
               "counters": {
-                "ast_nodes_created": 1066192,
-                "cls_instances_made": 3312,
-                "comp_key_interns": 4472,
-                "comp_keys_distinct": 3,
+                "ast_nodes_created": 865997,
+                "cls_instances_made": 4383,
+                "comp_key_interns": 7829,
+                "comp_keys_distinct": 13,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 3312,
+                "scopes_copied": 4383,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 55554,
-                "sup_scope_walks_cached": 51803,
-                "type_key_interns": 212743,
-                "type_keys_distinct": 11454,
+                "sup_scope_walks": 57059,
+                "sup_scope_walks_cached": 53051,
+                "type_key_interns": 216420,
+                "type_keys_distinct": 15484,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 194427,
-                "type_symbol_lookups_by_stamp": 50050,
-                "var_symbol_lookups": 30375
+                "type_symbol_lookups": 191186,
+                "type_symbol_lookups_by_stamp": 32311,
+                "var_symbol_lookups": 44947
               },
               "name": "loading-super-scopes",
-              "wall_ns": 187011004
+              "wall_ns": 98616491
             },
             {
               "counters": {
-                "ast_nodes_created": 4809589,
-                "cls_instances_made": 2591,
-                "comp_key_interns": 82408,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 2197480,
+                "cls_instances_made": 7318,
+                "comp_key_interns": 82815,
+                "comp_keys_distinct": 703,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255888,
+                "scopes_copied": 494491,
                 "scopes_created": 0,
-                "sup_instances_made": 28207,
-                "sup_scope_walks": 297517,
-                "sup_scope_walks_cached": 175105,
-                "type_key_interns": 1447418,
-                "type_keys_distinct": 80917,
-                "type_structure_generation": 48674,
-                "type_symbol_lookups": 783382,
-                "type_symbol_lookups_by_stamp": 234641,
-                "var_symbol_lookups": 121854
+                "sup_instances_made": 55698,
+                "sup_scope_walks": 552219,
+                "sup_scope_walks_cached": 379252,
+                "type_key_interns": 1773828,
+                "type_keys_distinct": 205453,
+                "type_structure_generation": 62360,
+                "type_symbol_lookups": 698340,
+                "type_symbol_lookups_by_stamp": 100798,
+                "var_symbol_lookups": 317715
               },
               "name": "attaching-super-scopes",
-              "wall_ns": 957224766
+              "wall_ns": 700312145
             },
             {
               "counters": {
-                "ast_nodes_created": 937001,
-                "cls_instances_made": 47,
-                "comp_key_interns": 16402,
-                "comp_keys_distinct": 0,
-                "fn_instances_made": 1,
+                "ast_nodes_created": 294497,
+                "cls_instances_made": 8,
+                "comp_key_interns": 3465,
+                "comp_keys_distinct": 10,
+                "fn_instances_made": 3,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 13099,
+                "scopes_copied": 4080,
                 "scopes_created": 0,
-                "sup_instances_made": 1126,
-                "sup_scope_walks": 82025,
-                "sup_scope_walks_cached": 70042,
-                "type_key_interns": 280150,
-                "type_keys_distinct": 3550,
-                "type_structure_generation": 1765,
-                "type_symbol_lookups": 237453,
-                "type_symbol_lookups_by_stamp": 100032,
-                "var_symbol_lookups": 32818
+                "sup_instances_made": 410,
+                "sup_scope_walks": 37989,
+                "sup_scope_walks_cached": 30683,
+                "type_key_interns": 97287,
+                "type_keys_distinct": 1271,
+                "type_structure_generation": 420,
+                "type_symbol_lookups": 44074,
+                "type_symbol_lookups_by_stamp": 9396,
+                "var_symbol_lookups": 24709
               },
               "name": "pre-analysing-semantics",
-              "wall_ns": 275976612
+              "wall_ns": 95415073
             },
             {
               "counters": {
-                "ast_nodes_created": 4488660,
-                "cls_instances_made": 275,
-                "comp_key_interns": 114028,
-                "comp_keys_distinct": 350,
-                "fn_instances_made": 1726,
-                "scope_linkage_generation": 23,
-                "scopes_copied": 17854,
-                "scopes_created": 12891,
-                "sup_instances_made": 1503,
-                "sup_scope_walks": 223264,
-                "sup_scope_walks_cached": 191075,
-                "type_key_interns": 1045188,
-                "type_keys_distinct": 7394,
-                "type_structure_generation": 8392,
-                "type_symbol_lookups": 1475447,
-                "type_symbol_lookups_by_stamp": 351740,
-                "var_symbol_lookups": 2593146
+                "ast_nodes_created": 3173364,
+                "cls_instances_made": 690,
+                "comp_key_interns": 50400,
+                "comp_keys_distinct": 477,
+                "fn_instances_made": 1750,
+                "scope_linkage_generation": 43,
+                "scopes_copied": 33586,
+                "scopes_created": 14915,
+                "sup_instances_made": 3398,
+                "sup_scope_walks": 326644,
+                "sup_scope_walks_cached": 288163,
+                "type_key_interns": 1281555,
+                "type_keys_distinct": 21914,
+                "type_structure_generation": 8848,
+                "type_symbol_lookups": 848807,
+                "type_symbol_lookups_by_stamp": 65902,
+                "var_symbol_lookups": 4468965
               },
               "name": "analysing-semantics",
-              "wall_ns": 1197190274
+              "wall_ns": 667894321
             },
             {
               "counters": {
-                "ast_nodes_created": 64331,
+                "ast_nodes_created": 92964,
                 "cls_instances_made": 0,
-                "comp_key_interns": 0,
+                "comp_key_interns": 145,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 11,
+                "fn_instances_made": 91,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 22,
+                "scopes_copied": 182,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 144832,
-                "sup_scope_walks_cached": 142816,
-                "type_key_interns": 398741,
-                "type_keys_distinct": 7,
+                "sup_scope_walks": 99088,
+                "sup_scope_walks_cached": 95180,
+                "type_key_interns": 356589,
+                "type_keys_distinct": 100,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 275674,
-                "type_symbol_lookups_by_stamp": 75417,
-                "var_symbol_lookups": 497706
+                "type_symbol_lookups": 8329,
+                "type_symbol_lookups_by_stamp": 2305,
+                "var_symbol_lookups": 477810
               },
               "name": "checking-memory-safety",
-              "wall_ns": 1100877018
+              "wall_ns": 599580726
             },
             {
               "counters": {
-                "ast_nodes_created": 920088,
-                "cls_instances_made": 16,
-                "comp_key_interns": 18285,
+                "ast_nodes_created": 453141,
+                "cls_instances_made": 19,
+                "comp_key_interns": 4252,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 454,
-                "scope_linkage_generation": 1424,
-                "scopes_copied": 2815,
-                "scopes_created": 1876,
-                "sup_instances_made": 179,
-                "sup_scope_walks": 28545,
-                "sup_scope_walks_cached": 24590,
-                "type_key_interns": 229379,
-                "type_keys_distinct": 961,
-                "type_structure_generation": 1725,
-                "type_symbol_lookups": 194777,
-                "type_symbol_lookups_by_stamp": 49335,
-                "var_symbol_lookups": 198957
+                "fn_instances_made": 354,
+                "scope_linkage_generation": 2,
+                "scopes_copied": 3663,
+                "scopes_created": 2121,
+                "sup_instances_made": 284,
+                "sup_scope_walks": 26756,
+                "sup_scope_walks_cached": 25357,
+                "type_key_interns": 176209,
+                "type_keys_distinct": 1103,
+                "type_structure_generation": 305,
+                "type_symbol_lookups": 73613,
+                "type_symbol_lookups_by_stamp": 6971,
+                "var_symbol_lookups": 242814
               },
               "name": "monomorphising-generics",
-              "wall_ns": 236236562
+              "wall_ns": 79595116
             },
             {
               "counters": {
-                "ast_nodes_created": 152262,
+                "ast_nodes_created": 16164,
                 "cls_instances_made": 0,
-                "comp_key_interns": 7685,
-                "comp_keys_distinct": 1101,
+                "comp_key_interns": 8525,
+                "comp_keys_distinct": 1301,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 10181,
+                "sup_scope_walks": 9610,
                 "sup_scope_walks_cached": 5474,
-                "type_key_interns": 73503,
-                "type_keys_distinct": 11,
+                "type_key_interns": 50147,
+                "type_keys_distinct": 0,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 54702,
-                "type_symbol_lookups_by_stamp": 19798,
-                "var_symbol_lookups": 8823
+                "type_symbol_lookups": 32700,
+                "type_symbol_lookups_by_stamp": 6408,
+                "var_symbol_lookups": 11385
               },
               "name": "generating-code-1",
-              "wall_ns": 106263825
+              "wall_ns": 41322296
             },
             {
               "counters": {
-                "ast_nodes_created": 218722,
+                "ast_nodes_created": 162067,
                 "cls_instances_made": 0,
-                "comp_key_interns": 34,
+                "comp_key_interns": 17,
                 "comp_keys_distinct": 0,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 4166,
-                "sup_scope_walks_cached": 4132,
-                "type_key_interns": 232321,
+                "sup_scope_walks": 9657,
+                "sup_scope_walks_cached": 9632,
+                "type_key_interns": 197875,
                 "type_keys_distinct": 9,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 564792,
-                "type_symbol_lookups_by_stamp": 117529,
-                "var_symbol_lookups": 200122
+                "type_symbol_lookups": 36964,
+                "type_symbol_lookups_by_stamp": 3091,
+                "var_symbol_lookups": 170559
               },
               "name": "generating-code-2",
-              "wall_ns": 181508433
+              "wall_ns": 94755412
             },
             {
               "counters": {
@@ -2912,7 +2912,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "verify-and-lower-coroutines",
-              "wall_ns": 104054902
+              "wall_ns": 19202170
             },
             {
               "counters": {
@@ -2935,7 +2935,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "lto-link",
-              "wall_ns": 209133713
+              "wall_ns": 28678851
             },
             {
               "counters": {
@@ -2958,7 +2958,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "optimise",
-              "wall_ns": 423512055
+              "wall_ns": 253661102
             },
             {
               "counters": {
@@ -2981,7 +2981,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "write-ir-and-harden",
-              "wall_ns": 1371542
+              "wall_ns": 132321
             },
             {
               "counters": {
@@ -3004,7 +3004,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "emit-object",
-              "wall_ns": 27159888
+              "wall_ns": 22378990
             },
             {
               "counters": {
@@ -3027,56 +3027,56 @@
                 "var_symbol_lookups": 0
               },
               "name": "link",
-              "wall_ns": 24613971
+              "wall_ns": 17582641
             }
           ],
           "records": {
-            "executable.bytes": 44168,
-            "llvm.after_opt.blocks": 109,
+            "executable.bytes": 44088,
+            "llvm.after_opt.blocks": 144,
             "llvm.after_opt.functions": 11,
-            "llvm.after_opt.instructions": 494,
-            "llvm.before_opt.blocks": 8150,
-            "llvm.before_opt.functions": 179,
-            "llvm.before_opt.instructions": 32101,
-            "object.bytes": 38112
+            "llvm.after_opt.instructions": 571,
+            "llvm.before_opt.blocks": 8166,
+            "llvm.before_opt.functions": 170,
+            "llvm.before_opt.instructions": 32182,
+            "object.bytes": 37976
           },
-          "spp": "0.8.0",
+          "spp": "0.9.0",
           "target": "x86_64-linux-gnu",
-          "wall_ns": 5655015935,
+          "wall_ns": 3027148936,
           "wall_ns_rounds": [
-            5706340348,
-            5694823955,
-            5655015935
+            3189095486,
+            3027148936,
+            3074700036
           ]
         }
       }
     },
     "many-modules": {
-      "hash": "bfbcc2f19e46bbbe72e07533875e2f89651c35a5d6f2bafe8daf5431530074f1",
+      "hash": "2388033660066e95e7a1a493c97bb036bfe815076a41ca139e8250e8e8e125ce",
       "modes": {
         "dev": {
           "counters": {
-            "ast_nodes_created": 17577304,
-            "cls_instances_made": 6496,
-            "comp_key_interns": 443702,
-            "comp_keys_distinct": 1695,
-            "fn_instances_made": 2192,
-            "scope_linkage_generation": 1447,
-            "scopes_copied": 293245,
-            "scopes_created": 43488,
-            "sup_instances_made": 31015,
-            "sup_scope_walks": 1053162,
-            "sup_scope_walks_cached": 852563,
-            "type_key_interns": 4175088,
-            "type_keys_distinct": 108276,
-            "type_structure_generation": 598945,
-            "type_symbol_lookups": 4335089,
-            "type_symbol_lookups_by_stamp": 1166449,
-            "var_symbol_lookups": 1827215
+            "ast_nodes_created": 11454238,
+            "cls_instances_made": 12720,
+            "comp_key_interns": 170371,
+            "comp_keys_distinct": 2954,
+            "fn_instances_made": 2198,
+            "scope_linkage_generation": 45,
+            "scopes_copied": 540687,
+            "scopes_created": 49131,
+            "sup_instances_made": 59790,
+            "sup_scope_walks": 1122447,
+            "sup_scope_walks_cached": 881876,
+            "type_key_interns": 3924137,
+            "type_keys_distinct": 251454,
+            "type_structure_generation": 78931,
+            "type_symbol_lookups": 2373535,
+            "type_symbol_lookups_by_stamp": 287408,
+            "var_symbol_lookups": 2792212
           },
           "deterministic": true,
-          "instructions": 25420638689,
-          "peak_rss_bytes": 1447641088,
+          "instructions": 18369830669,
+          "peak_rss_bytes": 1876746240,
           "phases": [
             {
               "counters": {
@@ -3099,11 +3099,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "lexing",
-              "wall_ns": 164639953
+              "wall_ns": 19620644
             },
             {
               "counters": {
-                "ast_nodes_created": 2913693,
+                "ast_nodes_created": 3501625,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -3122,11 +3122,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "parsing",
-              "wall_ns": 204002379
+              "wall_ns": 139538328
             },
             {
               "counters": {
-                "ast_nodes_created": 479540,
+                "ast_nodes_created": 139324,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -3145,260 +3145,260 @@
                 "var_symbol_lookups": 0
               },
               "name": "pre-processing",
-              "wall_ns": 49207315
+              "wall_ns": 9554320
             },
             {
               "counters": {
-                "ast_nodes_created": 325120,
+                "ast_nodes_created": 350216,
                 "cls_instances_made": 0,
-                "comp_key_interns": 282,
-                "comp_keys_distinct": 228,
+                "comp_key_interns": 488,
+                "comp_keys_distinct": 406,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 28328,
+                "scopes_created": 31345,
                 "sup_instances_made": 0,
                 "sup_scope_walks": 0,
                 "sup_scope_walks_cached": 0,
-                "type_key_interns": 2018,
-                "type_keys_distinct": 689,
+                "type_key_interns": 2468,
+                "type_keys_distinct": 861,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 167439,
+                "type_symbol_lookups": 67150,
                 "type_symbol_lookups_by_stamp": 0,
-                "var_symbol_lookups": 25690
+                "var_symbol_lookups": 29468
               },
               "name": "generating-top-level-scopes",
-              "wall_ns": 43904870
+              "wall_ns": 35235533
             },
             {
               "counters": {
-                "ast_nodes_created": 547666,
+                "ast_nodes_created": 396667,
                 "cls_instances_made": 0,
-                "comp_key_interns": 33678,
-                "comp_keys_distinct": 9,
+                "comp_key_interns": 8337,
+                "comp_keys_distinct": 10,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 7693,
+                "scopes_created": 8050,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 14293,
-                "sup_scope_walks_cached": 8733,
-                "type_key_interns": 156673,
-                "type_keys_distinct": 406,
+                "sup_scope_walks": 8384,
+                "sup_scope_walks_cached": 2562,
+                "type_key_interns": 128108,
+                "type_keys_distinct": 822,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 441087,
-                "type_symbol_lookups_by_stamp": 26245,
-                "var_symbol_lookups": 26293
+                "type_symbol_lookups": 376237,
+                "type_symbol_lookups_by_stamp": 18961,
+                "var_symbol_lookups": 6603
               },
               "name": "generating-top-level-aliases",
-              "wall_ns": 118687849
+              "wall_ns": 62574668
             },
             {
               "counters": {
-                "ast_nodes_created": 1165590,
-                "cls_instances_made": 255,
-                "comp_key_interns": 187034,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 522085,
+                "cls_instances_made": 302,
+                "comp_key_interns": 11502,
+                "comp_keys_distinct": 34,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255,
+                "scopes_copied": 302,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 214855,
-                "sup_scope_walks_cached": 207873,
-                "type_key_interns": 545271,
-                "type_keys_distinct": 2479,
-                "type_structure_generation": 537192,
-                "type_symbol_lookups": 740361,
-                "type_symbol_lookups_by_stamp": 221381,
-                "var_symbol_lookups": 147802
+                "sup_scope_walks": 55918,
+                "sup_scope_walks_cached": 55610,
+                "type_key_interns": 159316,
+                "type_keys_distinct": 2841,
+                "type_structure_generation": 0,
+                "type_symbol_lookups": 195376,
+                "type_symbol_lookups_by_stamp": 35683,
+                "var_symbol_lookups": 22157
               },
               "name": "qualifying-types",
-              "wall_ns": 309276562
+              "wall_ns": 109549370
             },
             {
               "counters": {
-                "ast_nodes_created": 1100866,
-                "cls_instances_made": 3312,
-                "comp_key_interns": 4472,
-                "comp_keys_distinct": 3,
+                "ast_nodes_created": 890516,
+                "cls_instances_made": 4383,
+                "comp_key_interns": 7829,
+                "comp_keys_distinct": 13,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 3312,
+                "scopes_copied": 4383,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 55753,
-                "sup_scope_walks_cached": 52002,
-                "type_key_interns": 220913,
-                "type_keys_distinct": 11853,
+                "sup_scope_walks": 57258,
+                "sup_scope_walks_cached": 53250,
+                "type_key_interns": 223993,
+                "type_keys_distinct": 15883,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 213957,
-                "type_symbol_lookups_by_stamp": 53040,
-                "var_symbol_lookups": 32373
+                "type_symbol_lookups": 206531,
+                "type_symbol_lookups_by_stamp": 33308,
+                "var_symbol_lookups": 46945
               },
               "name": "loading-super-scopes",
-              "wall_ns": 197110647
+              "wall_ns": 115117943
             },
             {
               "counters": {
-                "ast_nodes_created": 4809589,
-                "cls_instances_made": 2591,
-                "comp_key_interns": 82408,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 2197480,
+                "cls_instances_made": 7318,
+                "comp_key_interns": 82815,
+                "comp_keys_distinct": 703,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255888,
+                "scopes_copied": 494491,
                 "scopes_created": 0,
-                "sup_instances_made": 28207,
-                "sup_scope_walks": 297717,
-                "sup_scope_walks_cached": 175105,
-                "type_key_interns": 1449618,
-                "type_keys_distinct": 80917,
-                "type_structure_generation": 49274,
-                "type_symbol_lookups": 783582,
-                "type_symbol_lookups_by_stamp": 234641,
-                "var_symbol_lookups": 121854
+                "sup_instances_made": 55698,
+                "sup_scope_walks": 553019,
+                "sup_scope_walks_cached": 379652,
+                "type_key_interns": 1779028,
+                "type_keys_distinct": 206053,
+                "type_structure_generation": 68960,
+                "type_symbol_lookups": 699140,
+                "type_symbol_lookups_by_stamp": 101398,
+                "var_symbol_lookups": 317715
               },
               "name": "attaching-super-scopes",
-              "wall_ns": 967665376
+              "wall_ns": 740972746
             },
             {
               "counters": {
-                "ast_nodes_created": 946758,
-                "cls_instances_made": 47,
-                "comp_key_interns": 16402,
-                "comp_keys_distinct": 0,
-                "fn_instances_made": 1,
+                "ast_nodes_created": 295896,
+                "cls_instances_made": 8,
+                "comp_key_interns": 3465,
+                "comp_keys_distinct": 10,
+                "fn_instances_made": 3,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 13099,
+                "scopes_copied": 4080,
                 "scopes_created": 0,
-                "sup_instances_made": 1126,
-                "sup_scope_walks": 83021,
-                "sup_scope_walks_cached": 71038,
-                "type_key_interns": 287317,
-                "type_keys_distinct": 3550,
-                "type_structure_generation": 1765,
-                "type_symbol_lookups": 250397,
-                "type_symbol_lookups_by_stamp": 104215,
-                "var_symbol_lookups": 32818
+                "sup_instances_made": 410,
+                "sup_scope_walks": 38189,
+                "sup_scope_walks_cached": 30883,
+                "type_key_interns": 98882,
+                "type_keys_distinct": 1271,
+                "type_structure_generation": 420,
+                "type_symbol_lookups": 47860,
+                "type_symbol_lookups_by_stamp": 10194,
+                "var_symbol_lookups": 24709
               },
               "name": "pre-analysing-semantics",
-              "wall_ns": 289693574
+              "wall_ns": 106954500
             },
             {
               "counters": {
-                "ast_nodes_created": 3990559,
-                "cls_instances_made": 275,
-                "comp_key_interns": 86628,
-                "comp_keys_distinct": 350,
-                "fn_instances_made": 1726,
-                "scope_linkage_generation": 23,
-                "scopes_copied": 17854,
-                "scopes_created": 5590,
-                "sup_instances_made": 1503,
-                "sup_scope_walks": 254958,
-                "sup_scope_walks_cached": 216371,
-                "type_key_interns": 910348,
-                "type_keys_distinct": 7394,
-                "type_structure_generation": 8989,
-                "type_symbol_lookups": 1183631,
-                "type_symbol_lookups_by_stamp": 343101,
-                "var_symbol_lookups": 853232
+                "ast_nodes_created": 2448854,
+                "cls_instances_made": 690,
+                "comp_key_interns": 36200,
+                "comp_keys_distinct": 477,
+                "fn_instances_made": 1750,
+                "scope_linkage_generation": 43,
+                "scopes_copied": 33586,
+                "scopes_created": 7614,
+                "sup_instances_made": 3398,
+                "sup_scope_walks": 290930,
+                "sup_scope_walks_cached": 251051,
+                "type_key_interns": 1039885,
+                "type_keys_distinct": 22511,
+                "type_structure_generation": 9246,
+                "type_symbol_lookups": 632063,
+                "type_symbol_lookups_by_stamp": 67495,
+                "var_symbol_lookups": 1699847
               },
               "name": "analysing-semantics",
-              "wall_ns": 1142288583
+              "wall_ns": 581103438
             },
             {
               "counters": {
-                "ast_nodes_created": 54730,
+                "ast_nodes_created": 92363,
                 "cls_instances_made": 0,
-                "comp_key_interns": 0,
+                "comp_key_interns": 145,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 11,
+                "fn_instances_made": 91,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 22,
+                "scopes_copied": 182,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 80914,
-                "sup_scope_walks_cached": 78898,
-                "type_key_interns": 169988,
-                "type_keys_distinct": 7,
+                "sup_scope_walks": 64879,
+                "sup_scope_walks_cached": 60971,
+                "type_key_interns": 131278,
+                "type_keys_distinct": 100,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 114022,
-                "type_symbol_lookups_by_stamp": 49701,
-                "var_symbol_lookups": 312069
+                "type_symbol_lookups": 8335,
+                "type_symbol_lookups_by_stamp": 2307,
+                "var_symbol_lookups": 319474
               },
               "name": "checking-memory-safety",
-              "wall_ns": 117323554
+              "wall_ns": 82642330
             },
             {
               "counters": {
-                "ast_nodes_created": 920088,
-                "cls_instances_made": 16,
-                "comp_key_interns": 18285,
+                "ast_nodes_created": 453141,
+                "cls_instances_made": 19,
+                "comp_key_interns": 4252,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 454,
-                "scope_linkage_generation": 1424,
-                "scopes_copied": 2815,
-                "scopes_created": 1876,
-                "sup_instances_made": 179,
-                "sup_scope_walks": 28545,
-                "sup_scope_walks_cached": 24590,
-                "type_key_interns": 229379,
-                "type_keys_distinct": 961,
-                "type_structure_generation": 1725,
-                "type_symbol_lookups": 194777,
-                "type_symbol_lookups_by_stamp": 49335,
-                "var_symbol_lookups": 198957
+                "fn_instances_made": 354,
+                "scope_linkage_generation": 2,
+                "scopes_copied": 3663,
+                "scopes_created": 2121,
+                "sup_instances_made": 284,
+                "sup_scope_walks": 26756,
+                "sup_scope_walks_cached": 25357,
+                "type_key_interns": 176209,
+                "type_keys_distinct": 1103,
+                "type_structure_generation": 305,
+                "type_symbol_lookups": 73613,
+                "type_symbol_lookups_by_stamp": 6971,
+                "var_symbol_lookups": 242814
               },
               "name": "monomorphising-generics",
-              "wall_ns": 235322697
+              "wall_ns": 91030253
             },
             {
               "counters": {
-                "ast_nodes_created": 157251,
+                "ast_nodes_created": 20357,
                 "cls_instances_made": 0,
-                "comp_key_interns": 14479,
-                "comp_keys_distinct": 1101,
+                "comp_key_interns": 15321,
+                "comp_keys_distinct": 1301,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 13980,
-                "sup_scope_walks_cached": 8874,
-                "type_key_interns": 92095,
-                "type_keys_distinct": 11,
+                "sup_scope_walks": 13609,
+                "sup_scope_walks_cached": 9074,
+                "type_key_interns": 69537,
+                "type_keys_distinct": 0,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 75677,
-                "type_symbol_lookups_by_stamp": 27989,
-                "var_symbol_lookups": 17621
+                "type_symbol_lookups": 41475,
+                "type_symbol_lookups_by_stamp": 7403,
+                "var_symbol_lookups": 21183
               },
               "name": "generating-code-1",
-              "wall_ns": 121159536
+              "wall_ns": 55983069
             },
             {
               "counters": {
-                "ast_nodes_created": 165854,
+                "ast_nodes_created": 145714,
                 "cls_instances_made": 0,
-                "comp_key_interns": 34,
+                "comp_key_interns": 17,
                 "comp_keys_distinct": 0,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 9126,
-                "sup_scope_walks_cached": 9079,
-                "type_key_interns": 111468,
+                "sup_scope_walks": 13505,
+                "sup_scope_walks_cached": 13466,
+                "type_key_interns": 115433,
                 "type_keys_distinct": 9,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 170159,
-                "type_symbol_lookups_by_stamp": 56801,
-                "var_symbol_lookups": 58506
+                "type_symbol_lookups": 25755,
+                "type_symbol_lookups_by_stamp": 3688,
+                "var_symbol_lookups": 61297
               },
               "name": "generating-code-2",
-              "wall_ns": 122456558
+              "wall_ns": 86431317
             },
             {
               "counters": {
@@ -3421,7 +3421,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "verify-and-lower-coroutines",
-              "wall_ns": 100272809
+              "wall_ns": 17704465
             },
             {
               "counters": {
@@ -3444,7 +3444,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "lto-link",
-              "wall_ns": 176275832
+              "wall_ns": 41828508
             },
             {
               "counters": {
@@ -3467,7 +3467,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "optimise",
-              "wall_ns": 8301752
+              "wall_ns": 7176114
             },
             {
               "counters": {
@@ -3490,7 +3490,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "write-ir-and-harden",
-              "wall_ns": 13626082
+              "wall_ns": 659699
             },
             {
               "counters": {
@@ -3513,7 +3513,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "emit-object",
-              "wall_ns": 133680922
+              "wall_ns": 72098977
             },
             {
               "counters": {
@@ -3536,51 +3536,51 @@
                 "var_symbol_lookups": 0
               },
               "name": "link",
-              "wall_ns": 28808276
+              "wall_ns": 23268069
             }
           ],
           "records": {
-            "executable.bytes": 346752,
-            "llvm.after_opt.blocks": 1258,
-            "llvm.after_opt.functions": 315,
-            "llvm.after_opt.instructions": 10403,
-            "llvm.before_opt.blocks": 843,
-            "llvm.before_opt.functions": 374,
-            "llvm.before_opt.instructions": 6557,
-            "object.bytes": 438480
+            "executable.bytes": 352200,
+            "llvm.after_opt.blocks": 1269,
+            "llvm.after_opt.functions": 304,
+            "llvm.after_opt.instructions": 10614,
+            "llvm.before_opt.blocks": 859,
+            "llvm.before_opt.functions": 365,
+            "llvm.before_opt.instructions": 6638,
+            "object.bytes": 448480
           },
-          "spp": "0.8.0",
+          "spp": "0.9.0",
           "target": "x86_64-linux-gnu",
-          "wall_ns": 4593838870,
+          "wall_ns": 2401010287,
           "wall_ns_rounds": [
-            4593838870,
-            4603510163,
-            4604271784
+            2401010287,
+            2500082788,
+            2485365151
           ]
         },
         "rel": {
           "counters": {
-            "ast_nodes_created": 17572388,
-            "cls_instances_made": 6496,
-            "comp_key_interns": 443702,
-            "comp_keys_distinct": 1695,
-            "fn_instances_made": 2192,
-            "scope_linkage_generation": 1447,
-            "scopes_copied": 293245,
-            "scopes_created": 43488,
-            "sup_instances_made": 31015,
-            "sup_scope_walks": 1049002,
-            "sup_scope_walks_cached": 848416,
-            "type_key_interns": 4159616,
-            "type_keys_distinct": 108276,
-            "type_structure_generation": 598945,
-            "type_symbol_lookups": 4332709,
-            "type_symbol_lookups_by_stamp": 1165138,
-            "var_symbol_lookups": 1827190
+            "ast_nodes_created": 11454207,
+            "cls_instances_made": 12720,
+            "comp_key_interns": 170371,
+            "comp_keys_distinct": 2954,
+            "fn_instances_made": 2198,
+            "scope_linkage_generation": 45,
+            "scopes_copied": 540687,
+            "scopes_created": 49131,
+            "sup_instances_made": 59790,
+            "sup_scope_walks": 1119397,
+            "sup_scope_walks_cached": 878840,
+            "type_key_interns": 3917554,
+            "type_keys_distinct": 251454,
+            "type_structure_generation": 78931,
+            "type_symbol_lookups": 2373505,
+            "type_symbol_lookups_by_stamp": 287402,
+            "var_symbol_lookups": 2791337
           },
           "deterministic": true,
-          "instructions": 24867223168,
-          "peak_rss_bytes": 1440067584,
+          "instructions": 18140373417,
+          "peak_rss_bytes": 1874173952,
           "phases": [
             {
               "counters": {
@@ -3603,11 +3603,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "lexing",
-              "wall_ns": 160937876
+              "wall_ns": 17976840
             },
             {
               "counters": {
-                "ast_nodes_created": 2913693,
+                "ast_nodes_created": 3501625,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -3626,11 +3626,11 @@
                 "var_symbol_lookups": 0
               },
               "name": "parsing",
-              "wall_ns": 203286198
+              "wall_ns": 137988391
             },
             {
               "counters": {
-                "ast_nodes_created": 479519,
+                "ast_nodes_created": 139324,
                 "cls_instances_made": 0,
                 "comp_key_interns": 0,
                 "comp_keys_distinct": 0,
@@ -3649,260 +3649,260 @@
                 "var_symbol_lookups": 0
               },
               "name": "pre-processing",
-              "wall_ns": 49894529
+              "wall_ns": 9258624
             },
             {
               "counters": {
-                "ast_nodes_created": 325120,
+                "ast_nodes_created": 350216,
                 "cls_instances_made": 0,
-                "comp_key_interns": 282,
-                "comp_keys_distinct": 228,
+                "comp_key_interns": 488,
+                "comp_keys_distinct": 406,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 28328,
+                "scopes_created": 31345,
                 "sup_instances_made": 0,
                 "sup_scope_walks": 0,
                 "sup_scope_walks_cached": 0,
-                "type_key_interns": 2018,
-                "type_keys_distinct": 689,
+                "type_key_interns": 2468,
+                "type_keys_distinct": 861,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 167439,
+                "type_symbol_lookups": 67150,
                 "type_symbol_lookups_by_stamp": 0,
-                "var_symbol_lookups": 25690
+                "var_symbol_lookups": 29468
               },
               "name": "generating-top-level-scopes",
-              "wall_ns": 43876468
+              "wall_ns": 33632901
             },
             {
               "counters": {
-                "ast_nodes_created": 547666,
+                "ast_nodes_created": 396667,
                 "cls_instances_made": 0,
-                "comp_key_interns": 33678,
-                "comp_keys_distinct": 9,
+                "comp_key_interns": 8337,
+                "comp_keys_distinct": 10,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
-                "scopes_created": 7693,
+                "scopes_created": 8050,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 14293,
-                "sup_scope_walks_cached": 8733,
-                "type_key_interns": 156673,
-                "type_keys_distinct": 406,
+                "sup_scope_walks": 8384,
+                "sup_scope_walks_cached": 2562,
+                "type_key_interns": 128108,
+                "type_keys_distinct": 822,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 441087,
-                "type_symbol_lookups_by_stamp": 26245,
-                "var_symbol_lookups": 26293
+                "type_symbol_lookups": 376237,
+                "type_symbol_lookups_by_stamp": 18961,
+                "var_symbol_lookups": 6603
               },
               "name": "generating-top-level-aliases",
-              "wall_ns": 117606565
+              "wall_ns": 60121605
             },
             {
               "counters": {
-                "ast_nodes_created": 1165590,
-                "cls_instances_made": 255,
-                "comp_key_interns": 187034,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 522085,
+                "cls_instances_made": 302,
+                "comp_key_interns": 11502,
+                "comp_keys_distinct": 34,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255,
+                "scopes_copied": 302,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 214855,
-                "sup_scope_walks_cached": 207873,
-                "type_key_interns": 545271,
-                "type_keys_distinct": 2479,
-                "type_structure_generation": 537192,
-                "type_symbol_lookups": 740361,
-                "type_symbol_lookups_by_stamp": 221381,
-                "var_symbol_lookups": 147802
+                "sup_scope_walks": 55918,
+                "sup_scope_walks_cached": 55610,
+                "type_key_interns": 159316,
+                "type_keys_distinct": 2841,
+                "type_structure_generation": 0,
+                "type_symbol_lookups": 195376,
+                "type_symbol_lookups_by_stamp": 35683,
+                "var_symbol_lookups": 22157
               },
               "name": "qualifying-types",
-              "wall_ns": 313364224
+              "wall_ns": 105993565
             },
             {
               "counters": {
-                "ast_nodes_created": 1100866,
-                "cls_instances_made": 3312,
-                "comp_key_interns": 4472,
-                "comp_keys_distinct": 3,
+                "ast_nodes_created": 890516,
+                "cls_instances_made": 4383,
+                "comp_key_interns": 7829,
+                "comp_keys_distinct": 13,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 3312,
+                "scopes_copied": 4383,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 55753,
-                "sup_scope_walks_cached": 52002,
-                "type_key_interns": 220913,
-                "type_keys_distinct": 11853,
+                "sup_scope_walks": 57258,
+                "sup_scope_walks_cached": 53250,
+                "type_key_interns": 223993,
+                "type_keys_distinct": 15883,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 213957,
-                "type_symbol_lookups_by_stamp": 53040,
-                "var_symbol_lookups": 32373
+                "type_symbol_lookups": 206531,
+                "type_symbol_lookups_by_stamp": 33308,
+                "var_symbol_lookups": 46945
               },
               "name": "loading-super-scopes",
-              "wall_ns": 197862661
+              "wall_ns": 104493588
             },
             {
               "counters": {
-                "ast_nodes_created": 4809589,
-                "cls_instances_made": 2591,
-                "comp_key_interns": 82408,
-                "comp_keys_distinct": 2,
+                "ast_nodes_created": 2197480,
+                "cls_instances_made": 7318,
+                "comp_key_interns": 82815,
+                "comp_keys_distinct": 703,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 255888,
+                "scopes_copied": 494491,
                 "scopes_created": 0,
-                "sup_instances_made": 28207,
-                "sup_scope_walks": 297717,
-                "sup_scope_walks_cached": 175105,
-                "type_key_interns": 1449618,
-                "type_keys_distinct": 80917,
-                "type_structure_generation": 49274,
-                "type_symbol_lookups": 783582,
-                "type_symbol_lookups_by_stamp": 234641,
-                "var_symbol_lookups": 121854
+                "sup_instances_made": 55698,
+                "sup_scope_walks": 553019,
+                "sup_scope_walks_cached": 379652,
+                "type_key_interns": 1779028,
+                "type_keys_distinct": 206053,
+                "type_structure_generation": 68960,
+                "type_symbol_lookups": 699140,
+                "type_symbol_lookups_by_stamp": 101398,
+                "var_symbol_lookups": 317715
               },
               "name": "attaching-super-scopes",
-              "wall_ns": 969314621
+              "wall_ns": 696482220
             },
             {
               "counters": {
-                "ast_nodes_created": 946758,
-                "cls_instances_made": 47,
-                "comp_key_interns": 16402,
-                "comp_keys_distinct": 0,
-                "fn_instances_made": 1,
+                "ast_nodes_created": 295896,
+                "cls_instances_made": 8,
+                "comp_key_interns": 3465,
+                "comp_keys_distinct": 10,
+                "fn_instances_made": 3,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 13099,
+                "scopes_copied": 4080,
                 "scopes_created": 0,
-                "sup_instances_made": 1126,
-                "sup_scope_walks": 83021,
-                "sup_scope_walks_cached": 71038,
-                "type_key_interns": 287317,
-                "type_keys_distinct": 3550,
-                "type_structure_generation": 1765,
-                "type_symbol_lookups": 250397,
-                "type_symbol_lookups_by_stamp": 104215,
-                "var_symbol_lookups": 32818
+                "sup_instances_made": 410,
+                "sup_scope_walks": 38189,
+                "sup_scope_walks_cached": 30883,
+                "type_key_interns": 98882,
+                "type_keys_distinct": 1271,
+                "type_structure_generation": 420,
+                "type_symbol_lookups": 47860,
+                "type_symbol_lookups_by_stamp": 10194,
+                "var_symbol_lookups": 24709
               },
               "name": "pre-analysing-semantics",
-              "wall_ns": 286961177
+              "wall_ns": 103735542
             },
             {
               "counters": {
-                "ast_nodes_created": 3990540,
-                "cls_instances_made": 275,
-                "comp_key_interns": 86628,
-                "comp_keys_distinct": 350,
-                "fn_instances_made": 1726,
-                "scope_linkage_generation": 23,
-                "scopes_copied": 17854,
-                "scopes_created": 5590,
-                "sup_instances_made": 1503,
-                "sup_scope_walks": 254958,
-                "sup_scope_walks_cached": 216371,
-                "type_key_interns": 910344,
-                "type_keys_distinct": 7394,
-                "type_structure_generation": 8989,
-                "type_symbol_lookups": 1183615,
-                "type_symbol_lookups_by_stamp": 343098,
-                "var_symbol_lookups": 853223
+                "ast_nodes_created": 2448831,
+                "cls_instances_made": 690,
+                "comp_key_interns": 36200,
+                "comp_keys_distinct": 477,
+                "fn_instances_made": 1750,
+                "scope_linkage_generation": 43,
+                "scopes_copied": 33586,
+                "scopes_created": 7614,
+                "sup_instances_made": 3398,
+                "sup_scope_walks": 290928,
+                "sup_scope_walks_cached": 251049,
+                "type_key_interns": 1039878,
+                "type_keys_distinct": 22511,
+                "type_structure_generation": 9246,
+                "type_symbol_lookups": 632043,
+                "type_symbol_lookups_by_stamp": 67491,
+                "var_symbol_lookups": 1699838
               },
               "name": "analysing-semantics",
-              "wall_ns": 1141051113
+              "wall_ns": 551174597
             },
             {
               "counters": {
-                "ast_nodes_created": 54722,
+                "ast_nodes_created": 92355,
                 "cls_instances_made": 0,
-                "comp_key_interns": 0,
+                "comp_key_interns": 145,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 11,
+                "fn_instances_made": 91,
                 "scope_linkage_generation": 0,
-                "scopes_copied": 22,
+                "scopes_copied": 182,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 80914,
-                "sup_scope_walks_cached": 78898,
-                "type_key_interns": 169984,
-                "type_keys_distinct": 7,
+                "sup_scope_walks": 64879,
+                "sup_scope_walks_cached": 60971,
+                "type_key_interns": 131274,
+                "type_keys_distinct": 100,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 114012,
-                "type_symbol_lookups_by_stamp": 49695,
-                "var_symbol_lookups": 312053
+                "type_symbol_lookups": 8329,
+                "type_symbol_lookups_by_stamp": 2305,
+                "var_symbol_lookups": 319458
               },
               "name": "checking-memory-safety",
-              "wall_ns": 118727863
+              "wall_ns": 78250144
             },
             {
               "counters": {
-                "ast_nodes_created": 920088,
-                "cls_instances_made": 16,
-                "comp_key_interns": 18285,
+                "ast_nodes_created": 453141,
+                "cls_instances_made": 19,
+                "comp_key_interns": 4252,
                 "comp_keys_distinct": 0,
-                "fn_instances_made": 454,
-                "scope_linkage_generation": 1424,
-                "scopes_copied": 2815,
-                "scopes_created": 1876,
-                "sup_instances_made": 179,
-                "sup_scope_walks": 28545,
-                "sup_scope_walks_cached": 24590,
-                "type_key_interns": 229379,
-                "type_keys_distinct": 961,
-                "type_structure_generation": 1725,
-                "type_symbol_lookups": 194777,
-                "type_symbol_lookups_by_stamp": 49335,
-                "var_symbol_lookups": 198957
+                "fn_instances_made": 354,
+                "scope_linkage_generation": 2,
+                "scopes_copied": 3663,
+                "scopes_created": 2121,
+                "sup_instances_made": 284,
+                "sup_scope_walks": 26756,
+                "sup_scope_walks_cached": 25357,
+                "type_key_interns": 176209,
+                "type_keys_distinct": 1103,
+                "type_structure_generation": 305,
+                "type_symbol_lookups": 73613,
+                "type_symbol_lookups_by_stamp": 6971,
+                "var_symbol_lookups": 242814
               },
               "name": "monomorphising-generics",
-              "wall_ns": 237692812
+              "wall_ns": 82898330
             },
             {
               "counters": {
-                "ast_nodes_created": 157251,
+                "ast_nodes_created": 20357,
                 "cls_instances_made": 0,
-                "comp_key_interns": 14479,
-                "comp_keys_distinct": 1101,
+                "comp_key_interns": 15321,
+                "comp_keys_distinct": 1301,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 13980,
-                "sup_scope_walks_cached": 8874,
-                "type_key_interns": 92095,
-                "type_keys_distinct": 11,
+                "sup_scope_walks": 13609,
+                "sup_scope_walks_cached": 9074,
+                "type_key_interns": 69537,
+                "type_keys_distinct": 0,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 75677,
-                "type_symbol_lookups_by_stamp": 27989,
-                "var_symbol_lookups": 17621
+                "type_symbol_lookups": 41475,
+                "type_symbol_lookups_by_stamp": 7403,
+                "var_symbol_lookups": 21183
               },
               "name": "generating-code-1",
-              "wall_ns": 121100993
+              "wall_ns": 52249698
             },
             {
               "counters": {
-                "ast_nodes_created": 160986,
+                "ast_nodes_created": 145714,
                 "cls_instances_made": 0,
-                "comp_key_interns": 34,
+                "comp_key_interns": 17,
                 "comp_keys_distinct": 0,
                 "fn_instances_made": 0,
                 "scope_linkage_generation": 0,
                 "scopes_copied": 0,
                 "scopes_created": 0,
                 "sup_instances_made": 0,
-                "sup_scope_walks": 4966,
-                "sup_scope_walks_cached": 4932,
-                "type_key_interns": 96004,
+                "sup_scope_walks": 10457,
+                "sup_scope_walks_cached": 10432,
+                "type_key_interns": 108861,
                 "type_keys_distinct": 9,
                 "type_structure_generation": 0,
-                "type_symbol_lookups": 167805,
-                "type_symbol_lookups_by_stamp": 55499,
-                "var_symbol_lookups": 58506
+                "type_symbol_lookups": 25751,
+                "type_symbol_lookups_by_stamp": 3688,
+                "var_symbol_lookups": 60447
               },
               "name": "generating-code-2",
-              "wall_ns": 103641722
+              "wall_ns": 71280261
             },
             {
               "counters": {
@@ -3925,7 +3925,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "verify-and-lower-coroutines",
-              "wall_ns": 88133047
+              "wall_ns": 13526053
             },
             {
               "counters": {
@@ -3948,7 +3948,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "lto-link",
-              "wall_ns": 148666837
+              "wall_ns": 32088157
             },
             {
               "counters": {
@@ -3971,7 +3971,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "optimise",
-              "wall_ns": 104185270
+              "wall_ns": 58903425
             },
             {
               "counters": {
@@ -3994,7 +3994,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "write-ir-and-harden",
-              "wall_ns": 1511734
+              "wall_ns": 135675
             },
             {
               "counters": {
@@ -4017,7 +4017,7 @@
                 "var_symbol_lookups": 0
               },
               "name": "emit-object",
-              "wall_ns": 27487793
+              "wall_ns": 20850693
             },
             {
               "counters": {
@@ -4040,26 +4040,26 @@
                 "var_symbol_lookups": 0
               },
               "name": "link",
-              "wall_ns": 24142311
+              "wall_ns": 17755926
             }
           ],
           "records": {
-            "executable.bytes": 44152,
-            "llvm.after_opt.blocks": 109,
+            "executable.bytes": 44072,
+            "llvm.after_opt.blocks": 144,
             "llvm.after_opt.functions": 11,
-            "llvm.after_opt.instructions": 494,
-            "llvm.before_opt.blocks": 843,
-            "llvm.before_opt.functions": 374,
-            "llvm.before_opt.instructions": 6557,
-            "object.bytes": 38096
+            "llvm.after_opt.instructions": 571,
+            "llvm.before_opt.blocks": 859,
+            "llvm.before_opt.functions": 365,
+            "llvm.before_opt.instructions": 6638,
+            "object.bytes": 37952
           },
-          "spp": "0.8.0",
+          "spp": "0.9.0",
           "target": "x86_64-linux-gnu",
-          "wall_ns": 4481699804,
+          "wall_ns": 2285022397,
           "wall_ns_rounds": [
-            4481699804,
-            4491686841,
-            4572429385
+            2285022397,
+            2327579497,
+            2357613800
           ]
         }
       }

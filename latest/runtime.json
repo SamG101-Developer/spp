@@ -5,26 +5,26 @@
       "gaps": [],
       "languages": {
         "spp": {
-          "executable_bytes": 86256,
-          "hash": "ba6a301cdad04d06fbc6e9fd60902868b37359484a2d2ee53c63a1075aff2072",
-          "instructions": 4435638721,
+          "executable_bytes": 86016,
+          "hash": "2dcf65dbbf1939149872926c2e595b1844d4594bbb275ff5c4f63a5b2e6ebfd0",
+          "instructions": 3425497832,
           "records": {
-            "executable.bytes": 86256,
-            "llvm.after_opt.blocks": 307,
+            "executable.bytes": 86016,
+            "llvm.after_opt.blocks": 347,
             "llvm.after_opt.functions": 22,
-            "llvm.after_opt.instructions": 1630,
-            "llvm.before_opt.blocks": 1053,
-            "llvm.before_opt.functions": 271,
-            "llvm.before_opt.instructions": 5846,
-            "object.bytes": 71856
+            "llvm.after_opt.instructions": 1738,
+            "llvm.before_opt.blocks": 1063,
+            "llvm.before_opt.functions": 256,
+            "llvm.before_opt.instructions": 5921,
+            "object.bytes": 71416
           },
-          "wall_ns": 291419387,
+          "wall_ns": 344270658,
           "wall_ns_rounds": [
-            292972886,
-            301908015,
-            301247298,
-            291419387,
-            309131423
+            346872469,
+            348300433,
+            348511497,
+            346630508,
+            344270658
           ]
         }
       },
@@ -37,62 +37,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "6c87e27d5cc33bef1d8d09ceb019f439c57c76e977b4f9f4274ec20149f2ec80",
-          "instructions": 3200271817,
-          "wall_ns": 394716831,
+          "instructions": 3200195537,
+          "wall_ns": 491516264,
           "wall_ns_rounds": [
-            394716831,
-            396075127,
-            400464081,
-            396914593,
-            395724939
+            491699557,
+            491596704,
+            491516264,
+            491836313,
+            491739859
           ]
         },
         "rust": {
-          "executable_bytes": 1952784,
+          "executable_bytes": 1952776,
           "hash": "34b16686c301277e482378a42748edd22f954d52774cf92511dea2047b35594a",
-          "instructions": 3910237969,
-          "wall_ns": 420105933,
+          "instructions": 3910159698,
+          "wall_ns": 486551352,
           "wall_ns_rounds": [
-            426334899,
-            421956041,
-            425209044,
-            420105933,
-            425313813
+            486595534,
+            487018052,
+            486665777,
+            487652078,
+            486551352
           ]
         },
         "spp": {
-          "executable_bytes": 85800,
-          "hash": "3b9bfac2b09069c9442e699a873172908b3c76fbf89ee48cb023e10923a2639d",
-          "instructions": 3800638428,
+          "executable_bytes": 85528,
+          "hash": "56da4883e45fe8a9f2a8baa3c43e588570c3b6912c0ffeda0c8d4848173b10cb",
+          "instructions": 3800498487,
           "records": {
-            "executable.bytes": 85800,
-            "llvm.after_opt.blocks": 310,
+            "executable.bytes": 85528,
+            "llvm.after_opt.blocks": 350,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1642,
-            "llvm.before_opt.blocks": 1024,
-            "llvm.before_opt.functions": 264,
-            "llvm.before_opt.instructions": 5721,
-            "object.bytes": 69752
+            "llvm.after_opt.instructions": 1749,
+            "llvm.before_opt.blocks": 1034,
+            "llvm.before_opt.functions": 249,
+            "llvm.before_opt.instructions": 5805,
+            "object.bytes": 69288
           },
-          "wall_ns": 428087900,
+          "wall_ns": 488200534,
           "wall_ns_rounds": [
-            428087900,
-            432414199,
-            433989399,
-            438511278,
-            434913094
+            488536361,
+            488789758,
+            488245558,
+            488482063,
+            488200534
           ]
         }
       },
       "layer": "core",
       "output": "777952\n57851\n6345\n",
       "ratios": {
-        "spp/c": 1.0845443274244366,
-        "spp/c_instructions": 1.1875986307821802,
-        "spp/rust": 1.0189998911536438,
-        "spp/rust_instructions": 0.97197113273696
+        "spp/c": 0.9932540787704229,
+        "spp/c_instructions": 1.187583209544361,
+        "spp/rust": 1.003389533279932,
+        "spp/rust_instructions": 0.9719547999392223
       }
     },
     "ast/calls": {
@@ -100,62 +100,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16144,
+          "executable_bytes": 16256,
           "hash": "c36ee73ceeb8520b663a67e98e80e958018ad99f7ea4a31b9ae2cbba52474a90",
-          "instructions": 2700271040,
-          "wall_ns": 366387260,
+          "instructions": 2650194791,
+          "wall_ns": 410302938,
           "wall_ns_rounds": [
-            371977347,
-            372194845,
-            367448845,
-            366387260,
-            369816139
+            410449342,
+            410682339,
+            410472285,
+            410677271,
+            410302938
           ]
         },
         "rust": {
-          "executable_bytes": 1952600,
+          "executable_bytes": 1952592,
           "hash": "29c4808995bacb5c5b0b40399a7d9c0543b43df36fb6b2827a78576a14dba161",
-          "instructions": 3050392988,
-          "wall_ns": 371236271,
+          "instructions": 3050314926,
+          "wall_ns": 430307179,
           "wall_ns_rounds": [
-            386952315,
-            383789414,
-            378322722,
-            382956633,
-            371236271
+            430453366,
+            430307179,
+            430646273,
+            430485685,
+            430471679
           ]
         },
         "spp": {
-          "executable_bytes": 80688,
-          "hash": "b1c9a396e1c93b098d8c31bbd0d093839e1d00a7a119987a140fa3a21f344528",
-          "instructions": 3950637043,
+          "executable_bytes": 80464,
+          "hash": "9f0b81e6657344886273e6b8f7eafcffdd2832684fbc78a417ec1fa87f320719",
+          "instructions": 3950496228,
           "records": {
-            "executable.bytes": 80688,
-            "llvm.after_opt.blocks": 302,
+            "executable.bytes": 80464,
+            "llvm.after_opt.blocks": 342,
             "llvm.after_opt.functions": 22,
-            "llvm.after_opt.instructions": 1594,
-            "llvm.before_opt.blocks": 1007,
-            "llvm.before_opt.functions": 260,
-            "llvm.before_opt.instructions": 5558,
-            "object.bytes": 67600
+            "llvm.after_opt.instructions": 1702,
+            "llvm.before_opt.blocks": 1018,
+            "llvm.before_opt.functions": 246,
+            "llvm.before_opt.instructions": 5657,
+            "object.bytes": 67304
           },
-          "wall_ns": 376782193,
+          "wall_ns": 438247539,
           "wall_ns_rounds": [
-            382021357,
-            382959232,
-            378950514,
-            377891906,
-            376782193
+            438247539,
+            438401609,
+            438584782,
+            438296302,
+            438289229
           ]
         }
       },
       "layer": "core",
       "output": "115921\n",
       "ratios": {
-        "spp/c": 1.0283714368234311,
-        "spp/c_instructions": 1.4630520360652388,
-        "spp/rust": 1.0149390628912982,
-        "spp/rust_instructions": 1.2951239589592185
+        "spp/c": 1.0681072408016732,
+        "spp/c_instructions": 1.4906437222712057,
+        "spp/rust": 1.0184527713863682,
+        "spp/rust_instructions": 1.2951109389811248
       }
     },
     "ast/case_expression": {
@@ -163,62 +163,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "cb2fd9b9c880fbf95992e0e9f004ce2230ec0d27470527ef3833715eba19e5ae",
-          "instructions": 1125258384,
-          "wall_ns": 741190386,
+          "instructions": 1125182123,
+          "wall_ns": 689720521,
           "wall_ns_rounds": [
-            774683356,
-            743849828,
-            741586815,
-            754178074,
-            741190386
+            690986967,
+            689720521,
+            690770784,
+            690432351,
+            689986536
           ]
         },
         "rust": {
-          "executable_bytes": 1952104,
+          "executable_bytes": 1952096,
           "hash": "ee9b8e3b86a292dd74ef1a88906aff166893f47f8b9b3fe1343f68bac732badd",
-          "instructions": 1162902812,
-          "wall_ns": 763463752,
+          "instructions": 1162824473,
+          "wall_ns": 723172677,
           "wall_ns_rounds": [
-            785712517,
-            770426577,
-            766029229,
-            763463752,
-            772137391
+            723172677,
+            725022807,
+            725551264,
+            725556512,
+            725154415
           ]
         },
         "spp": {
-          "executable_bytes": 81248,
-          "hash": "7f8b0fc988f094228a302e2dd9c328a42411f0695413b1d405b9c2932c115398",
-          "instructions": 938134581,
+          "executable_bytes": 84976,
+          "hash": "b7b6637b819091cd1cd9ed1b9292a3338ba6d4ebde6d7062f33d4ca5a4074ffd",
+          "instructions": 937994654,
           "records": {
-            "executable.bytes": 81248,
-            "llvm.after_opt.blocks": 313,
+            "executable.bytes": 84976,
+            "llvm.after_opt.blocks": 353,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1613,
-            "llvm.before_opt.blocks": 1031,
-            "llvm.before_opt.functions": 265,
-            "llvm.before_opt.instructions": 5672,
-            "object.bytes": 68824
+            "llvm.after_opt.instructions": 1721,
+            "llvm.before_opt.blocks": 1042,
+            "llvm.before_opt.functions": 251,
+            "llvm.before_opt.instructions": 5771,
+            "object.bytes": 68256
           },
-          "wall_ns": 724764587,
+          "wall_ns": 663678223,
           "wall_ns_rounds": [
-            762159122,
-            746916062,
-            733860237,
-            724764587,
-            764173452
+            667341621,
+            664366747,
+            664633173,
+            663829547,
+            663678223
           ]
         }
       },
       "layer": "core",
       "output": "1433\n",
       "ratios": {
-        "spp/c": 0.9778386237729748,
-        "spp/c_instructions": 0.833705924203094,
-        "spp/rust": 0.9493110643450693,
-        "spp/rust_instructions": 0.8067179572698462
+        "spp/c": 0.9622422456530041,
+        "spp/c_instructions": 0.8336380705188292,
+        "spp/rust": 0.9177313304385254,
+        "spp/rust_instructions": 0.8066519717976386
       }
     },
     "ast/case_patterns": {
@@ -226,62 +226,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "878f394b7f8bdcff2bb6da176ac1e357893a335ae50ad4748a44a2cd78b3fcde",
-          "instructions": 2900271082,
-          "wall_ns": 129676804,
+          "instructions": 2900194827,
+          "wall_ns": 222159932,
           "wall_ns_rounds": [
-            132169860,
-            131675015,
-            132601728,
-            132785209,
-            129676804
+            222164238,
+            223128213,
+            222197238,
+            222159932,
+            222644024
           ]
         },
         "rust": {
-          "executable_bytes": 1951840,
+          "executable_bytes": 1951832,
           "hash": "0ce1f452e8b5e2583011c89e94fe29645454a86f5226cd9aafd3830d0b9f62e3",
-          "instructions": 3241028568,
-          "wall_ns": 408620451,
+          "instructions": 3240950265,
+          "wall_ns": 435255933,
           "wall_ns_rounds": [
-            414750059,
-            417716771,
-            414570759,
-            408620451,
-            412823182
+            435816014,
+            435789406,
+            435255933,
+            435308762,
+            436188981
           ]
         },
         "spp": {
-          "executable_bytes": 80992,
-          "hash": "451d51a73dc71e2111d1f5c2f5102eabebd42c66da693c6bf498acd0ebe93b83",
-          "instructions": 3300636420,
+          "executable_bytes": 80616,
+          "hash": "bd1d3e0944872770ddfdb7072f2e30a8cc78f60b2a60d170ebc7c8ffd39104fe",
+          "instructions": 3300496494,
           "records": {
-            "executable.bytes": 80992,
-            "llvm.after_opt.blocks": 303,
+            "executable.bytes": 80616,
+            "llvm.after_opt.blocks": 343,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1608,
-            "llvm.before_opt.blocks": 1043,
-            "llvm.before_opt.functions": 263,
-            "llvm.before_opt.instructions": 5742,
-            "object.bytes": 68160
+            "llvm.after_opt.instructions": 1716,
+            "llvm.before_opt.blocks": 1054,
+            "llvm.before_opt.functions": 249,
+            "llvm.before_opt.instructions": 5844,
+            "object.bytes": 67528
           },
-          "wall_ns": 427439218,
+          "wall_ns": 428702565,
           "wall_ns_rounds": [
-            427439218,
-            438376716,
-            435121749,
-            434705221,
-            439379604
+            431459433,
+            429145841,
+            428808263,
+            432088992,
+            428702565
           ]
         }
       },
       "layer": "core",
       "output": "1546816965\n",
       "ratios": {
-        "spp/c": 3.29618871544675,
-        "spp/c_instructions": 1.1380441092161329,
-        "spp/rust": 1.0460543933959878,
-        "spp/rust_instructions": 1.0183916465866831
+        "spp/c": 1.9297024496748585,
+        "spp/c_instructions": 1.1380257847760102,
+        "spp/rust": 0.9849436446395321,
+        "spp/rust_instructions": 1.018373077070345
       }
     },
     "ast/closure_expression": {
@@ -289,125 +289,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "62cc7eef451f81ba754c5a4f6a19f4ce5518592d4210f2bde6dbcf26a6e3a17a",
-          "instructions": 1200271052,
-          "wall_ns": 368052670,
+          "instructions": 1200194789,
+          "wall_ns": 437490155,
           "wall_ns_rounds": [
-            377324311,
-            381563027,
-            371628762,
-            384908156,
-            368052670
+            437784809,
+            437539965,
+            437706903,
+            437507526,
+            437490155
           ]
         },
         "rust": {
-          "executable_bytes": 1952096,
+          "executable_bytes": 1952088,
           "hash": "72436fdc72500616cc7e9096fed958ff721400e2a1ff323483448d6cdb543e67",
-          "instructions": 1900393260,
-          "wall_ns": 372805124,
+          "instructions": 1900314980,
+          "wall_ns": 446671048,
           "wall_ns_rounds": [
-            383050227,
-            372805124,
-            377099433,
-            381273281,
-            386131473
+            446830806,
+            446706490,
+            446671048,
+            447089694,
+            446903911
           ]
         },
         "spp": {
-          "executable_bytes": 76048,
-          "hash": "32514b8641133b4d2c3706022f068efa6f41b328a97aeb473e8a7ece3f8e6236",
-          "instructions": 1700636190,
+          "executable_bytes": 79776,
+          "hash": "6eb645d5e685e1faaecc240f3103557140c6e755d0e04ef72ea0f9522dfca12f",
+          "instructions": 1700496245,
           "records": {
-            "executable.bytes": 76048,
-            "llvm.after_opt.blocks": 297,
+            "executable.bytes": 79776,
+            "llvm.after_opt.blocks": 337,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1582,
-            "llvm.before_opt.blocks": 1001,
-            "llvm.before_opt.functions": 254,
-            "llvm.before_opt.instructions": 5527,
-            "object.bytes": 66408
+            "llvm.after_opt.instructions": 1690,
+            "llvm.before_opt.blocks": 1012,
+            "llvm.before_opt.functions": 240,
+            "llvm.before_opt.instructions": 5618,
+            "object.bytes": 65824
           },
-          "wall_ns": 373156994,
+          "wall_ns": 465189395,
           "wall_ns_rounds": [
-            373156994,
-            381756518,
-            378918844,
-            374854541,
-            382019265
+            465296526,
+            465374312,
+            465315355,
+            465546989,
+            465189395
           ]
         }
       },
       "layer": "core",
       "output": "809021\n",
       "ratios": {
-        "spp/c": 1.013868460728732,
-        "spp/c_instructions": 1.4168767855945925,
-        "spp/rust": 1.0009438443233414,
-        "spp/rust_instructions": 0.8948864562906311
-      }
-    },
-    "ast/defer": {
-      "description": "A defer in a scope entered 100M times; the C and Rust equivalents run the same statement at the scope's end, so the gap is what defer costs",
-      "gaps": [],
-      "languages": {
-        "c": {
-          "executable_bytes": 16056,
-          "hash": "a63ca3301287c4b7de7389f257c2634c767b35793c16492a530411caab12488a",
-          "instructions": 1650271033,
-          "wall_ns": 392734581,
-          "wall_ns_rounds": [
-            405154617,
-            404044370,
-            392734581,
-            403670999,
-            394131201
-          ]
-        },
-        "rust": {
-          "executable_bytes": 1951640,
-          "hash": "59a41bc4e7f3b9f41a2f908fc77f7a40b22086d069f568aad59ee81dbbbd70c0",
-          "instructions": 1800392954,
-          "wall_ns": 380021553,
-          "wall_ns_rounds": [
-            389622802,
-            381925924,
-            390133344,
-            380021553,
-            380266482
-          ]
-        },
-        "spp": {
-          "executable_bytes": 76344,
-          "hash": "d8f976d2597d430adce7bc6dfd3fae6d48d692fe072f2198b91aade393b203fa",
-          "instructions": 1700637023,
-          "records": {
-            "executable.bytes": 76344,
-            "llvm.after_opt.blocks": 295,
-            "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1567,
-            "llvm.before_opt.blocks": 1005,
-            "llvm.before_opt.functions": 258,
-            "llvm.before_opt.instructions": 5538,
-            "object.bytes": 66888
-          },
-          "wall_ns": 355762303,
-          "wall_ns_rounds": [
-            355762303,
-            357945248,
-            364129146,
-            356647957,
-            360597641
-          ]
-        }
-      },
-      "layer": "core",
-      "output": "629720\n",
-      "ratios": {
-        "spp/c": 0.9058593773284253,
-        "spp/c_instructions": 1.0305198291631166,
-        "spp/rust": 0.9361634891271549,
-        "spp/rust_instructions": 0.9445921343013655
+        "spp/c": 1.0633139733167252,
+        "spp/c_instructions": 1.4168502151362032,
+        "spp/rust": 1.0414585791555488,
+        "spp/rust_instructions": 0.8948496764467962
       }
     },
     "ast/error_flow": {
@@ -415,62 +352,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "eb6d710db7d29d6761e1e41f50827d3acf78ce5da3b313521109dfc5d397590f",
-          "instructions": 3332783704,
-          "wall_ns": 159194828,
+          "instructions": 3332707407,
+          "wall_ns": 245845342,
           "wall_ns_rounds": [
-            170387465,
-            170009135,
-            169046364,
-            168289273,
-            159194828
+            245845342,
+            245976433,
+            245903719,
+            246085108,
+            247380896
           ]
         },
         "rust": {
-          "executable_bytes": 1952272,
+          "executable_bytes": 1952264,
           "hash": "e6a2ed331993b7a699ff7e9fd8a9292a802ff510c0add17d189aaf379a83df2f",
-          "instructions": 2032899141,
-          "wall_ns": 121398419,
+          "instructions": 2032820864,
+          "wall_ns": 181388781,
           "wall_ns_rounds": [
-            123627879,
-            126532255,
-            121398419,
-            124512261,
-            124343607
+            181388781,
+            181504663,
+            181465815,
+            181751851,
+            181609719
           ]
         },
         "spp": {
-          "executable_bytes": 81008,
-          "hash": "c653acbbe6cb1da632f26258b675efdb39e1ee05433976cc4339bbf92244ca89",
-          "instructions": 2032115349,
+          "executable_bytes": 80736,
+          "hash": "8e237a7bfe49a2afd24fa0f1710e60065e802706a30956f8efd661886504765d",
+          "instructions": 2031975375,
           "records": {
-            "executable.bytes": 81008,
-            "llvm.after_opt.blocks": 297,
+            "executable.bytes": 80736,
+            "llvm.after_opt.blocks": 337,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1584,
-            "llvm.before_opt.blocks": 1049,
-            "llvm.before_opt.functions": 261,
-            "llvm.before_opt.instructions": 5793,
-            "object.bytes": 68248
+            "llvm.after_opt.instructions": 1691,
+            "llvm.before_opt.blocks": 1060,
+            "llvm.before_opt.functions": 247,
+            "llvm.before_opt.instructions": 5891,
+            "object.bytes": 67768
           },
-          "wall_ns": 120134374,
+          "wall_ns": 182130955,
           "wall_ns_rounds": [
-            122343703,
-            129575491,
-            122573550,
-            127949752,
-            120134374
+            182274818,
+            182130955,
+            182593493,
+            182162843,
+            182252336
           ]
         }
       },
       "layer": "core",
       "output": "454904369\n1027477\n",
       "ratios": {
-        "spp/c": 0.7546374182457737,
-        "spp/c_instructions": 0.6097351431960795,
-        "spp/rust": 0.9895876321091134,
-        "spp/rust_instructions": 0.999614446194505
+        "spp/c": 0.7408354924210848,
+        "spp/c_instructions": 0.6097071020192323,
+        "spp/rust": 1.0040916201978336,
+        "spp/rust_instructions": 0.9995840809119125
       }
     },
     "ast/gen_delegation": {
@@ -480,62 +417,62 @@
       ],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "b0bc86f81824862806517939876e58931128c1f9f265b44009b0c8ca8d0fcc50",
-          "instructions": 550271556,
-          "wall_ns": 119747232,
+          "instructions": 550195269,
+          "wall_ns": 148956895,
           "wall_ns_rounds": [
-            124301334,
-            127133542,
-            119747232,
-            122765209,
-            122081088
+            148956895,
+            149291363,
+            149084114,
+            149088920,
+            149184313
           ]
         },
         "rust": {
-          "executable_bytes": 1952344,
+          "executable_bytes": 1952336,
           "hash": "8abe171dafb86d3dd50a40c9c27712aea30680fc83d5b16bdf8443e0aa9b22ec",
-          "instructions": 1250393801,
-          "wall_ns": 141730508,
+          "instructions": 1250315535,
+          "wall_ns": 178696047,
           "wall_ns_rounds": [
-            143901920,
-            146047893,
-            145128648,
-            141730508,
-            146057227
+            178861470,
+            178901869,
+            178850327,
+            178696047,
+            178807042
           ]
         },
         "spp": {
-          "executable_bytes": 76712,
-          "hash": "07f2973cc6df2a4dab4bbd54f770640330653ce6016bb615faef314b673ebf6b",
-          "instructions": 950637821,
+          "executable_bytes": 80536,
+          "hash": "f636bf083ce67d92ede3372a85afbe89e82bb7cecccee0c6df73ccaa77660bc3",
+          "instructions": 950497992,
           "records": {
-            "executable.bytes": 76712,
-            "llvm.after_opt.blocks": 304,
+            "executable.bytes": 80536,
+            "llvm.after_opt.blocks": 344,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1600,
-            "llvm.before_opt.blocks": 1074,
-            "llvm.before_opt.functions": 258,
-            "llvm.before_opt.instructions": 5823,
-            "object.bytes": 66240
+            "llvm.after_opt.instructions": 1707,
+            "llvm.before_opt.blocks": 1085,
+            "llvm.before_opt.functions": 244,
+            "llvm.before_opt.instructions": 5915,
+            "object.bytes": 65696
           },
-          "wall_ns": 126995444,
+          "wall_ns": 151786521,
           "wall_ns_rounds": [
-            131116233,
-            129684346,
-            129635983,
-            135459508,
-            126995444
+            151786521,
+            152032688,
+            151950748,
+            151951078,
+            151801466
           ]
         }
       },
       "layer": "core",
       "output": "831250007\n50000000\n",
       "ratios": {
-        "spp/c": 1.0605292655115401,
-        "spp/c_instructions": 1.7275794298915206,
-        "spp/rust": 0.8960346349707573,
-        "spp/rust_instructions": 0.760270740497697
+        "spp/c": 1.01899627405633,
+        "spp/c_instructions": 1.7275648220813764,
+        "spp/rust": 0.8494117444019341,
+        "spp/rust_instructions": 0.7602064961945786
       }
     },
     "ast/gen_expression": {
@@ -545,62 +482,62 @@
       ],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "a2cdc1b39a018ff1726cc11be202ebe2895420f4e05206e533cf9eceb138b3f1",
-          "instructions": 550271107,
-          "wall_ns": 121159503,
+          "instructions": 550194839,
+          "wall_ns": 149033740,
           "wall_ns_rounds": [
-            121159503,
-            126571467,
-            123095510,
-            127697705,
-            121974911
+            149033740,
+            149130545,
+            149079126,
+            149083153,
+            149101450
           ]
         },
         "rust": {
-          "executable_bytes": 1952144,
+          "executable_bytes": 1952136,
           "hash": "ad4e6e71e20ce120588a9cf81c5dcc75e1809d176ac25eb478a5cb2293220a85",
-          "instructions": 850393195,
-          "wall_ns": 125423657,
+          "instructions": 850314900,
+          "wall_ns": 151383275,
           "wall_ns_rounds": [
-            130488379,
-            125423657,
-            132618058,
-            126795114,
-            133368740
+            151560189,
+            151399711,
+            151421982,
+            151383275,
+            151542712
           ]
         },
         "spp": {
-          "executable_bytes": 76000,
-          "hash": "e54203e41b2cfc26e6c94c88b026bb638063ea888a66a6a3a972f4069e52ab77",
-          "instructions": 650636289,
+          "executable_bytes": 79720,
+          "hash": "a5d7c10cfb60a4e4f812d20f0ef057798c7c978d600baf7e6bdb84e99c643ceb",
+          "instructions": 650496395,
           "records": {
-            "executable.bytes": 76000,
-            "llvm.after_opt.blocks": 297,
+            "executable.bytes": 79720,
+            "llvm.after_opt.blocks": 337,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1570,
-            "llvm.before_opt.blocks": 1030,
-            "llvm.before_opt.functions": 256,
-            "llvm.before_opt.instructions": 5604,
-            "object.bytes": 64752
+            "llvm.after_opt.instructions": 1678,
+            "llvm.before_opt.blocks": 1040,
+            "llvm.before_opt.functions": 241,
+            "llvm.before_opt.instructions": 5696,
+            "object.bytes": 64128
           },
-          "wall_ns": 112488287,
+          "wall_ns": 138114344,
           "wall_ns_rounds": [
-            114253606,
-            117821293,
-            112488287,
-            120941934,
-            114126625
+            138114344,
+            138403804,
+            138338307,
+            138133753,
+            138332459
           ]
         }
       },
       "layer": "core",
       "output": "898750007\n",
       "ratios": {
-        "spp/c": 0.9284314000528708,
-        "spp/c_instructions": 1.182392243974387,
-        "spp/rust": 0.8968665855437463,
-        "spp/rust_instructions": 0.7651005356410454
+        "spp/c": 0.9267320540972802,
+        "spp/c_instructions": 1.182301884514769,
+        "spp/rust": 0.912348765079894,
+        "spp/rust_instructions": 0.7650064640758383
       }
     },
     "ast/literals": {
@@ -608,62 +545,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16104,
+          "executable_bytes": 16168,
           "hash": "1ffc24ef368b5201d2093e76212541d3a260aab3264d92d9cb1e792e6aab83c0",
-          "instructions": 3000272224,
-          "wall_ns": 107985636,
+          "instructions": 3000195337,
+          "wall_ns": 158340404,
           "wall_ns_rounds": [
-            112185152,
-            113795147,
-            110716656,
-            107985636,
-            116588867
+            158361366,
+            158797344,
+            158769382,
+            158732958,
+            158340404
           ]
         },
         "rust": {
-          "executable_bytes": 1953328,
+          "executable_bytes": 1953320,
           "hash": "97f4d12714ebe53b99020f1911454737ddf50219bc0c2ced4b056cc076b98c4d",
-          "instructions": 5400393903,
-          "wall_ns": 194195487,
+          "instructions": 5400315559,
+          "wall_ns": 298949968,
           "wall_ns_rounds": [
-            194195487,
-            199987101,
-            203976972,
-            197944383,
-            198723358
+            298949968,
+            299029456,
+            300261149,
+            299335632,
+            298997659
           ]
         },
         "spp": {
-          "executable_bytes": 87128,
-          "hash": "f7a5177e141126c17903f4336c24d8289a885ddf40ac8bff799198031d827f7e",
-          "instructions": 3800693289,
+          "executable_bytes": 86712,
+          "hash": "9fb96e870b627db774161c4c84cf222223720cddadbf520af903ae8c8e6da9f1",
+          "instructions": 3800498324,
           "records": {
-            "executable.bytes": 87128,
-            "llvm.after_opt.blocks": 336,
+            "executable.bytes": 86712,
+            "llvm.after_opt.blocks": 376,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1779,
-            "llvm.before_opt.blocks": 1110,
-            "llvm.before_opt.functions": 293,
-            "llvm.before_opt.instructions": 6112,
-            "object.bytes": 73656
+            "llvm.after_opt.instructions": 1884,
+            "llvm.before_opt.blocks": 1122,
+            "llvm.before_opt.functions": 278,
+            "llvm.before_opt.instructions": 6218,
+            "object.bytes": 72912
           },
-          "wall_ns": 123308720,
+          "wall_ns": 179248863,
           "wall_ns_rounds": [
-            126700859,
-            128226968,
-            127838773,
-            123308720,
-            130428912
+            180108171,
+            179332768,
+            179248863,
+            179773934,
+            180226026
           ]
         }
       },
       "layer": "core",
       "output": "1250002937499985\n50000000\n",
       "ratios": {
-        "spp/c": 1.141899280011649,
-        "spp/c_instructions": 1.2667828134384649,
-        "spp/rust": 0.6349721196147056,
-        "spp/rust_instructions": 0.7037807532685084
+        "spp/c": 1.13204752843753,
+        "spp/c_instructions": 1.2667502935992998,
+        "spp/rust": 0.5995948559526189,
+        "spp/rust_instructions": 0.7037548607073908
       }
     },
     "ast/locals": {
@@ -671,62 +608,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "05325be4726eaa8738145b734d4abbe077072e9e81edfac0cfb50f83bd01c809",
-          "instructions": 2300271508,
-          "wall_ns": 312037447,
+          "instructions": 2300195228,
+          "wall_ns": 397430255,
           "wall_ns_rounds": [
-            327270411,
-            312037447,
-            313112246,
-            322615777,
-            315725114
+            397737412,
+            397595019,
+            397430255,
+            397432133,
+            397766381
           ]
         },
         "rust": {
-          "executable_bytes": 1952296,
+          "executable_bytes": 1952288,
           "hash": "57ab1e3a1b71c72f6c087d4706c882bcf18459b67e5e59de38c9195bc54e7464",
-          "instructions": 3100393518,
-          "wall_ns": 338700595,
+          "instructions": 3100315477,
+          "wall_ns": 454054582,
           "wall_ns_rounds": [
-            340553788,
-            350100504,
-            341096095,
-            338700595,
-            349971302
+            454551130,
+            454425914,
+            454209322,
+            454598761,
+            454054582
           ]
         },
         "spp": {
-          "executable_bytes": 80792,
-          "hash": "dac0296a8cd94e19fbebb0289544ffd2e52771b2e0d7c627130c56b0f2b06abe",
-          "instructions": 2800637384,
+          "executable_bytes": 80512,
+          "hash": "04c7348fc4369ea24713d93b74b39f62c8ad0263011bedf2c00dbde26f1a27b7",
+          "instructions": 2800497403,
           "records": {
-            "executable.bytes": 80792,
-            "llvm.after_opt.blocks": 304,
+            "executable.bytes": 80512,
+            "llvm.after_opt.blocks": 344,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1611,
-            "llvm.before_opt.blocks": 1005,
-            "llvm.before_opt.functions": 254,
-            "llvm.before_opt.instructions": 5635,
-            "object.bytes": 67832
+            "llvm.after_opt.instructions": 1718,
+            "llvm.before_opt.blocks": 1016,
+            "llvm.before_opt.functions": 240,
+            "llvm.before_opt.instructions": 5730,
+            "object.bytes": 67216
           },
-          "wall_ns": 312428476,
+          "wall_ns": 398155183,
           "wall_ns_rounds": [
-            324946460,
-            324712968,
-            312428476,
-            323342542,
-            325060681
+            403388298,
+            402777770,
+            398155183,
+            402832771,
+            401507382
           ]
         }
       },
       "layer": "core",
       "output": "883008\n45152\n",
       "ratios": {
-        "spp/c": 1.001253147671087,
-        "spp/c_instructions": 1.2175247027404383,
-        "spp/rust": 0.9224326163347897,
-        "spp/rust_instructions": 0.9033167460002411
+        "spp/c": 1.0018240382831447,
+        "spp/c_instructions": 1.2175042226459223,
+        "spp/rust": 0.8768883715394375,
+        "spp/rust_instructions": 0.9032943336817719
       }
     },
     "ast/loops": {
@@ -734,62 +671,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "b8adfe250026329b95e0bc89e98d55a84e2f6e01c8f70be309ace2f1fb58fd4f",
-          "instructions": 3056229252,
-          "wall_ns": 142863721,
+          "instructions": 3056152998,
+          "wall_ns": 236204079,
           "wall_ns_rounds": [
-            151783536,
-            149981295,
-            149763137,
-            153112304,
-            142863721
+            236445387,
+            236452799,
+            236542993,
+            236231659,
+            236204079
           ]
         },
         "rust": {
-          "executable_bytes": 1951848,
+          "executable_bytes": 1951840,
           "hash": "e565b78f6c6af24bbc0ff1f324c72b9c6e36528d6c3e9400f97efcd0027c46f5",
-          "instructions": 3504778420,
-          "wall_ns": 149802591,
+          "instructions": 3504700358,
+          "wall_ns": 220783175,
           "wall_ns_rounds": [
-            149802591,
-            162056801,
-            156835323,
-            160717603,
-            153784667
+            220817927,
+            221850272,
+            220783175,
+            220991324,
+            220850115
           ]
         },
         "spp": {
-          "executable_bytes": 80720,
-          "hash": "eb262dd4ef652fe1fe9cb0d0f5d1cdd070ce00a3955e686502b21f392be97f12",
-          "instructions": 2528052358,
+          "executable_bytes": 80232,
+          "hash": "218363d435d551910014cba64f9fe5fb14e7780669378e5972e5bfc5b2955211",
+          "instructions": 2568594230,
           "records": {
-            "executable.bytes": 80720,
-            "llvm.after_opt.blocks": 318,
+            "executable.bytes": 80232,
+            "llvm.after_opt.blocks": 357,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1630,
-            "llvm.before_opt.blocks": 1065,
-            "llvm.before_opt.functions": 258,
-            "llvm.before_opt.instructions": 5729,
-            "object.bytes": 67968
+            "llvm.after_opt.instructions": 1735,
+            "llvm.before_opt.blocks": 1075,
+            "llvm.before_opt.functions": 243,
+            "llvm.before_opt.instructions": 5819,
+            "object.bytes": 67000
           },
-          "wall_ns": 87649813,
+          "wall_ns": 125713488,
           "wall_ns_rounds": [
-            88164355,
-            88609499,
-            87649813,
-            88148174,
-            88047672
+            126182276,
+            125900657,
+            126220884,
+            126443204,
+            125713488
           ]
         }
       },
       "layer": "core",
       "output": "203330547\n",
       "ratios": {
-        "spp/c": 0.613520440224289,
-        "spp/c_instructions": 0.8271802111525631,
-        "spp/rust": 0.5851021161576571,
-        "spp/rust_instructions": 0.7213158879242357
+        "spp/c": 0.53222403496258,
+        "spp/c_instructions": 0.8404665053356075,
+        "spp/rust": 0.5693979534445955,
+        "spp/rust_instructions": 0.7328998110029011
       }
     },
     "ast/members": {
@@ -797,62 +734,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "f013f93db35082497a67a357960dfda927cea1e9f80829c642170b9de1c88674",
-          "instructions": 3600271129,
-          "wall_ns": 328717062,
+          "instructions": 3600194851,
+          "wall_ns": 396561536,
           "wall_ns_rounds": [
-            328717062,
-            329244827,
-            331897454,
-            330345947,
-            330644016
+            396711118,
+            396561536,
+            396640604,
+            397245281,
+            396827734
           ]
         },
         "rust": {
-          "executable_bytes": 1952112,
+          "executable_bytes": 1952104,
           "hash": "68bfae438f5d884444352ba6371c570122105d9609de4ef597a029108e66d395",
-          "instructions": 2400393277,
-          "wall_ns": 300175505,
+          "instructions": 2400314952,
+          "wall_ns": 405544422,
           "wall_ns_rounds": [
-            314007899,
-            314327920,
-            300175505,
-            315332384,
-            314334270
+            405647925,
+            405680114,
+            405730378,
+            405691331,
+            405544422
           ]
         },
         "spp": {
-          "executable_bytes": 76168,
-          "hash": "a60a2e7c6f442cb5886d7f8294a780b99486f0c1438b0d31066f3b813dc570e9",
-          "instructions": 2400636250,
+          "executable_bytes": 79904,
+          "hash": "9c05adf0693ea55833478efa7f3aa112e67e5ddb1a3f1257b3f68759aa37097e",
+          "instructions": 2400496195,
           "records": {
-            "executable.bytes": 76168,
-            "llvm.after_opt.blocks": 297,
+            "executable.bytes": 79904,
+            "llvm.after_opt.blocks": 337,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1579,
-            "llvm.before_opt.blocks": 1005,
-            "llvm.before_opt.functions": 258,
-            "llvm.before_opt.instructions": 5549,
-            "object.bytes": 66736
+            "llvm.after_opt.instructions": 1687,
+            "llvm.before_opt.blocks": 1016,
+            "llvm.before_opt.functions": 244,
+            "llvm.before_opt.instructions": 5648,
+            "object.bytes": 66136
           },
-          "wall_ns": 308843396,
+          "wall_ns": 405927642,
           "wall_ns_rounds": [
-            308843396,
-            313878043,
-            311445056,
-            323514874,
-            310924903
+            406154920,
+            406134880,
+            405927642,
+            405954382,
+            406047550
           ]
         }
       },
       "layer": "core",
       "output": "18260791\n",
       "ratios": {
-        "spp/c": 0.9395417266171598,
-        "spp/c_instructions": 0.6667931841752133,
-        "spp/rust": 1.0288760770136791,
-        "spp/rust_instructions": 1.000101222163188
+        "spp/c": 1.0236182916136374,
+        "spp/c_instructions": 0.6667684095857288,
+        "spp/rust": 1.0009449519687883,
+        "spp/rust_instructions": 1.0000755080077508
       }
     },
     "ast/object_initializer": {
@@ -860,62 +797,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "ff5d7273b03396eafcbaf464e6d3ec3e735ebdea1ebdd35410d9b780e118c8f4",
-          "instructions": 4200271473,
-          "wall_ns": 397942657,
+          "instructions": 4200195200,
+          "wall_ns": 492059155,
           "wall_ns_rounds": [
-            397942657,
-            410064010,
-            407220086,
-            407379224,
-            410030720
+            492258388,
+            492243047,
+            500849908,
+            492059155,
+            492418249
           ]
         },
         "rust": {
-          "executable_bytes": 1953632,
+          "executable_bytes": 1953624,
           "hash": "d6c6b51efcd8c44fd2c391a4c521cb9bd0fbbbe5233e70d7884df2632b4c8e17",
-          "instructions": 4200393852,
-          "wall_ns": 396390449,
+          "instructions": 4200315600,
+          "wall_ns": 449071019,
           "wall_ns_rounds": [
-            401299355,
-            396390449,
-            406536367,
-            396710299,
-            400803356
+            453390119,
+            450104803,
+            449217453,
+            457615721,
+            449071019
           ]
         },
         "spp": {
-          "executable_bytes": 85888,
-          "hash": "b802d0fcb8a3a71a2a403001938a0ae07cef327310ae099935c232a04241562a",
-          "instructions": 4600637495,
+          "executable_bytes": 85592,
+          "hash": "3cfdd5a0d29030da421a7c93bec2b73f37eba120e52a2dc20af8b996079ab985",
+          "instructions": 4600497465,
           "records": {
-            "executable.bytes": 85888,
-            "llvm.after_opt.blocks": 308,
+            "executable.bytes": 85592,
+            "llvm.after_opt.blocks": 348,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1635,
-            "llvm.before_opt.blocks": 1040,
-            "llvm.before_opt.functions": 271,
-            "llvm.before_opt.instructions": 5747,
-            "object.bytes": 69656
+            "llvm.after_opt.instructions": 1742,
+            "llvm.before_opt.blocks": 1053,
+            "llvm.before_opt.functions": 257,
+            "llvm.before_opt.instructions": 5848,
+            "object.bytes": 69112
           },
-          "wall_ns": 338159278,
+          "wall_ns": 438816959,
           "wall_ns_rounds": [
-            345714758,
-            341337633,
-            345222206,
-            338159278,
-            338976059
+            439155402,
+            441514630,
+            438816959,
+            441197327,
+            438961779
           ]
         }
       },
       "layer": "core",
       "output": "728729\n486285\n",
       "ratios": {
-        "spp/c": 0.8497688600395509,
-        "spp/c_instructions": 1.0953190822482821,
-        "spp/rust": 0.8530964327044116,
-        "spp/rust_instructions": 1.095287169989887
+        "spp/c": 0.8917971641031656,
+        "spp/c_instructions": 1.095305633652455,
+        "spp/rust": 0.9771660615667563,
+        "spp/rust_instructions": 1.0952742372501723
       }
     },
     "ast/postfix_expression_operator_function_call": {
@@ -923,62 +860,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16080,
+          "executable_bytes": 16192,
           "hash": "8f63da9f253a96dc178fa1e22d4669dc1b11a075d754c75a6b913963084b95fa",
-          "instructions": 1944619972,
-          "wall_ns": 120927118,
+          "instructions": 1944543736,
+          "wall_ns": 146205036,
           "wall_ns_rounds": [
-            128984719,
-            126650181,
-            122296471,
-            120927118,
-            124175031
+            146205036,
+            146250675,
+            148161729,
+            146321410,
+            146562659
           ]
         },
         "rust": {
-          "executable_bytes": 1951744,
+          "executable_bytes": 1951736,
           "hash": "93362f446876ff5ca4bbe4d292f41158a082d54d51f7f89d1ced678f4aeb13e4",
-          "instructions": 2968083956,
-          "wall_ns": 207881150,
+          "instructions": 2968005653,
+          "wall_ns": 313449407,
           "wall_ns_rounds": [
-            213954430,
-            222073322,
-            219966038,
-            216653527,
-            207881150
+            313976842,
+            313465009,
+            314514621,
+            313770555,
+            313449407
           ]
         },
         "spp": {
-          "executable_bytes": 76000,
-          "hash": "2bfde46f41c940bc27d4e2a2e8dd0cae2d8fc3903b22fdec6c0ba26f5a5e20a7",
-          "instructions": 3684665896,
+          "executable_bytes": 79720,
+          "hash": "5484925d1e6a9ab9fd7ecec768cca459f7aa0d19423baf816045556246457056",
+          "instructions": 3684526116,
           "records": {
-            "executable.bytes": 76000,
-            "llvm.after_opt.blocks": 296,
+            "executable.bytes": 79720,
+            "llvm.after_opt.blocks": 336,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1566,
-            "llvm.before_opt.blocks": 1001,
-            "llvm.before_opt.functions": 254,
-            "llvm.before_opt.instructions": 5496,
-            "object.bytes": 66248
+            "llvm.after_opt.instructions": 1674,
+            "llvm.before_opt.blocks": 1012,
+            "llvm.before_opt.functions": 240,
+            "llvm.before_opt.instructions": 5592,
+            "object.bytes": 65632
           },
-          "wall_ns": 209705658,
+          "wall_ns": 257961951,
           "wall_ns_rounds": [
-            221808794,
-            209705658,
-            210534747,
-            220150646,
-            222001355
+            257961951,
+            258753750,
+            258660581,
+            258038626,
+            259384107
           ]
         }
       },
       "layer": "core",
       "output": "63245986\n",
       "ratios": {
-        "spp/c": 1.734149142626553,
-        "spp/c_instructions": 1.8947999861435136,
-        "spp/rust": 1.0087766880258262,
-        "spp/rust_instructions": 1.241429134290971
+        "spp/c": 1.764384853337063,
+        "spp/c_instructions": 1.8948023887491519,
+        "spp/rust": 0.8229779519091577,
+        "spp/rust_instructions": 1.241414790526344
       }
     },
     "ast/slices": {
@@ -986,62 +923,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "a5136fb5018e4e6456818ef589046f67e4541307b4383894d689c19b96e25d94",
-          "instructions": 1352829032,
-          "wall_ns": 69759399,
+          "instructions": 1352752903,
+          "wall_ns": 75435292,
           "wall_ns_rounds": [
-            71910580,
-            72698407,
-            69773440,
-            72880522,
-            69759399
+            75795117,
+            75552296,
+            75533227,
+            75435292,
+            76008985
           ]
         },
         "rust": {
-          "executable_bytes": 1952256,
+          "executable_bytes": 1952248,
           "hash": "4b64ce55c231dd72dc0d0ed55d2d643e9ccba3edfafbad69707cfd2498e897f1",
-          "instructions": 4183650659,
-          "wall_ns": 375306397,
+          "instructions": 4183572290,
+          "wall_ns": 446806523,
           "wall_ns_rounds": [
-            383681177,
-            386949450,
-            387066788,
-            375306397,
-            386438386
+            446839603,
+            446872653,
+            446890279,
+            447079250,
+            446806523
           ]
         },
         "spp": {
-          "executable_bytes": 87520,
-          "hash": "ba37291756b1f163550b49efd3b53fd3a5aa6c4d77da3a2a28e5cb142de93429",
-          "instructions": 3979815606,
+          "executable_bytes": 87032,
+          "hash": "1c1abcdafd116e3a10a2176ab6863e48412b0cbf7602d9609d2f515b2af77147",
+          "instructions": 3979703515,
           "records": {
-            "executable.bytes": 87520,
-            "llvm.after_opt.blocks": 337,
+            "executable.bytes": 87032,
+            "llvm.after_opt.blocks": 370,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1796,
-            "llvm.before_opt.blocks": 1190,
-            "llvm.before_opt.functions": 303,
-            "llvm.before_opt.instructions": 6602,
-            "object.bytes": 73184
+            "llvm.after_opt.instructions": 1871,
+            "llvm.before_opt.blocks": 1199,
+            "llvm.before_opt.functions": 287,
+            "llvm.before_opt.instructions": 6694,
+            "object.bytes": 72352
           },
-          "wall_ns": 379350411,
+          "wall_ns": 447179559,
           "wall_ns_rounds": [
-            379350411,
-            388458104,
-            384732089,
-            391412445,
-            389061493
+            447179559,
+            447341991,
+            447350133,
+            447297885,
+            447338315
           ]
         }
       },
       "layer": "std",
       "output": "832688400000\n",
       "ratios": {
-        "spp/c": 5.437982787093679,
-        "spp/c_instructions": 2.9418466870985958,
-        "spp/rust": 1.010775233335551,
-        "spp/rust_instructions": 0.9512781851033609
+        "spp/c": 5.927988705869926,
+        "spp/c_instructions": 2.9419293842757326,
+        "spp/rust": 1.000834893809283,
+        "spp/rust_instructions": 0.9512692118438331
       }
     },
     "codegen/checked_add_in_place": {
@@ -1049,62 +986,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "e7e3cd4544ec97eb06862e6a0605068027140a1c7ca0a38c287a64e92a57766f",
-          "instructions": 1127177783,
-          "wall_ns": 35299359,
+          "instructions": 1127101470,
+          "wall_ns": 57527645,
           "wall_ns_rounds": [
-            35299359,
-            36683625,
-            36844006,
-            37038269,
-            36290633
+            57824657,
+            57987039,
+            57527645,
+            58326504,
+            58272544
           ]
         },
         "rust": {
           "executable_bytes": 1953464,
           "hash": "6710d37e8d77c826ed3000794e201a2c8b256a0b161a87a58b7f3cce161abc3e",
-          "instructions": 1434249256,
-          "wall_ns": 50557746,
+          "instructions": 1434170490,
+          "wall_ns": 58066647,
           "wall_ns_rounds": [
-            50557746,
-            54305933,
-            52877841,
-            51839948,
-            51944972
+            58098535,
+            58066647,
+            58279474,
+            58246555,
+            58223060
           ]
         },
         "spp": {
-          "executable_bytes": 87528,
-          "hash": "c7733e9b7c065bfc44bd08685a07eb242b019340b80249f77621fa0067a4789c",
-          "instructions": 1434542227,
+          "executable_bytes": 87208,
+          "hash": "ec8a7f62d43f34596bfd52b34f9b52e8af7705c840c2fcdc31d60d5e605a4307",
+          "instructions": 1434401996,
           "records": {
-            "executable.bytes": 87528,
-            "llvm.after_opt.blocks": 318,
+            "executable.bytes": 87208,
+            "llvm.after_opt.blocks": 356,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1681,
-            "llvm.before_opt.blocks": 1202,
-            "llvm.before_opt.functions": 311,
-            "llvm.before_opt.instructions": 6632,
-            "object.bytes": 72928
+            "llvm.after_opt.instructions": 1776,
+            "llvm.before_opt.blocks": 1213,
+            "llvm.before_opt.functions": 295,
+            "llvm.before_opt.instructions": 6724,
+            "object.bytes": 72464
           },
-          "wall_ns": 51601759,
+          "wall_ns": 113690419,
           "wall_ns_rounds": [
-            51601759,
-            51627027,
-            52817440,
-            53180097,
-            51942463
+            114078898,
+            113690419,
+            113970096,
+            114553764,
+            115525190
           ]
         }
       },
       "layer": "core",
       "output": "300002\n",
       "ratios": {
-        "spp/c": 1.4618327488609637,
-        "spp/c_instructions": 1.272684973600123,
-        "spp/rust": 1.0206499118849166,
-        "spp/rust_instructions": 1.0002042678417118
+        "spp/c": 1.9762745198417213,
+        "spp/c_instructions": 1.2726467262969678,
+        "spp/rust": 1.9579298077948257,
+        "spp/rust_instructions": 1.000161421533642
       }
     },
     "codegen/checked_dot": {
@@ -1112,62 +1049,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "c4fa74d0f4c5c2d3308b3fd9fd40901af4fb97d8234fe54ed81d95cd734e2ae0",
-          "instructions": 1640222248,
-          "wall_ns": 71255640,
+          "instructions": 1640145852,
+          "wall_ns": 85630700,
           "wall_ns_rounds": [
-            71255640,
-            101810978,
-            73818561,
-            72000813,
-            74260268
+            85989294,
+            85796917,
+            86042163,
+            85718200,
+            85630700
           ]
         },
         "rust": {
-          "executable_bytes": 1955032,
+          "executable_bytes": 1955024,
           "hash": "7cb06d4f331ab88f1f84677f32099acf0804b1ced791a7b452748012f1d49e4e",
-          "instructions": 2459550678,
-          "wall_ns": 99649120,
+          "instructions": 2459472133,
+          "wall_ns": 141938833,
           "wall_ns_rounds": [
-            103974337,
-            111312894,
-            105514028,
-            99649120,
-            104851729
+            143220711,
+            142061696,
+            142627138,
+            141938833,
+            142009939
           ]
         },
         "spp": {
-          "executable_bytes": 94696,
-          "hash": "e7aa37f1aeec4ab0b24ecae8e740fe201fae4f650e4c830249c9dd561e329aa1",
-          "instructions": 1640797648,
+          "executable_bytes": 94424,
+          "hash": "7410e39471301df21e36cec6e8ec085bc15e1cc1183d823799e9373668bd67a8",
+          "instructions": 1640649639,
           "records": {
-            "executable.bytes": 94696,
-            "llvm.after_opt.blocks": 349,
+            "executable.bytes": 94424,
+            "llvm.after_opt.blocks": 389,
             "llvm.after_opt.functions": 21,
-            "llvm.after_opt.instructions": 1805,
-            "llvm.before_opt.blocks": 1171,
-            "llvm.before_opt.functions": 314,
-            "llvm.before_opt.instructions": 6519,
-            "object.bytes": 80960
+            "llvm.after_opt.instructions": 1919,
+            "llvm.before_opt.blocks": 1183,
+            "llvm.before_opt.functions": 299,
+            "llvm.before_opt.instructions": 6626,
+            "object.bytes": 80528
           },
-          "wall_ns": 70895778,
+          "wall_ns": 86658429,
           "wall_ns_rounds": [
-            71763105,
-            73550698,
-            71936466,
-            73638931,
-            70895778
+            86658429,
+            86856745,
+            87011505,
+            87067569,
+            86902683
           ]
         }
       },
       "layer": "core",
       "output": "54974741\n",
       "ratios": {
-        "spp/c": 0.9949497050338753,
-        "spp/c_instructions": 1.0003508061183182,
-        "spp/rust": 0.711454130252229,
-        "spp/rust_instructions": 0.6671127627808123
+        "spp/c": 1.0120018754955875,
+        "spp/c_instructions": 1.0003071598781204,
+        "spp/rust": 0.610533616265536,
+        "spp/rust_instructions": 0.6670738883301671
       }
     },
     "codegen/checked_float_scale": {
@@ -1175,62 +1112,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "2b8c675d61e693afddc8c25fb3722ff2239d7002ff563a12f65db5522c51c624",
-          "instructions": 333305407,
-          "wall_ns": 16259528,
+          "instructions": 333228988,
+          "wall_ns": 18529792,
           "wall_ns_rounds": [
-            16259528,
-            16630466,
-            16735545,
-            16519649,
-            16832451
+            19154791,
+            18606376,
+            18529792,
+            18584352,
+            18591183
           ]
         },
         "rust": {
-          "executable_bytes": 1952880,
+          "executable_bytes": 1952872,
           "hash": "f28a991d34c660fa2dbdbf3ce0f3c8a544dd892d8e4af1313357b965c53ea626",
-          "instructions": 334079845,
-          "wall_ns": 16353619,
+          "instructions": 334000983,
+          "wall_ns": 18679344,
           "wall_ns_rounds": [
-            16618398,
-            16714353,
-            16843598,
-            16353619,
-            17301718
+            19195642,
+            19194190,
+            18725142,
+            19052700,
+            18679344
           ]
         },
         "spp": {
-          "executable_bytes": 88488,
-          "hash": "3ec3eae2e5e7a463a1d4bebc068d2fdee6d97d83ae708fc5016eb31367013983",
-          "instructions": 487673831,
+          "executable_bytes": 88472,
+          "hash": "3e39dd418da42bed208b51b37bdcda819b480cc2726f0310dfff4005fafbbfe2",
+          "instructions": 487533408,
           "records": {
-            "executable.bytes": 88488,
-            "llvm.after_opt.blocks": 337,
-            "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1806,
-            "llvm.before_opt.blocks": 1193,
-            "llvm.before_opt.functions": 308,
-            "llvm.before_opt.instructions": 6603,
-            "object.bytes": 75760
+            "executable.bytes": 88472,
+            "llvm.after_opt.blocks": 384,
+            "llvm.after_opt.functions": 19,
+            "llvm.after_opt.instructions": 1927,
+            "llvm.before_opt.blocks": 1201,
+            "llvm.before_opt.functions": 291,
+            "llvm.before_opt.instructions": 6686,
+            "object.bytes": 76368
           },
-          "wall_ns": 20262138,
+          "wall_ns": 25692215,
           "wall_ns_rounds": [
-            20804976,
-            21228043,
-            20766217,
-            20863023,
-            20262138
+            25998581,
+            26164047,
+            25692215,
+            25739696,
+            25758874
           ]
         }
       },
       "layer": "core",
       "output": "9223372036854775808\n",
       "ratios": {
-        "spp/c": 1.2461701225275421,
-        "spp/c_instructions": 1.4631440737473544,
-        "spp/rust": 1.2390002482019424,
-        "spp/rust_instructions": 1.4597523265733077
+        "spp/c": 1.386535531537537,
+        "spp/c_instructions": 1.4630582138910435,
+        "spp/rust": 1.3754345441681464,
+        "spp/rust_instructions": 1.4596765662812436
       }
     },
     "codegen/checked_map": {
@@ -1238,62 +1175,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16184,
+          "executable_bytes": 16296,
           "hash": "5ec7b50691ca494a1e9bf340518edf7902ba62003e2597f9dfbec38532f378ef",
-          "instructions": 1639557175,
-          "wall_ns": 100902816,
+          "instructions": 1639480853,
+          "wall_ns": 111927593,
           "wall_ns_rounds": [
-            103220628,
-            105908488,
-            106079656,
-            100902816,
-            107620988
+            112582937,
+            113195098,
+            111927593,
+            112462339,
+            114227138
           ]
         },
         "rust": {
-          "executable_bytes": 1955056,
+          "executable_bytes": 1955048,
           "hash": "6a9cdbbc2c6b18f92ac00f3ea983a46aae40b624dfda29819c02b23a0d46138a",
-          "instructions": 2868753732,
-          "wall_ns": 128487724,
+          "instructions": 2868674928,
+          "wall_ns": 175408372,
           "wall_ns_rounds": [
-            128487724,
-            131709909,
-            133113214,
-            130372764,
-            133836302
+            176396492,
+            175408372,
+            178871816,
+            175685440,
+            180757307
           ]
         },
         "spp": {
-          "executable_bytes": 96624,
-          "hash": "4b690d106eabc89e72c365060420a4998707841463da9aa08ae4c2daff943b1a",
-          "instructions": 2254722948,
+          "executable_bytes": 96192,
+          "hash": "18e8dd8ae0853daa5c0001e18cc19dfbbfc37c3212a2da28326f788e469099b6",
+          "instructions": 2254660710,
           "records": {
-            "executable.bytes": 96624,
-            "llvm.after_opt.blocks": 377,
+            "executable.bytes": 96192,
+            "llvm.after_opt.blocks": 409,
             "llvm.after_opt.functions": 21,
-            "llvm.after_opt.instructions": 1906,
-            "llvm.before_opt.blocks": 1257,
-            "llvm.before_opt.functions": 334,
-            "llvm.before_opt.instructions": 6907,
-            "object.bytes": 85752
+            "llvm.after_opt.instructions": 1985,
+            "llvm.before_opt.blocks": 1268,
+            "llvm.before_opt.functions": 318,
+            "llvm.before_opt.instructions": 7008,
+            "object.bytes": 84960
           },
-          "wall_ns": 114407702,
+          "wall_ns": 119278168,
           "wall_ns_rounds": [
-            114407702,
-            119965445,
-            116375927,
-            120375253,
-            118360808
+            127448925,
+            121590609,
+            126466529,
+            119278168,
+            121754196
           ]
         }
       },
       "layer": "core",
       "output": "147308441\n",
       "ratios": {
-        "spp/c": 1.1338405263139535,
-        "spp/c_instructions": 1.3752023914628047,
-        "spp/rust": 0.8904173755930177,
-        "spp/rust_instructions": 0.7859590465536691
+        "spp/c": 1.0656725906720785,
+        "spp/c_instructions": 1.3752284486118362,
+        "spp/rust": 0.6800027081945667,
+        "spp/rust_instructions": 0.7859589415284213
       }
     },
     "codegen/checked_sum": {
@@ -1301,62 +1238,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "971bf4484486d81be779ff78f752692a21bbf4eb3210b34547ded84203fc168e",
-          "instructions": 718253401,
-          "wall_ns": 48033550,
+          "instructions": 718177079,
+          "wall_ns": 57221050,
           "wall_ns_rounds": [
-            50581179,
-            48033550,
-            49390835,
-            48852093,
-            49647852
+            57221050,
+            57262371,
+            57344063,
+            57375770,
+            57396671
           ]
         },
         "rust": {
-          "executable_bytes": 1954200,
+          "executable_bytes": 1954192,
           "hash": "6f4164dc726fad7fc49042557edcb176eaadb5188802bc1ef3eae909593ac52c",
-          "instructions": 1025497036,
-          "wall_ns": 49679890,
+          "instructions": 1025418564,
+          "wall_ns": 113340350,
           "wall_ns_rounds": [
-            51728688,
-            52917088,
-            49679890,
-            49796597,
-            51713184
+            113715618,
+            114360267,
+            115045898,
+            113340350,
+            115243623
           ]
         },
         "spp": {
-          "executable_bytes": 89440,
-          "hash": "61d0aaec8c495916fe2dbbe0c38b3dd91aad8453d2a4d6af60745aca1445e130",
-          "instructions": 1025835854,
+          "executable_bytes": 89088,
+          "hash": "dd45d741a2eba5a3dde34e0222af5a27696907a99deaad4a0e6f33ebaa10a07c",
+          "instructions": 1025696136,
           "records": {
-            "executable.bytes": 89440,
-            "llvm.after_opt.blocks": 326,
+            "executable.bytes": 89088,
+            "llvm.after_opt.blocks": 366,
             "llvm.after_opt.functions": 21,
-            "llvm.after_opt.instructions": 1707,
-            "llvm.before_opt.blocks": 1168,
-            "llvm.before_opt.functions": 314,
-            "llvm.before_opt.instructions": 6497,
-            "object.bytes": 77296
+            "llvm.after_opt.instructions": 1819,
+            "llvm.before_opt.blocks": 1180,
+            "llvm.before_opt.functions": 299,
+            "llvm.before_opt.instructions": 6601,
+            "object.bytes": 76656
           },
-          "wall_ns": 48951974,
+          "wall_ns": 58295118,
           "wall_ns_rounds": [
-            63983932,
-            50726427,
-            52193517,
-            49563586,
-            48951974
+            58638289,
+            58352314,
+            58295118,
+            59407744,
+            58331042
           ]
         }
       },
       "layer": "core",
       "output": "787818567\n",
       "ratios": {
-        "spp/c": 1.0191204689222428,
-        "spp/c_instructions": 1.4282366816109235,
-        "spp/rust": 0.9853478741599468,
-        "spp/rust_instructions": 1.0003303939339714
+        "spp/c": 1.0187705049103433,
+        "spp/c_instructions": 1.4281939176173568,
+        "spp/rust": 0.5143368447335834,
+        "spp/rust_instructions": 1.0002706914129946
       }
     },
     "codegen/drops": {
@@ -1364,62 +1301,129 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "f41088d82145986bd28b679b4389010fa45bdf2c76a6189e272637fd78887d2a",
-          "instructions": 950271106,
-          "wall_ns": 127233820,
+          "instructions": 950194846,
+          "wall_ns": 144747490,
           "wall_ns_rounds": [
-            128355991,
-            129784113,
-            128882183,
-            130404541,
-            127233820
+            145139965,
+            144747490,
+            144797415,
+            144783504,
+            145024703
           ]
         },
         "rust": {
-          "executable_bytes": 1951776,
+          "executable_bytes": 1951768,
           "hash": "69a71a6c830b5b0144c0e64a2ffdad3d83899cf009fcb7856f6002328fcc835d",
-          "instructions": 1650393283,
-          "wall_ns": 135521483,
+          "instructions": 1650314978,
+          "wall_ns": 162063430,
           "wall_ns_rounds": [
-            135863501,
-            141959564,
-            136374050,
-            139094038,
-            135521483
+            162063430,
+            162101657,
+            163964050,
+            164046492,
+            162461252
           ]
         },
         "spp": {
-          "executable_bytes": 75832,
-          "hash": "9c4bb08bbf9fdc8d55a5dd7cae56b6e3b51119ed17c7695cec03302c36e10d9f",
-          "instructions": 900636253,
+          "executable_bytes": 79568,
+          "hash": "1b59783e1fc7d331de1daa23689e4d8a524b2966ae3f927fd5beb1e5d9b4ef07",
+          "instructions": 900496396,
           "records": {
-            "executable.bytes": 75832,
-            "llvm.after_opt.blocks": 290,
+            "executable.bytes": 79568,
+            "llvm.after_opt.blocks": 330,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1550,
-            "llvm.before_opt.blocks": 1108,
-            "llvm.before_opt.functions": 287,
-            "llvm.before_opt.instructions": 6219,
-            "object.bytes": 66096
+            "llvm.after_opt.instructions": 1658,
+            "llvm.before_opt.blocks": 1118,
+            "llvm.before_opt.functions": 272,
+            "llvm.before_opt.instructions": 6311,
+            "object.bytes": 65464
           },
-          "wall_ns": 125062880,
+          "wall_ns": 157931408,
           "wall_ns_rounds": [
-            133711499,
-            127588355,
-            133862667,
-            125062880,
-            129633824
+            157980642,
+            158002825,
+            158078027,
+            157931408,
+            158111597
           ]
         }
       },
       "layer": "std",
       "output": "266249989\n",
       "ratios": {
-        "spp/c": 0.9829373982483588,
-        "spp/c_instructions": 0.9477676920969119,
-        "spp/rust": 0.922826973491723,
-        "spp/rust_instructions": 0.5457100815163703
+        "spp/c": 1.091082187331884,
+        "spp/c_instructions": 0.9476965695938957,
+        "spp/rust": 0.9745036742712406,
+        "spp/rust_instructions": 0.5456512290104174
+      }
+    },
+    "codegen/dyn_dispatch": {
+      "description": "1024 heap shapes of three types behind a dyn pointer, summed through a virtual area() 100k times, then dropped through the vtable",
+      "gaps": [
+        "the call itself is C's (load data, vtable and slot, call indirect); each is KCFI-checked first (3 instructions), which the C and Rust builds are not",
+        "each method zeroes 4 call-clobbered registers before returning (the call-used-register hardening); the C and Rust builds do not",
+        "the U64 multiply in each area() and the += are overflow-checked, as in Rust; the C build traps on signed overflow only"
+      ],
+      "languages": {
+        "c": {
+          "executable_bytes": 16616,
+          "hash": "e09682b151cc1c965924dc8883b28659dd83e1fdb725e385a992254244cc0390",
+          "instructions": 1161914340,
+          "wall_ns": 197297994,
+          "wall_ns_rounds": [
+            198749677,
+            197387461,
+            197297994,
+            197654614,
+            197578922
+          ]
+        },
+        "rust": {
+          "executable_bytes": 1954504,
+          "hash": "eab3f2489f44e37b55769ae6de4318e6df27c179fefd8c4bb16f6e032fde34fc",
+          "instructions": 1367045456,
+          "wall_ns": 197530493,
+          "wall_ns_rounds": [
+            197530493,
+            197958961,
+            197836815,
+            197788203,
+            197898487
+          ]
+        },
+        "spp": {
+          "executable_bytes": 95288,
+          "hash": "b0d88d76d2d52d027d80cfeeeb1b3139565dded96219ed5d89aeb582132ec3b2",
+          "instructions": 2186341514,
+          "records": {
+            "executable.bytes": 95288,
+            "llvm.after_opt.blocks": 390,
+            "llvm.after_opt.functions": 27,
+            "llvm.after_opt.instructions": 1912,
+            "llvm.before_opt.blocks": 1263,
+            "llvm.before_opt.functions": 315,
+            "llvm.before_opt.instructions": 7140,
+            "object.bytes": 82592
+          },
+          "wall_ns": 207242383,
+          "wall_ns_rounds": [
+            207514368,
+            207242383,
+            207876550,
+            208374344,
+            207553994
+          ]
+        }
+      },
+      "layer": "core",
+      "output": "2453200000\n",
+      "ratios": {
+        "spp/c": 1.050402889549906,
+        "spp/c_instructions": 1.8816718571525677,
+        "spp/rust": 1.049166535518139,
+        "spp/rust_instructions": 1.5993188115318968
       }
     },
     "codegen/iter_adapters": {
@@ -1427,62 +1431,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "f6a7e505001cfd5235a2dd17ba763b289a19e0f37f1b8c87a7e2fac2748de749",
-          "instructions": 871596376,
-          "wall_ns": 37074113,
+          "instructions": 871520054,
+          "wall_ns": 47400726,
           "wall_ns_rounds": [
-            37360167,
-            37791216,
-            39197595,
-            37762739,
-            37074113
+            48083362,
+            47400726,
+            47666737,
+            47591142,
+            47600396
           ]
         },
         "rust": {
-          "executable_bytes": 1952408,
+          "executable_bytes": 1952400,
           "hash": "240a20a38e82cddefbdd1aede1846de1a9c7ea8cc5019611bf4509503ee6d4a0",
-          "instructions": 871797041,
-          "wall_ns": 36672059,
+          "instructions": 871718590,
+          "wall_ns": 47316610,
           "wall_ns_rounds": [
-            36672059,
-            37848362,
-            39501683,
-            38851600,
-            36900330
+            47423089,
+            47316610,
+            47483632,
+            47413999,
+            47389662
           ]
         },
         "spp": {
-          "executable_bytes": 95744,
-          "hash": "a8c4fefada1b5899159083b0c5fa5eb7c1748d45f99cc15ba30913b2e6c5276d",
-          "instructions": 17532432885,
+          "executable_bytes": 95336,
+          "hash": "548b3928334e85b73dc733c2b12f7ad0110ce933d979c7b25783573f91ff4fcc",
+          "instructions": 17525542988,
           "records": {
-            "executable.bytes": 95744,
-            "llvm.after_opt.blocks": 365,
+            "executable.bytes": 95336,
+            "llvm.after_opt.blocks": 405,
             "llvm.after_opt.functions": 29,
-            "llvm.after_opt.instructions": 1937,
-            "llvm.before_opt.blocks": 1220,
-            "llvm.before_opt.functions": 309,
-            "llvm.before_opt.instructions": 6719,
-            "object.bytes": 82840
+            "llvm.after_opt.instructions": 2050,
+            "llvm.before_opt.blocks": 1225,
+            "llvm.before_opt.functions": 290,
+            "llvm.before_opt.instructions": 6766,
+            "object.bytes": 82408
           },
-          "wall_ns": 1839004952,
+          "wall_ns": 1376996492,
           "wall_ns_rounds": [
-            1874914921,
-            1843520002,
-            1955780428,
-            1885208335,
-            1839004952
+            1376996492,
+            1378478648,
+            1388200012,
+            1393228176,
+            1398624555
           ]
         }
       },
       "layer": "std",
       "output": "17229105217883260800\n",
       "ratios": {
-        "spp/c": 49.60347809265187,
-        "spp/c_instructions": 20.11531182066319,
-        "spp/rust": 50.14730566396613,
-        "spp/rust_instructions": 20.11068179915972
+        "spp/c": 29.050113958170176,
+        "spp/c_instructions": 20.109167778255163,
+        "spp/rust": 29.101757120808106,
+        "spp/rust_instructions": 20.104587867054665
       }
     },
     "codegen/iter_mut": {
@@ -1490,62 +1494,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "d10098f163669668781b3ca5aaef672bba4738c7a5ef36e406ffcd19cb6a31e0",
-          "instructions": 1434103572,
-          "wall_ns": 54239008,
+          "instructions": 1434027224,
+          "wall_ns": 85379377,
           "wall_ns_rounds": [
-            58145224,
-            56788960,
-            54239008,
-            57602476,
-            56665884
+            85957767,
+            85936125,
+            85927572,
+            85379377,
+            85858950
           ]
         },
         "rust": {
-          "executable_bytes": 1952688,
+          "executable_bytes": 1952680,
           "hash": "b08eb507c3b5bbdbd74d7250f4c0f76b33cc5d05d7496e33cb242544568b1bcd",
-          "instructions": 973758329,
-          "wall_ns": 41005220,
+          "instructions": 973679893,
+          "wall_ns": 46442617,
           "wall_ns_rounds": [
-            41775260,
-            41005220,
-            43168248,
-            42996800,
-            41810653
+            46618874,
+            46931639,
+            46442617,
+            46561408,
+            46933121
           ]
         },
         "spp": {
-          "executable_bytes": 88832,
-          "hash": "d6dcf440ae61acfbdeb7169014c031a3dacecc9f8c5ac4c2eee7d9d689ef69f7",
-          "instructions": 769997893,
+          "executable_bytes": 88600,
+          "hash": "60cbf5239d3ab1cd5b2c7ca1e90cdbe4951f63dd62de539c660ec1c5a527a319",
+          "instructions": 769866350,
           "records": {
-            "executable.bytes": 88832,
-            "llvm.after_opt.blocks": 332,
+            "executable.bytes": 88600,
+            "llvm.after_opt.blocks": 372,
             "llvm.after_opt.functions": 21,
-            "llvm.after_opt.instructions": 1737,
-            "llvm.before_opt.blocks": 1155,
-            "llvm.before_opt.functions": 296,
-            "llvm.before_opt.instructions": 6414,
-            "object.bytes": 76200
+            "llvm.after_opt.instructions": 1850,
+            "llvm.before_opt.blocks": 1165,
+            "llvm.before_opt.functions": 280,
+            "llvm.before_opt.instructions": 6505,
+            "object.bytes": 75984
           },
-          "wall_ns": 47519644,
+          "wall_ns": 35773760,
           "wall_ns_rounds": [
-            50888149,
-            50374586,
-            47519644,
-            49969276,
-            50365372
+            35988960,
+            36231050,
+            36257069,
+            36103400,
+            35773760
           ]
         }
       },
       "layer": "std",
       "output": "3945200747419093206\n",
       "ratios": {
-        "spp/c": 0.8761156546225919,
-        "spp/c_instructions": 0.5369193048770957,
-        "spp/rust": 1.158868163614291,
-        "spp/rust_instructions": 0.7907484537675261
+        "spp/c": 0.4189976696597353,
+        "spp/c_instructions": 0.5368561608283665,
+        "spp/rust": 0.7702787291250189,
+        "spp/rust_instructions": 0.7906770546816663
       }
     },
     "codegen/iter_ref": {
@@ -1553,62 +1557,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "517f347358839b77ab9400195db35ab5f387839c6776f1e63c1f0ffeb90198bb",
-          "instructions": 461996390,
-          "wall_ns": 24687193,
+          "instructions": 461920043,
+          "wall_ns": 20101728,
           "wall_ns_rounds": [
-            25766599,
-            24687193,
-            25850665,
-            25217361,
-            25621239
+            21506238,
+            20224270,
+            20342476,
+            20305681,
+            20101728
           ]
         },
         "rust": {
-          "executable_bytes": 1952408,
+          "executable_bytes": 1952400,
           "hash": "86fe5443b3ab012e010d55abb4c1c5cc35efa3252bf6ea86b39155471972b16b",
-          "instructions": 462347008,
-          "wall_ns": 24568303,
+          "instructions": 462268573,
+          "wall_ns": 20051323,
           "wall_ns_rounds": [
-            25120055,
-            24568303,
-            25614199,
-            25237502,
-            25740880
+            20272421,
+            20370708,
+            20301725,
+            20276547,
+            20051323
           ]
         },
         "spp": {
-          "executable_bytes": 88656,
-          "hash": "099232247a4af974987e8a64cd6e8e02e53db670fb23a5c32702a46d2ba963a1",
-          "instructions": 463236672,
+          "executable_bytes": 88360,
+          "hash": "a806d938405decf0792b4f313d1d2acf1704323d125611036c0666124bd99c3f",
+          "instructions": 463096916,
           "records": {
-            "executable.bytes": 88656,
-            "llvm.after_opt.blocks": 323,
+            "executable.bytes": 88360,
+            "llvm.after_opt.blocks": 364,
             "llvm.after_opt.functions": 21,
-            "llvm.after_opt.instructions": 1703,
-            "llvm.before_opt.blocks": 1151,
-            "llvm.before_opt.functions": 297,
-            "llvm.before_opt.instructions": 6397,
-            "object.bytes": 75664
+            "llvm.after_opt.instructions": 1815,
+            "llvm.before_opt.blocks": 1161,
+            "llvm.before_opt.functions": 281,
+            "llvm.before_opt.instructions": 6485,
+            "object.bytes": 75312
           },
-          "wall_ns": 25535150,
+          "wall_ns": 29918313,
           "wall_ns_rounds": [
-            26666745,
-            25535150,
-            25835332,
-            26446763,
-            26062685
+            30575181,
+            29918313,
+            29999664,
+            29981536,
+            29953996
           ]
         }
       },
       "layer": "std",
       "output": "16011466361954569984\n",
       "ratios": {
-        "spp/c": 1.0343480524497053,
-        "spp/c_instructions": 1.0026846140507721,
-        "spp/rust": 1.0393534303122198,
-        "spp/rust_instructions": 1.0019242343620833
+        "spp/c": 1.4883453303119016,
+        "spp/c_instructions": 1.0025477850936206,
+        "spp/rust": 1.4920867316336184,
+        "spp/rust_instructions": 1.001791908531926
       }
     },
     "codegen/variants": {
@@ -1616,62 +1620,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "44f7917bd7a80f5cb8867f1245927dac149407b569baf24d98cd5a310bf8ef18",
-          "instructions": 1680271073,
-          "wall_ns": 209776570,
+          "instructions": 1680194794,
+          "wall_ns": 251241207,
           "wall_ns_rounds": [
-            215914275,
-            209776570,
-            215351647,
-            226827767,
-            218021535
+            251475852,
+            251671524,
+            251449637,
+            251844354,
+            251241207
           ]
         },
         "rust": {
-          "executable_bytes": 1952200,
+          "executable_bytes": 1952192,
           "hash": "c3c6fe7f79b3801f8d08a4ebd03cc988b5f891777e8bc7d2c96c9f69f23d76a9",
-          "instructions": 1960393299,
-          "wall_ns": 210635137,
+          "instructions": 1960314996,
+          "wall_ns": 252352560,
           "wall_ns_rounds": [
-            223297106,
-            216801671,
-            212183195,
-            210635137,
-            222923179
+            252476671,
+            252352560,
+            252661380,
+            252573589,
+            252472589
           ]
         },
         "spp": {
-          "executable_bytes": 76168,
-          "hash": "714ac189b0dc8579815c45fd13a158334ea5f83ab765aab655fd055408c29537",
-          "instructions": 2500636359,
+          "executable_bytes": 79880,
+          "hash": "36b0f1746a4eb19720f7f919f026d55a0f490287094800f85085b95047190e0c",
+          "instructions": 2500496465,
           "records": {
-            "executable.bytes": 76168,
-            "llvm.after_opt.blocks": 304,
+            "executable.bytes": 79880,
+            "llvm.after_opt.blocks": 344,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1588,
-            "llvm.before_opt.blocks": 1010,
-            "llvm.before_opt.functions": 254,
-            "llvm.before_opt.instructions": 5555,
-            "object.bytes": 66768
+            "llvm.after_opt.instructions": 1696,
+            "llvm.before_opt.blocks": 1021,
+            "llvm.before_opt.functions": 240,
+            "llvm.before_opt.instructions": 5657,
+            "object.bytes": 66168
           },
-          "wall_ns": 191999901,
+          "wall_ns": 225492545,
           "wall_ns_rounds": [
-            197870365,
-            200218432,
-            203053122,
-            195566695,
-            191999901
+            225492545,
+            225768767,
+            225637975,
+            225500310,
+            225764423
           ]
         }
       },
       "layer": "core",
       "output": "964000007\n",
       "ratios": {
-        "spp/c": 0.9152590348864985,
-        "spp/c_instructions": 1.4882338922465042,
-        "spp/rust": 0.9115283600570403,
-        "spp/rust_instructions": 1.2755789158612096
+        "spp/c": 0.8975141764861845,
+        "spp/c_instructions": 1.4882181958480702,
+        "spp/rust": 0.893561551347052,
+        "spp/rust_instructions": 1.2755585046802345
       }
     },
     "programs/bytecode-vm": {
@@ -1679,62 +1683,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16232,
+          "executable_bytes": 16296,
           "hash": "15fb92ea03178348b2a8904ddf4e023b74596f13649cfc2ab3cda150fb555241",
-          "instructions": 1680274505,
-          "wall_ns": 66581039,
+          "instructions": 1680197588,
+          "wall_ns": 122030546,
           "wall_ns_rounds": [
-            71856877,
-            66581039,
-            67214283,
-            69681290,
-            67975079
+            125494099,
+            122108652,
+            122030546,
+            122112428,
+            122489339
           ]
         },
         "rust": {
           "executable_bytes": 1955784,
           "hash": "9ee9ba0491b44a93728b26072fd550d193a9bb44c3ac86f8eda02cec3088bcda",
-          "instructions": 3120394847,
-          "wall_ns": 114193594,
+          "instructions": 3120316348,
+          "wall_ns": 247039143,
           "wall_ns_rounds": [
-            116108127,
-            114193594,
-            118251947,
-            118784880,
-            122421468
+            250782873,
+            247481411,
+            247981606,
+            247039143,
+            247932252
           ]
         },
         "spp": {
-          "executable_bytes": 88584,
-          "hash": "4957917b7d9d73c5c5daa85986137c7aa4330928f410b31c4f9e74136d0c6ce0",
-          "instructions": 3210638774,
+          "executable_bytes": 88288,
+          "hash": "47c56a02ab5c56361b9d0eb740a1f4144281c0f043937e44d1c53f88997f9402",
+          "instructions": 3210499965,
           "records": {
-            "executable.bytes": 88584,
-            "llvm.after_opt.blocks": 349,
+            "executable.bytes": 88288,
+            "llvm.after_opt.blocks": 389,
             "llvm.after_opt.functions": 22,
-            "llvm.after_opt.instructions": 1760,
-            "llvm.before_opt.blocks": 1147,
-            "llvm.before_opt.functions": 299,
-            "llvm.before_opt.instructions": 6462,
-            "object.bytes": 76840
+            "llvm.after_opt.instructions": 1876,
+            "llvm.before_opt.blocks": 1157,
+            "llvm.before_opt.functions": 284,
+            "llvm.before_opt.instructions": 6554,
+            "object.bytes": 76424
           },
-          "wall_ns": 109554525,
+          "wall_ns": 157317125,
           "wall_ns_rounds": [
-            117756511,
-            111915872,
-            115466031,
-            114305683,
-            109554525
+            158270654,
+            157886793,
+            157317125,
+            157514028,
+            157688328
           ]
         }
       },
       "layer": "core",
       "output": "450000015000256\n",
       "ratios": {
-        "spp/c": 1.645431291632442,
-        "spp/c_instructions": 1.9107822944680102,
-        "spp/rust": 0.9593754006901648,
-        "spp/rust_instructions": 1.0289206755634666
+        "spp/c": 1.2891618546064687,
+        "spp/c_instructions": 1.9107871526119582,
+        "spp/rust": 0.6368105195377884,
+        "spp/rust_instructions": 1.0289020749635864
       }
     },
     "programs/collatz": {
@@ -1742,62 +1746,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "78f7e2d396beee0185978113ba8e76d76b2ebc03db35d7f72d4fa4a5fa37cc60",
-          "instructions": 1196180290,
-          "wall_ns": 96413072,
+          "instructions": 1196103983,
+          "wall_ns": 113232875,
           "wall_ns_rounds": [
-            103234819,
-            96413072,
-            97342973,
-            102029624,
-            102249174
+            113489967,
+            113232875,
+            113302309,
+            113240876,
+            113481965
           ]
         },
         "rust": {
-          "executable_bytes": 1952280,
+          "executable_bytes": 1952272,
           "hash": "08f5c8c7bf58777b1e1817044cc0d8d0910624df892df758db8bf89bfc6e4d6f",
-          "instructions": 1328126492,
-          "wall_ns": 177397860,
+          "instructions": 1328048238,
+          "wall_ns": 205695408,
           "wall_ns_rounds": [
-            181819292,
-            181622134,
-            177397860,
-            179538576,
-            179110641
+            205766923,
+            206078297,
+            205935165,
+            205695408,
+            206659604
           ]
         },
         "spp": {
-          "executable_bytes": 81224,
-          "hash": "7ca4b10453c4b42cb3006294fd5d850fc61c35495d93651a0fab4cc507336f01",
-          "instructions": 1546020776,
+          "executable_bytes": 85040,
+          "hash": "d6d8d1c5098834ed4668773b3b007f7e6cd886e5b3b2c4c51def6799d7817673",
+          "instructions": 1545880727,
           "records": {
-            "executable.bytes": 81224,
-            "llvm.after_opt.blocks": 311,
+            "executable.bytes": 85040,
+            "llvm.after_opt.blocks": 351,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1624,
-            "llvm.before_opt.blocks": 1029,
-            "llvm.before_opt.functions": 263,
-            "llvm.before_opt.instructions": 5707,
-            "object.bytes": 68528
+            "llvm.after_opt.instructions": 1731,
+            "llvm.before_opt.blocks": 1039,
+            "llvm.before_opt.functions": 248,
+            "llvm.before_opt.instructions": 5791,
+            "object.bytes": 68128
           },
-          "wall_ns": 208715192,
+          "wall_ns": 175108334,
           "wall_ns_rounds": [
-            221807807,
-            215509948,
-            226642690,
-            208715192,
-            214254528
+            179301931,
+            175349973,
+            175108334,
+            175195632,
+            176584117
           ]
         }
       },
       "layer": "core",
       "output": "837799\n524\n131434272\n",
       "ratios": {
-        "spp/c": 2.164801801979715,
-        "spp/c_instructions": 1.292464680219735,
-        "spp/rust": 1.1765372592431498,
-        "spp/rust_instructions": 1.1640613942365363
+        "spp/c": 1.5464442989723612,
+        "spp/c_instructions": 1.292430047028779,
+        "spp/rust": 0.851299188944461,
+        "spp/rust_instructions": 1.164024530711361
       }
     },
     "programs/fannkuch": {
@@ -1805,62 +1809,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16192,
+          "executable_bytes": 16256,
           "hash": "0d96a95c3300dedb98851924a9de58d5ac2c442b51cae9efb09ef936f84891ce",
-          "instructions": 1029454990,
-          "wall_ns": 189611914,
+          "instructions": 1029378018,
+          "wall_ns": 202002892,
           "wall_ns_rounds": [
-            199647282,
-            191583321,
-            190834586,
-            202819802,
-            189611914
+            202048680,
+            205165497,
+            202002892,
+            204058049,
+            202644046
           ]
         },
         "rust": {
-          "executable_bytes": 1955720,
+          "executable_bytes": 1955712,
           "hash": "e2465600a3360ede7a1c098c8d4d1799c8d5ab2cffd9daa2390b84ee4ddbd179",
-          "instructions": 743435955,
-          "wall_ns": 147668854,
+          "instructions": 743357583,
+          "wall_ns": 154762269,
           "wall_ns_rounds": [
-            162026565,
-            158562352,
-            147668854,
-            161117966,
-            154153874
+            154876709,
+            155058420,
+            154762269,
+            154924972,
+            154777441
           ]
         },
         "spp": {
-          "executable_bytes": 87808,
-          "hash": "b497ec8a595f5830c03e7aef9069231d9f4237f27bf4bcd7154bd4fefc967aa9",
-          "instructions": 841305276,
+          "executable_bytes": 87624,
+          "hash": "cd296f5cd53be9813d3283544f4b455770d0aa2d9a768a7f55fe338e3b47e744",
+          "instructions": 834476451,
           "records": {
-            "executable.bytes": 87808,
-            "llvm.after_opt.blocks": 386,
+            "executable.bytes": 87624,
+            "llvm.after_opt.blocks": 425,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1983,
-            "llvm.before_opt.blocks": 1099,
-            "llvm.before_opt.functions": 284,
-            "llvm.before_opt.instructions": 6026,
-            "object.bytes": 73936
+            "llvm.after_opt.instructions": 2093,
+            "llvm.before_opt.blocks": 1112,
+            "llvm.before_opt.functions": 270,
+            "llvm.before_opt.instructions": 6151,
+            "object.bytes": 73584
           },
-          "wall_ns": 137592113,
+          "wall_ns": 124107331,
           "wall_ns_rounds": [
-            148805795,
-            140474782,
-            142639386,
-            137592113,
-            140154944
+            124266319,
+            124182634,
+            124419516,
+            124189183,
+            124107331
           ]
         }
       },
       "layer": "core",
       "output": "73196\n38\n",
       "ratios": {
-        "spp/c": 0.7256512003776303,
-        "spp/c_instructions": 0.8172336665248473,
-        "spp/rust": 0.9317612297580369,
-        "spp/rust_instructions": 1.1316445893446194
+        "spp/c": 0.6143839316914335,
+        "spp/c_instructions": 0.8106608421863541,
+        "spp/rust": 0.8019224052601607,
+        "spp/rust_instructions": 1.122577437943483
       }
     },
     "programs/fnv1a": {
@@ -1868,62 +1872,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "0900f9826c503fdc6c2e6ea7f961647c478c8e11ebfccc4218df72ce3ec1ee53",
-          "instructions": 1300271220,
-          "wall_ns": 186431524,
+          "instructions": 1300194931,
+          "wall_ns": 219471011,
           "wall_ns_rounds": [
-            188866582,
-            191498677,
-            192810092,
-            186431524,
-            189302993
+            219520935,
+            219501065,
+            219471011,
+            219553954,
+            219608294
           ]
         },
         "rust": {
-          "executable_bytes": 1951232,
+          "executable_bytes": 1951224,
           "hash": "26dc70e5672adee252f0b58b6a1cb906f71ba756ac9f5848f70773c4e0e205c2",
-          "instructions": 1300393297,
-          "wall_ns": 183860330,
+          "instructions": 1300315010,
+          "wall_ns": 219532442,
           "wall_ns_rounds": [
-            186938572,
-            183860330,
-            194674952,
-            188786130,
-            184691516
+            219532442,
+            219665971,
+            219654584,
+            219791548,
+            220170251
           ]
         },
         "spp": {
-          "executable_bytes": 76736,
-          "hash": "529e10c78e91558bd6e8ff16d3b33d7cd02f6ace6243c4a7d912458453d8627c",
-          "instructions": 1300637111,
+          "executable_bytes": 80456,
+          "hash": "659dd7eb4d8802119c4525b6e6654e72d057ba6d2ae28eea22bb60cefa2be6cb",
+          "instructions": 1300496950,
           "records": {
-            "executable.bytes": 76736,
-            "llvm.after_opt.blocks": 298,
+            "executable.bytes": 80456,
+            "llvm.after_opt.blocks": 338,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1607,
-            "llvm.before_opt.blocks": 1010,
-            "llvm.before_opt.functions": 261,
-            "llvm.before_opt.instructions": 5565,
-            "object.bytes": 67352
+            "llvm.after_opt.instructions": 1715,
+            "llvm.before_opt.blocks": 1021,
+            "llvm.before_opt.functions": 247,
+            "llvm.before_opt.instructions": 5664,
+            "object.bytes": 66768
           },
-          "wall_ns": 182811466,
+          "wall_ns": 219869624,
           "wall_ns_rounds": [
-            190223977,
-            193882599,
-            182811466,
-            183727040,
-            193963598
+            219869624,
+            219951215,
+            220028450,
+            220038515,
+            220176480
           ]
         }
       },
       "layer": "core",
       "output": "13607023556064612108\n",
       "ratios": {
-        "spp/c": 0.9805823718954312,
-        "spp/c_instructions": 1.00028139590754,
-        "spp/rust": 0.9942953218891754,
-        "spp/rust_instructions": 1.0001874925075072
+        "spp/c": 1.0018162444241896,
+        "spp/c_instructions": 1.0002322874768999,
+        "spp/rust": 1.0015359096675105,
+        "spp/rust_instructions": 1.0001399199413994
       }
     },
     "programs/mandelbrot": {
@@ -1931,62 +1935,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "7d81538f4410e0b47a744fd0a69bb20520d94cbd8f08b31c2f35ce297fcedbb3",
-          "instructions": 1565635232,
-          "wall_ns": 167002716,
+          "instructions": 1565558961,
+          "wall_ns": 207318665,
           "wall_ns_rounds": [
-            167002716,
-            175777185,
-            173558422,
-            169282040,
-            167336879
+            207360815,
+            207386643,
+            207318665,
+            207334649,
+            207371083
           ]
         },
         "rust": {
-          "executable_bytes": 1952056,
+          "executable_bytes": 1952048,
           "hash": "b907e8ca6b09ebee4ca2c11e9c1b8c0301d25693b29b024327b5f58feca446f6",
-          "instructions": 1566330872,
-          "wall_ns": 162386331,
+          "instructions": 1566252537,
+          "wall_ns": 208585970,
           "wall_ns_rounds": [
-            162386331,
-            170855910,
-            171871571,
-            167199171,
-            162857051
+            208660578,
+            209007235,
+            208585970,
+            208735532,
+            208724386
           ]
         },
         "spp": {
-          "executable_bytes": 86056,
-          "hash": "618a61d77588131c64dd76dad1226b3316949056e86caf9518a8a07fa49bb33f",
-          "instructions": 2527886022,
+          "executable_bytes": 85704,
+          "hash": "b7df180f15686cb35c4718539fa9eb34c594a88990d50f50eb83e9af829442a5",
+          "instructions": 2527746093,
           "records": {
-            "executable.bytes": 86056,
-            "llvm.after_opt.blocks": 330,
+            "executable.bytes": 85704,
+            "llvm.after_opt.blocks": 370,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1683,
-            "llvm.before_opt.blocks": 1044,
-            "llvm.before_opt.functions": 265,
-            "llvm.before_opt.instructions": 5701,
-            "object.bytes": 71464
+            "llvm.after_opt.instructions": 1791,
+            "llvm.before_opt.blocks": 1055,
+            "llvm.before_opt.functions": 251,
+            "llvm.before_opt.instructions": 5809,
+            "object.bytes": 70880
           },
-          "wall_ns": 191105506,
+          "wall_ns": 265432562,
           "wall_ns_rounds": [
-            200516483,
-            196405096,
-            191105506,
-            202140280,
-            202657630
+            265432562,
+            265556106,
+            265732449,
+            265451421,
+            265543287
           ]
         }
       },
       "layer": "core",
       "output": "1285984\n",
       "ratios": {
-        "spp/c": 1.1443257365946073,
-        "spp/c_instructions": 1.6146072663239608,
-        "spp/rust": 1.1768570964264227,
-        "spp/rust_instructions": 1.613890185776789
+        "spp/c": 1.2803119391107405,
+        "spp/c_instructions": 1.6145965472839192,
+        "spp/rust": 1.2725331526372554,
+        "spp/rust_instructions": 1.6138815633407655
       }
     },
     "programs/matmul": {
@@ -1996,62 +2000,62 @@
       ],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "614de93a41257d4bbf8d992f3ed98f4609b7b199be9586205d222d35150c1969",
-          "instructions": 3102715538,
-          "wall_ns": 154143723,
+          "instructions": 3102639290,
+          "wall_ns": 180752245,
           "wall_ns_rounds": [
-            156749032,
-            158228006,
-            157564807,
-            159575526,
-            154143723
+            181162626,
+            180752245,
+            181305936,
+            181016885,
+            181252556
           ]
         },
         "rust": {
           "executable_bytes": 1954496,
           "hash": "79341dbedc4074b7c09864aa16e8344cc30d6ed5ae24bae1c5323a5026394637",
-          "instructions": 7569430528,
-          "wall_ns": 282247086,
+          "instructions": 7569351954,
+          "wall_ns": 371986213,
           "wall_ns_rounds": [
-            282247086,
-            288078471,
-            294572133,
-            288171992,
-            290555342
+            371986213,
+            373466613,
+            372913207,
+            374179591,
+            373018915
           ]
         },
         "spp": {
-          "executable_bytes": 94120,
-          "hash": "bc81baf20474143aaf3c86bf4a0fd28d0b1ade5663cbe3c4d3e9178a004ea7f8",
-          "instructions": 5167085222,
+          "executable_bytes": 93968,
+          "hash": "0838f41c8f48abce85fc0576070f9ae3d21f4d62be665570e9f3e475d43d04b8",
+          "instructions": 5167219658,
           "records": {
-            "executable.bytes": 94120,
-            "llvm.after_opt.blocks": 353,
-            "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1815,
-            "llvm.before_opt.blocks": 1237,
-            "llvm.before_opt.functions": 324,
-            "llvm.before_opt.instructions": 6844,
-            "object.bytes": 78896
+            "executable.bytes": 93968,
+            "llvm.after_opt.blocks": 383,
+            "llvm.after_opt.functions": 19,
+            "llvm.after_opt.instructions": 1886,
+            "llvm.before_opt.blocks": 1248,
+            "llvm.before_opt.functions": 308,
+            "llvm.before_opt.instructions": 6948,
+            "object.bytes": 79664
           },
-          "wall_ns": 187586175,
+          "wall_ns": 256191838,
           "wall_ns_rounds": [
-            195023468,
-            194153271,
-            190279333,
-            187586175,
-            195034276
+            256907703,
+            256191838,
+            256409280,
+            256749826,
+            256475518
           ]
         }
       },
       "layer": "std",
       "output": "839561115142\n",
       "ratios": {
-        "spp/c": 1.216956301230638,
-        "spp/c_instructions": 1.6653428774623296,
-        "spp/rust": 0.664616870482057,
-        "spp/rust_instructions": 0.6826253577315348
+        "spp/c": 1.417364625263714,
+        "spp/c_instructions": 1.6654271331682904,
+        "spp/rust": 0.6887132615315503,
+        "spp/rust_instructions": 0.6826502043242155
       }
     },
     "programs/nbody": {
@@ -2059,62 +2063,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16200,
           "hash": "667729d6e9b4e40766f39337b77c9b637d60c1f98b2a3a12a03a565cc080f65a",
-          "instructions": 3205272887,
-          "wall_ns": 231596218,
+          "instructions": 3205195996,
+          "wall_ns": 331269321,
           "wall_ns_rounds": [
-            231596218,
-            239616606,
-            242599867,
-            240253893,
-            240273600
+            375129044,
+            331954140,
+            331627533,
+            331269321,
+            332535745
           ]
         },
         "rust": {
-          "executable_bytes": 1961352,
+          "executable_bytes": 1961344,
           "hash": "0cc0075680c52f85d732da038a698f039562dd9e35dea0c6216e4cc0acceab9d",
-          "instructions": 3130394678,
-          "wall_ns": 228607614,
+          "instructions": 3130316415,
+          "wall_ns": 333198410,
           "wall_ns_rounds": [
-            235888908,
-            228607614,
-            234497268,
-            235339924,
-            233474508
+            338195095,
+            333259732,
+            334761807,
+            333198410,
+            335228481
           ]
         },
         "spp": {
-          "executable_bytes": 98320,
-          "hash": "922148773c31afb0655d46078dd469de82adac1d3c6a5a11fc005ff18905f84a",
-          "instructions": 5510695020,
+          "executable_bytes": 97864,
+          "hash": "eea66577e547fc0a238b69bf5f2a43f23800b983b423b3d17cddae81ae78cd1d",
+          "instructions": 5510499908,
           "records": {
-            "executable.bytes": 98320,
-            "llvm.after_opt.blocks": 417,
+            "executable.bytes": 97864,
+            "llvm.after_opt.blocks": 457,
             "llvm.after_opt.functions": 21,
-            "llvm.after_opt.instructions": 2279,
-            "llvm.before_opt.blocks": 1096,
-            "llvm.before_opt.functions": 284,
-            "llvm.before_opt.instructions": 6367,
-            "object.bytes": 83264
+            "llvm.after_opt.instructions": 2385,
+            "llvm.before_opt.blocks": 1109,
+            "llvm.before_opt.functions": 270,
+            "llvm.before_opt.instructions": 6488,
+            "object.bytes": 82536
           },
-          "wall_ns": 353232752,
+          "wall_ns": 525181546,
           "wall_ns_rounds": [
-            353232752,
-            358916640,
-            357078681,
-            363717631,
-            361455350
+            541924826,
+            526417816,
+            525181546,
+            525457567,
+            537520974
           ]
         }
       },
       "layer": "core",
       "output": "-169075163\n-169083133\n",
       "ratios": {
-        "spp/c": 1.5252095006145567,
-        "spp/c_instructions": 1.719259237598886,
-        "spp/rust": 1.5451486755817327,
-        "spp/rust_instructions": 1.7603834617814924
+        "spp/c": 1.585361253540288,
+        "spp/c_instructions": 1.7192396080854209,
+        "spp/rust": 1.5761826294429195,
+        "spp/rust_instructions": 1.7603651444290178
       }
     },
     "programs/popcount": {
@@ -2124,62 +2128,62 @@
       ],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "1ba767d3e8cf7a6e62e5e5c683edb1af05e04869190d55e8fe0770a8b4a689f1",
-          "instructions": 2100271083,
-          "wall_ns": 105115354,
+          "instructions": 2100194828,
+          "wall_ns": 164933620,
           "wall_ns_rounds": [
-            105115354,
-            109552167,
-            112036189,
-            110040561,
-            110949090
+            164933620,
+            165146977,
+            165472252,
+            165067529,
+            165403589
           ]
         },
         "rust": {
-          "executable_bytes": 1951736,
+          "executable_bytes": 1951728,
           "hash": "65276fd1cc78a2861e9478ae31dd680bfaecbc2bfc15e32e7127a0b018481835",
-          "instructions": 2300393299,
-          "wall_ns": 104452756,
+          "instructions": 2300314997,
+          "wall_ns": 166480082,
           "wall_ns_rounds": [
-            104452756,
-            111196123,
-            107852717,
-            109191611,
-            106268787
+            166480082,
+            166676814,
+            166737425,
+            166532009,
+            166651117
           ]
         },
         "spp": {
-          "executable_bytes": 76464,
-          "hash": "bfaca292d6ff59aa342784623959dd4cb2617e76ab686bbf6de84a82c46f1ebb",
-          "instructions": 2300636405,
+          "executable_bytes": 80184,
+          "hash": "80bbd16c6925cb84ebdab9a83f174e8224673a8eeb1e6441ecce012fe6608cc4",
+          "instructions": 2300496497,
           "records": {
-            "executable.bytes": 76464,
-            "llvm.after_opt.blocks": 295,
+            "executable.bytes": 80184,
+            "llvm.after_opt.blocks": 335,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1573,
-            "llvm.before_opt.blocks": 1013,
-            "llvm.before_opt.functions": 264,
-            "llvm.before_opt.instructions": 5604,
-            "object.bytes": 67096
+            "llvm.after_opt.instructions": 1681,
+            "llvm.before_opt.blocks": 1024,
+            "llvm.before_opt.functions": 250,
+            "llvm.before_opt.instructions": 5706,
+            "object.bytes": 66472
           },
-          "wall_ns": 105802970,
+          "wall_ns": 166817534,
           "wall_ns_rounds": [
-            106440300,
-            105802970,
-            131645576,
-            109574851,
-            109756442
+            166943392,
+            166817534,
+            166885866,
+            166837073,
+            167104681
           ]
         }
       },
       "layer": "core",
       "output": "3200001878\n",
       "ratios": {
-        "spp/c": 1.0065415372144397,
-        "spp/c_instructions": 1.0953997432149571,
-        "spp/rust": 1.012926552172544,
-        "spp/rust_instructions": 1.000105680189603
+        "spp/c": 1.0114222558141877,
+        "spp/c_instructions": 1.095372898899454,
+        "spp/rust": 1.0020269812216935,
+        "spp/rust_instructions": 1.0000789022374053
       }
     },
     "programs/sieve": {
@@ -2187,62 +2191,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16136,
+          "executable_bytes": 16248,
           "hash": "ac0755dd2e4afb12126bdb7246f047e1c7a48b3886fe86df69cce938750c6195",
-          "instructions": 380838784,
-          "wall_ns": 38026491,
+          "instructions": 380762550,
+          "wall_ns": 50045476,
           "wall_ns_rounds": [
-            38026491,
-            39467802,
-            40796814,
-            40852828,
-            38831964
+            53860934,
+            52911471,
+            53826392,
+            50249239,
+            50045476
           ]
         },
         "rust": {
-          "executable_bytes": 1952496,
+          "executable_bytes": 1952488,
           "hash": "5d4cc72c03aa4de3a44ccfe4bb3ea0f84fe9c2e5ee7c73afa951ba64bf1e87ee",
-          "instructions": 437711332,
-          "wall_ns": 40431824,
+          "instructions": 437632809,
+          "wall_ns": 45985735,
           "wall_ns_rounds": [
-            40942373,
-            40431824,
-            41806134,
-            41907547,
-            47286189
+            51641962,
+            49130246,
+            49789465,
+            47350115,
+            45985735
           ]
         },
         "spp": {
-          "executable_bytes": 86448,
-          "hash": "89926814deccc5d9921042d00d28b47841629958dd2780816af105a90d664bf5",
-          "instructions": 857956120,
+          "executable_bytes": 86072,
+          "hash": "2abfddd3136321d3ddf8c473f7e644a1df4254fcdd99749a529cb74cb1b246b6",
+          "instructions": 541466396,
           "records": {
-            "executable.bytes": 86448,
-            "llvm.after_opt.blocks": 318,
+            "executable.bytes": 86072,
+            "llvm.after_opt.blocks": 356,
             "llvm.after_opt.functions": 20,
-            "llvm.after_opt.instructions": 1640,
-            "llvm.before_opt.blocks": 1191,
-            "llvm.before_opt.functions": 302,
-            "llvm.before_opt.instructions": 6593,
-            "object.bytes": 71248
+            "llvm.after_opt.instructions": 1774,
+            "llvm.before_opt.blocks": 1199,
+            "llvm.before_opt.functions": 285,
+            "llvm.before_opt.instructions": 6675,
+            "object.bytes": 70504
           },
-          "wall_ns": 47956218,
+          "wall_ns": 62656461,
           "wall_ns_rounds": [
-            47956218,
-            49682809,
-            50071545,
-            50346790,
-            50081159
+            67133638,
+            66514617,
+            67338544,
+            66787297,
+            62656461
           ]
         }
       },
       "layer": "std",
       "output": "1270607\n12272577818052\n",
       "ratios": {
-        "spp/c": 1.2611265656881145,
-        "spp/c_instructions": 2.2528065839008664,
-        "spp/rust": 1.1861007804149524,
-        "spp/rust_instructions": 1.960095746390226
+        "spp/c": 1.251990509591716,
+        "spp/c_instructions": 1.4220579098443373,
+        "spp/rust": 1.3625195074081125,
+        "spp/rust_instructions": 1.2372618891103295
       }
     },
     "programs/spectral-norm": {
@@ -2250,62 +2254,62 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16224,
+          "executable_bytes": 16336,
           "hash": "4130bb53820f19178d2f9c9ee7ba7b144319a534e892e1070fe842d049c2aed3",
-          "instructions": 2721987007,
-          "wall_ns": 153614739,
+          "instructions": 2721910622,
+          "wall_ns": 213963831,
           "wall_ns_rounds": [
-            153614739,
-            153982071,
-            157302413,
-            156843608,
-            156880544
+            215275891,
+            215074622,
+            215404532,
+            214989135,
+            213963831
           ]
         },
         "rust": {
-          "executable_bytes": 1954744,
+          "executable_bytes": 1954736,
           "hash": "30fbdb70d9ee12853eabf46ab50369115dd1c65451573aaf277d54a0fee52c85",
-          "instructions": 4161668984,
-          "wall_ns": 154666138,
+          "instructions": 4161587978,
+          "wall_ns": 215110998,
           "wall_ns_rounds": [
-            158467248,
-            156360194,
-            158792938,
-            155231039,
-            154666138
+            216334396,
+            217924352,
+            215763377,
+            217268436,
+            215110998
           ]
         },
         "spp": {
-          "executable_bytes": 95400,
-          "hash": "4b869d7d0ad05e293690b21d2ad8a520c7acd2ca31b406098e894254a4548aec",
-          "instructions": 5441583724,
+          "executable_bytes": 95328,
+          "hash": "9b3d2ec55a2f17bd1356a1133f14a36141d639bfee18b92af388984af17ffdaa",
+          "instructions": 5441415322,
           "records": {
-            "executable.bytes": 95400,
-            "llvm.after_opt.blocks": 418,
-            "llvm.after_opt.functions": 22,
-            "llvm.after_opt.instructions": 2026,
-            "llvm.before_opt.blocks": 1262,
-            "llvm.before_opt.functions": 329,
-            "llvm.before_opt.instructions": 6909,
-            "object.bytes": 84864
+            "executable.bytes": 95328,
+            "llvm.after_opt.blocks": 457,
+            "llvm.after_opt.functions": 21,
+            "llvm.after_opt.instructions": 2130,
+            "llvm.before_opt.blocks": 1272,
+            "llvm.before_opt.functions": 312,
+            "llvm.before_opt.instructions": 7008,
+            "object.bytes": 85824
           },
-          "wall_ns": 204222822,
+          "wall_ns": 284777137,
           "wall_ns_rounds": [
-            208864334,
-            208066893,
-            204222822,
-            208162056,
-            205589025
+            288011369,
+            284777137,
+            284830617,
+            284880010,
+            285176281
           ]
         }
       },
       "layer": "std",
       "output": "1274224152\n",
       "ratios": {
-        "spp/c": 1.3294480941701825,
-        "spp/c_instructions": 1.9991218584093704,
-        "spp/rust": 1.3204106900244705,
-        "spp/rust_instructions": 1.3075484246634643
+        "spp/c": 1.3309592358158888,
+        "spp/c_instructions": 1.9991160907413512,
+        "spp/rust": 1.3238613536626334,
+        "spp/rust_instructions": 1.3075334105071754
       }
     },
     "programs/startup": {
@@ -2313,73 +2317,73 @@
       "gaps": [],
       "languages": {
         "c": {
-          "executable_bytes": 16056,
+          "executable_bytes": 16168,
           "hash": "a647d7f9b0b065a1a6aba54d5d3def7b66136ad1d6d85db220b8f0dc02d9c3c0",
-          "instructions": 270938,
-          "wall_ns": 647696,
+          "instructions": 194668,
+          "wall_ns": 726789,
           "wall_ns_rounds": [
-            707626,
-            676269,
-            647696,
-            678002,
-            736365
+            794610,
+            757195,
+            766239,
+            726789,
+            733790
           ]
         },
         "rust": {
-          "executable_bytes": 1951008,
+          "executable_bytes": 1951000,
           "hash": "0f38cf6b92e10335c24ada59e305cb65c8edbb4c7906826cfc975aeddcbda958",
-          "instructions": 393153,
-          "wall_ns": 706945,
+          "instructions": 314853,
+          "wall_ns": 816523,
           "wall_ns_rounds": [
-            759253,
-            752394,
-            774477,
-            706945,
-            777822
+            891565,
+            844294,
+            828561,
+            816523,
+            857935
           ]
         },
         "spp": {
-          "executable_bytes": 75744,
-          "hash": "147df0f16f11ab7339e158059b98ca8d1bf83599fb49e5c2e74428b7fc3ca649",
-          "instructions": 635906,
+          "executable_bytes": 79464,
+          "hash": "727102727802ce8535445ac59f3805034b090ac91d4a33a549b9d935a386fc92",
+          "instructions": 496007,
           "records": {
-            "executable.bytes": 75744,
-            "llvm.after_opt.blocks": 291,
+            "executable.bytes": 79464,
+            "llvm.after_opt.blocks": 331,
             "llvm.after_opt.functions": 19,
-            "llvm.after_opt.instructions": 1549,
-            "llvm.before_opt.blocks": 997,
-            "llvm.before_opt.functions": 253,
-            "llvm.before_opt.instructions": 5478,
-            "object.bytes": 65592
+            "llvm.after_opt.instructions": 1657,
+            "llvm.before_opt.blocks": 1008,
+            "llvm.before_opt.functions": 239,
+            "llvm.before_opt.instructions": 5574,
+            "object.bytes": 65000
           },
-          "wall_ns": 924333,
+          "wall_ns": 1085753,
           "wall_ns_rounds": [
-            1270985,
-            979326,
-            966566,
-            963151,
-            924333
+            1489283,
+            1121385,
+            1098072,
+            1085753,
+            1242816
           ]
         }
       },
       "layer": "core",
       "output": "0\n",
       "ratios": {
-        "spp/c": 1.4271093228922211,
-        "spp/c_instructions": 2.3470535694513135,
-        "spp/rust": 1.3075034125709921,
-        "spp/rust_instructions": 1.6174517299880709
+        "spp/c": 1.4939040079032566,
+        "spp/c_instructions": 2.547963712577311,
+        "spp/rust": 1.3297273928597235,
+        "spp/rust_instructions": 1.5753605650891052
       }
     }
   },
   "keys": {
-    "cc": "Ubuntu clang version 23.1.6 (++20261116013850+5b10d2d74929-1~exp1~20261116133903.98)",
-    "cpu": "AMD EPYC 9V45 96-Core Processor",
-    "llvm": "23.1.6",
+    "cc": "Ubuntu clang version 23.1.8 (++20261201073802+07d1eed783f3-1~exp1~20261201193827.102)",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "llvm": "23.1.8",
     "rounds": 5,
-    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
-    "spp_commit": "8d3bcd42f8dffb847848366d0b7db125fce002f0",
-    "std_rev": "741c0f710e8e0d2eb7c45e6319fca5944f7f4a48",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "spp_commit": "7e159165371b652631db5512b86f8ebe804262e5",
+    "std_rev": "dd2417108fae72278777d89d1e503bcae6973fb5",
     "valgrind": "valgrind-3.28.0"
   },
   "kind": "runtime",
