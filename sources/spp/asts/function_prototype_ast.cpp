@@ -1135,10 +1135,12 @@ auto spp::asts::FunctionPrototypeAst::GetNonGnImpl() const -> FunctionPrototypeA
   return _NonGnImpl;
 }
 
-auto spp::asts::FunctionPrototypeAst::MarkAsAnnotation() -> void {
+auto spp::asts::FunctionPrototypeAst::MarkAsAnnotation(
+  AnnotationAst *definition) -> void {
   IMPORT_UTILS;
   // Mark this function prototype as an annotation, by adding the appropriate annotation to it.
   _AnnotationInfo = MakeUnique<annotation_utils::AnnotationInfo>();
+  _AnnotationInfo->Definition = definition;
 }
 
 auto spp::asts::FunctionPrototypeAst::GetAnnotationInfo() const -> analyse::utils::annotation_utils::AnnotationInfo* {
