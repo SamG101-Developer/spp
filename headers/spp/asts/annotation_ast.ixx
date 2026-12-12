@@ -9,6 +9,8 @@ import spp.utils.types;
 import std;
 
 use_common(AnnotationAst);
+use(spp::analyse::scopes, struct TypeSymbol);
+use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentGroupAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
@@ -93,12 +95,22 @@ private:
   /// Evaluate the annotation definition's "target" bitmask and check the ast
   /// this is applied to is one of its kinds. Safe to do it like this, because
   /// properties for builtins silently fail (fine) for non-matched asts.
-  auto _CheckTarget(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _CheckTarget(ScopeManager const *sm, CompilerMetaData *meta) -> void;
 
   /// Resolve "Builtin" from the annotation function's fully qualified name,
   /// which bypasses a "use" import of it. False if the function is not found
   /// yet.
   auto _ResolveBuiltin(ScopeManager const *sm) -> bool;
+
+  /// Set the visibility this annotation gives its ast ("_VisibilityOf"), if the
+  /// ast has one. Stage 4 applies it early; stage 5 again, once resolved.
+  auto _ApplyVisibility() -> void;
+
+  /// Mark the function this builtin annotation is applied to.
+  auto _MarkFun(FunctionPrototypeAst *fun) -> void;
+
+  /// Mark the class this builtin annotation is applied to, and its symbol.
+  auto _MarkCls(ClassPrototypeAst *cls, TypeSymbol *cls_sym) -> void;
 
   /// The convention a "!conv" names, raising an unknown identifier for a name
   /// no convention has. Null if it names none at all.
