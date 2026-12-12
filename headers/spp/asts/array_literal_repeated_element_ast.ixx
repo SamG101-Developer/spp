@@ -13,13 +13,12 @@ use_common(ArrayLiteralRepeatedElementAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, class Scope);
-use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
 /// The repeated array literal represents the [0; 3_uz] literal which copies, by
-/// bits, the provided element (so it must superimpose Copy), n amounts of times
-/// into the "Arr[T, n]" type.
+/// bits, the provided element (so it must superimpose Copy), n times into the
+/// "Arr[T, n]" type.
 SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   LiteralAst {
   SPP_GCC_VTABLE_FIX
@@ -63,14 +62,14 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   auto Stage7_AnalyseSemantics(
     ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
-  /// Check the memory integrity of the element (the size is a number so always
-  /// copyable). Todo: Do we need to check it?
+  /// Check the memory integrity of the element, and of the analysed size in its
+  /// own scope (a comp-time value, so only read, never moved).
   auto Stage8_CheckMemory(
     ScopeManager *sm, CompilerMetaData *meta) -> void override;
 
   /// Use the internal LLVM array type, which is what the standard library's
-  /// "Arr" type lowers to anyway, and create the array of values. Comptime and
-  /// runtime paths (create with values vs GEP).
+  /// "Arr" type lowers to anyway, and create the array of values: a constant
+  /// array if the element is constant, else stored into a stack slot.
   auto Stage11_CodeGen(
     ScopeManager *sm, CompilerMetaData *meta,
     LlvmCtx *ctx) -> llvm::Value* override;
@@ -95,7 +94,7 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// Arrays can be used ina runtime default context, only if all the element
+  /// Arrays can be used in a runtime default context, only if both the element
   /// and size are allowed to be used in a runtime default context.
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
@@ -115,21 +114,22 @@ private:
   Shared<TypeAst> _ArrayType;
 
   /// Step the walk past "_SizeScope", after the element's own scopes (it was
-  /// created after them).
-  auto SkipSizeScope(ScopeManager *sm) const -> void;
+  /// created after them), running "in_scope" once inside it first.
+  auto _SkipSizeScope(
+    ScopeManager *sm, FuncRef<void()> in_scope) const -> void;
 
   /// Store "llvm_elem" into each of the "n" slots of "llvm_arr" (of type
   /// "llvm_arr_ty") one by one: a few slots, cheaper than a loop.
   static auto _SmallBuild(
-    llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr, std::size_t n,
-    LlvmCtx *ctx) -> void;
+    llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr,
+    std::size_t n, LlvmCtx *ctx) -> void;
 
   /// Store "llvm_elem" into each of the "n" slots of "llvm_arr" by a loop:
   /// many slots, where a store each would be one per slot in the IR (70000
   /// of them made 24 MB).
   static auto _LargeBuild(
-    llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr, std::size_t n,
-    Str const &uid, LlvmCtx *ctx) -> void;
+    llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr,
+    std::size_t n, Str const &uid, LlvmCtx *ctx) -> void;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::ArrayLiteralRepeatedElementAst)
