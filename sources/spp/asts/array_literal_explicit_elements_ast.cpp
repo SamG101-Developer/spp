@@ -146,7 +146,6 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
 
   common_errors::RequireNotBorrowed(
     *z_type, *z_elem, "array element type", *sm);
-  common_errors::RequireNotVoid(*z_type, *z_elem, "array element", *sm->CurrentScope);
 
   // Check all elements have the same type as the "correct type". Skip the 0th
   // element if the element type was inferred from the 0th element.
