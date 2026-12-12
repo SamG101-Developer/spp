@@ -2,6 +2,7 @@
 """
 Decide, per gated job, whether a diff can move that job's result, from the globs in .github/change-gates.toml.
   - classify-changes.py           classify BASE_SHA..HEAD_SHA and write one output per gate
+                                  (all false, claude_only true, if HEAD_SHA's message has SPP_CI_CLAUDE_ONLY_TAG)
   - classify-changes.py check     validate the gates file against the tree and the changes jobs' outputs
 """
 
@@ -196,6 +197,20 @@ def pins_only(base: str, head: str, changed: list[str], scope: list[str]) -> boo
     return True
 
 
+def claude_only(head: str) -> bool:
+    """
+    Whether the head commit asks for the Claude review alone. Only
+    a caller that sets SPP_CI_CLAUDE_ONLY_TAG honours it, so a
+    squash-merged message that carries the tag cannot skip
+    post-merge.
+    :param head: The head commit.
+    :return: If the head commit's message has the tag.
+    """
+
+    tag = os.environ.get("SPP_CI_CLAUDE_ONLY_TAG", "")
+    return bool(tag and head) and tag in git("log", "-1", "--format=%B", head)
+
+
 def classify() -> None:
     """
     The function that the CI pipeline calls, which checks the
@@ -207,6 +222,17 @@ def classify() -> None:
     data, gates = load()
     base = os.environ.get("BASE_SHA", "")
     head = os.environ.get("HEAD_SHA", "")
+
+    # A claude-only push closes every gate; the caller fails its
+    # required check, so nothing merges on it.
+    only = claude_only(head)
+    emit("claude_only", only)
+    if only:
+        print("claude-only push; skipping every gated job")
+        emit("ci_pins_only", False)
+        for gate in gates:
+            emit(gate.name, False)
+        return
 
     # If the base failed to resolve, then don't fail, but assume
     # everything changed - all jobs will run.
@@ -277,8 +303,8 @@ def check() -> None:
     )
 
     # Every output a changes job reads must be one classify()
-    # writes: one per gate, plus ci_pins_only.
-    produced = {"ci_pins_only"} | {g.name for g in gates}
+    # writes: one per gate, plus ci_pins_only and claude_only.
+    produced = {"ci_pins_only", "claude_only"} | {g.name for g in gates}
 
     for caller in CALLERS:
         outputs = yaml.safe_load(caller.read_text())["jobs"]["changes"].get("outputs", {})

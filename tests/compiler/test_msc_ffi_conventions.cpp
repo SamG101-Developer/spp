@@ -1,8 +1,9 @@
 #include "test_macros.hpp"
 
-// "!conv" names the convention a class is laid out by, or a function is called with; "!ffi" implies "C". A name no
-// convention has is an unknown identifier, as is one that does not fit what it is on: a foreign convention on a
-// function implemented in s++, or a non-foreign one on an "!ffi" function or class.
+// "!conv" names the convention a class is laid out by, or a function is called with; "!ffi" sets "C". Annotations apply
+// top to bottom, so a "!conv" overrides an "!ffi" above it, and is overridden by one below it. A name no convention has
+// is an unknown identifier, as is one that does not fit what it is on: a foreign convention on a function implemented
+// in s++, or a non-foreign one on an "!ffi" function or class.
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   FfiConventions,
@@ -184,5 +185,16 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   !ffi
   !conv("C")
+  fun labs(x: S64) -> S64 { }
+)");
+
+// An "!ffi" below a "!conv" sets "C" over it, so the "spp" convention it named is not checked against "!ffi".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FfiConventions,
+  test_valid_ffi_after_conv_overrides_it,
+  R"(
+
+  !conv("spp")
+  !ffi
   fun labs(x: S64) -> S64 { }
 )");
