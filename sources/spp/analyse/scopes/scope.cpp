@@ -1389,7 +1389,7 @@ auto spp::analyse::scopes::Scope::FindHeadSymbol(
   TypeAst const &type, const bool exclusive) const -> TypeSymbol* {
   // To find the symbol for the head of a type, strip the
   // generics, find the stripped symbol, and pass through
-  // the "exclusive" flag.
+  // the "exclusive" flag. Todo: Rename to "FindTemplateSymbol".
   return FindTypeSymbol(type.WithoutGns().get(), exclusive);
 }
 
