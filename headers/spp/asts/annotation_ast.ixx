@@ -81,11 +81,6 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   SPP_ATTR_NODISCARD auto ConvName() const -> Str;
 
 private:
-  /// Evaluate the annotation definition's "target" bitmask and check the ast
-  /// this is applied to is one of its kinds. Safe to do it like this, because
-  /// properties for builtins silently fail (fine) for non-matched asts.
-  auto _CheckTarget(ScopeManager *sm, CompilerMetaData *meta) -> void;
-
   /// The target that this annotation is ie the function prototype defining it.
   /// For example, if "!public" is used, then the target is the "fun public()"
   /// function in annotations.spp.
@@ -95,10 +90,15 @@ private:
   /// function is found; stage 5 tries again if not.
   bool _BuiltinResolved = false;
 
+  /// Evaluate the annotation definition's "target" bitmask and check the ast
+  /// this is applied to is one of its kinds. Safe to do it like this, because
+  /// properties for builtins silently fail (fine) for non-matched asts.
+  auto _CheckTarget(ScopeManager *sm, CompilerMetaData *meta) -> void;
+
   /// Resolve "Builtin" from the annotation function's fully qualified name,
   /// which bypasses a "use" import of it. False if the function is not found
   /// yet.
-  auto _ResolveBuiltin(ScopeManager *sm) -> bool;
+  auto _ResolveBuiltin(ScopeManager const *sm) -> bool;
 
   /// The convention a "!conv" names, raising an unknown identifier for a name
   /// no convention has. Null if it names none at all.

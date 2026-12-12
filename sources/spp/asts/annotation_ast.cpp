@@ -3,6 +3,9 @@ module;
 #include <spp/analyse/macros.hpp>
 #include <spp/parse/macros.hpp>
 
+#define cls_sym \
+  sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)
+
 module spp.asts.annotation_ast;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
@@ -53,9 +56,9 @@ namespace spp::asts {
   using namespace spp::asts::utils;
   using namespace spp::analyse::utils;
 
-  /// The visibility a visibility annotation names, or "Nullopt" for any other
-  /// annotation. Casts between the builtin annotation name enum, and the known
-  /// visibility enum (1-to-1).
+  /// The visibility an annotation gives its ast, or "Nullopt" if it gives none.
+  /// The visibility builtins cast 1-to-1 to the visibility enum, and an "ffi"
+  /// function or class is public.
   static auto _VisibilityOf(
     annotation_utils::BuiltinAnnotation builtin) -> Opt<Visibility>;
 }
@@ -63,8 +66,11 @@ namespace spp::asts {
 /// [CHECKED]
 auto spp::asts::_VisibilityOf(
   const annotation_utils::BuiltinAnnotation builtin) -> Opt<Visibility> {
-  // The visibility builtins share Visibility's values.
+  // An "ffi" function or class is public, as it is what C names, or holds.
   using A = annotation_utils::BuiltinAnnotation;
+  if (builtin == A::kFfi) { return Visibility::kPublic; }
+
+  // The visibility builtins share Visibility's values.
   if (builtin < A::kPublic or builtin > A::kPrivate) { return Nullopt; }
   return static_cast<Visibility>(std::to_underlying(builtin));
 }
@@ -148,6 +154,7 @@ auto spp::asts::AnnotationAst::Stage2_GenTopLvlScopes(
   Ast::Stage2_GenTopLvlScopes(sm, meta);
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
   ScopeManager *sm, CompilerMetaData *) -> void {
   IMPORT_UTILS;
@@ -157,28 +164,22 @@ auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
   if (not _ResolveBuiltin(sm)) { return; }
   const auto func_ctx = _Ctx->To<FunctionPrototypeAst>();
 
-  // Early-apply the visibility annotations as some stage 5
-  // mechanics need it in asts that can have visibility. An "ffi"
-  // function or class is public: it is what C names, or holds.
-  const auto vis = Builtin == annotation_utils::BuiltinAnnotation::kFfi
-    ? Opt(Visibility::kPublic)
-    : _VisibilityOf(Builtin);
-  if (vis.has_value()) {
+  // Early-apply the visibility annotations (and "ffi", which implies public) as
+  // some stage 5 mechanics need it in asts that can have visibility.
+  if (const auto vis = _VisibilityOf(Builtin)) {
     if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) {
       vis_ctx->Visibility = {*vis, this};
     }
   }
 
-  // If this is a "!annotation" annotation, check that it is
-  // a valid target (unique for this ast), as a cmp function,
-  // so future steps can read off it properly. Root of all
-  // annotations.
+  // If this is a "!annotation" annotation, check that it is a valid target
+  // (unique for this ast), as a cmp function, so future steps can read off it
+  // properly. Root of all annotations.
   if (Builtin == annotation_utils::BuiltinAnnotation::kAnnotation) {
     RaiseIf<SppAnnotationTargetNotACmpFunctionError>(
       not(func_ctx and func_ctx->TokCmp),
       ERR_ARGS(*this, *_Ctx));
-    func_ctx->MarkAsAnnotation();
-    func_ctx->GetAnnotationInfo()->Definition = this;
+    func_ctx->MarkAsAnnotation(this);
   }
 }
 
@@ -186,71 +187,81 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   IMPORT_UTILS;
 
-  // Analyse the target identifier to ensure that it is valid
-  // (the "()" call is held apart, in "FnArgGroup").
+  // Analyse the target identifier to ensure that it is valid (the "()" call is
+  // held apart, in "FnArgGroup").
   {
     const auto _meta_guard = MetaGuard(meta);
     meta->IgnoreAccessModifierViolations = true;
     Name->Stage7_AnalyseSemantics(sm, meta);
   }
 
-  // Resolved in stage 4, unless its function was not found yet.
+  // Resolved in stage 4, unless its function was not found yet. Todo: Work out
+  // why this might be so we can simplify.
   if (not _BuiltinResolved) { _ResolveBuiltin(sm); }
 
-  // For the known builtin annotations, they will attempt to
-  // modify their contextual objects if possible, for required
-  // behaviour like virtual and abstract tags on function
-  // prototypes. If the context is incorrect, nothing happens,
-  // and a later stage will pickup the error, as there is a
-  // unified target-checking mechanism (custom and builtin).
+  // For the known builtin annotations, they will attempt to modify their
+  // contextual objects if possible, for required behaviour like virtual and
+  // abstract tags on function prototypes. If the context is incorrect, nothing
+  // happens, and a later stage will pick up the error.
   using A = annotation_utils::BuiltinAnnotation;
   const auto fun_ctx = _Ctx->To<FunctionPrototypeAst>();
   const auto cls_ctx = _Ctx->To<ClassPrototypeAst>();
+
   switch (Builtin) {
-    // An intrinsic function is a "builtin", and the compiler will
-    // generate raw LLVM IR for it. This typically leverages LLVM
-    // intrinsics, but sometimes involves larger functions that
-    // cannot be expression in S++ (pointer maths for example).
+    // An intrinsic function is a "builtin", and the compiler will generate raw
+    // LLVM IR for it. This typically leverages LLVM intrinsics, but sometimes
+    // involves larger functions that cannot be expression in S++.
     case A::kIntrinsic:
       if (fun_ctx) { fun_ctx->BuiltinAnnotation = this; }
       break;
 
-    // Mark a visibility-enabled ast with the visibility it names.
+    // Mark a visibility-enabled ast with the visibility it names. This is for
+    // when stage 4 was unable to do this.
     case A::kPublic:
     case A::kPackage:
     case A::kProtected:
     case A::kPrivate:
-      if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) { vis_ctx->Visibility = {*_VisibilityOf(Builtin), this}; }
+      if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) {
+        vis_ctx->Visibility = {*_VisibilityOf(Builtin), this};
+      }
       break;
 
-    // Mark a method as "virtual" (overridable) or "abstract" (to
-    // be overridden).
+    // Mark a method as "virtual" (overridable) or "abstract" (to be overridden
+    // otherwise the type is considered abstract).
     case A::kVirtualMethod:
       if (fun_ctx) { fun_ctx->VirtualAnnotation = this; }
       break;
+
     case A::kAbstractMethod:
       if (fun_ctx) { fun_ctx->AbstractAnnotation = this; }
       break;
 
-    // Mark a function as "ffi", additionally providing a linkage
-    // name, and a unit test as non-callable: both are public (an
-    // "ffi" one since stage 4). An "ffi" function or class takes
-    // the C convention, unless a "!conv" names another (checked
-    // against "ffi" in stage 7).
+    // Mark a function as "ffi", additionally providing a linkage name. A "ffi"
+    // function or class takes the C convention, unless a "!conv" names another.
+    // Function prototypes and class type symbols receive the ffi ABI changes.
     case A::kFfi:
+      // Function: log on prototype to postfix expression call operator target
+      // selection can get the ABI logic.
       if (fun_ctx) {
         fun_ctx->FfiAnnotation = this;
-        if (fun_ctx->DeclaredAbi == nullptr) { fun_ctx->DeclaredAbi = &codegen::GetCAbi(); }
+        if (fun_ctx->DeclaredAbi == nullptr) {
+          fun_ctx->DeclaredAbi = &codegen::GetCAbi();
+        }
       }
+
+      // Class: log on the class symbol because the marker block gets inherited
+      // by generic instantiations, and is a core pillar of the type system.
       if (cls_ctx) {
         cls_ctx->FfiAnnotation = this;
-        const auto cls_sym = sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name);
-        if (cls_sym->Markers.DeclaredAbi == nullptr) { cls_sym->Markers.DeclaredAbi = &codegen::GetCAbi(); }
+        if (const auto c = cls_sym; c->Markers.DeclaredAbi == nullptr) {
+          c->Markers.DeclaredAbi = &codegen::GetCAbi();
+        }
       }
       break;
 
-    // Name the convention a function is called with, or a class is
-    // laid out by. A name no convention has is an unknown one.
+    // Name the convention a function is called with, or a class is laid out by.
+    // A name no convention has is an unknown one. This can override the "!ffi"
+    // default C conventions.
     case A::kConv: {
       const auto abi = _NamedAbi();
       if (fun_ctx) {
@@ -259,54 +270,65 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
       }
       if (cls_ctx) {
         cls_ctx->ConvAnnotation = this;
-        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.DeclaredAbi = abi;
+        cls_sym->Markers.DeclaredAbi = abi;
       }
       break;
     }
+
+    // A unit test function is default-public, not private. This allows a single
+    // mock file to pull all the tests out and run them.
     case A::kTest:
       if (fun_ctx) { fun_ctx->TestAnnotation = this; }
       if (fun_ctx) { fun_ctx->Visibility = {Visibility::kPublic, this}; }
       break;
 
-    // Mark a class as a "zero type" (Todo: does this have an attr
-    // count check?), or as a thread hazard, so neither it nor
-    // anything holding one may cross a thread boundary.
+    // Mark a class as a "zero type". Todo: does this have an attr count check?
     case A::kZeroType:
       if (cls_ctx) {
-        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.ZeroType = true;
         cls_ctx->ZeroTypeAnnotation = this;
+        cls_sym->Markers.ZeroType = true;
       }
       break;
+
+    // Mark a class as a thread hazard, so neither it nor anything holding one
+    // may cross a thread boundary.
     case A::kThreadHazard:
-      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.ThreadHazard = true; }
-      break;
-    case A::kMustUse:
-      if (cls_ctx) { sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.MustUse = true; }
+      if (cls_ctx) { cls_sym->Markers.ThreadHazard = true; }
       break;
 
-    // Mark a class as a smart pointer: one "T" behind one "NonNull[T]" (checked in stage 7), so "P[Label]" coerces
-    // into "P[dyn W]" and "P[dyn W]" carries the vtable.
+    // Mark a class as "must use", meaning as a value is must be consumed, and
+    // not left to auto destruct; optional and result types use this.
+    case A::kMustUse:
+      if (cls_ctx) { cls_sym->Markers.MustUse = true; }
+      break;
+
+    // Mark a class as a smart pointer: one "T" behind one "NonNull[T]" (checked
+    // in stage 7), so "P[Label]" coerces into "P[dyn W]" and "P[dyn W]" carries
+    // the vtable.
     case A::kSmartPointer:
       if (cls_ctx) {
-        sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name)->Markers.SmartPointer = true;
         cls_ctx->SmartPointerAnnotation = this;
+        cls_sym->Markers.SmartPointer = true;
       }
       break;
 
-    // Mark a function's llvm inlining (which kind is read off
-    // "Builtin" at codegen), or its temperature.
+    // Mark a function's llvm inlining (which kind is read off "Builtin" at
+    // codegen).
     case A::kLlvmInline:
     case A::kLlvmAlwaysInline:
     case A::kLlvmNoInline:
       if (fun_ctx) { fun_ctx->InlineAnnotation = this; }
       break;
+
+    // Mark a function's llvm temperature, which is also read off the annotation
+    // for codegen.
     case A::kLlvmHot:
     case A::kLlvmCold:
       if (fun_ctx) { fun_ctx->TemperatureAnnotation = this; }
       break;
 
-    // A custom annotation, "!annotation" (stage 4), "!cfg" (before
-    // analysis) and "!versioned" (documentation) do nothing here.
+    // A custom annotation, "!annotation" (stage 4), "!cfg" (before analysis)
+    // and "!versioned" (documentation) do nothing here.
     default:
       break;
   }
@@ -440,41 +462,65 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     ERR_ARGS(*_Ctx, *this, *target));
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::_ResolveBuiltin(ScopeManager const *sm) -> bool {
+  // Use the outermost searcher to backtrack the namespace for the correct scope
+  // of the annotation name, to get the symbol. For "std::annotations::public",
+  // the "public" symbol is found in scopes "std" -> "annotations".
   const auto sym = sm->CurrentScope->FindVarSymbolOutermost(*Name).first;
   if (sym == nullptr) { return false; }
+
+  // Parse the symbols name into the annotation util that gets the fixed enum
+  // value for it, writing it into the class field. Cached for all stages.
   Builtin = analyse::utils::annotation_utils::BuiltinAnnotationOf(
     sym->FqName()->ToString());
   _BuiltinResolved = true;
   return true;
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::_ConvNameArg() const -> ExpressionAst const* {
-  // The name is "!conv"'s one argument, given by keyword or not.
+  // For "!conv" annotations, pull out the name argument, via either the keyword
+  // or position. Nullptr for no-args. This is only called for "!conv"
+  // annotations. Otherwise, nullptr. Todo: This might need to be more robust /
+  // future proofed.
   const auto keyword = FnArgGroup->At("name");
-  const auto arg = keyword != nullptr ? keyword : FnArgGroup->Args.empty() ? nullptr : FnArgGroup->Args.front().get();
+  const auto arg = keyword != nullptr
+    ? keyword
+    : FnArgGroup->Args.empty()
+    ? nullptr
+    : FnArgGroup->Args.front().get();
+
+  // Pull the value off of the argument. Keep it in the expression ast form.
   return arg != nullptr ? arg->Val.get() : nullptr;
 }
 
+/// [CHECKED]
 auto spp::asts::AnnotationAst::_NamedAbi() const -> Abi const* {
   IMPORT_UTILS;
-  // With no name, the call to "conv" this is checked as in stage 7
-  // reports the missing argument; anything but a literal names no
-  // convention it can be read from here.
+  using namespace spp::utils::strings;
+
+  // Get the potentially existing "name=" argument for the "!conv" annotation
+  // should this be a "!conv" annotation; return early if not.
   const auto arg = _ConvNameArg();
   if (arg == nullptr) { return nullptr; }
 
+  // Check we have a string here (standard analysis would pick it up but the
+  // check is needed here for the subsequent logic. Todo: Once enums are ready,
+  // this will be an enum value, not a string.
   const auto literal = arg->To<StringLiteralAst>();
   RaiseIf<SppIdentifierUnknownError>(
     literal == nullptr,
     ERR_ARGS(*arg, "convention (a string literal)"));
 
+  // Check the provided string is valid (can be found in the supported ABI
+  // registry. Todo: With enums, this will be automatically valid (following
+  // code won't be needed.
   const auto name = literal->CppVal();
   const auto abi = codegen::FindAbi(name);
-  if (abi == nullptr) {
-    Raise<SppIdentifierUnknownError>(
-      ERR_ARGS(*literal, "convention", spp::utils::strings::ClosestMatch(name, codegen::AbiNames())));
-  }
+  RaiseIf<SppIdentifierUnknownError>(
+    abi == nullptr,
+    ERR_ARGS(*literal, "convention", ClosestMatch(name, codegen::AbiNames())));
   return abi;
 }
 
