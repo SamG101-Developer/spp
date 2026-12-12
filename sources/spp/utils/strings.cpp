@@ -144,6 +144,23 @@ auto spp::utils::strings::NormaliseAnyString(
     | genex::to<Str>();
 }
 
+auto spp::utils::strings::IsSingleCharLiteral(
+  const StrView token_data)
+  -> bool {
+  // An escape is a backslash and one character, or "\x" and two hex digits;
+  // a UTF-8 scalar is as long as its lead byte says (an invalid lead is 1).
+  const auto content = StripLiteralQuotes(token_data);
+  if (content.empty()) { return false; }
+  const auto lead = static_cast<unsigned char>(content[0]);
+  const auto expected_len = lead == '\\' ? (content.size() >= 2 and content[1] == 'x' ? 4uz : 2uz)
+    : lead < 0x80u ? 1uz
+    : (lead >> 5) == 0x6u ? 2uz
+    : (lead >> 4) == 0xEu ? 3uz
+    : (lead >> 3) == 0x1Eu ? 4uz
+    : 1uz;
+  return content.size() == expected_len;
+}
+
 auto spp::utils::strings::DecodeCharLiteral(
   const StrView token_data)
   -> std::uint32_t {

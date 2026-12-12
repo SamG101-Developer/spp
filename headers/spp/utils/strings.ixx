@@ -9,14 +9,18 @@ namespace spp::utils::strings {
   /// Check if a character is alphanumeric (a-z, A-Z, 0-9) or an underscore.
   /// Inline, because the lexer asks it of every character.
   SPP_EXP_FUN SPP_ATTR_HOT inline auto IsAlNum(const char c) -> bool {
-    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_';
+    return (c >= 'a' and c <= 'z')
+      or (c >= 'A' and c <= 'Z')
+      or (c >= '0' and c <= '9')
+      or c == '_';
   }
 
   /// Find the closest match to "query" among "choices", or
   /// "Nullopt" if none is at least half alike ("SimilarityRatio"
   /// 0.5): a suggestion that shares less is no help. A choice the
   /// compiler generated ("$...") is never suggested.
-  SPP_EXP_FUN SPP_ATTR_COLD auto ClosestMatch(StrView query, Vec<Str> const &choices) -> Opt<Str>;
+  SPP_EXP_FUN SPP_ATTR_COLD auto ClosestMatch(
+    StrView query, Vec<Str> const &choices) -> Opt<Str>;
 
   auto Levenshtein(StrView s1, StrView s2) -> std::size_t;
 
@@ -35,11 +39,18 @@ namespace spp::utils::strings {
   /// "s2" the fractional part (no dot or type suffix), and
   /// "exp" the exponent (no "e" or type suffix), or empty when
   /// there is none.
-  SPP_EXP_FUN auto NormalizeFloatString(StrView s1, StrView s2, StrView exp = "") -> Str;
+  SPP_EXP_FUN auto NormalizeFloatString(
+    StrView s1, StrView s2, StrView exp = "") -> Str;
 
   /// Strip every underscore from a numeric string, so it can be
   /// read as a number ("utils::numbers").
   SPP_EXP_FUN auto NormaliseAnyString(StrView s1) -> Str;
+
+  /// Whether a single-quoted char literal token (quotes included) holds
+  /// exactly one character: an escape ("\n", or "\x0b"), or one UTF-8
+  /// scalar, whose length its lead byte gives. The same rules
+  /// "DecodeCharLiteral" reads it by.
+  SPP_EXP_FUN auto IsSingleCharLiteral(StrView token_data) -> bool;
 
   /// Decode a single-quoted char literal token (quotes
   /// included, e.g. "'a'") into its Unicode code point.
