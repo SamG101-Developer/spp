@@ -137,10 +137,6 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
   const auto elem_type = Elem->InferType(sm, meta);
   const auto elem_type_sym = Elem->InferTypeRef(sm, meta).Symbol;
 
-  // An array holds values, which "Void" is not (E75).
-  common_errors::RequireNotVoid(
-    *elem_type, *Elem, "array element", *sm->CurrentScope);
-
   // Ensure the element type is copyable, so that it can be repeated in the
   // array.
   RaiseIf<SppNonCopyableTypeError>(
