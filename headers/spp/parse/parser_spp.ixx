@@ -163,9 +163,7 @@ public:
   auto ParseSupImplementation() -> Unique<SupImplementationAst>;
   auto ParseSupMember() -> Unique<Ast>;
   auto ParseSupTypeStatement() -> Unique<TypeStatementAst>;
-  auto ParseSupCmpStatement() -> Unique<CmpStatementAst>;
 
-  auto ParseFunctionPrototype() -> Unique<FunctionPrototypeAst>;
   auto ParseSubroutinePrototype() -> Unique<SubroutinePrototypeAst>;
   auto ParseCoroutinePrototype() -> Unique<CoroutinePrototypeAst>;
   auto ParseFunctionImplementation() -> Unique<FunctionImplementationAst>;
@@ -310,10 +308,7 @@ public:
   auto ParseLetStatementInitializedExplicitType() -> Unique<TypeAst>;
   auto ParseLetStatementUninitialized() -> Unique<LetStatementAst>;
 
-  auto ParseGlobalUseStatement() -> Unique<UseStatementAst>;
-  auto ParseGlobalUseVarStatement() -> Unique<UseStatementVariableAst>;
   auto ParseGlobalTypeStatement() -> Unique<TypeStatementAst>;
-  auto ParseGlobalCmpStatement() -> Unique<CmpStatementAst>;
 
   auto ParseLocalVariable() -> Unique<LocalVariableAst>;
   auto ParseLocalVariableDestructureArray() -> Unique<LocalVariableDestructureArrayAst>;
@@ -436,7 +431,6 @@ public:
   auto ParseLexemeUpperIdentifier() -> Unique<TokenAst>;
 
   auto ParseNothing() -> Unique<TokenAst>;
-  auto ParseLeadingWhitespace() -> Unique<TokenAst>;
   auto ParseNewline() -> Unique<TokenAst>;
   auto ParseSpace() -> Unique<TokenAst>;
 
@@ -531,6 +525,60 @@ public:
   auto ParseTokenRaw(lex::RawTokenType tok, lex::SppTokenType mapped_tok) -> Unique<TokenAst>;
 
 private:
+  /// While set, "ParseTokenRaw" takes the next raw token as it stands, skipping no whitespace: the parts of one
+  /// lexical token after its first ("::", "->", "<<=", a number's "0x", ".", "_u8") are written together, so ": :"
+  /// is not "::". Set for a scope by "_GlueScope".
+  bool _Glued = false;
+
+  struct _GlueScope {
+    ParserSpp *Parser;
+    bool Was;
+    explicit _GlueScope(ParserSpp *parser) : Parser(parser), Was(parser->_Glued) { parser->_Glued = true; }
+    ~_GlueScope() { Parser->_Glued = Was; }
+    _GlueScope(_GlueScope const &) = delete;
+    auto operator=(_GlueScope const &) -> _GlueScope& = delete;
+  };
+
+  /// Skip the whitespace before a lexeme (none when glued), as "ParseTokenRaw" does before a token.
+  auto _SkipBlank() -> void;
+
+  /// Append the raw tokens from "_Pos" on, while "pred" holds for their type, to "out": the rest of a lexeme whose
+  /// first character was parsed. Each is checked before it is taken, so none can fail.
+  auto _TakeWhile(Str &out, auto &&pred) -> void {
+    while (pred(_Tokens[_Pos].Type)) { out += _Tokens[_Pos++].Data; }
+  }
+
+  /// The annotations before a module or "sup" member. The member's dispatcher parses them once and hands them to
+  /// each alternative, which moves them into its AST only once it has parsed; the public parsers of each member parse
+  /// their own and call the same body.
+  using Annotations = Vec<Unique<AnnotationAst>>;
+
+  auto _ParseFunctionPrototype(Annotations &annotations) -> Unique<FunctionPrototypeAst>;
+  auto _ParseSubroutinePrototype(Annotations &annotations) -> Unique<SubroutinePrototypeAst>;
+  auto _ParseCoroutinePrototype(Annotations &annotations) -> Unique<CoroutinePrototypeAst>;
+  auto _ParseClassPrototype(Annotations &annotations) -> Unique<ClassPrototypeAst>;
+  auto _ParseSupPrototypeFunctions(Annotations &annotations) -> Unique<SupPrototypeFunctionsAst>;
+  auto _ParseSupPrototypeExtension(Annotations &annotations) -> Unique<SupPrototypeExtensionAst>;
+
+  /// A statement parsed after its annotations, given them; null (and the annotations kept) if it did not parse.
+  template <typename T>
+  static auto _WithAnnotations(Annotations &annotations, Unique<T> &&statement) -> Unique<T> {
+    if (statement != nullptr) { statement->Annotations = std::move(annotations); }
+    return std::move(statement);
+  }
+
+  /// Whether the next token cannot start a number (not a sign or a digit). Every number alternative would then fail
+  /// at that token; the kinds they expect there are recorded directly instead (a sign, a digit, and with "prefixed"
+  /// a character, which a "0b"/"0o"/"0x" prefix's first character is tried as), so the error reads the same.
+  auto _RejectNonNumber(bool prefixed) -> bool;
+
+  /// An identifier: a letter of the case asked for, then letters, digits and underscores.
+  auto _ParseLexemeWord(bool upper) -> Unique<TokenAst>;
+
+  /// A quoted lexeme: its quotes and the characters between them.
+  auto _ParseLexemeQuoted(lex::RawTokenType quote, lex::SppTokenType quote_kind, lex::SppTokenType kind)
+    -> Unique<TokenAst>;
+
   /// Store error information about a discovered failure in the parsing.
   auto _StoreError(std::size_t pos, Str &&err_str) const -> bool;
 

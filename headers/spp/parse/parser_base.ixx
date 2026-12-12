@@ -33,6 +33,13 @@ protected:
   /// The length of the token set (cached).
   std::size_t _TokensLen = 0uz;
 
+  /// For each token index, the first index at or after it that is not whitespace ("Blank"), not a space, and not a
+  /// line feed: what a token's leading whitespace skips to, worked out once per file rather than on every attempt.
+  /// One entry more than the tokens, past the end mapping to itself.
+  Vec<std::uint32_t> _NextNonBlank;
+  Vec<std::uint32_t> _NextNonSpace;
+  Vec<std::uint32_t> _NextNonLineFeed;
+
   /// The local error builder.
   Unique<SyntacticErrorBuilder<SppSyntaxError>> _ErrorBuilder;
 

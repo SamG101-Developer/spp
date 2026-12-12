@@ -1,7 +1,7 @@
 ---
 name: runner-concurrency-and-cell-times
 description: "20 concurrent jobs (free) until ~2026-11-13, then 40 (Pro via the student pack); a PR run asks ~48 lane jobs + ~30 others; per-cell times"
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 The account's runner limit is 20 concurrent jobs, all OSes together (macOS 5 of them), until about 2026-11-13, when
@@ -46,7 +46,9 @@ nearest are #15460 (brew bottles there want macOS 27.2, the image was 27.0.1) an
 pressure never swaps). Image 20261207 (macOS 27.2.1, #15491) was rolling out the same day. Since then `gtest.sh` runs `.github/scripts/test/macos-load-probe.sh`
 on macOS: a snapshot before the tests (RAM, OS build, load, memory free %, swap, compressor and pageout counters, top
 processes), then a sample every 5 minutes and one at the end, all as `probe:` lines in the shard's log (`grep probe:`).
-Remove it once the xcode-27 slowdown is explained. **CI went back to macos-26 on 2026-12-08** (2 workers reverted to 3 with it; the probe and the Spotlight step stay).
+Removed 2026-12-09 (in git history if the slowdown needs measuring again). (Partly explained 2026-12-08: SPP-STL #152 made every test ~1.5x slower and +63% memory on
+every platform the same day, see [[every-compile-analyses-all-of-std]]; the xcode-27-vs-macos-26 comparison used a
+pre-#152 macos-26 baseline.) **CI went back to macos-26 on 2026-12-08** (2 workers reverted to 3 with it; the probe and the Spotlight step stay).
 
 **First probe output (2026-12-08, run 48131053018, xcode-27):** the memory compressor is thrashing. Over 35 minutes
 cumulative compressions went 67 GB → 458 GB and decompressions 32 → 213 GB (~190 MB/s compressed), with the compressor

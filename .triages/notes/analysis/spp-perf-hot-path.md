@@ -116,7 +116,10 @@ instances, with 514k scope copies in 5.5. Traced per instance (stderr lines in `
 (`FindOrMakeClsInstance`'s `declared_in`), so `NonNull[T=T]` is 297 class scopes, each attached with every block.
 Asked from sup blocks at stages 4-5 (46k of 53k): `std/linalg/matrix` about 12.5k, `Arr`'s
 `ext Add[Arr[T, m], Arr[T, (n + m)]]` about 6k (each open `Arr` makes new open `Arr`s), the numeric families
-(46-80 blocks each) about 11k. Stage 5.5
+(46-80 blocks each) about 11k. Reads of open instances' sups (temporary hooks at every `GetDirectSupScopes` caller, excluding the scope's
+own attach): 1,780 of 10,940 are never read (17k sup instances); following reads only from non-open attaches or
+from outside any attach, 6,770 would be read under lazy attach (29.7k sup instances), so attaching open instances
+on first read saves at most 23.5k of 63.6k sup instances (37%). Stage 5.5
 is 25.5% of samples (14% on 11-25), Stage 7 21.4%, page faults under `mi_page_free_list_extend` 15.7%. Attributed to
 the innermost attach frame, `MakeSupInstance`'s own work is about 18% of the run (re-analysing the instance's type
 ASTs 4.3%, `ReadVarSymbolTypes` 4.1%, `Scope::Scope` 3.6%, `BindInstance` 1.6%); matching blocks

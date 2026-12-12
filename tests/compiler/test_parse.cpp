@@ -1216,3 +1216,61 @@ SPP_TEST_SHOULD_FAIL_SYNTACTIC(
   cls Widget { }
   fun f(w: &dyn dyn Widget) -> Void { }
 )");
+
+// A token of several characters is written together: whitespace between its parts ends it, so ": :" is two colons,
+// not "::".
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseSpacedDoubleColon, R"(
+  fun f() -> Void { let a = std: :boolean::Bool() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseSpacedArrowRight, R"(
+  fun f() - > Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseSpacedEquals, R"(
+  fun f() -> Void { let a = 1 = = 1 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseSpacedShlAssign, R"(
+  fun f() -> Void { let mut a = 1
+  a << = 1 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseSpacedIntegerSuffix, R"(
+  fun f() -> Void { let a = 1 _u8 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseSpacedHexPrefix, R"(
+  fun f() -> Void { let a = 0x 1f }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseSpacedFloatSuffix, R"(
+  fun f() -> Void { let a = 1.5 _f32 }
+)");
+
+SPP_TEST_SHOULD_PASS_SYNTACTIC(
+  ParseGluedMultiCharacterTokens, R"(
+  fun f() -> Void {
+    let a = std::boolean::Bool()
+    let b = 1 == 1 and 1 != 2 and 1 <= 2 and 2 >= 1
+    let mut c = 1_u8
+    c <<= 1_u8
+    c **= 2_u8
+    let d = 0x1f + 0b101 + 0o17
+    let e = 1.5_f32
+  }
+)");
+
+// No "F256" type exists (LLVM has no 256-bit float), so "_f256" is no suffix: the parser's suffixes are the number
+// types' ("kNumberTypes").
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  ParseFloatSuffixF256, R"(
+  fun f() -> Void { let a = 1.5_f256 }
+)");
