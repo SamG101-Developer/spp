@@ -9,6 +9,7 @@ import spp.lex.lexer;
 import spp.parse.parser_spp;
 import spp.parse.errors.parser_error;
 import spp.utils.env;
+import spp.utils.errors;
 import spp.utils.files;
 import spp.utils.types;
 import std;
@@ -124,4 +125,26 @@ auto build_temp_project(spp::Str code, const bool add_main) -> spp::Map<spp::Str
 
   std::filesystem::current_path(cwd);
   return comp_time_constants;
+}
+
+
+/**
+ * Compile one module of code that should be rejected, and return the message its error carried as it left the compile,
+ * without asking for it.
+ */
+auto rejected_error_message(spp::Str code) -> spp::Opt<spp::Str> {
+  const auto cwd = std::filesystem::current_path();
+  EnsureTempProject();
+  std::filesystem::current_path(cwd / "../../tests/test_outputs");
+
+  // FinalMessage, not "what": "what" would render the message now, which is what is under test.
+  auto message = spp::Opt<spp::Str>();
+  try {
+    spp::ignore = spp::cli::RunCppGoogleTest(TestBuildMode(), "fun main() -> Void { }\n" + std::move(code));
+  }
+  catch (const spp::utils::errors::AbstractError &e) {
+    message = e.FinalMessage;
+  }
+  std::filesystem::current_path(cwd);
+  return message;
 }

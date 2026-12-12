@@ -44,6 +44,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Mangled names may change](build/mangled-names-may-change.md) — refactors may rename; check defines stay one-to-one
 - [Compiler probe harness](build/spp-probe-harness.md) — scratch fixture for one-file probes; pipes hide segfaults
 - [gtest-parallel crash reporting](build/gtest-parallel-crash-reporting.md) — segfaults say "killed by signal"
+- [SHOULD_FAIL ignores the error code](build/should-fail-does-not-check-error-code.md) — any semantic error passes a fail test; the error arg is only printed
 - [Test suite stage scope](build/spp-test-suite-stage-scope.md) — suite runs codegen + verify; LLVM context per compile (N1.12); identities cleared per compile (N1.13)
 - [Test harness std refresh](build/spp-test-harness-stale-std.md) — SppBootstrap.Fixture pulls once per run; run spp_tests from <build>/tests or it uses ~/tests/test_outputs
 - [Intrinsic removal order](build/std-intrinsic-removal-order.md) — keep a removed intrinsic registered until SPP-STL stops declaring it; else every gtest compile ICEs

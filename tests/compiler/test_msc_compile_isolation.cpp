@@ -41,3 +41,17 @@ TEST(TestCompileIsolation, test_same_named_class_laid_out_again_in_a_later_compi
   }
 )");
 }
+
+// An error renders its message on first use, from formatters its compile owns, and a teardown build (Debug, sanitizers,
+// coverage) frees the compile as it is let go of, before a caller has read the error. So an error has to be rendered
+// before it leaves the compile; in a Release build the parked compile hid a late render, which read freed formatters
+// only where teardown ran (the post-merge coverage lane, 2026-12-08).
+TEST(TestCompileIsolation, test_escaping_error_is_rendered_before_its_compile_is_let_go) {
+  const auto message = rejected_error_message(R"(
+  fun f() -> Void {
+    let x = Bool
+  }
+)");
+  ASSERT_TRUE(message.has_value()) << "the program compiled";
+  EXPECT_FALSE(message->empty()) << "the error left its compile unrendered";
+}
