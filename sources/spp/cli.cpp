@@ -1430,6 +1430,16 @@ auto spp::cli::RunCppGoogleTest(
   const auto c = StartCompile([&] {
     return compiler::Compiler::ForCppGoogleTest(mode, std::move(main_code));
   });
-  ignore = c->Compile();
+
+  // An error renders its message on first use, from the compile's formatters,
+  // and a teardown build frees the compile as "c" goes: render it before it
+  // leaves, so the caller's "what" reads no freed formatter.
+  try {
+    ignore = c->Compile();
+  }
+  catch (utils::errors::AbstractError const &e) {
+    ignore = e.what();
+    throw;
+  }
   return c->CompTimeConstants();
 }

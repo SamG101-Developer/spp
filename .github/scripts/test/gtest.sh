@@ -26,7 +26,6 @@ fi
 # upload steps expect them: tests/gtest-parallel-logs, as a
 # local tests/compiler/run.sh leaves them.
 log_dir="${PWD}/tests"
-probe="${PWD}/.github/scripts/test/macos-load-probe.sh"
 
 # The tests read and write their fixture relative to the cwd,
 # as tests/compiler/run.sh does.
@@ -66,18 +65,6 @@ if [ "$shard_count" -gt 1 ]; then
   echo "shard: ${shard_index} of ${shard_count}"
 fi
 
-# A binary that dies before main fails every test identically
-# and says nothing; on macOS, have lldb print where.
-if [ "$RUNNER_OS" = "macOS" ] && ! "$binary" --gtest_list_tests > /dev/null; then
-  echo "::error::$binary crashed while listing its tests"
-  otool -L "$binary" || true
-  # Exported libc++ symbols, and which image each binding lands in.
-  nm -m "$binary" | grep -m5 basic_stringstream || true
-  DYLD_PRINT_BINDINGS=1 "$binary" --gtest_list_tests 2>&1 | grep -m20 -E 'locale|stringstream' || true
-  xcrun lldb --batch -o run -k bt -k quit -- "$binary" --gtest_list_tests || true
-  exit 1
-fi
-
 # Seed the fixture serially, so the [vcs] clone happens once
 # where git is the only thing that can fail, rather than inside
 # whichever worker reaches it first.
@@ -91,25 +78,6 @@ if [ -n "${SPP_CI_GTEST_FILTER:-}" ]; then
   echo "filter: ${SPP_CI_GTEST_FILTER}"
 fi
 
-# macOS: memory and CPU load before and every 5 minutes during the
-# run, straight into the log so a timed-out cell keeps it.
-probe_pid=""
-if [ "$RUNNER_OS" = "macOS" ]; then
-  bash "$probe" snapshot || true
-  # The sleep is waited on, so a TERM ends it too rather than
-  # leaving it holding the log open.
-  (
-    trap 'kill "$nap" 2> /dev/null; exit 0' TERM
-    while :; do
-      sleep 300 &
-      nap=$!
-      wait "$nap"
-      bash "$probe" sample || true
-    done
-  ) &
-  probe_pid=$!
-fi
-
 status=0
 # shellcheck disable=SC2086
 python3 "$runner" \
@@ -118,11 +86,6 @@ python3 "$runner" \
   --workers="$workers" \
   ${filter_flags[@]+"${filter_flags[@]}"} \
   $shard_flags || status=$?
-
-if [ -n "$probe_pid" ]; then
-  kill "$probe_pid" 2> /dev/null || true
-  bash "$probe" sample || true
-fi
 
 # An empty vcs/ passes the compiler's structure validation, so
 # on its own it surfaces only as every std symbol being
