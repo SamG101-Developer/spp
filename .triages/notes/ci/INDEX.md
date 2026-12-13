@@ -43,6 +43,8 @@
 - [sccache expands response files](sccache-expands-response-files.md) — _all.ixx's 321 -fmodule-file args over 32767 chars on Windows (os error 206); clang-cl lane blocker
 - [clang-cl: -Wall is -Weverything](clang-cl-wall-is-weverything.md) — ~46k C++98-compat warnings; Warnings.cmake gives clang-cl /W4
 - [Defender already off on x64](windows-defender-already-off-x64.md) — windows-2025 x64 runs with real-time scan off (ARM on); exclusions can't speed the x64 shards
+- [Release versions are SemVer](release-versions-semver.md) — VERSION: SemVer 2.0.0, no +/v; python-semver in CI, Neargye/semver in self update; pre-releases need --version
+- [Advisory failures read green](advisory-failures-read-green.md) — continue-on-error hides a failure from checks, job and API; grep the job log for `failed: `
 - [clang-tidy CI job](clang-tidy-ci-job.md) — advisory in _analysis.yaml on the Linux Clang tree; PRs --since base, nightly full; shared scan script
 - [Claude review: project prompt](claude-review-project-prompt.md) — Opus on .github/review/prompt.md: areas in parallel, findings verified, summary always; replaced the generic plugin
 - [Windows 8 MB main stack](windows-8mb-main-stack.md) — /STACK:8388608 on spp_lib (INTERFACE): 1 MB default overflowed at 1000 nested comp-time calls on ARM64

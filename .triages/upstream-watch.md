@@ -44,6 +44,8 @@ Each entry gives:
 | U27 | LLVM             | SafeStack pointer accessor on Windows (DLLs cannot export TLS)  | 2026-11-25   |
 | U28 | GCC, clang, MSVC | P2243R0: C language linkage for templates (C++29, as a DR)      | 2026-11-25   |
 | U29 | LLVM             | SafeStack keeps a moved variable's debug location a frame slot  | 2026-11-25   |
+| U30 | Neargye/semver   | `std::hash<version>` spelled so GCC 17 parses it (#65)          | 2026-12-13   |
+| U31 | GCC              | Braced scalar `constexpr` local in a template ICE (PR 127395)   | 2026-12-13   |
 
 ## U1. LLVM: the new pass manager's codegen pipeline on every target
 
@@ -690,6 +692,37 @@ Each entry gives:
 - **Last checked:** 2026-11-25 (still a draft, with no reviewers or reviews: only the bot summary. It needs taking
   out of draft to be reviewed. Mergeable over `main` `c74ad751117c`; `SafeStack.cpp` since: #228169, #244099, #245007,
   none touching debug locations).
+
+## U30. Neargye/semver: `std::hash<version>` without a braced scalar `constexpr` local
+
+- **Library:** Neargye/semver (`include/semver.hpp`, the `std::hash<semver::version>` specialization).
+- **Want:** https://github.com/Neargye/semver/pull/65 merged: `static constexpr std::size_t hash_combine_constant{...};`
+  in place of `static constexpr auto hash_combine_constant = std::size_t{...};` (both `SIZE_MAX` branches).
+- **Why:** the old spelling hits U31, so GCC 17 trunk cannot compile any TU that includes `semver.hpp`, which spp's
+  `semver` wrapper module does (`spp self update`'s version parsing and ordering).
+- **Meanwhile:** `.github/dependencies.toml` pins the PR's commit on Sam's fork
+  (`SamG101-Developer/semver@9b17c8c4`, `fix/gcc17-hash-constant-ice`, on upstream `574883a`).
+- **Status (2026-12-13):** PR opened by Sam.
+- **Check:** `gh pr view 65 --repo Neargye/semver --json state,mergeCommit`.
+- **When it lands:** point the `semver` `[[library]]` at `https://github.com/Neargye/semver.git` and the merged commit;
+  the fork can then be deleted.
+- **Last checked:** 2026-12-13.
+
+## U31. GCC: a braced scalar `constexpr` local in a template ICEs
+
+- **Library:** GCC 17 (`gcc/cp/constexpr.cc`, `verify_ctor_sanity`; regression from r17-4199, `dad7275f7cc`, the first
+  PR126811 fix).
+- **Want:** https://gcc.gnu.org/bugzilla/show_bug.cgi?id=127395 fixed.
+- **Why:** `static constexpr auto c = std::size_t{1};` in any template ICEs at parse time; any third-party header
+  with it stops a GCC trunk build (see \[[gcc17-braced-scalar-constexpr-ice]\]). GCC 16 (CI's pin) is unaffected.
+- **Meanwhile:** spell the type (`static constexpr std::size_t c{1};`); upstream patches where a dependency has it (U30).
+- **Status (2026-12-13):** ASSIGNED (Iain Sandoe), six duplicates (protobuf, abseil, folly, ...); a draft fix was
+  withdrawn for a rework of PR126811, posted for review on 2026-10-05, not landed. `/usr/local/gcc-dev` (2026-11-25)
+  still ICEs.
+- **Check:** compile the one-liner above with the newest GCC trunk, or the PR's status via Bugzilla's REST API
+  (`/bugzilla/rest/bug/127395`; the HTML pages block automated fetches).
+- **When it lands:** nothing to change in spp; U30 stays worth merging for GCC 17.1 users before the fix ships.
+- **Last checked:** 2026-12-13.
 
 ## Resolved
 

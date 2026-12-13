@@ -7,6 +7,7 @@
 - [Boost multiprecision needs a GMF](boost-multiprecision-needs-gmf.md) — BigInt/BigDec arithmetic headers in GMF
 - [LLVM intrinsic overload arity](llvm-intrinsic-overload-arity.md) — multi-type intrinsics crash in the printer
 - [genex view gotchas](genex-view-gotchas.md) — zip/concat need to<Vec>; iota|transform breaks
+- [GCC 17 braced scalar constexpr ICE](gcc17-braced-scalar-constexpr-ice.md) — `constexpr auto c = T{x}` in a template ICEs trunk (PR 127395); write `constexpr T c{x}`
 - [clang 23 implicit-dtor ICE](clang23-implicit-dtor-ice.md) — GetVTTParameter segfault; out-of-line special members
 - [cppcheck vs noreturn Raise](cppcheck-unreachable-missingreturn.md) — missingReturn: guard clause; null-guard deref: inline suppress
 - [ruff format targets 3.14](ruff-format-targets-python-314.md) — strips except-tuple parens (PEP 758); SyntaxError on local 3.13
