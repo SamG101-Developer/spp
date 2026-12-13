@@ -205,6 +205,15 @@ cmake-flags = [
 ]
 
 [[library]]
+name = "semver"
+repo = "https://github.com/SamG101-Developer/semver.git"
+commit = "9b17c8c455a2d4d6f4e9271e7ef2f80662ea725f"
+cmake-flags = [
+  "-DSEMVER_OPT_BUILD_TESTS=OFF",
+  "-DSEMVER_OPT_BUILD_EXAMPLES=OFF",
+]
+
+[[library]]
 name = "small_vector"
 repo = "https://github.com/gharveymn/small_vector.git"
 commit = "efcab60e5360b699f45d2a44dcb9a79bba40c356"

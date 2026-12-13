@@ -36,6 +36,10 @@ env:
     productionresultssa9.blob.core.windows.net:443
   SPP_CI_EGRESS_UPLOADS: >-
     uploads.github.com:443
+  SPP_CI_EGRESS_UV: >-
+    files.pythonhosted.org:443
+    pypi.org:443
+    releases.astral.sh:443
 
 concurrency:
   group: post-merge
@@ -128,6 +132,7 @@ jobs:
     outputs:
       release: ${{ steps.gate.outputs.release }}
       version: ${{ steps.gate.outputs.version }}
+      prerelease: ${{ steps.gate.outputs.prerelease }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -136,12 +141,25 @@ jobs:
           disable-sudo: true
           allowed-endpoints: >
             ${{ env.SPP_CI_EGRESS_GITHUB }}
+            ${{ env.SPP_CI_EGRESS_UV }}
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
+
+      # python-semver checks and orders the version; uv installs it
+      # from the lockfile's release group. No cache: the group is
+      # one wheel, and the cache service is not on the allow-list.
+      - name: Set up Python and load pins
+        uses: ./.github/actions/setup-python
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: ${{ env.SPP_CI_PYTHON_VERSION }}
+          enable-cache: false
 
       - name: Resolve release version
         id: gate
@@ -410,6 +428,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.release-gate.outputs.version }}
+          PRERELEASE: ${{ needs.release-gate.outputs.prerelease }}
         run: bash .github/scripts/release/publish.sh
 
   # Ordered after the Linux GCC lane so it restores that run's

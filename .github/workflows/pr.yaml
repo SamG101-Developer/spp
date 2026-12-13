@@ -20,6 +20,10 @@ env:
     api.github.com:443
     objects.githubusercontent.com:443
     release-assets.githubusercontent.com:443
+  SPP_CI_EGRESS_UV: >-
+    files.pythonhosted.org:443
+    pypi.org:443
+    releases.astral.sh:443
 
 concurrency:
   # One group per PR branch / dispatch ref / merge-queue ref.
@@ -95,6 +99,7 @@ jobs:
           disable-sudo: true
           allowed-endpoints: >
             ${{ env.SPP_CI_EGRESS_GITHUB }}
+            ${{ env.SPP_CI_EGRESS_UV }}
 
       # Tags as well as history: the check refuses a version
       # that is already released, and a tag lookup that failed
@@ -105,6 +110,18 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
+
+      # python-semver checks and orders the version; uv installs it
+      # from the lockfile's release group. No cache: the group is
+      # one wheel, and the cache service is not on the allow-list.
+      - name: Set up Python and load pins
+        uses: ./.github/actions/setup-python
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: ${{ env.SPP_CI_PYTHON_VERSION }}
+          enable-cache: false
 
       # Run the check-version script, which is a shell script
       # to check that there is a version bump and a changelog
