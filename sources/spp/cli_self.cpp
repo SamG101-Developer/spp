@@ -9,6 +9,7 @@ import spp.utils.files;
 import spp.utils.shell;
 import spp.utils.types;
 import llvm;
+import semver;
 import std;
 
 /// The "spp self" commands, which manage this spp rather than a project.
@@ -75,10 +76,16 @@ namespace spp::cli {
   static auto RunLogged(
     Str const &command, Path const &log, StrView what) -> bool;
 
-  /// A version's numbers ("0.7.1" -> {0, 7, 1}), or none for anything that
-  /// is not a dotted run of whole numbers. Simple 3 number parser.
-  static auto VersionNumbers(
-    StrView version) -> Opt<Vec<std::uint64_t>>;
+  /// Whether "text" is a release version, parsed into "out": SemVer 2.0.0
+  /// without build metadata, so no "v" prefix and no "+..." suffix (a "+"
+  /// would let two tags name one version). Constant-evaluable, so the build
+  /// checks SPP_VERSION with it.
+  static constexpr auto ParseReleaseVersion(
+    StrView text, semver::version<> &out) -> bool;
+
+  /// "text" as a release version (see ParseReleaseVersion), or none.
+  static auto ReleaseVersion(
+    StrView text) -> Opt<semver::version<>>;
 
   /// The latest release's version: where "<base>/releases/latest" redirects
   /// to ("<base>/releases/tag/v0.7.1"), so no API is asked, and no rate limit
@@ -205,34 +212,25 @@ auto spp::cli::RunLogged(
   return false;
 }
 
-/// [CHECKED]
-auto spp::cli::VersionNumbers(StrView version) -> Opt<Vec<std::uint64_t>> {
-  // Start with an empty version vector and begin iterating until the end of the
-  // string has been reached.
-  auto numbers = Vec<std::uint64_t>();
-  while (true) {
-    // Find the first dot, and the numeric part upto that dot. Go from 0 because
-    // we substring the "version" string at the end of the loop.
-    const auto dot = version.find('.');
-    const auto part = version.substr(0, dot);
-    auto number = std::uint64_t{0};
-    const auto [end, ec] = std::from_chars(
-      part.data(), part.data() + part.size(), number);
-
-    // If the "part" is empty / there is an error code, then the version is
-    // invalid, so return Nullopt.
-    if (part.empty() or ec != std::errc{} or end != part.data() + part.size()) {
-      return Nullopt;
-    }
-
-    // Store the number, and if the "." is the end of the string, then return
-    // the number vector. This allows for any amount of numbers. Strip the
-    // parsed part from the version and continue iterating.
-    numbers.push_back(number);
-    if (dot == StrView::npos) { return numbers; }
-    version.remove_prefix(dot + 1);
-  }
+constexpr auto spp::cli::ParseReleaseVersion(
+  const StrView text, semver::version<> &out) -> bool {
+  return static_cast<bool>(semver::parse(text, out)) and out.build_metadata().empty();
 }
+
+auto spp::cli::ReleaseVersion(const StrView text) -> Opt<semver::version<>> {
+  auto version = semver::version<>();
+  if (not ParseReleaseVersion(text, version)) { return Nullopt; }
+  return version;
+}
+
+// The versions an update is compared against: a VERSION file that is not a
+// release version fails the build here, not "spp self update" at run time.
+static_assert(
+  [] { auto v = semver::version<>(); return spp::cli::ParseReleaseVersion(SPP_VERSION, v); }(),
+  "the VERSION file is not SemVer 2.0.0 without build metadata");
+static_assert(
+  [] { auto v = semver::version<>(); return spp::cli::ParseReleaseVersion(spp::cli::kFirstZippedRelease, v); }(),
+  "kFirstZippedRelease is not SemVer 2.0.0 without build metadata");
 
 /// [CHECKED]
 auto spp::cli::LatestVersion(
@@ -252,7 +250,7 @@ auto spp::cli::LatestVersion(
   constexpr auto kTag = StrView("/releases/tag/v");
   const auto at = url.rfind(kTag);
   auto version = at == Str::npos ? Str() : url.substr(at + kTag.size());
-  if (not VersionNumbers(version).has_value()) {
+  if (not ReleaseVersion(version).has_value()) {
     std::cerr
       << "Error: the latest release could not be read from '"
       << url << "'.\n";
@@ -757,30 +755,32 @@ auto spp::cli::HandleSelfUpdate(Opt<Str> const &version) -> bool {
   const auto scratch = ScratchDir();
   const auto [base, https_only] = ReleaseBase();
 
+  // Both parse: the build checks them (the static_asserts after ReleaseVersion).
   constexpr auto current = StrView(SPP_VERSION);
-  const auto current_numbers = VersionNumbers(current)
-    .value_or(Vec<std::uint64_t>());
+  const auto current_version = *ReleaseVersion(current);
+  const auto first_zipped = *ReleaseVersion(kFirstZippedRelease);
   auto target = Opt<Str>();
+  auto target_version = semver::version<>();
 
-  // When requesting a specific version, allow the optional "v" prefix, followed
-  // by the numbers.
+  // A specific version is written as the release names it: SemVer 2.0.0, with
+  // no "v" prefix and no build metadata.
   if (version.has_value()) {
-    auto wanted = version->starts_with('v') ? version->substr(1) : *version;
-    const auto numbers = VersionNumbers(wanted);
-    if (not numbers.has_value()) {
+    auto wanted = *version;
+    const auto parsed = ReleaseVersion(wanted);
+    if (not parsed.has_value()) {
       std::cerr // Target version validation.
         << "Error: '" << *version
-        << "' is not a version (one like 0.7.1).\n";
+        << "' is not a version (one like 1.0.0 or 1.0.0-rc.1).\n";
       return false;
     }
-    if (*numbers < *VersionNumbers(kFirstZippedRelease)) {
+    if (*parsed < first_zipped) {
       std::cerr // Must be newer or the first zipped release.
         << "Error: spp " << wanted << " predates " << kFirstZippedRelease
         << ", the first release 'spp self update' can install; "
         << "download it from " << base << "/releases instead.\n";
       return false;
     }
-    if (*numbers == current_numbers) {
+    if (*parsed == current_version) {
       std::cout // Must be different to the current version.
         << "spp " << current
         << " is already the version asked for.\n";
@@ -793,6 +793,7 @@ auto spp::cli::HandleSelfUpdate(Opt<Str> const &version) -> bool {
       return false;
     }
     target = std::move(wanted);
+    target_version = *parsed;
   }
 
   // If no specific version was provided, then get the latest version. This is
@@ -800,13 +801,14 @@ auto spp::cli::HandleSelfUpdate(Opt<Str> const &version) -> bool {
   else {
     target = LatestVersion(scratch, base, https_only);
     if (not target.has_value()) { return false; }
-    const auto ordered = current_numbers <=> *VersionNumbers(*target);
-    if (ordered == std::strong_ordering::equal) { // Already on the latest.
+    target_version = *ReleaseVersion(*target); // LatestVersion checked it.
+    const auto ordered = current_version <=> target_version;
+    if (std::is_eq(ordered)) { // Already on the latest.
       std::cout
         << "spp " << current << " is the latest release.\n";
       return true;
     }
-    if (ordered == std::strong_ordering::greater) { // Newer than the latest.
+    if (std::is_gt(ordered)) { // Newer than the latest.
       std::cout
         << "spp " << current << " is newer than the latest release "
         << "(" << *target << "); nothing to do.\n";
@@ -821,7 +823,7 @@ auto spp::cli::HandleSelfUpdate(Opt<Str> const &version) -> bool {
   const auto tag_url = base + "/releases/download/v" + *target + "/";
   const auto zip = scratch.Dir / zip_name;
   const auto sums = scratch.Dir / "SHA256SUMS";
-  const auto direction = current_numbers < *VersionNumbers(*target)
+  const auto direction = current_version < target_version
     ? "Updating"
     : "Downgrading";
   std::cout
