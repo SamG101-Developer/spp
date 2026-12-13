@@ -226,12 +226,12 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   // like "let x = x.something()" when rebinding symbol names.
   if (var_sym == nullptr) { Ice(*this, *sm->CurrentScope, "Target identifier has no symbol"); }
 
-  // Void identifiers could be created via generic
-  // implementation, to prevent any usages of it as this
-  // level too.
+  // A "Void" value is the one constant "{}", so nothing is read:
+  // a by-value "Void" parameter is stripped and has no slot to
+  // read from.
   if (var_sym->Type != nullptr
     and type_predicates::IsTypeVoid(var_sym->TypeRefIn(*sm->CurrentScope), *sm->CurrentScope)) {
-    return nullptr;
+    return codegen::VoidStructValue(ctx);
   }
 
   // A symbol with no address by this point is an internal

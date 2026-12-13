@@ -306,7 +306,12 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
     // dropping them left the builder.
     codegen::EmitTemporaryDrops(temporaries, sm, meta, ctx);
     codegen::EmitOuterDrops(_Drops.End, *this, sm, meta, ctx);
-    if (meta->LlvmPhi != nullptr) { meta->LlvmPhi->addIncoming(llvm_val, ctx->Builder.GetInsertBlock()); }
+
+    // A body ending in a statement is "Void": its edge carries the one "Void" value.
+    if (meta->LlvmPhi != nullptr) {
+      meta->LlvmPhi->addIncoming(
+        llvm_val != nullptr ? llvm_val : codegen::VoidStructValue(ctx), ctx->Builder.GetInsertBlock());
+    }
     ctx->Builder.CreateBr(meta->LlvmEndBB);
   }
 

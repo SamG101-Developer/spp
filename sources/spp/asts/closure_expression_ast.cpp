@@ -403,7 +403,8 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     })
     | genex::to<Vec>();
   llvm_param_types.insert(llvm_param_types.begin(), ctx->Builder.getPtrTy());
-  const auto llvm_ret_ty = codegen::GetLlvmTypeOf(TypeRef::Of(*_TrueRetType, *sm->CurrentScope), ctx);
+  const auto llvm_ret_ty = codegen::DeclaredReturnType(
+    codegen::GetLlvmTypeOf(TypeRef::Of(*_TrueRetType, *sm->CurrentScope), ctx), ctx);
 
   // A "..a: T" parameter is never C varargs, as for a function: the call passes the trailing arguments as one tuple,
   // through a fixed-arity type.

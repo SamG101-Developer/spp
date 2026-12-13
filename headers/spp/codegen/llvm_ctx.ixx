@@ -35,8 +35,11 @@ SPP_EXP_CLS struct spp::codegen::LlvmCtx {
   Vec<Pair<analyse::scopes::TypeKey const*, llvm::Function*>> DynDropThunks;
 
   /// The LLVM builder currently in use. Used to build all LLVM items, into the
-  /// "Module" field.
-  llvm::IRBuilder<> Builder;
+  /// "Module" field. Each instruction it inserts is checked to handle no llvm
+  /// "void" value ("Void" is "{}", and only a function's return is "void"), so a
+  /// path that would make one stops with an internal error there, rather than
+  /// as a crash or invalid IR further on.
+  llvm::IRBuilder<llvm::ConstantFolder, llvm::IRBuilderCallbackInserter> Builder;
 
   /// The module's debug info, when "[binary.debug] info" asks for any; its
   /// builder, the one compile unit the module is, a file per source path a

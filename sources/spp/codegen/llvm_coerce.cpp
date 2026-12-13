@@ -342,10 +342,7 @@ auto spp::codegen::CoerceToSlot(
   // code - but it still has to be valid IR, so it stands in as
   // poison of the type the consumer expects.
   if (llvm_val != nullptr and source.IsNever and not target.IsNever) {
-    if (const auto target_llvm_type = GetLlvmTypeOf(target, ctx);
-      not IsValuelessType(target_llvm_type)) {
-      return llvm::PoisonValue::get(target_llvm_type);
-    }
+    return llvm::PoisonValue::get(GetLlvmTypeOf(target, ctx));
   }
   if (llvm_val == nullptr or target.Symbol == nullptr or source.Symbol == nullptr) { return llvm_val; }
 
@@ -392,7 +389,6 @@ auto spp::codegen::CoerceToSlot(
         and IsLargeAggregate(target_llvm_type, ctx->Module.get());
       auto elems = Vec<ElemCoercion>();
       for (auto i = 0uz; i < target_args.size(); ++i) {
-        if (IsValuelessType(GetLlvmTypeOf(target_args[i], ctx))) { continue; }
         elems.emplace_back(ElemCoercion{
           .From = GetPhysicalFieldIndex(*source.Symbol->LlvmInfo, i),
           .Into = GetPhysicalFieldIndex(*target.Symbol->LlvmInfo, i), .Target = target_args[i],

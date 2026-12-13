@@ -293,3 +293,32 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret [case c { 1_u8 } else { 2_u8 }; 3_uz]
   }
 )");
+
+// "Void" is a zero-sized type: an array of them is laid out with no storage, its length intact.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ArrayLiteralRepeatedElementAst,
+  test_valid_void_element, R"(
+  fun v() -> Void { }
+  fun f() -> Void {
+    let a = [v(); 2_uz]
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ArrayLiteralRepeatedElementAst,
+  test_valid_void_element_through_an_inferred_generic, R"(
+  fun v() -> Void { }
+  fun f[T: std::copy::Copy](x: T) -> Void { let a = [x; 2_uz] }
+  fun g() -> Void { f(v()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ArrayLiteralRepeatedElementAst,
+  test_valid_void_element_in_a_cmp_function, R"(
+  cmp fun v() -> Void { }
+  cmp fun f() -> S32 {
+    let a = [v(); 2_uz]
+    ret 1_s32
+  }
+  cmp k: S32 = f()
+)");

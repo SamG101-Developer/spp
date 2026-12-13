@@ -105,7 +105,6 @@ use(spp::analyse::errors, struct SppDestructureGenericAmbiguousError);
 use(spp::analyse::errors, struct SppStaticCallReceiverAmbiguousError);
 use(spp::analyse::errors, struct SppGenericArgumentTooManyError);
 use(spp::analyse::errors, struct SppMissingMainFunctionError);
-use(spp::analyse::errors, struct SppInvalidVoidValueError);
 use(spp::analyse::errors, struct SppBorrowLifetimeIncreaseError);
 use(spp::analyse::errors, struct SppInvalidCompTimeOperationError);
 use(spp::analyse::errors, struct SppGenericConstraintError);
@@ -718,10 +717,6 @@ SPP_EXP_CLS struct spp::analyse::errors::SppGenericArgumentTooManyError final : 
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMissingMainFunctionError final : SemanticError {
   explicit SppMissingMainFunctionError();
-};
-
-SPP_EXP_CLS struct spp::analyse::errors::SppInvalidVoidValueError final : SemanticError {
-  explicit SppInvalidVoidValueError(Ast const &expr, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppBorrowLifetimeIncreaseError final : SemanticError {

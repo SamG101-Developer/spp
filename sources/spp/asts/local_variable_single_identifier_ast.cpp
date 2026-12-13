@@ -228,11 +228,10 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     : codegen::GetLlvmTypeOf(slot_ref, ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
-  // Void could have been introduced via a generic implementation,
-  // so just prevent allocas from Void types.
-  const auto is_void = codegen::IsValuelessType(llvm_type);
+  // A "Void" binding gets its slot too ("{}", no storage), so it
+  // can be assigned, borrowed and captured like any other.
   auto alloca = var_sym->LlvmInfo->Alloca;
-  if (alloca == nullptr and not is_void) {
+  if (alloca == nullptr) {
     alloca = codegen::LlvmEntryAlloca(llvm_type, "local.alloca" + Name->Val + "." + uid, ctx);
     var_sym->LlvmInfo->Alloca = alloca;
 
@@ -253,7 +252,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   // parameter has no initializer expression to codegen - its
   // value is an already-generated llvm::Argument, so that takes
   // priority over evaluating "init.Value".
-  if (init.Precomputed != nullptr and not is_void) {
+  if (init.Precomputed != nullptr) {
     ctx->Builder.CreateStore(init.Precomputed, alloca);
   }
   else if (init.Value != nullptr) {
@@ -280,15 +279,12 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     // A "!" value ("let y = loop true { .. }") never arrives, so
     // there is nothing to coerce or store.
     const auto diverged = llvm_val == nullptr;
-    if (not is_void and not borrows and not diverged) {
+    if (not borrows and not diverged) {
       llvm_val = codegen::CoerceToSlot(
-        llvm_val, slot_ref, value_ref, *sm,
-        "local.variant" + uid, ctx);
+        llvm_val, slot_ref, value_ref, *sm, "local.variant" + uid, ctx);
     }
 
-    // Skip storing Void (created via generic implementation
-    // analysis).
-    if (not is_void and not diverged) { ctx->Builder.CreateStore(llvm_val, alloca); }
+    if (not diverged) { ctx->Builder.CreateStore(llvm_val, alloca); }
   }
 
   // A binding that can be moved is shown from here, once it holds its value

@@ -606,8 +606,8 @@ auto spp::codegen::DebugTypeOf(
       });
     }
 
-    // Structures, below. "Void" and an unlaid type have no llvm type, so never
-    // reach here.
+    // Structures, below: "Void" is the empty one ("{}"). An unlaid type has no
+    // llvm type, so never reaches here.
     case TypeShape::FnPair:
     case TypeShape::Generated:
     case TypeShape::Tuple:

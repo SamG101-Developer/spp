@@ -1020,7 +1020,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicBinop(
   // an operand is only usable as it arrives when its own parameter says it is - applying the operation to the two
   // addresses instead asks where the operands live rather than what they are, and for two distinct temporaries that
   // folds to a constant.
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   const auto operand_of = [&](llvm::Value *arg, FunctionParameterAst const &param) {
     if (param.Type->GetConvention() == nullptr) { return arg; }
     const auto value_ty = ParamType(sm, param, ctx);
@@ -1033,7 +1033,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicBinop(
   // A shift is the one binary operation whose two operands are separately typed in the source ("bit_shl[T, U](this: T,
   // by: U)"), because a shift distance is a count rather than a value of the thing being shifted. It is passed as it
   // is: "EmitCheckedShift" checks it at its own width before narrowing it to the shifted value's type.
-  ctx->Builder.CreateRet(ApplyBinOp(ctx, op, lhs, rhs));
+  EmitFnReturn(ApplyBinOp(ctx, op, lhs, rhs), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleIntrinsicBinopAssign(
@@ -1047,7 +1047,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicUnop(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, const UnOp op) -> void {
   const auto fn = DeclaredFn(proto);
   const auto operand = fn->arg_begin();
-  ctx->Builder.CreateRet(ApplyUnOp(ctx, op, operand));
+  EmitFnReturn(ApplyUnOp(ctx, op, operand), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleIntrinsicUnopAssign(
@@ -1064,7 +1064,7 @@ auto spp::codegen::fn_impls::EmitAssignInPlace(
   const auto uid = "." + utils::Uid();
   const auto this_ptr = DeclaredFn(proto)->arg_begin();
   const auto loaded = ctx->Builder.CreateLoad(
-    ParamType(sm, *proto->FnParamGroup->GetAllParams()[0], ctx), this_ptr, "intrinsic.assign.loaded" + uid);
+    ParamType(sm, *proto->FnParamGroup->GetDeclaredParams()[0], ctx), this_ptr, "intrinsic.assign.loaded" + uid);
   ctx->Builder.CreateStore(apply(loaded), this_ptr);
   ctx->Builder.CreateRetVoid();
 }
@@ -1074,7 +1074,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicConv(
   // "ty" (per the dispatcher) is the function's declared RETURN type - the conversion's destination. The source
   // (operand) type is read off the function's own single parameter instead, since conversions genuinely go from one
   // type to a different one (e.g. "S32 -> F64"), unlike every other builder here where operand type == return type.
-  const auto param = proto->FnParamGroup->GetAllParams()[0];
+  const auto param = proto->FnParamGroup->GetDeclaredParams()[0];
   const auto src_ty = GetLlvmTypeOf(ParamSym(sm, *param)->TypeRefIn(*sm->CurrentScope).WithoutConvention(), ctx);
   const auto fn = DeclaredFn(proto);
   const auto operand = fn->arg_begin();
@@ -1093,7 +1093,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicConv(
   }
   const auto result = ApplyConvOp(ctx, op, operand, ty);
   if (FloatChecksOn() and ConversionCanOverflow(op, src_ty, ty)) { EmitFloatCheck(ctx, FloatOp::Convert, {}, result); }
-  ctx->Builder.CreateRet(result);
+  EmitFnReturn(result, ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleIntrinsicIsConst(
@@ -1106,7 +1106,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicIsConst(
   const auto result = is_float
     ? ctx->Builder.CreateFCmpOEQ(operand, llvm::ConstantFP::get(operand_ty, value), name)
     : ctx->Builder.CreateICmpEQ(operand, llvm::ConstantInt::get(operand_ty, static_cast<std::uint64_t>(value)), name);
-  ctx->Builder.CreateRet(result);
+  EmitFnReturn(result, ctx);
 }
 
 auto spp::codegen::fn_impls::AtomicOrderingOf(
@@ -1141,7 +1141,7 @@ auto spp::codegen::fn_impls::SimpleAtomicFetchRmw(
 
   // "val" is the only non-"self" parameter; the ordering is a generic parameter. "fetch_not" (an "Atom[Bool]") has
   // none: it is "fetch_xor(true)".
-  const auto val_params = proto->FnParamGroup->GetNonSelfParams();
+  const auto val_params = proto->FnParamGroup->GetDeclaredNonSelfParams();
   const auto val_arg = val_params.empty()
     ? llvm::ConstantInt::getTrue(*ctx->Context)
     : MemOpsValue(sm, *val_params[0], val_ty, ctx, "atomic.fetch.operand");
@@ -1163,12 +1163,12 @@ auto spp::codegen::fn_impls::SimpleAtomicFetchRmw(
     const auto true_val = llvm::ConstantInt::getTrue(*ctx->Context);
     ctx->Builder.CreateCondBr(val_arg, flip_bb, set_bb);
     ctx->Builder.SetInsertPoint(flip_bb);
-    ctx->Builder.CreateRet(FromAtomic(ctx, rmw(AtomicRmwOp::Xor, true_val), val_ty));
+    EmitFnReturn(FromAtomic(ctx, rmw(AtomicRmwOp::Xor, true_val), val_ty), ctx);
     ctx->Builder.SetInsertPoint(set_bb);
-    ctx->Builder.CreateRet(FromAtomic(ctx, rmw(AtomicRmwOp::Xchg, true_val), val_ty));
+    EmitFnReturn(FromAtomic(ctx, rmw(AtomicRmwOp::Xchg, true_val), val_ty), ctx);
     return;
   }
-  ctx->Builder.CreateRet(FromAtomic(ctx, rmw(op, val_arg), val_ty));
+  EmitFnReturn(FromAtomic(ctx, rmw(op, val_arg), val_ty), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleCheckedFloatMath(
@@ -1229,7 +1229,7 @@ auto spp::codegen::fn_impls::SimpleCheckedFloatMath(
     }();
     EmitFloatCheck(ctx, op, by_zero, result);
   }
-  ctx->Builder.CreateRet(result);
+  EmitFnReturn(result, ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleIntrinsicCall(
@@ -1238,7 +1238,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicCall(
   const auto fn = DeclaredFn(proto);
   auto args = Vec<llvm::Value*>();
   for (auto &arg : fn->args()) { args.emplace_back(&arg); }
-  ctx->Builder.CreateRet(ctx->Builder.CreateIntrinsic(intrinsic, {ty}, args, {}, "intrinsic.result" + uid));
+  EmitFnReturn(ctx->Builder.CreateIntrinsic(intrinsic, {ty}, args, {}, "intrinsic.result" + uid), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleOverflowPair(
@@ -1256,7 +1256,7 @@ auto spp::codegen::fn_impls::SimpleOverflowPair(
   // rather than returned as whatever anonymous pair they were computed as - llvm compares struct types by identity,
   // not by layout, so an alike-looking "{T, i1}" is still a different type.
   const auto [value, overflowed] = EmitOverflowPair(ctx, op, lhs, rhs);
-  ctx->Builder.CreateRet(BuildAggregate(ret_ty, {{0, value}, {1, overflowed}}, "intrinsic.packed" + uid, ctx));
+  EmitFnReturn(BuildAggregate(ret_ty, {{0, value}, {1, overflowed}}, "intrinsic.packed" + uid, ctx), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleFloatRaised(
@@ -1273,14 +1273,14 @@ auto spp::codegen::fn_impls::SimpleFloatRaised(
     : ApplyBinOp(ctx, op, operands[0], operands[1]);
   const auto raised = EmitFloatNotFinite(ctx, result);
 
-  ctx->Builder.CreateRet(BuildAggregate(ret_ty, {{0, result}, {1, raised}}, "intrinsic.packed" + uid, ctx));
+  EmitFnReturn(BuildAggregate(ret_ty, {{0, result}, {1, raised}}, "intrinsic.packed" + uid, ctx), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleBitCount(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, const llvm::Intrinsic::IndependentIntrinsics intrinsic) -> void {
   // "ty" (per the dispatcher) is the return type "U32" - "T" is read off the "value" parameter instead, as each count
   // is declared at, and counts in, the operand's width.
-  const auto value_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  const auto value_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
   const auto value_ty = ParamType(sm, *value_param, ctx);
 
   // "ctlz" and "cttz" take whether zero is poison, and it is not:
@@ -1291,7 +1291,7 @@ auto spp::codegen::fn_impls::SimpleBitCount(
   auto args = Vec<llvm::Value*>{fn->arg_begin()};
   if (intrinsic != llvm::Intrinsic::ctpop) { args.emplace_back(ctx->Builder.getFalse()); }
   const auto count = ctx->Builder.CreateIntrinsic(intrinsic, {value_ty}, args, {}, "intrinsic.result" + uid);
-  ctx->Builder.CreateRet(ctx->Builder.CreateZExtOrTrunc(count, ty, "intrinsic.count" + uid));
+  EmitFnReturn(ctx->Builder.CreateZExtOrTrunc(count, ty, "intrinsic.count" + uid), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleFunnelShift(
@@ -1300,7 +1300,7 @@ auto spp::codegen::fn_impls::SimpleFunnelShift(
   // ("fshl[T, U](hi: T, lo: T, by: U)"), and llvm wants it as "T". The intrinsic takes it modulo the width, so a wider
   // one is reduced modulo the width first: truncating alone keeps it modulo 2^w, which only agrees for a power-of-two
   // width (llvm folds the "urem" to a mask there).
-  const auto by_param = proto->FnParamGroup->GetNonSelfParams()[2];
+  const auto by_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[2];
   const auto by_ty = ParamType(sm, *by_param, ctx);
 
   const auto uid = "." + utils::Uid();
@@ -1338,7 +1338,7 @@ auto spp::codegen::fn_impls::SimpleWideMul(
   const auto high = ctx->Builder.CreateTrunc(
     ctx->Builder.CreateLShr(product, width, "intrinsic.shifted" + uid), elem_ty, "intrinsic.high" + uid);
 
-  ctx->Builder.CreateRet(BuildAggregate(ret_ty, {{0, low}, {1, high}}, "intrinsic.packed" + uid, ctx));
+  EmitFnReturn(BuildAggregate(ret_ty, {{0, low}, {1, high}}, "intrinsic.packed" + uid, ctx), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleBytesMask(
@@ -1352,7 +1352,7 @@ auto spp::codegen::fn_impls::SimpleBytesMask(
     Ice(std::format("bytes mask lane count must be 1 to 64 (a U64 mask), not {}", lanes));
   }
 
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   const auto uid = "." + utils::Uid();
   const auto i8_ty = llvm::Type::getInt8Ty(*ctx->Context);
   const auto vec_ty = llvm::FixedVectorType::get(i8_ty, static_cast<unsigned>(lanes));
@@ -1369,7 +1369,7 @@ auto spp::codegen::fn_impls::SimpleBytesMask(
     : ctx->Builder.CreateICmpSLT(bytes, llvm::Constant::getNullValue(vec_ty), "bytes.mask.hits" + uid);
   const auto bits = ctx->Builder.CreateBitCast(
     hits, llvm::IntegerType::get(*ctx->Context, static_cast<unsigned>(lanes)), "bytes.mask.bits" + uid);
-  ctx->Builder.CreateRet(ctx->Builder.CreateZExtOrTrunc(bits, ty, "bytes.mask" + uid));
+  EmitFnReturn(ctx->Builder.CreateZExtOrTrunc(bits, ty, "bytes.mask" + uid), ctx);
 }
 
 auto spp::codegen::fn_impls::SimplePrefetch(
@@ -1382,7 +1382,7 @@ auto spp::codegen::fn_impls::SimplePrefetch(
     Ice(std::format("prefetch locality must be 0 to 3, not {}", locality));
   }
 
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   const auto i32_ty = llvm::Type::getInt32Ty(*ctx->Context);
   const auto t_ast = TypeIdentifierAst::FromString("T");
   const auto elem_ty = GetLlvmTypeOf(TypeRef::Of(*t_ast, *sm->CurrentScope), ctx);
@@ -1550,10 +1550,10 @@ auto spp::codegen::fn_impls::SimpleDynNarrow(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, const bool yields) -> void {
   // The parameter ("w: &dyn Base" or "p: NonNull[dyn Base]") holds the "{data, vtable}" pair in its slot: the data
   // pointer is the borrow of (or pointer to) the concrete type, unchecked (the caller has checked, "is_exactly").
-  const auto pair = MemOpsValue(sm, *proto->FnParamGroup->GetAllParams()[0], FatPtrType(ctx), ctx, "dyn.narrow.pair");
+  const auto pair = MemOpsValue(sm, *proto->FnParamGroup->GetDeclaredParams()[0], FatPtrType(ctx), ctx, "dyn.narrow.pair");
   const auto data = ctx->Builder.CreateExtractValue(pair, {0}, "dyn.narrow.data");
   if (yields) { YieldRaw(data, sm, meta, ctx); }
-  else { ctx->Builder.CreateRet(data); }
+  else { EmitFnReturn(data, ctx); }
 }
 
 auto spp::codegen::fn_impls::StdDynamicIsExactly(
@@ -1563,10 +1563,10 @@ auto spp::codegen::fn_impls::StdDynamicIsExactly(
   const auto derived = TypeRef::Of(*TypeIdentifierAst::FromString("Derived"), *sm->CurrentScope);
   const auto base = TypeRef::Of(*TypeIdentifierAst::FromString("Base"), *sm->CurrentScope);
   const auto pair = MemOpsValue(
-    sm, *proto->FnParamGroup->GetAllParams()[0], FatPtrType(ctx), ctx, "dyn.is_exactly.pair");
+    sm, *proto->FnParamGroup->GetDeclaredParams()[0], FatPtrType(ctx), ctx, "dyn.is_exactly.pair");
   const auto vtable = ctx->Builder.CreateExtractValue(pair, {1}, "dyn.is_exactly.vtable");
   const auto expected = DynVtableFor(derived, base, *sm, ctx);
-  ctx->Builder.CreateRet(ctx->Builder.CreateICmpEQ(vtable, expected, "dyn.is_exactly"));
+  EmitFnReturn(ctx->Builder.CreateICmpEQ(vtable, expected, "dyn.is_exactly"), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleCoroNonNullFwd(
@@ -1599,7 +1599,7 @@ auto spp::codegen::fn_impls::SimpleCoroViewSlice(
   // Extract the "from" and "upto" from the symbol's alloca storage in the symbol table. Taken from the parameters
   // without "self", because "self" is a parameter too - indexing the whole group reads "self" as "from" and "from" as
   // "upto", which slices from wherever the view happens to be stored.
-  const auto value_params = proto->FnParamGroup->GetNonSelfParams();
+  const auto value_params = proto->FnParamGroup->GetDeclaredNonSelfParams();
   const auto from_alloca = ParamSym(sm, *value_params[0])->LlvmInfo->Alloca;
   const auto upto_alloca = ParamSym(sm, *value_params[1])->LlvmInfo->Alloca;
 
@@ -1709,7 +1709,7 @@ auto spp::codegen::fn_impls::SimpleCoroViewIndex(
   // Extract the "index" from the symbol's alloca storage in the symbol table. Taken from the parameters without
   // "self", because "self" is a parameter too - indexing the whole group reads "self" as the index, and steps into
   // the view by wherever it happens to be stored.
-  const auto idx_alloca = ParamSym(sm, *proto->FnParamGroup->GetNonSelfParams()[0])->LlvmInfo->Alloca;
+  const auto idx_alloca = ParamSym(sm, *proto->FnParamGroup->GetDeclaredNonSelfParams()[0])->LlvmInfo->Alloca;
 
   // The element being indexed lives in the buffer the view spans, not in the view itself, so the view's own fields
   // have to be read to reach it: its data pointer to step from, its length to check against.
@@ -1742,7 +1742,7 @@ auto spp::codegen::fn_impls::StdArrayNew(
   -> void {
   // The array starts out uninitialized rather than zero-filled; callers that need defined contents go through
   // "new_filled"/"fill", which "mem_set" over this value afterwards.
-  ctx->Builder.CreateRet(llvm::UndefValue::get(ty));
+  EmitFnReturn(llvm::UndefValue::get(ty), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleConst(
@@ -1759,7 +1759,7 @@ auto spp::codegen::fn_impls::SimpleLimit(
   // signedness is read off the resolved return type ("S32" vs "U32") rather than "ty".
   if (ty->isFloatingPointTy()) {
     const auto largest = llvm::APFloat::getLargest(ty->getFltSemantics(), not max);
-    ctx->Builder.CreateRet(llvm::ConstantFP::get(*ctx->Context, largest));
+    EmitFnReturn(llvm::ConstantFP::get(*ctx->Context, largest), ctx);
     return;
   }
   const auto is_signed = analyse::utils::type_predicates::IsTypeSignedInteger(*proto->ReturnType, *sm->CurrentScope);
@@ -1767,7 +1767,7 @@ auto spp::codegen::fn_impls::SimpleLimit(
   const auto limit = max
     ? (is_signed ? llvm::APInt::getSignedMaxValue(bits) : llvm::APInt::getMaxValue(bits))
     : (is_signed ? llvm::APInt::getSignedMinValue(bits) : llvm::APInt::getMinValue(bits));
-  ctx->Builder.CreateRet(llvm::ConstantInt::get(ty, limit));
+  EmitFnReturn(llvm::ConstantInt::get(ty, limit), ctx);
 }
 
 // =========================================================================================================
@@ -1777,7 +1777,7 @@ auto spp::codegen::fn_impls::SimpleLimit(
 auto spp::codegen::fn_impls::SimpleSaturatingShift(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *, const bool is_signed) -> void {
   const auto fn = DeclaredFn(proto);
-  ctx->Builder.CreateRet(EmitSaturatingShift(ctx, is_signed, fn->arg_begin(), fn->arg_begin() + 1));
+  EmitFnReturn(EmitSaturatingShift(ctx, is_signed, fn->arg_begin(), fn->arg_begin() + 1), ctx);
 }
 
 // =========================================================================================================
@@ -1793,13 +1793,13 @@ auto spp::codegen::fn_impls::StdIntrinsicsBswap(
   const auto fn = DeclaredFn(proto);
   const auto width = ty->getIntegerBitWidth();
   if (width == 8) {
-    ctx->Builder.CreateRet(fn->arg_begin());
+    EmitFnReturn(fn->arg_begin(), ctx);
     return;
   }
   if (width % 16 != 0) { Ice(std::format("bswap of a {}-bit integer: not a whole number of byte pairs", width)); }
 
-  ctx->Builder.CreateRet(
-    ctx->Builder.CreateIntrinsic(llvm::Intrinsic::bswap, {ty}, {fn->arg_begin()}, {}, "intrinsic.result" + uid));
+  EmitFnReturn(
+    ctx->Builder.CreateIntrinsic(llvm::Intrinsic::bswap, {ty}, {fn->arg_begin()}, {}, "intrinsic.result" + uid), ctx);
 }
 
 auto spp::codegen::fn_impls::StdDebugBreakpointInternal(
@@ -1820,7 +1820,7 @@ auto spp::codegen::fn_impls::SimpleThreeWayCmp(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty, const bool is_signed) -> void {
   // Both operands are declared "&T", so they arrive as pointers and the values have to be read out of them before
   // the comparison intrinsic - which takes the integers themselves - can be handed anything.
-  const auto this_param = proto->FnParamGroup->GetAllParams()[0];
+  const auto this_param = proto->FnParamGroup->GetDeclaredParams()[0];
   const auto operand_ty = ParamType(sm, *this_param, ctx);
 
   const auto uid = "." + utils::Uid();
@@ -1829,7 +1829,7 @@ auto spp::codegen::fn_impls::SimpleThreeWayCmp(
   const auto rhs = ctx->Builder.CreateLoad(operand_ty, fn->arg_begin() + 1, "intrinsic.rhs" + uid);
   const auto result = ctx->Builder.CreateIntrinsic(
     is_signed ? llvm::Intrinsic::scmp : llvm::Intrinsic::ucmp, {ty, operand_ty}, {lhs, rhs}, {}, "intrinsic.result" + uid);
-  ctx->Builder.CreateRet(result);
+  EmitFnReturn(result, ctx);
 }
 
 // =========================================================================================================
@@ -1842,7 +1842,7 @@ auto spp::codegen::fn_impls::StdIntrinsicsFpclass(
   -> void {
   // "(value: T, flag: S32) -> Bool"; "ty" (per the dispatcher) is the return type "Bool" (i1) - "T" is read off the
   // "value" parameter instead.
-  const auto value_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  const auto value_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
   const auto value_ty = ParamType(sm, *value_param, ctx);
 
   const auto uid = "." + utils::Uid();
@@ -1876,7 +1876,7 @@ auto spp::codegen::fn_impls::StdIntrinsicsFpclass(
   const auto result = ctx->Builder.CreatePHI(ty, kClassCount + 1, "intrinsic.result" + uid);
   for (auto const &[val, bb] : incoming) { result->addIncoming(val, bb); }
   result->addIncoming(llvm::ConstantInt::get(ty, 0), other_bb);
-  ctx->Builder.CreateRet(result);
+  EmitFnReturn(result, ctx);
 }
 
 // =========================================================================================================
@@ -1899,7 +1899,7 @@ auto spp::codegen::fn_impls::StdCffiCClosureFrom(
   // captures - so this reads the pair back out under the other name. Nothing is copied, and nothing can be: the
   // environment's size is not in the closure's type, which is why it is heap allocated where it is built.
   const auto uid = "." + utils::Uid();
-  const auto value_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  const auto value_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
 
   // Both sides are two pointers, but they are different named struct types, and llvm holds a return to the exact one
   // the function declares - so the fields are read out of the closure and put back into "CClosure"'s own type.
@@ -1934,16 +1934,8 @@ auto spp::codegen::fn_impls::StdNonNullRead(
   const auto uid = "." + utils::Uid();
   const auto data_ptr = LoadSelf(sm, ctx, "non_null.read.data_ptr" + uid).Ptr;
 
-  // Add a Void guard to cover all eventualities of the generic
-  // instantiation of intrinsic functions. Use the special return
-  // void instruction in this case.
-  if (IsValuelessType(ty)) {
-    ctx->Builder.CreateRetVoid();
-    return;
-  }
-
   const auto val = ctx->Builder.CreateLoad(ty, data_ptr, "non_null.read.val" + uid);
-  ctx->Builder.CreateRet(val);
+  EmitFnReturn(val, ctx);
 }
 
 auto spp::codegen::fn_impls::StdNonNullWrite(
@@ -1956,7 +1948,7 @@ auto spp::codegen::fn_impls::StdNonNullWrite(
   // instantiation of intrinsic functions. In this case, a Void
   // generic arg means the param is removed from the signature.
   // Use the special return void instruction in this case.
-  const auto value_params = proto->FnParamGroup->GetNonSelfParams();
+  const auto value_params = proto->FnParamGroup->GetDeclaredNonSelfParams();
   if (value_params.empty()) {
     ctx->Builder.CreateRetVoid();
     return;
@@ -1980,14 +1972,14 @@ auto spp::codegen::fn_impls::StdNonNullRaw(
   const auto data_ptr = ctx->Builder.CreateLoad(ptr_ty, self_ptr, "non_null.raw.data_ptr");
 
   // "Ptr" and "NonNull" are both pointers: the same bits.
-  ctx->Builder.CreateRet(data_ptr);
+  EmitFnReturn(data_ptr, ctx);
 }
 
 auto spp::codegen::fn_impls::StdNonNullRetype(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
   // The same pointer under another pointee type ("erase_type", "cast").
   const auto self_ptr = LoadSelf(sm, ctx, "non_null.retype.self").Ptr;
-  ctx->Builder.CreateRet(self_ptr);
+  EmitFnReturn(self_ptr, ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleNonNullOffsetBytes(
@@ -1995,7 +1987,7 @@ auto spp::codegen::fn_impls::SimpleNonNullOffsetBytes(
   // "self" by value: its slot holds the address. The offset stays inside the allocation (std moves between a block's
   // header and its value), so the step is "inbounds" and the result non-null.
   const auto self_ptr = LoadSelf(sm, ctx, "non_null.offset_bytes.self").Ptr;
-  const auto n_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  const auto n_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
   auto n = MemOpsValue(sm, *n_param, TargetSizeType(*ctx->Context), ctx, "non_null.offset_bytes.n");
   if (backwards) { n = ctx->Builder.CreateNeg(n, "non_null.offset_bytes.neg"); }
   ctx->Builder.CreateRet(ctx->Builder.CreateInBoundsGEP(
@@ -2012,14 +2004,10 @@ auto spp::codegen::fn_impls::SimpleNonNullOffset(
   }
   const auto self_ptr = LoadSelf(sm, ctx, "non_null.offset.self").Ptr;
   const auto elem_ty = GetLlvmTypeOf(t_ref, ctx);
-  if (IsValuelessType(elem_ty)) {
-    ctx->Builder.CreateRet(self_ptr);
-    return;
-  }
-  const auto n_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  const auto n_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
   auto n = MemOpsValue(sm, *n_param, TargetSizeType(*ctx->Context), ctx, "non_null.offset.n");
   if (backwards) { n = ctx->Builder.CreateNeg(n, "non_null.offset.neg"); }
-  ctx->Builder.CreateRet(ctx->Builder.CreateInBoundsGEP(elem_ty, self_ptr, n, "non_null.offset"));
+  EmitFnReturn(ctx->Builder.CreateInBoundsGEP(elem_ty, self_ptr, n, "non_null.offset"), ctx);
 }
 
 auto spp::codegen::fn_impls::SimpleNonNullPointeeLayout(
@@ -2028,15 +2016,15 @@ auto spp::codegen::fn_impls::SimpleNonNullPointeeLayout(
   // of the "{data, vtable}" pair.
   const auto t_ref = TypeRef::Of(*TypeIdentifierAst::FromString("T"), *sm->CurrentScope);
   if (not analyse::utils::type_predicates::IsTypeDyn(t_ref, *sm->CurrentScope)) {
-    ctx->Builder.CreateRet(llvm::ConstantInt::get(ty, align ? AlignOf(*sm, t_ref) : SizeOf(*sm, t_ref)));
+    EmitFnReturn(llvm::ConstantInt::get(ty, align ? AlignOf(*sm, t_ref) : SizeOf(*sm, t_ref)), ctx);
     return;
   }
   const auto self_ptr = LoadSelf(sm, ctx, "non_null.pointee.self").Ptr;
   const auto pair = ctx->Builder.CreateLoad(FatPtrType(ctx), self_ptr, "non_null.pointee.pair");
   using analyse::utils::dyn_dispatch::kVtableAlignSlot;
   using analyse::utils::dyn_dispatch::kVtableSizeSlot;
-  ctx->Builder.CreateRet(
-    LoadVtableSlot(pair, align ? kVtableAlignSlot : kVtableSizeSlot, ty, "non_null.pointee.layout", ctx));
+  EmitFnReturn(
+    LoadVtableSlot(pair, align ? kVtableAlignSlot : kVtableSizeSlot, ty, "non_null.pointee.layout", ctx), ctx);
 }
 
 auto spp::codegen::fn_impls::StdNonNullDropPointee(
@@ -2068,13 +2056,13 @@ auto spp::codegen::fn_impls::StdNonNullDangling(
   const auto t_ast = TypeIdentifierAst::FromString("T");
   const auto align = AlignOf(*sm, TypeRef::Of(*t_ast, *sm->CurrentScope));
   const auto size_ty = TargetSizeType(*ctx->Context);
-  ctx->Builder.CreateRet(ctx->Builder.CreateIntToPtr(llvm::ConstantInt::get(size_ty, align), ty, "non_null.dangling"));
+  EmitFnReturn(ctx->Builder.CreateIntToPtr(llvm::ConstantInt::get(size_ty, align), ty, "non_null.dangling"), ctx);
 }
 
 auto spp::codegen::fn_impls::StdPtrNull(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void {
   // The null pointer, from nothing the caller passes.
-  ctx->Builder.CreateRet(llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ty)));
+  EmitFnReturn(llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(ty)), ctx);
 }
 
 auto spp::codegen::fn_impls::StdPtrIsNull(
@@ -2083,7 +2071,7 @@ auto spp::codegen::fn_impls::StdPtrIsNull(
   const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto self_ptr = LoadSelf(sm, ctx, "ptr.is_null.self").Ptr;
   const auto value = ctx->Builder.CreateLoad(ptr_ty, self_ptr, "ptr.is_null.value");
-  ctx->Builder.CreateRet(ctx->Builder.CreateIsNull(value, "ptr.is_null"));
+  EmitFnReturn(ctx->Builder.CreateIsNull(value, "ptr.is_null"), ctx);
 }
 
 auto spp::codegen::fn_impls::StdPtrAddr(
@@ -2093,7 +2081,7 @@ auto spp::codegen::fn_impls::StdPtrAddr(
   const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto self_ptr = LoadSelf(sm, ctx, "ptr.addr.self").Ptr;
   const auto value = ctx->Builder.CreateLoad(ptr_ty, self_ptr, "ptr.addr.value");
-  ctx->Builder.CreateRet(ctx->Builder.CreatePtrToInt(value, ty, "ptr.addr"));
+  EmitFnReturn(ctx->Builder.CreatePtrToInt(value, ty, "ptr.addr"), ctx);
 }
 
 auto spp::codegen::fn_impls::StdNonNullFromMut(
@@ -2102,27 +2090,27 @@ auto spp::codegen::fn_impls::StdNonNullFromMut(
   // address. "from_ptr_inner"'s "Ptr" is the same bits too ("from_ptr" checked it is not null). A Void generic arg
   // removes the parameter; there is no address to take, and nothing can be read through it.
   const auto ptr_ty = ctx->Builder.getPtrTy();
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   if (params.empty()) {
-    ctx->Builder.CreateRet(llvm::PoisonValue::get(ptr_ty));
+    EmitFnReturn(llvm::PoisonValue::get(ptr_ty), ctx);
     return;
   }
   const auto addr = MemOpsValue(sm, *params[0], ptr_ty, ctx, "non_null.from_mut.addr");
-  ctx->Builder.CreateRet(addr);
+  EmitFnReturn(addr, ctx);
 }
 
 auto spp::codegen::fn_impls::StdVolRead(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void {
   const auto uid = "." + utils::Uid();
   const auto val_ptr = SelfField0(sm, ctx, "vol.read" + uid).first;
-  ctx->Builder.CreateRet(ctx->Builder.CreateLoad(ty, val_ptr, true, "vol.read.val" + uid));
+  EmitFnReturn(ctx->Builder.CreateLoad(ty, val_ptr, true, "vol.read.val" + uid), ctx);
 }
 
 auto spp::codegen::fn_impls::StdVolWrite(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
   const auto uid = "." + utils::Uid();
   const auto [val_ptr, val_ty] = SelfField0(sm, ctx, "vol.write" + uid);
-  const auto new_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  const auto new_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
   const auto new_val = MemOpsValue(sm, *new_param, val_ty, ctx, "vol.write.new_val" + uid);
   ctx->Builder.CreateStore(new_val, val_ptr, true);
   ctx->Builder.CreateRetVoid();
@@ -2135,9 +2123,9 @@ auto spp::codegen::fn_impls::StdVolReplace(
   // Only the cell is volatile: the argument is read from its own slot plainly, as "Vol::write" reads it.
   const auto old_val = ctx->Builder.CreateLoad(val_ty, val_field_ptr, true, "vol.replace.old" + uid);
   const auto new_val = MemOpsValue(
-    sm, *proto->FnParamGroup->GetNonSelfParams()[0], val_ty, ctx, "vol.replace.new" + uid);
+    sm, *proto->FnParamGroup->GetDeclaredNonSelfParams()[0], val_ty, ctx, "vol.replace.new" + uid);
   ctx->Builder.CreateStore(new_val, val_field_ptr, true);
-  ctx->Builder.CreateRet(old_val);
+  EmitFnReturn(old_val, ctx);
 }
 
 auto spp::codegen::fn_impls::StdRawBufTakeAt(
@@ -2156,7 +2144,7 @@ auto spp::codegen::fn_impls::StdRawBufTakeAt(
   // "self" is a parameter like any other, and is reached through
   // its own symbol above, so the declared parameters are counted
   // without it.
-  const auto index_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  const auto index_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
   const auto usize_ty = ParamType(sm, *index_param, ctx);
   const auto index_val = MemOpsValue(sm, *index_param, usize_ty, ctx, "raw_buf.take_at.index" + uid);
 
@@ -2196,12 +2184,12 @@ auto spp::codegen::fn_impls::StdRawBufTakeAt(
     elem_ty,
     ctx->Builder.CreateInBoundsGEP(elem_ty, buf_ptr, index_val, "raw_buf.take_at.elem.ptr" + uid),
     "raw_buf.take_at.elem" + uid);
-  ctx->Builder.CreateRet(
-    BuildVariant(elem_val, opt_llvm_ty, *some_tag, "raw_buf.take_at.some" + uid, ctx));
+  EmitFnReturn(
+    BuildVariant(elem_val, opt_llvm_ty, *some_tag, "raw_buf.take_at.some" + uid, ctx), ctx);
 
   ctx->Builder.SetInsertPoint(out_of_bounds_bb);
-  ctx->Builder.CreateRet(
-    BuildVariant(nullptr, opt_llvm_ty, *none_tag, "raw_buf.take_at.none" + uid, ctx));
+  EmitFnReturn(
+    BuildVariant(nullptr, opt_llvm_ty, *none_tag, "raw_buf.take_at.none" + uid, ctx), ctx);
 }
 
 auto spp::codegen::fn_impls::StdRawBufPlaceAt(
@@ -2214,11 +2202,11 @@ auto spp::codegen::fn_impls::StdRawBufPlaceAt(
 
   // "self" is a parameter like any other, and is reached through its own symbol above, so the declared parameters
   // are counted without it.
-  const auto index_param = proto->FnParamGroup->GetNonSelfParams()[0];
+  const auto index_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
   const auto usize_ty = ParamType(sm, *index_param, ctx);
   const auto index_val = MemOpsValue(sm, *index_param, usize_ty, ctx, "raw_buf.place_at.index");
 
-  const auto element_param = proto->FnParamGroup->GetNonSelfParams()[1];
+  const auto element_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[1];
   const auto element_val = MemOpsValue(sm, *element_param, elem_ty, ctx, "raw_buf.place_at.element");
 
   const auto buf_ptr = RawBufData(self_ty_ref, self_ptr, "raw_buf.place_at", uid, ctx);
@@ -2236,9 +2224,9 @@ auto spp::codegen::fn_impls::StdRawBufShift(
 
   const auto elem_ty = GetLlvmTypeOf(self_ty_sym->TypeArgRef("T"), ctx);
 
-  const auto from_param = proto->FnParamGroup->GetNonSelfParams()[0];
-  const auto upto_param = proto->FnParamGroup->GetNonSelfParams()[1];
-  const auto count_param = proto->FnParamGroup->GetNonSelfParams()[2];
+  const auto from_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
+  const auto upto_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[1];
+  const auto count_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[2];
   const auto usize_ty = ParamType(sm, *from_param, ctx);
   const auto from_val = MemOpsValue(sm, *from_param, usize_ty, ctx, "raw_buf.shift.from");
   const auto upto_val = MemOpsValue(sm, *upto_param, usize_ty, ctx, "raw_buf.shift.upto");
@@ -2276,8 +2264,8 @@ auto spp::codegen::fn_impls::StdRawBufClearRange(
   }
 
   const auto elem_ty = GetLlvmTypeOf(elem_ref, ctx);
-  const auto start_param = proto->FnParamGroup->GetNonSelfParams()[0];
-  const auto count_param = proto->FnParamGroup->GetNonSelfParams()[1];
+  const auto start_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[0];
+  const auto count_param = proto->FnParamGroup->GetDeclaredNonSelfParams()[1];
   const auto usize_ty = ParamType(sm, *start_param, ctx);
   const auto start_val = MemOpsValue(sm, *start_param, usize_ty, ctx, "raw_buf.clear.start");
   const auto count_val = MemOpsValue(sm, *count_param, usize_ty, ctx, "raw_buf.clear.count");
@@ -2321,9 +2309,9 @@ auto spp::codegen::fn_impls::SimpleMemLayout(
   //  answers as "size_of[T]()" does. What a value's heap size is (a "Vec[Str]": its buffer, or the strings' buffers
   //  too) needs a rule per type first.
   const auto measured = of_val
-    ? ParamSym(sm, *proto->FnParamGroup->GetAllParams()[0])->TypeRefIn(*sm->CurrentScope).WithoutConvention()
+    ? ParamSym(sm, *proto->FnParamGroup->GetDeclaredParams()[0])->TypeRefIn(*sm->CurrentScope).WithoutConvention()
     : TypeRef::Of(*TypeIdentifierAst::FromString("T"), *sm->CurrentScope);
-  ctx->Builder.CreateRet(llvm::ConstantInt::get(ty, align ? AlignOf(*sm, measured) : SizeOf(*sm, measured)));
+  EmitFnReturn(llvm::ConstantInt::get(ty, align ? AlignOf(*sm, measured) : SizeOf(*sm, measured)), ctx);
 }
 
 auto spp::codegen::fn_impls::StdMemOpsNeedsDrop(
@@ -2332,30 +2320,30 @@ auto spp::codegen::fn_impls::StdMemOpsNeedsDrop(
   // container's skipped drop loop can never disagree with the drops it skips.
   const auto t_ast = TypeIdentifierAst::FromString("T");
   const auto needs = analyse::utils::drop_utils::NeedsDrop(TypeRef::Of(*t_ast, *sm->CurrentScope), *sm, meta);
-  ctx->Builder.CreateRet(llvm::ConstantInt::getBool(*ctx->Context, needs));
+  EmitFnReturn(llvm::ConstantInt::getBool(*ctx->Context, needs), ctx);
 }
 
 auto spp::codegen::fn_impls::StdMemOpsReplace(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void {
   // "dest" is "&mut T" - a borrow, so its slot holds an address that must be loaded before use. "src" is a plain
   // by-value "T", so its own slot already holds it directly.
-  const auto dest_param = proto->FnParamGroup->GetAllParams()[0];
+  const auto dest_param = proto->FnParamGroup->GetDeclaredParams()[0];
   const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto dest_ptr = MemOpsValue(sm, *dest_param, ptr_ty, ctx, "mem.replace.dest_ptr");
 
-  const auto src_param = proto->FnParamGroup->GetAllParams()[1];
+  const auto src_param = proto->FnParamGroup->GetDeclaredParams()[1];
 
   const auto old_val = ctx->Builder.CreateLoad(ty, dest_ptr, "mem.replace.old");
   const auto new_val = MemOpsValue(sm, *src_param, ty, ctx, "mem.replace.new");
   ctx->Builder.CreateStore(new_val, dest_ptr);
-  ctx->Builder.CreateRet(old_val);
+  EmitFnReturn(old_val, ctx);
 }
 
 auto spp::codegen::fn_impls::StdMemOpsTransmute(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void {
   // "a" is a by-value "A", so its slot holds it directly; the same bytes are reloaded as a "B". Nothing is dropped: "a"
   // was moved in, and its bytes leave as the result. Only std calls this ("!package"), so a size mismatch is a std bug.
-  const auto a_sym = ParamSym(sm, *proto->FnParamGroup->GetAllParams()[0]);
+  const auto a_sym = ParamSym(sm, *proto->FnParamGroup->GetDeclaredParams()[0]);
   const auto a_ref = a_sym->TypeRefIn(*sm->CurrentScope).WithoutConvention();
   const auto b_ref = TypeRef::Of(*TypeIdentifierAst::FromString("B"), *sm->CurrentScope);
   const auto a_size = SizeOf(*sm, a_ref);
@@ -2367,7 +2355,7 @@ auto spp::codegen::fn_impls::StdMemOpsTransmute(
   // The slot is aligned for "A"; read at the lesser of the two alignments.
   const auto align = llvm::Align(std::min(AlignOf(*sm, a_ref), AlignOf(*sm, b_ref)));
   const auto val = ctx->Builder.CreateAlignedLoad(ty, a_sym->LlvmInfo->Alloca, align, "mem.transmute");
-  ctx->Builder.CreateRet(val);
+  EmitFnReturn(val, ctx);
 }
 
 auto spp::codegen::fn_impls::StdMemOpsSwap(
@@ -2375,7 +2363,7 @@ auto spp::codegen::fn_impls::StdMemOpsSwap(
   // "a" and "b" are both "&mut T", so each slot holds an address. Both values are read before either is written, so
   // the exchange needs no third value: no default is made to stand in, and nothing is dropped. The type handed in is
   // the return type's, "Void" here, so "T" is read off the parameter.
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   const auto ty = GetLlvmTypeOf(ParamSym(sm, *params[0])->TypeRefIn(*sm->CurrentScope).WithoutConvention(), ctx);
   const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto a_ptr = MemOpsValue(sm, *params[0], ptr_ty, ctx, "mem.swap.a_ptr");
@@ -2394,7 +2382,7 @@ auto spp::codegen::fn_impls::StdMemOpsMemCopy(
   // load and a store; a fresh allocation's contents are tracked
   // through it) where a call into sppc was opaque. The regions must
   // not overlap, as for C's "memcpy".
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   const auto size_ty = TargetSizeType(*ctx->Context);
   const auto n = MemOpsValue(sm, *params[2], size_ty, ctx, "mem.copy.n");
   const auto dest_at = MemOpsValue(sm, *params[3], size_ty, ctx, "mem.copy.dest_index");
@@ -2409,7 +2397,7 @@ auto spp::codegen::fn_impls::StdMemOpsMemSet(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
   // "mem_set(dest, value, n, dest_index)": LLVM's own "memset", for
   // the same reason as "mem_copy".
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   const auto size_ty = TargetSizeType(*ctx->Context);
   const auto value = MemOpsValue(sm, *params[1], llvm::Type::getInt8Ty(*ctx->Context), ctx, "mem.set.value");
   const auto n = MemOpsValue(sm, *params[2], size_ty, ctx, "mem.set.n");
@@ -2423,16 +2411,16 @@ auto spp::codegen::fn_impls::StdIntrinsicsLoadUnaligned(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *ty) -> void {
   // "load_unaligned[T](src, index)": the "T" whose bytes start "index" bytes into "src", in the target's byte order,
   // at no alignment (one "mov" on x86-64 and aarch64; byte loads where unaligned access is not allowed).
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   const auto at = MemOpsValue(sm, *params[1], TargetSizeType(*ctx->Context), ctx, "load.unaligned.index");
   const auto src = MemOpsAddress(sm, *params[0], at, ctx, "load.unaligned.src");
-  ctx->Builder.CreateRet(ctx->Builder.CreateAlignedLoad(ty, src, llvm::MaybeAlign(1), "load.unaligned"));
+  EmitFnReturn(ctx->Builder.CreateAlignedLoad(ty, src, llvm::MaybeAlign(1), "load.unaligned"), ctx);
 }
 
 auto spp::codegen::fn_impls::StdIntrinsicsStoreUnaligned(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
   // "store_unaligned[T](dest, value, index)": "load_unaligned"'s inverse.
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   const auto value_ty = ParamType(sm, *params[1], ctx);
   const auto value = MemOpsValue(sm, *params[1], value_ty, ctx, "store.unaligned.value");
   const auto at = MemOpsValue(sm, *params[2], TargetSizeType(*ctx->Context), ctx, "store.unaligned.index");
@@ -2449,7 +2437,7 @@ auto spp::codegen::fn_impls::StdMemOpsDrop(
   // A Void generic arg removes the parameter from the signature, and a Void has nothing to destroy. Also a generator's
   // "drop" ("self" by move, a bare coroutine handle): "EmitDrop" lowers it to "llvm.coro.destroy", with the null check
   // for a handle never assigned one.
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   if (params.empty()) {
     ctx->Builder.CreateRetVoid();
     return;
@@ -2465,7 +2453,7 @@ auto spp::codegen::fn_impls::StdHintsBlackBox(
   // Being an instruction, not a call, it survives the wrapper being inlined. The owned form hides "value"'s own slot
   // and reloads the value from it; the borrowed form ("&T -> Void") hides the referent, whose address the slot holds.
   // A Void generic arg removes the parameter, leaving nothing to hide.
-  const auto params = proto->FnParamGroup->GetAllParams();
+  const auto params = proto->FnParamGroup->GetDeclaredParams();
   if (params.empty()) {
     ctx->Builder.CreateRetVoid();
     return;
@@ -2485,7 +2473,7 @@ auto spp::codegen::fn_impls::StdHintsBlackBox(
     ctx->Builder.CreateRetVoid();
     return;
   }
-  ctx->Builder.CreateRet(ctx->Builder.CreateLoad(ty, slot, "hint.black_box"));
+  EmitFnReturn(ctx->Builder.CreateLoad(ty, slot, "hint.black_box"), ctx);
 }
 
 auto spp::codegen::fn_impls::StdHintsBranch(
@@ -2493,7 +2481,7 @@ auto spp::codegen::fn_impls::StdHintsBranch(
   // "likely"/"unlikely" are lowered at the call site ("StdHintsExpect"). This wrapper is reached only by a call that
   // cannot be (an indirect one), and passes the condition through with no hint: an "llvm.expect" here would be lowered
   // before the wrapper is inlined, with no branch next to it to annotate.
-  ctx->Builder.CreateRet(MemOpsValue(sm, *proto->FnParamGroup->GetAllParams()[0], ty, ctx, "hint.branch"));
+  EmitFnReturn(MemOpsValue(sm, *proto->FnParamGroup->GetDeclaredParams()[0], ty, ctx, "hint.branch"), ctx);
 }
 
 auto spp::codegen::fn_impls::StdHintsExpect(
@@ -2537,7 +2525,7 @@ auto spp::codegen::fn_impls::StdThreadingAtomicIsLockFree(
   auto const &dl = ctx->Module->getDataLayout();
   const auto max_atomic_bits = dl.getLargestLegalIntTypeSizeInBits();
   const auto is_lock_free = val_ty->getIntegerBitWidth() <= max_atomic_bits;
-  ctx->Builder.CreateRet(llvm::ConstantInt::getBool(*ctx->Context, is_lock_free));
+  EmitFnReturn(llvm::ConstantInt::getBool(*ctx->Context, is_lock_free), ctx);
 }
 
 auto spp::codegen::fn_impls::StdThreadingAtomicFenceInner(
@@ -2559,12 +2547,12 @@ auto spp::codegen::fn_impls::StdThreadingAtomicLoadInner(
 
   const auto load_inst = ctx->Builder.CreateLoad(AtomicTy(ctx, ty), ptr_arg, "atomic.load" + uid);
   load_inst->setAtomic(AtomicOrderingOf(sm, "order"));
-  ctx->Builder.CreateRet(FromAtomic(ctx, load_inst, ty));
+  EmitFnReturn(FromAtomic(ctx, load_inst, ty), ctx);
 }
 
 auto spp::codegen::fn_impls::StdThreadingAtomicStoreInner(
   SPP_LLVM_FUNC_INFO, LlvmCtx *ctx, llvm::Type *) -> void {
-  const auto val_param = proto->FnParamGroup->GetAllParams()[1];
+  const auto val_param = proto->FnParamGroup->GetDeclaredParams()[1];
   const auto val_ty = ParamType(sm, *val_param, ctx);
   const auto fn = DeclaredFn(proto);
 

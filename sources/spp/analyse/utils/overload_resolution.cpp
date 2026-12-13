@@ -1116,13 +1116,17 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
     })
     | genex::to<Vec>();
   // A pack is a list, never "Void" itself (an element that is, is dropped from its instantiation's parameters).
+  // A borrowed "self" ("&self" of "Void") is a pointer, as any borrow of a "Void" is ("IsVoidParam"); its argument
+  // takes that convention only when the call is elaborated, so it is read off the parameter.
   const auto slot_is_void = [&](ParamSlot const &slot) {
     if (slot.IsPack) { return false; }
+    if (slot.Param != nullptr and not FunctionParameterGroupAst::IsVoidParam(*slot.Param, *fn_scope)
+      and slot.Param->To<FunctionParameterSelfAst>() != nullptr) { return false; }
     if (slot.Default == nullptr) {
       return FunctionCallArgumentGroupAst::IsVoidArg(*fn_args.Args[slot.Args[0]], sm, meta);
     }
-    return type_predicates::IsTypeVoid(
-      TypeRef::Of(*slot.Type->WithoutConvention(), *sm->CurrentScope), *sm->CurrentScope);
+    return slot.Type->GetConvention() == nullptr and type_predicates::IsTypeVoid(
+      TypeRef::Of(*slot.Type, *sm->CurrentScope), *sm->CurrentScope);
   };
   auto given = Vec<ParamSlot*>();
   for (auto &slot : slots) {

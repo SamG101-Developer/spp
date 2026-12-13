@@ -57,6 +57,7 @@ import spp.asts.integer_literal_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.literal_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
+import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -554,7 +555,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     for (auto const &ast : _FoldedAsts) { results.emplace_back(AstClone(ast)->Stage11_CodeGen(sm, meta, ctx)); }
     codegen::EmitOuterDrops(_Drops.Fold, *this, sm, meta, ctx);
 
+    // A fold of a function returning "Void" is "Void" itself ("_FoldIsVoid"), not a tuple of them.
     const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();
+    if (type_predicates::IsTypeVoid(tuple_ref, *sm->CurrentScope)) { return codegen::VoidStructValue(ctx); }
     const auto tuple_sym = tuple_ref.Symbol;
     const auto tuple_llvm_type = codegen::GetLlvmTypeOf(tuple_ref, ctx);
     if (tuple_llvm_type == nullptr or not tuple_llvm_type->isStructTy()) { return nullptr; }
@@ -624,7 +627,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
       if (const auto out = fn_sup.Symbol->TypeArgRef("Out"); out.Symbol != nullptr) { actual_ret_ref = out; }
     }
 
-    const auto closure_ret_ty = codegen::GetLlvmTypeOf(actual_ret_ref, ctx);
+    const auto closure_ret_ty = codegen::DeclaredReturnType(codegen::GetLlvmTypeOf(actual_ret_ref, ctx), ctx);
     const auto closure_fn_ty = llvm::FunctionType::get(
       closure_ret_ty, closure_param_tys, false);
 
@@ -634,7 +637,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     // read from the environment itself: a "FunRef" passed as a
     // "FunMov" still has its environment on the caller's stack.
     // A call returning Void cannot be given a name (llvm forbids
-    // naming void values); any other is coerced to its slot.
+    // naming void values), and its value is the one "Void" value;
+    // any other is coerced to its slot.
     const auto is_void = closure_ret_ty->isVoidTy();
     const auto closure_call = ctx->Builder.CreateCall(
       closure_fn_ty, fn_ptr, closure_args, codegen::CfiFnCallBundles(fn_sup, ctx),
@@ -643,7 +647,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     if (consumes_closure and not ctx->Builder.GetInsertBlock()->hasTerminator()) {
       codegen::EmitReleaseClosureEnv(env_ptr, ctx);
     }
-    if (is_void) { return closure_call; }
+    if (is_void) { return codegen::VoidStructValue(ctx); }
     return codegen::CoerceToSlot(
       closure_call, expected_ret_ref, actual_ret_ref, *sm, "closure.ret" + closure_uid, ctx);
   }
@@ -688,11 +692,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   callee_abi.AdaptArgs(*llvm_func, llvm_func_args, ctx);
 
   // Create the call instruction (a call returning Void cannot be given a name - llvm forbids naming void
-  // values).
+  // values). Its value is the one "Void" value, so no "void" value leaves the call.
   const auto is_void = llvm_func->getReturnType()->isVoidTy();
   const auto llvm_raw_call = ctx->Builder.CreateCall(
     callee_ty, callee, llvm_func_args, bundles, is_void ? Str() : "call" + uid);
-  if (is_void) { return llvm_raw_call; }
+  if (is_void) { return codegen::VoidStructValue(ctx); }
 
   // The callee's convention may return another form than the value
   // (a C one-field struct as its scalar); the caller's is the value.
@@ -863,8 +867,16 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
       }
     }
     const auto bindings_guard = spp::utils::functions::ScopedAssign(cmp_template_bindings, std::move(bindings));
+    meta->CompTimeResult = nullptr;
     fn_proto->Impl->EvaluateCompTime(&tm, meta);
     _WriteBackMutArgs(mut_places, sm, meta);
+  }
+
+  // A "Void" call's value is "Void()", its one value: its body sets none (no "ret", or a bare one), and whatever its
+  // last statement left is not its value.
+  if (type_predicates::IsTypeVoid(InferTypeRef(sm, meta), *sm->CurrentScope)) {
+    meta->CompTimeResult = MakeUnique<ObjectInitializerAst>(
+      InferType(sm, meta), ObjectInitializerArgumentGroupAst::NewEmpty());
   }
 
   // Every function reaches comp-time resolution through here,

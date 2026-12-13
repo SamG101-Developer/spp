@@ -211,10 +211,6 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
 
   const auto attrs = type_members::GetAllAttrs(*type_sym);
 
-  // A type carrying no value has no value to build, so
-  // prevent any code generation (or further GEPs into it).
-  if (codegen::IsValuelessType(llvm_type)) { return nullptr; }
-
   // Types with no attributes have nothing to fill in, so
   // they initialize to their zero value. This covers the
   // compiler-known primitives (which don't even lower to
@@ -240,16 +236,6 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
     return *arg.AttrIndex;
   };
 
-  // An attribute whose type carries no value ("v: T" at
-  // "T=Void") has no field: the layout leaves it out
-  // ("llvm_layout"), so it is given nothing, though what
-  // it is given is still generated (a call returning "Void"
-  // still runs).
-  const auto is_valueless = [&](const std::size_t attr_index) {
-    auto const &attr_ref = spp::get<1>(attrs[attr_index]);
-    return attr_ref.Symbol != nullptr and codegen::IsValuelessType(codegen::GetLlvmTypeOf(attr_ref, ctx));
-  };
-
   // The physical field order isn't the declaration order,
   // because the S++ layout re-orders the fields to minimize
   // padding, so every attribute's index has to be resolved
@@ -266,7 +252,7 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
   for (auto const &arg : ArgGroup->Args) {
     auto val = arg->Val->Stage11_CodeGen(sm, meta, ctx);
     const auto attr_index = spp_attr_index_of(*arg);
-    if (val == nullptr or is_valueless(attr_index)) { continue; }
+    if (val == nullptr) { continue; }
 
     // An attribute whose type is a variant takes any one of its member types, and the value has to be tagged and
     // widened on the way in - the same coercion a by-value argument gets at a function call. A constant's is built
@@ -288,6 +274,7 @@ auto spp::asts::ObjectInitializerAst::EvaluateCompTime(
   auto cmp_elems = ObjectInitializerArgumentGroupAst::NewEmpty();
   for (auto const &elem : ArgGroup->Args) {
     elem->EvaluateCompTime(sm, meta);
+    SPP_ASSERT(meta->CompTimeResult != nullptr);
     auto cmp_arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(
       elem->Name, nullptr, std::move(meta->CompTimeResult));
     cmp_arg->AttrIndex = elem->AttrIndex;

@@ -201,7 +201,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // tuple value ahead of time, so the callee is an ordinary
     // fixed-arity function whose last parameter happens to
     // have a tuple type.
-    const auto declared_ret_type = abi.ReturnOf(llvm_ret_type);
+    const auto declared_ret_type = abi.ReturnOf(codegen::DeclaredReturnType(llvm_ret_type, ctx));
     const auto llvm_fun_type = llvm::FunctionType::get(
       declared_ret_type, declared_param_types, false);
 

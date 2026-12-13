@@ -1405,15 +1405,6 @@ spp::analyse::errors::SppMissingMainFunctionError::SppMissingMainFunctionError()
     "Define a 'main' function in the module");
 }
 
-spp::analyse::errors::SppInvalidVoidValueError::SppInvalidVoidValueError(
-  Ast const &expr, const StrView what) {
-  AddHeader(75, "Invalid Void Value Error");
-  AddErr(&expr, "Expression inferred as " + INLINE_INFO("Void"));
-  AddFooter(
-    "Void expressions cannot be used in " + INLINE_NOTE(what) + " contexts.",
-    "Ensure the expression has a valid non-void type, or move it out of the " + INLINE_HELP(what) + " context.");
-}
-
 spp::analyse::errors::SppBorrowLifetimeIncreaseError::SppBorrowLifetimeIncreaseError(
   Ast const &extension_ast, Ast const &lhs_init_definition, Ast const &rhs_borrow_definition) {
   AddHeader(76, "Borrow Lifetime Increase Error");

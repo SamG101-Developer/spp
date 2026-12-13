@@ -2,20 +2,6 @@ module spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import genex;
 
-auto spp::codegen::DropValuelessFields(
-  Vec<llvm::Type*> const &field_types)
-  -> Vec<std::size_t> {
-  // A field carrying no value takes no storage, and llvm has
-  // no member type to give it, so it is not laid out at all.
-  // A generic attribute instantiated at "Void" is how one
-  // arises without anything odd being written: the "val" of a
-  // "Pass[T=Void]" is still an attribute, still named and
-  // still destructured, and simply has nothing behind it.
-  return genex::views::iota(0uz, field_types.size())
-    | genex::views::filter([&](auto const i) { return not IsValuelessType(field_types[i]); })
-    | genex::to<Vec>();
-}
-
 auto spp::codegen::SortMembersForSppLayout(
   Vec<llvm::Type*> const &field_types,
   LlvmCtx const *ctx)
@@ -35,7 +21,9 @@ auto spp::codegen::SortMembersForSppLayout(
   const auto size_of = [&](llvm::Type *type) {
     return type->isSized() ? dl.getTypeAllocSize(type).getFixedValue() : 0;
   };
-  auto order = DropValuelessFields(field_types);
+  // Every field is laid out, a "Void" one ("{}") too: it takes no
+  // storage, and keeps every declaration index in the map.
+  auto order = genex::views::iota(0uz, field_types.size()) | genex::to<Vec>();
   order |= genex::actions::stable_sort([&](auto a, auto b) {
     // Sort first on alignment, moving the larger alignments
     // first.
@@ -49,9 +37,7 @@ auto spp::codegen::SortMembersForSppLayout(
     return size_a > size_b;
   });
 
-  // Build the sorted types and the index map. A dropped field
-  // has no physical position, so its declaration index is simply
-  // absent from the map.
+  // Build the sorted types and the index map.
   auto sorted_types = Vec<llvm::Type*>(order.size());
   auto index_map = Map<std::size_t, std::size_t>(order.size());
   for (auto new_idx = 0uz; new_idx < order.size(); new_idx++) {
@@ -67,7 +53,8 @@ auto spp::codegen::GetPhysicalFieldIndex(
   const std::size_t decl_index)
   -> std::uint32_t {
   // An empty map means the layout preserved the declaration
-  // order (the C and packed layouts).
+  // order (the C and packed layouts). Every field is laid out,
+  // so a declaration index is always in a non-empty map.
   const auto it = sym_info.FieldIndexMap.find(decl_index);
   const auto index = it != sym_info.FieldIndexMap.end() ? it->second : decl_index;
   return static_cast<std::uint32_t>(index);

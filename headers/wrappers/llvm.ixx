@@ -98,6 +98,7 @@ export namespace llvm {
   using ::llvm::ConstantAsMetadata;
   using ::llvm::ConstantArray;
   using ::llvm::ConstantDataArray;
+  using ::llvm::ConstantFolder;
   using ::llvm::ConstantInt;
   using ::llvm::ConstantFP;
   using ::llvm::ConstantPointerNull;
@@ -135,10 +136,12 @@ export namespace llvm {
   using ::llvm::FunctionType;
   using ::llvm::GlobalValue;
   using ::llvm::GlobalVariable;
+  using ::llvm::GetElementPtrInst;
   using ::llvm::IndirectBrInst;
   using ::llvm::InlineAsm;
   using ::llvm::IRBuilder;
   using ::llvm::IRBuilderBase;
+  using ::llvm::IRBuilderCallbackInserter;
   using ::llvm::Instruction;
   using ::llvm::IntegerType;
   using ::llvm::LLVMContext;

@@ -9,12 +9,6 @@ import llvm;
 import std;
 
 namespace spp::codegen {
-  /// The declaration indices of the fields that are actually laid out, in
-  /// declaration order, given the lowered types of the struct's fields in
-  /// declaration order.
-  SPP_EXP_FUN auto DropValuelessFields(
-    Vec<llvm::Type*> const &field_types) -> Vec<std::size_t>;
-
   /// Apply the S++ layout convention to a struct's field types. Like Rust's,
   /// it re-orders the members to minimise padding and so the overall object
   /// size. Returns the sorted types, and an index map for the class prototype.

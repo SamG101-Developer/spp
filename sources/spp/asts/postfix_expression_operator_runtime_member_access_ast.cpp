@@ -283,12 +283,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::FieldPtr(
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
   const auto base_ptr = _EmitBasePtr(lhs_ref, uid, sm, meta, ctx);
 
-  // A field carrying no value is not laid out, so there is
-  // nothing to index to and nothing to read: llvm has no value of
-  // that type, no member for it in the struct, and "load void" is
-  // not valid ir.
-  const auto field_llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
-  if (codegen::IsValuelessType(field_llvm_type)) { return nullptr; }
   return _EmitFieldPtr(lhs_ref, base_ptr, uid, sm, ctx);
 }
 

@@ -313,6 +313,29 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A char comp argument is its value, however it is escaped: one type, as the literals are equal. (A string cannot be
+// one: its type is a borrow, E2.)
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKey,
+  test_valid_escaped_char_spellings_are_one_type, R"(
+  cls A[cmp c: Char] { }
+  fun g() -> Void {
+    let a: A['A'] = A['\x41']()
+    let b: A['\n'] = A['\x0a']()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKey,
+  test_invalid_different_char_values_are_different_types,
+  SppTypeMismatchError, R"(
+  cls A[cmp c: Char] { }
+  fun g() -> Void {
+    let a: A['A'] = A['\x42']()
+    std::mem::ops::drop(a)
+  }
+)");
+
 // A comparison folds to a bool comp argument.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCompKey,

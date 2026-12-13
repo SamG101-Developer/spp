@@ -13,6 +13,7 @@ import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
@@ -20,6 +21,8 @@ import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.loop_control_flow_statement_ast;
+import spp.asts.object_initializer_argument_group_ast;
+import spp.asts.object_initializer_ast;
 import spp.asts.ret_statement_ast;
 import spp.asts.statement_ast;
 import spp.asts.token_ast;
@@ -30,6 +33,7 @@ import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_drop;
+import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.lsp.resolution_index;
 import spp.utils.ice;
@@ -253,7 +257,7 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
   // Only the final member is the scope's value, so only it is
   // generated towards what the scope is assigned to (as in
   // stage 7).
-  auto ret_val = static_cast<llvm::Value*>(nullptr);
+  auto ret_val = Members.empty() ? codegen::VoidStructValue(ctx) : static_cast<llvm::Value*>(nullptr);
   for (auto const &[i, m] : this->Members | genex::views::enumerate) {
     // Each member at its own line, for the debug info.
     codegen::SetDebugLocation(*ctx, m->PosStart());
@@ -273,6 +277,13 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
     if (i + 1 == Members.size()) {
       ret_val = drop_discarded(m->Stage11_CodeGen(sm, meta, ctx));
       end_statement();
+
+      // A final member that leaves no value (a statement, a "case" or loop with
+      // none) makes the block "Void" (stage 7 types it so): its value is the one
+      // "Void" value. Not after a member that never finishes, which leaves nothing.
+      if (ret_val == nullptr and not ctx->Builder.GetInsertBlock()->hasTerminator()) {
+        ret_val = codegen::VoidStructValue(ctx);
+      }
       continue;
     }
     const auto _meta_guard = MetaGuard(meta);
@@ -321,6 +332,14 @@ auto spp::asts::InnerScopeExpressionAst::EvaluateCompTime(
   for (auto const &m : this->Members) {
     m->EvaluateCompTime(sm, meta);
     if (meta->CompTimeReturned) { break; }
+  }
+
+  // A "Void" block's value is "Void()", its one value: an empty one, or one ending in a statement, sets none, and
+  // whatever its members left is not its value. One that returned gives the "ret"'s value instead.
+  using analyse::utils::type_predicates::IsTypeVoid;
+  if (not meta->CompTimeReturned and IsTypeVoid(InferTypeRef(sm, meta), *sm->CurrentScope)) {
+    meta->CompTimeResult = MakeUnique<ObjectInitializerAst>(
+      InferType(sm, meta), ObjectInitializerArgumentGroupAst::NewEmpty());
   }
 
   // Exit the scope.
