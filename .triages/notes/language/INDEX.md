@@ -27,7 +27,7 @@
 - [Green task detach UAF](spp-green-task-detach-uaf.md) — a dropped future must await
 - [!extends annotation plan](spp-extends-annotation-plan.md) — future; use `sup X ext Copy` for now
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped
-- [Void is no value](void-is-no-value.md) — Void params stripped (fns, closures), Fun* Args drop Void, Void arg with no param unbound but evaluated
+- [Void is zero-sized](void-is-zero-sized.md) — lowers to {} (void only as return); by-value Void params stripped, borrows kept; IRBuilder refuses void values
 - [Local holder moves transfer loans](local-holder-moves-transfer-loans.md) — let/assign/case/destructure hand a holder's loans on; E85 only when it escapes (MoveDest)
 - [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions
 - [! meets constraints by is-a](never-meets-constraints-by-is-a.md) — `!` meets C only via its own blocks, not because a ! value fits anywhere (2026-11-30)

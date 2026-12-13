@@ -1,7 +1,7 @@
 ---
 name: spp-ir-diff-verification
 description: "Verify spp refactors by diffing generated .ll files, but normalise Uid addresses first"
-updated: 2026-12-04
+updated: 2026-12-12
 ---
 
 To prove a refactor is behaviourally transparent, diff `project/out/x86_64-linux-gnu/dev/llvm/**/*.ll` before and
@@ -43,15 +43,9 @@ llvm name - `%"…"`, `@"…"`, and block labels, which are *defined bare* as `"
 `%"…"` - by its index in order of first appearance, then compare. A one-to-one rename passes; two types merged or split
 fails. Missing the bare label form makes every inlined-function label look like a real difference (2026-09-15).
 
-**`spp::utils::Uid(ast)` embeds `reinterpret_cast<uintptr_t>(ast)`**, so IR symbol names are never
-byte-reproducible across runs — ASLR alone changes them. Normalise before diffing:
-
-```
-find <dir> -name '*.ll' -exec sed -i 's/\$[0-9]\{6,\}_/$ADDR_/g' {} +
-```
-
-The trailing `_<counter>` suffix IS deterministic, so after normalising, identical files prove the
-same number and order of AST/Uid allocations.
+**`spp::utils::Uid()` is a process-wide `$N` counter** (`sources/spp/utils/uid.cpp`; checked 2026-12-12; it once
+embedded the AST's address and needed `sed 's/\$[0-9]\{6,\}_/$ADDR_/g'` first, which now matches nothing). Names are
+deterministic across runs of the same build, and identical files prove the same number and order of `Uid()` calls.
 
 So one *extra* `Uid()` call shifts every later name (the `$N` value suffixes too): splitting a function into hooks
 that each call it shows as numbering diffs in most files, and gives one function's values different suffixes. Draw it

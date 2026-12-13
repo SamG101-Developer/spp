@@ -47,3 +47,4 @@
 - [LLVM optimisation hints](llvm-optimisation-hints.md) — index GEPs inbounds (not MemOpsAddress: prefetch), tag loads !range; no lifetime/mustprogress/willreturn/TBAA on purpose
 - [LLVM large aggregate values crash](llvm-large-aggregate-values-crash.md) — >= 65536-element first-class load/store/arg segfaults llc; spp emits arrays as SSA values
 - [Comp args kept](comp-time-intrinsic-comp-args-kept.md) — CompTimeCtx::GnCompArgs unused but kept for future builtins; not dead code
+- [IR value names](ir-value-names.md) — every Name-taking LLVM call is named ("area.part" + uid) except void results; ~64 gaps found 2026-12-12

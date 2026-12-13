@@ -3,7 +3,7 @@
 Paths are relative to this folder. Read a note before relying on its one-line summary.
 
 ## Conventions
-- [Prefer proper fixes](conventions/prefer-proper-fixes.md) — find the cause, then the broad fix for its family (removing other workarounds); tiny guards only
+- [Prefer proper fixes](conventions/prefer-proper-fixes.md) — map every path to the crash, fix at the one root they share, unit test each path; remove other workarounds
 - [Add tests even if failing](conventions/add-tests-even-if-failing.md) — red tests for known bugs wanted, plus a Todo at the site
 - [Code reduction means functions](conventions/code-reduction-means-functions.md) — remove dead/duplicate fns; not macros; single-use utils stay (de-bloat ASTs)
 - [Split at natural seams](conventions/split-functions-at-natural-seams.md) — no line target; private if one AST uses it, else utils/codegen module; dedupe siblings
@@ -44,7 +44,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Mangled names may change](build/mangled-names-may-change.md) — refactors may rename; check defines stay one-to-one
 - [Compiler probe harness](build/spp-probe-harness.md) — scratch fixture for one-file probes; pipes hide segfaults
 - [gtest-parallel crash reporting](build/gtest-parallel-crash-reporting.md) — segfaults say "killed by signal"
-- [SHOULD_FAIL ignores the error code](build/should-fail-does-not-check-error-code.md) — any semantic error passes a fail test; the error arg is only printed
+- [SHOULD_FAIL checks the error type](build/should-fail-checks-error-type.md) — catches only the named error (or a subtype); another error fails the test with "a different error"
 - [Test suite stage scope](build/spp-test-suite-stage-scope.md) — suite runs codegen + verify; LLVM context per compile (N1.12); identities cleared per compile (N1.13)
 - [Test harness std refresh](build/spp-test-harness-stale-std.md) — SppBootstrap.Fixture pulls once per run; run spp_tests from <build>/tests or it uses ~/tests/test_outputs
 - [Intrinsic removal order](build/std-intrinsic-removal-order.md) — keep a removed intrinsic registered until SPP-STL stops declaring it; else every gtest compile ICEs
@@ -67,11 +67,11 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [std tests can't see unreachable](build/std-tests-cannot-see-unreachable.md) — spp test defaults to rel+LTO (`-m dev` keeps it); virtual base, no prior call
 
 ## Areas (open the area's INDEX.md when the work touches it)
-- [Toolchain](toolchain/INDEX.md) — GCC/clang C++20 module bugs and workarounds, LLVM wrapper module, linters (19)
+- [Toolchain](toolchain/INDEX.md) — GCC/clang C++20 module bugs and workarounds, LLVM wrapper module, linters (20)
 - [CI and platforms](ci/INDEX.md) — workflow quirks, compiler caches, macOS libc++, MSVC bugs, cross-target blockers (45)
 - [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (16)
 - [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (34)
-- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (39)
+- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (40)
 - [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (37)
-- [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (48)
+- [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (49)
 - [Std and sibling repos](repos/INDEX.md) — SPP-STL and sppc: what lives where, prelude, link-time library checks (8)

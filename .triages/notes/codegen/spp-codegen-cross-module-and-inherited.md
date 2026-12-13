@@ -28,7 +28,7 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   nothing was invalid ir outright ("Call parameter type does not match function signature"), which cost `std::net`
   its `close(self)`/`drop(self)`. Pinned by `test_inherited_borrowed_self_method_reads_the_derived_layout` and
   `test_inherited_default_method_reaches_the_override` in `project/tst/regression/codegen.spp`. This is option A in
-  `.triages/docs_open/dyn-dispatch-design.md`, and it is why a `dyn` vtable needs a slot for every method, not only
+  `../../docs_touchup/dyn-dispatch-design.md`, and it is why a `dyn` vtable needs a slot for every method, not only
   abstract and virtual ones.
 
   An earlier fix reinterpreted the argument through memory at the call site instead, guarded on equal

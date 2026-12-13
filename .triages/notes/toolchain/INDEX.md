@@ -17,3 +17,4 @@
 - [MSVC needs the member type imported](msvc-needs-member-type-imported.md) — ->Op->To<..>() or meta->X needs that type's module imported; GCC/clang reach it, MSVC C2027; msvc-impl-units hook checks both
 - [No defaulted Unique of a forward-declared type](no-default-unique-of-forward-declared.md) — `Unique<T>&& = nullptr`, or a template body calling its members, in an .ixx: GCC ok/warns, clang/MSVC fail
 - [GCC verify_unstripped_args ICE](gcc-verify-unstripped-args-ice.md) — ICE at cp/pt.cc: a TEMPLATE_SYMBOLS lambda lifted to a static fn; an inline static Set member in an .ixx (use a .cpp static)
+- [Lambda default argument breaks the CMI](gcc-lambda-default-argument-bad-cmi.md) — `FuncRef<void()> f = [] {}` in an .ixx: importers fail "Bad file data"; pass the no-op at call sites

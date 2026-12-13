@@ -40,3 +40,4 @@
 - [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded at stage 7 as TypeAst + TypeRef; InferTypeRef returns the ref by identity; only where work repeats
 - [Injected receiver copy is thin](injected-receiver-copy-is-thin.md) — a call's self arg copies its receiver; a nested call's own receiver there is `$receiver`; read self, not the written one
 - [Errors render before leaving a compile](errors-render-before-leaving-compile.md) — lazy what() reads the compile's formatters; SPP_TEARDOWN frees the compile while the error unwinds
+- [Explicit array literal never empty](explicit-array-literal-never-empty.md) — Elems[0] safe: parser 1+, empty rest is E32, `[x; 0]` not expanded; new producers must keep it
