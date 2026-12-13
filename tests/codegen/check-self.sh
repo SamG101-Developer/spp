@@ -16,6 +16,9 @@
 #   - with an older latest release, it says it is newer and is left as it is;
 #   - a newer pre-release is not taken by a plain update (releases/latest skips pre-releases, as GitHub's does), but
 #     "--version" installs it; a release is newer than its own pre-releases, which "Updating"/"Downgrading" shows;
+#   - "--pre-release" takes the newest release in releases.atom, pre-releases included: a newer pre-release, then its
+#     release once that is out; a link inside the feed's escaped release notes is not taken; with "--version" it is
+#     refused;
 #   - with "--version", the release named is installed whatever the latest is, and one before 0.7.0, one with no
 #     release, the running one and malformed ones ("v" prefix, build metadata, a leading zero, not a version) are each
 #     refused (or said to be current) and change nothing;
@@ -104,7 +107,8 @@ PY
     [[ "${version}" == *-* ]] || echo "${version}" > "${SERVED}/latest"
 }
 
-# The server: GitHub's redirect for "latest" (re-read from SERVED/latest on each request), the files under it.
+# The server: GitHub's redirect for "latest" (re-read from SERVED/latest on each request), its releases.atom (every
+# release published, pre-releases included, and escaped notes linking a release that does not exist), the files.
 cat > "${WORK}/server.py" << 'PY'
 import http.server, os, sys
 root = sys.argv[1]
@@ -134,11 +138,30 @@ class Releases(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
         return True
+    def atom(self):
+        if self.path.rstrip("/") != "/releases.atom":
+            return False
+        download = os.path.join(root, "releases", "download")
+        tags = sorted(os.listdir(download)) if os.path.isdir(download) else []
+        base = f"http://{self.headers['Host']}"
+        notes = '<content type="html">&lt;a href=&quot;/releases/tag/v99999.0.0&quot;&gt;next&lt;/a&gt;</content>'
+        entries = "".join(
+            f'<entry><link rel="alternate" type="text/html" href="{base}/releases/tag/{tag}"/>{notes}</entry>'
+            for tag in tags)
+        body = f'<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">{entries}</feed>'
+        data = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/atom+xml")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command == "GET":
+            self.wfile.write(data)
+        return True
     def do_HEAD(self):
-        if not (self.redirect_latest() or self.tag_page()):
+        if not (self.redirect_latest() or self.tag_page() or self.atom()):
             super().do_HEAD()
     def do_GET(self):
-        if not (self.redirect_latest() or self.tag_page()):
+        if not (self.redirect_latest() or self.tag_page() or self.atom()):
             super().do_GET()
     def log_message(self, *args):
         pass
@@ -328,6 +351,30 @@ if [[ "${HAS_RELEASE}" == true ]]; then
         fail "--version ${asked}: the binary in place is not that release's" "${WORK}/order.log"
     else
         ok "--version ${asked}: \"${said}\", installed"
+    fi
+
+    # "--pre-release": the newest release, pre-releases included; above every release published so far.
+    for asked in 999.9.0-rc.1 999.9.0; do
+        install_copy
+        publish "${asked}"
+        update "${WORK}/pre.log" --pre-release
+        if (( RC != 0 )) || ! grep -qF "Updating spp ${CURRENT} to ${asked}" "${WORK}/pre.log"; then
+            fail "--pre-release, newest ${asked}: exit ${RC}, or not said to be an update to it" "${WORK}/pre.log"
+        elif ! replaced_by "${asked}"; then
+            fail "--pre-release, newest ${asked}: the binary in place is not that release's" "${WORK}/pre.log"
+        else
+            ok "--pre-release, newest ${asked}: that release installed"
+        fi
+    done
+
+    install_copy
+    update "${WORK}/pre-version.log" --pre-release --version 999.1.0
+    if (( RC == 0 )) || ! grep -qF "excludes" "${WORK}/pre-version.log"; then
+        fail "--pre-release with --version: exit ${RC}, not refused" "${WORK}/pre-version.log"
+    elif ! unchanged; then
+        fail "--pre-release with --version: the binary changed"
+    else
+        ok "--pre-release with --version: refused, left as it is"
     fi
 
     # Each refused (or already current), the binary left as it is.

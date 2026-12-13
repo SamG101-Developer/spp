@@ -721,14 +721,19 @@ auto spp::cli::RunCli(
   self_cmd->require_subcommand(1);
 
   const auto self_update_cmd = self_cmd->add_subcommand(
-    "update", "Replace this spp with the latest release, or the one --version names");
+    "update", "Replace this spp with the latest stable release, or the one --version names");
   auto self_update_version = Str();
-  self_update_cmd->add_option(
+  const auto self_update_version_opt = self_update_cmd->add_option(
     "--version", self_update_version,
-    "The release to install instead of the latest, up or down (0.7.0 or later)");
+    "The release to install instead of the latest, up or down, a pre-release too (0.7.0 or later)");
+  auto self_update_pre_release = false;
+  self_update_cmd->add_flag(
+    "--pre-release", self_update_pre_release,
+    "Take the newest release, pre-releases included, instead of the latest stable one")
+    ->excludes(self_update_version_opt);
   self_update_cmd->callback([&] {
     const auto version = self_update_version.empty() ? Opt<Str>() : Opt<Str>(self_update_version);
-    if (not HandleSelfUpdate(version)) { throw CLI_ERR; }
+    if (not HandleSelfUpdate(version, self_update_pre_release)) { throw CLI_ERR; }
   });
 
   const auto self_install_cmd = self_cmd->add_subcommand(

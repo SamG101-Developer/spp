@@ -93,6 +93,13 @@ namespace spp::cli {
   static auto LatestVersion(
     ScratchDir const &scratch, Str const &base, bool https_only) -> Opt<Str>;
 
+  /// The newest release, pre-releases included ("--pre-release"): the highest
+  /// version "<base>/releases.atom" links ("<base>/releases/tag/v1.0.0-rc.1").
+  /// GitHub's feed holds the 10 most recent releases, pre-releases included,
+  /// and is no API, so no rate limit is met either.
+  static auto NewestRelease(
+    ScratchDir const &scratch, Str const &base, bool https_only) -> Opt<Str>;
+
   /// Whether "<base>/releases/tag/v<version>" exists: a release asked for by
   /// "--version" is told apart from a download that failed.
   static auto ReleaseExists(
@@ -257,6 +264,44 @@ auto spp::cli::LatestVersion(
     return Nullopt;
   }
   return version;
+}
+
+auto spp::cli::NewestRelease(
+  ScratchDir const &scratch, Str const &base,
+  const bool https_only) -> Opt<Str> {
+  // Download the feed of the recent releases.
+  const auto where = scratch.Dir / "releases.atom";
+  const auto command = Curl("--output "
+    + utils::shell::Quote(utils::files::NativeString(where)) + " "
+    + utils::shell::Quote(base + "/releases.atom"), https_only);
+  if (not RunLogged(command, scratch.Dir / "atom.err", "finding the newest release")) { return Nullopt; }
+
+  // Each release's link ends in its tag, up to the attribute's closing quote.
+  // The release notes in the feed are escaped, so a link found inside them
+  // runs to no quote of its own, and does not parse as a version.
+  const auto feed = utils::files::ReadBytes(where).value_or("");
+  constexpr auto kTag = StrView("/releases/tag/v");
+  auto newest = Opt<Str>();
+  auto newest_version = semver::version<>();
+  for (auto at = feed.find(kTag); at != Str::npos; at = feed.find(kTag, at + kTag.size())) {
+    const auto start = at + kTag.size();
+    const auto end = feed.find('"', start);
+    if (end == Str::npos) { break; }
+    auto candidate = feed.substr(start, end - start);
+    const auto parsed = ReleaseVersion(candidate);
+    if (parsed.has_value() and (not newest.has_value() or newest_version < *parsed)) {
+      newest = std::move(candidate);
+      newest_version = *parsed;
+    }
+  }
+
+  // No release found (an empty feed, or one not GitHub's shape).
+  if (not newest.has_value()) {
+    std::cerr
+      << "Error: no release could be read from '"
+      << base << "/releases.atom'.\n";
+  }
+  return newest;
 }
 
 auto spp::cli::ReleaseExists(
@@ -711,7 +756,7 @@ auto spp::cli::RemoveUpdateLeftover() -> void {
 #endif
 }
 
-auto spp::cli::HandleSelfUpdate(Opt<Str> const &version) -> bool {
+auto spp::cli::HandleSelfUpdate(Opt<Str> const &version, const bool pre_release) -> bool {
   // Failsafe against the internally stored release label. This ensures that
   // everything is configured correctly.
   constexpr auto label = StrView(SPP_RELEASE_LABEL);
@@ -796,21 +841,25 @@ auto spp::cli::HandleSelfUpdate(Opt<Str> const &version) -> bool {
     target_version = *parsed;
   }
 
-  // If no specific version was provided, then get the latest version. This is
-  // queried from.
+  // If no specific version was provided, then get the latest stable release
+  // ("releases/latest" skips pre-releases), or with "--pre-release" the newest
+  // release, pre-releases included.
   else {
-    target = LatestVersion(scratch, base, https_only);
+    target = pre_release
+      ? NewestRelease(scratch, base, https_only)
+      : LatestVersion(scratch, base, https_only);
     if (not target.has_value()) { return false; }
-    target_version = *ReleaseVersion(*target); // LatestVersion checked it.
+    target_version = *ReleaseVersion(*target); // Both checked it.
+    const auto which = pre_release ? "newest release, pre-releases included" : "latest release";
     const auto ordered = current_version <=> target_version;
     if (std::is_eq(ordered)) { // Already on the latest.
       std::cout
-        << "spp " << current << " is the latest release.\n";
+        << "spp " << current << " is the " << which << ".\n";
       return true;
     }
     if (std::is_gt(ordered)) { // Newer than the latest.
       std::cout
-        << "spp " << current << " is newer than the latest release "
+        << "spp " << current << " is newer than the " << which << " "
         << "(" << *target << "); nothing to do.\n";
       return true;
     }

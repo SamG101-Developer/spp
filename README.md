@@ -25,7 +25,8 @@
 
 Download your platform's zip from the latest release, unzip it, and run `spp self install`. That copies `spp` to
 `~/.spp/bin` (`%LOCALAPPDATA%\spp\bin` on Windows) and adds it to your `PATH`; open a new terminal to use it. Later,
-`spp self update` moves to the newest release and `spp self uninstall` removes it.
+`spp self update` moves to the newest stable release (`--pre-release` takes the newest one, pre-releases included,
+and `--version 1.0.0-rc.1` installs a named one) and `spp self uninstall` removes it.
 
 ### Linux
 
