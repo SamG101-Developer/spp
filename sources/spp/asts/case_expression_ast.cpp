@@ -98,7 +98,7 @@ auto spp::asts::CaseExpressionAst::NewNonPatternMatch(
   // pattern matching.
   auto patterns = Vec<Unique<CasePatternVariantAst>>(1);
   patterns[0] = MakeUnique<CasePatternVariantExpressionAst>(
-    BooleanLiteralAst::True(tok_case->PosStart()));
+    BooleanLiteralAst::FromCppVal(true, tok_case->PosStart()));
   auto first_branch = MakeUnique<CaseExpressionBranchAst>(
     nullptr, std::move(patterns), nullptr, std::move(first));
   branches.insert(branches.begin(), std::move(first_branch));

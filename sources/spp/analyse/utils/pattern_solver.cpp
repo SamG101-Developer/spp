@@ -646,7 +646,7 @@ auto spp::analyse::utils::pattern_solver::LiteralValue(
 
 auto spp::analyse::utils::pattern_solver::LiteralPat(LiteralAst const &lit, Column const &col, Scope const &scope) -> Pat {
   if (const auto b = lit.To<BooleanLiteralAst>()) {
-    return col.IsBool ? CtorPat(b->IsTrue() ? 1uz : 0uz, 0uz) : OpaquePat();
+    return col.IsBool ? CtorPat(b->CppVal() ? 1uz : 0uz, 0uz) : OpaquePat();
   }
   return LitPat(LiteralValue(lit, col, scope));
 }

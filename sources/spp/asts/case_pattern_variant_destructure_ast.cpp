@@ -91,7 +91,7 @@ auto spp::asts::CasePatternVariantDestructureAst::Stage11_CodeGen(
 auto spp::asts::CasePatternVariantDestructureAst::EvaluateCompTime(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
   _MappedLet->EvaluateCompTime(sm, meta);
-  meta->CompTimeResult = BooleanLiteralAst::True(PosStart());
+  meta->CompTimeResult = BooleanLiteralAst::FromCppVal(true, PosStart());
 }
 
 SPP_MOD_END

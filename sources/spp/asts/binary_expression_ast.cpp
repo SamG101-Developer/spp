@@ -595,7 +595,7 @@ auto spp::asts::BinaryExpressionAst::EvaluateCompTime(
   // doing an "and", then we can return true already.
   if (IsLogicalOperator()) {
     Lhs->EvaluateCompTime(sm, meta);
-    const auto lhs_is_true = meta->CompTimeResult->As<BooleanLiteralAst>()->IsTrue();
+    const auto lhs_is_true = meta->CompTimeResult->As<BooleanLiteralAst>()->CppVal();
     const auto runs_rhs = lhs_is_true == (TokOp->TokenType == lex::SppTokenType::KW_AND);
 
     // Decided by the left operand, the walk goes past the right

@@ -551,7 +551,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
 
 auto spp::asts::LoopConditionalExpressionAst::_CondIsTrue() const -> bool {
   const auto cond_bool = Cond->To<BooleanLiteralAst>();
-  return cond_bool != nullptr and cond_bool->IsTrue();
+  return cond_bool != nullptr and cond_bool->CppVal();
 }
 
 auto spp::asts::LoopConditionalExpressionAst::InferType(

@@ -5,6 +5,7 @@
 - [CI runner core topology](ci-runner-core-topology.md) — x86 4 vCPU = 2 cores on a varying CPU pool, ARM 4 real cores; don't lower workers
 - [Cross-run blocker sparc64](cross-run-blockers-sparc64.md) — sparc64 RWX PLT keeps it emit-only; m68k tests overflow 16-bit PIC reach; ppc32 fixed; musl in Alpine; aarch64_be via arm-gnu
 - [GHA parallel steps](gha-parallel-steps-limits.md) — not inside composite actions; actionlint ignore
+- [PR checks can't be grouped](pr-checks-cannot-be-grouped.md) — merge box only groups by status (2026-12-13); every shard is a check; CI Success is the summary
 - [harden-runner not composable](harden-runner-not-composable.md) — its pre: step must stay in the job
 - [harden-runner refused an allowed endpoint](harden-runner-refused-allowed-endpoint.md) — instant "Couldn't connect" to github.com in Detect Code Changes; all jobs skipped, run shows cancelled; re-run
 - [Caller grants every nested job](reusable-workflow-caller-grants-every-job.md) — a reusable-workflow call needs every called job's permissions, skipped or not; post-merge invalid otherwise
@@ -43,7 +44,7 @@
 - [sccache expands response files](sccache-expands-response-files.md) — _all.ixx's 321 -fmodule-file args over 32767 chars on Windows (os error 206); clang-cl lane blocker
 - [clang-cl: -Wall is -Weverything](clang-cl-wall-is-weverything.md) — ~46k C++98-compat warnings; Warnings.cmake gives clang-cl /W4
 - [Defender already off on x64](windows-defender-already-off-x64.md) — windows-2025 x64 runs with real-time scan off (ARM on); exclusions can't speed the x64 shards
-- [Release versions are SemVer](release-versions-semver.md) — VERSION: SemVer 2.0.0, no +/v; python-semver in CI, Neargye/semver in self update; pre-releases need --version
+- [Release versions are SemVer](release-versions-semver.md) — VERSION: SemVer 2.0.0, no +/v; python-semver in CI, Neargye/semver in self update; pre-releases via --pre-release or --version
 - [Advisory failures read green](advisory-failures-read-green.md) — continue-on-error hides a failure from checks, job and API; grep the job log for `failed: `
 - [clang-tidy CI job](clang-tidy-ci-job.md) — advisory in _analysis.yaml on the Linux Clang tree; PRs --since base, nightly full; shared scan script
 - [Claude review: project prompt](claude-review-project-prompt.md) — Opus on .github/review/prompt.md: areas in parallel, findings verified, summary always; replaced the generic plugin

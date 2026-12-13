@@ -1,6 +1,6 @@
 ---
 name: release-versions-semver
-description: "VERSION is SemVer 2.0.0 without build metadata or a v; python-semver (CI scripts) and Neargye/semver (spp self update) check and order it; pre-releases are GitHub pre-releases, installed only by --version"
+description: "VERSION is SemVer 2.0.0 without build metadata or a v; python-semver (CI scripts) and Neargye/semver (spp self update) check and order it; pre-releases are GitHub pre-releases, taken by --pre-release or --version"
 updated: 2026-12-13
 ---
 
@@ -15,8 +15,10 @@ tag adds the `v`. Two libraries check and order it, so nothing parses versions b
   (`ParseReleaseVersion`/`ReleaseVersion`); `static_assert`s make a bad `VERSION` a build error.
 
 A pre-release is published with `--prerelease` (`publish.sh`), so GitHub's `releases/latest`, which a plain
-`spp self update` follows, stays on the newest stable release; a pre-release is installed only by
-`spp self update --version <v>`. `tests/codegen/check-self.sh`'s mock server models that.
+`spp self update` follows, stays on the newest stable release. `spp self update --pre-release` takes the highest
+version in `<repo>/releases.atom` (the 10 most recent releases, pre-releases included; no API, no rate limit), and
+`--version <v>` any named one, a pre-release too (decided 2026-12-13: `--version` needs no `--pre-release`; the two
+exclude each other). `tests/codegen/check-self.sh`'s mock server models both, `releases.atom` included.
 
 **Why:** `sort -V` ordered `1.0.0` before `1.0.0-alpha`, and the old C++ parser rejected any suffix, so a pre-release
 `VERSION` failed the PR gate, skipped the release and broke self-update. Build metadata is refused because it has no

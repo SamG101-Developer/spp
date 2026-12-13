@@ -92,7 +92,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::EvaluateCompTime(
 
   // Extract the value inside the boolean and invert it.
   const auto p = PosStart();
-  meta->CompTimeResult = cmp_lhs_bool->IsTrue() ? BooleanLiteralAst::False(p) : BooleanLiteralAst::True(p);
+  meta->CompTimeResult = BooleanLiteralAst::FromCppVal(not cmp_lhs_bool->CppVal(), p);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::InferTypeRef(

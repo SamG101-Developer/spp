@@ -141,7 +141,7 @@ auto spp::analyse::utils::case_utils::ResolvePatternChecks(
     if (check.Value->CompTimeValue == nullptr) { return false; }
     check.Call->EvaluateCompTime(sm, meta);
     const auto result = meta->CompTimeResult != nullptr ? meta->CompTimeResult->To<BooleanLiteralAst>() : nullptr;
-    if (result == nullptr or not result->IsTrue()) { return false; }
+    if (result == nullptr or not result->CppVal()) { return false; }
   }
   return true;
 }
