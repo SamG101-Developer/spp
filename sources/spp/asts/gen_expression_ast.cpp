@@ -42,7 +42,6 @@ import spp.codegen.llvm_drop;
 import spp.lex.tokens;
 import spp.utils.ice;
 import spp.utils.ptr;
-import spp.utils.uid;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -272,7 +271,7 @@ auto spp::asts::GenExpressionAst::SetOwnedAtSuspend(
 
 auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   // In a lowered "GenOnce", the "gen" is the return.
   if (Diverges(sm, meta)) {
     // A borrow yielded is its address, coerced into the yield type as any
@@ -338,10 +337,9 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   // Step 2: Invoke the coroutine suspension intrinsic,
   // allowing the caller to use the yielded value. Control
   // comes back into the block this leaves the builder in.
-  const auto uid = "." + Uid();
   const auto parked_bb = ctx->Builder.GetInsertBlock();
   const auto destroy_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "gen.coro.destroy" + uid, parked_bb->getParent());
+    *ctx->Context, "gen.coro.destroy", parked_bb->getParent());
 
   // Destroying the frame here leaves every scope out to the
   // coroutine's, running and dropping what each still holds.

@@ -39,7 +39,6 @@ import spp.utils.ice;
 import spp.utils.interner;
 import spp.utils.ptr;
 import spp.utils.strings;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -186,8 +185,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
-  const auto uid = "." + Uid();
+  IMPORT_UTILS;
 
   // In a constant context the caller wants a value,
   // not a load. Resolve recursively and return the
@@ -206,7 +204,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   const auto var_sym = _Resolve(sm);
   if (var_sym->LlvmInfo->Alloca != nullptr) {
     return codegen::LoadGlobalConstant(
-      *var_sym->LlvmInfo, _LhsTypeSymbol != nullptr ? "load.static_type_member" + uid : "load.static_ns_member" + uid,
+      *var_sym->LlvmInfo, _LhsTypeSymbol != nullptr ? "load.static_type_member" : "load.static_ns_member",
       ctx);
   }
   if (var_sym->Kind == VariableKind::FnMock) { return nullptr; }

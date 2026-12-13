@@ -38,7 +38,6 @@ import spp.codegen.llvm_target;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 import llvm;
 
@@ -142,15 +141,13 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
 
   // The coroutine "boot", before the parameters (stored into the frame): what resuming or destroying the generator
   // checks its functions against (its own generator type), then the frame.
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   const auto llvm_func_target = GetLlvmFn()->Target;
   llvm_func_target->setPresplitCoroutine();
   const auto gen_sup = marker_sups::FindGenSup(
     TypeRef::Of(*ReturnType, *sm->CurrentScope), *sm->CurrentScope, *ReturnType,
     [&] { return ReturnType; }, "coroutine return type");
   codegen::StampCfiCoroutine(*llvm_func_target, gen_sup);
-  _EmitUid = "." + Uid();
-  auto const &uid = _EmitUid;
   const auto entry_bb = ctx->Builder.GetInsertBlock();
 
   // Firstly, emit the llvm coroutine intrinsics for the
@@ -166,7 +163,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   const auto llvm_send_ty = codegen::GetLlvmTypeOf(*_SendRef, ctx);
   const auto llvm_gen_state_ty = codegen::CreateLlvmGeneratorStateType(llvm_yield_ty, llvm_send_ty, ctx);
   const auto llvm_gen_state = ctx->Builder.CreateAlloca(
-    llvm_gen_state_ty, nullptr, "coro.gen.state" + uid);
+    llvm_gen_state_ty, nullptr, "coro.gen.state");
   // The same alignment "GetLlvmGeneratorFrameAlign" reports,
   // because "llvm.coro.promise" reads the promise back out
   // of the frame on that assumption.
@@ -184,16 +181,16 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   const auto llvm_null_ptr = llvm::ConstantPointerNull::get(llvm_ptr_ty);
   const auto coro_id = ctx->Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_id, {}, {llvm_coro_align, llvm_gen_state, llvm_func_target, llvm_null_ptr}, {},
-    "coro.id" + uid);
+    "coro.id");
 
   // Guard the frame allocation with "llvm.coro.alloc".
   const auto coro_need_alloc = ctx->Builder.CreateIntrinsic(
-    llvm::Intrinsic::coro_alloc, {}, {coro_id}, {}, "coro.need.alloc" + uid);
+    llvm::Intrinsic::coro_alloc, {}, {coro_id}, {}, "coro.need.alloc");
 
   const auto dyn_alloc_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.dyn.alloc" + uid, llvm_func_target);
+    *ctx->Context, "coro.dyn.alloc", llvm_func_target);
   const auto begin_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.begin.block" + uid, llvm_func_target);
+    *ctx->Context, "coro.begin.block", llvm_func_target);
   ctx->Builder.CreateCondBr(coro_need_alloc, dyn_alloc_bb, begin_bb);
 
   // The size is only known once the frame has been laid out,
@@ -202,9 +199,9 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   // allocator types. Todo: stack-only coroutine frames?
   ctx->Builder.SetInsertPoint(dyn_alloc_bb);
   const auto coro_size = ctx->Builder.CreateIntrinsic(
-    llvm::Intrinsic::coro_size, {llvm_size_ty}, {}, {}, "coro.size" + uid);
+    llvm::Intrinsic::coro_size, {llvm_size_ty}, {}, {}, "coro.size");
   const auto coro_alloc_mem = ctx->Builder.CreateCall(
-    codegen::SppcMallocFn(ctx), {coro_size}, "coro.alloc.mem" + uid);
+    codegen::SppcMallocFn(ctx), {coro_size}, "coro.alloc.mem");
   ctx->Builder.CreateBr(begin_bb);
 
   // Null on the non-allocating edge: that is what tells llvm the
@@ -212,11 +209,11 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   // that survives when the frame is elided into the caller.
   ctx->Builder.SetInsertPoint(begin_bb);
   const auto coro_mem = ctx->Builder.CreatePHI(
-    llvm_ptr_ty, 2, "coro.frame.mem" + uid);
+    llvm_ptr_ty, 2, "coro.frame.mem");
   coro_mem->addIncoming(llvm_null_ptr, entry_bb);
   coro_mem->addIncoming(coro_alloc_mem, dyn_alloc_bb);
   const auto coro_handle = ctx->Builder.CreateIntrinsic(
-    llvm::Intrinsic::coro_begin, {}, {coro_id, coro_mem}, {}, "coro.begin" + uid);
+    llvm::Intrinsic::coro_begin, {}, {coro_id, coro_mem}, {}, "coro.begin");
 
   // Create the two blocks that every suspend point branches
   // to. They are made up-front (detached, and inserted by the
@@ -224,11 +221,11 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   // them as targets of its suspend switch long before this
   // function gets to emit them.
   const auto cleanup_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.cleanup" + uid);
+    *ctx->Context, "coro.cleanup");
   const auto suspend_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.suspend" + uid);
+    *ctx->Context, "coro.suspend");
   const auto final_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.final" + uid);
+    *ctx->Context, "coro.final");
 
   meta->LlvmGenerator = MakeShared<codegen::LlvmGenerator>(coro_handle);
   meta->LlvmGenerator->CleanupBlock = cleanup_bb;
@@ -246,7 +243,6 @@ auto spp::asts::CoroutinePrototypeAst::_EmitBody(
   }
 
   const auto llvm_func_target = GetLlvmFn()->Target;
-  auto const &uid = _EmitUid;
   const auto suspend_bb = meta->LlvmGenerator->SuspendBlock;
 
   // Generators are lazy: calling a coroutine only builds its frame
@@ -258,11 +254,11 @@ auto spp::asts::CoroutinePrototypeAst::_EmitBody(
   // Destroyed before it was ever resumed, the frame still owns every parameter it took by value, so its destroy
   // edge drops them ("_OwnedAtStart") before the frame's cleanup. Filled in below, once the generator is set up.
   const auto initial_destroy_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.initial.destroy" + uid, llvm_func_target);
+    *ctx->Context, "coro.initial.destroy", llvm_func_target);
   codegen::EmitLlvmGeneratorSuspend(
     false, suspend_bb, initial_destroy_bb,
-    "coro.initial.suspend" + uid,
-    "coro.initial.resume" + uid, ctx);
+    "coro.initial.suspend",
+    "coro.initial.resume", ctx);
   const auto body_start_bb = ctx->Builder.GetInsertBlock();
 
   ctx->Builder.SetInsertPoint(initial_destroy_bb);
@@ -281,9 +277,8 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
     return;
   }
 
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   const auto llvm_func_target = GetLlvmFn()->Target;
-  auto const &uid = _EmitUid;
   const auto coro_id = meta->LlvmGenerator->Id;
   const auto coro_handle = meta->LlvmGenerator->Handle;
   const auto cleanup_bb = meta->LlvmGenerator->CleanupBlock;
@@ -325,8 +320,8 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
     ctx->Builder.SetInsertPoint(final_bb);
     codegen::EmitLlvmGeneratorSuspend(
       true, suspend_bb, cleanup_bb,
-      "coro.final.suspend" + uid,
-      "coro.final.resume" + uid, ctx);
+      "coro.final.suspend",
+      "coro.final.resume", ctx);
     ctx->Builder.CreateUnreachable();
   }
   else {
@@ -340,11 +335,11 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   cleanup_bb->insertInto(llvm_func_target);
   ctx->Builder.SetInsertPoint(cleanup_bb);
   const auto coro_free_mem = ctx->Builder.CreateIntrinsic(
-    llvm::Intrinsic::coro_free, {}, {coro_id, coro_handle}, {}, "coro.free.mem" + uid);
+    llvm::Intrinsic::coro_free, {}, {coro_id, coro_handle}, {}, "coro.free.mem");
   const auto coro_was_alloced = ctx->Builder.CreateIsNotNull(
-    coro_free_mem, "coro.was.alloced" + uid);
+    coro_free_mem, "coro.was.alloced");
 
-  const auto free_bb = llvm::BasicBlock::Create(*ctx->Context, "coro.free" + uid, llvm_func_target);
+  const auto free_bb = llvm::BasicBlock::Create(*ctx->Context, "coro.free", llvm_func_target);
   ctx->Builder.CreateCondBr(coro_was_alloced, free_bb, suspend_bb);
 
   ctx->Builder.SetInsertPoint(free_bb);
@@ -358,7 +353,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   ctx->Builder.SetInsertPoint(suspend_bb);
   ctx->Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_end, {},
-    {coro_handle, ctx->Builder.getFalse(), llvm::ConstantTokenNone::get(*ctx->Context)}, {}, "");
+    {coro_handle, ctx->Builder.getFalse(), llvm::ConstantTokenNone::get(*ctx->Context)});
 
   // "Gen"/"GenOnce" lower to the bare handle, so the coroutine hands it straight back. A class superimposing one of
   // them ("Iterator[T]") is a struct instead, carrying the handle in the fat-pointer field ahead of whatever it
@@ -375,7 +370,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
     ctx->Builder.CreateRet(
       ctx->Builder.CreateInsertValue(
         empty_ret_val, coro_handle, {handle_idx},
-        "coro.handle.wrap" + uid));
+        "coro.handle.wrap"));
   }
 }
 

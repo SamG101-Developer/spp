@@ -59,7 +59,7 @@ namespace spp::codegen {
   /// Read the global constant a "cmp" symbol is held in, from the module being
   /// emitted into, as the type it is read as.
   SPP_EXP_FUN auto LoadGlobalConstant(
-    LlvmVarSymbolInfo const &info, Str const &name,
+    LlvmVarSymbolInfo const &info, llvm::Twine const &name,
     LlvmCtx *ctx) -> llvm::Value*;
 
   /// Build the value that a function genuinely is, when used as one: the same
@@ -113,7 +113,7 @@ namespace spp::codegen {
   /// header, with "drop_captures" (null when no captures needs dropping).
   SPP_EXP_FUN auto EmitNewClosureEnv(
     llvm::StructType *env_ty, bool on_heap, llvm::Function *drop_captures,
-    StrView name, LlvmCtx *ctx) -> llvm::Value*;
+    llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// The field of a closure's environment holding capture "i".
   SPP_EXP_FUN auto ClosureEnvCaptureIndex(std::size_t i) -> unsigned;

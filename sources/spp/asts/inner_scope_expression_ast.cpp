@@ -38,7 +38,6 @@ import spp.lex.tokens;
 import spp.lsp.resolution_index;
 import spp.utils.ice;
 import spp.utils.ptr;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -270,7 +269,7 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
     const auto drop_discarded = [&](llvm::Value *val) {
       if (val == nullptr or i >= _DropsDiscarded.size() or not _DropsDiscarded[i]) { return val; }
       const auto ref = m->To<ExpressionAst>()->InferTypeRef(sm, meta).WithoutConvention();
-      const auto slot = codegen::LlvmEntrySpill(val, "discarded." + spp::utils::Uid(), ctx);
+      const auto slot = codegen::LlvmEntrySpill(val, "discarded", ctx);
       codegen::EmitDrop(ref, slot, sm, meta, ctx);
       return static_cast<llvm::Value*>(nullptr);
     };

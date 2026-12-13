@@ -33,7 +33,6 @@ import spp.codegen.llvm_layout;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
-import spp.utils.uid;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -198,12 +197,11 @@ auto spp::asts::ObjectInitializerAst::Stage8_CheckMemory(
 
 auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
 
   // Create an empty struct based on the llvm type - will
   // never be a borrow so always stack allocated, not a
   // pointer.
-  const auto uid = "." + Uid();
   const auto type_ref = TypeRef::Of(*Type, *sm->CurrentScope).WithoutConvention();
   const auto type_sym = type_ref.Symbol;
   const auto llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
@@ -259,13 +257,13 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
     // in place ("cmp h: Holder = Holder(o=Some(val=5))" holds an "Opt", not a bare "Some").
     if (auto const &attr_ref = spp::get<1>(attrs[attr_index]); attr_ref.Symbol != nullptr) {
       val = codegen::CoerceToSlot(
-        val, attr_ref, arg->Val->InferTypeRef(sm, meta), *sm, "obj_init.variant" + uid, ctx);
+        val, attr_ref, arg->Val->InferTypeRef(sm, meta), *sm, "obj_init.variant", ctx);
     }
     fields.emplace_back(llvm_attr_index(attr_index), val);
   }
 
   // A constant object where it can be one, else built in a stack slot ("BuildAggregateInMemory").
-  return codegen::BuildAggregateInMemory(llvm_type, std::move(fields), "obj_init" + uid, ctx);
+  return codegen::BuildAggregateInMemory(llvm_type, std::move(fields), "obj_init", ctx);
 }
 
 auto spp::asts::ObjectInitializerAst::EvaluateCompTime(

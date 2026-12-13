@@ -32,7 +32,7 @@ auto spp::codegen::FieldOffset(llvm::Type *type, const unsigned index, LlvmCtx *
 }
 
 auto spp::codegen::BuildAggregate(
-  llvm::Type *type, Vec<Pair<unsigned, llvm::Value*>> const &elems, Str const &name, LlvmCtx *ctx)
+  llvm::Type *type, Vec<Pair<unsigned, llvm::Value*>> const &elems, llvm::Twine const &name, LlvmCtx *ctx)
   -> llvm::Value* {
   const auto slot_type = [type](const unsigned index) {
     return type->isArrayTy() ? type->getArrayElementType() : type->getStructElementType(index);
@@ -70,7 +70,7 @@ auto spp::codegen::BuildAggregate(
 }
 
 auto spp::codegen::BuildAggregateInMemory(
-  llvm::Type *type, Vec<Pair<unsigned, llvm::Value*>> elems, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  llvm::Type *type, Vec<Pair<unsigned, llvm::Value*>> elems, llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value* {
   const auto count = type->isArrayTy() ? type->getArrayNumElements() : type->getStructNumElements();
   const auto slot_type = [type](const unsigned index) {
     return type->isArrayTy() ? type->getArrayElementType() : type->getStructElementType(index);

@@ -30,7 +30,6 @@ import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -204,19 +203,19 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::BindFromEnv(
-  llvm::StructType *const env_ty, ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void {
-  IMPORT_UTILS_AND_UID;
+  llvm::StructType *const env_ty, ScopeManager *sm, CompilerMetaData *meta,
+  LlvmCtx *ctx) -> void {
+  IMPORT_UTILS;
   // Each capture is its env field: the body reads, borrows, moves and drops it there, as it would a local. No field
   // is written while the closure runs - a capture is never "mut", a "&mut" one writes what it points at, and one by
   // value is only in a "FunMov", called once - so a copy per call bought nothing, and cost a "memcpy" of a large
   // value whose address reached code llvm could not see through.
-  const auto uid = "." + Uid();
   const auto env = ctx->Builder.GetInsertBlock()->getParent()->getArg(0);
   for (auto const &[i, capture] : Captures | genex::views::enumerate) {
     const auto cap_val = capture->Val->To<IdentifierAst>();
     const auto cap_ty = capture->InferType(sm, meta);
     const auto field = ctx->Builder.CreateStructGEP(
-      env_ty, env, codegen::ClosureEnvCaptureIndex(i), "capture." + cap_val->Val + uid);
+      env_ty, env, codegen::ClosureEnvCaptureIndex(i), "capture." + cap_val->Val);
     auto var_sym = MakeShared<VariableSymbol>(
       AstClone(cap_val), cap_ty, sm->CurrentScope, VariableKind::Capture);
     var_sym->LlvmInfo->Alloca = field;

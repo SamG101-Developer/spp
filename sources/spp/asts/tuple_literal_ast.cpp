@@ -30,7 +30,6 @@ import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -185,7 +184,7 @@ auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
 
 auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   for (auto const &temp : _SpreadTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
 
   // The tuple lowers to a struct of its element types, kept in declaration
@@ -193,7 +192,6 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
   // field, so each element's field is read off the layout's index map, as a
   // named attribute's is. A valueless element is still generated, for what it
   // does.
-  const auto uid = "." + Uid();
   const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();
   const auto llvm_type = codegen::GetLlvmTypeOf(tuple_ref, ctx);
   SPP_ASSERT(llvm_type != nullptr and tuple_ref.Symbol != nullptr);
@@ -207,7 +205,7 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
 
   // A constant tuple where it can be one, else built in a stack slot.
   return codegen::BuildAggregateInMemory(
-    llvm_type, std::move(fields), "tuple" + uid, ctx);
+    llvm_type, std::move(fields), "tuple", ctx);
 }
 
 auto spp::asts::TupleLiteralAst::EvaluateCompTime(

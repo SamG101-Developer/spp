@@ -129,7 +129,7 @@ private:
   /// of them made 24 MB).
   static auto _LargeBuild(
     llvm::Value *llvm_elem, llvm::ArrayType *llvm_arr_ty, llvm::Value *llvm_arr,
-    std::size_t n, Str const &uid, LlvmCtx *ctx) -> void;
+    std::size_t n, LlvmCtx *ctx) -> void;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::ArrayLiteralRepeatedElementAst)

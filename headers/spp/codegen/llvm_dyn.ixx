@@ -26,7 +26,7 @@ namespace spp::codegen {
   /// a "ty": a method's function past the header, or a header slot
   /// ("dyn_dispatch::kVtableDropSlot", ...).
   SPP_EXP_FUN auto LoadVtableSlot(
-    llvm::Value *pair, std::size_t index, llvm::Type *ty, Str const &name,
+    llvm::Value *pair, std::size_t index, llvm::Type *ty, llvm::Twine const &name,
     LlvmCtx *ctx) -> llvm::Value*;
 
   /// Give the vtable drop helpers declared while this module's code was

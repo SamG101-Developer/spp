@@ -62,7 +62,7 @@ auto spp::codegen::GetPhysicalFieldIndex(
 
 auto spp::codegen::EmitPartPtr(
   llvm::Type *owner_ty, LlvmTypeSymbolInfo const &owner_info, llvm::Value *ptr,
-  const std::size_t index, const bool is_array, Str const &label, LlvmCtx *ctx) -> llvm::Value* {
+  const std::size_t index, const bool is_array, llvm::Twine const &label, LlvmCtx *ctx) -> llvm::Value* {
   if (is_array) {
     const auto i32_ty = llvm::Type::getInt32Ty(*ctx->Context);
     const auto element = llvm::ConstantInt::get(i32_ty, static_cast<std::uint32_t>(index));

@@ -28,7 +28,6 @@ import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 import llvm;
 
@@ -187,12 +186,11 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage8_CheckMemory(
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
 
   // Each element is generated, then coerced into the array's element type,
   // as any slot is (variant and function-value). The array lowers to the
   // llvm "[T x n]" type.
-  const auto uid = "." + Uid();
   const auto elem_ref = InferTypeRef(sm, meta).Symbol->TypeArgRef("T");
   const auto llvm_elem_ty = codegen::GetLlvmTypeOf(elem_ref, ctx);
   const auto llvm_arr_ty = llvm::ArrayType::get(llvm_elem_ty, Elems.size());
@@ -201,7 +199,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
   for (auto i = 0uz; i < Elems.size(); ++i) {
     const auto llvm_elem = codegen::CoerceToSlot(
       Elems[i]->Stage11_CodeGen(sm, meta, ctx), elem_ref,
-      Elems[i]->InferTypeRef(sm, meta), *sm, "array.explicit.elem" + uid, ctx);
+      Elems[i]->InferTypeRef(sm, meta), *sm, "array.explicit.elem", ctx);
     SPP_ASSERT(llvm_elem != nullptr);
     llvm_elems.emplace_back(static_cast<unsigned>(i), llvm_elem);
   }
@@ -209,7 +207,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
   // A constant array where it can be one, else built in a stack slot
   // ("BuildAggregateInMemory").
   return codegen::BuildAggregateInMemory(
-    llvm_arr_ty, std::move(llvm_elems), "array.explicit" + uid, ctx);
+    llvm_arr_ty, std::move(llvm_elems), "array.explicit", ctx);
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::EvaluateCompTime(

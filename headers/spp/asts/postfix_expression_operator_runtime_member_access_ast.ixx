@@ -127,13 +127,11 @@ private:
   /// whose type is "lhs_ref"), loaded out of a borrow, read off
   /// another access, or put in a temporary.
   auto _EmitBasePtr(
-    analyse::scopes::TypeRef const &lhs_ref, Str const &uid, ScopeManager *sm, CompilerMetaData *meta,
-    codegen::LlvmCtx *ctx) -> llvm::Value*;
+    analyse::scopes::TypeRef const &lhs_ref, ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value*;
 
   /// Stage 11: the member's address within the object at "base_ptr":
   /// a named field through the layout's field order, an element of a
   /// tuple or an array by its index.
   auto _EmitFieldPtr(
-    analyse::scopes::TypeRef const &lhs_ref, llvm::Value *base_ptr, Str const &uid, ScopeManager *sm,
-    codegen::LlvmCtx *ctx) -> llvm::Value*;
+    analyse::scopes::TypeRef const &lhs_ref, llvm::Value *base_ptr, ScopeManager *sm, codegen::LlvmCtx *ctx) -> llvm::Value*;
 };

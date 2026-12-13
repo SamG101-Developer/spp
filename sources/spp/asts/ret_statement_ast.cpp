@@ -36,7 +36,6 @@ import spp.codegen.llvm_drop;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
-import spp.utils.uid;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -215,10 +214,9 @@ auto spp::asts::RetStatementAst::EvaluateCompTime(
 auto spp::asts::RetStatementAst::EmitReturn(
   ExpressionAst *const expr, Shared<TypeAst> const &ret_type_written, Ast const &site, ScopeManager *sm,
   CompilerMetaData *meta, codegen::LlvmCtx *ctx, analyse::utils::drop_utils::OwnedScopes const &owned) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   // A function returning a variant may return any one of its members, or a narrower variant, so the value has to be
   // coerced into the return variant before it leaves the function.
-  const auto uid = "." + Uid();
   const auto ret_type = ret_type_written != nullptr
     ? ret_type_written
     : meta->EnclosingFnRetType;
@@ -227,7 +225,7 @@ auto spp::asts::RetStatementAst::EmitReturn(
     if (llvm_ret_val == nullptr or ret_type == nullptr) { return llvm_ret_val; }
     const auto ret_ref = TypeRef::Of(*ret_type, *sm->CurrentScope);
     const auto expr_ref = expr->InferTypeRef(sm, meta);
-    return codegen::CoerceToSlot(llvm_ret_val, ret_ref, expr_ref, *sm, "ret.variant" + uid, ctx);
+    return codegen::CoerceToSlot(llvm_ret_val, ret_ref, expr_ref, *sm, "ret.variant", ctx);
   };
 
   // The returned value is produced first, while everything it

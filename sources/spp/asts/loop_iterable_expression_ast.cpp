@@ -123,9 +123,9 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
 
   // Simple statements to move from.
   const auto uid = "_" + Uid();
-  auto iterable_name = MakeShared<IdentifierAst>(PosStart(), "$_iter" + uid);
-  auto resume_name = MakeShared<IdentifierAst>(PosStart(), "$_res" + uid);
-  auto flag_name = MakeShared<IdentifierAst>(PosStart(), "$_ok" + uid);
+  const auto iterable_name = MakeShared<IdentifierAst>(PosStart(), "$_iter" + uid);
+  const auto resume_name = MakeShared<IdentifierAst>(PosStart(), "$_res" + uid);
+  const auto flag_name = MakeShared<IdentifierAst>(PosStart(), "$_ok" + uid);
 
   // Create the initial let statement to materialize the
   // condition being iterated, and analyse it first: the

@@ -171,6 +171,7 @@ export namespace llvm {
   using ::llvm::TargetOptions;
   using ::llvm::TargetRegistry;
   using ::llvm::Triple;
+  using ::llvm::Twine;
   using ::llvm::Type;
   using ::llvm::UnreachableInst;
   using ::llvm::TypeSize;

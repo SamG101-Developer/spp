@@ -49,7 +49,6 @@ import spp.lex.tokens;
 import spp.lsp.resolution_index;
 import spp.utils.ice;
 import spp.utils.strings;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -259,7 +258,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
 
   // A member reached by forwarding lives on the forwarded-to
   // value, so the mapped ast generates it: the forwarding call
@@ -276,19 +275,18 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::FieldPtr(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  IMPORT_UTILS;
   if (_MappedFwd != nullptr) { return codegen::LlvmPlaceAddr(*_MappedFwd, sm, meta, ctx); }
-  const auto uid = "." + Uid();
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-  const auto base_ptr = _EmitBasePtr(lhs_ref, uid, sm, meta, ctx);
+  const auto base_ptr = _EmitBasePtr(lhs_ref, sm, meta, ctx);
 
-  return _EmitFieldPtr(lhs_ref, base_ptr, uid, sm, ctx);
+  return _EmitFieldPtr(lhs_ref, base_ptr, sm, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
-  analyse::scopes::TypeRef const &lhs_ref, Str const &uid, ScopeManager *sm, CompilerMetaData *meta,
-  codegen::LlvmCtx *ctx) -> llvm::Value* {
+  analyse::scopes::TypeRef const &lhs_ref, ScopeManager *sm, CompilerMetaData *meta,
+  LlvmCtx *ctx) -> llvm::Value* {
   // The address of the object the field is in: for "a.b.c", that
   // of "a.b". A place has one ("LlvmAddrOf": a symbol's storage,
   // a field's, what a borrow or a deref "p@" points at), so a write
@@ -303,7 +301,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   // statement ends.
   const auto llvm_type = lhs_ref.Symbol->LlvmInfo->LlvmType;
   SPP_ASSERT(llvm_type != nullptr);
-  const auto temp = codegen::LlvmEntryAlloca(llvm_type, "temp.member_access.lhs" + uid, ctx);
+  const auto temp = codegen::LlvmEntryAlloca(llvm_type, "temp.member_access.lhs", ctx);
   ctx->Builder.CreateStore(Lhs->Stage11_CodeGen(sm, meta, ctx), temp);
   if (DropsReceiverRest.has_value()) {
     codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *DropsReceiverRest, ctx);
@@ -312,7 +310,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
-  analyse::scopes::TypeRef const &lhs_ref, llvm::Value *base_ptr, Str const &uid, ScopeManager *sm,
+  analyse::scopes::TypeRef const &lhs_ref, llvm::Value *base_ptr, ScopeManager *sm,
   codegen::LlvmCtx *ctx) -> llvm::Value* {
   // Indexed through the object's own type, not a borrow's pointer
   // type.
@@ -330,12 +328,13 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
   if (not index.has_value()) {
     return codegen::EmitPartPtr(
       llvm_type, *owner.LlvmInfo, base_ptr, type_members::GetFieldIndexInType(owner, *Name), false,
-      "member_access.field_ptr" + uid, ctx);
+      "member_access.field_ptr", ctx);
   }
   const auto is_array = type_predicates::IsTypeArray(
     TypeRef::ForKindCheck(owner, *sm->CurrentScope), *sm->CurrentScope);
   return codegen::EmitPartPtr(
-    llvm_type, *owner.LlvmInfo, base_ptr, *index, is_array, "member_access.elem_ptr" + uid, ctx);
+    llvm_type, *owner.LlvmInfo, base_ptr, *index, is_array,
+    "member_access.elem_ptr", ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTime(

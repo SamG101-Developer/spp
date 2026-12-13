@@ -33,7 +33,6 @@ import spp.codegen.llvm_drop;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -433,7 +432,7 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
 
 auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
 
   // Move into the loop scope.
   sm->MoveToNextScope();
@@ -446,7 +445,6 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
   // that is produced must be used, and "f(loop .. { exit 5 })"
   // passes it straight to a call - which, without the phi,
   // left the "exit" nothing to feed and crashed the compiler.
-  const auto uid = "." + Uid();
   const auto ret_ref = InferTypeRef(sm, meta);
   const auto is_expr = not type_predicates::IsTypeVoid(
     ret_ref, *sm->CurrentScope) and not ret_ref.IsNever;
@@ -455,9 +453,9 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
   // point, the body entry point, and the end of the loop
   // ie where to go once the loop is done.
   const auto func = ctx->Builder.GetInsertBlock()->getParent();
-  const auto loop_cond_bb = llvm::BasicBlock::Create(*ctx->Context, "loop.cond" + uid, func);
-  const auto loop_body_bb = llvm::BasicBlock::Create(*ctx->Context, "loop.body" + uid, func);
-  const auto loop_end_bb = llvm::BasicBlock::Create(*ctx->Context, "loop.end" + uid, func);
+  const auto loop_cond_bb = llvm::BasicBlock::Create(*ctx->Context, "loop.cond", func);
+  const auto loop_body_bb = llvm::BasicBlock::Create(*ctx->Context, "loop.body", func);
+  const auto loop_end_bb = llvm::BasicBlock::Create(*ctx->Context, "loop.end", func);
 
   // The "else" block runs whenever the condition ends the loop,
   // however many iterations it took first: it is the loop's value
@@ -465,7 +463,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
   // that path first, "_Drops.BadCond"), the condition ends the
   // loop at its end block.
   const auto loop_else_bb = ElseBlock != nullptr or not _Drops.BadCond.empty()
-    ? llvm::BasicBlock::Create(*ctx->Context, "loop.else" + uid, func)
+    ? llvm::BasicBlock::Create(*ctx->Context, "loop.else", func)
     : loop_end_bb;
   codegen::EmitOuterDrops(_Drops.Entry, *this, sm, meta, ctx);
   ctx->Builder.CreateBr(loop_cond_bb);
@@ -478,7 +476,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
     const auto llvm_phi_type = codegen::GetLlvmTypeOf(
       ret_ref, ctx);
     phi = ctx->Builder.CreatePHI(
-      llvm_phi_type, 2U, "loop.phi" + uid);
+      llvm_phi_type, 2U, "loop.phi");
   }
 
   // Register this loop so that nested "exit"/"skip" statements
@@ -528,7 +526,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
       auto else_val = ElseBlock != nullptr ? ElseBlock->Stage11_CodeGen(sm, meta, ctx) : nullptr;
       if (phi != nullptr and ElseBlock != nullptr) {
         else_val = codegen::CoerceToSlot(
-          else_val, ret_ref, ElseBlock->InferTypeRef(sm, meta), *sm, "loop.else.coerce" + uid, ctx);
+          else_val, ret_ref, ElseBlock->InferTypeRef(sm, meta), *sm, "loop.else.coerce", ctx);
       }
       codegen::EmitScopeExit(sm->CurrentScope->Parent, sm, meta, ctx);
       codegen::EmitOuterDrops(_Drops.BadCond, *this, sm, meta, ctx);

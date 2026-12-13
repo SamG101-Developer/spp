@@ -28,14 +28,14 @@ namespace spp::codegen {
   /// "{ tag, payload }". A simple GEP into the field indexed at 1.
   SPP_EXP_FUN auto GetVariantPayloadPtr(
     llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
-    Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// Get the LLVM tag of the variant, loaded out of the tag value, used to test
   /// the current variant being held. The load is given the range of the
   /// variant's "member_count" tags, so llvm can drop checks for any other.
   SPP_EXP_FUN auto LoadVariantTag(
     llvm::Value *llvm_variant_ptr, llvm::Type *llvm_variant_type,
-    std::uint64_t member_count, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    std::uint64_t member_count, llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// Build a variant from a type such as "A or B", lowered into "{ tag,
   /// payload }". The tag marks the member being held; the payload is as wide
@@ -44,7 +44,7 @@ namespace spp::codegen {
   /// value.
   SPP_EXP_FUN auto BuildVariant(
     llvm::Value *llvm_member_val, llvm::Type *llvm_variant_type,
-    std::uint64_t index, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    std::uint64_t index, llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// Store a built variant into a pre-created slot, rather than the default
   /// "BuildVariant" alloca which then gets loaded from into another slot. For
@@ -54,7 +54,7 @@ namespace spp::codegen {
   /// "i64"), which stops a generator loop vectorising.
   SPP_EXP_FUN auto StoreVariant(
     llvm::Value *llvm_slot, llvm::Value *llvm_member_val,
-    llvm::Type *llvm_variant_type, std::uint64_t index, Str const &name,
+    llvm::Type *llvm_variant_type, std::uint64_t index, llvm::Twine const &name,
     LlvmCtx *ctx) -> void;
 
   /// Widen the variant at "source_ptr" (of type "source") into type "target", a
@@ -64,7 +64,7 @@ namespace spp::codegen {
   /// if "target" is not such a widening of "source" or either is not a variant.
   SPP_EXP_FUN auto WidenVariant(
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
-    Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    Scope const &scope, llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// Narrow the variant at "source_ptr" (of type "source") into type "target",
   /// a variant containing a subset of source's member types (such as "Some[S32]
@@ -74,7 +74,7 @@ namespace spp::codegen {
   /// sub-variant or either is not a variant.
   SPP_EXP_FUN auto NarrowVariant(
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
-    Scope const &scope, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    Scope const &scope, llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// Point "flow", the flow-typed symbol narrowing the variant "cond" to
   /// "pattern_type" (a "case" pattern's, a narrowing "let"'s), at where it
@@ -82,8 +82,8 @@ namespace spp::codegen {
   /// stepped into level by level. "flow" is given llvm info of its own,
   /// since it shares "cond"'s until now, and narrowing through that would
   /// move "cond" itself onto the payload for the rest of the function.
-  /// Values are named "<label>.<what>.<uid>.<level>".
+  /// Values are named "<label>.<what>".
   SPP_EXP_FUN auto NarrowFlowSymbol(
     VariableSymbol &flow, VariableSymbol const &cond, Shared<TypeAst> pattern_type,
-    Scope const &scope, Str const &label, LlvmCtx *ctx) -> void;
+    Scope const &scope, llvm::Twine const &label, LlvmCtx *ctx) -> void;
 }

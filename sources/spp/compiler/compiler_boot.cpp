@@ -304,6 +304,10 @@ auto spp::compiler::CompilerBoot::Stage10_PreCodeGen(
   // Give every module a context to build into, all in this compile's LLVM
   // context.
   _LlvmContext = MakeUnique<llvm::LLVMContext>();
+
+  // Local value and block names are kept only for "--emit-ir", the one
+  // place they are read; globals keep their names either way.
+  _LlvmContext->setDiscardValueNames(not EmitIr);
   for (auto const &mod : _Modules) {
     auto ctx = codegen::LlvmCtx::NewCtx(
       utils::files::NativeString(mod->FilePath), *_LlvmContext);

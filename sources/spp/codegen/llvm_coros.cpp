@@ -43,7 +43,7 @@ auto spp::codegen::GetLlvmGeneratorSlotPtr(
   llvm::Value *const state,
   llvm::Type *const state_type,
   const LlvmGeneratorStateStructFields field,
-  char const *const name,
+  llvm::Twine const &name,
   LlvmCtx *const ctx)
   -> llvm::Value* {
   return ctx->Builder.CreateStructGEP(
@@ -63,8 +63,8 @@ auto spp::codegen::EmitLlvmGeneratorSuspend(
   const bool is_final,
   llvm::BasicBlock *const parked_bb,
   llvm::BasicBlock *const cleanup_bb,
-  Str const &suspend_name,
-  Str const &resume_name,
+  llvm::Twine const &suspend_name,
+  llvm::Twine const &resume_name,
   LlvmCtx *const ctx)
   -> llvm::BasicBlock* {
   const auto suspend_res = ctx->Builder.CreateIntrinsic(

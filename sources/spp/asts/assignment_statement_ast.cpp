@@ -36,7 +36,6 @@ import spp.codegen.llvm_drop;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -360,7 +359,7 @@ auto spp::asts::AssignmentStatementAst::DropsOldAt(
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
 
   // Use a 2-pass system to ensure that "a, b = b, a" is supported  and doesn't
   // clobber the values being reused. Firstly generate all the right-hand-side
@@ -387,7 +386,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
       const auto target_ref = Lhs[i]->InferTypeRef(sm, meta);
       if (target_ref.Symbol != nullptr) {
         value = codegen::CoerceToSlot(
-          value, target_ref, Rhs[i]->InferTypeRef(sm, meta), *sm, "assign.variant." + Uid(), ctx);
+          value, target_ref, Rhs[i]->InferTypeRef(sm, meta), *sm, "assign.variant", ctx);
       }
 
       return value;

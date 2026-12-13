@@ -378,7 +378,6 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   // with fields for captures. The safety is already guaranteed
   // by semantic analysis.
   // Todo: Add LLVM attributes to pointer types for optimizations (unique, nonnull, etc).
-  const auto uid = "." + Uid();
   auto capture_tys = Vec<llvm::Type*>{};
 
   // For each capture, determine its type symbol and add it to
@@ -392,7 +391,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       codegen::GetLlvmTypeOf(TypeRef::Of(*cap_ty, *sm->CurrentScope), ctx));
   }
   const auto closure_env_ty = codegen::ClosureEnvType(
-    capture_tys, "closure.env_type." + uid, ctx);
+    capture_tys, "closure.env_type.", ctx);
 
   // Build a new function that the body of the closure is built into.
   // It needs a variable binding at the top (ie allow "let a = env.a";
@@ -492,14 +491,14 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       if (not ctx->Builder.GetInsertBlock()->hasTerminator()) {
         const auto body_ref = Body->InferTypeRef(sm, meta);
         if (body_val != nullptr and body_ref.IsBorrowed() and not llvm_ret_ty->isVoidTy()) {
-          body_val = ctx->Builder.CreateLoad(llvm_ret_ty, body_val, "closure.ret.copy" + uid);
+          body_val = ctx->Builder.CreateLoad(llvm_ret_ty, body_val, "closure.ret.copy");
         }
 
         // Coerced as a "ret" coerces: a member into a variant return
         // type, and a named function into a function type.
         if (body_val != nullptr and not llvm_ret_ty->isVoidTy() and _TrueRetType != nullptr) {
           const auto ret_ref = TypeRef::Of(*_TrueRetType, *sm->CurrentScope);
-          body_val = codegen::CoerceToSlot(body_val, ret_ref, body_ref, *sm, "closure.ret.variant" + uid, ctx);
+          body_val = codegen::CoerceToSlot(body_val, ret_ref, body_ref, *sm, "closure.ret.variant", ctx);
         }
         codegen::EmitTemporaryDrops(closure_temporaries, sm, meta, ctx);
         codegen::EmitOwnedDrops(*outer_scope, _Drops.End, this, sm, meta, ctx);
@@ -527,7 +526,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   const auto drop_captures = _BuildDropCaptures(*llvm_fn, closure_env_ty, sm, meta, ctx);
   const auto env = PcGroup->CaptureGroup->Captures.empty()
     ? static_cast<llvm::Value*>(llvm::ConstantPointerNull::get(ctx->Builder.getPtrTy()))
-    : codegen::EmitNewClosureEnv(closure_env_ty, on_heap, drop_captures, "closure.env" + uid, ctx);
+    : codegen::EmitNewClosureEnv(closure_env_ty, on_heap, drop_captures, "closure.env", ctx);
 
   for (auto const &[i, capture] : PcGroup->CaptureGroup->Captures | genex::views::enumerate) {
     const auto field_ptr = ctx->Builder.CreateStructGEP(
@@ -550,7 +549,8 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   const auto llvm_closure_ty = llvm::cast<llvm::StructType>(
     codegen::GetLlvmTypeOf(InferTypeRef(sm, meta), ctx));
 
-  return codegen::BuildAggregate(llvm_closure_ty, {{0, llvm_fn}, {1, env}}, "closure.obj" + uid, ctx);
+  return codegen::BuildAggregate(
+    llvm_closure_ty, {{0, llvm_fn}, {1, env}}, "closure.obj", ctx);
 }
 
 auto spp::asts::ClosureExpressionAst::InferType(

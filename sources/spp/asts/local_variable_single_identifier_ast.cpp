@@ -25,7 +25,6 @@ import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -211,14 +210,13 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
 
 auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx, LocalInit const &init) -> void {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   // The storage for this variable. Normally a fresh alloca at the top of the function, but inside a coroutine the
   // resume prologue has already pointed the symbol at its env field (its frame lives on the caller's stack). Reuse
   // that pre-set alloca storage instead of allocating a fresh non-persisting slot.
   const auto var_sym = _Binding(sm);
 
   // The slot's type, settled at stage 7: the "let"'s, else the binding's own, a borrow included ("a: &T" is a pointer).
-  const auto uid = "." + Uid();
   const auto borrows = Conv != nullptr;
   const auto slot_ref = init.Type != nullptr ? *init.Type : var_sym->TypeRefIn(*sm->CurrentScope);
   const auto llvm_type = borrows
@@ -232,7 +230,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   // can be assigned, borrowed and captured like any other.
   auto alloca = var_sym->LlvmInfo->Alloca;
   if (alloca == nullptr) {
-    alloca = codegen::LlvmEntryAlloca(llvm_type, "local.alloca" + Name->Val + "." + uid, ctx);
+    alloca = codegen::LlvmEntryAlloca(llvm_type, "local.alloca" + Name->Val + ".", ctx);
     var_sym->LlvmInfo->Alloca = alloca;
 
     // Described for a debugger, as a parameter where the value is an argument.
@@ -281,7 +279,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     const auto diverged = llvm_val == nullptr;
     if (not borrows and not diverged) {
       llvm_val = codegen::CoerceToSlot(
-        llvm_val, slot_ref, value_ref, *sm, "local.variant" + uid, ctx);
+        llvm_val, slot_ref, value_ref, *sm, "local.variant", ctx);
     }
 
     if (not diverged) { ctx->Builder.CreateStore(llvm_val, alloca); }

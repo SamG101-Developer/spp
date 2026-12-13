@@ -41,7 +41,7 @@ namespace spp::codegen {
   /// yield slot or get the send slot.
   SPP_EXP_FUN auto GetLlvmGeneratorSlotPtr(
     llvm::Value *state, llvm::Type *state_type,
-    LlvmGeneratorStateStructFields field, char const *name,
+    LlvmGeneratorStateStructFields field, llvm::Twine const &name,
     LlvmCtx *ctx) -> llvm::Value*;
 
   /// Get the state of a llvm generator from its value handle. Read the state
@@ -54,6 +54,6 @@ namespace spp::codegen {
   /// "llvm.coro.suspend" intrinsic.
   SPP_EXP_FUN auto EmitLlvmGeneratorSuspend(
     bool is_final, llvm::BasicBlock *parked_bb, llvm::BasicBlock *cleanup_bb,
-    Str const &suspend_name, Str const &resume_name,
+    llvm::Twine const &suspend_name, llvm::Twine const &resume_name,
     LlvmCtx *ctx) -> llvm::BasicBlock*;
 }

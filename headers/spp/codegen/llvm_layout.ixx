@@ -32,5 +32,5 @@ namespace spp::codegen {
   /// ("GetPhysicalFieldIndex").
   SPP_EXP_FUN auto EmitPartPtr(
     llvm::Type *owner_ty, LlvmTypeSymbolInfo const &owner_info, llvm::Value *ptr,
-    std::size_t index, bool is_array, Str const &label, LlvmCtx *ctx) -> llvm::Value*;
+    std::size_t index, bool is_array, llvm::Twine const &label, LlvmCtx *ctx) -> llvm::Value*;
 }
