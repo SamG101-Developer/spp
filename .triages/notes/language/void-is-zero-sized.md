@@ -34,7 +34,7 @@ updated: 2026-12-13
 
 **Why:** lowering `Void` to llvm `void` made every path that needed an address, a slot or an element crash
 (assignment, capture, `&self`, generators, `Vec`, `Arr`, intrinsic parameters read by position), each patched or
-rejected one at a time. Triage `.triages/docs_open/void-unified-handling.md` (2026-12-12) chose the ZST model.
+rejected one at a time. Triage `../../docs_closed/void-unified-handling.md` (2026-12-12) chose the ZST model.
 
 **How to apply:** a new codegen path handles `Void` like any type; don't add an `IsTypeVoid` or `isVoidTy` guard. A new
 call path or callable kind goes through `IsVoidArg`/`RemoveVoidParams`/`_ArgValues`. An intrinsic reads parameters
