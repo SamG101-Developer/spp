@@ -101,6 +101,7 @@ target_link_libraries(
   tomlplusplus::tomlplusplus
   nlohmann_json::nlohmann_json
   magic_enum::magic_enum
+  semver::semver
   gch::small_vector
   CLI11::CLI11
   ColEx::ColEx
