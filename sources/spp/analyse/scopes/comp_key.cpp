@@ -72,23 +72,37 @@ auto spp::analyse::scopes::FoldCompValues(
   -> Opt<CompKey> {
   namespace ct = utils::comp_time_intrinsics;
 
-  // Two numbers of different types do not mix. An unsuffixed one
-  // takes the other side's type, as it does in an expression ("n +
-  // 1" with "n: USize"). A shift's count is its own type ("U32"),
-  // so a shift is typed by the value shifted alone.
+  // Two kinds of value (bool, integer, float) do not mix, nor do
+  // two numbers of different types. An unsuffixed one takes the
+  // other side's type, as it does in an expression ("n + 1" with
+  // "n: USize"): an integer's value is converted to that type's
+  // width, and one the type cannot hold does not fold. A shift's
+  // count is its own type ("U32"), so a shift is typed by the
+  // value shifted alone.
+  if (lhs.Val.index() != rhs.Val.index()) { return Nullopt; }
   const auto is_shift = op == "<<" or op == ">>";
   if (not is_shift and not lhs.Text.empty() and not rhs.Text.empty() and lhs.Text != rhs.Text) { return Nullopt; }
-  auto typed_lhs = lhs;
-  auto typed_rhs = rhs;
-  if (typed_lhs.Text.empty() and not is_shift) { typed_lhs.Text = rhs.Text; }
-  if (typed_rhs.Text.empty() and not is_shift) { typed_rhs.Text = lhs.Text; }
+  const auto typed = [is_shift](CompKey const &key, CompKey const &other) -> Opt<CompKey> {
+    if (is_shift or not key.Text.empty() or other.Text.empty()) { return key; }
+    auto out = key;
+    out.Text = other.Text;
+    if (auto const *const value = key.AsInt(); value != nullptr) {
+      const auto converted = spp::utils::numbers::ConvertInteger(*value, key.Text, other.Text);
+      if (not converted.has_value()) { return Nullopt; }
+      out = CompKey::OfInt(*converted, other.Text);
+    }
+    return out;
+  };
+  const auto typed_lhs = typed(lhs, rhs);
+  const auto typed_rhs = typed(rhs, lhs);
+  if (not typed_lhs.has_value() or not typed_rhs.has_value()) { return Nullopt; }
 
   // The operation is the intrinsic std's method for the operator
   // calls ("FoldBinaryOp"), so a key folds what a folded call
   // does, to the same value, and leaves unfolded what the call
   // raises, as it does a value no constant of its type can hold.
-  const auto l = ct::LiteralOf(typed_lhs);
-  const auto r = ct::LiteralOf(typed_rhs);
+  const auto l = ct::LiteralOf(*typed_lhs);
+  const auto r = ct::LiteralOf(*typed_rhs);
   if (l == nullptr or r == nullptr) {
     Ice("folding comp values that are neither bool, float nor integer");
   }
@@ -147,7 +161,7 @@ auto spp::analyse::scopes::U64Of(
   // if so, cast it into a U64. Used for array sizes, atomics
   // in the llvm manual lowering, etc.
   const auto value = id != nullptr ? id->AsInt() : nullptr;
-  return value != nullptr ? spp::utils::numbers::ToU64(*value) : Nullopt;
+  return value != nullptr ? spp::utils::numbers::ApIntToU64(*value, id->Text) : Nullopt;
 }
 
 /// [CHECKED]

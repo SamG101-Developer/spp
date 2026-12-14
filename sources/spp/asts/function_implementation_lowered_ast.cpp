@@ -135,7 +135,7 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   for (auto &arg : extracted_args) {
     if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix != nullptr) {
       const auto byte = chr->CppVal() & 0xFFu;
-      arg = IntegerLiteralAst::FromBigVal(spp::utils::numbers::ExactInt(byte), "u8");
+      arg = IntegerLiteralAst::FromApVal(spp::utils::numbers::IntToApInt(byte, "u8"), "u8");
     }
   }
 

@@ -8,7 +8,7 @@ import llvm;
 
 namespace {
   auto TextOf(const spp::StrView literal, spp::Str const &type) -> spp::Str {
-    return spp::utils::numbers::WriteFloat(spp::utils::numbers::ReadFloat(literal, type)).value();
+    return spp::utils::numbers::ApFloatToStr(spp::utils::numbers::StrToApFloat(literal, type).value()).value();
   }
 }
 
@@ -48,6 +48,6 @@ TEST(TestFloatText, test_integers_are_written_exactly) {
 }
 
 TEST(TestFloatText, test_infinity_has_no_text) {
-  const auto value = llvm::APFloat::getInf(spp::utils::numbers::ReadFloat("1.0", "f64").getSemantics());
-  EXPECT_FALSE(spp::utils::numbers::WriteFloat(value).has_value());
+  const auto value = llvm::APFloat::getInf(spp::utils::numbers::StrToApFloat("1.0", "f64")->getSemantics());
+  EXPECT_FALSE(spp::utils::numbers::ApFloatToStr(value).has_value());
 }

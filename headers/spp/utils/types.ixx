@@ -74,6 +74,9 @@ namespace spp {
   SPP_EXP_CLS
   using Ordering = std::strong_ordering;
 
+  SPP_EXP_CLS
+  using PartialOrdering = std::partial_ordering;
+
   export template <typename... Ts>
   using Tup = std::tuple<Ts...>;
 

@@ -22,29 +22,18 @@ namespace spp::utils::strings {
   SPP_EXP_FUN SPP_ATTR_COLD auto ClosestMatch(
     StrView query, Vec<Str> const &choices) -> Opt<Str>;
 
-  auto Levenshtein(StrView s1, StrView s2) -> std::size_t;
+  /// Strip every underscore from the digits of an integer
+  /// literal, so it can be read as a number ("StrToApInt").
+  /// A base prefix ("0x", "0o", "0b") is kept. Takes the raw
+  /// token text without the sign or type suffix.
+  SPP_EXP_FUN auto NormaliseIntegerString(StrView digits) -> Str;
 
-  auto SimilarityRatio(StrView s1, StrView s2) -> double;
-
-  /// Convert a 0b binary, 0x hex, 0o octal or decimal integer
-  /// string into decimal, removing any underscores, so integer
-  /// literals can be compared against their bounds. Takes the
-  /// raw token text without the sign or type suffix.
-  SPP_EXP_FUN auto NormaliseIntegerString(StrView s1) -> Str;
-
-  /// Join the parts of a float literal into one base 10 string
-  /// of the form "integer_part.fractional_part", removing any
-  /// underscores, so float literals can be compared against
-  /// their bounds. "s1" is the integer part (no sign or dot),
-  /// "s2" the fractional part (no dot or type suffix), and
-  /// "exp" the exponent (no "e" or type suffix), or empty when
-  /// there is none.
-  SPP_EXP_FUN auto NormalizeFloatString(
-    StrView s1, StrView s2, StrView exp = "") -> Str;
-
-  /// Strip every underscore from a numeric string, so it can be
-  /// read as a number ("utils::numbers").
-  SPP_EXP_FUN auto NormaliseAnyString(StrView s1) -> Str;
+  /// Join the parts of a float literal into one decimal string,
+  /// "integer_part.fractional_part", with every underscore
+  /// stripped, so it can be read as a number ("StrToApFloat").
+  /// Takes the parts without the sign, dot or type suffix.
+  SPP_EXP_FUN auto NormaliseFloatString(
+    StrView int_part, StrView frac_part) -> Str;
 
   /// Whether a single-quoted char literal token (quotes included) holds
   /// exactly one character: an escape ("\n", or "\x0b"), or one UTF-8

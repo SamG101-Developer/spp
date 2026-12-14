@@ -1,4 +1,5 @@
 module;
+#include <llvm/ADT/StringExtras.h>
 #include <llvm/ADT/StringSet.h>
 #include <llvm/Analysis/RuntimeLibcallInfo.h>
 #include <llvm/Analysis/TargetLibraryInfo.h>
@@ -63,6 +64,7 @@ export namespace llvm {
   using ::llvm::createTargetTransformInfoWrapperPass;
   using ::llvm::instructions;
   using ::llvm::toString;
+  using ::llvm::to_integer;
   using ::llvm::InitializeAllAsmPrinters;
   using ::llvm::InitializeAllTargetInfos;
   using ::llvm::InitializeAllTargetMCs;

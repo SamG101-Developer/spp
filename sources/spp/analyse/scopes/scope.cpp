@@ -840,7 +840,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
       const auto of = InternCompKey(RawCompKey(*pf->Lhs, scope));
       if (const auto element = CompElementOf(of, *index); element != nullptr) { return *element; }
       if (not of->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Opaque; })) {
-        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(static_cast<std::int64_t>(*index)), "uz")));
+        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(spp::utils::numbers::IntToApInt(static_cast<std::int64_t>(*index), "uz").value(), "uz")));
       }
     }
   }

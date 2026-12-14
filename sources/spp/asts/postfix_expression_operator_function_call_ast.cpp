@@ -881,9 +881,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
 
   // Every function reaches comp-time resolution through here,
   // so this is where an integer result is checked against what
-  // its type can hold. Comp-time arithmetic is exact, so a
-  // result that does not fit arrives intact rather than having
-  // wrapped on the way out. Checked per call to catch overflow.
+  // its type can hold. A comp-time result that does not fit
+  // carries its exact value as text ("OverflowText") rather
+  // than having wrapped. Checked per call to catch overflow.
   auto const &site = outer_site != nullptr ? *outer_site : *owner;
   if (const auto int_result =
     meta->CompTimeResult != nullptr ? meta->CompTimeResult->To<IntegerLiteralAst>() : nullptr) {

@@ -167,7 +167,7 @@ auto spp::analyse::scopes::StableCompareNodes(
   }
   if (const auto c = lhs.Val.index() <=> rhs.Val.index(); std::is_neq(c)) { return c; }
   if (const auto l = lhs.AsInt(); l != nullptr) {
-    if (const auto c = spp::utils::numbers::CompareInts(*l, *rhs.AsInt()); std::is_neq(c)) { return c; }
+    if (const auto c = spp::utils::numbers::CompareIntegers(*l, *rhs.AsInt(), lhs.Text); std::is_neq(c)) { return c; }
   }
   if (const auto l = lhs.AsFloat(); l != nullptr) {
     // By value (finite, of one format: the suffix compared above), then "-0.0" before "0.0".

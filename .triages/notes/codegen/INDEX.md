@@ -22,7 +22,7 @@
 - [Hardening needs a feature gate](hardening-needs-feature-gate.md) — default on behind a key, fail loudly; old kernels via build-time floor (RHEL 8), never runtime skip
 - [Hardening checks fail closed](hardening-checks-fail-closed.md) — artefact checks answer Expected<Opt<Str>, Str>; unreadable = refused; check_unreadable_ffi case
 - [spp.toml feature schema](spp-toml-feature-schema.md) — schema-checked; features::Enabled
-- [Float literal bounds are exact](float-literal-bounds-exact.md) — E16 on the exact written value, not rounding; WriteFloat writes integers exactly
+- [Float literal bounds are exact](float-literal-bounds-exact.md) — E16 on the exact written value, not rounding; ApFloatToStr writes integers exactly
 - [ARM narrow atomics miscompare](arm-narrow-atomics-sync-libcall-extension.md) — pre-v6: LLVM assumes __sync_* results zero-extended, libgcc sign-extends; U8 > 127 fails
 - [musl programs need libgcc_s](musl-programs-need-libgcc-s.md) — __gcc_personality_v0; bare Alpine needs `apk add libgcc`, not an sppc gap
 - [ffi params in the C ABI](ffi-struct-params-c-abi.md) — structs byval/by pointer on ppc32, m68k, s390x; small ints signext/zeroext per target; one-field structs are scalars, params and returns

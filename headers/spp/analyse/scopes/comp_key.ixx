@@ -11,8 +11,8 @@ import llvm;
 import std;
 
 namespace spp::analyse::scopes {
-  /// An integer comp value, exact: a signed "APInt" as narrow as the value allows ("utils::numbers::Trim"), so one
-  /// value is one width and one bit pattern, whatever its type's width.
+  /// An integer comp value: its bits at its type's width ("utils::numbers::IntResult"), so one value of a type is one
+  /// bit pattern. The key's suffix says the type, and so how the bits read.
   SPP_EXP_CLS struct IntValue {
     llvm::APInt Value;
 
@@ -81,9 +81,7 @@ namespace spp::analyse::scopes {
     /// Create a comp key part for an integer literal, using its big int
     /// internal value, and type suffix.
     static auto OfInt(llvm::APInt const &value, const StrView suffix) -> CompKey {
-      // Trimmed here as well, so a key is canonical however its value was made.
-      const auto bits = std::max(value.getSignificantBits(), 1u);
-      return {.Kind = Part::Value, .Text = Str(suffix), .Val = IntValue{value.trunc(bits)}};
+      return {.Kind = Part::Value, .Text = Str(suffix), .Val = IntValue{value}};
     }
 
     /// Create a comp key part for a float, by its value in its type's format (finite), and its type suffix.
@@ -251,7 +249,7 @@ namespace spp::analyse::scopes {
   /// operation "." ("CompKey::OfOp", its index a "uz" value), which substitution reads through once it has them.
   SPP_EXP_FUN auto CompElementOf(CompId of, std::uint64_t index) -> CompId;
 
-  /// The integer value an identity is, as a "u64" ("numbers::ToU64"): nothing
+  /// The integer value an identity is, as a "u64" ("numbers::ApIntToU64"): nothing
   /// for no identity, one that is not an integer value, or one out of range.
   /// How a comp argument such as "Arr"'s "n" is read as a count.
   SPP_EXP_FUN auto U64Of(CompId id) -> Opt<std::uint64_t>;

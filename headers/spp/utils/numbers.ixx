@@ -7,115 +7,136 @@ import llvm;
 import std;
 
 namespace spp::utils::numbers {
-  /// A sized number type, by its literal suffix: what every
-  /// other fact about a suffix here is read from.
+  /// A sized number type, by its literal suffix: what every other fact about a
+  /// suffix here is read from.
   SPP_EXP_CLS struct NumberType {
-    StrView Suffix;
-    bool IsFloat = false;
+    StrView Suffix; ///< The literal suffix naming the type ("u8", "f64").
+    bool IsFloat = false; ///< Whether the type is a float (else an integer).
+    std::uint32_t FixedWidth = 0; ///< The width in bits; 0 for one a pointer wide ("Width").
+    bool IsSigned = true; ///< An integer's signedness (a float is signed).
 
-    /// In bits; 0 for the pointer-sized integers ("sz", "uz"),
-    /// as wide as a pointer on the target ("WidthOf").
-    std::uint32_t Width = 0;
-
-    /// An integer's signedness (a float is signed).
-    bool IsSigned = true;
+    /// The width in bits: a pointer-sized one's on the target (not the
+    /// compiler's host), read when asked, as the target is chosen after
+    /// start-up.
+    SPP_ATTR_NODISCARD auto Width() const -> std::uint32_t;
   };
 
-  /// The suffix a literal written without one takes.
-  SPP_EXP_CLS inline constexpr auto kDefaultIntegerSuffix = StrView("s32");
-  SPP_EXP_CLS inline constexpr auto kDefaultFloatSuffix = StrView("f32");
+  /// The suffix an integer literal written without one takes. The default for
+  /// integers is "s32" for the type "S32".
+  SPP_EXP_CLS inline constexpr auto kDefaultIntSuffix = StrView("s32");
 
-  /// The number type a suffix names; null for one that names
-  /// none (an empty suffix is no type: see the defaults above).
-  SPP_EXP_FUN auto FindNumberType(StrView suffix) -> NumberType const*;
+  /// The suffix a float literal written without one takes. The default for
+  /// floats is "f32" for the type "F32".
+  SPP_EXP_CLS inline constexpr auto kDefaultFltSuffix = StrView("f32");
 
-  /// The type's width in bits, a pointer-sized one's on the
-  /// target (not the compiler's host).
-  SPP_EXP_FUN auto WidthOf(NumberType const &type) -> std::uint32_t;
+  /// The number type a suffix names; null for one that names none (an empty
+  /// suffix is no type: see the defaults above).
+  SPP_EXP_FUN auto SuffixToType(StrView suffix) -> NumberType const*;
 
-  /// The width of the integer type "suffix"; nothing for one
-  /// that is not an integer type.
-  SPP_EXP_FUN auto IntegerWidth(StrView suffix) -> Opt<std::uint32_t>;
+  /// An integer value is held at its type's width, read as the type's
+  /// signedness says, like floats. Expected because it can be out of range,
+  /// where-as a float signals out of range via its own bits.
+  SPP_EXP_CLS using IntResult = Expected<llvm::APInt, Str>;
 
-  /// Integers are exact: a signed "APInt" as narrow as its value allows (at least one bit), whatever the type's width,
-  /// so comp-time arithmetic never wraps on the way and an out-of-range result shows its true value. One value is one
-  /// width and one bit pattern ("Trim"): its identity. The type's width applies where the language says so (wrapping,
-  /// shifts, "~", codegen).
-  SPP_EXP_FUN auto Trim(llvm::APInt const &value) -> llvm::APInt;
+  /// The width of the integer "type" (its literal suffix); a pointer-sized one
+  /// is for the target (not the compiler's host) so defer (0 here). Nothing for
+  /// one that is not an integer type.
+  SPP_EXP_FUN auto IntegerWidth(StrView type) -> Opt<std::uint32_t>;
 
-  /// The exact integer "value".
-  SPP_EXP_FUN auto ExactInt(std::int64_t value) -> llvm::APInt;
+  /// Whether the integer "type" (its literal suffix) is signed, so its values'
+  /// bits read as two's complement; else they read as unsigned.
+  SPP_EXP_FUN auto IsSignedInteger(StrView type) -> bool;
 
-  /// The exact integer "text" spells ("[-]digits", with a "0x", "0o" or "0b" prefix for another base); nothing for text
-  /// that is no integer.
-  SPP_EXP_FUN auto ParseInteger(StrView text) -> Opt<llvm::APInt>;
+  /// Convert a C++ i64 into a value of the integer "type": its bits at the
+  /// type's width, or the value as text if the type cannot hold it.
+  SPP_EXP_FUN auto IntToApInt(
+    std::int64_t value, StrView type) -> IntResult;
 
-  /// An exact integer in decimal ("-12").
-  SPP_EXP_FUN auto IntegerText(llvm::APInt const &value) -> Str;
+  /// Convert a C++ i64 into an LLVM float type. Uses a simple LLVM cast and the
+  /// "round to nearest even" logic (mirrors the runtime "sitofp" intrinsic).
+  SPP_EXP_FUN auto IntToApFloat(
+    std::int64_t value, StrView type) -> llvm::APFloat;
 
-  /// Two exact integers compared by value (their widths may differ).
-  SPP_EXP_FUN auto CompareInts(llvm::APInt const &lhs, llvm::APInt const &rhs) -> Ordering;
+  /// Convert a C++ string into an LLVM integer type, including a base prefix,
+  /// a negative sign, and a type suffix. Optional for non-float text.
+  SPP_EXP_FUN auto StrToApInt(
+    StrView text, StrView type) -> Opt<IntResult>;
 
-  /// Two exact integers sign-extended to one width, "extra" bits wider than the wider: room for an operation's exact
-  /// result ("+", "-": 1 bit; "*": the other's width).
-  SPP_EXP_FUN auto Widened(
-    llvm::APInt const &lhs, llvm::APInt const &rhs, unsigned extra) -> Pair<llvm::APInt, llvm::APInt>;
+  /// Convert a C++ string into an LLVM float type, including a base prefix, a
+  /// negative sign, and a type suffix. Optional for non-float text.
+  SPP_EXP_FUN auto StrToApFloat(
+    StrView text, StrView type) -> Opt<llvm::APFloat>;
 
-  /// The lowest and highest value of each integer type, by
-  /// its literal suffix ("u8", "sz", ...), exact.
-  SPP_EXP_CLS using IntLimitMap = Map<Str, Pair<llvm::APInt, llvm::APInt>>;
-  SPP_EXP_FUN auto IntegerBounds() -> IntLimitMap const&;
+  /// Convert a value of the integer "type" into decimal text, its bits read
+  /// as the type's signedness says.
+  SPP_EXP_FUN auto ApIntToStr(
+    llvm::APInt const &value, StrView type) -> Str;
 
-  /// The "value" within the range of the integer "type"
-  /// (its literal suffix), as the same bits read back.
-  /// Nothing for an unknown type.
-  SPP_EXP_FUN auto WrapToInteger(
-    llvm::APInt const &value, Str const &type) -> Opt<llvm::APInt>;
-
-  /// The "value" shifted left by "count" as the bits of the
-  /// integer "type" (its literal suffix): the bits shifted past
-  /// the top are lost, as the run-time ones are.
-  /// Nothing for an unknown type.
-  SPP_EXP_FUN auto ShiftLeftLogical(
-    llvm::APInt const &value, std::uint32_t count, Str const &type) -> Opt<llvm::APInt>;
-
-  /// The "value" shifted right by "count" as the bits of the
-  /// integer "type" (its literal suffix): a logical shift, zeros
-  /// in at the top whatever the sign, as the run-time one is.
-  /// Nothing for an unknown type.
-  SPP_EXP_FUN auto ShiftRightLogical(
-    llvm::APInt const &value, std::uint32_t count, Str const &type) -> Opt<llvm::APInt>;
-
-  /// The "value" shifted right by "count" as the bits of the
-  /// integer "type" (its literal suffix): an arithmetic shift,
-  /// the top bit copied in whatever the type's signedness, as
-  /// the run-time one is. Past the width it is 0 or all ones.
-  /// Nothing for an unknown type.
-  SPP_EXP_FUN auto ShiftRightArithmetic(
-    llvm::APInt const &value, std::uint32_t count, Str const &type) -> Opt<llvm::APInt>;
-
-  /// The format of the float "type" (its literal suffix): IEEE
-  /// binary16, 32, 64 and 128, and "f8" as FP8 E4M3 (no infinity,
-  /// largest 448). Comp-time float arithmetic is done in it, so
-  /// it rounds as at run time.
-  SPP_EXP_FUN auto FloatSemantics(
-    Str const &type) -> llvm::fltSemantics const&;
-
-  /// "text" ("[-]digits[.digits]") as the nearest value of the
-  /// float "type", rounded as the literal is at run time.
-  SPP_EXP_FUN auto ReadFloat(
-    StrView text, Str const &type) -> llvm::APFloat;
-
-  /// "value" as a decimal "[-]digits[.digits]" that reads back to
-  /// it ("-0" for negative zero). Nothing when it is not finite.
-  SPP_EXP_FUN auto WriteFloat(
+  /// The shortest decimal text that reads back to exactly this value, with no
+  /// exponent; nothing for an infinite or NaN value.
+  SPP_EXP_FUN auto ApFloatToStr(
     llvm::APFloat const &value) -> Opt<Str>;
 
-  /// The largest finite value of the float "type", written exactly (an integer: 4,933 digits for an "f128"). For
-  /// the out-of-range error, which shows the range.
-  SPP_EXP_FUN auto LargestFloatText(Str const &type) -> Str;
+  /// Convert a value of the integer "type" into a C++ u64. Optional for one
+  /// that is negative or past the top of the u64 range.
+  SPP_EXP_FUN auto ApIntToU64(
+    llvm::APInt const &value, StrView type) -> Opt<std::uint64_t>;
 
-  /// The exact integer "value" as a "u64", when it is one: nothing when it is negative or past the top of the range.
-  SPP_EXP_FUN auto ToU64(
-    llvm::APInt const &value) -> Opt<std::uint64_t>;
+  /// The lowest and highest value of the integer "type" (its literal suffix,
+  /// "u8", "sz", ...), at the type's width.
+  SPP_EXP_FUN auto IntegerBounds(
+    StrView type) -> Pair<llvm::APInt, llvm::APInt>;
+
+  /// The lowest and highest finite value of the float "type" (its literal
+  /// suffix): the largest, negated for the lowest.
+  SPP_EXP_FUN auto FloatBounds(
+    StrView type) -> Pair<llvm::APFloat, llvm::APFloat>;
+
+  /// Two values of the integer "type" compared by value, as the type's
+  /// signedness reads them.
+  SPP_EXP_FUN auto CompareIntegers(
+    llvm::APInt const &lhs, llvm::APInt const &rhs, StrView type) -> Ordering;
+
+  /// Two floats of one format compared by value, as IEEE 754 does:
+  /// "-0" equals "0", and a NaN is unordered against anything.
+  SPP_EXP_FUN auto CompareFloats(
+    llvm::APFloat const &lhs, llvm::APFloat const &rhs) -> PartialOrdering;
+
+  /// "op" over two values of the integer "type", as the language does it: the
+  /// result if the type can hold it, else the exact result as decimal text.
+  /// "op" sees both values extended (by the type's signedness) to twice the
+  /// type's width and two bits more, where "+", "-", "*", "sdiv" and "srem"
+  /// are exact, so only signed operations are needed.
+  SPP_EXP_FUN auto IntegerOp(
+    llvm::APInt const &lhs, llvm::APInt const &rhs, StrView type,
+    FuncRef<llvm::APInt(llvm::APInt const &, llvm::APInt const &)> op) ->
+    IntResult;
+
+  /// A value of the integer type "from" as a value of the integer type "to":
+  /// the same value at the new width, or its text if "to" cannot hold it.
+  SPP_EXP_FUN auto ConvertInteger(
+    llvm::APInt const &value, StrView from, StrView to) -> IntResult;
+
+  /// The "value" shifted left by "count", as the run-time "shl": the bits
+  /// shifted past the top are lost.
+  SPP_EXP_FUN auto ShiftLeftLogical(
+    llvm::APInt const &value, std::uint32_t count) -> llvm::APInt;
+
+  /// The "value" shifted right by "count", as the run-time "lshr": zeros in
+  /// at the top, whatever the type's signedness.
+  SPP_EXP_FUN auto ShiftRightLogical(
+    llvm::APInt const &value, std::uint32_t count) -> llvm::APInt;
+
+  /// The "value" shifted right by "count", as the run-time "ashr": the top bit
+  /// copied in, whatever the type's signedness. Past the width it is 0 or all
+  /// ones.
+  SPP_EXP_FUN auto ShiftRightArithmetic(
+    llvm::APInt const &value, std::uint32_t count) -> llvm::APInt;
+
+  /// The format of the float "type" (its literal suffix, the
+  /// default for an empty one): IEEE binary16, 32, 64 and 128,
+  /// and "f8" as FP8 E4M3 (no infinity, largest 448). Comp-time
+  /// float arithmetic is done in it, so it rounds as at run time.
+  SPP_EXP_FUN auto FloatSemantics(
+    StrView type) -> llvm::fltSemantics const&;
 }
