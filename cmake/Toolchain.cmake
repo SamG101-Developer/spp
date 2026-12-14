@@ -10,11 +10,12 @@ set(
 # /EHsc is explicit because CI's -DCMAKE_CXX_FLAGS replaces
 # CMake's MSVC default flags, which is where it came from.
 # clang-cl's preprocessor already conforms and ignores
-# /Zc:preprocessor with a warning per file.
+# /Zc:preprocessor with a warning per file. /diagnostics:caret
+# points at the column of each error, not just its line.
 if (MSVC)
   add_compile_options(/EHsc)
   if (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
-    add_compile_options(/Zc:preprocessor)
+    add_compile_options(/Zc:preprocessor /diagnostics:caret)
   endif ()
   set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 else ()
