@@ -9,7 +9,7 @@
 - [genex view gotchas](genex-view-gotchas.md) — zip/concat need to<Vec>; iota|transform breaks
 - [GCC 17 braced scalar constexpr ICE](gcc17-braced-scalar-constexpr-ice.md) — `constexpr auto c = T{x}` in a template ICEs trunk (PR 127395); write `constexpr T c{x}`
 - [clang 23 implicit-dtor ICE](clang23-implicit-dtor-ice.md) — GetVTTParameter segfault; out-of-line special members
-- [cppcheck vs noreturn Raise](cppcheck-unreachable-missingreturn.md) — missingReturn: guard clause; null-guard deref: inline suppress
+- [cppcheck vs noreturn Raise/Ice](cppcheck-unreachable-missingreturn.md) — missingReturn: guard clause; null deref after Raise/Ice (nullPointer, nullPointerRedundantCheck): inline suppress
 - [ruff format targets 3.14](ruff-format-targets-python-314.md) — strips except-tuple parens (PEP 758); SyntaxError on local 3.13
 - [C++ linters in CI](cpp-linters-local-only.md) — cppcheck is a blocking pr.yaml gate (2026-08-18)
 - [GCC opaque enum -g ICE](gcc-opaque-enum-dwarf-ice.md) — enum opaque in one module, defined in another: dwarf2out ICE under -g, MSVC undefined symbol; import the definer
