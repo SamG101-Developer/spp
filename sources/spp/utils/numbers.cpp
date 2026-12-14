@@ -83,6 +83,7 @@ auto spp::utils::numbers::IntegerSemantics(
   const StrView type) -> NumberType const& {
   const auto number = IntegerTypeOf(type.empty() ? kDefaultIntSuffix : type);
   if (number == nullptr) { Ice(std::format("no integer type for the suffix \"{}\"", type)); }
+  // cppcheck-suppress nullPointerRedundantCheck
   return *number;
 }
 

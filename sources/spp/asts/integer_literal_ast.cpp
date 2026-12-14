@@ -186,6 +186,7 @@ auto spp::asts::IntegerLiteralAst::_PrecompiledType(
     Ice(*this, *sm->CurrentScope, "invalid integer literal type");
   }
 
+  // cppcheck-suppress nullPointer
   return *spp_type;
 }
 

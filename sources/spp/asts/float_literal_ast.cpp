@@ -217,6 +217,7 @@ auto spp::asts::FloatLiteralAst::_PrecompiledType(
     Ice(*this, *sm->CurrentScope, "invalid float literal type");
   }
 
+  // cppcheck-suppress nullPointer
   return *spp_type;
 }
 
