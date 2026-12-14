@@ -1,7 +1,7 @@
 ---
 name: spp-dollar-mock-types
 description: "\\\"$\\\" mock types: TypeEq falls back to TypeFuncEq for them, they must be registered globally, and IsTypeFunction says yes to them"
-updated: 2026-10-26
+updated: 2026-12-14
 ---
 
 A `$`-prefixed type (`TypeIdentifierAst::IsCompilerGeneratedType()`, i.e. `Name[0] == '$'`) is a nominal type standing
@@ -42,6 +42,11 @@ expression. Three things about them are not obvious:
    Tests: `regression::tst::codegen::test_a_named_function_passed_by_value_is_callable`,
    `..._an_overloaded_function_passed_by_value_is_the_overload_asked_for`,
    `..._a_generic_function_passed_by_value_is_instantiated_for_its_target`; std `test_a_named_function_can_be_the_thread_body`.
+
+5. **In errors a closure type reads `{closure: FunRef[(U64,), ..]}`, not `$closure$<n>`** (2026-12-14):
+   `ClosureExpressionAst::_MakeMockType` records each closure type's function type (`MockFnType`, cleared with the
+   mock asts), and `TypeForMessage` (`semantic_error.cpp`, `NameClosureTypes` + `ShortTypeText`) replaces the name at
+   any depth. A closure's type accepts only itself, so its E1 gets its own footer: declare a `FunRef[..]`.
 
 **Why:** (2) and (3) each cost a full debug cycle - (3) an unknown-identifier error deep in std, (2) a segfault.
 

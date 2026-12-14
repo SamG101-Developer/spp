@@ -452,6 +452,9 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   const auto fn_sup = marker_sups::FindFnSup(*InferType(sm, meta), *sm->CurrentScope);
   codegen::StampCfiFn(*llvm_fn, fn_sup);
 
+  // What a call through a value of this closure's own type reaches: this function ("DirectClosureCalls").
+  codegen::StampClosureFn(*llvm_fn, InferTypeRef(sm, meta));
+
   {
     // The body is generated as its own function: the enclosing one's context is
     // put back after. Its debug info is a subprogram at the closure.
@@ -657,6 +660,7 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
   // Add the $closure type symbol into the module scope and save
   // then scope into the temp scopes for persistence.
   mod_scope->AddTypeSymbol(mock_sym);
+  _MockFnTypes.insert_or_assign(mock_name->Name, fun_type);
   _MockAsts.emplace_back(std::move(mock_ast));
   sm->Tree().TempScopes.emplace_back(
     std::move(mock_scope));
@@ -666,6 +670,13 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
 auto spp::asts::ClosureExpressionAst::ClearMockAsts() -> void {
   // Empty the temp asts (manual memory freeing).
   _MockAsts.clear();
+  _MockFnTypes.clear();
+}
+
+auto spp::asts::ClosureExpressionAst::MockFnType(
+  const StrView mock_name) -> TypeAst const* {
+  const auto it = _MockFnTypes.find(Str(mock_name));
+  return it != _MockFnTypes.end() ? it->second.get() : nullptr;
 }
 
 auto spp::asts::ClosureExpressionAst::IsAllowedInDefault() const -> bool {

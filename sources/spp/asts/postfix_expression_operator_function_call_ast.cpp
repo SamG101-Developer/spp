@@ -644,6 +644,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     const auto closure_call = ctx->Builder.CreateCall(
       closure_fn_ty, fn_ptr, closure_args, codegen::CfiFnCallBundles(fn_sup, ctx),
       is_void ? Str() : "closure.call");
+
+    // A value of a closure's own type holds that closure's function, which the
+    // call is made direct to once the modules are linked ("DirectClosureCalls").
+    codegen::StampClosureCall(*closure_call, *_Indirect->Callee);
     const auto consumes_closure = not _Indirect->Borrowed and _Indirect->Conv == ConventionTag::MOV;
     if (consumes_closure and not ctx->Builder.GetInsertBlock()->hasTerminator()) {
       codegen::EmitReleaseClosureEnv(env_ptr, ctx);

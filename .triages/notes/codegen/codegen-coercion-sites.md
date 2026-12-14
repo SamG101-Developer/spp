@@ -1,7 +1,7 @@
 ---
 name: codegen-coercion-sites
 description: "Every slot of a declared type goes through codegen::CoerceToSlot (spp.codegen.llvm_coerce, N5.3 2026-10-24); the site list, its analysis twin InstantiateFnValue's holes, and how to test a slot (gtest can't see wrong values)"
-updated: 2026-10-23
+updated: 2026-12-14
 ---
 
 **One entry point (N5.3, 2026-10-24):** `codegen::CoerceToSlot(val, target, source, sm, name, ctx)` in
@@ -18,8 +18,8 @@ global keeps that shape and `LlvmVarSymbolInfo::ValueType` + `codegen::LoadGloba
 type. Not done: variant→wider-variant constants; a bare `None` is not comptime (E77, #44).
 
 **Analysis twin** `fn_values::InstantiateFnValue` (instantiates a generic fn named as a value) runs at the same slots
-and recurses through tuples/arrays (fixed 2026-10-24, open-bugs #37). A named function's mock accepts only itself in
-`AssignableCore` (#35); a closure mock accepts another closure. `let` sets its declared type as the target before
+and recurses through tuples/arrays (fixed 2026-10-24, open-bugs #37). A named function's or a closure's mock accepts only itself in
+`AssignableCore` (#35; closures since 2026-12-14, [[indirect-closure-calls-block-nested-coro-elide]]). `let` sets its declared type as the target before
 analysing the value (#39), like `ret`/assignment; `cmp` too. A loop's `exit`s (and `else`), a `case`'s branches and an
 inferred closure's `ret`s agree on one type through `type_join::TypeJoin` (N9.1, [[type-join-agreed-type]]). A `case` of distinct fns with no target is E1 by design (#43,
 The maintainer 2026-10-24: distinct types; declare `FunRef[..]` where it lands; params are not targets). Arguments never see the

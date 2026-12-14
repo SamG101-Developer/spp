@@ -8,6 +8,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_members;
 import spp.asts.function_prototype_ast;
 import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
@@ -33,6 +34,13 @@ namespace spp::codegen {
   /// Whether a value of "ref" holds an "Atom" by value: is one, or has one as a field, an element or a variant
   /// member. Its bytes are then written through a "&" of it ("BorrowParamAttrs").
   static auto HoldsAtomByValue(TypeRef const &ref, analyse::scopes::Scope const &scope) -> bool;
+
+  /// The closure type a closure's function, or a call through a value of it,
+  /// was made for ("StampClosureFn", "StampClosureCall"), by the type's name.
+  static constexpr char kClosureMd[] = "spp.closure";
+
+  /// Metadata naming the closure type "ref" is, or null when it is not one.
+  static auto ClosureMd(TypeRef const &ref, llvm::LLVMContext &ctx) -> llvm::MDNode*;
 }
 
 auto spp::codegen::ClosureEnvHeaderType(LlvmCtx const *ctx) -> llvm::StructType* {
@@ -323,4 +331,63 @@ auto spp::codegen::EmitDropClosureEnv(
 
   builder.SetInsertPoint(done_bb);
   EmitReleaseClosureEnv(env, ctx);
+}
+
+auto spp::codegen::ClosureMd(
+  TypeRef const &ref, llvm::LLVMContext &ctx) -> llvm::MDNode* {
+  // A closure's type is named "$closure<uid>", unique in the compile.
+  if (ref.Symbol == nullptr or ref.Symbol->Kind != analyse::scopes::TypeKind::ClosureMock) { return nullptr; }
+  return llvm::MDNode::get(ctx, {llvm::MDString::get(ctx, ref.Symbol->Name->Name)});
+}
+
+auto spp::codegen::StampClosureFn(
+  llvm::Function &fn, TypeRef const &closure) -> void {
+  if (const auto md = ClosureMd(closure, fn.getContext()); md != nullptr) { fn.setMetadata(kClosureMd, md); }
+}
+
+auto spp::codegen::StampClosureCall(
+  llvm::CallBase &call, TypeRef const &callee) -> void {
+  if (const auto md = ClosureMd(callee, call.getContext()); md != nullptr) { call.setMetadata(kClosureMd, md); }
+}
+
+auto spp::codegen::DirectClosureCalls(
+  llvm::Module &llvm_mod) -> void {
+  // Each closure type's function; null for one emitted more than once (a
+  // cloned closure), whose calls cannot tell which they reach.
+  const auto closure_name = [](llvm::MDNode const &md) {
+    return llvm::cast<llvm::MDString>(md.getOperand(0))->getString().str();
+  };
+  auto targets = Map<Str, llvm::Function*>();
+  for (auto &fn : llvm_mod) {
+    if (const auto md = fn.getMetadata(kClosureMd); md != nullptr) {
+      const auto [it, fresh] = targets.try_emplace(closure_name(*md), &fn);
+      if (not fresh) { it->second = nullptr; }
+      fn.setMetadata(kClosureMd, nullptr);
+    }
+  }
+
+  // The stamped calls, collected first, as a call losing its "kcfi" bundle is
+  // replaced by a new one. A direct call needs no type check: it can reach
+  // nothing else.
+  auto calls = Vec<llvm::CallBase*>();
+  for (auto &fn : llvm_mod) {
+    for (auto &inst : llvm::instructions(fn)) {
+      if (inst.getMetadata(kClosureMd) != nullptr) { calls.emplace_back(llvm::cast<llvm::CallBase>(&inst)); }
+    }
+  }
+  for (auto *call : calls) {
+    const auto it = targets.find(closure_name(*call->getMetadata(kClosureMd)));
+    call->setMetadata(kClosureMd, nullptr);
+    if (it == targets.end() or it->second == nullptr or not call->isIndirectCall()) { continue; }
+    if (it->second->getFunctionType() != call->getFunctionType()) { continue; }
+
+    const auto direct = llvm::CallBase::removeOperandBundle(call, llvm::LLVMContext::OB_kcfi, call->getIterator());
+    if (direct != call) {
+      direct->copyMetadata(*call);
+      direct->takeName(call);
+      call->replaceAllUsesWith(direct);
+      call->eraseFromParent();
+    }
+    direct->setCalledFunction(it->second);
+  }
 }

@@ -322,15 +322,14 @@ auto spp::analyse::utils::type_compare::AssignableCore(
     return meets_dyn_bound(pointees->second, pointees->first);
   }
 
-  // A named function's mock stands for that one function: it
-  // carries nothing at runtime, so whatever reads a value of
-  // that type calls that function. Nothing else fits one, not
-  // even another function of the same signature. (But can be
-  // coerced into its "FunRef[...]" etc).
-  if (t.Symbol->IsMock()
-    and (t.Symbol->Kind != scopes::TypeKind::ClosureMock or v.Symbol->Kind != scopes::TypeKind::ClosureMock)) {
-    return false;
-  }
+  // A mock stands for one function: a named function's, or a
+  // closure's. Whatever reads a value of that type calls that
+  // function (a closure call is made direct to it once linked,
+  // "codegen::DirectClosureCalls"). Nothing else fits one, not
+  // even another closure of the same signature; the same one
+  // matched by identity above. (But either can be coerced into
+  // its "FunRef[...]" etc).
+  if (t.Symbol->IsMock()) { return false; }
 
   // Different templates: a function mock against a function
   // type, or a forwarding type against its target.

@@ -23,6 +23,7 @@ import spp.asts.case_expression_ast;
 import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.class_prototype_ast;
+import spp.asts.closure_expression_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
 import spp.asts.coroutine_prototype_ast;
@@ -107,6 +108,15 @@ namespace spp::analyse::errors {
   /// as it prints. Names stay qualified.
   static auto SugaredTypeText(TypeAst const &type) -> Str;
 
+  /// "text" with each closure type's name ("$closure$<n>", which
+  /// reads as noise) shown as "{closure: <its function type>}".
+  static auto NameClosureTypes(Str text) -> Str;
+
+  /// A type compactly, for a closure's signature: no namespaces or
+  /// keyword names, tuples as "(A, B)", variants and "dyn" sugared
+  /// as "SugaredTypeText" does.
+  static auto ShortTypeText(TypeAst const &type) -> Str;
+
   /// Follow a call expression back to the ast that was actually
   /// written (not transformed). Postfix expressions move into
   /// the rhs to test for an mapped function call. Allows for the
@@ -134,10 +144,55 @@ auto spp::analyse::errors::TypeForMessage(Ast const &ast) -> Str {
   // Get the written text, ie how the type was written in the
   // source code, like "S32", and provide the written type
   // alongside the qualified type, if they are different.
-  full = SugaredTypeText(*type);
+  full = NameClosureTypes(SugaredTypeText(*type));
   auto const &written = type->WrittenText();
   if (written.empty() or written == full) { return full; }
   return written + " (aka " + full + ")";
+}
+
+auto spp::analyse::errors::NameClosureTypes(Str text) -> Str {
+  // A closure type's name is "$closure" then a uid, "$<digits>".
+  constexpr auto prefix = StrView("$closure$");
+  for (auto at = text.find(prefix); at != Str::npos; at = text.find(prefix, at + 1)) {
+    auto end = at + prefix.size();
+    while (end < text.size() and std::isdigit(static_cast<unsigned char>(text[end]))) { ++end; }
+    const auto fn_type = asts::ClosureExpressionAst::MockFnType(StrView(text).substr(at, end - at));
+    if (fn_type == nullptr) { continue; }
+    text.replace(at, end - at, "{closure: " + ShortTypeText(*fn_type) + "}");
+  }
+  return text;
+}
+
+auto spp::analyse::errors::ShortTypeText(TypeAst const &type) -> Str {
+  const auto conv = type.GetConvention();
+  const auto bare = conv != nullptr ? type.WithoutConvention() : nullptr;
+  auto const &bare_type = bare != nullptr ? *bare : type;
+  const auto parts = bare_type.TypeParts();
+  auto args = Vec<Str>();
+  if (auto const *last = parts.empty() ? nullptr : parts.back(); last != nullptr and last->GnArgGroup != nullptr) {
+    for (auto const &arg : last->GnArgGroup->Args) {
+      args.push_back(arg->IsTypeArg() ? ShortTypeText(*arg->TypeVal) : arg->CompVal->ToString());
+    }
+  }
+  const auto join = [&](StrView sep) {
+    auto joined = Str();
+    for (auto const &[i, arg] : args | genex::views::enumerate) { joined += (i == 0 ? "" : Str(sep)) + arg; }
+    return joined;
+  };
+
+  // The variant and "dyn" sugar, then the tuple's, then the type's own name and arguments.
+  auto text = conv != nullptr ? conv->ToString() : Str();
+  const auto name = parts.empty() ? bare_type.ToString() : parts.back()->Name;
+  const auto ns = bare_type.NsParts();
+  const auto in_ns = [&](StrView a, StrView b) {
+    return ns.size() == 2 and ns[0]->ToString() == a and ns[1]->ToString() == b;
+  };
+  if (in_ns("std", "variant") and name == "Var") {
+    return conv != nullptr ? text + "(" + join(" or ") + ")" : join(" or ");
+  }
+  if (in_ns("std", "dynamic") and name == "Dyn" and args.size() == 1) { return text + "dyn " + args[0]; }
+  if (in_ns("std", "tuple") and name == "Tup") { return text + "(" + join(", ") + (args.size() == 1 ? ",)" : ")"); }
+  return text + name + (args.empty() ? Str() : "[" + join(", ") + "]");
 }
 
 auto spp::analyse::errors::SugaredTypeText(TypeAst const &type) -> Str {
@@ -408,6 +463,14 @@ spp::analyse::errors::SppTypeMismatchError::SppTypeMismatchError(
   AddCtxForErr(&lhs, "Expected type " + INLINE_INFO(TypeForMessage(lhs_ty)));
   AddErr(&rhs, "Found type " + INLINE_INFO(TypeForMessage(rhs_ty)));
 
+  if (lhs_ty.ToString().contains("$closure$") or rhs_ty.ToString().contains("$closure$")) {
+    AddFooter(
+      "The two types are not symbolically equal. A closure has a type of its own, which no other closure has, even\n"
+      "one with the same signature.",
+      "Declare the function type the closures are used as, for example \"let f: FunRef[(S32,), S32] = ..\", so each\n"
+      "closure is converted into it.");
+    return;
+  }
   if (lhs_ty.ToString().starts_with('$') or rhs_ty.ToString().starts_with('$')) {
     AddFooter(
       "The two types are not symbolically equal. A function used as a value has a type of its own, which no other\n"
