@@ -162,6 +162,9 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     case TypeShape::Tuple:
     case TypeShape::Struct:
       break;
+
+    default:
+      Ice("unknown type shape in \"RegisterLlvmTypeInfo\"");
   }
 
   // If the type already exists in LLVM, skip.
