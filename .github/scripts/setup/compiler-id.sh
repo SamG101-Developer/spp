@@ -5,21 +5,10 @@
 # module library built by the old one does not link against the
 # new one: the mangled names differ.
 set -euo pipefail
+source .github/scripts/lib/compiler-banner.sh
 
-cxx="${CXX:-c++}"
-if ! command -v "$cxx" > /dev/null; then
-  echo "compiler-id: no compiler ${cxx}" >&2
-  exit 1
-fi
-case "$(basename "$cxx")" in
-  # cl has no --version: run bare, it prints its banner to stderr.
-  cl | cl.exe) banner="$("$cxx" 2>&1 >/dev/null | head -1 || true)" ;;
-  *) banner="$("$cxx" --version 2>&1 | head -1 || true)" ;;
-esac
-banner="${banner%$'\r'}"
-
-if [ -z "$banner" ]; then
-  echo "compiler-id: no version banner from ${cxx}" >&2
+if ! banner="$(compiler_banner)"; then
+  echo "compiler-id: no version banner from ${CXX:-c++}" >&2
   exit 1
 fi
 

@@ -19,7 +19,10 @@ check_linux() {
 
   while read -r lib; do
     case "$lib" in
-      ld-linux* | libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.* | libz.so.* | libzstd.so.*) ;;
+      # glibc's own, wherever libc is; clang's static ASan runtime
+      # adds libresolv.
+      ld-linux* | libc.so.* | libm.so.* | libdl.so.* | libpthread.so.* | librt.so.* | libresolv.so.*) ;;
+      libz.so.* | libzstd.so.*) ;;
       libstdc++* | libgcc_s* | libmimalloc*) bad "${bin} links ${lib} dynamically; SPP_STATIC_RUNTIME should have absorbed it" ;;
       *) bad "${bin} links ${lib}, which a machine without this job's toolchain may not have" ;;
     esac

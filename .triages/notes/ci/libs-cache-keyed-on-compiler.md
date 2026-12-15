@@ -1,7 +1,7 @@
 ---
 name: libs-cache-keyed-on-compiler
 description: "The small-libs cache key holds the compiler's banner hash; a runner label that changes compiler otherwise reuses module libs the old one built"
-updated: 2026-11-25
+updated: 2026-12-15
 ---
 
 The small-libraries tree (`~/.local`: ColEx, GenEx, ...) is cached per lane, and `install-small-libs.sh` skips
@@ -11,9 +11,10 @@ x64 lane kept linking a `ColEx.lib` the older MSVC built, rolled forward run to 
 failed at the link: `lld-link: undefined symbol: ??Hcolex@@...AEBVFormat@$$_Acolex.format@@...` (colex's `operator+`
 and `operator|`, with `Format` attached to its module). Every source compiled; only the prebuilt library was stale.
 
-Now `.github/scripts/setup/compiler-id.sh` hashes `CXX`'s version banner (`cl` run bare; anything else
-`--version`), and the libs key and its restore prefix carry it (`spp-libs-v3-<image>-<compiler><version>-<id>-...`),
-so a tree is only ever restored onto the compiler that built it. The stamps need no compiler in them for that reason.
+Now `.github/scripts/setup/compiler-id.sh` hashes `CXX`'s version banner (`lib/compiler-banner.sh`: `cl` run bare;
+anything else `--version`), and the libs key and its restore prefix carry it
+(`spp-libs-v3-<image>-<compiler><version>-<id>-...`), so a tree is only ever restored onto the compiler that built it.
+The stamps need no compiler in them for that reason.
 
 **Why:** C++ module libraries carry compiler-specific mangling and BMI expectations; the label is not the compiler.
 

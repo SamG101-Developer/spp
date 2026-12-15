@@ -6,6 +6,7 @@
 # written separately in each drifts silently into a
 # permanent cold build.
 set -euo pipefail
+source .github/scripts/lib/compiler-banner.sh
 
 # The manual lever, read from .github/dependencies.toml so
 # prune-caches.sh sees the same family. Bump it only for
@@ -17,8 +18,8 @@ generation="$(python3 .github/scripts/lib/pins.py get cache.build.generation)"
 # The toolchain as it is on this runner, not as the key
 # names it: `gcc16` stays readable while the image drifts
 # from 16.1 to 16.2 underneath it, and a module BMI built by
-# one is not readable by the other.
-COMPILER_REPORTED_VERSION="$("${CXX:-}" --version 2>&1 | head -1 || true)"
+# one is not readable by the other. clang-cl's names cl too.
+COMPILER_REPORTED_VERSION="$(compiler_banner || true)"
 export COMPILER_REPORTED_VERSION
 
 # One digest over everything that invalidates a tree without
