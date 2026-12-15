@@ -53,6 +53,7 @@ jobs:
       security: ${{ steps.filter.outputs.security }}
       codeql_python: ${{ steps.filter.outputs.codeql_python }}
       clang_tidy: ${{ steps.filter.outputs.clang_tidy }}
+      fuzz: ${{ steps.filter.outputs.fuzz }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
@@ -300,6 +301,23 @@ jobs:
       spp-sha256: ${{ needs.linux-gcc.outputs.spp-sha256 }}
       tests-sha256: ${{ needs.linux-gcc.outputs.tests-sha256 }}
       base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+
+  # Report-only, so it stays out of ci-success: five minutes a
+  # target from the corpus the nightly run keeps, on a change to
+  # what the targets reach. Behind cppcheck, as the lanes are.
+  fuzz:
+    name: Fuzz (Advisory)
+    needs: [ changes, cppcheck ]
+    if: |
+      !cancelled()
+      && needs.cppcheck.result != 'failure'
+      && needs.cppcheck.result != 'cancelled'
+      && needs.changes.outputs.fuzz == 'true'
+    permissions: *read
+    uses: ./.github/workflows/_fuzz.yaml
+    with:
+      seconds: 300
+      advisory: true
 
   # Independent of the compilation chain: doc breakage is worth
   # hearing about while the build is still running.
