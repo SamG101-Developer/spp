@@ -45,6 +45,7 @@ option(SPP_ALL_TARGETS "Link every LLVM backend" OFF)
 option(SPP_STATIC_RUNTIME "Link the C++ runtime and mimalloc statically" OFF)
 option(SPP_USE_DEV_RPATH "Bake in the local dev toolchain rpath" ON)
 option(SPP_COVERAGE "Instrument for source-based coverage (clang only)" OFF)
+option(SPP_FUZZ "Build the libFuzzer targets in tests/fuzz (clang only)" OFF)
 set(SPP_SANITIZER "" CACHE STRING "Sanitizers to enable")
 
 include(cmake/Toolchain.cmake)
@@ -115,6 +116,11 @@ endif ()
 
 add_executable(${PROJECT_NAME} main.cpp)
 target_link_libraries(${PROJECT_NAME} PRIVATE ${PROJECT_NAME}_lib)
+
+# Fuzz targets.
+if (SPP_BUILD_TESTS OR SPP_FUZZ)
+  add_subdirectory(tests/fuzz)
+endif ()
 
 # Unit test support.
 if (SPP_BUILD_TESTS)

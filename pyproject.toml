@@ -60,10 +60,11 @@ extend-exclude = [
   ".vale/**",
   "*.svg",
   "tests/gtest-parallel/**",
+  "tests/fuzz/regressions/**",
   "THIRD-PARTY-NOTICES.txt",
 ]
 
 [tool.codespell]
 ignore-words-list = "CreateOr,CreateMemCpy,olt,compex,ReadIn,PositionOf,isELF,ArchType,statics,ScriptIn,optin,seh,IsElf,ViewIn,Ser"
-skip = "./.vale,./tests/gtest-parallel,*.svg"
+skip = "./.vale,./tests/gtest-parallel,./tests/fuzz/regressions,*.svg"
 ignore-regex = ".*spellchecker:disable-line"
