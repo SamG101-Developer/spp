@@ -146,8 +146,9 @@ auto spp::asts::CaseExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(TokCase).append(" ");
   SPP_STRING_APPEND(Cond).append(" ");
-  SPP_STRING_APPEND(TokOf).append(" ");
+  SPP_STRING_APPEND(TokOf).append(TokOf ? " {\n" : "");
   SPP_STRING_EXTEND(Branches, "\n");
+  SPP_STRING_APPEND_RAW(TokOf ? "\n}" : "");
   SPP_STRING_END;
 }
 

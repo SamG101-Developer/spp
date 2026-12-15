@@ -117,6 +117,7 @@ auto spp::asts::TupleLiteralAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(TokL);
   SPP_STRING_EXTEND(Elems, ", ");
+  if (Elems.size() == 1 and Elems[0]->To<SpreadExpressionAst>() == nullptr) { SPP_STRING_APPEND_RAW(","); }
   SPP_STRING_APPEND(TokR);
   SPP_STRING_END;
 }

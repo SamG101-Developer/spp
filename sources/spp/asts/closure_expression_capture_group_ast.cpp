@@ -78,6 +78,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::ToString() const -> Str {
   SPP_STRING_START;
+  if (Captures.empty()) { SPP_STRING_END; }
   SPP_STRING_APPEND(TokCaps).append(" ");
   SPP_STRING_EXTEND(Captures, ", ");
   SPP_STRING_END;

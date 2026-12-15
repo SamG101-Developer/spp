@@ -87,8 +87,8 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::ToString() const -> Str {
   }
   SPP_STRING_APPEND_RAW("[");
   SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
-  SPP_STRING_APPEND(ExprLBound);
-  SPP_STRING_APPEND_RAW("to ");
+  SPP_STRING_APPEND(ExprLBound).append(ExprLBound ? " " : "");
+  SPP_STRING_APPEND_RAW(ExprRBound ? "to " : "to");
   SPP_STRING_APPEND(ExprRBound);
   SPP_STRING_APPEND_RAW("]");
   SPP_STRING_END;

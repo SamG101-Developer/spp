@@ -114,7 +114,7 @@ auto spp::asts::ClosureExpressionAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::ClosureExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(Tok).append(" ");
+  if (Tok->TokenType != lex::SppTokenType::KW_FUN) { SPP_STRING_APPEND(Tok).append(" "); }
   SPP_STRING_APPEND(PcGroup).append(" ");
   SPP_STRING_APPEND(TokArrow).append(TokArrow ? " " : "");
   SPP_STRING_APPEND(ReturnType).append(ReturnType ? " " : "");

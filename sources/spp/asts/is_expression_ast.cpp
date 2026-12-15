@@ -77,8 +77,8 @@ auto spp::asts::IsExpressionAst::ToString() const -> Str {
     SPP_STRING_APPEND(_MappedFn);
     SPP_STRING_END;
   }
-  SPP_STRING_APPEND(Lhs);
-  SPP_STRING_APPEND(TokOp);
+  SPP_STRING_APPEND(Lhs).append(" ");
+  SPP_STRING_APPEND(TokOp).append(" ");
   SPP_STRING_APPEND(Rhs);
   SPP_STRING_END;
 }
