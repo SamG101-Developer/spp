@@ -206,8 +206,8 @@ cmake-flags = [
 
 [[library]]
 name = "semver"
-repo = "https://github.com/SamG101-Developer/semver.git"
-commit = "9b17c8c455a2d4d6f4e9271e7ef2f80662ea725f"
+repo = "https://github.com/Neargye/semver.git"
+commit = "ec739f95c8db460cabf85f97c46660f05a3c1a91"
 cmake-flags = [
   "-DSEMVER_OPT_BUILD_TESTS=OFF",
   "-DSEMVER_OPT_BUILD_EXAMPLES=OFF",
