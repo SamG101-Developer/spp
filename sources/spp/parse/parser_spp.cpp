@@ -682,8 +682,7 @@ auto spp::parse::ParserSpp::ParseAnnotationNoCall()
 
 auto spp::parse::ParserSpp::ParseExpression()
   -> Unique<ExpressionAst> {
-  PARSE_ONCE(p1, ParseBinaryExpression);
-  return FORWARD_AST(p1);
+  return _Memoised(_ExpressionMemo, [this] { return ParseBinaryExpression(); });
 }
 
 auto spp::parse::ParserSpp::ParseBinaryExpression(const std::uint8_t min_prec)
@@ -1734,10 +1733,12 @@ auto spp::parse::ParserSpp::ParseClosureExpressionParameter()
 
 auto spp::parse::ParserSpp::ParseTypeExpression()
   -> Unique<TypeAst> {
-  PARSE_ALTERNATE(
-    p1, TypeAst, ParseTypeNever, ParseTypeParenthesisedExpression, ParseTypeArray, ParseTypeTuple,
-    ParseBinaryTypeExpression);
-  return FORWARD_AST(p1);
+  return _Memoised(_TypeExpressionMemo, [this] -> Unique<TypeAst> {
+    PARSE_ALTERNATE(
+      p1, TypeAst, ParseTypeNever, ParseTypeParenthesisedExpression, ParseTypeArray, ParseTypeTuple,
+      ParseBinaryTypeExpression);
+    return FORWARD_AST(p1);
+  });
 }
 
 auto spp::parse::ParserSpp::ParseBinaryTypeExpression(const std::uint8_t min_prec)
@@ -3157,6 +3158,32 @@ auto spp::parse::ParserSpp::_StoreSpecificError(
     _ErrorBuilder->Tokens.reset();
     _ErrorBuilder->Pos = pos;
   }
+}
+
+template <typename T>
+auto spp::parse::ParserSpp::_Memoised(
+  Map<std::size_t, _Memo<T>> &memo,
+  auto &&parse)
+  -> Unique<T> {
+  const auto start = _Pos;
+  const auto seen = memo.find(start);
+  const auto asked = seen != memo.end();
+  if (asked and not seen->second.Parsed) {
+    _Pos = seen->second.End;
+    return nullptr;
+  }
+  if (asked and seen->second.Copy != nullptr) {
+    _Pos = seen->second.End;
+    return AstClone(seen->second.Copy);
+  }
+
+  // Looked up again after the parse, which adds entries of its own.
+  auto ast = parse();
+  auto &entry = memo[start];
+  entry.Parsed = ast != nullptr;
+  entry.End = _Pos;
+  if (asked and ast != nullptr) { entry.Copy = AstClone(ast); }
+  return ast;
 }
 
 auto spp::parse::ParserSpp::_LineFeedAhead() const

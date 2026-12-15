@@ -596,6 +596,25 @@ private:
   /// operation etc.
   auto _LineFeedAhead() const -> bool;
 
+  /// What "ParseExpression" or "ParseTypeExpression" gave from one start: whether it parsed, where it stopped, and
+  /// from the second ask on, a copy to clone. Alternatives that open alike ("(" as parentheses, then as each tuple
+  /// form; "a[" as generic arguments, a slice, an index) each parse what follows again, so without this a parse costs
+  /// exponential time in the nesting. "Shared", as the ASTs are only forward-declared here.
+  template <typename T>
+  struct _Memo {
+    bool Parsed = false;
+    std::size_t End = 0uz;
+    Shared<T> Copy;
+  };
+
+  Map<std::size_t, _Memo<ExpressionAst>> _ExpressionMemo;
+  Map<std::size_t, _Memo<TypeAst>> _TypeExpressionMemo;
+
+  /// Run "parse" from "_Pos", or replay what it gave there before: a failure, or a clone of the AST and the position
+  /// after it. Only the second success at a position stores a copy, so a parse with no backtracking clones nothing.
+  template <typename T>
+  auto _Memoised(Map<std::size_t, _Memo<T>> &memo, auto &&parse) -> Unique<T>;
+
   /// A type spelled in shorthand ("(A, B)", "[T; n]"), marked as written in
   /// source, as its long spelling is.
   static auto _WrittenShorthand(Shared<TypeAst> const &type) -> Unique<TypeAst>;
