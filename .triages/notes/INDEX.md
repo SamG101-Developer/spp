@@ -15,6 +15,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Naming abbreviations](conventions/spp-naming-abbreviations.md) — Gn/Fn/Cls..., Get/Find/FindOrMake/Read/Of/View verbs
 - [Identity renames 2026-10-06](conventions/identity-renames-2026-10-06.md) — old→new names map (TypeKey, CompKey, Stamp*, ...)
 - [Terse comments, none in config](conventions/terse-comments-in-config.md) — no comments in config; brief in scripts
+- [Comments wrap at 80](conventions/comments-wrap-at-80.md) — comments and docstrings at 80 columns, code lines at 120
 - [LF line endings only](conventions/lf-line-endings.md) — CRLF breaks git hooks; check `git ls-files --eol`
 - [spellchecker:disable-line](conventions/spellchecker-disable-line.md) — deliberate typos take the line marker; typos + codespell skip it
 - [Map/Set, never std::unordered](conventions/spp-map-set-not-std-unordered.md) — Map/Set default, StableMap/Set if addresses escape
@@ -56,6 +57,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Stale module objects](build/cmake-stale-module-objects.md) — a changed .cpp may not rebuild; touch it; a deleted .ixx needs a reconfigure
 - [Split macro headers](build/split-macro-headers.md) — macros.hpp edit = 11 min rebuild; use narrow headers
 - [Genex on one line](build/cmake-genex-no-line-breaks.md) — a wrapped generator expression splits into args; ninja "bad $-escape"; use a variable
+- [Local fuzz build](build/fuzz-build-local.md) — SPP_FUZZ tree = coverage tree flags + -DSPP_FUZZ=ON; tests/fuzz/run.sh; no ulimit -v; targets.cpp + regressions/ replayed by SppFuzzRegressions
 - [Windows local setup](build/windows-local-setup.md) — .tools/setup-windows.sh runs CI's MSVC-lane setup locally; LF clone, Native Tools prompt
 - [Enable debugging](build/enable-debugging-script.md) — .tools/enable-debugging.sh: perf + gdb -p permissions (sysctl, until WSL restarts); --off restores
 - [ASAN for LLVM crashes](build/asan-build-for-llvm-crashes.md) — gdb can't unwind LLVM; -DSPP_SANITIZER=address
@@ -72,6 +74,6 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (16)
 - [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (34)
 - [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (40)
-- [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (37)
+- [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (38)
 - [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (50)
 - [Std and sibling repos](repos/INDEX.md) — SPP-STL and sppc: what lives where, prelude, link-time library checks (8)
