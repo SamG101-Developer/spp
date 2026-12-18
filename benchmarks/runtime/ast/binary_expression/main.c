@@ -23,7 +23,7 @@ int main(void) {
   uint64_t a = hide_u64(1), b = hide_u64(7), c = 0;
   for (uint64_t i = 0; i < n; ++i) {
     a = (a * 31 + b) % 1000003;
-    b = ((b ^ a) & 0xffff) | (i >> 3 & 1);
+    b = ((b ^ ~a) & 0xffff) | (i >> 3 & 1);
     c = c + a / (b + 1) - (c >> 7);
     if (a < b) { c += 1; }
   }

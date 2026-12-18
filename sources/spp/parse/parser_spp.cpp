@@ -145,6 +145,7 @@ use_alias(spp::asts, TypeUnaryExpressionOperatorNamespaceAst);
 use_alias(spp::asts, UnaryExpressionAst);
 use_alias(spp::asts, UnaryExpressionOperatorAst);
 use_alias(spp::asts, UnaryExpressionOperatorAsyncAst);
+use_alias(spp::asts, UnaryExpressionOperatorBitNotAst);
 use_alias(spp::asts, UseStatementAst);
 use_alias(spp::asts, UseStatementVariableAst);
 
@@ -820,7 +821,7 @@ auto spp::parse::ParserSpp::ParseUnaryExpression()
 auto spp::parse::ParserSpp::ParseUnaryExpressionOp()
   -> Unique<UnaryExpressionOperatorAst> {
   PARSE_ALTERNATE(
-    p1, UnaryExpressionOperatorAst, ParseUnaryExpressionOpAsync);
+    p1, UnaryExpressionOperatorAst, ParseUnaryExpressionOpAsync, ParseUnaryExpressionOpBitNot);
   return FORWARD_AST(p1);
 }
 
@@ -828,6 +829,12 @@ auto spp::parse::ParserSpp::ParseUnaryExpressionOpAsync()
   -> Unique<UnaryExpressionOperatorAsyncAst> {
   PARSE_ONCE(p1, ParseKeywordAsync);
   return _CreateAst<UnaryExpressionOperatorAsyncAst>(p1);
+}
+
+auto spp::parse::ParserSpp::ParseUnaryExpressionOpBitNot()
+  -> Unique<UnaryExpressionOperatorBitNotAst> {
+  PARSE_ONCE(p1, ParseTokenBitNot);
+  return _CreateAst<UnaryExpressionOperatorBitNotAst>(p1);
 }
 
 auto spp::parse::ParserSpp::ParsePostfixExpression()
@@ -2618,6 +2625,12 @@ auto spp::parse::ParserSpp::ParseTokenBitXor()
 auto spp::parse::ParserSpp::ParseTokenBitAnd()
   -> Unique<TokenAst> {
   PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_AMPERSAND, lex::SppTokenType::TK_BIT_AND); });
+  return FORWARD_AST(p1);
+}
+
+auto spp::parse::ParserSpp::ParseTokenBitNot()
+  -> Unique<TokenAst> {
+  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_TILDE, lex::SppTokenType::TK_BIT_NOT); });
   return FORWARD_AST(p1);
 }
 

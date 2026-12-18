@@ -3,8 +3,10 @@ module;
 
 module spp.asts.unary_expression_operator_ast;
 import spp.asts.expression_ast;
+import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -23,5 +25,11 @@ auto spp::asts::UnaryExpressionOperatorAst::WalksOperand() const -> bool {
   // The expression walks the operand, unless it was never
   // analysed in place.
   return RebuildsOperand();
+}
+
+auto spp::asts::UnaryExpressionOperatorAst::ReadExpr(
+  ExprSubst const &) const -> Unique<UnaryExpressionOperatorAst> {
+  // An operator holding nothing analysed is read as it is.
+  return AstClone(this);
 }
 SPP_MOD_END

@@ -1,3 +1,4 @@
-description = "Each integer operator family in a hot loop: checked + - * / %, comparisons, bitwise and shifts"
+description = "Each integer operator family in a hot loop: checked + - * / %, comparisons, bitwise (and unary ~) and shifts"
 layer = "core"
 output = "exact"
+covers = ["ast:unary_expression_operator_bit_not"]

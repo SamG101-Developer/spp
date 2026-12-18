@@ -476,6 +476,34 @@ SPP_TEST_SHOULD_PASS_SYNTACTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SYNTACTIC(
+  parse_unary_expression_bit_not_op, R"(
+  fun my_function() -> Void {
+    ~variable
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SYNTACTIC(
+  parse_unary_expression_bit_not_op_nested, R"(
+  fun my_function() -> Void {
+    ~~variable & ~other_variable.field
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  parse_unary_expression_bit_not_op_postfix, R"(
+  fun my_function() -> Void {
+    variable~
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SYNTACTIC(
+  parse_unary_expression_bit_not_op_no_operand, R"(
+  fun my_function() -> Void {
+    let x = ~
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SYNTACTIC(
   parse_unary_expression_deref_op, R"(
   fun my_function() -> Void {
     borrow@

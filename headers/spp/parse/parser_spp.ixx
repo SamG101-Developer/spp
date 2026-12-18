@@ -115,6 +115,7 @@ use(spp::asts, struct PostfixExpressionOperatorStaticMemberAccessAst);
 use(spp::asts, struct UnaryExpressionAst);
 use(spp::asts, struct UnaryExpressionOperatorAst);
 use(spp::asts, struct UnaryExpressionOperatorAsyncAst);
+use(spp::asts, struct UnaryExpressionOperatorBitNotAst);
 use(spp::asts, struct PostfixExpressionOperatorDerefAst);
 use(spp::asts, struct ParenthesisedExpressionAst);
 use(spp::asts, struct RetStatementAst);
@@ -214,6 +215,7 @@ public:
   auto ParseUnaryExpression() -> Unique<ExpressionAst>;
   auto ParseUnaryExpressionOp() -> Unique<UnaryExpressionOperatorAst>;
   auto ParseUnaryExpressionOpAsync() -> Unique<UnaryExpressionOperatorAsyncAst>;
+  auto ParseUnaryExpressionOpBitNot() -> Unique<UnaryExpressionOperatorBitNotAst>;
 
   auto ParsePostfixExpression() -> Unique<ExpressionAst>;
   auto ParsePostfixExpressionOp() -> Unique<PostfixExpressionOperatorAst>;
@@ -456,6 +458,7 @@ public:
   auto ParseTokenBitIor() -> Unique<TokenAst>;
   auto ParseTokenBitXor() -> Unique<TokenAst>;
   auto ParseTokenBitAnd() -> Unique<TokenAst>;
+  auto ParseTokenBitNot() -> Unique<TokenAst>;
   auto ParseTokenDot() -> Unique<TokenAst>;
   auto ParseTokenQuestionMark() -> Unique<TokenAst>;
   auto ParseTokenExclamationMark() -> Unique<TokenAst>;

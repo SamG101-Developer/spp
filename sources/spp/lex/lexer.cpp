@@ -179,6 +179,11 @@ auto spp::lex::Lexer::Lex() -> Vec<RawToken> {
         ++i;
         continue;
       }
+      case '~': {
+        tokens.emplace_back(RawTokenType::TK_TILDE, "~");
+        ++i;
+        continue;
+      }
       case '.': {
         tokens.emplace_back(RawTokenType::TK_PERIOD, ".");
         ++i;

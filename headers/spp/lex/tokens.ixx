@@ -47,6 +47,7 @@ SPP_EXP_CLS enum class spp::lex::RawTokenType {
   TK_AMPERSAND,
   TK_VERTICAL_BAR,
   TK_CARET,
+  TK_TILDE,
   TK_PERIOD,
   TK_COMMA,
   TK_SEMICOLON,
@@ -161,6 +162,7 @@ SPP_EXP_CLS enum class spp::lex::SppTokenType {
   TK_BIT_AND,
   TK_BIT_SHL,
   TK_BIT_SHR,
+  TK_BIT_NOT,
   TK_ADD_ASSIGN,
   TK_SUB_ASSIGN,
   TK_MUL_ASSIGN,
@@ -272,6 +274,7 @@ SPP_EXP_FUN auto spp::lex::TokToString(
     case SppTokenType::TK_BIT_AND: return "&";
     case SppTokenType::TK_BIT_SHL: return "<<";
     case SppTokenType::TK_BIT_SHR: return ">>";
+    case SppTokenType::TK_BIT_NOT: return "~";
     case SppTokenType::TK_ADD_ASSIGN: return "+=";
     case SppTokenType::TK_SUB_ASSIGN: return "-=";
     case SppTokenType::TK_MUL_ASSIGN: return "*=";
