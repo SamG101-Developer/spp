@@ -211,8 +211,11 @@ auto spp::asts::FunctionCallArgumentGroupAst::IsVoidArg(
   FunctionCallArgumentAst const &arg, ScopeManager *sm,
   CompilerMetaData *meta) -> bool {
   IMPORT_UTILS;
-  return type_predicates::IsTypeVoid(
-    arg.Val->InferTypeRef(sm, meta), *sm->CurrentScope);
+  // As for a parameter ("IsVoidParam"): a borrow of a "Void" is a
+  // value, whether made here ("f(&x)") or held ("f(r)").
+  if (arg.Conv != nullptr) { return false; }
+  const auto ref = arg.Val->InferTypeRef(sm, meta);
+  return not ref.IsBorrowed() and type_predicates::IsTypeVoid(ref, *sm->CurrentScope);
 }
 
 auto spp::asts::FunctionCallArgumentGroupAst::GetAllArgs() const -> Vec<FunctionCallArgumentAst*> {

@@ -12,8 +12,6 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.packs;
-import spp.analyse.utils.type_compare;
-import spp.analyse.utils.type_predicates;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
@@ -32,7 +30,6 @@ import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -50,7 +47,7 @@ namespace spp::asts {
 }
 
 auto spp::asts::ValueOf(ExpressionAst &elem) -> ExpressionAst& {
-  auto spread = elem.To<SpreadExpressionAst>();
+  const auto spread = elem.To<SpreadExpressionAst>();
   return spread != nullptr ? *spread->Expr : elem;
 }
 
@@ -62,6 +59,14 @@ spp::asts::TupleLiteralAst::TupleLiteralAst(
   TokL(std::move(tok_l)),
   Elems(std::move(elements)),
   TokR(std::move(tok_r)) {
+  // Default the two tokens, where they would have been written.
+  using lex::SppTokenType;
+  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
+    this->TokL, SppTokenType::TK_LEFT_PARENTHESIS, "(",
+    Elems.empty() ? 0 : Elems.front()->PosStart());
+  SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
+    this->TokR, SppTokenType::TK_RIGHT_PARENTHESIS, ")",
+    Elems.empty() ? 0 : Elems.back()->PosEnd());
 }
 
 spp::asts::TupleLiteralAst::~TupleLiteralAst() = default;
@@ -71,7 +76,7 @@ auto spp::asts::TupleLiteralAst::EqualsTupleLiteral(
   // If two tuple asts don't have the same size, they cannot be equal.
   if (Elems.size() != other.Elems.size()) { return Ordering::less; }
 
-  // Ensure each element of the two array literals are equal.
+  // Ensure each element of the two tuple literals are equal.
   if (genex::all_of(
     genex::views::zip(Elems | genex::views::ptr, other.Elems | genex::views::ptr),
     [](auto const &pair) { return *spp::get<0>(pair) == *spp::get<1>(pair); })) {
@@ -87,13 +92,13 @@ auto spp::asts::TupleLiteralAst::Equals(
 }
 
 auto spp::asts::TupleLiteralAst::PosStart() const -> std::size_t {
-  // Use the "(" token.
-  return TokL != nullptr ? TokL->PosStart() : Elems.empty() ? 0 : Elems.front()->PosStart();
+  // Use the "(" token (always set: the constructor defaults it).
+  return TokL->PosStart();
 }
 
 auto spp::asts::TupleLiteralAst::PosEnd() const -> std::size_t {
-  // Use the ")" token.
-  return TokR != nullptr ? TokR->PosEnd() : Elems.empty() ? 0 : Elems.back()->PosEnd();
+  // Use the ")" token (always set: the constructor defaults it).
+  return TokR->PosEnd();
 }
 
 auto spp::asts::TupleLiteralAst::Clone() const -> Unique<Ast> {
@@ -110,20 +115,20 @@ auto spp::asts::TupleLiteralAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::TupleLiteralAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND_RAW("(");
+  SPP_STRING_APPEND(TokL);
   SPP_STRING_EXTEND(Elems, ", ");
-  SPP_STRING_APPEND_RAW(")");
+  if (Elems.size() == 1 and Elems[0]->To<SpreadExpressionAst>() == nullptr) { SPP_STRING_APPEND_RAW(","); }
+  SPP_STRING_APPEND(TokR);
   SPP_STRING_END;
 }
 
 auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
-  //
   IMPORT_UTILS;
 
   // Expand each spread of a closed tuple into its elements ("(a, ..t)" is
   // "(a, t.0, t.1)"). An open one's (a template's pack) stays, giving the type
-  // its elements ("ElementTypes"); each instance expands it.
+  // its elements ("_ElementTypes"); each instance expands it.
   auto elems = Vec<Unique<ExpressionAst>>();
   elems.reserve(Elems.size());
   for (auto &elem : Elems) {
@@ -132,10 +137,10 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
       ? expr_utils::ExpandTupleSpread(*spr->Expr, *spr->TokUnpack, sm, meta)
       : Nullopt;
 
-    // Todo: Document this better.
-    if (not exp.has_value()) { // Open
-      // A borrowed pack's elements are borrows, and a tuple holds none: decided
-      // off the pack in a template.
+    // An element that is not a closed tuple's spread is kept as written: a
+    // plain element, or an open spread (a template's pack). A borrowed pack's
+    // elements are borrows, and a tuple holds none: decided off the pack here.
+    if (not exp.has_value()) {
       const auto pack_name = spr != nullptr ? spr->Expr->To<IdentifierAst>() : nullptr;
       const auto pack = pack_name != nullptr ? sm->CurrentScope->FindVarSymbol(pack_name) : nullptr;
       RaiseIf<SppSecondClassBorrowViolationError>(
@@ -151,16 +156,14 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
   }
   Elems = std::move(elems);
 
-  // Analyse the elements in the tuple.
+  // Analyse each element, require it to be a value, and owned by the tuple, not
+  // borrowed.
   for (auto const &elem : Elems) {
     elem->Stage7_AnalyseSemantics(sm, meta);
     common_errors::RequirePrimary(ValueOf(*elem), *sm);
-  }
-
-  // Check all the elements are owned by the tuple, not borrowed.
-  for (auto const &elem : Elems | genex::views::ptr) {
-    auto elem_type = elem->InferType(sm, meta);
-    common_errors::RequireNotBorrowed(*elem_type, *elem, "tuple element type", *sm);
+    const auto elem_type = elem->InferType(sm, meta);
+    common_errors::RequireNotBorrowed(
+      *elem_type, *elem, "tuple element type", *sm);
   }
 
   // Analyse the inferred tuple type to generate the generic implementation.
@@ -169,10 +172,10 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
 
 auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
-  //
   IMPORT_UTILS;
 
-  // Check the memory of each element in the tuple literal, after the temporaries spread elements are read off.
+  // Check the memory of each element in the tuple literal, after the
+  // temporaries spread elements are read off.
   for (auto const &temp : _SpreadTemps) { temp->Stage8_CheckMemory(sm, meta); }
   for (auto const &elem : Elems) {
     elem->Stage8_CheckMemory(sm, meta);
@@ -181,14 +184,15 @@ auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  IMPORT_UTILS;
   for (auto const &temp : _SpreadTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
 
-  // The tuple lowers to a struct of its element types, kept in declaration order ("LayOutInOrder"), less any
-  // element carrying no value ("(Void, S32)"): it takes no field, so each element's field is read off the layout's
-  // index map, as a named attribute's is. A valueless element is still generated, for what it does.
-  const auto uid = "." + Uid();
+  // The tuple lowers to a struct of its element types, kept in declaration
+  // order, less any element carrying no value ("(Void, S32)"): it takes no
+  // field, so each element's field is read off the layout's index map, as a
+  // named attribute's is. A valueless element is still generated, for what it
+  // does.
   const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();
   const auto llvm_type = codegen::GetLlvmTypeOf(tuple_ref, ctx);
   SPP_ASSERT(llvm_type != nullptr and tuple_ref.Symbol != nullptr);
@@ -200,45 +204,48 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
     fields.emplace_back(codegen::GetPhysicalFieldIndex(*tuple_ref.Symbol->LlvmInfo, i), elem_value);
   }
 
-  // A constant tuple where it can be one, else built in a stack slot ("BuildAggregateInMemory").
-  return codegen::BuildAggregateInMemory(llvm_type, std::move(fields), "tuple" + uid, ctx);
+  // A constant tuple where it can be one, else built in a stack slot.
+  return codegen::BuildAggregateInMemory(
+    llvm_type, std::move(fields), "tuple", ctx);
 }
 
 auto spp::asts::TupleLiteralAst::EvaluateCompTime(
   ScopeManager *sm, CompilerMetaData *meta) -> void {
-  // The tuple of its elements' values. It keeps the type stage 7 settled on ("(None, 1_u64)" as an
-  // "(Opt[U64], U64)"), as an array literal's value does, not its elements' own.
-  auto result = MakeUnique<TupleLiteralAst>(nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
+  // The tuple of its elements' values. It keeps the type stage 7 settled on
+  // ("(None, 1_u64)" as an "(Opt[U64], U64)"), as an array literal's value
+  // does, not its elements' own.
+  auto result = MakeUnique<TupleLiteralAst>(
+    nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
   result->_InferredType = _InferredType;
   meta->CompTimeResult = std::move(result);
 }
 
 auto spp::asts::TupleLiteralAst::InferType(
   ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
-  // The type stage 7 settled on; a tuple not analysed yet has its
-  // type built as it is.
+  // The type stage 7 settled on; a tuple not analysed yet has its type built as
+  // it is.
   return _InferredType != nullptr ? _InferredType : _BuildType(sm, meta);
 }
 
 auto spp::asts::TupleLiteralAst::InferTypeRef(
   ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
-  // The tuple type is built as syntax ("Tup[...]", "_BuildType");
-  // resolved where it is read.
-  const auto type = InferType(sm, meta);
-  return type != nullptr ? TypeRef::Of(*type, *sm->CurrentScope) : TypeRef();
+  // The tuple type is built as syntax ("Tup[...]", "_BuildType"); resolved
+  // where it is read.
+  return TypeRef::Of(*InferType(sm, meta), *sm->CurrentScope);
 }
 
 auto spp::asts::TupleLiteralAst::_BuildType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager *sm, CompilerMetaData *meta) const -> Shared<TypeAst> {
   // The tuple of the elements' types, analysed.
   auto tuple_type = generate::common_types::TupleType(
-    PosStart(), ElementTypes(Elems, sm, meta));
+    PosStart(), _ElementTypes(Elems, sm, meta));
   tuple_type->Stage7_AnalyseSemantics(sm, meta);
   return tuple_type;
 }
 
-auto spp::asts::TupleLiteralAst::ElementTypes(
-  const Span<Unique<ExpressionAst> const> elems, ScopeManager *sm, CompilerMetaData *meta) -> Vec<Shared<TypeAst>> {
+auto spp::asts::TupleLiteralAst::_ElementTypes(
+  const Span<Unique<ExpressionAst> const> elems, ScopeManager *sm,
+  CompilerMetaData *meta) -> Vec<Shared<TypeAst>> {
   // Each element's types in turn, a spread's pack giving several.
   auto types_gen = Vec<Shared<TypeAst>>();
   for (auto const &elem : elems) { AppendElementTypes(types_gen, *elem, sm, meta); }
@@ -246,8 +253,8 @@ auto spp::asts::TupleLiteralAst::ElementTypes(
 }
 
 auto spp::asts::TupleLiteralAst::AppendElementTypes(
-  Vec<Shared<TypeAst>> &out, ExpressionAst &elem, ScopeManager *sm, CompilerMetaData *meta,
-  const bool strip_conventions) -> void {
+  Vec<Shared<TypeAst>> &out, ExpressionAst &elem, ScopeManager *sm,
+  CompilerMetaData *meta, const bool strip_conventions) -> void {
   // Infer the type of the element. If we are stripping the conventions, then
   // remove them before any more processing.
   auto type = elem.InferType(sm, meta);
@@ -262,9 +269,10 @@ auto spp::asts::TupleLiteralAst::AppendElementTypes(
     return;
   }
 
-  // Otherwise, get the type's symbol, and qualify it, and set it into the
-  // type list.
-  const auto sym = sm->CurrentScope->FindTypeSymbol(type->WithoutConvention().get());
+  // Otherwise, get the type's symbol, and qualify it, and set it into the type
+  // list.
+  const auto sym = sm->CurrentScope->FindTypeSymbol(
+    type->WithoutConvention().get());
   if (sym != nullptr and sym->IsGn() and sym->AsBound() != sym) {
     type = sym->AsBound()->FqName()->WithConvention(AstClone(type->GetConvention()));
   }
@@ -307,10 +315,8 @@ auto spp::asts::TupleLiteralAst::ReadExpr(
 auto spp::asts::TupleLiteralAst::IsAllowedInDefault() const -> bool {
   // Check every element - one bad one prevents the entire
   // ast from being allowed in this specific context.
-  for (auto const &x : Elems) {
-    if (not x->IsAllowedInDefault()) { return false; }
-  }
-  return true;
+  return genex::all_of(
+    Elems, [](auto const &x) { return x->IsAllowedInDefault(); });
 }
 
 SPP_MOD_END

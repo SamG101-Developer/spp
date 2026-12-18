@@ -20,6 +20,7 @@ import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_target;
+import spp.utils.ice;
 import spp.utils.numbers;
 import genex;
 import llvm;
@@ -234,8 +235,10 @@ auto spp::codegen::LayoutOf(
       });
       return AggregateLayout(attr_layouts);
     }
+
+    default:
+      Ice("unknown type shape in \"LayoutOf\"");
   }
-  std::unreachable();
 }
 
 auto spp::codegen::SizeOf(

@@ -18,7 +18,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
-import spp.utils.uid;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -89,9 +88,8 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Stage7_AnalyseSemantics(
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   // Get the value underlying the borrow.
-  const auto uid = "." + Uid();
   const auto borrow_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
   SPP_ASSERT(borrow_val != nullptr);
 
@@ -105,7 +103,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Stage11_CodeGen(
 
   // Dereference the borrow to get the underlying value.
   const auto deref_val = ctx->Builder.CreateLoad(
-    llvm_type, borrow_val, "deref" + uid);
+    llvm_type, borrow_val, "deref");
   return deref_val;
 }
 

@@ -63,10 +63,6 @@ private:
   Shared<TypeAst> _YieldType;
   Shared<TypeRef> _SendRef;
 
-  /// The suffix of the names stage 11 gives this coroutine's boot, suspends and frame release: drawn once by
-  /// "_EmitPrologue", read by "_EmitBody" and "_EmitEpilogue".
-  Str _EmitUid;
-
   /// What the frame owns at the initial suspend, before the body has run: the
   /// parameters taken by value, as "OwnedAtSuspend" records them. Dropped if
   /// the coroutine is destroyed without ever being resumed.

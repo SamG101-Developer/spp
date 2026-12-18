@@ -5,7 +5,7 @@ import llvm;
 
 /// [CHECKED]
 auto spp::codegen::LlvmEntryAlloca(
-  llvm::Type *const type, Str const &name,
+  llvm::Type *const type, llvm::Twine const &name,
   LlvmCtx const *ctx) -> llvm::AllocaInst* {
   // Insert at the very top of the entry block, ahead of any "alloca"s already
   // placed there.
@@ -16,7 +16,7 @@ auto spp::codegen::LlvmEntryAlloca(
 }
 
 auto spp::codegen::LlvmEntrySpill(
-  llvm::Value *const value, Str const &name, LlvmCtx *const ctx) -> llvm::AllocaInst* {
+  llvm::Value *const value, llvm::Twine const &name, LlvmCtx *const ctx) -> llvm::AllocaInst* {
   const auto slot = LlvmEntryAlloca(value->getType(), name, ctx);
   ctx->Builder.CreateStore(value, slot);
   return slot;

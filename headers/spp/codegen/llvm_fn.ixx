@@ -59,7 +59,7 @@ namespace spp::codegen {
   /// Read the global constant a "cmp" symbol is held in, from the module being
   /// emitted into, as the type it is read as.
   SPP_EXP_FUN auto LoadGlobalConstant(
-    LlvmVarSymbolInfo const &info, Str const &name,
+    LlvmVarSymbolInfo const &info, llvm::Twine const &name,
     LlvmCtx *ctx) -> llvm::Value*;
 
   /// Build the value that a function genuinely is, when used as one: the same
@@ -113,7 +113,7 @@ namespace spp::codegen {
   /// header, with "drop_captures" (null when no captures needs dropping).
   SPP_EXP_FUN auto EmitNewClosureEnv(
     llvm::StructType *env_ty, bool on_heap, llvm::Function *drop_captures,
-    StrView name, LlvmCtx *ctx) -> llvm::Value*;
+    llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value*;
 
   /// The field of a closure's environment holding capture "i".
   SPP_EXP_FUN auto ClosureEnvCaptureIndex(std::size_t i) -> unsigned;
@@ -128,4 +128,24 @@ namespace spp::codegen {
   /// consumed does.
   SPP_EXP_FUN auto EmitDropClosureEnv(
     llvm::Value *env, LlvmCtx *ctx) -> void;
+
+  /// Record that "fn" is the function of the closure whose own type is
+  /// "closure", for "DirectClosureCalls". Nothing when "closure" is not a
+  /// closure's type.
+  SPP_EXP_FUN auto StampClosureFn(
+    llvm::Function &fn, TypeRef const &closure) -> void;
+
+  /// Record that "call" is through a value of type "callee", for
+  /// "DirectClosureCalls". Nothing when "callee" is not a closure's type (a
+  /// "FunXxx" value, which may hold any function of its signature).
+  SPP_EXP_FUN auto StampClosureCall(
+    llvm::CallBase &call, TypeRef const &callee) -> void;
+
+  /// Turn each call through a closure-typed value into a direct call to that
+  /// closure's function. A closure's type is its own, so a value of it holds
+  /// that one function. Runs on the linked module, as a generic instance
+  /// calling a closure is often emitted in another module than the closure.
+  /// A call stays indirect if its closure has no function or more than one
+  /// (one emitted twice), or a function of another type.
+  SPP_EXP_FUN auto DirectClosureCalls(llvm::Module &llvm_mod) -> void;
 }

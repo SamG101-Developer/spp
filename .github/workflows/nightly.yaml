@@ -81,8 +81,19 @@ jobs:
       codegen: false
       differential: false
       shard-count: 4
-      gtest-filter: "TestMem*:TestAstMemory*:TestAstEscapingBorrows.*:TestAstYieldedBorrow.*:TestDrop*:CaseExpressionAst.*:CasePattern*:TestVariantNarrowing.*:TestGenericInference_*:TestTypeCompSymmetry.*:TestOverrides.*:Closure*:TestFirstClassFunctions.*:TestShadowing.*"
+      gtest-filter: "TestMem*:TestAstMemory*:TestAstEscapingBorrows.*:TestAstYieldedBorrow.*:TestDrop*:CaseExpressionAst.*:CasePattern*:TestVariantNarrowing.*:TestGenericInference_*:TestTypeCompSymmetry.*:TestOverrides.*:Closure*:TestFirstClassFunctions.*:TestShadowing.*:SppFuzzRegressions.*"
       asan-options: "malloc_context_size=0:quarantine_size_mb=0"
+
+  # libFuzzer over every fuzz target, fifteen minutes each,
+  # saving the minimised corpus the PR fuzz job starts from.
+  fuzz:
+    name: Fuzz
+    permissions:
+      contents: read
+    uses: ./.github/workflows/_fuzz.yaml
+    with:
+      seconds: 900
+      save-corpus: true
 
   # Grades what cannot be seen from inside a workflow: token
   # permissions, action pinning, branch protection.

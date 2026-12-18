@@ -61,7 +61,7 @@ spp::utils::errors::ErrorFormatter::ErrorFormatter(
   // The lexer starts every file with a newline (token 0), so the
   // author's first line starts at token 1.
   for (auto i = 0uz; i < _Tokens.size(); ++i) {
-    if (_Tokens[i].Data == "\n") { _LineStarts.emplace_back(i + 1); }
+    if (_Tokens[i].Data.size() == 1 and _Tokens[i].Data[0] == '\n') { _LineStarts.emplace_back(i + 1); }
   }
 }
 

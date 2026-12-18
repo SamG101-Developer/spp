@@ -87,6 +87,10 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   /// a compile has to let go of them itself.
   static auto ClearMockAsts() -> void;
 
+  /// The function type the closure type named "mock_name" ("$closure$<n>") superimposes, which an error shows in place
+  /// of the name; null for any other name.
+  SPP_ATTR_NODISCARD static auto MockFnType(StrView mock_name) -> TypeAst const*;
+
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
 private:
@@ -122,6 +126,9 @@ private:
   /// The class prototypes behind the minted closure types, owned
   /// for the length of the compile.
   inline static Vec<Unique<Ast>> _MockAsts = {};
+
+  /// Each minted closure type's function type, by the type's name ("MockFnType").
+  inline static Map<Str, Shared<TypeAst>> _MockFnTypes = {};
 
   /// The closure's own type, minted in stage 7. Null until then,
   /// and null on a clone that is never re-analysed, which is why

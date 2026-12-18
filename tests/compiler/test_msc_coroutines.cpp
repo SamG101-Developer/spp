@@ -75,10 +75,9 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCoroutineSend,
-  DISABLED_test_invalid_receive_from_void_send,
-  SppInvalidVoidValueError, R"(
+  test_valid_receive_from_void_send, R"(
   cor c() -> Gen[Str] {
     let recv = gen Str::from("hello")
   }

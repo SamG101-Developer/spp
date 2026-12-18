@@ -111,6 +111,7 @@ auto spp::asts::LetStatementInitializedAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(TokLet).append(" ");
   SPP_STRING_APPEND(Var);
+  if (Type != nullptr) { SPP_STRING_APPEND_RAW(": "); }
   SPP_STRING_APPEND(Type).append(" ");
   SPP_STRING_APPEND(TokAssign).append(" ");
   SPP_STRING_APPEND(Val);

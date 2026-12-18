@@ -100,6 +100,9 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::ToString() const -
   SPP_STRING_START;
   SPP_STRING_APPEND(TokL);
   SPP_STRING_APPEND(ParamGroup);
+  if (not ParamGroup->Params.empty() and CaptureGroup != nullptr and not CaptureGroup->Captures.empty()) {
+    SPP_STRING_APPEND_RAW(" ");
+  }
   SPP_STRING_APPEND(CaptureGroup);
   SPP_STRING_APPEND(TokR);
   SPP_STRING_END;

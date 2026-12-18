@@ -69,3 +69,45 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   fun f(x: VarArgHolder[S32 or Bool]) -> VarArgHolder[Bool or S32] { ret x }
 )");
+
+// "Void" is a zero-sized type, so it is an array's element however the array type is made: written, through an alias,
+// or substituted for a generic parameter. As a tuple's element it is a field with no storage.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericArgumentTypeAst,
+  test_valid_void_array_element_type, R"(
+  fun f(a: Arr[Void, 2_uz]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericArgumentTypeAst,
+  test_valid_void_array_element_type_in_an_alias, R"(
+  type V = Arr[Void, 2_uz]
+  fun f(a: V) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericArgumentTypeAst,
+  test_valid_void_array_element_type_through_a_generic_alias, R"(
+  type A[T] = Arr[T, 2_uz]
+  fun g(a: A[Void]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericArgumentTypeAst,
+  test_valid_void_array_element_type_through_a_class_attribute, R"(
+  cls B[T] { a: Arr[T, 2_uz] }
+  fun g(b: B[Void]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericArgumentTypeAst,
+  test_valid_void_array_element_type_through_a_function_instance, R"(
+  fun f[T]() -> Void { let a: Arr[T, 2_uz] }
+  fun g() -> Void { f[Void]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericArgumentTypeAst,
+  test_valid_void_tuple_element_type, R"(
+  fun f(t: (Void, S32)) -> Void { }
+)");

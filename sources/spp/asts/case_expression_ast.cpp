@@ -43,7 +43,6 @@ import spp.codegen.llvm_case;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
-import spp.utils.uid;
 import genex;
 import std;
 
@@ -99,7 +98,7 @@ auto spp::asts::CaseExpressionAst::NewNonPatternMatch(
   // pattern matching.
   auto patterns = Vec<Unique<CasePatternVariantAst>>(1);
   patterns[0] = MakeUnique<CasePatternVariantExpressionAst>(
-    BooleanLiteralAst::True(tok_case->PosStart()));
+    BooleanLiteralAst::FromCppVal(true, tok_case->PosStart()));
   auto first_branch = MakeUnique<CaseExpressionBranchAst>(
     nullptr, std::move(patterns), nullptr, std::move(first));
   branches.insert(branches.begin(), std::move(first_branch));
@@ -147,8 +146,9 @@ auto spp::asts::CaseExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(TokCase).append(" ");
   SPP_STRING_APPEND(Cond).append(" ");
-  SPP_STRING_APPEND(TokOf).append(" ");
+  SPP_STRING_APPEND(TokOf).append(TokOf ? " {\n" : "");
   SPP_STRING_EXTEND(Branches, "\n");
+  SPP_STRING_APPEND_RAW(TokOf ? "\n}" : "");
   SPP_STRING_END;
 }
 
@@ -343,14 +343,13 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
 
 auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   // Scope shift.
   sm->MoveToNextScope();
 
   // Determine if this "case" will be yielding an expression,
   // and generate the condition. The expression flag is needed
   // when considering PHI node handling.
-  const auto uid = "." + Uid();
 
   // The condition first: an "is" in it declares the names it binds (and the subject it narrows), which the branches
   // read, and so does inferring what this "case" yields.
@@ -370,7 +369,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   const auto keeps_temporary = _KeepsTemporaryOnFallThrough or genex::any_of(
     Branches, [](auto const &branch) { return branch->KeepsTemporary(); });
   if (keeps_temporary and subject_ptr == nullptr and llvm_cond != nullptr) {
-    subject_ptr = codegen::LlvmEntrySpill(llvm_cond, "case.temporary" + uid, ctx);
+    subject_ptr = codegen::LlvmEntrySpill(llvm_cond, "case.temporary", ctx);
   }
   const auto subject_ref = keeps_temporary
     ? MakeShared<TypeRef>(Plan(sm, meta).SubjectHeld.WithoutConvention())
@@ -410,7 +409,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   const auto case_entry_bb = ctx->Builder.GetInsertBlock();
   const auto func = case_entry_bb->getParent();
   const auto case_end_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "case.end" + uid, func);
+    *ctx->Context, "case.end", func);
 
   auto phi = static_cast<llvm::PHINode*>(nullptr);
   auto ret_ref = Shared<TypeRef>(nullptr);
@@ -441,7 +440,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
 
     if (not codegen::IsValuelessType(llvm_phi_ty)) {
       phi = ctx->Builder.CreatePHI(
-        llvm_phi_ty, n, "case.phi" + uid);
+        llvm_phi_ty, n, "case.phi");
     }
   }
 

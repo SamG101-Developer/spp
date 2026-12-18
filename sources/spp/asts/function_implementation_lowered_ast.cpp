@@ -24,7 +24,6 @@ import spp.codegen.builtins;
 import spp.codegen.llvm_fn_impls;
 import spp.codegen.llvm_type;
 import spp.utils.numbers;
-import spp.utils.strings;
 import spp.utils.traits;
 import genex;
 import std;
@@ -135,8 +134,8 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   // "std::bad_cast". It is read as the integer it stands for.
   for (auto &arg : extracted_args) {
     if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix != nullptr) {
-      const auto byte = spp::utils::strings::DecodeCharLiteral(chr->Val->TokenData) & 0xFFu;
-      arg = IntegerLiteralAst::FromBigVal(spp::utils::numbers::ExactInt(byte), "u8");
+      const auto byte = chr->CppVal() & 0xFFu;
+      arg = IntegerLiteralAst::FromApVal(spp::utils::numbers::IntToApInt(byte, "u8"), "u8");
     }
   }
 

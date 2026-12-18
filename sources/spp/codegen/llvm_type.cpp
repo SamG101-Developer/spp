@@ -111,7 +111,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     case TypeShape::Unlaid:
       return;
     case TypeShape::Void:
-      lowered = llvm::Type::getVoidTy(*ctx->Context);
+      lowered = VoidStructType(ctx);
       return;
     case TypeShape::Bool:
       lowered = llvm::Type::getInt1Ty(*ctx->Context);
@@ -162,6 +162,9 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     case TypeShape::Tuple:
     case TypeShape::Struct:
       break;
+
+    default:
+      Ice("unknown type shape in \"RegisterLlvmTypeInfo\"");
   }
 
   // If the type already exists in LLVM, skip.
@@ -309,4 +312,16 @@ auto spp::codegen::EnsureLlvmTypeComplete(
 /// [CHECKED]
 auto spp::codegen::IsValuelessType(llvm::Type const *type) -> bool {
   return type == nullptr or type->isVoidTy();
+}
+
+auto spp::codegen::VoidStructType(LlvmCtx const *ctx) -> llvm::StructType* {
+  return llvm::StructType::get(*ctx->Context);
+}
+
+auto spp::codegen::VoidStructValue(LlvmCtx const *ctx) -> llvm::Constant* {
+  return llvm::ConstantStruct::get(VoidStructType(ctx), {});
+}
+
+auto spp::codegen::DeclaredReturnType(llvm::Type *type, LlvmCtx const *ctx) -> llvm::Type* {
+  return type == VoidStructType(ctx) ? llvm::Type::getVoidTy(*ctx->Context) : type;
 }

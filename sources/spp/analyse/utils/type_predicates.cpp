@@ -37,6 +37,7 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_postfix_expression_ast;
 import spp.asts.type_unary_expression_ast;
+import spp.asts.unary_expression_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.utils.ptr;
@@ -66,6 +67,7 @@ use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
 use_alias(spp::asts, TypePostfixExpressionAst);
 use_alias(spp::asts, TypeUnaryExpressionAst);
+use_alias(spp::asts, UnaryExpressionAst);
 
 namespace spp::analyse::utils::type_predicates {
   /// A generic template named with no arguments: it stands for itself over its
@@ -146,6 +148,11 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
     const auto [lhs, rhs] = bin->Operands();
     return (lhs != nullptr and AnyCompPart(*lhs, comp_match, owner, value))
       or (rhs != nullptr and AnyCompPart(*rhs, comp_match, owner, value));
+  }
+
+  // Move inside the operand of a unary expression ("~n").
+  if (const auto un = expr.To<UnaryExpressionAst>(); un != nullptr) {
+    return AnyCompPart(*un->Expr, comp_match, owner, value);
   }
 
   // Check the inner parts of tuples, arrays, and object initialisers.

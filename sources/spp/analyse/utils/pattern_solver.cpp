@@ -633,11 +633,11 @@ auto spp::analyse::utils::pattern_solver::CtorPat(const std::size_t ctor, const 
 auto spp::analyse::utils::pattern_solver::LiteralValue(
   LiteralAst const &lit, Column const &col, Scope const &scope) -> scopes::CompId {
   if (const auto i = lit.To<IntegerLiteralAst>()) {
-    return InternCompKey(scopes::CompKey::OfInt(i->BigVal(), ""));
+    return InternCompKey(scopes::CompKey::OfInt(i->ApVal(), ""));
   }
   if (const auto f = lit.To<FloatLiteralAst>()) {
     const auto format = comp_time_intrinsics::SizedNumericLiteralTypeName(col.Ref.Symbol);
-    auto value = f->ApValue(format.empty() ? f->TypeOrDefault() : format);
+    auto value = f->ApVal(format);
     if (value.isZero()) { value.clearSign(); }
     return InternCompKey(scopes::CompKey::OfFloat(std::move(value), ""));
   }
@@ -646,7 +646,7 @@ auto spp::analyse::utils::pattern_solver::LiteralValue(
 
 auto spp::analyse::utils::pattern_solver::LiteralPat(LiteralAst const &lit, Column const &col, Scope const &scope) -> Pat {
   if (const auto b = lit.To<BooleanLiteralAst>()) {
-    return col.IsBool ? CtorPat(b->IsTrue() ? 1uz : 0uz, 0uz) : OpaquePat();
+    return col.IsBool ? CtorPat(b->CppVal() ? 1uz : 0uz, 0uz) : OpaquePat();
   }
   return LitPat(LiteralValue(lit, col, scope));
 }

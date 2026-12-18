@@ -88,7 +88,8 @@ auto spp::codegen::RuntimeInitShim(
   for (auto const &step : steps) {
     const auto rc = builder.CreateCall(llvm_mod.getOrInsertFunction(step, step_ty), {}, "rt." + step);
     const auto next_bb = llvm::BasicBlock::Create(ctx, "rt." + step + ".ok", shim);
-    builder.CreateCondBr(builder.CreateICmpEQ(rc, llvm::ConstantInt::get(i32_ty, 0)), next_bb, failed_bb);
+    builder.CreateCondBr(
+      builder.CreateICmpEQ(rc, llvm::ConstantInt::get(i32_ty, 0), "rt." + step + ".is_ok"), next_bb, failed_bb);
     code->addIncoming(rc, builder.GetInsertBlock());
     builder.SetInsertPoint(next_bb);
   }
@@ -215,7 +216,7 @@ auto spp::codegen::EmitCEntryPoint(
 
   const auto atexit_ty = llvm::FunctionType::get(i32_ty, {ptr_ty}, false);
   builder.CreateCall(RuntimeInitShim(llvm_mod, split_stacks, deny_wx, seal), {});
-  builder.CreateCall(llvm_mod.getOrInsertFunction("atexit", atexit_ty), {RuntimeCleanupShim(llvm_mod)});
+  builder.CreateCall(llvm_mod.getOrInsertFunction("atexit", atexit_ty), {RuntimeCleanupShim(llvm_mod)}, "rt.atexit.rc");
   builder.CreateCall(spp_main, {});
 
   // An S++ "main" returns "Void", which is where this ends up;

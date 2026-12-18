@@ -1,4 +1,5 @@
 - [Multi-character tokens are glued](multi-character-tokens-are-glued.md) — "::", "->", "<<=", number parts written together; _GlueScope makes ParseTokenRaw skip no whitespace
+- [Parser memoises expressions](parser-memoises-expressions.md) — ParseExpression/ParseTypeExpression replay per position (else ~3.5x per nesting level); recurse through them; key on new state
 - [Affine ownership](affine-ownership.md) — move at most once; compiler drops at each lifetime end; drop-point table; no drop flags
 - [Drop needs forced instantiation](drop-needs-forced-instantiation.md) — every synthesised drop calls EnsureDropInstantiated; a miss drops field by field (Vec loses its elements)
 - [zero_type is not Copy](zero-type-implies-copy.md) — layout only; a marker moves unless Copy
@@ -8,6 +9,7 @@
 - [Borrow is no generic argument](borrow-not-a-generic-argument.md) — E2 outside Gen/Fun types (sups); substituted types exempt; naming runs under the flag
 - [Checked arithmetic is the default](checked-arithmetic-is-default.md) — +,-,*,/,% trap (/0, %0, MIN/-1); MIN % -1 is 0; use *_wrapping
 - [Full-width shift aborts](spp-full-width-shift-is-poison.md) — >= width: ShiftDistance abort (E91 at comp time); once poison, then clamped
+- [Unary ~ is bit_not](unary-bit-not-operator.md) — prefix ~x maps to BitNot::bit_not like binary ops (one xor); logical not stays postfix .not; ~ in comp args folds as a call
 - [Signed >> is arithmetic](signed-shr-is-arithmetic.md) — since 2026-11-09; unsigned logical; intrinsics::bit_shr always logical, bit_ashr always arithmetic
 - [Case narrowing limits](spp-case-narrowing-limits.md) — `<name>` subjects narrow; symbol outlives branch
 - [One rule for an agreed type](type-join-agreed-type.md) — TypeJoin: case rule for case/loop exits/closure rets (N9.1)
@@ -27,7 +29,7 @@
 - [Green task detach UAF](spp-green-task-detach-uaf.md) — a dropped future must await
 - [!extends annotation plan](spp-extends-annotation-plan.md) — future; use `sup X ext Copy` for now
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped
-- [Void is no value](void-is-no-value.md) — Void params stripped (fns, closures), Fun* Args drop Void, Void arg with no param unbound but evaluated
+- [Void is zero-sized](void-is-zero-sized.md) — lowers to {} (void only as return); by-value Void params stripped, borrows kept; IRBuilder refuses void values
 - [Local holder moves transfer loans](local-holder-moves-transfer-loans.md) — let/assign/case/destructure hand a holder's loans on; E85 only when it escapes (MoveDest)
 - [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions
 - [! meets constraints by is-a](never-meets-constraints-by-is-a.md) — `!` meets C only via its own blocks, not because a ! value fits anywhere (2026-11-30)

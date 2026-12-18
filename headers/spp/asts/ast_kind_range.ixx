@@ -133,6 +133,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct UnaryExpressionAst;
   SPP_EXP_CLS struct UnaryExpressionOperatorAst;
   SPP_EXP_CLS struct UnaryExpressionOperatorAsyncAst;
+  SPP_EXP_CLS struct UnaryExpressionOperatorBitNotAst;
   SPP_EXP_CLS struct UseStatementAst;
   SPP_EXP_CLS struct UseStatementVariableAst;
 }
@@ -175,7 +176,7 @@ namespace spp::asts {
   struct AstKindRange<Ast> {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kAst;
-    static constexpr auto Last = AstKind::kUnaryExpressionOperatorAsyncAst;
+    static constexpr auto Last = AstKind::kUnaryExpressionOperatorBitNotAst;
   };
 
   template <>
@@ -1015,7 +1016,7 @@ namespace spp::asts {
   struct AstKindRange<UnaryExpressionOperatorAst> {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kUnaryExpressionOperatorAst;
-    static constexpr auto Last = AstKind::kUnaryExpressionOperatorAsyncAst;
+    static constexpr auto Last = AstKind::kUnaryExpressionOperatorBitNotAst;
   };
 
   template <>
@@ -1023,6 +1024,13 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kUnaryExpressionOperatorAsyncAst;
     static constexpr auto Last = AstKind::kUnaryExpressionOperatorAsyncAst;
+  };
+
+  template <>
+  struct AstKindRange<UnaryExpressionOperatorBitNotAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kUnaryExpressionOperatorBitNotAst;
+    static constexpr auto Last = AstKind::kUnaryExpressionOperatorBitNotAst;
   };
 
   template <>

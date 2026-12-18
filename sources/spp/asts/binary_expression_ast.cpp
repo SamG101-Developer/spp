@@ -40,7 +40,6 @@ import spp.codegen.llvm_drop;
 import spp.lex.tokens;
 import spp.utils.functions;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 import llvm;
 
@@ -487,7 +486,7 @@ auto spp::asts::BinaryExpressionAst::_JoinShortCircuit(
 
 auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   // Forward the code generation to the mapped function. The common
   // expressions like "1 + 2" follow these steps:
   // |- 1 + 2
@@ -510,7 +509,6 @@ auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
   // The "and" and "or" operations cannot map from the function
   // as there is no function to map from. Instead, they have
   // manual codegen, like the "not" operator.
-  const auto uid = "." + Uid();
   const auto is_and = TokOp->TokenType == lex::SppTokenType::KW_AND;
   const auto llvm_bool_ty = llvm::Type::getInt1Ty(*ctx->Context);
 
@@ -520,9 +518,9 @@ auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
   SPP_ASSERT(llvm_lhs->getType()->isIntegerTy(1));
   const auto func = ctx->Builder.GetInsertBlock()->getParent();
   const auto rhs_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "logical.rhs" + uid, func);
+    *ctx->Context, "logical.rhs", func);
   const auto join_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "logical.join" + uid, func);
+    *ctx->Context, "logical.join", func);
 
   // The short-circuit edge drops what only the right operand would
   // have taken ("_Drops.ShortCircuit"), in a block of its own. The
@@ -532,7 +530,7 @@ auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
   auto short_end_bb = ctx->Builder.GetInsertBlock();
   auto short_bb = join_bb;
   if (not _Drops.ShortCircuit.empty()) {
-    short_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.short" + uid, func);
+    short_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.short", func);
   }
   ctx->Builder.CreateCondBr(
     llvm_lhs, is_and ? rhs_bb : short_bb, is_and ? short_bb : rhs_bb);
@@ -563,8 +561,8 @@ auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
     // false edge only.
     codegen::EndTemporaryRegion(temporaries, home, {}, Rhs.get(), sm, meta, ctx);
     if (not _Drops.RhsTemporaries.empty() and not ctx->Builder.GetInsertBlock()->hasTerminator()) {
-      const auto false_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.rhs_false" + uid, func);
-      const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.rhs_done" + uid, func);
+      const auto false_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.rhs_false", func);
+      const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.rhs_done", func);
       ctx->Builder.CreateCondBr(llvm_rhs, done_bb, false_bb);
       ctx->Builder.SetInsertPoint(false_bb);
       codegen::EmitOwnedDrops(home, _Drops.RhsTemporaries, Rhs.get(), sm, meta, ctx);
@@ -580,7 +578,7 @@ auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
   // already gave: "false" for an "and", "true" for an "or". The
   // other edge carries whatever the right operand evaluated to.
   ctx->Builder.SetInsertPoint(join_bb);
-  const auto llvm_res = ctx->Builder.CreatePHI(llvm_bool_ty, 2, "logical" + uid);
+  const auto llvm_res = ctx->Builder.CreatePHI(llvm_bool_ty, 2, "logical");
   llvm_res->addIncoming(llvm::ConstantInt::getBool(*ctx->Context, not is_and), short_end_bb);
   llvm_res->addIncoming(llvm_rhs, rhs_end_bb);
   return llvm_res;
@@ -597,7 +595,7 @@ auto spp::asts::BinaryExpressionAst::EvaluateCompTime(
   // doing an "and", then we can return true already.
   if (IsLogicalOperator()) {
     Lhs->EvaluateCompTime(sm, meta);
-    const auto lhs_is_true = meta->CompTimeResult->As<BooleanLiteralAst>()->IsTrue();
+    const auto lhs_is_true = meta->CompTimeResult->As<BooleanLiteralAst>()->CppVal();
     const auto runs_rhs = lhs_is_true == (TokOp->TokenType == lex::SppTokenType::KW_AND);
 
     // Decided by the left operand, the walk goes past the right

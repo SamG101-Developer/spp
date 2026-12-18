@@ -136,9 +136,9 @@ auto spp::codegen::mangle::MangleCompKey(
     case Kind::Value:
       if (auto const *const value = node.AsBool(); value != nullptr) { return *value ? "Vtrue" : "Vfalse"; }
       if (auto const *const value = node.AsFloat(); value != nullptr) {
-        return "V" + *spp::utils::numbers::WriteFloat(*value) + "_" + node.Text;
+        return "V" + *spp::utils::numbers::ApFloatToStr(*value) + "_" + node.Text;
       }
-      return "V" + spp::utils::numbers::IntegerText(*node.AsInt()) + "_" + node.Text;
+      return "V" + spp::utils::numbers::ApIntToStr(*node.AsInt(), node.Text) + "_" + node.Text;
     case Kind::Param:
       return "C" + std::to_string(node.ParamId);
     case Kind::Opaque:

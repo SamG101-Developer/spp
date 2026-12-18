@@ -18,11 +18,16 @@ emit() {
 [ -f "$VERSION_FILE" ] || emit false "" "no ${VERSION_FILE}; nothing to release"
 version="$(read_version)"
 
+if ! semver_setup; then
+  echo "::error::could not install python-semver (pyproject.toml's release group)"
+  exit 1
+fi
+
 # The PR gate rejects both, so reaching them means a direct push to
 # master. Skip rather than fail: a red release job on master is
 # noise nobody can fix by re-running it.
-is_semver "$version" \
-  || emit false "" "${VERSION_FILE} contains '${version}', which is not a version; not releasing"
+is_version "$version" \
+  || emit false "" "${VERSION_FILE} contains '${version}', which is not a SemVer 2.0.0 version without build metadata; not releasing"
 [ -f "${CHANGELOG_DIR}/${version}.md" ] \
   || emit false "" "${CHANGELOG_DIR}/${version}.md is missing; not releasing ${version}"
 
@@ -41,4 +46,9 @@ if tagged="$(gh api "repos/${GH_REPO}/commits/v${version}" --jq .sha 2> /dev/nul
   exit 1
 fi
 
+# publish.sh marks a pre-release as one, so releases/latest (what a plain
+# "spp self update" installs) stays on the newest stable release.
+prerelease=false
+is_prerelease "$version" && prerelease=true
+echo "prerelease=${prerelease}" >> "${GITHUB_OUTPUT:-/dev/null}"
 emit true "$version" "releasing S++ ${version}"

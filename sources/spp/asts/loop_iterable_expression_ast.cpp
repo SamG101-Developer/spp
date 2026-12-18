@@ -123,9 +123,9 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
 
   // Simple statements to move from.
   const auto uid = "_" + Uid();
-  auto iterable_name = MakeShared<IdentifierAst>(PosStart(), "$_iter" + uid);
-  auto resume_name = MakeShared<IdentifierAst>(PosStart(), "$_res" + uid);
-  auto flag_name = MakeShared<IdentifierAst>(PosStart(), "$_ok" + uid);
+  const auto iterable_name = MakeShared<IdentifierAst>(PosStart(), "$_iter" + uid);
+  const auto resume_name = MakeShared<IdentifierAst>(PosStart(), "$_res" + uid);
+  const auto flag_name = MakeShared<IdentifierAst>(PosStart(), "$_ok" + uid);
 
   // Create the initial let statement to materialize the
   // condition being iterated, and analyse it first: the
@@ -147,7 +147,8 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   // Create the let statement holding the loop's continuation
   // flag, to control entering the else block.
   // Translated: "let mut $_ok = true".
-  auto flag_let = MakeLet(flag_name, BooleanLiteralAst::True(PosStart()), true);
+  auto flag_let = MakeLet(
+    flag_name, BooleanLiteralAst::FromCppVal(true, PosStart()), true);
 
   // Create the "let" statement that increments the iterator.
   // Translated: "let $_res = $_iter.resume()".
@@ -185,7 +186,7 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
     auto flag_clear_lhs = Vec<Unique<ExpressionAst>>();
     auto flag_clear_rhs = Vec<Unique<ExpressionAst>>();
     flag_clear_lhs.emplace_back(AstClone(flag_name));
-    flag_clear_rhs.emplace_back(BooleanLiteralAst::False(PosStart()));
+    flag_clear_rhs.emplace_back(BooleanLiteralAst::FromCppVal(false, PosStart()));
     auto flag_clear = MakeUnique<AssignmentStatementAst>(
       std::move(flag_clear_lhs), nullptr, std::move(flag_clear_rhs));
 

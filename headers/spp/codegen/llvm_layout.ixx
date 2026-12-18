@@ -9,12 +9,6 @@ import llvm;
 import std;
 
 namespace spp::codegen {
-  /// The declaration indices of the fields that are actually laid out, in
-  /// declaration order, given the lowered types of the struct's fields in
-  /// declaration order.
-  SPP_EXP_FUN auto DropValuelessFields(
-    Vec<llvm::Type*> const &field_types) -> Vec<std::size_t>;
-
   /// Apply the S++ layout convention to a struct's field types. Like Rust's,
   /// it re-orders the members to minimise padding and so the overall object
   /// size. Returns the sorted types, and an index map for the class prototype.
@@ -38,5 +32,5 @@ namespace spp::codegen {
   /// ("GetPhysicalFieldIndex").
   SPP_EXP_FUN auto EmitPartPtr(
     llvm::Type *owner_ty, LlvmTypeSymbolInfo const &owner_info, llvm::Value *ptr,
-    std::size_t index, bool is_array, Str const &label, LlvmCtx *ctx) -> llvm::Value*;
+    std::size_t index, bool is_array, llvm::Twine const &label, LlvmCtx *ctx) -> llvm::Value*;
 }

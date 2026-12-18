@@ -1,7 +1,7 @@
 ---
 name: spp-perf-hot-path
 description: "spp compiler time has moved from type analysis to monomorphization; what's already optimised"
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 Updated 2026-08-22 after a round of optimisation. Profile with a debug-build flamegraph over ./project;
@@ -51,7 +51,7 @@ sup attach 16% (`MakeSupInstance` 11%), drain 11% (body analysis 9%); allocation
 
 **2026-11-01 sup attachment (`./project`, about 3 s, `build -m dev`):** 27% of the run, of which `MakeSupInstance` 17% from 27,289 instances at about 20 us each: count, not cost per call. The memo above is gone from `MakeSupInstance`, and what replaces it is `Scope::SupsAttached`. Read through the door, 72% of instances belong to types analysis reads, 22% only to the attach machinery, 6% to nothing, so attaching whole types lazily is worth at most about 5%. Two things that do nothing, measured over 40 pairs: keying a mock's own block lazily (0.6% in the profile, not timeable), and skipping `ReadVarSymbolTypes` and the super class for instances their constraints reject (1,812 of them, all cheap). Time such changes in alternating pairs: differences of a few percent vanish between runs otherwise. NumEx was 23% of the run until 2026-11-01: [[sibling-libs-install-release]].
 
-**2026-11-02 one gtest process (`ClosureExpressionAst.test_valid_closure_correct_return_type`, release, 1.8 s idle, 840 MB peak, one `perf --call-graph dwarf` sample):** every test compiles all of std. Stage 7 28.5%, 5.5 24.1%, 9.5 6.6%, 6 6.6%, 11 6.4% (LTO link 3.4%), 5 5.1%, 10 4.2%, lex + parse 4.8%, `~Compiler` 7.7%, allocator 14% across all of them. `APInt` arithmetic was about 4%, from `WriteFloat` under `ValueKeyOf` ([[apfloat-tostring-not-rounded]]). The gtest binary now skips `~Compiler` unless another compile follows or the build defines `SPP_TEARDOWN` (Debug, sanitizers, coverage). With both, 14 alternating pairs gave -6.8% on a passing test and -11.8% on a rejected one; `~Compiler`'s 7.7% from the dwarf profile overstated it a little, and static destructors at exit take only about 3 ms. Deleting every std module that test can lose removes 15% of the lines but saves only 12% (1.8 to 1.59 s), so pruning std is no route to a cheap test. CI's sibling libs are Release (`cmake_install` passes it; `.cold` clones in the binary).
+**2026-11-02 one gtest process (`ClosureExpressionAst.test_valid_closure_correct_return_type`, release, 1.8 s idle, 840 MB peak, one `perf --call-graph dwarf` sample):** every test compiles all of std. Stage 7 28.5%, 5.5 24.1%, 9.5 6.6%, 6 6.6%, 11 6.4% (LTO link 3.4%), 5 5.1%, 10 4.2%, lex + parse 4.8%, `~Compiler` 7.7%, allocator 14% across all of them. `APInt` arithmetic was about 4%, from `ApFloatToStr` under `ValueKeyOf` ([[apfloat-tostring-not-rounded]]). The gtest binary now skips `~Compiler` unless another compile follows or the build defines `SPP_TEARDOWN` (Debug, sanitizers, coverage). With both, 14 alternating pairs gave -6.8% on a passing test and -11.8% on a rejected one; `~Compiler`'s 7.7% from the dwarf profile overstated it a little, and static destructors at exit take only about 3 ms. Deleting every std module that test can lose removes 15% of the lines but saves only 12% (1.8 to 1.59 s), so pruning std is no route to a cheap test. CI's sibling libs are Release (`cmake_install` passes it; `.cold` clones in the binary).
 
 Next candidates: shared_ptr traffic is now the largest cross-cutting cost (~23%), much of it the
 `WithoutGns` cluster (~5.4%, gated behind a "using the cache breaks" Todo in
@@ -116,7 +116,10 @@ instances, with 514k scope copies in 5.5. Traced per instance (stderr lines in `
 (`FindOrMakeClsInstance`'s `declared_in`), so `NonNull[T=T]` is 297 class scopes, each attached with every block.
 Asked from sup blocks at stages 4-5 (46k of 53k): `std/linalg/matrix` about 12.5k, `Arr`'s
 `ext Add[Arr[T, m], Arr[T, (n + m)]]` about 6k (each open `Arr` makes new open `Arr`s), the numeric families
-(46-80 blocks each) about 11k. Stage 5.5
+(46-80 blocks each) about 11k. Reads of open instances' sups (temporary hooks at every `GetDirectSupScopes` caller, excluding the scope's
+own attach): 1,780 of 10,940 are never read (17k sup instances); following reads only from non-open attaches or
+from outside any attach, 6,770 would be read under lazy attach (29.7k sup instances), so attaching open instances
+on first read saves at most 23.5k of 63.6k sup instances (37%). Stage 5.5
 is 25.5% of samples (14% on 11-25), Stage 7 21.4%, page faults under `mi_page_free_list_extend` 15.7%. Attributed to
 the innermost attach frame, `MakeSupInstance`'s own work is about 18% of the run (re-analysing the instance's type
 ASTs 4.3%, `ReadVarSymbolTypes` 4.1%, `Scope::Scope` 3.6%, `BindInstance` 1.6%); matching blocks

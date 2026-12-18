@@ -123,7 +123,7 @@ private:
   /// The block an edge passing this branch over leads to: "next_bb",
   /// or one dropping "drops" (the edge's, in "_Drops") first.
   auto _EdgeToNext(
-    Vec<analyse::utils::drop_utils::OwnedValue> const &drops, Str const &name,
+    Vec<analyse::utils::drop_utils::OwnedValue> const &drops, llvm::Twine const &name,
     llvm::BasicBlock *next_bb, ScopeManager *sm, CompilerMetaData *meta,
     LlvmCtx *ctx) -> llvm::BasicBlock*;
 

@@ -57,6 +57,7 @@ import spp.asts.integer_literal_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.literal_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
+import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -554,7 +555,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     for (auto const &ast : _FoldedAsts) { results.emplace_back(AstClone(ast)->Stage11_CodeGen(sm, meta, ctx)); }
     codegen::EmitOuterDrops(_Drops.Fold, *this, sm, meta, ctx);
 
+    // A fold of a function returning "Void" is "Void" itself ("_FoldIsVoid"), not a tuple of them.
     const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();
+    if (type_predicates::IsTypeVoid(tuple_ref, *sm->CurrentScope)) { return codegen::VoidStructValue(ctx); }
     const auto tuple_sym = tuple_ref.Symbol;
     const auto tuple_llvm_type = codegen::GetLlvmTypeOf(tuple_ref, ctx);
     if (tuple_llvm_type == nullptr or not tuple_llvm_type->isStructTy()) { return nullptr; }
@@ -572,7 +575,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // prepending the environment pointer (the closure function
   // is compiled as "(env*, ...params) -> ret").
   if (_Indirect.has_value()) {
-    const auto closure_uid = "." + Uid();
     const auto ptr_ty = ctx->Builder.getPtrTy();
     const auto closure_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
 
@@ -594,13 +596,15 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     if (_Indirect->Borrowed) {
       const auto closure_ty = llvm::cast<llvm::StructType>(codegen::GetLlvmTypeOf(*_Indirect->Callee, ctx));
       fn_ptr = ctx->Builder.CreateLoad(
-        ptr_ty, ctx->Builder.CreateStructGEP(closure_ty, closure_val, fn_ptr_idx), "closure.fn_ptr" + closure_uid);
+        ptr_ty, ctx->Builder.CreateStructGEP(closure_ty, closure_val, fn_ptr_idx, "closure.fn_ptr.ptr"),
+        "closure.fn_ptr");
       env_ptr = ctx->Builder.CreateLoad(
-        ptr_ty, ctx->Builder.CreateStructGEP(closure_ty, closure_val, env_ptr_idx), "closure.env_ptr" + closure_uid);
+        ptr_ty, ctx->Builder.CreateStructGEP(closure_ty, closure_val, env_ptr_idx, "closure.env_ptr.ptr"),
+        "closure.env_ptr");
     }
     else {
-      fn_ptr = ctx->Builder.CreateExtractValue(closure_val, {fn_ptr_idx}, "closure.fn_ptr" + closure_uid);
-      env_ptr = ctx->Builder.CreateExtractValue(closure_val, {env_ptr_idx}, "closure.env_ptr" + closure_uid);
+      fn_ptr = ctx->Builder.CreateExtractValue(closure_val, {fn_ptr_idx}, "closure.fn_ptr");
+      env_ptr = ctx->Builder.CreateExtractValue(closure_val, {env_ptr_idx}, "closure.env_ptr");
     }
 
     // Generate the argument values, prepending the environment
@@ -624,7 +628,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
       if (const auto out = fn_sup.Symbol->TypeArgRef("Out"); out.Symbol != nullptr) { actual_ret_ref = out; }
     }
 
-    const auto closure_ret_ty = codegen::GetLlvmTypeOf(actual_ret_ref, ctx);
+    const auto closure_ret_ty = codegen::DeclaredReturnType(codegen::GetLlvmTypeOf(actual_ret_ref, ctx), ctx);
     const auto closure_fn_ty = llvm::FunctionType::get(
       closure_ret_ty, closure_param_tys, false);
 
@@ -634,23 +638,27 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     // read from the environment itself: a "FunRef" passed as a
     // "FunMov" still has its environment on the caller's stack.
     // A call returning Void cannot be given a name (llvm forbids
-    // naming void values); any other is coerced to its slot.
+    // naming void values), and its value is the one "Void" value;
+    // any other is coerced to its slot.
     const auto is_void = closure_ret_ty->isVoidTy();
     const auto closure_call = ctx->Builder.CreateCall(
       closure_fn_ty, fn_ptr, closure_args, codegen::CfiFnCallBundles(fn_sup, ctx),
-      is_void ? Str() : "closure.call" + closure_uid);
+      is_void ? Str() : "closure.call");
+
+    // A value of a closure's own type holds that closure's function, which the
+    // call is made direct to once the modules are linked ("DirectClosureCalls").
+    codegen::StampClosureCall(*closure_call, *_Indirect->Callee);
     const auto consumes_closure = not _Indirect->Borrowed and _Indirect->Conv == ConventionTag::MOV;
     if (consumes_closure and not ctx->Builder.GetInsertBlock()->hasTerminator()) {
       codegen::EmitReleaseClosureEnv(env_ptr, ctx);
     }
-    if (is_void) { return closure_call; }
+    if (is_void) { return codegen::VoidStructValue(ctx); }
     return codegen::CoerceToSlot(
-      closure_call, expected_ret_ref, actual_ret_ref, *sm, "closure.ret" + closure_uid, ctx);
+      closure_call, expected_ret_ref, actual_ret_ref, *sm, "closure.ret", ctx);
   }
 
   // The target, declared into the module the call is emitted into (and declared at all first, for an instance only
   // this call reached: "FnOf").
-  const auto uid = "." + Uid();
   const auto llvm_func = codegen::FnOf(*ResolvedProto(), *sm, ctx);
 
   // The arguments have already been reordered to match the
@@ -665,10 +673,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   auto bundles = Vec<llvm::OperandBundleDef>();
   if (_DynSlot.has_value()) {
     const auto pair = llvm_func_args[0];
-    llvm_func_args[0] = ctx->Builder.CreateExtractValue(pair, {0}, "dyn.data" + uid);
+    llvm_func_args[0] = ctx->Builder.CreateExtractValue(pair, {0}, "dyn.data");
     callee = codegen::LoadVtableSlot(
       pair, analyse::utils::dyn_dispatch::kVtableHeaderSlots + *_DynSlot, ctx->Builder.getPtrTy(),
-      "dyn.fn" + uid, ctx);
+      "dyn.fn", ctx);
     bundles = codegen::CfiDynCallBundles(analyse::utils::dyn_dispatch::SlotSignature(*_OverloadInfo->Proto), ctx);
   }
 
@@ -688,11 +696,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   callee_abi.AdaptArgs(*llvm_func, llvm_func_args, ctx);
 
   // Create the call instruction (a call returning Void cannot be given a name - llvm forbids naming void
-  // values).
+  // values). Its value is the one "Void" value, so no "void" value leaves the call.
   const auto is_void = llvm_func->getReturnType()->isVoidTy();
   const auto llvm_raw_call = ctx->Builder.CreateCall(
-    callee_ty, callee, llvm_func_args, bundles, is_void ? Str() : "call" + uid);
-  if (is_void) { return llvm_raw_call; }
+    callee_ty, callee, llvm_func_args, bundles, is_void ? Str() : "call");
+  if (is_void) { return codegen::VoidStructValue(ctx); }
 
   // The callee's convention may return another form than the value
   // (a C one-field struct as its scalar); the caller's is the value.
@@ -863,15 +871,23 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
       }
     }
     const auto bindings_guard = spp::utils::functions::ScopedAssign(cmp_template_bindings, std::move(bindings));
+    meta->CompTimeResult = nullptr;
     fn_proto->Impl->EvaluateCompTime(&tm, meta);
     _WriteBackMutArgs(mut_places, sm, meta);
   }
 
+  // A "Void" call's value is "Void()", its one value: its body sets none (no "ret", or a bare one), and whatever its
+  // last statement left is not its value.
+  if (type_predicates::IsTypeVoid(InferTypeRef(sm, meta), *sm->CurrentScope)) {
+    meta->CompTimeResult = MakeUnique<ObjectInitializerAst>(
+      InferType(sm, meta), ObjectInitializerArgumentGroupAst::NewEmpty());
+  }
+
   // Every function reaches comp-time resolution through here,
   // so this is where an integer result is checked against what
-  // its type can hold. Comp-time arithmetic is exact, so a
-  // result that does not fit arrives intact rather than having
-  // wrapped on the way out. Checked per call to catch overflow.
+  // its type can hold. A comp-time result that does not fit
+  // carries its exact value as text ("OverflowText") rather
+  // than having wrapped. Checked per call to catch overflow.
   auto const &site = outer_site != nullptr ? *outer_site : *owner;
   if (const auto int_result =
     meta->CompTimeResult != nullptr ? meta->CompTimeResult->To<IntegerLiteralAst>() : nullptr) {
@@ -1046,7 +1062,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
   codegen::LlvmCtx *ctx) const
   -> Vec<llvm::Value*> {
   IMPORT_UTILS_AND_UID;
-  const auto uid = "." + Uid();
   const auto &fn_params = proto.FnParamGroup->Params;
 
   // "Self" in a parameter's type is the owner, as it is in the declaration's own signature, else "Self or S32" widens
@@ -1082,7 +1097,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
       and analyse::utils::type_predicates::IsTypeDynBorrow(param_ref, *sm->CurrentScope);
 
     if (param_ref.Symbol != nullptr and (param_by_value or param_dyn)) {
-      llvm_arg = codegen::CoerceToSlot(llvm_arg, param_ref, arg_ref, *sm, "arg.variant" + uid, ctx);
+      llvm_arg = codegen::CoerceToSlot(llvm_arg, param_ref, arg_ref, *sm, "arg.variant", ctx);
       SPP_ASSERT(llvm_arg != nullptr);
     }
 
@@ -1093,7 +1108,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
     if (param_by_value and arg_ref.IsBorrowed()) {
       if (const auto llvm_arg_type = codegen::GetLlvmTypeOf(arg_ref.WithoutConvention(), ctx);
         llvm_arg_type != nullptr) {
-        llvm_arg = ctx->Builder.CreateLoad(llvm_arg_type, llvm_arg, "arg.copy" + uid);
+        llvm_arg = ctx->Builder.CreateLoad(llvm_arg_type, llvm_arg, "arg.copy");
       }
     }
 

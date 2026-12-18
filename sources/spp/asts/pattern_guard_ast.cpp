@@ -57,7 +57,7 @@ auto spp::asts::PatternGuardAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::PatternGuardAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokAnd);
+  SPP_STRING_APPEND(TokAnd).append(" ");
   SPP_STRING_APPEND(Expr);
   SPP_STRING_END;
 }

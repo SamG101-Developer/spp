@@ -37,9 +37,18 @@ namespace spp::analyse::utils::operator_desugaring {
     {lex::SppTokenType::TK_BIT_AND_ASSIGN, "bit_and_assign"},
     {lex::SppTokenType::TK_BIT_SHL_ASSIGN, "bit_shl_assign"},
     {lex::SppTokenType::TK_BIT_SHR_ASSIGN, "bit_shr_assign"},
-    {lex::SppTokenType::TK_ADD_ASSIGN, "add_assign"}, {lex::SppTokenType::TK_SUB_ASSIGN, "sub_assign"},
-    {lex::SppTokenType::TK_MUL_ASSIGN, "mul_assign"}, {lex::SppTokenType::TK_DIV_ASSIGN, "div_assign"},
-    {lex::SppTokenType::TK_REM_ASSIGN, "rem_assign"}, {lex::SppTokenType::TK_POW_ASSIGN, "pow_assign"}
+    {lex::SppTokenType::TK_ADD_ASSIGN, "add_assign"},
+    {lex::SppTokenType::TK_SUB_ASSIGN, "sub_assign"},
+    {lex::SppTokenType::TK_MUL_ASSIGN, "mul_assign"},
+    {lex::SppTokenType::TK_DIV_ASSIGN, "div_assign"},
+    {lex::SppTokenType::TK_REM_ASSIGN, "rem_assign"},
+    {lex::SppTokenType::TK_POW_ASSIGN, "pow_assign"}
+  };
+
+  /// A mapping of the unary operators to the appropriate
+  /// method names from the operator overloading classes.
+  SPP_EXP_CLS const auto kUnMethods = Map<lex::SppTokenType, Str>{
+    {lex::SppTokenType::TK_BIT_NOT, "bit_not"}
   };
 
   /// The list of binary comparison operators, used during

@@ -1,7 +1,7 @@
 ---
 name: spp-ir-diff-verification
-description: "Verify spp refactors by diffing generated .ll files, but normalise Uid addresses first"
-updated: 2026-12-04
+description: "Verify spp refactors by diffing generated .ll files; compare up to renaming, per function"
+updated: 2026-12-13
 ---
 
 To prove a refactor is behaviourally transparent, diff `project/out/x86_64-linux-gnu/dev/llvm/**/*.ll` before and
@@ -38,24 +38,21 @@ different project dir and from *unpatched* std. Live dirs: probe `pr_s1`/`pr_bas
 SPP-STL, so its copy lacks local std patches and can fail to build; such an error there means the wrong directory was
 used, not a regression.
 
-**When a change renames things on purpose** (mangling), check equality *up to renaming*: per file, replace every quoted
-llvm name - `%"…"`, `@"…"`, and block labels, which are *defined bare* as `"….exit":` at line start and referenced as
-`%"…"` - by its index in order of first appearance, then compare. A one-to-one rename passes; two types merged or split
-fails. Missing the bare label form makes every inlined-function label look like a real difference (2026-09-15).
+**When a change renames things on purpose** (mangling, IR value names), check equality *up to renaming*: replace every
+llvm name - `%"…"`, `@"…"`, plain `%name`/`%17`, and block labels, which are *defined bare* as `"….exit":` at line start
+and referenced as `%"…"` - by its index in order of first appearance, then compare. A one-to-one rename passes; two
+types merged or split fails. Missing the bare label form makes every inlined-function label look like a real difference
+(2026-09-15). **Number local names per function, not per file** (2026-12-13): `%N` numbering restarts in each function,
+and naming one value renumbers only its own function's, so a per-file map reported 34 false differences. And drop the
+label-line comments `; preds = …` and `; No predecessors!` first: LLVM pads them to a column after the label, so a
+longer name moves them.
 
-**`spp::utils::Uid(ast)` embeds `reinterpret_cast<uintptr_t>(ast)`**, so IR symbol names are never
-byte-reproducible across runs — ASLR alone changes them. Normalise before diffing:
-
-```
-find <dir> -name '*.ll' -exec sed -i 's/\$[0-9]\{6,\}_/$ADDR_/g' {} +
-```
-
-The trailing `_<counter>` suffix IS deterministic, so after normalising, identical files prove the
-same number and order of AST/Uid allocations.
-
-So one *extra* `Uid()` call shifts every later name (the `$N` value suffixes too): splitting a function into hooks
-that each call it shows as numbering diffs in most files, and gives one function's values different suffixes. Draw it
-once and keep it (`CoroutinePrototypeAst::_EmitUid`, 2026-12-03).
+**`spp::utils::Uid()` is a process-wide `$N` counter** (`sources/spp/utils/uid.cpp`; checked 2026-12-12; it once
+embedded the AST's address and needed `sed 's/\$[0-9]\{6,\}_/$ADDR_/g'` first, which now matches nothing). Names are
+deterministic across runs of the same build. Since 2026-12-13 it names only S++ symbols (`$_iter`, `$closure`, hidden
+packs and bindings), not IR values or blocks (note `codegen/ir-value-names`), so an extra `Uid()` call shifts only those
+symbols' numbers in later modules; IR value names are plain literals, which LLVM makes unique per function, so a codegen
+change renames only inside the functions it touches.
 
 **NOT cosmetic noise** (corrected 2026-08-31): the trailing garbage bytes after `target triple`
 (`"x86_64-pc-linux-gnu\x11\xdb\x02..."`) are the *visible* end of live memory corruption in the LTO

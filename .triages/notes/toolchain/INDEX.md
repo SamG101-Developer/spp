@@ -7,8 +7,9 @@
 - [Boost multiprecision needs a GMF](boost-multiprecision-needs-gmf.md) — BigInt/BigDec arithmetic headers in GMF
 - [LLVM intrinsic overload arity](llvm-intrinsic-overload-arity.md) — multi-type intrinsics crash in the printer
 - [genex view gotchas](genex-view-gotchas.md) — zip/concat need to<Vec>; iota|transform breaks
+- [GCC 17 braced scalar constexpr ICE](gcc17-braced-scalar-constexpr-ice.md) — `constexpr auto c = T{x}` in a template ICEs trunk (PR 127395); write `constexpr T c{x}`
 - [clang 23 implicit-dtor ICE](clang23-implicit-dtor-ice.md) — GetVTTParameter segfault; out-of-line special members
-- [cppcheck vs noreturn Raise](cppcheck-unreachable-missingreturn.md) — missingReturn: guard clause; null-guard deref: inline suppress
+- [cppcheck vs noreturn Raise/Ice](cppcheck-unreachable-missingreturn.md) — missingReturn: guard clause; null deref after Raise/Ice (nullPointer, nullPointerRedundantCheck): inline suppress
 - [ruff format targets 3.14](ruff-format-targets-python-314.md) — strips except-tuple parens (PEP 758); SyntaxError on local 3.13
 - [C++ linters in CI](cpp-linters-local-only.md) — cppcheck is a blocking pr.yaml gate (2026-08-18)
 - [GCC opaque enum -g ICE](gcc-opaque-enum-dwarf-ice.md) — enum opaque in one module, defined in another: dwarf2out ICE under -g, MSVC undefined symbol; import the definer
@@ -17,3 +18,4 @@
 - [MSVC needs the member type imported](msvc-needs-member-type-imported.md) — ->Op->To<..>() or meta->X needs that type's module imported; GCC/clang reach it, MSVC C2027; msvc-impl-units hook checks both
 - [No defaulted Unique of a forward-declared type](no-default-unique-of-forward-declared.md) — `Unique<T>&& = nullptr`, or a template body calling its members, in an .ixx: GCC ok/warns, clang/MSVC fail
 - [GCC verify_unstripped_args ICE](gcc-verify-unstripped-args-ice.md) — ICE at cp/pt.cc: a TEMPLATE_SYMBOLS lambda lifted to a static fn; an inline static Set member in an .ixx (use a .cpp static)
+- [Lambda default argument breaks the CMI](gcc-lambda-default-argument-bad-cmi.md) — `FuncRef<void()> f = [] {}` in an .ixx: importers fail "Bad file data"; pass the no-op at call sites

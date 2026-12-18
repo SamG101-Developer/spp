@@ -9,9 +9,8 @@ use(spp::analyse::utils::annotation_utils, struct AnnotationInfo);
 use(spp::analyse::utils::annotation_utils, enum class BuiltinAnnotation);
 use(spp::asts, struct AnnotationAst);
 
-/// The AnnotationInfo holds a small set of metadata about an
-/// annotation, used to enforce the validity of an annotation
-/// application like !virtual_method
+/// The AnnotationInfo holds a small set of metadata about an annotation, used
+/// to enforce the validity of an annotation application like "!virtual_method".
 SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
   constexpr static auto kFunctionCtx = 1;
   constexpr static auto kMethodCtx = 2;
@@ -21,13 +20,14 @@ SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
   constexpr static auto kCmpStmtCtx = 32;
   constexpr static auto kSupCtx = 64;
 
-  /// For functions that themselves are annotations, like "fun
-  /// public" is, bind the !annotation annotation onto it. This
-  /// is the function's annotation-info's "definition".
+  /// For functions that themselves are annotations, like "fun public" is, bind
+  /// the "!annotation" annotation onto it. This is the function's
+  /// annotation-info's "definition".
   AnnotationAst *Definition = nullptr;
 
-  /// The contexts the annotation may be applied to (its "target" mask, a constant of the definition), worked out the
-  /// first time an application of it is checked ("AnnotationAst::_CheckTarget").
+  /// The contexts the annotation may be applied to (its "target" mask, a
+  /// constant of the definition), worked out the first time an application of
+  /// it is checked.
   Opt<std::uint64_t> AllowedMask;
 
   AnnotationInfo() = default;
@@ -35,41 +35,43 @@ SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
   ~AnnotationInfo() = default;
 };
 
-/// The builtin annotations: each binds behaviour to what it
-/// annotates (a function, a class, a visibility), so the compiler
-/// acts on it. Anything else is "kNone" (a custom annotation).
-/// "kCfg" is acted on before analysis, by its written name
-/// ("compiler/cfg.cpp"), and "kVersioned" is documentation only.
+/// The builtin annotations as enum keys. Each binds behaviour to what it
+/// annotates (a function, a class, etc), so the compiler acts on it. Anything
+/// else is "kNone" (a custom annotation in the future). "kCfg" is acted on
+/// before analysis, by its written name ("compiler/cfg.cpp"), and "kVersioned"
+/// is documentation only.
 SPP_EXP_CLS enum class spp::analyse::utils::annotation_utils::BuiltinAnnotation {
-  kNone = 0,
-  kPublic = 1,
-  kPackage = 2,
-  kProtected = 3,
-  kPrivate = 4,
-  kAnnotation,
-  kIntrinsic,
-  kVirtualMethod,
-  kAbstractMethod,
-  kFfi,
-  kConv,
-  kZeroType,
-  kMustUse,
-  kThreadHazard,
-  kSmartPointer,
-  kTest,
-  kCfg,
-  kVersioned,
-  kLlvmInline,
-  kLlvmAlwaysInline,
-  kLlvmNoInline,
-  kLlvmHot,
-  kLlvmCold,
+  kNone = 0, ///< Default for no annotation.
+  kPublic = 1, ///< Give a visibility-enabled AST public visibility.
+  kPackage = 2, ///< Give a visibility-enabled AST package visibility.
+  kProtected = 3, ///< Give a visibility-enabled AST protected visibility.
+  kPrivate = 4, ///< Give a visibility-enabled AST private visibility.
+  kAnnotation, ///< Mark a function as an annotation definition.
+  kIntrinsic, ///< The implementation is written in raw LLVM IR.
+  kVirtualMethod, ///< The method can be overridden, but a default impl exists.
+  kAbstractMethod, ///< The method must be overridden (else type is abstract).
+  kFfi, ///< The implementation lives in the corresponding .so/.dll file.
+  kConv, ///< The function has a special convention, or a class has a layout.
+  kZeroType, ///< A type is not instantiable, and any usage of it is a value.
+  kMustUse, ///< A type cannot be discarded automatically (Opt, Res).
+  kThreadHazard, ///< A type cannot be used safely across threads (Rc).
+  kSmartPointer, ///< A type is a smart pointer, and therefore has extra logic.
+  kTest, ///< A function is a unit test, and will be in the "tst" directory.
+  kCfg, ///< An ast is conditionally enabled, depending on a range of params.
+  kVersioned, ///< Version tracking post-stable of functions/classes.
+  kLlvmInline, ///< Tell LLVM to try to inline a function when possible.
+  kLlvmAlwaysInline, ///< Force LLVM to inline a function always.
+  kLlvmNoInline, ///< Prevent LLVM from ever inlining a function.
+  kLlvmHot, ///< Mark the function as "hot" for LLVM (called often).
+  kLlvmCold, ///< Mark the function as "cold" for LLVM (not called often).
 };
 
 namespace spp::analyse::utils::annotation_utils {
-  /// Each builtin annotation's function by its fully qualified
-  /// name: the one place an annotation is told apart by spelling.
-  SPP_EXP_CMP constexpr auto kBuiltinAnnotationNames = std::to_array<Pair<StrView, BuiltinAnnotation>>({
+  /// Each builtin annotation's function by its fully qualified name, the one
+  /// place an annotation is told apart by spelling. Used for casting a fully
+  /// qualified symbol name into a fixed annotation enum value.
+  SPP_EXP_CMP constexpr auto kBuiltinAnnotationNames = std::to_array<
+    Pair<StrView, BuiltinAnnotation>>({
     {"std::annotations::annotation", BuiltinAnnotation::kAnnotation},
     {"std::annotations::intrinsic", BuiltinAnnotation::kIntrinsic},
     {"std::annotations::public", BuiltinAnnotation::kPublic},
@@ -94,12 +96,18 @@ namespace spp::analyse::utils::annotation_utils {
     {"std::llvm::cold", BuiltinAnnotation::kLlvmCold},
   });
 
-  /// Which builtin the annotation function "fq_name" (its fully
-  /// qualified name) is, or "kNone".
-  SPP_EXP_FUN inline auto BuiltinAnnotationOf(const StrView fq_name) -> BuiltinAnnotation {
+  /// Which builtin the annotation function "fq_name" (its fully qualified name)
+  /// is, or "kNone". The actual cast mentioned above.
+  SPP_EXP_FUN inline auto BuiltinAnnotationOf(
+    const StrView fq_name) -> BuiltinAnnotation {
+    // Simple string view equality per element, return the first match's value
+    // for the key.
     for (auto const &[name, builtin] : kBuiltinAnnotationNames) {
       if (name == fq_name) { return builtin; }
     }
+
+    // No matches => non-existent or custom annotation (once supported). Unknown
+    // as a "builtin".
     return BuiltinAnnotation::kNone;
   }
 }

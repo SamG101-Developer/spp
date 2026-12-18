@@ -29,7 +29,6 @@ import spp.codegen.llvm_type;
 import spp.lsp.resolution_index;
 import spp.utils.ice;
 import spp.utils.interner;
-import spp.utils.uid;
 import genex;
 import llvm;
 
@@ -210,12 +209,11 @@ auto spp::asts::IdentifierAst::Stage8_CheckMemory(
 
 auto spp::asts::IdentifierAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
 
   // Get the allocation for the variable from the current
   // scope. The "alloca" will have been filled from wherever
   // this identifier was introduced ("let", param, etc).
-  const auto uid = "." + Uid();
   const auto var_sym = sm->CurrentScope->FindVarSymbol(this);
 
   // An identifier that reaches code generation with no symbol
@@ -226,12 +224,12 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   // like "let x = x.something()" when rebinding symbol names.
   if (var_sym == nullptr) { Ice(*this, *sm->CurrentScope, "Target identifier has no symbol"); }
 
-  // Void identifiers could be created via generic
-  // implementation, to prevent any usages of it as this
-  // level too.
+  // A "Void" value is the one constant "{}", so nothing is read:
+  // a by-value "Void" parameter is stripped and has no slot to
+  // read from.
   if (var_sym->Type != nullptr
     and type_predicates::IsTypeVoid(var_sym->TypeRefIn(*sm->CurrentScope), *sm->CurrentScope)) {
-    return nullptr;
+    return codegen::VoidStructValue(ctx);
   }
 
   // A symbol with no address by this point is an internal
@@ -246,7 +244,7 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
     // A binding that can be moved is read by value only to be moved: from here
     // on, a debugger shows it as not available.
     const auto alloca = llvm::cast<llvm::AllocaInst>(var_sym->LlvmInfo->Alloca);
-    const auto value = ctx->Builder.CreateLoad(alloca->getAllocatedType(), alloca, "load.local" + uid);
+    const auto value = ctx->Builder.CreateLoad(alloca->getAllocatedType(), alloca, "load.local");
     codegen::EndVariable(*ctx, *var_sym->LlvmInfo);
     return value;
   }
@@ -255,7 +253,7 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   // with the normal stack alloca instruction, rather with
   // llvm's "ConstantXXX" method, wrapped into a global.
   if (llvm::isa<llvm::GlobalVariable>(var_sym->LlvmInfo->Alloca)) {
-    return codegen::LoadGlobalConstant(*var_sym->LlvmInfo, "load.global" + uid, ctx);
+    return codegen::LoadGlobalConstant(*var_sym->LlvmInfo, "load.global", ctx);
   }
 
   // Handle any other address the symbol was pointed at, such
@@ -266,7 +264,7 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   // produced the address.
   const auto llvm_type = codegen::GetLlvmTypeOf(var_sym->TypeRefIn(*sm->CurrentScope), ctx);
   SPP_ASSERT(llvm_type != nullptr);
-  return ctx->Builder.CreateLoad(llvm_type, var_sym->LlvmInfo->Alloca, "load.flow" + uid);
+  return ctx->Builder.CreateLoad(llvm_type, var_sym->LlvmInfo->Alloca, "load.flow");
 }
 
 auto spp::asts::IdentifierAst::EvaluateCompTime(

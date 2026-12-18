@@ -198,12 +198,12 @@ auto spp::analyse::utils::operator_desugaring::ConvertIsExprToCase(
   // "false".
   const auto pos = is_expr.PosStart();
   auto match_members = Vec<Unique<StatementAst>>();
-  match_members.emplace_back(BooleanLiteralAst::True(pos));
+  match_members.emplace_back(BooleanLiteralAst::FromCppVal(true, pos));
   auto match_body = MakeUnique<InnerScopeExpressionAst>(
     nullptr, std::move(match_members), nullptr);
 
   auto no_match_members = Vec<Unique<StatementAst>>();
-  no_match_members.emplace_back(BooleanLiteralAst::False(pos));
+  no_match_members.emplace_back(BooleanLiteralAst::FromCppVal(false, pos));
   auto no_match_body = MakeUnique<InnerScopeExpressionAst>(
     nullptr, std::move(no_match_members), nullptr);
 

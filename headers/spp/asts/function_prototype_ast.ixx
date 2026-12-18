@@ -316,7 +316,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// is how a chain of them is followed ("RequestedBy").
   SPP_ATTR_NODISCARD static auto AnalysingGnSubstitution() -> GenericSubstitution const*;
 
-  auto MarkAsAnnotation() -> void;
+  auto MarkAsAnnotation(AnnotationAst *definition) -> void;
 
   SPP_ATTR_NODISCARD auto GetAnnotationInfo() const -> analyse::utils::annotation_utils::AnnotationInfo*;
 

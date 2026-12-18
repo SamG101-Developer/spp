@@ -223,6 +223,10 @@ namespace spp::analyse::scopes {
   /// they were first keyed.
   static auto OpaqueValues() -> spp::Map<spp::analyse::scopes::CompId, spp::Shared<spp::asts::ExpressionAst>>&;
 
+  /// The identity each opaque spelling keys to ("RecordedOpaque"): its own, or that of the literal recorded first that
+  /// its ast equals ("Equals"), so a literal's identity is the literal's own equality ("\x41" and "A" are one).
+  static auto OpaqueIdentities() -> spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>&;
+
   /// What "Self" is where "scope" is, read there: the nearest "sup" block's type as written ("Box[T]", over the block's
   /// own parameters, which its instantiation binds), else the nearest class over its own parameters; and the scope
   /// that says so (where a "Self::n" written in the block is declared, before the block is attached). A method's own
@@ -575,6 +579,11 @@ auto spp::analyse::scopes::OpaqueValues() -> spp::Map<spp::analyse::scopes::Comp
   return values;
 }
 
+auto spp::analyse::scopes::OpaqueIdentities() -> spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>& {
+  static auto identities = spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>();
+  return identities;
+}
+
 auto spp::analyse::scopes::SelfOwnerIn(
   spp::analyse::scopes::Scope const &scope)
   -> spp::Pair<spp::analyse::scopes::TypeId, spp::analyse::scopes::Scope const*> {
@@ -655,13 +664,25 @@ SPP_ATTR_HOT auto spp::analyse::scopes::RawTypeKey(
 }
 
 auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const &scope) -> CompKey {
-  const auto id = InternCompKey(CompKey::OfOpaque(expr.ToString()));
-  if (not OpaqueValues().contains(id)) {
+  // A spelling keyed before is the identity it keyed to then.
+  const auto spelling = InternCompKey(CompKey::OfOpaque(expr.ToString()));
+  if (const auto hit = OpaqueIdentities().find(spelling); hit != OpaqueIdentities().end()) { return *hit->second; }
+
+  // A literal is one identity with any recorded literal its ast equals, so comp keys cannot drift from "Equals":
+  // "\x41" and "A" are one value, as '\x41' and 'A' are. Other expressions keep their spelling.
+  auto identity = spelling;
+  if (expr.To<spp::asts::LiteralAst>() != nullptr) {
+    for (auto const &[id, value] : OpaqueValues()) {
+      if (value->Equals(expr) == Ordering::equal) { identity = id; break; }
+    }
+  }
+  if (identity == spelling) {
     auto recorded = AstCloneShared(&expr);
     utils::type_resolution::StampCompParts(*recorded, scope);
-    OpaqueValues().emplace(id, std::move(recorded));
+    OpaqueValues().emplace(identity, std::move(recorded));
   }
-  return *id;
+  OpaqueIdentities().emplace(spelling, identity);
+  return *identity;
 }
 
 auto spp::analyse::scopes::ConstantNamedBy(ExpressionAst const &expr, Scope const &scope) -> VariableSymbol const* {
@@ -819,7 +840,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
       const auto of = InternCompKey(RawCompKey(*pf->Lhs, scope));
       if (const auto element = CompElementOf(of, *index); element != nullptr) { return *element; }
       if (not of->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Opaque; })) {
-        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(static_cast<std::int64_t>(*index)), "uz")));
+        return CompKey::OfOp(".", of, InternCompKey(CompKey::OfInt(spp::utils::numbers::IntToApInt(static_cast<std::int64_t>(*index), "uz").value(), "uz")));
       }
     }
   }
@@ -1389,7 +1410,7 @@ auto spp::analyse::scopes::Scope::FindHeadSymbol(
   TypeAst const &type, const bool exclusive) const -> TypeSymbol* {
   // To find the symbol for the head of a type, strip the
   // generics, find the stripped symbol, and pass through
-  // the "exclusive" flag.
+  // the "exclusive" flag. Todo: Rename to "FindTemplateSymbol".
   return FindTypeSymbol(type.WithoutGns().get(), exclusive);
 }
 
@@ -2106,8 +2127,9 @@ auto spp::analyse::scopes::Scope::NameAsString() const -> Str {
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::ClearOpaqueCompValues() -> void {
-  // Clear the opaque values from the static list.
+  // Clear the opaque values and the spellings keyed to them.
   OpaqueValues().clear();
+  OpaqueIdentities().clear();
 }
 
 /// [CHECKED]

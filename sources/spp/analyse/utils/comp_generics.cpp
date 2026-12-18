@@ -28,6 +28,7 @@ import spp.asts.literal_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.type_ast;
+import spp.asts.unary_expression_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.functions;
@@ -165,8 +166,9 @@ auto spp::analyse::utils::comp_generics::MemberCompId(
 auto spp::analyse::utils::comp_generics::FoldCompCall(
   ExpressionAst &value, ScopeManager *sm, CompilerMetaData *meta) -> Unique<ExpressionAst> {
   IMPORT_UTILS;
+  // A unary operator ("~n") is the call it maps to ("n.bit_not()").
   const auto has_call = type_predicates::AnyCompPart(value, nullptr, nullptr, [](ExpressionAst const &part) {
-    return asts::IsFuncCall(&part);
+    return asts::IsFuncCall(&part) or part.To<asts::UnaryExpressionAst>() != nullptr;
   });
   const auto unfolded_op = [&] {
     if (not IsCompOperator(value)) { return false; }

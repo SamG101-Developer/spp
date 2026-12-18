@@ -19,7 +19,6 @@ import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.codegen.llvm_variant;
 import spp.utils.ice;
-import spp.utils.uid;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -44,14 +43,13 @@ namespace spp::codegen {
 
 auto spp::codegen::AddressAt(
   llvm::Value *const subject_ptr, Vec<PathStep> const &path, Scope const &scope, LlvmCtx *const ctx) -> llvm::Value* {
-  const auto uid = "." + spp::utils::Uid();
   auto ptr = subject_ptr;
   for (auto const &step : path) {
     SPP_ASSERT(step.Of.Symbol != nullptr);
     const auto llvm_of_ty = codegen::GetLlvmTypeOf(
       step.Of.WithoutConvention(), ctx);
     if (step.K == PathStep::Kind::Payload) {
-      ptr = codegen::GetVariantPayloadPtr(ptr, llvm_of_ty, "case.pattern.payload" + uid, ctx);
+      ptr = codegen::GetVariantPayloadPtr(ptr, llvm_of_ty, "case.pattern.payload", ctx);
       continue;
     }
 
@@ -61,9 +59,9 @@ auto spp::codegen::AddressAt(
     const auto index = by_position ? step.Index : analyse::utils::type_members::GetFieldIndexInType(*step.Of.Symbol, *step.Name);
     ptr = codegen::EmitPartPtr(
       llvm_of_ty, *step.Of.Symbol->LlvmInfo, ptr, index, analyse::utils::type_predicates::IsTypeArray(step.Of, scope),
-      "case.pattern.part_ptr" + uid, ctx);
+      "case.pattern.part_ptr", ctx);
     if (step.Through) {
-      ptr = ctx->Builder.CreateLoad(ctx->Builder.getPtrTy(), ptr, "case.pattern.through" + uid);
+      ptr = ctx->Builder.CreateLoad(ctx->Builder.getPtrTy(), ptr, "case.pattern.through");
     }
   }
   return ptr;
@@ -76,12 +74,11 @@ auto spp::codegen::BindSubjectValue(
   // subject is one already; any other is stored in a slot of its
   // own, once, for the checks to index.
   SPP_ASSERT(plan.Subject != nullptr and llvm_subject != nullptr);
-  const auto uid = "." + spp::utils::Uid();
   auto subject_ptr = llvm_subject;
   if (not plan.SubjectHeld.IsBorrowed()) {
-    subject_ptr = LlvmEntrySpill(llvm_subject, "case.subject.value" + uid, ctx);
+    subject_ptr = LlvmEntrySpill(llvm_subject, "case.subject.value", ctx);
   }
-  const auto slot = LlvmEntrySpill(subject_ptr, "case.subject" + uid, ctx);
+  const auto slot = LlvmEntrySpill(subject_ptr, "case.subject", ctx);
   plan.Subject->LlvmInfo->Alloca = slot;
   return subject_ptr;
 }
@@ -96,10 +93,9 @@ auto spp::codegen::EmitPatternChecks(
   if (checks.empty()) { return llvm::ConstantInt::getTrue(*ctx->Context); }
   SPP_ASSERT(plan.Subject != nullptr and plan.Subject->LlvmInfo->Alloca != nullptr);
 
-  const auto uid = "." + spp::utils::Uid();
   const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto func = ctx->Builder.GetInsertBlock()->getParent();
-  const auto subject_ptr = ctx->Builder.CreateLoad(ptr_ty, plan.Subject->LlvmInfo->Alloca, "case.subject" + uid);
+  const auto subject_ptr = ctx->Builder.CreateLoad(ptr_ty, plan.Subject->LlvmInfo->Alloca, "case.subject");
 
   const auto check_holds = [&](PatternCheck const &check) -> llvm::Value* {
     const auto at = AddressAt(subject_ptr, check.Path, *sm->CurrentScope, ctx);
@@ -108,30 +104,30 @@ auto spp::codegen::EmitPatternChecks(
     if (check.K == PatternCheck::Kind::Tag) {
       const auto variant_ty = codegen::GetLlvmTypeOf(check.Variant, ctx);
       const auto member_count = analyse::utils::type_members::VariantMemberRefs(check.Variant, *sm->CurrentScope).size();
-      const auto tag = codegen::LoadVariantTag(at, variant_ty, member_count, "case.pattern.tag" + uid, ctx);
+      const auto tag = codegen::LoadVariantTag(at, variant_ty, member_count, "case.pattern.tag", ctx);
       auto holds = static_cast<llvm::Value*>(nullptr);
       for (const auto member : check.Members) {
         const auto is = ctx->Builder.CreateICmpEQ(
-          tag, llvm::ConstantInt::get(codegen::GetVariantTagType(ctx), member), "case.pattern.is" + uid);
-        holds = holds == nullptr ? is : ctx->Builder.CreateOr(holds, is, "case.pattern.is.any" + uid);
+          tag, llvm::ConstantInt::get(codegen::GetVariantTagType(ctx), member), "case.pattern.is");
+        holds = holds == nullptr ? is : ctx->Builder.CreateOr(holds, is, "case.pattern.is.any");
       }
       return holds;
     }
 
     // A literal: its hidden borrow points at the value, then its
     // "eq" call is generated.
-    const auto slot = LlvmEntrySpill(at, "case.pattern.value" + uid, ctx);
+    const auto slot = LlvmEntrySpill(at, "case.pattern.value", ctx);
     check.Value->LlvmInfo->Alloca = slot;
     return check.Call->Stage11_CodeGen(sm, meta, ctx);
   };
 
   // Every check but the last branches on to the next, or to "done"
   // as false; the last one's answer is the pattern's.
-  const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "case.pattern.checked" + uid, func);
+  const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "case.pattern.checked", func);
   auto failed_from = Vec<llvm::BasicBlock*>();
   for (auto k = 0uz; k + 1 < checks.size(); ++k) {
     const auto holds = check_holds(checks[k]);
-    const auto next_bb = llvm::BasicBlock::Create(*ctx->Context, "case.pattern.check" + uid, func);
+    const auto next_bb = llvm::BasicBlock::Create(*ctx->Context, "case.pattern.check", func);
     failed_from.emplace_back(ctx->Builder.GetInsertBlock());
     ctx->Builder.CreateCondBr(holds, next_bb, done_bb);
     ctx->Builder.SetInsertPoint(next_bb);
@@ -142,7 +138,7 @@ auto spp::codegen::EmitPatternChecks(
 
   ctx->Builder.SetInsertPoint(done_bb);
   const auto phi = ctx->Builder.CreatePHI(
-    llvm::Type::getInt1Ty(*ctx->Context), static_cast<unsigned>(failed_from.size() + 1), "case.pattern.holds" + uid);
+    llvm::Type::getInt1Ty(*ctx->Context), static_cast<unsigned>(failed_from.size() + 1), "case.pattern.holds");
   for (const auto bb : failed_from) { phi->addIncoming(llvm::ConstantInt::getFalse(*ctx->Context), bb); }
   phi->addIncoming(last, last_bb);
   return phi;
@@ -152,7 +148,6 @@ auto spp::codegen::EmitDestructureTemp(
   Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject, asts::ExpressionAst *value,
   ScopeManager &sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
   // Give the temporary its own stack slot.
-  const auto uid = "." + spp::utils::Uid();
   const auto sym = &analyse::utils::destructure_utils::DeclareDestructureTemp(*tmp_name, sm);
 
   const auto llvm_type = GetLlvmTypeOf(
@@ -160,7 +155,7 @@ auto spp::codegen::EmitDestructureTemp(
   SPP_ASSERT(llvm_type != nullptr);
 
   const auto alloca = LlvmEntryAlloca(
-    llvm_type, "destructure.alloca" + uid, ctx);
+    llvm_type, "destructure.alloca", ctx);
   sym->LlvmInfo->Alloca = alloca;
 
   // Generate the value exactly once, into the temporary. The

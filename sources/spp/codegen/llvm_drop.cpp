@@ -23,7 +23,6 @@ import spp.codegen.llvm_type;
 import spp.codegen.llvm_variant;
 import spp.utils.ice;
 import spp.utils.interner;
-import spp.utils.uid;
 import genex;
 import llvm;
 
@@ -71,7 +70,6 @@ auto spp::codegen::EmitDrop(
   // Moved out whole: nothing of it is left here.
   if (genex::any_of(moved, [](auto const &path) { return path.empty(); })) { return; }
 
-  const auto uid = "." + spp::utils::Uid();
 
   // A generator is a bare coroutine handle, not a struct: destroying it means destroying the frame it refers
   // to. Nothing else frees that frame - a coroutine that ran to completion is parked on its final suspend and
@@ -79,13 +77,13 @@ auto spp::codegen::EmitDrop(
   // values the frame still owns are dropped by its own destroy edge, at the "gen" it is parked on.
   if (moved.empty() and analyse::utils::type_predicates::IsTypeGenerator(type, *sm->CurrentScope)) {
     const auto ptr_ty = ctx->Builder.getPtrTy();
-    const auto handle = ctx->Builder.CreateLoad(ptr_ty, ptr, "drop.gen.handle" + uid);
+    const auto handle = ctx->Builder.CreateLoad(ptr_ty, ptr, "drop.gen.handle");
 
     // A handle is null only if it was never assigned one; destroying that would fault.
     const auto func = ctx->Builder.GetInsertBlock()->getParent();
-    const auto live_bb = llvm::BasicBlock::Create(*ctx->Context, "drop.gen.live" + uid, func);
-    const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "drop.gen.done" + uid, func);
-    ctx->Builder.CreateCondBr(ctx->Builder.CreateIsNotNull(handle, "drop.gen.ok" + uid), live_bb, done_bb);
+    const auto live_bb = llvm::BasicBlock::Create(*ctx->Context, "drop.gen.live", func);
+    const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "drop.gen.done", func);
+    ctx->Builder.CreateCondBr(ctx->Builder.CreateIsNotNull(handle, "drop.gen.ok"), live_bb, done_bb);
 
     ctx->Builder.SetInsertPoint(live_bb);
     const auto coro_destroy = llvm::Intrinsic::getOrInsertDeclaration(
@@ -118,7 +116,7 @@ auto spp::codegen::EmitDrop(
     // by move always has. "type_sym" may be a bound generic
     // parameter, which names no layout of its own.
     const auto self_ty = drop_func->getFunctionType()->getParamType(0);
-    const auto self_val = ctx->Builder.CreateLoad(self_ty, ptr, "drop.self" + uid);
+    const auto self_val = ctx->Builder.CreateLoad(self_ty, ptr, "drop.self");
     ctx->Builder.CreateCall(drop_func, {self_val});
     return;
   }
@@ -129,16 +127,16 @@ auto spp::codegen::EmitDrop(
   if (IsTypeVariant(type, *sm->CurrentScope)) {
     const auto variant_ty = GetLlvmTypeOf(type.WithoutConvention(), ctx);
     const auto func = ctx->Builder.GetInsertBlock()->getParent();
-    const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "drop.var.done" + uid);
+    const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "drop.var.done");
     const auto members = VariantMemberRefs(type, *sm->CurrentScope);
-    const auto tag = LoadVariantTag(ptr, variant_ty, members.size(), "drop.var.tag" + uid, ctx);
+    const auto tag = LoadVariantTag(ptr, variant_ty, members.size(), "drop.var.tag", ctx);
     const auto dispatch = ctx->Builder.CreateSwitch(tag, done_bb);
     for (auto i = 0uz; i < members.size(); ++i) {
       if (not NeedsDrop(members[i], *sm, meta)) { continue; }
-      const auto member_bb = llvm::BasicBlock::Create(*ctx->Context, "drop.var.member" + uid, func);
+      const auto member_bb = llvm::BasicBlock::Create(*ctx->Context, "drop.var.member", func);
       dispatch->addCase(llvm::ConstantInt::get(GetVariantTagType(ctx), i), member_bb);
       ctx->Builder.SetInsertPoint(member_bb);
-      const auto payload = GetVariantPayloadPtr(ptr, variant_ty, "drop.var.payload" + uid, ctx);
+      const auto payload = GetVariantPayloadPtr(ptr, variant_ty, "drop.var.payload", ctx);
       const auto step = analyse::utils::type_members::VariantMemberStep(members[i]);
       EmitDrop(members[i], payload, sm, meta, ctx, PathsUnder(moved, step), PathsUnder(taken_apart, step));
       ctx->Builder.CreateBr(done_bb);
@@ -177,7 +175,7 @@ auto spp::codegen::EmitDrop(
     // are separate fields, found through the layout's index map: the S++ layout re-orders a struct's fields to
     // minimise padding, and a tuple's leaves out its valueless ("Void") elements.
     const auto part_ptr = EmitPartPtr(
-      elem_ty, *type_sym.LlvmInfo, ptr, part.Index, is_arr, "drop.part" + uid + "." + part.Step->Val, ctx);
+      elem_ty, *type_sym.LlvmInfo, ptr, part.Index, is_arr, "drop.part." + part.Step->Val, ctx);
     EmitDrop(part.Ref, part_ptr, sm, meta, ctx, PathsUnder(moved, step), PathsUnder(taken_apart, step));
   }
 }

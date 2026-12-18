@@ -119,6 +119,7 @@ auto spp::asts::ClassAttributeAst::ToString() const -> Str {
   SPP_STRING_APPEND(Name);
   SPP_STRING_APPEND(TokColon).append(" ");
   SPP_STRING_APPEND(Type);
+  if (DefaultVal != nullptr) { SPP_STRING_APPEND_RAW(" = "); }
   SPP_STRING_APPEND(DefaultVal);
   SPP_STRING_END;
 }

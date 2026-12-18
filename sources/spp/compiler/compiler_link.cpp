@@ -9,6 +9,7 @@ import spp.codegen.llvm_artefact;
 import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_entry;
+import spp.codegen.llvm_fn;
 import spp.codegen.llvm_harden_codegen;
 import spp.codegen.llvm_harden_memory;
 import spp.codegen.llvm_jump_tables;
@@ -584,6 +585,11 @@ auto spp::compiler::LinkTimeOptimize(
   // The unit tests stop here: the combined module is valid, and optimising,
   // emitting and linking it would add nothing more.
   if (verify_only) { return true; }
+
+  // A call through a closure-typed value can name its closure's function now
+  // that every module is in one: the generic instance calling it was often
+  // emitted in another module than the closure.
+  codegen::DirectClosureCalls(*lto_module);
 
   // Internalize all the definitions in the lto module before optimizing. The C
   // entry point is added before internalizing, so that it is the thing being

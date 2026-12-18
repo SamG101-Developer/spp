@@ -854,8 +854,8 @@ auto spp::codegen::LowerCheckedOp(llvm::WithOverflowInst *op) -> llvm::Value* {
   const auto overflowed = not op->isSigned()
     ? b.CreateICmpULT(add ? value : x, add ? x : y, "air.overflowed")
     : b.CreateICmpSLT(
-      add ? b.CreateAnd(b.CreateXor(x, value), b.CreateXor(y, value))
-      : b.CreateAnd(b.CreateXor(x, y), b.CreateXor(x, value)),
+      add ? b.CreateAnd(b.CreateXor(x, value, "air.x_flip"), b.CreateXor(y, value, "air.y_flip"), "air.sign_flip")
+      : b.CreateAnd(b.CreateXor(x, y, "air.xy_differ"), b.CreateXor(x, value, "air.x_flip"), "air.sign_flip"),
       llvm::Constant::getNullValue(x->getType()), "air.overflowed");
   for (const auto user : Vec<llvm::User*>(op->user_begin(), op->user_end())) {
     const auto ev = llvm::cast<llvm::ExtractValueInst>(user);
@@ -925,7 +925,7 @@ auto spp::codegen::DeferChecks(llvm::Loop const &loop, Vec<Check> const &checks,
     if (op != nullptr) { overflowed = LowerCheckedOp(op); }
     else { for (const auto result : results) { result->dropPoisonGeneratingFlags(); } }
     auto b = llvm::IRBuilder<>(br);
-    b.CreateStore(b.CreateOr(b.CreateLoad(b.getInt1Ty(), flag), overflowed, "air.any"), flag);
+    b.CreateStore(b.CreateOr(b.CreateLoad(b.getInt1Ty(), flag, "air.flag"), overflowed, "air.any"), flag);
     b.CreateBr(br->getSuccessor(1));
     br->getSuccessor(0)->removePredecessor(br->getParent());
     br->eraseFromParent();
@@ -996,9 +996,9 @@ auto spp::codegen::VersionByTripCount(
     auto b = llvm::IRBuilder<>(before);
     const auto counted = expander.expandCodeFor(count, ty, before->getIterator());
     return llvm::cast<llvm::User>(b.CreateAnd(
-      b.CreateICmpUGE(counted, llvm::ConstantInt::get(ty, kExactSumMinBackedges)),
+      b.CreateICmpUGE(counted, llvm::ConstantInt::get(ty, kExactSumMinBackedges), "air.exact.min_ok"),
       ty->getIntegerBitWidth() <= 32
-        ? b.getTrue() : b.CreateICmpULE(counted, llvm::ConstantInt::get(ty, kExactSumMaxBackedges)),
+        ? b.getTrue() : b.CreateICmpULE(counted, llvm::ConstantInt::get(ty, kExactSumMaxBackedges), "air.exact.max_ok"),
       "air.exact.worth"));
   }, ".air.checked", li, dt);
   return true;
@@ -1025,7 +1025,7 @@ auto spp::codegen::RewriteExactSums(ExactLoop const &found, llvm::Function &fn) 
     // The parts, each a plain sum round the loop.
     auto b = llvm::IRBuilder<>(op);
     const auto ext = [&](llvm::Value *v, llvm::Type *ty) {
-      return is_signed ? b.CreateSExt(v, ty) : b.CreateZExt(v, ty);
+      return is_signed ? b.CreateSExt(v, ty, "air.sum.addend.wide") : b.CreateZExt(v, ty, "air.sum.addend.wide");
     };
     auto parts = Vec<Pair<llvm::Value*, unsigned>>();
     const auto part = [&](llvm::Value *add, const unsigned shift, const bool part_signed) {
@@ -1043,14 +1043,15 @@ auto spp::codegen::RewriteExactSums(ExactLoop const &found, llvm::Function &fn) 
 
     // The total, checked once, on the way out.
     auto e = llvm::IRBuilder<>(cur);
-    auto total = is_signed ? e.CreateSExt(start, i128) : e.CreateZExt(start, i128);
+    auto total = is_signed ? e.CreateSExt(start, i128, "air.sum.start") : e.CreateZExt(start, i128, "air.sum.start");
     for (auto const &[sum, shift] : parts) {
-      const auto wide = (is_signed and (width <= 32 or shift != 0)) ? e.CreateSExt(sum, i128) : e.CreateZExt(sum, i128);
-      total = e.CreateAdd(total, shift == 0 ? wide : e.CreateShl(wide, shift), "air.sum.total");
+      const auto wide = (is_signed and (width <= 32 or shift != 0))
+        ? e.CreateSExt(sum, i128, "air.sum.part.wide") : e.CreateZExt(sum, i128, "air.sum.part.wide");
+      total = e.CreateAdd(total, shift == 0 ? wide : e.CreateShl(wide, shift, "air.sum.part.shifted"), "air.sum.total");
     }
     const auto result = e.CreateTrunc(total, acc->getType(), "air.sum.result");
     const auto fits = is_signed
-      ? e.CreateICmpEQ(e.CreateSExt(result, i128), total, "air.sum.fits")
+      ? e.CreateICmpEQ(e.CreateSExt(result, i128, "air.sum.result.wide"), total, "air.sum.fits")
       : e.CreateICmpULT(total, llvm::ConstantInt::get(i128, llvm::APInt::getOneBitSet(128, width)), "air.sum.fits");
     auto map = llvm::ValueToValueMapTy();
     const auto next_bb = llvm::BasicBlock::Create(ctx, "air.sum.exit", &fn, found.Exit);

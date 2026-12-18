@@ -1,4 +1,5 @@
 module;
+#include <llvm/ADT/StringExtras.h>
 #include <llvm/ADT/StringSet.h>
 #include <llvm/Analysis/RuntimeLibcallInfo.h>
 #include <llvm/Analysis/TargetLibraryInfo.h>
@@ -63,6 +64,7 @@ export namespace llvm {
   using ::llvm::createTargetTransformInfoWrapperPass;
   using ::llvm::instructions;
   using ::llvm::toString;
+  using ::llvm::to_integer;
   using ::llvm::InitializeAllAsmPrinters;
   using ::llvm::InitializeAllTargetInfos;
   using ::llvm::InitializeAllTargetMCs;
@@ -98,6 +100,7 @@ export namespace llvm {
   using ::llvm::ConstantAsMetadata;
   using ::llvm::ConstantArray;
   using ::llvm::ConstantDataArray;
+  using ::llvm::ConstantFolder;
   using ::llvm::ConstantInt;
   using ::llvm::ConstantFP;
   using ::llvm::ConstantPointerNull;
@@ -135,10 +138,12 @@ export namespace llvm {
   using ::llvm::FunctionType;
   using ::llvm::GlobalValue;
   using ::llvm::GlobalVariable;
+  using ::llvm::GetElementPtrInst;
   using ::llvm::IndirectBrInst;
   using ::llvm::InlineAsm;
   using ::llvm::IRBuilder;
   using ::llvm::IRBuilderBase;
+  using ::llvm::IRBuilderCallbackInserter;
   using ::llvm::Instruction;
   using ::llvm::IntegerType;
   using ::llvm::LLVMContext;
@@ -168,6 +173,7 @@ export namespace llvm {
   using ::llvm::TargetOptions;
   using ::llvm::TargetRegistry;
   using ::llvm::Triple;
+  using ::llvm::Twine;
   using ::llvm::Type;
   using ::llvm::UnreachableInst;
   using ::llvm::TypeSize;

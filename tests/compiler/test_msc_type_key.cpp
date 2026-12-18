@@ -58,7 +58,7 @@ namespace {
     args.Push(Tag::Pos, kParamN);
     args.PushTypePart(NamedType("test_find_arg_of_c"));
     args.Push(Tag::Arg, kParamN);
-    args.PushCompPart(InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(4), "USize")));
+    args.PushCompPart(InternCompKey(CompKey::OfInt(spp::utils::numbers::IntToApInt(4, "uz").value(), "uz")));
     return InternTypeKey(std::move(args));
   }
 }
@@ -107,7 +107,7 @@ TEST(TestTypeKey, test_find_arg_of_finds_a_type_argument) {
 TEST(TestTypeKey, test_find_arg_of_finds_a_comp_argument) {
   const auto arg = FindArgOf(MixedArgs(), kParamN);
   ASSERT_TRUE(arg.has_value());
-  EXPECT_EQ(arg->CompVal, InternCompKey(CompKey::OfInt(spp::utils::numbers::ExactInt(4), "USize")));
+  EXPECT_EQ(arg->CompVal, InternCompKey(CompKey::OfInt(spp::utils::numbers::IntToApInt(4, "uz").value(), "uz")));
   EXPECT_EQ(arg->TypeVal, nullptr);
 }
 

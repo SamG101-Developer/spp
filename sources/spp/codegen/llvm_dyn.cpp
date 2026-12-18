@@ -80,7 +80,7 @@ auto spp::codegen::DynVtableFor(
 }
 
 auto spp::codegen::LoadVtableSlot(
-  llvm::Value *pair, const std::size_t index, llvm::Type *ty, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  llvm::Value *pair, const std::size_t index, llvm::Type *ty, llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value* {
   const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto vtable = ctx->Builder.CreateExtractValue(pair, {1}, name + ".vtable");
   const auto slot = ctx->Builder.CreateConstInBoundsGEP1_64(ptr_ty, vtable, index, name + ".slot");

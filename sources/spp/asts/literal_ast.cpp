@@ -4,6 +4,7 @@ module;
 module spp.asts.literal_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
@@ -33,6 +34,7 @@ auto spp::asts::LiteralAst::_CompTimeElems(
   auto out = Vec<Unique<ExpressionAst>>();
   for (auto const &elem : elems) {
     elem->EvaluateCompTime(sm, meta);
+    SPP_ASSERT(meta->CompTimeResult != nullptr);
     out.emplace_back(std::move(meta->CompTimeResult));
   }
   return out;

@@ -25,10 +25,9 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstSupCmpStatementAst,
-  test_invalid_void_value,
-  SppInvalidVoidValueError, R"(
+  test_valid_void_value, R"(
   cmp fun nothing() -> Void { }
 
   cls MyType { }

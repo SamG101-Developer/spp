@@ -57,8 +57,9 @@ auto spp::asts::CasePatternVariantSingleIdentifierAst::Clone() const -> Unique<A
 
 auto spp::asts::CasePatternVariantSingleIdentifierAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokMut);
-  SPP_STRING_APPEND(Name);
+  SPP_STRING_APPEND(Conv);
+  SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
+  SPP_STRING_APPEND(Name).append(Alias ? " " : "");
   SPP_STRING_APPEND(Alias);
   SPP_STRING_END;
 }

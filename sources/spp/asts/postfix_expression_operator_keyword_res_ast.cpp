@@ -43,7 +43,6 @@ import spp.codegen.llvm_type;
 import spp.codegen.llvm_variant;
 import spp.lex.tokens;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -159,8 +158,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  IMPORT_UTILS;
   // The three-step operation for the "res" operation is to
   // store the potential argument into the send slot of the
   // env, resume the coroutine, then use the yielded value.
@@ -193,7 +192,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // The yielded value is read with the yield type's own layout, because that is what the "gen" expression stored
   // into the slot. Reading the slot's raw cell type instead would hand back eight bytes whatever the yield type is,
   // and storing those into a narrower binding writes past it.
-  const auto uid = Uid();
   auto const &gen = *_GenRef;
   const auto yield_ref = marker_sups::GenYieldOf(gen);
   const auto is_once = marker_sups::IsGenOnce(gen, *sm->CurrentScope);
@@ -221,7 +219,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
       "gen.send.slot", ctx);
     const auto llvm_send_value = codegen::CoerceToSlot(
       (*send_arg)->Stage11_CodeGen(sm, meta, ctx), send_ref, (*send_arg)->InferTypeRef(sm, meta), *sm,
-      "gen.send.coerce" + uid, ctx);
+      "gen.send.coerce", ctx);
     ctx->Builder.CreateStore(llvm_send_value, llvm_send_slot);
   }
 
@@ -250,18 +248,18 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // A coroutine parked on its final suspend must not be resumed again, so completion is tested both before resuming
   // (finished last time) and after (finished this time); either way there is no value, and the answer is "GenDone".
   const auto llvm_func_target = ctx->Builder.GetInsertBlock()->getParent();
-  const auto resume_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.resume" + uid, llvm_func_target);
-  const auto yielded_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.yielded" + uid, llvm_func_target);
-  const auto exhausted_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.exhausted" + uid, llvm_func_target);
-  const auto joined_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.joined" + uid, llvm_func_target);
+  const auto resume_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.resume", llvm_func_target);
+  const auto yielded_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.yielded", llvm_func_target);
+  const auto exhausted_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.exhausted", llvm_func_target);
+  const auto joined_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.joined", llvm_func_target);
   const auto llvm_was_done = ctx->Builder.CreateIntrinsic(
-    llvm::Intrinsic::coro_done, {}, {llvm_generator_env->Handle}, {}, "gen.was.done" + uid);
+    llvm::Intrinsic::coro_done, {}, {llvm_generator_env->Handle}, {}, "gen.was.done");
   ctx->Builder.CreateCondBr(llvm_was_done, exhausted_bb, resume_bb);
 
   ctx->Builder.SetInsertPoint(resume_bb);
   resume();
   const auto llvm_done = ctx->Builder.CreateIntrinsic(
-    llvm::Intrinsic::coro_done, {}, {llvm_generator_env->Handle}, {}, "gen.done" + uid);
+    llvm::Intrinsic::coro_done, {}, {llvm_generator_env->Handle}, {}, "gen.done");
   ctx->Builder.CreateCondBr(llvm_done, exhausted_bb, yielded_bb);
 
   // The result type is "Yield or GenDone", so both edges
@@ -290,26 +288,26 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // reference payload from the optimiser as an integer, so a
   // loop over the generator can never reduce to a counted loop
   // and vectorise ("StoreVariant").
-  const auto llvm_res_slot = codegen::LlvmEntryAlloca(llvm_res_ty, "gen.res" + uid + ".slot", ctx);
+  const auto llvm_res_slot = codegen::LlvmEntryAlloca(llvm_res_ty, "gen.res.slot", ctx);
 
   // The resumption just made put this value in the slot.
   ctx->Builder.SetInsertPoint(yielded_bb);
   const auto llvm_yielded_val = read_yielded_val();
   if (yield_tag.has_value()) {
-    codegen::StoreVariant(llvm_res_slot, llvm_yielded_val, llvm_res_ty, *yield_tag, "gen.some" + uid, ctx);
+    codegen::StoreVariant(llvm_res_slot, llvm_yielded_val, llvm_res_ty, *yield_tag, "gen.some", ctx);
   }
   else {
     ctx->Builder.CreateStore(
-      codegen::CoerceToSlot(llvm_yielded_val, res_ref, yield_ref, *sm, "gen.some" + uid, ctx), llvm_res_slot);
+      codegen::CoerceToSlot(llvm_yielded_val, res_ref, yield_ref, *sm, "gen.some", ctx), llvm_res_slot);
   }
   ctx->Builder.CreateBr(joined_bb);
 
   ctx->Builder.SetInsertPoint(exhausted_bb);
-  codegen::StoreVariant(llvm_res_slot, nullptr, llvm_res_ty, *done_tag, "gen.done" + uid, ctx);
+  codegen::StoreVariant(llvm_res_slot, nullptr, llvm_res_ty, *done_tag, "gen.done", ctx);
   ctx->Builder.CreateBr(joined_bb);
 
   ctx->Builder.SetInsertPoint(joined_bb);
-  return ctx->Builder.CreateLoad(llvm_res_ty, llvm_res_slot, "gen.res" + uid);
+  return ctx->Builder.CreateLoad(llvm_res_ty, llvm_res_slot, "gen.res");
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferTypeRef(

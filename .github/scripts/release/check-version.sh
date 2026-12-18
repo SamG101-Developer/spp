@@ -10,6 +10,8 @@ fail() {
   exit 1
 }
 
+semver_setup || fail "could not install python-semver (pyproject.toml's release group)"
+
 # A workflow_dispatch carries neither payload, and comparing
 # against the branch is what it means.
 base="${BASE_SHA:-}"
@@ -42,7 +44,7 @@ base_version="${base_version:-0.0.0}"
 frozen=()
 while read -r path; do
   version="$(basename "$path" .md)"
-  is_semver "$version" || continue
+  is_version "$version" || continue
   if ! newer "$version" "$base_version"; then
     frozen+=("$path")
   fi
@@ -54,8 +56,8 @@ if [ "${#frozen[@]}" -gt 0 ]; then
   fail "released changelog entries changed: ${frozen[*]}"
 fi
 
-is_semver "$head_version" \
-  || fail "${VERSION_FILE} contains '${head_version}', which is not a MAJOR.MINOR.PATCH version"
+is_version "$head_version" \
+  || fail "${VERSION_FILE} contains '${head_version}', which is not a SemVer 2.0.0 version without build metadata"
 
 if [ "$head_version" = "$base_version" ]; then
   fail "${VERSION_FILE} is still ${head_version}; bump it and add ${CHANGELOG_DIR}/<new version>.md"

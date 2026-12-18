@@ -1,7 +1,7 @@
 ---
 name: third-party-notices
 description: THIRD-PARTY-NOTICES.txt ships in every release zip; update it when spp links a dependency it did not, or a platform starts shipping one
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 `THIRD-PARTY-NOTICES.txt` (repo root) goes into every release zip beside `spp` and `LICENSE.md`
@@ -9,7 +9,8 @@ updated: 2026-12-08
 the platforms whose build contains it, and its licence text verbatim. Written 2026-11-12 for 0.7.0.
 
 **What is in it, and why:** what `spp` links (`target_link_libraries` in `CMakeLists.txt`, `cmake/Dependencies.cmake`):
-LLVM, mimalloc, unordered_dense, toml++, nlohmann/json, magic_enum, small_vector, CLI11, GenEx on every platform;
+LLVM, mimalloc, unordered_dense, toml++, nlohmann/json, magic_enum, semver, small_vector, CLI11, GenEx on every
+platform;
 zstd on macOS and Windows (static there); zlib, libxml2, pthreads4w (static, with its `docs/NOTICE.md` and
 `docs/CONTRIBUTORS.md`, which Apache-2.0 4(d) and the NOTICE itself require) on Windows. On Linux zlib and zstd are
 the system's shared libraries (`check-self-contained.sh` allows exactly those), so they are not shipped there.

@@ -1,7 +1,7 @@
 ---
 name: macos-libcxxabi-link
 description: "macOS links brew llvm's libc++ and libc++abi statically via LDFLAGS; as dylibs, dyld bound the system libc++ at run time and crashed in static init"
-updated: 2026-11-09
+updated: 2026-12-09
 ---
 
 macOS CI builds with brew's `llvm` keg, linked at `$SPP_CI_LLVM_MAC_PREFIX`
@@ -51,4 +51,5 @@ code change. Related: [[sppc-sibling-repo]].
 (`0x18a…`, shared cache) is called from `spp_tests`'s `FlagToEnvVar` even though `otool -L` lists no libc++ dylib.
 Likely cause: dyld coalesces exported weak libc++ symbols with the system copy that every process loads. Tried:
 `-Wl,-load_hidden,` on both archives in `install-clang-macos.sh`, plus `nm -m` and `DYLD_PRINT_BINDINGS` lines in
-`gtest.sh`'s macOS crash block. If it still fails, read those two outputs before trying anything else.
+`gtest.sh`'s macOS crash block. That block (and stl-conformance.sh's lldb re-runs) was removed 2026-12-09 once macOS
+ran green; if the crash comes back, restore it from git history and read those two outputs before trying anything else.

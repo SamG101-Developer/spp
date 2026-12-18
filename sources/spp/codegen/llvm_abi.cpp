@@ -61,8 +61,13 @@ namespace spp::codegen {
   static auto CScalarOf(llvm::Type *type) -> llvm::Type*;
 
   /// The indices from a one-field struct chain of @p type down to
-  /// its scalar: one 0 per level.
+  /// its scalar: the one field per level.
   static auto CScalarPath(llvm::Type const *type) -> Vec<unsigned>;
+
+  /// The indices of the fields of @p st that C sees: all but the
+  /// "Void" ones ("{}"), which take no storage and which C has no
+  /// member for, so "{S32, Void}" is passed as C's "struct {int}".
+  static auto CFieldsOf(llvm::StructType const *st) -> Vec<unsigned>;
 
   /// Whether the target's C convention extends an integer of
   /// @p type (signed if @p is_signed) to the register it is
@@ -75,9 +80,9 @@ namespace spp::codegen {
   static auto CExtendOf(llvm::Type const *type, const bool is_signed) -> llvm::Attribute::AttrKind;
 
   /// Lay "fields" out in declaration order, natural padding
-  /// between them ("packed" would drop it): the C order. An
-  /// empty field map means the declaration order was kept
-  /// outright, which it only is when nothing was dropped.
+  /// between them ("packed" would drop it): the C order. The
+  /// field map is empty: the declaration order is kept outright,
+  /// "Void" fields ("{}", no storage) included.
   static auto LayOutInOrder(
     llvm::StructType &type, Vec<llvm::Type*> const &fields,
     LlvmTypeSymbolInfo &info, const bool packed) -> void;
@@ -205,8 +210,9 @@ namespace spp::codegen {
 
 auto spp::codegen::IsCStruct(llvm::Type const *type) -> bool {
   while (const auto st = llvm::dyn_cast<llvm::StructType>(type)) {
-    if (st->getNumElements() != 1) { return st->getNumElements() > 1; }
-    type = st->getElementType(0);
+    const auto fields = CFieldsOf(st);
+    if (fields.size() != 1) { return fields.size() > 1; }
+    type = st->getElementType(fields.front());
   }
   return false;
 }
@@ -214,8 +220,9 @@ auto spp::codegen::IsCStruct(llvm::Type const *type) -> bool {
 auto spp::codegen::CScalarOf(llvm::Type *type) -> llvm::Type* {
   if (not llvm::isa<llvm::StructType>(type)) { return nullptr; }
   while (const auto st = llvm::dyn_cast<llvm::StructType>(type)) {
-    if (st->getNumElements() != 1) { return nullptr; }
-    type = st->getElementType(0);
+    const auto fields = CFieldsOf(st);
+    if (fields.size() != 1) { return nullptr; }
+    type = st->getElementType(fields.front());
   }
   return type;
 }
@@ -223,10 +230,22 @@ auto spp::codegen::CScalarOf(llvm::Type *type) -> llvm::Type* {
 auto spp::codegen::CScalarPath(llvm::Type const *type) -> Vec<unsigned> {
   auto path = Vec<unsigned>();
   while (const auto st = llvm::dyn_cast<llvm::StructType>(type)) {
-    path.emplace_back(0u);
-    type = st->getElementType(0);
+    const auto fields = CFieldsOf(st);
+    if (fields.empty()) { break; }
+    path.emplace_back(fields.front());
+    type = st->getElementType(fields.front());
   }
   return path;
+}
+
+auto spp::codegen::CFieldsOf(llvm::StructType const *st) -> Vec<unsigned> {
+  const auto is_void = [](llvm::Type const *type) {
+    const auto field = llvm::dyn_cast<llvm::StructType>(type);
+    return field != nullptr and field->isLiteral() and field->getNumElements() == 0;
+  };
+  return genex::views::iota(0u, st->getNumElements())
+    | genex::views::filter([&](auto const i) { return not is_void(st->getElementType(i)); })
+    | genex::to<Vec>();
 }
 
 auto spp::codegen::CExtendOf(llvm::Type const *type, const bool is_signed) -> llvm::Attribute::AttrKind {
@@ -260,16 +279,8 @@ auto spp::codegen::CExtendOf(llvm::Type const *type, const bool is_signed) -> ll
 auto spp::codegen::LayOutInOrder(
   llvm::StructType &type, Vec<llvm::Type*> const &fields,
   LlvmTypeSymbolInfo &info, const bool packed) -> void {
-  const auto kept = DropValuelessFields(fields);
-  auto kept_types = Vec<llvm::Type*>();
-  auto kept_map = Map<std::size_t, std::size_t>();
-  for (auto new_idx = 0uz; new_idx < kept.size(); ++new_idx) {
-    kept_types.emplace_back(fields[kept[new_idx]]);
-    kept_map[kept[new_idx]] = new_idx;
-  }
-  if (type.isOpaque()) { type.setBody(kept_types, packed); }
-  if (kept.size() != fields.size()) { info.FieldIndexMap = std::move(kept_map); }
-  else { info.FieldIndexMap.clear(); }
+  if (type.isOpaque()) { type.setBody(fields, packed); }
+  info.FieldIndexMap.clear();
 }
 
 auto spp::codegen::FindAbi(
@@ -316,5 +327,7 @@ auto spp::codegen::IsCScalar(
   if (type->isIntegerTy() or type->isFloatingPointTy() or type->isPointerTy()) { return true; }
   if (const auto arr = llvm::dyn_cast<llvm::ArrayType>(type)) { return IsCScalar(arr->getElementType()); }
   const auto st = llvm::dyn_cast<llvm::StructType>(type);
-  return st != nullptr and st->getNumElements() == 1 and IsCScalar(st->getElementType(0));
+  if (st == nullptr) { return false; }
+  const auto fields = CFieldsOf(st);
+  return fields.size() == 1 and IsCScalar(st->getElementType(fields.front()));
 }

@@ -8,7 +8,7 @@ fn main() {
     let mut i = 0u64;
     while i < n {
         a = (a * 31 + b) % 1000003;
-        b = ((b ^ a) & 0xffff) | (i >> 3 & 1);
+        b = ((b ^ !a) & 0xffff) | (i >> 3 & 1);
         c = c + a / (b + 1) - (c >> 7);
         if a < b { c += 1; }
         i += 1;

@@ -11,10 +11,9 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cmp x: S32 = false
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   CmpStatementAst,
-  test_invalid_void_value,
-  SppInvalidVoidValueError, R"(
+  test_valid_void_value, R"(
   cmp fun nothing() -> Void { }
 
   cmp x: Void = nothing()

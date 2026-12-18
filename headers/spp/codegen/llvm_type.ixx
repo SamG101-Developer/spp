@@ -44,8 +44,24 @@ namespace spp::codegen {
     LlvmCtx const *ctx) -> void;
 
   /// Whether a value of this lowered type has any runtime value representation
-  /// at all. Currently, this just checks for a LLVM void type, but is defined
-  /// in a single place so that it can be expanded if needed. Types that match
-  /// here means there is nothing to store, load, or hand off to a phi.
+  /// at all: no type (a statement's "value") or llvm's "void". "Void" is not
+  /// one: it is the empty struct ("VoidStructType"), which is stored, loaded
+  /// and laid out like any other type. Types that match here means there is
+  /// nothing to store, load, or hand off to a phi.
   SPP_EXP_FUN auto IsValuelessType(llvm::Type const *type) -> bool;
+
+  /// "Void", lowered: the literal empty struct "{}". A zero-sized type with one
+  /// value, so a "Void" place has an address, a "Void" value can be stored, and
+  /// an aggregate or array of them is laid out with no storage for them. Only a
+  /// function's return is declared llvm "void" ("DeclaredReturnType").
+  SPP_EXP_FUN auto VoidStructType(LlvmCtx const *ctx) -> llvm::StructType*;
+
+  /// The one "Void" value: the constant "{}". What a call to a function that
+  /// returns "Void" yields, so every "Void" value has the one representation.
+  SPP_EXP_FUN auto VoidStructValue(LlvmCtx const *ctx) -> llvm::Constant*;
+
+  /// The return type a function is declared with for "type", its lowered S++
+  /// return type: llvm "void" for "Void" (so a "Void" function is C's "void"
+  /// function), else "type".
+  SPP_EXP_FUN auto DeclaredReturnType(llvm::Type *type, LlvmCtx const *ctx) -> llvm::Type*;
 }

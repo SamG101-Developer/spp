@@ -8,6 +8,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_members;
 import spp.asts.function_prototype_ast;
 import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
@@ -33,6 +34,13 @@ namespace spp::codegen {
   /// Whether a value of "ref" holds an "Atom" by value: is one, or has one as a field, an element or a variant
   /// member. Its bytes are then written through a "&" of it ("BorrowParamAttrs").
   static auto HoldsAtomByValue(TypeRef const &ref, analyse::scopes::Scope const &scope) -> bool;
+
+  /// The closure type a closure's function, or a call through a value of it,
+  /// was made for ("StampClosureFn", "StampClosureCall"), by the type's name.
+  static constexpr char kClosureMd[] = "spp.closure";
+
+  /// Metadata naming the closure type "ref" is, or null when it is not one.
+  static auto ClosureMd(TypeRef const &ref, llvm::LLVMContext &ctx) -> llvm::MDNode*;
 }
 
 auto spp::codegen::ClosureEnvHeaderType(LlvmCtx const *ctx) -> llvm::StructType* {
@@ -104,7 +112,7 @@ auto spp::codegen::GetOrAddGlobalIntoCurrentModule(
 }
 
 auto spp::codegen::LoadGlobalConstant(
-  LlvmVarSymbolInfo const &info, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  LlvmVarSymbolInfo const &info, llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value* {
   // Declared here if it was defined in another module, and read
   // as its symbol's type when its initializer has another shape.
   const auto global_var = GetOrAddGlobalIntoCurrentModule(
@@ -140,9 +148,11 @@ auto spp::codegen::BuildFnValue(
       if (arg.getArgNo() > 0) { forwarded.push_back(&arg); }
     }
 
-    const auto call = builder.CreateCall(callee, forwarded);
-    if (callee->getReturnType()->isVoidTy()) { builder.CreateRetVoid(); }
-    else { builder.CreateRet(call); }
+    if (callee->getReturnType()->isVoidTy()) {
+      builder.CreateCall(callee, forwarded);
+      builder.CreateRetVoid();
+    }
+    else { builder.CreateRet(builder.CreateCall(callee, forwarded, "thunk.result")); }
   }
 
   llvm::Constant *const fields[] = {thunk, llvm::ConstantPointerNull::get(ptr_ty)};
@@ -241,16 +251,16 @@ auto spp::codegen::EmitFnReturn(llvm::Value *const value, LlvmCtx *ctx) -> void 
 
 auto spp::codegen::EmitNewClosureEnv(
   llvm::StructType *const env_ty, const bool on_heap, llvm::Function *const drop_captures,
-  const StrView name, LlvmCtx *ctx) -> llvm::Value* {
+  llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value* {
   // The stack, unless the environment may outlive this frame.
   auto env = static_cast<llvm::Value*>(nullptr);
   if (not on_heap) {
-    env = LlvmEntryAlloca(env_ty, Str(name) + ".alloca", ctx);
+    env = LlvmEntryAlloca(env_ty, name + ".alloca", ctx);
   }
   else {
     const auto size = ctx->Module->getDataLayout().getTypeAllocSize(env_ty).getFixedValue();
     env = ctx->Builder.CreateCall(
-      SppcMallocFn(ctx), {llvm::ConstantInt::get(TargetSizeType(*ctx->Context), size)}, Str(name) + ".heap");
+      SppcMallocFn(ctx), {llvm::ConstantInt::get(TargetSizeType(*ctx->Context), size)}, name + ".heap");
   }
 
   // Record where it lives, and what drops its captures, once:
@@ -262,7 +272,7 @@ auto spp::codegen::EmitNewClosureEnv(
     drop_captures != nullptr
       ? static_cast<llvm::Value*>(drop_captures)
       : static_cast<llvm::Value*>(llvm::ConstantPointerNull::get(ptr_ty)),
-    ctx->Builder.CreateStructGEP(ClosureEnvHeaderType(ctx), env, 1, Str(name) + ".drop_captures"));
+    ctx->Builder.CreateStructGEP(ClosureEnvHeaderType(ctx), env, 1, name + ".drop_captures"));
   return env;
 }
 
@@ -283,11 +293,11 @@ auto spp::codegen::EmitReleaseClosureEnv(
   const auto check_bb = llvm::BasicBlock::Create(*ctx->Context, "closure.env.check", fn);
   const auto free_bb = llvm::BasicBlock::Create(*ctx->Context, "closure.env.free", fn);
   const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "closure.env.done", fn);
-  builder.CreateCondBr(builder.CreateIsNull(env), done_bb, check_bb);
+  builder.CreateCondBr(builder.CreateIsNull(env, "closure.env.is_null"), done_bb, check_bb);
 
   builder.SetInsertPoint(check_bb);
   const auto owned = builder.CreateLoad(llvm::Type::getInt8Ty(*ctx->Context), env, "closure.env.owned");
-  builder.CreateCondBr(builder.CreateIsNotNull(owned), free_bb, done_bb);
+  builder.CreateCondBr(builder.CreateIsNotNull(owned, "closure.env.is_owned"), free_bb, done_bb);
 
   builder.SetInsertPoint(free_bb);
   builder.CreateCall(SppcFreeFn(ctx), {env});
@@ -306,13 +316,14 @@ auto spp::codegen::EmitDropClosureEnv(
   const auto read_bb = llvm::BasicBlock::Create(*ctx->Context, "closure.env.drop.read", fn);
   const auto call_bb = llvm::BasicBlock::Create(*ctx->Context, "closure.env.drop.call", fn);
   const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "closure.env.drop.done", fn);
-  builder.CreateCondBr(builder.CreateIsNull(env), done_bb, read_bb);
+  builder.CreateCondBr(builder.CreateIsNull(env, "closure.env.drop.is_null"), done_bb, read_bb);
 
   builder.SetInsertPoint(read_bb);
   const auto ptr_ty = ctx->Builder.getPtrTy();
   const auto drop_captures = builder.CreateLoad(
-    ptr_ty, builder.CreateStructGEP(ClosureEnvHeaderType(ctx), env, 1), "closure.env.drop_captures");
-  builder.CreateCondBr(builder.CreateIsNotNull(drop_captures), call_bb, done_bb);
+    ptr_ty, builder.CreateStructGEP(ClosureEnvHeaderType(ctx), env, 1, "closure.env.drop_captures.ptr"),
+    "closure.env.drop_captures");
+  builder.CreateCondBr(builder.CreateIsNotNull(drop_captures, "closure.env.has_drop"), call_bb, done_bb);
 
   builder.SetInsertPoint(call_bb);
   builder.CreateCall(DropFnType(ctx), drop_captures, {env}, CfiClosureEnvDropCallBundles(ctx));
@@ -320,4 +331,63 @@ auto spp::codegen::EmitDropClosureEnv(
 
   builder.SetInsertPoint(done_bb);
   EmitReleaseClosureEnv(env, ctx);
+}
+
+auto spp::codegen::ClosureMd(
+  TypeRef const &ref, llvm::LLVMContext &ctx) -> llvm::MDNode* {
+  // A closure's type is named "$closure<uid>", unique in the compile.
+  if (ref.Symbol == nullptr or ref.Symbol->Kind != analyse::scopes::TypeKind::ClosureMock) { return nullptr; }
+  return llvm::MDNode::get(ctx, {llvm::MDString::get(ctx, ref.Symbol->Name->Name)});
+}
+
+auto spp::codegen::StampClosureFn(
+  llvm::Function &fn, TypeRef const &closure) -> void {
+  if (const auto md = ClosureMd(closure, fn.getContext()); md != nullptr) { fn.setMetadata(kClosureMd, md); }
+}
+
+auto spp::codegen::StampClosureCall(
+  llvm::CallBase &call, TypeRef const &callee) -> void {
+  if (const auto md = ClosureMd(callee, call.getContext()); md != nullptr) { call.setMetadata(kClosureMd, md); }
+}
+
+auto spp::codegen::DirectClosureCalls(
+  llvm::Module &llvm_mod) -> void {
+  // Each closure type's function; null for one emitted more than once (a
+  // cloned closure), whose calls cannot tell which they reach.
+  const auto closure_name = [](llvm::MDNode const &md) {
+    return llvm::cast<llvm::MDString>(md.getOperand(0))->getString().str();
+  };
+  auto targets = Map<Str, llvm::Function*>();
+  for (auto &fn : llvm_mod) {
+    if (const auto md = fn.getMetadata(kClosureMd); md != nullptr) {
+      const auto [it, fresh] = targets.try_emplace(closure_name(*md), &fn);
+      if (not fresh) { it->second = nullptr; }
+      fn.setMetadata(kClosureMd, nullptr);
+    }
+  }
+
+  // The stamped calls, collected first, as a call losing its "kcfi" bundle is
+  // replaced by a new one. A direct call needs no type check: it can reach
+  // nothing else.
+  auto calls = Vec<llvm::CallBase*>();
+  for (auto &fn : llvm_mod) {
+    for (auto &inst : llvm::instructions(fn)) {
+      if (inst.getMetadata(kClosureMd) != nullptr) { calls.emplace_back(llvm::cast<llvm::CallBase>(&inst)); }
+    }
+  }
+  for (auto *call : calls) {
+    const auto it = targets.find(closure_name(*call->getMetadata(kClosureMd)));
+    call->setMetadata(kClosureMd, nullptr);
+    if (it == targets.end() or it->second == nullptr or not call->isIndirectCall()) { continue; }
+    if (it->second->getFunctionType() != call->getFunctionType()) { continue; }
+
+    const auto direct = llvm::CallBase::removeOperandBundle(call, llvm::LLVMContext::OB_kcfi, call->getIterator());
+    if (direct != call) {
+      direct->copyMetadata(*call);
+      direct->takeName(call);
+      call->replaceAllUsesWith(direct);
+      call->eraseFromParent();
+    }
+    direct->setCalledFunction(it->second);
+  }
 }

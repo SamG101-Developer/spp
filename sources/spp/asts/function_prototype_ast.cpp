@@ -201,7 +201,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // tuple value ahead of time, so the callee is an ordinary
     // fixed-arity function whose last parameter happens to
     // have a tuple type.
-    const auto declared_ret_type = abi.ReturnOf(llvm_ret_type);
+    const auto declared_ret_type = abi.ReturnOf(codegen::DeclaredReturnType(llvm_ret_type, ctx));
     const auto llvm_fun_type = llvm::FunctionType::get(
       declared_ret_type, declared_param_types, false);
 
@@ -1135,10 +1135,12 @@ auto spp::asts::FunctionPrototypeAst::GetNonGnImpl() const -> FunctionPrototypeA
   return _NonGnImpl;
 }
 
-auto spp::asts::FunctionPrototypeAst::MarkAsAnnotation() -> void {
+auto spp::asts::FunctionPrototypeAst::MarkAsAnnotation(
+  AnnotationAst *definition) -> void {
   IMPORT_UTILS;
   // Mark this function prototype as an annotation, by adding the appropriate annotation to it.
   _AnnotationInfo = MakeUnique<annotation_utils::AnnotationInfo>();
+  _AnnotationInfo->Definition = definition;
 }
 
 auto spp::asts::FunctionPrototypeAst::GetAnnotationInfo() const -> analyse::utils::annotation_utils::AnnotationInfo* {

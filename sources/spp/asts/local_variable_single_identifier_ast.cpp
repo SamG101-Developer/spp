@@ -25,7 +25,6 @@ import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
-import spp.utils.uid;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -211,14 +210,13 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
 
 auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx, LocalInit const &init) -> void {
-  IMPORT_UTILS_AND_UID;
+  IMPORT_UTILS;
   // The storage for this variable. Normally a fresh alloca at the top of the function, but inside a coroutine the
   // resume prologue has already pointed the symbol at its env field (its frame lives on the caller's stack). Reuse
   // that pre-set alloca storage instead of allocating a fresh non-persisting slot.
   const auto var_sym = _Binding(sm);
 
   // The slot's type, settled at stage 7: the "let"'s, else the binding's own, a borrow included ("a: &T" is a pointer).
-  const auto uid = "." + Uid();
   const auto borrows = Conv != nullptr;
   const auto slot_ref = init.Type != nullptr ? *init.Type : var_sym->TypeRefIn(*sm->CurrentScope);
   const auto llvm_type = borrows
@@ -228,12 +226,11 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     : codegen::GetLlvmTypeOf(slot_ref, ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
-  // Void could have been introduced via a generic implementation,
-  // so just prevent allocas from Void types.
-  const auto is_void = codegen::IsValuelessType(llvm_type);
+  // A "Void" binding gets its slot too ("{}", no storage), so it
+  // can be assigned, borrowed and captured like any other.
   auto alloca = var_sym->LlvmInfo->Alloca;
-  if (alloca == nullptr and not is_void) {
-    alloca = codegen::LlvmEntryAlloca(llvm_type, "local.alloca" + Name->Val + "." + uid, ctx);
+  if (alloca == nullptr) {
+    alloca = codegen::LlvmEntryAlloca(llvm_type, "local.alloca" + Name->Val + ".", ctx);
     var_sym->LlvmInfo->Alloca = alloca;
 
     // Described for a debugger, as a parameter where the value is an argument.
@@ -253,7 +250,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   // parameter has no initializer expression to codegen - its
   // value is an already-generated llvm::Argument, so that takes
   // priority over evaluating "init.Value".
-  if (init.Precomputed != nullptr and not is_void) {
+  if (init.Precomputed != nullptr) {
     ctx->Builder.CreateStore(init.Precomputed, alloca);
   }
   else if (init.Value != nullptr) {
@@ -280,15 +277,12 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     // A "!" value ("let y = loop true { .. }") never arrives, so
     // there is nothing to coerce or store.
     const auto diverged = llvm_val == nullptr;
-    if (not is_void and not borrows and not diverged) {
+    if (not borrows and not diverged) {
       llvm_val = codegen::CoerceToSlot(
-        llvm_val, slot_ref, value_ref, *sm,
-        "local.variant" + uid, ctx);
+        llvm_val, slot_ref, value_ref, *sm, "local.variant", ctx);
     }
 
-    // Skip storing Void (created via generic implementation
-    // analysis).
-    if (not is_void and not diverged) { ctx->Builder.CreateStore(llvm_val, alloca); }
+    if (not diverged) { ctx->Builder.CreateStore(llvm_val, alloca); }
   }
 
   // A binding that can be moved is shown from here, once it holds its value
