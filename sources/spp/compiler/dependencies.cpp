@@ -137,14 +137,14 @@ auto spp::compiler::dependencies::ReadRecord(
     ok = false;
   }
 
-  const auto rev = has_rev ? (*record)["rev"].value<Str>() : Nullopt;
+  const auto rev = has_rev ? FromStd((*record)["rev"].value<Str>()) : Nullopt;
   if (has_rev and (not rev.has_value() or not IsFullRev(*rev))) {
     Report(config, "[vcs] '" + name + "' has an invalid 'rev'; it must be a full commit hash");
     ok = false;
   }
 
   const auto branch = has_branch
-    ? (*record)["branch"].value<Str>()
+    ? FromStd((*record)["branch"].value<Str>())
     : Opt<Str>(has_rev ? "" : kDefaultBranch);
   if (not branch.has_value() or (not has_rev and not IsGitArgument(*branch))) {
     Report(config, "[vcs] '" + name + "' has an invalid 'branch'");

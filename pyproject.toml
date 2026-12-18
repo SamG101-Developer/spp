@@ -47,12 +47,13 @@ extra-paths = [".github/scripts/lib"]
 extend-ignore-re = ["(?Rm)^.*spellchecker:disable-line$"]
 
 [tool.typos.default.extend-words]
-compex = "compex" # Compare exchange (atomics)
-olt = "olt"       # Ordered less than
-Cpy = "Cpy"       # Part of "MemCpy"
-optin = "optin"   # Option in clang-tidy
+compex = "compex"     # Compare exchange (atomics)
+olt = "olt"           # Ordered less than
+Cpy = "Cpy"           # Part of "MemCpy"
+optin = "optin"       # Option in clang-tidy
 seh = "seh"
 Ser = "Ser"
+unexpect = "unexpect"
 
 [tool.typos.files]
 extend-exclude = [
@@ -65,6 +66,6 @@ extend-exclude = [
 ]
 
 [tool.codespell]
-ignore-words-list = "CreateOr,CreateMemCpy,olt,compex,ReadIn,PositionOf,isELF,ArchType,statics,ScriptIn,optin,seh,IsElf,ViewIn,Ser"
+ignore-words-list = "CreateOr,CreateMemCpy,olt,compex,ReadIn,PositionOf,isELF,ArchType,statics,ScriptIn,optin,seh,IsElf,ViewIn,Ser,unexpect"
 skip = "./.vale,./tests/gtest-parallel,./tests/fuzz/regressions,*.svg"
 ignore-regex = ".*spellchecker:disable-line"

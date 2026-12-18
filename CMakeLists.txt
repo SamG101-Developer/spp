@@ -104,6 +104,8 @@ target_link_libraries(
   magic_enum::magic_enum
   semver::semver
   gch::small_vector
+  beman::optional
+  beman::expected
   CLI11::CLI11
   ColEx::ColEx
   GenEx::GenEx

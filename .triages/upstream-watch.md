@@ -45,6 +45,7 @@ Each entry gives:
 | U28 | GCC, clang, MSVC | P2243R0: C language linkage for templates (C++29, as a DR)      | 2026-11-25   |
 | U29 | LLVM             | SafeStack keeps a moved variable's debug location a frame slot  | 2026-11-25   |
 | U31 | GCC              | Braced scalar `constexpr` local in a template ICE (PR 127395)   | 2026-12-13   |
+| U32 | MSVC STL         | `std::optional<T&>` (P2988)                                     | 2026-12-18   |
 
 ## U1. LLVM: the new pass manager's codegen pipeline on every target
 
@@ -708,6 +709,28 @@ Each entry gives:
   (`/bugzilla/rest/bug/127395`; the HTML pages block automated fetches).
 - **When it lands:** nothing to change in spp; semver already carries the workaround upstream (Resolved).
 - **Last checked:** 2026-12-13.
+
+## U32. MSVC STL: `std::optional<T&>`
+
+- **Library:** Microsoft STL (P2988R12, C++26).
+- **Want:** `std::optional<T&>`, as libstdc++ (GCC 16, `__cpp_lib_optional` `202506L`) and libc++ 22 already have.
+- **Why:** `Opt<T&>` / `Opt<T const&>` for parameters that may be absent, in place of nullable pointers, on every lane
+  from the standard library.
+- **Meanwhile:** `Opt` and `Expected` in `utils/types.ixx` alias bemanproject's `beman::optional::optional` (the P2988
+  reference implementation) and `beman::expected::expected` (which also has `expected<T&, E>`) on every lane, through
+  the `beman` wrapper module (`headers/wrappers/beman.ixx`); both are `[[library]]` pins in `.github/dependencies.toml`.
+  `beman.ixx` also declares the standard's `optional(T) -> optional<T>` deduction guide, which beman's header lacks
+  (only ever in a synopsis comment, removed in `f858d49`, 2024-08), so `Opt(x)` deduces. `Nullopt` is spp's own
+  `NulloptT`, converting to both `Opt<T>` and `std::optional<T>`; `FromStd`/`ToStd` convert values at library boundaries.
+- **Status:** not implemented: the MSVC STL's `main` still defines `__cpp_lib_optional` as `202110L`. Tracked as
+  microsoft/STL#5607 (open) (2026-12-18).
+- **Check:** `__cpp_lib_optional` in the MSVC STL's `stl/inc/yvals_core.h` on `main` (`202506L` once it lands), or
+  `gh search issues P2988 --repo microsoft/STL`.
+- **When it lands:** alias `Opt`/`Nullopt` back to `std::optional`/`std::nullopt`, drop the optional half of
+  `beman.ixx` (its deduction guide with it) and the `beman.optional` pin; `NulloptT`'s `Opt<T>` conversion and
+  `FromStd`/`ToStd` become redundant. `Expected` stays on beman while `expected<T&, E>` is in use: the standard
+  has no reference `expected`.
+- **Last checked:** 2026-12-18.
 
 ## Resolved
 

@@ -166,7 +166,7 @@ auto spp::codegen::ApplyRuntimeAllocatorAttrs(
 
     fn->addFnAttr(llvm::Attribute::getWithAllocKind(ctx, static_cast<K>(a.Kind)));
     fn->addFnAttr("alloc-family", "sppc_malloc");
-    if (a.Size) { fn->addFnAttr(llvm::Attribute::getWithAllocSizeArgs(ctx, *a.Size, a.Count)); }
+    if (a.Size) { fn->addFnAttr(llvm::Attribute::getWithAllocSizeArgs(ctx, *a.Size, ToStd(a.Count))); }
     if (a.Pointer) { fn->addParamAttr(*a.Pointer, llvm::Attribute::AllocatedPointer); }
     if (a.Align) { fn->addParamAttr(*a.Align, llvm::Attribute::AllocAlign); }
     if (allocates) { fn->addRetAttr(llvm::Attribute::NoAlias); }

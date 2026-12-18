@@ -223,6 +223,26 @@ cmake-flags = [
 ]
 
 [[library]]
+name = "beman.optional"
+repo = "https://github.com/bemanproject/optional.git"
+commit = "e5e18ef67dfba76d99a80b71dda704d39761cdc9"
+cmake-flags = [
+  "-DBEMAN_OPTIONAL_BUILD_TESTS=OFF",
+  "-DBEMAN_OPTIONAL_BUILD_EXAMPLES=OFF",
+  "-DCMAKE_CXX_STANDARD=23",
+]
+
+[[library]]
+name = "beman.expected"
+repo = "https://github.com/bemanproject/expected.git"
+commit = "be30ec77b4f22d1f1fa321c52fec4829bc148ef4"
+cmake-flags = [
+  "-DBEMAN_EXPECTED_BUILD_TESTS=OFF",
+  "-DBEMAN_EXPECTED_BUILD_EXAMPLES=OFF",
+  "-DCMAKE_CXX_STANDARD=23",
+]
+
+[[library]]
 name = "CLI11"
 repo = "https://github.com/CLIUtils/CLI11.git"
 commit = "e0081476ab5ce61a4efc2d8e7f3196a9cb3f137f"

@@ -40,7 +40,7 @@ auto spp::compiler::LowerNames() -> Vec<Str> {
 
 template <typename E>
 auto spp::compiler::FromName(const StrView name) -> Opt<E> {
-  return magic_enum::enum_cast<E>(name, magic_enum::case_insensitive);
+  return FromStd(magic_enum::enum_cast<E>(name, magic_enum::case_insensitive));
 }
 
 auto spp::compiler::ModeName(
