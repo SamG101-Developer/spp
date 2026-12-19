@@ -213,6 +213,16 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
   // Todo: Validate "Void" return type on annotation + test.
 
+  // A "use" takes no annotation but "!cfg", which decides whether it is
+  // compiled at all. They are moved onto the "type" or "cmp" statement it is
+  // converted to, but keep the "use" as their context, so the statement they
+  // were written on is the one checked, not the conversion.
+  if (not _BuiltinResolved) { _ResolveBuiltin(sm); }
+  RaiseIf<SppAnnotationOnUseStatementError>(
+    Builtin != annotation_utils::BuiltinAnnotation::kCfg and
+    (_Ctx->To<UseStatementAst>() != nullptr or _Ctx->To<UseStatementVariableAst>() != nullptr),
+    ERR_ARGS(*this, *_Ctx));
+
   // Convert the target into a function call to ensure it exists a function
   // (previous checks were just for the identifier part).
   auto [op, op_ptr] = MakeUniqueAndRaw<
