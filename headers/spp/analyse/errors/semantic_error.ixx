@@ -119,6 +119,8 @@ use(spp::analyse::errors, struct SppFfiAttributeTypeError);
 use(spp::analyse::errors, struct SppEmptyBodyRequiredError);
 use(spp::analyse::errors, struct SppInvalidBinaryFoldExpressionError);
 use(spp::analyse::errors, struct SppAccessViolationError);
+use(spp::analyse::errors, struct SppImportNotExportedError);
+use(spp::analyse::errors, struct SppAnnotationOnUseStatementError);
 use(spp::analyse::errors, struct SppFunctionOverloadVisibilityMismatchError);
 use(spp::analyse::errors, struct SppMovingEscapingBorrowedMemoryError);
 use(spp::analyse::errors, struct SppMovingCompTimeConstantMemoryError);
@@ -794,6 +796,20 @@ SPP_EXP_CLS struct spp::analyse::errors::SppInvalidBinaryFoldExpressionError fin
 SPP_EXP_CLS struct spp::analyse::errors::SppAccessViolationError final : SemanticError {
   explicit SppAccessViolationError(Ast const &access_site, Ast const &symbol_definition, StrView visibility,
     StrView what);
+};
+
+/// A symbol a "use" brought into another module, named from outside it: a
+/// "use" is private to its module, so the symbol is named from where it is
+/// defined ("defined_as").
+SPP_EXP_CLS struct spp::analyse::errors::SppImportNotExportedError final : SemanticError {
+  explicit SppImportNotExportedError(Ast const &access_site, Ast const &imported_as, StrView defined_as,
+    StrView what);
+};
+
+/// An annotation on a "use", which takes none but "!cfg": what it imports
+/// is always private to its module.
+SPP_EXP_CLS struct spp::analyse::errors::SppAnnotationOnUseStatementError final : SemanticError {
+  explicit SppAnnotationOnUseStatementError(Ast const &annotation, Ast const &use_stmt);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFunctionOverloadVisibilityMismatchError final : SemanticError {

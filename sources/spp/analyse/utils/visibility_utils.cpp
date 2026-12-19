@@ -55,6 +55,12 @@ namespace spp::analyse::utils::visibility_utils {
   /// Who an owner is, for an error: the project or a dependency.
   static auto OwnerText(Opt<Str> const &owner) -> Str;
 
+  /// Where a symbol a "use" brought in is defined, for an error: the end of
+  /// its chain of "use"s, or what the "use" wrote if that is not found yet.
+  static auto ImportedFrom(TypeSymbol const &sym) -> Str;
+
+  static auto ImportedFrom(VariableSymbol const &sym) -> Str;
+
   /// Module-level visibility, which is one rule whatever the
   /// symbol is. Each level widens the one above it, so the
   /// checks are cumulative, not exclusive.
@@ -155,6 +161,10 @@ auto spp::analyse::utils::visibility_utils::IsModuleMemberVisibleImpl(
   using V = asts::utils::Visibility;
   if (meta.IgnoreAccessModifierViolations) { return true; }
   if (ForeignPackage(sym, definition_scope, sm, meta) != nullptr) { return false; }
+
+  // A "use" is private to its module, whatever its annotations: it is not
+  // re-exported, so the symbol is named from where it is defined.
+  if (sym.IsImport()) { return sm.CurrentScope->GetParentModule() == definition_scope.GetParentModule(); }
   if (sym.GetVisibility() == V::kPublic) { return true; }
 
   // Get the module owning the access, and the module owning
@@ -199,7 +209,7 @@ auto spp::analyse::utils::visibility_utils::IsTypeMemberVisibleImpl(
   // A member declared in a "sup" block belongs to the type
   // the block is over ("Self").
   auto const *owner_scope = &type_scope;
-  if (sup_blocks::IsSupBlock(type_scope.AstNode)) {
+  if (sup_blocks::IsSupBlock(FromPtr(type_scope.AstNode))) {
     if (const auto self_sym = type_scope.FindSelfSymbol(true);
       self_sym != nullptr and self_sym->LinkedScope != nullptr) {
       owner_scope = self_sym->LinkedScope->NonGnScope;
@@ -243,9 +253,29 @@ auto spp::analyse::utils::visibility_utils::RaiseIfNotVisible(
   // All the information passed into the function is unified
   // in usage from callers.
   using errors::SppAccessViolationError;
-  RaiseIf<SppAccessViolationError>(
-    not visible,
-    ERR_ARGS(access_ast, *sym.Name, VisibilityName(sym.GetVisibility()), what));
+  using errors::SppImportNotExportedError;
+  if (visible) { return; }
+  if (sym.IsImport()) {
+    const auto defined_as = ImportedFrom(sym);
+    Raise<SppImportNotExportedError>(ERR_ARGS(access_ast, *sym.Name, defined_as, what));
+  }
+  Raise<SppAccessViolationError>(ERR_ARGS(access_ast, *sym.Name, VisibilityName(sym.GetVisibility()), what));
+}
+
+auto spp::analyse::utils::visibility_utils::ImportedFrom(
+  TypeSymbol const &sym) -> Str {
+  auto const *const target = sym.UseTarget();
+  if (target != nullptr and target != &sym and not target->IsImport()) { return target->FqName()->ToString(); }
+  return sym.Alias != nullptr and sym.Alias->Written != nullptr ? sym.Alias->Written->ToString() : sym.Name->ToString();
+}
+
+auto spp::analyse::utils::visibility_utils::ImportedFrom(
+  VariableSymbol const &sym) -> Str {
+  auto const *target = &sym;
+  for (auto seen = Set<VariableSymbol const*>(); target->AliasSymbol != nullptr and seen.insert(target).second;) {
+    target = target->AliasSymbol.get();
+  }
+  return target != &sym ? target->FqName()->ToString() : sym.Name->ToString();
 }
 
 template <typename Symbol>

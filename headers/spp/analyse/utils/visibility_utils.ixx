@@ -67,16 +67,16 @@ namespace spp::analyse::utils::visibility_utils {
     ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Check a module member named from where it is being named is in a package
-  /// that module can name: not an ffi package another owner ships (E120), and
-  /// otherwise its own or one its owner's "spp.toml" declares (E121).
+  /// that module can name: not n ffi package that another owner ships, and
+  /// otherwise its own or one its owner's "spp.toml" declares.
   SPP_EXP_FUN auto CheckPackageAccess(
     VariableSymbol const &sym, Scope const &definition_scope,
     Ast const &access_ast, ScopeManager const &sm,
     CompilerMetaData const &meta) -> void;
 
   /// Check a module member named from where it is being named is in a package
-  /// that module can name: not an ffi package another owner ships (E120), and
-  /// otherwise its own or one its owner's "spp.toml" declares (E121).
+  /// that module can name: not a ffi package that another owner ships, and
+  /// otherwise its own or one its owner's "spp.toml" declares.
   SPP_EXP_FUN auto CheckPackageAccess(
     TypeSymbol const &sym, Scope const &definition_scope, Ast const &access_ast,
     ScopeManager const &sm, CompilerMetaData const &meta) -> void;
