@@ -5,9 +5,9 @@
 #if SPP_DEBUG
 #define VALIDATE_LLVM                                                              \
   {                                                                                \
-    if (ctx != nullptr and ctx->Builder.GetInsertBlock() != nullptr and            \
-        ctx->Builder.GetInsertBlock()->getParent() != nullptr) {                   \
-      const auto validate_func = ctx->Builder.GetInsertBlock()->getParent();       \
+    if (ctx.Builder.GetInsertBlock() != nullptr and                                \
+        ctx.Builder.GetInsertBlock()->getParent() != nullptr) {                    \
+      const auto validate_func = ctx.Builder.GetInsertBlock()->getParent();        \
       auto broken = llvm::verifyFunction(*validate_func, &llvm::errs());           \
       if (broken) {                                                                \
         llvm::errs()                                                               \
