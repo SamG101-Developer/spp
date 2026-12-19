@@ -95,14 +95,14 @@ auto spp::asts::TypeUnaryExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::TypeUnaryExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Analyse the RHS type.
   if (const auto op_ns = Op->To<TypeUnaryExpressionOperatorNamespaceAst>()) {
     const auto type_scope = member_lookup::FindNsSymbolOrError(
       *_AnalysisScope(sm, meta), *op_ns->Ns)->LinkedScope;
     const auto _meta_guard = MetaGuard(meta);
-    meta->TypeAnalysisTypeScope = type_scope;
+    meta.TypeAnalysisTypeScope = type_scope;
     Rhs->Stage7_AnalyseSemantics(sm, meta);
   }
   else {

@@ -25,8 +25,8 @@ use_alias(spp::asts::meta, CompilerMetaData);
 
 SPP_MOD_BEGIN
 spp::analyse::utils::type_join::TypeJoin::TypeJoin(
-  Shared<TypeAst> target, Scope const *target_scope, Ast const *target_site) :
-  _Target{.Site = target_site, .Type = std::move(target), .TypeScope = target_scope} {
+  Shared<TypeAst> target, Opt<Scope const&> target_scope, Opt<Ast const&> target_site) :
+  _Target{.Site = ToPtr(target_site), .Type = std::move(target), .TypeScope = ToPtr(target_scope)} {
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::Give(
@@ -99,7 +99,7 @@ auto spp::analyse::utils::type_join::TypeJoin::Solve() const
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::InstantiateFnValues(
-  JoinedValue const &agreed, ScopeManager *sm, CompilerMetaData *meta) const
+  JoinedValue const &agreed, ScopeManager &sm, CompilerMetaData &meta) const
   -> void {
   if (agreed.Type == nullptr) { return; }
   const auto agreed_ref = TypeRef::Of(*agreed.Type, *agreed.TypeScope);

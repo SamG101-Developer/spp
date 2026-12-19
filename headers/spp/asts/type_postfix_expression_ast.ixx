@@ -47,11 +47,11 @@ SPP_EXP_CLS struct spp::asts::TypePostfixExpressionAst final : TypeAst {
 
   SPP_ATTR_NODISCARD auto Equals(const ExpressionAst &) const -> Ordering override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   SPP_ATTR_NODISCARD auto IsNeverType() const noexcept -> bool override;
 
@@ -71,10 +71,10 @@ SPP_EXP_CLS struct spp::asts::TypePostfixExpressionAst final : TypeAst {
 
 private:
   /// The nested type's symbol ("B" of "A::B"), found in the left-hand side's scope.
-  auto _NestedSymbol(ScopeManager *sm, CompilerMetaData *meta) -> TypeSymbol*;
+  auto _NestedSymbol(ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol*;
 
   /// The left-hand side's symbol ("A" of "A::B"), analysed first.
-  auto _LhsSymbol(ScopeManager *sm, CompilerMetaData *meta) -> TypeSymbol*;
+  auto _LhsSymbol(ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol*;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::TypePostfixExpressionAst)

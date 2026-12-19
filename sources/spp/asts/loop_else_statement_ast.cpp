@@ -55,40 +55,40 @@ auto spp::asts::LoopElseStatementAst::ToString() const -> Str {
 }
 
 auto spp::asts::LoopElseStatementAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Create a scope and analyse the body.
   auto scope_name = ScopeBlockName::FromParts(
     "loop-else-stmt", {}, PosStart());
-  sm->CreateAndMoveIntoNewScope(std::move(scope_name), this);
+  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
   Body->Stage7_AnalyseSemantics(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::LoopElseStatementAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the body for memory issues.
-  sm->MoveToNextScope();
+  sm.MoveToNextScope();
   Body->Stage8_CheckMemory(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::LoopElseStatementAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate code for the body.
-  sm->MoveToNextScope();
+  sm.MoveToNextScope();
   const auto val = Body->Stage11_CodeGen(sm, meta, ctx);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
   return val;
 }
 
 auto spp::asts::LoopElseStatementAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // The type of an else statement is the type of its body.
   return Body->InferType(sm, meta);
 }
 
 auto spp::asts::LoopElseStatementAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return Body->InferTypeRef(sm, meta);
 }
 

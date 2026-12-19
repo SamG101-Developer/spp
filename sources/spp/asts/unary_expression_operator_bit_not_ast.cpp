@@ -56,7 +56,7 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::ToString() const -> Str {
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analysed already: a clone shares the mapped call ("Clone").
   if (_MappedFn != nullptr) { return; }
 
@@ -69,13 +69,13 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The call walks the operand ("WalksOperand").
   _MappedFn->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // Generated as the call, as a binary operator is: "~x" on an
   // integer is "S32::bit_not(x)", whose intrinsic body inlines to
   // a single "xor x, -1".
@@ -83,14 +83,14 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::Stage11_CodeGen(
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Folded as the call: "bit_not" is a "cmp" function on the
   // numbers and "Bool".
   _MappedFn->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Before analysis maps it onto a call (a comp argument waiting
   // for the sup scopes), it keeps its operand's type, which is
   // the "BitNot" class's default "Ret".
@@ -98,7 +98,7 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::InferType(
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return _MappedFn != nullptr ? _MappedFn->InferTypeRef(sm, meta) : Operand->InferTypeRef(sm, meta);
 }
 

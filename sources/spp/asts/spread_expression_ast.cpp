@@ -51,32 +51,32 @@ auto spp::asts::SpreadExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::SpreadExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // A spread may name a pack whole ("(..xs)"); nothing under it may.
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
-    meta->AllowPackWhole, Expr->To<IdentifierAst>() != nullptr);
+    meta.AllowPackWhole, Expr->To<IdentifierAst>() != nullptr);
   Expr->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::SpreadExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   Expr->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::SpreadExpressionAst::Stage11_CodeGen(
-  ScopeManager *, CompilerMetaData *, codegen::LlvmCtx *) -> llvm::Value* {
+  ScopeManager &, CompilerMetaData &, codegen::LlvmCtx &) -> llvm::Value* {
   // Only a template's open pack keeps its spread, and no template is generated.
   Ice(*this, "a spread reached code generation unexpanded");
 }
 
 auto spp::asts::SpreadExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // The tuple's type: the literal holding it takes its elements.
   return Expr->InferType(sm, meta);
 }
 
 auto spp::asts::SpreadExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return Expr->InferTypeRef(sm, meta);
 }
 

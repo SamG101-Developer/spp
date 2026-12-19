@@ -67,15 +67,15 @@ auto spp::asts::LocalVariableDestructureTupleAst::ToString() const -> Str {
 }
 
 auto spp::asts::LocalVariableDestructureTupleAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // A tuple, whose length is its number of type arguments.
   const auto shape = destructure_utils::SequenceShape{
     .CheckAndCount = [&](ExpressionAst const &val, Shared<TypeAst> const &val_type) -> std::size_t {
       RaiseIf<SppVariableTupleDestructureTupleTypeMismatchError>(
-        not type_predicates::IsTypeTuple(TypeRef::ForKindCheck(*val_type, *sm->CurrentScope), *sm->CurrentScope),
+        not type_predicates::IsTypeTuple(TypeRef::ForKindCheck(*val_type, *sm.CurrentScope), *sm.CurrentScope),
         ERR_ARGS(*this, val, *val_type));
-      return TypeRef::Of(*val_type, *sm->CurrentScope).Symbol->TypeArgRefs().size();
+      return TypeRef::Of(*val_type, *sm.CurrentScope).Symbol->TypeArgRefs().size();
     },
     .RaiseSizeMismatch = [&](const std::size_t lhs, ExpressionAst const &val, const std::size_t rhs) {
       Raise<SppVariableTupleDestructureTupleSizeMismatchError>(ERR_ARGS(*this, lhs, val, rhs));

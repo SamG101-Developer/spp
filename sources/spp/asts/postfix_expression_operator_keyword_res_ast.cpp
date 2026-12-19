@@ -96,7 +96,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::ToString() const -> Str 
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Already analysed => return early.
   IMPORT_UTILS;
   if (_MappedFn != nullptr) { return; }
@@ -104,9 +104,9 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
   // Check the left-hand-side is a generator type (for specific errors).
   const auto lhs = Lhs;
   const auto gen = marker_sups::FindGenSup(
-    lhs->InferTypeRef(sm, meta), *sm->CurrentScope, *lhs, [&] { return lhs->InferType(sm, meta); },
+    lhs->InferTypeRef(sm, meta), *sm.CurrentScope, *lhs, [&] { return lhs->InferType(sm, meta); },
     "resume expression");
-  marker_sups::EnforceYieldTypeWithoutGenDone(gen, *sm->CurrentScope, *lhs, "resume expression");
+  marker_sups::EnforceYieldTypeWithoutGenDone(gen, *sm.CurrentScope, *lhs, "resume expression");
   _GenRef = MakeShared<TypeRef>(gen);
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
@@ -115,12 +115,12 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // The generator, when it is a named one. A borrow yielded by an
   // unnamed one cannot be resumed past, as nothing names it again.
   auto const *const lhs_name = Lhs->To<IdentifierAst>();
-  auto *const gen_sym = lhs_name != nullptr ? sm->CurrentScope->FindVarSymbolOutermost(*lhs_name).first : nullptr;
+  auto *const gen_sym = lhs_name != nullptr ? sm.CurrentScope->FindVarSymbolOutermost(*lhs_name).first : nullptr;
 
   // Resuming the generator ends every borrow it yielded before:
   // a borrow into its frame ("gen &a" of a local) is left
@@ -129,11 +129,11 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // as using memory moved by this resume. Each is a loan on the
   // generator, held by the binding it went to (a name rebound
   // since is a new symbol, holding nothing).
-  auto &loans = memory_state::LoansOf(*sm->CurrentScope);
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   if (gen_sym != nullptr) {
     loans |= genex::actions::remove_if([&](auto const &loan) {
       const auto ends = loan.Yielded and memory_state::RootOf(loan) == gen_sym;
-      if (ends) { memory_state::StateOf(*sm->CurrentScope, *loan.Holder).MovedBy(*this); }
+      if (ends) { memory_state::StateOf(*sm.CurrentScope, *loan.Holder).MovedBy(*this); }
       return ends;
     });
   }
@@ -146,19 +146,19 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // into the generator's frame. It may point into what the
   // generator borrows too ("gen &self.s"), so it holds those loans
   // as well: moving the owner is refused while it is used.
-  const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm->CurrentScope, *meta) : nullptr;
+  const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta) : nullptr;
   if (holder != nullptr) {
     if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
       loans.emplace_back(memory_state::Loan{
-        .Borrowed = regions::PlaceAtOf(*Lhs, *sm->CurrentScope), .IsMut = yield_ref.Conv == ConventionTag::MUT,
-        .Holder = holder, .Yielded = true, .Pending = mem_utils::IsBeingDeclared(holder, *meta)});
+        .Borrowed = regions::PlaceAtOf(*Lhs, *sm.CurrentScope), .IsMut = yield_ref.Conv == ConventionTag::MUT,
+        .Holder = holder, .Yielded = true, .Pending = mem_utils::IsBeingDeclared(FromPtr(holder), meta)});
       memory_state::ShareLoans(loans, *gen_sym, *holder, true);
     }
   }
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // The three-step operation for the "res" operation is to
   // store the potential argument into the send slot of the
@@ -177,14 +177,14 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
   const auto lhs_type_sym = lhs_ref.Symbol;
   if (lhs_type_sym == nullptr or lhs_type_sym->LlvmInfo->LlvmType == nullptr) {
-    Ice(*this, *sm->CurrentScope, "a resumed generator-typed value has no layout, so no coroutine handle to resume");
+    Ice(*this, *sm.CurrentScope, "a resumed generator-typed value has no layout, so no coroutine handle to resume");
   }
-  const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(lhs_ref.WithoutConvention(), *sm->CurrentScope)
+  const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(lhs_ref.WithoutConvention(), *sm.CurrentScope)
     ? llvm_generator_addr
     : codegen::EmitPartPtr(
       lhs_type_sym->LlvmInfo->LlvmType, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot",
       ctx);
-  const auto llvm_handle = ctx->Builder.CreateLoad(ctx->Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
+  const auto llvm_handle = ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
   auto llvm_generator_env = MakeUnique<codegen::LlvmGenerator>();
   llvm_generator_env->Handle = llvm_handle;
   llvm_generator_env->State = codegen::GetLlvmGeneratorStateFromHandle(llvm_handle, ctx);
@@ -194,10 +194,10 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // and storing those into a narrower binding writes past it.
   auto const &gen = *_GenRef;
   const auto yield_ref = marker_sups::GenYieldOf(gen);
-  const auto is_once = marker_sups::IsGenOnce(gen, *sm->CurrentScope);
+  const auto is_once = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
   const auto llvm_yield_ty = codegen::GetLlvmTypeOf(yield_ref, ctx);
 
-  const auto send_ref = marker_sups::GenSendOf(gen, *sm->CurrentScope);
+  const auto send_ref = marker_sups::GenSendOf(gen, *sm.CurrentScope);
   const auto llvm_send_ty = codegen::GetLlvmTypeOf(send_ref, ctx);
   const auto llvm_gen_state_ty = codegen::CreateLlvmGeneratorStateType(llvm_yield_ty, llvm_send_ty, ctx);
 
@@ -218,16 +218,16 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
       llvm_generator_env->State, llvm_gen_state_ty, codegen::LlvmGeneratorStateStructFields::SEND_SLOT,
       "gen.send.slot", ctx);
     const auto llvm_send_value = codegen::CoerceToSlot(
-      (*send_arg)->Stage11_CodeGen(sm, meta, ctx), send_ref, (*send_arg)->InferTypeRef(sm, meta), *sm,
+      (*send_arg)->Stage11_CodeGen(sm, meta, ctx), send_ref, (*send_arg)->InferTypeRef(sm, meta), sm,
       "gen.send.coerce", ctx);
-    ctx->Builder.CreateStore(llvm_send_value, llvm_send_slot);
+    ctx.Builder.CreateStore(llvm_send_value, llvm_send_slot);
   }
 
   const auto read_yielded_val = [&] {
     const auto llvm_yield_slot = codegen::GetLlvmGeneratorSlotPtr(
       llvm_generator_env->State, llvm_gen_state_ty, codegen::LlvmGeneratorStateStructFields::YIELD_SLOT,
       "gen.yield.slot", ctx);
-    return ctx->Builder.CreateLoad(llvm_yield_ty, llvm_yield_slot, "gen.yield.value");
+    return ctx.Builder.CreateLoad(llvm_yield_ty, llvm_yield_slot, "gen.yield.value");
   };
 
   // Generators are lazy: creating one runs nothing, and each resumption runs the body on to its next "gen", so the
@@ -235,8 +235,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // finished case to report.
   const auto resume = [&] {
     const auto coro_resume = llvm::Intrinsic::getOrInsertDeclaration(
-      ctx->Module.get(), llvm::Intrinsic::coro_resume);
-    ctx->Builder.CreateCall(
+      ctx.Module.get(), llvm::Intrinsic::coro_resume);
+    ctx.Builder.CreateCall(
       coro_resume, {llvm_generator_env->Handle},
       codegen::CfiGenCallBundles(gen, codegen::CoroEdge::Resume, ctx));
   };
@@ -247,20 +247,20 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
 
   // A coroutine parked on its final suspend must not be resumed again, so completion is tested both before resuming
   // (finished last time) and after (finished this time); either way there is no value, and the answer is "GenDone".
-  const auto llvm_func_target = ctx->Builder.GetInsertBlock()->getParent();
-  const auto resume_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.resume", llvm_func_target);
-  const auto yielded_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.yielded", llvm_func_target);
-  const auto exhausted_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.exhausted", llvm_func_target);
-  const auto joined_bb = llvm::BasicBlock::Create(*ctx->Context, "gen.joined", llvm_func_target);
-  const auto llvm_was_done = ctx->Builder.CreateIntrinsic(
+  const auto llvm_func_target = ctx.Builder.GetInsertBlock()->getParent();
+  const auto resume_bb = llvm::BasicBlock::Create(*ctx.Context, "gen.resume", llvm_func_target);
+  const auto yielded_bb = llvm::BasicBlock::Create(*ctx.Context, "gen.yielded", llvm_func_target);
+  const auto exhausted_bb = llvm::BasicBlock::Create(*ctx.Context, "gen.exhausted", llvm_func_target);
+  const auto joined_bb = llvm::BasicBlock::Create(*ctx.Context, "gen.joined", llvm_func_target);
+  const auto llvm_was_done = ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_done, {}, {llvm_generator_env->Handle}, {}, "gen.was.done");
-  ctx->Builder.CreateCondBr(llvm_was_done, exhausted_bb, resume_bb);
+  ctx.Builder.CreateCondBr(llvm_was_done, exhausted_bb, resume_bb);
 
-  ctx->Builder.SetInsertPoint(resume_bb);
+  ctx.Builder.SetInsertPoint(resume_bb);
   resume();
-  const auto llvm_done = ctx->Builder.CreateIntrinsic(
+  const auto llvm_done = ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_done, {}, {llvm_generator_env->Handle}, {}, "gen.done");
-  ctx->Builder.CreateCondBr(llvm_done, exhausted_bb, yielded_bb);
+  ctx.Builder.CreateCondBr(llvm_done, exhausted_bb, yielded_bb);
 
   // The result type is "Yield or GenDone", so both edges
   // tag their way into it. A yield type that is itself a
@@ -270,17 +270,17 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   const auto res_ref = InferTypeRef(sm, meta);
   const auto llvm_res_ty = codegen::GetLlvmTypeOf(res_ref, ctx);
   const auto done_type = generate::common_types::GenDone(PosStart());
-  const auto yield_tag = codegen::GetVariantIndexOfMember(res_ref, yield_ref, *sm->CurrentScope);
-  const auto yield_is_variant = type_predicates::IsTypeVariant(yield_ref, *sm->CurrentScope);
+  const auto yield_tag = codegen::GetVariantIndexOfMember(res_ref, yield_ref, *sm.CurrentScope);
+  const auto yield_is_variant = type_predicates::IsTypeVariant(yield_ref, *sm.CurrentScope);
   const auto done_tag = codegen::GetVariantIndexOfMember(
-    res_ref, TypeRef::Of(*done_type, *sm->CurrentScope), *sm->CurrentScope);
+    res_ref, TypeRef::Of(*done_type, *sm.CurrentScope), *sm.CurrentScope);
 
   const auto bad_shape_msg = Str(
     "The result of a resumption is not the \"Yield or GenDone\" "
     "variant it has to be, so there is no discriminant "
     "to tag the yielded value or the finished case into");
   if (llvm_res_ty == nullptr or (not yield_tag.has_value() and not yield_is_variant) or not done_tag.has_value()) {
-    Ice(*this, *sm->CurrentScope, bad_shape_msg);
+    Ice(*this, *sm.CurrentScope, bad_shape_msg);
   }
 
   // Both edges write the one result slot, and the join loads it
@@ -291,27 +291,27 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   const auto llvm_res_slot = codegen::LlvmEntryAlloca(llvm_res_ty, "gen.res.slot", ctx);
 
   // The resumption just made put this value in the slot.
-  ctx->Builder.SetInsertPoint(yielded_bb);
+  ctx.Builder.SetInsertPoint(yielded_bb);
   const auto llvm_yielded_val = read_yielded_val();
   if (yield_tag.has_value()) {
     codegen::StoreVariant(llvm_res_slot, llvm_yielded_val, llvm_res_ty, *yield_tag, "gen.some", ctx);
   }
   else {
-    ctx->Builder.CreateStore(
-      codegen::CoerceToSlot(llvm_yielded_val, res_ref, yield_ref, *sm, "gen.some", ctx), llvm_res_slot);
+    ctx.Builder.CreateStore(
+      codegen::CoerceToSlot(llvm_yielded_val, res_ref, yield_ref, sm, "gen.some", ctx), llvm_res_slot);
   }
-  ctx->Builder.CreateBr(joined_bb);
+  ctx.Builder.CreateBr(joined_bb);
 
-  ctx->Builder.SetInsertPoint(exhausted_bb);
+  ctx.Builder.SetInsertPoint(exhausted_bb);
   codegen::StoreVariant(llvm_res_slot, nullptr, llvm_res_ty, *done_tag, "gen.done", ctx);
-  ctx->Builder.CreateBr(joined_bb);
+  ctx.Builder.CreateBr(joined_bb);
 
-  ctx->Builder.SetInsertPoint(joined_bb);
-  return ctx->Builder.CreateLoad(llvm_res_ty, llvm_res_slot, "gen.res");
+  ctx.Builder.SetInsertPoint(joined_bb);
+  return ctx.Builder.CreateLoad(llvm_res_ty, llvm_res_slot, "gen.res");
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The "Yield" argument of what the mapped ".send()"
   // returns ("InferType").
   return _MappedFn->InferTypeRef(sm, meta).Symbol->TypeArgRef("Yield");

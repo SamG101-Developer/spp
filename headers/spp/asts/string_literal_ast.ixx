@@ -46,19 +46,19 @@ SPP_EXP_CLS struct spp::asts::StringLiteralAst final : LiteralAst {
   /// Emit the decoded bytes as a global string, and the view over them as a
   /// constant global of its own, rather than rebuilding it at every use.
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx) -> llvm::Value* override;
+    ScopeManager &sm, CompilerMetaData &meta,
+    LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The "&StrView" type, or "&View[U8]" with the byte prefix; built and
   /// analysed once, and handed out as a copy.
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   /// The type ref version of the standard type inference, for internal type
   /// logic which relies on TypeRef instantiations. "&StrView" is answered
   /// directly; "&View[U8]" goes through "InferType", which may instantiate it.
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// The literal's decoded value: its bytes with the quotes removed and the
   /// escape sequences resolved.

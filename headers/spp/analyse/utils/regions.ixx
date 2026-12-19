@@ -46,7 +46,7 @@ namespace spp::analyse::utils::regions {
     Opt<Place> Of;
 
     PlaceAt();
-    PlaceAt(Ast const *site, Opt<Place> of);
+    PlaceAt(Ast const &site, Opt<Place> of);
     PlaceAt(PlaceAt const &);
     PlaceAt(PlaceAt &&) noexcept;
     auto operator=(PlaceAt const &) -> PlaceAt&;
@@ -101,7 +101,7 @@ namespace spp::analyse::utils::regions {
   /// Check if an ast is an attribute access ("a.b") whose outermost part names
   /// a variable. Assignment and moves apply the attribute mutability/memory
   /// rules to it.
-  SPP_EXP_FUN auto IsAttr(Ast const *expr, ScopeManager const *sm) -> bool;
+  SPP_EXP_FUN auto IsAttr(Ast const &expr, ScopeManager const &sm) -> bool;
 
   /// The type of the place "steps" names after "count" of its
   /// steps ("type_members::GetAllParts"), and the scope it
@@ -117,5 +117,5 @@ namespace spp::analyse::utils::regions {
   /// The first part left over is written to "unaccounted".
   SPP_EXP_FUN auto RegionConsumed(
     Place const &region, TypeRef const &type, Scope const &scope, Vec<PlaceAt> const &moves,
-    Str *unaccounted = nullptr, bool descend_regardless = false) -> bool;
+    Opt<Str&> unaccounted = Nullopt, bool descend_regardless = false) -> bool;
 }

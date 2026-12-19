@@ -150,25 +150,25 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   ~FunctionPrototypeAst() override;
 
-  auto Stage1_PreProcess(Ast *ctx) -> void override;
+  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage5_LoadSupScopes(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage10_PreCodeGen(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The linkage name an "!ffi" function is declared under:
   /// the "symbol" argument of its annotation, which is the
@@ -275,7 +275,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// Mark this prototype required when it is a substitution of a generic function ("GenericSubstitution::IsRequired"),
   /// and queue its template for the monomorphisation stage the first time. Called on whatever a call resolved to:
   /// nothing for a prototype that is no substitution.
-  auto RequireGnSubstitution(Ast const *at = nullptr, Scope *in = nullptr) const -> void;
+  auto RequireGnSubstitution(Opt<Ast const&> at = Nullopt, Opt<Scope&> in = Nullopt) const -> void;
 
   /// Find the substitution of this prototype whose arguments have
   /// this identity ("GenericSubstitution::ArgsId"), required
@@ -291,7 +291,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// The scope manager is used for its global scope only -
   /// each instantiation is analysed through a manager rooted
   /// at its own scope.
-  auto AnalysePendingGnSubstitutions(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto AnalysePendingGnSubstitutions(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Analyse this prototype ahead of the stage 7 walk, if the walk has not reached it yet: a comp-time fold run in
   /// stage 7 ("[x; f()]", "A[f()]") resolves the callee's body, which only holds what stage 7 desugars ("1 + 2" as
@@ -300,12 +300,12 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// it. One still being analysed (a body folding a call to itself) cannot be resolved, so "site" is raised as
   /// non-constant.
   auto AnalyseAhead(
-    Ast const &site, ScopeManager const *sm, CompilerMetaData const *meta) -> void;
+    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
-  static auto AnalysePendingDefaults(ScopeManager *sm) -> void;
+  static auto AnalysePendingDefaults(ScopeManager &sm) -> void;
   static auto ClearPendingDefaults() -> void;
 
-  auto SetNonGnImpl(FunctionPrototypeAst *impl) -> void;
+  auto SetNonGnImpl(FunctionPrototypeAst &impl) -> void;
 
   SPP_ATTR_NODISCARD auto GetNonGnImpl() const -> FunctionPrototypeAst*;
 
@@ -316,13 +316,13 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// is how a chain of them is followed ("RequestedBy").
   SPP_ATTR_NODISCARD static auto AnalysingGnSubstitution() -> GenericSubstitution const*;
 
-  auto MarkAsAnnotation(AnnotationAst *definition) -> void;
+  auto MarkAsAnnotation(AnnotationAst &definition) -> void;
 
   SPP_ATTR_NODISCARD auto GetAnnotationInfo() const -> analyse::utils::annotation_utils::AnnotationInfo*;
 
   virtual auto GenerateLlvmDeclaration(
-    ScopeManager *sm,
-    LlvmCtx *ctx)
+    ScopeManager &sm,
+    LlvmCtx &ctx)
     -> Shared<LlvmFnWrapper>;
 
   virtual auto IsCoroutine() const -> bool = 0;
@@ -344,21 +344,21 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 protected:
   /// Stage 7 of the signature: the parameters, return type and generic parameters, leaving the function's scope
   /// open for the body.
-  auto _AnalyseSignature(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _AnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// What a kind of function checks of its body, before and after it is analysed, in the body's context ("EnterFn").
-  virtual auto _BeforeBody(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  virtual auto _BeforeBody(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  virtual auto _AfterBody(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  virtual auto _AfterBody(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// What a kind of function emits before its parameters, its body, and after the body, in stage 11; the defaults
   /// are a subroutine's (nothing; the implementation; the end's drops and a terminator).
-  virtual auto _EmitPrologue(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+  virtual auto _EmitPrologue(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
-  virtual auto _EmitBody(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+  virtual auto _EmitBody(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   virtual auto _EmitEpilogue(
-    llvm::BasicBlock &entry_bb, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+    llvm::BasicBlock &entry_bb, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   /// The return type a body is checked against and coerced into ("ret", the "ReturnType" or the "LoweredReturnType"):
   /// the qualified name, as written.
@@ -367,13 +367,13 @@ protected:
   /// Called by "Stage8_CheckMemory" once the parameters are checked and before the body is, in the function's scope:
   /// what holds at the function's start. Nothing for a subroutine; a coroutine records what its frame owns there.
   virtual auto Stage8_AfterParams(
-    ScopeManager *sm, CompilerMetaData *meta) -> void;
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The memory check of the parameters, "Stage8_AfterParams", the body, and the body's end (unless nothing written in
   /// S++ is there to consume the parameters, or the body diverges), in the function's scope. Shared by the prototype
   /// and each of its generic instantiations, so neither misses a step the other takes.
   auto _CheckBodyMemory(
-    ScopeManager *sm, CompilerMetaData *meta) -> void;
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// What "Clone" copies besides the children it constructs the copy from: the analysed annotation state, the
   /// original body, the context, scope and lowered function, and the variadic pack type. Re-parents the copy's
@@ -401,7 +401,7 @@ protected:
   /// Step the walk over this prototype's scopes when "AnalyseAhead" has already analysed it, returning whether it
   /// did. The start of each subclass's stage 7.
   auto _SkipIfAnalysedAhead(
-    ScopeManager *sm) -> bool;
+    ScopeManager &sm) -> bool;
 
   /// The LLVM generated function for this prototype. This is
   /// set during the first pass of code generation, and used
@@ -427,7 +427,7 @@ protected:
   /// for the prototype itself in Stage6, and any generic
   /// substitutions of it. The scope manager must be positioned
   /// on this prototype's own scope.
-  auto _InstallLoweredImpl(ScopeManager *sm) -> void;
+  auto _InstallLoweredImpl(ScopeManager &sm) -> void;
 
   /// Mint the destructor an instantiation of a builtin will call,
   /// if "sub_proto" (the instantiation just analysed) is a builtin
@@ -441,10 +441,10 @@ protected:
   /// bound.
   static auto _EnsureBuiltinRequirements(
     FunctionPrototypeAst const &sub_proto, ScopeManager &tm,
-    CompilerMetaData *meta, Ast const *at) -> void;
+    CompilerMetaData &meta, Opt<Ast const&> at) -> void;
 
   SPP_ATTR_NODISCARD auto _IsPureGn(
-    ScopeManager *sm, LlvmCtx const *ctx) const
+    ScopeManager &sm, LlvmCtx const &ctx) const
     -> Tup<bool, llvm::Type*, Vec<llvm::Type*>>;
 
   /// Emit the body of every instantiation registered against
@@ -454,7 +454,7 @@ protected:
   /// template emits nothing of its own but is exactly where
   /// the instantiations that do are registered.
   auto _CodeGenGnSubstitutions(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+    ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::FunctionPrototypeAst)

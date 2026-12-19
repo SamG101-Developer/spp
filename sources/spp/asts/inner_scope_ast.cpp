@@ -92,25 +92,25 @@ auto spp::asts::InnerScopeAst<T>::ToString() const -> Str {
 
 template <typename T>
 auto spp::asts::InnerScopeAst<T>::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Add all the expressions/statements into the current scope.
-  sm->MoveToNextScope();
-  // SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  // SPP_ASSERT(sm.CurrentScope == _Scope);
 
   // Each member at its own line, for the debug info.
   for (auto const &m : Members) {
-    codegen::SetDebugLocation(*ctx, m->PosStart());
+    codegen::SetDebugLocation(ctx, m->PosStart());
     m->Stage11_CodeGen(sm, meta, ctx);
   }
 
   // Need to add a "return void" if the final member isn't a
   // RetStatementAst.
   if (Members.empty() or Members.back()->template To<RetStatementAst>() == nullptr) {
-    ctx->Builder.CreateRetVoid();
+    ctx.Builder.CreateRetVoid();
   }
 
   // Exit the scope.
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 

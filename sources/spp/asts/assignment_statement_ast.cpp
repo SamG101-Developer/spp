@@ -95,7 +95,7 @@ auto spp::asts::AssignmentStatementAst::ToString() const -> Str {
 
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Each target takes one value: the parser reads both sides as independent
@@ -108,17 +108,17 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
   // helper to allow a "move-looking" ast on the left side.
   for (auto const &lhs_expr : Lhs) {
     const auto _meta_guard = MetaGuard(meta);
-    meta->AllowMoveDeref = asts::IsDeref(lhs_expr.get());
+    meta.AllowMoveDeref = asts::IsDeref(*lhs_expr);
     lhs_expr->Stage7_AnalyseSemantics(sm, meta);
 
     // A "case" subject in a branch that narrowed it is a view of one member of its variant ("o" under "is Some(..)"):
     // writing all of it may change the member the branch reads it as. A field written through it keeps the member.
     auto const *const id = lhs_expr->To<IdentifierAst>();
-    auto const *const sym = id != nullptr ? sm->CurrentScope->FindVarSymbol(id) : nullptr;
+    auto const *const sym = id != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(id)) : nullptr;
     if (sym != nullptr and regions::IsView(*sym) and not sym->ViewSteps.empty()) {
-      const auto root_ref = sym->ViewRoot->TypeRefIn(*sm->CurrentScope);
+      const auto root_ref = sym->ViewRoot->TypeRefIn(*sm.CurrentScope);
       RaiseIf<SppNarrowedSubjectAssignedError>(
-        type_members::VariantMemberAt(root_ref, sym->ViewSteps.back(), *sm->CurrentScope).has_value(),
+        type_members::VariantMemberAt(root_ref, sym->ViewSteps.back(), *sm.CurrentScope).has_value(),
         ERR_ARGS(*sym->ViewRoot->Name, *lhs_expr));
     }
   }
@@ -128,8 +128,8 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
 
     // Handle return type overloading matching from the lhs elem type (already
     // analysed above), before the rhs call resolves its overload.
-    if (asts::IsFuncCall(rhs_expr.get())) {
-      meta->ReturnTypeOverloadResolverType = MakeShared<TypeRef>(Lhs[i]->InferTypeRef(sm, meta));
+    if (asts::IsFuncCall(*rhs_expr)) {
+      meta.ReturnTypeOverloadResolverType = MakeShared<TypeRef>(Lhs[i]->InferTypeRef(sm, meta));
     }
 
     // Analyse the RHS expression, with its target bound.
@@ -138,8 +138,8 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
   }
 
   // For each assignment, get the outermost symbol of the expression.
-  auto lhs_syms = Lhs | genex::views::transform([sm](auto const &x) {
-    return sm->CurrentScope->FindVarSymbolOutermost(*x);
+  auto lhs_syms = Lhs | genex::views::transform([&sm](auto const &x) {
+    return sm.CurrentScope->FindVarSymbolOutermost(*x);
   });
 
   // Full mutation checks, for identifiers, attribute accesses, mutable/
@@ -152,19 +152,19 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
 
     // Attribute assignment (ie "x.y = z") requires an outermost "mut" symbol,
     // or one borrowed other than immutably.
-    if (regions::IsAttr(lhs_expr, sm)) {
-      auto const &state = memory_state::StateOf(*sm->CurrentScope, *lhs_sym);
+    if (regions::IsAttr(*lhs_expr, sm)) {
+      auto const &state = memory_state::StateOf(*sm.CurrentScope, *lhs_sym);
       RaiseIf<SppInvalidMutationError>(
         not(lhs_sym->MemInfo->AstBorrowed or lhs_sym->IsMutable),
         ERR_ARGS(*lhs_sym->Name, *TokAssign, *state.AstInitialization, "immutable outer sym"));
       RaiseIf<SppInvalidMutationError>(
-        lhs_sym->TypeRefIn(*sm->CurrentScope).Conv == ConventionTag::REF,
+        lhs_sym->TypeRefIn(*sm.CurrentScope).Conv == ConventionTag::REF,
         ERR_ARGS(*lhs_sym->Name, *TokAssign, *state.AstInitialization, "immutable borrow"));
     }
 
     // Dereference assignment (ie "x@ = y") writes through a borrow, so the
     // borrow being dereferenced must be &mut.
-    if (IsDeref(lhs_expr)) {
+    if (IsDeref(*lhs_expr)) {
       const auto borrow_ref = lhs_expr->To<PostfixExpressionAst>()->Lhs->InferTypeRef(sm, meta);
       RaiseIf<SppInvalidMutationError>(
         borrow_ref.IsBorrowed() and borrow_ref.Conv != ConventionTag::MUT,
@@ -175,7 +175,7 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
     // type comparison function. The types written out only for the error.
     const auto lhs_ref = lhs_expr->InferTypeRef(sm, meta);
     const auto rhs_ref = rhs_expr->InferTypeRef(sm, meta);
-    if (not type_compare::Assignable(lhs_ref, rhs_ref, *sm->CurrentScope, *sm->CurrentScope)) {
+    if (not type_compare::Assignable(lhs_ref, rhs_ref, *sm.CurrentScope, *sm.CurrentScope)) {
       const auto lhs_type = lhs_expr->InferType(sm, meta);
       const auto rhs_type = rhs_expr->InferType(sm, meta);
       Raise<SppTypeMismatchError>(ERR_ARGS(*lhs_expr, *lhs_type, *rhs_expr, *rhs_type));
@@ -189,18 +189,18 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
 
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::errors;
   using namespace spp::analyse::utils;
 
   // For each assignment, check the memory status and resolve any partial-moves
   // or full moves.
-  auto lhs_syms = Lhs | genex::views::transform([sm](auto const &x) {
-    return sm->CurrentScope->FindVarSymbolOutermost(*x);
+  auto lhs_syms = Lhs | genex::views::transform([&sm](auto const &x) {
+    return sm.CurrentScope->FindVarSymbolOutermost(*x);
   }) | genex::to<Vec>();
 
   _Drops.Overwrite.assign(Lhs.size(), Nullopt);
-  auto &loans = memory_state::LoansOf(*sm->CurrentScope);
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   const auto targets = genex::views::zip(
     genex::views::iota(0uz, Lhs.size()),
     Lhs | genex::views::ptr,
@@ -210,13 +210,13 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
   for (auto const &[i, lhs_expr, rhs_expr, lhs_sym_and_scope] : targets) {
     auto const &[lhs_sym, _] = lhs_sym_and_scope;
     const auto is_id = lhs_expr->To<IdentifierAst>() != nullptr;
-    const auto is_attr = regions::IsAttr(lhs_expr, sm);
+    const auto is_attr = regions::IsAttr(*lhs_expr, sm);
 
     // Partially validate the memory of the right-hand-side expression, if it is
     // an attribute being set. Don't mark the move, but do some checks before
     // calling the internal memory checker on the postfix expression.
     mem_utils::ValidateSymbolMemory(
-      *rhs_expr, *TokAssign, *sm, meta,
+      *rhs_expr, *TokAssign, sm, meta,
       {.CheckMove = is_attr, .CheckPartialMove = false, .MarkMoves = false});
 
     // When we assign a replacement value, we need to release the loans that
@@ -232,7 +232,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     {
       const auto _meta_guard = MetaGuard(meta);
       _BindTarget(i, sm, meta);
-      meta->AssignmentTargetSymbol = is_id ? lhs_sym : nullptr;
+      meta.AssignmentTargetSymbol = is_id ? lhs_sym : nullptr;
       rhs_expr->Stage8_CheckMemory(sm, meta);
     }
 
@@ -247,7 +247,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     // "EnforceBorrowsOutliveHolder" below weighs the destination against those
     // loans rather than refusing the move on sight.
     mem_utils::ValidateSymbolMemory(
-      *rhs_expr, *TokAssign, *sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
+      *rhs_expr, *TokAssign, sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
   }
 
   // Every value is read before any target is written, as code generation does,
@@ -257,16 +257,16 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
   for (auto const &[i, lhs_expr, rhs_expr, lhs_sym_and_scope] : targets) {
     auto const &[lhs_sym, _] = lhs_sym_and_scope;
     const auto is_id = lhs_expr->To<IdentifierAst>() != nullptr;
-    const auto is_attr = regions::IsAttr(lhs_expr, sm);
+    const auto is_attr = regions::IsAttr(*lhs_expr, sm);
     const auto lhs_state = [&]() -> memory_state::MemoryState& {
-      return memory_state::StateOf(*sm->CurrentScope, *lhs_sym);
+      return memory_state::StateOf(*sm.CurrentScope, *lhs_sym);
     };
 
     // Writing over a value that a live coroutine, future or iterator borrows
     // changes what that borrow points at, just as moving it out would, and is
     // refused the same way.
     if (is_attr or is_id) {
-      borrows::ConflictWithLoansOn(loans, *lhs_sym, *lhs_expr, *sm);
+      borrows::ConflictWithLoansOn(loans, *lhs_sym, *lhs_expr, sm);
     }
 
     // For an attribute-based left-hand-side, we ensure that the object is valid
@@ -274,26 +274,26 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     // part still holds is dropped before it is written over.
     if (is_attr) {
       mem_utils::ValidateSymbolMemory(
-        *lhs_expr, *TokAssign, *sm, meta,
+        *lhs_expr, *TokAssign, sm, meta,
         {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false, .IsPlaceWritten = true});
-      _Drops.Overwrite[i] = drop_utils::OwnedBeforeWrite(lhs_sym, *lhs_expr, *sm, meta);
+      _Drops.Overwrite[i] = drop_utils::OwnedBeforeWrite(FromPtr(lhs_sym), *lhs_expr, sm, meta);
 
       // Writing something that is no place (a temporary's attribute) puts
       // nothing back.
-      if (const auto written = regions::PlaceOf(*lhs_expr, *sm->CurrentScope)) {
+      if (const auto written = regions::PlaceOf(*lhs_expr, *sm.CurrentScope)) {
         lhs_state().RemovePartialMoves(*written);
       }
     }
 
     // Writing through a dereference ("x@ = ..") writes over whatever the borrow
     // points at, and uses the borrow.
-    else if (IsDeref(lhs_expr)) {
+    else if (IsDeref(*lhs_expr)) {
       if (const auto borrow = lhs_expr->To<PostfixExpressionAst>()->Lhs->To<IdentifierAst>()) {
-        if (const auto borrow_sym = sm->CurrentScope->FindVarSymbol(borrow)) {
-          borrows::RaiseIfConflictedUse(*borrow_sym, *sm->CurrentScope);
+        if (const auto borrow_sym = sm.CurrentScope->FindVarSymbol(FromPtr(borrow))) {
+          borrows::RaiseIfConflictedUse(*borrow_sym, *sm.CurrentScope);
         }
       }
-      _Drops.Overwrite[i] = drop_utils::OwnedBeforeWrite(nullptr, *lhs_expr, *sm, meta);
+      _Drops.Overwrite[i] = drop_utils::OwnedBeforeWrite(Nullopt, *lhs_expr, sm, meta);
     }
 
     // Otherwise, resolve the moved identifier's memory status to the
@@ -313,22 +313,22 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
           *lhs_sym->Name, *TokAssign,
           *(state.AstInitialization != nullptr ? state.AstInitialization : state.AstMoved), "immutable sym"));
 
-      _Drops.Overwrite[i] = drop_utils::OwnedOnPath(*lhs_sym, lhs_state(), *sm->CurrentScope, *this, *sm, meta);
+      _Drops.Overwrite[i] = drop_utils::OwnedOnPath(*lhs_sym, lhs_state(), *sm.CurrentScope, *this, sm, meta);
       lhs_state().InitializedBy(*this);
     }
 
     // A holder moved in whole ("x = c", "x = (c, 1)") hands its loans to the
     // name it is moved into.
     if (is_id and lhs_sym != nullptr) {
-      for (auto const *from : mem_utils::HoldersMovedIn(*rhs_expr, *sm->CurrentScope)) {
+      for (auto const *from : mem_utils::HoldersMovedIn(*rhs_expr, *sm.CurrentScope)) {
         if (from != lhs_sym) { memory_state::TransferLoans(loans, *from, *lhs_sym); }
       }
     }
 
     // What the value borrows has to outlive what now holds it.
     if (lhs_sym != nullptr) {
-      const auto rhs_outermost = sm->CurrentScope->FindVarSymbolOutermost(*rhs_expr).first;
-      borrows::EnforceBorrowsOutliveHolder(*lhs_sym, rhs_outermost, *this, *sm);
+      const auto rhs_outermost = sm.CurrentScope->FindVarSymbolOutermost(*rhs_expr).first;
+      borrows::EnforceBorrowsOutliveHolder(*lhs_sym, FromPtr(rhs_outermost), *this, sm);
     }
   }
 }
@@ -340,14 +340,14 @@ auto spp::asts::AssignmentStatementAst::_DropsOldAt(
 }
 
 auto spp::asts::AssignmentStatementAst::_BindTarget(
-  const std::size_t i, ScopeManager *sm, CompilerMetaData *meta) const -> void {
-  meta->AssignmentTarget = AstCloneShared(Lhs[i]->To<IdentifierAst>());
-  meta->AssignmentTargetType = Lhs[i]->InferType(sm, meta);
+  const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void {
+  meta.AssignmentTarget = AstCloneShared(Lhs[i]->To<IdentifierAst>());
+  meta.AssignmentTargetType = Lhs[i]->InferType(sm, meta);
 }
 
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
   // Use a 2-pass system to ensure that "a, b = b, a" is supported and doesn't
@@ -363,7 +363,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
     // with more, a later value may still read that target. Optimization.
     auto const *const id = Lhs[i]->To<IdentifierAst>();
     if (Lhs.size() == 1 and id != nullptr and not _DropsOldAt(i)) {
-      meta->LlvmAssignmentTarget = sm->CurrentScope->FindVarSymbol(id)->LlvmInfo->Alloca;
+      meta.LlvmAssignmentTarget = sm.CurrentScope->FindVarSymbol(FromPtr(id))->LlvmInfo->Alloca;
     }
 
     auto value = Rhs[i]->Stage11_CodeGen(sm, meta, ctx);
@@ -373,7 +373,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
     const auto target_ref = Lhs[i]->InferTypeRef(sm, meta);
     if (target_ref.Symbol != nullptr) {
       value = codegen::CoerceToSlot(
-        value, target_ref, Rhs[i]->InferTypeRef(sm, meta), *sm, "assign.variant", ctx);
+        value, target_ref, Rhs[i]->InferTypeRef(sm, meta), sm, "assign.variant", ctx);
     }
     llvm_rhs_vals.emplace_back(value);
   }
@@ -403,12 +403,12 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
         Lhs[i]->InferTypeRef(sm, meta).WithoutConvention(), llvm_lhs_locs[i],
         sm, meta, ctx, old.Moved, old.TakenApart);
     }
-    ctx->Builder.CreateStore(llvm_rhs_vals[i], llvm_lhs_locs[i]);
+    ctx.Builder.CreateStore(llvm_rhs_vals[i], llvm_lhs_locs[i]);
 
     // A binding that a move left empty holds a value again: a debugger needs to
     // show it.
     if (const auto id = Lhs[i]->To<IdentifierAst>(); id != nullptr) {
-      codegen::ResumeVariable(*ctx, *sm->CurrentScope->FindVarSymbol(id)->LlvmInfo);
+      codegen::ResumeVariable(ctx, *sm.CurrentScope->FindVarSymbol(FromPtr(id))->LlvmInfo);
     }
   }
 
@@ -419,24 +419,24 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
 
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Wrap the rhs value and move it into the value of the variable symbol.
   for (auto i = 0uz; i < Lhs.size(); ++i) {
     Rhs[i]->EvaluateCompTime(sm, meta);
-    const auto lhs_sym = sm->CurrentScope->FindVarSymbolOutermost(*Lhs[i]).first;
+    const auto lhs_sym = sm.CurrentScope->FindVarSymbolOutermost(*Lhs[i]).first;
 
     // Assign to a full identifier.
     if (Lhs[i]->To<IdentifierAst>() != nullptr) {
-      lhs_sym->CompTimeValue = std::move(meta->CompTimeResult);
+      lhs_sym->CompTimeValue = std::move(meta.CompTimeResult);
     }
 
     // Assign to an attribute.
-    else if (regions::IsAttr(Lhs[i].get(), sm)) {
+    else if (regions::IsAttr(*Lhs[i], sm)) {
       comp_time_intrinsics::SetCompTimeAttrValue(
-        lhs_sym->OwnCompTimeValue()->To<ObjectInitializerAst>(),
-        Lhs[i].get(), std::move(meta->CompTimeResult), sm);
+        *lhs_sym->OwnCompTimeValue()->To<ObjectInitializerAst>(),
+        *Lhs[i], std::move(meta.CompTimeResult), sm);
     }
 
     // Otherwise, unsupported in the comptime context.

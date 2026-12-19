@@ -158,8 +158,8 @@ namespace spp::analyse::utils::monomorphization {
   static auto TypeParamSymbolsFromSignature(
     FunctionPrototypeAst &new_fn_proto, FunctionPrototypeAst const &fn_proto,
     Shared<TypeAst> const &pinned_self,
-    packs::GivenPack const *given_pack, ScopeManager &tm,
-    CompilerMetaData *meta) -> void;
+    Opt<packs::GivenPack const&> given_pack, ScopeManager &tm,
+    CompilerMetaData &meta) -> void;
 
   /**
    * Give a closed pack its elements as parameters (pack-design.md phase 4): "..xs: &Ts" called with "(Str, S32)" is
@@ -173,8 +173,8 @@ namespace spp::analyse::utils::monomorphization {
    * @param meta Associated metadata.
    */
   static auto ExpandClosedPack(
-    FunctionPrototypeAst &new_fn_proto, packs::GivenPack const *given_pack, ScopeManager &tm,
-    CompilerMetaData *meta) -> void;
+    FunctionPrototypeAst &new_fn_proto, Opt<packs::GivenPack const&> given_pack, ScopeManager &tm,
+    CompilerMetaData &meta) -> void;
 
   /**
    * Whether an instantiation is concrete: every argument it pins names a real type or value, and every type in its
@@ -190,9 +190,9 @@ namespace spp::analyse::utils::monomorphization {
   static auto ComputeIsConcrete(
     const TypeId args_id,
     FunctionPrototypeAst const &new_fn_proto,
-    TypeAst const *instance_self,
+    Opt<TypeAst const&> instance_self,
     ScopeManager &tm,
-    CompilerMetaData *meta)
+    CompilerMetaData &meta)
     -> bool;
 
   /**
@@ -252,14 +252,14 @@ namespace spp::analyse::utils::monomorphization {
   /// parameters, not generics).
   static auto CallArgsId(
     FunctionPrototypeAst const &fn_proto, const TypeId args_id,
-    packs::GivenPack const *given_pack,
-    Scope const *scope) -> TypeId;
+    Opt<packs::GivenPack const&> given_pack,
+    Opt<Scope const&> scope) -> TypeId;
 
   /// Make each instance a constant in "id"'s comp arguments is read through ("Wrap[3_uz]" in
   /// "Other[n=Wrap[3_uz]::m]"), not made yet: until it is, the constant cannot be read, so "id" stays unresolved and
   /// an instance made under it could never be found again.
   static auto MakeConstantOwners(
-    const TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> void;
+    const TypeId id, Scope const &scope, ScopeManager &tm, CompilerMetaData &meta) -> void;
 
   /**
    * Create the symbol that binds a type parameter to "value", the identity of the type given for it, held as that
@@ -294,8 +294,8 @@ namespace spp::analyse::utils::monomorphization {
     Shared<IdentifierAst> const &name,
     const CompId value,
     ScopeManager &sm,
-    CompilerMetaData *meta,
-    VariableSymbol const *param)
+    CompilerMetaData &meta,
+    Opt<VariableSymbol const&> param)
     -> Shared<VariableSymbol>;
 
   /**
@@ -306,7 +306,7 @@ namespace spp::analyse::utils::monomorphization {
    */
   static auto BindParam(
     auto &binding,
-    auto const *old,
+    auto old,
     auto &&inherited)
     -> void;
 
@@ -334,8 +334,8 @@ namespace spp::analyse::utils::monomorphization {
   /// "sup" scopes, add the "Self" symbol.
   static auto BindInstance(
     Scope &scope, Vec<TypeId> const &args_ids,
-    Scope *self_of, ScopeManager *sm,
-    CompilerMetaData *meta) -> void;
+    Opt<Scope&> self_of, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   /**
    * Analyse a type a substitution has just produced. These types are reached out of the order the writer's own types
@@ -350,22 +350,22 @@ namespace spp::analyse::utils::monomorphization {
    */
   static auto AnalyseSubstitutedType(
     TypeAst &type,
-    ScopeManager *tm,
-    CompilerMetaData *meta,
+    ScopeManager &tm,
+    CompilerMetaData &meta,
     const bool ignore_access)
     -> void;
 
   /// "InstantiateForScope"'s making, through "tm" and "meta": the instance "id" names, made (a class's from its
   /// identity, analysing only its arguments; anything else analysed as written there). Null when nothing is made.
   static auto MakeFromId(
-    TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> TypeSymbol*;
+    TypeId id, Scope const &scope, ScopeManager &tm, CompilerMetaData &meta) -> TypeSymbol*;
 
   /// Read the types that the variable symbols on the type
   /// carry (the class's fields as variable symbols -> their
   /// types), through the generic bindings.
   static auto ReadVarSymbolTypes(
-    Scope const &scope, ScopeManager *tm, CompilerMetaData *meta,
-    TypeAst const *self_type, const bool is_cls = false,
+    Scope const &scope, ScopeManager &tm, CompilerMetaData &meta,
+    Opt<TypeAst const&> self_type, const bool is_cls = false,
     scopes::GenericSubst const &class_args = {}) -> void;
 
   /// Create the scope of a generic substitution of a function,
@@ -374,7 +374,7 @@ namespace spp::analyse::utils::monomorphization {
   /// function.
   static auto CreateGnFnScope(
     Scope const &old_fun_scope, const TypeId args_id,
-    ScopeManager const *sm, CompilerMetaData *meta)
+    ScopeManager const &sm, CompilerMetaData &meta)
     -> Unique<Scope>;
 
   /// How many nodes "id" is as syntax, which spells each
@@ -402,7 +402,7 @@ namespace spp::analyse::utils::monomorphization {
   /// get too large.
   static auto EnforceFnInstantiationBounded(
     FunctionPrototypeAst const &tmpl,
-    FunctionPrototypeAst::GenericSubstitution const *requested_by,
+    Opt<FunctionPrototypeAst::GenericSubstitution const&> requested_by,
     const TypeId args_id) -> std::size_t;
 
   /// A generic alias's target under "args_id", spelled and
@@ -410,8 +410,8 @@ namespace spp::analyse::utils::monomorphization {
   static auto AliasTargetOf(
     TypeSymbol const &alias,
     const TypeId args_id,
-    ScopeManager *sm,
-    CompilerMetaData *meta) -> Shared<TypeAst>;
+    ScopeManager &sm,
+    CompilerMetaData &meta) -> Shared<TypeAst>;
 
   /// The name a class instance is made under, from the name
   /// asking for it ("type_part", whose arguments are stamped with
@@ -443,26 +443,26 @@ namespace spp::analyse::utils::monomorphization {
 auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
   FunctionPrototypeAst &new_fn_proto, FunctionPrototypeAst const &fn_proto,
   Shared<TypeAst> const &pinned_self,
-  packs::GivenPack const *given_pack, ScopeManager &tm,
-  CompilerMetaData *meta) -> void {
+  Opt<packs::GivenPack const&> given_pack, ScopeManager &tm,
+  CompilerMetaData &meta) -> void {
   auto const *const new_fn_scope = tm.CurrentScope;
   auto const &params_scope = *new_fn_scope->Children[0];
   auto const *const self_param = new_fn_proto.FnParamGroup->GetSelfParam();
-  const auto symbol_of = [&](IdentifierAst const &name) { return params_scope.FindVarSymbol(&name, true); };
+  const auto symbol_of = [&](IdentifierAst const &name) { return params_scope.FindVarSymbol(name, true); };
 
   // "Self" pinned into the signature.
   if (pinned_self != nullptr) {
     for (auto const &param : new_fn_proto.FnParamGroup->Params) {
       if (param.get() == self_param) {
         const auto substituted_self = AstCloneShared(pinned_self);
-        substituted_self->Stage7_AnalyseSemantics(&tm, meta);
+        substituted_self->Stage7_AnalyseSemantics(tm, meta);
         param->Type = substituted_self;
         if (auto *const sym = symbol_of(*param->ExtractName()); sym != nullptr) {
           sym->Type = substituted_self->WithConvention(AstClone(self_param->Conv));
         }
       }
       else if (param->Type != nullptr and type_predicates::DoesTypeNameSelf(*param->Type)) {
-        param->Type = self_type::SubstituteSelf(*param->Type, pinned_self.get(), *new_fn_scope, &tm, meta);
+        param->Type = self_type::SubstituteSelf(*param->Type, FromPtr(pinned_self.get()), *new_fn_scope, tm, meta);
       }
     }
   }
@@ -475,9 +475,9 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
     if (sym == nullptr) { continue; }
     // The pack, used whole, is the tuple of its list. Closed when the call gave every element; a template
     // forwarding its own pack leaves it open, an open tuple.
-    if (p == variadic_param and given_pack != nullptr) {
+    if (p == variadic_param and given_pack.has_value()) {
       auto pack_type = asts::generate::common_types::TupleType(p->PosStart(), Vec(given_pack->Elems));
-      pack_type->Stage7_AnalyseSemantics(&tm, meta);
+      pack_type->Stage7_AnalyseSemantics(tm, meta);
       sym->Type = std::move(pack_type);
       if (sym->Pack.has_value()) { sym->Pack->Open = given_pack->Open; }
     }
@@ -496,7 +496,7 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
         continue;
       }
       auto fn_type = type_resolution::ReadType(*c, ExprSubst::In(*new_fn_scope));
-      fn_type->Stage7_AnalyseSemantics(&tm, meta);
+      fn_type->Stage7_AnalyseSemantics(tm, meta);
 
       // Through an alias, as the name of what it resolves to
       // ("TypeRef" never answers with an alias).
@@ -511,16 +511,16 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
 }
 
 auto spp::analyse::utils::monomorphization::ExpandClosedPack(
-  FunctionPrototypeAst &new_fn_proto, packs::GivenPack const *given_pack, ScopeManager &tm,
-  CompilerMetaData *meta) -> void {
+  FunctionPrototypeAst &new_fn_proto, Opt<packs::GivenPack const&> given_pack, ScopeManager &tm,
+  CompilerMetaData &meta) -> void {
   auto &params = new_fn_proto.FnParamGroup->Params;
   const auto at = genex::find_if(params, [](auto const &p) { return p->template To<FunctionParameterVariadicAst>() != nullptr; });
   if (at == params.end()) { return; }
 
   auto &params_scope = *tm.CurrentScope->Children[0];
   const auto pack_name = (*at)->ExtractName();
-  auto *const pack = params_scope.FindVarSymbol(pack_name.get(), true);
-  if (given_pack == nullptr or pack == nullptr or not pack->Pack.has_value() or pack->Pack->Open) { return; }
+  auto *const pack = params_scope.FindVarSymbol(FromPtr(pack_name.get()), true);
+  if (not given_pack.has_value() or pack == nullptr or not pack->Pack.has_value() or pack->Pack->Open) { return; }
 
   // Each element's parameter, declared as a parameter is: a pack over a type pack ("..xs: Ts") types each as the
   // element the call gave, with the pack's convention; a pack of one element type ("..xs: S32", "..xs: T") as
@@ -531,13 +531,13 @@ auto spp::analyse::utils::monomorphization::ExpandClosedPack(
     for (auto &element : element_types) { element = AstCloneShared((*at)->Type->WithoutConvention()); }
   }
   auto elements = Vec<Unique<FunctionParameterAst>>();
-  auto ptm = tm.NewManagerAt(&params_scope);
+  auto ptm = tm.NewManagerAt(params_scope);
   for (auto const &[i, element] : element_types | genex::views::enumerate) {
     auto name = MakeShared<IdentifierAst>(pack_name->PosStart(), packs::PackElementName(*pack_name, i));
     auto var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
     auto param = MakeUnique<FunctionParameterRequiredAst>(
       std::move(var), nullptr, element->WithConvention(AstClone(conv)));
-    param->Stage7_AnalyseSemantics(&ptm, meta);
+    param->Stage7_AnalyseSemantics(ptm, meta);
     pack->Pack->Elements.emplace_back(std::move(name));
     elements.emplace_back(std::move(param));
   }
@@ -550,17 +550,17 @@ auto spp::analyse::utils::monomorphization::ExpandClosedPack(
 auto spp::analyse::utils::monomorphization::ComputeIsConcrete(
   const TypeId args_id,
   FunctionPrototypeAst const &new_fn_proto,
-  TypeAst const *instance_self,
+  Opt<TypeAst const&> instance_self,
   ScopeManager &tm,
-  CompilerMetaData *meta)
+  CompilerMetaData &meta)
   -> bool {
   auto const *const new_fn_scope = tm.CurrentScope;
   const auto type_is_concrete = [&](TypeAst const &type) {
     // Only a type naming "Self" is read again: anything else would be a copy of itself.
-    if (instance_self == nullptr or not type_predicates::DoesTypeNameSelf(type)) {
+    if (not instance_self.has_value() or not type_predicates::DoesTypeNameSelf(type)) {
       return type_predicates::IsTypeConcrete(type, *new_fn_scope);
     }
-    const auto resolved = self_type::SubstituteSelf(type, instance_self, *new_fn_scope, &tm, meta);
+    const auto resolved = self_type::SubstituteSelf(type, instance_self, *new_fn_scope, tm, meta);
     return type_predicates::IsTypeConcrete(*resolved, *new_fn_scope);
   };
 
@@ -610,7 +610,7 @@ auto spp::analyse::utils::monomorphization::RecordClosedBindings(
     // wherever it is read already, and one read here too early
     // ("U8" before its instance is made) would record the
     // template it reaches.
-    auto const *const val_sym = scope.FindTypeSymbol(arg->TypeVal.get());
+    auto const *const val_sym = scope.FindTypeSymbol(FromPtr(arg->TypeVal.get()));
     const auto written = arg->TypeVal->LastTypePart()->StampedTypeId();
     const auto names_generics = written != nullptr and DoesTypeIdNameAnyGnParams(written);
     if (not names_generics and (val_sym == nullptr or not val_sym->IsGn())) { continue; }
@@ -657,8 +657,8 @@ auto spp::analyse::utils::monomorphization::BindingCompName(
 /// [CHECKED]
 auto spp::analyse::utils::monomorphization::CallArgsId(
   FunctionPrototypeAst const &fn_proto, const TypeId args_id,
-  packs::GivenPack const *given_pack,
-  Scope const *scope) -> TypeId {
+  Opt<packs::GivenPack const&> given_pack,
+  Opt<Scope const&> scope) -> TypeId {
   // Check if the type ids or the comp ids are a matching
   // pair (self-stating), allowing them to be filtered: the
   // parameter itself, bare ("ParamTypeId", "ParamCompId"),
@@ -683,11 +683,11 @@ auto spp::analyse::utils::monomorphization::CallArgsId(
     if (restates_own_param(arg)) { dropped = true; }
     else { key.PushArg(arg); }
   }
-  if (not dropped and given_pack == nullptr) { return key.Words.empty() ? nullptr : args_id; }
+  if (not dropped and not given_pack.has_value()) { return key.Words.empty() ? nullptr : args_id; }
 
   // The variadic function parameter's hidden type pack ("VariadicPackOf<xs>") is bound to the list of the types the
   // call passes ("given_pack").
-  if (given_pack != nullptr) {
+  if (given_pack.has_value()) {
     const auto pack = fn_proto.FnParamGroup->GetVariadicParam();
     const auto pack_id = GnPackParamId(
       pack, packs::FnVariadicParamName(*pack->ExtractName()));
@@ -734,7 +734,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   };
   auto *true_val_sym = scope.FindTypeSymbolById(scopes::BareOf(value));
   if ((true_val_sym == nullptr or not true_val_sym->IsBindTarget()) and spelled() != nullptr) {
-    if (auto *const found = scope.FindTypeSymbol(written.get()); found != nullptr) { true_val_sym = found; }
+    if (auto *const found = scope.FindTypeSymbol(FromPtr(written.get())); found != nullptr) { true_val_sym = found; }
     auto ref = TypeRef::Of(*written, scope);
     if ((ref.Symbol == nullptr or not ref.Symbol->IsBindTarget()) and true_val_sym != nullptr
       and true_val_sym->Alias != nullptr and true_val_sym->Alias->Stmt != nullptr) {
@@ -750,11 +750,11 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
       and scopes::HeaderOf(value).Kind == TypeKey::Tag::Inst) {
       const auto made = AstCloneShared(written);
       {
-        const auto _meta_guard = MetaGuard(&meta);
+        const auto _meta_guard = MetaGuard(meta);
         meta.ResetContext();
         meta.IgnoreAccessModifierViolations = true;
         meta.SkipSubstitutedConstraintChecks = true;
-        made->Stage7_AnalyseSemantics(&sm, &meta);
+        made->Stage7_AnalyseSemantics(sm, meta);
       }
       ref = TypeRef::Of(*made, scope);
       if (ref.Symbol != nullptr and ref.Symbol->IsBindTarget()) { true_val_sym = ref.Symbol; }
@@ -779,8 +779,8 @@ auto spp::analyse::utils::monomorphization::CreateGnCompSymbol(
   Shared<IdentifierAst> const &name,
   const CompId value,
   ScopeManager &sm,
-  CompilerMetaData *meta,
-  VariableSymbol const *param)
+  CompilerMetaData &meta,
+  Opt<VariableSymbol const&> param)
   -> Shared<VariableSymbol> {
   // The value as its identity spells it: folded already where it folds ("n + 1_uz" with "n" bound to "1_uz" is
   // "2_uz"), and a bound comp generic it names read as what it is bound to where it was keyed ("SizedInteger[w]" in
@@ -789,13 +789,13 @@ auto spp::analyse::utils::monomorphization::CreateGnCompSymbol(
   if (bound == nullptr) { Ice(*name, *sm.CurrentScope, "a comp argument's value has no expression to spell it"); }
 
   // A template's comp pack is typed as its open tuple; each element is what it declares ("PackInfo").
-  auto const *const declared = param == nullptr ? nullptr
+  auto const *const declared = not param.has_value() ? nullptr
     : param->Pack.has_value() ? param->Pack->Element.get() : param->Type.get();
   const auto declared_id = declared != nullptr ? sm.CurrentScope->TypeIdOf(*declared) : nullptr;
   auto type = Shared<TypeAst>(nullptr);
   // A pack forwarded unbound ("A[ns]" in the template) is
   // not a tuple yet, and keeps its element type.
-  if (not scopes::IsClosedTypeId(declared_id)) { type = bound->InferType(&sm, meta); }
+  if (not scopes::IsClosedTypeId(declared_id)) { type = bound->InferType(sm, meta); }
   else if (not param->IsVariadic or bound->To<asts::TupleLiteralAst>() == nullptr) {
     type = AstCloneShared(declared);
   }
@@ -828,10 +828,10 @@ auto spp::analyse::utils::monomorphization::CreateGnCompSymbol(
 
 auto spp::analyse::utils::monomorphization::BindParam(
   auto &binding,
-  auto const *old,
+  auto old,
   auto &&inherited)
   -> void {
-  if (old != nullptr and old->ParamId() != 0) { binding.BindsParamId = old->ParamId(); }
+  if (old.has_value() and old->ParamId() != 0) { binding.BindsParamId = old->ParamId(); }
   else if (auto const *const param = inherited(); param != nullptr) { binding.BindsParamId = param->ParamId(); }
 }
 
@@ -839,13 +839,13 @@ auto spp::analyse::utils::monomorphization::RegisterGnTypeSymbol(
   Scope &scope,
   Shared<TypeSymbol> const &binding)
   -> void {
-  const auto old = scope.RemTypeSymbol(binding->Name.get());
+  const auto old = scope.RemTypeSymbol(*binding->Name);
   if (old != nullptr) {
     binding->TypeConstraints = AstCloneVecShared(old->TypeConstraints);
     binding->IsVariadic = old->IsVariadic;
   }
-  BindParam(*binding, old.get(), [&] {
-    return scope.Parent != nullptr ? scope.Parent->FindTypeSymbol(binding->Name.get()) : nullptr;
+  BindParam(*binding, FromPtr(old.get()), [&] {
+    return scope.Parent != nullptr ? scope.Parent->FindTypeSymbol(FromPtr(binding->Name.get())) : nullptr;
   });
   scope.AddTypeSymbol(binding);
 }
@@ -854,13 +854,13 @@ auto spp::analyse::utils::monomorphization::RegisterGnCompSymbol(
   Scope &scope,
   Shared<VariableSymbol> const &binding)
   -> void {
-  const auto old = scope.RemVarSymbol(binding->Name.get());
+  const auto old = scope.RemVarSymbol(*binding->Name);
   if (old != nullptr) {
     binding->CompConstraints = old->CompConstraints;
     binding->IsVariadic = old->IsVariadic;
   }
-  BindParam(*binding, old.get(), [&] {
-    return scope.Parent != nullptr ? scope.Parent->FindVarSymbol(binding->Name.get()) : nullptr;
+  BindParam(*binding, FromPtr(old.get()), [&] {
+    return scope.Parent != nullptr ? scope.Parent->FindVarSymbol(FromPtr(binding->Name.get())) : nullptr;
   });
   scope.AddVarSymbol(binding);
 }
@@ -868,15 +868,15 @@ auto spp::analyse::utils::monomorphization::RegisterGnCompSymbol(
 /// [CHECKED]
 auto spp::analyse::utils::monomorphization::BindInstance(
   Scope &scope, Vec<TypeId> const &args_ids,
-  Scope *self_of, ScopeManager *sm,
-  CompilerMetaData *meta) -> void {
+  Opt<Scope&> self_of, ScopeManager &sm,
+  CompilerMetaData &meta) -> void {
   for (const auto args_id : args_ids) {
     // Extract the interned argument ids as a Type id, into a
     // vector of "TypeIdArg" objects.
     const auto args = scopes::ArgsOf(args_id);
 
     for (auto const &arg : args) {
-      if (not arg.Named) { Ice(*scope.AstNode, *sm->CurrentScope, "Unnamed generic argument at instantiation"); }
+      if (not arg.Named) { Ice(*scope.AstNode, *sm.CurrentScope, "Unnamed generic argument at instantiation"); }
     }
 
     // Create a new generic type symbol per generic type arg, every one made before any is registered, as the comp
@@ -886,7 +886,7 @@ auto spp::analyse::utils::monomorphization::BindInstance(
     for (auto const &arg : args) {
       if (arg.TypeVal == nullptr) { continue; }
       const auto name = BindingTypeName(arg);
-      type_syms.emplace_back(CreateGnTypeSymbol(name, arg.TypeVal, *sm, *meta));
+      type_syms.emplace_back(CreateGnTypeSymbol(name, arg.TypeVal, sm, meta));
     }
     for (auto const &sym : type_syms) { RegisterGnTypeSymbol(scope, sym); }
 
@@ -897,35 +897,35 @@ auto spp::analyse::utils::monomorphization::BindInstance(
     for (auto const &arg : args) {
       if (arg.CompVal == nullptr) { continue; }
       const auto name = BindingCompName(arg);
-      const auto param = scope.FindVarSymbol(name.get(), true);
-      comp_syms.emplace_back(CreateGnCompSymbol(name, arg.CompVal, *sm, meta, param));
+      const auto param = scope.FindVarSymbol(FromPtr(name.get()), true);
+      comp_syms.emplace_back(CreateGnCompSymbol(name, arg.CompVal, sm, meta, FromPtr(param)));
     }
     for (auto const &sym : comp_syms) { RegisterGnCompSymbol(scope, sym); }
   }
 
   // Finally add the "Self" symbol if required.
-  if (self_of != nullptr) {
+  if (self_of.has_value()) {
     scope.AddTypeSymbol(
-      self_type::MakeSelfTypeSymbol(self_of, &scope, 0));
+      self_type::MakeSelfTypeSymbol(self_of, scope, 0));
   }
 }
 
 auto spp::analyse::utils::monomorphization::AnalyseSubstitutedType(
   TypeAst &type,
-  ScopeManager *tm,
-  CompilerMetaData *meta,
+  ScopeManager &tm,
+  CompilerMetaData &meta,
   const bool ignore_access)
   -> void {
   const auto _meta_guard = MetaGuard(meta);
-  meta->IgnoreAccessModifierViolations = meta->IgnoreAccessModifierViolations or ignore_access;
-  meta->SkipSubstitutedConstraintChecks = true;
-  meta->AllowBorrowedTypeArgs = true;
+  meta.IgnoreAccessModifierViolations = meta.IgnoreAccessModifierViolations or ignore_access;
+  meta.SkipSubstitutedConstraintChecks = true;
+  meta.AllowBorrowedTypeArgs = true;
   type.Stage7_AnalyseSemantics(tm, meta);
 }
 
 auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
-  Scope const &scope, ScopeManager *tm, CompilerMetaData *meta,
-  TypeAst const *self_type, const bool is_cls,
+  Scope const &scope, ScopeManager &tm, CompilerMetaData &meta,
+  Opt<TypeAst const&> self_type, const bool is_cls,
   scopes::GenericSubst const &class_args) -> void {
   // "Self" is parameter 0, bound beside the class's own: "self: Self" in "sup [cmp w: U32] SizedInteger[w,
   // false]" is "SizedInteger[w, false]", then "SizedInteger[64_u32, false]"; "Vec[Self]" in "Node[S32]" is
@@ -934,7 +934,7 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
 
   // A class's types are read through its own scope's bindings, so only anything else needs these.
   auto bindings = class_args;
-  if (not is_cls and self_type != nullptr) { scopes::BindSelf(bindings, *self_type, scope); }
+  if (not is_cls and self_type.has_value()) { scopes::BindSelf(bindings, *self_type, scope); }
 
   // Iterate each variable symbol on the type (these are the
   // class's fields as variable symbols). They will have
@@ -944,7 +944,7 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
   // declarations resolve ("ClassAttributeAst::Stage7"), which
   // analyses the clone's own attribute and gives the symbol its
   // type: reading them here as well would be thrown away.
-  const auto attrs_typed_later = is_cls and meta->CurrentStage >= CompilerStage::kResolveDeclarations;
+  const auto attrs_typed_later = is_cls and meta.CurrentStage >= CompilerStage::kResolveDeclarations;
   for (auto const &scoped_sym : scope.GetAllVarSymbols(true)) {
     if (scoped_sym->Type == nullptr) { continue; }
     if (attrs_typed_later and scoped_sym->Kind == VariableKind::Attribute) { continue; }
@@ -966,7 +966,7 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
       scoped_sym->Type = type_resolution::ReadType(
         *scoped_sym->Type, ExprSubst::In(scope, bindings));
     }
-    if (meta->CurrentStage >= CompilerStage::kResolveDeclarations) {
+    if (meta.CurrentStage >= CompilerStage::kResolveDeclarations) {
       // Note: DO NOT inline "analysed_type", because the scoped_sym->Type
       // can change during the analysis that uses it, leaving the original
       // dereference pointing to garbage.
@@ -979,7 +979,7 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
 /// [CHECKED]
 auto spp::analyse::utils::monomorphization::CreateGnFnScope(
   Scope const &old_fun_scope, const TypeId args_id,
-  ScopeManager const *sm, CompilerMetaData *meta)
+  ScopeManager const &sm, CompilerMetaData &meta)
   -> Unique<Scope> {
   // Create the new scope for the generic instantiation of the
   // function's generic base (template) scope.
@@ -988,26 +988,26 @@ auto spp::analyse::utils::monomorphization::CreateGnFnScope(
 
   // Bind the generic parameters, against the instantiation
   // itself.
-  auto tm = sm->NewManagerAt(new_fun_scope_ptr);
-  BindInstance(*new_fun_scope_ptr, {args_id}, nullptr, &tm, meta);
+  auto tm = sm.NewManagerAt(FromPtr(new_fun_scope_ptr));
+  BindInstance(*new_fun_scope_ptr, {args_id}, Nullopt, tm, meta);
 
   // Read what the copy inherited through the bindings: the
   // root's symbols, then the function scope's. "Self" means
   // one thing across the instantiation, so it is looked up
   // once, from the root. This is for the wrapping sup scope.
   const auto self_type = new_fun_scope_ptr->FindEnclosingSelfType();
-  ReadVarSymbolTypes(*new_fun_scope_ptr, &tm, meta, self_type.get());
+  ReadVarSymbolTypes(*new_fun_scope_ptr, tm, meta, FromPtr(self_type.get()));
 
   // Remove the old bindings from the cloned function scope
   // so the new type ids line up (re-add them afterwards in
   // the following block.
   auto &fn_scope = *new_fun_scope_ptr->Children[0];
   for (auto const &arg : scopes::ArgsOf(args_id)) {
-    if (arg.TypeVal != nullptr) { ignore = fn_scope.RemTypeSymbol(BindingTypeName(arg).get()); }
-    else { ignore = fn_scope.RemVarSymbol(BindingCompName(arg).get()); }
+    if (arg.TypeVal != nullptr) { ignore = fn_scope.RemTypeSymbol(*BindingTypeName(arg)); }
+    else { ignore = fn_scope.RemVarSymbol(*BindingCompName(arg)); }
   }
-  auto stm = sm->NewManagerAt(&fn_scope);
-  ReadVarSymbolTypes(fn_scope, &stm, meta, self_type.get());
+  auto stm = sm.NewManagerAt(fn_scope);
+  ReadVarSymbolTypes(fn_scope, stm, meta, FromPtr(self_type.get()));
   return new_fun_scope;
 }
 
@@ -1072,7 +1072,7 @@ auto spp::analyse::utils::monomorphization::SpelledSizeOf(
 /// [CHECKED]
 auto spp::analyse::utils::monomorphization::EnforceFnInstantiationBounded(
   FunctionPrototypeAst const &tmpl,
-  FunctionPrototypeAst::GenericSubstitution const *requested_by,
+  Opt<FunctionPrototypeAst::GenericSubstitution const&> requested_by,
   const TypeId args_id) -> std::size_t {
   // Walk up the request chain until we reach an instance of
   // the same template, and take its depth (+1 for this
@@ -1080,7 +1080,7 @@ auto spp::analyse::utils::monomorphization::EnforceFnInstantiationBounded(
   // are nested in the chain, so for "f[T] -> g -> f[Vec[T]]",
   // "f" now has a depth of 2 (moved through entire chain).
   auto depth = 1uz;
-  for (auto r = requested_by; r != nullptr; r = r->RequestedBy) {
+  for (auto r = ToPtr(requested_by); r != nullptr; r = r->RequestedBy) {
     if (r->Proto->GetNonGnImpl() == &tmpl) {
       depth = r->Depth + 1;
       break;
@@ -1138,11 +1138,11 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
   auto tm = ScopeManager::ForTree(*_OnRead.Tree);
   auto stage_meta = CompilerMetaData();
   stage_meta.CurrentStage = _OnRead.Stage;
-  return MakeFromId(id, scope, &tm, &stage_meta);
+  return MakeFromId(id, scope, tm, stage_meta);
 }
 
 auto spp::analyse::utils::monomorphization::MakeConstantOwners(
-  const TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> void {
+  const TypeId id, Scope const &scope, ScopeManager &tm, CompilerMetaData &meta) -> void {
   for (auto const &arg : scopes::ArgsOf(scopes::HeaderOf(id).Args)) {
     if (arg.CompVal == nullptr) { continue; }
     auto owners = Vec<TypeId>();
@@ -1158,7 +1158,7 @@ auto spp::analyse::utils::monomorphization::MakeConstantOwners(
 }
 
 auto spp::analyse::utils::monomorphization::MakeFromId(
-  const TypeId id, Scope const &scope, ScopeManager *tm, CompilerMetaData *meta) -> TypeSymbol* {
+  const TypeId id, Scope const &scope, ScopeManager &tm, CompilerMetaData &meta) -> TypeSymbol* {
   // The name the identity stands for.
   const auto type = scope.TypeAstOf(id);
   if (type == nullptr) { return nullptr; }
@@ -1179,10 +1179,10 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
     if (all_named) {
       const auto _depth = InstantiationDepth(name);
       const auto _meta_guard = MetaGuard(meta);
-      meta->IgnoreAccessModifierViolations = true;
-      meta->SkipSubstitutedConstraintChecks = true;
-      meta->AllowBorrowedTypeArgs = true;
-      meta->TypeAnalysisTypeScope = nullptr;
+      meta.IgnoreAccessModifierViolations = true;
+      meta.SkipSubstitutedConstraintChecks = true;
+      meta.AllowBorrowedTypeArgs = true;
+      meta.TypeAnalysisTypeScope = nullptr;
       name.GnArgGroup->Stage7_AnalyseSemantics(tm, meta);
 
       // An argument naming a constant read through another instance ("Other[Wrap[3_uz]::n]") is unresolved until
@@ -1193,7 +1193,7 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
       auto made_id = id;
       if (id->HasUnresolved) {
         MakeConstantOwners(id, scope, tm, meta);
-        if (const auto resolved = tm->CurrentScope->TypeIdOf(*type); resolved != nullptr) { made_id = resolved; }
+        if (const auto resolved = tm.CurrentScope->TypeIdOf(*type); resolved != nullptr) { made_id = resolved; }
       }
       return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), made_id, tm, meta);
     }
@@ -1210,7 +1210,7 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
 
 /// [CHECKED]
 auto spp::analyse::utils::monomorphization::MonomorphiseToFixedPoint(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Drain the list of functions who own monomorphised versions,
   // and generate them, allowing LLVM IR to be created in the
   // following stages. This is a fixed point drain so all comp-
@@ -1228,18 +1228,18 @@ auto spp::analyse::utils::monomorphization::MonomorphiseToFixedPoint(
     fn_template->AnalysePendingGnSubstitutions(sm, meta);
   }
   ClearInstantiations();
-  sm->RestartWalk();
+  sm.RestartWalk();
 }
 
 auto spp::analyse::utils::monomorphization::AliasTargetOf(
   TypeSymbol const &alias,
   const TypeId args_id,
-  ScopeManager *sm,
-  CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm,
+  CompilerMetaData &meta) -> Shared<TypeAst> {
   const auto target = aliases::InstanceTargetIdOf(alias, args_id);
-  auto spelled = target != nullptr ? sm->CurrentScope->TypeAstOf(target) : nullptr;
+  auto spelled = target != nullptr ? sm.CurrentScope->TypeAstOf(target) : nullptr;
   if (spelled == nullptr) {
-    Ice(*alias.Name, *sm->CurrentScope, "an instance of a generic alias has no target");
+    Ice(*alias.Name, *sm.CurrentScope, "an instance of a generic alias has no target");
   }
   spelled->Stage7_AnalyseSemantics(sm, meta);
   return spelled;
@@ -1329,10 +1329,10 @@ auto spp::analyse::utils::monomorphization::InstanceBoundArgs(
 
 auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   TypeIdentifierAst &type_part, Shared<TypeSymbol> const &old_cls_sym,
-  const TypeId args_id, ScopeManager *sm,
-  CompilerMetaData *meta) -> TypeSymbol* {
+  const TypeId args_id, ScopeManager &sm,
+  CompilerMetaData &meta) -> TypeSymbol* {
   // Made already under that identity: nothing to make.
-  if (const auto made = sm->CurrentScope->FindTypeSymbolById(args_id); made != nullptr) { return made; }
+  if (const auto made = sm.CurrentScope->FindTypeSymbolById(args_id); made != nullptr) { return made; }
 
   // Bounded in size as a function's instantiation is ("EnforceFnInstantiationBounded"): a class whose blocks or
   // attributes name a doubling instance of itself ("Box[(T, T)]") grows faster than its depth is bounded, so is
@@ -1352,7 +1352,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
     const auto written = old_cls_sym->AliasTargetId(nullptr);
     if (written != nullptr and scopes::HeaderOf(written).Kind == scopes::TypeKey::Tag::TypeParam) {
       const auto spelled = AliasTargetOf(*old_cls_sym, args_id, sm, meta);
-      return sm->CurrentScope->FindTypeSymbol(spelled.get());
+      return sm.CurrentScope->FindTypeSymbol(FromPtr(spelled.get()));
     }
   }
 
@@ -1362,14 +1362,14 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // ("CompilerMetaData::AllowBorrowedTypeArgs"). An error making
   // it is also shown at the outermost name asking for it.
   const auto _borrow_guard = MetaGuard(meta);
-  meta->AllowBorrowedTypeArgs = true;
-  const auto _instantiated_from = errors::InstantiatedFromGuard(&type_part);
+  meta.AllowBorrowedTypeArgs = true;
+  const auto _instantiated_from = errors::InstantiatedFromGuard(type_part);
 
   // 1. Named as the instantiated type rather than the template,
   // and its scope copied alone (no descendants), keeping the
   // template's own non-generic scope: the class itself, or for an
   // alias, the class the alias names.
-  const auto name_clone = InstanceNameOf(type_part, args_id, *sm->CurrentScope);
+  const auto name_clone = InstanceNameOf(type_part, args_id, *sm.CurrentScope);
   const auto old_cls_scope = old_cls_sym->LinkedScope
     ? old_cls_sym->LinkedScope
     : old_cls_sym->ScopeDefinedIn;
@@ -1387,7 +1387,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // over the asker's own generics ("Tup[T, U]" in "zip[U]") is read where they mean something: the asker's scope, a
   // template's, which stays. A concrete one reads the same anywhere, and the asker's scope can be discarded (a
   // function's body scopes are rebuilt per instantiation), so it is declared where its template is.
-  const auto declared_in = scopes::IsConcreteTypeId(args_id) ? old_cls_sym->ScopeDefinedIn : sm->CurrentScope;
+  const auto declared_in = scopes::IsConcreteTypeId(args_id) ? old_cls_sym->ScopeDefinedIn : sm.CurrentScope;
   const auto new_cls_sym = MakeShared<TypeSymbol>(
     name_clone, AstAs<ClassPrototypeAst>(new_cls_scope->AstNode),
     new_cls_scope.get(), declared_in, old_cls_sym->Kind,
@@ -1417,8 +1417,8 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
 
   // Run the sup scope attachment logic if we are at the stage
   // where that is applicable.
-  if (meta->CurrentStage >= CompilerStage::kAttachSupScopes) {
-    sup_attachment::AttachSpecificSuperScopes(*new_cls_scope_ptr, *sm, meta);
+  if (meta.CurrentStage >= CompilerStage::kAttachSupScopes) {
+    sup_attachment::AttachSpecificSuperScopes(*new_cls_scope_ptr, sm, meta);
   }
 
   /** AST LOGIC **/
@@ -1427,7 +1427,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // Its parameter list is emptied, which is what marks it as
   // an instantiation rather than the template it was cloned from.
   auto new_ast = AstClone(AstAs<ClassPrototypeAst>(old_cls_scope->AstNode));
-  new_ast->SetAstScope(new_cls_scope_ptr);
+  new_ast->SetAstScope(*new_cls_scope_ptr);
   new_ast->GnParamGroup->Params.clear();
   const auto new_ast_ptr = new_ast.get();
   old_cls_sym->Type->AddGnSubstitution(
@@ -1437,7 +1437,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
 
   // Bind all the args into the type and its scope.
   BindInstance(
-    *new_cls_scope_ptr, InstanceBoundArgs(*new_cls_sym, args_id), new_cls_scope_ptr, sm, meta);
+    *new_cls_scope_ptr, InstanceBoundArgs(*new_cls_sym, args_id), FromPtr(new_cls_scope_ptr), sm, meta);
 
   // Todo: an aliased instantiation arguably wants its substituted types read through the scope the alias maps onto,
   //  rather than its own. The branch that did that was dead (it tested a unique_ptr that had already been moved into
@@ -1446,14 +1446,14 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // 4. Read what the clone inherited through the bindings
   // the attribute symbols, and the attribute asts they came
   // from.
-  auto tm = sm->NewManagerAt(new_cls_scope_ptr);
-  ReadVarSymbolTypes(*new_cls_scope_ptr, &tm, meta, nullptr, true);
+  auto tm = sm.NewManagerAt(FromPtr(new_cls_scope_ptr));
+  ReadVarSymbolTypes(*new_cls_scope_ptr, tm, meta, Nullopt, true);
 
-  if (meta->CurrentStage >= CompilerStage::kResolveDeclarations) {
+  if (meta.CurrentStage >= CompilerStage::kResolveDeclarations) {
     for (const auto attr : new_ast_ptr->Impl->Members
          | genex::views::ptr
          | genex::views::cast_dynamic<ClassAttributeAst*>) {
-      attr->Stage7_AnalyseSemantics(&tm, meta);
+      attr->Stage7_AnalyseSemantics(tm, meta);
     }
   }
 
@@ -1462,10 +1462,10 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
 
 auto spp::analyse::utils::monomorphization::MakeSupInstance(
   Scope &old_sup_scope, Scope &new_cls_scope, const TypeId args_id,
-  ScopeManager const *sm, CompilerMetaData *meta) -> Tup<Scope*, Scope*> {
+  ScopeManager const &sm, CompilerMetaData &meta) -> Tup<Scope*, Scope*> {
   spp::utils::stats::Bump(spp::utils::stats::Counter::SupInstancesMade);
   const auto _borrow_guard = MetaGuard(meta);
-  meta->AllowBorrowedTypeArgs = true;
+  meta.AllowBorrowedTypeArgs = true;
 
   // 1. Clone the template's scope, two levels down: each member function's mock "sup $M ext FunXxx" block, and the
   // function's own scope below it, so each member has a copy under the instantiation, resolving through its bindings;
@@ -1480,7 +1480,7 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   // which only ever walks the template - would give storage to a symbol that "Atom[Bool]::mo_release" never resolves
   // to. Point both symbols at the one record, so the global emitted for the template is the one an instantiation loads.
   for (auto const &scoped_sym : new_sup_scope_ptr->GetAllVarSymbols(true)) {
-    if (const auto old_sym = old_sup_scope.FindVarSymbol(scoped_sym->Name.get(), true); old_sym != nullptr) {
+    if (const auto old_sym = old_sup_scope.FindVarSymbol(FromPtr(scoped_sym->Name.get()), true); old_sym != nullptr) {
       scoped_sym->LlvmInfo = old_sym->LlvmInfo;
     }
   }
@@ -1491,7 +1491,7 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
     auto const &old_child = *old_sup_scope.Children[i];
     auto &new_child = *new_sup_scope_ptr->Children[i];
     if (old_child.LinkedTypeSymbol == nullptr or old_child.LinkedTypeSymbol->Kind != TypeKind::FnMock) { continue; }
-    auto *const own = new_sup_scope_ptr->FindTypeSymbol(old_child.LinkedTypeSymbol->Name.get(), true);
+    auto *const own = new_sup_scope_ptr->FindTypeSymbol(FromPtr(old_child.LinkedTypeSymbol->Name.get()), true);
     if (own == nullptr or own == old_child.LinkedTypeSymbol.get()) { continue; }
     own->LinkedScope = &new_child;
     new_child.LinkedTypeSymbol = own->SharedFromThis<TypeSymbol>();
@@ -1500,9 +1500,9 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   for (auto const &child : new_sup_scope_ptr->Children) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(child->AstNode);
     if (ext == nullptr or not ext->Name->IsCompilerGeneratedType()) { continue; }
-    if (auto *const mock = child->FindTypeSymbol(ext->Name.get()); mock != nullptr and mock->LinkedScope != nullptr
+    if (auto *const mock = child->FindTypeSymbol(FromPtr(ext->Name.get())); mock != nullptr and mock->LinkedScope != nullptr
       and mock->LinkedScope->Parent == new_sup_scope_ptr) {
-      sm->Tree().NormalSupBlocks[mock].emplace_back(child.get());
+      sm.Tree().NormalSupBlocks[mock].emplace_back(child.get());
     }
   }
 
@@ -1510,8 +1510,8 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   old_sup_scope.Parent->Children.emplace_back(std::move(new_sup_scope));
 
   // 3. Bind the generic parameters, against the instantiation itself.
-  auto tm = sm->NewManagerAt(new_sup_scope_ptr);
-  BindInstance(*new_sup_scope_ptr, {args_id}, &new_cls_scope, &tm, meta);
+  auto tm = sm.NewManagerAt(FromPtr(new_sup_scope_ptr));
+  BindInstance(*new_sup_scope_ptr, {args_id}, new_cls_scope, tm, meta);
 
   // 4. Substitute the bindings into what the clone inherited: the block's "type" aliases and its "cmp" constants.
   for (auto const &scoped_sym : new_sup_scope_ptr->GetAllTypeSymbols(true)) {
@@ -1535,7 +1535,7 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   }
   // The class's own parameters, which a template's "Self" names, are the instance's arguments.
   const auto class_args = scopes::InstanceBindings(TypeRef::ForKindCheck(new_cls_scope));
-  ReadVarSymbolTypes(*new_sup_scope_ptr, &tm, meta, nullptr, false, class_args);
+  ReadVarSymbolTypes(*new_sup_scope_ptr, tm, meta, Nullopt, false, class_args);
 
   // Create the scope for the new super class type. This will handle recursive sup-scope creation.
   auto super_cls_scope = static_cast<Scope*>(nullptr);
@@ -1551,14 +1551,14 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
     // Closed but not made yet: made from its identity, which only analyses its arguments ("MakeFromId"), through this
     // walk (instantiating on read is off while sups are attached).
     if (super_cls_sym == nullptr and by_id and kind == TypeKey::Tag::Inst) {
-      super_cls_sym = MakeFromId(read, *new_sup_scope_ptr, &tm, meta);
+      super_cls_sym = MakeFromId(read, *new_sup_scope_ptr, tm, meta);
     }
 
     // Otherwise analysed, which makes it: resolved where it was analysed, as a super class naming a generic the
     // instantiation carries is registered with that generic, which the class being attached to has no path to.
     if (super_cls_sym == nullptr) {
       const auto new_fq_super_type = type_resolution::ReadType(*ext_ast->SuperCls, ExprSubst::In(*new_sup_scope_ptr));
-      AnalyseSubstitutedType(*new_fq_super_type, &tm, meta, true);
+      AnalyseSubstitutedType(*new_fq_super_type, tm, meta, true);
       super_cls_sym = TypeRef::Of(*new_fq_super_type, *new_sup_scope_ptr).Symbol;
     }
     super_cls_scope = super_cls_sym != nullptr ? super_cls_sym->LinkedScope : nullptr;
@@ -1568,18 +1568,18 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
 }
 
 auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
-  FunctionPrototypeAst *fn_proto, Scope const *fn_scope, const TypeId args_id,
-  packs::GivenPack const *given_pack, ScopeManager *sm,
-  CompilerMetaData *meta) -> Tup<FunctionPrototypeAst*, Scope const*> {
+  FunctionPrototypeAst &fn_proto, Scope const &fn_scope, const TypeId args_id,
+  Opt<packs::GivenPack const&> given_pack, ScopeManager &sm,
+  CompilerMetaData &meta) -> Tup<FunctionPrototypeAst*, Scope const*> {
   // Filed under what its arguments mean at the call, excluding
   // any restating its own parameter, and with the variadic
   // pack's list; nothing left is the template itself.
-  const auto id = CallArgsId(*fn_proto, args_id, given_pack, sm->CurrentScope);
-  if (id == nullptr) { return {fn_proto, fn_scope}; }
+  const auto id = CallArgsId(fn_proto, args_id, given_pack, *sm.CurrentScope);
+  if (id == nullptr) { return {&fn_proto, &fn_scope}; }
 
   // If we have already filed a substitution for the parsed
   // args id, return/reuse that cached prototype/scope.
-  if (const auto existing = fn_proto->FindGnSubstitution(id); existing != nullptr) {
+  if (const auto existing = fn_proto.FindGnSubstitution(id); existing != nullptr) {
     return {existing->Proto.get(), existing->WalkScope()};
   }
 
@@ -1588,22 +1588,22 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   // analysis (compiler OOM).
   const auto requested_by = FunctionPrototypeAst::AnalysingGnSubstitution();
   const auto depth = EnforceFnInstantiationBounded(
-    *fn_proto, requested_by, id);
+    fn_proto, FromPtr(requested_by), id);
 
   // Clone the function prototype's signature (not body),
   // set the non generic pointer, and detach the llvm
   // slot (sets it to nullptr).
   spp::utils::stats::Bump(spp::utils::stats::Counter::FnInstancesMade);
   const auto _borrow_guard = MetaGuard(meta);
-  meta->AllowBorrowedTypeArgs = true;
-  auto new_fn_proto = fn_proto->CloneSignature();
+  meta.AllowBorrowedTypeArgs = true;
+  auto new_fn_proto = fn_proto.CloneSignature();
   new_fn_proto->SetNonGnImpl(fn_proto);
   new_fn_proto->DetachLlvmFnSlot();
 
   // Create the new function scope for the generic implementation.
-  auto new_fn_scope_owned = CreateGnFnScope(*fn_scope, id, sm, meta);
+  auto new_fn_scope_owned = CreateGnFnScope(fn_scope, id, sm, meta);
   const auto new_fn_scope = new_fn_scope_owned.get();
-  auto tm = sm->NewManagerAt(new_fn_scope);
+  auto tm = sm.NewManagerAt(FromPtr(new_fn_scope));
 
   // What "Self" is in the instantiation, read once for
   // everything below that retypes by it: what it pins
@@ -1611,7 +1611,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   // means in its scope - the pin, else the owner.
   const auto pin = scopes::FindArgOf(id, 0); // 0 for self
   const auto pinned_self = pin.has_value() and pin->TypeVal != nullptr and pin->TypeVal != scopes::ParamTypeId(0)
-    ? sm->CurrentScope->TypeAstOf(pin->TypeVal)
+    ? sm.CurrentScope->TypeAstOf(pin->TypeVal)
     : nullptr;
   const auto instance_self = new_fn_scope->FindEnclosingSelfType();
 
@@ -1630,13 +1630,13 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   // scope, which declares its generics and reaches its "sup"
   // block's through its ancestors; one with no scope of its
   // own (an anonymous function) in the scope it was found in.
-  auto const &template_scope = fn_proto->GetAstScope() != nullptr
-    ? *fn_proto->GetAstScope()
-    : *fn_scope;
+  auto const &template_scope = fn_proto.GetAstScope() != nullptr
+    ? *fn_proto.GetAstScope()
+    : fn_scope;
 
   // Extract the function parameters on the template of the
   // function, and the instance of the function.
-  const auto template_fn_params = fn_proto->FnParamGroup->GetNonSelfParams();
+  const auto template_fn_params = fn_proto.FnParamGroup->GetNonSelfParams();
   const auto instance_fn_params = new_fn_proto->FnParamGroup->GetNonSelfParams();
   for (auto i = 0uz; i < instance_fn_params.size(); ++i) {
     // For each instance function parameter, get the type on
@@ -1654,7 +1654,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
     if (scopes::IsPackTypeId(substituted)) { continue; }
     p->InstanceTypeId = substituted;
     p->Type = type_resolution::ReadType(*p->Type, ExprSubst::In(*new_fn_scope));
-    p->Type->Stage7_AnalyseSemantics(&tm, meta);
+    p->Type->Stage7_AnalyseSemantics(tm, meta);
 
     // The default is checked against the substituted type,
     // so it is rebuilt from what was written, in the same
@@ -1667,26 +1667,26 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
 
   // The parameters' symbols are what the signature now says. Then a parameter whose type is now "Void" is no
   // parameter of the instantiation; its symbol stays, as the body still names it.
-  TypeParamSymbolsFromSignature(*new_fn_proto, *fn_proto, pinned_self, given_pack, tm, meta);
+  TypeParamSymbolsFromSignature(*new_fn_proto, fn_proto, pinned_self, given_pack, tm, meta);
   ExpandClosedPack(*new_fn_proto, given_pack, tm, meta);
   new_fn_proto->FnParamGroup->RemoveVoidParams(*new_fn_scope);
 
-  if (const auto declared = template_scope.TypeIdOf(*fn_proto->ReturnType); declared != nullptr) {
+  if (const auto declared = template_scope.TypeIdOf(*fn_proto.ReturnType); declared != nullptr) {
     new_fn_proto->InstanceReturnTypeId = scopes::SubstituteTypeId(declared, instance_bindings);
   }
   new_fn_proto->ReturnType = type_resolution::ReadType(*new_fn_proto->ReturnType, ExprSubst::In(*new_fn_scope));
-  new_fn_proto->ReturnType->Stage7_AnalyseSemantics(&tm, meta);
+  new_fn_proto->ReturnType->Stage7_AnalyseSemantics(tm, meta);
 
   // Check the new return type isn't a borrow type.
   common_errors::RequireNotBorrowed(
     *new_fn_proto->ReturnType, *new_fn_proto->ReturnType, "substituted function return type", tm);
 
-  const auto is_concrete = ComputeIsConcrete(id, *new_fn_proto, instance_self.get(), tm, meta);
+  const auto is_concrete = ComputeIsConcrete(id, *new_fn_proto, FromPtr(instance_self.get()), tm, meta);
 
   // File the substitution against the base function, built but
   // not required: nothing is filed until the whole signature has
   // been substituted, so a failure part way leaves no trace.
-  auto &sub = fn_proto->AddGnSubstitution(FunctionPrototypeAst::GenericSubstitution{
+  auto &sub = fn_proto.AddGnSubstitution(FunctionPrototypeAst::GenericSubstitution{
     .OwnedScope = std::move(new_fn_scope_owned),
     .Proto = std::move(new_fn_proto),
     .IsConcrete = is_concrete,
@@ -1700,43 +1700,43 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
 }
 
 auto spp::analyse::utils::monomorphization::RequireFnInstance(
-  FunctionPrototypeAst *fn_proto,
-  Scope const *fn_scope,
+  FunctionPrototypeAst &fn_proto,
+  Scope const &fn_scope,
   const TypeId args_id,
-  ScopeManager *sm,
-  CompilerMetaData *meta,
-  asts::Ast const *at)
+  ScopeManager &sm,
+  CompilerMetaData &meta,
+  Opt<asts::Ast const&> at)
   -> FunctionPrototypeAst* {
   // The arguments arrive already named - they are read off a
   // "sup" block that has bound them - so there is nothing here
   // for inference to do, and the substitution itself is the
   // whole of what a call site would reach.
   const auto instance = get<0>(FindOrMakeFnInstance(
-    fn_proto, fn_scope, args_id, nullptr, sm, meta));
-  instance->RequireGnSubstitution(at, at != nullptr ? sm->CurrentScope : nullptr);
+    fn_proto, fn_scope, args_id, Nullopt, sm, meta));
+  instance->RequireGnSubstitution(at, FromPtr(at.has_value() ? sm.CurrentScope : nullptr));
   return instance;
 }
 
 auto spp::analyse::utils::monomorphization::FindRequiredFnInstance(
-  FunctionPrototypeAst *fn_proto,
+  FunctionPrototypeAst &fn_proto,
   const TypeId args_id)
   -> FunctionPrototypeAst* {
   // Nothing to substitute means the template is the only prototype there is, exactly as
   // "FindOrMakeFnInstance" decides it.
-  const auto id = CallArgsId(*fn_proto, args_id, nullptr, nullptr);
-  if (id == nullptr) { return fn_proto; }
-  auto const *const sub = fn_proto->FindGnSubstitution(id);
+  const auto id = CallArgsId(fn_proto, args_id, Nullopt, Nullopt);
+  if (id == nullptr) { return &fn_proto; }
+  auto const *const sub = fn_proto.FindGnSubstitution(id);
   return sub != nullptr and sub->IsRequired ? sub->Proto.get() : nullptr;
 }
 
 auto spp::analyse::utils::monomorphization::EnqueueInstantiation(
-  FunctionPrototypeAst *fn_template) -> void {
+  FunctionPrototypeAst &fn_template) -> void {
   // A template already waiting is left where it is: draining
   // one re-reads its substitution list from scratch, so a
   // single entry covers however many instantiations were
   // registered against it in the meantime.
-  if (not _Queued.insert(fn_template).second) { return; }
-  _Pending.emplace_back(fn_template);
+  if (not _Queued.insert(&fn_template).second) { return; }
+  _Pending.emplace_back(&fn_template);
 }
 
 auto spp::analyse::utils::monomorphization::ClearInstantiations() -> void {

@@ -57,7 +57,7 @@ auto spp::analyse::utils::fn_values::FnBlockOf(
   // Select the 1st child (the actual function from pre-
   // processing), and return it with the ext block.
   const auto ext = AstAs<SupPrototypeExtensionAst>(scope.AstNode);
-  const auto body = ext != nullptr ? AstBody(ext) : Vec<Ast*>();
+  const auto body = ext != nullptr ? AstBody(FromPtr(ext)) : Vec<Ast*>();
   const auto proto = not body.empty() ? body[0]->To<FunctionPrototypeAst>() : nullptr;
   return {proto != nullptr ? ext : nullptr, proto};
 }
@@ -132,7 +132,7 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
     const auto target_kind = func_scope.FindHeadSymbol(func_type);
     if (target_kind == nullptr) { continue; }
     const auto target_tmpl = TypeRef::ForKindCheck(*target_kind, func_scope).Template();
-    if (not type_predicates::IsOrExtendsTemplate(*kind_sym, *ext_scope, target_tmpl)) { continue; }
+    if (not type_predicates::IsOrExtendsTemplate(*kind_sym, *ext_scope, *target_tmpl)) { continue; }
 
     const auto own_generics = ext->SuperCls->LastTypePart()->GnArgGroup.get();
     const auto target_generics = func_type.WithoutConvention()->LastTypePart()->GnArgGroup.get();
@@ -158,13 +158,13 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
     // the overload found is that instance's ("new[T=S32]").
     for (auto const &param : own_params) {
       if (param->IsCompParam()) {
-        auto const *const sym = ext_scope->FindVarSymbol(IdentifierAst::FromType(*param->Name).get());
+        auto const *const sym = ext_scope->FindVarSymbol(FromPtr(IdentifierAst::FromType(*param->Name).get()));
         if (sym != nullptr and sym->Kind == VariableKind::GnCompArg) {
           inferred.Bind(sym->ParamId(), ext_scope->CompIdOfSymbol(*sym));
         }
         continue;
       }
-      auto const *const sym = ext_scope->FindTypeSymbol(param->Name.get());
+      auto const *const sym = ext_scope->FindTypeSymbol(FromPtr(param->Name.get()));
       if (sym != nullptr and sym->Kind == TypeKind::GnTypeArg) {
         inferred.Bind(sym->ParamId(), ext_scope->TypeIdOfSymbol(*sym));
       }
@@ -206,7 +206,7 @@ auto spp::analyse::utils::fn_values::MatchFnValue(
 
 auto spp::analyse::utils::fn_values::InstantiateFnValue(
   TypeRef const &value, TypeRef const &target,
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
 
   // A borrow coerced into a borrow of a "dyn" type needs the value's type's
   // copy of each of its vtable's slots.
@@ -215,7 +215,7 @@ auto spp::analyse::utils::fn_values::InstantiateFnValue(
   // A tuple or an array holds its function values element by
   // element, as "codegen::CoerceToSlot" builds them: "(f, 1)"
   // into "(FunRef[..], S32)" needs "f"'s overload for its first.
-  auto const &scope = *sm->CurrentScope;
+  auto const &scope = *sm.CurrentScope;
   if (value.Symbol != nullptr and target.Symbol != nullptr and value.Id != target.Id) {
     if (type_predicates::IsTypeTuple(value, scope) and type_predicates::IsTypeTuple(target, scope)) {
       const auto value_args = value.Symbol->TypeArgRefs();
@@ -233,11 +233,11 @@ auto spp::analyse::utils::fn_values::InstantiateFnValue(
     }
   }
 
-  const auto match = MatchFnValue(value, target, *sm->CurrentScope);
-  const auto args_id = match.has_value() ? scopes::ArgsIdOfBindings(match->Bindings, *sm->CurrentScope) : nullptr;
+  const auto match = MatchFnValue(value, target, *sm.CurrentScope);
+  const auto args_id = match.has_value() ? scopes::ArgsIdOfBindings(match->Bindings, *sm.CurrentScope) : nullptr;
   if (args_id == nullptr) { return; }
-  auto tm = sm->NewManagerAt(const_cast<Scope*>(match->FnScope));
-  monomorphization::RequireFnInstance(match->Proto, match->FnScope, args_id, &tm, meta);
+  auto tm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(match->FnScope)));
+  monomorphization::RequireFnInstance(*match->Proto, *match->FnScope, args_id, tm, meta);
 }
 
 auto spp::analyse::utils::fn_values::FindFnValue(
@@ -247,13 +247,13 @@ auto spp::analyse::utils::fn_values::FindFnValue(
   if (not match.has_value()) { return nullptr; }
   const auto args_id = scopes::ArgsIdOfBindings(match->Bindings, *sm.CurrentScope);
   if (args_id == nullptr) { return match->Proto; }
-  return monomorphization::FindRequiredFnInstance(match->Proto, args_id);
+  return monomorphization::FindRequiredFnInstance(*match->Proto, args_id);
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::fn_values::IndirectFnTypeOf(
   ExpressionAst &expr, ScopeManager &sm,
-  CompilerMetaData *meta) -> Shared<const TypeAst> {
+  CompilerMetaData &meta) -> Shared<const TypeAst> {
   // Get the type of the expression, then find its functional
   // type. The functional type is the "FunRef|FunMut|FunMov" the
   // expression is or superimposes - a generic gets its one from
@@ -273,7 +273,7 @@ auto spp::analyse::utils::fn_values::IndirectFnTypeOf(
   // Otherwise, infer the type of the expression, find its
   // functional superimpositions, and get the function type
   // on the relevant sup block.
-  const auto expr_type = expr.InferType(&sm, meta);
+  const auto expr_type = expr.InferType(sm, meta);
   const auto fn_sup = marker_sups::FindFnSup(*expr_type, *sm.CurrentScope);
   return fn_sup.Symbol != nullptr ? fn_sup.AstIn(*sm.CurrentScope) : nullptr;
 }

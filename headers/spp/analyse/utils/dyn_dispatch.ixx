@@ -87,14 +87,14 @@ namespace spp::analyse::utils::dyn_dispatch {
   /// giving every vtable for the subtype one for it. Nothing for any other
   /// pair, or for a value whose type is not yet concrete.
   SPP_EXP_FUN auto RequireVtable(
-    TypeRef const &value, TypeRef const &target, ScopeManager *sm, CompilerMetaData *meta) -> void;
+    TypeRef const &value, TypeRef const &target, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Make "concrete"'s vtable for "dyn w" (both bare) if not made: require
   /// each slot's copy and the destructor, and the vtable for each supertype
   /// "w" is upcast to. For what reads a vtable no coercion need have made
   /// ("is_exactly").
   SPP_EXP_FUN auto RequireVtableFor(
-    TypeRef const &concrete, TypeRef const &w, ScopeManager *sm, CompilerMetaData *meta) -> void;
+    TypeRef const &concrete, TypeRef const &w, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The copies "RequireVtableFor" recorded for a "concrete" value
   /// coerced into "dyn w" (both bare identities), in slot order; a

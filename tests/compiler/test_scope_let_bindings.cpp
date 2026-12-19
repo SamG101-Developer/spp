@@ -24,7 +24,7 @@ namespace {
 TEST(TestScopeLetBindings, test_reveal_after_full_walk_reads_final_shadow) {
   using spp::analyse::scopes::Scope;
   using spp::analyse::scopes::ScopeBlockName;
-  auto scope = Scope(ScopeBlockName::FromParts("block", {}, 0uz), nullptr);
+  auto scope = Scope(ScopeBlockName::FromParts("block", {}, 0uz), spp::Nullopt);
 
   // Stage 7: "let x = 1; let x = 2", the second filed over the first.
   const auto first = MakeLet("x", scope);
@@ -46,7 +46,7 @@ TEST(TestScopeLetBindings, test_reveal_after_full_walk_reads_final_shadow) {
 TEST(TestScopeLetBindings, test_reveal_after_partial_walk_reads_final_shadow) {
   using spp::analyse::scopes::Scope;
   using spp::analyse::scopes::ScopeBlockName;
-  auto scope = Scope(ScopeBlockName::FromParts("block", {}, 0uz), nullptr);
+  auto scope = Scope(ScopeBlockName::FromParts("block", {}, 0uz), spp::Nullopt);
 
   const auto first = MakeLet("x", scope);
   const auto second = MakeLet("x", scope);

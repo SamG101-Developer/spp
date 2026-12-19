@@ -96,14 +96,14 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::ToString() const -> Str 
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Handle "@" in the condition and move into it. Todo is
   // this still needed? It helps with the variant breakdown
   // within the deref type.
-  auto *mapped_cond = meta->CaseCondition;
-  if (IsDeref(mapped_cond)) {
+  auto *mapped_cond = meta.CaseCondition;
+  if (IsDeref(*mapped_cond)) {
     auto *const inner = mapped_cond->To<PostfixExpressionAst>()->Lhs.get();
     if (inner->To<IdentifierAst>() != nullptr) { mapped_cond = inner; }
   }
@@ -111,7 +111,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
   // All factors type analysis. The arguments not written are the
   // subject's member of this class ("case o is Some(val)").
   Type = type_resolution::AnalyseInferredType(
-    *Type, {.Subject = meta->CaseCondition->InferType(sm, meta)}, *sm, *meta);
+    *Type, {.Subject = meta.CaseCondition->InferType(sm, meta)}, sm, meta);
 
   // Flow-type the case condition (when it's a simple
   // identifier) so that the member-access bindings inside
@@ -119,14 +119,14 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
   // narrowed variant type (Pass[T] rather than the outer
   // declared type Res[T,E] for example).
   const auto cond_as_id = mapped_cond->To<IdentifierAst>();
-  auto *const cond_sym = cond_as_id != nullptr ? sm->CurrentScope->FindVarSymbol(cond_as_id) : nullptr;
+  auto *const cond_sym = cond_as_id != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(cond_as_id)) : nullptr;
   _CondSymbol = cond_sym != nullptr ? cond_sym->SharedFromThis<VariableSymbol>() : nullptr;
-  const auto cond_ref = _CondSymbol != nullptr ? _CondSymbol->TypeRefIn(*sm->CurrentScope) : TypeRef();
-  if (_CondSymbol != nullptr and type_predicates::IsTypeVariant(cond_ref, *sm->CurrentScope)) {
-    const auto type_ref = TypeRef::Of(*Type, *sm->CurrentScope);
+  const auto cond_ref = _CondSymbol != nullptr ? _CondSymbol->TypeRefIn(*sm.CurrentScope) : TypeRef();
+  if (_CondSymbol != nullptr and type_predicates::IsTypeVariant(cond_ref, *sm.CurrentScope)) {
+    const auto type_ref = TypeRef::Of(*Type, *sm.CurrentScope);
     RaiseIf<SppTypeMismatchError>(
-      not type_compare::Assignable(cond_ref, type_ref, *sm->CurrentScope, *sm->CurrentScope),
-      ERR_ARGS(*meta->CaseCondition, *_CondSymbol->Type, *Type, *Type));
+      not type_compare::Assignable(cond_ref, type_ref, *sm.CurrentScope, *sm.CurrentScope),
+      ERR_ARGS(*meta.CaseCondition, *_CondSymbol->Type, *Type, *Type));
     _FlowSymbol = MakeShared<VariableSymbol>(*_CondSymbol);
     _FlowSymbol->LlvmInfo = _CondSymbol->LlvmInfo;
 
@@ -139,20 +139,20 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
     _FlowSymbol->ViewSteps = {type_members::VariantMemberStep(type_ref)};
 
     if (Type->GetConvention() != nullptr) { _FlowSymbol->MemInfo->AstBorrowed = Type.get(); }
-    _DeclareFlowSymbol(*sm);
+    _DeclareFlowSymbol(sm);
   }
 
-  _AnalyseDestructure(mapped_cond, sm, meta);
+  _AnalyseDestructure(*mapped_cond, sm, meta);
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // The narrowed subject is declared here, before the
   // bindings (which may reuse its name: "is Some(val)"
   // on "val").
-  _DeclareFlowSymbol(*sm);
+  _DeclareFlowSymbol(sm);
   CasePatternVariantDestructureAst::Stage8_CheckMemory(sm, meta);
 }
 
@@ -161,11 +161,11 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::_LiveCondSymbol() const 
   // current one: this branch's own scope holds the narrowed symbol
   // under that same name.
   auto const *const declared_in = _CondSymbol->ScopeDefinedIn;
-  return declared_in != nullptr ? declared_in->FindVarSymbol(_CondSymbol->Name.get()) : nullptr;
+  return declared_in != nullptr ? declared_in->FindVarSymbol(FromPtr(_CondSymbol->Name.get())) : nullptr;
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Whether the subject holds what this pattern names is the
   // "case"'s plan's to check ("pattern_solver::Solve"); this points the
   // narrowed subject at the member's payload, where the bindings
@@ -191,15 +191,15 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
     }
     SPP_ASSERT(_CondSymbol->LlvmInfo->Alloca != nullptr);
 
-    codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, Type, *sm->CurrentScope, "case.pattern", ctx);
-    _DeclareFlowSymbol(*sm);
+    codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, Type, *sm.CurrentScope, "case.pattern", ctx);
+    _DeclareFlowSymbol(sm);
   }
 
   return CasePatternVariantDestructureAst::Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The narrowed subject holds the subject's comptime value: it
   // was copied at stage 7, before the subject had one, and the
   // bindings read through it.
@@ -211,12 +211,12 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::EvaluateCompTime(
 
   // Resolve the mapped "let"; the "case"'s plan checks the tags
   // and the literals.
-  _DeclareFlowSymbol(*sm);
+  _DeclareFlowSymbol(sm);
   CasePatternVariantDestructureAst::EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::ConvToVar(
-  CompilerMetaData *meta) -> Unique<LocalVariableAst> {
+  CompilerMetaData &meta) -> Unique<LocalVariableAst> {
   // The "let" destructure of the same shape, tagged as from a case pattern.
   auto var = MakeUnique<LocalVariableDestructureObjectAst>(
     AstCloneShared(Type), AstClone(TokL), _ElemsToVars(meta), AstClone(TokR));

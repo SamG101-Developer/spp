@@ -84,7 +84,7 @@ auto spp::asts::IntegerLiteralAst::ToString() const -> Str {
 }
 
 auto spp::asts::IntegerLiteralAst::Stage7_AnalyseSemantics(
-  ScopeManager *, CompilerMetaData *) -> void {
+  ScopeManager &, CompilerMetaData &) -> void {
   // Check the written value is one the type can hold.
   Type = TypeOrDefault();
   ValidateBounds(*this);
@@ -151,18 +151,18 @@ auto spp::asts::IntegerLiteralAst::FromApVal(
 }
 
 auto spp::asts::IntegerLiteralAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // The literal's type, lowered on first use if no class prototype has been yet ("LlvmTypeOfSymbol").
   const auto llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
   const auto bit_width = llvm_type->getIntegerBitWidth();
 
   // The value is already at the type's width ("ApVal").
   SPP_ASSERT(ApVal().getBitWidth() == bit_width);
-  return llvm::ConstantInt::get(*ctx->Context, ApVal());
+  return llvm::ConstantInt::get(*ctx.Context, ApVal());
 }
 
 auto spp::asts::IntegerLiteralAst::_PrecompiledType(
-  ScopeManager *sm) const -> TypeAst const& {
+  ScopeManager &sm) const -> TypeAst const& {
   using namespace generate::common_types_precompiled;
 
   // Map the type suffix to the correct SPP type.
@@ -183,7 +183,7 @@ auto spp::asts::IntegerLiteralAst::_PrecompiledType(
   else if (type == "u256") { spp_type = U256.get(); }
   else if (type == "uz") { spp_type = USIZE.get(); }
   else {
-    Ice(*this, *sm->CurrentScope, "invalid integer literal type");
+    Ice(*this, *sm.CurrentScope, "invalid integer literal type");
   }
 
   // cppcheck-suppress nullPointer
@@ -197,14 +197,14 @@ auto spp::asts::IntegerLiteralAst::_SignedText() const -> Str {
 }
 
 auto spp::asts::IntegerLiteralAst::InferType(
-  ScopeManager *sm, CompilerMetaData *) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &) -> Shared<TypeAst> {
   // Named as written ("S32"), not as the instance the alias stands for.
-  return sm->CurrentScope->FindTypeSymbol(&_PrecompiledType(sm))->FqName();
+  return sm.CurrentScope->FindTypeSymbol(_PrecompiledType(sm))->FqName();
 }
 
 auto spp::asts::IntegerLiteralAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
-  return TypeRef::Of(_PrecompiledType(sm), *sm->CurrentScope);
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
+  return TypeRef::Of(_PrecompiledType(sm), *sm.CurrentScope);
 }
 
 template <typename T> requires std::is_unsigned_v<T>

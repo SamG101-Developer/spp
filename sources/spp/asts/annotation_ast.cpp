@@ -31,6 +31,8 @@ import spp.asts.sup_prototype_functions_ast;
 import spp.asts.token_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_statement_ast;
+import spp.asts.use_statement_ast;
+import spp.asts.use_statement_variable_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.mixins.visibility_enabled_ast;
 import spp.asts.utils.ast_utils;
@@ -141,21 +143,21 @@ auto spp::asts::AnnotationAst::operator==(
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::Stage1_PreProcess(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // Default AST processing (sets context).
   Ast::Stage1_PreProcess(ctx);
 }
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Default AST processing (sets scope).
   Ast::Stage2_GenTopLvlScopes(sm, meta);
 }
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   // Get the fully qualified name of the annotation, to bypass "use"-imports
   // annotations. Needed to check if we are currently analysing a "!annotation"
@@ -174,20 +176,20 @@ auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
     RaiseIf<SppAnnotationTargetNotACmpFunctionError>(
       not(func_ctx and func_ctx->TokCmp),
       ERR_ARGS(*this, *_Ctx));
-    func_ctx->MarkAsAnnotation(this);
+    func_ctx->MarkAsAnnotation(*this);
   }
 }
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Analyse the target identifier to ensure that it is valid (the "()" call is
   // held apart, in "FnArgGroup").
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta->IgnoreAccessModifierViolations = true;
+    meta.IgnoreAccessModifierViolations = true;
     Name->Stage7_AnalyseSemantics(sm, meta);
   }
 
@@ -201,15 +203,15 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
   // happens, and a later stage will pick up the error.
   _ApplyVisibility();
   if (const auto fun_ctx = _Ctx->To<FunctionPrototypeAst>()) {
-    _MarkFun(fun_ctx);
+    _MarkFun(*fun_ctx);
   }
   if (const auto cls_ctx = _Ctx->To<ClassPrototypeAst>()) {
-    _MarkCls(cls_ctx, sm->CurrentScope->FindHeadSymbol(*cls_ctx->Name));
+    _MarkCls(*cls_ctx, *sm.CurrentScope->FindHeadSymbol(*cls_ctx->Name));
   }
 }
 
 auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Todo: Validate "Void" return type on annotation + test.
 
@@ -264,7 +266,7 @@ auto spp::asts::AnnotationAst::ConvName() const -> Str {
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::_CheckTarget(
-  ScopeManager const *sm, CompilerMetaData *meta) -> void {
+  ScopeManager const &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using annotation_utils::AnnotationInfo;
 
@@ -279,8 +281,8 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   // stamped onto this ast.
   const auto allowed_ctx = annotation_info->AllowedMask.has_value() ? *annotation_info->AllowedMask : [&] {
     const auto scope_name = INJECT_CODE("std::annotations", ParseExpression);
-    const auto scope = const_cast<Scope*>(sm->CurrentScope->FindNsScope(scope_name.get()));
-    auto tm = sm->NewManagerAt(scope);
+    const auto scope = const_cast<Scope*>(sm.CurrentScope->FindNsScope(*scope_name));
+    auto tm = sm.NewManagerAt(FromPtr(scope));
 
     // The mask is constants combined by "|", which its key folds without
     // calling anything ("FoldCompValues").
@@ -292,9 +294,9 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     // Get the "target" argument and evaluate it, running any comptime logic,
     // and returning the evaluation result.
     const auto _meta_guard = MetaGuard(meta);
-    annotation_info->Definition->FnArgGroup->At("target")->Val->Stage7_AnalyseSemantics(&tm, meta);
-    annotation_info->Definition->FnArgGroup->At("target")->Val->EvaluateCompTime(&tm, meta);
-    const auto result = std::move(meta->CompTimeResult);
+    annotation_info->Definition->FnArgGroup->At("target")->Val->Stage7_AnalyseSemantics(tm, meta);
+    annotation_info->Definition->FnArgGroup->At("target")->Val->EvaluateCompTime(tm, meta);
+    const auto result = std::move(meta.CompTimeResult);
     return result->To<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   }();
   annotation_info->AllowedMask = allowed_ctx;
@@ -333,16 +335,16 @@ auto spp::asts::AnnotationAst::_CheckTarget(
 
   // Error for incompatible asts when sup blocks are not valid targets.
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    sup_blocks::IsSupBlock(_Ctx) and not(allowed_ctx & AnnotationInfo::kSupCtx),
+    sup_blocks::IsSupBlock(FromPtr(_Ctx)) and not(allowed_ctx & AnnotationInfo::kSupCtx),
     ERR_ARGS(*_Ctx, *this, *target));
 }
 
 /// [CHECKED]
-auto spp::asts::AnnotationAst::_ResolveBuiltin(ScopeManager const *sm) -> bool {
+auto spp::asts::AnnotationAst::_ResolveBuiltin(ScopeManager const &sm) -> bool {
   // Use the outermost searcher to backtrack the namespace for the correct scope
   // of the annotation name, to get the symbol. For "std::annotations::public",
   // the "public" symbol is found in scopes "std" -> "annotations".
-  const auto sym = sm->CurrentScope->FindVarSymbolOutermost(*Name).first;
+  const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*Name).first;
   if (sym == nullptr) { return false; }
 
   // Parse the symbols name into the annotation util that gets the fixed enum
@@ -364,52 +366,52 @@ auto spp::asts::AnnotationAst::_ApplyVisibility() -> void {
 }
 
 /// [CHECKED]
-auto spp::asts::AnnotationAst::_MarkFun(FunctionPrototypeAst *fun) -> void {
+auto spp::asts::AnnotationAst::_MarkFun(FunctionPrototypeAst &fun) -> void {
   using A = annotation_utils::BuiltinAnnotation;
   switch (Builtin) {
     // Set the "builtin" flag on the function prototype.
     case A::kIntrinsic:
-      fun->BuiltinAnnotation = this;
+      fun.BuiltinAnnotation = this;
       break;
 
     // Set the virtual flag on the function prototype.
     case A::kVirtualMethod:
-      fun->VirtualAnnotation = this;
+      fun.VirtualAnnotation = this;
       break;
 
     // Set the annotation flag on the function prototype.
     case A::kAbstractMethod:
-      fun->AbstractAnnotation = this;
+      fun.AbstractAnnotation = this;
       break;
 
     // Set the test annotation on the function prototype.
     case A::kTest:
-      fun->TestAnnotation = this;
+      fun.TestAnnotation = this;
       break;
 
     // Set the fii annotation and mark the abi as "C" ("!conv" can override).
     case A::kFfi:
-      fun->FfiAnnotation = this;
-      fun->DeclaredAbi = &codegen::GetCAbi();
+      fun.FfiAnnotation = this;
+      fun.DeclaredAbi = &codegen::GetCAbi();
       break;
 
     // Set the conv annotation and mark the abi from the argument.
     case A::kConv:
-      fun->ConvAnnotation = this;
-      fun->DeclaredAbi = _NamedAbi();
+      fun.ConvAnnotation = this;
+      fun.DeclaredAbi = _NamedAbi();
       break;
 
     // Set the inline level on the function prototype for codegen.
     case A::kLlvmInline:
     case A::kLlvmAlwaysInline:
     case A::kLlvmNoInline:
-      fun->InlineAnnotation = this;
+      fun.InlineAnnotation = this;
       break;
 
     // Set the temperature on the function prototype for codegen.
     case A::kLlvmHot:
     case A::kLlvmCold:
-      fun->TemperatureAnnotation = this;
+      fun.TemperatureAnnotation = this;
       break;
 
     // Everything else, like cfg and version, have no behaviour at this stage.
@@ -419,47 +421,47 @@ auto spp::asts::AnnotationAst::_MarkFun(FunctionPrototypeAst *fun) -> void {
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::_MarkCls(
-  ClassPrototypeAst *cls, TypeSymbol *cls_sym) -> void {
+  ClassPrototypeAst &cls, TypeSymbol &cls_sym) -> void {
   // Markers go on the class symbol because the marker block gets inherited by
   // generic instantiations, and is a core pillar of the type system.
   using A = annotation_utils::BuiltinAnnotation;
   switch (Builtin) {
     // Set the fii annotation and mark the abi as "C" ("!conv" can override).
     case A::kFfi:
-      cls->FfiAnnotation = this;
-      cls_sym->Markers.DeclaredAbi = &codegen::GetCAbi();
+      cls.FfiAnnotation = this;
+      cls_sym.Markers.DeclaredAbi = &codegen::GetCAbi();
       break;
 
     // Set the conv annotation and mark the abi from the argument.
     case A::kConv:
-      cls->ConvAnnotation = this;
-      cls_sym->Markers.DeclaredAbi = _NamedAbi();
+      cls.ConvAnnotation = this;
+      cls_sym.Markers.DeclaredAbi = _NamedAbi();
       break;
 
     // Set the zero-type annotation. Todo: does this have an attr count check?
     case A::kZeroType:
-      cls->ZeroTypeAnnotation = this;
-      cls_sym->Markers.ZeroType = true;
+      cls.ZeroTypeAnnotation = this;
+      cls_sym.Markers.ZeroType = true;
       break;
 
     // Set the thread-hazard annotation, so neither it nor anything holding one
     // may cross a thread boundary.
     case A::kThreadHazard:
-      cls_sym->Markers.ThreadHazard = true;
+      cls_sym.Markers.ThreadHazard = true;
       break;
 
     // Set the must-use annotation, meaning as a value is must be consumed, and
     // not left to auto destruct; optional and result types use this.
     case A::kMustUse:
-      cls_sym->Markers.MustUse = true;
+      cls_sym.Markers.MustUse = true;
       break;
 
     // Set the smart-pointer annotation, so one "T" behind one "NonNull[T]"
     // (checked in stage 7),means "P[Label]" coerces into "P[dyn W]" and
     // "P[dyn W]" carries the vtable.
     case A::kSmartPointer:
-      cls->SmartPointerAnnotation = this;
-      cls_sym->Markers.SmartPointer = true;
+      cls.SmartPointerAnnotation = this;
+      cls_sym.Markers.SmartPointer = true;
       break;
 
     // Function-only, visibility (applied apart) and the other annotations.

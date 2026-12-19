@@ -71,8 +71,8 @@ namespace spp::analyse::utils::operator_desugaring {
   /// given back as it is.
   SPP_EXP_FUN auto LowerComparisonChain(
     BinaryExpressionAst &bin_expr,
-    ScopeManager *sm,
-    CompilerMetaData *meta,
+    ScopeManager &sm,
+    CompilerMetaData &meta,
     Vec<Unique<LetStatementInitializedAst>> &temps)
     -> Unique<BinaryExpressionAst>;
 
@@ -82,8 +82,8 @@ namespace spp::analyse::utils::operator_desugaring {
   /// "S32::add(a, b)" or whatever the type is.
   SPP_EXP_FUN auto ConvertBinExprToFnCall(
     BinaryExpressionAst &bin_expr,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> Unique<PostfixExpressionAst>;
 
   /// Convert the is expression to the equivalent "case"
@@ -95,8 +95,8 @@ namespace spp::analyse::utils::operator_desugaring {
   SPP_EXP_FUN auto ConvertIsExprToCase(
     IsExpressionAst const &is_expr,
     Unique<ExpressionAst> &&subject,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> Unique<CaseExpressionAst>;
 
   /// The index and slice operators' shared check: the left-hand side "lhs" is a value whose type has a scope to look
@@ -104,8 +104,8 @@ namespace spp::analyse::utils::operator_desugaring {
   SPP_EXP_FUN auto CheckIndexable(
     Ast const &op,
     ExpressionAst &lhs,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> void;
 
   /// An operator on the left-hand side "lhs" mapped to a call of its method: "lhs.method(args)", built at "pos",
@@ -117,8 +117,8 @@ namespace spp::analyse::utils::operator_desugaring {
     std::size_t pos,
     StrView method,
     Vec<Unique<ExpressionAst>> &&args,
-    ScopeManager *sm,
-    CompilerMetaData *meta,
+    ScopeManager &sm,
+    CompilerMetaData &meta,
     bool lowered = false)
     -> Shared<PostfixExpressionAst>;
 
@@ -129,8 +129,8 @@ namespace spp::analyse::utils::operator_desugaring {
     std::size_t pos,
     StrView method,
     Unique<FunctionCallArgumentGroupAst> &&arg_group,
-    ScopeManager *sm,
-    CompilerMetaData *meta,
+    ScopeManager &sm,
+    CompilerMetaData &meta,
     bool lowered = false)
     -> Shared<PostfixExpressionAst>;
 }

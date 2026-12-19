@@ -46,23 +46,23 @@ SPP_EXP_CLS struct spp::asts::CharLiteralAst final : LiteralAst {
   /// Check the literal holds exactly one character, and that a byte literal's
   /// fits in a byte.
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Emit the code point as a constant: a raw U8 for a byte literal, else the
   /// Char struct with the code point as its single field.
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx) -> llvm::Value* override;
+    ScopeManager &sm, CompilerMetaData &meta,
+    LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The "Char" type, or "U8" with the byte prefix.
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   /// The type ref version of the standard type inference, for internal type
   /// logic which relies on TypeRef instantiations. Both types are answered
   /// directly, as they are precompiled.
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// The literal's decoded value: its code point, with the quotes removed and
   /// an escape sequence resolved.

@@ -177,7 +177,7 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
 
   // Postfix checks
   if (const auto postfix = expr.To<PostfixExpressionAst>(); postfix != nullptr) {
-    if (asts::IsStaticMemberAccess(&expr)) {
+    if (asts::IsStaticMemberAccess(expr)) {
       const auto type = postfix->Lhs->To<TypeAst>();
       return owner != nullptr and type != nullptr and owner(*type);
     }
@@ -226,27 +226,27 @@ auto spp::analyse::utils::type_predicates::DoesTypeNameAGnParam(
   return AnyTypePart(
     type,
     [&](TypeIdentifierAst const &part) {
-      const auto sym = type_param != 0 ? scope.FindTypeSymbol(&part) : nullptr;
+      const auto sym = type_param != 0 ? scope.FindTypeSymbol(part) : nullptr;
       return sym != nullptr and sym->ParamId() == type_param;
     },
     [&](IdentifierAst const &name) {
-      const auto sym = comp_param != 0 ? scope.FindVarSymbol(&name) : nullptr;
+      const auto sym = comp_param != 0 ? scope.FindVarSymbol(name) : nullptr;
       return sym != nullptr and sym->ParamId() == comp_param;
     });
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::type_predicates::IsOrExtendsTemplate(
-  TypeSymbol const &sym, Scope const &scope, TypeSymbol const *tmpl) -> bool {
+  TypeSymbol const &sym, Scope const &scope, TypeSymbol const &tmpl) -> bool {
   // Check for a template match; is the template of symbol equal to "tmpl"? This
   // also converts it being the template itself.
-  if (TypeRef::ForKindCheck(sym, scope).Template() == tmpl) { return true; }
+  if (TypeRef::ForKindCheck(sym, scope).Template() == &tmpl) { return true; }
 
   // Otherwise, search the super scopes and apply the same check, ie is the type
   // ref for that class scope the template match.
   return sym.LinkedScope != nullptr and genex::any_of(
     type_members::SuperClsScopes(sym.LinkedScope->GetSupScopes()),
-    [tmpl](auto const *cls_scope) { return TypeRef::ForKindCheck(*cls_scope).Template() == tmpl; });
+    [&tmpl](auto const *cls_scope) { return TypeRef::ForKindCheck(*cls_scope).Template() == &tmpl; });
 }
 
 /// [CHECKED]
@@ -373,7 +373,7 @@ auto spp::analyse::utils::type_predicates::IsTypeDynBorrow(
 
 auto spp::analyse::utils::type_predicates::IsTypeInteger(
   TypeAst const &type, Scope const &scope) -> bool {
-  const auto sym = scope.FindTypeSymbol(&type);
+  const auto sym = scope.FindTypeSymbol(type);
   return sym != nullptr and sym->CompArgId("signed") != nullptr;
 }
 
@@ -382,7 +382,7 @@ auto spp::analyse::utils::type_predicates::IsTypeSignedInteger(
   TypeAst const &type, Scope const &scope) -> bool {
   // Check against the signed integer types, by getting the full integer type
   // and checking the "signed" generic param.
-  const auto sym = scope.FindTypeSymbol(&type);
+  const auto sym = scope.FindTypeSymbol(type);
   const auto signed_id = sym != nullptr ? sym->CompArgId("signed") : nullptr;
   const auto is_signed = signed_id != nullptr ? signed_id->AsBool() : nullptr;
   return is_signed != nullptr and *is_signed;

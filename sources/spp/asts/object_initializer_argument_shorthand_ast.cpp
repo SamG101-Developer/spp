@@ -64,7 +64,7 @@ auto spp::asts::ObjectInitializerArgumentShorthandAst::ToString() const -> Str {
 }
 
 auto spp::asts::ObjectInitializerArgumentShorthandAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::errors;
 
   // The parser allows Type(123) as a postfix function call

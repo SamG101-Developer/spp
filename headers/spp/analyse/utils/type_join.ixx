@@ -41,7 +41,7 @@ public:
   /// "target" (read in "target_scope", written at "target_site")
   /// when the whole is assigned to it.
   explicit TypeJoin(
-    Shared<TypeAst> target = nullptr, Scope const *target_scope = nullptr, Ast const *target_site = nullptr);
+    Shared<TypeAst> target = nullptr, Opt<Scope const&> target_scope = Nullopt, Opt<Ast const&> target_site = Nullopt);
 
   /// Give the join a value, in the order the values are written.
   auto Give(
@@ -58,7 +58,7 @@ public:
   /// Instantiate the function named by each value as the
   /// overload "agreed" asks for ("fn_values::InstantiateFnValue").
   auto InstantiateFnValues(
-    JoinedValue const &agreed, ScopeManager *sm, CompilerMetaData *meta) const
+    JoinedValue const &agreed, ScopeManager &sm, CompilerMetaData &meta) const
     -> void;
 
   /// Whether no value has been given.

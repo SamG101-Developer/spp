@@ -51,12 +51,12 @@ SPP_EXP_CLS struct spp::asts::BooleanLiteralAst final : LiteralAst {
   /// Generate an LLVM constant integer value of 1 for "true"
   /// and 0 for "false".
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+    ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The boolean literal's type is always "std::boolean::Bool",
   /// the compiler known boolean type.
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::BooleanLiteralAst)

@@ -236,8 +236,8 @@ namespace spp::analyse::utils::memory_state {
   /// "maybe" naming both paths. Nothing is raised here: a later
   /// use of the symbol throws an error.
   SPP_EXP_FUN auto Join(
-    MemoryState &into, MemoryState const &other, Ast *into_path,
-    Ast *other_path) -> void;
+    MemoryState &into, MemoryState const &other, Opt<Ast&> into_path,
+    Opt<Ast&> other_path) -> void;
 
   /// The states of "sym" on the paths that meet, joined into the
   /// first ("Join"), each given with its path. A value fully taken
@@ -323,8 +323,8 @@ namespace spp::analyse::utils::memory_state {
   /// "into", those on "into_path": a loan held on either is held,
   /// and one held on only one of them is a maybe naming both.
   SPP_EXP_FUN auto JoinLoans(
-    LoanSet &into, LoanSet const &other, Ast *into_path,
-    Ast *other_path) -> void;
+    LoanSet &into, LoanSet const &other, Opt<Ast&> into_path,
+    Opt<Ast&> other_path) -> void;
 
   /// Whether two sets hold the same loans, maybes included.
   SPP_EXP_FUN auto SameLoans(

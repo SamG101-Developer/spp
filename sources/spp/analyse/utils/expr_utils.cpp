@@ -63,7 +63,7 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 
 auto spp::analyse::utils::expr_utils::ExpandTupleSpread(
-  ExpressionAst &tuple, Ast const &tok, ScopeManager *sm, CompilerMetaData *meta)
+  ExpressionAst &tuple, Ast const &tok, ScopeManager &sm, CompilerMetaData &meta)
   -> Opt<TupleSpread> {
   using errors::SppExpansionOfNonTupleError;
 
@@ -73,7 +73,7 @@ auto spp::analyse::utils::expr_utils::ExpandTupleSpread(
   // is closed, and is its elements' parameters ("xs#0", "xs#1", ...), each a name of its own. A template's comp pack
   // ("cmp ..n: Bool") is open in the same way; an instance's is bound to its tuple, expanded below.
   if (auto const *const name = tuple.To<asts::IdentifierAst>(); name != nullptr) {
-    auto const *const sym = sm->CurrentScope->FindVarSymbol(name);
+    auto const *const sym = sm.CurrentScope->FindVarSymbol(FromPtr(name));
     if (sym != nullptr and sym->Pack.has_value()) {
       if (sym->Pack->Open) { return Nullopt; }
       auto closed = TupleSpread();
@@ -91,8 +91,8 @@ auto spp::analyse::utils::expr_utils::ExpandTupleSpread(
 
   // An open tuple (a template's pack) has no length to expand to: each instance, where it is closed, expands it.
   const auto ref = read->InferTypeRef(sm, meta);
-  if (type_compare::IsOpenTuple(ref.WithoutConvention(), *sm->CurrentScope)) { return Nullopt; }
-  if (not type_predicates::IsTypeTuple(ref.WithoutConvention(), *sm->CurrentScope)) {
+  if (type_compare::IsOpenTuple(ref.WithoutConvention(), *sm.CurrentScope)) { return Nullopt; }
+  if (not type_predicates::IsTypeTuple(ref.WithoutConvention(), *sm.CurrentScope)) {
     const auto type = read->InferType(sm, meta);
     Raise<SppExpansionOfNonTupleError>(ERR_ARGS(tok, tuple, *type));
   }
@@ -122,13 +122,13 @@ auto spp::analyse::utils::expr_utils::IsPlace(
 }
 
 auto spp::analyse::utils::expr_utils::HoistOnce(
-  ExpressionAst const &value, const StrView uid_prefix, ScopeManager *sm, CompilerMetaData *meta, const bool analyse)
+  ExpressionAst const &value, const StrView uid_prefix, ScopeManager &sm, CompilerMetaData &meta, const bool analyse)
   -> Hoisted {
-  if (IsPlace(value, *sm->CurrentScope)) { return {}; }
+  if (IsPlace(value, *sm.CurrentScope)) { return {}; }
   auto name = MakeShared<asts::IdentifierAst>(value.PosStart(), Str(uid_prefix) + "." + spp::utils::Uid());
   // Held by the condition around an "and"'s right operand, if it is made in one ("Scope::TemporaryHome").
   auto var = MakeUnique<asts::LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
-  var->DeclareIn = sm->CurrentScope->TemporaryHome();
+  var->DeclareIn = sm.CurrentScope->TemporaryHome();
   auto let = MakeUnique<asts::LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, AstClone(&value));
   if (analyse) { let->Stage7_AnalyseSemantics(sm, meta); }
   return {.Let = std::move(let), .Name = std::move(name)};
@@ -149,7 +149,7 @@ auto spp::analyse::utils::expr_utils::IsPrimaryExprTypeValid(
   // tuple's type, which has exactly one value, like any
   // zero type.
   if (not options.AllowTypeAst and expr.To<asts::TypeAst>() != nullptr) {
-    const auto type_sym = sm.CurrentScope->FindTypeSymbol(expr.To<asts::TypeAst>());
+    const auto type_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(expr.To<asts::TypeAst>()));
     return type_sym != nullptr and (type_sym->IsZeroType()
       or (type_predicates::IsTypeTuple(TypeRef::ForKindCheck(*type_sym, *sm.CurrentScope), *sm.CurrentScope)
         and type_sym->TypeArgRefs().empty()));
@@ -177,7 +177,7 @@ auto spp::analyse::utils::expr_utils::MarkValueDiscarded(
 
 auto spp::analyse::utils::expr_utils::DiscardValue(
   InnerScopeExpressionAst &owner, const std::size_t i,
-  ScopeManager const &sm, CompilerMetaData *const meta) -> void {
+  ScopeManager const &sm, CompilerMetaData &meta) -> void {
   using errors::SppDiscardedValueError;
   auto &member = *owner.Members[i];
   auto *const scope = owner.GetAstScope();
@@ -202,18 +202,18 @@ auto spp::analyse::utils::expr_utils::DiscardValue(
   // statement was written in.
   const auto expr = member.To<ExpressionAst>();
   if (expr == nullptr) { return; }
-  auto tm = sm.NewManagerAt(scope);
+  auto tm = sm.NewManagerAt(FromPtr(scope));
   const auto type = [&] {
     const auto _meta_guard = MetaGuard(meta);
-    meta->IgnoreMissingElseBranchForInference = true;
-    return expr->InferType(&tm, meta);
+    meta.IgnoreMissingElseBranchForInference = true;
+    return expr->InferType(tm, meta);
   }();
   if (type == nullptr) { Ice(member, *scope, "discarded expression has no inferred type"); }
   if (type->IsNeverType()) { return; }
 
   // A value of a "!must_use" type is there to be looked at, and so is
   // a variant that may hold one ("Res" may be a "Fail").
-  const auto ref = expr->InferTypeRef(&tm, meta).WithoutConvention();
+  const auto ref = expr->InferTypeRef(tm, meta).WithoutConvention();
   const auto must_use = [](TypeRef const &r) { return r.Symbol != nullptr and r.Symbol->IsMustUse(); };
   if (must_use(ref) or (type_predicates::IsTypeVariant(ref, *scope)
     and genex::any_of(type_members::VariantMemberRefs(ref, *scope), must_use))) {

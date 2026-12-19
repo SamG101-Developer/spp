@@ -162,9 +162,9 @@ namespace spp::analyse::errors {
 /// for, for as long as it lives, unless an outer one is marked:
 /// the outermost was written by whoever asked for it all.
 SPP_EXP_CLS struct spp::analyse::errors::InstantiatedFromGuard {
-  explicit InstantiatedFromGuard(asts::Ast const *site);
+  explicit InstantiatedFromGuard(Opt<asts::Ast const&> site);
   ~InstantiatedFromGuard();
-  InstantiatedFromGuard(InstantiatedFromGuard const &) = delete;
+  InstantiatedFromGuard(FromPtr(InstantiatedFromGuard const &)) = delete;
   auto operator=(InstantiatedFromGuard const &) -> InstantiatedFromGuard& = delete;
 
 private:
@@ -242,16 +242,16 @@ SPP_EXP_CLS struct spp::analyse::errors::SemanticError :
   /// will get "^^^" underlined based on start/end positions,
   /// and the tag appended after "<-". Transform to linked asts
   /// for better reporting.
-  SPP_ATTR_COLD auto AddErr(Ast const *ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddErr(Ast const &ast, Str &&tag) -> void;
 
   /// A slightly modified error append. Usually, the asts have
   /// some transformation they can go through depending on what
   /// variant they are. In this case, no transformation at all.
-  SPP_ATTR_COLD auto AddErrExact(Ast const *ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddErrExact(Ast const &ast, Str &&tag) -> void;
 
   /// Add context to an error, for example, pointing to another
   /// ast that provides more information about the error.
-  SPP_ATTR_COLD auto AddCtxForErr(Ast const *ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddCtxForErr(Ast const &ast, Str &&tag) -> void;
 
   /// Add the footer, containing the final summary note, and a
   /// help line.

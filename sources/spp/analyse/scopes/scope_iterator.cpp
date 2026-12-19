@@ -8,9 +8,9 @@ import gch;
 SPP_MOD_BEGIN
 /// [CHECKED]
 spp::analyse::scopes::ScopeIterator::ScopeIterator(
-  Scope *root) {
-  if (root != nullptr) {
-    _Stack.emplace_back(root, 0);
+  Opt<Scope&> root) {
+  if (root.has_value()) {
+    _Stack.emplace_back(ToPtr(root), 0);
   }
 }
 

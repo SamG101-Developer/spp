@@ -51,7 +51,7 @@ namespace spp::analyse::utils::type_predicates {
   /// itself), or extends one: the template of the type, or of any "sup" scope
   /// attached to it.
   SPP_EXP_FUN auto IsOrExtendsTemplate(
-    TypeSymbol const &sym, Scope const &scope, TypeSymbol const *tmpl) -> bool;
+    TypeSymbol const &sym, Scope const &scope, TypeSymbol const &tmpl) -> bool;
 
   SPP_EXP_FUN auto IsTypeGenerator(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeTuple(TypeRef const &ref, Scope const &scope) -> bool;

@@ -49,9 +49,9 @@ public:
 
   ~LoopExpressionAst() override;
 
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::LoopExpressionAst)

@@ -55,7 +55,7 @@ SPP_EXP_CLS struct spp::asts::LocalVariableAst : Ast {
   /// bind; any other element (a skip, a literal part) binds nothing. The generic stage is not used for a binding,
   /// which has nothing to generate without its "init".
   using Ast::Stage11_CodeGen;
-  virtual auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx, LocalInit const &init) -> void;
+  virtual auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void;
 
 protected:
   bool _FromCasePattern;

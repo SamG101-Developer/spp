@@ -48,23 +48,23 @@ SPP_EXP_CLS struct spp::asts::LetStatementInitializedAst final : LetStatementAst
 
   ~LetStatementInitializedAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// "Stage11_CodeGen" binding a value already generated ("subject", a "case" subject a pattern destructures)
   /// rather than generating "Val".
   auto Stage11_CodeGenFrom(
-    ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, llvm::Value *subject) -> llvm::Value*;
+    ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, llvm::Value *subject) -> llvm::Value*;
 
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// A "let" runs its value, so it diverges when that does.
   SPP_ATTR_NODISCARD auto Diverges(
-    ScopeManager *sm, CompilerMetaData *meta) -> bool override;
+    ScopeManager &sm, CompilerMetaData &meta) -> bool override;
 
 private:
   /// The type the variable's storage holds, settled at stage 7: the declared type, else the value's. Not the binding

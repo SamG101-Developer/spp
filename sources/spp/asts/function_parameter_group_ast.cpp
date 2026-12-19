@@ -76,7 +76,7 @@ auto spp::asts::FunctionParameterGroupAst::ToString() const -> Str {
 }
 
 auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Create sets of parameters based on conditions.
@@ -129,20 +129,20 @@ auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::FunctionParameterGroupAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check each parameter's memory.
   for (auto const &param : Params) { param->Stage8_CheckMemory(sm, meta); }
 }
 
 auto spp::asts::FunctionParameterGroupAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   CodeGenParams(sm, meta, ctx, 0);
   return nullptr;
 }
 
 auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, const unsigned first_arg) -> void {
-  const auto llvm_fn = ctx->Builder.GetInsertBlock()->getParent();
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, const unsigned first_arg) -> void {
+  const auto llvm_fn = ctx.Builder.GetInsertBlock()->getParent();
   auto arg_index = first_arg;
   for (auto const &param : Params) {
     SPP_ASSERT(arg_index < llvm_fn->arg_size());

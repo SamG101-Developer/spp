@@ -69,7 +69,7 @@ auto spp::asts::GenericParameterTypeConstraintsAst::ToString() const -> Str {
 }
 
 auto spp::asts::GenericParameterTypeConstraintsAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Analyse each constraint type.
@@ -83,7 +83,7 @@ auto spp::asts::GenericParameterTypeConstraintsAst::Stage4_ResolveDeclarations(
     // Stamp it with what it means here, as it is read from wherever
     // the parameter is bound. A constraint imported by a "use" is
     // an alias here, which "type_resolution::StampTypeParts" follows.
-    type_resolution::StampTypeParts(*constraint, *sm->CurrentScope);
+    type_resolution::StampTypeParts(*constraint, *sm.CurrentScope);
   }
 }
 

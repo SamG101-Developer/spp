@@ -63,19 +63,19 @@ auto spp::asts::PatternGuardAst::ToString() const -> Str {
 }
 
 auto spp::asts::PatternGuardAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Check the expression in the pattern guard.
   Expr->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*Expr, *sm);
+  common_errors::RequirePrimary(*Expr, sm);
 
   common_errors::RequireBool(*Expr, "pattern guard", sm, meta);
 }
 
 auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -88,29 +88,29 @@ auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
   // the subject itself (never a borrow), or any part of it: a
   // comparison pattern after this branch reads it without a check
   // of its own. A borrow binding takes nothing.
-  const auto before = memory_state::SnapshotFlow(*sm->CurrentScope);
+  const auto before = memory_state::SnapshotFlow(*sm.CurrentScope);
   Expr->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(*Expr, *this, *sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
-  auto bindings = sm->CurrentScope->GetOwners();
-  if (sm->CurrentScope->Parent != nullptr) { bindings.append_range(sm->CurrentScope->Parent->GetOwners()); }
-  if (meta->CaseSubject != nullptr) { bindings.emplace_back(meta->CaseSubject); }
+  mem_utils::ValidateSymbolMemory(*Expr, *this, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+  auto bindings = sm.CurrentScope->GetOwners();
+  if (sm.CurrentScope->Parent != nullptr) { bindings.append_range(sm.CurrentScope->Parent->GetOwners()); }
+  if (meta.CaseSubject != nullptr) { bindings.emplace_back(meta.CaseSubject); }
   for (const auto sym : bindings) {
     RaiseIf<SppPatternGuardMovesValueError>(
       not sym->IsBorrow() and sym->Name != nullptr
       and not memory_state::SameShape(
-        memory_state::StateIn(before, *sym), memory_state::StateOf(*sm->CurrentScope, *sym)),
+        memory_state::StateIn(before, *sym), memory_state::StateOf(*sm.CurrentScope, *sym)),
       ERR_ARGS(*Expr, *sym->Name));
   }
 }
 
 auto spp::asts::PatternGuardAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the expression.
   return Expr->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PatternGuardAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Resolve the expression at compile-time.
   Expr->EvaluateCompTime(sm, meta);
 }

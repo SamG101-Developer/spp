@@ -139,9 +139,9 @@ namespace spp::analyse::scopes {
 
     /// Append a type symbol's identity: its address, under the
     /// "Symbol" tag, as a number.
-    auto PushSymbol(TypeSymbol const *sym) -> void {
+    auto PushSymbol(TypeSymbol const &sym) -> void {
       Push(Tag::Symbol);
-      _Append(reinterpret_cast<std::uintptr_t>(sym));
+      _Append(reinterpret_cast<std::uintptr_t>(&sym));
     }
 
     /// Append an interned type ("TypeId") as one part of this

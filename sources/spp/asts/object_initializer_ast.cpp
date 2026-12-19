@@ -84,19 +84,19 @@ auto spp::asts::ObjectInitializerAst::ToString() const -> Str {
 }
 
 auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Get the base class symbol (no generics) and check it exists.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta->SkipTypeAnalysisGnChecks = true;
+    meta.SkipTypeAnalysisGnChecks = true;
     Type->WithoutGns()->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Check this type isn't a borrow violation.
-  common_errors::RequireNotBorrowed(*Type, *this, *Source.OriginalType, "object initializer", *sm);
-  const auto named_cls_sym = sm->CurrentScope->FindHeadSymbol(*Type);
+  common_errors::RequireNotBorrowed(*Type, *this, *Source.OriginalType, "object initializer", sm);
+  const auto named_cls_sym = sm.CurrentScope->FindHeadSymbol(*Type);
 
   // "Self(...)" names the class it stands for, and the
   // attribute walk below reads that class's prototype - which
@@ -110,7 +110,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
 
   // If the type is a variant type, prevent instantiation.
   RaiseIf<SppObjectInitializerVariantError>(
-    type_predicates::IsTypeVariant(TypeRef::ForKindCheck(*base_cls_sym, *sm->CurrentScope), *sm->CurrentScope),
+    type_predicates::IsTypeVariant(TypeRef::ForKindCheck(*base_cls_sym, *sm.CurrentScope), *sm.CurrentScope),
     ERR_ARGS(*Source.OriginalType));
 
   // A zero type has exactly one value, written as the type's name
@@ -126,7 +126,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
     }
     // An alias resolves to what it names; a "Self" to the type it
     // was followed to above.
-    auto const *resolved = TypeRef::Of(*Type, *sm->CurrentScope).Symbol;
+    auto const *resolved = TypeRef::Of(*Type, *sm.CurrentScope).Symbol;
     if (resolved == nullptr or resolved->IsSelf()) { resolved = written; }
     RaiseIf<SppObjectInitializerZeroTypeError>(
       written != nullptr and not written->IsGn() and resolved != nullptr and resolved->IsZeroType(),
@@ -158,16 +158,16 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
     }
   }
 
-  Type = type_resolution::AnalyseInferredType(*Type, {.Equations = std::move(equations)}, *sm, *meta);
+  Type = type_resolution::AnalyseInferredType(*Type, {.Equations = std::move(equations)}, sm, meta);
 
   // A value of the type is made here: none of an abstract type, or one holding a "dyn" type, can be, a generic
   // parameter's included once it is bound ("T()" in an instance).
   common_errors::RequireHoldableByValue(
-    *Type, *Source.OriginalType, "object initializer", *sm->CurrentScope, *meta, true);
+    *Type, *Source.OriginalType, "object initializer", *sm.CurrentScope, meta, true);
 
   // A generator cannot be initialized either.
   auto const *const gen_sym = marker_sups::FindGenSup(
-    TypeRef::Of(*Type, *sm->CurrentScope), *sm->CurrentScope, *Source.OriginalType,
+    TypeRef::Of(*Type, *sm.CurrentScope), *sm.CurrentScope, *Source.OriginalType,
     [&] { return Type; }, "object initializer", false).Symbol;
   if (gen_sym != nullptr) {
     const auto gen_type = gen_sym->FqName();
@@ -181,7 +181,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
     for (auto const *arg : ArgGroup->GetNonAutoFillArgs()) {
       if (not arg->IsCompilerGenerated and arg->Name != nullptr) { given.emplace_back(arg->Name.get()); }
     }
-    common_errors::RequireNoZeroedNonNull(*Type, *Source.OriginalType, given, *this, *sm->CurrentScope);
+    common_errors::RequireNoZeroedNonNull(*Type, *Source.OriginalType, given, *this, *sm.CurrentScope);
   }
 
   const auto _meta_guard = MetaGuard(meta);
@@ -190,19 +190,19 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::ObjectInitializerAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the object argument group.
   ArgGroup->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
   // Create an empty struct based on the llvm type - will
   // never be a borrow so always stack allocated, not a
   // pointer.
-  const auto type_ref = TypeRef::Of(*Type, *sm->CurrentScope).WithoutConvention();
+  const auto type_ref = TypeRef::Of(*Type, *sm.CurrentScope).WithoutConvention();
   const auto type_sym = type_ref.Symbol;
   const auto llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
   SPP_ASSERT(llvm_type != nullptr);
@@ -257,7 +257,7 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
     // in place ("cmp h: Holder = Holder(o=Some(val=5))" holds an "Opt", not a bare "Some").
     if (auto const &attr_ref = spp::get<1>(attrs[attr_index]); attr_ref.Symbol != nullptr) {
       val = codegen::CoerceToSlot(
-        val, attr_ref, arg->Val->InferTypeRef(sm, meta), *sm, "obj_init.variant", ctx);
+        val, attr_ref, arg->Val->InferTypeRef(sm, meta), sm, "obj_init.variant", ctx);
     }
     fields.emplace_back(llvm_attr_index(attr_index), val);
   }
@@ -267,27 +267,27 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
 }
 
 auto spp::asts::ObjectInitializerAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Convert the inner elements to compile-time values.
   auto cmp_elems = ObjectInitializerArgumentGroupAst::NewEmpty();
   for (auto const &elem : ArgGroup->Args) {
     elem->EvaluateCompTime(sm, meta);
-    SPP_ASSERT(meta->CompTimeResult != nullptr);
+    SPP_ASSERT(meta.CompTimeResult != nullptr);
     auto cmp_arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(
-      elem->Name, nullptr, std::move(meta->CompTimeResult));
+      elem->Name, nullptr, std::move(meta.CompTimeResult));
     cmp_arg->AttrIndex = elem->AttrIndex;
     cmp_elems->Args.emplace_back(std::move(cmp_arg));
   }
 
   // Wrap the compile-time array value.
-  meta->CompTimeResult = MakeUnique<ObjectInitializerAst>(
+  meta.CompTimeResult = MakeUnique<ObjectInitializerAst>(
     Type, std::move(cmp_elems));
 }
 
 auto spp::asts::ObjectInitializerAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   // The type being initialized, held as written.
-  return TypeRef::Of(*Type, *sm->CurrentScope);
+  return TypeRef::Of(*Type, *sm.CurrentScope);
 }
 
 auto spp::asts::ObjectInitializerAst::ReadExpr(

@@ -40,9 +40,9 @@ namespace spp::codegen::builtins {
   template <auto Fn, typename... Bound>
   static auto Bind(Bound... bound) -> LlvmImplFn {
     return [=](
-      ScopeManager *sm, FunctionPrototypeAst const *proto, CompilerMetaData *meta, LlvmCtx *ctx, llvm::Type *ty) {
+      ScopeManager &sm, FunctionPrototypeAst const &proto, CompilerMetaData &meta, LlvmCtx &ctx, llvm::Type *ty) {
       if constexpr (std::is_invocable_v<
-        decltype(Fn), ScopeManager*, FunctionPrototypeAst const*, CompilerMetaData*, LlvmCtx*, llvm::Type*,
+        decltype(Fn), ScopeManager &, FunctionPrototypeAst const &, CompilerMetaData &, LlvmCtx &, llvm::Type*,
         Bound const&...>) {
         Fn(sm, proto, meta, ctx, ty, bound...);
       }
@@ -68,7 +68,7 @@ namespace spp::codegen::builtins {
 auto spp::codegen::builtins::NeedsDropAtCompTime(
   ct::CompTimeCtx const &ctx) -> Unique<asts::BooleanLiteralAst> {
   return asts::BooleanLiteralAst::FromCppVal(
-    analyse::utils::drop_utils::NeedsDrop(*ctx.GnTypeArgs[0], *ctx.Sm, ctx.Meta));
+    analyse::utils::drop_utils::NeedsDrop(*ctx.GnTypeArgs[0], *ctx.Sm, *ctx.Meta));
 }
 
 auto spp::codegen::builtins::Register(
@@ -84,7 +84,7 @@ auto spp::codegen::builtins::Register(
 
 auto spp::codegen::builtins::Expect(
   const bool expected) -> decltype(LoweredFnImpl::CallSiteImpl) {
-  return [expected](auto const &args, auto ctx) {
+  return [expected](auto const &args, auto &ctx) {
     return fn_impls::StdHintsExpect(args, ctx, expected);
   };
 }

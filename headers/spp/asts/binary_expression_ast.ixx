@@ -88,28 +88,28 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   /// Handle the conversion of a binary expression into a method,
   /// collapse comparison chains, and handle binary folding
   /// like "a + .." for tuples.
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Run the memory check through the mapped function. For
   /// logical operations, check the left and right are valid -
   /// we could be doing "a.b or c", and "a" must be valid.
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Forward the codegen into the mapped function, or build
   /// an "and"/"or" IR injection that allows for short
   /// circuiting.
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Resolve the binary operator at compile time - either
   /// moving into the mapped function (must be "cmp") or
   /// manually computing the "and"/"or" (+ short circuiting)
-  auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Infer the type from the mapped function, or use Bool for
   /// the logical operators.
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// Do the substitution of the left and right side operators.
   /// Todo: Do we need to use function mapping here?
@@ -171,7 +171,7 @@ private:
   /// drop lists above.
   auto _JoinShortCircuit(
     analyse::utils::memory_state::ScopeSnapshot const &short_circuit,
-    Vec<analyse::scopes::VariableSymbol*> const &rhs_temporaries, ScopeManager &sm, CompilerMetaData *meta) -> void;
+    Vec<analyse::scopes::VariableSymbol*> const &rhs_temporaries, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Check whether a logical operator has been analysed - the
   /// mirror of checking if "_MappedFn" is not nullptr.
@@ -195,8 +195,8 @@ private:
   /// temporary (see "_ChainTemps"), which @p operand then names, as the fold
   /// reads an element off it per element.
   auto _BindFoldOperand(
-    Unique<ExpressionAst> &operand, ScopeManager *sm,
-    CompilerMetaData *meta) -> void;
+    Unique<ExpressionAst> &operand, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   /// A fold's tuple or pack operand ("t" in ".. + t" or "t + ..")
   /// bound and checked, and each of its elements read off it in
@@ -205,6 +205,6 @@ private:
   /// "fold" (the "..") is named in the error too. An open pack gives
   /// three, the type each prefix folds to checked to agree.
   auto _FoldElements(
-    Unique<ExpressionAst> &tuple, Ast const &fold, ScopeManager *sm,
-    CompilerMetaData *meta) -> Vec<Unique<ExpressionAst>>;
+    Unique<ExpressionAst> &tuple, Ast const &fold, ScopeManager &sm,
+    CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>>;
 };

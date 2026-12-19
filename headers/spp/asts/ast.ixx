@@ -77,7 +77,7 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// Evaluate this node at compile time, into "meta->CompTimeResult": a "cmp" statement's value, a comp generic
   /// argument or array size, or a "cmp" function's body as a call runs it. Asked for as a value is needed, not walked
   /// as a stage. Only the nodes with a compile-time form override it; the rest raise that they have none.
-  virtual auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  virtual auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The RTTI-bypassed casting check, to convert a node into
   /// a derived type if possible, and otherwise nullptr. Uses
@@ -128,7 +128,7 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
     auto *self = this;
     SPP_OPAQUE_PTR(self);
     const auto out = self->template To<T>();
-    if (out == nullptr) { _AsFailed(self, raised_at); }
+    if (out == nullptr) { _AsFailed(FromPtr(self), raised_at); }
     return out;
   }
 
@@ -138,19 +138,19 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
     auto *self = this;
     SPP_OPAQUE_PTR(self);
     const auto out = self->template To<T>();
-    if (out == nullptr) { _AsFailed(self, raised_at); }
+    if (out == nullptr) { _AsFailed(FromPtr(self), raised_at); }
     return out;
   }
 
   /// The default behaviour is to bind the context into this
   /// ast's "_Ctx" field. This is then used in future compiler
   /// stage steps.
-  auto Stage1_PreProcess(Ast *ctx) -> void override;
+  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
 
   /// The default behaviour is to bind the scope into this
   /// ast's "_Scope" field. This is then used in future compiler
   /// stage steps.
-  auto Stage2_GenTopLvlScopes(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Getter over the internal context from the stage 1 pass.
   SPP_ATTR_NODISCARD auto GetAstCtx() const -> Ast*;
@@ -159,10 +159,10 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   SPP_ATTR_NODISCARD auto GetAstScope() const -> Scope*;
 
   /// Setter for the internal context from the stage 1 pass.
-  auto SetAstCtx(Ast *ctx) -> void;
+  auto SetAstCtx(Opt<Ast&> ctx) -> void;
 
   /// Setter for the internal scope from the stage 2 pass.
-  auto SetAstScope(Scope *scope) -> void;
+  auto SetAstScope(Scope &scope) -> void;
 
 protected:
   /// The internal context from stage 1.
@@ -179,7 +179,7 @@ private:
   /// The internal compiler error for an "As" cast that failed:
   /// "self" is not the kind its site assumed, or is nullptr.
   SPP_ATTR_COLD SPP_ATTR_NORETURN static auto _AsFailed(
-    Ast const *self, std::source_location raised_at) -> void;
+    Opt<Ast const&> self, std::source_location raised_at) -> void;
 };
 
 namespace spp::asts {

@@ -49,7 +49,7 @@ TEST(TestSourcePositions, test_a_line_after_a_multi_line_string) {
 
   // An error quotes the same line, the string's second line no part of it.
   const auto z = spp::asts::IdentifierAst(file->PositionOf(index), "z");
-  const auto quoted = file->ErrorAst(&z, "", "here");
+  const auto quoted = file->ErrorAst(z, "", "here");
   EXPECT_NE(quoted.find("on line 3"), spp::Str::npos) << quoted;
   EXPECT_NE(quoted.find("'positions.spp:3:5'"), spp::Str::npos) << quoted;
   EXPECT_NE(quoted.find("let z = 1"), spp::Str::npos) << quoted;

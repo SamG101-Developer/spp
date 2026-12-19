@@ -78,8 +78,8 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   SPP_ATTR_NODISCARD auto Equals(
     ExpressionAst const &other) const -> Ordering override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm,
-    CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm,
+    CompilerMetaData &meta) -> void override;
 
   SPP_ATTR_NODISCARD auto IsNeverType() const noexcept
     -> bool override;
@@ -149,7 +149,7 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   /// or an attribute type deferred (see "_CheckVisibility"), now
   /// every class's visibility is on its symbol. Called once stage 5
   /// has finished for every module.
-  static auto CheckPendingVisibility(ScopeManager *sm) -> void;
+  static auto CheckPendingVisibility(ScopeManager &sm) -> void;
 
   /// Forget what a compile kept, as one starts: every deferred
   /// check (one that stopped early would leave scopes behind that
@@ -179,7 +179,7 @@ private:
   /// declared in a "sup" block by the type-level rule, anything
   /// else by the module-level one.
   auto _CheckVisibility(
-    TypeSymbol const &type_sym, ScopeManager *sm, CompilerMetaData *meta) const
+    TypeSymbol const &type_sym, ScopeManager &sm, CompilerMetaData &meta) const
     -> void;
 
   /// What "InferFrom" was given, consumed by the next analysis.
@@ -213,7 +213,7 @@ private:
 
   /// Record this name's instance as having passed the checks due now ("_ChecksDue"); see "TypeArgsChecked" in the
   /// implementation.
-  auto _MarkChecked(CompilerMetaData const *meta) const -> void;
+  auto _MarkChecked(CompilerMetaData const &meta) const -> void;
 
   /// Whether the resolution was made before the sups are attached with an argument that needs them to be typed: a comp
   /// value that is no literal or name ("Wrap[Wrap[3_uz]::doubled]"), or a type argument resolved so itself. Its
@@ -222,7 +222,7 @@ private:
 
   /// "_Provisional", for this name's resolution as it was just made.
   SPP_ATTR_NODISCARD auto _ResolvedProvisionally(
-    CompilerMetaData const *meta) const -> bool;
+    CompilerMetaData const &meta) const -> bool;
 
   /// The latest stage "_RecheckArgs" ran at: it runs once per stage, as that is when a check can newly become due.
   CompilerStage _RecheckedAt = {};
@@ -230,51 +230,51 @@ private:
   /// Analyse the (named) generic arguments: abstract types allowed, as naming one produces no value of it, and borrows
   /// too under a type that holds no value of its arguments ("names_only").
   auto _AnalyseArgs(GenericArgumentGroupAst &args, bool names_only,
-    ScopeManager *sm, CompilerMetaData *meta) -> void;
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Whether "type_sym" holds no value of the arguments written here, so a borrow among them is not stored ("Gen",
   /// "FunRef"). Only asked once the sups are attached, and only when a borrow may be written in them.
-  auto _NamesOnly(TypeSymbol &type_sym, ScopeManager *sm,
-    CompilerMetaData *meta) const -> bool;
+  auto _NamesOnly(TypeSymbol &type_sym, ScopeManager &sm,
+    CompilerMetaData &meta) const -> bool;
 
   /// On an analysis after the one that resolved this name: the nested arguments' own checks, then the argument checks
   /// that were not yet due when it was resolved, by solving again over the arguments it named. Nothing is resolved again.
-  auto _RecheckArgs(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _RecheckArgs(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// A borrow written as a generic argument of a type that stores
   /// its arguments (E-second-class borrow); "tmpl" is found when
   /// null.
-  auto _CheckBorrowedArgs(Scope const &scope, TypeSymbol *tmpl,
-    CompilerMetaData const *meta) const -> void;
+  auto _CheckBorrowedArgs(Scope const &scope, Opt<TypeSymbol&> tmpl,
+    CompilerMetaData const &meta) const -> void;
 
   /// A type pack named where a type is wanted ("_TypePack").
-  auto _CheckTypePack(CompilerMetaData const *meta) const -> void;
+  auto _CheckTypePack(CompilerMetaData const &meta) const -> void;
 
   /// Keep the pack a template's written use names ("_TypePack").
   auto _FindTypePack(TypeSymbol const &sym) -> void;
 
   /// Package access and visibility of what this written name names.
-  auto _CheckAccess(TypeSymbol &type_sym, ScopeManager *sm,
-    CompilerMetaData *meta) -> void;
+  auto _CheckAccess(TypeSymbol &type_sym, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   /// Name the written generic arguments after "params", in place;
   /// an exempt type's ("names_only") under "AllowBorrowedTypeArgs".
   auto _NameArgs(
     TypeSymbol &type_sym, GenericParameterGroupAst const &params,
-    bool names_only, ScopeManager *sm,
-    CompilerMetaData *meta) -> void;
+    bool names_only, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   /// Which argument checks a solve makes at this stage: the type
   /// arguments' constraints, and the comp arguments' types.
-  SPP_ATTR_NODISCARD static auto _ChecksDue(CompilerMetaData const *meta) -> Pair<bool, bool>;
+  SPP_ATTR_NODISCARD static auto _ChecksDue(CompilerMetaData const &meta) -> Pair<bool, bool>;
 
   /// Solve the arguments not written (the evidence, constraints and
   /// defaults) and write the solution into this name; the identity
   /// of the instance the solution names (made or not), if it names
   /// one. A pack solved to no elements writes nothing, so the name
   /// alone cannot say it is the instance ("V[Ts=()]" is written "V").
-  auto _SolveArgs(TypeSymbol &type_sym, ScopeManager *sm,
-    CompilerMetaData *meta) -> analyse::scopes::TypeId;
+  auto _SolveArgs(TypeSymbol &type_sym, ScopeManager &sm,
+    CompilerMetaData &meta) -> analyse::scopes::TypeId;
 
 
   /// Find or make the instantiation this name's solution names
@@ -282,8 +282,8 @@ private:
   /// it: a name is an instance when its solution is one, whatever it
   /// writes.
   auto _FindOrMakeInstance(
-    TypeSymbol &type_sym, analyse::scopes::TypeId solved, ScopeManager *sm,
-    CompilerMetaData *meta) -> void;
+    TypeSymbol &type_sym, analyse::scopes::TypeId solved, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   /// The unbound type pack this name, written as a type on its own, resolved to: E124 wherever it is analysed again
   /// ("Stage7_AnalyseSemantics"). Not cloned, as an instance binds the pack.

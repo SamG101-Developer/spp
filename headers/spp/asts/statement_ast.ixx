@@ -23,7 +23,7 @@ SPP_EXP_CLS struct spp::asts::StatementAst : Ast, mixins::TypeInferrableAst {
   /// method is implemented here, rather than on every
   /// statement ast.
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// Whether control never continues past this statement: it is
   /// written to leave ("ret", "exit", "skip"), it is a block
@@ -33,5 +33,5 @@ SPP_EXP_CLS struct spp::asts::StatementAst : Ast, mixins::TypeInferrableAst {
   /// call to "abort", a loop with no way out). The one
   /// definition: everything asking this reads it. The statement
   /// must be analysed. Any other statement continues.
-  SPP_ATTR_NODISCARD virtual auto Diverges(ScopeManager *sm, CompilerMetaData *meta) -> bool;
+  SPP_ATTR_NODISCARD virtual auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool;
 };

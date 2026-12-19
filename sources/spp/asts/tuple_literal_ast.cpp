@@ -123,7 +123,7 @@ auto spp::asts::TupleLiteralAst::ToString() const -> Str {
 }
 
 auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Expand each spread of a closed tuple into its elements ("(a, ..t)" is
@@ -142,7 +142,7 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
     // elements are borrows, and a tuple holds none: decided off the pack here.
     if (not exp.has_value()) {
       const auto pack_name = spr != nullptr ? spr->Expr->To<IdentifierAst>() : nullptr;
-      const auto pack = pack_name != nullptr ? sm->CurrentScope->FindVarSymbol(pack_name) : nullptr;
+      const auto pack = pack_name != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(pack_name)) : nullptr;
       RaiseIf<SppSecondClassBorrowViolationError>(
         pack != nullptr and pack->Pack.has_value()
         and pack->Pack->Element->GetConvention() != nullptr,
@@ -160,10 +160,10 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
   // borrowed.
   for (auto const &elem : Elems) {
     elem->Stage7_AnalyseSemantics(sm, meta);
-    common_errors::RequirePrimary(ValueOf(*elem), *sm);
+    common_errors::RequirePrimary(ValueOf(*elem), sm);
     const auto elem_type = elem->InferType(sm, meta);
     common_errors::RequireNotBorrowed(
-      *elem_type, *elem, "tuple element type", *sm);
+      *elem_type, *elem, "tuple element type", sm);
   }
 
   // Analyse the inferred tuple type to generate the generic implementation.
@@ -171,7 +171,7 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Check the memory of each element in the tuple literal, after the
@@ -179,12 +179,12 @@ auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
   for (auto const &temp : _SpreadTemps) { temp->Stage8_CheckMemory(sm, meta); }
   for (auto const &elem : Elems) {
     elem->Stage8_CheckMemory(sm, meta);
-    mem_utils::ValidateSymbolMemory(*elem, *elem, *sm, meta, {.MarkMoves = false});
+    mem_utils::ValidateSymbolMemory(*elem, *elem, sm, meta, {.MarkMoves = false});
   }
 }
 
 auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   for (auto const &temp : _SpreadTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
 
@@ -210,32 +210,32 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
 }
 
 auto spp::asts::TupleLiteralAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The tuple of its elements' values. It keeps the type stage 7 settled on
   // ("(None, 1_u64)" as an "(Opt[U64], U64)"), as an array literal's value
   // does, not its elements' own.
   auto result = MakeUnique<TupleLiteralAst>(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
   result->_InferredType = _InferredType;
-  meta->CompTimeResult = std::move(result);
+  meta.CompTimeResult = std::move(result);
 }
 
 auto spp::asts::TupleLiteralAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // The type stage 7 settled on; a tuple not analysed yet has its type built as
   // it is.
   return _InferredType != nullptr ? _InferredType : _BuildType(sm, meta);
 }
 
 auto spp::asts::TupleLiteralAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The tuple type is built as syntax ("Tup[...]", "_BuildType"); resolved
   // where it is read.
-  return TypeRef::Of(*InferType(sm, meta), *sm->CurrentScope);
+  return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope);
 }
 
 auto spp::asts::TupleLiteralAst::_BuildType(
-  ScopeManager *sm, CompilerMetaData *meta) const -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {
   // The tuple of the elements' types, analysed.
   auto tuple_type = generate::common_types::TupleType(
     PosStart(), _ElementTypes(Elems, sm, meta));
@@ -244,8 +244,8 @@ auto spp::asts::TupleLiteralAst::_BuildType(
 }
 
 auto spp::asts::TupleLiteralAst::_ElementTypes(
-  const Span<Unique<ExpressionAst> const> elems, ScopeManager *sm,
-  CompilerMetaData *meta) -> Vec<Shared<TypeAst>> {
+  const Span<Unique<ExpressionAst> const> elems, ScopeManager &sm,
+  CompilerMetaData &meta) -> Vec<Shared<TypeAst>> {
   // Each element's types in turn, a spread's pack giving several.
   auto types_gen = Vec<Shared<TypeAst>>();
   for (auto const &elem : elems) { AppendElementTypes(types_gen, *elem, sm, meta); }
@@ -253,8 +253,8 @@ auto spp::asts::TupleLiteralAst::_ElementTypes(
 }
 
 auto spp::asts::TupleLiteralAst::AppendElementTypes(
-  Vec<Shared<TypeAst>> &out, ExpressionAst &elem, ScopeManager *sm,
-  CompilerMetaData *meta, const bool strip_conventions) -> void {
+  Vec<Shared<TypeAst>> &out, ExpressionAst &elem, ScopeManager &sm,
+  CompilerMetaData &meta, const bool strip_conventions) -> void {
   // Infer the type of the element. If we are stripping the conventions, then
   // remove them before any more processing.
   auto type = elem.InferType(sm, meta);
@@ -271,8 +271,8 @@ auto spp::asts::TupleLiteralAst::AppendElementTypes(
 
   // Otherwise, get the type's symbol, and qualify it, and set it into the type
   // list.
-  const auto sym = sm->CurrentScope->FindTypeSymbol(
-    type->WithoutConvention().get());
+  const auto sym = sm.CurrentScope->FindTypeSymbol(
+    FromPtr(type->WithoutConvention().get()));
   if (sym != nullptr and sym->IsGn() and sym->AsBound() != sym) {
     type = sym->AsBound()->FqName()->WithConvention(AstClone(type->GetConvention()));
   }
@@ -300,7 +300,7 @@ auto spp::asts::TupleLiteralAst::ReadExpr(
       }
     }
     const auto id = elem->To<IdentifierAst>();
-    const auto pack = id != nullptr ? sub.Written->FindVarSymbol(id) : nullptr;
+    const auto pack = id != nullptr ? sub.Written->FindVarSymbol(FromPtr(id)) : nullptr;
     if (pack != nullptr and pack->IsVariadic and sub_elem->To<TupleLiteralAst>() != nullptr) {
       for (auto const *inner : packs::CompPackElements(*sub_elem)) {
         elems.emplace_back(AstClone(inner));

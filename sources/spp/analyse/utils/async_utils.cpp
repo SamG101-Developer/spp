@@ -36,7 +36,7 @@ auto spp::analyse::utils::async_utils::CaptureOnce(
   // single name check.
   for (auto const &cap : captures) {
     if (cap->Val->As<IdentifierAst>()->NameId() != name->NameId()) { continue; }
-    if (asts::ConvRank(conv.get()) > asts::ConvRank(cap->Conv.get())) { cap->Conv = std::move(conv); }
+    if (asts::ConvRank(FromPtr(conv.get())) > asts::ConvRank(FromPtr(cap->Conv.get()))) { cap->Conv = std::move(conv); }
     return;
   }
 
@@ -59,19 +59,19 @@ auto spp::analyse::utils::async_utils::CaptureBorrow(
 
   // A static member resolves on its own. Otherwise, capture
   // the outermost variable under the borrow's convention.
-  if (scope.FindVarSymbol(sym->Name.get()) != sym) { return; }
+  if (scope.FindVarSymbol(FromPtr(sym->Name.get())) != sym) { return; }
   CaptureOnce(
     captures, MakeUnique<IdentifierAst>(
       place->PosStart(), Str(sym->Name->Val)), AstClone(&conv));
 }
 
 auto spp::analyse::utils::async_utils::CaptureReceiver(
-  PostfixExpressionAst &path, FunctionPrototypeAst const *target,
+  PostfixExpressionAst &path, Opt<FunctionPrototypeAst const&> target,
   Scope const &scope, Vec<Unique<StatementAst>> &prelude,
   Vec<Unique<ClosureExpressionCaptureAst>> &captures,
   const std::size_t pos) -> void {
   // "&self" and "&mut self" borrow the receiver.
-  const auto self_param = target != nullptr
+  const auto self_param = target.has_value()
     ? target->FnParamGroup->GetSelfParam()
     : nullptr;
 
@@ -82,7 +82,7 @@ auto spp::analyse::utils::async_utils::CaptureReceiver(
 
   // "self" moves it. A static member needs nothing.
   const auto sym = scope.FindVarSymbolOutermost(*path.Lhs).first;
-  if (sym != nullptr and scope.FindVarSymbol(sym->Name.get()) != sym) { return; }
+  if (sym != nullptr and scope.FindVarSymbol(FromPtr(sym->Name.get())) != sym) { return; }
   CaptureMoved(path.Lhs, prelude, captures, pos);
 }
 

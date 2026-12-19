@@ -59,7 +59,7 @@ namespace spp::codegen {
   /// ("WithoutConvention") still gets the binding's. Everything
   /// outside asks "GetLlvmTypeOf" with a "TypeRef".
   static auto LlvmTypeOfSymbol(
-    TypeSymbol const &type_sym, LlvmCtx const *ctx) -> llvm::Type*;
+    TypeSymbol const &type_sym, LlvmCtx const &ctx) -> llvm::Type*;
 }
 
 /// [CHECKED]
@@ -73,11 +73,11 @@ auto spp::codegen::AdoptLlvmTypeInfo(
 
 /// [CHECKED]
 auto spp::codegen::LlvmTypeOfSymbol(
-  TypeSymbol const &type_sym, LlvmCtx const *ctx) -> llvm::Type* {
+  TypeSymbol const &type_sym, LlvmCtx const &ctx) -> llvm::Type* {
   // A borrow is a pointer to the borrowee whatever the borrowee is, so nothing
   // has to be lowered to answer for it.
   if (type_sym.Convention != asts::ConventionTag::MOV) {
-    return llvm::PointerType::get(*ctx->Context, 0);
+    return llvm::PointerType::get(*ctx.Context, 0);
   }
 
   // Otherwise lower it now if nothing has yet, or finish it if it is still the
@@ -90,22 +90,22 @@ auto spp::codegen::LlvmTypeOfSymbol(
   const auto placeholder = llvm::dyn_cast_or_null<llvm::StructType>(llvm_type);
   const auto unfinished = llvm_type == nullptr
     or (placeholder != nullptr and placeholder->isOpaque());
-  if (unfinished and ctx->Sm != nullptr) {
-    EnsureLlvmTypeComplete(type_sym, *ctx->Sm, ctx);
+  if (unfinished and ctx.Sm != nullptr) {
+    EnsureLlvmTypeComplete(type_sym, *ctx.Sm, ctx);
   }
   return type_sym.LlvmInfo->LlvmType;
 }
 
 /// [CHECKED]
 auto spp::codegen::RegisterLlvmTypeInfo(
-  Scope const *scope, ScopeManager const &sm, LlvmCtx const *ctx) -> void {
+  Scope const &scope, ScopeManager const &sm, LlvmCtx const &ctx) -> void {
   // Get the class symbol from the scope that owns it. This pulls the correct
   // generic instantiation for struct types.
-  const auto cls_sym = scope->LinkedTypeSymbol;
+  const auto cls_sym = scope.LinkedTypeSymbol;
   auto &lowered = cls_sym->LlvmInfo->LlvmType;
 
   // Asked of the symbol as it stands ("ForKindCheck"), so nothing is instantiated to classify it.
-  const auto shape = ShapeOf(TypeRef::ForKindCheck(*cls_sym, *scope), *scope);
+  const auto shape = ShapeOf(TypeRef::ForKindCheck(*cls_sym, scope), scope);
   switch (shape) {
     // A template or a number with no width bound has no layout yet.
     case TypeShape::Unlaid:
@@ -114,21 +114,21 @@ auto spp::codegen::RegisterLlvmTypeInfo(
       lowered = VoidStructType(ctx);
       return;
     case TypeShape::Bool:
-      lowered = llvm::Type::getInt1Ty(*ctx->Context);
+      lowered = llvm::Type::getInt1Ty(*ctx.Context);
       return;
 
     // An integer is an "iN" (llvm integers carry no signedness). "F8" is its bits, an "i8": llvm has no 8-bit float,
     // so it is converted by "fpext" and "fptrunc" ("EmitF8Decode", "EmitF8Encode"), and has no arithmetic. A float is
     // the llvm float of its format.
     case TypeShape::Int:
-      lowered = llvm::Type::getIntNTy(*ctx->Context, ShapeWidthOf(TypeRef::ForKindCheck(*cls_sym, *scope)));
+      lowered = llvm::Type::getIntNTy(*ctx.Context, ShapeWidthOf(TypeRef::ForKindCheck(*cls_sym, scope)));
       return;
     case TypeShape::F8:
-      lowered = llvm::Type::getInt8Ty(*ctx->Context);
+      lowered = llvm::Type::getInt8Ty(*ctx.Context);
       return;
     case TypeShape::Float:
-      lowered = llvm::Type::getFloatingPointTy(*ctx->Context, utils::numbers::FloatSemantics(
-        std::format("f{}", ShapeWidthOf(TypeRef::ForKindCheck(*cls_sym, *scope)))));
+      lowered = llvm::Type::getFloatingPointTy(*ctx.Context, utils::numbers::FloatSemantics(
+        std::format("f{}", ShapeWidthOf(TypeRef::ForKindCheck(*cls_sym, scope)))));
       return;
 
     // "NonNull[T]", "Ptr[T]" and a generator's "llvm.coro.begin" handle are a bare pointer; "NonNull[dyn W]", a
@@ -136,7 +136,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     // two.
     case TypeShape::Ptr:
     case TypeShape::Handle:
-      lowered = llvm::PointerType::get(*ctx->Context, 0);
+      lowered = llvm::PointerType::get(*ctx.Context, 0);
       return;
     case TypeShape::DynPtr:
     case TypeShape::FnPair:
@@ -169,7 +169,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
 
   // If the type already exists in LLVM, skip.
   if (const auto llvm_type = llvm::StructType::getTypeByName(
-    *ctx->Context, mangle::MangleTypeName(*cls_sym));
+    *ctx.Context, mangle::MangleTypeName(*cls_sym));
     llvm_type != nullptr) {
     cls_sym->LlvmInfo->LlvmType = llvm_type;
     return;
@@ -178,22 +178,22 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   // Lower S++ "Var" (the "A or B" variant type) to a { tag, payload } pair.
   // This includes all sorts of internal processing for tag setup.
   if (shape == TypeShape::Variant) {
-    const auto cls_ref = TypeRef::Of(*cls_sym, *scope);
+    const auto cls_ref = TypeRef::Of(*cls_sym, scope);
     const auto struct_type = llvm::StructType::create(
-      *ctx->Context, mangle::MangleTypeName(*cls_sym));
+      *ctx.Context, mangle::MangleTypeName(*cls_sym));
     cls_sym->LlvmInfo->LlvmType = struct_type;
 
-    auto const &dl = ctx->Module->getDataLayout();
+    auto const &dl = ctx.Module->getDataLayout();
     auto max_size = static_cast<std::uint64_t>(0);
     auto max_align = static_cast<std::uint64_t>(1);
 
     // The members are named relative to the variant, so they are measured from
     // the variant's own scope rather than from wherever the registration walk
     // happens to be.
-    const auto member_sm = sm.NewManagerAt(const_cast<Scope*>(scope));
+    const auto member_sm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(&scope)));
 
     for (auto const &member : analyse::utils::type_members::VariantMemberRefs(
-           cls_ref, *scope)) {
+           cls_ref, scope)) {
       const auto member_sym = member.Symbol;
       if (member_sym == nullptr) { continue; }
 
@@ -210,7 +210,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     // aligned to, rather than out of bytes: a "[n x i8]" buffer is only ever
     // byte-aligned, so storing a member into it would be under-aligned.
     const auto payload_elem_type = llvm::Type::getIntNTy(
-      *ctx->Context, static_cast<unsigned>(std::min<std::uint64_t>(max_align, kMaxVariantPayloadAlign) * 8));
+      *ctx.Context, static_cast<unsigned>(std::min<std::uint64_t>(max_align, kMaxVariantPayloadAlign) * 8));
     const auto payload_elem_size = dl.getTypeAllocSize(payload_elem_type).getFixedValue();
     const auto payload_type = llvm::ArrayType::get(
       payload_elem_type, (max_size + payload_elem_size - 1) / payload_elem_size);
@@ -222,34 +222,34 @@ auto spp::codegen::RegisterLlvmTypeInfo(
   // Empty struct, will fill in stage_10 when all attributes'
   // types have been generated.
   cls_sym->LlvmInfo->LlvmType = llvm::StructType::create(
-    *ctx->Context, mangle::MangleTypeName(*cls_sym));
+    *ctx.Context, mangle::MangleTypeName(*cls_sym));
 }
 
 /// [CHECKED]
 auto spp::codegen::GetLlvmTypeOf(
-  TypeRef const &ref, LlvmCtx const *ctx) -> llvm::Type* {
+  TypeRef const &ref, LlvmCtx const &ctx) -> llvm::Type* {
   // Return the opaque pointer for a borrowed type, otherwise use the internal
   // method to get the type off of the symbol.
   IMPORT_UTILS;
   if (ref.IsBorrowed()) {
-    if (ctx->Sm != nullptr and type_predicates::IsTypeDynBorrow(ref, *ctx->Sm->CurrentScope)) {
+    if (ctx.Sm != nullptr and type_predicates::IsTypeDynBorrow(ref, *ctx.Sm->CurrentScope)) {
       return FatPtrType(ctx);
     }
-    return llvm::PointerType::get(*ctx->Context, 0);
+    return llvm::PointerType::get(*ctx.Context, 0);
   }
   return ref.Symbol != nullptr ? LlvmTypeOfSymbol(*ref.Symbol, ctx) : nullptr;
 }
 
 auto spp::codegen::FatPtrType(
-  LlvmCtx const *ctx) -> llvm::StructType* {
-  const auto ptr_ty = llvm::PointerType::get(*ctx->Context, 0);
-  return llvm::StructType::get(*ctx->Context, {ptr_ty, ptr_ty});
+  LlvmCtx const &ctx) -> llvm::StructType* {
+  const auto ptr_ty = llvm::PointerType::get(*ctx.Context, 0);
+  return llvm::StructType::get(*ctx.Context, {ptr_ty, ptr_ty});
 }
 
 /// [CHECKED]
 auto spp::codegen::EnsureLlvmTypeComplete(
   TypeSymbol const &type_sym, ScopeManager const &sm,
-  LlvmCtx const *ctx) -> void {
+  LlvmCtx const &ctx) -> void {
   // A symbol that names another type without carrying its prototype, like
   // "Self" which links to the class it stands for, is completed as that class,
   // and then adopts the result.
@@ -282,7 +282,7 @@ auto spp::codegen::EnsureLlvmTypeComplete(
   // definition, including fields.
   if (type_sym.LlvmInfo->LlvmType == nullptr) {
     RegisterLlvmTypeInfo(
-      type_sym.LinkedScope != nullptr ? type_sym.LinkedScope : type_sym.Type->GetAstScope(),
+      type_sym.LinkedScope != nullptr ? *type_sym.LinkedScope : *type_sym.Type->GetAstScope(),
       sm, ctx);
 
     // A symbol standing in for another type - a generic parameter bound to one,
@@ -306,7 +306,7 @@ auto spp::codegen::EnsureLlvmTypeComplete(
   thread_local auto in_progress = Set<llvm::StructType const*>();
   const auto entry = spp::utils::functions::ScopedInsert(in_progress, struct_type);
   if (not entry.Inserted()) { return; }
-  type_sym.Type->FillLlvmLayout(&sm, &type_sym, ctx);
+  type_sym.Type->FillLlvmLayout(sm, type_sym, ctx);
 }
 
 /// [CHECKED]
@@ -314,14 +314,14 @@ auto spp::codegen::IsValuelessType(llvm::Type const *type) -> bool {
   return type == nullptr or type->isVoidTy();
 }
 
-auto spp::codegen::VoidStructType(LlvmCtx const *ctx) -> llvm::StructType* {
-  return llvm::StructType::get(*ctx->Context);
+auto spp::codegen::VoidStructType(LlvmCtx const &ctx) -> llvm::StructType* {
+  return llvm::StructType::get(*ctx.Context);
 }
 
-auto spp::codegen::VoidStructValue(LlvmCtx const *ctx) -> llvm::Constant* {
+auto spp::codegen::VoidStructValue(LlvmCtx const &ctx) -> llvm::Constant* {
   return llvm::ConstantStruct::get(VoidStructType(ctx), {});
 }
 
-auto spp::codegen::DeclaredReturnType(llvm::Type *type, LlvmCtx const *ctx) -> llvm::Type* {
-  return type == VoidStructType(ctx) ? llvm::Type::getVoidTy(*ctx->Context) : type;
+auto spp::codegen::DeclaredReturnType(llvm::Type *type, LlvmCtx const &ctx) -> llvm::Type* {
+  return type == VoidStructType(ctx) ? llvm::Type::getVoidTy(*ctx.Context) : type;
 }

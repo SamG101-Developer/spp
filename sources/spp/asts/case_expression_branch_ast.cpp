@@ -106,13 +106,13 @@ auto spp::asts::CaseExpressionBranchAst::ToString() const -> Str {
 }
 
 auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Create a scope for the branch - this is where
   // destructures of patterns will reside.
   auto scope_name = ScopeBlockName::FromParts(
     "case-branch", {}, PosStart());
-  sm->CreateAndMoveIntoNewScope(std::move(scope_name), this);
+  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
 
   // Analyse the patterns. A compared one ("== x") is the comparison
   // the branch actually tests, over the subject's hidden borrow (so
@@ -126,8 +126,8 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
       p->Stage7_AnalyseSemantics(sm, meta);
       continue;
     }
-    common_errors::RequirePrimary(*pe->Expr, *sm);
-    auto subject = MakeUnique<IdentifierAst>(meta->CaseCondition->PosStart(), pattern_solver::SubjectValueName());
+    common_errors::RequirePrimary(*pe->Expr, sm);
+    auto subject = MakeUnique<IdentifierAst>(meta.CaseCondition->PosStart(), pattern_solver::SubjectValueName());
     _MappedPatFns[i] = MakeUnique<BinaryExpressionAst>(std::move(subject), AstClone(Op), AstClone(pe->Expr));
     _MappedPatFns[i]->Stage7_AnalyseSemantics(sm, meta);
   }
@@ -141,13 +141,13 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
   Body->Stage7_AnalyseSemantics(sm, meta);
 
   // Exit the scope.
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionBranchAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Move into the branch's scope.
-  sm->MoveToNextScope();
+  sm.MoveToNextScope();
 
   // Check the patterns and guard, then the match edge they
   // lead to (what the branch does with the "case" subject),
@@ -165,15 +165,15 @@ auto spp::asts::CaseExpressionBranchAst::Stage8_CheckMemory(
     // The guard's temporaries live on into the body (its "is"
     // bindings view them), so where it answers false, what they
     // hold is dropped on that edge.
-    _StateBeforeGuard = MakeShared<memory_state::ScopeSnapshot>(memory_state::SnapshotFlow(*sm->CurrentScope));
-    const auto guard = drop_utils::TemporaryRegion(*sm->CurrentScope);
+    _StateBeforeGuard = MakeShared<memory_state::ScopeSnapshot>(memory_state::SnapshotFlow(*sm.CurrentScope));
+    const auto guard = drop_utils::TemporaryRegion(*sm.CurrentScope);
     BinaryExpressionAst::MarkCondition(*Guard->Expr);
     Guard->Stage8_CheckMemory(sm, meta);
     const auto held_when_true = BinaryExpressionAst::HeldWhenTrue(*Guard->Expr);
-    _Drops.BadGuard = guard.Held(*Guard, *sm, meta, held_when_true);
-    _StateAfterGuard = MakeShared<memory_state::ScopeSnapshot>(memory_state::SnapshotFlow(*sm->CurrentScope));
+    _Drops.BadGuard = guard.Held(*Guard, sm, meta, held_when_true);
+    _StateAfterGuard = MakeShared<memory_state::ScopeSnapshot>(memory_state::SnapshotFlow(*sm.CurrentScope));
   }
-  case_utils::ApplySubjectOnMatch(*sm, *meta);
+  case_utils::ApplySubjectOnMatch(sm, meta);
   Body->Stage8_CheckMemory(sm, meta);
 
   // The bindings end with the branch, so what they still own is
@@ -183,28 +183,28 @@ auto spp::asts::CaseExpressionBranchAst::Stage8_CheckMemory(
   _BodyDiverges = Body->Diverges(sm, meta);
   if (_DropsPatternBindings and not _BodyDiverges) {
     auto const &end = Body->TokR != nullptr ? static_cast<Ast const&>(*Body->TokR) : static_cast<Ast const&>(*this);
-    _Drops.End = drop_utils::EndRegion(*sm->CurrentScope, end, *sm, meta);
+    _Drops.End = drop_utils::EndRegion(*sm.CurrentScope, end, sm, meta);
   }
 
   // The pattern's bindings end with the branch, and so do
   // the loans they hold.
-  drop_utils::ReleaseOwnedLoans(*sm->CurrentScope);
+  drop_utils::ReleaseOwnedLoans(*sm.CurrentScope);
 
   // Move out of the branch's scope.
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Generate the branch architecture. Start by defining blocks
   // for the branch's "body" and "next" (after body) zones.
-  sm->MoveToNextScope();
-  const auto func = ctx->Builder.GetInsertBlock()->getParent();
+  sm.MoveToNextScope();
+  const auto func = ctx.Builder.GetInsertBlock()->getParent();
   const auto body_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "case.branch.body", func);
+    *ctx.Context, "case.branch.body", func);
   const auto next_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "case.branch.next", func);
+    *ctx.Context, "case.branch.next", func);
 
   // Get the pattern condition (destructuring bindings checks
   // happen as part of this). A binding of an owned member reads
@@ -219,12 +219,12 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
   if (lazy != nullptr) {
     const auto checks = codegen::EmitPatternChecks(
       *_CasePlan, _CasePlan->Branches[_CaseIndex].Checks[0], sm, meta, ctx);
-    const auto bind_bb = llvm::BasicBlock::Create(*ctx->Context, "case.branch.bind", func);
+    const auto bind_bb = llvm::BasicBlock::Create(*ctx.Context, "case.branch.bind", func);
     const auto unmatched_bb = Guard != nullptr
       ? _EdgeToNext(_Drops.BadMatch, "case.branch.unbound", next_bb, sm, meta, ctx)
       : next_bb;
-    ctx->Builder.CreateCondBr(checks, bind_bb, unmatched_bb);
-    ctx->Builder.SetInsertPoint(bind_bb);
+    ctx.Builder.CreateCondBr(checks, bind_bb, unmatched_bb);
+    ctx.Builder.SetInsertPoint(bind_bb);
     cond = lazy->Stage11_CodeGen(sm, meta, ctx);
   }
   else { cond = _CodegenCombinePatterns(sm, meta, ctx); }
@@ -232,8 +232,8 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
   // A temporary subject this branch keeps is held from where its patterns matched: a way out of its guard ("?")
   // drops it with the other temporaries, as a way out of its body does.
   const auto temporaries = codegen::TemporaryDepth(ctx);
-  const auto keeps_temporary = _KeepsTemporary and meta->LlvmCaseTemporary != nullptr;
-  if (keeps_temporary) { codegen::PushTemporary(meta->LlvmCaseTemporary, *meta->LlvmCaseTemporaryType, {}, ctx); }
+  const auto keeps_temporary = _KeepsTemporary and meta.LlvmCaseTemporary != nullptr;
+  if (keeps_temporary) { codegen::PushTemporary(meta.LlvmCaseTemporary, *meta.LlvmCaseTemporaryType, {}, ctx); }
 
   if (Guard) {
     // The guard is user-written and may assume the pattern
@@ -245,33 +245,33 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
     // true, rather than eagerly ANDing it into "cond" and
     // evaluating it unconditionally.
     const auto guard_bb = llvm::BasicBlock::Create(
-      *ctx->Context, "case.branch.guard", func);
+      *ctx.Context, "case.branch.guard", func);
     const auto no_match_bb = _EdgeToNext(_Drops.BadMatch, "case.branch.no_match", next_bb, sm, meta, ctx);
-    ctx->Builder.CreateCondBr(cond, guard_bb, no_match_bb);
+    ctx.Builder.CreateCondBr(cond, guard_bb, no_match_bb);
     // The unnamed temporaries the guard makes exist only where it
     // ran: they are dropped at its end, before either edge, its value
     // being a "Bool" that borrows none of them. Its "$" ones live on
     // into the body, and are dropped on the false edge.
-    ctx->Builder.SetInsertPoint(guard_bb);
+    ctx.Builder.SetInsertPoint(guard_bb);
     const auto guard_temporaries = codegen::TemporaryDepth(ctx);
     const auto guard_cond = Guard->Stage11_CodeGen(sm, meta, ctx);
-    codegen::EndTemporaryRegion(guard_temporaries, *sm->CurrentScope, {}, Guard.get(), sm, meta, ctx);
-    const auto guard_end_bb = ctx->Builder.GetInsertBlock();
+    codegen::EndTemporaryRegion(guard_temporaries, *sm.CurrentScope, {}, *Guard, sm, meta, ctx);
+    const auto guard_end_bb = ctx.Builder.GetInsertBlock();
     const auto false_bb = _EdgeToNext(_Drops.BadGuard, "case.branch.guard_false", next_bb, sm, meta, ctx);
-    ctx->Builder.SetInsertPoint(guard_end_bb);
-    ctx->Builder.CreateCondBr(guard_cond, body_bb, false_bb);
+    ctx.Builder.SetInsertPoint(guard_end_bb);
+    ctx.Builder.CreateCondBr(guard_cond, body_bb, false_bb);
   }
   else {
     // Otherwise, we have no guard in place, so just branch to
     // the "body" if true, and the "next" zone if false.
-    ctx->Builder.CreateCondBr(cond, body_bb, next_bb);
+    ctx.Builder.CreateCondBr(cond, body_bb, next_bb);
   }
-  ctx->Builder.SetInsertPoint(body_bb);
+  ctx.Builder.SetInsertPoint(body_bb);
 
   // Generate the body. As this is an expression, an llvm value
   // is returned, which can then be used in the PHI node system.
   auto llvm_val = Body->Stage11_CodeGen(sm, meta, ctx);
-  const auto incoming_bb = ctx->Builder.GetInsertBlock();
+  const auto incoming_bb = ctx.Builder.GetInsertBlock();
 
   // Sometimes, a type is returned from a branch that is part of
   // the variant type on the lhs. For example, a Opt[T] might
@@ -282,10 +282,10 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
   // the target's type asks for, one branch at a time, as each
   // branch may name a different one. The "case" sets the type
   // only when it yields a value, assigned or not ("f(case ..)").
-  if (meta->LlvmCaseResultType != nullptr and llvm_val != nullptr) {
+  if (meta.LlvmCaseResultType != nullptr and llvm_val != nullptr) {
     const auto body_ref = Body->InferTypeRef(sm, meta);
     llvm_val = codegen::CoerceToSlot(
-      llvm_val, *meta->LlvmCaseResultType, body_ref, *sm, "case.branch.variant", ctx);
+      llvm_val, *meta.LlvmCaseResultType, body_ref, sm, "case.branch.variant", ctx);
   }
 
   // A body that never finishes has no value to hand on, and
@@ -297,7 +297,7 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
   // parent "case" AST. Given the branch doesn't terminate (return),
   // we branch back to the "end" block of the "case" expression.
   if (not incoming_bb->hasTerminator() and body_is_never) {
-    ctx->Builder.CreateUnreachable();
+    ctx.Builder.CreateUnreachable();
   }
   else if (not incoming_bb->hasTerminator()) {
     // The bindings still owned are dropped once the body's value is made; the phi's edge comes from wherever
@@ -306,33 +306,33 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
     codegen::EmitOuterDrops(_Drops.End, *this, sm, meta, ctx);
 
     // A body ending in a statement is "Void": its edge carries the one "Void" value.
-    if (meta->LlvmPhi != nullptr) {
-      meta->LlvmPhi->addIncoming(
-        llvm_val != nullptr ? llvm_val : codegen::VoidStructValue(ctx), ctx->Builder.GetInsertBlock());
+    if (meta.LlvmPhi != nullptr) {
+      meta.LlvmPhi->addIncoming(
+        llvm_val != nullptr ? llvm_val : codegen::VoidStructValue(ctx), ctx.Builder.GetInsertBlock());
     }
-    ctx->Builder.CreateBr(meta->LlvmEndBB);
+    ctx.Builder.CreateBr(meta.LlvmEndBB);
   }
 
   // Set the current point to the "next" zone, so that the next
   // branch can be added in the right place. Move out of the
   // branch's scope.
   codegen::PopTemporaries(temporaries, ctx);
-  ctx->Builder.SetInsertPoint(next_bb);
-  sm->MoveOutOfCurrentScope();
+  ctx.Builder.SetInsertPoint(next_bb);
+  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 
 auto spp::asts::CaseExpressionBranchAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Combine the case expression with the pattern to determine
   // if this branch should be taken, at compile-time.
-  sm->MoveToNextScope();
+  sm.MoveToNextScope();
   const auto tests_condition_directly = TestsConditionDirectly();
   SPP_ASSERT(_MappedPatFns.size() == Patterns.size());
   for (auto const &[i, pattern] : Patterns | genex::views::enumerate) {
     auto *tested = tests_condition_directly
-      ? static_cast<Ast*>(meta->CaseCondition)
+      ? static_cast<Ast*>(meta.CaseCondition)
       : _MappedPatFns[i] != nullptr
       ? static_cast<Ast*>(_MappedPatFns[i].get())
       : static_cast<Ast*>(pattern.get());
@@ -345,33 +345,33 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateCompTime(
       or case_utils::ResolvePatternChecks(
         *_CasePlan, _CasePlan->Branches[_CaseIndex].Checks[i], sm, meta);
     if (checks_hold) { tested->EvaluateCompTime(sm, meta); }
-    const auto cmp_pat_bool = checks_hold and meta->CompTimeResult != nullptr
-      ? meta->CompTimeResult->To<BooleanLiteralAst>()
+    const auto cmp_pat_bool = checks_hold and meta.CompTimeResult != nullptr
+      ? meta.CompTimeResult->To<BooleanLiteralAst>()
       : nullptr;
     if (cmp_pat_bool == nullptr or not cmp_pat_bool->CppVal()) {
-      sm->SkipSubtree(sm->CurrentScope);
+      sm.SkipSubtree(*sm.CurrentScope);
       continue;
     }
 
     // Check with the branch guard if it exists.
     if (Guard != nullptr) {
       Guard->EvaluateCompTime(sm, meta);
-      const auto cmp_guard_bool = meta->CompTimeResult ? meta->CompTimeResult->To<BooleanLiteralAst>() : nullptr;
+      const auto cmp_guard_bool = meta.CompTimeResult ? meta.CompTimeResult->To<BooleanLiteralAst>() : nullptr;
       if (not cmp_guard_bool or not cmp_guard_bool->CppVal()) {
-        sm->SkipSubtree(sm->CurrentScope);
+        sm.SkipSubtree(*sm.CurrentScope);
         continue;
       }
     }
 
     // At this point, the correct branch has been identified, so resolve the body.
     Body->EvaluateCompTime(sm, meta);
-    sm->MoveOutOfCurrentScope();
+    sm.MoveOutOfCurrentScope();
     return;
   }
 
   // None of the patterns on this branch matched.
-  meta->CompTimeResult = nullptr;
-  sm->MoveOutOfCurrentScope();
+  meta.CompTimeResult = nullptr;
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionBranchAst::TestsConditionDirectly() const -> bool {
@@ -383,8 +383,8 @@ auto spp::asts::CaseExpressionBranchAst::ComparesSubject() const -> bool {
 }
 
 auto spp::asts::CaseExpressionBranchAst::UsePlan(
-  MatchPlan const *plan, const std::size_t index) -> void {
-  _CasePlan = plan;
+  MatchPlan const &plan, const std::size_t index) -> void {
+  _CasePlan = &plan;
   _CaseIndex = index;
 }
 
@@ -394,13 +394,13 @@ auto spp::asts::CaseExpressionBranchAst::SetDropsBindings(
 }
 
 auto spp::asts::CaseExpressionBranchAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Forward type inference to the body.
   return Body->InferType(sm, meta);
 }
 
 auto spp::asts::CaseExpressionBranchAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return Body->InferTypeRef(sm, meta);
 }
 
@@ -413,10 +413,10 @@ auto spp::asts::CaseExpressionBranchAst::_LazyBindingPattern() const -> CasePatt
 }
 
 auto spp::asts::CaseExpressionBranchAst::_CodegenCombinePatterns(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) const -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) const -> llvm::Value* {
   // The "case c { ... }" form is taken when "c" is true: no
   // pattern codegen.
-  if (TestsConditionDirectly()) { return meta->LlvmCaseCondition; }
+  if (TestsConditionDirectly()) { return meta.LlvmCaseCondition; }
 
   // Reuse either the generated pattern combinations, or the normal
   // pattern codegen (its bindings) and then the checks the plan says
@@ -431,7 +431,7 @@ auto spp::asts::CaseExpressionBranchAst::_CodegenCombinePatterns(
     if (_CasePlan->Branches[_CaseIndex].Checks[i].empty()) { return shape; }
     const auto checks = codegen::EmitPatternChecks(
       *_CasePlan, _CasePlan->Branches[_CaseIndex].Checks[i], sm, meta, ctx);
-    return ctx->Builder.CreateAnd(shape, checks, "case.pattern.checked");
+    return ctx.Builder.CreateAnd(shape, checks, "case.pattern.checked");
   };
 
   // If there is only one pattern, generate its condition directly.
@@ -442,7 +442,7 @@ auto spp::asts::CaseExpressionBranchAst::_CodegenCombinePatterns(
   // expression ast.
   auto llvm_combined_pattern = codegen_pattern(0);
   for (auto i = 1uz; i < Patterns.size(); ++i) {
-    llvm_combined_pattern = ctx->Builder.CreateOr(llvm_combined_pattern, codegen_pattern(i), "case.pattern.any");
+    llvm_combined_pattern = ctx.Builder.CreateOr(llvm_combined_pattern, codegen_pattern(i), "case.pattern.any");
   }
   return llvm_combined_pattern;
 }
@@ -463,17 +463,17 @@ auto spp::asts::CaseExpressionBranchAst::StateAfterGuard() const
 
 auto spp::asts::CaseExpressionBranchAst::_EdgeToNext(
   Vec<analyse::utils::drop_utils::OwnedValue> const &drops, llvm::Twine const &name, llvm::BasicBlock *next_bb,
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::BasicBlock* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::BasicBlock* {
   // An edge passing this branch over that drops nothing goes
   // straight on; one that does drops in a block of its own. The
   // insert point is left where it was.
   if (drops.empty()) { return next_bb; }
-  const auto here = ctx->Builder.GetInsertBlock();
-  const auto edge_bb = llvm::BasicBlock::Create(*ctx->Context, name, here->getParent());
-  ctx->Builder.SetInsertPoint(edge_bb);
+  const auto here = ctx.Builder.GetInsertBlock();
+  const auto edge_bb = llvm::BasicBlock::Create(*ctx.Context, name, here->getParent());
+  ctx.Builder.SetInsertPoint(edge_bb);
   codegen::EmitOuterDrops(drops, *this, sm, meta, ctx);
-  ctx->Builder.CreateBr(next_bb);
-  ctx->Builder.SetInsertPoint(here);
+  ctx.Builder.CreateBr(next_bb);
+  ctx.Builder.SetInsertPoint(here);
   return edge_bb;
 }
 

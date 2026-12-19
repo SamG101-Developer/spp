@@ -25,7 +25,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::ScopeTree {
 
   /// The non-generic sup blocks filed over "sym" ("NormalSupBlocks"), none if there are none. A copy: instantiating
   /// while they are read files more, which moves the map's values.
-  SPP_ATTR_NODISCARD auto SupBlocksOf(TypeSymbol const *sym) const -> Vec<Scope*>;
+  SPP_ATTR_NODISCARD auto SupBlocksOf(TypeSymbol const &sym) const -> Vec<Scope*>;
 
   /// The generic sup blocks ("sup [T] T { ... }"), which apply to
   /// every type they can.

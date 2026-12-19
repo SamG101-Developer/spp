@@ -25,17 +25,17 @@ auto spp::asts::LiteralAst::IsAllowedInDefault() const -> bool {
 }
 
 auto spp::asts::LiteralAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
-  meta->CompTimeResult = AstClone(this);
+  ScopeManager &, CompilerMetaData &meta) -> void {
+  meta.CompTimeResult = AstClone(this);
 }
 
 auto spp::asts::LiteralAst::_CompTimeElems(
-  Vec<Unique<ExpressionAst>> const &elems, ScopeManager *sm, CompilerMetaData *meta) -> Vec<Unique<ExpressionAst>> {
+  Vec<Unique<ExpressionAst>> const &elems, ScopeManager &sm, CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>> {
   auto out = Vec<Unique<ExpressionAst>>();
   for (auto const &elem : elems) {
     elem->EvaluateCompTime(sm, meta);
-    SPP_ASSERT(meta->CompTimeResult != nullptr);
-    out.emplace_back(std::move(meta->CompTimeResult));
+    SPP_ASSERT(meta.CompTimeResult != nullptr);
+    out.emplace_back(std::move(meta.CompTimeResult));
   }
   return out;
 }

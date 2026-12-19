@@ -45,16 +45,16 @@ auto spp::analyse::errors::diagnostic_sink::IsEnabled() -> bool {
 }
 
 auto spp::analyse::errors::diagnostic_sink::Report(
-  SemanticError const &error, Ast const *const member) -> void {
+  SemanticError const &error, Opt<Ast const&> member) -> void {
   // Add the error into the list, and poison the member.
   Current().Errors.emplace_back(error);
-  if (member != nullptr) { Current().Poisoned.insert(member); }
+  if (member.has_value()) { Current().Poisoned.insert(ToPtr(member)); }
 }
 
 auto spp::analyse::errors::diagnostic_sink::IsPoisoned(
-  Ast const *const member) -> bool {
+  Opt<Ast const&> member) -> bool {
   // Check if this member has been marked as poisoned.
-  return member != nullptr and Current().Poisoned.contains(member);
+  return member.has_value() and Current().Poisoned.contains(ToPtr(member));
 }
 
 auto spp::analyse::errors::diagnostic_sink::Collected()

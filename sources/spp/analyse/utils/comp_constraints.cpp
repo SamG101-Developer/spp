@@ -96,7 +96,7 @@ auto spp::analyse::utils::comp_constraints::FindUnmetAtom(
   const auto sub = ExprSubst::Across(written_scope, bindings, scope);
   const auto names_left = [&](ExpressionAst const &atom) {
     return not left_to_use.empty() and type_predicates::AnyCompPart(atom, [&](IdentifierAst const &name) {
-      auto const *const var = written_scope.FindVarSymbol(&name);
+      auto const *const var = written_scope.FindVarSymbol(name);
       return var != nullptr and var->Kind == VariableKind::GnCompParam and genex::contains(left_to_use, var->ParamId());
     });
   };
@@ -125,7 +125,7 @@ auto spp::analyse::utils::comp_constraints::FindUnmetAtom(
         enclosing = named[0];
       }
       else {
-        const auto value = comp_generics::EvaluateIn(*read, const_cast<Scope*>(&written_scope), &sm, &meta, true);
+        const auto value = comp_generics::EvaluateIn(*read, *const_cast<Scope*>(&written_scope), sm, meta, true);
         if (value != nullptr) {
           if (auto const *const truth = written_scope.CompIdOf(*value)->AsBool(); truth != nullptr) {
             verdict = *truth ? AtomVerdict::Met : AtomVerdict::Unmet;
@@ -282,7 +282,7 @@ auto spp::analyse::utils::comp_constraints::GnCompParamsNamedBy(
   ExpressionAst const &read, Scope const &scope) -> Vec<VariableSymbol const*> {
   auto out = Vec<VariableSymbol const*>();
   ignore = type_predicates::AnyCompPart(read, [&](IdentifierAst const &name) {
-    auto const *var = scope.FindVarSymbol(&name);
+    auto const *var = scope.FindVarSymbol(name);
     if (var != nullptr) { var = var->AsBound(); }
     if (var != nullptr and var->Kind == VariableKind::GnCompParam and var->CompTimeValue == nullptr
       and not genex::contains(out, var)) {

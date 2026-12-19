@@ -19,14 +19,14 @@ spp::asts::StatementAst::StatementAst() = default;
 spp::asts::StatementAst::~StatementAst() = default;
 
 auto spp::asts::StatementAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   // All statements are inferred as the Void type.
   using generate::common_types_precompiled::VOID;
-  return TypeRef::Of(*VOID, *sm->CurrentScope);
+  return TypeRef::Of(*VOID, *sm.CurrentScope);
 }
 
 auto spp::asts::StatementAst::Diverges(
-  ScopeManager *, CompilerMetaData *) -> bool {
+  ScopeManager &, CompilerMetaData &) -> bool {
   // By default, control continues past a statement.
   return false;
 }

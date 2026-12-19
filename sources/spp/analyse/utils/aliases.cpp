@@ -38,8 +38,9 @@ use_alias(spp::asts::meta, CompilerMetaData);
 /// [CHECKED]
 auto spp::analyse::utils::aliases::StatementTarget(
   TypeStatementAst const &alias_stmt, const bool from_use_stmt,
-  Scope const *tracking_scope, ScopeManager *sm, CompilerMetaData *meta)
+  Scope const &tracking_in, ScopeManager &sm, CompilerMetaData &meta)
   -> AliasTarget {
+  auto const *tracking_scope = &tracking_in;
   //
   const auto filter_params = [](
     GenericParameterGroupAst const &pg,
@@ -62,10 +63,10 @@ auto spp::analyse::utils::aliases::StatementTarget(
   // then there is a cycle. This prevents "type X = Vec[X]" or "type X = X" from
   // infinitely expanding.
   if (not from_use_stmt) {
-    const auto self_sym = sm->CurrentScope->FindHeadSymbol(*alias_stmt.NewType);
+    const auto self_sym = sm.CurrentScope->FindHeadSymbol(*alias_stmt.NewType);
     const auto names_self = [&](auto const &part) {
       if (self_sym == nullptr) { return false; }
-      return sm->CurrentScope->FindHeadSymbol(part) == self_sym;
+      return sm.CurrentScope->FindHeadSymbol(part) == self_sym;
     };
 
     auto const &args = alias_stmt.OldType->LastTypePart()->GnArgGroup->Args;
@@ -81,7 +82,7 @@ auto spp::analyse::utils::aliases::StatementTarget(
   // ("type Id[T] = T") is found as it is in any other position.
   auto old_type = alias_stmt.OldType;
   const auto old_sym = member_lookup::FindTypeSymbolOrError(
-    *sm->CurrentScope, *old_type->WithoutGns());
+    *sm.CurrentScope, *old_type->WithoutGns());
 
   // If this is a use statement to a class, then grab its generics and return
   // immediately. For example, "use std::vector::Vec" gets "[T, A]".
@@ -100,7 +101,7 @@ auto spp::analyse::utils::aliases::StatementTarget(
   auto named = generic_inference::NamedGnArgs(
     *old_type->LastTypePart()->GnArgGroup,
     carrier->GnParams() != nullptr ? *carrier->GnParams() : *GenericParameterGroupAst::NewEmpty(),
-    carrier->LinkedScope, *old_type, *sm, *meta);
+    FromPtr(carrier->LinkedScope), *old_type, sm, meta);
   const auto attach = carrier->Alias != nullptr and not carrier->Alias->IsFromUseStmt
     ? filter_params(*carrier->Alias->Params, *named)
     : GenericParameterGroupAst::NewEmptyShared();

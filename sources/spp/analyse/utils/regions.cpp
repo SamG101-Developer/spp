@@ -53,8 +53,8 @@ SPP_MOD_BEGIN
 spp::analyse::utils::regions::PlaceAt::PlaceAt() = default;
 
 spp::analyse::utils::regions::PlaceAt::PlaceAt(
-  Ast const *site, Opt<Place> of) :
-  Site(site), Of(std::move(of)) {
+  Ast const &site, Opt<Place> of) :
+  Site(&site), Of(std::move(of)) {
 }
 
 spp::analyse::utils::regions::PlaceAt::PlaceAt(
@@ -90,8 +90,8 @@ auto spp::analyse::utils::regions::PlaceOf(
   // is a step; a dereference is none. A call of anything else (a function, a
   // value) hands back a temporary, which is no place.
   auto steps = Vec<PlaceStep>();
-  auto cur = asts::Unparenthesised(&ast);
-  for (; cur->To<PostfixExpressionAst>() != nullptr; cur = asts::Unparenthesised(cur)) {
+  auto cur = asts::Unparenthesised(ast);
+  for (; cur->To<PostfixExpressionAst>() != nullptr; cur = asts::Unparenthesised(*cur)) {
     const auto postfix = cur->To<PostfixExpressionAst>();
     // For a runtime member access, get the interned id of the member being
     // accessed, and add it to the steps.
@@ -104,8 +104,8 @@ auto spp::analyse::utils::regions::PlaceOf(
     // Break at a static member access, because we are no longer looking at a
     // place. Move into the left part of a deref operation. Todo: Does this
     // deref check-and-move go before the runtime member access check?
-    else if (IsStaticMemberAccess(cur)) { break; }
-    else if (IsDeref(cur)) { cur = postfix->Lhs.get(); }
+    else if (IsStaticMemberAccess(*cur)) { break; }
+    else if (IsDeref(*cur)) { cur = postfix->Lhs.get(); }
 
     // A method call, in whatever form it was written (runtime access, static
     // access off a type + self=obj, indexing), is derived from its receiver;
@@ -116,7 +116,7 @@ auto spp::analyse::utils::regions::PlaceOf(
 
       // If this is not a static or runtime member being called as a function,
       // then it is a free function. Todo: Namespaced free function?
-      if (not IsStaticMemberAccess(callee) and not IsRuntimeMemberAccess(callee)) { return Nullopt; }
+      if (not IsStaticMemberAccess(*callee) and not IsRuntimeMemberAccess(*callee)) { return Nullopt; }
 
       // Get the "receiver" of the call, which is either the call's "self"
       // argument, or the variable. No "self" (namespaced free function or
@@ -125,7 +125,7 @@ auto spp::analyse::utils::regions::PlaceOf(
       for (const auto arg : call->FnArgGroup->GetKeywordArgs()) {
         if (arg->Name->Val == "self") { receiver = arg->Val.get(); }
       }
-      if (receiver == nullptr and IsRuntimeMemberAccess(callee)) {
+      if (receiver == nullptr and IsRuntimeMemberAccess(*callee)) {
         receiver = callee->As<PostfixExpressionAst>()->Lhs.get();
       }
       if (receiver == nullptr) { return Nullopt; }
@@ -156,7 +156,7 @@ auto spp::analyse::utils::regions::PlaceOf(
 
   // The root: a variable named outright, or a static member
   // reached through its type or namespace.
-  auto root = cur->To<IdentifierAst>() != nullptr or IsStaticMemberAccess(cur)
+  auto root = cur->To<IdentifierAst>() != nullptr or IsStaticMemberAccess(*cur)
     ? scope.FindVarSymbolOutermost(*cur).first
     : nullptr;
   if (root == nullptr) { return Nullopt; }
@@ -219,7 +219,7 @@ auto spp::analyse::utils::regions::PlaceAtOf(
   Ast const &ast, Scope const &scope) -> PlaceAt {
   // Bind the ast into the place struct, and forward the ast
   // into the general place analysis function.
-  return PlaceAt(&ast, PlaceOf(ast, scope));
+  return PlaceAt(ast, PlaceOf(ast, scope));
 }
 
 auto spp::analyse::utils::regions::Overlap(
@@ -249,17 +249,17 @@ auto spp::analyse::utils::regions::FirstUnaccountedPart(
   auto unaccounted = Str();
   ignore = RegionConsumed(
     region, region_ref, *region_scope, memory_state::StateOf(*sm.CurrentScope, sym).PartialMoves,
-    &unaccounted, true);
+    unaccounted, true);
   return unaccounted;
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::regions::IsAttr(
-  Ast const *expr, ScopeManager const *sm) -> bool {
+  Ast const &expr, ScopeManager const &sm) -> bool {
   // Determine if the AST node is an attribute access, that exists (so we don't
   // get downstream nullptr/badptr issues).
   return IsRuntimeMemberAccess(expr) and
-    sm->CurrentScope->FindVarSymbolOutermost(*expr).first != nullptr;
+    sm.CurrentScope->FindVarSymbolOutermost(expr).first != nullptr;
 }
 
 auto spp::analyse::utils::regions::DescendToPart(
@@ -299,7 +299,7 @@ auto spp::analyse::utils::regions::DescendToPart(
 
 auto spp::analyse::utils::regions::RegionConsumed(
   Place const &region, TypeRef const &type, Scope const &scope, Vec<PlaceAt> const &moves,
-  Str *const unaccounted, const bool descend_regardless) -> bool {
+  Opt<Str&> unaccounted, const bool descend_regardless) -> bool {
   // If there is a registered move of the entire region,
   // then a full consume has been done, so return true.
   // Otherwise, detect if a different move contains the
@@ -315,7 +315,7 @@ auto spp::analyse::utils::regions::RegionConsumed(
   // can skip individual checks, and return false here; an
   // early return optimization.
   if (not touched and not descend_regardless) {
-    if (unaccounted != nullptr and unaccounted->empty()) { *unaccounted = PlaceText(region); }
+    if (unaccounted.has_value() and unaccounted->empty()) { *unaccounted = PlaceText(region); }
     return false;
   }
 

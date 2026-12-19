@@ -159,9 +159,9 @@ auto spp::analyse::utils::type_resolution::AnalyseWrittenType(
   // substitution was not done (ie "written" did not contained
   // "Self"), then call the stage 7 analyse (substitution also
   // runs the analysis), for other callers.
-  auto t = self_type::SubstituteSelf(written, self_type.get(), *sm.CurrentScope, &sm, &meta);
+  auto t = self_type::SubstituteSelf(written, FromPtr(self_type.get()), *sm.CurrentScope, sm, meta);
   if (self_type == nullptr or not type_predicates::DoesTypeNameSelf(written)) {
-    t->Stage7_AnalyseSemantics(&sm, &meta);
+    t->Stage7_AnalyseSemantics(sm, meta);
   }
   return t;
 }
@@ -170,12 +170,12 @@ auto spp::analyse::utils::type_resolution::AnalyseInferredType(
   TypeAst const &written, generic_inference::Evidence &&evidence,
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   auto type = TypeAst::WithSourceSpanOf(self_type::SubstituteSelf(
-    written, sm.CurrentScope->FindEnclosingSelfType().get(),
+    written, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()),
     *sm.CurrentScope), written);
   if (not evidence.Equations.empty() or evidence.Subject != nullptr) {
     type->LastTypePart()->InferFrom(std::move(evidence));
   }
-  type->Stage7_AnalyseSemantics(&sm, &meta);
+  type->Stage7_AnalyseSemantics(sm, meta);
   return type;
 }
 
@@ -251,7 +251,7 @@ auto spp::analyse::utils::type_resolution::StampTypeParts(
     if (tmpl != nullptr) { tmpl = tmpl->UseTarget(); }
     if (tmpl != nullptr and not tmpl->IsGn()) { part->StampTemplateId(scopes::NameTypeIdOf(*tmpl)); }
   }
-  else if (auto const *const sym = scope.FindTypeSymbol(&type); sym != nullptr) {
+  else if (auto const *const sym = scope.FindTypeSymbol(type); sym != nullptr) {
     StampType(*part, *sym);
   }
 
@@ -296,7 +296,7 @@ auto spp::analyse::utils::type_resolution::StampCompParts(
   ignore = type_predicates::AnyCompPart(
     value,
     [&scope](IdentifierAst const &name) {
-      if (auto const *const sym = scope.FindVarSymbol(&name); sym != nullptr) { StampComp(name, *sym); }
+      if (auto const *const sym = scope.FindVarSymbol(name); sym != nullptr) { StampComp(name, *sym); }
       return false;
     },
     [&scope](TypeAst const &owner) {

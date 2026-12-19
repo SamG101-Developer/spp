@@ -46,8 +46,8 @@ namespace spp::analyse::utils::monomorphization {
   /// representing type, under the arguments of the "type_part".
   SPP_EXP_FUN auto FindOrMakeClsInstance(
     TypeIdentifierAst &type_part, Shared<TypeSymbol> const &old_cls_sym,
-    TypeId args_id, ScopeManager *sm,
-    CompilerMetaData *meta) -> TypeSymbol*;
+    TypeId args_id, ScopeManager &sm,
+    CompilerMetaData &meta) -> TypeSymbol*;
 
   // Superimposition instances.
 
@@ -56,7 +56,7 @@ namespace spp::analyse::utils::monomorphization {
   /// whose identity is "args_id", attached beside the block.
   SPP_EXP_FUN auto MakeSupInstance(
     Scope &old_sup_scope, Scope &new_cls_scope, TypeId args_id,
-    ScopeManager const *sm, CompilerMetaData *meta) -> Tup<Scope*, Scope*>;
+    ScopeManager const &sm, CompilerMetaData &meta) -> Tup<Scope*, Scope*>;
 
   // Function instances.
 
@@ -70,8 +70,8 @@ namespace spp::analyse::utils::monomorphization {
   /// nothing analyses or emits it until a call chooses it.
   /// "pack" is what the call gives a variadic parameter, or null.
   SPP_EXP_FUN auto FindOrMakeFnInstance(
-    FunctionPrototypeAst *fn_proto, Scope const *fn_scope, TypeId args_id,
-    packs::GivenPack const *pack, ScopeManager *sm, CompilerMetaData *meta)
+    FunctionPrototypeAst &fn_proto, Scope const &fn_scope, TypeId args_id,
+    Opt<packs::GivenPack const&> pack, ScopeManager &sm, CompilerMetaData &meta)
     -> Tup<FunctionPrototypeAst*, Scope const*>;
 
   /// As "FindOrMakeFnInstance", for arguments already named (read
@@ -81,15 +81,15 @@ namespace spp::analyse::utils::monomorphization {
   /// error in its body ("Instantiated here"); none for a request no
   /// source position stands for.
   SPP_EXP_FUN auto RequireFnInstance(
-    FunctionPrototypeAst *fn_proto, Scope const *fn_scope, TypeId args_id,
-    ScopeManager *sm, CompilerMetaData *meta, asts::Ast const *at = nullptr) -> FunctionPrototypeAst*;
+    FunctionPrototypeAst &fn_proto, Scope const &fn_scope, TypeId args_id,
+    ScopeManager &sm, CompilerMetaData &meta, Opt<asts::Ast const&> at = Nullopt) -> FunctionPrototypeAst*;
 
   /// The instance of "fn_proto" for the arguments whose identity
   /// is "args_id", once required ("RequireFnInstance"): the
   /// template itself when they pin nothing, and null when it has
   /// not been required.
   SPP_EXP_FUN auto FindRequiredFnInstance(
-    FunctionPrototypeAst *fn_proto, TypeId args_id) -> FunctionPrototypeAst*;
+    FunctionPrototypeAst &fn_proto, TypeId args_id) -> FunctionPrototypeAst*;
 
   // Instantiating on read.
 
@@ -121,13 +121,13 @@ namespace spp::analyse::utils::monomorphization {
   /// version of a function prototype. A template already
   /// waiting is not queued again; one already drained is.
   SPP_EXP_FUN auto EnqueueInstantiation(
-    FunctionPrototypeAst *fn_template) -> void;
+    FunctionPrototypeAst &fn_template) -> void;
 
   /// Drain the instantiation queue's pending list, taking
   /// each element from the list and analysing all the pending
   /// generic instantiations of it.
   SPP_EXP_FUN auto MonomorphiseToFixedPoint(
-    ScopeManager *sm, CompilerMetaData *meta) -> void;
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Drop everything waiting. Called between compilations,
   /// because the record outlives any one of them; prevents

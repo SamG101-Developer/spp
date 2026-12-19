@@ -128,18 +128,18 @@ namespace spp::lsp::resolution_index {
   /// The formatter of the file "ast" was parsed from, or for one
   /// no file holds, the scope's.
   static auto FormatterOf(
-    Ast const *ast, Scope const &scope) -> ErrorFormatter*;
+    Opt<Ast const&> ast, Scope const &scope) -> ErrorFormatter*;
 
   /// The whole of what an ast covers, across however many lines:
   /// a region, rather than the place a quote would underline.
   /// Uses a start and end position rather than the ast.
   static auto RegionOf(
-    Ast const *const ast, Scope const &scope) -> SourceSpan;
+    Opt<Ast const&> ast, Scope const &scope) -> SourceSpan;
 
   /// Same as the region span, but using the ast rather than the
   /// positions.
   static auto SpanOf(
-    Ast const *const ast, Scope const &scope) -> SourceSpan;
+    Opt<Ast const&> ast, Scope const &scope) -> SourceSpan;
 
   /// Where a type was declared. A "use" import is walked through to what it imported, because nobody wants to land
   /// on the import; a "type" statement is not, because the alias is the thing that was named.
@@ -176,7 +176,7 @@ namespace spp::lsp::resolution_index {
   /// A method written in a "sup" block: a prototype, or the
   /// "sup $m ext FunXxx" block a method is lowered into.
   static auto SupMemberAsMethod(
-    Ast const *member) -> FunctionPrototypeAst const*;
+    Ast const &member) -> FunctionPrototypeAst const*;
 
   /// A method's header as it would be written to override it:
   /// "fun name[T](&self, x: S32) -> Ret", without annotations or
@@ -232,7 +232,7 @@ namespace spp::lsp::resolution_index {
   /// file.
   static auto RecordNamespace(
     Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta,
-    NamespaceSymbol const *const sym_ptr) -> void;
+    Opt<NamespaceSymbol const&> sym_ptr) -> void;
 }
 
 auto spp::lsp::resolution_index::Current() -> State& {
@@ -248,7 +248,7 @@ auto spp::lsp::resolution_index::SignaturesOf(
   // Get the mock function type for the function symbol. This
   // will take the function "func" and get "$func". This holds
   // the overloads via the sup scopes.
-  const auto mock = scope.FindTypeSymbol(sym.Type.get());
+  const auto mock = scope.FindTypeSymbol(FromPtr(sym.Type.get()));
   if (mock == nullptr or mock->LinkedScope == nullptr) { return signatures; }
 
   for (const auto overload : mock->LinkedScope->GetDirectSupScopes()) {
@@ -257,7 +257,7 @@ auto spp::lsp::resolution_index::SignaturesOf(
     // prototype from the "sup-ext".
     const auto ext = AstAs<SupPrototypeExtensionAst>(overload->AstNode);
     if (ext == nullptr) { continue; }
-    const auto body = AstBody(ext);
+    const auto body = AstBody(FromPtr(ext));
     const auto proto = not body.empty() ? body[0]->To<FunctionPrototypeAst>() : nullptr;
     if (proto == nullptr or proto->FnParamGroup == nullptr or proto->ReturnType == nullptr) { continue; }
 
@@ -298,26 +298,26 @@ auto spp::lsp::resolution_index::NamespacePathOf(
 }
 
 auto spp::lsp::resolution_index::FormatterOf(
-  Ast const *ast, Scope const &scope) -> ErrorFormatter* {
+  Opt<Ast const&> ast, Scope const &scope) -> ErrorFormatter* {
   const auto owner = ErrorFormatter::Owning(ast);
   return owner != nullptr ? owner : scope.GetErrorFormatter();
 }
 
 auto spp::lsp::resolution_index::RegionOf(
-  Ast const *const ast, Scope const &scope) -> SourceSpan {
+  Opt<Ast const&> ast, Scope const &scope) -> SourceSpan {
   // Create a span over the ast, using the error formatter of
   // the file it was parsed from (else the scope's).
   const auto formatter = FormatterOf(ast, scope);
-  if (ast == nullptr or formatter == nullptr or ast->PosStart() == 0) { return {}; }
+  if (not ast.has_value() or formatter == nullptr or ast->PosStart() == 0) { return {}; }
   return formatter->SpanAcross(ast->PosStart(), ast->PosEnd());
 }
 
 auto spp::lsp::resolution_index::SpanOf(
-  Ast const *const ast, Scope const &scope) -> SourceSpan {
+  Opt<Ast const&> ast, Scope const &scope) -> SourceSpan {
   // Create a span over the ast, using the error formatter of
   // the file it was parsed from (else the scope's).
   const auto formatter = FormatterOf(ast, scope);
-  if (ast == nullptr or formatter == nullptr) { return {}; }
+  if (not ast.has_value() or formatter == nullptr) { return {}; }
   return formatter->SpanOfAst(ast);
 }
 
@@ -331,13 +331,13 @@ auto spp::lsp::resolution_index::DefinitionOfType(
     and not target->Alias->IsFromUseStmt
     and target->Alias->Stmt != nullptr
     and target->Alias->WrittenIn != nullptr) {
-    return SpanOf(target->Alias->Stmt->NewType.get(), *target->Alias->WrittenIn);
+    return SpanOf(FromPtr(target->Alias->Stmt->NewType.get()), *target->Alias->WrittenIn);
   }
   if (sym.Type != nullptr and sym.Type->GetAstScope() != nullptr) {
-    return SpanOf(sym.Type->Name.get(), *sym.Type->GetAstScope());
+    return SpanOf(FromPtr(sym.Type->Name.get()), *sym.Type->GetAstScope());
   }
   if (sym.ScopeDefinedIn != nullptr) {
-    return SpanOf(sym.Name.get(), *sym.ScopeDefinedIn);
+    return SpanOf(FromPtr(sym.Name.get()), *sym.ScopeDefinedIn);
   }
   return {};
 }
@@ -372,9 +372,9 @@ auto spp::lsp::resolution_index::KeyOfSpan(Str const &what, SourceSpan const &sp
 }
 
 auto spp::lsp::resolution_index::SupMemberAsMethod(
-  Ast const *member) -> FunctionPrototypeAst const* {
-  if (const auto fn = member->To<FunctionPrototypeAst>()) { return fn; }
-  if (const auto ext = member->To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
+  Ast const &member) -> FunctionPrototypeAst const* {
+  if (const auto fn = member.To<FunctionPrototypeAst>()) { return fn; }
+  if (const auto ext = member.To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
     const auto final_member = ext->Impl->FinalMember();
     return final_member != nullptr ? final_member->To<FunctionPrototypeAst>() : nullptr;
   }
@@ -417,7 +417,7 @@ auto spp::lsp::resolution_index::MembersOfTypeScope(
       .Name = std::move(name),
       .Kind = KindOf(*sym),
       .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
-      .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(sym->Name.get(), *sym->ScopeDefinedIn) : SourceSpan(),
+      .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan(),
       .Signatures = SignaturesOf(*sym, type_scope),
       .Visibility = VisibilityName(sym->GetVisibility())
     });
@@ -469,7 +469,7 @@ auto spp::lsp::resolution_index::MembersOfNamespaceScope(
       .Name = std::move(name),
       .Kind = KindOf(*sym),
       .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
-      .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(sym->Name.get(), *sym->ScopeDefinedIn) : SourceSpan(),
+      .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan(),
       .Signatures = SignaturesOf(*sym, ns_scope),
       .Visibility = VisibilityName(sym->GetVisibility())
     });
@@ -526,7 +526,7 @@ auto spp::lsp::resolution_index::RecordSignature(
   // no work needs to be done here.
   auto const &use_scope = *sm.CurrentScope;
   if (not WantsScope(use_scope)) { return; }
-  auto span = RegionOf(&arguments, use_scope);
+  auto span = RegionOf(arguments, use_scope);
   if (span.Generated) { return; }
 
   // One record per call, however many times the node is analysed.
@@ -567,11 +567,11 @@ auto spp::lsp::resolution_index::RecordNamespaceMembers(
 
 auto spp::lsp::resolution_index::RecordNamespace(
   Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta,
-  NamespaceSymbol const *const sym_ptr) -> void {
+  Opt<NamespaceSymbol const&> sym_ptr) -> void {
   // If we are not bothered about this scope, then return early;
   // no work needs to be done here.
   auto const &use_scope = *sm.CurrentScope;
-  if (sym_ptr == nullptr or not WantsScope(use_scope)) { return; }
+  if (not sym_ptr.has_value() or not WantsScope(use_scope)) { return; }
   auto const &sym = *sym_ptr;
 
   // The definition is the span of the name within the scope
@@ -594,7 +594,7 @@ auto spp::lsp::resolution_index::RecordNamespace(
   // Call the master recorder function with the information
   // about this variable symbol.
   Record({
-    .Use = SpanOf(&use, use_scope),
+    .Use = SpanOf(use, use_scope),
     .Kind = "namespace",
     .Name = sym.Name != nullptr ? sym.Name->ToString() : Str(),
     .Type = NamespacePathOf(sym),
@@ -667,11 +667,11 @@ auto spp::lsp::resolution_index::WantsScope(
 
 auto spp::lsp::resolution_index::RecordVariable(
   Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta,
-  VariableSymbol const *const sym_ptr) -> void {
+  Opt<VariableSymbol const&> sym_ptr) -> void {
   // If we are not bothered about this scope, then return early;
   // no work needs to be done here.
   auto const &use_scope = *sm.CurrentScope;
-  if (sym_ptr == nullptr or not WantsScope(use_scope)) { return; }
+  if (not sym_ptr.has_value() or not WantsScope(use_scope)) { return; }
   auto const &sym = *sym_ptr;
 
   // For symbols introduced via a "use" statement, we want to
@@ -683,14 +683,14 @@ auto spp::lsp::resolution_index::RecordVariable(
   // that the symbol was defined in.
   auto definition = SourceSpan();
   if (target->ScopeDefinedIn != nullptr) {
-    definition = SpanOf(target->Name.get(), *target->ScopeDefinedIn);
+    definition = SpanOf(FromPtr(target->Name.get()), *target->ScopeDefinedIn);
   }
 
   // What a value of this type holds is what an editor offers
   // after a "." on it. Track members of this variable's type
   // to load the completion menu.
   if (sym.Type != nullptr) {
-    if (const auto type_sym = use_scope.FindTypeSymbol(sym.Type.get());
+    if (const auto type_sym = use_scope.FindTypeSymbol(FromPtr(sym.Type.get()));
       type_sym != nullptr and type_sym->LinkedScope != nullptr) {
       RecordTypeMembers(sym.Type->ToString(), *type_sym->LinkedScope, sm, meta);
     }
@@ -699,7 +699,7 @@ auto spp::lsp::resolution_index::RecordVariable(
   // Call the master recorder function with the information
   // about this variable symbol.
   Record({
-    .Use = SpanOf(&use, use_scope),
+    .Use = SpanOf(use, use_scope),
     .Kind = KindOf(*target),
     .Name = sym.Name != nullptr ? sym.Name->ToString() : Str(),
     .Type = sym.Type != nullptr ? sym.Type->ToString() : Str(),
@@ -716,11 +716,11 @@ auto spp::lsp::resolution_index::RecordVariable(
 
 auto spp::lsp::resolution_index::RecordType(
   Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta,
-  TypeSymbol const *const sym_ptr) -> void {
+  Opt<TypeSymbol const&> sym_ptr) -> void {
   // If we are not bothered about this scope, then return early;
   // no work needs to be done here.
   auto const &use_scope = *sm.CurrentScope;
-  if (sym_ptr == nullptr or not WantsScope(use_scope)) { return; }
+  if (not sym_ptr.has_value() or not WantsScope(use_scope)) { return; }
   auto const &sym = *sym_ptr;
 
   // And what the type itself holds is what is offered after a
@@ -732,7 +732,7 @@ auto spp::lsp::resolution_index::RecordType(
   // Call the master recorder function with the information
   // about this variable symbol.
   Record({
-    .Use = SpanOf(&use, use_scope),
+    .Use = SpanOf(use, use_scope),
     .Kind = "type",
     .Name = sym.Name != nullptr ? sym.Name->ToString() : Str(),
     .Type = sym.FqName() != nullptr ? sym.FqName()->ToString() : Str(),
@@ -742,16 +742,16 @@ auto spp::lsp::resolution_index::RecordType(
 
 auto spp::lsp::resolution_index::RecordIdentifier(
   Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta,
-  VariableSymbol const *const sym) -> void {
+  Opt<VariableSymbol const&> sym) -> void {
   // If we are not bothered about this scope, then return early;
   // no work needs to be done here.
   if (not WantsScope(*sm.CurrentScope)) { return; }
 
   // A name with no variable behind it can still be the root
   // of a path - the "std" of "std::mem::ops::mem_cmp".
-  if (sym != nullptr) { return RecordVariable(use, sm, meta, sym); }
+  if (sym.has_value()) { return RecordVariable(use, sm, meta, sym); }
   RecordNamespace(
-    use, sm, meta, sm.CurrentScope->FindNsSymbol(use.As<IdentifierAst>()));
+    use, sm, meta, FromPtr(sm.CurrentScope->FindNsSymbol(FromPtr(use.As<IdentifierAst>()))));
 }
 
 auto spp::lsp::resolution_index::RecordExpression(
@@ -774,7 +774,7 @@ auto spp::lsp::resolution_index::RecordExpression(
   // into, and a call or a chain of accesses is not a name that
   // anything else records.
   const auto written = type->ToString();
-  if (const auto type_sym = use_scope.FindTypeSymbol(type.get());
+  if (const auto type_sym = use_scope.FindTypeSymbol(FromPtr(type.get()));
     type_sym != nullptr and type_sym->LinkedScope != nullptr) {
     RecordTypeMembers(written, *type_sym->LinkedScope, sm, meta);
   }
@@ -782,7 +782,7 @@ auto spp::lsp::resolution_index::RecordExpression(
   // Call the master recorder function with the information
   // about this variable symbol.
   Record({
-    .Use = SpanOf(&use, use_scope),
+    .Use = SpanOf(use, use_scope),
     .Kind = "expression",
     .Name = Str(),
     .Type = written,
@@ -800,7 +800,7 @@ auto spp::lsp::resolution_index::RecordNamespaceMember(
   // When we have found a namespace member that it itself a
   // namespace, record it as so (pre-detected from postfix
   // static member access.
-  RecordNamespace(use, sm, meta, ns_scope.FindNsSymbol(&use, true));
+  RecordNamespace(use, sm, meta, FromPtr(ns_scope.FindNsSymbol(use, true)));
 }
 
 auto spp::lsp::resolution_index::RecordObjectInitializerArguments(
@@ -829,11 +829,11 @@ auto spp::lsp::resolution_index::RecordObjectInitializerArguments(
     // Call the master recorder function with the information
     // about this object initializer argument.
     Record({
-      .Use = SpanOf(arg->Name.get(), use_scope),
+      .Use = SpanOf(FromPtr(arg->Name.get()), use_scope),
       .Kind = "attribute",
       .Name = arg->Name->ToString(),
       .Type = attr_type.Id != nullptr ? attr_type.AstIn(*attr_scope)->ToString() : Str(),
-      .Definition = SpanOf(attr_name.get(), *attr_scope)
+      .Definition = SpanOf(FromPtr(attr_name.get()), *attr_scope)
     });
   }
 }
@@ -881,11 +881,11 @@ auto spp::lsp::resolution_index::RecordFnCallArguments(
     // Call the master recorder function with the information
     // about this object initializer argument.
     Record({
-      .Use = SpanOf(written.get(), use_scope),
+      .Use = SpanOf(FromPtr(written.get()), use_scope),
       .Kind = "parameter",
       .Name = written->ToString(),
       .Type = param->Type != nullptr ? param->Type->ToString() : Str(),
-      .Definition = SpanOf(param_name.get(), overload_scope)
+      .Definition = SpanOf(FromPtr(param_name.get()), overload_scope)
     });
   }
 }
@@ -900,7 +900,7 @@ auto spp::lsp::resolution_index::RecordCompTimeValue(
 
   // Check that the constant is not a compiler-generated $Func
   // mock type.
-  auto where = SpanOf(&name, use_scope);
+  auto where = SpanOf(name, use_scope);
   if (where.Generated) { return; }
   auto key = KeyOfSpan("value", where);
   if (not Current().SeenValues.insert(std::move(key)).second) { return; }
@@ -929,12 +929,12 @@ auto spp::lsp::resolution_index::RecordInactive(
 
 auto spp::lsp::resolution_index::RecordOverridables(
   SupPrototypeExtensionAst const &ext, Scope const &super_scope,
-  ScopeManager &sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Only a block written in an indexed file, once per block however many times
   // it is analysed.
   auto const &ext_scope = *sm.CurrentScope;
   if (not WantsScope(ext_scope)) { return; }
-  auto where = RegionOf(&ext, ext_scope);
+  auto where = RegionOf(ext, ext_scope);
   if (where.Generated) { return; }
   if (not Current().SeenExtensions.insert(KeyOfSpan("ext", where)).second) { return; }
 
@@ -942,10 +942,10 @@ auto spp::lsp::resolution_index::RecordOverridables(
   // override check finds them.
   auto written = Set<FunctionPrototypeAst const*>();
   for (auto const &member : ext.Impl->Members) {
-    const auto fn = SupMemberAsMethod(member.get());
+    const auto fn = SupMemberAsMethod(*member);
     if (fn == nullptr or member->GetAstScope() == nullptr) { continue; }
     if (const auto base = analyse::utils::fn_signatures::CheckForConflictingOverride(
-      *member->GetAstScope(), &super_scope, *fn, sm, meta)) {
+      *member->GetAstScope(), super_scope, *fn, sm, meta)) {
       written.insert(base);
     }
   }
@@ -955,8 +955,8 @@ auto spp::lsp::resolution_index::RecordOverridables(
   auto names = Vec<IdentifierAst const*>();
   for (auto const *scope : super_scope.GetSupScopes()) {
     if (scope->AstNode == nullptr) { continue; }
-    for (const auto member : AstBody(scope->AstNode)) {
-      const auto fn = SupMemberAsMethod(member);
+    for (const auto member : AstBody(FromPtr(scope->AstNode))) {
+      const auto fn = SupMemberAsMethod(*member);
       if (fn == nullptr or not(fn->AbstractAnnotation or fn->VirtualAnnotation)) { continue; }
       if (genex::none_of(names, [&](auto const *n) { return n->NameId() == fn->Name->NameId(); })) {
         names.emplace_back(fn->Name.get());
@@ -984,7 +984,7 @@ auto spp::lsp::resolution_index::RecordOverridables(
         .Name = proto->Name->ToString(),
         .Prototype = std::move(prototype),
         .Modifier = proto->AbstractAnnotation ? "abstract" : "virtual",
-        .Definition = entry.FnScope != nullptr ? SpanOf(proto->Name.get(), *entry.FnScope) : SourceSpan()
+        .Definition = entry.FnScope != nullptr ? SpanOf(FromPtr(proto->Name.get()), *entry.FnScope) : SourceSpan()
       });
     }
   }
@@ -1012,7 +1012,7 @@ auto spp::lsp::resolution_index::RecordScopeOf(
 
   // A module's own scope covers its file; anything else covers
   // what the node that made it does [function/class]-enclosing.
-  auto where = whole_file ? scope.GetErrorFormatter()->SpanOfWholeFile() : RegionOf(&node, scope);
+  auto where = whole_file ? scope.GetErrorFormatter()->SpanOfWholeFile() : RegionOf(node, scope);
   if (where.Generated) { return; }
   auto key = KeyOfSpan("scope", where);
   if (not Current().SeenScopes.insert(std::move(key)).second) { return; }
@@ -1028,7 +1028,7 @@ auto spp::lsp::resolution_index::RecordScopeOf(
       .Name = std::move(name),
       .Kind = KindOf(*sym),
       .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
-      .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(sym->Name.get(), *sym->ScopeDefinedIn) : SourceSpan()
+      .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan()
     });
   }
 

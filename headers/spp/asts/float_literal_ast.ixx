@@ -81,21 +81,21 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   /// the type exists on this target, and check the value is one
   /// the type can hold.
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Generate an LLVM constant float of the type's format (the
   /// bits as an integer for a format LLVM has no float for).
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+    ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The type the suffix names, as written ("F32"), not as the
   /// instance the alias stands for.
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   /// The type the suffix names, "F32" for one written without.
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// Whether a "-" is written before the digits.
   SPP_ATTR_NODISCARD auto IsNegative() const -> bool;
@@ -130,7 +130,7 @@ private:
   /// The precompiled type this literal's suffix names ("F32"
   /// for "1.0", "F16" for "1.0_f16").
   auto _PrecompiledType(
-    ScopeManager *sm) const -> TypeAst const&;
+    ScopeManager &sm) const -> TypeAst const&;
 
   /// The value as decimal text, signed ("-1.5" for "-1.5_f64").
   auto _SignedText() const -> Str;

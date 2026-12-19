@@ -65,12 +65,12 @@ public:
 
   /// "Owning" the ast's start position.
   SPP_ATTR_NODISCARD static auto Owning(
-    Ast const *ast) -> ErrorFormatter*;
+    Opt<Ast const&> ast) -> ErrorFormatter*;
 
   /// An ast no file holds, quoted with no formatter: what it says,
   /// written out, as there is no line to show.
   SPP_ATTR_NODISCARD static auto WithoutSource(
-    Ast const *ast, Str const &tag_message) -> Str;
+    Ast const &ast, Str const &tag_message) -> Str;
 
   /// The position an ast at "token_index" of this file has: what
   /// the parser stamps.
@@ -109,12 +109,12 @@ public:
   /// Given an entire ast, use the ast properties to
   /// determine what to highlight, and throw the error.
   SPP_ATTR_COLD auto ErrorAst(
-    Ast const *ast, Str &&message, Str &&tag_message) -> Str;
+    Ast const &ast, Str &&message, Str &&tag_message) -> Str;
 
   /// Minimal version of the ast scan based highlighting,
   /// typically for ast "context", not the "error" site.
   SPP_ATTR_COLD auto ErrorAstMinimal(
-    Ast const *ast, Str &&tag_message) -> Str;
+    Ast const &ast, Str &&tag_message) -> Str;
 
   /// The span an ast covers, for a consumer that wants the
   /// position itself rather than a quote of the line: the json
@@ -130,7 +130,7 @@ public:
 
   /// "SpanOfRawPos" over an ast's own start and end.
   SPP_ATTR_NODISCARD auto SpanOfAst(
-    Ast const *ast) const -> SourceSpan;
+    Opt<Ast const&> ast) const -> SourceSpan;
 
   /// The whole of what lies between two positions, across as many lines as it takes. The spans above stop at the end
   /// of the line they start on, because a quoted error shows one line; a region an editor asks "is the caret in this"

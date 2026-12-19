@@ -47,6 +47,10 @@ namespace spp {
 
     template <typename T>
     constexpr operator std::optional<T>() const noexcept { return std::nullopt; }
+
+    /// "x == Nullopt" as for nullopt_t: true when x is empty.
+    template <typename T>
+    friend constexpr auto operator==(Opt<T> const &x, NulloptT) noexcept -> bool { return not x.has_value(); }
   };
 
   SPP_EXP_CON inline constexpr NulloptT Nullopt{};
@@ -68,6 +72,20 @@ namespace spp {
   SPP_EXP_FUN template <typename T>
   auto ToStd(Opt<T> const &x) -> std::optional<T> {
     return x.has_value() ? std::optional<T>(*x) : std::nullopt;
+  }
+
+  /// Views a pointer that may be null as an Opt<T&>, for a call into a
+  /// parameter that may be absent.
+  SPP_EXP_FUN template <typename T>
+  auto FromPtr(T *p) -> Opt<T&> {
+    return p != nullptr ? Opt<T&>(*p) : Nullopt;
+  }
+
+  /// The address an Opt<T&> refers to, or nullptr; for storing it in a
+  /// pointer member, or handing it to an API that still takes a pointer.
+  SPP_EXP_FUN template <typename T>
+  auto ToPtr(Opt<T&> x) -> T* {
+    return x.has_value() ? std::addressof(*x) : nullptr;
   }
 
   SPP_EXP_CLS

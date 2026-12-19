@@ -78,10 +78,10 @@ namespace spp::analyse::utils::marker_sups {
    * @return Whether the member needs "fwd_mut".
    */
   static auto MemberNeedsMut(
-    IdentifierAst const *member,
+    Opt<IdentifierAst const&> member,
     TypeRef const &target,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> bool;
 }
 
@@ -99,14 +99,14 @@ auto spp::analyse::utils::marker_sups::FindMarkerSups(
 }
 
 auto spp::analyse::utils::marker_sups::MemberNeedsMut(
-  IdentifierAst const *member,
+  Opt<IdentifierAst const&> member,
   TypeRef const &target,
-  ScopeManager *sm,
-  CompilerMetaData *meta)
+  ScopeManager &sm,
+  CompilerMetaData &meta)
   -> bool {
-  if (member == nullptr or target.Symbol == nullptr or target.Symbol->LinkedScope == nullptr) { return false; }
+  if (not member.has_value() or target.Symbol == nullptr or target.Symbol->LinkedScope == nullptr) { return false; }
   auto any_self = false;
-  for (auto const &overload : overload_resolution::GetAllFnScopes(*member, target.Symbol->LinkedScope, *sm, meta)) {
+  for (auto const &overload : overload_resolution::GetAllFnScopes(*member, FromPtr(target.Symbol->LinkedScope), sm, meta)) {
     auto const *const self_param = overload.Proto->FnParamGroup->GetSelfParam();
     if (self_param == nullptr) { continue; }
     if (self_param->Conv == nullptr or *self_param->Conv != ConventionTag::MUT) { return false; }
@@ -135,7 +135,7 @@ auto spp::analyse::utils::marker_sups::IsFwdMarker(
 auto spp::analyse::utils::marker_sups::FindFnSup(
   TypeAst const &type, Scope const &scope) -> TypeRef {
   //
-  const auto type_sym = scope.FindTypeSymbol(&type);
+  const auto type_sym = scope.FindTypeSymbol(type);
 
   // Callable quick-fix to use the constrained callable type
   // rather than the genuine one for memory-analysis reasons;
@@ -374,26 +374,26 @@ auto spp::analyse::utils::marker_sups::BorrowForwardTarget(
 auto spp::analyse::utils::marker_sups::BuildFwdCall(
   ExpressionAst const &receiver,
   TypeRef const &receiver_ref,
-  ScopeManager *sm,
-  CompilerMetaData *meta,
-  IdentifierAst const *member)
+  ScopeManager &sm,
+  CompilerMetaData &meta,
+  Opt<IdentifierAst const&> member)
   -> Unique<PostfixExpressionAst> {
   // The built call is over a clone of the analysed receiver, which
   // carries its analysis.
-  if (not CanForward(receiver_ref, *sm->CurrentScope)) { return nullptr; }
+  if (not CanForward(receiver_ref, *sm.CurrentScope)) { return nullptr; }
   return BuildFwdCall(AstClone(&receiver), receiver_ref, sm, meta, member);
 }
 
 auto spp::analyse::utils::marker_sups::BuildFwdCall(
   Unique<ExpressionAst> &&receiver,
   TypeRef const &receiver_ref,
-  ScopeManager *sm,
-  CompilerMetaData *meta,
-  IdentifierAst const *member)
+  ScopeManager &sm,
+  CompilerMetaData &meta,
+  Opt<IdentifierAst const&> member)
   -> Unique<PostfixExpressionAst> {
   // A type forwards by superimposing "FwdRef" or "FwdMut", whose coroutines are "fwd_ref" and "fwd_mut".
-  if (not CanForward(receiver_ref, *sm->CurrentScope)) { return nullptr; }
-  const auto [fwd_ref, fwd_mut] = FindFwdSups(receiver_ref, *sm->CurrentScope);
+  if (not CanForward(receiver_ref, *sm.CurrentScope)) { return nullptr; }
+  const auto [fwd_ref, fwd_mut] = FindFwdSups(receiver_ref, *sm.CurrentScope);
   const auto fwd_ref_target = FwdTargetOf(fwd_ref);
   const auto fwd_mut_target = FwdTargetOf(fwd_mut);
 

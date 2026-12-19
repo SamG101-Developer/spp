@@ -90,16 +90,16 @@ auto spp::asts::LocalVariableDestructureObjectAst::ToString() const -> Str {
 }
 
 auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
 
   // Get the value and analyse it and the type.
-  const auto val = meta->LetStatementValue;
+  const auto val = meta.LetStatementValue;
   const auto val_type = val->InferType(sm, meta);
   // The arguments not written are the value's ("let Box(v) = b").
-  Type = type_resolution::AnalyseInferredType(*Type, {.Subject = val_type}, *sm, *meta);
+  Type = type_resolution::AnalyseInferredType(*Type, {.Subject = val_type}, sm, meta);
 
-  auto const *const cls_sym = sm->CurrentScope->FindTypeSymbol(Type.get());
+  auto const *const cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Type.get()));
   const auto cls_proto = cls_sym->Type;
   using Members = decltype(cls_proto->Impl->Members);
   const auto cls_attrs = cls_proto != nullptr
@@ -132,28 +132,28 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
   // already read past the convention here, because they
   // check the shape ("IsTypeTuple" / "IsTypeArray"). Manually
   // apply the same semantics here.
-  const auto val_ref = TypeRef::Of(*val_type, *sm->CurrentScope);
-  const auto type_ref = TypeRef::Of(*Type, *sm->CurrentScope);
-  const auto same_type = type_compare::TypeEq(val_ref, type_ref, *sm->CurrentScope, *sm->CurrentScope);
+  const auto val_ref = TypeRef::Of(*val_type, *sm.CurrentScope);
+  const auto type_ref = TypeRef::Of(*Type, *sm.CurrentScope);
+  const auto same_type = type_compare::TypeEq(val_ref, type_ref, *sm.CurrentScope, *sm.CurrentScope);
   const auto conv_only_mismatch = _FromCasePattern
-    and type_compare::TypeEq(val_ref.WithoutConvention(), type_ref, *sm->CurrentScope, *sm->CurrentScope);
+    and type_compare::TypeEq(val_ref.WithoutConvention(), type_ref, *sm.CurrentScope, *sm.CurrentScope);
 
   // A "dyn" value is not taken apart: where its fields are depends on its real type, which it does not know (as a
   // field read through it, E134), and a pattern naming another type ("is &C(..)" on a "&dyn A") is a downcast the
   // pattern does not make ("std::dynamic::downcast_ref" does). "Assignable" alone lets "&C" in, as an upcast. The
   // "dyn" type itself binding nothing tests a variant's member ("loop x in" a generator yielding "&dyn A").
   const auto names_dyn_whole = type_compare::TypeEq(
-    val_ref.WithoutConvention(), type_ref.WithoutConvention(), *sm->CurrentScope, *sm->CurrentScope);
-  if (type_predicates::IsTypeDyn(val_ref.WithoutConvention(), *sm->CurrentScope)
+    val_ref.WithoutConvention(), type_ref.WithoutConvention(), *sm.CurrentScope, *sm.CurrentScope);
+  if (type_predicates::IsTypeDyn(val_ref.WithoutConvention(), *sm.CurrentScope)
     and (not names_dyn_whole or not assigned_attributes.empty())) {
     Raise<SppDynFieldAccessError>(
-      ERR_ARGS(*Type, val_ref.WithoutConvention().AstIn(*sm->CurrentScope)->ToString()));
+      ERR_ARGS(*Type, val_ref.WithoutConvention().AstIn(*sm.CurrentScope)->ToString()));
   }
 
   // Check the type matches.
   RaiseIf<SppTypeMismatchError>(
     not (_FromCasePattern
-      ? type_compare::Assignable(val_ref, type_ref, *sm->CurrentScope, *sm->CurrentScope)
+      ? type_compare::Assignable(val_ref, type_ref, *sm.CurrentScope, *sm.CurrentScope)
       : same_type) and not conv_only_mismatch,
     ERR_ARGS(*val, *val_type, *Type, *Type));
 
@@ -173,7 +173,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
 
   // Bind the value to a hidden temporary, and index that from every element, so the value is analysed and evaluated
   // once for the whole pattern.
-  auto effective_val = destructure_utils::MaterializeDestructureValue(val, val_type, _TmpName, *sm, *meta);
+  auto effective_val = destructure_utils::MaterializeDestructureValue(*val, val_type, _TmpName, sm, meta);
 
   // Handle nested flow typing, like seen in the case pattern handler for object destructure. This narrows whatever the
   // elements index, so it is layered on top of the temporary rather than on the value.
@@ -181,12 +181,12 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
     const auto uid_name = MakeShared<IdentifierAst>(PosStart(), Uid());
     _CondLet = MakeLet(uid_name, AstClone(effective_val));
     _CondLet->Stage7_AnalyseSemantics(sm, meta);
-    _CondSymbol = sm->CurrentScope->FindVarSymbol(uid_name.get())->SharedFromThis<VariableSymbol>();
+    _CondSymbol = sm.CurrentScope->FindVarSymbol(FromPtr(uid_name.get()))->SharedFromThis<VariableSymbol>();
 
     // The copy names the value it narrows, which keeps owning it: a view of that value ("regions::IsView"), and the
     // narrowed symbol is it held as the member it narrows to ("o.<Some[T]>"). Binding it takes nothing, and nothing
     // drops it (the value's owner does).
-    const auto viewed = regions::PlaceOf(*effective_val, *sm->CurrentScope);
+    const auto viewed = regions::PlaceOf(*effective_val, *sm.CurrentScope);
     const auto addressable = viewed.has_value()
       and genex::none_of(viewed->Steps, [](auto const &step) { return step.Opaque; });
     if (addressable) {
@@ -197,12 +197,12 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
     _FlowSymbol = MakeShared<VariableSymbol>(*_CondSymbol);
     _FlowSymbol->LlvmInfo = _CondSymbol->LlvmInfo;
     _FlowSymbol->Type = Type;
-    if (addressable and type_predicates::IsTypeVariant(val_ref, *sm->CurrentScope)) {
+    if (addressable and type_predicates::IsTypeVariant(val_ref, *sm.CurrentScope)) {
       _FlowSymbol->ViewSteps.emplace_back(type_members::VariantMemberStep(type_ref));
     }
 
     if (Type->GetConvention() != nullptr) { _FlowSymbol->MemInfo->AstBorrowed = Type.get(); }
-    _CondLet->Var->As<LocalVariableSingleIdentifierAst>()->Narrow(_FlowSymbol, *sm->CurrentScope);
+    _CondLet->Var->As<LocalVariableSingleIdentifierAst>()->Narrow(_FlowSymbol, *sm.CurrentScope);
     effective_val = uid_name.get();
   }
 

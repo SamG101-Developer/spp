@@ -38,7 +38,7 @@ auto spp::analyse::scopes::ScopeManager::GlobalScope() const -> Scope* {
 spp::analyse::scopes::ScopeManager::~ScopeManager() = default;
 
 auto spp::analyse::scopes::ScopeManager::NewManagerAt(
-  Scope *scope) const -> ScopeManager {
+  Opt<Scope&> scope) const -> ScopeManager {
   auto out = ScopeManager(*_Tree);
   out.RestartWalk(scope);
   return out;
@@ -62,18 +62,18 @@ auto spp::analyse::scopes::ScopeManager::ReturnTo(
 }
 
 auto spp::analyse::scopes::ScopeManager::RestartWalk(
-  Scope *scope) -> void {
+  Opt<Scope&> scope) -> void {
   // From the provided scope, or the global scope.
-  CurrentScope = scope ? scope : GlobalScope();
-  _It = ScopeIterator{CurrentScope};
+  CurrentScope = scope.has_value() ? ToPtr(scope) : GlobalScope();
+  _It = ScopeIterator{*CurrentScope};
 }
 
 auto spp::analyse::scopes::ScopeManager::CreateAndMoveIntoNewScope(
-  ScopeName const &name, Ast *ast, ErrorFormatter *error_formatter)
+  ScopeName const &name, Opt<Ast&> ast, Opt<ErrorFormatter&> error_formatter)
   -> Scope* {
   // Create a new scope, using the current scope as the parent
   // scope.
-  auto scope = MakeUnique<Scope>(name, CurrentScope, ast, error_formatter);
+  auto scope = MakeUnique<Scope>(name, *CurrentScope, ast, error_formatter);
   CurrentScope->Children.emplace_back(std::move(scope));
   ++_It;
 
@@ -105,16 +105,14 @@ auto spp::analyse::scopes::ScopeManager::MoveToNextScope() -> Scope* {
 }
 
 auto spp::analyse::scopes::ScopeManager::SkipSubtree(
-  Scope *scope) -> void {
-  if (scope == nullptr) { Ice("skipping the subtree of a null scope"); }
-
+  Scope &scope) -> void {
   // Advance from wherever in the subtree the walk has got to,
   // onto its final descendant, and stand on the scope skipped.
-  const auto final_scope = scope->GetFinalChildScope();
+  const auto final_scope = scope.GetFinalChildScope();
   const auto end = ScopeIterator();
   while (_It != end and *_It != final_scope) { ++_It; }
-  scope->RevealNestedLetBindings();
-  CurrentScope = scope;
+  scope.RevealNestedLetBindings();
+  CurrentScope = &scope;
 }
 
 spp::analyse::scopes::ScopePositionGuard::ScopePositionGuard(

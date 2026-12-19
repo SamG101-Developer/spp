@@ -61,7 +61,7 @@ namespace spp::analyse::utils::comp_generics {
 }
 
 auto spp::analyse::utils::comp_generics::FindCompMemberId(
-  const TypeId owner, const spp::utils::InternedId name, Scope const *const declared_in) -> CompId {
+  const TypeId owner, const spp::utils::InternedId name, Opt<Scope const&> declared_in) -> CompId {
   // Convert the type-interned owner into a comp key, and intern
   // the comp key into the cache.
   using Tag = TypeKey::Tag;
@@ -93,19 +93,19 @@ auto spp::analyse::utils::comp_generics::FindCompMemberId(
   auto const *decl = declaring.empty() ? nullptr : static_cast<Scope const*>(declaring.front().Where);
   if (var == nullptr) {
     auto *const base = TypeRef::ForKindCheck(*sym, *sym->LinkedScope).Template();
-    for (auto const *block : sym->LinkedScope->Tree()->SupBlocksOf(base)) {
-      if (auto const *const found = block->FindVarSymbol(id.get(), true); found != nullptr) {
+    for (auto const *block : sym->LinkedScope->Tree()->SupBlocksOf(*base)) {
+      if (auto const *const found = block->FindVarSymbol(FromPtr(id.get()), true); found != nullptr) {
         var = found;
         decl = block;
         break;
       }
     }
   }
-  if (var == nullptr and declared_in != nullptr) {
-    if (auto const *const found = declared_in->FindVarSymbol(id.get(), true);
+  if (var == nullptr and declared_in.has_value()) {
+    if (auto const *const found = declared_in->FindVarSymbol(FromPtr(id.get()), true);
       found != nullptr and found->CompTimeValue != nullptr) {
       var = found;
-      decl = declared_in;
+      decl = ToPtr(declared_in);
     }
   }
   if (var == nullptr or decl == nullptr) { return nullptr; }
@@ -156,7 +156,7 @@ auto spp::analyse::utils::comp_generics::ExpectCompParamTypes(
 }
 
 auto spp::analyse::utils::comp_generics::MemberCompId(
-  const TypeId owner, const spp::utils::InternedId name, Scope const *const declared_in) -> CompId {
+  const TypeId owner, const spp::utils::InternedId name, Opt<Scope const&> declared_in) -> CompId {
   if (scopes::IsClosedTypeId(owner)) {
     if (const auto read = FindCompMemberId(owner, name, declared_in); read != nullptr) { return read; }
   }
@@ -164,47 +164,47 @@ auto spp::analyse::utils::comp_generics::MemberCompId(
 }
 
 auto spp::analyse::utils::comp_generics::FoldCompCall(
-  ExpressionAst &value, ScopeManager *sm, CompilerMetaData *meta) -> Unique<ExpressionAst> {
+  ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst> {
   IMPORT_UTILS;
   // A unary operator ("~n") is the call it maps to ("n.bit_not()").
   const auto has_call = type_predicates::AnyCompPart(value, nullptr, nullptr, [](ExpressionAst const &part) {
-    return asts::IsFuncCall(&part) or part.To<asts::UnaryExpressionAst>() != nullptr;
+    return asts::IsFuncCall(part) or part.To<asts::UnaryExpressionAst>() != nullptr;
   });
   const auto unfolded_op = [&] {
     if (not IsCompOperator(value)) { return false; }
-    const auto id = sm->CurrentScope->CompIdOf(value);
+    const auto id = sm.CurrentScope->CompIdOf(value);
     return scopes::IsClosedCompId(id) and not scopes::IsValueCompId(id);
   };
-  if ((not has_call and not unfolded_op()) or sm->CurrentScope->IsInTemplate()) { return nullptr; }
+  if ((not has_call and not unfolded_op()) or sm.CurrentScope->IsInTemplate()) { return nullptr; }
 
   // Folded where it is written.
-  auto folded = EvaluateIn(value, sm->CurrentScope, sm, meta);
+  auto folded = EvaluateIn(value, *sm.CurrentScope, sm, meta);
   RaiseIf<SppCompTimeConstantError>(folded == nullptr, ERR_ARGS(value));
   return folded;
 }
 
 auto spp::analyse::utils::comp_generics::EvaluateIn(
-  ExpressionAst &value, Scope *scope, ScopeManager *sm, CompilerMetaData *meta, const bool analyse)
+  ExpressionAst &value, Opt<Scope&> scope, ScopeManager &sm, CompilerMetaData &meta, const bool analyse)
   -> Unique<ExpressionAst> {
-  auto tm = sm->NewManagerAt(scope);
+  auto tm = sm.NewManagerAt(scope);
   {
     const auto _meta_guard = asts::meta::MetaGuard(meta);
-    meta->CompTimeResult = nullptr;
-    if (analyse) { value.Stage7_AnalyseSemantics(&tm, meta); }
-    value.EvaluateCompTime(&tm, meta);
+    meta.CompTimeResult = nullptr;
+    if (analyse) { value.Stage7_AnalyseSemantics(tm, meta); }
+    value.EvaluateCompTime(tm, meta);
   }
-  return std::move(meta->CompTimeResult);
+  return std::move(meta.CompTimeResult);
 }
 
 auto spp::analyse::utils::comp_generics::EvaluateConstant(
-  VariableSymbol &sym, asts::Ast const &at, Scope *in, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  VariableSymbol &sym, asts::Ast const &at, Opt<Scope&> in, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   if (sym.Stmt != nullptr) { sym.Stmt->AnalyseAhead(at, sm, meta); }
   RaiseIf<SppCompTimeConstantError>(
-    sym.CompTimeValue == nullptr or CompTimeResolutionGuard::IsResolving(&sym), ERR_ARGS(at));
-  const auto _guard = CompTimeResolutionGuard(&sym);
-  auto tm = sm->NewManagerAt(in);
-  sym.OwnCompTimeValue()->EvaluateCompTime(&tm, meta);
+    sym.CompTimeValue == nullptr or CompTimeResolutionGuard::IsResolving(sym), ERR_ARGS(at));
+  const auto _guard = CompTimeResolutionGuard(sym);
+  auto tm = sm.NewManagerAt(in);
+  sym.OwnCompTimeValue()->EvaluateCompTime(tm, meta);
 }
 
 /// [CHECKED]
@@ -219,13 +219,13 @@ auto spp::analyse::utils::comp_generics::IsCompOperator(
 
 SPP_MOD_BEGIN
 spp::analyse::utils::comp_generics::CompTimeResolutionGuard::CompTimeResolutionGuard(
-  VariableSymbol const *const sym) :
-  _Entry(resolving_constants, sym) {
+  VariableSymbol const &sym) :
+  _Entry(resolving_constants, &sym) {
 }
 
 auto spp::analyse::utils::comp_generics::CompTimeResolutionGuard::IsResolving(
-  VariableSymbol const *const sym) -> bool {
-  return resolving_constants.contains(sym);
+  VariableSymbol const &sym) -> bool {
+  return resolving_constants.contains(&sym);
 }
 
 SPP_MOD_END

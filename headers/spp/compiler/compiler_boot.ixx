@@ -61,51 +61,51 @@ SPP_EXP_CLS struct spp::compiler::CompilerBoot {
 
   auto Stage1_PreProcess(
     utils::ProgressBar &bar, ModuleTree &tree,
-    asts::Ast *ctx) -> void;
+    Opt<asts::Ast&> ctx) -> void;
 
   auto Stage2_GenTopLvlScopes(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage3_GenTopLvlAliases(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage4_ResolveDeclarations(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage5_LoadSupScopes(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage5_5_AttachSupScopes(
     utils::ProgressBar &bar,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage6_PreAnalyseSemantics(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage7_AnalyseSemantics(
     utils::ProgressBar &bar, ModuleTree &tree, bool is_exe,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage8_CheckMemory(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage9_5_Monomorphise(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   auto Stage10_PreCodeGen(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm) -> void;
+    analyse::scopes::ScopeManager &sm) -> void;
 
   SPP_ATTR_NODISCARD auto Stage11_CodeGen(
     utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager *sm,
+    analyse::scopes::ScopeManager &sm,
     unsigned opt_level) -> bool;
 
 private:
@@ -133,7 +133,7 @@ private:
   /// Run the validation specific to the entry point (is it present and callable
   /// etc.), and only for exes. For libraries it could be present, but would be
   /// meaningless. Todo: Enforce no main.spp for LIB builds?
-  auto _ValidateEntryPoint(analyse::scopes::ScopeManager *sm) -> void;
+  auto _ValidateEntryPoint(analyse::scopes::ScopeManager &sm) -> void;
 
   /// The source of the entry point a test build is run through: a "main" that
   /// calls every discovered unit test in turn, naming each one before it runs
@@ -144,7 +144,7 @@ private:
   /// When the module tree is first converted into the scope tree, namespace
   /// scopes either have to be created, or moved into.
   static auto _MoveScopeManagerToNs(
-    analyse::scopes::ScopeManager *sm, Module const &mod) -> void;
+    analyse::scopes::ScopeManager &sm, Module const &mod) -> void;
 
   /// Run one stage over every module in order, each with the scope manager
   /// moved into its namespace and a fresh "meta" for the stage, its walk
@@ -152,7 +152,7 @@ private:
   /// stage (6-9) also makes the instantiations lookups read as they need them,
   /// for itself.
   auto _EachModule(
-    ModuleTree &tree, analyse::scopes::ScopeManager *sm,
-    asts::meta::CompilerStage stage, utils::ProgressBar *bar,
+    ModuleTree &tree, analyse::scopes::ScopeManager &sm,
+    asts::meta::CompilerStage stage, Opt<utils::ProgressBar&> bar,
     FuncRef<void(std::size_t, asts::meta::CompilerMetaData &)> body) -> void;
 };

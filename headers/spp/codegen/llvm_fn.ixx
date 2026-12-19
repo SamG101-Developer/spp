@@ -46,7 +46,7 @@ namespace spp::codegen {
   /// emitted. One nothing has declared yet (an instance only codegen reaches) is declared first, into the module that
   /// owns its definition, from the scope its signature is read in ("GetDeclarationScope"). Ices if it cannot be.
   SPP_EXP_FUN auto FnOf(
-    asts::FunctionPrototypeAst &proto, ScopeManager const &sm, LlvmCtx *ctx) -> llvm::Function*;
+    asts::FunctionPrototypeAst &proto, ScopeManager const &sm, LlvmCtx &ctx) -> llvm::Function*;
 
   /// The global constant equivalent of the above function; "cmp" statements can
   /// be defined in one module, and accessed in another, so again we need to
@@ -60,7 +60,7 @@ namespace spp::codegen {
   /// emitted into, as the type it is read as.
   SPP_EXP_FUN auto LoadGlobalConstant(
     LlvmVarSymbolInfo const &info, llvm::Twine const &name,
-    LlvmCtx *ctx) -> llvm::Value*;
+    LlvmCtx &ctx) -> llvm::Value*;
 
   /// Build the value that a function genuinely is, when used as one: the same
   /// "{ fn_ptr, env_ptr }" that a closure is for the unified functional type.
@@ -70,15 +70,15 @@ namespace spp::codegen {
   /// and reused after that.
   SPP_EXP_FUN auto BuildFnValue(
     llvm::Function const &target, TypeRef const &fn_sup,
-    LlvmCtx const *ctx) -> llvm::Constant*;
+    LlvmCtx const &ctx) -> llvm::Constant*;
 
   /// The runtime's "sppc_malloc" ("ptr(usize)") and "sppc_free" ("void(ptr)"), declared into the module being emitted:
   /// what a closure's heap environment and a coroutine's frame are allocated and freed with.
-  SPP_EXP_FUN auto SppcMallocFn(LlvmCtx const *ctx) -> llvm::Function*;
-  SPP_EXP_FUN auto SppcFreeFn(LlvmCtx const *ctx) -> llvm::Function*;
+  SPP_EXP_FUN auto SppcMallocFn(LlvmCtx const &ctx) -> llvm::Function*;
+  SPP_EXP_FUN auto SppcFreeFn(LlvmCtx const &ctx) -> llvm::Function*;
 
   /// "void(ptr)": the type of a drop helper (a closure's "drop_captures", a "dyn" vtable's drop slot).
-  SPP_EXP_FUN auto DropFnType(LlvmCtx const *ctx) -> llvm::FunctionType*;
+  SPP_EXP_FUN auto DropFnType(LlvmCtx const &ctx) -> llvm::FunctionType*;
 
   /// A closure's environment type is a header of an "i8" saying whether the
   /// environment owns its storage (heap => 1) or not (stack => 0) and a pointer
@@ -86,7 +86,7 @@ namespace spp::codegen {
   /// needs dropping), then one field per capture.
   SPP_EXP_FUN auto ClosureEnvType(
     Vec<llvm::Type*> const &capture_tys, StrView name,
-    LlvmCtx const *ctx) -> llvm::StructType*;
+    LlvmCtx const &ctx) -> llvm::StructType*;
 
   /// The attributes an S++ function's definition promises of its parameters ("params", from llvm parameter "first"
   /// on) and return: "noundef" on each, and on a borrow lowered to a pointer "nonnull", "dereferenceable" and "align"
@@ -101,19 +101,19 @@ namespace spp::codegen {
   /// memory).
   SPP_EXP_FUN auto BorrowParamAttrs(
     TypeRef const &pointee, bool is_mut, bool is_self, analyse::scopes::Scope const &scope,
-    LlvmCtx const *ctx) -> FnParamAttrs;
+    LlvmCtx const &ctx) -> FnParamAttrs;
 
   /// Return from the function being emitted: "ret void" from one returning nothing (a generic instantiated to return
   /// "Void" still writes "ret <expr>"), "ret value", or "unreachable" where one returning a value has none (a body that
   /// never ends there: an abstract method's, one that diverges).
-  SPP_EXP_FUN auto EmitFnReturn(llvm::Value *value, LlvmCtx *ctx) -> void;
+  SPP_EXP_FUN auto EmitFnReturn(llvm::Value *value, LlvmCtx &ctx) -> void;
 
   /// Make a closure's environment of type "env_ty" - on the heap when it may
   /// outlive the frame making it, else on the stack - and record which in its
   /// header, with "drop_captures" (null when no captures needs dropping).
   SPP_EXP_FUN auto EmitNewClosureEnv(
     llvm::StructType *env_ty, bool on_heap, llvm::Function *drop_captures,
-    llvm::Twine const &name, LlvmCtx *ctx) -> llvm::Value*;
+    llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value*;
 
   /// The field of a closure's environment holding capture "i".
   SPP_EXP_FUN auto ClosureEnvCaptureIndex(std::size_t i) -> unsigned;
@@ -121,13 +121,13 @@ namespace spp::codegen {
   /// Free a closure's environment, if it has one, and it owns its storage: what
   /// consuming a "FunMov" does, as its body has consumed the captures.
   SPP_EXP_FUN auto EmitReleaseClosureEnv(
-    llvm::Value *env, LlvmCtx *ctx) -> void;
+    llvm::Value *env, LlvmCtx &ctx) -> void;
 
   /// Drop a closure's captures through its header, then free its environment as
   /// "EmitReleaseClosureEnv" does: what dropping a closure that was never
   /// consumed does.
   SPP_EXP_FUN auto EmitDropClosureEnv(
-    llvm::Value *env, LlvmCtx *ctx) -> void;
+    llvm::Value *env, LlvmCtx &ctx) -> void;
 
   /// Record that "fn" is the function of the closure whose own type is
   /// "closure", for "DirectClosureCalls". Nothing when "closure" is not a

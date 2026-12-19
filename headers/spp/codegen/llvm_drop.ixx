@@ -46,8 +46,8 @@ namespace spp::codegen {
   /// destructor is not run, only its fields dropped: what a destructure
   /// took apart, and "self" at the end of that destructor.
   SPP_EXP_FUN auto EmitDrop(
-    TypeRef const &type, llvm::Value *ptr, ScopeManager *sm,
-    CompilerMetaData *meta, LlvmCtx *ctx,
+    TypeRef const &type, llvm::Value *ptr, ScopeManager &sm,
+    CompilerMetaData &meta, LlvmCtx &ctx,
     Vec<Vec<utils::InternedId>> const &moved = {},
     Vec<Vec<utils::InternedId>> const &taken_apart = {}) -> void;
 
@@ -58,8 +58,8 @@ namespace spp::codegen {
   /// its function's parent, an "exit" in the loop's parent and a "skip" in the
   /// loop's own scope. Nothing is emitted on a path that has already left.
   SPP_EXP_FUN auto EmitScopeExit(
-    Scope const *into, ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx, analyse::utils::drop_utils::OwnedScopes const &owned = {}) -> void;
+    Scope const &into, ScopeManager &sm, CompilerMetaData &meta,
+    LlvmCtx &ctx, analyse::utils::drop_utils::OwnedScopes const &owned = {}) -> void;
 
   /// Drop each value "scope" still owns ("owned", newest first, as analysis
   /// lists them), into the current block, unless the path has already left. A
@@ -67,7 +67,7 @@ namespace spp::codegen {
   /// an internal error (none: the scope has no ast).
   SPP_EXP_FUN auto EmitOwnedDrops(
     Scope const &scope, Vec<analyse::utils::drop_utils::OwnedValue> const &owned,
-    asts::Ast const *at, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+    Opt<asts::Ast const&> at, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   /// Drop each value "owned" lists, into the current block, unless the path
   /// has already left: values of the scopes around the current one (a join's
@@ -75,28 +75,28 @@ namespace spp::codegen {
   /// internal error.
   SPP_EXP_FUN auto EmitOuterDrops(
     Vec<analyse::utils::drop_utils::OwnedValue> const &owned, asts::Ast const &at,
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+    ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   /// Hold the temporary at "ptr" (of "type", less the parts "moved") until
   /// the statement making it ends ("EmitTemporaryDrops").
   SPP_EXP_FUN auto PushTemporary(
     llvm::Value *ptr, TypeRef const &type, Vec<Vec<spp::utils::InternedId>> moved,
-    LlvmCtx *ctx) -> void;
+    LlvmCtx &ctx) -> void;
 
   /// How many temporaries are held now: a statement, a loop or a function
   /// body notes it on entry, and drops back to it.
   SPP_EXP_FUN auto TemporaryDepth(
-    LlvmCtx const *ctx) -> std::size_t;
+    LlvmCtx const &ctx) -> std::size_t;
 
   /// Drop the temporaries held from "from" on, newest first, into the current
   /// block, unless the path has already left. They stay held: an early exit
   /// drops them on its own edge, and the statement still ends normally.
   SPP_EXP_FUN auto EmitTemporaryDrops(
-    std::size_t from, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+    std::size_t from, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   /// Stop holding the temporaries from "to" on (their statement ended).
   SPP_EXP_FUN auto PopTemporaries(
-    std::size_t to, LlvmCtx *ctx) -> void;
+    std::size_t to, LlvmCtx &ctx) -> void;
 
   /// The end of a temporary region ("drop_utils::TemporaryRegion"):
   /// the temporaries held from "from" on are dropped and no longer
@@ -104,7 +104,7 @@ namespace spp::codegen {
   /// there ("named"). "at" is where, for an internal error.
   SPP_EXP_FUN auto EndTemporaryRegion(
     std::size_t from, Scope const &scope, Vec<analyse::utils::drop_utils::OwnedValue> const &named,
-    asts::Ast const *at, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+    asts::Ast const &at, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   /// Destroy the coroutine's frame at a suspension, into the current block:
   /// drop the statement's temporaries, then leave every scope out to the
@@ -113,5 +113,5 @@ namespace spp::codegen {
   /// the frame's cleanup. "at" is the suspension, for an internal error.
   SPP_EXP_FUN auto EmitSuspendDestroy(
     analyse::utils::drop_utils::OwnedScopes const &owned, asts::Ast const &at,
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+    ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 }

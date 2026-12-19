@@ -29,12 +29,12 @@ namespace spp::analyse::utils::common_errors {
   /// Check an expression is an owned "Bool" (a borrow is not one), where a
   /// condition is read ("what": "loop", "pattern guard", ...).
   SPP_EXP_FUN auto RequireBool(
-    ExpressionAst &expr, StrView what, ScopeManager *sm, CompilerMetaData *meta) -> void;
+    ExpressionAst &expr, StrView what, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Raise that "value" (rooted at "sym", if any) would be moved out of
   /// the borrow it is reached through: pointing at where that borrow
   /// was made, or at the value when it has no symbol to say.
-  SPP_EXP_FUN SPP_ATTR_NORETURN auto RaiseMovedOutOfBorrow(Ast const &value, VariableSymbol const *sym) -> void;
+  SPP_EXP_FUN SPP_ATTR_NORETURN auto RaiseMovedOutOfBorrow(Ast const &value, Opt<VariableSymbol const&> sym) -> void;
 
   /// Check that a type is not a borrow type, ie a type with a "&" or "&mut"
   /// convention applied. This is used to enforce second-class borrow rules in
@@ -59,7 +59,7 @@ namespace spp::analyse::utils::common_errors {
   /// as written, when "type" is its analysed (maybe substituted) copy.
   SPP_EXP_FUN auto RequireNoDynByValue(
     TypeAst const &type, Ast const &at, StrView what, Scope const &scope, bool judge_substituted = false,
-    TypeAst const *written = nullptr) -> void;
+    Opt<TypeAst const&> written = Nullopt) -> void;
 
   /// Check that a value of the written "type" (behind a borrow, what it
   /// borrows, as only a value can be borrowed) holds no abstract type by value:
@@ -70,14 +70,14 @@ namespace spp::analyse::utils::common_errors {
   /// "written" is the type as written, when "type" is its analysed copy.
   SPP_EXP_FUN auto RequireNotAbstractByValue(
     TypeAst const &type, Ast const &at, Scope const &scope, bool judge_substituted = false,
-    TypeAst const *written = nullptr) -> void;
+    Opt<TypeAst const&> written = Nullopt) -> void;
 
   /// A value of "type" is held here ("what": a variable, a parameter, ...): "RequireNoDynByValue", and once sups are
   /// attached ("kPreAnalyseSemantics", which it needs) "RequireNotAbstractByValue". Every value position asks both
   /// ("abstract-generic-arguments").
   SPP_EXP_FUN auto RequireHoldableByValue(
     TypeAst const &type, Ast const &at, StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,
-    bool judge_substituted = false, TypeAst const *written = nullptr) -> void;
+    bool judge_substituted = false, Opt<TypeAst const&> written = Nullopt) -> void;
 
   /// An object initializer of "type" ("written" as the author spelled it) fills every attribute not "given" with zero,
   /// as a default construction fills all of them (an array or a pointer has no attributes: it is all zero). E139 at

@@ -536,7 +536,7 @@ private:
   struct _GlueScope {
     ParserSpp *Parser;
     bool Was;
-    explicit _GlueScope(ParserSpp *parser) : Parser(parser), Was(parser->_Glued) { parser->_Glued = true; }
+    explicit _GlueScope(ParserSpp &parser) : Parser(&parser), Was(parser._Glued) { parser._Glued = true; }
     ~_GlueScope() { Parser->_Glued = Was; }
     _GlueScope(_GlueScope const &) = delete;
     auto operator=(_GlueScope const &) -> _GlueScope& = delete;

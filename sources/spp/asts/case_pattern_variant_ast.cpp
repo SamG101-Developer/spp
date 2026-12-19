@@ -20,7 +20,7 @@ spp::asts::CasePatternVariantAst::CasePatternVariantAst() = default;
 spp::asts::CasePatternVariantAst::~CasePatternVariantAst() = default;
 
 auto spp::asts::CasePatternVariantAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *) -> void {
+  ScopeManager &, CompilerMetaData &) -> void {
   // No behaviour but c++ module issues require this be
   // defined here (maybe GCC bug).
 }
@@ -32,7 +32,7 @@ auto spp::asts::CasePatternVariantAst::BindsByMove() const -> bool {
 }
 
 auto spp::asts::CasePatternVariantAst::ConvToVar(
-  CompilerMetaData *) -> Unique<LocalVariableAst> {
+  CompilerMetaData &) -> Unique<LocalVariableAst> {
   // Default implementation for case pattern variants
   // that do not create variables.
   return nullptr;

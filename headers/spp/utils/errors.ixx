@@ -71,9 +71,9 @@ struct spp::utils::errors::AbstractErrorBuilder {
   }
 
   /// Add a single error formatter to the list. Todo: Rename.
-  auto WithErrorFormatter(ErrorFormatter *error_formatter) -> AbstractErrorBuilder& {
+  auto WithErrorFormatter(ErrorFormatter &error_formatter) -> AbstractErrorBuilder& {
     // Add a single error formatter to the list.
-    _ErrFormatters.emplace_back(error_formatter);
+    _ErrFormatters.emplace_back(&error_formatter);
     return *this;
   }
 

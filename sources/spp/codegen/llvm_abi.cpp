@@ -25,7 +25,7 @@ namespace spp::codegen {
         LlvmTypeSymbolInfo &info, LlvmCtx const &ctx) const -> void override {
         // Record where each declared attribute ended up, so that
         // codegen can map a declaration index to its physical one.
-        auto [sorted_types, index_map] = SortMembersForSppLayout(fields, &ctx);
+        auto [sorted_types, index_map] = SortMembersForSppLayout(fields, ctx);
         if (type.isOpaque()) { type.setBody(sorted_types, false); }
         info.FieldIndexMap = std::move(index_map);
       }
@@ -42,10 +42,10 @@ namespace spp::codegen {
       auto AddAttrs(llvm::Function &, Vec<AbiParam> const &, bool) const -> void override {
         // Values pass as they are, so no ABI attributes are needed.
       }
-      auto AdaptArgs(llvm::Function const &, Vec<llvm::Value*> &, LlvmCtx *) const -> void override {
+      auto AdaptArgs(llvm::Function const &, Vec<llvm::Value*> &, LlvmCtx &) const -> void override {
         // Arguments already have their declared types.
       }
-      auto AdaptReturn(llvm::Value *result, llvm::Type *, LlvmCtx *) const -> llvm::Value* override { return result; }
+      auto AdaptReturn(llvm::Value *result, llvm::Type *, LlvmCtx &) const -> llvm::Value* override { return result; }
     };
   }
 
@@ -168,7 +168,7 @@ namespace spp::codegen {
       }
 
       auto AdaptArgs(
-        llvm::Function const &callee, Vec<llvm::Value*> &args, LlvmCtx *ctx) const -> void override {
+        llvm::Function const &callee, Vec<llvm::Value*> &args, LlvmCtx &ctx) const -> void override {
         const auto fn_type = callee.getFunctionType();
         for (auto i = 0u; i < args.size() and i < fn_type->getNumParams(); ++i) {
           const auto declared = fn_type->getParamType(i);
@@ -177,7 +177,7 @@ namespace spp::codegen {
 
           // A one-field struct passes as its scalar.
           if (CScalarOf(value->getType()) == declared) {
-            args[i] = ctx->Builder.CreateExtractValue(value, CScalarPath(value->getType()), "cabi.arg.scalar");
+            args[i] = ctx.Builder.CreateExtractValue(value, CScalarPath(value->getType()), "cabi.arg.scalar");
             continue;
           }
           if (not IsCStruct(value->getType())) { continue; }
@@ -187,17 +187,17 @@ namespace spp::codegen {
           // to a copy the callee owns.
           const auto slot = LlvmEntrySpill(value, "cabi.arg", ctx);
           args[i] = declared->isPointerTy() ? static_cast<llvm::Value*>(slot)
-            : ctx->Builder.CreateLoad(declared, slot, "cabi.arg.int");
+            : ctx.Builder.CreateLoad(declared, slot, "cabi.arg.int");
         }
       }
 
       auto AdaptReturn(
-        llvm::Value *result, llvm::Type *expected, LlvmCtx *ctx) const -> llvm::Value* override {
+        llvm::Value *result, llvm::Type *expected, LlvmCtx &ctx) const -> llvm::Value* override {
         // Its scalar, wrapped back up into the one-field struct the
         // S++ type is.
         if (expected == nullptr or result->getType() == expected) { return result; }
         if (CScalarOf(expected) != result->getType()) { return result; }
-        return ctx->Builder.CreateInsertValue(llvm::PoisonValue::get(expected), result, CScalarPath(expected), "cabi.ret");
+        return ctx.Builder.CreateInsertValue(llvm::PoisonValue::get(expected), result, CScalarPath(expected), "cabi.ret");
       }
     };
   }

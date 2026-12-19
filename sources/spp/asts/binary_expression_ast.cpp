@@ -56,15 +56,15 @@ namespace spp::asts {
   /// Check if the binary operation is a logical "and" or a logical "or", as
   /// these two have special behaviour; they use intrinsics, not function
   /// mappings, allowing for short-circuiting.
-  static auto IsLogicalToken(TokenAst const *tok) -> bool;
+  static auto IsLogicalToken(Opt<TokenAst const&> tok) -> bool;
 }
 
-auto spp::asts::IsLogicalToken(TokenAst const *tok) -> bool {
+auto spp::asts::IsLogicalToken(Opt<TokenAst const&> tok) -> bool {
   // Simple token type check. The token can be absent: rewriting a comparison
   // chain moves the operator out of the node it replaces, and a clone of that
   // node is built with no token at all.
   using spp::lex::SppTokenType;
-  return tok != nullptr
+  return tok.has_value()
     and (tok->TokenType == SppTokenType::KW_AND
       or tok->TokenType == SppTokenType::KW_OR);
 }
@@ -79,7 +79,7 @@ spp::asts::BinaryExpressionAst::BinaryExpressionAst(
   Rhs(std::move(rhs)),
   _MappedFn(nullptr),
   _LogicalAnalysed(false),
-  _IsLogical(IsLogicalToken(TokOp.get())) {
+  _IsLogical(IsLogicalToken(FromPtr(TokOp.get()))) {
   Source.OriginalPosStart = Lhs ? Lhs->PosStart() : 0;
   Source.OriginalPosEnd = Rhs ? Rhs->PosEnd() : 0;
 }
@@ -139,7 +139,7 @@ auto spp::asts::BinaryExpressionAst::IsLogicalOperator() const -> bool {
 }
 
 auto spp::asts::BinaryExpressionAst::_BindFoldOperand(
-  Unique<ExpressionAst> &operand, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  Unique<ExpressionAst> &operand, ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Each element is read off it, so it is evaluated once ("HoistOnce"): a place where it is, anything else into a
   // temporary.
   if (auto hoisted = analyse::utils::expr_utils::HoistOnce(*operand, "$fold", sm, meta); hoisted.Let != nullptr) {
@@ -149,16 +149,16 @@ auto spp::asts::BinaryExpressionAst::_BindFoldOperand(
 
   // A name may be a pack, which a fold names whole ("AllowPackWhole").
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
-    meta->AllowPackWhole, true);
+    meta.AllowPackWhole, true);
   operand->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::BinaryExpressionAst::_FoldElements(
-  Unique<ExpressionAst> &tuple, Ast const &fold, ScopeManager *sm, CompilerMetaData *meta)
+  Unique<ExpressionAst> &tuple, Ast const &fold, ScopeManager &sm, CompilerMetaData &meta)
   -> Vec<Unique<ExpressionAst>> {
   IMPORT_UTILS;
   _BindFoldOperand(tuple, sm, meta);
-  common_errors::RequirePrimary(*tuple, *sm);
+  common_errors::RequirePrimary(*tuple, sm);
 
   // The elements, read off as a spread reads them ("ExpandTupleSpread": a closed pack's parameters "xs#0", ..., or a
   // tuple's "t.0", ...), each analysed. The operand is a place by now, so nothing more is hoisted.
@@ -170,7 +170,7 @@ auto spp::asts::BinaryExpressionAst::_FoldElements(
 
   // A closed pack has at least two elements.
   auto const *const pack_name = tuple->To<IdentifierAst>();
-  auto const *const pack = pack_name != nullptr ? sm->CurrentScope->FindVarSymbol(pack_name) : nullptr;
+  auto const *const pack = pack_name != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(pack_name)) : nullptr;
   if (pack != nullptr and pack->Pack.has_value() and not pack->Pack->Open) {
     if (pack->Pack->Elements.size() < 2) {
       const auto tuple_type = tuple->InferType(sm, meta);
@@ -183,7 +183,7 @@ auto spp::asts::BinaryExpressionAst::_FoldElements(
   // three elements are read off it ("xs.0", "xs.1", "xs.2"), and "Stage7" checks a fold of two and of three agree on
   // their type: then each element more keeps it, whatever the length.
   const auto open_ref = tuple->InferTypeRef(sm, meta);
-  if (type_compare::IsOpenTuple(open_ref.WithoutConvention(), *sm->CurrentScope) and tuple->To<IdentifierAst>() != nullptr) {
+  if (type_compare::IsOpenTuple(open_ref.WithoutConvention(), *sm.CurrentScope) and tuple->To<IdentifierAst>() != nullptr) {
     _OpenPack = AstClone(tuple->To<IdentifierAst>());
     auto elems = Vec<Unique<ExpressionAst>>();
     for (auto i = 0uz; i < 3; ++i) {
@@ -200,7 +200,7 @@ auto spp::asts::BinaryExpressionAst::_FoldElements(
   // The operand is a tuple (Todo: maybe allow arrays too?) of at
   // least two elements.
   const auto tuple_ref = tuple->InferTypeRef(sm, meta);
-  if (not type_predicates::IsTypeTuple(tuple_ref, *sm->CurrentScope)) {
+  if (not type_predicates::IsTypeTuple(tuple_ref, *sm.CurrentScope)) {
     const auto tuple_type = tuple->InferType(sm, meta);
     Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*tuple, *tuple_type, fold));
   }
@@ -213,7 +213,7 @@ auto spp::asts::BinaryExpressionAst::_FoldElements(
 }
 
 auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Analysed already: a clone shares the mapped call ("Clone"),
@@ -264,8 +264,8 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
       const auto two_type = two->InferType(sm, meta);
       const auto all_type = _MappedFn->InferType(sm, meta);
       if (not type_compare::TypeEq(
-        TypeRef::Of(*two_type, *sm->CurrentScope), TypeRef::Of(*all_type, *sm->CurrentScope),
-        *sm->CurrentScope, *sm->CurrentScope)) {
+        TypeRef::Of(*two_type, *sm.CurrentScope), TypeRef::Of(*all_type, *sm.CurrentScope),
+        *sm.CurrentScope, *sm.CurrentScope)) {
         Raise<SppTypeMismatchError>(ERR_ARGS(*two, *two_type, *this, *all_type));
       }
     }
@@ -292,10 +292,10 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
     Lhs = std::move(combined->Lhs);
     TokOp = std::move(combined->TokOp);
     Rhs = std::move(combined->Rhs);
-    _IsLogical = IsLogicalToken(TokOp.get());
+    _IsLogical = IsLogicalToken(FromPtr(TokOp.get()));
 
-    common_errors::RequirePrimary(*Lhs, *sm);
-    common_errors::RequirePrimary(*Rhs, *sm);
+    common_errors::RequirePrimary(*Lhs, sm);
+    common_errors::RequirePrimary(*Rhs, sm);
 
     // "and" and "or" are not mapped to a method; they are built
     // in, like "not", for short-circuiting. Both operands must
@@ -316,14 +316,14 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
         and not analyse::utils::expr_utils::BoundWhenTrue(*Lhs).empty();
       if (scoped) {
         auto scope_name = ScopeBlockName::FromParts("and-rhs", {}, Rhs->PosStart());
-        sm->CreateAndMoveIntoNewScope(std::move(scope_name), nullptr);
-        sm->CurrentScope->IsOperandScope = true;
-        _RhsScope = sm->CurrentScope;
-        _DeclareLhsBound(*sm->CurrentScope);
+        sm.CreateAndMoveIntoNewScope(std::move(scope_name), Nullopt);
+        sm.CurrentScope->IsOperandScope = true;
+        _RhsScope = sm.CurrentScope;
+        _DeclareLhsBound(*sm.CurrentScope);
       }
       Rhs->Stage7_AnalyseSemantics(sm, meta);
       common_errors::RequireBool(*Rhs, what, sm, meta);
-      if (scoped) { sm->MoveOutOfCurrentScope(); }
+      if (scoped) { sm.MoveOutOfCurrentScope(); }
 
       _LogicalAnalysed = true;
       return;
@@ -350,7 +350,7 @@ auto spp::asts::BinaryExpressionAst::_RhsScopeIsNext(
 auto spp::asts::BinaryExpressionAst::_InRhsScope(
   ScopeManager &sm, auto &&walk) const -> void {
   if (_RhsScope == nullptr) {
-    walk(&sm);
+    walk(sm);
     return;
   }
   // Entering a scope hides its "let"s ("MoveToNextScope"), so the
@@ -358,13 +358,13 @@ auto spp::asts::BinaryExpressionAst::_InRhsScope(
   if (_RhsScopeIsNext(sm)) {
     sm.MoveToNextScope();
     _DeclareLhsBound(*_RhsScope);
-    walk(&sm);
+    walk(sm);
     sm.MoveOutOfCurrentScope();
     return;
   }
-  auto rhs_sm = sm.NewManagerAt(_RhsScope);
+  auto rhs_sm = sm.NewManagerAt(FromPtr(_RhsScope));
   _DeclareLhsBound(*_RhsScope);
-  walk(&rhs_sm);
+  walk(rhs_sm);
 }
 
 auto spp::asts::BinaryExpressionAst::MarkCondition(
@@ -395,7 +395,7 @@ auto spp::asts::BinaryExpressionAst::_NestChainRight() -> void {
 }
 
 auto spp::asts::BinaryExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Run memory analysis on the temporary materialized
   // comparison chain values.
@@ -409,19 +409,19 @@ auto spp::asts::BinaryExpressionAst::Stage8_CheckMemory(
   // answer, so the two paths are joined after it.
   if (IsLogicalOperator()) {
     Lhs->Stage8_CheckMemory(sm, meta);
-    mem_utils::ValidateSymbolMemory(*Lhs, *this, *sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+    mem_utils::ValidateSymbolMemory(*Lhs, *this, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
     // An "and" held where it is true is so through its right
     // operand: in "a and (b and c)", "b and c" is true just where
     // the whole is (given "a").
     const auto held_when_true = _IsCondition and TokOp->TokenType == lex::SppTokenType::KW_AND;
     if (held_when_true) { MarkCondition(*Rhs); }
 
-    const auto short_circuit = memory_state::SnapshotFlow(*sm->CurrentScope);
-    const auto rhs_region = drop_utils::TemporaryRegion(*sm->CurrentScope->TemporaryHome());
-    _InRhsScope(*sm, [&](ScopeManager *rhs_sm) {
+    const auto short_circuit = memory_state::SnapshotFlow(*sm.CurrentScope);
+    const auto rhs_region = drop_utils::TemporaryRegion(*sm.CurrentScope->TemporaryHome());
+    _InRhsScope(sm, [&](ScopeManager &rhs_sm) {
       Rhs->Stage8_CheckMemory(rhs_sm, meta);
       mem_utils::ValidateSymbolMemory(
-        *Rhs, *this, *rhs_sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+        *Rhs, *this, rhs_sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
     });
 
     // A temporary the right operand declared was never made on the
@@ -432,23 +432,23 @@ auto spp::asts::BinaryExpressionAst::Stage8_CheckMemory(
     _HeldWhenTrue.clear();
     if (held_when_true) {
       _HeldWhenTrue = rhs_region.Declared();
-      _Drops.RhsTemporaries = rhs_region.Held(*Rhs, *sm, meta, HeldWhenTrue(*Rhs));
+      _Drops.RhsTemporaries = rhs_region.Held(*Rhs, sm, meta, HeldWhenTrue(*Rhs));
     }
     else {
-      _Drops.RhsTemporaries = rhs_region.End(*Rhs, *sm, meta);
+      _Drops.RhsTemporaries = rhs_region.End(*Rhs, sm, meta);
     }
-    _JoinShortCircuit(short_circuit, rhs_region.Declared(), *sm, meta);
+    _JoinShortCircuit(short_circuit, rhs_region.Declared(), sm, meta);
     return;
   }
 
   // A fold over a template's open pack uses the whole pack, of whatever length, not just the three elements it is
   // checked on: it must hold every element first, and has moved them all after, unless each is copied.
   if (_OpenPack != nullptr) {
-    mem_utils::ValidateSymbolMemory(*_OpenPack, *this, *sm, meta, {.MarkMoves = false});
+    mem_utils::ValidateSymbolMemory(*_OpenPack, *this, sm, meta, {.MarkMoves = false});
     _MappedFn->Stage8_CheckMemory(sm, meta);
     if (_OpenPackMoves) {
-      auto *const held = sm->CurrentScope->FindVarSymbol(_OpenPack.get());
-      memory_state::StateOf(*sm->CurrentScope, *held).MovedBy(*this);
+      auto *const held = sm.CurrentScope->FindVarSymbol(FromPtr(_OpenPack.get()));
+      memory_state::StateOf(*sm.CurrentScope, *held).MovedBy(*this);
     }
     return;
   }
@@ -459,7 +459,7 @@ auto spp::asts::BinaryExpressionAst::Stage8_CheckMemory(
 
 auto spp::asts::BinaryExpressionAst::_JoinShortCircuit(
   analyse::utils::memory_state::ScopeSnapshot const &short_circuit,
-  Vec<analyse::scopes::VariableSymbol*> const &rhs_temporaries, ScopeManager &sm, CompilerMetaData *meta) -> void {
+  Vec<analyse::scopes::VariableSymbol*> const &rhs_temporaries, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   _Drops.ShortCircuit = {};
   _Drops.AfterRhs = {};
@@ -485,7 +485,7 @@ auto spp::asts::BinaryExpressionAst::_JoinShortCircuit(
 }
 
 auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Forward the code generation to the mapped function. The common
   // expressions like "1 + 2" follow these steps:
@@ -493,7 +493,7 @@ auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
   // |- 1.add(2)
   // |- S32::add(self=1, that=2) [inlined]
   //    |- std::intrinsics::add(1, 2) [inlined]
-  //    |- ctx->Builder.CreateAdd(a, b)
+  //    |- ctx.Builder.CreateAdd(a, b)
   //    |- add #1 #2
   // This allows the optimal instruction to be used, whilst maintaining
   // the uniform function processing for all operations in s++.
@@ -510,35 +510,35 @@ auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
   // as there is no function to map from. Instead, they have
   // manual codegen, like the "not" operator.
   const auto is_and = TokOp->TokenType == lex::SppTokenType::KW_AND;
-  const auto llvm_bool_ty = llvm::Type::getInt1Ty(*ctx->Context);
+  const auto llvm_bool_ty = llvm::Type::getInt1Ty(*ctx.Context);
 
   // Both operands are owned booleans, so each generates as an
   // "i1"
   const auto llvm_lhs = Lhs->Stage11_CodeGen(sm, meta, ctx);
   SPP_ASSERT(llvm_lhs->getType()->isIntegerTy(1));
-  const auto func = ctx->Builder.GetInsertBlock()->getParent();
+  const auto func = ctx.Builder.GetInsertBlock()->getParent();
   const auto rhs_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "logical.rhs", func);
+    *ctx.Context, "logical.rhs", func);
   const auto join_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "logical.join", func);
+    *ctx.Context, "logical.join", func);
 
   // The short-circuit edge drops what only the right operand would
   // have taken ("_Drops.ShortCircuit"), in a block of its own. The
   // edge into the join is taken from where the builder is, as the
   // left operand may have left it in a block of its own making (a
   // "case" on the left of an "and").
-  auto short_end_bb = ctx->Builder.GetInsertBlock();
+  auto short_end_bb = ctx.Builder.GetInsertBlock();
   auto short_bb = join_bb;
   if (not _Drops.ShortCircuit.empty()) {
-    short_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.short", func);
+    short_bb = llvm::BasicBlock::Create(*ctx.Context, "logical.short", func);
   }
-  ctx->Builder.CreateCondBr(
+  ctx.Builder.CreateCondBr(
     llvm_lhs, is_and ? rhs_bb : short_bb, is_and ? short_bb : rhs_bb);
   if (short_bb != join_bb) {
-    ctx->Builder.SetInsertPoint(short_bb);
+    ctx.Builder.SetInsertPoint(short_bb);
     codegen::EmitOuterDrops(_Drops.ShortCircuit, *this, sm, meta, ctx);
-    short_end_bb = ctx->Builder.GetInsertBlock();
-    ctx->Builder.CreateBr(join_bb);
+    short_end_bb = ctx.Builder.GetInsertBlock();
+    ctx.Builder.CreateBr(join_bb);
   }
 
   // Do the right-hand-side codegen (doesn't execute the LLVM,
@@ -547,45 +547,45 @@ auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
   // The temporaries the right operand makes exist only on its
   // path, not the short-circuit one: they are dropped at its end,
   // its value being a "Bool" that borrows none of them.
-  ctx->Builder.SetInsertPoint(rhs_bb);
+  ctx.Builder.SetInsertPoint(rhs_bb);
   const auto temporaries = codegen::TemporaryDepth(ctx);
   auto llvm_rhs = static_cast<llvm::Value*>(nullptr);
-  _InRhsScope(*sm, [&](ScopeManager *rhs_sm) { llvm_rhs = Rhs->Stage11_CodeGen(rhs_sm, meta, ctx); });
+  _InRhsScope(sm, [&](ScopeManager &rhs_sm) { llvm_rhs = Rhs->Stage11_CodeGen(rhs_sm, meta, ctx); });
   SPP_ASSERT(llvm_rhs->getType()->isIntegerTy(1));
-  auto &home = *sm->CurrentScope->TemporaryHome();
+  auto &home = *sm.CurrentScope->TemporaryHome();
   if (_HeldWhenTrue.empty()) {
-    codegen::EndTemporaryRegion(temporaries, home, _Drops.RhsTemporaries, Rhs.get(), sm, meta, ctx);
+    codegen::EndTemporaryRegion(temporaries, home, _Drops.RhsTemporaries, *Rhs, sm, meta, ctx);
   }
   else {
     // Held where the "and" is true: dropped on the right operand's
     // false edge only.
-    codegen::EndTemporaryRegion(temporaries, home, {}, Rhs.get(), sm, meta, ctx);
-    if (not _Drops.RhsTemporaries.empty() and not ctx->Builder.GetInsertBlock()->hasTerminator()) {
-      const auto false_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.rhs_false", func);
-      const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, "logical.rhs_done", func);
-      ctx->Builder.CreateCondBr(llvm_rhs, done_bb, false_bb);
-      ctx->Builder.SetInsertPoint(false_bb);
-      codegen::EmitOwnedDrops(home, _Drops.RhsTemporaries, Rhs.get(), sm, meta, ctx);
-      ctx->Builder.CreateBr(done_bb);
-      ctx->Builder.SetInsertPoint(done_bb);
+    codegen::EndTemporaryRegion(temporaries, home, {}, *Rhs, sm, meta, ctx);
+    if (not _Drops.RhsTemporaries.empty() and not ctx.Builder.GetInsertBlock()->hasTerminator()) {
+      const auto false_bb = llvm::BasicBlock::Create(*ctx.Context, "logical.rhs_false", func);
+      const auto done_bb = llvm::BasicBlock::Create(*ctx.Context, "logical.rhs_done", func);
+      ctx.Builder.CreateCondBr(llvm_rhs, done_bb, false_bb);
+      ctx.Builder.SetInsertPoint(false_bb);
+      codegen::EmitOwnedDrops(home, _Drops.RhsTemporaries, *Rhs, sm, meta, ctx);
+      ctx.Builder.CreateBr(done_bb);
+      ctx.Builder.SetInsertPoint(done_bb);
     }
   }
   codegen::EmitOuterDrops(_Drops.AfterRhs, *this, sm, meta, ctx);
-  const auto rhs_end_bb = ctx->Builder.GetInsertBlock();
-  ctx->Builder.CreateBr(join_bb);
+  const auto rhs_end_bb = ctx.Builder.GetInsertBlock();
+  ctx.Builder.CreateBr(join_bb);
 
   // The short-circuit edge carries the answer the left operand
   // already gave: "false" for an "and", "true" for an "or". The
   // other edge carries whatever the right operand evaluated to.
-  ctx->Builder.SetInsertPoint(join_bb);
-  const auto llvm_res = ctx->Builder.CreatePHI(llvm_bool_ty, 2, "logical");
-  llvm_res->addIncoming(llvm::ConstantInt::getBool(*ctx->Context, not is_and), short_end_bb);
+  ctx.Builder.SetInsertPoint(join_bb);
+  const auto llvm_res = ctx.Builder.CreatePHI(llvm_bool_ty, 2, "logical");
+  llvm_res->addIncoming(llvm::ConstantInt::getBool(*ctx.Context, not is_and), short_end_bb);
   llvm_res->addIncoming(llvm_rhs, rhs_end_bb);
   return llvm_res;
 }
 
 auto spp::asts::BinaryExpressionAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Run comptime resolution on the temporary materialized
   // comparison chain values (checks validity).
   for (auto const &temp : _ChainTemps) { temp->EvaluateCompTime(sm, meta); }
@@ -595,18 +595,18 @@ auto spp::asts::BinaryExpressionAst::EvaluateCompTime(
   // doing an "and", then we can return true already.
   if (IsLogicalOperator()) {
     Lhs->EvaluateCompTime(sm, meta);
-    const auto lhs_is_true = meta->CompTimeResult->As<BooleanLiteralAst>()->CppVal();
+    const auto lhs_is_true = meta.CompTimeResult->As<BooleanLiteralAst>()->CppVal();
     const auto runs_rhs = lhs_is_true == (TokOp->TokenType == lex::SppTokenType::KW_AND);
 
     // Decided by the left operand, the walk goes past the right
     // operand's scope, when it is the next one.
     if (runs_rhs) {
-      _InRhsScope(*sm, [&](ScopeManager *rhs_sm) { Rhs->EvaluateCompTime(rhs_sm, meta); });
+      _InRhsScope(sm, [&](ScopeManager &rhs_sm) { Rhs->EvaluateCompTime(rhs_sm, meta); });
     }
-    else if (_RhsScopeIsNext(*sm)) {
-      sm->MoveToNextScope();
-      sm->SkipSubtree(sm->CurrentScope);
-      sm->MoveOutOfCurrentScope();
+    else if (_RhsScopeIsNext(sm)) {
+      sm.MoveToNextScope();
+      sm.SkipSubtree(*sm.CurrentScope);
+      sm.MoveOutOfCurrentScope();
     }
     return;
   }
@@ -616,7 +616,7 @@ auto spp::asts::BinaryExpressionAst::EvaluateCompTime(
 }
 
 auto spp::asts::BinaryExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // A logical operator is boolean by construction - both
   // operands are required to be, and the result is one of
   // them.
@@ -644,18 +644,18 @@ auto spp::asts::BinaryExpressionAst::InferType(
 }
 
 auto spp::asts::BinaryExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // A logical operator is boolean by construction. Before
   // analysis maps it onto a function, a comparison is boolean
   // and comp-time arithmetic keeps its left operand's type.
   using generate::common_types_precompiled::BOOL;
-  if (IsLogicalOperator()) { return TypeRef::Of(*BOOL, *sm->CurrentScope); }
+  if (IsLogicalOperator()) { return TypeRef::Of(*BOOL, *sm.CurrentScope); }
   if (_MappedFn == nullptr) {
     using lex::SppTokenType;
     const auto op = TokOp->TokenType;
     if (op == SppTokenType::TK_EQ or op == SppTokenType::TK_NE or op == SppTokenType::TK_LT
       or op == SppTokenType::TK_LE or op == SppTokenType::TK_GT or op == SppTokenType::TK_GE) {
-      return TypeRef::Of(*BOOL, *sm->CurrentScope);
+      return TypeRef::Of(*BOOL, *sm.CurrentScope);
     }
     return Lhs->InferTypeRef(sm, meta);
   }

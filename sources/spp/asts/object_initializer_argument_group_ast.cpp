@@ -100,11 +100,11 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::ToString() const -> Str {
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
-  const auto cls_sym = sm->CurrentScope->FindHeadSymbol(*InitType);
+  const auto cls_sym = sm.CurrentScope->FindHeadSymbol(*InitType);
   const auto all_attrs = type_members::GetAllAttrs(*cls_sym);
   const auto all_attr_names = all_attrs
     | genex::views::tuple_nth<0>
@@ -113,7 +113,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
   // Use the hook to record information for the resolution and
   // completion plugin.
   lsp::resolution_index::RecordObjectInitializerArguments(
-    GetKeywordArgs(), all_attrs, *sm, *meta);
+    GetKeywordArgs(), all_attrs, sm, meta);
 
   // Check there is at most 1 autofill argument.
   const auto af_args = GetShorthandArgs()
@@ -159,7 +159,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
   auto bindings = Opt<GenericSubst>();
   auto const &written_group = InitType->LastTypePart()->GnArgGroup;
   const auto instance = written_group != nullptr and not written_group->Args.empty()
-    ? TypeRef::Of(*InitType, *sm->CurrentScope)
+    ? TypeRef::Of(*InitType, *sm.CurrentScope)
     : TypeRef();
   const auto own_params = cls_sym->Type != nullptr ? cls_sym->Type->GnParamGroup.get() : nullptr;
   if (own_params != nullptr and instance.Symbol != nullptr and instance.Symbol->InstanceOf != nullptr
@@ -168,11 +168,11 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
   }
   else if (own_params != nullptr and written_group != nullptr and not written_group->Args.empty()) {
     const auto written_args = generic_inference::NamedGnArgs(
-      *written_group, *own_params, cls_sym->LinkedScope, *InitType, *sm, *meta);
+      *written_group, *own_params, FromPtr(cls_sym->LinkedScope), *InitType, sm, meta);
     // Analysed before they are keyed, so a written "Str" is the
     // instance with its defaults ("Str[GlobalAlloc]").
     written_args->Stage7_AnalyseSemantics(sm, meta);
-    bindings = BindArgs(*own_params, written_args->Args, *sm->CurrentScope);
+    bindings = BindArgs(*own_params, written_args->Args, *sm.CurrentScope);
   }
 
   // Analyse the arguments in the group.
@@ -196,7 +196,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
         const auto attr_type_sym = attr_ref.Symbol;
         auto expected = Shared<TypeRef>(nullptr);
         if (bindings.has_value() and attr_type_sym != nullptr and attr_ref.Id != nullptr) {
-          if (const auto read = attr_ref.Substitute(*bindings, *sm->CurrentScope, TypeRef::OnMissing::Make);
+          if (const auto read = attr_ref.Substitute(*bindings, *sm.CurrentScope, TypeRef::OnMissing::Make);
             read.Symbol != nullptr and IsClosedTypeId(read.Id)) {
             expected = MakeShared<TypeRef>(read);
           }
@@ -204,7 +204,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
         if (expected == nullptr and attr_type_sym != nullptr and not attr_type_sym->IsGn()) {
           expected = MakeShared<TypeRef>(attr_ref);
         }
-        meta->ReturnTypeOverloadResolverType = expected;
+        meta.ReturnTypeOverloadResolverType = expected;
       }
     }
 
@@ -213,14 +213,14 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Remove any compiler generated args for re-analysis (generically).
   Args |= genex::actions::remove_if([](auto const &x) { return x->IsCompilerGenerated; });
 
   // Get the attributes on the type and supertypes.
-  const auto cls_sym = sm->CurrentScope->FindTypeSymbol(InitType.get());
+  const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(InitType.get()));
   const auto all_attrs = type_members::GetAllAttrs(*cls_sym);
 
   // Type check the non-autofill arguments against the class attributes.
@@ -238,21 +238,21 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     // Enforce visibility on the field being initialized.
     {
       const auto scope = cls_sym->LinkedScope->NonGnScope;
-      const auto sym = scope->FindVarSymbol(arg->Name.get(), true);
-      visibility_utils::CheckTypeMemberVisibility(*sym, *arg->Name, *scope, *sm, *meta);
+      const auto sym = scope->FindVarSymbol(FromPtr(arg->Name.get()), true);
+      visibility_utils::CheckTypeMemberVisibility(*sym, *arg->Name, *scope, sm, meta);
     }
 
     const auto attr_type = attr_ref.AstIn(*attr_scope);
     auto arg_type = [&] {
       const auto _meta_guard = MetaGuard(meta);
-      meta->AssignmentTargetType = attr_type;
-      meta->AssignmentTarget = IdentifierAst::FromType(*meta->AssignmentTargetType);
+      meta.AssignmentTargetType = attr_type;
+      meta.AssignmentTarget = IdentifierAst::FromType(*meta.AssignmentTargetType);
       return arg->InferType(sm, meta);
     }();
 
-    const auto arg_ref = TypeRef::Of(*arg_type, *sm->CurrentScope);
+    const auto arg_ref = TypeRef::Of(*arg_type, *sm.CurrentScope);
     RaiseIf<SppTypeMismatchError>(
-      not type_compare::Assignable(attr_ref, arg_ref, *attr_scope, *sm->CurrentScope),
+      not type_compare::Assignable(attr_ref, arg_ref, *attr_scope, *sm.CurrentScope),
       ERR_ARGS(*attr, *attr_type, *arg, *arg_type));
 
     // A function named as the value stands for the overload the
@@ -265,9 +265,9 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
   const auto af_arg = GetAutoFillArg();
   if (af_arg != nullptr) {
     if (not type_compare::Assignable(
-      af_arg->Val->InferTypeRef(sm, meta), TypeRef::Of(*InitType, *sm->CurrentScope),
-      *sm->CurrentScope, *sm->CurrentScope)) {
-      // Todo: pass a "meta->SourceObjectInitType" or just pass a "meta->ObjectInit"
+      af_arg->Val->InferTypeRef(sm, meta), TypeRef::Of(*InitType, *sm.CurrentScope),
+      *sm.CurrentScope, *sm.CurrentScope)) {
+      // Todo: pass a "meta.SourceObjectInitType" or just pass a "meta.ObjectInit"
       const auto af_arg_type = af_arg->Val->InferType(sm, meta);
       Raise<SppTypeMismatchError>(ERR_ARGS(*InitType, *InitType, *af_arg, *af_arg_type));
     }
@@ -296,7 +296,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
       // becomes "attr=other.attr".
       auto member = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, attr_name);
       val = MakeUnique<PostfixExpressionAst>(AstClone(af_arg->Val), std::move(member));
-      val_scope = sm->CurrentScope;
+      val_scope = sm.CurrentScope;
     }
     else if (attr_ast->DefaultVal != nullptr) {
       // If the attribute provides a default value, use it there.
@@ -317,8 +317,8 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
 
     // Analysed where it is read, on a manager of its own there,
     // so a raised error leaves this one where it was.
-    auto tm = sm->NewManagerAt(val_scope);
-    WRAP_ERROR(val->Stage7_AnalyseSemantics(&tm, meta));
+    auto tm = sm.NewManagerAt(FromPtr(val_scope));
+    WRAP_ERROR(val->Stage7_AnalyseSemantics(tm, meta));
 
     // Add the compiler generated argument.
     auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(attr_name, nullptr, std::move(val));
@@ -335,7 +335,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the arguments.
   for (auto const &arg : Args) { arg->Stage8_CheckMemory(sm, meta); }
 }

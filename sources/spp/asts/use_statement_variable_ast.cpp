@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_resolution;
+import spp.analyse.utils.visibility_utils;
 import spp.asts.annotation_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
@@ -63,7 +64,7 @@ auto spp::asts::UseStatementVariableAst::Clone() const -> Unique<Ast> {
     AstClone(OldVar));
   ast->_Ctx = _Ctx;
   ast->_Scope = _Scope;
-  for (auto const &a : ast->Annotations) { a->SetAstCtx(ast.get()); }
+  for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
 
@@ -77,14 +78,14 @@ auto spp::asts::UseStatementVariableAst::ToString() const -> Str {
 }
 
 auto spp::asts::UseStatementVariableAst::Stage1_PreProcess(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // Pre-process the annotations.
   Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->SetAstCtx(this); }
+  for (auto const &a : Annotations) { a->SetAstCtx(*this); }
 }
 
 auto spp::asts::UseStatementVariableAst::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Run the steps for the annotations.
   Ast::Stage2_GenTopLvlScopes(sm, meta);
   for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
@@ -100,12 +101,19 @@ auto spp::asts::UseStatementVariableAst::Stage2_GenTopLvlScopes(
 }
 
 auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::errors;
 
   // Generate the top-level alias for the converted type statement.
-  const auto [old_var_sym, scope] = sm->CurrentScope->FindVarSymbolOutermost(*OldVar);
+  const auto [old_var_sym, scope] = sm.CurrentScope->FindVarSymbolOutermost(*OldVar);
   if (old_var_sym != nullptr) {
+    // Another module's "use" is private to it, whatever its annotations, so
+    // it is checked now, as the type form is ("TypeIdentifierAst::_CheckAccess").
+    if (old_var_sym->IsImport() and old_var_sym->ScopeDefinedIn != nullptr) {
+      analyse::utils::visibility_utils::CheckModuleMemberVisibility(
+        *old_var_sym, *OldVar, *old_var_sym->ScopeDefinedIn, sm, meta);
+    }
+
     // What is imported is found now. An import of another import
     // names the end of that chain, which a module not yet given
     // this stage has not found yet: then what it is is taken in
@@ -125,7 +133,7 @@ auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
   if (const auto postfix = OldVar->To<PostfixExpressionAst>(); postfix != nullptr) {
     if (const auto access = postfix->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>(); access != nullptr) {
       query = access->Name->Val;
-      if (auto const *const ns_scope = sm->CurrentScope->FindNsScope(postfix->Lhs.get()); ns_scope != nullptr) {
+      if (auto const *const ns_scope = sm.CurrentScope->FindNsScope(*postfix->Lhs); ns_scope != nullptr) {
         for (auto const *sym : ns_scope->GetAllVarSymbols(true)) { alternatives.emplace_back(sym->Name->Val); }
       }
     }
@@ -145,7 +153,7 @@ auto spp::asts::UseStatementVariableAst::_TakeTarget(
 }
 
 auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // The end of a chain of imports that was not found in stage 3 (one still an import imports itself, round a cycle).
   auto *const named = _Conversion->_AliasSymbol->AliasSymbol.get();
@@ -158,8 +166,8 @@ auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
   // A constant's type is its written type read where it is declared, so it names the same type from here, by identity,
   // whatever this module can spell; in stage 3 it could name an alias whose target is not resolved yet.
   if (target != nullptr and target->Kind == VariableKind::Constant) {
-    auto tm = sm->NewManagerAt(target->ScopeDefinedIn);
-    _Conversion->Type = type_resolution::AnalyseWrittenType(*target->Type, tm, *meta);
+    auto tm = sm.NewManagerAt(FromPtr(target->ScopeDefinedIn));
+    _Conversion->Type = type_resolution::AnalyseWrittenType(*target->Type, tm, meta);
     _Conversion->_AliasSymbol->Type = _Conversion->Type;
   }
 
@@ -168,37 +176,37 @@ auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
 }
 
 auto spp::asts::UseStatementVariableAst::Stage5_LoadSupScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Load the super scopes for the conversion AST.
   _Conversion->Stage5_LoadSupScopes(sm, meta);
 }
 
 auto spp::asts::UseStatementVariableAst::Stage6_PreAnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Pre-analyse semantics for the conversion AST.
   _Conversion->Stage6_PreAnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::UseStatementVariableAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse semantics for the conversion AST.
   _Conversion->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::UseStatementVariableAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check memory for the conversion AST.
   _Conversion->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::UseStatementVariableAst::Stage10_PreCodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Code gen for the conversion AST.
   return _Conversion->Stage10_PreCodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::UseStatementVariableAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Code gen for the conversion AST.
   return _Conversion->Stage11_CodeGen(sm, meta, ctx);
 }

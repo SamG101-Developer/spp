@@ -90,15 +90,15 @@ auto spp::asts::meta::CompilerMetaData::ClearAssignmentTarget() -> void {
 }
 
 auto spp::asts::meta::CompilerMetaData::EnterFn(
-  TokenAst *flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope *scope) -> void {
-  EnclosingFnFlavour = flavour;
-  EnclosingFnKind = flavour != nullptr and flavour->TokenType == lex::SppTokenType::KW_COR
+  Opt<TokenAst&> flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope &scope) -> void {
+  EnclosingFnFlavour = ToPtr(flavour);
+  EnclosingFnKind = flavour.has_value() and flavour->TokenType == lex::SppTokenType::KW_COR
     ? FnKind::kCoroutine
     : FnKind::kSubroutine;
   EnclosingFnRetType = std::move(ret_type);
   EnclosingFnSourceRetType = std::move(source_ret_type);
   ClosureRetJoin = nullptr;
-  EnclosingFnScope = scope;
+  EnclosingFnScope = &scope;
 }
 
 auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
@@ -220,9 +220,9 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
 }
 
 spp::asts::meta::MetaGuard::MetaGuard(
-  CompilerMetaData *const meta,
+  CompilerMetaData &meta,
   const bool heavy) :
-  _Meta(meta),
+  _Meta(&meta),
   _Heavy(heavy) {
   _Meta->Save(_Heavy);
 }

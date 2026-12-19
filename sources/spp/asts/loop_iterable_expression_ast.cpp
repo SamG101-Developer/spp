@@ -118,7 +118,7 @@ auto spp::asts::LoopIterableExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
 
   // Simple statements to move from.
@@ -138,11 +138,11 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   // Grab the generator's inner type.
   auto &iterable = *iterable_let->Val;
   const auto gen = marker_sups::FindGenSup(
-    iterable.InferTypeRef(sm, meta), *sm->CurrentScope, iterable,
+    iterable.InferTypeRef(sm, meta), *sm.CurrentScope, iterable,
     [&] { return iterable.InferType(sm, meta); }, "loop iterable");
   marker_sups::EnforceYieldTypeWithoutGenDone(
-    gen, *sm->CurrentScope, iterable, "loop iterable");
-  const auto yield_type = marker_sups::GenYieldOf(gen).AstIn(*sm->CurrentScope);
+    gen, *sm.CurrentScope, iterable, "loop iterable");
+  const auto yield_type = marker_sups::GenYieldOf(gen).AstIn(*sm.CurrentScope);
 
   // Create the let statement holding the loop's continuation
   // flag, to control entering the else block.
@@ -230,7 +230,7 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::LoopIterableExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Call the memory check on the transformed loop. Its end drops
   // the iterator, which ends its loans (the "&mut v" of
   // "v.iter_mut()").
@@ -240,7 +240,7 @@ auto spp::asts::LoopIterableExpressionAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::LoopIterableExpressionAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the code for the transformed loop.
   _TransformedLet->Stage11_CodeGen(sm, meta, ctx);
   _TransformedFlagLet->Stage11_CodeGen(sm, meta, ctx);
@@ -248,7 +248,7 @@ auto spp::asts::LoopIterableExpressionAst::Stage11_CodeGen(
 }
 
 auto spp::asts::LoopIterableExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Before the desugaring in stage 7 there is no transformed
   // loop to ask, so fall back to the base implementation.
   return _TransformedLoop == nullptr

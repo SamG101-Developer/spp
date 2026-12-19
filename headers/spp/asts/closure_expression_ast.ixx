@@ -70,15 +70,15 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
 
   SPP_ATTR_NODISCARD auto HasBorrowedCaptures() const -> bool;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
 
   /// Release the class prototypes minted for closure types. They
@@ -102,7 +102,7 @@ private:
   /// parameters, return type and captures decide. This is what
   /// the closure's own type superimposes, rather than what it
   /// is.
-  SPP_ATTR_NODISCARD auto _FnType(ScopeManager *sm, CompilerMetaData *meta) const -> Shared<TypeAst>;
+  SPP_ATTR_NODISCARD auto _FnType(ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst>;
 
   /// Mint the closure's own nominal type - a "$closure..." class
   /// superimposing "_FnType" - and register it where the
@@ -113,15 +113,15 @@ private:
   /// plain function has had a "$" mock of its own since stage 1
   /// for the same reason.
   auto _MakeMockType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst>;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst>;
 
   /// The function dropping what this closure captured by value
   /// ("void(ptr env)"), which its environment's header points to;
   /// null when nothing it owns needs dropping.
   auto _BuildDropCaptures(
     llvm::Function &closure_fn, llvm::StructType *env_ty,
-    ScopeManager *sm, CompilerMetaData *meta,
-    codegen::LlvmCtx *ctx) const -> llvm::Function*;
+    ScopeManager &sm, CompilerMetaData &meta,
+    codegen::LlvmCtx &ctx) const -> llvm::Function*;
 
   /// The class prototypes behind the minted closure types, owned
   /// for the length of the compile.

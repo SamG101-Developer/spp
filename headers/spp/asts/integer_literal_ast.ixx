@@ -60,21 +60,21 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
   /// Fix the type to its default if none was written, and
   /// check the value is one the type can hold.
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Generate an LLVM constant integer of the type's width
   /// ("ApVal" is already at it).
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+    ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The type the suffix names, as written ("S32"), not as the
   /// instance the alias stands for.
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   /// The type the suffix names, "S32" for one written without.
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// The value as a native unsigned integer ("ApVal"): for a
   /// shift's amount or a mask, which fit one.
@@ -119,7 +119,7 @@ private:
   /// The precompiled type this literal's suffix names ("S32"
   /// for "1", "U8" for "1_u8").
   auto _PrecompiledType(
-    ScopeManager *sm) const -> TypeAst const&;
+    ScopeManager &sm) const -> TypeAst const&;
 
   /// The digits and sign as one string, underscores removed
   /// ("-0x1F" for "-0x_1F"), for "StrToApInt".

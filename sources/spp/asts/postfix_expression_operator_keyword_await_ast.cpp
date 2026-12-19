@@ -82,7 +82,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ToString() const -> St
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
   using generate::common_types_precompiled::FUT;
@@ -95,7 +95,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantic
   // for the error.
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
   if (lhs_ref.KindSymbol() == nullptr
-    or not lhs_ref.IsA(*FUT, *sm->CurrentScope)) {
+    or not lhs_ref.IsA(*FUT, *sm.CurrentScope)) {
     const auto lhs_type = Lhs->InferType(sm, meta);
     Raise<SppAwaitTargetNotFutureError>(ERR_ARGS(*TokAwait, *Lhs, *lhs_type));
   }
@@ -108,21 +108,21 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantic
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Release what the future was keeping pinned, freeing up
   // any escaping borrows. A generator that comes out of the
   // future still holds them, so they pass to its new owner
   // instead. Todo: Maybe move into mem_utils?
-  const auto handle = meta->AssignmentTarget;
+  const auto handle = meta.AssignmentTarget;
   const auto handle_sym =
-    handle != nullptr and type_predicates::IsTypeGenerator(InferTypeRef(sm, meta), *sm->CurrentScope)
-    ? mem_utils::AssignmentTargetSymbol(*sm->CurrentScope, *meta) : nullptr;
+    handle != nullptr and type_predicates::IsTypeGenerator(InferTypeRef(sm, meta), *sm.CurrentScope)
+    ? mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta) : nullptr;
   if (const auto lhs = Lhs->To<IdentifierAst>(); lhs != nullptr) {
-    if (const auto sym = sm->CurrentScope->FindVarSymbolOutermost(*lhs).first; sym != nullptr) {
-      auto &loans = memory_state::LoansOf(*sm->CurrentScope);
+    if (const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*lhs).first; sym != nullptr) {
+      auto &loans = memory_state::LoansOf(*sm.CurrentScope);
       if (handle_sym != nullptr) {
-        memory_state::TransferLoans(loans, *sym, *handle_sym, mem_utils::IsBeingDeclared(handle_sym, *meta));
+        memory_state::TransferLoans(loans, *sym, *handle_sym, mem_utils::IsBeingDeclared(FromPtr(handle_sym), meta));
       }
       else { memory_state::ReleaseLoans(loans, *sym); }
     }
@@ -135,21 +135,21 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Nothing of its own to emit: the wait is whatever "await_"
   // compiled to.
   return _MappedFn->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // The type wrapped inside the "Fut[T]" object being awaited
   // on: "T".
   return _MappedFn->InferType(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return _MappedFn->InferTypeRef(sm, meta);
 }
 

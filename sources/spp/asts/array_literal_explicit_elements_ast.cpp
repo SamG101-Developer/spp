@@ -119,14 +119,14 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::ToString() const -> Str {
 
 /// [CHECKED]
 auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Analyse each element, and require it to be a value: not a token, and not a
   // type unless it is a "!zero_type" ("[GlobalAlloc, GlobalAlloc]").
   for (auto const &elem : Elems) {
     elem->Stage7_AnalyseSemantics(sm, meta);
-    common_errors::RequirePrimary(*elem, *sm);
+    common_errors::RequirePrimary(*elem, sm);
   }
 
   // Determine the "correct type" that all elements will be compared against; a
@@ -134,30 +134,30 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
   // type to be used; otherwise just use the 0th element. Do an array type check
   // as the type->value check happens after value analysis.
   const auto z_elem = Elems[0].get();
-  const auto from_target = meta->AssignmentTargetType != nullptr and
+  const auto from_target = meta.AssignmentTargetType != nullptr and
     type_predicates::IsTypeArray(
-      TypeRef::ForKindCheck(*meta->AssignmentTargetType, *sm->CurrentScope),
-      *sm->CurrentScope);
+      TypeRef::ForKindCheck(*meta.AssignmentTargetType, *sm.CurrentScope),
+      *sm.CurrentScope);
 
   const auto z_type = from_target
-    ? meta->AssignmentTargetType->LastTypePart()->GnArgGroup->At("T")->TypeVal
+    ? meta.AssignmentTargetType->LastTypePart()->GnArgGroup->At("T")->TypeVal
     : z_elem->InferType(sm, meta);
 
   common_errors::RequireNotBorrowed(
-    *z_type, *z_elem, "array element type", *sm);
+    *z_type, *z_elem, "array element type", sm);
 
   // Check all elements have the same type as the "correct type". Skip the 0th
   // element if the element type was inferred from the 0th element.
-  const auto z_ref = TypeRef::Of(*z_type, *sm->CurrentScope);
+  const auto z_ref = TypeRef::Of(*z_type, *sm.CurrentScope);
   for (
     auto const &c_elem :
     Elems | genex::views::ptr | genex::views::drop(from_target ? 0uz : 1uz)) {
     auto c_type = c_elem->InferType(sm, meta);
-    const auto c_ref = TypeRef::Of(*c_type, *sm->CurrentScope);
+    const auto c_ref = TypeRef::Of(*c_type, *sm.CurrentScope);
 
     RaiseIf<SppTypeMismatchError>(
       not type_compare::Assignable(
-        z_ref, c_ref, *sm->CurrentScope, *sm->CurrentScope),
+        z_ref, c_ref, *sm.CurrentScope, *sm.CurrentScope),
       ERR_ARGS(*z_elem, *z_type, *c_elem, *c_type));
 
     // A function named as an element stands for the overload the element type
@@ -173,19 +173,19 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
 
 /// [CHECKED]
 auto spp::asts::ArrayLiteralExplicitElementsAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Check the memory of each element in the array literal.
   for (auto const &elem : Elems) {
     elem->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
-      *elem, *elem, *sm, meta, {.MarkMoves = false});
+      *elem, *elem, sm, meta, {.MarkMoves = false});
   }
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
   // Each element is generated, then coerced into the array's element type,
@@ -199,7 +199,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
   for (auto i = 0uz; i < Elems.size(); ++i) {
     const auto llvm_elem = codegen::CoerceToSlot(
       Elems[i]->Stage11_CodeGen(sm, meta, ctx), elem_ref,
-      Elems[i]->InferTypeRef(sm, meta), *sm, "array.explicit.elem", ctx);
+      Elems[i]->InferTypeRef(sm, meta), sm, "array.explicit.elem", ctx);
     SPP_ASSERT(llvm_elem != nullptr);
     llvm_elems.emplace_back(static_cast<unsigned>(i), llvm_elem);
   }
@@ -211,30 +211,30 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The array of its elements' values. It keeps the type stage 7 settled on.
   auto result = MakeUnique<ArrayLiteralExplicitElementsAst>(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
   result->_InferredType = _InferredType;
-  meta->CompTimeResult = std::move(result);
+  meta.CompTimeResult = std::move(result);
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // The type stage 7 settled on; an array not analysed yet has its type built
   // as it is.
   return _InferredType != nullptr ? _InferredType : _BuildType(sm, meta);
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The array type is built as syntax ("Arr[T, n]", "_BuildType"); resolved
   // where it is read.
-  return TypeRef::Of(*InferType(sm, meta), *sm->CurrentScope);
+  return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope);
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::_BuildType(
-  ScopeManager *sm, CompilerMetaData *meta) const -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {
   IMPORT_UTILS;
 
   // Create a "T" type and "n" size, for the array type. If a pre-defined array
@@ -247,12 +247,12 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::_BuildType(
   auto size_gen = MakeUnique<IntegerLiteralAst>(
     nullptr, std::move(size_tok), "uz", nullptr);
 
-  auto elem_gen = meta->AssignmentTargetType != nullptr
+  auto elem_gen = meta.AssignmentTargetType != nullptr
     and type_predicates::IsTypeArray(
-      TypeRef::ForKindCheck(*meta->AssignmentTargetType, *sm->CurrentScope),
-      *sm->CurrentScope)
+      TypeRef::ForKindCheck(*meta.AssignmentTargetType, *sm.CurrentScope),
+      *sm.CurrentScope)
     ? AstCloneShared(
-      meta->AssignmentTargetType->LastTypePart()->GnArgGroup->At("T")->TypeVal)
+      meta.AssignmentTargetType->LastTypePart()->GnArgGroup->At("T")->TypeVal)
     : Elems[0]->InferType(sm, meta);
 
   // Create an array type with the inferred element type and size.

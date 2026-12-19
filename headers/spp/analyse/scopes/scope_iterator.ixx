@@ -46,7 +46,7 @@ public:
   using pointer = Scope**;
   using reference = Scope*&;
 
-  explicit ScopeIterator(Scope *root = nullptr);
+  explicit ScopeIterator(Opt<Scope&> root = Nullopt);
 
   ScopeIterator(ScopeIterator const &other);
   ScopeIterator(ScopeIterator &&other) noexcept;

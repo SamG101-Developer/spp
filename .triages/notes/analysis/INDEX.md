@@ -41,3 +41,4 @@
 - [Injected receiver copy is thin](injected-receiver-copy-is-thin.md) — a call's self arg copies its receiver; a nested call's own receiver there is `$receiver`; read self, not the written one
 - [Errors render before leaving a compile](errors-render-before-leaving-compile.md) — lazy what() reads the compile's formatters; SPP_TEARDOWN frees the compile while the error unwinds
 - [Explicit array literal never empty](explicit-array-literal-never-empty.md) — Elems[0] safe: parser 1+, empty rest is E32, `[x; 0]` not expanded; new producers must keep it
+- [use annotations and privacy](use-statement-annotations-and-privacy.md) — a use's annotations keep it as _Ctx; only !cfg allowed (E141); imports module-private, checked at once (E140)

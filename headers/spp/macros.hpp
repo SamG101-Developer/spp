@@ -152,7 +152,7 @@
  */
 #define SPP_NO_ANNOTATIONS Vec<Unique<asts::AnnotationAst>>()
 
-#define SPP_LLVM_FUNC_INFO analyse::scopes::ScopeManager *sm, asts::FunctionPrototypeAst const *proto, asts::meta::CompilerMetaData *meta
+#define SPP_LLVM_FUNC_INFO analyse::scopes::ScopeManager &sm, asts::FunctionPrototypeAst const &proto, asts::meta::CompilerMetaData &meta
 
 // ---------------------------------------------------------------------------
 

@@ -48,7 +48,7 @@ namespace spp::analyse::utils::mem_utils {
   /// memory-related errors can be raised.
   SPP_EXP_FUN auto ValidateSymbolMemory(
     ExpressionAst &value_ast, Ast const &move_ast,
-    ScopeManager &sm, CompilerMetaData *meta,
+    ScopeManager &sm, CompilerMetaData &meta,
     SymbolMemoryOptions const &options = {}) -> void;
 
   /// "place" (a place of "sym": the whole of it, or one part) taken
@@ -67,7 +67,7 @@ namespace spp::analyse::utils::mem_utils {
   /// held on only some of the paths that met (E8), reported against
   /// "use", the expression reading it.
   SPP_EXP_FUN auto RaiseIfMoved(
-    VariableSymbol const &sym, Ast const &use, Scope const *scope) -> void;
+    VariableSymbol const &sym, Ast const &use, Scope const &scope) -> void;
 
   /// The symbol "meta.AssignmentTarget" names, read in "scope": the
   /// binding a "let" is declaring while its value is checked (not
@@ -78,7 +78,7 @@ namespace spp::analyse::utils::mem_utils {
   /// Whether "holder" is the binding a "let" is declaring: a loan it is given waits until it is declared
   /// ("Loan::Pending", "memory_state::ActivateLoans").
   SPP_EXP_FUN auto IsBeingDeclared(
-    VariableSymbol const *holder, CompilerMetaData const &meta) -> bool;
+    Opt<VariableSymbol const&> holder, CompilerMetaData const &meta) -> bool;
 
   /// The assignment target a "ret" analyses its value with ("$ret", a name no source can write): what the value
   /// lends leaves the function, which "IntoReturn" tells its checks.

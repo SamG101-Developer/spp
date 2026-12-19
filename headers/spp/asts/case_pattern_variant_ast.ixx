@@ -23,14 +23,14 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantAst : Ast {
   /// reimplemented in all the other patterns, but due to a GCC
   /// modules bug, it must be defined here too.
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Case patterns can introduce variables via bindings. This
   /// conversion introduces all required bindings into scope,
   /// including nested ones, and is overridden on the different
   /// destructuring patterns.
   virtual auto ConvToVar(
-    CompilerMetaData *meta) -> Unique<LocalVariableAst>;
+    CompilerMetaData &meta) -> Unique<LocalVariableAst>;
 
   /// Whether this pattern takes a value out of what it is
   /// matched against, rather than only testing it. A name binds

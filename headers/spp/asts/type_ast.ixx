@@ -79,9 +79,9 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   /// The symbol this type names where types are being analysed
   /// ("_AnalysisScope"), read here and held with its written
   /// convention. A nested type finds its own ("TypePostfixExpressionAst").
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// A type has no convention unless it is a borrow
   /// ("TypeUnaryExpressionAst" overrides these).
@@ -97,13 +97,13 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   SPP_ATTR_NODISCARD auto IsCompilerGeneratedType() const -> bool override;
 
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+    ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// A type written as a value is a zero type's one value ("None"),
   /// so it is resolved and generated as the object initializer of
   /// itself it stands for.
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// A copy of this type that reports "written"'s source span as
   /// its own position. For a type rebuilt from its symbol (a
@@ -148,7 +148,7 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
 protected:
   /// Where a type is resolved: the scope a qualified name is being
   /// analysed in ("TypeAnalysisTypeScope"), else the current one.
-  SPP_ATTR_NODISCARD static auto _AnalysisScope(ScopeManager const *sm, CompilerMetaData const *meta) -> Scope*;
+  SPP_ATTR_NODISCARD static auto _AnalysisScope(ScopeManager const &sm, CompilerMetaData const &meta) -> Scope*;
 
   mutable Shared<TypeAst> _CachedWithoutGns;
   mutable TypeId _StampedTypeId = nullptr;

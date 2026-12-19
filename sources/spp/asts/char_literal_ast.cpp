@@ -85,7 +85,7 @@ auto spp::asts::CharLiteralAst::ToString() const -> Str {
 }
 
 auto spp::asts::CharLiteralAst::Stage7_AnalyseSemantics(
-  ScopeManager *, CompilerMetaData *) -> void {
+  ScopeManager &, CompilerMetaData &) -> void {
   IMPORT_UTILS;
 
   // Exactly one character: an escape ("\n", or "\x0b"), or one UTF-8 scalar.
@@ -104,7 +104,7 @@ auto spp::asts::CharLiteralAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::CharLiteralAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // Decode the char literal token (which includes its surrounding single
   // quotes) into its code point.
   const auto code_point = CppVal();
@@ -128,7 +128,7 @@ auto spp::asts::CharLiteralAst::Stage11_CodeGen(
 }
 
 auto spp::asts::CharLiteralAst::InferType(
-  ScopeManager *, CompilerMetaData *) -> Shared<TypeAst> {
+  ScopeManager &, CompilerMetaData &) -> Shared<TypeAst> {
   // A char literal is either a Char or U8 type, depending on the "b" byte
   // prefix.
   using generate::common_types::U8;
@@ -139,9 +139,9 @@ auto spp::asts::CharLiteralAst::InferType(
 }
 
 auto spp::asts::CharLiteralAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   using namespace generate::common_types_precompiled;
-  return TypeRef::Of(BytePrefix != nullptr ? *U8 : *CHAR, *sm->CurrentScope);
+  return TypeRef::Of(BytePrefix != nullptr ? *U8 : *CHAR, *sm.CurrentScope);
 }
 
 auto spp::asts::CharLiteralAst::CppVal() const -> std::uint32_t {

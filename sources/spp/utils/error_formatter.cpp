@@ -96,16 +96,16 @@ auto spp::utils::errors::ErrorFormatter::Owning(
 }
 
 auto spp::utils::errors::ErrorFormatter::Owning(
-  Ast const *ast) -> ErrorFormatter* {
+  Opt<Ast const&> ast) -> ErrorFormatter* {
   // Map into the error formatter "owning" by the ast's
   // start position.
-  return ast != nullptr ? Owning(ast->PosStart()) : nullptr;
+  return ast.has_value() ? Owning(ast->PosStart()) : nullptr;
 }
 
 auto spp::utils::errors::ErrorFormatter::WithoutSource(
-  Ast const *ast, Str const &tag_message) -> Str {
+  Ast const &ast, Str const &tag_message) -> Str {
   using namespace std::string_literals;
-  return (colex::fg_bright_white & colex::st_bold) + "In generated code: "s + ast->ToString() + " <- "s + tag_message
+  return (colex::fg_bright_white & colex::st_bold) + "In generated code: "s + ast.ToString() + " <- "s + tag_message
     + "\n"s;
 }
 
@@ -237,16 +237,16 @@ auto spp::utils::errors::ErrorFormatter::_RenderQuote(
 }
 
 auto spp::utils::errors::ErrorFormatter::ErrorAst(
-  Ast const *ast, Str &&message, Str &&tag_message) -> Str {
+  Ast const &ast, Str &&message, Str &&tag_message) -> Str {
   return ErrorRawPos(
-    ast->PosStart(), ast->PosEnd() - ast->PosStart(),
+    ast.PosStart(), ast.PosEnd() - ast.PosStart(),
     std::move(message), std::move(tag_message));
 }
 
 auto spp::utils::errors::ErrorFormatter::ErrorAstMinimal(
-  Ast const *ast, Str &&tag_message) -> Str {
+  Ast const &ast, Str &&tag_message) -> Str {
   return ErrorRawPosMinimal(
-    ast->PosStart(), ast->PosEnd() - ast->PosStart(),
+    ast.PosStart(), ast.PosEnd() - ast.PosStart(),
     std::move(tag_message));
 }
 
@@ -283,9 +283,9 @@ auto spp::utils::errors::ErrorFormatter::SpanOfRawPos(
 }
 
 auto spp::utils::errors::ErrorFormatter::SpanOfAst(
-  asts::Ast const *const ast) const
+  Opt<asts::Ast const&> ast) const
   -> SourceSpan {
-  if (ast == nullptr) { return SourceSpan{.File = _FilePath}; }
+  if (not ast.has_value()) { return SourceSpan{.File = _FilePath}; }
   // Forwards into the raw pos overload using the start and ast
   // size.
   return SpanOfRawPos(ast->PosStart(), ast->Size());

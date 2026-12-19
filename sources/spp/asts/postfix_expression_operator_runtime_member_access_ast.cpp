@@ -76,7 +76,7 @@ auto spp::asts::UnboundPack(
   spp::analyse::scopes::ScopeManager const &sm)
   -> spp::analyse::scopes::VariableSymbol const* {
   auto const *const name = lhs.To<spp::asts::IdentifierAst>();
-  auto const *const sym = name != nullptr ? sm.CurrentScope->FindVarSymbol(name) : nullptr;
+  auto const *const sym = name != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(name)) : nullptr;
   return sym != nullptr and sym->Pack.has_value() and sym->Pack->Open ? sym : nullptr;
 }
 
@@ -133,7 +133,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ToString() cons
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Already rewritten against a forwarded-to value by an
@@ -145,7 +145,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseS
   // is its one value ("GlobalAlloc.allocate(..)", "None").
   {
     auto const *const lhs_type = Lhs->To<TypeAst>();
-    auto const *const lhs_sym = lhs_type != nullptr ? sm->CurrentScope->FindTypeSymbol(lhs_type) : nullptr;
+    auto const *const lhs_sym = lhs_type != nullptr ? sm.CurrentScope->FindTypeSymbol(FromPtr(lhs_type)) : nullptr;
     RaiseIf<SppMemberAccessStaticOperatorExpectedError>(
       lhs_type != nullptr and not (lhs_sym != nullptr and lhs_sym->IsZeroType()),
       ERR_ARGS(*Lhs, *TokDot, "type"));
@@ -156,33 +156,33 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseS
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexAccess(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // An unbound pack's length is only known per instantiation,
   // where it is a tuple and is checked as one; here it only has
   // an element type. An open tuple ("Tup[Ts]", a variadic
   // parameter as a whole) has no length here either.
-  if (UnboundPack(*Lhs, *sm) != nullptr) { return; }
+  if (UnboundPack(*Lhs, sm) != nullptr) { return; }
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta).WithoutConvention();
-  if (type_compare::IsOpenTuple(lhs_ref, *sm->CurrentScope)) { return; }
+  if (type_compare::IsOpenTuple(lhs_ref, *sm.CurrentScope)) { return; }
 
   // Only a tuple or an array is indexed, within its bounds. The
   // lhs's type is only spelled out for the errors, held in a local:
   // "ERR_ARGS" keeps references, so a temporary would be freed
   // before the error reads it (a call's type is a fresh clone).
-  if (not type_predicates::IsTypeCompTimeIndexable(lhs_ref, *sm->CurrentScope)) {
+  if (not type_predicates::IsTypeCompTimeIndexable(lhs_ref, *sm.CurrentScope)) {
     const auto lhs_type = Lhs->InferType(sm, meta);
     Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*Lhs, *lhs_type, *TokDot));
   }
-  if (const auto n = type_members::IndexBoundOf(lhs_ref, *sm->CurrentScope); *ElementIndex() >= n) {
+  if (const auto n = type_members::IndexBoundOf(lhs_ref, *sm.CurrentScope); *ElementIndex() >= n) {
     const auto lhs_type = Lhs->InferType(sm, meta);
     Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs, *lhs_type, n, *TokDot));
   }
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAccess(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using member_lookup::MemberAccessForm;
 
@@ -190,16 +190,16 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   // type is read: a namespace has none.
   auto const *const lhs_ident = Lhs->To<IdentifierAst>();
   RaiseIf<SppMemberAccessStaticOperatorExpectedError>(
-    lhs_ident != nullptr and sm->CurrentScope->FindVarSymbol(lhs_ident) == nullptr
-      and sm->CurrentScope->FindNsSymbol(lhs_ident) != nullptr,
+    lhs_ident != nullptr and sm.CurrentScope->FindVarSymbol(FromPtr(lhs_ident)) == nullptr
+      and sm.CurrentScope->FindNsSymbol(FromPtr(lhs_ident)) != nullptr,
     ERR_ARGS(*Lhs, *TokDot, "namespace"));
 
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-  if (lhs_ref.Symbol == nullptr) { Ice(*Lhs, *sm->CurrentScope, "member access on a value whose type has no symbol"); }
+  if (lhs_ref.Symbol == nullptr) { Ice(*Lhs, *sm.CurrentScope, "member access on a value whose type has no symbol"); }
 
   // A "dyn" value is known only as the type it is written over ("W" for "dyn W"), so its members are that type's own:
   // nothing the real type adds, and nothing forwarded, which would reach it as a plain "W".
-  auto const *const owner = type_members::MemberOwnerOf(lhs_ref, *sm->CurrentScope);
+  auto const *const owner = type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope);
   const auto via_dyn = owner != lhs_ref.Symbol;
 
   // Declared nowhere on the type (supers included): reached by
@@ -208,7 +208,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   // means the operand is no "Try" type.
   const auto declaring = member_lookup::ScopesDeclaringVar(*owner->LinkedScope, *Name);
   if (declaring.empty()) {
-    auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, Name.get()) : nullptr;
+    auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, FromPtr(Name.get())) : nullptr;
     if (fwd_call != nullptr) {
       _MappedFwd = MakeShared<PostfixExpressionAst>(
         std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name));
@@ -219,7 +219,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
       const auto lhs_type = Lhs->InferType(sm, meta);
       Raise<SppExpressionNotTryError>(ERR_ARGS(*try_op, *lhs_type));
     }
-    member_lookup::RaiseMemberNotFound(*owner, lhs_ref, *Name, MemberAccessForm::Runtime, *sm->CurrentScope);
+    member_lookup::RaiseMemberNotFound(*owner, lhs_ref, *Name, MemberAccessForm::Runtime, *sm.CurrentScope);
   }
 
   // The member, as "." reaches it, for every later read.
@@ -229,8 +229,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   // A method, visible through any block declaring it (not checked
   // for a lowering's own access).
   if (not Source.Lowered) {
-    if (auto *const method = member_lookup::CheckMethodVisible(*owner->LinkedScope, *Name, *sm, *meta)) {
-      lsp::resolution_index::RecordVariable(*Name, *sm, *meta, method);
+    if (auto *const method = member_lookup::CheckMethodVisible(*owner->LinkedScope, *Name, sm, meta)) {
+      lsp::resolution_index::RecordVariable(*Name, sm, meta, FromPtr(method));
     }
   }
 
@@ -247,17 +247,17 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
 
   // A field's place depends on the real type, so it cannot be read through a "dyn" one; only methods can be called.
   if (via_dyn and not runtime_members.empty()) {
-    const auto dyn_type = lhs_ref.WithoutConvention().AstIn(*sm->CurrentScope)->ToString();
+    const auto dyn_type = lhs_ref.WithoutConvention().AstIn(*sm.CurrentScope)->ToString();
     Raise<SppDynFieldAccessError>(ERR_ARGS(*Name, dyn_type));
   }
   if (auto *const member = member_lookup::CheckClosestMember(
-    member_lookup::ClosestScopes(runtime_members), *Name, *sm, *meta); member != nullptr) {
-    lsp::resolution_index::RecordVariable(*Name, *sm, *meta, member);
+    member_lookup::ClosestScopes(runtime_members), *Name, sm, meta); member != nullptr) {
+    lsp::resolution_index::RecordVariable(*Name, sm, meta, FromPtr(member));
   }
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
   // A member reached by forwarding lives on the forwarded-to
@@ -271,11 +271,11 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen
   const auto field_ptr = FieldPtr(sm, meta, ctx);
   if (field_ptr == nullptr) { return nullptr; }
   const auto field_llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
-  return ctx->Builder.CreateLoad(field_llvm_type, field_ptr, "member_access.field");
+  return ctx.Builder.CreateLoad(field_llvm_type, field_ptr, "member_access.field");
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::FieldPtr(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   if (_MappedFwd != nullptr) { return codegen::LlvmPlaceAddr(*_MappedFwd, sm, meta, ctx); }
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
@@ -285,14 +285,14 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::FieldPtr(
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
-  analyse::scopes::TypeRef const &lhs_ref, ScopeManager *sm, CompilerMetaData *meta,
-  LlvmCtx *ctx) -> llvm::Value* {
+  analyse::scopes::TypeRef const &lhs_ref, ScopeManager &sm, CompilerMetaData &meta,
+  LlvmCtx &ctx) -> llvm::Value* {
   // The address of the object the field is in: for "a.b.c", that
   // of "a.b". A place has one ("LlvmAddrOf": a symbol's storage,
   // a field's, what a borrow or a deref "p@" points at), so a write
   // through it ("p@.a = 1") reaches the object itself.
-  if (IsRuntimeMemberAccess(Lhs) or IsDeref(Lhs) or lhs_ref.IsBorrowed()
-    or sm->CurrentScope->FindVarSymbolOutermost(*Lhs).first != nullptr) {
+  if (IsRuntimeMemberAccess(*Lhs) or IsDeref(*Lhs) or lhs_ref.IsBorrowed()
+    or sm.CurrentScope->FindVarSymbolOutermost(*Lhs).first != nullptr) {
     return codegen::LlvmAddrOf(*Lhs, sm, meta, ctx);
   }
 
@@ -302,7 +302,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   const auto llvm_type = lhs_ref.Symbol->LlvmInfo->LlvmType;
   SPP_ASSERT(llvm_type != nullptr);
   const auto temp = codegen::LlvmEntryAlloca(llvm_type, "temp.member_access.lhs", ctx);
-  ctx->Builder.CreateStore(Lhs->Stage11_CodeGen(sm, meta, ctx), temp);
+  ctx.Builder.CreateStore(Lhs->Stage11_CodeGen(sm, meta, ctx), temp);
   if (DropsReceiverRest.has_value()) {
     codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *DropsReceiverRest, ctx);
   }
@@ -310,8 +310,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
-  analyse::scopes::TypeRef const &lhs_ref, llvm::Value *base_ptr, ScopeManager *sm,
-  codegen::LlvmCtx *ctx) -> llvm::Value* {
+  analyse::scopes::TypeRef const &lhs_ref, llvm::Value *base_ptr, ScopeManager &sm,
+  codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Indexed through the object's own type, not a borrow's pointer
   // type.
   IMPORT_UTILS;
@@ -331,14 +331,14 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
       "member_access.field_ptr", ctx);
   }
   const auto is_array = type_predicates::IsTypeArray(
-    TypeRef::ForKindCheck(owner, *sm->CurrentScope), *sm->CurrentScope);
+    TypeRef::ForKindCheck(owner, *sm.CurrentScope), *sm.CurrentScope);
   return codegen::EmitPartPtr(
     llvm_type, *owner.LlvmInfo, base_ptr, *index, is_array,
     "member_access.elem_ptr", ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -354,22 +354,22 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTim
 
   // Numeric index access, of a tuple or an array.
   if (const auto index = ElementIndex(); index.has_value()) {
-    auto const *const tup = meta->CompTimeResult->To<TupleLiteralAst>();
-    auto const *const arr = meta->CompTimeResult->To<ArrayLiteralExplicitElementsAst>();
+    auto const *const tup = meta.CompTimeResult->To<TupleLiteralAst>();
+    auto const *const arr = meta.CompTimeResult->To<ArrayLiteralExplicitElementsAst>();
     if (tup != nullptr or arr != nullptr) {
       auto const &elems = tup != nullptr ? tup->Elems : arr->Elems;
-      meta->CompTimeResult = AstClone(elems[*index]);
+      meta.CompTimeResult = AstClone(elems[*index]);
       return;
     }
   }
 
   // Handle normal attribute access (for objects).
-  const auto cmp_obj = meta->CompTimeResult->To<ObjectInitializerAst>();
-  meta->CompTimeResult = comp_time_intrinsics::GetCompTimeAttrValue(cmp_obj, Name.get());
+  const auto cmp_obj = meta.CompTimeResult->To<ObjectInitializerAst>();
+  meta.CompTimeResult = comp_time_intrinsics::GetCompTimeAttrValue(*cmp_obj, *Name);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   //
   IMPORT_UTILS;
 
@@ -380,11 +380,11 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferType(
   // Named from its identity ("InferTypeRef"), which means
   // the same in any scope; the field's written type names
   // the owner's parameters.
-  return InferTypeRef(sm, meta).AstIn(*sm->CurrentScope);
+  return InferTypeRef(sm, meta).AstIn(*sm.CurrentScope);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // As "InferType": forwarded to the rewritten access, and
   // an element of a tuple or an array read off the left-hand
   // side's arguments; a named field is its type's symbol,
@@ -399,18 +399,18 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
     // An open pack's element is what the pack declares each to be, with its convention, read through the symbol it
     // names (so a "Self" in it is resolved here, not wherever a callee reads it); never off the open tuple, whose
     // element for a pack of one type is its hidden length parameter.
-    if (auto const *const pack = UnboundPack(*Lhs, *sm); pack != nullptr) {
+    if (auto const *const pack = UnboundPack(*Lhs, sm); pack != nullptr) {
       auto const &element = pack->Pack->Element;
       auto const *const conv = element->GetConvention();
       return TypeRef::Of(
-        *sm->CurrentScope->FindTypeSymbol(element.get())->AsBound(), *sm->CurrentScope,
+        *sm.CurrentScope->FindTypeSymbol(FromPtr(element.get()))->AsBound(), *sm.CurrentScope,
         conv != nullptr ? Opt<ConventionTag>(conv->Tag()) : Nullopt);
     }
     const auto lhs_ref = Lhs->InferTypeRef(sm, meta).WithoutConvention();
-    if (type_compare::IsOpenTuple(lhs_ref, *sm->CurrentScope)) {
-      return type_compare::OpenTupleElement(lhs_ref, *index, *sm->CurrentScope);
+    if (type_compare::IsOpenTuple(lhs_ref, *sm.CurrentScope)) {
+      return type_compare::OpenTupleElement(lhs_ref, *index, *sm.CurrentScope);
     }
-    return type_members::GetNthTypeOfIndexableType(*index, lhs_ref, *sm->CurrentScope);
+    return type_members::GetNthTypeOfIndexableType(*index, lhs_ref, *sm.CurrentScope);
   }
 
   // Read where the field is declared for this instance: its
@@ -419,12 +419,12 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_Resolve(
-  ScopeManager *sm, CompilerMetaData *meta) -> VariableSymbol* {
+  ScopeManager &sm, CompilerMetaData &meta) -> VariableSymbol* {
   //
   IMPORT_UTILS;
   if (_Owner != nullptr) { return _Member; }
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-  _Owner = type_members::MemberOwnerOf(lhs_ref, *sm->CurrentScope);
+  _Owner = type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope);
   _Member = member_lookup::MemberOf(*_Owner->LinkedScope, *Name, member_lookup::MemberAccessForm::Runtime);
   return _Member;
 }

@@ -18,7 +18,7 @@ spp::parse::ParserBase::ParserBase(Vec<lex::RawToken> tokens,
   _TokensLen(_Tokens.size()),
   _ErrorBuilder(MakeUnique<errors::SyntacticErrorBuilder<errors::SppSyntaxError>>()),
   _ErrorFormatter(error_formatter ? error_formatter : MakeShared<utils::errors::ErrorFormatter>(_Tokens, "<temp>")) {
-  _ErrorBuilder->WithErrorFormatter(_ErrorFormatter.get());
+  _ErrorBuilder->WithErrorFormatter(*_ErrorFormatter);
 
   // Filled from the end, each entry the next one's unless its own token is the kind skipped.
   const auto n = static_cast<std::uint32_t>(_TokensLen);

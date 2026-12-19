@@ -25,12 +25,12 @@ namespace spp::analyse::utils::sup_blocks {
   /// or "sup X ext Y { .. }" (a method's own "sup $m ext
   /// FunXxx" included).
   SPP_EXP_FUN auto IsSupBlock(
-    Ast const *node) -> bool;
+    Opt<Ast const&> node) -> bool;
 
   /// Whether "node" is a "sup" block as written: not a method's
   /// own "sup $m ext FunXxx".
   SPP_EXP_FUN auto IsWrittenSupBlock(
-    Ast const *node) -> bool;
+    Opt<Ast const&> node) -> bool;
 
   /// The "sup" block "scope" is in (itself included) as written:
   /// a method's own "sup $m ext FunXxx" block is passed over
@@ -91,5 +91,5 @@ namespace spp::analyse::utils::sup_blocks {
   /// where an error points. Answers the base symbol.
   SPP_EXP_FUN auto LoadTarget(
     Ast const &block, Shared<TypeAst> &name, bool files_nested_mock,
-    ScopeManager &sm, CompilerMetaData *meta) -> TypeSymbol*;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol*;
 }

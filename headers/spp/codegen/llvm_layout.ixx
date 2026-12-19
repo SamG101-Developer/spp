@@ -13,7 +13,7 @@ namespace spp::codegen {
   /// it re-orders the members to minimise padding and so the overall object
   /// size. Returns the sorted types, and an index map for the class prototype.
   SPP_EXP_FUN auto SortMembersForSppLayout(
-    Vec<llvm::Type*> const &field_types, LlvmCtx const *ctx)
+    Vec<llvm::Type*> const &field_types, LlvmCtx const &ctx)
     -> Pair<Vec<llvm::Type*>, Map<std::size_t, std::size_t>>;
 
   /// Translate an attribute's declaration index into the physical field index
@@ -32,5 +32,5 @@ namespace spp::codegen {
   /// ("GetPhysicalFieldIndex").
   SPP_EXP_FUN auto EmitPartPtr(
     llvm::Type *owner_ty, LlvmTypeSymbolInfo const &owner_info, llvm::Value *ptr,
-    std::size_t index, bool is_array, llvm::Twine const &label, LlvmCtx *ctx) -> llvm::Value*;
+    std::size_t index, bool is_array, llvm::Twine const &label, LlvmCtx &ctx) -> llvm::Value*;
 }

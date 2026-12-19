@@ -95,7 +95,7 @@ namespace spp::analyse::scopes {
 
   /// "id" read where "scope" reads it: as it is in its own symbol's ("owner") scope, else through the scope's bindings.
   static auto ReadIdIn(
-    TypeSymbol const *owner, TypeId id, Scope const &scope) -> TypeId;
+    Opt<TypeSymbol const&> owner, TypeId id, Scope const &scope) -> TypeId;
 
   /// What "TypeRef::Of" and "TypeRef::ForKindCheck" start from for a symbol: its bare identity read in "scope", and
   /// the symbol with an alias opened to its target ("make": the target's instance made if missing).
@@ -123,7 +123,7 @@ namespace spp::analyse::scopes {
   /// on "Rc" only reaches "Rc[S32]" along the "DerivesFromSymbol"
   /// chain ("IsZeroType", "IsMustUse", thread safety).
   static auto DirectMarker(
-    TypeSymbol const *sym, bool TypeSymbol::TypeMarkers::*flag) -> bool;
+    TypeSymbol const &sym, bool TypeSymbol::TypeMarkers::*flag) -> bool;
 
   /// Whether a generic parameter was declared as "T: ThreadSafe"
   /// constrained, which is the only thing that can make an
@@ -132,7 +132,7 @@ namespace spp::analyse::scopes {
     TypeSymbol const &sym) -> bool;
 
   static auto IsThreadSafeRec(
-    TypeSymbol const *sym,
+    Opt<TypeSymbol const&> sym,
     spp::Set<TypeSymbol const*> &seen)
     -> bool;
 
@@ -151,7 +151,7 @@ namespace spp::analyse::scopes {
     -> bool;
 
   static auto CanHoldBorrowsRec(
-    TypeSymbol const *sym,
+    Opt<TypeSymbol const&> sym,
     spp::Set<TypeSymbol const*> &seen)
     -> bool;
 
@@ -169,13 +169,13 @@ auto spp::analyse::scopes::NextTypeSymbolSerial() -> std::uint64_t {
 }
 
 auto spp::analyse::scopes::ReadIdIn(
-  TypeSymbol const *owner, const TypeId id, Scope const &scope) -> TypeId {
-  return owner != nullptr and owner->LinkedScope == &scope ? id : scope.ReadIn(id);
+  Opt<TypeSymbol const&> owner, const TypeId id, Scope const &scope) -> TypeId {
+  return owner.has_value() and owner->LinkedScope == &scope ? id : scope.ReadIn(id);
 }
 
 auto spp::analyse::scopes::OpenSymbolIn(
   TypeSymbol const &sym, Scope const &scope, const bool make) -> Pair<TypeId, TypeSymbol*> {
-  const auto id = ReadIdIn(&sym, BareOf(scope.TypeIdOfSymbol(sym)), scope);
+  const auto id = ReadIdIn(sym, BareOf(scope.TypeIdOfSymbol(sym)), scope);
   return {id, sym.Alias != nullptr ? sym.AliasTarget(scope, make) : const_cast<TypeSymbol*>(&sym)};
 }
 
@@ -209,7 +209,7 @@ auto spp::analyse::scopes::FindOrMakeTypeSymbol(
   Scope const &scope, TypeAst const &type) -> TypeSymbol* {
   // Find the type symbol. If there is type symbol for the type name, then
   // return it.
-  if (const auto sym = scope.FindTypeSymbol(&type); sym != nullptr) {
+  if (const auto sym = scope.FindTypeSymbol(type); sym != nullptr) {
     return sym;
   }
 
@@ -243,10 +243,10 @@ auto spp::analyse::scopes::FindOrMakeTypeSymbol(
 }
 
 auto spp::analyse::scopes::DirectMarker(
-  TypeSymbol const *sym, bool TypeSymbol::TypeMarkers::*flag) -> bool {
+  TypeSymbol const &sym, bool TypeSymbol::TypeMarkers::*flag) -> bool {
   // Look at a symbol and move through its derivations to check
   // the "flag", such as thread safety etc.
-  for (auto const *s = sym; s != nullptr; s = s->DerivesFromSymbol.get()) {
+  for (auto const *s = &sym; s != nullptr; s = s->DerivesFromSymbol.get()) {
     if (s->Markers.*flag) { return true; }
   }
   return false;
@@ -270,7 +270,7 @@ auto spp::analyse::scopes::HasThreadSafeConstraint(
 }
 
 auto spp::analyse::scopes::IsThreadSafeRec(
-  TypeSymbol const *sym,
+  Opt<TypeSymbol const&> sym,
   spp::Set<TypeSymbol const*> &seen)
   -> bool {
   using spp::analyse::utils::type_members::GetAllAttrs;
@@ -279,11 +279,11 @@ auto spp::analyse::scopes::IsThreadSafeRec(
   // A symbol that could not be resolved is not evidence
   // of a hazard. A type reached twice ie via a cycle,
   // adds nothing the first visit did not already account for.
-  if (sym == nullptr) { return true; }
-  if (not seen.insert(sym).second) { return true; }
+  if (not sym.has_value()) { return true; }
+  if (not seen.insert(ToPtr(sym)).second) { return true; }
 
   // A hazard stays one however it is wrapped.
-  if (DirectMarker(sym, &TypeSymbol::TypeMarkers::ThreadHazard)) {
+  if (DirectMarker(*sym, &TypeSymbol::TypeMarkers::ThreadHazard)) {
     return false;
   }
 
@@ -297,13 +297,13 @@ auto spp::analyse::scopes::IsThreadSafeRec(
   // instantiated with a hazard.
   if (sym->IsGn()) {
     const auto bound = sym->LinkedSymbol();
-    if (bound != sym and not bound->IsGn()) { return IsThreadSafeRec(bound, seen); }
+    if (bound != ToPtr(sym) and not bound->IsGn()) { return IsThreadSafeRec(*bound, seen); }
     const auto ok = HasThreadSafeConstraint(*sym);
     return ok;
   }
 
   // Unsafe if anything it holds is.
-  return not AnyHeldType(*sym, [&](TypeSymbol const *held) { return not IsThreadSafeRec(held, seen); });
+  return not AnyHeldType(*sym, [&](TypeSymbol const *held) { return not IsThreadSafeRec(FromPtr(held), seen); });
 }
 
 auto spp::analyse::scopes::IsCompilerKind(
@@ -315,7 +315,7 @@ auto spp::analyse::scopes::IsCompilerKind(
   const auto scope = sym.LinkedScope;
   if (sym.Name == nullptr or scope == nullptr or sym.Type == nullptr) { return false; }
   return genex::any_of(known, [&](auto const &kind) {
-    const auto kind_sym = scope->FindTypeSymbol(kind.get());
+    const auto kind_sym = scope->FindTypeSymbol(FromPtr(kind.get()));
     return kind_sym != nullptr and kind_sym->Type == sym.Type;
   });
 }
@@ -354,14 +354,14 @@ auto spp::analyse::scopes::AnyHeldType(
 }
 
 auto spp::analyse::scopes::CanHoldBorrowsRec(
-  TypeSymbol const *sym,
+  Opt<TypeSymbol const&> sym,
   spp::Set<TypeSymbol const*> &seen)
   -> bool {
   using namespace spp::asts::generate::common_types_precompiled;
 
   // An unresolved type could be anything. A type reached twice (a cycle) adds nothing to its first visit.
-  if (sym == nullptr) { return true; }
-  if (not seen.insert(sym).second) { return false; }
+  if (not sym.has_value()) { return true; }
+  if (not seen.insert(ToPtr(sym)).second) { return false; }
 
   // Borrows are second class: only a closure's environment (any function value, a "$" mock included), a coroutine's
   // frame or a future can carry one.
@@ -370,11 +370,11 @@ auto spp::analyse::scopes::CanHoldBorrowsRec(
   // A bound generic answers as what it is bound to; an unbound one could be a closure.
   if (sym->IsGn()) {
     const auto bound = sym->LinkedSymbol();
-    if (bound != sym and not bound->IsGn()) { return CanHoldBorrowsRec(bound, seen); }
+    if (bound != ToPtr(sym) and not bound->IsGn()) { return CanHoldBorrowsRec(*bound, seen); }
     return true;
   }
 
-  return AnyHeldType(*sym, [&](TypeSymbol const *held) { return CanHoldBorrowsRec(held, seen); });
+  return AnyHeldType(*sym, [&](TypeSymbol const *held) { return CanHoldBorrowsRec(FromPtr(held), seen); });
 }
 
 auto spp::analyse::scopes::Gns() -> GnRegistry& {
@@ -534,7 +534,7 @@ auto spp::analyse::scopes::NameTypeIdOf(
   if (sym.Kind == TypeKind::Self) { return ParamTypeId(0); }
   if (sym.InstanceOf != nullptr and sym.Id != nullptr) { return sym.Id; }
   auto key = TypeKey();
-  key.PushSymbol(&sym);
+  key.PushSymbol(sym);
   return InternTypeKey(std::move(key));
 }
 
@@ -609,11 +609,11 @@ auto spp::analyse::scopes::TypeSymbol::_IsCopyable(bool &settled) const -> bool 
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsZeroType() const -> bool {
-  return DirectMarker(this, &TypeSymbol::TypeMarkers::ZeroType);
+  return DirectMarker(*this, &TypeSymbol::TypeMarkers::ZeroType);
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsMustUse() const -> bool {
-  return DirectMarker(this, &TypeSymbol::TypeMarkers::MustUse);
+  return DirectMarker(*this, &TypeSymbol::TypeMarkers::MustUse);
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsGn() const -> bool {
@@ -643,12 +643,12 @@ auto spp::analyse::scopes::TypeSymbol::IsThreadSafe() const -> bool {
   // a handful of times per program rather than once per
   // type comparison.
   auto seen = Set<TypeSymbol const*>();
-  return IsThreadSafeRec(this, seen);
+  return IsThreadSafeRec(*this, seen);
 }
 
 auto spp::analyse::scopes::TypeSymbol::CanHoldBorrows() const -> bool {
   auto seen = Set<TypeSymbol const*>();
-  return CanHoldBorrowsRec(this, seen);
+  return CanHoldBorrowsRec(*this, seen);
 }
 
 auto spp::analyse::scopes::VariableSymbol::IsGn() const -> bool {
@@ -839,7 +839,7 @@ auto spp::analyse::scopes::TypeSymbol::AliasTarget(
   // "sup A", read in "Vec", is "Vec[A=A]").
   const auto read = [make](Scope const *where, TypeAst const &resolved) -> TypeSymbol* {
     if (where == nullptr) { return nullptr; }
-    return make ? FindOrMakeTypeSymbol(*where, resolved) : where->FindTypeSymbol(&resolved);
+    return make ? FindOrMakeTypeSymbol(*where, resolved) : where->FindTypeSymbol(resolved);
   };
   return FollowChain(const_cast<TypeSymbol*>(this), [&](TypeSymbol const *s) -> TypeSymbol* {
     if (s->Alias == nullptr or s->Alias->Resolved == nullptr) { return nullptr; }
@@ -871,7 +871,7 @@ auto spp::analyse::scopes::TypeSymbol::AliasTargetId(
   // The alias's own parameters bound to the arguments; an enclosing block's, which the target can name too, are left.
   // Qualified: GCC ICEs ("lookup_mark") on the unqualified lookup from this member.
   const auto params = spp::analyse::scopes::ParamsDeclaredBy(*Alias->Params);
-  return SubstituteTypeId(target, spp::analyse::scopes::BindingsOfArgs(args, &params));
+  return SubstituteTypeId(target, spp::analyse::scopes::BindingsOfArgs(args, params));
 }
 
 auto spp::analyse::scopes::TypeSymbol::UseTarget() const -> TypeSymbol* {
@@ -948,7 +948,7 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
 
     // A generic owner ("sup [T] A[T]", or "sup Str" over a
     // defaulted "Str[A]") keeps the bare name.
-    const auto owner_name = AstName(sup_node);
+    const auto owner_name = AstName(*sup_node);
     const auto owner_gn = owner_name->LastTypePart()->GnArgGroup.get();
     if (owner_gn != nullptr and not owner_gn->Args.empty()) { return Name; }
     const auto owner_sym = LinkedScope->Parent->FindHeadSymbol(*owner_name);
@@ -1083,26 +1083,26 @@ auto spp::analyse::scopes::TypeSymbol::GnSelfId() const -> TypeId {
 
 /// [CHECKED]
 spp::analyse::scopes::TypeRef::TypeRef(
-  TypeSymbol *resolved,
+  Opt<TypeSymbol&> resolved,
   const TypeId id,
   const ConventionTag conv,
   const bool never) :
-  Symbol(resolved),
+  Symbol(ToPtr(resolved)),
   Conv(conv),
   IsNever(never),
-  Id(resolved != nullptr ? BareOf(id) : nullptr) {
+  Id(resolved.has_value() ? BareOf(id) : nullptr) {
 }
 
 /// [CHECKED]
 auto spp::analyse::scopes::TypeRef::FromId(
-  Scope const &scope, const TypeId id, TypeSymbol *open, const ConventionTag conv,
+  Scope const &scope, const TypeId id, Opt<TypeSymbol&> open, const ConventionTag conv,
   const bool never, const OnMissing missing) -> TypeRef {
   // Find the type symbol by its id (as long as it doesn't
   // contain "Self"). Make the symbol if it's missing and
   // the flag allows creation.
   auto sym = id != nullptr and not id->HasSelf ? scope.FindTypeSymbolById(id) : nullptr;
   if (missing == OnMissing::Make and sym == nullptr and id != nullptr
-    and not id->HasSelf and open != nullptr and open->Alias == nullptr and open->InstanceOf != nullptr
+    and not id->HasSelf and open.has_value() and open->Alias == nullptr and open->InstanceOf != nullptr
     and open->Kind == TypeKind::Cls and HeaderOf(id).IsInstance()) {
     ignore = MakeOnRead(scope, id);
     sym = scope.FindTypeSymbolById(id);
@@ -1111,7 +1111,7 @@ auto spp::analyse::scopes::TypeRef::FromId(
   // Build the type ref from the symbol and the carried
   // flags.
   return TypeRef(
-    sym != nullptr ? sym : missing == OnMissing::Null ? nullptr : open,
+    FromPtr(sym != nullptr ? sym : missing == OnMissing::Null ? nullptr : ToPtr(open)),
     id, conv, never);
 }
 
@@ -1123,7 +1123,7 @@ auto spp::analyse::scopes::TypeRef::Of(
   // and made.
   if (const auto id = scope.TypeIdOf(type); id != nullptr and not id->HasSelf) {
     if (auto *const sym = scope.FindTypeSymbolById(id); sym != nullptr) {
-      return TypeRef(sym, id, static_cast<ConventionTag>(HeaderOf(id).Conv), type.IsNeverType());
+      return TypeRef(FromPtr(sym), id, static_cast<ConventionTag>(HeaderOf(id).Conv), type.IsNeverType());
     }
   }
 
@@ -1134,8 +1134,8 @@ auto spp::analyse::scopes::TypeRef::Of(
   // Build the type ref from the newly created "found",
   // which is a found or monomorphised
   return FromId(
-    scope, scope.TypeIdOf(type), found->AliasTarget(scope),
-    found->HeldConvention(&type), type.IsNeverType());
+    scope, scope.TypeIdOf(type), FromPtr(found->AliasTarget(scope)),
+    found->HeldConvention(type), type.IsNeverType());
 }
 
 /// [CHECKED]
@@ -1146,7 +1146,7 @@ auto spp::analyse::scopes::TypeRef::Of(
   // The bare identity here and the symbol with its alias opened, then the instance "FromId" finds (or makes).
   const auto [id, open] = OpenSymbolIn(sym, scope, true);
   return FromId(
-    scope, id, open, conv.value_or(id != nullptr ? static_cast<ConventionTag>(HeaderOf(id).Conv) : sym.HeldConvention()),
+    scope, id, FromPtr(open), conv.value_or(id != nullptr ? static_cast<ConventionTag>(HeaderOf(id).Conv) : sym.HeldConvention()),
     sym.Name != nullptr and sym.Name->IsNeverType(), missing);
 }
 
@@ -1165,7 +1165,7 @@ auto spp::analyse::scopes::TypeRef::Of(
   // Call into the "FromId" function with the "null" flag
   // for a non-existing symbol; this is purely an accessor.
   auto ref = FromId(
-    scope, id, nullptr, conv.value_or(own_conv),
+    scope, id, Nullopt, conv.value_or(own_conv),
     never.value_or(false), OnMissing::Null);
 
   // Unless given, "!" is read off the identity ("IsNeverId").
@@ -1190,14 +1190,14 @@ auto spp::analyse::scopes::TypeRef::FindOrMake(
   if (found == nullptr and not id->HasSelf and head.IsInstance()) {
     found = MakeOnRead(scope, id);
   }
-  return found != nullptr ? TypeRef(found, id, ref.Conv, ref.IsNever) : ref;
+  return found != nullptr ? TypeRef(FromPtr(found), id, ref.Conv, ref.IsNever) : ref;
 }
 
 auto spp::analyse::scopes::TypeRef::ForKindCheck(
   TypeSymbol const &sym, Scope const &scope) -> TypeRef {
   // "Template" reads only the identity and the symbol, so the instantiation filed under it is not looked up.
   const auto [id, open] = OpenSymbolIn(sym, scope, false);
-  return TypeRef(open, id, ConventionTag::MOV, false);
+  return TypeRef(FromPtr(open), id, ConventionTag::MOV, false);
 }
 
 auto spp::analyse::scopes::TypeRef::ForKindCheck(
@@ -1221,12 +1221,12 @@ auto spp::analyse::scopes::TypeRef::ReadIn(
   // Read a type ref into another scope, using the scope's
   // bindings to canon it. Skip a canon if not required.
   if (Id == nullptr) { return *this; }
-  const auto id = ReadIdIn(Symbol, Id, scope);
+  const auto id = ReadIdIn(FromPtr(Symbol), Id, scope);
 
   // Use the new id to build a type ref from the "FromId"
   // method.
   return FromId(
-    scope, id, Symbol, Conv, IsNever, missing);
+    scope, id, FromPtr(Symbol), Conv, IsNever, missing);
 }
 
 /// [CHECKED]
@@ -1238,7 +1238,7 @@ auto spp::analyse::scopes::TypeRef::Substitute(
   // flag etc).
   if (Id == nullptr) { return *this; }
   return FromId(
-    scope, SubstituteTypeId(Id, subst), Symbol, Conv,
+    scope, SubstituteTypeId(Id, subst), FromPtr(Symbol), Conv,
     IsNever, missing);
 }
 
@@ -1287,7 +1287,7 @@ auto spp::analyse::scopes::PrecompiledTemplate(
 
   // Find the template symbol from the scope, and map through
   // its alias target if it has one. Nullptr guard for safety.
-  auto sym = scope.FindTypeSymbol(&tmpl);
+  auto sym = scope.FindTypeSymbol(tmpl);
   if (sym == nullptr) { return nullptr; }
   // Nothing is made: this backs "TypeRef::IsA", which kind
   // checks call while the "sup" scopes attach.
@@ -1365,10 +1365,10 @@ auto spp::analyse::scopes::VariableSymbol::TypeRefIn(
 }
 
 auto spp::analyse::scopes::TypeSymbol::HeldConvention(
-  TypeAst const *written) const -> ConventionTag {
+  Opt<TypeAst const&> written) const -> ConventionTag {
   // Pull the convention from the "written" if it has one,
   // otherwise the symbol's convention for the generic types.
-  if (written != nullptr and written->GetConvention() != nullptr) {
+  if (written.has_value() and written->GetConvention() != nullptr) {
     return written->GetConvention()->Tag();
   }
 

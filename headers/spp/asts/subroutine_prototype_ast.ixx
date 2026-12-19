@@ -34,7 +34,7 @@ SPP_EXP_CLS struct spp::asts::SubroutinePrototypeAst final : FunctionPrototypeAs
   SPP_ATTR_NODISCARD auto IsCoroutine() const -> bool override;
 
 protected:
-  auto _AfterBody(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto _AfterBody(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:
   SPP_ATTR_NODISCARD auto _CloneWithImpl(

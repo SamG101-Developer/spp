@@ -7,6 +7,17 @@
 // only the syntactic macros use them, only one test file uses those, and importing them here made the other ~120
 // translation units build the parser to run a semantic test. See "test_macros_parse.hpp".
 import spp.analyse.errors.semantic_error;
+import spp.utils.types;
+
+// gtest takes beman's optional for a container (it has begin and end) and
+// fails to print it; this prints it as std::optional would be.
+namespace beman::optional {
+  template <typename T>
+  auto PrintTo(optional<T> const &x, std::ostream *os) -> void {
+    if (x.has_value()) { *os << ::testing::PrintToString(*x); }
+    else { *os << "Nullopt"; }
+  }
+}
 
 namespace spp_test {
   /// The error formatter colours its output; strip the escapes

@@ -102,41 +102,41 @@ auto spp::asts::CoroutinePrototypeAst::_CloneWithImpl(
 }
 
 auto spp::asts::CoroutinePrototypeAst::Stage8_AfterParams(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Calling a coroutine stores its parameters and parks before the body runs (generators are lazy), so a generator
   // dropped unresumed is destroyed here, owning every parameter it took by value.
   IMPORT_UTILS;
-  _OwnedAtStart = drop_utils::OwnedAtSuspend(*this, *sm, meta);
+  _OwnedAtStart = drop_utils::OwnedAtSuspend(*this, sm, meta);
 }
 
 auto spp::asts::CoroutinePrototypeAst::_BeforeBody(
-  ScopeManager *sm, CompilerMetaData *) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   // Check the return type superimposes the generator type, before the body reads its yield type.
   IMPORT_UTILS;
   const auto gen = marker_sups::FindGenSup(
-    TypeRef::Of(*ReturnType, *sm->CurrentScope), *sm->CurrentScope, *ReturnType,
-    [&] { return sm->CurrentScope->FindTypeSymbol(ReturnType.get())->FqName(); }, "coroutine return type");
-  marker_sups::EnforceYieldTypeWithoutGenDone(gen, *sm->CurrentScope, *ReturnType, "coroutine return type");
-  _IsOnce = marker_sups::IsGenOnce(gen, *sm->CurrentScope);
-  _YieldType = marker_sups::GenYieldOf(gen).AstIn(*sm->CurrentScope);
-  _SendRef = MakeShared<TypeRef>(marker_sups::GenSendOf(gen, *sm->CurrentScope));
+    TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope, *ReturnType,
+    [&] { return sm.CurrentScope->FindTypeSymbol(FromPtr(ReturnType.get()))->FqName(); }, "coroutine return type");
+  marker_sups::EnforceYieldTypeWithoutGenDone(gen, *sm.CurrentScope, *ReturnType, "coroutine return type");
+  _IsOnce = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
+  _YieldType = marker_sups::GenYieldOf(gen).AstIn(*sm.CurrentScope);
+  _SendRef = MakeShared<TypeRef>(marker_sups::GenSendOf(gen, *sm.CurrentScope));
 }
 
 auto spp::asts::CoroutinePrototypeAst::_AfterBody(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // A "GenOnce" yields exactly once, and gives back what it yields: a body that can reach its end without a "gen"
   // has nothing to give there. Asked as the lowered function will run it: a subroutine, whose "gen" is its return.
   IMPORT_UTILS;
   if (_IsOnce and not (FfiAnnotation or BuiltinAnnotation or AbstractAnnotation)) {
-    meta->EnclosingFnKind = meta::FnKind::kSubroutine;
+    meta.EnclosingFnKind = meta::FnKind::kSubroutine;
     const auto can_finish = not Impl->Diverges(sm, meta);
-    meta->EnclosingFnKind = meta::FnKind::kCoroutine;
+    meta.EnclosingFnKind = meta::FnKind::kCoroutine;
     RaiseIf<SppGenOnceFinishesWithoutYieldingError>(can_finish, ERR_ARGS(*Impl->FinalMember()));
   }
 }
 
 auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void {
   if (_IsOnce) { return; }
 
   // The coroutine "boot", before the parameters (stored into the frame): what resuming or destroying the generator
@@ -145,24 +145,24 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   const auto llvm_func_target = GetLlvmFn()->Target;
   llvm_func_target->setPresplitCoroutine();
   const auto gen_sup = marker_sups::FindGenSup(
-    TypeRef::Of(*ReturnType, *sm->CurrentScope), *sm->CurrentScope, *ReturnType,
+    TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope, *ReturnType,
     [&] { return ReturnType; }, "coroutine return type");
   codegen::StampCfiCoroutine(*llvm_func_target, gen_sup);
-  const auto entry_bb = ctx->Builder.GetInsertBlock();
+  const auto entry_bb = ctx.Builder.GetInsertBlock();
 
   // Firstly, emit the llvm coroutine intrinsics for the
   // coroutine id, size and begin. These form the "boot"
   // instructions for the coroutine.
-  const auto llvm_size_ty = codegen::TargetSizeType(*ctx->Context);
-  const auto llvm_ptr_ty = ctx->Builder.getPtrTy();
+  const auto llvm_size_ty = codegen::TargetSizeType(*ctx.Context);
+  const auto llvm_ptr_ty = ctx.Builder.getPtrTy();
   const auto llvm_coro_align = codegen::GetLlvmGeneratorFrameAlign(ctx);
 
   // The generator environment holding the yield and send
   // slots, which "gen" and "res" load/store/GEP through.
-  const auto llvm_yield_ty = codegen::GetLlvmTypeOf(TypeRef::Of(*_YieldType, *sm->CurrentScope), ctx);
+  const auto llvm_yield_ty = codegen::GetLlvmTypeOf(TypeRef::Of(*_YieldType, *sm.CurrentScope), ctx);
   const auto llvm_send_ty = codegen::GetLlvmTypeOf(*_SendRef, ctx);
   const auto llvm_gen_state_ty = codegen::CreateLlvmGeneratorStateType(llvm_yield_ty, llvm_send_ty, ctx);
-  const auto llvm_gen_state = ctx->Builder.CreateAlloca(
+  const auto llvm_gen_state = ctx.Builder.CreateAlloca(
     llvm_gen_state_ty, nullptr, "coro.gen.state");
   // The same alignment "GetLlvmGeneratorFrameAlign" reports,
   // because "llvm.coro.promise" reads the promise back out
@@ -179,40 +179,40 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   // by "CoroSplit" once the resume and destroy functions exist,
   // so it stays a null constant here.
   const auto llvm_null_ptr = llvm::ConstantPointerNull::get(llvm_ptr_ty);
-  const auto coro_id = ctx->Builder.CreateIntrinsic(
+  const auto coro_id = ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_id, {}, {llvm_coro_align, llvm_gen_state, llvm_func_target, llvm_null_ptr}, {},
     "coro.id");
 
   // Guard the frame allocation with "llvm.coro.alloc".
-  const auto coro_need_alloc = ctx->Builder.CreateIntrinsic(
+  const auto coro_need_alloc = ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_alloc, {}, {coro_id}, {}, "coro.need.alloc");
 
   const auto dyn_alloc_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.dyn.alloc", llvm_func_target);
+    *ctx.Context, "coro.dyn.alloc", llvm_func_target);
   const auto begin_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.begin.block", llvm_func_target);
-  ctx->Builder.CreateCondBr(coro_need_alloc, dyn_alloc_bb, begin_bb);
+    *ctx.Context, "coro.begin.block", llvm_func_target);
+  ctx.Builder.CreateCondBr(coro_need_alloc, dyn_alloc_bb, begin_bb);
 
   // The size is only known once the frame has been laid out,
   // which is why it is an intrinsic and not a constant here.
   // The frame comes from the runtime's allocator, not the S++
   // allocator types. Todo: stack-only coroutine frames?
-  ctx->Builder.SetInsertPoint(dyn_alloc_bb);
-  const auto coro_size = ctx->Builder.CreateIntrinsic(
+  ctx.Builder.SetInsertPoint(dyn_alloc_bb);
+  const auto coro_size = ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_size, {llvm_size_ty}, {}, {}, "coro.size");
-  const auto coro_alloc_mem = ctx->Builder.CreateCall(
+  const auto coro_alloc_mem = ctx.Builder.CreateCall(
     codegen::SppcMallocFn(ctx), {coro_size}, "coro.alloc.mem");
-  ctx->Builder.CreateBr(begin_bb);
+  ctx.Builder.CreateBr(begin_bb);
 
   // Null on the non-allocating edge: that is what tells llvm the
   // frame was provided rather than allocated, and is the value
   // that survives when the frame is elided into the caller.
-  ctx->Builder.SetInsertPoint(begin_bb);
-  const auto coro_mem = ctx->Builder.CreatePHI(
+  ctx.Builder.SetInsertPoint(begin_bb);
+  const auto coro_mem = ctx.Builder.CreatePHI(
     llvm_ptr_ty, 2, "coro.frame.mem");
   coro_mem->addIncoming(llvm_null_ptr, entry_bb);
   coro_mem->addIncoming(coro_alloc_mem, dyn_alloc_bb);
-  const auto coro_handle = ctx->Builder.CreateIntrinsic(
+  const auto coro_handle = ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_begin, {}, {coro_id, coro_mem}, {}, "coro.begin");
 
   // Create the two blocks that every suspend point branches
@@ -221,29 +221,29 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   // them as targets of its suspend switch long before this
   // function gets to emit them.
   const auto cleanup_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.cleanup");
+    *ctx.Context, "coro.cleanup");
   const auto suspend_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.suspend");
+    *ctx.Context, "coro.suspend");
   const auto final_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.final");
+    *ctx.Context, "coro.final");
 
-  meta->LlvmGenerator = MakeShared<codegen::LlvmGenerator>(coro_handle);
-  meta->LlvmGenerator->CleanupBlock = cleanup_bb;
-  meta->LlvmGenerator->SuspendBlock = suspend_bb;
-  meta->LlvmGenerator->FinalBlock = final_bb;
-  meta->LlvmGenerator->Id = coro_id;
-  meta->LlvmGeneratorState = llvm_gen_state;
+  meta.LlvmGenerator = MakeShared<codegen::LlvmGenerator>(coro_handle);
+  meta.LlvmGenerator->CleanupBlock = cleanup_bb;
+  meta.LlvmGenerator->SuspendBlock = suspend_bb;
+  meta.LlvmGenerator->FinalBlock = final_bb;
+  meta.LlvmGenerator->Id = coro_id;
+  meta.LlvmGeneratorState = llvm_gen_state;
 }
 
 auto spp::asts::CoroutinePrototypeAst::_EmitBody(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void {
   if (_IsOnce) {
     FunctionPrototypeAst::_EmitBody(sm, meta, ctx);
     return;
   }
 
   const auto llvm_func_target = GetLlvmFn()->Target;
-  const auto suspend_bb = meta->LlvmGenerator->SuspendBlock;
+  const auto suspend_bb = meta.LlvmGenerator->SuspendBlock;
 
   // Generators are lazy: calling a coroutine only builds its frame
   // (the parameters are already stored into it above) and parks,
@@ -254,23 +254,23 @@ auto spp::asts::CoroutinePrototypeAst::_EmitBody(
   // Destroyed before it was ever resumed, the frame still owns every parameter it took by value, so its destroy
   // edge drops them ("_OwnedAtStart") before the frame's cleanup. Filled in below, once the generator is set up.
   const auto initial_destroy_bb = llvm::BasicBlock::Create(
-    *ctx->Context, "coro.initial.destroy", llvm_func_target);
+    *ctx.Context, "coro.initial.destroy", llvm_func_target);
   codegen::EmitLlvmGeneratorSuspend(
     false, suspend_bb, initial_destroy_bb,
     "coro.initial.suspend",
     "coro.initial.resume", ctx);
-  const auto body_start_bb = ctx->Builder.GetInsertBlock();
+  const auto body_start_bb = ctx.Builder.GetInsertBlock();
 
-  ctx->Builder.SetInsertPoint(initial_destroy_bb);
+  ctx.Builder.SetInsertPoint(initial_destroy_bb);
   codegen::EmitSuspendDestroy(_OwnedAtStart, *this, sm, meta, ctx);
-  ctx->Builder.SetInsertPoint(body_start_bb);
+  ctx.Builder.SetInsertPoint(body_start_bb);
 
   // An abstract coroutine has no body to run.
   if (not AbstractAnnotation) { Impl->Stage11_CodeGen(sm, meta, ctx); }
 }
 
 auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
-  llvm::BasicBlock &entry_bb, ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void {
+  llvm::BasicBlock &entry_bb, ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void {
   if (_IsOnce) {
     FunctionPrototypeAst::_EmitEpilogue(entry_bb, sm, meta, ctx);
     _DeclareBorrowedYieldStorage();
@@ -279,12 +279,12 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
 
   IMPORT_UTILS;
   const auto llvm_func_target = GetLlvmFn()->Target;
-  const auto coro_id = meta->LlvmGenerator->Id;
-  const auto coro_handle = meta->LlvmGenerator->Handle;
-  const auto cleanup_bb = meta->LlvmGenerator->CleanupBlock;
-  const auto suspend_bb = meta->LlvmGenerator->SuspendBlock;
-  const auto final_bb = meta->LlvmGenerator->FinalBlock;
-  const auto ret_type_sym = sm->CurrentScope->FindTypeSymbol(ReturnType.get());
+  const auto coro_id = meta.LlvmGenerator->Id;
+  const auto coro_handle = meta.LlvmGenerator->Handle;
+  const auto cleanup_bb = meta.LlvmGenerator->CleanupBlock;
+  const auto suspend_bb = meta.LlvmGenerator->SuspendBlock;
+  const auto final_bb = meta.LlvmGenerator->FinalBlock;
+  const auto ret_type_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(ReturnType.get()));
 
   // Running off the end of the body is the coroutine completing,
   // and completing is a suspend like any other - marked final.
@@ -295,9 +295,9 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   // instead would leave the consumer asking a destroyed frame
   // whether it was finished. "ret" must set the current block as
   // as the final block.
-  codegen::EmitOwnedDrops(*sm->CurrentScope, _Drops.End, this, sm, meta, ctx);
-  if (not ctx->Builder.GetInsertBlock()->hasTerminator()) {
-    ctx->Builder.CreateBr(final_bb);
+  codegen::EmitOwnedDrops(*sm.CurrentScope, _Drops.End, *this, sm, meta, ctx);
+  if (not ctx.Builder.GetInsertBlock()->hasTerminator()) {
+    ctx.Builder.CreateBr(final_bb);
   }
 
   // A body with no way out - "loop true" over an unending "gen" -
@@ -317,12 +317,12 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   // the generator itself is dropped.
   if (final_bb->hasNPredecessorsOrMore(1)) {
     final_bb->insertInto(llvm_func_target);
-    ctx->Builder.SetInsertPoint(final_bb);
+    ctx.Builder.SetInsertPoint(final_bb);
     codegen::EmitLlvmGeneratorSuspend(
       true, suspend_bb, cleanup_bb,
       "coro.final.suspend",
       "coro.final.resume", ctx);
-    ctx->Builder.CreateUnreachable();
+    ctx.Builder.CreateUnreachable();
   }
   else {
     delete final_bb;
@@ -333,27 +333,27 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   // caller, in which case it goes away with the caller's own frame and there is nothing to free here. That is why
   // the free is guarded rather than unconditional.
   cleanup_bb->insertInto(llvm_func_target);
-  ctx->Builder.SetInsertPoint(cleanup_bb);
-  const auto coro_free_mem = ctx->Builder.CreateIntrinsic(
+  ctx.Builder.SetInsertPoint(cleanup_bb);
+  const auto coro_free_mem = ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_free, {}, {coro_id, coro_handle}, {}, "coro.free.mem");
-  const auto coro_was_alloced = ctx->Builder.CreateIsNotNull(
+  const auto coro_was_alloced = ctx.Builder.CreateIsNotNull(
     coro_free_mem, "coro.was.alloced");
 
-  const auto free_bb = llvm::BasicBlock::Create(*ctx->Context, "coro.free", llvm_func_target);
-  ctx->Builder.CreateCondBr(coro_was_alloced, free_bb, suspend_bb);
+  const auto free_bb = llvm::BasicBlock::Create(*ctx.Context, "coro.free", llvm_func_target);
+  ctx.Builder.CreateCondBr(coro_was_alloced, free_bb, suspend_bb);
 
-  ctx->Builder.SetInsertPoint(free_bb);
-  ctx->Builder.CreateCall(codegen::SppcFreeFn(ctx), {coro_free_mem});
-  ctx->Builder.CreateBr(suspend_bb);
+  ctx.Builder.SetInsertPoint(free_bb);
+  ctx.Builder.CreateCall(codegen::SppcFreeFn(ctx), {coro_free_mem});
+  ctx.Builder.CreateBr(suspend_bb);
 
   // Final suspend: end the coroutine and return the handle. Like the cleanup block, this was created detached so a
   // "gen" in the body could name it as a suspend-switch target before it existed here, so it has to be attached
   // before anything is built into it - a parentless block has no module, and "CreateIntrinsic" needs one.
   suspend_bb->insertInto(llvm_func_target);
-  ctx->Builder.SetInsertPoint(suspend_bb);
-  ctx->Builder.CreateIntrinsic(
+  ctx.Builder.SetInsertPoint(suspend_bb);
+  ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_end, {},
-    {coro_handle, ctx->Builder.getFalse(), llvm::ConstantTokenNone::get(*ctx->Context)});
+    {coro_handle, ctx.Builder.getFalse(), llvm::ConstantTokenNone::get(*ctx.Context)});
 
   // "Gen"/"GenOnce" lower to the bare handle, so the coroutine hands it straight back. A class superimposing one of
   // them ("Iterator[T]") is a struct instead, carrying the handle in the fat-pointer field ahead of whatever it
@@ -361,14 +361,14 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   // it again to drive the coroutine intrinsics.
   const auto llvm_ret_type = llvm_func_target->getReturnType();
   if (type_predicates::IsTypeGenerator(
-    TypeRef::ForKindCheck(*ret_type_sym, *sm->CurrentScope), *sm->CurrentScope)) {
-    ctx->Builder.CreateRet(coro_handle);
+    TypeRef::ForKindCheck(*ret_type_sym, *sm.CurrentScope), *sm.CurrentScope)) {
+    ctx.Builder.CreateRet(coro_handle);
   }
   else {
     const auto handle_idx = codegen::GetPhysicalFieldIndex(*ret_type_sym->LlvmInfo, 0);
     const auto empty_ret_val = llvm::Constant::getNullValue(llvm_ret_type);
-    ctx->Builder.CreateRet(
-      ctx->Builder.CreateInsertValue(
+    ctx.Builder.CreateRet(
+      ctx.Builder.CreateInsertValue(
         empty_ret_val, coro_handle, {handle_idx},
         "coro.handle.wrap"));
   }
@@ -380,7 +380,7 @@ auto spp::asts::CoroutinePrototypeAst::IsCoroutine() const -> bool {
 
 
 auto spp::asts::CoroutinePrototypeAst::GenerateLlvmDeclaration(
-  ScopeManager *sm, codegen::LlvmCtx *ctx) -> Shared<codegen::LlvmFnWrapper> {
+  ScopeManager &sm, codegen::LlvmCtx &ctx) -> Shared<codegen::LlvmFnWrapper> {
   auto llvm_fn = FunctionPrototypeAst::GenerateLlvmDeclaration(sm, ctx);
   if (_IsOnce) { _ForceInlineBorrowedYield(); }
   return llvm_fn;

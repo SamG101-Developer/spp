@@ -71,7 +71,7 @@ auto spp::asts::CasePatternVariantSingleIdentifierAst::BindsByMove() const -> bo
 }
 
 auto spp::asts::CasePatternVariantSingleIdentifierAst::ConvToVar(
-  CompilerMetaData *) -> Unique<LocalVariableAst> {
+  CompilerMetaData &) -> Unique<LocalVariableAst> {
   // Create the local variable single identifier binding AST.
   // (Note no convention is propagated into the variable, as
   // conventions are only relevant at the pattern matching site,

@@ -59,7 +59,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::ToString() const -> Str 
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -68,7 +68,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Generate the left-hand-side expression, which analysis has
   // guaranteed is a boolean, owned or borrowed.
@@ -81,23 +81,23 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage11_CodeGen(
   SPP_ASSERT(lhs_val->getType()->isIntegerTy(1));
 
   // Use a "not" instruction to invert the expression on the lhs.
-  return ctx->Builder.CreateNot(lhs_val, "not");
+  return ctx.Builder.CreateNot(lhs_val, "not");
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The "lhs" will be boolean based on previous analysis.
   Lhs->EvaluateCompTime(sm, meta);
-  const auto cmp_lhs_bool = meta->CompTimeResult->To<BooleanLiteralAst>();
+  const auto cmp_lhs_bool = meta.CompTimeResult->To<BooleanLiteralAst>();
 
   // Extract the value inside the boolean and invert it.
   const auto p = PosStart();
-  meta->CompTimeResult = BooleanLiteralAst::FromCppVal(not cmp_lhs_bool->CppVal(), p);
+  meta.CompTimeResult = BooleanLiteralAst::FromCppVal(not cmp_lhs_bool->CppVal(), p);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
-  return TypeRef::Of(*generate::common_types_precompiled::BOOL, *sm->CurrentScope);
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
+  return TypeRef::Of(*generate::common_types_precompiled::BOOL, *sm.CurrentScope);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::IsAllowedInDefault() const -> bool {

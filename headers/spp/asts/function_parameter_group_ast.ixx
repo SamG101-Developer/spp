@@ -39,15 +39,15 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterGroupAst final : Ast {
 
   ~FunctionParameterGroupAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Bind each parameter's storage to its incoming argument, in declaration order, from llvm argument "first_arg"
   /// (a closure's 1: its env is 0). "Stage11_CodeGen" binds from 0.
-  auto CodeGenParams(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, unsigned first_arg) -> void;
+  auto CodeGenParams(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, unsigned first_arg) -> void;
 
   SPP_ATTR_NODISCARD auto GetAllParams() const -> Vec<FunctionParameterAst*>;
 

@@ -47,24 +47,24 @@ SPP_EXP_CLS struct spp::asts::AssignmentStatementAst final : StatementAst {
   /// deref of a borrow. Checks the counts match, each value is assignable to
   /// its target, and the target may be written (mutability and borrows).
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Perform all the initialisation/moving checks, and possible partial move
   /// resolutions too.
   auto Stage8_CheckMemory(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Run the codegen steps to convert the right-side values and inject them
   /// into the left-side symbols. All the right-side values are evaluated first,
   /// allowing "a, b = b, a" to evaluate.
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx) -> llvm::Value* override;
+    ScopeManager &sm, CompilerMetaData &meta,
+    LlvmCtx &ctx) -> llvm::Value* override;
 
   /// As long as all the right-hand-side values are compile-time evaluatable,
   /// move the resolved right-side values into the left-side symbols.
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:
   /// Whether target "i" drops the value it held before the store.
@@ -73,5 +73,5 @@ private:
   /// Bind target "i" (and its type) into the meta data, for the value
   /// assigned to it to read.
   auto _BindTarget(
-    std::size_t i, ScopeManager *sm, CompilerMetaData *meta) const -> void;
+    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void;
 };

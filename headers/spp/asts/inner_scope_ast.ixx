@@ -43,7 +43,7 @@ struct spp::asts::InnerScopeAst : Ast {
   ~InnerScopeAst() override;
 
   MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  auto Stage11_CodeGen(analyse::scopes::ScopeManager *sm, meta::CompilerMetaData *meta, codegen::LlvmCtx *ctx)
+  auto Stage11_CodeGen(analyse::scopes::ScopeManager &sm, meta::CompilerMetaData &meta, codegen::LlvmCtx &ctx)
     -> llvm::Value* override;
 
   SPP_ATTR_NODISCARD auto FinalMember() const -> Ast*;

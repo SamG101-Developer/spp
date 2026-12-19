@@ -70,17 +70,17 @@ auto spp::asts::LocalVariableDestructureArrayAst::ToString() const -> Str {
 }
 
 auto spp::asts::LocalVariableDestructureArrayAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // An array, whose length is the instantiation's own binding of "n", however its argument was written.
   // Todo: Test destructuring generic array - how would that work? like Arr[Str, n] => don't allow.
   const auto shape = destructure_utils::SequenceShape{
     .CheckAndCount = [&](ExpressionAst const &val, Shared<TypeAst> const &val_type) -> std::size_t {
       RaiseIf<SppVariableArrayDestructureArrayTypeMismatchError>(
-        not type_predicates::IsTypeArray(TypeRef::ForKindCheck(*val_type, *sm->CurrentScope), *sm->CurrentScope),
+        not type_predicates::IsTypeArray(TypeRef::ForKindCheck(*val_type, *sm.CurrentScope), *sm.CurrentScope),
         ERR_ARGS(*this, val, *val_type));
       return static_cast<std::size_t>(
-        analyse::scopes::U64Of(TypeRef::Of(*val_type, *sm->CurrentScope).Symbol->CompArgId("n")).value());
+        analyse::scopes::U64Of(TypeRef::Of(*val_type, *sm.CurrentScope).Symbol->CompArgId("n")).value());
     },
     .RaiseSizeMismatch = [&](const std::size_t lhs, ExpressionAst const &val, const std::size_t rhs) {
       Raise<SppVariableArrayDestructureArraySizeMismatchError>(ERR_ARGS(*this, lhs, val, rhs));

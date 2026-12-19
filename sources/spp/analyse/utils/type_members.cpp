@@ -97,7 +97,7 @@ namespace spp::analyse::utils::type_members {
   static auto _DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>&;
 
   static auto SupMemberAsMethod(
-    Ast const *member)
+    Ast const &member)
     -> FunctionPrototypeAst const*;
 
   /**
@@ -240,10 +240,10 @@ auto spp::analyse::utils::type_members::_UnimplementedAbstractMethodsCache() -> 
 }
 
 auto spp::analyse::utils::type_members::SupMemberAsMethod(
-  Ast const *member)
+  Ast const &member)
   -> FunctionPrototypeAst const* {
-  if (const auto fn = member->To<FunctionPrototypeAst>(); fn != nullptr) { return fn; }
-  if (const auto ext = member->To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
+  if (const auto fn = member.To<FunctionPrototypeAst>(); fn != nullptr) { return fn; }
+  if (const auto ext = member.To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
     const auto final_member = ext->Impl->FinalMember();
     return final_member != nullptr ? final_member->To<FunctionPrototypeAst>() : nullptr;
   }
@@ -266,7 +266,7 @@ SPP_ATTR_HOT auto spp::analyse::utils::type_members::CollectAttrSymbols(
     for (auto const &member : cls->Impl->Members) {
       const auto attr = member->To<ClassAttributeAst>();
       if (attr == nullptr) { continue; }
-      const auto sym = sup_scope->FindVarSymbol(attr->Name.get(), true, false);
+      const auto sym = sup_scope->FindVarSymbol(FromPtr(attr->Name.get()), true, false);
       if (sym == nullptr or sym->Kind != VariableKind::Attribute) { continue; }
       attrs.push_back(MakePair(sup_scope, sym));
     }
@@ -401,8 +401,8 @@ auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(
   auto names = Vec<IdentifierAst const*>();
   for (auto const *scope : sups) {
     if (scope->AstNode == nullptr or AstAs<ClassPrototypeAst>(scope->AstNode) != nullptr) { continue; }
-    for (const auto member : AstBody(scope->AstNode)) {
-      const auto fn = SupMemberAsMethod(member);
+    for (const auto member : AstBody(FromPtr(scope->AstNode))) {
+      const auto fn = SupMemberAsMethod(*member);
       if (fn == nullptr or fn->AbstractAnnotation == nullptr) { continue; }
       if (genex::none_of(names, [&](auto const *n) { return n->NameId() == fn->Name->NameId(); })) {
         names.emplace_back(fn->Name.get());
@@ -431,9 +431,9 @@ auto spp::analyse::utils::type_members::IsLeftUnimplementedByAnError(
   if (not errors::diagnostic_sink::IsEnabled()) { return false; }
   for (auto const *sup_scope : type_scope.GetSupScopes()) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
-    if (ext == nullptr or not errors::diagnostic_sink::IsPoisoned(ext)) { continue; }
-    for (const auto member : AstBody(sup_scope->AstNode)) {
-      const auto fn = SupMemberAsMethod(member);
+    if (ext == nullptr or not errors::diagnostic_sink::IsPoisoned(*ext)) { continue; }
+    for (const auto member : AstBody(FromPtr(sup_scope->AstNode))) {
+      const auto fn = SupMemberAsMethod(*member);
       if (fn != nullptr and *fn->Name == *abs_fn.Name) { return true; }
     }
   }

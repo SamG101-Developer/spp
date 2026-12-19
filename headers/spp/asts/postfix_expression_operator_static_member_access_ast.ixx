@@ -34,18 +34,18 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
 
   ~PostfixExpressionOperatorStaticMemberAccessAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
 
@@ -84,19 +84,19 @@ private:
   /// forwarded to, or the namespace's); nullptr until resolved.
   Scope const *_MemberScope = nullptr;
 
-  auto LhsNsScope(ScopeManager const *sm) -> Scope const*;
+  auto LhsNsScope(ScopeManager const &sm) -> Scope const*;
 
   /// Look the name up once, from "sm": a type's member as "::"
   /// reaches it ("member_lookup::MemberOf"), or failing that, the
   /// forwarded-to type's; a namespace's own. Stage 7 resolves it
   /// again in its own scope; every later read reuses it.
-  auto _Resolve(ScopeManager const *sm) -> VariableSymbol*;
+  auto _Resolve(ScopeManager const &sm) -> VariableSymbol*;
 
   /// Stage 7 with a type on the left ("T::x"): a method or a
   /// constant of it, or of the type it forwards to, visible here.
-  auto _AnalyseTypeMember(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _AnalyseTypeMember(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Stage 7 with a namespace on the left ("ns::x"): a constant or a
   /// namespace it declares itself, visible here.
-  auto _AnalyseNsMember(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _AnalyseNsMember(ScopeManager &sm, CompilerMetaData &meta) -> void;
 };

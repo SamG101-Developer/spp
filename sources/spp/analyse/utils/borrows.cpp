@@ -31,7 +31,7 @@ use_alias(spp::asts, ConventionTag);
 namespace spp::analyse::utils::borrows {
   /// Check if one scope is the descendant of another (and not
   /// the same as the other), with a reverse ancestor lookup.
-  static auto StrictlyInside(Scope const *scope, Scope const *outer) -> bool;
+  static auto StrictlyInside(Opt<Scope const&> scope, Opt<Scope const&> outer) -> bool;
 
   /// Raise a conflict: moving or writing over what a loan holds is E85 ("Moved"), any other overlapping use E20.
   [[noreturn]] static auto RaiseConflict(memory_state::LoanConflict const &conflict) -> void;
@@ -59,8 +59,8 @@ auto spp::analyse::utils::borrows::RaiseConflict(
 }
 
 auto spp::analyse::utils::borrows::StrictlyInside(
-  Scope const *scope, Scope const *outer) -> bool {
-  return scope != nullptr and outer != nullptr and scope != outer and scope->IsWithin(*outer);
+  Opt<Scope const&> scope, Opt<Scope const&> outer) -> bool {
+  return scope.has_value() and outer.has_value() and ToPtr(scope) != ToPtr(outer) and scope->IsWithin(*outer);
 }
 
 /// [CHECKED]
@@ -163,14 +163,14 @@ auto spp::analyse::utils::borrows::HoldCallBorrow(
 }
 
 auto spp::analyse::utils::borrows::EnforceBorrowsOutliveHolder(
-  VariableSymbol const &holder, VariableSymbol const *from,
+  VariableSymbol const &holder, Opt<VariableSymbol const&> from,
   Ast const &owner, ScopeManager const &sm) -> void {
 
   // Create a combined list of loans held by the provided
   // "holder" symbol and the "from" symbol (combined).
   auto const &loans = memory_state::LoansOf(*sm.CurrentScope);
   auto carried = memory_state::LoansHeldBy(loans, holder);
-  const auto from_loans = from != nullptr ? memory_state::LoansHeldBy(loans, *from) : decltype(carried)();
+  const auto from_loans = from.has_value() ? memory_state::LoansHeldBy(loans, *from) : decltype(carried)();
   carried.append_range(from_loans);
 
   // For each loan in the carried list, check that the
@@ -179,16 +179,16 @@ auto spp::analyse::utils::borrows::EnforceBorrowsOutliveHolder(
   for (const auto loan : carried) {
     const auto root = memory_state::RootOf(*loan);
     RaiseIf<errors::SppBorrowLifetimeIncreaseError>(
-      root != nullptr and StrictlyInside(root->ScopeDefinedIn, holder.ScopeDefinedIn),
+      root != nullptr and StrictlyInside(FromPtr(root->ScopeDefinedIn), FromPtr(holder.ScopeDefinedIn)),
       ERR_ARGS(owner, *holder.Name, *loan->Borrowed.Site));
   }
 
   // A borrow binding given on by name that holds no loan
   // (a pattern's "&val", a parameter) is valid no longer
   // than itself, so the holder may not outlive it either.
-  if (from == nullptr or from->MemInfo->AstBorrowed == nullptr) { return; }
+  if (not from.has_value() or from->MemInfo->AstBorrowed == nullptr) { return; }
   if (not from_loans.empty()) { return; }
   RaiseIf<errors::SppBorrowLifetimeIncreaseError>(
-    StrictlyInside(from->ScopeDefinedIn, holder.ScopeDefinedIn),
+    StrictlyInside(FromPtr(from->ScopeDefinedIn), FromPtr(holder.ScopeDefinedIn)),
     ERR_ARGS(owner, *holder.Name, *from->MemInfo->AstBorrowed));
 }

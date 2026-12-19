@@ -587,11 +587,11 @@ auto spp::analyse::scopes::InstanceIdOfArgs(
       and spp::analyse::scopes::HeaderOf(arg.TypeVal).PackElements.empty();
   });
   if (empty_packs and IsTupTemplate(tmpl)) {
-    key.PushSymbol(&tmpl);
+    key.PushSymbol(tmpl);
     return InternTypeKey(std::move(key));
   }
   key.Push(TypeKey::Tag::Inst);
-  key.PushSymbol(&tmpl);
+  key.PushSymbol(tmpl);
   key.PushKey(*args);
   return InternTypeKey(std::move(key));
 }

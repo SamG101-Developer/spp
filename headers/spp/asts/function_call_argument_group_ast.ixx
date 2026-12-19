@@ -61,27 +61,27 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
   /// value, so an argument of it is no argument ("IsVoidParam" for the
   /// parameter side). It is still evaluated, for what it does.
   SPP_ATTR_NODISCARD static auto IsVoidArg(
-    FunctionCallArgumentAst const &arg, ScopeManager *sm,
-    CompilerMetaData *meta) -> bool;
+    FunctionCallArgumentAst const &arg, ScopeManager &sm,
+    CompilerMetaData &meta) -> bool;
 
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Stage 8 for the arguments of "call": what it resolved to (a
   /// coroutine pins its borrows), whether it is "async", and which
   /// argument is its receiver decide the memory rules. Without a call
   /// (the override), the arguments are checked as plain values.
   auto CheckMemoryFor(
-    PostfixExpressionOperatorFunctionCallAst const *call, ScopeManager *sm, CompilerMetaData *meta) -> void;
+    Opt<PostfixExpressionOperatorFunctionCallAst const&> call, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Generate "SpreadTemps", which the arguments read: before the call
   /// evaluates anything else.
   auto GenerateSpreadTemps(
-    ScopeManager *sm, CompilerMetaData *meta,
-    codegen::LlvmCtx *ctx) const -> void;
+    ScopeManager &sm, CompilerMetaData &meta,
+    codegen::LlvmCtx &ctx) const -> void;
 
   auto At(const char *key) const -> FunctionCallArgumentAst const*;
 

@@ -97,7 +97,7 @@ auto spp::asts::FloatLiteralAst::ToString() const -> Str {
 }
 
 auto spp::asts::FloatLiteralAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   using namespace spp::analyse::errors;
 
   // The suffix's type may not exist on this target ("F128" is compiled only
@@ -107,7 +107,7 @@ auto spp::asts::FloatLiteralAst::Stage7_AnalyseSemantics(
   auto const &type = _PrecompiledType(sm);
   const auto what = "float type " + type.ToString();
   RaiseIf<SppIdentifierUnknownError>(
-    sm->CurrentScope->FindTypeSymbol(&type) == nullptr,
+    sm.CurrentScope->FindTypeSymbol(type) == nullptr,
     ERR_ARGS(*this, StrView(what)));
 
   // Check the written value is one the type can hold.
@@ -190,19 +190,19 @@ auto spp::asts::FloatLiteralAst::FromApVal(
 }
 
 auto spp::asts::FloatLiteralAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // The literal's type, lowered on first use if no class prototype has been yet ("LlvmTypeOfSymbol").
   const auto llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);
 
   // Read in the type's own format, as comp-time arithmetic is.
   // An "F8" has no llvm float: it is its bits, an "i8".
   const auto value = ApVal();
-  if (llvm_type->isIntegerTy()) { return llvm::ConstantInt::get(*ctx->Context, value.bitcastToAPInt()); }
-  return llvm::ConstantFP::get(*ctx->Context, value);
+  if (llvm_type->isIntegerTy()) { return llvm::ConstantInt::get(*ctx.Context, value.bitcastToAPInt()); }
+  return llvm::ConstantFP::get(*ctx.Context, value);
 }
 
 auto spp::asts::FloatLiteralAst::_PrecompiledType(
-  ScopeManager *sm) const -> TypeAst const& {
+  ScopeManager &sm) const -> TypeAst const& {
   using namespace generate::common_types_precompiled;
 
   // Map the type suffix to the correct SPP type.
@@ -214,7 +214,7 @@ auto spp::asts::FloatLiteralAst::_PrecompiledType(
   else if (type == "f64") { spp_type = F64.get(); }
   else if (type == "f128") { spp_type = F128.get(); }
   else {
-    Ice(*this, *sm->CurrentScope, "invalid float literal type");
+    Ice(*this, *sm.CurrentScope, "invalid float literal type");
   }
 
   // cppcheck-suppress nullPointer
@@ -228,14 +228,14 @@ auto spp::asts::FloatLiteralAst::_SignedText() const -> Str {
 }
 
 auto spp::asts::FloatLiteralAst::InferType(
-  ScopeManager *sm, CompilerMetaData *) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &) -> Shared<TypeAst> {
   // Named as written ("F32"), not as the instance the alias stands for.
-  return sm->CurrentScope->FindTypeSymbol(&_PrecompiledType(sm))->FqName();
+  return sm.CurrentScope->FindTypeSymbol(_PrecompiledType(sm))->FqName();
 }
 
 auto spp::asts::FloatLiteralAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
-  return TypeRef::Of(_PrecompiledType(sm), *sm->CurrentScope);
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
+  return TypeRef::Of(_PrecompiledType(sm), *sm.CurrentScope);
 }
 
 SPP_MOD_END

@@ -164,10 +164,10 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   });
 }
 
-auto spp::analyse::utils::comp_time_intrinsics::SizedNumericLiteralTypeName(TypeSymbol const *sym) -> Str {
+auto spp::analyse::utils::comp_time_intrinsics::SizedNumericLiteralTypeName(Opt<TypeSymbol const&> sym) -> Str {
   // The width and signedness are the sized type's own bindings of "w" and "signed", read from the instantiation as
   // its type arguments would be - not parsed out of how its name happens to be written.
-  if (sym == nullptr) { return Str(); }
+  if (not sym.has_value()) { return Str(); }
   const auto width_val = scopes::U64Of(sym->CompArgId("w"));
   if (not width_val.has_value()) { return Str(); }
   const auto width = std::to_string(*width_val);
@@ -186,7 +186,7 @@ auto spp::analyse::utils::comp_time_intrinsics::SizedNumericLiteralTypeNameOrErr
   // Get the type suffix for this integer or float
   // type, and check that it is known.
   SPP_ASSERT(not types.empty());
-  const auto name = SizedNumericLiteralTypeName(types[0]->Symbol);
+  const auto name = SizedNumericLiteralTypeName(FromPtr(types[0]->Symbol));
   auto const *const number = spp::utils::numbers::SuffixToType(name);
   const auto known = number != nullptr and number->IsFloat == is_float;
 
@@ -253,8 +253,10 @@ auto spp::analyse::utils::comp_time_intrinsics::ShiftRightOfType(ExpressionAst c
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::SetCompTimeAttrValue(
-  ObjectInitializerAst const *object, Ast const *attribute,
-  Unique<ExpressionAst> &&value, ScopeManager const *sm) -> void {
+  ObjectInitializerAst const &object_in, Ast const &attribute_in,
+  Unique<ExpressionAst> &&value, ScopeManager const &sm) -> void {
+  auto const *object = &object_in;
+  auto const *attribute = &attribute_in;
   // Firstly, we need to split the "attribute" as it may be
   // a dotted path.
   auto attr_path = Vec<Shared<IdentifierAst>>();
@@ -284,7 +286,7 @@ auto spp::analyse::utils::comp_time_intrinsics::SetCompTimeAttrValue(
   // ("..old") so the rest of it is kept. The last attribute's
   // value is replaced, or added if it is missing.
   auto const *current = object;
-  auto current_sym = sm->CurrentScope->FindTypeSymbol(object->Type.get());
+  auto current_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(object->Type.get()));
 
   // An argument added for "name" of "current_sym" fills that attribute ("AttrIndex"): a path names a field, so the name
   // is unique.
@@ -307,8 +309,8 @@ auto spp::analyse::utils::comp_time_intrinsics::SetCompTimeAttrValue(
     }
 
     auto const *const owner_sym = current_sym;
-    const auto attr_type = current_sym->LinkedScope->FindVarSymbol(attr_name.get())->Type;
-    current_sym = current_sym->LinkedScope->FindTypeSymbol(attr_type.get());
+    const auto attr_type = current_sym->LinkedScope->FindVarSymbol(FromPtr(attr_name.get()))->Type;
+    current_sym = current_sym->LinkedScope->FindTypeSymbol(FromPtr(attr_type.get()));
     if (const auto inner = arg != nullptr ? arg->Val->To<ObjectInitializerAst>() : nullptr; inner != nullptr) {
       current = inner;
       continue;
@@ -329,18 +331,18 @@ auto spp::analyse::utils::comp_time_intrinsics::SetCompTimeAttrValue(
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::GetCompTimeAttrValue(
-  ObjectInitializerAst const *object,
-  IdentifierAst const *attribute)
+  ObjectInitializerAst const &object,
+  IdentifierAst const &attribute)
   -> Unique<ExpressionAst> {
   // The argument setting the attribute, or else whatever an autofill argument ("..old") supplies for it.
-  if (const auto arg = FindNamedArg(*object, *attribute); arg != nullptr) { return AstClone(arg->Val); }
-  for (auto const &arg : object->ArgGroup->Args) {
+  if (const auto arg = FindNamedArg(object, attribute); arg != nullptr) { return AstClone(arg->Val); }
+  for (auto const &arg : object.ArgGroup->Args) {
     const auto shorthand = arg->To<ObjectInitializerArgumentShorthandAst>();
     const auto source = shorthand != nullptr and shorthand->TokEllipsis != nullptr
       ? shorthand->Val->To<ObjectInitializerAst>()
       : nullptr;
     if (source == nullptr) { continue; }
-    if (auto value = GetCompTimeAttrValue(source, attribute); value != nullptr) { return value; }
+    if (auto value = GetCompTimeAttrValue(*source, attribute); value != nullptr) { return value; }
   }
   return nullptr;
 }

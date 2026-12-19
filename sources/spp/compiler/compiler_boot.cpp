@@ -117,7 +117,7 @@ auto spp::compiler::CompilerBoot::Parse(
 
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage1_PreProcess(
-  utils::ProgressBar &bar, ModuleTree &tree, asts::Ast *ctx) -> void {
+  utils::ProgressBar &bar, ModuleTree &tree, Opt<asts::Ast&> ctx) -> void {
   // Run the pre-processing steps for each module in the tree. This will edit
   // the ast tree particularly around functions.
   for (auto const &mod : _Modules) {
@@ -134,15 +134,15 @@ auto spp::compiler::CompilerBoot::Stage1_PreProcess(
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // Run the top-level scope generation stage. This generates type scopes for
   // classes, function scopes, superimposition scopes, etc. Works with the scope
   // manager and scope tree extensively.
   asts::TypeIdentifierAst::ClearCompileState();
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, &bar,
+    tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage2_GenTopLvlScopes(sm, &meta);
+      _Modules[i]->Stage2_GenTopLvlScopes(sm, meta);
     });
   bar.Finish();
 }
@@ -150,14 +150,14 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage3_GenTopLvlAliases(
   utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // Run the top-level alias scope generation stage. This generates type scopes
   // for aliased types, which is only possible now that all the concrete types
   // are ready. Separate to stage 2 because of walk structure (not query).
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kGenTopLvlAliases, &bar,
+    tree, sm, asts::meta::CompilerStage::kGenTopLvlAliases, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage3_GenTopLvlAliases(sm, &meta);
+      _Modules[i]->Stage3_GenTopLvlAliases(sm, meta);
     });
   bar.Finish();
 }
@@ -165,13 +165,13 @@ auto spp::compiler::CompilerBoot::Stage3_GenTopLvlAliases(
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage4_ResolveDeclarations(
   utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // Run the resolve declarations stage. This does symbol stamping prior to sup
   // scope checks, which are inter-module.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kResolveDeclarations, &bar,
+    tree, sm, asts::meta::CompilerStage::kResolveDeclarations, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage4_ResolveDeclarations(sm, &meta);
+      _Modules[i]->Stage4_ResolveDeclarations(sm, meta);
     });
   bar.Finish();
 }
@@ -179,28 +179,28 @@ auto spp::compiler::CompilerBoot::Stage4_ResolveDeclarations(
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage5_LoadSupScopes(
   utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // Run the load super scopes stage. This files the sup blocks and marks the
   // non-generic type they are targeting.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kLoadSupScopes, &bar,
+    tree, sm, asts::meta::CompilerStage::kLoadSupScopes, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage5_LoadSupScopes(sm, &meta);
+      _Modules[i]->Stage5_LoadSupScopes(sm, meta);
     });
   bar.Finish();
 }
 
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
-  utils::ProgressBar &bar, analyse::scopes::ScopeManager *sm) -> void {
+  utils::ProgressBar &bar, analyse::scopes::ScopeManager &sm) -> void {
   // Attach all super scopes now. One pass over the whole scope tree rather than
   // a walk over the modules, so there is no per-module progress to report, only
   // the whole thing being done.
   auto meta = asts::meta::CompilerMetaData();
   meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
   analyse::utils::monomorphization::StartInstantiatingOnRead(
-    sm->Tree(), asts::meta::CompilerStage::kAttachSupScopes);
-  analyse::utils::sup_attachment::AttachAllSuperScopes(*sm, &meta);
+    sm.Tree(), asts::meta::CompilerStage::kAttachSupScopes);
+  analyse::utils::sup_attachment::AttachAllSuperScopes(sm, meta);
   bar.Finish();
 }
 
@@ -208,7 +208,7 @@ auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
 auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
   utils::ProgressBar &bar,
   ModuleTree &tree,
-  analyse::scopes::ScopeManager *sm)
+  analyse::scopes::ScopeManager &sm)
   -> void {
   // Empty a static list for any previous compiled in the same process. No work
   // is done here.
@@ -219,9 +219,9 @@ auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
   // written, rather than as an abstract type use wherever the type is first
   // named.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kPreAnalyseSemantics, nullptr,
+    tree, sm, asts::meta::CompilerStage::kPreAnalyseSemantics, Nullopt,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Impl->CheckExtensionMembers(sm, &meta);
+      _Modules[i]->Impl->CheckExtensionMembers(sm, meta);
     });
 
   // Every class's visibility is on its symbol now, so the names read before it
@@ -234,9 +234,9 @@ auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
   // substitution, and anything else needed for inner-function-scope
   // inter-module analysis from stage 7.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kPreAnalyseSemantics, &bar,
+    tree, sm, asts::meta::CompilerStage::kPreAnalyseSemantics, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage6_PreAnalyseSemantics(sm, &meta);
+      _Modules[i]->Stage6_PreAnalyseSemantics(sm, meta);
     });
 
   // Fixed point queue-drain for optional parameters that have to be checked
@@ -248,13 +248,13 @@ auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage7_AnalyseSemantics(
   utils::ProgressBar &bar, ModuleTree &tree, const bool is_exe,
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // Run the analyse semantics stage. This is almost all semantic analysis in
   // S++, particularly within functions (where code is actually running).
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kAnalyseSemantics, &bar,
+    tree, sm, asts::meta::CompilerStage::kAnalyseSemantics, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage7_AnalyseSemantics(sm, &meta);
+      _Modules[i]->Stage7_AnalyseSemantics(sm, meta);
     });
   bar.Finish();
 
@@ -266,13 +266,13 @@ auto spp::compiler::CompilerBoot::Stage7_AnalyseSemantics(
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage8_CheckMemory(
   utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // Run the check memory stage. This enforces all memory rules, and some
   // mutability rules that stage 7 couldn't cover.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kCheckMemory, &bar,
+    tree, sm, asts::meta::CompilerStage::kCheckMemory, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage8_CheckMemory(sm, &meta);
+      _Modules[i]->Stage8_CheckMemory(sm, meta);
     });
   bar.Finish();
 }
@@ -280,23 +280,23 @@ auto spp::compiler::CompilerBoot::Stage8_CheckMemory(
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage9_5_Monomorphise(
   utils::ProgressBar &bar, ModuleTree &,
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // Run the monomorphisation engine. This is not a walk over the modules, it's
   // fixed point, so there is no per-module progress to report, only the whole
   // thing being done.
   auto meta = asts::meta::CompilerMetaData();
   meta.CurrentStage = asts::meta::CompilerStage::kMonomorphise;
   analyse::utils::monomorphization::StartInstantiatingOnRead(
-    sm->Tree(), asts::meta::CompilerStage::kMonomorphise);
+    sm.Tree(), asts::meta::CompilerStage::kMonomorphise);
   analyse::utils::monomorphization::MonomorphiseToFixedPoint(
-    sm, &meta);
+    sm, meta);
   bar.Finish();
 }
 
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage10_PreCodeGen(
   utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // An instantiation made from here on would never be generated, so lookups
   // stop making them.
   analyse::utils::monomorphization::StopInstantiatingOnRead();
@@ -311,7 +311,7 @@ auto spp::compiler::CompilerBoot::Stage10_PreCodeGen(
   for (auto const &mod : _Modules) {
     auto ctx = codegen::LlvmCtx::NewCtx(
       utils::files::NativeString(mod->FilePath), *_LlvmContext);
-    ctx->Sm = sm;
+    ctx->Sm = &sm;
     codegen::StartDebugInfo(
       *ctx, utils::files::NativeString(mod->FilePath), tree.Out().Root,
       utils::features::DebugInfoLevel(Mode == BuildMode::DEV));
@@ -322,9 +322,9 @@ auto spp::compiler::CompilerBoot::Stage10_PreCodeGen(
   // definitions), cmp constant declarations, coroutine lowering etc, which all
   // has to be done before the main codegen starts.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kPreCodeGen, &bar,
+    tree, sm, asts::meta::CompilerStage::kPreCodeGen, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage10_PreCodeGen(sm, &meta, _LlvmCtxs[i].get());
+      _Modules[i]->Stage10_PreCodeGen(sm, meta, *_LlvmCtxs[i]);
     });
   bar.Finish();
 }
@@ -332,14 +332,14 @@ auto spp::compiler::CompilerBoot::Stage10_PreCodeGen(
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage11_CodeGen(
   utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager *sm, const unsigned opt_level) -> bool {
+  analyse::scopes::ScopeManager &sm, const unsigned opt_level) -> bool {
   // Code generation stage. Run the LLVM code generation steps for every ast in
   // every module. This will produce the non-linked IR code.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kCodeGen, &bar,
+    tree, sm, asts::meta::CompilerStage::kCodeGen, bar,
     [&](const auto i, auto &meta) {
-      _Modules[i]->Stage11_CodeGen(sm, &meta, _LlvmCtxs[i].get());
-      codegen::EmitDynDropThunks(sm, &meta, _LlvmCtxs[i].get());
+      _Modules[i]->Stage11_CodeGen(sm, meta, *_LlvmCtxs[i]);
+      codegen::EmitDynDropThunks(sm, meta, *_LlvmCtxs[i]);
     });
   bar.Finish();
   utils::stats::BeginPhase("verify-and-lower-coroutines");
@@ -408,11 +408,11 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
 
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
-  analyse::scopes::ScopeManager *sm) -> void {
+  analyse::scopes::ScopeManager &sm) -> void {
   // Check whether the "main" function exists with the correct signature:
   // `fun main()`. Get the scope of the "main" module.
   auto main_scope = static_cast<analyse::scopes::Scope*>(nullptr);
-  for (auto const &top_level_child : sm->GlobalScope()->Children) {
+  for (auto const &top_level_child : sm.GlobalScope()->Children) {
     const auto n = get_if<analyse::scopes::ScopeIdentifierName>(
       &top_level_child->Name);
     if (n and n->Name->Val == "main") {
@@ -420,7 +420,7 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
       break;
     }
   }
-  sm->RestartWalk(main_scope);
+  sm.RestartWalk(FromPtr(main_scope));
 
   try {
     // Create and analyse the "main()" call inside the scope for main.spp - this
@@ -428,7 +428,7 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
     const auto main_call = INJECT_CODE("main()", ParseExpression);
     auto meta = asts::meta::CompilerMetaData();
     meta.CurrentStage = asts::meta::CompilerStage::kAnalyseSemantics;
-    main_call->Stage7_AnalyseSemantics(sm, &meta);
+    main_call->Stage7_AnalyseSemantics(sm, meta);
 
     // Remember what the call resolved to. It is the one function the program is
     // entered through, and so the one thing link-time internalizing has to keep
@@ -456,7 +456,7 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
     Raise<analyse::errors::SppMissingMainFunctionError>(ERR_ARGS());
   }
 
-  sm->RestartWalk();
+  sm.RestartWalk();
 }
 
 /// [CHECKED]
@@ -515,7 +515,7 @@ auto spp::compiler::CompilerBoot::_GenerateTestHarness(
     for (auto const &part : ns_parts) { ns += part + "::"; }
     const auto module_group = ns_parts.empty() ? Str() : ns_parts.back();
 
-    for (const auto member : asts::AstBody(mod->ModuleAst.get())) {
+    for (const auto member : asts::AstBody(FromPtr(mod->ModuleAst.get()))) {
       const auto fun = member->To<asts::FunctionPrototypeAst>();
       if (fun == nullptr) { continue; }
       const auto annotation = test_annotation_of(fun);
@@ -553,12 +553,12 @@ auto spp::compiler::CompilerBoot::_GenerateTestHarness(
 }
 
 auto spp::compiler::CompilerBoot::_MoveScopeManagerToNs(
-  analyse::scopes::ScopeManager *sm, Module const &mod) -> void {
+  analyse::scopes::ScopeManager &sm, Module const &mod) -> void {
   // Get the namespace parts of the module and iterate them, moving to the most
   // internal part of the namespace.
   auto const &mod_ns = mod.NsParts;
   for (auto const &part : mod_ns) {
-    const auto is_top_level = sm->CurrentScope->Parent == nullptr;
+    const auto is_top_level = sm.CurrentScope->Parent == nullptr;
 
     // Convert the string part into an "IdentifierAst" node. All namespace
     // scopes use identifier asts for their name.
@@ -566,12 +566,12 @@ auto spp::compiler::CompilerBoot::_MoveScopeManagerToNs(
 
     // If the part exists in the current scope (starting from the global scope),
     // then move into it.
-    const auto quick_ns_sym = sm->CurrentScope->FindNsSymbol(
-      identifier_part.get(), true);
+    const auto quick_ns_sym = sm.CurrentScope->FindNsSymbol(
+      FromPtr(identifier_part.get()), true);
 
     if (quick_ns_sym != nullptr) {
       const auto ns_scope = quick_ns_sym->LinkedScope;
-      sm->RestartWalk(ns_scope);
+      sm.RestartWalk(FromPtr(ns_scope));
     }
 
     // Otherwise, create a new scope and move into it.
@@ -579,12 +579,12 @@ auto spp::compiler::CompilerBoot::_MoveScopeManagerToNs(
       const auto ns_sym = MakeShared<analyse::scopes::NamespaceSymbol>(
         identifier_part, nullptr);
 
-      sm->CurrentScope->AddNsSymbol(ns_sym);
+      sm.CurrentScope->AddNsSymbol(ns_sym);
       const auto ns_scope_name = analyse::scopes::ScopeIdentifierName(
         identifier_part);
 
-      const auto ns_scope = sm->CreateAndMoveIntoNewScope(
-        ns_scope_name, nullptr, mod.Formatter.get());
+      const auto ns_scope = sm.CreateAndMoveIntoNewScope(
+        ns_scope_name, Nullopt, FromPtr(mod.Formatter.get()));
 
       ns_sym->LinkedScope = ns_scope;
       ns_sym->LinkedScope->LinkedNamespaceSymbol = ns_sym;
@@ -597,16 +597,16 @@ auto spp::compiler::CompilerBoot::_MoveScopeManagerToNs(
 
     // A package's stubs mark its namespace as theirs, whichever module made it.
     if (is_top_level and mod.IsFfi) {
-      sm->CurrentScope->LinkedNamespaceSymbol->IsFfiPackage = true;
-      sm->CurrentScope->LinkedNamespaceSymbol->Owner = mod.Owner;
-      sm->CurrentScope->LinkedNamespaceSymbol->Declares = mod.Declares;
+      sm.CurrentScope->LinkedNamespaceSymbol->IsFfiPackage = true;
+      sm.CurrentScope->LinkedNamespaceSymbol->Owner = mod.Owner;
+      sm.CurrentScope->LinkedNamespaceSymbol->Declares = mod.Declares;
     }
   }
 }
 
 auto spp::compiler::CompilerBoot::_EachModule(
-  ModuleTree &tree, analyse::scopes::ScopeManager *sm,
-  const asts::meta::CompilerStage stage, utils::ProgressBar *bar,
+  ModuleTree &tree, analyse::scopes::ScopeManager &sm,
+  const asts::meta::CompilerStage stage, Opt<utils::ProgressBar&> bar,
   const FuncRef<void(std::size_t, asts::meta::CompilerMetaData &)> body)
   -> void {
   // An analysis stage reads an instantiation as a lookup needs one, made for
@@ -616,7 +616,7 @@ auto spp::compiler::CompilerBoot::_EachModule(
     stage >= CompilerStage::kPreAnalyseSemantics and
     stage <= CompilerStage::kCheckMemory) {
     analyse::utils::monomorphization::StartInstantiatingOnRead(
-      sm->Tree(), stage);
+      sm.Tree(), stage);
   }
 
   // For each module, add some boilerplate configurations, and then run the body
@@ -629,8 +629,8 @@ auto spp::compiler::CompilerBoot::_EachModule(
     meta.IsTestHarness = mod_in_tree->IsTestHarness;
     meta.CurrentStage = stage;
     body(i, meta);
-    sm->RestartWalk();
-    if (bar != nullptr) { bar->Next(); }
+    sm.RestartWalk();
+    if (bar.has_value()) { bar->Next(); }
   }
 }
 

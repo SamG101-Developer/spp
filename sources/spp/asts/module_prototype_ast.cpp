@@ -46,62 +46,62 @@ auto spp::asts::ModulePrototypeAst::ToString() const -> Str {
 }
 
 auto spp::asts::ModulePrototypeAst::Stage1_PreProcess(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // Shift to implementation.
   Ast::Stage1_PreProcess(ctx);
-  Impl->Stage1_PreProcess(this);
+  Impl->Stage1_PreProcess(*this);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to implementation.
   Impl->Stage2_GenTopLvlScopes(sm, meta);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage3_GenTopLvlAliases(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to implementation.
   Impl->Stage3_GenTopLvlAliases(sm, meta);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to implementation.
   Impl->Stage4_ResolveDeclarations(sm, meta);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage5_LoadSupScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to implementation.
   Impl->Stage5_LoadSupScopes(sm, meta);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage6_PreAnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to implementation.
   Impl->Stage6_PreAnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to implementation.
   Impl->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to implementation.
   Impl->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage10_PreCodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Shift to implementation.
   return Impl->Stage10_PreCodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::ModulePrototypeAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Shift to implementation.
   return Impl->Stage11_CodeGen(sm, meta, ctx);
 }

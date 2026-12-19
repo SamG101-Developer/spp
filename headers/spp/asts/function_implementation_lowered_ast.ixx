@@ -26,7 +26,7 @@ private:
 
   /// The operand checks the builtin's row asks for ("CompTimeCheck"), made
   /// before it is folded: a zero divisor (E90), a shift past the width (E91).
-  auto _ValidateOperands(Vec<Unique<ExpressionAst>> const &args, meta::CompilerMetaData const *meta) const -> void;
+  auto _ValidateOperands(Vec<Unique<ExpressionAst>> const &args, meta::CompilerMetaData const &meta) const -> void;
 
 public:
   static auto NewEmpty() -> Unique<FunctionImplementationLoweredAst>;
@@ -37,13 +37,13 @@ public:
 
   SPP_ATTR_NODISCARD auto Clone() const -> Unique<Ast> override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto SetBuiltin(codegen::builtins::LoweredFnImpl const *builtin) -> void;
+  auto SetBuiltin(codegen::builtins::LoweredFnImpl const &builtin) -> void;
 
   SPP_ATTR_NODISCARD auto Builtin() const -> codegen::builtins::LoweredFnImpl const*;
 
-  auto SetProtoPtr(FunctionPrototypeAst *proto) -> void;
+  auto SetProtoPtr(FunctionPrototypeAst &proto) -> void;
 };

@@ -33,11 +33,11 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionCaptureGroupAst final : Ast {
 
   ~ClosureExpressionCaptureGroupAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Bind each capture to a slot loaded from the closure's env ("env_ty", the function's argument 0) in the current
   /// scope: what the body reads in place of the captured variable.
-  auto BindFromEnv(llvm::StructType *env_ty, ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void;
+  auto BindFromEnv(llvm::StructType *env_ty, ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void;
 };

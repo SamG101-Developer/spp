@@ -56,11 +56,12 @@ use_alias(spp::codegen, LlvmCtx);
 namespace spp::asts {
   /// Whether an expression is a namespace path ("a::b"): an identifier reached
   /// only by "::" accesses.
-  static auto IsNsPath(ExpressionAst const *expr) -> bool;
+  static auto IsNsPath(ExpressionAst const &path) -> bool;
 }
 
 /// [CHECKED]
-auto spp::asts::IsNsPath(ExpressionAst const *expr) -> bool {
+auto spp::asts::IsNsPath(ExpressionAst const &path) -> bool {
+  auto const *expr = &path;
   while (const auto postfix = expr->To<PostfixExpressionAst>()) {
     if (postfix->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() == nullptr) {
       return false;
@@ -110,7 +111,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::ToString() const
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The member is looked up here, in the scope the access is
   // analysed in, and reused from now on ("_Resolve").
   _MemberScope = nullptr;
@@ -119,7 +120,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage7_AnalyseSe
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMember(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using member_lookup::MemberAccessForm;
 
@@ -127,15 +128,15 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
   const auto member = _Resolve(sm);
   if (member == nullptr) {
     member_lookup::RaiseMemberNotFound(
-      *_LhsTypeSymbol, TypeRef::Of(*Lhs->As<TypeAst>(), *sm->CurrentScope), *Name, MemberAccessForm::Static,
-      *sm->CurrentScope);
+      *_LhsTypeSymbol, TypeRef::Of(*Lhs->As<TypeAst>(), *sm.CurrentScope), *Name, MemberAccessForm::Static,
+      *sm.CurrentScope);
   }
 
   // A method named as a value (its "$" mock), visible through any
   // block declaring it, as a "." access is.
   if (member->Kind == VariableKind::FnMock) {
-    lsp::resolution_index::RecordVariable(*Name, *sm, *meta, member);
-    ignore = member_lookup::CheckMethodVisible(*_LhsTypeSymbol->LinkedScope, *Name, *sm, *meta);
+    lsp::resolution_index::RecordVariable(*Name, sm, meta, FromPtr(member));
+    ignore = member_lookup::CheckMethodVisible(*_LhsTypeSymbol->LinkedScope, *Name, sm, meta);
     return;
   }
 
@@ -147,27 +148,27 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
     not member_lookup::MemberReachableBy(*member, MemberAccessForm::Static),
     ERR_ARGS(*Name, *TokDblColon, "attribute"));
   if (auto *const declared = member_lookup::CheckClosestMember(
-    member_lookup::ClosestMembers(*_LhsTypeSymbol->LinkedScope, *Name, MemberAccessForm::Static), *Name, *sm, *meta);
+    member_lookup::ClosestMembers(*_LhsTypeSymbol->LinkedScope, *Name, MemberAccessForm::Static), *Name, sm, meta);
     declared != nullptr) {
-    lsp::resolution_index::RecordVariable(*Name, *sm, *meta, declared);
+    lsp::resolution_index::RecordVariable(*Name, sm, meta, FromPtr(declared));
   }
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // A namespace path, not a variable or any other value ("f()::x",
   // "a.b::x").
   RaiseIf<SppMemberAccessRuntimeOperatorExpectedError>(
-    not IsNsPath(Lhs) or sm->CurrentScope->FindVarSymbol(Lhs->To<IdentifierAst>()) != nullptr,
-    ERR_ARGS(*Lhs, *TokDblColon, IsNsPath(Lhs) ? "variable" : "expression"));
+    not IsNsPath(*Lhs) or sm.CurrentScope->FindVarSymbol(FromPtr(Lhs->To<IdentifierAst>())) != nullptr,
+    ERR_ARGS(*Lhs, *TokDblColon, IsNsPath(*Lhs) ? "variable" : "expression"));
 
   // A constant or a namespace of the namespace's own: "ns::x"
   // reaches nothing its parents declare, so neither does a
   // suggestion.
   const auto member = _Resolve(sm);
-  if (member == nullptr and not _MemberScope->HasNsSymbol(Name.get(), true)) {
+  if (member == nullptr and not _MemberScope->HasNsSymbol(FromPtr(Name.get()), true)) {
     member_lookup::RaiseMissingIdentifierAndClosestOptions(
       *Name, _MemberScope->GetAllVarSymbols(true), _MemberScope->GetAllNsSymbols(true));
   }
@@ -175,24 +176,24 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember
   // A constant is visible from here; a namespace has no visibility
   // of its own.
   if (member != nullptr) {
-    visibility_utils::CheckModuleMemberVisibility(*member, *Name, *_MemberScope, *sm, *meta);
-    lsp::resolution_index::RecordVariable(*Name, *sm, *meta, member);
+    visibility_utils::CheckModuleMemberVisibility(*member, *Name, *_MemberScope, sm, meta);
+    lsp::resolution_index::RecordVariable(*Name, sm, meta, FromPtr(member));
   }
   else {
-    lsp::resolution_index::RecordNamespaceMember(*Name, *sm, *meta, *_MemberScope);
+    lsp::resolution_index::RecordNamespaceMember(*Name, sm, meta, *_MemberScope);
   }
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
   // In a constant context the caller wants a value,
   // not a load. Resolve recursively and return the
   // result from the meta context.
-  if (ctx->InConstantContext) {
+  if (ctx.InConstantContext) {
     EvaluateCompTime(sm, meta);
-    if (const auto folded = std::move(meta->CompTimeResult); folded != nullptr) {
+    if (const auto folded = std::move(meta.CompTimeResult); folded != nullptr) {
       return folded->Stage11_CodeGen(sm, meta, ctx);
     }
   }
@@ -214,7 +215,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   // folded value is emitted in place.
   SPP_ASSERT(_LhsTypeSymbol != nullptr);
   EvaluateCompTime(sm, meta);
-  const auto folded = std::move(meta->CompTimeResult);
+  const auto folded = std::move(meta.CompTimeResult);
   SPP_ASSERT(folded != nullptr);
 
   // The value is the template's, written in terms of its block's
@@ -225,37 +226,37 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   const auto declaring = member_lookup::ScopesDeclaringVar(*_LhsTypeSymbol->LinkedScope, *Name);
   const auto in = genex::find_if(declaring, [var_sym](auto const &d) { return d.Symbol == var_sym; });
   auto bindings = GenericSubst();
-  BindSelf(bindings, *_LhsTypeSymbol->FqName(), *sm->CurrentScope);
+  BindSelf(bindings, *_LhsTypeSymbol->FqName(), *sm.CurrentScope);
   return folded->ReadExpr(ExprSubst::Across(
-    in != declaring.end() ? *in->Where : *_LhsTypeSymbol->LinkedScope, std::move(bindings), *sm->CurrentScope))
+    in != declaring.end() ? *in->Where : *_LhsTypeSymbol->LinkedScope, std::move(bindings), *sm.CurrentScope))
     ->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Handle accessing a symbol on a type.
   if (_LhsTypeSymbol != nullptr) {
     if (const auto owner = NameTypeIdOf(*_LhsTypeSymbol); IsClosedTypeId(owner)) {
       if (const auto read = comp_generics::FindCompMemberId(owner, Name->NameId()); read != nullptr) {
-        if (const auto value = sm->CurrentScope->CompAstOf(read);
+        if (const auto value = sm.CurrentScope->CompAstOf(read);
           value != nullptr and value->To<LiteralAst>() != nullptr) {
-          meta->CompTimeResult = AstClone(value.get());
+          meta.CompTimeResult = AstClone(value.get());
           return;
         }
       }
     }
-    comp_generics::EvaluateConstant(*_Resolve(sm), *this, _LhsTypeSymbol->LinkedScope, sm, meta);
+    comp_generics::EvaluateConstant(*_Resolve(sm), *this, FromPtr(_LhsTypeSymbol->LinkedScope), sm, meta);
     return;
   }
 
   // A constant in a namespace, read where it is declared.
   const auto sym = _Resolve(sm);
-  comp_generics::EvaluateConstant(*sym, *this, sym->ScopeDefinedIn ? sym->ScopeDefinedIn : sm->CurrentScope, sm, meta);
+  comp_generics::EvaluateConstant(*sym, *this, sym->ScopeDefinedIn ? *sym->ScopeDefinedIn : *sm.CurrentScope, sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferType(
-  ScopeManager *sm, CompilerMetaData *) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &) -> Shared<TypeAst> {
   //
   IMPORT_UTILS;
   const auto sym = _Resolve(sm);
@@ -273,37 +274,41 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferType(
     return sym->Type;
   }
 
-  // A namespace's member's type, as its namespace names it.
-  return _MemberScope->FindTypeSymbol(sym->Type.get())->FqName();
+  // A namespace's member's type, as its namespace names it. The class symbol
+  // names the type without its convention, so a borrowed constant's ("cmp k:
+  // &StrView") is put back, as a bare read of it keeps it.
+  const auto named = _MemberScope->FindTypeSymbol(FromPtr(sym->Type.get()))->FqName();
+  auto const *const conv = sym->Type->GetConvention();
+  return conv != nullptr ? named->WithConvention(AstClone(conv)) : named;
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // A member is read where its owner (or the type it forwards to) declares it, which binds the parameters its type
   // names; a method's "$" mock is named as a nested type of the owner ("InferType"). A namespace member is read in
   // its namespace.
   IMPORT_UTILS;
   const auto sym = _Resolve(sm);
   if (_LhsTypeSymbol != nullptr and sym->Kind == VariableKind::FnMock and sym->Type->IsTypeIdentifier()) {
-    return TypeRef::Of(*InferType(sm, meta), *sm->CurrentScope);
+    return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope);
   }
   return sym->TypeRefIn(*_MemberScope);
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::LhsNsScope(
-  ScopeManager const *sm) -> Scope const* {
+  ScopeManager const &sm) -> Scope const* {
   // Resolve the namespace once, from where the access was written. A
   // parameter default is copied into each call site, and its lhs may
   // be relative to the callee's module ("cffi::x" in std), which the
   // caller's scope cannot reach.
   if (_LhsNsScope == nullptr) {
-    _LhsNsScope = sm->CurrentScope->FindNsScope(Lhs);
+    _LhsNsScope = sm.CurrentScope->FindNsScope(*Lhs);
   }
   return _LhsNsScope;
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_Resolve(
-  ScopeManager const *sm) -> VariableSymbol* {
+  ScopeManager const &sm) -> VariableSymbol* {
   //
   IMPORT_UTILS;
   using member_lookup::MemberAccessForm;
@@ -313,16 +318,16 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_Resolve(
   const auto lhs_as_type = Lhs->To<TypeAst>();
   if (lhs_as_type == nullptr) {
     _MemberScope = LhsNsScope(sm);
-    _Member = _MemberScope->FindVarSymbol(Name.get(), true);
+    _Member = _MemberScope->FindVarSymbol(FromPtr(Name.get()), true);
     return _Member;
   }
 
   // A type's member as "::" reaches it, else the forwarded-to type's.
-  _LhsTypeSymbol = sm->CurrentScope->FindTypeSymbol(lhs_as_type);
+  _LhsTypeSymbol = sm.CurrentScope->FindTypeSymbol(FromPtr(lhs_as_type));
   _Member = member_lookup::MemberOf(*_LhsTypeSymbol->LinkedScope, *Name, MemberAccessForm::Static);
   if (_Member == nullptr) {
-    const auto lhs_ref = TypeRef::Of(*lhs_as_type, *sm->CurrentScope);
-    auto *const fwd = marker_sups::FwdTargetOf(marker_sups::FindFwdSups(lhs_ref, *sm->CurrentScope).first).Symbol;
+    const auto lhs_ref = TypeRef::Of(*lhs_as_type, *sm.CurrentScope);
+    auto *const fwd = marker_sups::FwdTargetOf(marker_sups::FindFwdSups(lhs_ref, *sm.CurrentScope).first).Symbol;
     if (fwd != nullptr and fwd->LinkedScope != nullptr) {
       if (const auto via_fwd = member_lookup::MemberOf(*fwd->LinkedScope, *Name, MemberAccessForm::Static)) {
         _LhsTypeSymbol = fwd;

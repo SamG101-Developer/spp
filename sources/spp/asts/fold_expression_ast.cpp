@@ -46,8 +46,8 @@ auto spp::asts::FoldExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::FoldExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
-  return TypeRef::Of(*generate::common_types_precompiled::VOID, *sm->CurrentScope);
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
+  return TypeRef::Of(*generate::common_types_precompiled::VOID, *sm.CurrentScope);
 }
 
 SPP_MOD_END

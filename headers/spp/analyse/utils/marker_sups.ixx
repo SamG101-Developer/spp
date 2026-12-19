@@ -110,15 +110,15 @@ namespace spp::analyse::utils::marker_sups {
   /// "&mut self" is reached through "fwd_mut".
   SPP_EXP_FUN auto BuildFwdCall(
     ExpressionAst const &receiver, TypeRef const &receiver_ref,
-    ScopeManager *sm, CompilerMetaData *meta,
-    IdentifierAst const *member = nullptr) -> Unique<PostfixExpressionAst>;
+    ScopeManager &sm, CompilerMetaData &meta,
+    Opt<IdentifierAst const&> member = Nullopt) -> Unique<PostfixExpressionAst>;
 
   /// As above, taking the receiver itself rather than a copy, for
   /// an argument whose analysed value becomes the forwarding call's.
   SPP_EXP_FUN auto BuildFwdCall(
     Unique<ExpressionAst> &&receiver, TypeRef const &receiver_ref,
-    ScopeManager *sm, CompilerMetaData *meta,
-    IdentifierAst const *member = nullptr) -> Unique<PostfixExpressionAst>;
+    ScopeManager &sm, CompilerMetaData &meta,
+    Opt<IdentifierAst const&> member = Nullopt) -> Unique<PostfixExpressionAst>;
 
   /// Whether a value of this type forwards at all ("FwdRef" or
   /// "FwdMut"), which is when "BuildFwdCall" builds a call.

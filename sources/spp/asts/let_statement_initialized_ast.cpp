@@ -119,7 +119,7 @@ auto spp::asts::LetStatementInitializedAst::ToString() const -> Str {
 }
 
 auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // An explicit type can only be applied if the left-hand-side
@@ -132,39 +132,39 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
   const auto written_type = Type;
   if (Type != nullptr) {
     // The variable holds a value of it.
-    Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta);
-    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm->CurrentScope, *meta);
+    Type = type_resolution::AnalyseWrittenType(*Type, sm, meta);
+    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm.CurrentScope, meta);
   }
 
   // Add the type into the return type overload resolver.
   const auto _meta_guard = MetaGuard(meta);
-  meta->ReturnTypeOverloadResolverType = Type != nullptr
-    ? MakeShared<TypeRef>(TypeRef::Of(*Type, *sm->CurrentScope))
+  meta.ReturnTypeOverloadResolverType = Type != nullptr
+    ? MakeShared<TypeRef>(TypeRef::Of(*Type, *sm.CurrentScope))
     : nullptr;
 
   // The declared type is the value's target, set before the value
   // is analysed (as "ret" and an assignment set theirs): a "case"
   // takes its branches' type from it, and an array literal its
   // element type.
-  meta->AssignmentTargetType = Type;
+  meta.AssignmentTargetType = Type;
 
   // Check the value is a valid expression type.
   Val->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*Val, *sm);
-  _SlotRef = MakeShared<TypeRef>(TypeRef::Of(*(Type != nullptr ? Type : Val->InferType(sm, meta)), *sm->CurrentScope));
+  common_errors::RequirePrimary(*Val, sm);
+  _SlotRef = MakeShared<TypeRef>(TypeRef::Of(*(Type != nullptr ? Type : Val->InferType(sm, meta)), *sm.CurrentScope));
 
-  meta->AssignmentTarget = Var->ExtractName();
+  meta.AssignmentTarget = Var->ExtractName();
 
   // Ensure the value's type matches the type (if given),
   // including variant matching.
   if (Type != nullptr) {
     const auto val_type = Val->InferType(sm, meta);
     if (not type_compare::Assignable(
-      TypeRef::Of(*Type, *sm->CurrentScope),
-      TypeRef::Of(*val_type, *sm->CurrentScope),
-      *sm->CurrentScope, *sm->CurrentScope)) {
+      TypeRef::Of(*Type, *sm.CurrentScope),
+      TypeRef::Of(*val_type, *sm.CurrentScope),
+      *sm.CurrentScope, *sm.CurrentScope)) {
       // Shown as written, with the type it resolved to beside it where they differ ("S32 (aka ...)").
-      const auto resolved = TypeRef::Of(*Type, *sm->CurrentScope).AstIn(*sm->CurrentScope);
+      const auto resolved = TypeRef::Of(*Type, *sm.CurrentScope).AstIn(*sm.CurrentScope);
       const auto shown = resolved != nullptr ? resolved->WithSourceSpanOf(*written_type) : Type;
       Raise<SppTypeMismatchError>(ERR_ARGS(*written_type, *shown, *Val, *val_type));
     }
@@ -172,8 +172,8 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
     // A function named as the value stands for the overload
     // the declared type asks for.
     fn_values::InstantiateFnValue(
-      TypeRef::Of(*val_type, *sm->CurrentScope),
-      TypeRef::Of(*Type, *sm->CurrentScope), sm, meta);
+      TypeRef::Of(*val_type, *sm.CurrentScope),
+      TypeRef::Of(*Type, *sm.CurrentScope), sm, meta);
   }
 
   // A destructure binds each name once. A repeat was bound
@@ -189,52 +189,52 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
     }
   }
 
-  meta->LetStatementExplicitType = Type;
-  meta->LetStatementValue = Val.get();
+  meta.LetStatementExplicitType = Type;
+  meta.LetStatementValue = Val.get();
   Var->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::LetStatementInitializedAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the variable's memory (which in turn checks the
   // value's memory - must be done this way for destructuring).
   const auto _meta_guard = MetaGuard(meta);
-  meta->AssignmentTarget = Var->ExtractName();
-  meta->LetStatementValue = Val.get();
+  meta.AssignmentTarget = Var->ExtractName();
+  meta.LetStatementValue = Val.get();
   Var->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::LetStatementInitializedAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   return Stage11_CodeGenFrom(sm, meta, ctx, nullptr);
 }
 
 auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, llvm::Value *subject) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, llvm::Value *subject) -> llvm::Value* {
   // The variable binds the value, into storage of the type stage 7 settled on ("_SlotRef").
   const auto _meta_guard = MetaGuard(meta);
-  meta->AssignmentTarget = Var->ExtractName();
-  meta->AssignmentTargetType = Type ? Type : Val->InferType(sm, meta);
+  meta.AssignmentTarget = Var->ExtractName();
+  meta.AssignmentTargetType = Type ? Type : Val->InferType(sm, meta);
   Var->Stage11_CodeGen(
     sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = _SlotRef.get()});
   return nullptr;
 }
 
 auto spp::asts::LetStatementInitializedAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The value is resolved before the binding is declared (the
   // variable declares it once the value is done).
   Val->EvaluateCompTime(sm, meta);
 
   // Assign the comptime value to the variable.
   const auto _meta_guard = MetaGuard(meta);
-  meta->AssignmentTarget = Var->ExtractName();
-  meta->LetStatementValue = Val.get();
+  meta.AssignmentTarget = Var->ExtractName();
+  meta.LetStatementValue = Val.get();
   Var->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::LetStatementInitializedAst::Diverges(
-  ScopeManager *sm, CompilerMetaData *meta) -> bool {
+  ScopeManager &sm, CompilerMetaData &meta) -> bool {
   // The variable is "Void" typed when its value is "!", so the
   // value is what is asked.
   return Val->Diverges(sm, meta);

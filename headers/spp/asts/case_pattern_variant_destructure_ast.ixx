@@ -43,17 +43,17 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAst : CasePatternVari
   SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
   /// Map the pattern to a "let" over the case condition.
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Check the mapped "let".
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Run the mapped "let" over the case condition, introducing the
   /// bindings. It matches ("true").
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Resolve the mapped "let". It matches ("true").
-  auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 protected:
   /// The "let" statement the pattern is converted to, introducing
@@ -63,7 +63,7 @@ protected:
   /// Map the pattern to a "let" over @p cond introducing its bindings,
   /// analysed here. The nested elements are analysed by the "let".
   auto _AnalyseDestructure(
-    ExpressionAst const *cond, ScopeManager *sm, CompilerMetaData *meta) -> void;
+    ExpressionAst const &cond, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Copy the mapped "let" onto a clone.
   auto _CloneInto(CasePatternVariantDestructureAst &clone) const -> void;
@@ -72,5 +72,5 @@ protected:
   SPP_ATTR_NODISCARD auto _PatternString() const -> Str;
 
   /// The elements as the "let" destructure's elements ("ConvToVar").
-  SPP_ATTR_NODISCARD auto _ElemsToVars(CompilerMetaData *meta) const -> Vec<Unique<LocalVariableAst>>;
+  SPP_ATTR_NODISCARD auto _ElemsToVars(CompilerMetaData &meta) const -> Vec<Unique<LocalVariableAst>>;
 };

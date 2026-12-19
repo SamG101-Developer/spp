@@ -25,7 +25,7 @@ SPP_EXP_CLS struct spp::asts::mixins::TypeInferrableAst {
   /// type resolves to where it is inferred, its symbol and how
   /// it is held. Every analysis and codegen reader uses this.
   virtual auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef = 0;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef = 0;
 
   /// The inferred type as syntax, for messages and for building
   /// other syntax. By default the resolved type's name, placed at
@@ -33,5 +33,5 @@ SPP_EXP_CLS struct spp::asts::mixins::TypeInferrableAst {
   /// it where the written form says more (an alias's name, a
   /// declared type), or where its type is built as syntax.
   virtual auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst>;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst>;
 };

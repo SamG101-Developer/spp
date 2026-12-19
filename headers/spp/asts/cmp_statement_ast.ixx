@@ -74,25 +74,25 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
 
   ~CmpStatementAst() override;
 
-  auto Stage1_PreProcess(Ast *ctx) -> void override;
+  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager *sm, CompilerMetaData *) -> void override;
+  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage5_LoadSupScopes(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage10_PreCodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto MarkFromUseStatement() -> void;
 
@@ -103,7 +103,7 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   /// never analysed. The statement is walked from its own scope, with metadata of its own, so its scopes are built
   /// where the walk would build them, and the walk skips it on reaching it. One still being analysed (a value that
   /// reads itself again) cannot be read, so "site" is raised as non-constant.
-  auto AnalyseAhead(Ast const &site, ScopeManager const *sm, CompilerMetaData const *meta) -> void;
+  auto AnalyseAhead(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
 private:
   bool _FromUseStatement;
@@ -116,7 +116,7 @@ private:
   Unique<ExpressionAst> _FoldedValue;
 
   /// Stage 7 in the statement's own scope: the value analysed, checked against the type, and folded.
-  auto _AnalyseValue(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _AnalyseValue(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   Shared<VariableSymbol> _AliasSymbol;
 };

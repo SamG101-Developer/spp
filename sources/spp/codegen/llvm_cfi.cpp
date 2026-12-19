@@ -43,7 +43,7 @@ namespace spp::codegen {
   /// The "kcfi" operand bundle checking for "type"; none when
   /// the feature is off.
   static auto KcfiBundles(
-    const std::uint32_t type, LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef>;
+    const std::uint32_t type, LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef>;
 
   /// The type operand "i" of a control-flow-integrity record
   /// holds.
@@ -84,12 +84,12 @@ auto spp::codegen::CfiDynSlotType(const StrView signature) -> std::uint32_t {
 }
 
 auto spp::codegen::KcfiBundles(
-  const std::uint32_t type, LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
+  const std::uint32_t type, LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
   if (not utils::features::IsEnabled(utils::features::ConfigKey::BinaryCodegenCfi)) { return {}; }
   auto bundles = Vec<llvm::OperandBundleDef>();
   bundles.emplace_back(
     "kcfi", Vec<llvm::Value*>{
-      llvm::ConstantInt::get(llvm::Type::getInt32Ty(*ctx->Context), type)
+      llvm::ConstantInt::get(llvm::Type::getInt32Ty(*ctx.Context), type)
     });
   return bundles;
 }
@@ -148,13 +148,13 @@ auto spp::codegen::StampCfiCoroutine(
 
 auto spp::codegen::CfiFnCallBundles(
   TypeRef const &fn_sup,
-  LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
+  LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
   return KcfiBundles(CfiFnType(fn_sup), ctx);
 }
 
 auto spp::codegen::CfiGenCallBundles(
   TypeRef const &gen_sup, const CoroEdge edge,
-  LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
+  LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
   return KcfiBundles(CfiGenType(gen_sup, edge), ctx);
 }
 
@@ -165,7 +165,7 @@ auto spp::codegen::StampCfiDynSlot(
 }
 
 auto spp::codegen::CfiDynCallBundles(
-  const StrView signature, LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
+  const StrView signature, LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
   return KcfiBundles(CfiDynSlotType(signature), ctx);
 }
 
@@ -176,7 +176,7 @@ auto spp::codegen::StampCfiClosureEnvDrop(
 }
 
 auto spp::codegen::CfiClosureEnvDropCallBundles(
-  LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef> {
+  LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
   return KcfiBundles(CfiClosureEnvDropType(), ctx);
 }
 

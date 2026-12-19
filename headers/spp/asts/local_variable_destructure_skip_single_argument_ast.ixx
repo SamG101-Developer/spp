@@ -32,5 +32,5 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureSkipSingleArgumentAst fina
   /// A skip binds nothing, so there is nothing to resolve: a literal a
   /// pattern tests ("is Point(x=1, y)") is a skip once its check is
   /// made ("CasePatternVariantLiteralAst::ConvToVar").
-  auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 };

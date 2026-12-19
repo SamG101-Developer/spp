@@ -54,7 +54,7 @@ public:
   /// A new manager standing at "scope", to read there or to walk
   /// its subtree: the first "MoveToNextScope" enters its first
   /// child. Positioning allocates nothing ("ScopeIterator").
-  SPP_ATTR_NODISCARD auto NewManagerAt(Scope *scope) const -> ScopeManager;
+  SPP_ATTR_NODISCARD auto NewManagerAt(Opt<Scope&> scope) const -> ScopeManager;
 
   /// A new manager resuming a walk where "pos" stood (walking a
   /// loop body again).
@@ -70,7 +70,7 @@ public:
 
   /// Start a whole walk again from "scope" (the global scope by
   /// default): each compiler stage begins with one.
-  auto RestartWalk(Scope *scope = nullptr) -> void;
+  auto RestartWalk(Opt<Scope&> scope = Nullopt) -> void;
 
   /// Create a new scope and move into it. It will be the child
   /// of the current scope, and the internal iterator will
@@ -80,8 +80,8 @@ public:
   /// here, alongside an optional error formatter.
   auto CreateAndMoveIntoNewScope(
     ScopeName const &name,
-    Ast *ast = nullptr,
-    ErrorFormatter *error_formatter = nullptr)
+    Opt<Ast&> ast = Nullopt,
+    Opt<ErrorFormatter&> error_formatter = Nullopt)
     -> Scope*;
 
   /// Move out of the current scope and into the parent scope.
@@ -100,7 +100,7 @@ public:
   /// itself - so a following "MoveOutOfCurrentScope" reaches its
   /// parent, and one more "MoveToNextScope" its next sibling.
   /// "scope" must not be null (an internal error).
-  auto SkipSubtree(Scope *scope) -> void;
+  auto SkipSubtree(Scope &scope) -> void;
 };
 
 /// A detour on a manager: stand anywhere, walk anywhere, and on

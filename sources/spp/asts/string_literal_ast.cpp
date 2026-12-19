@@ -74,12 +74,12 @@ auto spp::asts::StringLiteralAst::ToString() const -> Str {
 }
 
 auto spp::asts::StringLiteralAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // Decode the token (which includes its surrounding double quotes) into the
   // raw bytes, resolving escape sequences, and emit either a string or byte
   // string for it.
   const auto bytes = CppVal();
-  const auto llvm_module = ctx->Module.get();
+  const auto llvm_module = ctx.Module.get();
 
   // A literal's type is "&StrView" or "&View[U8]", and both of those are a
   // { ptr, length } pair, not a bare pointer. Everything in it is a compile
@@ -96,7 +96,7 @@ auto spp::asts::StringLiteralAst::Stage11_CodeGen(
   const auto len_idx = codegen::GetPhysicalFieldIndex(*view_type_sym->LlvmInfo, 1);
   auto llvm_fields = Vec<llvm::Constant*>(llvm_view_type->getNumElements(), nullptr);
 
-  const auto llvm_bytes = ctx->Builder.CreateGlobalString(
+  const auto llvm_bytes = ctx.Builder.CreateGlobalString(
     bytes, "string_literal", 0, llvm_module, false);
   const auto llvm_strlen = llvm::ConstantInt::get(
     llvm_view_type->getElementType(len_idx), bytes.size());
@@ -119,7 +119,7 @@ auto spp::asts::StringLiteralAst::Stage11_CodeGen(
 }
 
 auto spp::asts::StringLiteralAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // A string literal is a "&StrView", or a "&View[U8]" with the "b" byte
   // prefix: built and analysed once ("_Type").
   using generate::common_types_precompiled::StrViewAt;
@@ -135,11 +135,11 @@ auto spp::asts::StringLiteralAst::InferType(
 }
 
 auto spp::asts::StringLiteralAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // "View[U8]" is an instantiation "InferType" may be the first to make, so
   // only "&StrView" is answered directly.
-  if (BytePrefix != nullptr) { return TypeRef::Of(*InferType(sm, meta), *sm->CurrentScope); }
-  auto ref = TypeRef::Of(*generate::common_types_precompiled::STR_VIEW, *sm->CurrentScope);
+  if (BytePrefix != nullptr) { return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope); }
+  auto ref = TypeRef::Of(*generate::common_types_precompiled::STR_VIEW, *sm.CurrentScope);
   ref.Conv = ConventionTag::REF;
   return ref;
 }

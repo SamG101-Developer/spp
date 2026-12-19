@@ -410,7 +410,7 @@ public:
   /// base, the generator) is set after. Pair it with a heavy
   /// "MetaGuard".
   auto EnterFn(
-    TokenAst *flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope *scope) -> void;
+    Opt<TokenAst&> flavour, Shared<TypeAst> ret_type, Shared<TypeAst> source_ret_type, Scope &scope) -> void;
 
 private:
   friend struct MetaGuard;
@@ -434,7 +434,7 @@ private:
 SPP_EXP_CLS struct spp::asts::meta::MetaGuard {
   /// Propagate the "heavy" tag into the "Restore" call for
   /// consistency.
-  explicit MetaGuard(CompilerMetaData *meta, bool heavy = false);
+  explicit MetaGuard(CompilerMetaData &meta, bool heavy = false);
 
   /// Destructor restores the context with the stored "heavy"
   /// tag.

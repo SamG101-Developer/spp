@@ -83,7 +83,7 @@ auto spp::asts::BooleanLiteralAst::CppVal() const -> bool {
 }
 
 auto spp::asts::BooleanLiteralAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // Instead of hardcoding the i1 type here, we resolve the
   // Bool type and then use the uniform LLVM type mapping
   // function to evaluate what the LLVM type is, should Bool
@@ -96,9 +96,9 @@ auto spp::asts::BooleanLiteralAst::Stage11_CodeGen(
 }
 
 auto spp::asts::BooleanLiteralAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   return TypeRef::Of(
-    *generate::common_types_precompiled::BOOL, *sm->CurrentScope);
+    *generate::common_types_precompiled::BOOL, *sm.CurrentScope);
 }
 
 SPP_MOD_END

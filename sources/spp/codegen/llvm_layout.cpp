@@ -4,12 +4,12 @@ import genex;
 
 auto spp::codegen::SortMembersForSppLayout(
   Vec<llvm::Type*> const &field_types,
-  LlvmCtx const *ctx)
+  LlvmCtx const &ctx)
   -> Pair<Vec<llvm::Type*>, Map<std::size_t, std::size_t>> {
   // Based on the ABI detected size of each type, re-order for
   // minimal total object size (minimize padding). Return the
   // re-ordered fields and the field index mapping.
-  auto const &dl = ctx->Module->getDataLayout();
+  auto const &dl = ctx.Module->getDataLayout();
 
   // A field with no size yet (a struct still being laid out further up, as a
   // recursive walk leaves it) sorts last. LLVM is never asked for its layout:
@@ -62,11 +62,11 @@ auto spp::codegen::GetPhysicalFieldIndex(
 
 auto spp::codegen::EmitPartPtr(
   llvm::Type *owner_ty, LlvmTypeSymbolInfo const &owner_info, llvm::Value *ptr,
-  const std::size_t index, const bool is_array, llvm::Twine const &label, LlvmCtx *ctx) -> llvm::Value* {
+  const std::size_t index, const bool is_array, llvm::Twine const &label, LlvmCtx &ctx) -> llvm::Value* {
   if (is_array) {
-    const auto i32_ty = llvm::Type::getInt32Ty(*ctx->Context);
+    const auto i32_ty = llvm::Type::getInt32Ty(*ctx.Context);
     const auto element = llvm::ConstantInt::get(i32_ty, static_cast<std::uint32_t>(index));
-    return ctx->Builder.CreateInBoundsGEP(owner_ty, ptr, {llvm::ConstantInt::get(i32_ty, 0), element}, label);
+    return ctx.Builder.CreateInBoundsGEP(owner_ty, ptr, {llvm::ConstantInt::get(i32_ty, 0), element}, label);
   }
-  return ctx->Builder.CreateStructGEP(owner_ty, ptr, GetPhysicalFieldIndex(owner_info, index), label);
+  return ctx.Builder.CreateStructGEP(owner_ty, ptr, GetPhysicalFieldIndex(owner_info, index), label);
 }

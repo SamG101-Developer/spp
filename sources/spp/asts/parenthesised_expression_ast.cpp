@@ -60,43 +60,43 @@ auto spp::asts::ParenthesisedExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::ParenthesisedExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Forward analysis into the expression.
   Expr->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*Expr, *sm);
+  common_errors::RequirePrimary(*Expr, sm);
 }
 
 auto spp::asts::ParenthesisedExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Check the memory of the expression.
   Expr->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(*Expr, *this, *sm, meta, {.MarkMoves = false});
+  mem_utils::ValidateSymbolMemory(*Expr, *this, sm, meta, {.MarkMoves = false});
 }
 
 auto spp::asts::ParenthesisedExpressionAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the inner expression.
   return Expr->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::ParenthesisedExpressionAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward comptime resolution into the expression.
   Expr->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::ParenthesisedExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Get the inner expression's type.
   return Expr->InferType(sm, meta);
 }
 
 auto spp::asts::ParenthesisedExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return Expr->InferTypeRef(sm, meta);
 }
 

@@ -85,15 +85,15 @@ auto spp::asts::GenWithExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
 
   // Check the enclosing function is a coroutine and not a
   // subroutine (kept explicit so the error points at this
   // "gen with", rather than at the synthetic inner "gen").
-  const auto function_flavour = meta->EnclosingFnFlavour;
+  const auto function_flavour = meta.EnclosingFnFlavour;
   RaiseIf<SppFunctionSubroutineContainsGenExpressionError>(
-    meta->EnclosingFnKind != meta::FnKind::kCoroutine,
+    meta.EnclosingFnKind != meta::FnKind::kCoroutine,
     ERR_ARGS(*function_flavour, *TokGen));
 
   // Desugar the standard "gen with <Expr>" into the expanded
@@ -120,14 +120,14 @@ auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::GenWithExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward the memory check to the desugared loop (which
   // checks the sub-generator expression and the inner "gen").
   _MappedLoop->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::GenWithExpressionAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the desugared loop, already built and analysed
   // in Stage7 (its scope aligns with the walk here). As the
   // "gen with" is parsed as a statement rather than a "gen"

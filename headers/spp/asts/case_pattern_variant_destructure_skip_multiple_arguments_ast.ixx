@@ -33,5 +33,5 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureSkipMultipleArguments
 
   ~CasePatternVariantDestructureSkipMultipleArgumentsAst() override;
 
-  auto ConvToVar(CompilerMetaData *meta) -> Unique<LocalVariableAst> override;
+  auto ConvToVar(CompilerMetaData &meta) -> Unique<LocalVariableAst> override;
 };
