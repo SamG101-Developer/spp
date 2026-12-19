@@ -945,3 +945,61 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     ret W::get(&x)
   }
 )");
+
+// An argument that cannot match its parameter's shape ("Res[...]" for
+// "Key[A]") rules the only block out: that mismatch is the error, as it is
+// with the receiver written, not "A" left uninferred.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_StaticCall,
+  test_invalid_receiver_argument_not_its_parameters_shape,
+  SppTypeMismatchError, R"(
+  cls Key[A] { }
+  sup [A] Key[A] { !public fun make() -> Res[Self, Bool] { ret Pass(Self()) } }
+  cls Aead[A] { k: Key[A] }
+  sup [A] Aead[A] { !public fun new(k: Key[A]) -> Self { ret Self(k=k) } }
+
+  fun g() -> Void {
+    let a = Aead::new(Key[S32]::make())
+  }
+)");
+
+// A concrete parameter given another type rules the only block out the same
+// way.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_StaticCall,
+  test_invalid_receiver_argument_not_its_concrete_parameter,
+  SppTypeMismatchError, R"(
+  cls Box[T] { v: T }
+  sup [T] Box[T] { !public fun build(v: T, n: S32) -> Self { ret Self(v=v) } }
+
+  fun g() -> Void {
+    let b = Box::build(1_u8, true)
+  }
+)");
+
+// "None" matches "Opt[T]" (a member of the variant) but says nothing of "T":
+// no argument is mismatched, so "T" is what is reported.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_StaticCall,
+  test_invalid_receiver_not_inferred_from_a_variant_member_naming_nothing,
+  SppGenericParameterNotInferredError, R"(
+  cls Box[T] { v: Opt[T] }
+  sup [T] Box[T] { !public fun make(v: Opt[T]) -> Self { ret Self(v=v) } }
+
+  fun g() -> Void {
+    let b = Box::make(None)
+  }
+)");
+
+// A closure matches a "FunRef" parameter through its superimposition, so it
+// infers the receiver rather than being reported as a mismatch.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericInference_StaticCall,
+  test_valid_receiver_inferred_through_a_closure_argument, R"(
+  cls Box[T] { v: T }
+  sup [T] Box[T] { !public fun from_fn(f: FunRef[(), T]) -> Self { ret Self(v=f()) } }
+
+  fun g() -> Void {
+    let b = Box::from_fn(|| 1_s32)
+  }
+)");

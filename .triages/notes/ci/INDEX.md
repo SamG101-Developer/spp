@@ -31,7 +31,7 @@
 - [Release from master only](release-from-master-only.md) — release-gate checks the ref; a tag on another commit fails; `release` environment needs a master branch policy (setting)
 - [Third-party notices](third-party-notices.md) — THIRD-PARTY-NOTICES.txt ships in each release zip; update when spp links a new dependency or a platform starts shipping one
 - [Released changelogs are frozen](released-changelogs-are-frozen.md) — changelog/<v>.md with v ≤ base VERSION cannot change; add to the head VERSION's entry; check-version.sh enforces
-- [CodeQL is the -g build](codeql-is-the-debug-build.md) — only Debug/-g build in CI; Release matrix misses debug-info ICEs; repro with local Debug GCC
+- [CodeQL is the -g build](codeql-is-the-debug-build.md) — only Debug build in CI; Release matrix misses debug-info ICEs and SPP_DEBUG-only code (VALIDATE_LLVM); repro with local Debug GCC
 - [qemu getsockopt timeouts empty](qemu-getsockopt-timeout-empty.md) — inverted NULL check: SO_RCV/SNDTIMEO read back length 0; 4 std net tests fail under qemu
 - [Scorecard reads pruned check runs](scorecard-reads-pruned-check-runs.md) — CI-Tests 0/6 comes from nightly prune-runs (3 days) deleting check runs, not from missing CI
 - [Python CodeQL alerts frozen](python-codeql-alerts-frozen.md) — old py/* alerts date from the removed default setup; codeql-python ignores tests, so dismiss gtest-parallel ones

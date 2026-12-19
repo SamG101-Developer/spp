@@ -1,7 +1,7 @@
 ---
 name: static-call-receiver-inference
 description: "Vec::from(&[1, 2]) infers Vec[S32]: the callee defers a bare template receiver, the call solves each block's method, writes the receiver and re-analyses"
-updated: 2026-11-24
+updated: 2026-12-19
 ---
 
 A static call on a generic class written without its arguments (`Vec::from(&[1_s32, 2_s32])`,
@@ -15,12 +15,17 @@ A static call on a generic class written without its arguments (`Vec::from(&[1_s
    - solves each `NormalSupBlocks` block's method of that name like a free function (`BindSlots`, `InferAllGns`),
      without instantiating anything. A method inherits its block's parameters, sharing their `ParamId`s, so the
      solution binds them.
-   - drops a block on a recognised rejection, or on a concrete parameter its argument does not fit;
+   - drops a block on a recognised rejection, or on an argument its parameter cannot take (`FindMisfitSlot`: a
+     generic-naming parameter whose shape it does not match, by the solver's own rule `generic_inference::MatchGiven`
+     without constraints, or a concrete parameter it is not assignable to);
    - substitutes the solution into the block's pattern: that is the receiver. One distinct result is the receiver,
      more than one is E130, none leaves E72.
 3. **Resolution.** `_InferStaticReceiver` writes that type into the callee, analyses the callee again, and the call
    resolves as if the receiver had been written. Attachment, constraints, instantiation and codegen are the normal
-   path. With no result, the callee is analysed as written, no longer deferred, so its E72 is reported.
+   path. With no result, the callee is analysed as written, no longer deferred, so its E72 is reported, unless
+   there was **one candidate method and an argument misfit**: then that is raised as E1 (since 2026-12-19). A `Res`
+   passed where `SymKey[A]` is wanted (a missing `?`) used to read as "A not inferred". With several candidates E72
+   stands; a variant member naming nothing (`None` for `Opt[T]`) matches, so it stays E72 too.
 
 **Traps:**
 - `ValidateArgsMatchParams` on the uninstantiated method rejects a closure given for an unbound `F` ("expected `F`,

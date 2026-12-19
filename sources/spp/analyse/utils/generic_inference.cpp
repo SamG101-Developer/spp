@@ -758,37 +758,11 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_Match(
 
 auto spp::analyse::utils::generic_inference::GenericSolver::_MatchIds(
   const scopes::TypeId given, scopes::TypeId declared) const -> scopes::GenericSubst {
-  // "_Match", by identity: "given" keyed where the call is, "declared" where the declaration is.
-  auto const &scope = *_Sm->CurrentScope;
-  auto inferred = scopes::GenericSubst();
-  if (given == nullptr or declared == nullptr) { return inferred; }
+  // "_Match", by identity: "given" keyed where the call is, "declared" where the declaration is. Either side not
+  // keying binds nothing.
+  if (given == nullptr or declared == nullptr) { return {}; }
   if (not _DeclaredReading.IsEmpty()) { declared = scopes::SubstituteTypeId(declared, _DeclaredReading); }
-  const auto borrows_alike = scopes::HeaderOf(given).Conv != 0
-    and scopes::HeaderOf(given).Conv == scopes::HeaderOf(declared).Conv;
-  const auto given_id = scopes::BareOf(given);
-  declared = scopes::BareOf(declared);
-
-  // A value can match through a type it is superimposed with, and then that is what the generics are read from: a
-  // closure is a "FunMov[(S32,), Bool]" only through its superimposition, so "f: FunMov[(S32,), U]" had nothing to
-  // take "U" from. Only a target with a shape to match: a bare "x: T" that failed did so on its constraints, which a
-  // supertype would silently dodge ("T: ThreadSafe" bound to a closure's sup).
-  const auto is_bare_param = scopes::HeaderOf(declared).Kind == scopes::TypeKey::Tag::TypeParam;
-  if (is_bare_param or not scopes::DoesTypeIdNameAnyGnParams(declared)) {
-    ignore = scopes::UnifyTypeIds(given_id, declared, scope, *_OwnerScope, inferred, true, true);
-  }
-  else if (not type_members::UnifyInHierarchy(given_id, scope, declared, *_OwnerScope, inferred, true, true)
-    and borrows_alike) {
-    // Last, through what the given borrow forwards to, as the argument check accepts it: "&Arr[S32, 2]" for a
-    // "&View[T]" binds "T" through "Arr"'s "FwdRef[View[T]]". Never before a match of the type itself or its super
-    // classes, so forwarding cannot displace one.
-    const auto target = marker_sups::BorrowForwardTarget(TypeRef::Of(given, scope), scope);
-    auto forwarded = scopes::GenericSubst();
-    if (target.Id != nullptr and scopes::UnifyTypeIds(
-      scopes::BareOf(target.Id), declared, scope, *_OwnerScope, forwarded, true, true)) {
-      inferred = std::move(forwarded);
-    }
-  }
-  return inferred;
+  return MatchGiven(given, *_Sm->CurrentScope, declared, *_OwnerScope).second;
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::_SeedFromOwner() -> void {
@@ -1269,6 +1243,43 @@ auto spp::analyse::utils::generic_inference::GenericSolver::TakeArgs() -> Vec<Un
 SPP_MOD_END
 
 /// [CHECKED]
+auto spp::analyse::utils::generic_inference::MatchGiven(
+  const scopes::TypeId given, Scope const &given_scope, scopes::TypeId declared, Scope const &declared_scope,
+  const bool check_constraints) -> Pair<bool, scopes::GenericSubst> {
+  auto inferred = scopes::GenericSubst();
+  const auto borrows_alike = scopes::HeaderOf(given).Conv != 0
+    and scopes::HeaderOf(given).Conv == scopes::HeaderOf(declared).Conv;
+  const auto given_id = scopes::BareOf(given);
+  declared = scopes::BareOf(declared);
+
+  // A value can match through a type it is superimposed with, and then that is what the generics are read from: a
+  // closure is a "FunMov[(S32,), Bool]" only through its superimposition, so "f: FunMov[(S32,), U]" had nothing to
+  // take "U" from. Only a target with a shape to match: a bare "x: T" that failed did so on its constraints, which a
+  // supertype would silently dodge ("T: ThreadSafe" bound to a closure's sup).
+  const auto is_bare_param = scopes::HeaderOf(declared).Kind == scopes::TypeKey::Tag::TypeParam;
+  if (is_bare_param or not scopes::DoesTypeIdNameAnyGnParams(declared)) {
+    const auto matched = scopes::UnifyTypeIds(
+      given_id, declared, given_scope, declared_scope, inferred, true, check_constraints);
+    return {matched, std::move(inferred)};
+  }
+  if (type_members::UnifyInHierarchy(
+    given_id, given_scope, declared, declared_scope, inferred, true, check_constraints)) {
+    return {true, std::move(inferred)};
+  }
+
+  // Last, through what the given borrow forwards to, as the argument check accepts it: "&Arr[S32, 2]" for a
+  // "&View[T]" binds "T" through "Arr"'s "FwdRef[View[T]]". Never before a match of the type itself or its super
+  // classes, so forwarding cannot displace one.
+  if (not borrows_alike) { return {false, std::move(inferred)}; }
+  const auto target = marker_sups::BorrowForwardTarget(TypeRef::Of(given, given_scope), given_scope);
+  auto forwarded = scopes::GenericSubst();
+  if (target.Id != nullptr and scopes::UnifyTypeIds(
+    scopes::BareOf(target.Id), declared, given_scope, declared_scope, forwarded, true, check_constraints)) {
+    return {true, std::move(forwarded)};
+  }
+  return {false, std::move(inferred)};
+}
+
 auto spp::analyse::utils::generic_inference::NamedGnArgs(
   GenericArgumentGroupAst const &written, GenericParameterGroupAst const &p_group, Opt<Scope const&> params_scope,
   Ast const &owner, ScopeManager &sm, CompilerMetaData &meta) -> Unique<GenericArgumentGroupAst> {

@@ -23,6 +23,8 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
+import spp.asts.sup_implementation_ast;
+import spp.asts.sup_prototype_extension_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
@@ -49,6 +51,41 @@ use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
+
+namespace spp::asts {
+  /// Whether an annotation is "!extends", by the name it is written with: it is
+  /// acted on in stage 1, before any name resolves (as "!cfg" is).
+  static auto IsExtends(AnnotationAst const &annotation) -> bool;
+
+  /// The empty "sup [params] Cls[params] ext Super { }" block an "!extends"
+  /// argument stands for, written where the argument is, so its errors point
+  /// at it. The class's parameters keep their constraints, not defaults.
+  static auto MakeExtendsSup(
+    ClassPrototypeAst const &cls, GenericArgumentAst const &arg) -> Unique<SupPrototypeExtensionAst>;
+}
+
+auto spp::asts::IsExtends(AnnotationAst const &annotation) -> bool {
+  // The bare name, as the prelude imports it, or a qualified one.
+  const auto name = annotation.Name->ToString();
+  return name == "extends" or name.ends_with("::extends");
+}
+
+auto spp::asts::MakeExtendsSup(
+  ClassPrototypeAst const &cls, GenericArgumentAst const &arg) -> Unique<SupPrototypeExtensionAst> {
+  // The class applied to its own parameters, "Cls[T, n]" for
+  // "cls Cls[T, cmp n: USize]".
+  const auto pos = arg.PosStart();
+  auto name = MakeShared<TypeIdentifierAst>(
+    pos, Str(cls.Name->To<TypeIdentifierAst>()->Name), GenericArgumentGroupAst::FromParams(*cls.GnParamGroup));
+
+  // The block itself, with its tokens at the argument too.
+  return MakeUnique<SupPrototypeExtensionAst>(
+    decltype(SupPrototypeExtensionAst::Annotations)(),
+    TokenAst::NewEmpty(lex::SppTokenType::KW_SUP, "sup", pos),
+    cls.GnParamGroup->OptionalToRequired(), std::move(name),
+    TokenAst::NewEmpty(lex::SppTokenType::KW_EXT, "ext", pos),
+    AstCloneShared(arg.TypeVal), nullptr);
+}
 
 SPP_MOD_BEGIN
 spp::asts::ClassPrototypeAst::ClassPrototypeAst(
@@ -120,6 +157,21 @@ auto spp::asts::ClassPrototypeAst::Stage1_PreProcess(
   Ast::Stage1_PreProcess(ctx);
   for (auto const &a : Annotations) { a->Stage1_PreProcess(*this); }
   Impl->Stage1_PreProcess(*this);
+
+  // Each type an "!extends" gives is an empty "sup" block, written after the
+  // class, and checked as one written by hand would be. Any other argument is
+  // left for the annotation's own analysis to reject.
+  for (auto const &a : Annotations) {
+    if (not IsExtends(*a)) { continue; }
+    auto &ctx_members = AstMembers(*ctx);
+    auto at = std::next(genex::find_if(ctx_members, [this](auto const &x) { return x.get() == this; }));
+    for (auto const &arg : a->GnArgGroup->Args) {
+      if (not arg->IsTypeArg() or arg->KeywordName() != nullptr) { continue; }
+      auto sup = MakeExtendsSup(*this, *arg);
+      sup->Stage1_PreProcess(ctx);
+      at = std::next(ctx_members.insert(at, std::move(sup)));
+    }
+  }
 }
 
 auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(

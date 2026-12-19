@@ -508,3 +508,150 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let p = Plain()
   }
 )");
+
+// "!extends" writes an empty "sup" block for each type it gives, so a class
+// marked "Copy" by it is copied, not moved.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_valid_extends_copy, R"(
+  !extends[Copy]()
+  cls Point { !public x: S32 }
+
+  fun f() -> Void {
+    let p = Point(x=1)
+    let a = p
+    let b = p
+  }
+)");
+
+// A generic class's block is over the class applied to its own parameters.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_valid_extends_copy_generic, R"(
+  !extends[Copy]()
+  cls Point[T] { !public x: T }
+
+  fun f() -> Void {
+    let p = Point(x=1)
+    let a = p
+    let b = p
+  }
+)");
+
+// The class's parameters keep their constraints, and lose their defaults; a
+// "cmp" parameter is passed on as one.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_valid_extends_copy_constrained_comp_and_default_params, R"(
+  !extends[Copy]()
+  cls Buf[T: Copy, cmp n: USize, U = S32] { !public x: T }
+
+  fun f() -> Void {
+    let p = Buf[S32, 2_uz](x=1)
+    let a = p
+    let b = p
+  }
+)");
+
+// A variadic class's block passes its pack on.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_valid_extends_copy_variadic, R"(
+  !extends[Copy]()
+  cls Pack[..Ts] { }
+
+  fun f() -> Void {
+    let p = Pack[S32, Bool]()
+    let a = p
+    let b = p
+  }
+)");
+
+// Several types give a block each; a user marker is one like any other.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_valid_extends_several, R"(
+  cls Marker { }
+
+  !extends[Copy, Marker]()
+  cls Point { !public x: S32 }
+
+  fun g[T: Marker](t: T) -> Void { }
+
+  fun f() -> Void {
+    let p = Point(x=1)
+    g(p)
+    g(p)
+  }
+)");
+
+// The annotation is found by its qualified name too.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_valid_extends_qualified, R"(
+  !std::annotations::extends[Copy]()
+  cls Point { !public x: S32 }
+
+  fun f() -> Void {
+    let p = Point(x=1)
+    let a = p
+    let b = p
+  }
+)");
+
+// The block is checked as a written one is: "Copy" needs copyable attributes.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_invalid_extends_copy_non_copyable_attribute,
+  SppGenericConstraintError, R"(
+  !extends[Copy]()
+  cls Point { !public x: Str }
+)");
+
+// An "!extends" and a written block of the same type extend the class twice.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_invalid_extends_and_written_block,
+  SppSuperimpositionDoubleExtensionError, R"(
+  !extends[Copy]()
+  cls Point { !public x: S32 }
+
+  sup Point ext Copy { }
+)");
+
+// The same type twice in one "!extends" extends the class twice.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_invalid_extends_same_type_twice,
+  SppSuperimpositionDoubleExtensionError, R"(
+  !extends[Copy, Copy]()
+  cls Point { !public x: S32 }
+)");
+
+// An unknown type is reported where the annotation names it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_invalid_extends_unknown_type,
+  SppIdentifierUnknownError, R"(
+  !extends[Nope]()
+  cls Point { !public x: S32 }
+)");
+
+// Only a type is superimposed: a "cmp" argument is rejected by the
+// annotation's own signature.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_invalid_extends_comp_argument,
+  SppFunctionCallNoValidSignaturesError, R"(
+  !extends[1]()
+  cls Point { !public x: S32 }
+)");
+
+// "!extends" applies to a class only.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinExtends,
+  test_invalid_extends_on_function,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  !extends[Copy]()
+  fun g() -> Void { }
+)");

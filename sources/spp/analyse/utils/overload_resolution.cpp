@@ -205,6 +205,14 @@ namespace spp::analyse::utils::overload_resolution {
     Opt<Scope const&> fn_scope, Opt<TypeAst const&> receiver,
     ScopeManager const &sm) -> GenericSubst;
 
+  /// The first argument its parameter in "entry" (uninstantiated) cannot
+  /// take: one given for a parameter naming generics that does not match its
+  /// shape, as inference matches it ("MatchGiven"), or one a concrete
+  /// parameter is not assignable from. Null when each fits; a pack, a default,
+  /// "self" and a bare generic are not checked here.
+  static auto FindMisfitSlot(
+    MethodEntry const &entry, Vec<ParamSlot> const &slots, Scope const &scope) -> ParamSlot const*;
+
   /// Decide what "Self" means at this function call. Either
   /// the type of "x" in "x.m(a)", "Type" in "Type::m(a)", or
   /// for forwarding calls, the forward type - "View[T]" for
@@ -1575,6 +1583,28 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
   return PassedOverload{fn_scope, fn_proto, std::move(slots), self_id};
 }
 
+auto spp::analyse::utils::overload_resolution::FindMisfitSlot(
+  MethodEntry const &entry, Vec<ParamSlot> const &slots, Scope const &scope) -> ParamSlot const* {
+  const auto misfit = genex::find_if(slots, [&](ParamSlot const &slot) {
+    if (slot.IsPack or slot.Default != nullptr or slot.Type == nullptr or slot.Param == nullptr) { return false; }
+    if (slot.Param->To<FunctionParameterSelfAst>() != nullptr) { return false; }
+    const auto declared_id = entry.FnScope->TypeIdOf(*slot.Param->Type);
+    if (declared_id == nullptr) { return false; }
+
+    // A parameter naming generics takes what matches its shape, whatever
+    // binds them (their constraints are the solve's to report); a concrete
+    // one what is assignable to it.
+    if (scopes::DoesTypeIdNameAnyGnParams(declared_id)) {
+      const auto given_id = scope.TypeIdOf(*slot.Type);
+      return given_id != nullptr
+        and not generic_inference::MatchGiven(given_id, scope, declared_id, *entry.FnScope, false).first;
+    }
+    return not type_compare::Assignable(
+      TypeRef::Of(*slot.Param->Type, *entry.FnScope), TypeRef::Of(*slot.Type, scope), *entry.FnScope, scope);
+  });
+  return misfit != slots.end() ? &*misfit : nullptr;
+}
+
 auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
   PostfixExpressionOperatorFunctionCallAst const &fn_call, TypeAst const &receiver, IdentifierAst const &fn_name,
   ScopeManager &sm, CompilerMetaData &meta)
@@ -1597,6 +1627,8 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
   // arguments do not fit, or whose constraints they fail, is dropped, as a call's overload is. What is left gives its
   // block's pattern, solved: the receiver.
   auto fits = Vec<TypeId>();
+  auto tried = 0uz;
+  auto misfit = Opt<Tup<FunctionParameterAst const&, FunctionCallArgumentAst const&, Shared<TypeAst>>>();
   for (auto const *const block : blocks) {
     auto const *const params = sup_blocks::GnParamsOf(*block);
     const auto pattern = block->HeadTypeId();
@@ -1605,52 +1637,66 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
     // Todo: a method the block inherits through its "ext" ("Vec::from_iter" through "FromIterator[T]") is not one of
     //  its own, so is not reached (docs_open/generic-inference-sites.md I2.8).
     for (auto const &entry : MethodsOf(*block, fn_name)) {
-      try {
-        auto const &proto = *entry.Proto;
-        auto solver = generic_inference::GenericSolver(*proto.GnParamGroup, *entry.FnScope, sm, meta);
-        solver.Give(std::move(generic_inference::NamedGnArgs(
-          *fn_call.GnArgGroup, *proto.GnParamGroup, FromPtr(entry.FnScope), *proto.Name, sm, meta)->Args));
-        auto slots = BindSlots(fn_call, proto, solver.KnownBindings(), *entry.FnScope, sm, meta);
+      ++tried;
+      auto slots = Vec<ParamSlot>();
+      const auto self = [&]() -> TypeId {
+        try {
+          auto const &proto = *entry.Proto;
+          auto solver = generic_inference::GenericSolver(*proto.GnParamGroup, *entry.FnScope, sm, meta);
+          solver.Give(std::move(generic_inference::NamedGnArgs(
+            *fn_call.GnArgGroup, *proto.GnParamGroup, FromPtr(entry.FnScope), *proto.Name, sm, meta)->Args));
+          slots = BindSlots(fn_call, proto, solver.KnownBindings(), *entry.FnScope, sm, meta);
 
-        // "self" given as an argument ("W::get(&w)") is a value of the block's pattern, which no other parameter
-        // names: it binds the block's generics as a method call's receiver does ("ReceiverGns").
-        if (auto const *const self_param = proto.FnParamGroup->GetSelfParam(); self_param != nullptr) {
-          const auto self_slot = genex::find_if(slots, [&](auto const &slot) { return slot.Param == self_param; });
-          if (self_slot != slots.end() and not self_slot->Args.empty()) {
-            const auto self_type = fn_call.FnArgGroup->Args[self_slot->Args[0]]->Val->InferType(sm, meta);
-            solver.Give(ReceiverGns(FromPtr(entry.FnScope), FromPtr(self_type->WithoutConvention().get()), sm));
+          // "self" given as an argument ("W::get(&w)") is a value of the block's pattern, which no other parameter
+          // names: it binds the block's generics as a method call's receiver does ("ReceiverGns").
+          if (auto const *const self_param = proto.FnParamGroup->GetSelfParam(); self_param != nullptr) {
+            const auto self_slot = genex::find_if(slots, [&](auto const &slot) { return slot.Param == self_param; });
+            if (self_slot != slots.end() and not self_slot->Args.empty()) {
+              const auto self_type = fn_call.FnArgGroup->Args[self_slot->Args[0]]->Val->InferType(sm, meta);
+              solver.Give(ReceiverGns(FromPtr(entry.FnScope), FromPtr(self_type->WithoutConvention().get()), sm));
+            }
           }
-        }
-        InferAllGns(proto, *fn_call.FnArgGroup, slots, *fn_call.Lhs, solver, sm);
-        const auto solved = solver.SolvedArgsId();
-        if (solved == nullptr) { continue; }
-        // The receiver may name the enclosing function's own generics ("Vec[U]" inside "fun f[U](x: U)", whose body
-        // is analysed with "U" open), but not one of the block's, which the solve left unbound.
-        const auto self = scopes::SubstituteTypeId(pattern, scopes::BindingsOfArgs(solved, declared));
-        if (self == nullptr) { continue; }
-        if (scopes::ParamsNamedBy(self).Any([&](const std::uint64_t id) { return declared.Has(id); })) { continue; }
+          InferAllGns(proto, *fn_call.FnArgGroup, slots, *fn_call.Lhs, solver, sm);
+          const auto solved = solver.SolvedArgsId();
+          if (solved == nullptr) { return nullptr; }
 
-        // Inference binds what a parameter naming a generic is given (its constraints checked by the solve); an
-        // argument a concrete parameter does not take ("x: S32" given "true") rules the block out. The full check is
-        // the chosen overload's, once the receiver is written. "self" is read as "Self", the pattern with the block's
-        // parameters open, and was checked against the receiver as the slots were bound ("BindSlots").
-        const auto takes_concrete = genex::all_of(slots, [&](auto const &slot) {
-          if (slot.IsPack or slot.Default != nullptr or slot.Type == nullptr or slot.Param == nullptr) { return true; }
-          if (slot.Param->template To<FunctionParameterSelfAst>() != nullptr) { return true; }
-          const auto declared_id = entry.FnScope->TypeIdOf(*slot.Param->Type);
-          if (declared_id == nullptr or scopes::DoesTypeIdNameAnyGnParams(declared_id)) { return true; }
-          return type_compare::Assignable(
-            TypeRef::Of(*slot.Param->Type, *entry.FnScope), TypeRef::Of(*slot.Type, scope), *entry.FnScope, scope);
-        });
-        if (not takes_concrete) { continue; }
+          // The receiver may name the enclosing function's own generics ("Vec[U]" inside "fun f[U](x: U)", whose
+          // body is analysed with "U" open), but not one of the block's, which the solve left unbound.
+          const auto solved_self = scopes::SubstituteTypeId(pattern, scopes::BindingsOfArgs(solved, declared));
+          if (solved_self == nullptr) { return nullptr; }
+          if (scopes::ParamsNamedBy(solved_self).Any([&](const std::uint64_t id) { return declared.Has(id); })) {
+            return nullptr;
+          }
+
+          // An argument its parameter cannot take rules the block out ("x: S32" given "true", "k: Key[A]" given a
+          // "Res"). The full check is the chosen overload's, once the receiver is written. "self" is read as "Self",
+          // the pattern with the block's parameters open, and was checked against the receiver as the slots were
+          // bound ("BindSlots").
+          return FindMisfitSlot(entry, slots, scope) == nullptr ? solved_self : nullptr;
+        }
+        catch (errors::SemanticError const &e) {
+          if (not RejectionReasonOf(e).has_value()) { throw; }
+          return nullptr;
+        }
+      }();
+
+      // A fit is a receiver; a block ruled out by an argument keeps the first
+      // such argument, to report if it was the only candidate.
+      if (self != nullptr) {
         if (not genex::contains(fits, self)) { fits.emplace_back(self); }
       }
-      catch (errors::SemanticError const &e) {
-        if (not RejectionReasonOf(e).has_value()) { throw; }
+      else if (auto const *const slot = FindMisfitSlot(entry, slots, scope); slot != nullptr and not misfit) {
+        misfit.emplace(*slot->Param, *fn_call.FnArgGroup->Args[slot->Args[0]], slot->Type);
       }
     }
   }
 
+  // With one candidate, an argument it cannot take is why nothing was
+  // inferred: that mismatch is the error, as it is with the receiver written.
+  if (fits.empty() and tried == 1 and misfit.has_value()) {
+    auto const &[param, arg, arg_type] = *misfit;
+    Raise<errors::SppTypeMismatchError>(ERR_ARGS(param, *param.Type, arg, *arg_type));
+  }
   if (fits.empty()) { return nullptr; }
   RaiseIf<errors::SppStaticCallReceiverAmbiguousError>(
     fits.size() > 1,

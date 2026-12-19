@@ -224,6 +224,16 @@ namespace spp::analyse::utils::generic_inference {
     GenericArgumentGroupAst &group, GenericParameterGroupAst const &p_group, Opt<Scope const&> params_scope,
     Ast const &owner, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
+  /// Match what was given ("given", where the use is) against the type it
+  /// was given for ("declared", where the declaration is), as an argument is
+  /// matched against its parameter: the type itself, else a class it is
+  /// superimposed as, else what a borrow of it forwards to. Whether one
+  /// matched, and what it bound (a failed match keeps what it bound before it
+  /// failed). Conventions are not part of it.
+  SPP_EXP_FUN auto MatchGiven(
+    TypeId given, Scope const &given_scope, TypeId declared, Scope const &declared_scope,
+    bool check_constraints = true) -> Pair<bool, GenericSubst>;
+
   /// Give "solver" (over what "type_sym" names) the evidence a use
   /// site handed a type name ("TypeIdentifierAst::InferFrom"),
   /// below its written arguments: its equations, and its subject's

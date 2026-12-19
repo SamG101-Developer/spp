@@ -75,6 +75,8 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
 
   ~ClassPrototypeAst() override;
 
+  /// Pre-process the annotations and body, and write each type an "!extends"
+  /// gives as an empty "sup" block over this class, after it in "ctx".
   auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;

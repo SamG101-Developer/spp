@@ -27,7 +27,7 @@
 - [GenOnce frame ends on read](gen-once-frame-ends-on-read.md) — the frame finishes on read; what it drops (a guard) goes before the borrow is used; locks are closure-scoped
 - [Resume ends yields](resume-ends-mut-yields.md) — 2nd g.res() ends every earlier borrowed yield (& too); drop/move of the gen ends them; yield shares gen loans
 - [Green task detach UAF](spp-green-task-detach-uaf.md) — a dropped future must await
-- [!extends annotation plan](spp-extends-annotation-plan.md) — future; use `sup X ext Copy` for now
+- [!extends desugar](extends-annotation-desugar.md) — stage-1 desugar to unconditional empty sup blocks; `()` required; std must ship with it (prelude)
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped
 - [Void is zero-sized](void-is-zero-sized.md) — lowers to {} (void only as return); by-value Void params stripped, borrows kept; IRBuilder refuses void values
 - [Local holder moves transfer loans](local-holder-moves-transfer-loans.md) — let/assign/case/destructure hand a holder's loans on; E85 only when it escapes (MoveDest)
