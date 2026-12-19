@@ -1,7 +1,7 @@
 ---
 name: msvc-needs-member-type-imported
 description: "Calling through a member whose type another module defines (postfix->Op->To<..>()) needs that module imported; GCC/clang reach it transitively, MSVC errors C2027"
-updated: 2026-12-03
+updated: 2026-12-19
 ---
 
 `postfix->Op->To<X>()` with only `spp.asts.postfix_expression_ast` and X's module imported builds on GCC and clang,
@@ -42,3 +42,8 @@ Seen a fifth time in run 47012750631 (2026-12-03): `type_ast.cpp`'s `_AnalysisSc
 `meta->TypeAnalysisTypeScope` with `spp.asts.meta.compiler_meta_data` not imported (C2027 on `CompilerMetaData`, which
 the interface only forward-declares through `use_common`), and `tuple_literal_ast.cpp` had the same gap on
 `meta->CompTimeResult`. `MEMBER_MODULES` now also checks `meta->` against that module.
+
+Seen a sixth time in run 50517635136 (2026-12-19): `visibility_utils.cpp`'s `ImportedFrom` called
+`FqName()->ToString()` and `Alias->Written->ToString()` (a `Shared<TypeAst>`) without `spp.asts.type_ast` (C2027 on
+`TypeAst`). `MEMBER_MODULES` now checks `FqName()->` and `->Written->` against that module; `annotation_ast.cpp`
+imports it too, though its use sits inside `SPP_MOD_BEGIN`.
