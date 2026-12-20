@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of std::hints::likely, std::hints::unlikely and
 # std::hints::cold_path. Builds a scratch project at rel and asserts, in the

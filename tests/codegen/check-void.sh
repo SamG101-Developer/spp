@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of "Void" as a zero-sized type, at dev and rel: it lowers to "{}", so an array or vector of them keeps
 # its length and iterates once per element, a closure that captures one by move runs, and a generator of them yields

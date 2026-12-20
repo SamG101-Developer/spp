@@ -1,7 +1,7 @@
 ---
 name: codegen-checks-suite
 description: "tests/codegen/run.sh runs the check-*.sh hardening checks (~3 min, ~60 builds); new checks go on lib.sh; not part of gtest"
-updated: 2026-12-08
+updated: 2026-12-20
 ---
 
 Since 2026-10-18 (codegen-test-plan.md P1-P4) the tests are split by suite: `tests/compiler/` is the gtest suite
@@ -16,9 +16,16 @@ check greps exist: a check calling `spp build` itself and reading IR must pass i
 `ok`, `fail msg [log]`, `require_x86_64`, `have_tool tool what` / `need_tool tool` (skip without a tool; fail under CI's
 `SPP_CI_REQUIRE_TOOLS`, see [[codegen-cell-debuggers]]), `finish`. A check runs on the platforms its `# platforms: linux
 macos windows` line (second line) names, Linux alone without one; `run.sh` skips the rest, listing them. Since
-2026-11-13 every lane has a codegen cell: macOS and Windows (Git Bash) run only the marked checks, so far
-`check-self.sh`. A check made portable gets the line; `lib.sh`'s FFI builder (`add_ffi`, `cc -shared … .so`) and GNU
-`timeout` (`run_exe`) are still Linux's. The project is named after its directory, and so is the executable. `SPPC_LIB=`
+2026-11-13 every lane has a codegen cell: macOS and Windows (Git Bash) run only the marked checks. Since 2026-12-20,
+16 checks that only build, run and grep target-neutral IR are marked for all three, and 4 for Linux and macOS:
+`runtime-checks`, `float-checks` and `bounds-hoisting` expect an abort to exit 134 (SIGABRT; Windows' `abort()` exits 3),
+and `run-args` expects argv[0] to match `*/runargs` (`runargs.exe` on Windows). Keep off Windows any check that reads a
+parameter list or struct layout from IR (`fn-decls`, `packs`, `ffi-layout`, `cross-module-layout`: Win64 passes
+aggregates by pointer), or compares binaries (`reproducible`: PE timestamps). Keep off macOS any check that uses
+`sed -i 's/…/'` (BSD sed wants a suffix argument) or bash 4 syntax (macOS bash is 3.2: no `declare -A`, no `${x,,}`,
+an empty `"${a[@]}"` fails under `set -u`). `build_project` finds `<name>.exe`; `run_exe` falls back to `gtimeout`,
+then no limit. `add_ffi` (`cc -shared … .so`, `HOST_FFI=…-linux-gnu`) is still Linux's. Don't wrap a run in `ulimit -v`
+below spp's own cap: `spp run` raises its limit to 90% of RAM and fails ([[spp-run-binary-memory-cap]]). The project is named after its directory, and so is the executable. `SPPC_LIB=`
 works for every check. std is copied from `tests/test_outputs/vcs`, or cloned once per script when there is no fixture
 (CI). **`STD_DIR=../spp-stl`** builds every check against a local SPP-STL checkout instead: its tracked changes
 (committed or not, binaries included; new untracked files are not carried) are applied over a copy of master's

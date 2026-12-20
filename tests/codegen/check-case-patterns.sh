@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of what a "case" tests at run time ("PatternSolver"'s plan).
 # Builds a scratch project at dev and asserts:

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check that a comp generic argument naming a "cmp" constant is the constant's value, at dev and rel: the
 # instance it makes reads its parameter back as that value, and is the instance a literal of the value makes. A

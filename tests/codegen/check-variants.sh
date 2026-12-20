@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of variant widening and narrowing ("codegen::WidenVariant", "codegen::NarrowVariant"). A variant
 # passed into a wider one ("Apple or Mid" into "Apple or Mid or Zed") keeps its member and payload, though the wider

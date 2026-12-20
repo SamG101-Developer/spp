@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of the unary "~" (bitwise not). Builds a scratch project at
 # rel and asserts:

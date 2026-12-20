@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check that a write through a place reaches the object itself, in dev and rel: a field written or
 # compound-assigned through a deref ("p@.a = x", "arr[mut i]@.b += x", "v[mut i]@.a = x"), a field borrowed through one

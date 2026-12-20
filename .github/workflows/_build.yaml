@@ -59,7 +59,7 @@ on:
         type: boolean
         default: true
       codegen:
-        description: "Run the tests/codegen hardening checks against the build (Linux only; advisory)."
+        description: "Run the tests/codegen checks against the build, each on the platforms it names (advisory)."
         required: false
         type: boolean
         default: true

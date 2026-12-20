@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of the coercion into a slot of a declared type ("codegen::CoerceToSlot"). A variant member must
 # read back as the member it was, and a named function must call that function, at every slot a value can land in:

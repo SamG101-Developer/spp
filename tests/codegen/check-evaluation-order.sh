@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of evaluation order, at dev and rel:
 #   - a chain of comparisons ("a < b < c") runs left to right, each operand once, and only as far as it is true, as

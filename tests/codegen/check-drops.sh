@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check that dropping a value runs every destructor it owns. A closure dropped without being called drops
 # what it captured by value, newest first, through the destructor its environment's header points to; one that is called

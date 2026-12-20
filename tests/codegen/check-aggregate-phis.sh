@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of aggregate phis split per field ("codegen::AddAggregatePhiPasses", llvm_pass_aggregate_phis).
 # A function or "cor" returning a variant from several places leaves a phi of the whole variant in its caller once

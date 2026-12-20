@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of functions and methods passed as values. The unit tests
 # only build, so a value that builds but calls the wrong thing is only seen by
