@@ -1,7 +1,7 @@
 ---
 name: hardened-jump-tables
 description: spp builds its own jump tables (llvm_jump_tables): default in slot 0, index masked branch-free, asm barrier; LLVM never builds one
-updated: 2026-11-10
+updated: 2026-12-20
 ---
 
 With `[binary.codegen] jump_table_bounds` on (the default), `ApplyHardenedJumpTables`
@@ -27,3 +27,7 @@ and run everywhere (2026-11-10).
 optimiser (nothing may fold the table or the mask away). `tests/codegen/check-jump-table-bounds.sh` checks x86's
 object for no LLVM tables and a masked table jump; the cross-codegen lane runs it on the other targets under qemu.
 Todo in the file: relative (4-byte) entries instead of absolute ones.
+
+`check-jump-table-bounds.sh` counts our tables in `pick` alone, allowing up to 6 instructions between the `sbb` and
+the jump (2026-12-20). Before, it counted anywhere within 3: `pick`'s table, with a `mov` scheduled in between, was
+never counted, and the check passed on a switch in `main` that the aggregate phi split later folded away.

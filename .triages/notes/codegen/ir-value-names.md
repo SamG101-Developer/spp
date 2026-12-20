@@ -1,7 +1,7 @@
 ---
 name: ir-value-names
 description: Name every Name-taking LLVM call with a plain literal (no uid) bar void results; discarded unless --emit-ir
-updated: 2026-12-13
+updated: 2026-12-20
 ---
 
 Every LLVM API call that accepts a name (`IRBuilder::Create*`'s `const Twine &Name`, `BasicBlock::Create`,
@@ -22,7 +22,10 @@ Two traps. `CreateIntrinsic(ID, {}, {})` is ambiguous to GCC (types+args, or arg
 `CreateIntrinsic(ID, {})` for a no-argument intrinsic, not a trailing `""`. And LLVM appends its uniquing digits to a
 local name with no separator (globals get `.N`), so a name ending in a digit reads as another: with uids,
 `case.pattern.value.$8242` became `…$824242` (uid + counter 42). A file that stops calling `Uid()` must also switch
-`IMPORT_UTILS_AND_UID` to `IMPORT_UTILS` once its `import spp.utils.uid;` goes (the macro names `spp::utils::Uid`).
+`IMPORT_UTILS_AND_UID` to `IMPORT_UTILS` once its `import spp.utils.uid;` goes (the macro names `spp::utils::Uid`). A
+`tests/codegen` check matching names must allow both spellings: LLVM quotes a name only when it has a character it
+cannot print bare, so `%"case.pattern.is$12"` became `%case.pattern.is` without the uid, and a check grepping the
+quoted form failed quietly (`check-case-patterns.sh`, found 2026-12-20; match `%"?case\.pattern\.is`).
 
 **Why:** the maintainer chose "all names, not none" (2026-12-12) after finding the use mixed: about 400 calls named,
 about 64 nameable ones not; all were named on 2026-12-13, leaving only void results and `takeName` sites unnamed.

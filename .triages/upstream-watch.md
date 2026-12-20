@@ -46,6 +46,7 @@ Each entry gives:
 | U29 | LLVM             | SafeStack keeps a moved variable's debug location a frame slot  | 2026-11-25   |
 | U31 | GCC              | Braced scalar `constexpr` local in a template ICE (PR 127395)   | 2026-12-13   |
 | U32 | MSVC STL         | `std::optional<T&>` (P2988)                                     | 2026-12-18   |
+| U33 | LLVM             | ConstraintElimination facts from post-increment latch exits     | 2026-12-20   |
 
 ## U1. LLVM: the new pass manager's codegen pipeline on every target
 
@@ -731,6 +732,26 @@ Each entry gives:
   `FromStd`/`ToStd` become redundant. `Expected` stays on beman while `expected<T&, E>` is in use: the standard
   has no reference `expected`.
 - **Last checked:** 2026-12-18.
+
+### U33. LLVM: ConstraintElimination facts from post-increment latch exits
+
+- **Library:** LLVM, `llvm/lib/Transforms/Scalar/ConstraintElimination.cpp` (`State::addInfoForInductions`).
+- **Want:** an induction fact (`iv u< n`) from a rotated loop's latch exit on the post-increment (`iv + 1 == n`), so
+  a check of `iv` against `n` in an early-exit block folds.
+- **Why:** a search loop that returns its index (`Opt[USize]`) leaves the caller's bounds check on that index
+  (`xs[i]` after `find`) in place, though `i < len` holds on the only path to it.
+- **Meanwhile:** nothing; the check stays (one compare and a cold branch).
+- **Status:** upstream main has latch and post-increment facts (#226297, 2026-10-08, and later), with tests in
+  `llvm/test/Transforms/ConstraintElimination/induction-condition-in-loop-exit*.ll`. Debian's 23.1.8 fails both
+  `induction-condition-in-loop-exit-latch-counted.ll` and `-postinc.ll`, so they are not in 23.x. Upstream's tests use
+  constant bounds; a symbolic bound guarded by `n != 0` is not confirmed (2026-12-20).
+- **Check:** run those two tests through the installed `opt` and `FileCheck`, then the reduced loop (start 0, guard
+  `n == 0` to the exit, latch `icmp eq (add nuw %iv, 1), %n`, early exit checking `icmp ult %iv, %n`) through
+  `opt -passes=constraint-elimination`.
+- **When it lands:** rebuild the variant repro (`sum_opt` in the O13 work) and check the bounds check is gone. This
+  needs the variant phi split per field first (\[[variant-phis-hide-pointer-payloads]\]): through a whole-variant phi
+  the checked index is an `extractvalue`, not the induction variable, so no induction fact reaches it.
+- **Last checked:** 2026-12-20.
 
 ## Resolved
 
