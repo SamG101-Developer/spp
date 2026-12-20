@@ -1,7 +1,7 @@
 ---
 name: msvc-needs-member-type-imported
 description: "Calling through a member whose type another module defines (postfix->Op->To<..>()) needs that module imported; GCC/clang reach it transitively, MSVC errors C2027"
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 `postfix->Op->To<X>()` with only `spp.asts.postfix_expression_ast` and X's module imported builds on GCC and clang,
@@ -47,3 +47,13 @@ Seen a sixth time in run 50517635136 (2026-12-19): `visibility_utils.cpp`'s `Imp
 `FqName()->ToString()` and `Alias->Written->ToString()` (a `Shared<TypeAst>`) without `spp.asts.type_ast` (C2027 on
 `TypeAst`). `MEMBER_MODULES` now checks `FqName()->` and `->Written->` against that module; `annotation_ast.cpp`
 imports it too, though its use sits inside `SPP_MOD_BEGIN`.
+
+Seen a fifth time in run 50561126482 (2026-12-20, `class_prototype_ast.cpp`'s `IsExtends`: `annotation.Name->ToString()`,
+`AnnotationAst::Name` being a `Unique<ExpressionAst>`). The hook now checks `annotation.Name->` / `annotation->Name->`
+too (`spp.asts.expression_ast`).
+
+MSVC is the non-conforming one. Interface dependency is transitive ([module.import]), and every interface unit a TU
+has an interface dependency on is necessarily reachable ([module.reach]), so a definition there is reachable and the
+type complete. Here `identifier_ast` -> `primary_expression_ast` -> `expression_ast` are all interface imports, and the
+`use(...)` forward declaration and the definition are both `export extern "C++"` (one global-module entity). GCC and
+clang follow the standard; MSVC only completes the type from a module the file imports itself.

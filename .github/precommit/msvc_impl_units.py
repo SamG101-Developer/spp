@@ -36,6 +36,7 @@ MEMBER_MODULES = (
     (re.compile(r"(?:->|\.)Op->(?:As|To)<"), "spp.asts.postfix_expression_operator_ast"),
     (re.compile(r"(?<![\w.>])meta->\w"), "spp.asts.meta.compiler_meta_data"),
     (re.compile(r"(?:FqName\(\)|->Written)->\w"), "spp.asts.type_ast"),
+    (re.compile(r"(?<!\w)annotation(?:\.|->)Name->\w"), "spp.asts.expression_ast"),
 )
 IMPORT = re.compile(r"^\s*(?:export\s+)?import\s+([\w.]+)\s*;", re.M)
 MODULE = re.compile(r"^\s*export\s+module\s+([\w.]+)\s*;", re.M)
