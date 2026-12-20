@@ -127,9 +127,15 @@ auto spp::codegen::RunOptimizationPipeline(
   // points come after each InstCombine of the inliner's function
   // walk, which is where the frames are elided, and early enough
   // for the loop passes to see the promoted index.
+  // A variant returned from several places becomes a phi of the whole
+  // variant once inlined, which InstCombine leaves whole; split per field
+  // at the same points, so jump threading sees each edge's constant tag.
   if (opt_level > 0) {
     pass_builder.registerPeepholeEPCallback(
-      [](llvm::FunctionPassManager &fpm, llvm::OptimizationLevel) { fpm.addPass(llvm::PromotePass()); });
+      [](llvm::FunctionPassManager &fpm, llvm::OptimizationLevel) {
+        fpm.addPass(llvm::PromotePass());
+        AddAggregatePhiPasses(fpm);
+      });
   }
 
   // The AIR passes ("AddAirPasses"): overflow checks moved to

@@ -107,6 +107,18 @@ namespace spp::codegen {
   /// only fuses them ("add", "jo") as one "*.with.overflow" intrinsic.
   auto AddCheckedFusePasses(ModulePassManager &mpm) -> void;
 
+  // ==== Aggregate phis ("llvm_pass_aggregate_phis.cpp") ====
+
+  /// Add the pass that splits a phi of a whole aggregate, read only through
+  /// "extractvalue", into a phi per field to "fpm", run after each InstCombine
+  /// (the peephole point). A function returning a variant from several places
+  /// leaves one, once inlined: "phi { tag, payload }". InstCombine does not
+  /// split a phi whose users read different fields, so the "case" on it tests
+  /// a tag that is constant on every edge, and a reference payload goes through
+  /// "ptrtoint"/"inttoptr". Split, the tag is a phi of constants that jump
+  /// threading removes, and the pointer stays a pointer.
+  auto AddAggregatePhiPasses(FunctionPassManager &fpm) -> void;
+
   // ==== Index checks hoisted ("llvm_pass_bounds.cpp") ====
 
   /// Add the pass that versions loops by their index checks to "fpm", run at
