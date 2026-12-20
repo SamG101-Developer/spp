@@ -162,12 +162,12 @@ if build_project "patterns" "${dir}" dev; then
     # The block holding payload_literal's first "eq" call, and the blocks the
     # tag check ("case.pattern.is") branches to.
     ll="$(find "${dir}/out" -path "*/dev/llvm/main.ll" | head -1)"
-    fn="$(awk '/^define .*payload_literal/,/^}/' "${ll}")"
+    fn="$(awk '/^define .*@"main::payload_literal\$/,/^}/' "${ll}")"
     eq_block="$(awk '/^"?[^ ]+"?:/ { label = $1 }
         /call i1 @".*::eq/ { sub(/:$/, "", label); print label; exit }' <<< "${fn}")"
     if [[ -z "${eq_block}" ]]; then
         fail "payload_literal: no \"eq\" call found in its llvm"
-    elif grep -F 'br i1 %"case.pattern.is' <<< "${fn}" | grep -qF "label %${eq_block},"; then
+    elif grep -E 'br i1 %"?case\.pattern\.is' <<< "${fn}" | grep -qF "label %${eq_block},"; then
         ok "a literal in a payload is tested only once the tag matched"
     else
         fail "a literal in a payload is tested whatever the tag: block ${eq_block} is not reached from the tag check"
