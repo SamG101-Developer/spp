@@ -83,7 +83,12 @@ check() {
     objdump -d --no-show-raw-insn "${OBJ}" > "${dir}/spp.dis"
     local llvm_tables ours
     llvm_tables="$(awk '/movslq +\(%r[a-z0-9]+,%r[a-z0-9]+,4\)/{t=NR} /jmp +\*%r/{if (NR-t<=3) n++} END{print n+0}' "${dir}/spp.dis")"
-    ours="$(awk '/sbb +%r[a-z0-9]+,%r[a-z0-9]+/{m=NR} /jmp +\*(0x[0-9a-f]+)?\(%r[a-z0-9]+,%r[a-z0-9]+,8\)/{if (NR-m<=3) n++} END{print n+0}' "${dir}/spp.dis")"
+    # Ours are counted in "pick" alone, so a switch elsewhere (one the optimiser
+    # may fold away) cannot stand in for it; the scheduler may put a few
+    # instructions between the "sbb" and the jump.
+    ours="$(awk '/^[0-9a-f]+ <.*>:$/{inpick = index($0, "<main::pick$") > 0}
+        inpick && /sbb +%r[a-z0-9]+,%r[a-z0-9]+/{m=NR}
+        inpick && /jmp +\*(0x[0-9a-f]+)?\(%r[a-z0-9]+,%r[a-z0-9]+,8\)/{if (m && NR-m<=6) n++} END{print n+0}' "${dir}/spp.dis")"
 
     if [[ "${bounds}" == true && ${llvm_tables} -eq 0 && ( ${mode} == dev || ${ours} -gt 0 ) ]]; then
         ok "${name}: no LLVM jump tables, ${ours} masked table jump(s)"

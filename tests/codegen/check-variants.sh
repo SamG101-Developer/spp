@@ -174,7 +174,7 @@ for mode in dev rel; do
     # ("case.pattern.narrow") translated their tag, so the translation itself was run, not only the identity.
     if [[ "${mode}" == dev ]]; then
         for what in "ret.variant:widening" "case.pattern.narrow:narrowing"; do
-            if grep -rqE "\"${what%%:*}[^\"]*\.to\.tag\" = select" "${dir}/out" --include='*.ll'; then
+            if grep -rqE "%\"?${what%%:*}[^\" ]*\.to\.tag\"? = select" "${dir}/out" --include='*.ll'; then
                 ok "variants [dev]: a ${what#*:} translates its tag"
             else
                 fail "variants [dev]: no ${what#*:} translated its tag, so the translation went untested" /dev/null
