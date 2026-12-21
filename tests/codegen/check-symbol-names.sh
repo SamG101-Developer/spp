@@ -111,6 +111,8 @@ if build_project "symbol names" "${project}" dev; then
     else
         ok "each call reaches its own function"
     fi
+else
+    failures=$((failures + 1))
 fi
 
 finish
