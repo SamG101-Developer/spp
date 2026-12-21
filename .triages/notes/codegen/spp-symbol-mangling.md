@@ -30,7 +30,9 @@ overloads each making their own mock class and constant (a pointer-comparing gua
 different packs (`BoundGns` skipped `BoundPack` bindings), and comp generic placeholders. `tests/codegen/check-
 symbol-names.sh` asserts no `.N` symbol in any module's IR.
 
-Nothing parses mangled names; sppc's `_sppc_bt_put_symbol` drops a trailing `$h` + 16 hex digits. `MangleTypeName`
+Three places cut the hash off a mangled name: `MangleClosureName`, the debug-info name in `codegen/llvm_debug.cpp`,
+and sppc's `_sppc_bt_put_symbol` (a trailing `$h` + 16 hex digits). Each must cut at the last `$h`: the readable part
+prints comp values unescaped, so `f["$h"]` holds a `$h` of its own. `MangleTypeName`
 (LLVM struct names, vtable and CFI names) is unchanged. Closure types (`$closure$N`) are still named off the
 process-wide `Uid()` counter, so a symbol involving one depends on how much was analysed first.
 
