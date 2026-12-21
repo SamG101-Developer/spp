@@ -1,7 +1,7 @@
 ---
 name: narrower-overload-wins
 description: IsWithin (pattern + constraints, type and comp) orders overloads and every member an instance reaches through several blocks; narrowest wins, none narrowest is an error at the instance
-updated: 2026-11-28
+updated: 2026-12-21
 ---
 
 Since 2026-11-27 overloads and `sup` blocks that differ only by their constraints or block pattern are told apart by
@@ -46,6 +46,8 @@ How each place uses it:
 the more-constrained overload wins, for sups as well as functions.
 
 **How to apply:** route any new specificity question through these two `IsWithin`s; don't add another ordering.
-Comp predicates take part through `scopes::CompBindingsMeetConstraints`, which `UnifyTypeIds` runs as `BindType`
-checks type constraints. A new kind of block member clash belongs in `SettleMemberClashes`, not in a check of its
+Both kinds of constraint are checked once the match is whole, each read through every binding
+(`TypeBindingsMeetConstraints`, `CompBindingsMeetConstraints`), so `Tag[U]` on `T` reads `U` as what it is bound to.
+Until 2026-12-21 type constraints were checked in `BindType`, as written, with `U` the declaring block's own
+parameter whatever the order: `sup [T: Tag[Q]] X[T, Q]` was not within `sup [T: Tag[U], U] X[T, U]` (E52, #37). A new kind of block member clash belongs in `SettleMemberClashes`, not in a check of its
 own. See [[cmp-generic-constraints-design]], [[sup-attach-fixed-point]].

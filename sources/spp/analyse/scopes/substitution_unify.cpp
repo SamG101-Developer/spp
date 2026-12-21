@@ -31,18 +31,24 @@ namespace spp::analyse::scopes {
       Scope const &Declared;
       GenericSubst &Bindings;
       bool CheckVariant;
-      bool CheckConstraints;
     };
   }
 
   /// "type_compare::ConventionEq" on a key's convention words (0 is none, a move): the same, or "&mut" given for "&".
   static auto ConventionWordEq(const std::uint64_t given, const std::uint64_t declared) -> bool;
 
-  /// A type parameter binds "given", the same type each time it is named ("Pair[T, T]"), and, where asked, one its
-  /// constraints allow (one that names no type has nothing to check). Bound even when they do not: the match fails,
-  /// but what it bound is still read ("GenericSolver::_Match" on a bare parameter, whose constraints are reported
-  /// later, once everything is bound).
+  /// A type parameter binds "given", the same type each time it is named ("Pair[T, T]"). A type pack is bound to its
+  /// list, and nothing else. Its constraints are checked once the match is whole ("TypeBindingsMeetConstraints").
   static auto BindType(const std::uint64_t param_id, const sc::TypeId given, Ctx &ctx) -> bool;
+
+  /// Whether every type parameter "bindings" binds meets its constraints, each read with every binding substituted
+  /// in, as "CompBindingsMeetConstraints" reads a comp parameter's: a constraint can name any parameter of its group,
+  /// one bound after it ("sup [T: Add[U], U]") included. A pack's hold for each element, the pack bound to each in
+  /// turn. The type is read to be used ("TypeRef::FindOrMake"), so made if it is not yet: one that cannot be read
+  /// meets nothing. Failing, the bindings are kept: a match that fails is still read ("GenericSolver::_Match" on a
+  /// bare parameter, whose constraints are reported later).
+  static auto TypeBindingsMeetConstraints(
+    sc::GenericSubst const &bindings, Scope const &given_scope, Scope const &declared_scope) -> bool;
 
   /// "BindType" for a comp parameter: the same value each time it is named ("P2[n, n]"). A comp pack is bound to its
   /// list, and nothing else. Its constraint is checked once the match is whole ("CompBindingsMeetConstraints"), as an
@@ -89,17 +95,41 @@ auto spp::analyse::scopes::BindType(const std::uint64_t param_id, const sc::Type
   auto const *const param = sc::FindGnTypeParamById(param_id);
   if (param != nullptr and param->IsVariadic != sc::IsPackTypeId(given)) { return false; }
   ctx.Bindings.Bind(param_id, given);
-  if (not ctx.CheckConstraints or param == nullptr or param->TypeConstraints.empty()) { return true; }
+  return true;
+}
 
-  // A pack's constraints hold for each of its elements: an empty pack has none to check. The type is read to be used
-  // ("TypeRef::FindOrMake"), so made if it is not yet, and its blocks attached: one that cannot be read meets nothing.
-  const auto holds = [&](const sc::TypeId type) {
-    const auto ref = sc::TypeRef::FindOrMake(type, ctx.Given);
-    return ref.Symbol != nullptr and spp::analyse::utils::type_compare::UnmetConstraint(
-      param->TypeConstraints, ref, false, ctx.Declared, ctx.Given) == nullptr;
+auto spp::analyse::scopes::TypeBindingsMeetConstraints(
+  sc::GenericSubst const &bindings, Scope const &given_scope, Scope const &declared_scope) -> bool {
+  // Each constraint as the bindings read it: written in the declaring
+  // group's terms, so a parameter it names is the one bound opposite it.
+  // One the bindings leave as written is read as written.
+  const auto read_through = [&](sc::TypeSymbol const &param, sc::GenericSubst const &with) {
+    auto out = Vec<Shared<asts::TypeAst>>();
+    out.reserve(param.TypeConstraints.size());
+    for (auto const &constraint : param.TypeConstraints) {
+      const auto written = declared_scope.TypeIdOf(*constraint);
+      const auto read = written != nullptr ? sc::SubstituteTypeId(written, with) : nullptr;
+      auto ast = read != nullptr and read != written ? declared_scope.TypeAstOf(read) : nullptr;
+      out.emplace_back(ast != nullptr ? std::move(ast) : constraint);
+    }
+    return out;
   };
-  if (not param->IsVariadic) { return holds(given); }
-  return genex::all_of(sc::HeaderOf(given).PackElements, holds);
+  const auto holds = [&](sc::TypeSymbol const &param, const sc::TypeId type, sc::GenericSubst const &with) {
+    const auto ref = sc::TypeRef::FindOrMake(type, given_scope);
+    return ref.Symbol != nullptr and spp::analyse::utils::type_compare::UnmetConstraint(
+      read_through(param, with), ref, false, declared_scope, given_scope) == nullptr;
+  };
+  return not bindings.Any([&](const std::uint64_t param_id, const sc::GnId id) {
+    if (id.IsComp()) { return false; }
+    auto const *const param = sc::FindGnTypeParamById(param_id);
+    if (param == nullptr or param->TypeConstraints.empty()) { return false; }
+    if (not param->IsVariadic) { return not holds(*param, id.Type, bindings); }
+    return genex::any_of(sc::HeaderOf(id.Type).PackElements, [&](const sc::TypeId element) {
+      auto with = bindings;
+      with.Rebind(param_id, element);
+      return not holds(*param, element, with);
+    });
+  });
 }
 
 auto spp::analyse::scopes::BindComp(const std::uint64_t param_id, const sc::CompId given, sc::GenericSubst &bindings) -> bool {
@@ -320,11 +350,9 @@ auto spp::analyse::scopes::UnifyTypeIds(
   const bool check_variant,
   const bool check_constraints)
   -> bool {
-  auto ctx = Ctx{
-    .Given = given_scope, .Declared = declared_scope, .Bindings = bindings, .CheckVariant = check_variant,
-    .CheckConstraints = check_constraints
-  };
-  return UnifyType(given, declared, ctx) and (not check_constraints or CompBindingsMeetConstraints(bindings));
+  auto ctx = Ctx{.Given = given_scope, .Declared = declared_scope, .Bindings = bindings, .CheckVariant = check_variant};
+  return UnifyType(given, declared, ctx) and (not check_constraints or (
+    TypeBindingsMeetConstraints(bindings, given_scope, declared_scope) and CompBindingsMeetConstraints(bindings)));
 }
 
 auto spp::analyse::scopes::PatternsOverlap(

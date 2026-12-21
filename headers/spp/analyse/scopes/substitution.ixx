@@ -204,7 +204,7 @@ namespace spp::analyse::scopes {
     bool check_variant = false, bool check_constraints = true) -> bool;
 
   /// Whether every comp parameter "bindings" binds meets its constraint, with every binding substituted in, as a type
-  /// parameter's are checked as it is bound: each atom judged by key ("comp_constraints::JudgeAtom"), once the match is
+  /// parameter's are once the match is whole: each atom judged by key ("comp_constraints::JudgeAtom"), once the match is
   /// whole, as an atom can name any parameter of its group. Bound to another declaration's parameters (matching one
   /// overload's pattern into another's, "IsWithin"), an atom is met where their own constraints imply it. One only
   /// folding decides (an opaque "cmp fun" call) is met here, and decided by the checks that fold
