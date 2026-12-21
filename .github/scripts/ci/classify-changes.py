@@ -265,10 +265,13 @@ def classify() -> None:
     # changed paths match any of the gates.
     for gate in gates:
         touched = any(matches(path, gate.paths) for path in changed)
-        if not gate.follows_code:
-            emit(gate.name, touched)
-        elif pins and not gate.pinnable:
+        # A pin bump skips every gate not marked pinnable, including those that
+        # do not follow the code gate: they list the workflows that run them,
+        # which is all a pin bump touches.
+        if pins and not gate.pinnable:
             emit(gate.name, False)
+        elif not gate.follows_code:
+            emit(gate.name, touched)
         else:
             emit(gate.name, code or touched)
 
