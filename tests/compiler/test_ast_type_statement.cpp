@@ -277,3 +277,46 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type B = C
   type C = A
 )");
+
+// A cycle through another alias's generic argument (feature-freeze-bug-hunt #6, #7): only the alias's own arguments
+// were searched for itself, and only the head chain followed, so these segfaulted or were an ICE in stage 4.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementAst,
+  test_invalid_type_statement_mutually_recursive_through_generics,
+  SppTypeAliasCyclicError, R"(
+  type A = Vec[B]
+  type B = Opt[A]
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementAst,
+  test_invalid_generic_type_statements_mutually_recursive_through_generics,
+  SppTypeAliasCyclicError, R"(
+  type A[T] = Vec[B[T]]
+  type B[T] = Opt[A[T]]
+
+  fun f() -> Void {
+    let x = A[S32]::new()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementAst,
+  test_invalid_type_statement_cycle_through_a_head_and_a_generic,
+  SppTypeAliasCyclicError, R"(
+  type A = Vec[B]
+  type B = C
+  type C = Opt[A]
+)");
+
+// Naming another alias twice, or one that names a class holding this alias's target, is no cycle.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_type_statement_naming_an_alias_in_two_arguments, R"(
+  type Inner = Opt[S32]
+  type Both = (Inner, Vec[Inner])
+
+  fun f() -> Void {
+    let x: Both = (Some[S32](val=1), Vec[Inner]::new())
+  }
+)");

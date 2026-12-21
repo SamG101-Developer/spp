@@ -35,6 +35,15 @@ use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeStatementAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
+namespace spp::analyse::utils::aliases {
+  /// Whether "type", read in "scope", names the alias "self" through
+  /// the aliases its parts name, anywhere in their targets as written
+  /// (read where each is written), each alias followed once.
+  static auto NamesAliasThrough(
+    TypeAst const &type, Scope const &scope, TypeSymbol const &self,
+    Vec<TypeSymbol const*> &followed) -> bool;
+}
+
 /// [CHECKED]
 auto spp::analyse::utils::aliases::StatementTarget(
   TypeStatementAst const &alias_stmt, const bool from_use_stmt,
@@ -60,19 +69,17 @@ auto spp::analyse::utils::aliases::StatementTarget(
   };
 
   // If any of the direct target's generic arguments name the new type itself,
-  // then there is a cycle. This prevents "type X = Vec[X]" or "type X = X" from
-  // infinitely expanding.
+  // directly or through other aliases, then there is a cycle. This prevents
+  // "type X = Vec[X]", "type X = X", and "type A = Vec[B]" with
+  // "type B = Opt[A]", from infinitely expanding.
   if (not from_use_stmt) {
     const auto self_sym = sm.CurrentScope->FindHeadSymbol(*alias_stmt.NewType);
-    const auto names_self = [&](auto const &part) {
-      if (self_sym == nullptr) { return false; }
-      return sm.CurrentScope->FindHeadSymbol(part) == self_sym;
-    };
-
     auto const &args = alias_stmt.OldType->LastTypePart()->GnArgGroup->Args;
     for (auto const &arg : args) {
+      auto followed = Vec<TypeSymbol const*>();
       RaiseIf<errors::SppTypeAliasCyclicError>(
-        arg->IsTypeArg() and type_predicates::AnyTypePart(*arg->TypeVal, names_self),
+        self_sym != nullptr and arg->IsTypeArg()
+        and NamesAliasThrough(*arg->TypeVal, *sm.CurrentScope, *self_sym, followed),
         ERR_ARGS(alias_stmt, *arg));
     }
   }
@@ -132,6 +139,21 @@ auto spp::analyse::utils::aliases::StatementTarget(
     .TrackingScope = final_sym->ScopeDefinedIn,
     .ResolvedSym = final_sym
   };
+}
+
+auto spp::analyse::utils::aliases::NamesAliasThrough(
+  TypeAst const &type, Scope const &scope, TypeSymbol const &self,
+  Vec<TypeSymbol const*> &followed) -> bool {
+  return type_predicates::AnyTypePart(type, [&](asts::TypeIdentifierAst const &part) {
+    auto const *const sym = scope.FindHeadSymbol(part);
+    if (sym == nullptr or sym->Alias == nullptr) { return false; }
+    if (sym == &self) { return true; }
+    if (genex::contains(followed, sym)) { return false; }
+    followed.emplace_back(sym);
+    auto const &alias = *sym->Alias;
+    return alias.Written != nullptr and alias.WrittenIn != nullptr
+      and NamesAliasThrough(*alias.Written, *alias.WrittenIn, self, followed);
+  });
 }
 
 auto spp::analyse::utils::aliases::InstanceTargetIdOf(
