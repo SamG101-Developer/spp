@@ -24,7 +24,7 @@
 - [Copied capture is FunMov](closure-copied-capture-is-fun-mov.md) — copyable by-value capture still FunMov: FunRef is Copy, heap env would leak; reverted 2026-11-19
 - [$ mock types](spp-dollar-mock-types.md) — TypeFuncEq for $ types; IsTypeFunction yes
 - [GenDone sentinel](generator-gen-done-sentinel.md) — finished Gen answers GenDone; E110
-- [GenOnce frame ends on read](gen-once-frame-ends-on-read.md) — the frame finishes on read; what it drops (a guard) goes before the borrow is used; locks are closure-scoped
+- [GenOnce frame ends on read](gen-once-frame-ends-on-read.md) — a borrowed `gen` drops nothing the frame owns (a guard leaks, by-value yields drop); locks are closure-scoped; N14.16
 - [Resume ends yields](resume-ends-mut-yields.md) — 2nd g.res() ends every earlier borrowed yield (& too); drop/move of the gen ends them; yield shares gen loans
 - [Green task detach UAF](spp-green-task-detach-uaf.md) — a dropped future must await
 - [!extends desugar](extends-annotation-desugar.md) — stage-1 desugar to unconditional empty sup blocks; `()` required; std must ship with it (prelude)
