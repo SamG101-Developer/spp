@@ -178,12 +178,6 @@ export namespace spp::codegen::fn_impls {
   auto SimpleCoroIter(
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, bool reverse) -> void;
 
-  /// Shared codegen for a coroutine that hands out the elements of a
-  /// dynamically-sized view one at a time, borrowed, using a loop and counter
-  /// strategy.
-  auto SimpleCoroViewIter(
-    SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, bool reverse) -> void;
-
   /// Shared logic for the two NonNull forwarding calls, to &T and &mut T - in
   /// S++ they are different but in LLVM it's the same pointer technique. Todo:
   /// different attributes/flags?
@@ -205,11 +199,6 @@ export namespace spp::codegen::fn_impls {
   /// The array wrapper of the above lowering codegen for the contiguous view
   /// forwarding.
   auto SimpleCoroArrayFwd(
-    SPP_LLVM_FUNC_INFO, LlvmCtx &ctx) -> void;
-
-  /// The vector wrapper of the above lowering codegen for the contiguous view
-  /// forwarding.
-  auto SimpleCoroVectorFwd(
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx) -> void;
 
   /// Shared codegen for indexing a view, based on an index. It does the
@@ -293,13 +282,7 @@ export namespace spp::codegen::fn_impls {
   auto StdVolReplace(
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
 
-  auto StdRawBufTakeAt(
-    SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
-  auto StdRawBufPlaceAt(
-    SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
   auto StdRawBufShift(
-    SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
-  auto StdRawBufClearRange(
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
 
   /// "size_of"/"align_of" ("[T]()") and "size_of_val"/"align_of_val"
@@ -308,11 +291,7 @@ export namespace spp::codegen::fn_impls {
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty, bool align, bool of_val) -> void;
   auto StdMemOpsNeedsDrop(
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
-  auto StdMemOpsReplace(
-    SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
   auto StdMemOpsTransmute(
-    SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
-  auto StdMemOpsSwap(
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;
   auto StdMemOpsMemCopy(
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void;

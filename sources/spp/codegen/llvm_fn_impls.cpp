@@ -9,7 +9,6 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
-import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast_kind;
 import spp.asts.boolean_literal_ast;
@@ -44,7 +43,6 @@ import spp.codegen.llvm_mangle;
 import spp.codegen.llvm_size;
 import spp.codegen.llvm_target;
 import spp.codegen.llvm_type;
-import spp.codegen.llvm_variant;
 import spp.codegen.runtime_checks;
 import spp.utils.features;
 import spp.utils.ice;
@@ -103,8 +101,8 @@ namespace spp::codegen::fn_impls {
     LlvmCtx &ctx, ConvOp op, llvm::Value *a, llvm::Type *dest_ty) -> llvm::Value*;
 
   /// Shared forwarding for providing a forwarding call to a "View" of a
-  /// contiguous collection: the core of "SimpleCoroArrayFwd" and
-  /// "SimpleCoroVectorFwd", which find its data and length.
+  /// contiguous collection: the core of "SimpleCoroArrayFwd", which finds its
+  /// data and length.
   static auto SimpleCoroContiguousFwd(
     SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Value *data,
     llvm::Value *length) -> void;
@@ -1418,62 +1416,6 @@ auto spp::codegen::fn_impls::SimpleCoroIter(
   }
 }
 
-auto spp::codegen::fn_impls::SimpleCoroViewIter(
-  SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, const bool reverse) -> void {
-  // A view is a "{data, length}" pair, and the length is a runtime value, so there is no count to unroll against the
-  // way there is for an array. This emits the loop instead, with the suspend point inside the body: the counter is an
-  // entry-block alloca, so the coroutine passes give it a frame slot and it holds its value across each suspend.
-  const auto size_ty = TargetSizeType(*ctx.Context);
-  const auto [self_ptr, self_ty_ref] = LoadSelf(sm, ctx, "view.iter.self");
-  const auto view = ViewLayoutOf(self_ty_ref, ctx);
-
-  // Both fields are read once, up front: the view itself is not modified by iterating it, so re-reading them each
-  // time around would only add loads the optimizer has to prove redundant.
-  const auto [data, length] = LoadView(view, self_ptr, "view.iter", ctx);
-
-  // Counted down from the length when reversed, so that one counter drives both directions and neither can run past
-  // the end: forwards yields index "i" while "i < length", backwards yields index "i - 1" while "i > 0".
-  const auto counter = LlvmEntrySpill(
-    reverse ? static_cast<llvm::Value*>(length) : llvm::ConstantInt::get(size_ty, 0), "view.iter.counter", ctx);
-
-  const auto fn = ctx.Builder.GetInsertBlock()->getParent();
-  const auto cond_bb = llvm::BasicBlock::Create(*ctx.Context, "view.iter.cond", fn);
-  const auto body_bb = llvm::BasicBlock::Create(*ctx.Context, "view.iter.body", fn);
-  const auto exit_bb = llvm::BasicBlock::Create(*ctx.Context, "view.iter.exit", fn);
-
-  ctx.Builder.CreateBr(cond_bb);
-  ctx.Builder.SetInsertPoint(cond_bb);
-  const auto counter_val = ctx.Builder.CreateLoad(size_ty, counter, "view.iter.i");
-  const auto more = reverse
-    ? ctx.Builder.CreateICmpUGT(counter_val, llvm::ConstantInt::get(size_ty, 0), "view.iter.more")
-    : ctx.Builder.CreateICmpULT(counter_val, length, "view.iter.more");
-  ctx.Builder.CreateCondBr(more, body_bb, exit_bb);
-
-  // The index the current step yields, filled in below and read by the yielded expression when the "gen" runs.
-  auto index = static_cast<llvm::Value*>(nullptr);
-
-  const auto mock_gen = LazyGen([&] {
-    // Indexed over the element type, so one step of the index advances by one element rather than by one byte; the
-    // element is yielded borrowed, as its address.
-    return ctx.Builder.CreateInBoundsGEP(view.Elem, data, {index}, "view.iter.elem_ptr");
-  });
-
-  ctx.Builder.SetInsertPoint(body_bb);
-  const auto next = reverse
-    ? ctx.Builder.CreateSub(counter_val, llvm::ConstantInt::get(size_ty, 1), "view.iter.next")
-    : ctx.Builder.CreateAdd(counter_val, llvm::ConstantInt::get(size_ty, 1), "view.iter.next");
-  index = reverse ? next : counter_val;
-
-  // Advanced before suspending, so the slot already holds the next step when the caller resumes.
-  ctx.Builder.CreateStore(next, counter);
-  mock_gen->Stage11_CodeGen(sm, meta, ctx);
-
-  // The "gen" leaves the builder in the block the coroutine resumes into, which is where the loop closes - branching
-  // from "body_bb" would put the back edge before the suspend point instead of after it.
-  ctx.Builder.CreateBr(cond_bb);
-  ctx.Builder.SetInsertPoint(exit_bb);
-}
-
 auto spp::codegen::fn_impls::YieldRaw(
   llvm::Value *value, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void {
   YieldWith([value] { return value; }, sm, meta, ctx);
@@ -1654,28 +1596,6 @@ auto spp::codegen::fn_impls::SimpleCoroArrayFwd(
     arr_llvm_type, self_ptr, 0, 0, "array.fwd.data");
   const auto length = llvm::ConstantInt::get(
     TargetSizeType(*ctx.Context), arr_llvm_type->getNumElements());
-  SimpleCoroContiguousFwd(sm, proto, meta, ctx, data, length);
-}
-
-auto spp::codegen::fn_impls::SimpleCoroVectorFwd(
-  SPP_LLVM_FUNC_INFO,
-  LlvmCtx &ctx)
-  -> void {
-  // A vector's elements live in its "buffer", a "RawBuf[T, A]" whose first attribute is the pointer to them. The live
-  // region is "[0, length)": "start" only ever moves for the by-value move-iterator, which consumes the vector, so no
-  // forwarded view can observe it non-zero.
-  // The buffer lays its own fields out independently of the vector's, so its pointer is reached through its own map
-  // ("RawBufData") rather than assumed to have stayed first.
-  using analyse::utils::type_members::GetAllAttrs;
-  const auto [self_ptr, vec_ref] = LoadSelf(sm, ctx, "vector.fwd.self");
-  const auto vec_ty = GetLlvmTypeOf(vec_ref, ctx);
-  auto const &vec_info = *vec_ref.Symbol->LlvmInfo;
-  const auto buffer_ref = spp::get<1>(GetAllAttrs(*vec_ref.Symbol)[0]).WithoutConvention();
-  const auto buffer = EmitPartPtr(vec_ty, vec_info, self_ptr, 0, false, "vector.fwd.buffer", ctx);
-  const auto data = RawBufData(buffer_ref, buffer, "vector.fwd", ctx);
-  const auto length = ctx.Builder.CreateLoad(
-    TargetSizeType(*ctx.Context), EmitPartPtr(vec_ty, vec_info, self_ptr, 1, false, "vector.fwd.length_ptr", ctx),
-    "vector.fwd.length");
   SimpleCoroContiguousFwd(sm, proto, meta, ctx, data, length);
 }
 
@@ -2098,92 +2018,6 @@ auto spp::codegen::fn_impls::StdVolReplace(
   EmitFnReturn(old_val, ctx);
 }
 
-auto spp::codegen::fn_impls::StdRawBufTakeAt(
-  SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *) -> void {
-  // Bounds-checked "take", which moves the element at an index
-  // off the buffer and hands it back as "Some(val)", or "None"
-  // when the index is past the buffer's capacity.
-  const auto [self_ptr, self_ty_ref] = LoadSelf(sm, ctx, "raw_buf.take_at.self");
-  const auto self_ty_sym = self_ty_ref.Symbol;
-
-  const auto elem_ref = self_ty_sym->TypeArgRef("T");
-  const auto elem_ty_sym = elem_ref.Symbol;
-  const auto elem_ty = GetLlvmTypeOf(elem_ref, ctx);
-
-  // "self" is a parameter like any other, and is reached through
-  // its own symbol above, so the declared parameters are counted
-  // without it.
-  const auto index_param = proto.FnParamGroup->GetDeclaredNonSelfParams()[0];
-  const auto usize_ty = ParamType(sm, *index_param, ctx);
-  const auto index_val = MemOpsValue(sm, *index_param, usize_ty, ctx, "raw_buf.take_at.index");
-
-  // The returned "Opt[T]", and the discriminants of its two
-  // alternatives. They are asked for by name rather than
-  // taken by position, because nothing about the variant
-  // guarantees which order its members are declared in.
-  const auto opt_ty_spp = proto.ReturnType->WithoutConvention();
-  const auto opt_llvm_ty = GetLlvmTypeOf(TypeRef::Of(*opt_ty_spp, *sm.CurrentScope), ctx);
-  const auto some_ty_spp = asts::generate::common_types::SomeType(
-    proto.PosStart(), AstCloneShared(elem_ty_sym->FqName()));
-  const auto none_ty_spp = asts::generate::common_types::None(proto.PosStart());
-  const auto opt_ref = TypeRef::Of(*opt_ty_spp, *sm.CurrentScope);
-  const auto some_tag = GetVariantIndexOfMember(
-    opt_ref, TypeRef::Of(*some_ty_spp, *sm.CurrentScope), *sm.CurrentScope);
-  const auto none_tag = GetVariantIndexOfMember(
-    opt_ref, TypeRef::Of(*none_ty_spp, *sm.CurrentScope), *sm.CurrentScope);
-  SPP_ASSERT(some_tag.has_value() and none_tag.has_value());
-
-  const auto capacity_ptr = EmitPartPtr(
-    GetLlvmTypeOf(self_ty_ref, ctx), *self_ty_sym->LlvmInfo, self_ptr, 1, false, "raw_buf.take_at.capacity.ptr",
-    ctx);
-  const auto capacity = ctx.Builder.CreateLoad(usize_ty, capacity_ptr, "raw_buf.take_at.capacity");
-
-  const auto fn = ctx.Builder.GetInsertBlock()->getParent();
-  const auto in_bounds_bb = llvm::BasicBlock::Create(
-    *ctx.Context, "raw_buf.take_at.in_bounds", fn);
-  const auto out_of_bounds_bb = llvm::BasicBlock::Create(
-    *ctx.Context, "raw_buf.take_at.out_of_bounds", fn);
-  ctx.Builder.CreateCondBr(
-    ctx.Builder.CreateICmpULT(index_val, capacity, "raw_buf.take_at.in_range"),
-    in_bounds_bb, out_of_bounds_bb);
-
-  ctx.Builder.SetInsertPoint(in_bounds_bb);
-  const auto buf_ptr = RawBufData(self_ty_ref, self_ptr, "raw_buf.take_at", ctx);
-  const auto elem_val = ctx.Builder.CreateLoad(
-    elem_ty,
-    ctx.Builder.CreateInBoundsGEP(elem_ty, buf_ptr, index_val, "raw_buf.take_at.elem.ptr"),
-    "raw_buf.take_at.elem");
-  EmitFnReturn(
-    BuildVariant(elem_val, opt_llvm_ty, *some_tag, "raw_buf.take_at.some", ctx), ctx);
-
-  ctx.Builder.SetInsertPoint(out_of_bounds_bb);
-  EmitFnReturn(
-    BuildVariant(nullptr, opt_llvm_ty, *none_tag, "raw_buf.take_at.none", ctx), ctx);
-}
-
-auto spp::codegen::fn_impls::StdRawBufPlaceAt(
-  SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *) -> void {
-  const auto [self_ptr, self_ty_ref] = LoadSelf(sm, ctx, "raw_buf.place_at.self");
-  const auto self_ty_sym = self_ty_ref.Symbol;
-
-  const auto elem_ty = GetLlvmTypeOf(self_ty_sym->TypeArgRef("T"), ctx);
-
-  // "self" is a parameter like any other, and is reached through its own symbol above, so the declared parameters
-  // are counted without it.
-  const auto index_param = proto.FnParamGroup->GetDeclaredNonSelfParams()[0];
-  const auto usize_ty = ParamType(sm, *index_param, ctx);
-  const auto index_val = MemOpsValue(sm, *index_param, usize_ty, ctx, "raw_buf.place_at.index");
-
-  const auto element_param = proto.FnParamGroup->GetDeclaredNonSelfParams()[1];
-  const auto element_val = MemOpsValue(sm, *element_param, elem_ty, ctx, "raw_buf.place_at.element");
-
-  const auto buf_ptr = RawBufData(self_ty_ref, self_ptr, "raw_buf.place_at", ctx);
-
-  const auto elem_addr = ctx.Builder.CreateInBoundsGEP(elem_ty, buf_ptr, index_val, "raw_buf.place_at.elem_addr");
-  ctx.Builder.CreateStore(element_val, elem_addr);
-  ctx.Builder.CreateRetVoid();
-}
-
 auto spp::codegen::fn_impls::StdRawBufShift(
   SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *) -> void {
   const auto [self_ptr, self_ty_ref] = LoadSelf(sm, ctx, "raw_buf.shift.self");
@@ -2214,59 +2048,6 @@ auto spp::codegen::fn_impls::StdRawBufShift(
   ctx.Builder.CreateRetVoid();
 }
 
-auto spp::codegen::fn_impls::StdRawBufClearRange(
-  SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *) -> void {
-  const auto [self_ptr, self_ty_ref] = LoadSelf(sm, ctx, "raw_buf.clear.self");
-  const auto self_ty_sym = self_ty_ref.Symbol;
-
-  const auto elem_ref = self_ty_sym->TypeArgRef("T");
-
-  // An element that owns nothing has no destructor to run,
-  // so the whole loop collapses to nothing rather than to
-  // a loop with an empty body.
-  if (not analyse::utils::drop_utils::NeedsDrop(elem_ref, sm, meta)) {
-    ctx.Builder.CreateRetVoid();
-    return;
-  }
-
-  const auto elem_ty = GetLlvmTypeOf(elem_ref, ctx);
-  const auto start_param = proto.FnParamGroup->GetDeclaredNonSelfParams()[0];
-  const auto count_param = proto.FnParamGroup->GetDeclaredNonSelfParams()[1];
-  const auto usize_ty = ParamType(sm, *start_param, ctx);
-  const auto start_val = MemOpsValue(sm, *start_param, usize_ty, ctx, "raw_buf.clear.start");
-  const auto count_val = MemOpsValue(sm, *count_param, usize_ty, ctx, "raw_buf.clear.count");
-
-  const auto buf_ptr = RawBufData(self_ty_ref, self_ptr, "raw_buf.clear", ctx);
-
-  // Walk "[start, start + count)" one element at a time,
-  // destroying each in place. The counter runs from zero
-  // rather than from "start" so the exit test is against
-  // "count" directly.
-  const auto func = ctx.Builder.GetInsertBlock()->getParent();
-  const auto cond_bb = llvm::BasicBlock::Create(*ctx.Context, "raw_buf.clear.cond", func);
-  const auto body_bb = llvm::BasicBlock::Create(*ctx.Context, "raw_buf.clear.body", func);
-  const auto done_bb = llvm::BasicBlock::Create(*ctx.Context, "raw_buf.clear.done", func);
-  const auto entry_bb = ctx.Builder.GetInsertBlock();
-  ctx.Builder.CreateBr(cond_bb);
-
-  ctx.Builder.SetInsertPoint(cond_bb);
-  const auto index = ctx.Builder.CreatePHI(usize_ty, 2, "raw_buf.clear.i");
-  index->addIncoming(llvm::ConstantInt::get(usize_ty, 0), entry_bb);
-  ctx.Builder.CreateCondBr(
-    ctx.Builder.CreateICmpULT(index, count_val, "raw_buf.clear.more"), body_bb, done_bb);
-
-  ctx.Builder.SetInsertPoint(body_bb);
-  const auto elem_index = ctx.Builder.CreateAdd(start_val, index, "raw_buf.clear.idx");
-  const auto elem_addr = ctx.Builder.CreateInBoundsGEP(elem_ty, buf_ptr, elem_index, "raw_buf.clear.elem");
-  EmitDrop(elem_ref, elem_addr, sm, meta, ctx);
-  const auto next = ctx.Builder.CreateAdd(index, llvm::ConstantInt::get(usize_ty, 1), "raw_buf.clear.next");
-  index->addIncoming(next, ctx.Builder.GetInsertBlock());
-  ctx.Builder.CreateBr(cond_bb);
-
-  ctx.Builder.SetInsertPoint(done_bb);
-  ctx.Builder.CreateRetVoid();
-}
-
 auto spp::codegen::fn_impls::SimpleMemLayout(
   SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty, const bool align, const bool of_val) -> void {
   // "size_of[T]()" measures "T"; "size_of_val(value)" the type of "value". A value is aligned as its type: S++ has no
@@ -2289,22 +2070,6 @@ auto spp::codegen::fn_impls::StdMemOpsNeedsDrop(
   EmitFnReturn(llvm::ConstantInt::getBool(*ctx.Context, needs), ctx);
 }
 
-auto spp::codegen::fn_impls::StdMemOpsReplace(
-  SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void {
-  // "dest" is "&mut T" - a borrow, so its slot holds an address that must be loaded before use. "src" is a plain
-  // by-value "T", so its own slot already holds it directly.
-  const auto dest_param = proto.FnParamGroup->GetDeclaredParams()[0];
-  const auto ptr_ty = ctx.Builder.getPtrTy();
-  const auto dest_ptr = MemOpsValue(sm, *dest_param, ptr_ty, ctx, "mem.replace.dest_ptr");
-
-  const auto src_param = proto.FnParamGroup->GetDeclaredParams()[1];
-
-  const auto old_val = ctx.Builder.CreateLoad(ty, dest_ptr, "mem.replace.old");
-  const auto new_val = MemOpsValue(sm, *src_param, ty, ctx, "mem.replace.new");
-  ctx.Builder.CreateStore(new_val, dest_ptr);
-  EmitFnReturn(old_val, ctx);
-}
-
 auto spp::codegen::fn_impls::StdMemOpsTransmute(
   SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *ty) -> void {
   // "a" is a by-value "A", so its slot holds it directly; the same bytes are reloaded as a "B". Nothing is dropped: "a"
@@ -2322,23 +2087,6 @@ auto spp::codegen::fn_impls::StdMemOpsTransmute(
   const auto align = llvm::Align(std::min(AlignOf(sm, a_ref), AlignOf(sm, b_ref)));
   const auto val = ctx.Builder.CreateAlignedLoad(ty, a_sym->LlvmInfo->Alloca, align, "mem.transmute");
   EmitFnReturn(val, ctx);
-}
-
-auto spp::codegen::fn_impls::StdMemOpsSwap(
-  SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *) -> void {
-  // "a" and "b" are both "&mut T", so each slot holds an address. Both values are read before either is written, so
-  // the exchange needs no third value: no default is made to stand in, and nothing is dropped. The type handed in is
-  // the return type's, "Void" here, so "T" is read off the parameter.
-  const auto params = proto.FnParamGroup->GetDeclaredParams();
-  const auto ty = GetLlvmTypeOf(ParamSym(sm, *params[0])->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx);
-  const auto ptr_ty = ctx.Builder.getPtrTy();
-  const auto a_ptr = MemOpsValue(sm, *params[0], ptr_ty, ctx, "mem.swap.a_ptr");
-  const auto b_ptr = MemOpsValue(sm, *params[1], ptr_ty, ctx, "mem.swap.b_ptr");
-  const auto a_val = ctx.Builder.CreateLoad(ty, a_ptr, "mem.swap.a");
-  const auto b_val = ctx.Builder.CreateLoad(ty, b_ptr, "mem.swap.b");
-  ctx.Builder.CreateStore(b_val, a_ptr);
-  ctx.Builder.CreateStore(a_val, b_ptr);
-  ctx.Builder.CreateRetVoid();
 }
 
 auto spp::codegen::fn_impls::StdMemOpsMemCopy(

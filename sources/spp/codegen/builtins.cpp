@@ -98,9 +98,6 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.array.Arr.fwd_ref", Bind<&fn_impls::SimpleCoroArrayFwd>());
   Register(map, "std.array.Arr.fwd_mut", Bind<&fn_impls::SimpleCoroArrayFwd>());
 
-  Register(map, "std.vector.Vec.fwd_ref", Bind<&fn_impls::SimpleCoroVectorFwd>());
-  Register(map, "std.vector.Vec.fwd_mut", Bind<&fn_impls::SimpleCoroVectorFwd>());
-
   Register(map, "std.generator.Gen.send", fn_impls::StdGeneratorSend);
   Register(map, "std.generator.Gen.drop", fn_impls::StdMemOpsDrop);
   Register(map, "std.generator.GenOnce.drop", fn_impls::StdMemOpsDrop);
@@ -113,10 +110,6 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.view.View.index_mut", Bind<&fn_impls::SimpleCoroViewIndex>());
   Register(map, "std.view.View.slice_ref", Bind<&fn_impls::SimpleCoroViewSlice>());
   Register(map, "std.view.View.slice_mut", Bind<&fn_impls::SimpleCoroViewSlice>());
-  Register(map, "std.view.View.iter_ref", Bind<&fn_impls::SimpleCoroViewIter>(false));
-  Register(map, "std.view.View.iter_mut", Bind<&fn_impls::SimpleCoroViewIter>(false));
-  Register(map, "std.view.View.reverse_iter_ref", Bind<&fn_impls::SimpleCoroViewIter>(true));
-  Register(map, "std.view.View.reverse_iter_mut", Bind<&fn_impls::SimpleCoroViewIter>(true));
 
   Register(map, "std.mem.pointer.NonNull.read", fn_impls::StdNonNullRead);
   Register(map, "std.mem.pointer.NonNull.write", fn_impls::StdNonNullWrite);
@@ -152,10 +145,7 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
 
   Register(map, "std.mem.raw_buf.RawBuf.index_ref", Bind<&fn_impls::SimpleCoroViewIndex>());
   Register(map, "std.mem.raw_buf.RawBuf.index_mut", Bind<&fn_impls::SimpleCoroViewIndex>());
-  Register(map, "std.mem.raw_buf.RawBuf.take_at", fn_impls::StdRawBufTakeAt);
-  Register(map, "std.mem.raw_buf.RawBuf.place_at", fn_impls::StdRawBufPlaceAt);
   Register(map, "std.mem.raw_buf.RawBuf.shift", fn_impls::StdRawBufShift);
-  Register(map, "std.mem.raw_buf.RawBuf.clear_range", fn_impls::StdRawBufClearRange, nullptr, "T");
 
   Register(
     map, "std.mem.ops.size_of", Bind<&fn_impls::SimpleMemLayout>(false, false),
@@ -166,8 +156,6 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
     map, "std.mem.ops.align_of", Bind<&fn_impls::SimpleMemLayout>(true, false),
     ct::MakeCompTimeFn(ct::StdMemOpsAlignOf));
   Register(map, "std.mem.ops.align_of_val", Bind<&fn_impls::SimpleMemLayout>(true, true));
-  Register(map, "std.mem.ops.replace", fn_impls::StdMemOpsReplace);
-  Register(map, "std.mem.ops.swap", fn_impls::StdMemOpsSwap);
   Register(map, "std.mem.ops.transmute", fn_impls::StdMemOpsTransmute);
   Register(map, "std.mem.ops.mem_copy", fn_impls::StdMemOpsMemCopy);
   Register(map, "std.mem.ops.mem_set", fn_impls::StdMemOpsMemSet);
