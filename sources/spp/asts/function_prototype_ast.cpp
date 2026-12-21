@@ -215,10 +215,12 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
       }
     }
 
+    // LLVM renames a function given a name already taken (".1"), which would
+    // hide two functions mangling alike behind working calls.
+    const auto symbol = ffi_symbol.has_value() ? *ffi_symbol : codegen::mangle::MangleFnName(*sm.CurrentScope, *this);
+    if (ctx.Module->getFunction(symbol) != nullptr) { Ice(*this, "two functions mangle to \"" + symbol + "\""); }
     const auto created_llvm_func = llvm::Function::Create(
-      llvm_fun_type, llvm::Function::ExternalLinkage,
-      ffi_symbol.has_value() ? *ffi_symbol : codegen::mangle::MangleFnName(*sm.CurrentScope, *this),
-      ctx.Module.get());
+      llvm_fun_type, llvm::Function::ExternalLinkage, symbol, ctx.Module.get());
     const auto func = MakeShared<codegen::LlvmFnWrapper>(created_llvm_func);
 
     // Apply standard optimization flags for the function,
@@ -287,12 +289,14 @@ auto spp::asts::FunctionPrototypeAst::Stage1_PreProcess(
   auto function_type = _DeduceMockClsType();
 
   // If this is the first overload being converted, then the class needs to be made for the mock type. Every member of
-  // the context is looked at per function, so by kind ("To"), not "dynamic_cast", and stopping at the first match.
+  // the context is looked at per function, so by kind ("To"), not "dynamic_cast", and stopping at the first match. By
+  // name: the mock's is one identifier, and the shared pointers "WithoutGns" gives are never equal, which made every
+  // overload its own mock class and constant (two constants of one name, which LLVM renamed apart).
   auto &ctx_members = AstMembers(*ctx);
-  const auto mock_name = mock_class_name->WithoutGns();
-  const auto needs_generation = genex::none_of(ctx_members, [&mock_name](auto const &x) {
+  const auto needs_generation = genex::none_of(ctx_members, [&mock_class_name](auto const &x) {
     auto const *const cls = x->template To<ClassPrototypeAst>();
-    return cls != nullptr and cls->Name->WithoutGns() == mock_name;
+    auto const *const last = cls != nullptr ? cls->Name->LastTypePart() : nullptr;
+    return last != nullptr and last->Name == mock_class_name->Name;
   });
 
   if (needs_generation) {

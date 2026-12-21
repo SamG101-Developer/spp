@@ -562,7 +562,7 @@ auto spp::analyse::scopes::KeyBinding(
   auto const *const bound = sym.AsBound();
   if (bound == &sym) {
     // Bound to "Self" ("Rhs=Self"): "Self", as reading the parameter means here.
-    if (sym.BoundTypeVal != nullptr and sym.BoundTypeVal->IsSelfType()) {
+    if (sym.IsBoundToSelf()) {
       out.Push(Tag::TypeParam, 0);
       return nullptr;
     }
@@ -985,15 +985,14 @@ auto spp::analyse::scopes::Scope::BoundGns() const -> Vec<BoundGn> {
   };
   for (auto const *const scope : GetAncestors()) {
     for (auto const *const t : scope->GetAllTypeSymbols(true)) {
-      if (not t->IsGn() or t->Kind == TypeKind::GnTypeParam) { continue; }
-      if (t->LinkedSymbol() == t and t->BoundTypeVal == nullptr) { continue; }
+      if (not t->IsBound()) { continue; }
       if (genex::contains(type_names, t->Name->NameId())) { continue; }
       type_names.emplace_back(t->Name->NameId());
       auto const *const param = t->BindsParamId != 0 ? FindGnTypeParamById(t->BindsParamId) : nullptr;
       found.emplace_back(declared_depth(param), BoundGn{t->BindsParamId, t, nullptr, TypeIdOfSymbol(*t)});
     }
     for (auto const *const v : scope->GetAllVarSymbols(true)) {
-      if (not v->IsGn() or v->Kind == VariableKind::GnCompParam or v->BoundCompVal() == nullptr) { continue; }
+      if (not v->IsBound()) { continue; }
       if (genex::contains(comp_names, v->Name->NameId())) { continue; }
       comp_names.emplace_back(v->Name->NameId());
       auto const *const param = v->BindsParamId != 0 ? FindGnCompParamById(v->BindsParamId) : nullptr;
@@ -1873,7 +1872,9 @@ auto spp::analyse::scopes::Scope::CompIdOf(ExpressionAst const &value) const -> 
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::TypeIdOfSymbol(TypeSymbol const &sym) const -> TypeId {
-  // Key the type symbol into the scope.
+  // A binding's identity was keyed where it was made ("BoundTypeId"), as a
+  // comp binding's is ("CompIdOfSymbol"). Anything else is keyed here.
+  if (sym.BoundTypeId != nullptr) { return sym.BoundTypeId; }
   auto key = RawTypeKey(Nullopt, sym, *this);
   return key.HasUnresolved ? nullptr : InternTypeKey(std::move(key));
 }

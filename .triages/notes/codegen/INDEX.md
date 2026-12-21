@@ -12,7 +12,7 @@
 - [GetAllParams includes self](getallparams-includes-self.md) — [0] on a method is `self`
 - [llvm.expect at the call site](expect-lowered-before-inlining.md) — hints via CallSiteImpl; expect in the branch's own block, else dropped
 - [rel miscompiles with intrinsics](rel-profile-miscompiles-with-intrinsics.md) — strip inliner lifetime markers
-- [Symbol mangling](spp-symbol-mangling.md) — path + $h<fnv64>; closures {closure#N}
+- [Symbol mangling](spp-symbol-mangling.md) — path::Owner::name[gns]$h<fnv64>; constants by sup header; a taken name is an ICE (LLVM renames .1); check-symbol-names
 - [Stack protector heuristics](stack-protector-heuristics.md) — canaries everywhere; sspstrong = all
 - [ELF section hardening](spp-elf-section-hardening.md) — full RELRO + BIND_NOW; no nodlopen
 - [Link flags per object format](link-flags-per-object-format.md) — ELF -z + $ORIGIN; Mach-O @loader_path, no -z; COFF link unwired; MSVC refuses protect+split (U15)
@@ -25,6 +25,7 @@
 - [Float literal bounds are exact](float-literal-bounds-exact.md) — E16 on the exact written value, not rounding; ApFloatToStr writes integers exactly
 - [ARM narrow atomics miscompare](arm-narrow-atomics-sync-libcall-extension.md) — pre-v6: LLVM assumes __sync_* results zero-extended, libgcc sign-extends; U8 > 127 fails
 - [musl programs need libgcc_s](musl-programs-need-libgcc-s.md) — __gcc_personality_v0; bare Alpine needs `apk add libgcc`, not an sppc gap
+- [External symbol surface](external-symbol-surface.md) — what a linked program needs: libm, builtins per target, libgcc_s personality, libatomic, crt files, sppc's 168 libc imports
 - [ffi params in the C ABI](ffi-struct-params-c-abi.md) — structs byval/by pointer on ppc32, m68k, s390x; small ints signext/zeroext per target; one-field structs are scalars, params and returns
 - [MSVC target: link and SEH](msvc-target-link-and-seh.md) — lld-link, import .lib + DLL beside the .exe, static CRT; FFI guard as SEH cleanuppads; no probe-stack attr (__chkstk); Win64 C structs by pointer
 - [Variant phis hide tags and pointers](variant-phis-hide-pointer-payloads.md) — merged rets make `phi %Var`; InstCombine won't split it; llvm_pass_aggregate_phis splits per field (fixed 2026-12-20)

@@ -620,6 +620,15 @@ auto spp::analyse::scopes::TypeSymbol::IsGn() const -> bool {
   return Kind == TypeKind::GnTypeParam or Kind == TypeKind::GnTypeArg;
 }
 
+auto spp::analyse::scopes::TypeSymbol::IsBound() const -> bool {
+  return Kind == TypeKind::GnTypeArg and (LinkedSymbol() != this or BoundTypeVal != nullptr or BoundPack != nullptr);
+}
+
+auto spp::analyse::scopes::TypeSymbol::IsBoundToSelf() const -> bool {
+  return Kind == TypeKind::GnTypeArg and LinkedSymbol() == this
+    and BoundTypeVal != nullptr and BoundTypeVal->IsSelfType();
+}
+
 auto spp::analyse::scopes::TypeSymbol::IsMock() const -> bool {
   return Kind == TypeKind::FnMock or Kind == TypeKind::ClosureMock;
 }
@@ -653,6 +662,10 @@ auto spp::analyse::scopes::TypeSymbol::CanHoldBorrows() const -> bool {
 
 auto spp::analyse::scopes::VariableSymbol::IsGn() const -> bool {
   return Kind == VariableKind::GnCompParam or Kind == VariableKind::GnCompArg;
+}
+
+auto spp::analyse::scopes::VariableSymbol::IsBound() const -> bool {
+  return BoundCompVal() != nullptr;
 }
 
 auto spp::analyse::scopes::VariableSymbol::IsBorrow() const -> bool {
@@ -744,6 +757,7 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
   TypeConstraints(that.TypeConstraints),
   BoundTypeVal(that.BoundTypeVal),
   BoundPack(that.BoundPack),
+  BoundTypeId(that.BoundTypeId),
   DerivesFromSymbol(that.DerivesFromSymbol),
   VisibilityFallback(that.VisibilityFallback),
   VisibilityFrom(that.VisibilityFrom),
@@ -787,6 +801,7 @@ auto spp::analyse::scopes::TypeSymbol::LinkTo(
   TypeSymbol const &target) -> void {
   Type = target.Type;
   LinkedScope = target.LinkedScope;
+  BoundTypeId = nullptr;
   DerivesFromSymbol = const_cast<TypeSymbol&>(target).SharedFromThis<TypeSymbol>();
   LlvmInfo = target.LlvmInfo;
   InvalidateFqNameCache();
@@ -796,6 +811,7 @@ auto spp::analyse::scopes::TypeSymbol::BindTo(
   TypeSymbol const &target) -> void {
   Type = target.Type;
   LinkedScope = target.LinkedScope;
+  BoundTypeId = nullptr;
   Markers = target.Markers;
   TypeConstraints = target.TypeConstraints;
 }

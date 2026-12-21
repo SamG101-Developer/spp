@@ -36,7 +36,6 @@ use_alias(spp::analyse::scopes, GnId);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
-use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, FunctionParameterAst);
@@ -128,12 +127,13 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
   subst_a.Bind(0, self_id);
   subst_b.Bind(0, self_id);
 
-  // "fn_b"'s parameter named "name": a parameter, or a binding of one to nothing yet; one bound to a type is keyed
-  // as that type already, so has nothing to rename.
+  // "fn_b"'s parameter named "name": a parameter, or a binding of one to "Self" (pinned here, to "fn_a"'s); any
+  // other binding (a type, another parameter, a pack's list) is keyed as what it binds already, so has nothing to
+  // rename.
   const auto b_param = [&](TypeIdentifierAst const &name) -> std::uint64_t {
     auto const *const param = scope_b.FindTypeSymbol(name);
     if (param == nullptr or param->ParamId() == 0) { return 0; }
-    if (param->Kind == TypeKind::GnTypeArg and param->AsBound() != param) { return 0; }
+    if (param->IsBound() and not param->IsBoundToSelf()) { return 0; }
     return param->ParamId();
   };
   const auto bind_b = [&](const std::uint64_t pid, const GnId value) {
@@ -153,7 +153,8 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     }
     auto const *const b_var = scope_b.FindVarSymbol(FromPtr(IdentifierAst::FromType(*own_b[i]->Name).get()));
     auto const *const a_var = scope_a.FindVarSymbol(FromPtr(IdentifierAst::FromType(*own_a[i]->Name).get()));
-    if (b_var == nullptr or b_var->ParamId() == 0 or a_var == nullptr) { continue; }
+    // As "b_param": a bound one is keyed as its value already.
+    if (b_var == nullptr or b_var->ParamId() == 0 or b_var->IsBound() or a_var == nullptr) { continue; }
     bind_b(b_var->ParamId(), scope_a.CompIdOfSymbol(*a_var));
   }
 
@@ -191,7 +192,7 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     for (auto const &gn : scope_b.BoundGns()) {
       if (gn.Type == nullptr) { continue; }
       auto const *const linked = gn.Type->LinkedSymbol();
-      const auto is_self = linked != gn.Type ? linked->IsSelf() : gn.Type->BoundTypeVal->IsSelfType();
+      const auto is_self = linked != gn.Type ? linked->IsSelf() : gn.Type->IsBoundToSelf();
       if (is_self) { bind_b(b_param(*gn.Type->Name), self_id); }
     }
   }

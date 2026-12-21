@@ -711,6 +711,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   if (value == scopes::ParamTypeId(0)) {
     auto self_binding = MakeShared<TypeSymbol>(name, nullptr, nullptr, sm.CurrentScope, TypeKind::GnTypeArg);
     self_binding->BoundTypeVal = sm.CurrentScope->TypeAstOf(value);
+    self_binding->BoundTypeId = value;
     return self_binding;
   }
 
@@ -719,6 +720,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
     auto pack = MakeShared<TypeSymbol>(
       name, nullptr, nullptr, sm.CurrentScope, TypeKind::GnTypeArg, false, asts::utils::Visibility::kPublic);
     pack->BoundPack = value;
+    pack->BoundTypeId = value;
     return pack;
   }
 
@@ -772,6 +774,10 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   // of it. A linked binding is read through its link, so its
   // value is not spelled.
   if (sym->LinkedSymbol() == sym.get()) { sym->BoundTypeVal = spelled(); }
+
+  // Its identity, keyed here once, as a comp binding's is ("CreateGnCompSymbol"): reading the binding then needs no
+  // lookup. Null where the key does not resolve yet, which is then keyed where it is read.
+  sym->BoundTypeId = sm.CurrentScope->TypeIdOfSymbol(*sym);
   return sym;
 }
 
@@ -1474,9 +1480,9 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   auto new_sup_scope = CopyTemplateScope(old_sup_scope, 2uz, false);
   auto *const new_sup_scope_ptr = new_sup_scope.get();
 
-  // A "cmp" on a generic "sup" block mangles to "<module>#<name>": "MangleModName" drops every "<...>" scope, so
-  // neither the block nor its generic arguments reach the name, and one written constant is one global however many
-  // instantiations name it. The copy above therefore has to be undone for the llvm record specifically, or stage 10 -
+  // A "cmp" on a generic "sup" block mangles to "<module>::<type>::<name>", the type as the block writes it
+  // ("MangleCmpName"), so the block's generic arguments never reach the name, and one written constant is one global
+  // however many instantiations name it. The copy above therefore has to be undone for the llvm record specifically, or stage 10 -
   // which only ever walks the template - would give storage to a symbol that "Atom[Bool]::mo_release" never resolves
   // to. Point both symbols at the one record, so the global emitted for the template is the one an instantiation loads.
   for (auto const &scoped_sym : new_sup_scope_ptr->GetAllVarSymbols(true)) {

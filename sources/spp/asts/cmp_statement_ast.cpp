@@ -423,11 +423,20 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
     : val;
   ctx.InConstantContext = false;
 
-  // Create the global variable for the constant.
-  const auto llvm_global_var = new llvm::GlobalVariable(
+  // Create the global variable for the constant. LLVM renames one given a
+  // name already taken, which would hide two constants mangling alike. Two
+  // kinds share the global instead, as a second of one name is the same
+  // constant: a comp generic parameter's placeholder (no scope of its own),
+  // named by the bindings around it, its own value among them (two functions
+  // with one parameter name and one binding); and a function's mock, which
+  // holds nothing (one per "sup" block an overload is written in).
+  const auto symbol = codegen::mangle::MangleCmpName(*sm.CurrentScope, *this);
+  auto *const existing = ctx.Module->getNamedGlobal(symbol);
+  const auto shares = not owns_scope or var_sym->Kind == VariableKind::FnMock;
+  if (existing != nullptr and not shares) { Ice(*this, "two constants mangle to \"" + symbol + "\""); }
+  const auto llvm_global_var = existing != nullptr ? existing : new llvm::GlobalVariable(
     *ctx.Module, coerced_val->getType(), true, llvm::GlobalValue::ExternalLinkage,
-    llvm::cast<llvm::Constant>(coerced_val),
-    codegen::mangle::MangleCmpName(*sm.CurrentScope, *this));
+    llvm::cast<llvm::Constant>(coerced_val), symbol);
 
   if (coerced_val->getType() != llvm_type) {
     llvm_global_var->setAlignment(ctx.Module->getDataLayout().getABITypeAlign(llvm_type));

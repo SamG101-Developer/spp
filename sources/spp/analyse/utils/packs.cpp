@@ -96,9 +96,8 @@ auto spp::analyse::utils::packs::BoundCompPackElements(
 
 auto spp::analyse::utils::packs::DoesTypeNameAnUnboundPack(
   TypeAst const &type, Scope const &scope) -> bool {
-  // A pack bound to its list links to nothing ("TypeSymbol::BoundPack"), so is bound though it reads as generic.
   const auto sym = FindTypePack(type, scope);
-  return sym != nullptr and sym->AsBound()->IsGn() and sym->AsBound()->BoundPack == nullptr;
+  return sym != nullptr and sym->AsBound()->IsGn() and not sym->AsBound()->IsBound();
 }
 
 auto spp::analyse::utils::packs::FnVariadicParamName(

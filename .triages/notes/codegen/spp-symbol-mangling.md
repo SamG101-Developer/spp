@@ -1,15 +1,41 @@
 ---
 name: spp-symbol-mangling
-description: "Function symbols are \"readable::path[Short=Generics]$h<fnv64>\" since 2026-09-22; closures are \"<enclosing>::{closure#N}$h...\"; the sppc backtrace strips the $h suffix"
+description: "Function symbols are \"path::Owner::name[gns]$h<fnv64>\", constants \"path::<sup header>::name\"; a name taken twice is an ICE, not LLVM's .1 rename; closures \"<enclosing>::{closure#N}$h...\""
+updated: 2026-12-21
 ---
 
-`MangleFnName` returns the readable name (module path + name joined by `::`, owner generics in short form: last
-segment only, `Tup` as `(a, b)`, `Var` as `a or b`, closure types as `{closure}`) plus `$h` + 16-hex FNV-1a of the
-OLD full mangling (`path#name#[owner generics]#ret#params...`). The hash is what keeps overloads unique - s++
-overloads on return type, so the readable part alone is NOT unique. `MangleClosureName(enclosing, N)` nests
-`::{closure#N}` inside the enclosing symbol's readable part and reuses its hash; N is found by probing
-`getFunction` in the emission module, so it is deterministic codegen order.
+`MangleFnName` (`codegen/llvm_mangle.cpp`) returns a readable part, then `$h` and 16 hex digits of FNV-1a over an
+identity string. The readable part is the module path (`MangleModName`: named ancestor scopes joined with `::`, block
+scopes like `<sup#...>` dropped), the type a method is written over (its last name: `main::A::h`, `main::W::get`), the
+name, and the bound generics short-form (`[T=S32]`, a pack as `[Ts=[A, B]]`). The identity adds the owner's whole
+mangled type, the type its block extends, the generics by identity, and the return and parameter types with their
+conventions (a type's symbol holds none, so `f(a: &A)` and `f(a: &mut A)` hashed alike until 2026-12-21). The hash is
+what keeps overloads apart: s++ overloads on the return type, so the readable part alone is not unique. The owner is
+the nearest `sup` around the function that is not its `sup $f ext FunXxx` mock (`EnclosingSup`); every function, free
+ones too, sits in such a mock. `MangleClosureName(enclosing, N)` nests `::{closure#N}` and keeps the enclosing hash.
 
-Nothing parses mangled names (checked: no `#`-splitting outside llvm_mangle.cpp); `MangleTypeName` (LLVM struct
-names) and `MangleCmpName` are unchanged. sppc's `_sppc_bt_put_symbol` drops a trailing `$h`+16 hex digits.
-Related: [[sppc-sibling-repo]].
+Constants (`MangleCmpName`) are the path, the enclosing block's header as written (`<sup [T: Hash, cmp n: USize]
+std::array::Arr[T=T, n=n] ext Hash>`, so all instantiations of one block share one global and two differing blocks
+over one type stay apart), and the name. A constant read in a scope with bindings (a comp generic parameter's stage-10
+placeholder, one per instantiation) also gets the bound generics and a hash. Two kinds share a global of one name
+rather than raise: placeholders (the value is among the bindings) and function mocks (zero `{ptr, ptr}`, one per
+`sup` block an overload is written in). Headers are not unique: `sup A { fun f }` twice is legal.
+
+Comp keys in names hold no counter or address: a parameter is `C<where declared>.<name>`, a member constant
+`M<type>.<name>`. No fallback writes a placeholder (`?`, empty): those paths are ICEs.
+
+`FunctionPrototypeAst` and `CmpStatementAst` raise an ICE when the name is already in the module. LLVM would rename
+the second `.1`, which hid real collisions until 2026-12-21: methods of one signature on different types, return-type
+overloads each making their own mock class and constant (a pointer-comparing guard), variadic instances over
+different packs (`BoundGns` skipped `BoundPack` bindings), and comp generic placeholders. `tests/codegen/check-
+symbol-names.sh` asserts no `.N` symbol in any module's IR.
+
+Nothing parses mangled names; sppc's `_sppc_bt_put_symbol` drops a trailing `$h` + 16 hex digits. `MangleTypeName`
+(LLVM struct names, vtable and CFI names) is unchanged. Closure types (`$closure$N`) are still named off the
+process-wide `Uid()` counter, so a symbol involving one depends on how much was analysed first.
+
+**Why:** symbols are what backtraces, debuggers and the linker see, and LLVM's silent renaming made collisions
+invisible.
+
+**How to apply:** a new kind of symbol goes through the mangler and the existing-name check; run
+`tests/codegen/run.sh symbol-names` after touching naming. Related: [[sppc-sibling-repo]], [[mangled-names-may-change]].

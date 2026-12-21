@@ -593,6 +593,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// Whether this is a comp generic, bound or not.
   SPP_ATTR_NODISCARD auto IsGn() const -> bool;
 
+  /// Whether this is a binding of a comp generic: a value, a pack's tuple,
+  /// or another parameter ("BoundCompVal"). "TypeSymbol::IsBound" for types.
+  SPP_ATTR_NODISCARD auto IsBound() const -> bool;
+
   /// Whether this has no runtime storage of its own: a "cmp"
   /// constant, a function's mock constant, or a comp generic.
   SPP_ATTR_NODISCARD auto IsCompTime() const -> bool;
@@ -758,6 +762,14 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// ("KeyBinding"), which splices it wherever it is named.
   TypeId BoundPack = nullptr;
 
+  /// A binding's identity, keyed once where it was made, as a comp binding's
+  /// is ("VariableSymbol::BoundCompId"): a pack's list, "Self", or what it
+  /// links to, a chain of bindings followed to its end. What reading the
+  /// binding answers ("Scope::TypeIdOfSymbol"), with no lookup. Null for
+  /// anything else, and for a binding whose key does not resolve yet, which is
+  /// keyed where it is read; cleared by a new link ("LinkTo", "BindTo").
+  TypeId BoundTypeId = nullptr;
+
   /// There is sometimes a case where we want to derive information
   /// off of another symbol, such as a generic base might be copyable
   /// so any instantiation also needs to be.
@@ -848,6 +860,17 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
 
   /// Whether this is a generic type parameter, bound or not.
   SPP_ATTR_NODISCARD auto IsGn() const -> bool;
+
+  /// Whether this is a binding of a generic type parameter, whichever way it
+  /// holds what it binds: a link to a symbol (a type, or another parameter),
+  /// "Self" or a spelling with nothing to link to ("BoundTypeVal"), or a
+  /// pack's list ("BoundPack"). The one way to ask; the fields are only set.
+  /// "VariableSymbol::IsBound" for comp generics.
+  SPP_ATTR_NODISCARD auto IsBound() const -> bool;
+
+  /// Whether this is a binding to "Self" itself, linking nothing, left for
+  /// what pins it ("Rhs=Self"); one linking to a "Self" stand-in is not.
+  SPP_ATTR_NODISCARD auto IsBoundToSelf() const -> bool;
 
   /// Whether this is a compiler-generated "$" mock class: a
   /// function's or a closure's.
