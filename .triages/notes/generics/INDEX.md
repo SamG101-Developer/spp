@@ -34,3 +34,4 @@
 - [Swapped comp params receiver](comp-params-swapped-receiver-e51.md) — fixed: `P[b, a].f()` in `P[a, b]`'s block; BindInstance keys comp bindings together, ReceiverGns drops what the instance binds
 - [Instance made under an unresolved id](instance-made-under-unresolved-id.md) — unfindable, so a blanket sup re-asking while attaching looped to E109; MakeFromId makes constant owners, re-keys
 - [UnifyInHierarchy read super Self](unify-in-hierarchy-ignores-super-self.md) — `ext Tag` read as Tag[Self]: false E78 in _ReadConstraints, K inferred as $f; fixed
+- [Super-class-only sup generics are free](super-class-only-sup-generics-are-free.md) — `sup [T] Mk ext Tag[T]` meets Tag[U64]: FreeGnsOf + UnifySuperClsFreeGns
