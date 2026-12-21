@@ -154,6 +154,7 @@ errno
 qemu
 libpthread
 libdl
+libm
 recv
 repo
 Cfg
