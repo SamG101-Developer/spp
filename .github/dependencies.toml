@@ -94,8 +94,8 @@ version = "18.1"
 sha256 = "cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f"
 
 [pin.qemu-user]
-tag = "spp-2026.12.14"
-sha256 = "4b77da0457ceb39eb1ad2f63f867e5a50048abfe5f7cb27f39b679c6e14db24f"
+tag = "spp-2026.12.21"
+sha256 = "e991e9e5d015bea030648e4e9ab5ef892c96994484a9aea8dbd4cfbe78fd9160"
 
 [pin.arm-gnu]
 version = "16.2.rel1"
@@ -187,13 +187,13 @@ cmake-flags-windows = ["-DMI_OVERRIDE=OFF"]
 [[library]]
 name = "json"
 repo = "https://github.com/nlohmann/json.git"
-commit = "2b2715700597517207b5f57c09a3bc159789ec3d"
+commit = "7c4236557e831964dcac573dab98effe7a90796c"
 cmake-flags = ["-DJSON_BuildTests=OFF"]
 
 [[library]]
 name = "tomlplusplus"
 repo = "https://github.com/marzer/tomlplusplus.git"
-commit = "2ca68f4a11153e8701ccadede182e2c633aaa66c"
+commit = "e36909284ef9154ee7d18b4de9dbe3689ae98ba9"
 
 [[library]]
 name = "magic_enum"
@@ -225,7 +225,7 @@ cmake-flags = [
 [[library]]
 name = "beman.optional"
 repo = "https://github.com/bemanproject/optional.git"
-commit = "49e9bc1c4d91eb4843d1eb7aca5a3443b042d576"
+commit = "1023211ea4282024f8015ccb2cf9d796c002e790"
 cmake-flags = [
   "-DBEMAN_OPTIONAL_BUILD_TESTS=OFF",
   "-DBEMAN_OPTIONAL_BUILD_EXAMPLES=OFF",
