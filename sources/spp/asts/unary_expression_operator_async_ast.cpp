@@ -102,16 +102,16 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::ToString() const -> Str {
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::_SkipOperandScope(
-  ScopeManager *sm) const -> void {
+  ScopeManager &sm) const -> void {
   if (_OperandScope == nullptr) { return; }
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _OperandScope);
-  sm->SkipSubtree(sm->CurrentScope);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _OperandScope);
+  sm.SkipSubtree(*sm.CurrentScope);
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -119,12 +119,12 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   // only to type the future.
   SPP_ASSERT(WrittenOperand != nullptr);
   auto scope_name = ScopeBlockName::FromParts("async-operand", {}, WrittenOperand->PosStart());
-  sm->CreateAndMoveIntoNewScope(std::move(scope_name), this);
-  _OperandScope = sm->CurrentScope;
+  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
+  _OperandScope = sm.CurrentScope;
   _TypedOperand = AstClone(WrittenOperand);
   _TypedOperand->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*_TypedOperand, *sm);
-  sm->MoveOutOfCurrentScope();
+  common_errors::RequirePrimary(*_TypedOperand, sm);
+  sm.MoveOutOfCurrentScope();
 
   // Check that the right-hand-side to the "async" keyword is
   // a function call ast. This blocks things like "async 123"
@@ -137,7 +137,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   RaiseIf<SppAsyncTargetNotFunctionCallError>(
     rhs_fn_call == nullptr,
     ERR_ARGS(*TokAsync, *WrittenOperand));
-  rhs_fn_call->MarkAsAsync(this);
+  rhs_fn_call->MarkAsAsync(*this);
 
   // "async f(a, b)" becomes "Fut[T]::spawn(|| f(a, b))".
 
@@ -167,7 +167,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   // use it.
   auto prelude = Vec<Unique<StatementAst>>();
   auto captures = Vec<Unique<ClosureExpressionCaptureAst>>();
-  auto const &scope = *sm->CurrentScope;
+  auto const &scope = *sm.CurrentScope;
 
   // If the call target is an identifier, ie "async hello()",
   // then add the "hello" symbol into the captures - but only when
@@ -180,7 +180,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   // borrowed argument (moved in, a "FunMut" carried its "&mut"
   // capture out of the frame: E85).
   if (const auto target = pristine->Lhs->To<IdentifierAst>(); target != nullptr) {
-    const auto sym = scope.FindVarSymbol(target);
+    const auto sym = scope.FindVarSymbol(FromPtr(target));
     if (sym != nullptr and sym->ScopeDefinedIn != scope.GetParentModule()) {
       const auto callee = rhs_fn_call->IndirectCallee();
       const auto conv = callee.has_value() ? callee->second : ConventionTag::MOV;
@@ -196,10 +196,10 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   // A runtime member access, "async a.b.c()" - a method on an
   // object - has a receiver, used the way the method's "self"
   // says - see "CaptureReceiver".
-  else if (IsRuntimeMemberAccess(pristine->Lhs.get())) {
+  else if (IsRuntimeMemberAccess(*pristine->Lhs)) {
     async_utils::CaptureReceiver(
       *pristine->Lhs->As<PostfixExpressionAst>(),
-      rhs_fn_call->ResolvedProto(), scope, prelude, captures, pos);
+      FromPtr(rhs_fn_call->ResolvedProto()), scope, prelude, captures, pos);
   }
 
   // Any other postfix target - a static path, "Type::f" - is left
@@ -227,7 +227,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
 
   // Copy the async flag into the original function for
   // memory borrow rules to correctly apply.
-  pristine_call->MarkAsAsync(this);
+  pristine_call->MarkAsAsync(*this);
 
   // Create the closure, with its required parameters and
   // captures, and place the inner call into the closures
@@ -284,11 +284,11 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Stage 7 always builds the transformation, or raises; a
   // member that raised is not checked again.
   if (_TransformedFn == nullptr) {
-    Ice(*this, *sm->CurrentScope, "async expression checked before it was lowered");
+    Ice(*this, *sm.CurrentScope, "async expression checked before it was lowered");
   }
 
   // Map the analysis to the inner transformation ast - the
@@ -298,7 +298,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the mapped object initialization, which handles
   // the sppc lowering.
   _SkipOperandScope(sm);
@@ -307,19 +307,19 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage11_CodeGen(
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::InferType(
-  ScopeManager *sm, CompilerMetaData *) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &) -> Shared<TypeAst> {
   // The future type is built at stage 7, which every query follows.
   if (_FutType == nullptr) {
-    Ice(*this, *sm->CurrentScope, "async expression typed before it was analysed");
+    Ice(*this, *sm.CurrentScope, "async expression typed before it was analysed");
   }
   return _FutType;
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The future type is built as syntax ("Fut[T]"); resolved where it is read.
   const auto type = InferType(sm, meta);
-  return type != nullptr ? TypeRef::Of(*type, *sm->CurrentScope) : TypeRef();
+  return type != nullptr ? TypeRef::Of(*type, *sm.CurrentScope) : TypeRef();
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::IsAllowedInDefault() const -> bool {

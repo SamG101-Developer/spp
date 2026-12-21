@@ -23,11 +23,11 @@ namespace spp::analyse::scopes {
   static auto SelfNameId() -> spp::utils::InternedId;
 
   SPP_ATTR_ALWAYS_INLINE static auto SymbolKey(
-    IdentifierAst const *sym_name) noexcept -> spp::utils::InternedId;
+    IdentifierAst const &sym_name) noexcept -> spp::utils::InternedId;
 
   /// For a TypeIdentifierAst, its interned name (filed and looked up without generic arguments).
   SPP_ATTR_ALWAYS_INLINE static auto SymbolKey(
-    TypeIdentifierAst const *sym_name) noexcept -> spp::utils::InternedId;
+    TypeIdentifierAst const &sym_name) noexcept -> spp::utils::InternedId;
 }
 
 auto spp::analyse::scopes::SelfNameId() -> spp::utils::InternedId {
@@ -36,13 +36,13 @@ auto spp::analyse::scopes::SelfNameId() -> spp::utils::InternedId {
 }
 
 SPP_ATTR_ALWAYS_INLINE auto spp::analyse::scopes::SymbolKey(
-  IdentifierAst const *sym_name) noexcept -> spp::utils::InternedId {
-  return sym_name->NameId();
+  IdentifierAst const &sym_name) noexcept -> spp::utils::InternedId {
+  return sym_name.NameId();
 }
 
 SPP_ATTR_ALWAYS_INLINE auto spp::analyse::scopes::SymbolKey(
-  TypeIdentifierAst const *sym_name) noexcept -> spp::utils::InternedId {
-  return sym_name->NameId();
+  TypeIdentifierAst const &sym_name) noexcept -> spp::utils::InternedId {
+  return sym_name.NameId();
 }
 
 SPP_MOD_BEGIN
@@ -128,7 +128,7 @@ auto spp::analyse::scopes::IndividualSymbolTable<I, S>::Add(
   I const *sym_name, Shared<S> const &sym) -> void {
   // Add a symbol to the table, keyed heterogeneously so that
   // nothing is materialised for the find.
-  const auto key = SymbolKey(sym_name);
+  const auto key = SymbolKey(*sym_name);
   auto it = _Table.find(key);
   if (it != _Table.end()) {
     UnindexParam(it->second.get());
@@ -147,7 +147,7 @@ template <typename I, typename S>
 auto spp::analyse::scopes::IndividualSymbolTable<I, S>::Rem(
   I const *sym_name) -> Shared<S> {
   // Remove a symbol from the table.
-  auto it = _Table.find(SymbolKey(sym_name));
+  auto it = _Table.find(SymbolKey(*sym_name));
   if (it != _Table.end()) {
     auto sym = it->second;
     _Table.erase(it);
@@ -165,7 +165,7 @@ auto spp::analyse::scopes::IndividualSymbolTable<I, S>::Find(
   // so a lookup costs no refcount traffic.
   if (sym_name == nullptr) { return nullptr; }
   if (_Table.empty()) { return nullptr; }
-  auto ptr = _Table.find(SymbolKey(sym_name));
+  auto ptr = _Table.find(SymbolKey(*sym_name));
   return ptr != _Table.end() ? ptr->second.get() : nullptr;
 }
 

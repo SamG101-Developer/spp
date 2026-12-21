@@ -13,6 +13,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.overload_resolution;
+import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
@@ -97,7 +98,7 @@ namespace spp::analyse::utils::type_members {
   static auto _DynHeldByValueCache() -> Map<scopes::TypeId, TypeRef>&;
 
   static auto SupMemberAsMethod(
-    Ast const *member)
+    Ast const &member)
     -> FunctionPrototypeAst const*;
 
   /**
@@ -117,6 +118,14 @@ namespace spp::analyse::utils::type_members {
   static auto AsType(
     TypeRef const &ref)
     -> Shared<TypeAst>;
+
+  /// "bindings" less each binding that names one of "free": what a
+  /// match against a super class binds to its free generics is no
+  /// type outside its sup block.
+  static auto DropFreeGnBindings(
+    scopes::GenericSubst &bindings,
+    Vec<std::uint64_t> const &free)
+    -> void;
 }
 
 auto spp::analyse::utils::type_members::FindHeldByValueImpl(
@@ -240,10 +249,10 @@ auto spp::analyse::utils::type_members::_UnimplementedAbstractMethodsCache() -> 
 }
 
 auto spp::analyse::utils::type_members::SupMemberAsMethod(
-  Ast const *member)
+  Ast const &member)
   -> FunctionPrototypeAst const* {
-  if (const auto fn = member->To<FunctionPrototypeAst>(); fn != nullptr) { return fn; }
-  if (const auto ext = member->To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
+  if (const auto fn = member.To<FunctionPrototypeAst>(); fn != nullptr) { return fn; }
+  if (const auto ext = member.To<SupPrototypeExtensionAst>(); ext != nullptr and ext->Impl != nullptr) {
     const auto final_member = ext->Impl->FinalMember();
     return final_member != nullptr ? final_member->To<FunctionPrototypeAst>() : nullptr;
   }
@@ -266,7 +275,7 @@ SPP_ATTR_HOT auto spp::analyse::utils::type_members::CollectAttrSymbols(
     for (auto const &member : cls->Impl->Members) {
       const auto attr = member->To<ClassAttributeAst>();
       if (attr == nullptr) { continue; }
-      const auto sym = sup_scope->FindVarSymbol(attr->Name.get(), true, false);
+      const auto sym = sup_scope->FindVarSymbol(FromPtr(attr->Name.get()), true, false);
       if (sym == nullptr or sym->Kind != VariableKind::Attribute) { continue; }
       attrs.push_back(MakePair(sup_scope, sym));
     }
@@ -279,6 +288,22 @@ auto spp::analyse::utils::type_members::AsType(
   -> Shared<TypeAst> {
   auto name = ref.Symbol->FqName();
   return ref.Conv != ConventionTag::MOV ? name->WithConvention(ConventionAstOf(ref.Conv)) : name;
+}
+
+auto spp::analyse::utils::type_members::DropFreeGnBindings(
+  scopes::GenericSubst &bindings,
+  Vec<std::uint64_t> const &free)
+  -> void {
+  if (free.empty()) { return; }
+  const auto names_free = [&](scopes::TypeIdParams const &named) {
+    return named.Any([&](const std::uint64_t pid) { return genex::contains(free, pid); });
+  };
+  auto leaked = Vec<std::uint64_t>();
+  bindings.ForEach([&](const std::uint64_t pid, const scopes::GnId value) {
+    const auto &named = value.IsType() ? scopes::ParamsNamedBy(value.Type) : scopes::ParamsNamedBy(value.Comp);
+    if (names_free(named)) { leaked.emplace_back(pid); }
+  });
+  for (const auto pid : leaked) { bindings.Erase(pid); }
 }
 
 auto spp::analyse::utils::type_members::GetAllParts(
@@ -401,8 +426,8 @@ auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(
   auto names = Vec<IdentifierAst const*>();
   for (auto const *scope : sups) {
     if (scope->AstNode == nullptr or AstAs<ClassPrototypeAst>(scope->AstNode) != nullptr) { continue; }
-    for (const auto member : AstBody(scope->AstNode)) {
-      const auto fn = SupMemberAsMethod(member);
+    for (const auto member : AstBody(FromPtr(scope->AstNode))) {
+      const auto fn = SupMemberAsMethod(*member);
       if (fn == nullptr or fn->AbstractAnnotation == nullptr) { continue; }
       if (genex::none_of(names, [&](auto const *n) { return n->NameId() == fn->Name->NameId(); })) {
         names.emplace_back(fn->Name.get());
@@ -431,9 +456,9 @@ auto spp::analyse::utils::type_members::IsLeftUnimplementedByAnError(
   if (not errors::diagnostic_sink::IsEnabled()) { return false; }
   for (auto const *sup_scope : type_scope.GetSupScopes()) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
-    if (ext == nullptr or not errors::diagnostic_sink::IsPoisoned(ext)) { continue; }
-    for (const auto member : AstBody(sup_scope->AstNode)) {
-      const auto fn = SupMemberAsMethod(member);
+    if (ext == nullptr or not errors::diagnostic_sink::IsPoisoned(*ext)) { continue; }
+    for (const auto member : AstBody(FromPtr(sup_scope->AstNode))) {
+      const auto fn = SupMemberAsMethod(*member);
       if (fn != nullptr and *fn->Name == *abs_fn.Name) { return true; }
     }
   }
@@ -520,16 +545,77 @@ auto spp::analyse::utils::type_members::UnifyInHierarchy(
   }
   auto const *const given_sym = TypeRef::Of(given, given_scope).Symbol;
   if (given_sym == nullptr or given_sym->LinkedScope == nullptr) { return false; }
+  // A super class's "Self" is "given": "Mk ext Tag" is "Tag[X=Mk]", as
+  // "UnmetConstraint" reads it.
+  const auto self = scopes::BareOf(given);
   for (auto const &[cls, cls_scope] : SuperClsReads(given_sym->LinkedScope->GetSupScopes())) {
     if (cls.Id == nullptr) { continue; }
     auto sup_bindings = scopes::GenericSubst();
+    const auto cls_id = scopes::SubstituteSelfId(scopes::BareOf(cls.Id), self);
     if (scopes::UnifyTypeIds(
-      scopes::BareOf(cls.Id), declared, *cls_scope, declared_scope, sup_bindings, check_variant, check_constraints)) {
+      cls_id, declared, *cls_scope, declared_scope, sup_bindings, check_variant, check_constraints)) {
+      // "Tag[T]" against "Tag[K]" fits whatever "K" is: "T" binds it to
+      // nothing.
+      if (not sup_bindings.IsEmpty()) {
+        DropFreeGnBindings(sup_bindings, FreeGnsOf(cls_id, *given_sym->LinkedScope));
+      }
       bindings = std::move(sup_bindings);
+      return true;
+    }
+    // Todo (open-bugs.md #68): one side is solved at a time, so a match
+    // needing both ("Pair[S32, T]" against "Pair[K, U64]") fits neither.
+    if (scopes::ParamsNamedBy(cls_id).IsEmpty()) { continue; }
+    if (UnifySuperClsFreeGns(
+      cls_id, *cls_scope, FreeGnsOf(cls_id, *given_sym->LinkedScope), declared, declared_scope, check_variant,
+      check_constraints)) {
+      bindings = scopes::GenericSubst();
       return true;
     }
   }
   return false;
+}
+
+auto spp::analyse::utils::type_members::FreeGnsOf(
+  const scopes::TypeId cls, Scope const &type_scope)
+  -> Vec<std::uint64_t> {
+  // A sup block's parameters its head does not name are bound only
+  // through its super class ("sup_blocks::CallBoundParamsOf").
+  auto free = Vec<std::uint64_t>();
+  if (cls == nullptr) { return free; }
+  auto const &named = scopes::ParamsNamedBy(cls);
+  if (named.IsEmpty()) { return free; }
+  for (auto const *const block : type_scope.GetSupScopes()) {
+    if (not sup_blocks::IsSupBlock(FromPtr(block->AstNode))) { continue; }
+    for (const auto pid : sup_blocks::CallBoundParamsOf(*block)) {
+      if (named.Has(pid) and not genex::contains(free, pid)) { free.emplace_back(pid); }
+    }
+  }
+  return free;
+}
+
+auto spp::analyse::utils::type_members::UnifySuperClsFreeGns(
+  const scopes::TypeId cls, Scope const &cls_scope, Vec<std::uint64_t> const &free, const scopes::TypeId wanted,
+  Scope const &wanted_scope, const bool check_variant, const bool check_constraints)
+  -> bool {
+  // Solved from "wanted", the class read as a pattern: "Tag[U64]" is an
+  // instance of "Tag[T]" with "T = U64", if "U64" meets "T"'s constraints.
+  if (free.empty() or wanted == nullptr) { return false; }
+  auto solved = scopes::GenericSubst();
+  if (not scopes::UnifyTypeIds(wanted, cls, wanted_scope, cls_scope, solved, check_variant, check_constraints)) {
+    return false;
+  }
+
+  // Only a free generic may be solved: any other is fixed, so it fits
+  // only itself.
+  auto fixed_rebound = false;
+  solved.ForEach([&](const std::uint64_t pid, const scopes::GnId value) {
+    if (genex::contains(free, pid)) { return; }
+    const auto itself = value.IsType()
+      ? value.Type == scopes::ParamTypeId(pid)
+      : value.Comp == scopes::ParamCompId(pid);
+    fixed_rebound = fixed_rebound or not itself;
+  });
+  return not fixed_rebound;
 }
 
 auto spp::analyse::utils::type_members::FatPointerWidthOf(

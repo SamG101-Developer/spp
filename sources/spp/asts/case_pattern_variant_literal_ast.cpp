@@ -50,7 +50,7 @@ auto spp::asts::CasePatternVariantLiteralAst::ToString() const -> Str {
 }
 
 auto spp::asts::CasePatternVariantLiteralAst::ConvToVar(
-  CompilerMetaData *) -> Unique<LocalVariableAst> {
+  CompilerMetaData &) -> Unique<LocalVariableAst> {
   // A literal is tested by the "case"'s plan, not bound: in the
   // pattern's "let" it is a skip ("_"), which takes nothing, so a
   // pattern of literals only tests the shape of its value.

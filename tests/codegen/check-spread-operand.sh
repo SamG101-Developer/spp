@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of a spread of a tuple that is not a name (open-bug 52). Builds a scratch project at dev and
 # asserts:

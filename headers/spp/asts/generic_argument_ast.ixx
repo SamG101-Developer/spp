@@ -49,8 +49,8 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   /// set up applying to it, against "ExpectedCompType". For the value itself, a copy of it, or one named after its
   /// parameter ("generic_inference::NamedGnArgs").
   auto AnalyseCompExpr(
-    ExpressionAst &value, ScopeManager *sm,
-    CompilerMetaData *meta) const -> void;
+    ExpressionAst &value, ScopeManager &sm,
+    CompilerMetaData &meta) const -> void;
 
   static auto NewType(
     Shared<TypeAst> name, decltype(TypeVal) val) -> Unique<GenericArgumentAst>;
@@ -80,10 +80,10 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   SPP_ATTR_NODISCARD auto Value() const -> ExpressionAst*;
 
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:
   /// The keyword name ("KeywordName").
@@ -94,7 +94,7 @@ private:
   /// outside a function body is kept, for the caller
   /// to decide per use; a value naming a generic keeps its own
   /// node and written identity, and is resolved on read instead.
-  auto AnalyseTypeVal(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto AnalyseTypeVal(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Analyse a comp value: one that folds is checked against its
   /// type's bounds and not analysed further, anything else is
@@ -102,7 +102,7 @@ private:
   /// parameter's type ("ExpectedCompType"), and every comp
   /// generic it names records the parameter it means
   /// here.
-  auto AnalyseCompVal(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto AnalyseCompVal(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Whether the comp value itself is what stage 7 analysed
   /// ("AnalyseCompVal"): not one that folds (never analysed), nor

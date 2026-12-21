@@ -70,15 +70,15 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
 
   SPP_ATTR_NODISCARD auto HasBorrowedCaptures() const -> bool;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
-  auto InferTypeRef(ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
 
   /// Release the class prototypes minted for closure types. They
@@ -86,6 +86,10 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   /// against them outlive the expression that produced them, so
   /// a compile has to let go of them itself.
   static auto ClearMockAsts() -> void;
+
+  /// The function type the closure type named "mock_name" ("$closure$<n>") superimposes, which an error shows in place
+  /// of the name; null for any other name.
+  SPP_ATTR_NODISCARD static auto MockFnType(StrView mock_name) -> TypeAst const*;
 
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
@@ -98,7 +102,7 @@ private:
   /// parameters, return type and captures decide. This is what
   /// the closure's own type superimposes, rather than what it
   /// is.
-  SPP_ATTR_NODISCARD auto _FnType(ScopeManager *sm, CompilerMetaData *meta) const -> Shared<TypeAst>;
+  SPP_ATTR_NODISCARD auto _FnType(ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst>;
 
   /// Mint the closure's own nominal type - a "$closure..." class
   /// superimposing "_FnType" - and register it where the
@@ -109,19 +113,22 @@ private:
   /// plain function has had a "$" mock of its own since stage 1
   /// for the same reason.
   auto _MakeMockType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst>;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst>;
 
   /// The function dropping what this closure captured by value
   /// ("void(ptr env)"), which its environment's header points to;
   /// null when nothing it owns needs dropping.
   auto _BuildDropCaptures(
     llvm::Function &closure_fn, llvm::StructType *env_ty,
-    ScopeManager *sm, CompilerMetaData *meta,
-    codegen::LlvmCtx *ctx) const -> llvm::Function*;
+    ScopeManager &sm, CompilerMetaData &meta,
+    codegen::LlvmCtx &ctx) const -> llvm::Function*;
 
   /// The class prototypes behind the minted closure types, owned
   /// for the length of the compile.
   inline static Vec<Unique<Ast>> _MockAsts = {};
+
+  /// Each minted closure type's function type, by the type's name ("MockFnType").
+  inline static Map<Str, Shared<TypeAst>> _MockFnTypes = {};
 
   /// The closure's own type, minted in stage 7. Null until then,
   /// and null on a clone that is never re-analysed, which is why

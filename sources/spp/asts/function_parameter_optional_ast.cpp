@@ -78,7 +78,7 @@ auto spp::asts::FunctionParameterOptionalAst::ToString() const -> Str {
 }
 
 auto spp::asts::FunctionParameterOptionalAst::Stage6_PreAnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Perform default analysis steps.
@@ -100,17 +100,17 @@ auto spp::asts::FunctionParameterOptionalAst::Stage6_PreAnalyseSemantics(
   // expression.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta->ParameterDefaultScope = sm->CurrentScope;
+    meta.ParameterDefaultScope = sm.CurrentScope;
     DefaultVal->Stage7_AnalyseSemantics(sm, meta);
   }
-  common_errors::RequirePrimary(*DefaultVal, *sm);
+  common_errors::RequirePrimary(*DefaultVal, sm);
 
   // Do a type check on the default value's type vs the type
   // given; the default's type is only spelled out for the
   // error.
   if (not type_compare::Assignable(
-    TypeRef::Of(*Type, *sm->CurrentScope), DefaultVal->InferTypeRef(sm, meta),
-    *sm->CurrentScope, *sm->CurrentScope)) {
+    TypeRef::Of(*Type, *sm.CurrentScope), DefaultVal->InferTypeRef(sm, meta),
+    *sm.CurrentScope, *sm.CurrentScope)) {
     const auto default_type = DefaultVal->InferType(sm, meta);
     Raise<SppTypeMismatchError>(ERR_ARGS(*Source.OriginalType, *Type, *DefaultVal, *default_type));
   }
@@ -118,7 +118,7 @@ auto spp::asts::FunctionParameterOptionalAst::Stage6_PreAnalyseSemantics(
 }
 
 auto spp::asts::FunctionParameterOptionalAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Perform default memory checking steps.
   IMPORT_UTILS;
   FunctionParameterAst::Stage8_CheckMemory(sm, meta);
@@ -126,7 +126,7 @@ auto spp::asts::FunctionParameterOptionalAst::Stage8_CheckMemory(
   // Check the memory status of the default value expression.
   DefaultVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *DefaultVal, *DefaultVal, *sm, meta);
+    *DefaultVal, *DefaultVal, sm, meta);
 }
 
 SPP_MOD_END

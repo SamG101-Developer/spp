@@ -23,7 +23,7 @@ namespace spp::analyse::utils::sup_attachment {
   /// mock's wait until they are read (the same hook, kept until the
   /// tree goes), as almost none are.
   SPP_EXP_FUN auto AttachAllSuperScopes(
-    ScopeManager &sm, CompilerMetaData *meta) -> void;
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Stop attaching super scopes on their first read
   /// ("Scope::OnSupScopesRead"), as the scope tree they belong to is
@@ -34,5 +34,5 @@ namespace spp::analyse::utils::sup_attachment {
   /// returning whether it attached them now. Called by the sweep,
   /// and when a generic class is instantiated.
   SPP_EXP_FUN auto AttachSpecificSuperScopes(
-    Scope &scope, ScopeManager const &sm, CompilerMetaData *meta) -> bool;
+    Scope &scope, ScopeManager const &sm, CompilerMetaData &meta) -> bool;
 }

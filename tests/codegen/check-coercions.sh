@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of the coercion into a slot of a declared type ("codegen::CoerceToSlot"). A variant member must
 # read back as the member it was, and a named function must call that function, at every slot a value can land in:
@@ -587,5 +588,32 @@ fun main() -> Void {
     let a: [FunRef[(U64,), U64]; 2_uz] = [g, h]
     show(call_ref(a[1_uz]))
 }'
+
+# A call through a closure's own type is made direct to that closure ("codegen::DirectClosureCalls"); one through a
+# "FunRef" holding a closure stays indirect, and must reach the closure it holds now, not the first one it held.
+read -r -d '' CLOSURE_CALLS <<'BODY'
+fun main() -> Void {
+    let mut x: FunRef[(U64,), U64] = |y: U64| y + 1_u64
+    x = |y: U64| y + 2_u64
+    show(x(1_u64))
+
+    let b = std::hints::black_box(false)
+    let c: FunRef[(U64,), U64] = case b of {
+        == true { |y: U64| y + 1_u64 }
+        else { |y: U64| y + 100_u64 }
+    }
+    show(c(1_u64))
+
+    let mut v = Vec[U64]::new_with_capacity(1_uz)
+    v.append(std::hints::black_box(5_u64))
+    show(v.iter_ref().map(|y: &U64| y@ * 3_u64).fold(0_u64, |s: U64, y: U64| s.add_wrapping(y)))
+    show(v.iter_ref().map(|y: &U64| y@ * 7_u64).fold(0_u64, |s: U64, y: U64| s.add_wrapping(y)))
+    std::mem::ops::drop(v)
+}
+BODY
+
+for mode in dev rel; do
+    check_program "closure-calls-reach-their-closure" "${mode}" "${CLOSURE_CALLS}" "$(printf '3\n101\n15\n35')"
+done
 
 finish

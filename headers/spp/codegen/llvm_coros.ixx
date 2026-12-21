@@ -29,31 +29,31 @@ namespace spp::codegen {
   /// actually carries (the yield type and send type).
   SPP_EXP_FUN auto CreateLlvmGeneratorStateType(
     llvm::Type *yield_type, llvm::Type *send_type,
-    LlvmCtx const *ctx) -> llvm::StructType*;
+    LlvmCtx const &ctx) -> llvm::StructType*;
 
   /// The alignment a coroutine frame and its promise are built to. One constant
   /// rather than one per call site, because "llvm.coro.id" and every
   /// "llvm.coro.promise reading that frame back have to agree on it.
   SPP_EXP_FUN auto GetLlvmGeneratorFrameAlign(
-    LlvmCtx const *ctx) -> llvm::Value*;
+    LlvmCtx const &ctx) -> llvm::Value*;
 
   /// Get the address of one of the slots on the generator state, ie get the
   /// yield slot or get the send slot.
   SPP_EXP_FUN auto GetLlvmGeneratorSlotPtr(
     llvm::Value *state, llvm::Type *state_type,
-    LlvmGeneratorStateStructFields field, char const *name,
-    LlvmCtx *ctx) -> llvm::Value*;
+    LlvmGeneratorStateStructFields field, llvm::Twine const &name,
+    LlvmCtx &ctx) -> llvm::Value*;
 
   /// Get the state of a llvm generator from its value handle. Read the state
   /// back out of the frame.
   SPP_EXP_FUN auto GetLlvmGeneratorStateFromHandle(
-    llvm::Value *handle, LlvmCtx *ctx) -> llvm::Value*;
+    llvm::Value *handle, LlvmCtx &ctx) -> llvm::Value*;
 
   /// Emit a suspension point, and leave the builder inserting into the block
   /// that control returns to, when the coroutine is resumed from it. Uses the
   /// "llvm.coro.suspend" intrinsic.
   SPP_EXP_FUN auto EmitLlvmGeneratorSuspend(
     bool is_final, llvm::BasicBlock *parked_bb, llvm::BasicBlock *cleanup_bb,
-    Str const &suspend_name, Str const &resume_name,
-    LlvmCtx *ctx) -> llvm::BasicBlock*;
+    llvm::Twine const &suspend_name, llvm::Twine const &resume_name,
+    LlvmCtx &ctx) -> llvm::BasicBlock*;
 }

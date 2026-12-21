@@ -60,17 +60,17 @@ spp::asts::FunctionParameterAst::FunctionParameterAst(
 spp::asts::FunctionParameterAst::~FunctionParameterAst() = default;
 
 auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the type. "Self" is kept, and substituted per
   // call.
   IMPORT_UTILS;
   using type_resolution::SelfPolicy;
-  Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta, SelfPolicy::kKeep);
+  Type = type_resolution::AnalyseWrittenType(*Type, sm, meta, SelfPolicy::kKeep);
 
   // A parameter holds a value of its type (behind a borrow, of what it borrows), judged as written: an instance's
   // substituted parameter is judged where its argument is chosen.
   auto const *const written = Source.OriginalType.get();
-  common_errors::RequireHoldableByValue(*Type, *Type, "parameter", *sm->CurrentScope, *meta, false, written);
+  common_errors::RequireHoldableByValue(*Type, *Type, "parameter", *sm.CurrentScope, meta, false, FromPtr(written));
 
   // A template's variadic parameter holds, as a whole, an open tuple of its pack, of a length only an instance knows:
   // "Tup[Ts]" for "..b: Ts". A pack of one element type ("..b: T", "..b: S32") has no type pack of its own to name its
@@ -83,10 +83,10 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   auto var_type = Type;
   if (auto *const variadic = To<FunctionParameterVariadicAst>(); variadic != nullptr) {
     auto element = Type;
-    variadic->OverTypePack = packs::DoesTypeNameAnUnboundPack(*Type, *sm->CurrentScope);
+    variadic->OverTypePack = packs::DoesTypeNameAnUnboundPack(*Type, *sm.CurrentScope);
     if (not variadic->OverTypePack) {
       const auto hidden = packs::DeclareHiddenPack(
-        packs::FnVariadicParamName(*ExtractName()), *Type, variadic, Type->PosStart(), *sm->CurrentScope);
+        packs::FnVariadicParamName(*ExtractName()), *Type, variadic, Type->PosStart(), *sm.CurrentScope);
       element = hidden->WithConvention(AstClone(Type->GetConvention()));
     }
     var_type = generate::common_types::TupleType(Type->PosStart(), {element});
@@ -105,15 +105,15 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   // a walk reaches in the body, so it is never hidden on
   // entering the scope.
   for (auto const &name : ExtractNames()) {
-    sm->CurrentScope->UnrecordLetBinding(*name);
+    sm.CurrentScope->UnrecordLetBinding(*name);
   }
 
   // Mark the symbol as initialized. A variadic parameter's
   // symbol holds a pack, as a variadic comp parameter's does.
   const auto conv = Type->GetConvention();
   for (auto const &name : ExtractNames()) {
-    const auto sym = sm->CurrentScope->FindVarSymbol(name.get());
-    memory_state::StateOf(*sm->CurrentScope, *sym).InitializedBy(*this);
+    const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
+    memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*this);
     sym->MemInfo->AstBorrowed = conv;
 
     // A pack is no value ("PackInfo"): what it declares each element to be. Open, as a signature is analysed in its
@@ -123,12 +123,12 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::FunctionParameterAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   // Check the memory of each name.
   for (auto const &name : ExtractNames()) {
-    const auto sym = sm->CurrentScope->FindVarSymbol(name.get());
-    memory_state::StateOf(*sm->CurrentScope, *sym).InitializedBy(*this);
+    const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
+    memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*this);
   }
 }
 

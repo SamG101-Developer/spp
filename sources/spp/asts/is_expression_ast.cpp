@@ -77,14 +77,14 @@ auto spp::asts::IsExpressionAst::ToString() const -> Str {
     SPP_STRING_APPEND(_MappedFn);
     SPP_STRING_END;
   }
-  SPP_STRING_APPEND(Lhs);
-  SPP_STRING_APPEND(TokOp);
+  SPP_STRING_APPEND(Lhs).append(" ");
+  SPP_STRING_APPEND(TokOp).append(" ");
   SPP_STRING_APPEND(Rhs);
   SPP_STRING_END;
 }
 
 auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // The subject is owned by a place for as long as the bindings
@@ -99,10 +99,10 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
     subject = AstClone(hoisted.Name);
   }
   else { subject = AstClone(Lhs); }
-  auto *const subject_root = sm->CurrentScope->FindVarSymbolOutermost(*subject).first;
+  auto *const subject_root = sm.CurrentScope->FindVarSymbolOutermost(*subject).first;
 
   // Convert to a "case" destructure and analyse it.
-  const auto n = sm->CurrentScope->Children.size();
+  const auto n = sm.CurrentScope->Children.size();
   _MappedFn = operator_desugaring::ConvertIsExprToCase(*this, std::move(subject), sm, meta);
   _MappedFn->Stage7_AnalyseSemantics(sm, meta);
 
@@ -110,8 +110,8 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
   // it matched: what this "is" leads into declares them ("Bound"),
   // nothing else. Nothing is declared where the "is" stands.
   _Bound.clear();
-  if (AstAs<InnerScopeAst<Unique<Ast>>>(sm->CurrentScope->AstNode) == nullptr) {
-    const auto destructure_syms = sm->CurrentScope->Children[n]->Children[0]->GetAllVarSymbols(true, true);
+  if (AstAs<InnerScopeAst<Unique<Ast>>>(sm.CurrentScope->AstNode) == nullptr) {
+    const auto destructure_syms = sm.CurrentScope->Children[n]->Children[0]->GetAllVarSymbols(true, true);
     for (auto const &x : destructure_syms) { _Bound.emplace_back(x->SharedFromThis<VariableSymbol>()); }
 
     // What an "is" binds is a view of the part of the subject it names
@@ -149,14 +149,14 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::IsExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward the memory checking to the mapped function.
   if (_SubjectLet != nullptr) { _SubjectLet->Stage8_CheckMemory(sm, meta); }
   _MappedFn->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::IsExpressionAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Forward the code generation to the mapped function. The narrowed
   // subject shares the subject's storage ("LlvmInfo").
   if (_SubjectLet != nullptr) { _SubjectLet->Stage11_CodeGen(sm, meta, ctx); }
@@ -164,7 +164,7 @@ auto spp::asts::IsExpressionAst::Stage11_CodeGen(
 }
 
 auto spp::asts::IsExpressionAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward the resolution to the mapped function.
   if (_SubjectLet != nullptr) { _SubjectLet->EvaluateCompTime(sm, meta); }
   _MappedFn->EvaluateCompTime(sm, meta);
@@ -175,11 +175,11 @@ auto spp::asts::IsExpressionAst::Bound() const -> Vec<Shared<VariableSymbol>> co
 }
 
 auto spp::asts::IsExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   // Always return a boolean type (successful or failed
   // match)
   using generate::common_types_precompiled::BOOL;
-  return TypeRef::Of(*BOOL, *sm->CurrentScope);
+  return TypeRef::Of(*BOOL, *sm.CurrentScope);
 }
 
 auto spp::asts::IsExpressionAst::IsAllowedInDefault() const -> bool {

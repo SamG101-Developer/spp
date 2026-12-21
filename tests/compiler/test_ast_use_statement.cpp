@@ -53,17 +53,76 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   use std::bignum::bigint::BigInt
 )");
 
+// A "use" takes no annotation but "!cfg": what it imports is always private to
+// its module. Its annotations move onto the "type" or "cmp" it is converted to,
+// which accepted them as their own.
+// "!cfg" decides whether the "use" is compiled at all (the prelude uses it).
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestUseStatementAst,
-  test_valid_annotated_use_statements, R"(
+  test_valid_cfg_annotated_use_statement, R"(
+  !cfg(pointer_width="64")
+  use std::bignum::bigint::BigInt
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_annotated_use_statement_of_a_type,
+  SppAnnotationOnUseStatementError, R"(
   !public
   use std::bignum::bigint::BigInt
+)");
 
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_annotated_use_statement_of_a_value,
+  SppAnnotationOnUseStatementError, R"(
   !public
   use std::abort::abort
+)");
 
-  fun f(a: BigInt) -> ! {
-    std::mem::ops::drop(a)
-    abort()
-  }
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_use_statement_with_an_annotation_no_statement_takes,
+  SppAnnotationOnUseStatementError, R"(
+  !virtual_method
+  use std::bignum::bigint::BigInt
+)");
+
+// A "use" is not re-exported: what it brings into a module is named from
+// where it is defined. "std::vector" imports each of these with a "use".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_use_statement_of_a_class_another_module_imported,
+  SppImportNotExportedError, R"(
+  use std::vector::Formatter
+)");
+
+// Once raised as a generic parameter not inferred (E72), which hid the
+// visibility error: the "use"'s target was resolved before visibility was
+// checked.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_use_statement_of_a_generic_class_another_module_imported,
+  SppImportNotExportedError, R"(
+  use std::vector::RawBuf
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_use_statement_of_a_value_another_module_imported,
+  SppImportNotExportedError, R"(
+  use std::vector::cold
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_signature_naming_a_generic_class_another_module_imported,
+  SppImportNotExportedError, R"(
+  fun f(b: std::vector::RawBuf[S32]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestUseStatementAst,
+  test_valid_use_statement_of_a_generic_class_from_its_defining_module, R"(
+  use std::mem::raw_buf::RawBuf
 )");

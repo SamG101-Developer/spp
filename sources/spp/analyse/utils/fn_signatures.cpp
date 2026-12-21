@@ -131,7 +131,7 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
   // "fn_b"'s parameter named "name": a parameter, or a binding of one to nothing yet; one bound to a type is keyed
   // as that type already, so has nothing to rename.
   const auto b_param = [&](TypeIdentifierAst const &name) -> std::uint64_t {
-    auto const *const param = scope_b.FindTypeSymbol(&name);
+    auto const *const param = scope_b.FindTypeSymbol(name);
     if (param == nullptr or param->ParamId() == 0) { return 0; }
     if (param->Kind == TypeKind::GnTypeArg and param->AsBound() != param) { return 0; }
     return param->ParamId();
@@ -146,13 +146,13 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
     if (own_a[i]->IsTypeParam() != own_b[i]->IsTypeParam()) { return Nullopt; }
     if (own_a[i]->IsVariadic() != own_b[i]->IsVariadic()) { return Nullopt; }
     if (own_b[i]->IsTypeParam()) {
-      auto const *const a_param = scope_a.FindTypeSymbol(own_a[i]->Name.get());
+      auto const *const a_param = scope_a.FindTypeSymbol(FromPtr(own_a[i]->Name.get()));
       if (a_param == nullptr) { continue; }
       bind_b(b_param(*own_b[i]->Name->As<TypeIdentifierAst>()), scope_a.TypeIdOfSymbol(*a_param));
       continue;
     }
-    auto const *const b_var = scope_b.FindVarSymbol(IdentifierAst::FromType(*own_b[i]->Name).get());
-    auto const *const a_var = scope_a.FindVarSymbol(IdentifierAst::FromType(*own_a[i]->Name).get());
+    auto const *const b_var = scope_b.FindVarSymbol(FromPtr(IdentifierAst::FromType(*own_b[i]->Name).get()));
+    auto const *const a_var = scope_a.FindVarSymbol(FromPtr(IdentifierAst::FromType(*own_a[i]->Name).get()));
     if (b_var == nullptr or b_var->ParamId() == 0 or a_var == nullptr) { continue; }
     bind_b(b_var->ParamId(), scope_a.CompIdOfSymbol(*a_var));
   }
@@ -167,7 +167,7 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
   if (self_id != nullptr and b_block != nullptr and a_ext != nullptr) {
     // "fn_b"'s block's generics bound off "fn_a"'s super class, "Self" in what they bind read as "fn_a"'s.
     const auto super_id = TypeRef::Of(*a_ext->SuperCls, scope_a).Id;
-    const auto b_pattern = scope_b.TypeIdOf(*AstName(b_block));
+    const auto b_pattern = scope_b.TypeIdOf(*AstName(*b_block));
     auto inferred = GenericSubst();
     if (super_id != nullptr and b_pattern != nullptr
       and scopes::UnifyTypeIds(BareOf(super_id), b_pattern, scope_a, scope_b, inferred, false, false)) {
@@ -199,9 +199,9 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
 }
 
 auto spp::analyse::utils::fn_signatures::CheckForConflictingOverload(
-  Scope const &this_scope, Scope const *target_scope,
+  Scope const &this_scope, Opt<Scope const&> target_scope,
   FunctionPrototypeAst const &new_fn, ScopeManager &sm,
-  CompilerMetaData *meta) -> Pair<FunctionPrototypeAst*, Scope const*> {
+  CompilerMetaData &meta) -> Pair<FunctionPrototypeAst*, Scope const*> {
   //
 
   // Get the methods that belong to this type, or any
@@ -294,16 +294,16 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
   for (auto i = 0uz; i < own_a.size() and i < own_b.size(); ++i) {
     if (own_a[i]->IsTypeParam() != own_b[i]->IsTypeParam()) { return false; }
     if (own_a[i]->IsTypeParam()) {
-      auto const *const a_sym = scope_a.FindTypeSymbol(own_a[i]->Name.get());
-      auto const *const b_sym = scope_b.FindTypeSymbol(own_b[i]->Name.get());
+      auto const *const a_sym = scope_a.FindTypeSymbol(FromPtr(own_a[i]->Name.get()));
+      auto const *const b_sym = scope_b.FindTypeSymbol(FromPtr(own_b[i]->Name.get()));
       if (a_sym == nullptr or b_sym == nullptr or not scopes::UnifyTypeIds(
         scope_a.TypeIdOfSymbol(*a_sym), scope_b.TypeIdOfSymbol(*b_sym), scope_a, scope_b, bindings, false, true)) {
         return false;
       }
       continue;
     }
-    auto const *const a_var = scope_a.FindVarSymbol(IdentifierAst::FromType(*own_a[i]->Name).get());
-    auto const *const b_var = scope_b.FindVarSymbol(IdentifierAst::FromType(*own_b[i]->Name).get());
+    auto const *const a_var = scope_a.FindVarSymbol(FromPtr(IdentifierAst::FromType(*own_a[i]->Name).get()));
+    auto const *const b_var = scope_b.FindVarSymbol(FromPtr(IdentifierAst::FromType(*own_b[i]->Name).get()));
     if (a_var == nullptr or b_var == nullptr) { return false; }
     const auto b_id = b_var->ParamId();
     if (not bindings.Has(b_id)) { bindings.Bind(b_id, scope_a.CompIdOfSymbol(*a_var)); }
@@ -342,7 +342,7 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
   if ((self_a == nullptr) != (self_b == nullptr)) { return false; }
   auto const *const conv_a = self_a != nullptr ? self_a->Conv.get() : nullptr;
   auto const *const conv_b = self_b != nullptr ? self_b->Conv.get() : nullptr;
-  if (conv_a != nullptr ? *conv_a != conv_b : conv_b != nullptr) { return false; }
+  if (conv_a != nullptr ? *conv_a != FromPtr(conv_b) : conv_b != nullptr) { return false; }
 
   // The return type may narrow what the other promises ("fn_a" is the override or implementation): whatever it
   // returns must be taken where the other's return type is wanted. Compared as identities in "fn_a"'s terms; two that
@@ -370,9 +370,9 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
 }
 
 auto spp::analyse::utils::fn_signatures::CheckForConflictingOverride(
-  Scope const &this_scope, Scope const *target_scope,
+  Scope const &this_scope, Opt<Scope const&> target_scope,
   FunctionPrototypeAst const &new_fn, ScopeManager &sm,
-  CompilerMetaData *meta)
+  CompilerMetaData &meta)
   -> FunctionPrototypeAst* {
   // Get the existing functions that belong to this
   // type, or any of its supertypes.

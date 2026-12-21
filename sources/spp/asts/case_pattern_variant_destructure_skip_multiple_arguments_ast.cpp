@@ -54,7 +54,7 @@ auto spp::asts::CasePatternVariantDestructureSkipMultipleArgumentsAst::ToString(
 }
 
 auto spp::asts::CasePatternVariantDestructureSkipMultipleArgumentsAst::ConvToVar(
-  CompilerMetaData *meta) -> Unique<LocalVariableAst> {
+  CompilerMetaData &meta) -> Unique<LocalVariableAst> {
   // Create the local variable destructure attribute binding AST.
   auto var = MakeUnique<LocalVariableDestructureSkipMultipleArgumentsAst>(
     AstClone(TokEllipsis), Binding ? Binding->ConvToVar(meta) : nullptr);

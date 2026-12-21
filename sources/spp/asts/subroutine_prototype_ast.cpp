@@ -77,11 +77,11 @@ auto spp::asts::SubroutinePrototypeAst::_CloneWithImpl(
 }
 
 auto spp::asts::SubroutinePrototypeAst::_AfterBody(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Check for a void return type.
   const auto is_void = type_predicates::IsTypeVoid(
-    TypeRef::Of(*ReturnType, *sm->CurrentScope), *sm->CurrentScope);
+    TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope);
 
   // Check there is a return statement at the end (for non-void
   // functions).

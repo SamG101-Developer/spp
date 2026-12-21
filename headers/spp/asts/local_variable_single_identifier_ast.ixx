@@ -61,16 +61,16 @@ SPP_EXP_CLS struct spp::asts::LocalVariableSingleIdentifierAst final : LocalVari
   SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx, LocalInit const &init) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void override;
 
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   SPP_ATTR_NODISCARD auto ExtractNames() const -> Vec<Shared<IdentifierAst>> override;
 
@@ -91,7 +91,7 @@ private:
   /// The scope this binding is declared in ("DeclareIn", else the
   /// current one).
   SPP_ATTR_NODISCARD auto _Home(
-    ScopeManager const *sm) const -> Scope*;
+    ScopeManager const &sm) const -> Scope*;
 
   /// The symbol this binding's Stage 7 created. This helps
   /// avoid issues with shadowing / redeclaring; the true
@@ -101,16 +101,16 @@ private:
   /// This binding's symbol, without declaring it. Either read
   /// from the stamp, otherwise pull from the symbol table.
   SPP_ATTR_NODISCARD auto _Own(
-    ScopeManager const *sm) const -> VariableSymbol*;
+    ScopeManager const &sm) const -> VariableSymbol*;
 
   /// The symbol this binding declares, before it is declared: its
   /// own, or for a clone walked over its original's scope (which
   /// has none), the one its original recorded there.
   SPP_ATTR_NODISCARD auto _Binding(
-    ScopeManager const *sm) const -> VariableSymbol*;
+    ScopeManager const &sm) const -> VariableSymbol*;
 
   /// Declare this binding in the current scope, (add the var
   /// symbol into the scope). Future asts will see this symbol.
   auto _Declare(
-    ScopeManager *sm) const -> VariableSymbol*;
+    ScopeManager &sm) const -> VariableSymbol*;
 };

@@ -96,13 +96,13 @@ public:
   /// Pass "args" to "callee" as its declaration takes them.
   virtual auto AdaptArgs(
     llvm::Function const &callee, Vec<llvm::Value*> &args,
-    LlvmCtx *ctx) const -> void = 0;
+    LlvmCtx &ctx) const -> void = 0;
 
   /// The value of a call's "result", as the S++ type it returns (LLVM type
   /// "expected").
   SPP_ATTR_NODISCARD virtual auto AdaptReturn(
     llvm::Value *result, llvm::Type *expected,
-    LlvmCtx *ctx) const -> llvm::Value* = 0;
+    LlvmCtx &ctx) const -> llvm::Value* = 0;
 };
 
 namespace spp::codegen {

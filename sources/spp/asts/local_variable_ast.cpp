@@ -30,7 +30,7 @@ auto spp::asts::LocalVariableAst::TakesRest() const -> bool {
 }
 
 auto spp::asts::LocalVariableAst::Stage11_CodeGen(
-  ScopeManager *, CompilerMetaData *, LlvmCtx *, LocalInit const &) -> void {
+  ScopeManager &, CompilerMetaData &, LlvmCtx &, LocalInit const &) -> void {
   // An element binding nothing (a skip, a literal part of a pattern, whose value is checked by the "case") has
   // nothing to generate.
 }

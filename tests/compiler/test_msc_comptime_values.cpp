@@ -1031,3 +1031,40 @@ SPP_TEST_CMP_VALUES(
   cmp a: [S32; 3_uz] = f(1)
   cmp b: [S32; 3_uz] = f(4)
 )", {"a", "[1_s32; 3_uz]"}, {"b", "[4_s32; 3_uz]"});
+
+// A "Void" call's value is "Void()", whatever its body last left: nothing (an empty body, a bare "ret"), or another
+// call's result.
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_void_call_with_an_empty_body, R"(
+  cmp fun v() -> Void { }
+  cmp k: (Void, S32) = (v(), 1_s32)
+)", {"k", "(std::void::Void(), 1_s32)"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_void_call_with_a_bare_ret, R"(
+  cmp fun v() -> Void { ret }
+  cmp k: (Void, S32) = (v(), 1_s32)
+)", {"k", "(std::void::Void(), 1_s32)"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_void_call_ignores_its_last_statement, R"(
+  cmp fun w() -> S32 { ret 5_s32 }
+  cmp fun v() -> Void { w() }
+  cmp k: (Void, S32) = (v(), 1_s32)
+)", {"k", "(std::void::Void(), 1_s32)"});
+
+// A "Void" block's value is "Void()" too: an empty one, and a "case" branch's (which left the pattern's "true").
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_void_block_is_the_void_value, R"(
+  cmp k: (Void, S32) = ({ }, 1_s32)
+)", {"k", "(std::void::Void(), 1_s32)"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_void_case_is_the_void_value, R"(
+  cmp k: (Void, S32) = (case true { } else { }, 1_s32)
+)", {"k", "(std::void::Void(), 1_s32)"});

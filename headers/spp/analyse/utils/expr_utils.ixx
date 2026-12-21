@@ -57,8 +57,8 @@ namespace spp::analyse::utils::expr_utils {
   /// multiple analysis passes to use the same named storage (a "place"). Needed
   /// for the middle of "a < b < c" for example, and several other places.
   SPP_EXP_FUN auto HoistOnce(
-    ExpressionAst const &value, StrView uid_prefix, ScopeManager *sm,
-    CompilerMetaData *meta, bool analyse = true) -> Hoisted;
+    ExpressionAst const &value, StrView uid_prefix, ScopeManager &sm,
+    CompilerMetaData &meta, bool analyse = true) -> Hoisted;
 
 
   /// Get "tuple.i", un-analysed. This an element read off a tuple (or a pack,
@@ -84,8 +84,8 @@ namespace spp::analyse::utils::expr_utils {
   /// tuple (a template's pack, "Tup[Ts]"), which has no length to expand to, so
   /// stays a spread. E19 at "tok" for a value that is no tuple.
   SPP_EXP_FUN auto ExpandTupleSpread(
-    ExpressionAst &tuple, Ast const &tok, ScopeManager *sm,
-    CompilerMetaData *meta) -> Opt<TupleSpread>;
+    ExpressionAst &tuple, Ast const &tok, ScopeManager &sm,
+    CompilerMetaData &meta) -> Opt<TupleSpread>;
 
   /// Tell "member", a statement whose value nothing takes, before
   /// it is analysed: a "case" (through a block's final member)
@@ -101,6 +101,6 @@ namespace spp::analyse::utils::expr_utils {
   /// discards each value it ends on, in the block that ends on it.
   SPP_EXP_FUN auto DiscardValue(
     InnerScopeExpressionAst &owner, std::size_t i,
-    ScopeManager const &sm, CompilerMetaData *meta) -> void;
+    ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
 }

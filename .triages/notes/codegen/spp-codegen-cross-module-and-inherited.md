@@ -1,7 +1,7 @@
 ---
 name: spp-codegen-cross-module-and-inherited
 description: "Codegen invariants - globals mirrored per module, bodies emitted into ctx->Module (own walk), an inherited method is compiled per receiver"
-updated: 2026-11-13
+updated: 2026-12-13
 ---
 
 Both found by the `std::net` test pass (2026-09-06) and both fixed; the invariants are worth keeping in mind.
@@ -28,7 +28,7 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   nothing was invalid ir outright ("Call parameter type does not match function signature"), which cost `std::net`
   its `close(self)`/`drop(self)`. Pinned by `test_inherited_borrowed_self_method_reads_the_derived_layout` and
   `test_inherited_default_method_reaches_the_override` in `project/tst/regression/codegen.spp`. This is option A in
-  `.triages/docs_open/dyn-dispatch-design.md`, and it is why a `dyn` vtable needs a slot for every method, not only
+  `../../docs_touchup/dyn-dispatch-design.md`, and it is why a `dyn` vtable needs a slot for every method, not only
   abstract and virtual ones.
 
   An earlier fix reinterpreted the argument through memory at the call site instead, guarded on equal
@@ -45,8 +45,8 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   `regression::tst::codegen::test_a_self_typed_cmp_constant_is_usable_outside_its_sup_block`.
 
 Also fixed there: `IntegerLiteralAst::Stage11_CodeGen` rewrote the `o` of an octal prefix to a zero and read the result
-as decimal (a boost-era hack), so `0o4000` was 4000 rather than 2048 - while the constant-folding path `BigVal()` read
-it correctly, so the two disagreed about the same literal. `utils::numbers::ParseInteger` reads `0x`/`0o`/`0b`
+as decimal (a boost-era hack), so `0o4000` was 4000 rather than 2048 - while the constant-folding path `ApVal()` (then `BigVal()`) read
+it correctly, so the two disagreed about the same literal. `utils::numbers::StrToApInt` reads `0x`/`0o`/`0b`
 itself (numex did, until 2026-12-04); pass the token as written. Red-turned-green tests: `regression::tst::codegen::test_octal_literals_are_read_in_base_eight` and the three
 beside it.
 

@@ -18,7 +18,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_type;
 import spp.utils.ice;
-import spp.utils.uid;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -57,7 +56,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::ToString() const -> Str {
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
   using generate::common_types_precompiled::STR_VIEW;
@@ -67,10 +66,10 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Stage7_AnalyseSemantics(
   // checks.
   const auto lhs = Lhs;
   const auto lhs_type = lhs->InferType(sm, meta);
-  const auto lhs_ref = TypeRef::Of(*lhs_type, *sm->CurrentScope);
+  const auto lhs_ref = TypeRef::Of(*lhs_type, *sm.CurrentScope);
   const auto is_view =
-    type_compare::TypeEq(lhs_ref, TypeRef::Of(*STR_VIEW, *sm->CurrentScope), *sm->CurrentScope, *sm->CurrentScope) or
-    type_compare::TypeEq(lhs_ref, TypeRef::Of(*VIEW, *sm->CurrentScope), *sm->CurrentScope, *sm->CurrentScope);
+    type_compare::TypeEq(lhs_ref, TypeRef::Of(*STR_VIEW, *sm.CurrentScope), *sm.CurrentScope, *sm.CurrentScope) or
+    type_compare::TypeEq(lhs_ref, TypeRef::Of(*VIEW, *sm.CurrentScope), *sm.CurrentScope, *sm.CurrentScope);
 
   // Check the right-hand-side expression is a borrowable
   // type.
@@ -80,7 +79,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Stage7_AnalyseSemantics(
 
   // Check the right-hand-side expression is a "Copy" type.
   // Todo: Add to unit tests.
-  if (not lhs_ref.Symbol->IsCopyable() and not meta->AllowMoveDeref and not is_view) {
+  if (not lhs_ref.Symbol->IsCopyable() and not meta.AllowMoveDeref and not is_view) {
     // Held here: "ERR_ARGS" keeps references, not the copy.
     const auto lhs_type_no_conv = lhs_type->WithoutConvention();
     Raise<SppNonCopyableTypeError>(ERR_ARGS(*this, *lhs, *lhs_type_no_conv));
@@ -88,10 +87,9 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
+  IMPORT_UTILS;
   // Get the value underlying the borrow.
-  const auto uid = "." + Uid();
   const auto borrow_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
   SPP_ASSERT(borrow_val != nullptr);
 
@@ -104,19 +102,19 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Stage11_CodeGen(
   SPP_ASSERT(llvm_type != nullptr);
 
   // Dereference the borrow to get the underlying value.
-  const auto deref_val = ctx->Builder.CreateLoad(
-    llvm_type, borrow_val, "deref" + uid);
+  const auto deref_val = ctx.Builder.CreateLoad(
+    llvm_type, borrow_val, "deref");
   return deref_val;
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // As this is cmp context, just return the "lhs" generation.
   Lhs->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Get the right-hand-side expression's type.
   const auto lhs = Lhs;
   const auto lhs_type = lhs->InferType(sm, meta);
@@ -126,7 +124,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::InferType(
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   auto ref = Lhs->InferTypeRef(sm, meta);
   ref.Conv = ConventionTag::MOV;
   return ref;

@@ -508,11 +508,40 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_PASS_SEMANTIC(
+// A closure's own type stands for that one closure, as a named function's mock does: a call through it is made direct
+// to that closure's function, so calling "x" would still call the first closure.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestSlotCoercions,
-  test_closure_into_another_closures_variable, R"(
+  test_invalid_closure_into_another_closures_variable,
+  SppTypeMismatchError, R"(
   fun f() -> Void {
     let mut x = |y: S32| y
     x = |y: S32| y + 1
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSlotCoercions,
+  test_closure_into_a_function_typed_variable_holding_another, R"(
+  fun f() -> Void {
+    let mut x: FunRef[(S32,), S32] = |y: S32| y
+    x = |y: S32| y + 1
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestSlotCoercions,
+  test_invalid_distinct_closures_in_untyped_case,
+  SppTypeMismatchError, R"(
+  fun f(b: Bool) -> Void {
+    let x = case b { |y: S32| y } else { |y: S32| y + 1 }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSlotCoercions,
+  test_distinct_closures_in_typed_case, R"(
+  fun f(b: Bool) -> Void {
+    let x: FunRef[(S32,), S32] = case b { |y: S32| y } else { |y: S32| y + 1 }
   }
 )");

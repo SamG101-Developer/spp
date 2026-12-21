@@ -22,12 +22,13 @@
 - [Hardening needs a feature gate](hardening-needs-feature-gate.md) — default on behind a key, fail loudly; old kernels via build-time floor (RHEL 8), never runtime skip
 - [Hardening checks fail closed](hardening-checks-fail-closed.md) — artefact checks answer Expected<Opt<Str>, Str>; unreadable = refused; check_unreadable_ffi case
 - [spp.toml feature schema](spp-toml-feature-schema.md) — schema-checked; features::Enabled
-- [Float literal bounds are exact](float-literal-bounds-exact.md) — E16 on the exact written value, not rounding; WriteFloat writes integers exactly
+- [Float literal bounds are exact](float-literal-bounds-exact.md) — E16 on the exact written value, not rounding; ApFloatToStr writes integers exactly
 - [ARM narrow atomics miscompare](arm-narrow-atomics-sync-libcall-extension.md) — pre-v6: LLVM assumes __sync_* results zero-extended, libgcc sign-extends; U8 > 127 fails
 - [musl programs need libgcc_s](musl-programs-need-libgcc-s.md) — __gcc_personality_v0; bare Alpine needs `apk add libgcc`, not an sppc gap
 - [ffi params in the C ABI](ffi-struct-params-c-abi.md) — structs byval/by pointer on ppc32, m68k, s390x; small ints signext/zeroext per target; one-field structs are scalars, params and returns
 - [MSVC target: link and SEH](msvc-target-link-and-seh.md) — lld-link, import .lib + DLL beside the .exe, static CRT; FFI guard as SEH cleanuppads; no probe-stack attr (__chkstk); Win64 C structs by pointer
-- [Variant phis hide pointer payloads](variant-phis-hide-pointer-payloads.md) — whole variants in a phi force ptrtoint; build with StoreVariant into one slot, load once
+- [Variant phis hide tags and pointers](variant-phis-hide-pointer-payloads.md) — merged rets make `phi %Var`; InstCombine won't split it; llvm_pass_aggregate_phis splits per field (fixed 2026-12-20)
+- [Direct closure calls](indirect-closure-calls-block-nested-coro-elide.md) — DirectClosureCalls after linking lets nested adapter frames elide (iter_adapters -90%); sound as a closure type accepts only itself
 - [SROA skips the i2 coroutine index](sroa-skips-sub-byte-coro-index.md) — elided frame index stays in memory; mem2reg at peephole points; coroutines lowered after linking
 - [AIR needs wide vectors](air-needs-wide-vectors.md) — AIR passes act only at 256-bit vectors; set [target.floor] cpu; cpu stamped per function (arch.spp base)
 - [Checked results are flagged](checked-results-are-flagged.md) — checked +/-/* return add nuw/nsw, not the intrinsic value; passes moving a check drop the flags
@@ -47,3 +48,4 @@
 - [LLVM optimisation hints](llvm-optimisation-hints.md) — index GEPs inbounds (not MemOpsAddress: prefetch), tag loads !range; no lifetime/mustprogress/willreturn/TBAA on purpose
 - [LLVM large aggregate values crash](llvm-large-aggregate-values-crash.md) — >= 65536-element first-class load/store/arg segfaults llc; spp emits arrays as SSA values
 - [Comp args kept](comp-time-intrinsic-comp-args-kept.md) — CompTimeCtx::GnCompArgs unused but kept for future builtins; not dead code
+- [IR value names](ir-value-names.md) — name every Name-taking LLVM call, plain literal, no uid; void results excepted; locals discarded unless --emit-ir

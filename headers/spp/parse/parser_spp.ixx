@@ -115,6 +115,7 @@ use(spp::asts, struct PostfixExpressionOperatorStaticMemberAccessAst);
 use(spp::asts, struct UnaryExpressionAst);
 use(spp::asts, struct UnaryExpressionOperatorAst);
 use(spp::asts, struct UnaryExpressionOperatorAsyncAst);
+use(spp::asts, struct UnaryExpressionOperatorBitNotAst);
 use(spp::asts, struct PostfixExpressionOperatorDerefAst);
 use(spp::asts, struct ParenthesisedExpressionAst);
 use(spp::asts, struct RetStatementAst);
@@ -163,9 +164,7 @@ public:
   auto ParseSupImplementation() -> Unique<SupImplementationAst>;
   auto ParseSupMember() -> Unique<Ast>;
   auto ParseSupTypeStatement() -> Unique<TypeStatementAst>;
-  auto ParseSupCmpStatement() -> Unique<CmpStatementAst>;
 
-  auto ParseFunctionPrototype() -> Unique<FunctionPrototypeAst>;
   auto ParseSubroutinePrototype() -> Unique<SubroutinePrototypeAst>;
   auto ParseCoroutinePrototype() -> Unique<CoroutinePrototypeAst>;
   auto ParseFunctionImplementation() -> Unique<FunctionImplementationAst>;
@@ -216,6 +215,7 @@ public:
   auto ParseUnaryExpression() -> Unique<ExpressionAst>;
   auto ParseUnaryExpressionOp() -> Unique<UnaryExpressionOperatorAst>;
   auto ParseUnaryExpressionOpAsync() -> Unique<UnaryExpressionOperatorAsyncAst>;
+  auto ParseUnaryExpressionOpBitNot() -> Unique<UnaryExpressionOperatorBitNotAst>;
 
   auto ParsePostfixExpression() -> Unique<ExpressionAst>;
   auto ParsePostfixExpressionOp() -> Unique<PostfixExpressionOperatorAst>;
@@ -310,10 +310,7 @@ public:
   auto ParseLetStatementInitializedExplicitType() -> Unique<TypeAst>;
   auto ParseLetStatementUninitialized() -> Unique<LetStatementAst>;
 
-  auto ParseGlobalUseStatement() -> Unique<UseStatementAst>;
-  auto ParseGlobalUseVarStatement() -> Unique<UseStatementVariableAst>;
   auto ParseGlobalTypeStatement() -> Unique<TypeStatementAst>;
-  auto ParseGlobalCmpStatement() -> Unique<CmpStatementAst>;
 
   auto ParseLocalVariable() -> Unique<LocalVariableAst>;
   auto ParseLocalVariableDestructureArray() -> Unique<LocalVariableDestructureArrayAst>;
@@ -436,7 +433,6 @@ public:
   auto ParseLexemeUpperIdentifier() -> Unique<TokenAst>;
 
   auto ParseNothing() -> Unique<TokenAst>;
-  auto ParseLeadingWhitespace() -> Unique<TokenAst>;
   auto ParseNewline() -> Unique<TokenAst>;
   auto ParseSpace() -> Unique<TokenAst>;
 
@@ -462,6 +458,7 @@ public:
   auto ParseTokenBitIor() -> Unique<TokenAst>;
   auto ParseTokenBitXor() -> Unique<TokenAst>;
   auto ParseTokenBitAnd() -> Unique<TokenAst>;
+  auto ParseTokenBitNot() -> Unique<TokenAst>;
   auto ParseTokenDot() -> Unique<TokenAst>;
   auto ParseTokenQuestionMark() -> Unique<TokenAst>;
   auto ParseTokenExclamationMark() -> Unique<TokenAst>;
@@ -531,6 +528,60 @@ public:
   auto ParseTokenRaw(lex::RawTokenType tok, lex::SppTokenType mapped_tok) -> Unique<TokenAst>;
 
 private:
+  /// While set, "ParseTokenRaw" takes the next raw token as it stands, skipping no whitespace: the parts of one
+  /// lexical token after its first ("::", "->", "<<=", a number's "0x", ".", "_u8") are written together, so ": :"
+  /// is not "::". Set for a scope by "_GlueScope".
+  bool _Glued = false;
+
+  struct _GlueScope {
+    ParserSpp *Parser;
+    bool Was;
+    explicit _GlueScope(ParserSpp &parser) : Parser(&parser), Was(parser._Glued) { parser._Glued = true; }
+    ~_GlueScope() { Parser->_Glued = Was; }
+    _GlueScope(_GlueScope const &) = delete;
+    auto operator=(_GlueScope const &) -> _GlueScope& = delete;
+  };
+
+  /// Skip the whitespace before a lexeme (none when glued), as "ParseTokenRaw" does before a token.
+  auto _SkipBlank() -> void;
+
+  /// Append the raw tokens from "_Pos" on, while "pred" holds for their type, to "out": the rest of a lexeme whose
+  /// first character was parsed. Each is checked before it is taken, so none can fail.
+  auto _TakeWhile(Str &out, auto &&pred) -> void {
+    while (pred(_Tokens[_Pos].Type)) { out += _Tokens[_Pos++].Data; }
+  }
+
+  /// The annotations before a module or "sup" member. The member's dispatcher parses them once and hands them to
+  /// each alternative, which moves them into its AST only once it has parsed; the public parsers of each member parse
+  /// their own and call the same body.
+  using Annotations = Vec<Unique<AnnotationAst>>;
+
+  auto _ParseFunctionPrototype(Annotations &annotations) -> Unique<FunctionPrototypeAst>;
+  auto _ParseSubroutinePrototype(Annotations &annotations) -> Unique<SubroutinePrototypeAst>;
+  auto _ParseCoroutinePrototype(Annotations &annotations) -> Unique<CoroutinePrototypeAst>;
+  auto _ParseClassPrototype(Annotations &annotations) -> Unique<ClassPrototypeAst>;
+  auto _ParseSupPrototypeFunctions(Annotations &annotations) -> Unique<SupPrototypeFunctionsAst>;
+  auto _ParseSupPrototypeExtension(Annotations &annotations) -> Unique<SupPrototypeExtensionAst>;
+
+  /// A statement parsed after its annotations, given them; null (and the annotations kept) if it did not parse.
+  template <typename T>
+  static auto _WithAnnotations(Annotations &annotations, Unique<T> &&statement) -> Unique<T> {
+    if (statement != nullptr) { statement->Annotations = std::move(annotations); }
+    return std::move(statement);
+  }
+
+  /// Whether the next token cannot start a number (not a sign or a digit). Every number alternative would then fail
+  /// at that token; the kinds they expect there are recorded directly instead (a sign, a digit, and with "prefixed"
+  /// a character, which a "0b"/"0o"/"0x" prefix's first character is tried as), so the error reads the same.
+  auto _RejectNonNumber(bool prefixed) -> bool;
+
+  /// An identifier: a letter of the case asked for, then letters, digits and underscores.
+  auto _ParseLexemeWord(bool upper) -> Unique<TokenAst>;
+
+  /// A quoted lexeme: its quotes and the characters between them.
+  auto _ParseLexemeQuoted(lex::RawTokenType quote, lex::SppTokenType quote_kind, lex::SppTokenType kind)
+    -> Unique<TokenAst>;
+
   /// Store error information about a discovered failure in the parsing.
   auto _StoreError(std::size_t pos, Str &&err_str) const -> bool;
 
@@ -547,6 +598,25 @@ private:
   /// above it. "something\n[1]" should be identifier then array, not an index
   /// operation etc.
   auto _LineFeedAhead() const -> bool;
+
+  /// What "ParseExpression" or "ParseTypeExpression" gave from one start: whether it parsed, where it stopped, and
+  /// from the second ask on, a copy to clone. Alternatives that open alike ("(" as parentheses, then as each tuple
+  /// form; "a[" as generic arguments, a slice, an index) each parse what follows again, so without this a parse costs
+  /// exponential time in the nesting. "Shared", as the ASTs are only forward-declared here.
+  template <typename T>
+  struct _Memo {
+    bool Parsed = false;
+    std::size_t End = 0uz;
+    Shared<T> Copy;
+  };
+
+  Map<std::size_t, _Memo<ExpressionAst>> _ExpressionMemo;
+  Map<std::size_t, _Memo<TypeAst>> _TypeExpressionMemo;
+
+  /// Run "parse" from "_Pos", or replay what it gave there before: a failure, or a clone of the AST and the position
+  /// after it. Only the second success at a position stores a copy, so a parse with no backtracking clones nothing.
+  template <typename T>
+  auto _Memoised(Map<std::size_t, _Memo<T>> &memo, auto &&parse) -> Unique<T>;
 
   /// A type spelled in shorthand ("(A, B)", "[T; n]"), marked as written in
   /// source, as its long spelling is.

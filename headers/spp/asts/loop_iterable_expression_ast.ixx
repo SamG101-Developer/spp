@@ -45,17 +45,17 @@ SPP_EXP_CLS struct spp::asts::LoopIterableExpressionAst final : LoopExpressionAs
 
   ~LoopIterableExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The type of an iterable loop is the type of the boolean
   /// loop it is desugared into. The base implementation cannot
   /// be used, because the "else" block and every "exit"
   /// statement belong to the transformed loop, not this node.
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
 
 private:

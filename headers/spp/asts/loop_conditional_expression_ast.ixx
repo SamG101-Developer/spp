@@ -53,14 +53,14 @@ SPP_EXP_CLS struct spp::asts::LoopConditionalExpressionAst final : LoopExpressio
 
   ~LoopConditionalExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   // Todo: Break up and massively tidy
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto InferType(ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
 private:
   /// Whether the condition is the literal "true": the loop ends only by
@@ -75,6 +75,6 @@ private:
   auto _JoinExits(
     Vec<analyse::utils::memory_state::LoopEdge> const &exits,
     Vec<analyse::scopes::VariableSymbol*> const &outer_syms, bool cond_can_end,
-    Vec<analyse::utils::drop_utils::OwnedValue> &&held_at_cond_end, ScopeManager *sm,
-    CompilerMetaData *meta) -> void;
+    Vec<analyse::utils::drop_utils::OwnedValue> &&held_at_cond_end, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 };

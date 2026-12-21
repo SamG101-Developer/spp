@@ -88,11 +88,11 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   };
 
   SPP_EXP_FUN auto SetCompTimeAttrValue(
-    ObjectInitializerAst const *object, Ast const *attribute, Unique<ExpressionAst> &&value,
-    ScopeManager const *sm) -> void;
+    ObjectInitializerAst const &object, Ast const &attribute, Unique<ExpressionAst> &&value,
+    ScopeManager const &sm) -> void;
 
   SPP_EXP_FUN auto GetCompTimeAttrValue(
-    ObjectInitializerAst const *object, IdentifierAst const *attribute) -> Unique<ExpressionAst>;
+    ObjectInitializerAst const &object, IdentifierAst const &attribute) -> Unique<ExpressionAst>;
 
   SPP_EXP_FUN template <typename Ret, typename... Args>
   auto MakeCompTimeFn(Ret (*fn)(Args...)) -> Unique<CompTimeFn> {
@@ -115,7 +115,7 @@ namespace spp::analyse::utils::comp_time_intrinsics {
 
   /// The literal suffix of a sized number type ("s32", "f64"), from its own "w" and "signed" bindings; empty for a
   /// symbol that is none.
-  SPP_EXP_FUN auto SizedNumericLiteralTypeName(scopes::TypeSymbol const *sym) -> Str;
+  SPP_EXP_FUN auto SizedNumericLiteralTypeName(Opt<scopes::TypeSymbol const&> sym) -> Str;
 
   /// Whether a shift amount is as wide as the type it shifts, or wider: a shift
   /// cannot fold over one.

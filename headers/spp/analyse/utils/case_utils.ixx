@@ -39,14 +39,14 @@ namespace spp::analyse::utils::case_utils {
   /// object there, a literal by its "eq" call.
   SPP_EXP_FUN auto ResolvePatternChecks(
     MatchPlan const &plan, Vec<PatternCheck> const &checks,
-    ScopeManager *sm, CompilerMetaData *meta) -> bool;
+    ScopeManager &sm, CompilerMetaData &meta) -> bool;
 
   /// The branches' values, given to the join their type is agreed
   /// by ("type_join::TypeJoin"): each branch's final member and
   /// type, read here, onto what the case is assigned to, if it is.
   SPP_EXP_FUN auto JoinBranches(
     Span<Unique<CaseExpressionBranchAst> const> branches,
-    ScopeManager &sm, CompilerMetaData *meta)
+    ScopeManager &sm, CompilerMetaData &meta)
     -> type_join::TypeJoin;
 
   /// Check each branch's memory from the state before the "case"
@@ -62,8 +62,8 @@ namespace spp::analyse::utils::case_utils {
   /// those held only where a boolean condition is true
   /// ("held_in_first_branch") are held in its first branch alone.
   SPP_EXP_FUN auto ValidateInconsistentMemory(
-    Ast *parent, Span<Unique<CaseExpressionBranchAst> const> branches,
-    CaseCoverage const &coverage, SubjectEdges const *subject_edges,
+    Ast &parent, Span<Unique<CaseExpressionBranchAst> const> branches,
+    CaseCoverage const &coverage, Opt<SubjectEdges const&> subject_edges,
     Vec<VariableSymbol*> const &condition_temporaries, Vec<VariableSymbol*> const &held_in_first_branch,
-    ScopeManager *sm, CompilerMetaData *meta) -> Vec<drop_utils::OwnedValue>;
+    ScopeManager &sm, CompilerMetaData &meta) -> Vec<drop_utils::OwnedValue>;
 }

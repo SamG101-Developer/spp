@@ -17,9 +17,9 @@ spp::asts::ConventionAst::ConventionAst(
 spp::asts::ConventionAst::~ConventionAst() = default;
 
 auto spp::asts::ConventionAst::operator==(
-  ConventionAst const *that) const -> bool {
+  Opt<ConventionAst const&> that) const -> bool {
   // Equality is based on the tag.
-  return _Tag == (that ? that->_Tag : ConventionTag::MOV);
+  return _Tag == (that.has_value() ? that->_Tag : ConventionTag::MOV);
 }
 
 auto spp::asts::ConventionAst::operator==(
@@ -28,8 +28,8 @@ auto spp::asts::ConventionAst::operator==(
   return _Tag == that_tag;
 }
 
-auto spp::asts::ConvRank(ConventionAst const *conv) -> std::uint8_t {
-  return conv == nullptr ? 2 : *conv == ConventionTag::MUT ? 1 : 0;
+auto spp::asts::ConvRank(Opt<ConventionAst const&> conv) -> std::uint8_t {
+  return not conv.has_value() ? 2 : *conv == ConventionTag::MUT ? 1 : 0;
 }
 
 SPP_MOD_END

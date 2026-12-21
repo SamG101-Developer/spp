@@ -78,6 +78,6 @@ namespace spp::analyse::utils::borrows {
   /// the binding the value came from, if any: a borrow binding
   /// holding no loan (a pattern's "&val") may not be either.
   SPP_EXP_FUN auto EnforceBorrowsOutliveHolder(
-    VariableSymbol const &holder, VariableSymbol const *from,
+    VariableSymbol const &holder, Opt<VariableSymbol const&> from,
     Ast const &owner, ScopeManager const &sm) -> void;
 }

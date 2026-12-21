@@ -7,7 +7,7 @@ updated: 2026-09-18
 On 2026-09-18 (branch `async`) the four key ast functions were generated from C++26 reflection
 (engine + markers + macros under `headers/spp/asts/reflect/`, one `SPP_AST_KEY_FUNCTIONS_IMPL` per
 `.cpp`). 109 of 134 nodes were converted, then the user **reverted it "for now, for the future"**.
-None of that code is in the tree. `.triages/docs_open/ast-reflection-plan.md` records the design if it is retried.
+None of that code is in the tree. `../../docs_future/ast-reflection-plan.md` records the design if it is retried.
 
 **Latent bugs it found, all still present at HEAD, all independent of reflection:**
 - Five nodes segfault if asked for a position when empty: `GenericArgumentGroupAst`,

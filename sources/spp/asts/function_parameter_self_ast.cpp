@@ -65,12 +65,12 @@ auto spp::asts::FunctionParameterSelfAst::ToString() const -> Str {
 }
 
 auto spp::asts::FunctionParameterSelfAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Perform default analysis steps.
   FunctionParameterAst::Stage7_AnalyseSemantics(sm, meta);
 
   // Special mutability rules for the "self" parameter.
-  const auto sym = sm->CurrentScope->FindVarSymbol(Var->ExtractName().get());
+  const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(Var->ExtractName().get()));
   sym->IsMutable = Var->To<LocalVariableSingleIdentifierAst>()->TokMut != nullptr
     or (Conv and *Conv == ConventionTag::MUT);
 

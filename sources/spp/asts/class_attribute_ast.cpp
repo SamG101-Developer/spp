@@ -108,7 +108,7 @@ auto spp::asts::ClassAttributeAst::Clone() const -> Unique<Ast> {
   ast->Source.OriginalType = AstClone(Source.OriginalType);
   ast->_Ctx = _Ctx;
   ast->_Scope = _Scope;
-  for (auto const &a : ast->Annotations) { a->SetAstCtx(ast.get()); }
+  for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
 
@@ -119,39 +119,40 @@ auto spp::asts::ClassAttributeAst::ToString() const -> Str {
   SPP_STRING_APPEND(Name);
   SPP_STRING_APPEND(TokColon).append(" ");
   SPP_STRING_APPEND(Type);
+  if (DefaultVal != nullptr) { SPP_STRING_APPEND_RAW(" = "); }
   SPP_STRING_APPEND(DefaultVal);
   SPP_STRING_END;
 }
 
 auto spp::asts::ClassAttributeAst::Stage1_PreProcess(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // Pre-process the AST by calling the base class method
   // and then processing annotations.
   Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->SetAstCtx(this); }
+  for (auto const &a : Annotations) { a->SetAstCtx(*this); }
 }
 
 auto spp::asts::ClassAttributeAst::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Run the generation steps for the annotations.
   for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
 
   // Create a variable symbol for this attribute in the
   // current scope (class scope).
   auto sym = MakeShared<VariableSymbol>(
-    Name, Type, sm->CurrentScope, VariableKind::Attribute);
-  sm->CurrentScope->AddVarSymbol(std::move(sym));
+    Name, Type, sm.CurrentScope, VariableKind::Attribute);
+  sm.CurrentScope->AddVarSymbol(std::move(sym));
 }
 
 auto spp::asts::ClassAttributeAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
-  sm->CurrentScope->FindVarSymbol(Name.get(), true)->VisibilityFrom = this;
+  sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()), true)->VisibilityFrom = this;
 }
 
 auto spp::asts::ClassAttributeAst::Stage5_LoadSupScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using type_resolution::SelfPolicy;
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
@@ -166,45 +167,45 @@ auto spp::asts::ClassAttributeAst::Stage5_LoadSupScopes(
 
   // Check the type is valid before scopes are attached.
   Type = type_resolution::AnalyseWrittenType(
-    *Type, *sm, *meta, Type->IsSelfType() ? SelfPolicy::kKeep : SelfPolicy::kSubstitute);
-  sm->CurrentScope->FindVarSymbol(Name.get())->Type = Type;
+    *Type, sm, meta, Type->IsSelfType() ? SelfPolicy::kKeep : SelfPolicy::kSubstitute);
+  sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->Type = Type;
 
   // Ensure that the field type doesn't have a convention.
-  RequireFieldNotBorrowed(*this, *sm);
+  RequireFieldNotBorrowed(*this, sm);
 }
 
 auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // This can be reached via stage 4 generic substitution,
   // so prevent that.
-  if (meta->CurrentStage == CompilerStage::kAnalyseSemantics) {
+  if (meta.CurrentStage == CompilerStage::kAnalyseSemantics) {
     for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
   }
 
-  const auto var_sym = sm->CurrentScope->FindVarSymbol(Name.get());
+  const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
   Type->Stage7_AnalyseSemantics(sm, meta);
   if (not Type->IsSelfType()) {
-    RequireFieldNotBorrowed(*this, *sm);
-    common_errors::RequireNoDynByValue(*Type, *Source.OriginalType, "class field type", *sm->CurrentScope);
+    RequireFieldNotBorrowed(*this, sm);
+    common_errors::RequireNoDynByValue(*Type, *Source.OriginalType, "class field type", *sm.CurrentScope);
 
     // An attribute holds a value of its type, judged as written: an instance's "t: T" is judged where its argument
     // is chosen, as a value holding it ("let c: C[A]"); naming "C[A]" holds none ("B[C[A]]").
-    if (meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
-      common_errors::RequireNotAbstractByValue(*Type, *Source.OriginalType, *sm->CurrentScope, false, Source.OriginalType.get());
+    if (meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
+      common_errors::RequireNotAbstractByValue(*Type, *Source.OriginalType, *sm.CurrentScope, false, FromPtr(Source.OriginalType.get()));
     }
   }
   var_sym->Type = Type;
 
-  if (meta->CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
+  if (meta.CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
   if (DefaultVal != nullptr) {
     DefaultVal->Stage7_AnalyseSemantics(sm, meta);
     // Make sure the default's inferred type matches the
     // attribute's type; it is only spelled out for the error.
     if (not type_compare::Assignable(
-      TypeRef::Of(*Type, *sm->CurrentScope), DefaultVal->InferTypeRef(sm, meta),
-      *sm->CurrentScope, *sm->CurrentScope)) {
+      TypeRef::Of(*Type, *sm.CurrentScope), DefaultVal->InferTypeRef(sm, meta),
+      *sm.CurrentScope, *sm.CurrentScope)) {
       const auto default_type = DefaultVal->InferType(sm, meta);
       Raise<SppTypeMismatchError>(ERR_ARGS(*Source.OriginalType, *Type, *DefaultVal, *default_type));
     }
@@ -212,15 +213,15 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::ClassAttributeAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // If there is a default value, check it for memory errors, as a
   // body of its own, in a flow of its own: it is in no function's.
   IMPORT_UTILS;
   if (DefaultVal == nullptr) { return; }
-  const auto _flow = memory_state::BodyFlow(*sm->CurrentScope);
+  const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
   DefaultVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *DefaultVal, *DefaultVal, *sm, meta);
+    *DefaultVal, *DefaultVal, sm, meta);
 }
 
 SPP_MOD_END

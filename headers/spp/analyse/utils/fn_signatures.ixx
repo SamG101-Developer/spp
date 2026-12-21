@@ -27,9 +27,9 @@ namespace spp::analyse::utils::fn_signatures {
   /// it is declared in (another module's, for a "sup" block
   /// written elsewhere); both null for no conflict.
   SPP_EXP_FUN auto CheckForConflictingOverload(
-    Scope const &this_scope, Scope const *target_scope,
+    Scope const &this_scope, Opt<Scope const&> target_scope,
     FunctionPrototypeAst const &new_fn, ScopeManager &sm,
-    CompilerMetaData *meta) -> Pair<FunctionPrototypeAst*, Scope const*>;
+    CompilerMetaData &meta) -> Pair<FunctionPrototypeAst*, Scope const*>;
 
   /// Whether no call can tell "fn_a" and "fn_b" apart by what it
   /// writes: as many generics of each kind, the same return type,
@@ -73,7 +73,7 @@ namespace spp::analyse::utils::fn_signatures {
   /// "target_scope" with the same signature, if any. This is used
   /// to ensure function overriding is a genuine match.
   SPP_EXP_FUN auto CheckForConflictingOverride(
-    Scope const &this_scope, Scope const *target_scope,
+    Scope const &this_scope, Opt<Scope const&> target_scope,
     FunctionPrototypeAst const &new_fn, ScopeManager &sm,
-    CompilerMetaData *meta) -> FunctionPrototypeAst*;
+    CompilerMetaData &meta) -> FunctionPrototypeAst*;
 }

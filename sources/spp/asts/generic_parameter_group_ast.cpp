@@ -143,7 +143,7 @@ auto spp::asts::GenericParameterGroupAst::OptionalToRequired() const -> Unique<G
 }
 
 auto spp::asts::GenericParameterGroupAst::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Checked here rather than at stage 7, where the rest of
@@ -169,7 +169,7 @@ auto spp::asts::GenericParameterGroupAst::Stage2_GenTopLvlScopes(
 }
 
 auto spp::asts::GenericParameterGroupAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Run the type qualifier steps on each parameter in the group.
   for (auto const &p : Params) { p->Stage4_ResolveDeclarations(sm, meta); }
 
@@ -193,7 +193,7 @@ auto spp::asts::GenericParameterGroupAst::Stage4_ResolveDeclarations(
 }
 
 auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Duplicate parameter names are caught at stage 2, before
@@ -209,9 +209,9 @@ auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
   for (auto const &p : GetTypeParams()) {
     if (p->IsInherited) { continue; }
     for (auto const &constraint : p->TypeConstraints->Constraints) {
-      const auto constraint_sym = sm->CurrentScope->FindTypeSymbol(constraint.get());
+      const auto constraint_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(constraint.get()));
       if (constraint_sym->IsCopyable()) {
-        const auto generic_sym = sm->CurrentScope->FindTypeSymbol(p->Name.get());
+        const auto generic_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(p->Name.get()));
         generic_sym->Markers.Copyable = true;
       }
     }
@@ -229,7 +229,7 @@ auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::GenericParameterGroupAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Run the code generation steps on each parameter in the group.
   for (auto const &p : Params) { p->Stage11_CodeGen(sm, meta, ctx); }
   return nullptr;

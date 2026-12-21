@@ -117,7 +117,7 @@ auto spp::asts::PostfixExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -135,7 +135,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
   // A type left-hand side is moved into a shared pointer: a "TypeAst" needs "shared_from_this".
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta->ReturnTypeOverloadResolverType = nullptr;
+    meta.ReturnTypeOverloadResolverType = nullptr;
     if (Lhs->To<TypeAst>() != nullptr) {
       auto temp_lhs = Shared<TypeAst>(Lhs.release()->As<TypeAst>());
 
@@ -143,7 +143,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
       // the call, which has the arguments to infer it from ("InferTemplateReceiver"), and analyses this again.
       auto *const access = Op->To<PostfixExpressionOperatorStaticMemberAccessAst>();
       try {
-        temp_lhs = type_resolution::AnalyseWrittenType(*temp_lhs, *sm, *meta);
+        temp_lhs = type_resolution::AnalyseWrittenType(*temp_lhs, sm, meta);
       }
       catch (SppGenericParameterNotInferredError const &) {
         if (access == nullptr or not access->IsCalleeOfCall() or not temp_lhs->LastTypePart()->GnArgGroup->Args.empty()) {
@@ -161,7 +161,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
       // value: "b@.v" reads one field through the borrow and
       // "b@.v = 2" writes one, and neither copies nor moves what
       // "b" points at.
-      meta->AllowMoveDeref = meta->AllowMoveDeref
+      meta.AllowMoveDeref = meta.AllowMoveDeref
         or Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() != nullptr;
 
       // Standard analysis of the lhs (which is not a type), and
@@ -179,15 +179,15 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
         auto const *const access = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
         const auto names_element = access != nullptr and access->ElementIndex().has_value();
         const auto _pack_guard = spp::utils::functions::ScopedAssign(
-          meta->AllowPackWhole, names_element and Lhs->To<IdentifierAst>() != nullptr);
+          meta.AllowPackWhole, names_element and Lhs->To<IdentifierAst>() != nullptr);
         // A namespace may name the left of a member access: "::" reads it, and "." reports it (E: "::" expected).
         // Only that identifier: nothing analysed inside a left side ("foo(std).x", "[std].x") is one.
         const auto _ns_guard = spp::utils::functions::ScopedAssign(
-          meta->AllowNamespaceName,
+          meta.AllowNamespaceName,
           (Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr or access != nullptr)
             and Lhs->To<IdentifierAst>() != nullptr);
         Lhs->Stage7_AnalyseSemantics(sm, meta);
-        common_errors::RequirePrimary(*Lhs, *sm, {.AllowTypeAst = true});
+        common_errors::RequirePrimary(*Lhs, sm, {.AllowTypeAst = true});
       }
     }
   }
@@ -206,13 +206,13 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
 
     if (produces_value) {
       lsp::resolution_index::RecordExpression(
-        *this, *sm, *meta, [this, sm, meta] { return InferType(sm, meta); });
+        *this, sm, meta, [this, &sm, &meta] { return InferType(sm, meta); });
     }
   }
 }
 
 auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -240,11 +240,11 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   // it.
   {
     const auto _meta_guard = MetaGuard(meta);
-    if (Op->To<PostfixExpressionOperatorDerefAst>() != nullptr) { meta->AssignmentTarget = nullptr; }
+    if (Op->To<PostfixExpressionOperatorDerefAst>() != nullptr) { meta.AssignmentTarget = nullptr; }
     if (Lhs != nullptr) { Lhs->Stage8_CheckMemory(sm, meta); }
   }
 
-  if (field != nullptr and not field->ReadOnwards) { _TakeFieldsOffTemporary(*sm, meta); }
+  if (field != nullptr and not field->ReadOnwards) { _TakeFieldsOffTemporary(sm, meta); }
 
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = Lhs.get();
@@ -252,7 +252,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
     // Validate the receiver is usable (not moved-out / inconsistent) before applying the operator, but do not treat
     // it as a move: accessing a member/deref/etc reads or borrows the receiver, it never consumes it.
     mem_utils::ValidateSymbolMemory(
-      *Lhs, *Op, *sm, meta,
+      *Lhs, *Op, sm, meta,
       {.CheckMove = false, .CheckPartialMove = false, .CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
   }
   Op->Stage8_CheckMemory(sm, meta);
@@ -266,7 +266,7 @@ auto spp::asts::PostfixExpressionAst::_InnerFieldRead() const -> PostfixExpressi
 }
 
 auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
-  ScopeManager &sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // The fields the chain this read ends reads ("mk().a.b": "a", "b"), back
@@ -300,18 +300,18 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
   }
   auto &rest = first->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->DropsReceiverRest;
   const auto read_by_borrow = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->ReadByBorrow;
-  if (read_by_borrow or not InferTypeRef(&sm, meta).IsMoveOnly()) {
+  if (read_by_borrow or not InferTypeRef(sm, meta).IsMoveOnly()) {
     rest = Vec<Vec<spp::utils::InternedId>>();
     return;
   }
   rest = Vec<Vec<spp::utils::InternedId>>{path | genex::views::transform(&regions::PlaceStep::Name) | genex::to<Vec>()};
   const auto field_name = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->Name;
   drop_utils::RaiseIfPathStrandsDestructor(
-    first->Lhs->InferTypeRef(&sm, meta).WithoutConvention(), path, *field_name, *this, sm, meta);
+    first->Lhs->InferTypeRef(sm, meta).WithoutConvention(), path, *field_name, *this, sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = Lhs.get();
@@ -320,7 +320,7 @@ auto spp::asts::PostfixExpressionAst::Stage11_CodeGen(
 }
 
 auto spp::asts::PostfixExpressionAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = Lhs.get();
@@ -328,7 +328,7 @@ auto spp::asts::PostfixExpressionAst::EvaluateCompTime(
 }
 
 auto spp::asts::PostfixExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Check cache.
   // if (Source.CachedInference != nullptr) { return Source.CachedInference; }
 
@@ -340,7 +340,7 @@ auto spp::asts::PostfixExpressionAst::InferType(
 }
 
 auto spp::asts::PostfixExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = Lhs.get();
   return Op->InferTypeRef(sm, meta);

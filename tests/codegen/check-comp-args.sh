@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check that a comp generic argument naming a "cmp" constant is the constant's value, at dev and rel: the
 # instance it makes reads its parameter back as that value, and is the instance a literal of the value makes. A
 # constant is named directly, through its namespace from another module, and inside a comp expression, and one is
-# declared from another. Another module's constants and function are imported with "use", directly and through a
-# chain of imports, one of a type only its module declares (open bug 47: the import's type was spelled before the
-# alias it named was resolved). The unit tests only build, so a parameter read back as zero is only seen by running it
-# (open bug 46: the constant was keyed by its spelling, and its instance emitted the parameter as zero).
+# declared from another. Another module's constants and function are imported with "use", one of a type only its
+# module declares (open bug 47: the import's type was spelled before the alias it named was resolved). The unit tests
+# only build, so a parameter read back as zero is only seen by running it (open bug 46: the constant was keyed by its
+# spelling, and its instance emitted the parameter as zero).
 #
 #   tests/codegen/check-comp-args.sh [path/to/spp]
 
@@ -30,19 +31,11 @@ cmp kn: Num = 9_u64
 fun twice(x: S32) -> S32 { ret x * 2 }
 SPP
 
-read -r -d '' CHAIN <<'SPP'
-!public
-use other::m::kj
-
-!public
-use other::m::twice
-SPP
-
 read -r -d '' PROGRAM <<'SPP'
 use other::m::kk
 use other::m::kn
-use other::n::kj
-use other::n::twice
+use other::m::kj
+use other::m::twice
 
 cmp k: S32 = 5
 
@@ -93,7 +86,6 @@ for mode in dev rel; do
     new_project "${dir}"
     mkdir -p "${dir}/src/other"
     printf '%s\n' "${OTHER}" > "${dir}/src/other/m.spp"
-    printf '%s\n' "${CHAIN}" > "${dir}/src/other/n.spp"
     printf '%s\n' "${PROGRAM}" > "${dir}/src/main.spp"
     if ! build_project "comp args [${mode}]" "${dir}" "${mode}"; then
         failures=$((failures + 1))

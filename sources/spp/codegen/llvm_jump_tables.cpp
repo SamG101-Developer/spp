@@ -132,7 +132,9 @@ auto spp::codegen::LowerToTable(llvm::SwitchInst &sw, TableRange const &range, s
   auto b = llvm::IRBuilder<>(&sw);
   const auto cond = sw.getCondition();
   const auto rel = b.CreateSub(cond, llvm::ConstantInt::get(cond->getType(), range.Min), "jt.rel");
-  auto idx = b.CreateAdd(b.CreateZExtOrTrunc(rel, i64), llvm::ConstantInt::get(i64, 1), "jt.idx");
+  auto idx = b.CreateAdd(
+    b.CreateZExtOrTrunc(rel, i64, "jt.rel.wide"),
+    llvm::ConstantInt::get(i64, 1), "jt.idx");
   if (not IsAlwaysInRange(sw, range)) {
     const auto bound = llvm::ConstantInt::get(i64, range.Entries + 1);
     const auto in_range = b.CreateSExt(b.CreateICmpULT(idx, bound, "jt.in_range"), i64, "jt.mask.raw");

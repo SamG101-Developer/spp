@@ -25,7 +25,7 @@ namespace spp::codegen {
   /// other is stored in a slot of its own.
   SPP_EXP_FUN auto BindSubjectValue(
     analyse::utils::pattern_solver::MatchPlan const &plan, llvm::Value *llvm_subject,
-    LlvmCtx *ctx) -> llvm::Value*;
+    LlvmCtx &ctx) -> llvm::Value*;
 
   /// Generate "checks" (one pattern's, from the plan) against the
   /// subject its hidden borrow points at, in order, each only once the
@@ -33,13 +33,13 @@ namespace spp::codegen {
   /// are none.
   SPP_EXP_FUN auto EmitPatternChecks(
     analyse::utils::pattern_solver::MatchPlan const &plan, Vec<analyse::utils::pattern_solver::PatternCheck> const &checks,
-    analyse::scopes::ScopeManager *sm, asts::meta::CompilerMetaData *meta,
-    LlvmCtx *ctx) -> llvm::Value*;
+    analyse::scopes::ScopeManager &sm, asts::meta::CompilerMetaData &meta,
+    LlvmCtx &ctx) -> llvm::Value*;
 
   /// Give a destructure's hidden temporary "tmp_name" its own stack slot, and
   /// generate the value bound to it ("llvm_subject" if already generated, else
   /// "value") into it, once, before the expanded "let" statements index it.
   SPP_EXP_FUN auto EmitDestructureTemp(
-    Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject, asts::ExpressionAst *value,
-    analyse::scopes::ScopeManager &sm, asts::meta::CompilerMetaData *meta, LlvmCtx *ctx) -> void;
+    Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject, Opt<asts::ExpressionAst&> value,
+    analyse::scopes::ScopeManager &sm, asts::meta::CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 }

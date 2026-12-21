@@ -168,7 +168,7 @@ namespace spp::analyse::utils::overload_resolution {
   /// one is E130.
   SPP_EXP_FUN auto InferTemplateReceiver(
     PostfixExpressionOperatorFunctionCallAst const &fn_call, TypeAst const &receiver, IdentifierAst const &fn_name,
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst>;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst>;
 
   /// Rewrite a call's arguments into what the chosen overload
   /// takes: one keyword argument per parameter, in parameter
@@ -178,8 +178,8 @@ namespace spp::analyse::utils::overload_resolution {
   SPP_EXP_FUN auto ElaborateCall(
     FunctionCallArgumentGroupAst &args,
     PassedOverload &overload,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> void;
 
   /// One method a scope has under a name, once overrides are
@@ -215,7 +215,7 @@ namespace spp::analyse::utils::overload_resolution {
   /// written call makes. Null when the receiver has no such method.
   SPP_EXP_FUN auto RequireMethodOn(
     MethodEntry const &method, TypeSymbol const &receiver,
-    ScopeManager *sm, CompilerMetaData *meta) -> FunctionPrototypeAst*;
+    ScopeManager &sm, CompilerMetaData &meta) -> FunctionPrototypeAst*;
 
   /// Forget every scope's method table ("GetAllFnScopes") and
   /// every indirect callee's prototype, at the end of a compile.
@@ -226,8 +226,8 @@ namespace spp::analyse::utils::overload_resolution {
   /// through scopes, handling generics, etc. All overloads
   /// are then processed for eligibility when calling.
   SPP_EXP_FUN auto GetAllFnScopes(
-    IdentifierAst const &target_fn_name, Scope const *target_scope,
-    ScopeManager &sm, CompilerMetaData *meta) -> Vec<FnOverload>;
+    IdentifierAst const &target_fn_name, Opt<Scope const&> target_scope,
+    ScopeManager &sm, CompilerMetaData &meta) -> Vec<FnOverload>;
 }
 
 /// One call's overload resolution, as a solver: what is called

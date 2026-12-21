@@ -59,19 +59,19 @@ auto spp::asts::LocalVariableDestructureAst::BindsByMove() const -> bool {
 }
 
 auto spp::asts::LocalVariableDestructureAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   destructure_utils::DestructureStage8(
-    *this, _NewAsts, _TmpName, _CondLet.get(), _FromCasePattern, *sm, meta);
+    *this, _NewAsts, _TmpName, FromPtr(_CondLet.get()), _FromCasePattern, sm, meta);
 }
 
 auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx, LocalInit const &init) -> void {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void {
   // Generate the value into the hidden temporary once, before
   // anything indexes it.
   IMPORT_UTILS;
   if (_TmpName != nullptr) {
-    codegen::EmitDestructureTemp(_TmpName, init.Precomputed, init.Value, *sm, meta, ctx);
+    codegen::EmitDestructureTemp(_TmpName, init.Precomputed, FromPtr(init.Value), sm, meta, ctx);
   }
 
   // A narrowing "let" from an object pattern. _FlowSymbol replaced
@@ -86,8 +86,8 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
     // field. The flow symbol is pointed at the payload as a case pattern's is ("codegen::NarrowFlowSymbol").
     if (_FlowSymbol != nullptr and _CondSymbol != nullptr and _CondSymbol->LlvmInfo->Alloca != nullptr
       and type_predicates::IsTypeVariant(
-        TypeRef::ForKindCheck(*_CondSymbol->Type->WithoutConvention(), *sm->CurrentScope), *sm->CurrentScope)) {
-      codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, _FlowSymbol->Type, *sm->CurrentScope, "destructure", ctx);
+        TypeRef::ForKindCheck(*_CondSymbol->Type->WithoutConvention(), *sm.CurrentScope), *sm.CurrentScope)) {
+      codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, _FlowSymbol->Type, *sm.CurrentScope, "destructure", ctx);
     }
   }
 
@@ -96,9 +96,9 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
 }
 
 auto spp::asts::LocalVariableDestructureAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  destructure_utils::DestructureEvaluateCompTime(_NewAsts, _TmpName, _CondLet.get(), *sm, meta);
+  destructure_utils::DestructureEvaluateCompTime(_NewAsts, _TmpName, FromPtr(_CondLet.get()), sm, meta);
 }
 
 auto spp::asts::LocalVariableDestructureAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {

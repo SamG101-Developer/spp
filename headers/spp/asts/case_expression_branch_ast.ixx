@@ -67,27 +67,27 @@ SPP_EXP_CLS struct
   static auto Else(decltype(Body) &&body, decltype(Op) &&op) -> Unique<CaseExpressionBranchAst>;
 
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage11_CodeGen(
-    ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx) -> llvm::Value* override;
+    ScopeManager &sm, CompilerMetaData &meta,
+    LlvmCtx &ctx) -> llvm::Value* override;
 
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// The plan of the "case" this branch is in, and where this branch
   /// is in it: the tests its patterns make are read from there.
-  auto UsePlan(MatchPlan const *plan, std::size_t index) -> void;
+  auto UsePlan(MatchPlan const &plan, std::size_t index) -> void;
 
   /// Whether the branch tests the condition itself: the first branch of
   /// a "case" without "of", which has no operator and an expression
@@ -123,9 +123,9 @@ private:
   /// The block an edge passing this branch over leads to: "next_bb",
   /// or one dropping "drops" (the edge's, in "_Drops") first.
   auto _EdgeToNext(
-    Vec<analyse::utils::drop_utils::OwnedValue> const &drops, Str const &name,
-    llvm::BasicBlock *next_bb, ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx) -> llvm::BasicBlock*;
+    Vec<analyse::utils::drop_utils::OwnedValue> const &drops, llvm::Twine const &name,
+    llvm::BasicBlock *next_bb, ScopeManager &sm, CompilerMetaData &meta,
+    LlvmCtx &ctx) -> llvm::BasicBlock*;
 
   /// Save the generated combined pattern expressions for
   /// codegen, without re-walking asts and scopes, which messes
@@ -161,6 +161,6 @@ private:
   /// boolean). With 1 pattern, such as case-of patterns, its
   /// codegen is returned directly.
   auto _CodegenCombinePatterns(
-    ScopeManager *sm, CompilerMetaData *meta,
-    LlvmCtx *ctx) const -> llvm::Value*;
+    ScopeManager &sm, CompilerMetaData &meta,
+    LlvmCtx &ctx) const -> llvm::Value*;
 };

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos
 
 # End-to-end check that a program's arguments reach "std::os::env::args": "spp
 # run" passes what follows "--" on, the compiler's C entry point hands argv to

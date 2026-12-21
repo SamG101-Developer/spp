@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # A generator a coroutine makes owns its frame wherever it goes: two from one call site, yielded out and kept past the
 # coroutine that made them, each resume their own state. With "CoroElideSafe" on the call, rel builds put both frames

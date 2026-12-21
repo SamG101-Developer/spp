@@ -25,12 +25,12 @@ spp::asts::Ast::Ast() {
 spp::asts::Ast::~Ast() = default;
 
 auto spp::asts::Ast::_AsFailed(
-  Ast const *self,
+  Opt<Ast const&> self,
   const std::source_location raised_at)
   -> void {
   // Quote the node when there is one: its kind is what the
   // casting site got wrong.
-  if (self == nullptr) { Ice("a null ast cast as a kind it must be", raised_at); }
+  if (not self.has_value()) { Ice("a null ast cast as a kind it must be", raised_at); }
   Ice(*self, "an ast cast as a kind it is not", raised_at);
 }
 
@@ -49,15 +49,15 @@ auto spp::asts::Ast::AnkerlHash() const -> std::size_t {
 }
 
 auto spp::asts::Ast::Stage1_PreProcess(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // Bind the context by default.
-  _Ctx = ctx;
+  _Ctx = ToPtr(ctx);
 }
 
 auto spp::asts::Ast::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   // Bind the scope by default.
-  _Scope = sm->CurrentScope;
+  _Scope = sm.CurrentScope;
 }
 
 auto spp::asts::Ast::GetAstCtx() const -> Ast* {
@@ -71,15 +71,15 @@ auto spp::asts::Ast::GetAstScope() const -> Scope* {
 }
 
 auto spp::asts::Ast::SetAstCtx(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // Context setter.
-  _Ctx = ctx;
+  _Ctx = ToPtr(ctx);
 }
 
 auto spp::asts::Ast::SetAstScope(
-  Scope *scope) -> void {
+  Scope &scope) -> void {
   // Scope setter.
-  _Scope = scope;
+  _Scope = &scope;
 }
 
 auto spp::asts::Ast::IsAllowedInDefault() const -> bool {
@@ -88,7 +88,7 @@ auto spp::asts::Ast::IsAllowedInDefault() const -> bool {
 }
 
 auto spp::asts::Ast::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *) -> void {
+  ScopeManager &, CompilerMetaData &) -> void {
   // Default behaviour: this AST does not support
   // comptime resolution, so throw an error.
   using namespace spp::analyse::errors;

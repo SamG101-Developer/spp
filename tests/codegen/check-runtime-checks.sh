@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos
 
 # End-to-end check that a failed runtime check ends the process through the one
 # abort path ("sppc_check_failed"): the check named with its values, then

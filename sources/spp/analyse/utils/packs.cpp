@@ -68,7 +68,7 @@ auto spp::analyse::utils::packs::FindCompPack(
   ExpressionAst const &value, Scope const &scope)
   -> VariableSymbol const* {
   auto const *const id = value.To<IdentifierAst>();
-  auto const *const sym = id != nullptr ? scope.FindVarSymbol(id) : nullptr;
+  auto const *const sym = id != nullptr ? scope.FindVarSymbol(FromPtr(id)) : nullptr;
   return sym != nullptr and IsCompPack(*sym) ? sym : nullptr;
 }
 
@@ -113,7 +113,7 @@ auto spp::analyse::utils::packs::DeclareHiddenPack(
   using scopes::TypeSymbol;
   auto hidden = MakeShared<TypeIdentifierAst>(pos, Str(name), nullptr);
   const auto written = AstCloneShared(element.WithoutConvention());
-  auto const *const found = scope.FindTypeSymbol(written.get());
+  auto const *const found = scope.FindTypeSymbol(FromPtr(written.get()));
   auto const *const declared = found != nullptr ? found->AsBound() : nullptr;
   auto constraints = declared == nullptr ? Vec<Shared<TypeAst>>() : declared->IsGn()
     ? declared->TypeConstraints

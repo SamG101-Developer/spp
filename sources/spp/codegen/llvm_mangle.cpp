@@ -28,14 +28,14 @@ namespace spp::codegen::mangle {
   /// different modules, and different spellings (an alias, its target) name one type.
   static auto MangleTypeId(
     analyse::scopes::Scope const &scope, const analyse::scopes::TypeId id,
-    analyse::scopes::TypeSymbol const *naming) -> Str;
+    Opt<analyse::scopes::TypeSymbol const&> naming) -> Str;
 
   /// "MangleTypeId" for a written type argument, read in "scope"; as spelled where there is no scope to read it in,
   /// or it has no identity there.
   static auto MangleTypeArg(
     asts::TypeAst const &type,
-    analyse::scopes::Scope const *scope,
-    analyse::scopes::TypeSymbol const *naming)
+    Opt<analyse::scopes::Scope const&> scope,
+    Opt<analyse::scopes::TypeSymbol const&> naming)
     -> Str;
 
   /// A comp identity ("CompKey") written out, for a value that builds no ast to print (an opaque one): a value as its
@@ -60,7 +60,7 @@ namespace spp::codegen::mangle {
   static auto ManglePackTypeId(
     analyse::scopes::Scope const &scope,
     const analyse::scopes::TypeId id,
-    analyse::scopes::TypeSymbol const *naming)
+    Opt<analyse::scopes::TypeSymbol const&> naming)
     -> Vec<Str>;
 
   /// "ManglePackTypeId" for a comp pack's list ("IsPackCompId").
@@ -72,15 +72,15 @@ namespace spp::codegen::mangle {
   /// "MangleTypeArg" for a written comp argument.
   static auto MangleCompArg(
     asts::ExpressionAst const &value,
-    analyse::scopes::Scope const *scope)
+    Opt<analyse::scopes::Scope const&> scope)
     -> Str;
 
   /// A generic argument list, each argument printed by its
   /// identity ("MangleTypeArg", "MangleCompArg").
   static auto MangleGnArgs(
     Span<Unique<asts::GenericArgumentAst> const> args,
-    analyse::scopes::Scope const *scope,
-    analyse::scopes::TypeSymbol const *naming)
+    Opt<analyse::scopes::Scope const&> scope,
+    Opt<analyse::scopes::TypeSymbol const&> naming)
     -> Str;
 
   /// A type as a backtrace shows it: each name without its
@@ -104,7 +104,7 @@ namespace spp::codegen::mangle {
 
 auto spp::codegen::mangle::MangleTypeId(
   analyse::scopes::Scope const &scope, const analyse::scopes::TypeId id,
-  analyse::scopes::TypeSymbol const *naming) -> Str {
+  Opt<analyse::scopes::TypeSymbol const&> naming) -> Str {
   // The convention from the key ("&", "&mut "), then the type by its symbol; spelled from a type built off the key only
   // when there is none to name it.
   const auto conv = analyse::scopes::HeaderOf(id).Conv;
@@ -112,7 +112,7 @@ auto spp::codegen::mangle::MangleTypeId(
     ? analyse::scopes::ConventionAstOf(static_cast<asts::ConventionTag>(conv))->ToString()
     : Str();
   const auto bare = analyse::scopes::BareOf(id);
-  if (auto const *const sym = scope.FindTypeSymbolById(bare); sym != nullptr and sym != naming) {
+  if (auto const *const sym = scope.FindTypeSymbolById(bare); sym != nullptr and sym != ToPtr(naming)) {
     return out + MangleTypeName(*sym);
   }
   const auto named = scope.TypeAstOf(bare);
@@ -121,10 +121,10 @@ auto spp::codegen::mangle::MangleTypeId(
 
 auto spp::codegen::mangle::MangleTypeArg(
   asts::TypeAst const &type,
-  analyse::scopes::Scope const *scope,
-  analyse::scopes::TypeSymbol const *naming)
+  Opt<analyse::scopes::Scope const&> scope,
+  Opt<analyse::scopes::TypeSymbol const&> naming)
   -> Str {
-  const auto id = scope != nullptr ? scope->TypeIdOf(type) : nullptr;
+  const auto id = scope.has_value() ? scope->TypeIdOf(type) : nullptr;
   return id != nullptr ? MangleTypeId(*scope, id, naming) : type.ToString();
 }
 
@@ -136,9 +136,9 @@ auto spp::codegen::mangle::MangleCompKey(
     case Kind::Value:
       if (auto const *const value = node.AsBool(); value != nullptr) { return *value ? "Vtrue" : "Vfalse"; }
       if (auto const *const value = node.AsFloat(); value != nullptr) {
-        return "V" + *spp::utils::numbers::WriteFloat(*value) + "_" + node.Text;
+        return "V" + *spp::utils::numbers::ApFloatToStr(*value) + "_" + node.Text;
       }
-      return "V" + spp::utils::numbers::IntegerText(*node.AsInt()) + "_" + node.Text;
+      return "V" + spp::utils::numbers::ApIntToStr(*node.AsInt(), node.Text) + "_" + node.Text;
     case Kind::Param:
       return "C" + std::to_string(node.ParamId);
     case Kind::Opaque:
@@ -172,7 +172,7 @@ auto spp::codegen::mangle::MangleCompId(
 auto spp::codegen::mangle::ManglePackTypeId(
   analyse::scopes::Scope const &scope,
   const analyse::scopes::TypeId id,
-  analyse::scopes::TypeSymbol const *naming)
+  Opt<analyse::scopes::TypeSymbol const&> naming)
   -> Vec<Str> {
   return analyse::scopes::HeaderOf(id).PackElements
     | genex::views::transform([&](const analyse::scopes::TypeId elem) { return MangleTypeId(scope, elem, naming); })
@@ -190,15 +190,15 @@ auto spp::codegen::mangle::ManglePackCompId(
 
 auto spp::codegen::mangle::MangleCompArg(
   asts::ExpressionAst const &value,
-  analyse::scopes::Scope const *scope)
+  Opt<analyse::scopes::Scope const&> scope)
   -> Str {
-  return scope != nullptr ? MangleCompId(*scope, scope->CompIdOf(value)) : value.ToString();
+  return scope.has_value() ? MangleCompId(*scope, scope->CompIdOf(value)) : value.ToString();
 }
 
 auto spp::codegen::mangle::MangleGnArgs(
   const Span<Unique<asts::GenericArgumentAst> const> args,
-  analyse::scopes::Scope const *scope,
-  analyse::scopes::TypeSymbol const *naming)
+  Opt<analyse::scopes::Scope const&> scope,
+  Opt<analyse::scopes::TypeSymbol const&> naming)
   -> Str {
   auto out = Str("[");
   for (auto i = 0uz; i < args.size(); ++i) {
@@ -276,7 +276,7 @@ auto spp::codegen::mangle::MangleTypeNameUncached(
     auto parts = Vec<Str>();
     for (auto const &arg : analyse::scopes::ArgsOf(analyse::scopes::HeaderOf(type_sym.Id).Args)) {
       if (analyse::scopes::IsPackTypeId(arg.TypeVal)) {
-        parts.append_range(ManglePackTypeId(scope, arg.TypeVal, &type_sym));
+        parts.append_range(ManglePackTypeId(scope, arg.TypeVal, type_sym));
       }
       else if (analyse::scopes::IsPackCompId(arg.CompVal)) {
         parts.append_range(ManglePackCompId(scope, arg.CompVal));
@@ -284,7 +284,7 @@ auto spp::codegen::mangle::MangleTypeNameUncached(
       else {
         const auto name = arg.Named ? analyse::scopes::ArgNameOf(arg) + "=" : Str();
         parts.push_back(name + (arg.TypeVal != nullptr
-          ? MangleTypeId(scope, arg.TypeVal, &type_sym)
+          ? MangleTypeId(scope, arg.TypeVal, type_sym)
           : MangleCompId(scope, arg.CompVal)));
       }
     }
@@ -303,7 +303,7 @@ auto spp::codegen::mangle::MangleTypeNameUncached(
     return fq_name->ToString();
   }
   return fq_name->WithoutGns()->ToString()
-    + MangleGnArgs(last->GnArgGroup->Args, type_sym.LinkedScope, &type_sym);
+    + MangleGnArgs(last->GnArgGroup->Args, FromPtr(type_sym.LinkedScope), type_sym);
 }
 
 auto spp::codegen::mangle::MangleModName(
@@ -342,13 +342,13 @@ auto spp::codegen::mangle::MangleFnName(
   const auto mod_name = MangleModName(owner_scope);
 
   // Get the return and parameter types of the function.
-  const auto return_type_sym = owner_scope.FindTypeSymbol(fun_proto.LoweredReturnType().get());
+  const auto return_type_sym = owner_scope.FindTypeSymbol(FromPtr(fun_proto.LoweredReturnType().get()));
 
   // An instantiation of a variadic function has a parameter per
   // element ("monomorphization::ExpandClosedPack"), so two differing
   // only in argument count differ in their parameters.
   const auto param_type_syms = fun_proto.FnParamGroup->Params
-    | genex::views::transform([&](auto const &param) { return owner_scope.FindTypeSymbol(param->Type.get()); })
+    | genex::views::transform([&](auto const &param) { return owner_scope.FindTypeSymbol(FromPtr(param->Type.get())); })
     | genex::to<Vec>();
 
   // Save the type symbols into a vector.
@@ -383,7 +383,7 @@ auto spp::codegen::mangle::MangleFnName(
       owner_readable += sep + key + value;
       continue;
     }
-    owner_list += sep + key + MangleTypeId(owner_scope, gn.Value.Type, nullptr);
+    owner_list += sep + key + MangleTypeId(owner_scope, gn.Value.Type, Nullopt);
     auto const *const value_sym = owner_scope.FindTypeSymbolById(gn.Value.Type);
     owner_readable += sep + key + (value_sym != nullptr ? ShortTypeName(*value_sym->FqName()) : Str());
   }

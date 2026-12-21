@@ -29,11 +29,11 @@ SPP_EXP_CLS struct spp::asts::LiteralAst : PrimaryExpressionAst {
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
   /// A literal is its own comp-time value: a copy of it. The tuple and array literals evaluate their elements.
-  auto EvaluateCompTime(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 protected:
   /// The comp-time values of a tuple's or an array's elements, in order. One that has none raises in its own
   /// evaluation.
   static auto _CompTimeElems(
-    Vec<Unique<ExpressionAst>> const &elems, ScopeManager *sm, CompilerMetaData *meta) -> Vec<Unique<ExpressionAst>>;
+    Vec<Unique<ExpressionAst>> const &elems, ScopeManager &sm, CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>>;
 };

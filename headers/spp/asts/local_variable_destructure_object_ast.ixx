@@ -34,5 +34,5 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureObjectAst final : LocalVar
   ~LocalVariableDestructureObjectAst() override;
 
   auto Stage7_AnalyseSemantics(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 };

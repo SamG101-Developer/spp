@@ -51,16 +51,16 @@ namespace spp::analyse::utils::sup_blocks {
 
 /// [CHECKED]
 auto spp::analyse::utils::sup_blocks::IsSupBlock(
-  Ast const *node) -> bool {
+  Opt<Ast const&> node) -> bool {
   // Simple multi-cast check.
-  return node != nullptr and (
+  return node.has_value() and (
     node->To<SupPrototypeFunctionsAst>() != nullptr or
     node->To<SupPrototypeExtensionAst>() != nullptr);
 }
 
 auto spp::analyse::utils::sup_blocks::IsWrittenSupBlock(
-  Ast const *node) -> bool {
-  return IsSupBlock(node) and not AstName(const_cast<Ast*>(node))->IsCompilerGeneratedType();
+  Opt<Ast const&> node) -> bool {
+  return IsSupBlock(node) and not AstName(const_cast<Ast&>(*node))->IsCompilerGeneratedType();
 }
 
 /// [CHECKED]
@@ -70,14 +70,14 @@ auto spp::analyse::utils::sup_blocks::EnclosingSupBlock(
   // block, and the name is compiler generated. This is wrapping
   // the overload set of function prototype asts.
   for (auto const *s = &scope; s != nullptr; s = s->Parent) {
-    if (IsWrittenSupBlock(s->AstNode)) { return s; }
+    if (IsWrittenSupBlock(FromPtr(s->AstNode))) { return s; }
   }
   return nullptr;
 }
 
 auto spp::analyse::utils::sup_blocks::OwnerSymOf(
   Scope const &block) -> TypeSymbol* {
-  return IsSupBlock(block.AstNode) ? block.FindHeadSymbol(*AstName(block.AstNode)) : nullptr;
+  return IsSupBlock(FromPtr(block.AstNode)) ? block.FindHeadSymbol(*AstName(*block.AstNode)) : nullptr;
 }
 
 auto spp::analyse::utils::sup_blocks::SuperClsIdOf(
@@ -89,7 +89,7 @@ auto spp::analyse::utils::sup_blocks::SuperClsIdOf(
 auto spp::analyse::utils::sup_blocks::SuperClsScopeOf(
   Scope const &block) -> Scope* {
   auto const *const ext = asts::AstAs<SupPrototypeExtensionAst>(block.AstNode);
-  auto const *const sym = ext != nullptr ? block.FindTypeSymbol(ext->SuperCls.get()) : nullptr;
+  auto const *const sym = ext != nullptr ? block.FindTypeSymbol(FromPtr(ext->SuperCls.get())) : nullptr;
   return sym != nullptr ? sym->LinkedScope : nullptr;
 }
 
@@ -175,15 +175,15 @@ auto spp::analyse::utils::sup_blocks::CheckGnParams(
 
 auto spp::analyse::utils::sup_blocks::LoadTarget(
   Ast const &block, Shared<TypeAst> &name, const bool files_nested_mock,
-  ScopeManager &sm, CompilerMetaData *meta) -> TypeSymbol* {
-  name->Stage7_AnalyseSemantics(&sm, meta);
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
+  name->Stage7_AnalyseSemantics(sm, meta);
   RaiseIf<errors::SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(*name, *sm.CurrentScope),
     ERR_ARGS(block, *name, "superimposition type"));
 
   // A "$" mock keeps its bare name: it is declared in the
   // module of the mock class it names.
-  name = sm.CurrentScope->FindTypeSymbol(name.get())->FqName(true)->WithSourceSpanOf(*name);
+  name = sm.CurrentScope->FindTypeSymbol(FromPtr(name.get()))->FqName(true)->WithSourceSpanOf(*name);
 
   // A method's "$" mock block sits inside its "sup" block
   // rather than the module, and still reaches its mock class.

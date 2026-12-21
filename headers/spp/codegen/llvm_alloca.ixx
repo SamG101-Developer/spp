@@ -18,10 +18,10 @@ namespace spp::codegen {
   /// - Allocas emitted inside a loop body execute once per iteration, growing
   ///   the stack until the function returns.
   SPP_EXP_FUN auto LlvmEntryAlloca(
-    llvm::Type *type, Str const &name, LlvmCtx const *ctx) -> llvm::AllocaInst*;
+    llvm::Type *type, llvm::Twine const &name, LlvmCtx const &ctx) -> llvm::AllocaInst*;
 
   /// An entry-block slot of "value"'s type ("LlvmEntryAlloca"), with "value"
   /// stored into it where the builder is.
   SPP_EXP_FUN auto LlvmEntrySpill(
-    llvm::Value *value, Str const &name, LlvmCtx *ctx) -> llvm::AllocaInst*;
+    llvm::Value *value, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::AllocaInst*;
 }

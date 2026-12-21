@@ -75,33 +75,33 @@ auto spp::asts::LetStatementUninitializedAst::ToString() const -> Str {
 }
 
 auto spp::asts::LetStatementUninitializedAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Analyse the type, and create a mock value for analysis. The variable holds a value of it.
-  Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta);
+  Type = type_resolution::AnalyseWrittenType(*Type, sm, meta);
   if (not DeclaresParameter) {
-    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm->CurrentScope, *meta);
+    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm.CurrentScope, meta);
   }
   const auto mock_init = MakeUnique<ObjectInitializerAst>(
     Type, nullptr);
 
   // Update the meta arguments.
   const auto _meta_guard = MetaGuard(meta);
-  meta->LetStatementValue = mock_init.get();
-  meta->LetStatementExplicitType = Type;
-  meta->LetStatementFromUninitialized = true;
+  meta.LetStatementValue = mock_init.get();
+  meta.LetStatementExplicitType = Type;
+  meta.LetStatementFromUninitialized = true;
   Var->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::LetStatementUninitializedAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Check the variable for memory issues.
   const auto _meta_guard = MetaGuard(meta);
-  meta->LetStatementValue = nullptr;
-  meta->LetStatementFromUninitialized = true;
+  meta.LetStatementValue = nullptr;
+  meta.LetStatementFromUninitialized = true;
   Var->Stage8_CheckMemory(sm, meta);
 
   // Mark all the parts as uninitialized, and never given a
@@ -109,14 +109,14 @@ auto spp::asts::LetStatementUninitializedAst::Stage8_CheckMemory(
   // afresh).
   for (auto const &v : Var->ExtractNames()) {
     auto &state = memory_state::StateOf(
-      *sm->CurrentScope, *sm->CurrentScope->FindVarSymbol(v.get()));
+      *sm.CurrentScope, *sm.CurrentScope->FindVarSymbol(FromPtr(v.get())));
     state.MovedBy(*this);
     state.Given = false;
   }
 }
 
 auto spp::asts::LetStatementUninitializedAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // The variable gets its storage, of its declared type, and no value.
   Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{});
   return nullptr;

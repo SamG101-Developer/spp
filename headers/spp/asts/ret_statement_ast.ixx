@@ -34,14 +34,14 @@ SPP_EXP_CLS struct spp::asts::RetStatementAst final : StatementAst {
 
   ~RetStatementAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Emit a return of "expr" (none for a bare "ret") from the
   /// function being generated, coerced to "ret_type" (else the
@@ -51,11 +51,11 @@ SPP_EXP_CLS struct spp::asts::RetStatementAst final : StatementAst {
   /// a return; "expr" is only read, so either can be generated
   /// again. Each scope left drops what "owned" lists for it.
   static auto EmitReturn(
-    ExpressionAst *expr, Shared<TypeAst> const &ret_type, Ast const &site, ScopeManager *sm,
-    CompilerMetaData *meta, codegen::LlvmCtx *ctx,
+    Opt<ExpressionAst&> expr, Shared<TypeAst> const &ret_type, Ast const &site, ScopeManager &sm,
+    CompilerMetaData &meta, codegen::LlvmCtx &ctx,
     analyse::utils::drop_utils::OwnedScopes const &owned = {}) -> llvm::Value*;
 
-  SPP_ATTR_NODISCARD auto Diverges(ScopeManager *sm, CompilerMetaData *meta) -> bool override;
+  SPP_ATTR_NODISCARD auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool override;
 
 private:
   Shared<TypeAst> _RetType;

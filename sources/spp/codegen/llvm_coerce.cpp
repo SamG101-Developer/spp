@@ -52,7 +52,7 @@ namespace spp::codegen {
   /// then null when an element does not come out as its slot's type. Otherwise by value ("BuildAggregate").
   static auto CoerceElements(
     llvm::Value *llvm_val, llvm::Type *source_type, llvm::Type *target_type, Vec<ElemCoercion> const &elems,
-    bool in_memory, ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    bool in_memory, ScopeManager const &sm, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value*;
 
   /**
    * Rebuild a value as the same class at a different instantiation, attribute by attribute, widening each one whose
@@ -72,8 +72,8 @@ namespace spp::codegen {
     analyse::scopes::TypeRef const &target,
     analyse::scopes::TypeRef const &source,
     analyse::scopes::ScopeManager const &sm,
-    Str const &name,
-    LlvmCtx *ctx)
+    llvm::Twine const &name,
+    LlvmCtx &ctx)
     -> llvm::Value*;
 
   /// A pointer to a "concrete" value placed into a pointer to a "dyn
@@ -81,13 +81,13 @@ namespace spp::codegen {
   /// "NonNull[dyn Widget]"): the address beside the type's vtable.
   static auto CoerceToDyn(
     llvm::Value *llvm_val, TypeRef const &concrete, TypeRef const &w,
-    ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    ScopeManager const &sm, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value*;
 
   /// "llvm_val", an array of "source_elem"s, as an array of "target_elem"s: stored into a slot, each element loaded,
   /// coerced and stored into another in a loop, which is loaded back.
   static auto CoerceArrayInMemory(
     llvm::Value *llvm_val, llvm::ArrayType *source_type, llvm::ArrayType *target_type, TypeRef const &target_elem,
-    TypeRef const &source_elem, ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    TypeRef const &source_elem, ScopeManager const &sm, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value*;
 
   /// A value naming a function that is going into a function
   /// type is replaced by the pair for the overload analysis
@@ -95,7 +95,7 @@ namespace spp::codegen {
   static auto CoerceToFnValue(
     llvm::Value *llvm_val, TypeRef const &target,
     TypeRef const &source, ScopeManager const &sm,
-    LlvmCtx *ctx) -> llvm::Value*;
+    LlvmCtx &ctx) -> llvm::Value*;
 
   /// A member placed into a variant ("S32" into "S32 or Str"),
   /// or a variant into a wider one ("S32 or Str" into "S32 or Str
@@ -105,8 +105,8 @@ namespace spp::codegen {
     analyse::scopes::TypeRef const &target,
     analyse::scopes::TypeRef const &source,
     analyse::scopes::ScopeManager const &sm,
-    Str const &name,
-    LlvmCtx *ctx)
+    llvm::Twine const &name,
+    LlvmCtx &ctx)
     -> llvm::Value*;
 }
 
@@ -115,8 +115,8 @@ auto spp::codegen::CoerceStructurally(
   analyse::scopes::TypeRef const &target,
   analyse::scopes::TypeRef const &source,
   analyse::scopes::ScopeManager const &sm,
-  Str const &name,
-  LlvmCtx *ctx)
+  llvm::Twine const &name,
+  LlvmCtx &ctx)
   -> llvm::Value* {
   //
   using analyse::scopes::TypeRef;
@@ -167,7 +167,7 @@ auto spp::codegen::CoerceStructurally(
 
 auto spp::codegen::CoerceElements(
   llvm::Value *llvm_val, llvm::Type *source_type, llvm::Type *target_type, Vec<ElemCoercion> const &elems,
-  const bool in_memory, ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  const bool in_memory, ScopeManager const &sm, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value* {
   const auto slot_type = [](llvm::Type *type, const unsigned index) {
     return type->isArrayTy() ? type->getArrayElementType() : type->getStructElementType(index);
   };
@@ -175,14 +175,14 @@ auto spp::codegen::CoerceElements(
   auto built = Vec<Pair<unsigned, llvm::Value*>>();
   built.reserve(elems.size());
   for (auto const &elem : elems) {
-    const auto elem_name = name + "." + std::to_string(elem.Into);
+    const auto elem_name = (name + "." + std::to_string(elem.Into)).str();
     auto val = in_memory
-      ? static_cast<llvm::Value*>(ctx->Builder.CreateLoad(
+      ? static_cast<llvm::Value*>(ctx.Builder.CreateLoad(
         slot_type(source_type, elem.From),
         source_type->isArrayTy()
-          ? ctx->Builder.CreateConstInBoundsGEP2_64(source_type, from, 0, elem.From)
-          : ctx->Builder.CreateStructGEP(source_type, from, elem.From), elem_name + ".from"))
-      : ctx->Builder.CreateExtractValue(llvm_val, {elem.From}, elem_name + ".from");
+          ? ctx.Builder.CreateConstInBoundsGEP2_64(source_type, from, 0, elem.From, elem_name + ".from.ptr")
+          : ctx.Builder.CreateStructGEP(source_type, from, elem.From, elem_name + ".from.ptr"), elem_name + ".from"))
+      : ctx.Builder.CreateExtractValue(llvm_val, {elem.From}, elem_name + ".from");
     val = CoerceToSlot(val, elem.Target, elem.Source, sm, elem_name, ctx);
     if (val == nullptr or (in_memory and val->getType() != slot_type(target_type, elem.Into))) { return nullptr; }
     built.emplace_back(elem.Into, val);
@@ -194,40 +194,42 @@ auto spp::codegen::CoerceElements(
 
 auto spp::codegen::CoerceArrayInMemory(
   llvm::Value *llvm_val, llvm::ArrayType *source_type, llvm::ArrayType *target_type, TypeRef const &target_elem,
-  TypeRef const &source_elem, ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  TypeRef const &source_elem, ScopeManager const &sm, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value* {
   const auto from = LlvmEntrySpill(llvm_val, name + ".from", ctx);
   const auto into = LlvmEntryAlloca(target_type, name + ".into", ctx);
 
   // One element per pass: the index runs from 0 up to the length.
-  const auto i64 = llvm::Type::getInt64Ty(*ctx->Context);
+  const auto i64 = llvm::Type::getInt64Ty(*ctx.Context);
   const auto i0 = llvm::ConstantInt::get(i64, 0);
-  const auto llvm_fn = ctx->Builder.GetInsertBlock()->getParent();
-  const auto before = ctx->Builder.GetInsertBlock();
-  const auto loop_bb = llvm::BasicBlock::Create(*ctx->Context, name + ".loop", llvm_fn);
-  const auto done_bb = llvm::BasicBlock::Create(*ctx->Context, name + ".done", llvm_fn);
-  ctx->Builder.CreateBr(loop_bb);
-  ctx->Builder.SetInsertPoint(loop_bb);
-  const auto index = ctx->Builder.CreatePHI(i64, 2, name + ".index");
+  const auto llvm_fn = ctx.Builder.GetInsertBlock()->getParent();
+  const auto before = ctx.Builder.GetInsertBlock();
+  const auto loop_bb = llvm::BasicBlock::Create(*ctx.Context, name + ".loop", llvm_fn);
+  const auto done_bb = llvm::BasicBlock::Create(*ctx.Context, name + ".done", llvm_fn);
+  ctx.Builder.CreateBr(loop_bb);
+  ctx.Builder.SetInsertPoint(loop_bb);
+  const auto index = ctx.Builder.CreatePHI(i64, 2, name + ".index");
   index->addIncoming(i0, before);
-  const auto elem = ctx->Builder.CreateLoad(
-    source_type->getElementType(), ctx->Builder.CreateInBoundsGEP(source_type, from, {i0, index}), name + ".elem");
+  const auto elem = ctx.Builder.CreateLoad(
+    source_type->getElementType(), ctx.Builder.CreateInBoundsGEP(source_type, from, {i0, index}, name + ".elem.ptr"),
+    name + ".elem");
   const auto coerced = CoerceToSlot(elem, target_elem, source_elem, sm, name + ".elem", ctx);
-  ctx->Builder.CreateStore(coerced, ctx->Builder.CreateInBoundsGEP(target_type, into, {i0, index}));
+  ctx.Builder.CreateStore(coerced, ctx.Builder.CreateInBoundsGEP(target_type, into, {i0, index}, name + ".into.ptr"));
 
   // The element's coercion may have left the loop's block ("CoerceToVariant" through memory), so the back edge is
   // from wherever it ended.
-  const auto next = ctx->Builder.CreateAdd(index, llvm::ConstantInt::get(i64, 1), name + ".next", true, true);
-  index->addIncoming(next, ctx->Builder.GetInsertBlock());
-  ctx->Builder.CreateCondBr(
-    ctx->Builder.CreateICmpULT(next, llvm::ConstantInt::get(i64, target_type->getNumElements())), loop_bb, done_bb);
-  ctx->Builder.SetInsertPoint(done_bb);
-  return ctx->Builder.CreateLoad(target_type, into, name + ".result");
+  const auto next = ctx.Builder.CreateAdd(index, llvm::ConstantInt::get(i64, 1), name + ".next", true, true);
+  index->addIncoming(next, ctx.Builder.GetInsertBlock());
+  ctx.Builder.CreateCondBr(
+    ctx.Builder.CreateICmpULT(next, llvm::ConstantInt::get(i64, target_type->getNumElements()), name + ".more"),
+    loop_bb, done_bb);
+  ctx.Builder.SetInsertPoint(done_bb);
+  return ctx.Builder.CreateLoad(target_type, into, name + ".result");
 }
 
 auto spp::codegen::CoerceToFnValue(
   llvm::Value *llvm_val, TypeRef const &target,
   TypeRef const &source, ScopeManager const &sm,
-  LlvmCtx *ctx) -> llvm::Value* {
+  LlvmCtx &ctx) -> llvm::Value* {
   // A named function carries nothing at runtime, so whatever was
   // loaded for it is dropped and the chosen overload built. One
   // with no overload to build is an error here: passing on the
@@ -247,8 +249,8 @@ auto spp::codegen::CoerceToVariant(
   analyse::scopes::TypeRef const &target,
   analyse::scopes::TypeRef const &source,
   analyse::scopes::ScopeManager const &sm,
-  Str const &name,
-  LlvmCtx *ctx)
+  llvm::Twine const &name,
+  LlvmCtx &ctx)
   -> llvm::Value* {
   //
   using analyse::scopes::TypeRef;
@@ -279,7 +281,7 @@ auto spp::codegen::CoerceToVariant(
     // tagged and copied through a stack slot, so it is built in
     // place: the tag, then the member where the payload starts.
     if (const auto member_const = llvm::dyn_cast<llvm::Constant>(llvm_val);
-      ctx->InConstantContext and member_const != nullptr) {
+      ctx.InConstantContext and member_const != nullptr) {
       auto parts = Vec<Pair<std::uint64_t, llvm::Constant*>>{
         {0, llvm::ConstantInt::get(GetVariantTagType(ctx), *tag)}};
       if (not IsValuelessType(member_const->getType())) {
@@ -313,16 +315,16 @@ auto spp::codegen::CoerceToVariant(
   // copied; left as it is if it is not one.
   const auto source_slot = LlvmEntrySpill(llvm_val, name + ".from.slot", ctx);
   const auto widened = WidenVariant(source_slot, source, target, scope, name, ctx);
-  return widened != nullptr ? ctx->Builder.CreateLoad(target_llvm_type, widened, name) : llvm_val;
+  return widened != nullptr ? ctx.Builder.CreateLoad(target_llvm_type, widened, name) : llvm_val;
 }
 
 auto spp::codegen::CoerceToDyn(
   llvm::Value *llvm_val, TypeRef const &concrete, TypeRef const &w,
-  ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager const &sm, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value* {
   const auto vtable = DynVtableFor(concrete, w, sm, ctx);
   auto pair = static_cast<llvm::Value*>(llvm::PoisonValue::get(FatPtrType(ctx)));
-  pair = ctx->Builder.CreateInsertValue(pair, llvm_val, {0}, name + ".dyn.data");
-  return ctx->Builder.CreateInsertValue(pair, vtable, {1}, name + ".dyn");
+  pair = ctx.Builder.CreateInsertValue(pair, llvm_val, {0}, name + ".dyn.data");
+  return ctx.Builder.CreateInsertValue(pair, vtable, {1}, name + ".dyn");
 }
 
 auto spp::codegen::CoerceToSlot(
@@ -330,8 +332,8 @@ auto spp::codegen::CoerceToSlot(
   analyse::scopes::TypeRef const &target,
   analyse::scopes::TypeRef const &source,
   analyse::scopes::ScopeManager const &sm,
-  Str const &name,
-  LlvmCtx *ctx)
+  llvm::Twine const &name,
+  LlvmCtx &ctx)
   -> llvm::Value* {
   //
   using analyse::utils::type_predicates::IsTypeArray;
@@ -342,10 +344,7 @@ auto spp::codegen::CoerceToSlot(
   // code - but it still has to be valid IR, so it stands in as
   // poison of the type the consumer expects.
   if (llvm_val != nullptr and source.IsNever and not target.IsNever) {
-    if (const auto target_llvm_type = GetLlvmTypeOf(target, ctx);
-      not IsValuelessType(target_llvm_type)) {
-      return llvm::PoisonValue::get(target_llvm_type);
-    }
+    return llvm::PoisonValue::get(GetLlvmTypeOf(target, ctx));
   }
   if (llvm_val == nullptr or target.Symbol == nullptr or source.Symbol == nullptr) { return llvm_val; }
 
@@ -361,8 +360,8 @@ auto spp::codegen::CoerceToSlot(
       if (coercion.has_value()) { return CoerceToDyn(llvm_val, coercion->first, coercion->second, sm, name, ctx); }
       const auto index = analyse::utils::dyn_dispatch::UpcastSlotIndex(upcast->first, upcast->second);
       if (not index.has_value()) { Ice("an upcast was not analysed"); }
-      const auto vtable = LoadVtableSlot(llvm_val, *index, ctx->Builder.getPtrTy(), name + ".upcast.vtable", ctx);
-      return ctx->Builder.CreateInsertValue(llvm_val, vtable, {1}, name + ".upcast");
+      const auto vtable = LoadVtableSlot(llvm_val, *index, ctx.Builder.getPtrTy(), name + ".upcast.vtable", ctx);
+      return ctx.Builder.CreateInsertValue(llvm_val, vtable, {1}, name + ".upcast");
     }
     if (const auto rebuilt = CoerceStructurally(llvm_val, target, source, sm, name, ctx); rebuilt != nullptr) {
       return rebuilt;
@@ -389,10 +388,9 @@ auto spp::codegen::CoerceToSlot(
       // A large one is coerced through memory, as a large array is: built as a value ("insertvalue"), it could not be
       // emitted ("LowerLargeAggregates").
       const auto in_memory = not llvm::isa<llvm::Constant>(llvm_val)
-        and IsLargeAggregate(target_llvm_type, ctx->Module.get());
+        and IsLargeAggregate(target_llvm_type, ctx.Module.get());
       auto elems = Vec<ElemCoercion>();
       for (auto i = 0uz; i < target_args.size(); ++i) {
-        if (IsValuelessType(GetLlvmTypeOf(target_args[i], ctx))) { continue; }
         elems.emplace_back(ElemCoercion{
           .From = GetPhysicalFieldIndex(*source.Symbol->LlvmInfo, i),
           .Into = GetPhysicalFieldIndex(*target.Symbol->LlvmInfo, i), .Target = target_args[i],
@@ -416,7 +414,7 @@ auto spp::codegen::CoerceToSlot(
 
       // A large one is coerced through memory, an element per pass of a loop: built as a value ("insertvalue"), it
       // could not be emitted ("LowerLargeAggregates"), and its elements would be unrolled.
-      if (not llvm::isa<llvm::Constant>(llvm_val) and IsLargeAggregate(target_arr_type, ctx->Module.get())) {
+      if (not llvm::isa<llvm::Constant>(llvm_val) and IsLargeAggregate(target_arr_type, ctx.Module.get())) {
         return CoerceArrayInMemory(
           llvm_val, source_arr_type, target_arr_type, target_elem, source_elem, sm, name + ".arr", ctx);
       }

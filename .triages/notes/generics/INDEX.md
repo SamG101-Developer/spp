@@ -1,7 +1,7 @@
 - [Generic inference engine](generic-inference-engine-shape.md) — two constructors, given layers, Evidence, one matcher; shared helpers to hook into
 - [Inference is one-way](spp-generic-inference-is-one-way.md) — from a thing's own args, never its result
 - [Destructures infer from the subject](destructure-infers-from-subject.md) — let/case patterns take unwritten args from the value; written args filter variant members; >1 left is E129
-- [Static calls infer the receiver](static-call-receiver-inference.md) — Vec::from(&[1, 2]): callee defers bare template, call solves each block, writes receiver; E130
+- [Static calls infer the receiver](static-call-receiver-inference.md) — Vec::from(&[1, 2]): callee defers bare template, call solves each block, writes receiver; E130; one candidate + misfit arg is E1
 - [Variadic pack model](variadic-pack-model.md) — every pack a list, never named; tuples/variants are classes over a pack; E123/E124; helpers
 - [Pack in a variant flattens](variant-pack-flattens.md) — f[S32, Str] on Bool or Rest is Bool or S32 or Str (maintainer, 2026-10-22)
 - [Generic alias constraints](generic-alias-constraints.md) — aliases::TargetOf; checks from arg scope
@@ -33,3 +33,5 @@
 - [Detach a sup block by position](detach-sup-block-by-position.md) — twins share a class scope entry; erasing by value lost `Ser` on `Box[Num]` (E26 on `Vec[Vec[U8]]::save`); TakeWithClsScope
 - [Swapped comp params receiver](comp-params-swapped-receiver-e51.md) — fixed: `P[b, a].f()` in `P[a, b]`'s block; BindInstance keys comp bindings together, ReceiverGns drops what the instance binds
 - [Instance made under an unresolved id](instance-made-under-unresolved-id.md) — unfindable, so a blanket sup re-asking while attaching looped to E109; MakeFromId makes constant owners, re-keys
+- [UnifyInHierarchy read super Self](unify-in-hierarchy-ignores-super-self.md) — `ext Tag` read as Tag[Self]: false E78 in _ReadConstraints, K inferred as $f; fixed
+- [Super-class-only sup generics are free](super-class-only-sup-generics-are-free.md) — `sup [T] Mk ext Tag[T]` meets Tag[U64]: FreeGnsOf + UnifySuperClsFreeGns

@@ -129,13 +129,13 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   SPP_ATTR_NODISCARD auto IsVariadic() const -> bool;
   SPP_ATTR_NODISCARD auto IsOptional() const -> bool;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   SPP_ATTR_NODISCARD auto GetDummyScopes() const -> Span<Scope* const>;
 
@@ -159,7 +159,7 @@ private:
   /// declares every parameter in: a Bool (E36) of compile-time parts
   /// only (E3). Its atoms were split at stage 4, as uses need them
   /// before this runs.
-  auto _AnalyseCompConstraint(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _AnalyseCompConstraint(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   inline static Vec<Unique<Ast>> _DummyScopeAsts = {};
 

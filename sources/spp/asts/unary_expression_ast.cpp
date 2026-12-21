@@ -29,6 +29,7 @@ spp::asts::UnaryExpressionAst::UnaryExpressionAst(
   decltype(Expr) &&expr) :
   Op(std::move(tok_op)),
   Expr(std::move(expr)) {
+  if (Op != nullptr) { Op->Operand = Expr.get(); }
 }
 
 spp::asts::UnaryExpressionAst::~UnaryExpressionAst() = default;
@@ -57,7 +58,7 @@ auto spp::asts::UnaryExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::UnaryExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -73,14 +74,14 @@ auto spp::asts::UnaryExpressionAst::Stage7_AnalyseSemantics(
 
   // Analyse the operator and right-hand-side expression.
   Expr->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*Expr, *sm);
+  common_errors::RequirePrimary(*Expr, sm);
 
   const auto _meta_guard = MetaGuard(meta);
   Op->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::UnaryExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the right-hand-side, unless the operator
   // walks it itself, and update the meta context to track the rhs
   // part of this unary expression.
@@ -90,15 +91,23 @@ auto spp::asts::UnaryExpressionAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::UnaryExpressionAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the right-hand-side expression.
   const auto _meta_guard = MetaGuard(meta);
   const auto lhs_val = Op->Stage11_CodeGen(sm, meta, ctx);
   return lhs_val;
 }
 
+auto spp::asts::UnaryExpressionAst::EvaluateCompTime(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // The operator evaluates its operand itself, through the call
+  // it maps to.
+  const auto _meta_guard = MetaGuard(meta);
+  Op->EvaluateCompTime(sm, meta);
+}
+
 auto spp::asts::UnaryExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Infer the type of the right-hand-side expression,
   // adjusted by the operator.
   const auto _meta_guard = MetaGuard(meta);
@@ -108,16 +117,16 @@ auto spp::asts::UnaryExpressionAst::InferType(
 }
 
 auto spp::asts::UnaryExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   const auto _meta_guard = MetaGuard(meta);
   return Op->InferTypeRef(sm, meta);
 }
 
 auto spp::asts::UnaryExpressionAst::ReadExpr(
   ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  // The only unary operator is the "async" function call
-  // so there will be no specialization.
-  return MakeShared<UnaryExpressionAst>(AstClone(Op), AstClone(Expr->ReadExpr(sub)));
+  // The operator is read afresh, so one mapped to a call
+  // ("~n") maps the substituted operand again.
+  return MakeShared<UnaryExpressionAst>(Op->ReadExpr(sub), AstClone(Expr->ReadExpr(sub)));
 }
 
 auto spp::asts::UnaryExpressionAst::IsAllowedInDefault() const -> bool {

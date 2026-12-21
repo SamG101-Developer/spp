@@ -50,23 +50,23 @@ auto spp::asts::CasePatternVariantExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::CasePatternVariantExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Forward analysis into the expression.
   Expr->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*Expr, *sm);
+  common_errors::RequirePrimary(*Expr, sm);
 }
 
 auto spp::asts::CasePatternVariantExpressionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Check the memory of the expression. Todo: maybe
   // do this via generated == function?
   Expr->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *Expr, *Expr, *sm, meta);
+    *Expr, *Expr, sm, meta);
 }
 
 SPP_MOD_END

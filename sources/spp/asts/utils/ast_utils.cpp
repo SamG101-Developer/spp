@@ -31,33 +31,33 @@ import spp.utils.ice;
 import spp.utils.uid;
 import genex;
 
-auto spp::asts::AstNameOrNull(Ast *ast) -> Shared<TypeAst> {
-  if (const auto cls = ast->To<ClassPrototypeAst>(); cls != nullptr) { return cls->Name; }
-  if (const auto sup = ast->To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Name; }
-  if (const auto ext = ast->To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Name; }
+auto spp::asts::AstNameOrNull(Ast &ast) -> Shared<TypeAst> {
+  if (const auto cls = ast.To<ClassPrototypeAst>(); cls != nullptr) { return cls->Name; }
+  if (const auto sup = ast.To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Name; }
+  if (const auto ext = ast.To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Name; }
   return nullptr;
 }
 
-auto spp::asts::AstName(Ast *ast) -> Shared<TypeAst> {
+auto spp::asts::AstName(Ast &ast) -> Shared<TypeAst> {
   if (auto name = AstNameOrNull(ast); name != nullptr) { return name; }
-  Ice(*ast, "AstName: this kind of ast has no name");
+  Ice(ast, "AstName: this kind of ast has no name");
 }
 
 auto spp::asts::AstMembers(
-  Ast *ast)
+  Ast &ast)
   -> Vec<Unique<Ast>>& {
-  if (const auto mod = ast->To<ModulePrototypeAst>(); mod != nullptr) { return mod->Impl->Members; }
-  if (const auto sup = ast->To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Impl->Members; }
-  if (const auto ext = ast->To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Impl->Members; }
-  Ice(*ast, "AstMembers: not a module or sup body");
+  if (const auto mod = ast.To<ModulePrototypeAst>(); mod != nullptr) { return mod->Impl->Members; }
+  if (const auto sup = ast.To<SupPrototypeFunctionsAst>(); sup != nullptr) { return sup->Impl->Members; }
+  if (const auto ext = ast.To<SupPrototypeExtensionAst>(); ext != nullptr) { return ext->Impl->Members; }
+  Ice(ast, "AstMembers: not a module or sup body");
 }
 
 auto spp::asts::AstBody(
-  Ast *ast)
+  Opt<Ast&> ast)
   -> Vec<Ast*> {
   // Special case for the top level scope for generic types
   // (sup scopes are constraints).
-  if (ast == nullptr) { return {}; }
+  if (not ast.has_value()) { return {}; }
 
   if (const auto cls = ast->To<ClassPrototypeAst>(); cls != nullptr) {
     return cls->Impl->Members | genex::views::ptr | genex::views::cast_dynamic<Ast*> | genex::to<Vec>();
@@ -79,27 +79,28 @@ auto spp::asts::AstBody(
 }
 
 /// [CHECKED]
-auto spp::asts::IsRuntimeMemberAccess(Ast const *ast) -> bool {
-  const auto postfix = ast->To<PostfixExpressionAst>();
+auto spp::asts::IsRuntimeMemberAccess(Ast const &ast) -> bool {
+  const auto postfix = ast.To<PostfixExpressionAst>();
   return postfix != nullptr
     and postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() != nullptr;
 }
 
 /// [CHECKED]
-auto spp::asts::IsStaticMemberAccess(Ast const *ast) -> bool {
-  const auto postfix = ast->To<PostfixExpressionAst>();
+auto spp::asts::IsStaticMemberAccess(Ast const &ast) -> bool {
+  const auto postfix = ast.To<PostfixExpressionAst>();
   return postfix != nullptr
     and postfix->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr;
 }
 
 /// [CHECKED]
-auto spp::asts::IsDeref(Ast const *ast) -> bool {
-  const auto postfix = ast->To<PostfixExpressionAst>();
+auto spp::asts::IsDeref(Ast const &ast) -> bool {
+  const auto postfix = ast.To<PostfixExpressionAst>();
   return postfix != nullptr
     and postfix->Op->To<PostfixExpressionOperatorDerefAst>() != nullptr;
 }
 
-auto spp::asts::Unparenthesised(Ast const *ast) -> Ast const* {
+auto spp::asts::Unparenthesised(Ast const &outer) -> Ast const* {
+  auto const *ast = &outer;
   while (const auto paren = ast->To<ParenthesisedExpressionAst>()) {
     ast = paren->Expr.get();
   }
@@ -107,15 +108,15 @@ auto spp::asts::Unparenthesised(Ast const *ast) -> Ast const* {
 }
 
 /// [CHECKED]
-auto spp::asts::IsFuncCall(Ast const *ast) -> bool {
-  const auto postfix = ast->To<PostfixExpressionAst>();
+auto spp::asts::IsFuncCall(Ast const &ast) -> bool {
+  const auto postfix = ast.To<PostfixExpressionAst>();
   return postfix != nullptr
     and postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() != nullptr;
 }
 
 /// [CHECKED]
-auto spp::asts::IsNotExpression(Ast const *ast) -> bool {
-  const auto postfix = ast->To<PostfixExpressionAst>();
+auto spp::asts::IsNotExpression(Ast const &ast) -> bool {
+  const auto postfix = ast.To<PostfixExpressionAst>();
   return postfix != nullptr
     and postfix->Op->To<PostfixExpressionOperatorKeywordNotAst>() != nullptr;
 }

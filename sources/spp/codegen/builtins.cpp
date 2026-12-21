@@ -40,9 +40,9 @@ namespace spp::codegen::builtins {
   template <auto Fn, typename... Bound>
   static auto Bind(Bound... bound) -> LlvmImplFn {
     return [=](
-      ScopeManager *sm, FunctionPrototypeAst const *proto, CompilerMetaData *meta, LlvmCtx *ctx, llvm::Type *ty) {
+      ScopeManager &sm, FunctionPrototypeAst const &proto, CompilerMetaData &meta, LlvmCtx &ctx, llvm::Type *ty) {
       if constexpr (std::is_invocable_v<
-        decltype(Fn), ScopeManager*, FunctionPrototypeAst const*, CompilerMetaData*, LlvmCtx*, llvm::Type*,
+        decltype(Fn), ScopeManager &, FunctionPrototypeAst const &, CompilerMetaData &, LlvmCtx &, llvm::Type*,
         Bound const&...>) {
         Fn(sm, proto, meta, ctx, ty, bound...);
       }
@@ -68,7 +68,7 @@ namespace spp::codegen::builtins {
 auto spp::codegen::builtins::NeedsDropAtCompTime(
   ct::CompTimeCtx const &ctx) -> Unique<asts::BooleanLiteralAst> {
   return asts::BooleanLiteralAst::FromCppVal(
-    analyse::utils::drop_utils::NeedsDrop(*ctx.GnTypeArgs[0], *ctx.Sm, ctx.Meta));
+    analyse::utils::drop_utils::NeedsDrop(*ctx.GnTypeArgs[0], *ctx.Sm, *ctx.Meta));
 }
 
 auto spp::codegen::builtins::Register(
@@ -84,7 +84,7 @@ auto spp::codegen::builtins::Register(
 
 auto spp::codegen::builtins::Expect(
   const bool expected) -> decltype(LoweredFnImpl::CallSiteImpl) {
-  return [expected](auto const &args, auto ctx) {
+  return [expected](auto const &args, auto &ctx) {
     return fn_impls::StdHintsExpect(args, ctx, expected);
   };
 }
@@ -98,9 +98,6 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.array.Arr.fwd_ref", Bind<&fn_impls::SimpleCoroArrayFwd>());
   Register(map, "std.array.Arr.fwd_mut", Bind<&fn_impls::SimpleCoroArrayFwd>());
 
-  Register(map, "std.vector.Vec.fwd_ref", Bind<&fn_impls::SimpleCoroVectorFwd>());
-  Register(map, "std.vector.Vec.fwd_mut", Bind<&fn_impls::SimpleCoroVectorFwd>());
-
   Register(map, "std.generator.Gen.send", fn_impls::StdGeneratorSend);
   Register(map, "std.generator.Gen.drop", fn_impls::StdMemOpsDrop);
   Register(map, "std.generator.GenOnce.drop", fn_impls::StdMemOpsDrop);
@@ -113,10 +110,6 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
   Register(map, "std.view.View.index_mut", Bind<&fn_impls::SimpleCoroViewIndex>());
   Register(map, "std.view.View.slice_ref", Bind<&fn_impls::SimpleCoroViewSlice>());
   Register(map, "std.view.View.slice_mut", Bind<&fn_impls::SimpleCoroViewSlice>());
-  Register(map, "std.view.View.iter_ref", Bind<&fn_impls::SimpleCoroViewIter>(false));
-  Register(map, "std.view.View.iter_mut", Bind<&fn_impls::SimpleCoroViewIter>(false));
-  Register(map, "std.view.View.reverse_iter_ref", Bind<&fn_impls::SimpleCoroViewIter>(true));
-  Register(map, "std.view.View.reverse_iter_mut", Bind<&fn_impls::SimpleCoroViewIter>(true));
 
   Register(map, "std.mem.pointer.NonNull.read", fn_impls::StdNonNullRead);
   Register(map, "std.mem.pointer.NonNull.write", fn_impls::StdNonNullWrite);
@@ -152,10 +145,7 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
 
   Register(map, "std.mem.raw_buf.RawBuf.index_ref", Bind<&fn_impls::SimpleCoroViewIndex>());
   Register(map, "std.mem.raw_buf.RawBuf.index_mut", Bind<&fn_impls::SimpleCoroViewIndex>());
-  Register(map, "std.mem.raw_buf.RawBuf.take_at", fn_impls::StdRawBufTakeAt);
-  Register(map, "std.mem.raw_buf.RawBuf.place_at", fn_impls::StdRawBufPlaceAt);
   Register(map, "std.mem.raw_buf.RawBuf.shift", fn_impls::StdRawBufShift);
-  Register(map, "std.mem.raw_buf.RawBuf.clear_range", fn_impls::StdRawBufClearRange, nullptr, "T");
 
   Register(
     map, "std.mem.ops.size_of", Bind<&fn_impls::SimpleMemLayout>(false, false),
@@ -166,8 +156,6 @@ auto spp::codegen::builtins::MakeBuiltinFnMap() -> Map<Str, LoweredFnImpl> {
     map, "std.mem.ops.align_of", Bind<&fn_impls::SimpleMemLayout>(true, false),
     ct::MakeCompTimeFn(ct::StdMemOpsAlignOf));
   Register(map, "std.mem.ops.align_of_val", Bind<&fn_impls::SimpleMemLayout>(true, true));
-  Register(map, "std.mem.ops.replace", fn_impls::StdMemOpsReplace);
-  Register(map, "std.mem.ops.swap", fn_impls::StdMemOpsSwap);
   Register(map, "std.mem.ops.transmute", fn_impls::StdMemOpsTransmute);
   Register(map, "std.mem.ops.mem_copy", fn_impls::StdMemOpsMemCopy);
   Register(map, "std.mem.ops.mem_set", fn_impls::StdMemOpsMemSet);

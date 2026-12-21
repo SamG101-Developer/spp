@@ -20,73 +20,73 @@ spp::asts::mixins::CompilerStages::CompilerStages() = default;
 spp::asts::mixins::CompilerStages::~CompilerStages() = default;
 
 auto spp::asts::mixins::CompilerStages::Stage1_PreProcess(
-  Ast *)
+  Opt<Ast&>)
   -> void {
   // Default behaviour: no actions.
 }
 
 auto spp::asts::mixins::CompilerStages::Stage2_GenTopLvlScopes(
-  ScopeManager *,
-  CompilerMetaData *)
+  ScopeManager &,
+  CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
 auto spp::asts::mixins::CompilerStages::Stage3_GenTopLvlAliases(
-  ScopeManager *,
-  CompilerMetaData *)
+  ScopeManager &,
+  CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
 auto spp::asts::mixins::CompilerStages::Stage4_ResolveDeclarations(
-  ScopeManager *,
-  CompilerMetaData *)
+  ScopeManager &,
+  CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
 auto spp::asts::mixins::CompilerStages::Stage5_LoadSupScopes(
-  ScopeManager *,
-  CompilerMetaData *)
+  ScopeManager &,
+  CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
 auto spp::asts::mixins::CompilerStages::Stage6_PreAnalyseSemantics(
-  ScopeManager *,
-  CompilerMetaData *)
+  ScopeManager &,
+  CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
 auto spp::asts::mixins::CompilerStages::Stage7_AnalyseSemantics(
-  ScopeManager *,
-  CompilerMetaData *)
+  ScopeManager &,
+  CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
 auto spp::asts::mixins::CompilerStages::Stage8_CheckMemory(
-  ScopeManager *,
-  CompilerMetaData *)
+  ScopeManager &,
+  CompilerMetaData &)
   -> void {
   // Default behaviour: no actions.
 }
 
 auto spp::asts::mixins::CompilerStages::Stage10_PreCodeGen(
-  ScopeManager *,
-  CompilerMetaData *,
-  LlvmCtx *)
+  ScopeManager &,
+  CompilerMetaData &,
+  LlvmCtx &)
   -> llvm::Value* {
   // Default behaviour: no llvm generation => nullptr value returned,
   return nullptr;
 }
 
 auto spp::asts::mixins::CompilerStages::Stage11_CodeGen(
-  ScopeManager *,
-  CompilerMetaData *,
-  LlvmCtx *)
+  ScopeManager &,
+  CompilerMetaData &,
+  LlvmCtx &)
   -> llvm::Value* {
   // Default behaviour: no llvm generation => nullptr value returned,
   return nullptr;

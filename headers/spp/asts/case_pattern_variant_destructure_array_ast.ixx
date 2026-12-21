@@ -24,5 +24,5 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureArrayAst final : Case
 
   ~CasePatternVariantDestructureArrayAst() override;
 
-  auto ConvToVar(CompilerMetaData *meta) -> Unique<LocalVariableAst> override;
+  auto ConvToVar(CompilerMetaData &meta) -> Unique<LocalVariableAst> override;
 };

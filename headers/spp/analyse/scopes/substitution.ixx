@@ -151,7 +151,7 @@ namespace spp::analyse::scopes {
   /// parameter with no argument is left out. The inverse of
   /// "ArgsIdOfBindings".
   SPP_EXP_FUN auto BindingsOfArgs(
-    TypeId args, TypeIdParams const *only = nullptr) -> GenericSubst;
+    TypeId args, Opt<TypeIdParams const&> only = Nullopt) -> GenericSubst;
 
   /// The identity of "bindings" as arguments ("Scope::ArgsIdOf"
   /// keys arguments named for the parameters they bind): each

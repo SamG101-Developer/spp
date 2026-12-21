@@ -29,7 +29,6 @@ import spp.codegen.llvm_type;
 import spp.lsp.resolution_index;
 import spp.utils.ice;
 import spp.utils.interner;
-import spp.utils.uid;
 import genex;
 import llvm;
 
@@ -150,13 +149,13 @@ auto spp::asts::IdentifierAst::operator+(
 }
 
 auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Check there is a symbol with the same name in the
   // current scope. Also check for invalid "self" (just
   // a custom error for "self" in a non-method context).
-  const auto sym = sm->CurrentScope->FindVarSymbol(this);
+  const auto sym = sm.CurrentScope->FindVarSymbol(*this);
 
   // A comp parameter (or a binding of one) named here is recorded, as a type parameter's name is: wherever the name
   // is read from then, it means this parameter ("Scope::FindBoundVarSymbolById"), not whatever its spelling finds
@@ -166,9 +165,9 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   // A namespace is only named as the left-hand side of a static member access
   // ("std::x"); anywhere else it is no value. Todo: Possibly change "allow ns"
   // to "what are we looking for?" (var or ns -> compare).
-  if (sym == nullptr and not (meta->AllowNamespaceName and sm->CurrentScope->HasNsSymbol(this))) {
+  if (sym == nullptr and not (meta.AllowNamespaceName and sm.CurrentScope->HasNsSymbol(*this))) {
     RaiseIf<SppSelfIdentifierInvalidContextError>(Val == "self", ERR_ARGS(*this));
-    member_lookup::RaiseMissingIdentifierAndClosestOptions(*this, sm->CurrentScope->GetAllVarSymbols(), {});
+    member_lookup::RaiseMissingIdentifierAndClosestOptions(*this, sm.CurrentScope->GetAllVarSymbols(), {});
   }
 
   // A pack, a function's or a comp one, is no value: it is named whole only
@@ -176,47 +175,46 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   // is its tuple.
   RaiseIf<SppPackNotValueError>(
     sym != nullptr and sym->Pack.has_value() and
-    not meta->AllowPackWhole,
+    not meta.AllowPackWhole,
     ERR_ARGS(*this, *sym->Name));
 
   // A parameter's default is analysed where the parameters are
   // in scope, but it is copied into the calls, where this name
   // would mean whatever the caller has under it.
   RaiseIf<SppDefaultValueNamesParameterError>(
-    meta->ParameterDefaultScope != nullptr and sym != nullptr and sym->Kind == VariableKind::Local
-    and meta->ParameterDefaultScope->HasVarSymbol(this, true),
+    meta.ParameterDefaultScope != nullptr and sym != nullptr and sym->Kind == VariableKind::Local
+    and meta.ParameterDefaultScope->HasVarSymbol(*this, true),
     ERR_ARGS(*this));
 
   // Enforce module-level visibility on the accessed symbol.
   if (sym != nullptr and sym->ScopeDefinedIn != nullptr and sym->ScopeDefinedIn->LinkedTypeSymbol == nullptr) {
-    visibility_utils::CheckModuleMemberVisibility(*sym, *this, *sym->ScopeDefinedIn, *sm, *meta);
+    visibility_utils::CheckModuleMemberVisibility(*sym, *this, *sym->ScopeDefinedIn, sm, meta);
   }
 
   // Use the hook to record information for the resolution and
   // completion plugin.
-  lsp::resolution_index::RecordIdentifier(*this, *sm, *meta, sym);
+  lsp::resolution_index::RecordIdentifier(*this, sm, meta, FromPtr(sym));
 }
 
 auto spp::asts::IdentifierAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   // A name evaluated as a value uses what it names: a holder
   // used again after a conflict with one of its loans means the
   // loan was live then.
-  if (const auto sym = sm->CurrentScope->FindVarSymbol(this); sym != nullptr) {
-    borrows::RaiseIfConflictedUse(*sym, *sm->CurrentScope);
+  if (const auto sym = sm.CurrentScope->FindVarSymbol(*this); sym != nullptr) {
+    borrows::RaiseIfConflictedUse(*sym, *sm.CurrentScope);
   }
 }
 
 auto spp::asts::IdentifierAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  IMPORT_UTILS_AND_UID;
+  ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
+  IMPORT_UTILS;
 
   // Get the allocation for the variable from the current
   // scope. The "alloca" will have been filled from wherever
   // this identifier was introduced ("let", param, etc).
-  const auto uid = "." + Uid();
-  const auto var_sym = sm->CurrentScope->FindVarSymbol(this);
+  const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
 
   // An identifier that reaches code generation with no symbol
   // behind it is an internal error. Report it as one, naming
@@ -224,20 +222,20 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   // - the same way the missing-allocation check below does. Todo:
   // This *can* trigger when a symbol is used on the left and right
   // like "let x = x.something()" when rebinding symbol names.
-  if (var_sym == nullptr) { Ice(*this, *sm->CurrentScope, "Target identifier has no symbol"); }
+  if (var_sym == nullptr) { Ice(*this, *sm.CurrentScope, "Target identifier has no symbol"); }
 
-  // Void identifiers could be created via generic
-  // implementation, to prevent any usages of it as this
-  // level too.
+  // A "Void" value is the one constant "{}", so nothing is read:
+  // a by-value "Void" parameter is stripped and has no slot to
+  // read from.
   if (var_sym->Type != nullptr
-    and type_predicates::IsTypeVoid(var_sym->TypeRefIn(*sm->CurrentScope), *sm->CurrentScope)) {
-    return nullptr;
+    and type_predicates::IsTypeVoid(var_sym->TypeRefIn(*sm.CurrentScope), *sm.CurrentScope)) {
+    return codegen::VoidStructValue(ctx);
   }
 
   // A symbol with no address by this point is an internal
   // error. Report it as one rather than asserting, so the
   // failure names the identifier.
-  if (var_sym->LlvmInfo->Alloca == nullptr) { Ice(*this, *sm->CurrentScope, "Target identifier has no allocation"); }
+  if (var_sym->LlvmInfo->Alloca == nullptr) { Ice(*this, *sm.CurrentScope, "Target identifier has no allocation"); }
 
   // Handle local variable allocation extraction + load.
   // This is from normal "let" statements via their local
@@ -246,8 +244,8 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
     // A binding that can be moved is read by value only to be moved: from here
     // on, a debugger shows it as not available.
     const auto alloca = llvm::cast<llvm::AllocaInst>(var_sym->LlvmInfo->Alloca);
-    const auto value = ctx->Builder.CreateLoad(alloca->getAllocatedType(), alloca, "load.local" + uid);
-    codegen::EndVariable(*ctx, *var_sym->LlvmInfo);
+    const auto value = ctx.Builder.CreateLoad(alloca->getAllocatedType(), alloca, "load.local");
+    codegen::EndVariable(ctx, *var_sym->LlvmInfo);
     return value;
   }
 
@@ -255,7 +253,7 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   // with the normal stack alloca instruction, rather with
   // llvm's "ConstantXXX" method, wrapped into a global.
   if (llvm::isa<llvm::GlobalVariable>(var_sym->LlvmInfo->Alloca)) {
-    return codegen::LoadGlobalConstant(*var_sym->LlvmInfo, "load.global" + uid, ctx);
+    return codegen::LoadGlobalConstant(*var_sym->LlvmInfo, "load.global", ctx);
   }
 
   // Handle any other address the symbol was pointed at, such
@@ -264,47 +262,47 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   // own under opaque pointers, so the load goes through the
   // symbol's own type instead of through the instruction that
   // produced the address.
-  const auto llvm_type = codegen::GetLlvmTypeOf(var_sym->TypeRefIn(*sm->CurrentScope), ctx);
+  const auto llvm_type = codegen::GetLlvmTypeOf(var_sym->TypeRefIn(*sm.CurrentScope), ctx);
   SPP_ASSERT(llvm_type != nullptr);
-  return ctx->Builder.CreateLoad(llvm_type, var_sym->LlvmInfo->Alloca, "load.flow" + uid);
+  return ctx.Builder.CreateLoad(llvm_type, var_sym->LlvmInfo->Alloca, "load.flow");
 }
 
 auto spp::asts::IdentifierAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Extract the value from the symbol table and return it. The name was resolved when it was analysed, which comes
   // first (an unknown one raises E26 there), so the symbol is found.
-  const auto var_sym = sm->CurrentScope->FindVarSymbol(this);
+  const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
   SPP_ASSERT(var_sym != nullptr);
 
   // An unbound comp generic has no value yet, and stands for
   // itself - as it does in a template's signature.
   if (var_sym->Kind == VariableKind::GnCompParam
     and var_sym->CompTimeValue == nullptr) {
-    meta->CompTimeResult = AstClone(this);
+    meta.CompTimeResult = AstClone(this);
     return;
   }
 
   // Anything else resolves through its value, read where it is declared.
   comp_generics::EvaluateConstant(
-    *var_sym, *this, var_sym->ScopeDefinedIn ? var_sym->ScopeDefinedIn : sm->CurrentScope, sm, meta);
+    *var_sym, *this, var_sym->ScopeDefinedIn ? *var_sym->ScopeDefinedIn : *sm.CurrentScope, sm, meta);
 }
 
 auto spp::asts::IdentifierAst::InferType(
-  ScopeManager *sm, CompilerMetaData *) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &) -> Shared<TypeAst> {
   // Extract the symbol from the current scope, as a variable
   // symbol.
-  const auto var_sym = sm->CurrentScope->FindVarSymbol(this);
+  const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
   return var_sym ? var_sym->Type : nullptr;
 }
 
 auto spp::asts::IdentifierAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   // The variable's type, resolved here as its "InferType"
   // would be read.
-  const auto var_sym = sm->CurrentScope->FindVarSymbol(this);
-  return var_sym ? var_sym->TypeRefIn(*sm->CurrentScope) : TypeRef{};
+  const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
+  return var_sym ? var_sym->TypeRefIn(*sm.CurrentScope) : TypeRef{};
 }
 
 auto spp::asts::IdentifierAst::ToFnIdentifier() const -> Unique<IdentifierAst> {

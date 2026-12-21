@@ -33,7 +33,7 @@ namespace spp::analyse::utils::aliases {
   /// Rejects a cyclic chain.
   SPP_EXP_FUN auto StatementTarget(
     TypeStatementAst const &alias_stmt, bool from_use_stmt,
-    Scope const *tracking_scope, ScopeManager *sm, CompilerMetaData *meta)
+    Scope const &tracking_scope, ScopeManager &sm, CompilerMetaData &meta)
     -> AliasTarget;
 
   /// What an alias's instantiation stands for, by identity: the alias's target,

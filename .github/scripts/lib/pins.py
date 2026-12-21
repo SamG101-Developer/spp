@@ -206,12 +206,20 @@ def cmd_libraries(data: dict, os_name: str) -> None:
 def cmd_get(data: dict, name: str) -> None:
     """Print the value at a dotted path (pin.gcc.version), the same path `set` writes back."""
     node: object = data
-    for part in name.split("."):
+    parts = name.split(".")
+    i = 0
+    while i < len(parts):
+        part = parts[i]
+        i += 1
         if part.isdigit() and isinstance(node, list):
             node = node[int(part)]
             continue
         if isinstance(node, list):
-            node = next((e for e in node if e.get("name") == part), None)
+            # Entry names may hold dots (beman.optional): take the longest run of parts that names an entry.
+            entries = {e.get("name"): e for e in node}
+            j = next((j for j in range(len(parts), i, -1) if ".".join(parts[i - 1 : j]) in entries), i)
+            node = entries.get(".".join(parts[i - 1 : j]))
+            i = j
         elif isinstance(node, dict):
             node = node.get(part)
         else:
@@ -252,13 +260,14 @@ def cmd_set(path: str, value: str) -> None:
     if not VALUE.match(value):
         fail(f"refusing to write {path}={value!r}: not a version, tag, commit, digest or asset name")
 
-    parts = path.split(".")
+    # The name sits between the table and the key and may itself hold dots (beman.optional).
+    table, _, rest = path.partition(".")
+    entry, _, key = rest.rpartition(".")
     header = ""
-    key = ""
-    if len(parts) == 3 and parts[0] == "pin":
-        header, key = f"[pin.{parts[1]}]", parts[2]
-    elif len(parts) == 3 and parts[0] == "library":
-        header, key = f'name = "{parts[1]}"', parts[2]
+    if table == "pin" and entry and key:
+        header = f"[pin.{entry}]"
+    elif table == "library" and entry and key:
+        header = f'name = "{entry}"'
     else:
         fail(f"unsupported path {path!r}; expected pin.<name>.<key> or library.<name>.<key>")
 

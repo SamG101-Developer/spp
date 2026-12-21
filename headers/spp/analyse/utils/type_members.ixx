@@ -141,6 +141,24 @@ namespace spp::analyse::utils::type_members {
     scopes::TypeId given, Scope const &given_scope, scopes::TypeId declared, Scope const &declared_scope,
     scopes::GenericSubst &bindings, bool check_variant, bool check_constraints) -> bool;
 
+  /// The free generics a super class "cls" of the type whose scope is
+  /// "type_scope" names: its sup blocks' parameters their heads do not
+  /// name ("T" in "sup [T] Mk ext Tag[T]", "sup_blocks::
+  /// CallBoundParamsOf"). Unbound where the class is read, each stands
+  /// for any type meeting its constraints. An enclosing declaration's
+  /// generic ("T" in a closure's "FunMut[(T,), T]") is not one.
+  SPP_EXP_FUN auto FreeGnsOf(
+    scopes::TypeId cls, Scope const &type_scope) -> Vec<std::uint64_t>;
+
+  /// Whether "wanted" is an instance of super class "cls" (read in
+  /// "cls_scope", its "Self" already read as the type) once its "free"
+  /// generics ("FreeGnsOf") are solved: "sup [T] Mk ext Tag[T]" makes
+  /// "Mk" a "Tag[U64]". Each solved generic meets its constraints when
+  /// "check_constraints" is set. False when "free" is empty.
+  SPP_EXP_FUN auto UnifySuperClsFreeGns(
+    scopes::TypeId cls, Scope const &cls_scope, Vec<std::uint64_t> const &free, scopes::TypeId wanted,
+    Scope const &wanted_scope, bool check_variant, bool check_constraints) -> bool;
+
   /// How many pointers a value of the type "ref" is: 2 for the
   /// "Fun*" family (and a "$" mock of one), a { fn_ptr, env_ptr }
   /// pair; 1 for "Gen"/"GenOnce", the bare "llvm.coro.begin"

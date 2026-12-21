@@ -129,37 +129,37 @@ auto spp::asts::GenericArgumentAst::Value() const -> ExpressionAst* {
 }
 
 auto spp::asts::GenericArgumentAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analysed by its kind of value.
   if (IsTypeArg()) { AnalyseTypeVal(sm, meta); }
   else { AnalyseCompVal(sm, meta); }
 }
 
 auto spp::asts::GenericArgumentAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Ensure a comp value isn't moved or partially moved
   // (for all conventions). A type value holds no memory.
-  if (not IsCompArg() or not IsCompValAnalysedInPlace(*sm->CurrentScope)) { return; }
+  if (not IsCompArg() or not IsCompValAnalysedInPlace(*sm.CurrentScope)) { return; }
   CompVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *CompVal, *CompVal, *sm, meta);
+    *CompVal, *CompVal, sm, meta);
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // "Self" outside a function body is kept, for the caller
   // to decide per use; inside one it is the enclosing type.
   if (TypeVal->IsSelfType()) {
-    auto const *const node = sm->CurrentScope->AstNode;
+    auto const *const node = sm.CurrentScope->AstNode;
     if (node != nullptr and AstAs<InnerScopeExpressionAst>(node) == nullptr) { return; }
-    TypeVal = sm->CurrentScope->FindEnclosingSelfType()->WithSourceSpanOf(*TypeVal);
+    TypeVal = sm.CurrentScope->FindEnclosingSelfType()->WithSourceSpanOf(*TypeVal);
   }
   TypeVal->Stage7_AnalyseSemantics(sm, meta);
-  auto const &scope = *sm->CurrentScope;
+  auto const &scope = *sm.CurrentScope;
 
   // An argument keeps its own node, recording what it names
   // here ("type_resolution::StampType"), so it is read by
@@ -169,7 +169,7 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
   // written inside "Single" never ends).
   // Already stamped by its own analysis, mostly ("StampType" keeps the first).
   if (TypeVal->StampedTypeId() != nullptr) { return; }
-  if (auto const *const val_sym = scope.FindTypeSymbol(TypeVal.get()); val_sym != nullptr) {
+  if (auto const *const val_sym = scope.FindTypeSymbol(FromPtr(TypeVal.get())); val_sym != nullptr) {
     type_resolution::StampType(*TypeVal, *val_sym);
   }
 }
@@ -182,7 +182,7 @@ auto spp::asts::GenericArgumentAst::IsCompValAnalysedInPlace(
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseCompVal(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // A comp expression ("n + 1") resolves its operator through
@@ -190,18 +190,18 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   // attached once stage 5 ends, so it waits until then; a
   // literal or a name needs no sup scope.
   const auto needs_sup_scopes = comp_generics::NeedsSupScopesToType(*CompVal);
-  if (needs_sup_scopes and meta->CurrentStage<CompilerStage::kPreAnalyseSemantics) { return; }
+  if (needs_sup_scopes and meta.CurrentStage<CompilerStage::kPreAnalyseSemantics) { return; }
 
   // A comp expression that folds has been evaluated by the
   // comp-time intrinsics ("Scope::FoldedCompAstOf"): its
   // value is checked against its type's bounds, and it is
   // not analysed as the operator call it desugars to.
   if (needs_sup_scopes) {
-    if (const auto folded = sm->CurrentScope->FoldedCompAstOf(*CompVal); folded != nullptr) {
+    if (const auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal); folded != nullptr) {
       if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
         lit->ValidateBounds(*CompVal);
       }
-      type_resolution::StampCompParts(*CompVal, *sm->CurrentScope);
+      type_resolution::StampCompParts(*CompVal, *sm.CurrentScope);
       return;
     }
   }
@@ -213,7 +213,7 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   const auto checked = comp_generics::IsCompOperator(*CompVal) ? AstClone(CompVal) : nullptr;
   auto &target = checked != nullptr ? *checked : *CompVal;
   AnalyseCompExpr(target, sm, meta);
-  common_errors::RequirePrimary(target, *sm);
+  common_errors::RequirePrimary(target, sm);
 
   // A call keys as its spelling, so it is evaluated here, and the argument is the literal it folds to: "A[ct()]" is
   // "A[3_uz]".
@@ -227,11 +227,11 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   // ("n + 1") - with that parameter, so a copy of this argument
   // carried into another scope keeps naming it there, where the
   // same spelling may name another.
-  type_resolution::StampCompParts(*CompVal, *sm->CurrentScope);
+  type_resolution::StampCompParts(*CompVal, *sm.CurrentScope);
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseCompExpr(
-  ExpressionAst &value, ScopeManager *sm, CompilerMetaData *meta) const -> void {
+  ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) const -> void {
   // A comp argument is an expression of its own: nothing the
   // enclosing one set up - the return type a "ret" resolves
   // overloads against, an assignment target - applies to it. Its
@@ -241,10 +241,10 @@ auto spp::asts::GenericArgumentAst::AnalyseCompExpr(
   // forwarded as its list ("A[ns]", as "Tup[Ts]" is for a type
   // pack); one inside an expression is no value there.
   const auto _meta_guard = MetaGuard(meta);
-  meta->ReturnTypeOverloadResolverType = nullptr;
-  meta->ClearAssignmentTarget();
-  meta->AllowPackWhole = value.To<IdentifierAst>() != nullptr;
-  if (ExpectedCompType != nullptr) { meta->AssignmentTargetType = ExpectedCompType->ViewIn(*sm->CurrentScope); }
+  meta.ReturnTypeOverloadResolverType = nullptr;
+  meta.ClearAssignmentTarget();
+  meta.AllowPackWhole = value.To<IdentifierAst>() != nullptr;
+  if (ExpectedCompType != nullptr) { meta.AssignmentTargetType = ExpectedCompType->ViewIn(*sm.CurrentScope); }
   value.Stage7_AnalyseSemantics(sm, meta);
 }
 

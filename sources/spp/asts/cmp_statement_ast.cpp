@@ -97,7 +97,7 @@ auto spp::asts::CmpStatementAst::Clone() const -> Unique<Ast> {
   ast->_Ctx = _Ctx;
   ast->_Scope = _Scope;
   ast->_FromUseStatement = _FromUseStatement;
-  for (auto const &a : ast->Annotations) { a->SetAstCtx(ast.get()); }
+  for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
 
@@ -115,14 +115,14 @@ auto spp::asts::CmpStatementAst::ToString() const -> Str {
 }
 
 auto spp::asts::CmpStatementAst::Stage1_PreProcess(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // No pre-processing needed for cmp statements.
   Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->Stage1_PreProcess(this); }
+  for (auto const &a : Annotations) { a->Stage1_PreProcess(*this); }
 }
 
 auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   //
   for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
@@ -139,12 +139,12 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
     ? VariableKind::FnMock
     : VariableKind::Constant;
   _AliasSymbol = MakeShared<VariableSymbol>(
-    Name, Type, sm->CurrentScope, kind);
+    Name, Type, sm.CurrentScope, kind);
   memory_state::StateOf(
-    *sm->CurrentScope, *_AliasSymbol).InitializedBy(*this);
+    *sm.CurrentScope, *_AliasSymbol).InitializedBy(*this);
   _AliasSymbol->CompTimeValue = AstClone(Value);
   _AliasSymbol->Stmt = this;
-  sm->CurrentScope->AddVarSymbolCheckConflict(_AliasSymbol);
+  sm.CurrentScope->AddVarSymbolCheckConflict(_AliasSymbol);
 
   // Create a scope for the value. This provides a space for
   // the rhs expression to be placed into; it could be a "case"
@@ -152,29 +152,29 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
   // statement, like type statements get.
   auto scope_name = ScopeBlockName::FromParts(
     "cmp-stmt", {Name.get()}, PosStart());
-  sm->CreateAndMoveIntoNewScope(std::move(scope_name), nullptr);
+  sm.CreateAndMoveIntoNewScope(std::move(scope_name), Nullopt);
   Ast::Stage2_GenTopLvlScopes(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CmpStatementAst::Stage3_GenTopLvlAliases(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Nothing to alias, but the value's scope is still stepped
   // over, so that the walk stays in step with the tree.
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
   for (auto const &a : Annotations) { a->Stage3_GenTopLvlAliases(sm, meta); }
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CmpStatementAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   //
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
 
   // Resolve the type: a "use" import's is its target's qualified
   // name already.
@@ -185,61 +185,61 @@ auto spp::asts::CmpStatementAst::Stage4_ResolveDeclarations(
     // Todo: a class-typed "cmp" in a generic sup gets a global
     //  of the unbound "Unit[T=T]", which LLVM rejects as unsized
     //  SupCmpStatementGeneric.test_valid_class_typed_cmp_in_a_generic_sup.
-    Type = type_resolution::AnalyseWrittenType(*Type, *sm, *meta);
+    Type = type_resolution::AnalyseWrittenType(*Type, sm, meta);
     _AliasSymbol->Type = Type;
   }
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CmpStatementAst::Stage5_LoadSupScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
 
   if (_AliasSymbol != nullptr and not Type->IsCompilerGeneratedType()) {
     _AliasSymbol->VisibilityFrom = this;
   }
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CmpStatementAst::Stage6_PreAnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   // Nothing to pre-analyse, but the value's scope is still
   // stepped over.
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   //
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
 
   // The scopes "AnalyseAhead" built are where this walk would
   // have built them, so it only has to step past them.
   if (_Stage7 == _Stage7Progress::kAnalysedAhead) {
-    sm->SkipSubtree(sm->CurrentScope);
+    sm.SkipSubtree(*sm.CurrentScope);
     _Stage7 = _Stage7Progress::kDone;
   }
   else {
     _AnalyseValue(sm, meta);
   }
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CmpStatementAst::AnalyseAhead(
-  Ast const &site, ScopeManager const *sm, CompilerMetaData const *meta) -> void {
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
   // Analysed already, by the walk or ahead of it; before stage 6
   // ends, a value's types cannot be analysed yet.
   if (_Stage7 == _Stage7Progress::kAnalysedAhead or _Stage7 == _Stage7Progress::kDone) { return; }
-  if (meta->CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
+  if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
   RaiseIf<SppCompTimeConstantError>(
     _Stage7 == _Stage7Progress::kAnalysing,
     ERR_ARGS(site));
@@ -247,16 +247,16 @@ auto spp::asts::CmpStatementAst::AnalyseAhead(
   // The statement's scope is its own, so a walk standing on it is
   // where the stage 7 walk is once it has stepped in. Nothing of the
   // reader's metadata applies here.
-  auto tm = sm->NewManagerAt(_Scope);
+  auto tm = sm.NewManagerAt(FromPtr(_Scope));
   auto own_meta = CompilerMetaData();
   own_meta.CurrentStage = CompilerStage::kAnalyseSemantics;
-  own_meta.IsTestHarness = meta->IsTestHarness;
-  _AnalyseValue(&tm, &own_meta);
+  own_meta.IsTestHarness = meta.IsTestHarness;
+  _AnalyseValue(tm, own_meta);
   _Stage7 = _Stage7Progress::kAnalysedAhead;
 }
 
 auto spp::asts::CmpStatementAst::_AnalyseValue(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   _Stage7 = _Stage7Progress::kAnalysing;
 
@@ -264,29 +264,22 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   {
     const auto _meta_guard = MetaGuard(meta);
     // Todo: Add this to unit tests.
-    meta->ReturnTypeOverloadResolverType = MakeShared<TypeRef>(
-      TypeRef::Of(*Type, *sm->CurrentScope));
+    meta.ReturnTypeOverloadResolverType = MakeShared<TypeRef>(
+      TypeRef::Of(*Type, *sm.CurrentScope));
 
     // The declared type is the value's target, as a "let"'s is: an
     // array literal takes its element type from it.
-    meta->AssignmentTargetType = Type;
+    meta.AssignmentTargetType = Type;
     Value->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Check the value's type is the same as the given type;
   // it is only spelled out for the error.
   if (not IsFromUseStatement() and not type_compare::Assignable(
-    TypeRef::Of(*Type, *sm->CurrentScope), Value->InferTypeRef(sm, meta),
-    *sm->CurrentScope, *sm->CurrentScope)) {
+    TypeRef::Of(*Type, *sm.CurrentScope), Value->InferTypeRef(sm, meta),
+    *sm.CurrentScope, *sm.CurrentScope)) {
     const auto inferred_type = Value->InferType(sm, meta);
     Raise<SppTypeMismatchError>(ERR_ARGS(*Type, *Type, *Value, *inferred_type));
-  }
-
-  // A constant holds a value, which "Void" is not: there is nothing
-  // to fold into it or to emit as its global.
-  if (not IsFromUseStatement() and type_predicates::IsTypeVoid(
-    TypeRef::Of(*Type, *sm->CurrentScope), *sm->CurrentScope)) {
-    Raise<SppInvalidVoidValueError>(ERR_ARGS(*Value, "compile-time constant"));
   }
 
   // The value is folded, and its symbol takes the result, for any
@@ -296,57 +289,57 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   // as written, and read where it is used ("comp_generics::
   // FindCompMemberId", the folded static access).
   if (not Type->IsCompilerGeneratedType()) {
-    const auto var_sym = sm->CurrentScope->FindVarSymbol(Name.get());
-    if (not analyse::scopes::IsClosedCompId(sm->CurrentScope->CompIdOf(*Value))) {
+    const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
+    if (not analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*Value))) {
       var_sym->CompTimeValue = AstClone(Value);
     }
     else {
-      _FoldedValue = analyse::utils::comp_generics::EvaluateIn(*Value, sm->CurrentScope, sm, meta);
+      _FoldedValue = analyse::utils::comp_generics::EvaluateIn(*Value, *sm.CurrentScope, sm, meta);
       var_sym->CompTimeValue = AstClone(_FoldedValue);
 
       // Use the hook to record information for the resolution and
       // completion plugin.
       lsp::resolution_index::RecordCompTimeValue(
-        *Name, *sm, *meta, _FoldedValue != nullptr ? _FoldedValue->ToString() : Str());
+        *Name, sm, meta, _FoldedValue != nullptr ? _FoldedValue->ToString() : Str());
     }
   }
   _Stage7 = _Stage7Progress::kDone;
 }
 
 auto spp::asts::CmpStatementAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the type.
   IMPORT_UTILS;
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
   {
     // The value is checked as a body of its own, in a flow of its
     // own, as a function's is: its "case" branches and short-circuit
     // operands snapshot and join states, which needs a flow, and a
     // module-level statement is in no body's.
-    const auto _flow = memory_state::BodyFlow(*sm->CurrentScope);
+    const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
     {
       // Evaluated at compile time: what the value makes never
       // exists at run time.
       const auto _meta_guard = MetaGuard(meta);
-      meta->InCompTimeValue = true;
+      meta.InCompTimeValue = true;
       Value->Stage8_CheckMemory(sm, meta);
     }
-    mem_utils::ValidateSymbolMemory(*Value, *Value, *sm, meta);
+    mem_utils::ValidateSymbolMemory(*Value, *Value, sm, meta);
   }
 
   // The value is checked as it was analysed, and is the folded one
   // from here on.
   if (_FoldedValue != nullptr) { Value = std::move(_FoldedValue); }
   if (not _FromUseStatement) {
-    const auto var_sym = sm->CurrentScope->FindVarSymbol(Name.get());
+    const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
     var_sym->CompTimeValue = AstClone(Value);
   }
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // A "cmp" generic parameter builds one of these on the
   // spot to get its storage allocated and calls only this
@@ -354,8 +347,8 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
   // into. Ignore scope logic in that case.
   const auto owns_scope = _Scope != nullptr;
   if (owns_scope) {
-    sm->MoveToNextScope();
-    SPP_ASSERT(sm->CurrentScope == _Scope);
+    sm.MoveToNextScope();
+    SPP_ASSERT(sm.CurrentScope == _Scope);
   }
 
   // A type with no layout ("T" in an uninstantiated "sup"
@@ -363,23 +356,23 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
   // written in terms of such a parameter ("Unit[T]"). Nor has a
   // value naming such a parameter ("k + 1_uz", Stage 7). The
   // use site folds the value instead.
-  if (not type_predicates::IsTypeConcrete(*Type, *sm->CurrentScope)
-    or (Value != nullptr and not analyse::scopes::IsClosedCompId(sm->CurrentScope->CompIdOf(*Value)))) {
+  if (not type_predicates::IsTypeConcrete(*Type, *sm.CurrentScope)
+    or (Value != nullptr and not analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*Value)))) {
     if (owns_scope) {
-      sm->SkipSubtree(sm->CurrentScope);
-      sm->MoveOutOfCurrentScope();
+      sm.SkipSubtree(*sm.CurrentScope);
+      sm.MoveOutOfCurrentScope();
     }
     return nullptr;
   }
-  const auto llvm_type = codegen::GetLlvmTypeOf(TypeRef::Of(*Type, *sm->CurrentScope), ctx);
+  const auto llvm_type = codegen::GetLlvmTypeOf(TypeRef::Of(*Type, *sm.CurrentScope), ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
   // Generate the value in a constant context. A "cmp" generic
   // parameter reaches here through a placeholder with no "Value"
   // of its own, so what it was bound to has to be read back
   // off the symbol the instantiation's own scope registered.
-  ctx->InConstantContext = true;
-  const auto var_sym = sm->CurrentScope->FindVarSymbol(Name.get());
+  ctx.InConstantContext = true;
+  const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
   const auto generic_val = Value == nullptr ? var_sym->BoundCompVal() : nullptr;
 
   // A binding that is still a name stands for another parameter
@@ -402,9 +395,9 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
     // "cmp m") names another constant, which may be a comp generic
     // with no storage at all - so it is folded, not generated.
     if (generic_val != nullptr or bound_val->To<IdentifierAst>() != nullptr) {
-      auto tm = sm->NewManagerAt(sm->CurrentScope);
-      bound_val->EvaluateCompTime(&tm, meta);
-      if (const auto folded = std::move(meta->CompTimeResult); folded != nullptr and folded->To<IdentifierAst>() ==
+      auto tm = sm.NewManagerAt(FromPtr(sm.CurrentScope));
+      bound_val->EvaluateCompTime(tm, meta);
+      if (const auto folded = std::move(meta.CompTimeResult); folded != nullptr and folded->To<IdentifierAst>() ==
         nullptr) {
         return folded->Stage11_CodeGen(sm, meta, ctx);
       }
@@ -426,18 +419,18 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
   const auto generated = Value != nullptr and bound_val != nullptr ? bound_val->To<ExpressionAst>() : nullptr;
   const auto coerced_val = generated != nullptr
     ? codegen::CoerceToSlot(
-      val, TypeRef::Of(*Type, *sm->CurrentScope), generated->InferTypeRef(sm, meta), *sm, "cmp.coerce", ctx)
+      val, TypeRef::Of(*Type, *sm.CurrentScope), generated->InferTypeRef(sm, meta), sm, "cmp.coerce", ctx)
     : val;
-  ctx->InConstantContext = false;
+  ctx.InConstantContext = false;
 
   // Create the global variable for the constant.
   const auto llvm_global_var = new llvm::GlobalVariable(
-    *ctx->Module, coerced_val->getType(), true, llvm::GlobalValue::ExternalLinkage,
+    *ctx.Module, coerced_val->getType(), true, llvm::GlobalValue::ExternalLinkage,
     llvm::cast<llvm::Constant>(coerced_val),
-    codegen::mangle::MangleCmpName(*sm->CurrentScope, *this));
+    codegen::mangle::MangleCmpName(*sm.CurrentScope, *this));
 
   if (coerced_val->getType() != llvm_type) {
-    llvm_global_var->setAlignment(ctx->Module->getDataLayout().getABITypeAlign(llvm_type));
+    llvm_global_var->setAlignment(ctx.Module->getDataLayout().getABITypeAlign(llvm_type));
     var_sym->LlvmInfo->ValueType = llvm_type;
   }
 
@@ -447,23 +440,23 @@ auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
   // value owns are stepped over rather than walked.
   var_sym->LlvmInfo->Alloca = llvm_global_var;
   if (owns_scope) {
-    sm->SkipSubtree(sm->CurrentScope);
-    sm->MoveOutOfCurrentScope();
+    sm.SkipSubtree(*sm.CurrentScope);
+    sm.MoveOutOfCurrentScope();
   }
   return nullptr;
 }
 
 auto spp::asts::CmpStatementAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *, codegen::LlvmCtx *) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &) -> llvm::Value* {
   // Everything a "cmp" statement emits was already emitted by
   // stage 10, but the scope stage 2 gave it (and the scopes its
   // value owns) still have to be stepped over here, or every
   // sibling after it walks into the wrong scope.
   if (_Scope != nullptr) {
-    sm->MoveToNextScope();
-    SPP_ASSERT(sm->CurrentScope == _Scope);
-    sm->SkipSubtree(sm->CurrentScope);
-    sm->MoveOutOfCurrentScope();
+    sm.MoveToNextScope();
+    SPP_ASSERT(sm.CurrentScope == _Scope);
+    sm.SkipSubtree(*sm.CurrentScope);
+    sm.MoveOutOfCurrentScope();
   }
   return nullptr;
 }

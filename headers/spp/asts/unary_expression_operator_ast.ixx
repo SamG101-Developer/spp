@@ -8,6 +8,7 @@ import spp.utils.types;
 import std;
 
 use_common(UnaryExpressionOperatorAst);
+use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TypeAst);
@@ -17,6 +18,10 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAst : Ast, mixins::TypeInfe
   /// set for an operator that rebuilds its operand
   /// ("RebuildsOperand").
   Unique<ExpressionAst> WrittenOperand;
+
+  /// The operand the operator applies to: its expression's "Expr",
+  /// not owned, set when the expression is built.
+  ExpressionAst *Operand = nullptr;
 
   UnaryExpressionOperatorAst();
 
@@ -34,4 +39,7 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAst : Ast, mixins::TypeInfe
   /// the expression walking it first. An operator that rebuilds its
   /// operand always does.
   SPP_ATTR_NODISCARD virtual auto WalksOperand() const -> bool;
+
+  SPP_ATTR_NODISCARD virtual auto ReadExpr(
+    ExprSubst const &sub) const -> Unique<UnaryExpressionOperatorAst>;
 };

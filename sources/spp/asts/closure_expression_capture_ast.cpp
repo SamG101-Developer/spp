@@ -32,7 +32,7 @@ auto spp::asts::ClosureExpressionCaptureAst::ConsumesCapture(
   // have their own. Anything else, a borrow variable included, is
   // moved in ("TypeRef::IsCopy").
   if (Conv != nullptr) { return false; }
-  const auto sym = scope.FindVarSymbol(Val->To<IdentifierAst>());
+  const auto sym = scope.FindVarSymbol(FromPtr(Val->To<IdentifierAst>()));
   return sym == nullptr or sym->IsBorrow() or not sym->TypeRefIn(scope).IsCopy();
 }
 

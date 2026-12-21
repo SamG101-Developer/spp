@@ -132,6 +132,23 @@ paths = [
 ]
 include = ["toolchain"]
 
+[gate.fuzz]
+paths = [
+  "headers/spp/lex/*",
+  "headers/spp/parse/*",
+  "sources/spp/lex/*",
+  "sources/spp/parse/*",
+  "tests/fuzz/*",
+  "cmake/Runtime.cmake",
+  ".github/workflows/pr.yaml",
+  ".github/workflows/_fuzz.yaml",
+  ".github/actions/compile/*",
+  ".github/scripts/build/*",
+  ".github/scripts/test/fuzz.sh",
+]
+include = ["toolchain"]
+code = false
+
 [gate.version]
 paths = ["VERSION"]
 code = false

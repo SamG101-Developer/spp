@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos
 
 # End-to-end check of the float checks ("[binary.codegen] float_checks"): a
 # float operation that makes up a value ends the process through the one abort

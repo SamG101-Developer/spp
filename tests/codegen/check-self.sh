@@ -4,17 +4,24 @@
 # End-to-end check of "spp self install", "spp self update" and "spp self uninstall" (cli_self.cpp), on Linux, macOS
 # and Windows (Git Bash). The update runs against a local release server laid out as GitHub's (SPP_UPDATE_BASE_URL):
 # "releases/latest" redirecting to "releases/tag/v<latest>", and each tag's assets under "releases/download/v<version>/"
-# (spp-<label>.zip, packed by the release pipeline's pack.py, and SHA256SUMS). A release's spp is a stand-in: a copy of
-# this spp with marker bytes after it, which runs the same and is told apart by its bytes. A copy of spp is updated in
-# a scratch directory, and asserts:
-#   - with the latest release the same version as it, it says so and is left as it is;
+# (spp-<label>.zip, packed by the release pipeline's collect.py, and SHA256SUMS). A release's spp is a stand-in: a copy
+# of this spp with marker bytes after it, which runs the same and is told apart by its bytes. A copy of spp is updated
+# in a scratch directory, and asserts:
+#   - with the latest release the same version as it, it says so and is left as it is (not when it is a pre-release,
+#     which is never the latest);
 #   - with a newer one, it is replaced by the zip's spp, which runs, and nothing is left beside it (on Windows, the old
 #     one moved aside as spp.exe.old, gone once the new one has run);
 #   - with a zip that does not match SHA256SUMS, it refuses and is left as it is;
 #   - in a directory it cannot write to, it says so and is left as it is (not on Windows, where chmod cannot deny it);
 #   - with an older latest release, it says it is newer and is left as it is;
+#   - a newer pre-release is not taken by a plain update (releases/latest skips pre-releases, as GitHub's does), but
+#     "--version" installs it; a release is newer than its own pre-releases, which "Updating"/"Downgrading" shows;
+#   - "--pre-release" takes the newest release in releases.atom, pre-releases included: a newer pre-release, then its
+#     release once that is out; a link inside the feed's escaped release notes is not taken; with "--version" it is
+#     refused;
 #   - with "--version", the release named is installed whatever the latest is, and one before 0.7.0, one with no
-#     release, the running one and a malformed one are each refused (or said to be current) and change nothing;
+#     release, the running one and malformed ones ("v" prefix, build metadata, a leading zero, not a version) are each
+#     refused (or said to be current) and change nothing;
 #   - "spp self uninstall" removes the copy only once confirmed: with no answer, or "n", it is kept; with "y", or
 #     "--yes", it is removed (on Windows, moved aside and deleted once it has exited) and the projects' "vcs" and "out"
 #     named as left; in a directory it cannot write to, it is refused and kept (not on Windows);
@@ -58,8 +65,11 @@ native() {
     if [[ "${PLATFORM}" == windows ]]; then cygpath -w "$1"; else printf '%s\n' "$1"; fi
 }
 
-CURRENT="$("${SPP}" version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
-readonly CURRENT
+# This spp's version as it prints it ("SPP version 1.0.0-rc.1"), pre-release and all; and the release it precedes or
+# is ("1.0.0").
+CURRENT="$("${SPP}" version | sed -n 's/^SPP version //p')"
+CURRENT_RELEASE="${CURRENT%%-*}"
+readonly CURRENT CURRENT_RELEASE
 SERVED="${WORK}/served"
 INSTALL="${WORK}/install"
 mkdir -p "${SERVED}" "${INSTALL}"
@@ -68,7 +78,8 @@ mkdir -p "${SERVED}" "${INSTALL}"
 # the bytes after it break the signature that arm64 requires.
 stand_in() { printf '%s\n' "${WORK}/stage-$1/spp${EXE}"; }
 
-# A release of "version" (zip and SHA256SUMS), made the latest; "corrupt" lists a wrong sha256.
+# A release of "version" (zip and SHA256SUMS), made the latest unless it is a pre-release: GitHub's releases/latest
+# skips those (publish.sh marks them). "corrupt" lists a wrong sha256.
 publish() {
     local version="$1" corrupt="${2:-}"
     local tag="${SERVED}/releases/download/v${version}" binary
@@ -78,8 +89,13 @@ publish() {
     cp "${SPP}" "${binary}"
     printf 'spp-stand-in %s' "${version}" >> "${binary}"
     [[ "${PLATFORM}" == macos ]] && codesign --force --sign - "${binary}" > /dev/null 2>&1
-    "${PY}" "$(native "${ROOT}/.github/scripts/release/pack.py")" "$(native "${tag}/spp-${LABEL}.zip")" \
-        "$(native "${binary}")" > /dev/null
+    "${PY}" - "$(native "${ROOT}/.github/scripts/release")" "$(native "${tag}/spp-${LABEL}.zip")" \
+        "$(native "${binary}")" > /dev/null << 'PY'
+import pathlib, sys
+sys.path.insert(0, sys.argv[1])
+from collect import pack
+pack(pathlib.Path(sys.argv[2]), [pathlib.Path(sys.argv[3])])
+PY
     "${PY}" - "$(native "${tag}")" "spp-${LABEL}.zip" "${corrupt}" << 'PY'
 import hashlib, pathlib, sys
 tag, name, corrupt = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -88,10 +104,11 @@ if corrupt:
     digest = "0" * 8 + digest[8:]
 (tag / "SHA256SUMS").write_bytes(f"{digest}  {name}\n".encode())
 PY
-    echo "${version}" > "${SERVED}/latest"
+    [[ "${version}" == *-* ]] || echo "${version}" > "${SERVED}/latest"
 }
 
-# The server: GitHub's redirect for "latest" (re-read from SERVED/latest on each request), the files under it.
+# The server: GitHub's redirect for "latest" (re-read from SERVED/latest on each request), its releases.atom (every
+# release published, pre-releases included, and escaped notes linking a release that does not exist), the files.
 cat > "${WORK}/server.py" << 'PY'
 import http.server, os, sys
 root = sys.argv[1]
@@ -101,8 +118,13 @@ class Releases(http.server.SimpleHTTPRequestHandler):
     def redirect_latest(self):
         if self.path.rstrip("/") != "/releases/latest":
             return False
-        with open(os.path.join(root, "latest")) as f:
-            latest = f.read().strip()
+        # No latest release (only pre-releases published): GitHub answers 404.
+        try:
+            with open(os.path.join(root, "latest")) as f:
+                latest = f.read().strip()
+        except FileNotFoundError:
+            self.send_error(404)
+            return True
         self.send_response(302)
         self.send_header("Location", f"/releases/tag/v{latest}")
         self.end_headers()
@@ -116,11 +138,30 @@ class Releases(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
         return True
+    def atom(self):
+        if self.path.rstrip("/") != "/releases.atom":
+            return False
+        download = os.path.join(root, "releases", "download")
+        tags = sorted(os.listdir(download)) if os.path.isdir(download) else []
+        base = f"http://{self.headers['Host']}"
+        notes = '<content type="html">&lt;a href=&quot;/releases/tag/v99999.0.0&quot;&gt;next&lt;/a&gt;</content>'
+        entries = "".join(
+            f'<entry><link rel="alternate" type="text/html" href="{base}/releases/tag/{tag}"/>{notes}</entry>'
+            for tag in tags)
+        body = f'<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">{entries}</feed>'
+        data = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/atom+xml")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command == "GET":
+            self.wfile.write(data)
+        return True
     def do_HEAD(self):
-        if not (self.redirect_latest() or self.tag_page()):
+        if not (self.redirect_latest() or self.tag_page() or self.atom()):
             super().do_HEAD()
     def do_GET(self):
-        if not (self.redirect_latest() or self.tag_page()):
+        if not (self.redirect_latest() or self.tag_page() or self.atom()):
             super().do_GET()
     def log_message(self, *args):
         pass
@@ -193,14 +234,18 @@ fi
 
 if [[ "${HAS_RELEASE}" == true ]]; then
     install_copy
-    publish "${CURRENT}"
-    update "${WORK}/same.log"
-    if (( RC != 0 )) || ! grep -qF "is the latest release" "${WORK}/same.log"; then
-        fail "the latest release: exit ${RC}, not said to be the latest" "${WORK}/same.log"
-    elif ! unchanged; then
-        fail "the latest release: the binary changed"
+    if [[ "${CURRENT}" == *-* ]]; then
+        echo "skip  the latest release: this spp is a pre-release (${CURRENT}), which is never the latest"
     else
-        ok "the latest release (${CURRENT}): said so, left as it is"
+        publish "${CURRENT}"
+        update "${WORK}/same.log"
+        if (( RC != 0 )) || ! grep -qF "is the latest release" "${WORK}/same.log"; then
+            fail "the latest release: exit ${RC}, not said to be the latest" "${WORK}/same.log"
+        elif ! unchanged; then
+            fail "the latest release: the binary changed"
+        else
+            ok "the latest release (${CURRENT}): said so, left as it is"
+        fi
     fi
 
     publish 999.0.0
@@ -261,22 +306,81 @@ if [[ "${HAS_RELEASE}" == true ]]; then
         ok "an older latest release (0.0.1): said this one is newer, left as it is"
     fi
 
-    # "--version": the release named, not the latest.
+    # A newer pre-release is not the latest: a plain update stays put.
     install_copy
-    publish 999.1.0
-    publish "${CURRENT}"
-    update "${WORK}/named.log" --version 999.1.0
-    if (( RC != 0 )); then
-        fail "--version 999.1.0: exit ${RC}" "${WORK}/named.log"
-    elif ! replaced_by 999.1.0; then
-        fail "--version 999.1.0: the binary in place is not that release's" "${WORK}/named.log"
+    publish 0.0.1
+    publish 999.2.0-rc.1
+    update "${WORK}/pre-latest.log"
+    if (( RC != 0 )) || ! grep -qF "is newer than the latest release (0.0.1)" "${WORK}/pre-latest.log"; then
+        fail "a newer pre-release: exit ${RC}, or a plain update did not keep to 0.0.1" "${WORK}/pre-latest.log"
+    elif ! unchanged; then
+        fail "a newer pre-release: a plain update installed it"
     else
-        ok "--version 999.1.0, with ${CURRENT} the latest: that release installed"
+        ok "a newer pre-release (999.2.0-rc.1): not taken by a plain update, left as it is"
+    fi
+
+    # "--version": the release named, not the latest; a pre-release too.
+    for asked in 999.1.0 999.2.0-rc.1; do
+        install_copy
+        publish "${asked}"
+        publish 0.0.1
+        update "${WORK}/named.log" --version "${asked}"
+        if (( RC != 0 )) || ! grep -qF "Updating spp ${CURRENT} to ${asked}" "${WORK}/named.log"; then
+            fail "--version ${asked}: exit ${RC}, or not said to be an update" "${WORK}/named.log"
+        elif ! replaced_by "${asked}"; then
+            fail "--version ${asked}: the binary in place is not that release's" "${WORK}/named.log"
+        else
+            ok "--version ${asked}, with 0.0.1 the latest: that release installed"
+        fi
+    done
+
+    # A release is newer than its pre-releases: from a pre-release spp, its release is an update; from a release, a
+    # pre-release of it is a downgrade.
+    if [[ "${CURRENT}" == *-* ]]; then
+        asked="${CURRENT_RELEASE}" said="Updating spp ${CURRENT} to ${CURRENT_RELEASE}"
+    else
+        asked="${CURRENT}-rc.1" said="Downgrading spp ${CURRENT} to ${CURRENT}-rc.1"
+    fi
+    install_copy
+    publish "${asked}"
+    publish 0.0.1
+    update "${WORK}/order.log" --version "${asked}"
+    if (( RC != 0 )) || ! grep -qF "${said}" "${WORK}/order.log"; then
+        fail "--version ${asked}: exit ${RC}, or does not say \"${said}\"" "${WORK}/order.log"
+    elif ! replaced_by "${asked}"; then
+        fail "--version ${asked}: the binary in place is not that release's" "${WORK}/order.log"
+    else
+        ok "--version ${asked}: \"${said}\", installed"
+    fi
+
+    # "--pre-release": the newest release, pre-releases included; above every release published so far.
+    for asked in 999.9.0-rc.1 999.9.0; do
+        install_copy
+        publish "${asked}"
+        update "${WORK}/pre.log" --pre-release
+        if (( RC != 0 )) || ! grep -qF "Updating spp ${CURRENT} to ${asked}" "${WORK}/pre.log"; then
+            fail "--pre-release, newest ${asked}: exit ${RC}, or not said to be an update to it" "${WORK}/pre.log"
+        elif ! replaced_by "${asked}"; then
+            fail "--pre-release, newest ${asked}: the binary in place is not that release's" "${WORK}/pre.log"
+        else
+            ok "--pre-release, newest ${asked}: that release installed"
+        fi
+    done
+
+    install_copy
+    update "${WORK}/pre-version.log" --pre-release --version 999.1.0
+    if (( RC == 0 )) || ! grep -qF "excludes" "${WORK}/pre-version.log"; then
+        fail "--pre-release with --version: exit ${RC}, not refused" "${WORK}/pre-version.log"
+    elif ! unchanged; then
+        fail "--pre-release with --version: the binary changed"
+    else
+        ok "--pre-release with --version: refused, left as it is"
     fi
 
     # Each refused (or already current), the binary left as it is.
     for entry in "0.6.0|predates 0.7.0" "888.0.0|there is no release 888.0.0" \
-        "${CURRENT}|already the version asked for" "abc|is not a version"; do
+        "${CURRENT}|already the version asked for" "abc|is not a version" "v${CURRENT}|is not a version" \
+        "1.0.0+build|is not a version" "1.0.0-alpha.01|is not a version"; do
         asked="${entry%%|*}" said="${entry#*|}"
         install_copy
         update "${WORK}/asked.log" --version "${asked}"

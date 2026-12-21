@@ -183,13 +183,13 @@ auto spp::compiler::Compiler::Compile() -> bool {
     /// scopes, and then the type-alias scopes. At this point, all core type
     /// information (non-monomorphized) is known.
     _Boot->Stage1_PreProcess(
-      next_bar(), *_Modules, nullptr);
+      next_bar(), *_Modules, Nullopt);
     _Boot->Stage2_GenTopLvlScopes(
-      next_bar(), *_Modules, _ScopeManager.get());
+      next_bar(), *_Modules, *_ScopeManager);
     analyse::utils::type_resolution::StampPrecompiledTemplates(
       *_ScopeManager->GlobalScope());
     _Boot->Stage3_GenTopLvlAliases(
-      next_bar(), *_Modules, _ScopeManager.get());
+      next_bar(), *_Modules, *_ScopeManager);
     analyse::utils::type_resolution::StampPrecompiledTypes(
       *_ScopeManager->GlobalScope());
 
@@ -197,17 +197,17 @@ auto spp::compiler::Compiler::Compile() -> bool {
     // checker. After this stage, no more semantic errors can be raised, and
     // provided bug-free codegen, IR should execute safely.
     _Boot->Stage4_ResolveDeclarations(
-      next_bar(), *_Modules, _ScopeManager.get());
+      next_bar(), *_Modules, *_ScopeManager);
     _Boot->Stage5_LoadSupScopes(
-      next_bar(), *_Modules, _ScopeManager.get());
+      next_bar(), *_Modules, *_ScopeManager);
     _Boot->Stage5_5_AttachSupScopes(
-      next_bar(), _ScopeManager.get());
+      next_bar(), *_ScopeManager);
     _Boot->Stage6_PreAnalyseSemantics(
-      next_bar(), *_Modules, _ScopeManager.get());
+      next_bar(), *_Modules, *_ScopeManager);
     _Boot->Stage7_AnalyseSemantics(
-      next_bar(), *_Modules, is_exe, _ScopeManager.get());
+      next_bar(), *_Modules, is_exe, *_ScopeManager);
     _Boot->Stage8_CheckMemory(
-      next_bar(), *_Modules, _ScopeManager.get());
+      next_bar(), *_Modules, *_ScopeManager);
     CollectCompTimeConstants();
 
     // Builds that are "analyse only" (IDEA indexing), or have errors, stop
@@ -221,11 +221,11 @@ auto spp::compiler::Compiler::Compile() -> bool {
     // determined by the state of the LTO.
     else {
       _Boot->Stage9_5_Monomorphise(
-        next_bar(), *_Modules, _ScopeManager.get());
+        next_bar(), *_Modules, *_ScopeManager);
       _Boot->Stage10_PreCodeGen(
-        next_bar(), *_Modules, _ScopeManager.get());
+        next_bar(), *_Modules, *_ScopeManager);
       built = _Boot->Stage11_CodeGen(
-        next_bar(), *_Modules, _ScopeManager.get(),
+        next_bar(), *_Modules, *_ScopeManager,
         _Mode == BuildMode::REL ? 3u : 0u);
     }
 #if !SPP_DEBUG
@@ -298,7 +298,7 @@ auto spp::compiler::Compiler::CollectCompTimeConstants() -> void {
 
   // Comp-time resolution replaces a "cmp" statement's value with the literal it
   // resolved to, so the module's own ast is the record of what was computed.
-  for (const auto member : asts::AstBody((*main_module)->ModuleAst.get())) {
+  for (const auto member : asts::AstBody(FromPtr((*main_module)->ModuleAst.get()))) {
     const auto cmp = member->To<asts::CmpStatementAst>();
     if (cmp == nullptr or cmp->Value == nullptr) { continue; }
 

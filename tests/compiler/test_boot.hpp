@@ -26,3 +26,12 @@ auto EnsureTempProject(bool refresh = false) -> bool;
  * test can check what comp-time resolution computed rather than merely that it finished; see SPP_TEST_CMP_VALUES.
  */
 auto build_temp_project(spp::Str code, bool add_main = true) -> spp::Map<spp::Str, spp::Str>;
+
+/**
+ * Compile one module of code that should be rejected, and return the message its error carried as it left the compile,
+ * without asking for it: "what" renders a message on first use, so it cannot tell a message rendered in time from one
+ * rendered afterwards, from whatever the compile left behind.
+ * @param code The module source; an empty "main" is prepended.
+ * @return The escaping error's message as it was rendered, empty if it was not; no value if the compile succeeded.
+ */
+auto rejected_error_message(spp::Str code) -> spp::Opt<spp::Str>;

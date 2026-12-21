@@ -29,11 +29,14 @@ QUALIFIED_DEF = re.compile(r"^(?:auto\s+|[\w:<>*&]+\s+)?((?:\w+(?:<[^<>]*>)?::)+
 ALLOW = "allow(impl-unit-alias)"
 
 # A member reached through a value whose type another module defines, and that module: one the file, its interface,
-# or the module itself has to import. The AST cast idiom ("->Op->As<"), so another library's "Op" is not caught, and
-# a field read through the analysis metadata ("meta->CompTimeResult").
+# or the module itself has to import. The AST cast idiom ("->Op->As<"), so another library's "Op" is not caught, a
+# field read through the analysis metadata ("meta->CompTimeResult"), and a symbol's type name ("FqName()->ToString()",
+# an alias's "->Written->").
 MEMBER_MODULES = (
     (re.compile(r"(?:->|\.)Op->(?:As|To)<"), "spp.asts.postfix_expression_operator_ast"),
     (re.compile(r"(?<![\w.>])meta->\w"), "spp.asts.meta.compiler_meta_data"),
+    (re.compile(r"(?:FqName\(\)|->Written)->\w"), "spp.asts.type_ast"),
+    (re.compile(r"(?<!\w)annotation(?:\.|->)Name->\w"), "spp.asts.expression_ast"),
 )
 IMPORT = re.compile(r"^\s*(?:export\s+)?import\s+([\w.]+)\s*;", re.M)
 MODULE = re.compile(r"^\s*export\s+module\s+([\w.]+)\s*;", re.M)

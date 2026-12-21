@@ -220,14 +220,14 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeRef {
 private:
   /// The one way to a reference with a type: "resolved" is what the
   /// lookup found, "id" its identity where it was found.
-  TypeRef(TypeSymbol *resolved, TypeId id, ConventionTag conv, bool never);
+  TypeRef(Opt<TypeSymbol&> resolved, TypeId id, ConventionTag conv, bool never);
 
   /// A reference to what "id" names where "scope" reads it: the
   /// symbol filed under it; else as "missing" says - none, "open"
   /// (the open instantiation a lookup reached), or made there
   /// first from "open" when it can be, else "open".
   static auto FromId(
-    Scope const &scope, TypeId id, TypeSymbol *open, ConventionTag conv, bool never,
+    Scope const &scope, TypeId id, Opt<TypeSymbol&> open, ConventionTag conv, bool never,
     OnMissing missing = OnMissing::Make) -> TypeRef;
 };
 
@@ -975,7 +975,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// the one "written" with it, else a binding's own ("T"
   /// bound to "&mut Str" is held as "&mut Str"), else by value.
   SPP_ATTR_NODISCARD auto HeldConvention(
-    TypeAst const *written = nullptr) const -> ConventionTag;
+    Opt<TypeAst const&> written = Nullopt) const -> ConventionTag;
 
   /// Discard this symbol's cached fully qualified name. Needed
   /// when the "LinkedScope" is re-pointed after the symbol has

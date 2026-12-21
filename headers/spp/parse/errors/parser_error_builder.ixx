@@ -7,6 +7,7 @@ import spp.utils.error_formatter;
 import spp.utils.errors;
 import spp.utils.types;
 import genex;
+import magic_enum;
 import std;
 
 namespace spp::parse::errors {
@@ -47,7 +48,8 @@ SPP_EXP_CLS template <typename T>
 struct spp::parse::errors::SyntacticErrorBuilder final : utils::errors::AbstractErrorBuilder<T> {
   std::size_t Pos = 0;
 
-  Set<lex::SppTokenType> Tokens = {};
+  /// The token kinds expected at "Pos", by value: set on every failed token, read once if the parse fails.
+  std::bitset<magic_enum::enum_count<lex::SppTokenType>()> Tokens;
 
   SPP_ATTR_COLD SyntacticErrorBuilder() = default;
   ~SyntacticErrorBuilder() override = default;
@@ -59,13 +61,12 @@ struct spp::parse::errors::SyntacticErrorBuilder final : utils::errors::Abstract
     using namespace std::string_literals;
 
     // Everything the parser could have accepted here, which it
-    // collected as it failed each alternative in turn. Sorted,
-    // and not in the order they arrive: the set is unordered,
-    // so the same failure would otherwise name them differently
-    // from one run to the next.
+    // collected as it failed each alternative in turn. Sorted by
+    // name, since several kinds share one.
     auto token_names = Vec<Str>();
-    for (auto const &token : Tokens) {
-      auto name = TokenTypeForMessage(token);
+    for (auto i = 0uz; i < Tokens.size(); ++i) {
+      if (not Tokens.test(i)) { continue; }
+      auto name = TokenTypeForMessage(static_cast<lex::SppTokenType>(i));
       if (name.empty()) { continue; }
       if (genex::contains(token_names, name)) { continue; }
       token_names.emplace_back(std::move(name));

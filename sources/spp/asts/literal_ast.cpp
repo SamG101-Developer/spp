@@ -4,6 +4,7 @@ module;
 module spp.asts.literal_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
@@ -24,16 +25,17 @@ auto spp::asts::LiteralAst::IsAllowedInDefault() const -> bool {
 }
 
 auto spp::asts::LiteralAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
-  meta->CompTimeResult = AstClone(this);
+  ScopeManager &, CompilerMetaData &meta) -> void {
+  meta.CompTimeResult = AstClone(this);
 }
 
 auto spp::asts::LiteralAst::_CompTimeElems(
-  Vec<Unique<ExpressionAst>> const &elems, ScopeManager *sm, CompilerMetaData *meta) -> Vec<Unique<ExpressionAst>> {
+  Vec<Unique<ExpressionAst>> const &elems, ScopeManager &sm, CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>> {
   auto out = Vec<Unique<ExpressionAst>>();
   for (auto const &elem : elems) {
     elem->EvaluateCompTime(sm, meta);
-    out.emplace_back(std::move(meta->CompTimeResult));
+    SPP_ASSERT(meta.CompTimeResult != nullptr);
+    out.emplace_back(std::move(meta.CompTimeResult));
   }
   return out;
 }

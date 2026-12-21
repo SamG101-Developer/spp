@@ -37,9 +37,18 @@ namespace spp::analyse::utils::operator_desugaring {
     {lex::SppTokenType::TK_BIT_AND_ASSIGN, "bit_and_assign"},
     {lex::SppTokenType::TK_BIT_SHL_ASSIGN, "bit_shl_assign"},
     {lex::SppTokenType::TK_BIT_SHR_ASSIGN, "bit_shr_assign"},
-    {lex::SppTokenType::TK_ADD_ASSIGN, "add_assign"}, {lex::SppTokenType::TK_SUB_ASSIGN, "sub_assign"},
-    {lex::SppTokenType::TK_MUL_ASSIGN, "mul_assign"}, {lex::SppTokenType::TK_DIV_ASSIGN, "div_assign"},
-    {lex::SppTokenType::TK_REM_ASSIGN, "rem_assign"}, {lex::SppTokenType::TK_POW_ASSIGN, "pow_assign"}
+    {lex::SppTokenType::TK_ADD_ASSIGN, "add_assign"},
+    {lex::SppTokenType::TK_SUB_ASSIGN, "sub_assign"},
+    {lex::SppTokenType::TK_MUL_ASSIGN, "mul_assign"},
+    {lex::SppTokenType::TK_DIV_ASSIGN, "div_assign"},
+    {lex::SppTokenType::TK_REM_ASSIGN, "rem_assign"},
+    {lex::SppTokenType::TK_POW_ASSIGN, "pow_assign"}
+  };
+
+  /// A mapping of the unary operators to the appropriate
+  /// method names from the operator overloading classes.
+  SPP_EXP_CLS const auto kUnMethods = Map<lex::SppTokenType, Str>{
+    {lex::SppTokenType::TK_BIT_NOT, "bit_not"}
   };
 
   /// The list of binary comparison operators, used during
@@ -62,8 +71,8 @@ namespace spp::analyse::utils::operator_desugaring {
   /// given back as it is.
   SPP_EXP_FUN auto LowerComparisonChain(
     BinaryExpressionAst &bin_expr,
-    ScopeManager *sm,
-    CompilerMetaData *meta,
+    ScopeManager &sm,
+    CompilerMetaData &meta,
     Vec<Unique<LetStatementInitializedAst>> &temps)
     -> Unique<BinaryExpressionAst>;
 
@@ -73,8 +82,8 @@ namespace spp::analyse::utils::operator_desugaring {
   /// "S32::add(a, b)" or whatever the type is.
   SPP_EXP_FUN auto ConvertBinExprToFnCall(
     BinaryExpressionAst &bin_expr,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> Unique<PostfixExpressionAst>;
 
   /// Convert the is expression to the equivalent "case"
@@ -86,8 +95,8 @@ namespace spp::analyse::utils::operator_desugaring {
   SPP_EXP_FUN auto ConvertIsExprToCase(
     IsExpressionAst const &is_expr,
     Unique<ExpressionAst> &&subject,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> Unique<CaseExpressionAst>;
 
   /// The index and slice operators' shared check: the left-hand side "lhs" is a value whose type has a scope to look
@@ -95,8 +104,8 @@ namespace spp::analyse::utils::operator_desugaring {
   SPP_EXP_FUN auto CheckIndexable(
     Ast const &op,
     ExpressionAst &lhs,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> void;
 
   /// An operator on the left-hand side "lhs" mapped to a call of its method: "lhs.method(args)", built at "pos",
@@ -108,8 +117,8 @@ namespace spp::analyse::utils::operator_desugaring {
     std::size_t pos,
     StrView method,
     Vec<Unique<ExpressionAst>> &&args,
-    ScopeManager *sm,
-    CompilerMetaData *meta,
+    ScopeManager &sm,
+    CompilerMetaData &meta,
     bool lowered = false)
     -> Shared<PostfixExpressionAst>;
 
@@ -120,8 +129,8 @@ namespace spp::analyse::utils::operator_desugaring {
     std::size_t pos,
     StrView method,
     Unique<FunctionCallArgumentGroupAst> &&arg_group,
-    ScopeManager *sm,
-    CompilerMetaData *meta,
+    ScopeManager &sm,
+    CompilerMetaData &meta,
     bool lowered = false)
     -> Shared<PostfixExpressionAst>;
 }

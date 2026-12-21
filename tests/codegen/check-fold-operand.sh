@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of a binary fold over an operand that is not a name.
 # Builds a scratch project at dev and asserts:

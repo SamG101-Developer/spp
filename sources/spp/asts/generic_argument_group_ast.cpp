@@ -145,7 +145,7 @@ auto spp::asts::GenericArgumentGroupAst::operator==(
 }
 
 auto spp::asts::GenericArgumentGroupAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -176,7 +176,7 @@ auto spp::asts::GenericArgumentGroupAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::GenericArgumentGroupAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the arguments for memory issues.
   for (auto const &x : Args) { x->Stage8_CheckMemory(sm, meta); }
 }

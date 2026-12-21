@@ -36,12 +36,12 @@ auto spp::analyse::scopes::BindArgs(
   GenericParameterGroupAst const &params, const Span<Unique<GenericArgumentAst> const> args,
   Scope const &scope) -> GenericSubst {
   const auto declared = ParamsDeclaredBy(params);
-  return BindingsOfArgs(scope.ArgsIdOf(args, &params), &declared);
+  return BindingsOfArgs(scope.ArgsIdOf(args, params), declared);
 }
 
 /// [CHECKED]
 auto spp::analyse::scopes::BindingsOfArgs(
-  const TypeId args, TypeIdParams const *only) -> GenericSubst {
+  const TypeId args, Opt<TypeIdParams const&> only) -> GenericSubst {
   // Start with an empty generic substitution map. A null "args"
   // binds nothing ("ArgsOf" and "FindArgOf" find nothing in it).
   auto subst = GenericSubst();
@@ -51,7 +51,7 @@ auto spp::analyse::scopes::BindingsOfArgs(
   const auto bind = [&subst](TypeIdArg const &arg) { subst.Bind(arg.Slot, arg.Value()); };
 
   // Every named argument, in the order they are keyed.
-  if (only == nullptr) {
+  if (not only.has_value()) {
     for (auto const &arg : ArgsOf(args)) {
       if (arg.Named) { bind(arg); }
     }
@@ -108,5 +108,5 @@ auto spp::analyse::scopes::InstanceBindings(
   auto const *const tmpl = inst.Template();
   if (tmpl == nullptr or tmpl->GnParams() == nullptr) { return {}; }
   const auto params = ParamsDeclaredBy(*tmpl->GnParams());
-  return BindingsOfArgs(HeaderOf(inst.Id).Args, &params);
+  return BindingsOfArgs(HeaderOf(inst.Id).Args, params);
 }

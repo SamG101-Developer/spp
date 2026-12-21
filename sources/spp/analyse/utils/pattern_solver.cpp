@@ -187,11 +187,11 @@ namespace spp::analyse::utils::pattern_solver {
   /// fail. This is applicable for literals and expressions.
   static auto AnyNode(
     Column col, Vec<PathStep> path,
-    CasePatternVariantAst const *source = nullptr) -> PatternNode;
+    Opt<CasePatternVariantAst const&> source = Nullopt) -> PatternNode;
 
   static auto UnknownNode(
     Column col, Vec<PathStep> path,
-    CasePatternVariantAst const *source) -> PatternNode;
+    Opt<CasePatternVariantAst const&> source) -> PatternNode;
 
   /// A "ctor node" is a pattern that commits to exactly one
   /// constructor of its position's type. The "ctor" parameter
@@ -228,7 +228,7 @@ namespace spp::analyse::utils::pattern_solver {
   /// refined in turn.
   static auto Refine(
     TypeRef const &type, Scope const &type_scope, Column const &col,
-    Vec<PathStep> const &path, CasePatternVariantAst const *source) -> PatternNode;
+    Vec<PathStep> const &path, Opt<CasePatternVariantAst const&> source) -> PatternNode;
 
   /// A positional destructure ("(a, b)", "[a, .., z]") of a tuple or
   /// array column: each element against the field in its position,
@@ -379,9 +379,9 @@ auto spp::analyse::utils::pattern_solver::FieldsOf(Column const &col, const std:
 
 auto spp::analyse::utils::pattern_solver::AnyNode(
   Column col, Vec<PathStep> path,
-  CasePatternVariantAst const *source) -> PatternNode {
+  Opt<CasePatternVariantAst const&> source) -> PatternNode {
   auto n = PatternNode();
-  n.Source = source;
+  n.Source = ToPtr(source);
   n.Col = std::move(col);
   n.Path = std::move(path);
   return n;
@@ -389,7 +389,7 @@ auto spp::analyse::utils::pattern_solver::AnyNode(
 
 auto spp::analyse::utils::pattern_solver::UnknownNode(
   Column col, Vec<PathStep> path,
-  CasePatternVariantAst const *source) -> PatternNode {
+  Opt<CasePatternVariantAst const&> source) -> PatternNode {
   auto n = AnyNode(std::move(col), std::move(path), source);
   n.K = PatternNode::Kind::Unknown;
   return n;
@@ -440,7 +440,7 @@ auto spp::analyse::utils::pattern_solver::Meet(PatternNode a, PatternNode b) -> 
 
 auto spp::analyse::utils::pattern_solver::Refine(
   TypeRef const &type, Scope const &type_scope, Column const &col,
-  Vec<PathStep> const &path, CasePatternVariantAst const *source) -> PatternNode {
+  Vec<PathStep> const &path, Opt<CasePatternVariantAst const&> source) -> PatternNode {
   // A destructure type that does not resolve (a user error its
   // own analysis reports) is a shape not known here.
   if (type.Symbol == nullptr or col.Ref.Symbol == nullptr) { return UnknownNode(col, path, source); }
@@ -478,7 +478,7 @@ auto spp::analyse::utils::pattern_solver::Refine(
       auto &field = out.Fields[f];
       const auto part_ref = part.Ref.WithoutConvention();
       if (type_compare::TypeEq(field.Col.Ref, part_ref, *field.Col.Where, part_scope)) { continue; }
-      field = Refine(part_ref, part_scope, field.Col, field.Path, nullptr);
+      field = Refine(part_ref, part_scope, field.Col, field.Path, Nullopt);
       if (field.K == PatternNode::Kind::Unknown) { return UnknownNode(col, path, source); }
     }
     return out;
@@ -509,7 +509,7 @@ auto spp::analyse::utils::pattern_solver::PositionalNode(
   // reports.
   if (col.Ref.Symbol == nullptr
     or not type_predicates::IsTypeCompTimeIndexable(col.Ref, *col.Where)) {
-    return UnknownNode(col, path, &pattern);
+    return UnknownNode(col, path, pattern);
   }
 
   // The column's one constructor, then each element in the
@@ -524,7 +524,7 @@ auto spp::analyse::utils::pattern_solver::PositionalNode(
   for (auto i = 0uz; i < n; ++i) {
     if (i == skip) { continue; }
     const auto at = skip.has_value() and i > *skip ? out.Fields.size() - (n - i) : i;
-    if (at >= out.Fields.size()) { return UnknownNode(col, path, &pattern); }
+    if (at >= out.Fields.size()) { return UnknownNode(col, path, pattern); }
     auto &field = out.Fields[at];
     field = NodeOf(*elems[i], field.Col, field.Path, sm, meta);
   }
@@ -541,7 +541,7 @@ auto spp::analyse::utils::pattern_solver::ObjectNode(
   auto const &scope = *sm.CurrentScope;
   const auto subject = col.Ref.Symbol != nullptr ? col.Ref.AstIn(scope) : nullptr;
   const auto type = type_resolution::AnalyseInferredType(*obj.Type, {.Subject = subject}, sm, meta);
-  auto out = Refine(TypeRef::Of(*type, scope), scope, col, path, &obj);
+  auto out = Refine(TypeRef::Of(*type, scope), scope, col, path, obj);
   out.Source = &obj;
   if (out.K != PatternNode::Kind::Ctor) { return out; }
   out.Whole = true;
@@ -555,7 +555,7 @@ auto spp::analyse::utils::pattern_solver::ObjectNode(
     const auto binding = elem->To<CasePatternVariantDestructureAttributeBindingAst>();
     if (binding == nullptr or binding->Val == nullptr) { continue; }
     const auto f = genex::position(names, [&](auto const &n) { return n == binding->Name->Val; });
-    if (not f.has_value()) { return UnknownNode(col, path, &obj); }
+    if (not f.has_value()) { return UnknownNode(col, path, obj); }
 
     // Read before "field" is moved into "Meet" (c++ argument order
     // is unspecified, and clang moves it first).
@@ -573,14 +573,14 @@ auto spp::analyse::utils::pattern_solver::NodeOf(
   // same position. Look into the "Val" attribute (can be
   // another pattern).
   if (const auto binding = pattern.To<CasePatternVariantDestructureAttributeBindingAst>()) {
-    return binding->Val != nullptr ? NodeOf(*binding->Val, col, path, sm, meta) : AnyNode(col, path, &pattern);
+    return binding->Val != nullptr ? NodeOf(*binding->Val, col, path, sm, meta) : AnyNode(col, path, pattern);
   }
 
   // A case pattern comparing to a literal is an "any" node -
   // a node who can't fail, by shape. Type checking already
   // ensures semantically it is ok.
   if (pattern.To<CasePatternVariantLiteralAst>() != nullptr) {
-    auto out = AnyNode(col, path, &pattern);
+    auto out = AnyNode(col, path, pattern);
     out.K = PatternNode::Kind::Literal;
     return out;
   }
@@ -588,7 +588,7 @@ auto spp::analyse::utils::pattern_solver::NodeOf(
   // Similarly, a case pattern comparing an expression is also
   // an "any" node. "case my_bool_expr { ... }".
   if (pattern.To<CasePatternVariantExpressionAst>() != nullptr) {
-    auto out = AnyNode(col, path, &pattern);
+    auto out = AnyNode(col, path, pattern);
     out.K = PatternNode::Kind::Expression;
     return out;
   }
@@ -606,7 +606,7 @@ auto spp::analyse::utils::pattern_solver::NodeOf(
   }
 
   // A name, a skip, an "else": anything.
-  return AnyNode(col, path, &pattern);
+  return AnyNode(col, path, pattern);
 }
 
 auto spp::analyse::utils::pattern_solver::LitPat(const scopes::CompId value) -> Pat {
@@ -633,11 +633,11 @@ auto spp::analyse::utils::pattern_solver::CtorPat(const std::size_t ctor, const 
 auto spp::analyse::utils::pattern_solver::LiteralValue(
   LiteralAst const &lit, Column const &col, Scope const &scope) -> scopes::CompId {
   if (const auto i = lit.To<IntegerLiteralAst>()) {
-    return InternCompKey(scopes::CompKey::OfInt(i->BigVal(), ""));
+    return InternCompKey(scopes::CompKey::OfInt(i->ApVal(), ""));
   }
   if (const auto f = lit.To<FloatLiteralAst>()) {
-    const auto format = comp_time_intrinsics::SizedNumericLiteralTypeName(col.Ref.Symbol);
-    auto value = f->ApValue(format.empty() ? f->TypeOrDefault() : format);
+    const auto format = comp_time_intrinsics::SizedNumericLiteralTypeName(FromPtr(col.Ref.Symbol));
+    auto value = f->ApVal(format);
     if (value.isZero()) { value.clearSign(); }
     return InternCompKey(scopes::CompKey::OfFloat(std::move(value), ""));
   }
@@ -646,7 +646,7 @@ auto spp::analyse::utils::pattern_solver::LiteralValue(
 
 auto spp::analyse::utils::pattern_solver::LiteralPat(LiteralAst const &lit, Column const &col, Scope const &scope) -> Pat {
   if (const auto b = lit.To<BooleanLiteralAst>()) {
-    return col.IsBool ? CtorPat(b->IsTrue() ? 1uz : 0uz, 0uz) : OpaquePat();
+    return col.IsBool ? CtorPat(b->CppVal() ? 1uz : 0uz, 0uz) : OpaquePat();
   }
   return LitPat(LiteralValue(lit, col, scope));
 }
@@ -877,10 +877,10 @@ auto spp::analyse::utils::pattern_solver::LiteralCheckOf(PatternNode const &node
   // Analysed for what it is, not for whatever the "case" is
   // being assigned to.
   {
-    const auto _meta_guard = MetaGuard(&meta);
+    const auto _meta_guard = MetaGuard(meta);
     meta.AssignmentTarget = nullptr;
     meta.AssignmentTargetType = nullptr;
-    call->Stage7_AnalyseSemantics(&sm, &meta);
+    call->Stage7_AnalyseSemantics(sm, meta);
   }
   auto out = PatternCheck();
   out.K = PatternCheck::Kind::Literal;

@@ -48,20 +48,20 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
   static auto NewOverAnalysedLhs(
     decltype(Lhs) &&lhs, decltype(Op) &&op) -> Unique<PostfixExpressionAst>;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
 
@@ -80,7 +80,7 @@ private:
   /// Stage 8 for the field read ending a chain ("mk().a.b"): a chain
   /// starting at a temporary drops the rest of it as the statement ends,
   /// less what is moved out ("DropsReceiverRest" on the first read).
-  auto _TakeFieldsOffTemporary(ScopeManager &sm, CompilerMetaData *meta) -> void;
+  auto _TakeFieldsOffTemporary(ScopeManager &sm, CompilerMetaData &meta) -> void;
 };
 
 /// While it lives, a clone of "xs.N", for "xs" a closed pack it names, is the identifier of that element's parameter

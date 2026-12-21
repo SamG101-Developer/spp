@@ -18,6 +18,7 @@ use std::annotations::ffi
 use std::annotations::conv
 use std::annotations::zero_type
 use std::annotations::must_use
+use std::annotations::extends
 use std::annotations::test
 use std::annotations::cfg
 use std::annotations::Annotation

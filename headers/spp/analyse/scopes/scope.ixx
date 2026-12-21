@@ -216,9 +216,9 @@ public:
 
   Scope(
     ScopeName name,
-    Scope *parent,
-    Ast *ast = nullptr,
-    ErrorFormatter *error_formatter = nullptr);
+    Opt<Scope&> parent,
+    Opt<Ast&> ast = Nullopt,
+    Opt<ErrorFormatter&> error_formatter = Nullopt);
 
   /// A copy of "other" and of its descendants "depth" levels down: 0 copies it alone, 1 its children too, and so on
   /// (all of them by default, which makes it the copy constructor). The copies share "other"'s symbol objects,
@@ -290,7 +290,7 @@ public:
 
   /// Remove a variable symbol into the scope, deleting it from
   /// the internal variable table within the main symbol table.
-  auto RemVarSymbol(IdentifierAst const *sym_name) -> Shared<VariableSymbol>;
+  auto RemVarSymbol(IdentifierAst const &sym_name) -> Shared<VariableSymbol>;
 
   /// Record a binding a "let" in this scope declared (Stage
   /// 7), in the order they are written. Created from the "let"
@@ -339,11 +339,11 @@ public:
 
   /// Remove a type symbol into the scope, deleting it from
   /// the internal type table within the main symbol table.
-  auto RemTypeSymbol(TypeIdentifierAst const *sym_name) -> Shared<TypeSymbol>;
+  auto RemTypeSymbol(TypeIdentifierAst const &sym_name) -> Shared<TypeSymbol>;
 
   /// Remove a namespace symbol from the scope, deleting it from
   /// the internal namespace table within the main symbol table.
-  auto RemNsSymbol(IdentifierAst const *sym_name) -> Shared<NamespaceSymbol>;
+  auto RemNsSymbol(IdentifierAst const &sym_name) -> Shared<NamespaceSymbol>;
 
   /// Get all the variable symbols from the internal variable
   /// table unrolled into a vector.
@@ -370,23 +370,23 @@ public:
   /// Check if a variable symbol with a given name is present
   /// in the internal variable symbol table.
   SPP_ATTR_NODISCARD auto HasVarSymbol(
-    IdentifierAst const *sym_name, bool exclusive = false) const -> bool;
+    Opt<IdentifierAst const&> sym_name, bool exclusive = false) const -> bool;
 
   /// Check if a type symbol with a given name is present in the
   /// internal type symbol table.
   SPP_ATTR_NODISCARD auto HasTypeSymbol(
-    TypeAst const *sym_name, bool exclusive = false) const -> bool;
+    Opt<TypeAst const&> sym_name, bool exclusive = false) const -> bool;
 
   /// Check if a namespace symbol with a given name is present
   /// in the internal namespace symbol table.
   SPP_ATTR_NODISCARD auto HasNsSymbol(
-    IdentifierAst const *sym_name, bool exclusive = false) const -> bool;
+    Opt<IdentifierAst const&> sym_name, bool exclusive = false) const -> bool;
 
   /// Query the internal variable symbol table to get a symbol
   /// with a matching name, checking ancestor scopes and super
   /// scopes if configured too.
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindVarSymbol(
-    IdentifierAst const *sym_name, bool exclusive = false, bool sup_scope_search = true) const -> VariableSymbol*;
+    Opt<IdentifierAst const&> sym_name, bool exclusive = false, bool sup_scope_search = true) const -> VariableSymbol*;
 
   /// "FindBoundTypeSymbolById" for a comp parameter named somewhere else ("IdentifierAst::StampedCompId"): what it
   /// means here ("_CanonVar"). Null for an identity that is not a parameter, or one no parameter is registered under;
@@ -405,7 +405,7 @@ public:
   /// with a matching name, checking ancestor scopes and super
   /// scopes if configured too.
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindTypeSymbol(
-    TypeAst const *sym_name, bool exclusive = false, bool sup_scope_search = true) const -> TypeSymbol*;
+    Opt<TypeAst const&> sym_name, bool exclusive = false, bool sup_scope_search = true) const -> TypeSymbol*;
 
   /// What a type id reads as in this scope, if found. Find the
   /// symbol normally, and canon it into this scope.
@@ -428,7 +428,7 @@ public:
   /// with a matching name, checking ancestor scopes and super
   /// scopes if configured too.
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindNsSymbol(
-    IdentifierAst const *sym_name, bool exclusive = false) const -> NamespaceSymbol*;
+    Opt<IdentifierAst const&> sym_name, bool exclusive = false) const -> NamespaceSymbol*;
 
   /// An identity as written, read here: each type parameter it
   /// names replaced by what this scope binds it to (found by the
@@ -448,7 +448,7 @@ public:
   /// rather than how it is spelled. A function's instantiations
   /// are filed under it; a type's under "InstanceIdOf".
   SPP_ATTR_NODISCARD auto ArgsIdOf(
-    Span<Unique<GenericArgumentAst> const> args, GenericParameterGroupAst const *params = nullptr) const -> TypeId;
+    Span<Unique<GenericArgumentAst> const> args, Opt<GenericParameterGroupAst const&> params = Nullopt) const -> TypeId;
 
   /// The identity of a type pack's list ("PackIdOf") from the types
   /// written as its elements, read from this scope: an element that
@@ -462,7 +462,7 @@ public:
   /// for a type, as a type id.
   SPP_ATTR_NODISCARD auto InstanceIdOf(
     TypeSymbol const &named, Span<Unique<GenericArgumentAst> const> args,
-    GenericParameterGroupAst const *params = nullptr) const -> TypeId;
+    Opt<GenericParameterGroupAst const&> params = Nullopt) const -> TypeId;
 
   /// Get the type symbol of a type id, by getting its generic
   /// parameter id and looking that up into a symbol.
@@ -519,7 +519,7 @@ public:
   /// The difference in depth between 2 scopes, based on how
   /// close they are in the sup-scope chain. This is not a
   /// function to determine based on namespace/module depth.
-  auto DepthDiff(const Scope *scope) const -> sys::ssize_t;
+  auto DepthDiff(Opt<Scope const&> scope) const -> sys::ssize_t;
 
   /// Get the final child scope recursively from a scope. This
   /// is the scope that when iterated once more, will move to
@@ -567,7 +567,7 @@ public:
 
   /// "FindNsScope" for a postfix chain of static member
   /// accesses ("a::b::c"), read outermost first.
-  SPP_ATTR_NODISCARD auto FindNsScope(ExpressionAst const *postfix_ast) const -> Scope const*;
+  SPP_ATTR_NODISCARD auto FindNsScope(ExpressionAst const &postfix_ast) const -> Scope const*;
 
   /// Convert the name of the scope into a string, using the
   /// visitor pattern on the possible variant member scope names.

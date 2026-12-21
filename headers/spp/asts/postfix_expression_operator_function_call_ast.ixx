@@ -68,25 +68,25 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
   SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto EvaluateCompTime(
-    ScopeManager *sm, CompilerMetaData *meta) -> void override;
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
 
-  auto MarkAsAsync(Ast *async_token) -> void;
+  auto MarkAsAsync(Ast &async_token) -> void;
 
   /// Whether this is a method called on a value ("obj.m(a)"): its
   /// receiver is the "self" argument, first, and the left-hand side
@@ -116,18 +116,18 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
 private:
   /// Stage 7 of a fold ("f(xs).."): one call per element over one callee, a method's receiver evaluated once.
-  auto _AnalyseFold(ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _AnalyseFold(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Stage 7 for an indirect callee (a closure or function value), called through its function type "indirect":
   /// how the call holds it ("_Indirect"), and that a "FunMov" is not taken out of a borrow.
-  auto _ResolveIndirect(TypeAst const &indirect, ScopeManager *sm, CompilerMetaData *meta) -> void;
+  auto _ResolveIndirect(TypeAst const &indirect, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// After a comp-time call: each "&mut" argument's place (by its
   /// parameter's name) takes the value the callee left the parameter
   /// with, as an assignment to it would.
   static auto _WriteBackMutArgs(
-    Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>> const &mut_places, ScopeManager *sm,
-    CompilerMetaData *meta) -> void;
+    Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>> const &mut_places, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   struct _OInfo {
     Scope const *OverloadScope;
@@ -206,12 +206,12 @@ private:
 
   /// Step the walk past "_FoldArgsScope", before the temporaries'
   /// and the folded calls' scopes (it was created before them).
-  auto _SkipFoldArgsScope(ScopeManager *sm) const -> void;
+  auto _SkipFoldArgsScope(ScopeManager &sm) const -> void;
 
   /// Generate every argument, in order, for what it does, and give back the
   /// ones that are values, each with its value: a "Void" one is no argument
   /// ("FunctionCallArgumentGroupAst::IsVoidArg"), so the call is not given it.
-  auto _ArgValues(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) const
+  auto _ArgValues(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) const
     -> Vec<Pair<FunctionCallArgumentAst*, llvm::Value*>>;
 
   /// The argument values ("_ArgValues") as the parameters of "proto" take
@@ -220,8 +220,8 @@ private:
   /// "fn_ty" where there is one, a generic "sup" method's not resolving here).
   /// For a named function and a value called through its function type alike.
   auto _AdaptedArgs(
-    FunctionPrototypeAst const &proto, llvm::FunctionType const *fn_ty, ScopeManager *sm, CompilerMetaData *meta,
-    codegen::LlvmCtx *ctx) const
+    FunctionPrototypeAst const &proto, llvm::FunctionType const *fn_ty, ScopeManager &sm, CompilerMetaData &meta,
+    codegen::LlvmCtx &ctx) const
     -> Vec<llvm::Value*>;
 
   /// The callee's static access, when it left its receiver for this
@@ -232,14 +232,14 @@ private:
   /// ("overload_resolution::InferTemplateReceiver"), and analyse the
   /// callee again; as written when nothing is inferred.
   auto _InferStaticReceiver(
-    PostfixExpressionOperatorStaticMemberAccessAst &access, ScopeManager *sm, CompilerMetaData *meta) -> void;
+    PostfixExpressionOperatorStaticMemberAccessAst &access, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   Ast *_IsAsync;
   bool _IsCoroAndAutoResume;
 
   auto _HandleFnFolding(
-    ScopeManager *sm,
-    CompilerMetaData *meta,
+    ScopeManager &sm,
+    CompilerMetaData &meta,
     Vec<Shared<IdentifierAst>> &unconsumed,
     bool &open)
     -> Vec<Unique<PostfixExpressionAst>>;
@@ -274,8 +274,8 @@ private:
   auto _ResolveOpenSpread(
     std::size_t spread_index,
     std::size_t max_params,
-    ScopeManager *sm,
-    CompilerMetaData *meta)
+    ScopeManager &sm,
+    CompilerMetaData &meta)
     -> void;
 
   /// For a call through a "dyn" type, the vtable slot of the method
@@ -289,7 +289,7 @@ private:
   /// The "dyn" type ("Dyn[W]", no convention) a method is called on
   /// ("w.m()" with "w: &dyn W"), dispatched on the value's real type
   /// at run time. No type for any other call.
-  auto _DynReceiver(ScopeManager &sm, CompilerMetaData *meta) const -> TypeRef;
+  auto _DynReceiver(ScopeManager &sm, CompilerMetaData &meta) const -> TypeRef;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::PostfixExpressionOperatorFunctionCallAst)

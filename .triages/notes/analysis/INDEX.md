@@ -26,7 +26,8 @@
 - [InstantiatedFrom error site](instantiated-from-error-site.md) — outermost site an instantiation was asked for; "Instantiated here" block; field borrows reported there
 - [IDE recovery sectioning](ide-recovery-sectioning.md) — sink-mode recovery per member, stages 6-9
 - [Perf hot path](spp-perf-hot-path.md) — where compile time goes, what's optimised; per-written-type checks are hot; counter bisecting
-- [APFloat toString isn't rounded](apfloat-tostring-not-rounded.md) — full exact digits whatever the precision, then truncated; WriteFloat calls it once and rounds
+- [Every compile analyses all of std](every-compile-analyses-all-of-std.md) — SPP-STL #152 (matrix) made each gtest 1.45x slower, +63% memory; A/B recipe; incremental compilation is the fix
+- [APFloat toString isn't rounded](apfloat-tostring-not-rounded.md) — full exact digits whatever the precision, then truncated; ApFloatToStr calls it once and rounds
 - [AST reflection refactor (reverted)](spp-ast-reflection-refactor.md) — latent ast bugs found; retry lessons
 - [JSON inline backticks](json-diagnostics-inline-backticks.md) — INLINE_* spans become `backticks` in JSON diagnostics, matched by exact colour codes
 - [Overridables recorded at stage 7](overridables-recorded-at-stage-7.md) — sup-ext 'still to override' record; MethodsOf caches, so not before stage 7; names as written
@@ -38,3 +39,6 @@
 - [Diverges depends on the stage](diverges-depends-on-stage.md) — a gen diverges once a GenOnce generates as a subroutine; never cache Diverges on the AST across stages
 - [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded at stage 7 as TypeAst + TypeRef; InferTypeRef returns the ref by identity; only where work repeats
 - [Injected receiver copy is thin](injected-receiver-copy-is-thin.md) — a call's self arg copies its receiver; a nested call's own receiver there is `$receiver`; read self, not the written one
+- [Errors render before leaving a compile](errors-render-before-leaving-compile.md) — lazy what() reads the compile's formatters; SPP_TEARDOWN frees the compile while the error unwinds
+- [Explicit array literal never empty](explicit-array-literal-never-empty.md) — Elems[0] safe: parser 1+, empty rest is E32, `[x; 0]` not expanded; new producers must keep it
+- [use annotations and privacy](use-statement-annotations-and-privacy.md) — a use's annotations keep it as _Ctx; only !cfg allowed (E141); imports module-private, checked at once (E140)

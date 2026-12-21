@@ -2,9 +2,11 @@
 - [ccache-action key quirks](ccache-action-key-quirks.md) — append-timestamp:false broken in v1.2.24; keys end in ISO date (prune :3)
 - [ccache serves stale clang module objects](ccache-stale-clang-modules.md) — <4.14.1 ignores BMIs (fixed #1774); CI pins ccache 4.14.2 + sccache; GCC uncacheable
 - [Libs cache keyed on compiler](libs-cache-keyed-on-compiler.md) — label moved compiler (windows-2025 → MSVC 14.52), stale ColEx.lib: undefined $$_A symbols; key holds compiler-id hash
+- [clang-cl cache keys name cl](clang-cl-cache-keys-name-cl.md) — images mid-rollout mix MSVC builds; clang refuses the other's modules (msvc19.x mismatch); compiler_banner adds cl
 - [CI runner core topology](ci-runner-core-topology.md) — x86 4 vCPU = 2 cores on a varying CPU pool, ARM 4 real cores; don't lower workers
 - [Cross-run blocker sparc64](cross-run-blockers-sparc64.md) — sparc64 RWX PLT keeps it emit-only; m68k tests overflow 16-bit PIC reach; ppc32 fixed; musl in Alpine; aarch64_be via arm-gnu
 - [GHA parallel steps](gha-parallel-steps-limits.md) — not inside composite actions; actionlint ignore
+- [PR checks can't be grouped](pr-checks-cannot-be-grouped.md) — merge box only groups by status (2026-12-13); every shard is a check; CI Success is the summary
 - [harden-runner not composable](harden-runner-not-composable.md) — its pre: step must stay in the job
 - [harden-runner refused an allowed endpoint](harden-runner-refused-allowed-endpoint.md) — instant "Couldn't connect" to github.com in Detect Code Changes; all jobs skipped, run shows cancelled; re-run
 - [Caller grants every nested job](reusable-workflow-caller-grants-every-job.md) — a reusable-workflow call needs every called job's permissions, skipped or not; post-merge invalid otherwise
@@ -29,7 +31,7 @@
 - [Release from master only](release-from-master-only.md) — release-gate checks the ref; a tag on another commit fails; `release` environment needs a master branch policy (setting)
 - [Third-party notices](third-party-notices.md) — THIRD-PARTY-NOTICES.txt ships in each release zip; update when spp links a new dependency or a platform starts shipping one
 - [Released changelogs are frozen](released-changelogs-are-frozen.md) — changelog/<v>.md with v ≤ base VERSION cannot change; add to the head VERSION's entry; check-version.sh enforces
-- [CodeQL is the -g build](codeql-is-the-debug-build.md) — only Debug/-g build in CI; Release matrix misses debug-info ICEs; repro with local Debug GCC
+- [CodeQL is the -g build](codeql-is-the-debug-build.md) — only Debug build in CI; Release matrix misses debug-info ICEs and SPP_DEBUG-only code (VALIDATE_LLVM); repro with local Debug GCC
 - [qemu getsockopt timeouts empty](qemu-getsockopt-timeout-empty.md) — inverted NULL check: SO_RCV/SNDTIMEO read back length 0; 4 std net tests fail under qemu
 - [Scorecard reads pruned check runs](scorecard-reads-pruned-check-runs.md) — CI-Tests 0/6 comes from nightly prune-runs (3 days) deleting check runs, not from missing CI
 - [Python CodeQL alerts frozen](python-codeql-alerts-frozen.md) — old py/* alerts date from the removed default setup; codeql-python ignores tests, so dismiss gtest-parallel ones
@@ -43,6 +45,9 @@
 - [sccache expands response files](sccache-expands-response-files.md) — _all.ixx's 321 -fmodule-file args over 32767 chars on Windows (os error 206); clang-cl lane blocker
 - [clang-cl: -Wall is -Weverything](clang-cl-wall-is-weverything.md) — ~46k C++98-compat warnings; Warnings.cmake gives clang-cl /W4
 - [Defender already off on x64](windows-defender-already-off-x64.md) — windows-2025 x64 runs with real-time scan off (ARM on); exclusions can't speed the x64 shards
+- [Release versions are SemVer](release-versions-semver.md) — VERSION: SemVer 2.0.0, no +/v; python-semver in CI, Neargye/semver in self update; pre-releases via --pre-release or --version
+- [Advisory failures read green](advisory-failures-read-green.md) — continue-on-error hides a failure from checks, job and API; grep the job log for `failed: `
 - [clang-tidy CI job](clang-tidy-ci-job.md) — advisory in _analysis.yaml on the Linux Clang tree; PRs --since base, nightly full; shared scan script
 - [Claude review: project prompt](claude-review-project-prompt.md) — Opus on .github/review/prompt.md: areas in parallel, findings verified, summary always; replaced the generic plugin
 - [Windows 8 MB main stack](windows-8mb-main-stack.md) — /STACK:8388608 on spp_lib (INTERFACE): 1 MB default overflowed at 1000 nested comp-time calls on ARM64
+- [[claude-only] push tag](claude-only-push-tag.md) — head commit tag skips all pr.yaml jobs but Claude Review; CI Success fails on purpose; ungated jobs must check claude_only

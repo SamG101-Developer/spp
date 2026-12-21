@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # End-to-end check of variant widening and narrowing ("codegen::WidenVariant", "codegen::NarrowVariant"). A variant
 # passed into a wider one ("Apple or Mid" into "Apple or Mid or Zed") keeps its member and payload, though the wider
@@ -174,7 +175,7 @@ for mode in dev rel; do
     # ("case.pattern.narrow") translated their tag, so the translation itself was run, not only the identity.
     if [[ "${mode}" == dev ]]; then
         for what in "ret.variant:widening" "case.pattern.narrow:narrowing"; do
-            if grep -rqE "\"${what%%:*}[^\"]*\.to\.tag\" = select" "${dir}/out" --include='*.ll'; then
+            if grep -rqE "%\"?${what%%:*}[^\" ]*\.to\.tag\"? = select" "${dir}/out" --include='*.ll'; then
                 ok "variants [dev]: a ${what#*:} translates its tag"
             else
                 fail "variants [dev]: no ${what#*:} translated its tag, so the translation went untested" /dev/null

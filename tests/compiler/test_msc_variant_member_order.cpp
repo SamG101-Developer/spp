@@ -21,7 +21,7 @@ namespace {
 
   auto KeyOf(TypeSymbol const &sym) -> TypeKey {
     auto key = TypeKey();
-    key.PushSymbol(&sym);
+    key.PushSymbol(sym);
     return key;
   }
 

@@ -1,5 +1,9 @@
 #include "test_macros.hpp"
 
+import spp.asts._all;
+import spp.lex.lexer;
+import spp.parse.parser_spp;
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   LetStatementInitializedAst,
   test_invalid_expression_type,
@@ -139,3 +143,18 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let x: Opt[S32] = Some(val=123)
   }
 )");
+
+// A written type is printed after a ":"; none is printed without one.
+TEST(LetStatementInitializedAst, test_to_string_explicit_type) {
+  auto parser = spp::parse::ParserSpp(spp::lex::Lexer("let x: Bool = true").Lex());
+  const auto ast = parser.ParseLetStatementInitialized();
+  ASSERT_NE(ast, nullptr);
+  EXPECT_EQ(ast->ToString(), "let x: Bool = true");
+}
+
+TEST(LetStatementInitializedAst, test_to_string_inferred_type) {
+  auto parser = spp::parse::ParserSpp(spp::lex::Lexer("let x = true").Lex());
+  const auto ast = parser.ParseLetStatementInitialized();
+  ASSERT_NE(ast, nullptr);
+  EXPECT_EQ(ast->ToString(), "let x = true");
+}

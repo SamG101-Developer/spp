@@ -56,7 +56,7 @@ namespace spp::analyse::utils::drop_utils {
   /// destructor needs is an error (E106).
   SPP_EXP_FUN auto OwnedOnPath(
     VariableSymbol const &sym, MemoryState const &state, Scope const &owner_scope,
-    Ast const &at, ScopeManager &sm, CompilerMetaData *meta) -> Opt<OwnedValue>;
+    Ast const &at, ScopeManager &sm, CompilerMetaData &meta) -> Opt<OwnedValue>;
 
   /// The owners of the scopes around "scope" (from its parent out to
   /// the function's, "EnclosingFnScope"), each with the scope declaring
@@ -64,7 +64,7 @@ namespace spp::analyse::utils::drop_utils {
   /// paths. "scope"'s own are left out: a "case"'s or loop's holds "is"
   /// bindings that exist only where they matched.
   SPP_EXP_FUN auto OwnersAround(
-    Scope const &scope, CompilerMetaData const *meta) -> Map<VariableSymbol const*, Scope const*>;
+    Scope const &scope, CompilerMetaData const &meta) -> Map<VariableSymbol const*, Scope const*>;
 
   /// The part at "steps" taken out of a value of type "root" (by "move")
   /// leaves a hole in every value the path runs through, the root
@@ -75,7 +75,7 @@ namespace spp::analyse::utils::drop_utils {
   /// where the rest ends.
   SPP_EXP_FUN auto RaiseIfPathStrandsDestructor(
     TypeRef const &root, Vec<regions::PlaceStep> const &steps, Ast const &move,
-    Ast const &exit_point, ScopeManager &sm, CompilerMetaData *meta,
+    Ast const &exit_point, ScopeManager &sm, CompilerMetaData &meta,
     Vec<Vec<spp::utils::InternedId>> const &taken_apart = {}) -> void;
 
   /// Sort a path's drops newest first, by where each is declared.
@@ -90,7 +90,7 @@ namespace spp::analyse::utils::drop_utils {
   /// dropped it before they met.
   SPP_EXP_FUN auto EndRegion(
     Scope const &scope, Ast const &end,
-    ScopeManager &sm, CompilerMetaData *meta) -> Vec<OwnedValue>;
+    ScopeManager &sm, CompilerMetaData &meta) -> Vec<OwnedValue>;
 
   /// The loans what "scope" owns hold end with it.
   SPP_EXP_FUN auto ReleaseOwnedLoans(
@@ -114,7 +114,7 @@ namespace spp::analyse::utils::drop_utils {
   /// newest first.
   SPP_EXP_FUN auto JoinPaths(
     Vec<VariableSymbol*> const &syms, Vec<JoinPath> const &paths,
-    Map<VariableSymbol const*, Scope const*> const &owners, ScopeManager &sm, CompilerMetaData *meta,
+    Map<VariableSymbol const*, Scope const*> const &owners, ScopeManager &sm, CompilerMetaData &meta,
     Opt<JoinPath> const &carried = Nullopt) -> Vec<Vec<OwnedValue>>;
 
   /// "sym"'s state on "path": its snapshot's, or the state now for a
@@ -126,8 +126,8 @@ namespace spp::analyse::utils::drop_utils {
   /// "carried_at"; else the first path's), joined with every path's,
   /// as "JoinPaths" joins states. A path with no state is the state now.
   SPP_EXP_FUN auto JoinedPathLoans(
-    Vec<JoinPath> const &paths, Scope const &scope, Vec<memory_state::Loan> const *carried = nullptr,
-    Ast *carried_at = nullptr) -> Vec<memory_state::Loan>;
+    Vec<JoinPath> const &paths, Scope const &scope, Opt<Vec<memory_state::Loan> const&> carried = Nullopt,
+    Opt<Ast&> carried_at = Nullopt) -> Vec<memory_state::Loan>;
 
   /// "JoinedPathLoans" into the body's loans, "carried" a path.
   SPP_EXP_FUN auto JoinPathLoans(
@@ -138,7 +138,7 @@ namespace spp::analyse::utils::drop_utils {
   /// it, whatever the others hold: added to "drops", by path.
   SPP_EXP_FUN auto DropOnEveryPath(
     VariableSymbol const &sym, Scope const &owner_scope, Vec<JoinPath> const &paths,
-    Vec<Vec<OwnedValue>> &drops, ScopeManager &sm, CompilerMetaData *meta) -> void;
+    Vec<Vec<OwnedValue>> &drops, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// A stretch of code whose hidden temporaries (the "$" lets a
   /// lowering makes: "$is", "$cmp", "$fold", ...) end together at
@@ -162,8 +162,8 @@ namespace spp::analyse::utils::drop_utils {
     /// lowering's "let $x = .." read by the statements after it)
     /// does not end that one.
     auto End(
-      Ast const &end, ScopeManager &sm, CompilerMetaData *meta,
-      IdentifierAst const *own_let = nullptr) const -> Vec<OwnedValue>;
+      Ast const &end, ScopeManager &sm, CompilerMetaData &meta,
+      Opt<IdentifierAst const&> own_let = Nullopt) const -> Vec<OwnedValue>;
 
     /// What they still own, without ending them: for a way out of
     /// the stretch part way through (a loop's condition ending it).
@@ -171,7 +171,7 @@ namespace spp::analyse::utils::drop_utils {
     /// condition is true ("BinaryExpressionAst::HeldWhenTrue"), they
     /// are not held on its false edge.
     SPP_ATTR_NODISCARD auto Held(
-      Ast const &end, ScopeManager &sm, CompilerMetaData *meta,
+      Ast const &end, ScopeManager &sm, CompilerMetaData &meta,
       Vec<VariableSymbol*> const &except = {}) const -> Vec<OwnedValue>;
 
   private:
@@ -192,7 +192,7 @@ namespace spp::analyse::utils::drop_utils {
   /// still owns, innermost first.
   SPP_EXP_FUN auto OwnedUpToFn(
     Ast const &exit_point,
-    ScopeManager &sm, CompilerMetaData *meta) -> OwnedScopes;
+    ScopeManager &sm, CompilerMetaData &meta) -> OwnedScopes;
 
   /// "OwnedUpToFn" for an "exit" out of "num_exits" loops: every
   /// scope out to the last loop left ends there. With a "skip"
@@ -201,7 +201,7 @@ namespace spp::analyse::utils::drop_utils {
   /// is dropped, into "iteration".
   SPP_EXP_FUN auto OwnedUpToLoop(
     Ast const &exit_point, std::size_t num_exits,
-    bool has_skip, ScopeManager &sm, CompilerMetaData *meta,
+    bool has_skip, ScopeManager &sm, CompilerMetaData &meta,
     Vec<OwnedValue> &iteration) -> OwnedScopes;
 
   /// What a coroutine abandoned at "suspend_point" (a "gen") still
@@ -210,15 +210,15 @@ namespace spp::analyse::utils::drop_utils {
   /// has ended there.
   SPP_EXP_FUN auto OwnedAtSuspend(
     Ast const &suspend_point, ScopeManager &sm,
-    CompilerMetaData *meta) -> OwnedScopes;
+    CompilerMetaData &meta) -> OwnedScopes;
 
   /// Before writing into "target", check if the part being written into is
   /// considered "owned" or not. This might be assigning into a field, or maybe
   /// the value under a borrow. If owned, the value there needs to be dropped
   /// first. Return the owned value if it exists, otherwise Nullopt.
   SPP_EXP_FUN auto OwnedBeforeWrite(
-    VariableSymbol const *sym, ExpressionAst &target, ScopeManager &sm,
-    CompilerMetaData *meta) -> Opt<OwnedValue>;
+    Opt<VariableSymbol const&> sym, ExpressionAst &target, ScopeManager &sm,
+    CompilerMetaData &meta) -> Opt<OwnedValue>;
 
   /// Find the "drop" method superimposed over the type via
   /// the "std::ops::drop::Drop" type (either directly or via
@@ -226,7 +226,7 @@ namespace spp::analyse::utils::drop_utils {
   /// method isn't provided (std::mem::ops::drop fallback).
   SPP_EXP_FUN auto FindDropOverload(
     TypeSymbol const &type_sym, ScopeManager &sm,
-    CompilerMetaData *meta) -> FunctionPrototypeAst*;
+    CompilerMetaData &meta) -> FunctionPrototypeAst*;
 
   /// Whether the call to "proto" ends the value "arg" gives it,
   /// so nothing can use it, or what it borrows, afterwards:
@@ -234,7 +234,7 @@ namespace spp::analyse::utils::drop_utils {
   /// value's own "Drop::drop".
   SPP_EXP_FUN auto EndsArgument(
     FunctionPrototypeAst const &proto, FunctionCallArgumentAst const &arg, bool is_receiver,
-    ScopeManager &sm, CompilerMetaData *meta) -> bool;
+    ScopeManager &sm, CompilerMetaData &meta) -> bool;
 
   /// Whether a type needs dropping or not - if is has a drop
   /// method of its own, or contains a fields that does. Some
@@ -243,7 +243,7 @@ namespace spp::analyse::utils::drop_utils {
   /// are not dropped through either, only owned values.
   SPP_EXP_FUN auto NeedsDrop(
     TypeRef const &type, ScopeManager &sm,
-    CompilerMetaData *meta) -> bool;
+    CompilerMetaData &meta) -> bool;
 
   /// When a value is being dropped, ensure that the drop
   /// method and all of its fields' drop methods are available
@@ -258,9 +258,9 @@ namespace spp::analyse::utils::drop_utils {
   /// "at" is the drop point asking for it, shown with an error in a
   /// destructor's body ("Instantiated here").
   SPP_EXP_FUN auto EnsureDropInstantiated(
-    TypeRef const &type, ScopeManager &sm, CompilerMetaData *meta,
+    TypeRef const &type, ScopeManager &sm, CompilerMetaData &meta,
     Vec<Vec<spp::utils::InternedId>> const &taken_apart = {},
-    Ast const *at = nullptr) -> void;
+    Opt<Ast const&> at = Nullopt) -> void;
 
   /// The field read ending "expr" when "expr" is a chain of field reads
   /// that starts at a temporary ("mk().a", "mk().a.b"), or none. The
@@ -269,7 +269,7 @@ namespace spp::analyse::utils::drop_utils {
   /// so a value only borrowed or discarded there is no temporary of its
   /// own ("ReadByBorrow").
   SPP_EXP_FUN auto FieldReadOffTemporary(
-    ExpressionAst &expr, ScopeManager &sm, CompilerMetaData *meta)
+    ExpressionAst &expr, ScopeManager &sm, CompilerMetaData &meta)
     -> asts::PostfixExpressionOperatorRuntimeMemberAccessAst*;
 
   /// Whether "expr" makes a temporary: a value that names no place
@@ -279,5 +279,5 @@ namespace spp::analyse::utils::drop_utils {
   /// statement ends.
   SPP_EXP_FUN auto IsTemporary(
     ExpressionAst &expr, ScopeManager &sm,
-    CompilerMetaData *meta) -> bool;
+    CompilerMetaData &meta) -> bool;
 }

@@ -14,6 +14,9 @@ use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
+/// The string literal represents a "..." literal, or a b"..." byte string. This
+/// maps to the "&StrView" type ("&View[U8]" for a byte string), and lowers to a
+/// constant global { ptr, length } view over the decoded bytes.
 SPP_EXP_CLS struct spp::asts::StringLiteralAst final : LiteralAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(StringLiteralAst);
@@ -31,18 +34,34 @@ SPP_EXP_CLS struct spp::asts::StringLiteralAst final : LiteralAst {
 
   ~StringLiteralAst() override;
 
-  SPP_ATTR_NODISCARD auto EqualsStringLiteral(StringLiteralAst const &) const -> Ordering override;
+  /// Check both literals have (or lack) the byte prefix, and decode to the
+  /// same value, whatever escapes they were written with.
+  SPP_ATTR_NODISCARD auto EqualsStringLiteral(
+    StringLiteralAst const &other) const -> Ordering override;
 
-  SPP_ATTR_NODISCARD auto Equals(ExpressionAst const &other) const -> Ordering override;
+  /// Reverse hook to activate the string equality check from the other ast.
+  SPP_ATTR_NODISCARD auto Equals(
+    ExpressionAst const &other) const -> Ordering override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  /// Emit the decoded bytes as a global string, and the view over them as a
+  /// constant global of its own, rather than rebuilding it at every use.
+  auto Stage11_CodeGen(
+    ScopeManager &sm, CompilerMetaData &meta,
+    LlvmCtx &ctx) -> llvm::Value* override;
 
+  /// The "&StrView" type, or "&View[U8]" with the byte prefix; built and
+  /// analysed once, and handed out as a copy.
   auto InferType(
-    ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> override;
+    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
+  /// The type ref version of the standard type inference, for internal type
+  /// logic which relies on TypeRef instantiations. "&StrView" is answered
+  /// directly; "&View[U8]" goes through "InferType", which may instantiate it.
   auto InferTypeRef(
-    ScopeManager *sm, CompilerMetaData *meta) -> TypeRef override;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
+  /// The literal's decoded value: its bytes with the quotes removed and the
+  /// escape sequences resolved.
   SPP_ATTR_NODISCARD auto CppVal() const -> Str;
 
 private:

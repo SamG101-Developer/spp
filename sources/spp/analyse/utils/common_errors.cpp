@@ -54,7 +54,7 @@ auto spp::analyse::utils::common_errors::WrittenWithAGn(
   TypeAst const &type, Scope const &scope) -> bool {
   return type_predicates::AnyTypePart(type, [&scope](asts::TypeIdentifierAst const &part) {
     if (part.IsSelfType()) { return true; }
-    auto const *const sym = scope.FindTypeSymbol(&part);
+    auto const *const sym = scope.FindTypeSymbol(part);
     return sym != nullptr and (sym->Kind == scopes::TypeKind::GnTypeParam or sym->Kind == scopes::TypeKind::GnTypeArg);
   });
 }
@@ -151,16 +151,16 @@ auto spp::analyse::utils::common_errors::RequirePrimary(
 }
 
 auto spp::analyse::utils::common_errors::RaiseMovedOutOfBorrow(
-  Ast const &value, VariableSymbol const *sym) -> void {
-  auto const &borrowed_at = sym != nullptr and sym->MemInfo->AstBorrowed != nullptr
+  Ast const &value, Opt<VariableSymbol const&> sym) -> void {
+  auto const &borrowed_at = sym.has_value() and sym->MemInfo->AstBorrowed != nullptr
     ? *sym->MemInfo->AstBorrowed
     : value;
   Raise<errors::SppMoveFromBorrowedMemoryError>(ERR_ARGS(value, borrowed_at, borrowed_at));
 }
 
 auto spp::analyse::utils::common_errors::RequireBool(
-  ExpressionAst &expr, const StrView what, ScopeManager *sm, CompilerMetaData *meta) -> void {
-  if (type_predicates::IsTypeBool(expr.InferTypeRef(sm, meta), *sm->CurrentScope)) { return; }
+  ExpressionAst &expr, const StrView what, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  if (type_predicates::IsTypeBool(expr.InferTypeRef(sm, meta), *sm.CurrentScope)) { return; }
 
   // Held, not passed through: the error binds its arguments by reference.
   const auto expr_type = expr.InferType(sm, meta);
@@ -189,9 +189,9 @@ auto spp::analyse::utils::common_errors::RequireNotBorrowed(
 
 auto spp::analyse::utils::common_errors::RequireNoDynByValue(
   TypeAst const &type, Ast const &at, const StrView what, Scope const &scope, const bool judge_substituted,
-  TypeAst const *written) -> void {
+  Opt<TypeAst const&> written) -> void {
   using errors::SppUnsizedTypeByValueError;
-  if (not judge_substituted and WrittenWithAGn(written != nullptr ? *written : type, scope)) { return; }
+  if (not judge_substituted and WrittenWithAGn(written.has_value() ? *written : type, scope)) { return; }
   auto ref = scopes::TypeRef::Of(type, scope);
   if (ref.IsBorrowed()) {
     ref = ref.WithoutConvention();
@@ -205,9 +205,9 @@ auto spp::analyse::utils::common_errors::RequireNoDynByValue(
 
 auto spp::analyse::utils::common_errors::RequireNotAbstractByValue(
   TypeAst const &type, Ast const &at, Scope const &scope, const bool judge_substituted,
-  TypeAst const *written) -> void {
+  Opt<TypeAst const&> written) -> void {
   using errors::SppAbstractTypeUseError;
-  if (not judge_substituted and WrittenWithAGn(written != nullptr ? *written : type, scope)) { return; }
+  if (not judge_substituted and WrittenWithAGn(written.has_value() ? *written : type, scope)) { return; }
   const auto ref = scopes::TypeRef::Of(type, scope).WithoutConvention();
   if (ref.Symbol == nullptr or not type_predicates::IsTypeConcrete(ref)) { return; }
 
@@ -228,7 +228,7 @@ auto spp::analyse::utils::common_errors::RequireNotAbstractByValue(
 
 auto spp::analyse::utils::common_errors::RequireHoldableByValue(
   TypeAst const &type, Ast const &at, const StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,
-  const bool judge_substituted, TypeAst const *written) -> void {
+  const bool judge_substituted, Opt<TypeAst const&> written) -> void {
   RequireNoDynByValue(type, at, what, scope, judge_substituted, written);
   if (meta.CurrentStage >= asts::meta::CompilerStage::kPreAnalyseSemantics) {
     RequireNotAbstractByValue(type, at, scope, judge_substituted, written);

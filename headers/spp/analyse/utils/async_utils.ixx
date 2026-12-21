@@ -41,7 +41,7 @@ namespace spp::analyse::utils::async_utils {
   /// as "self" - temporaries are materialized by binding to a
   /// closure-owned local.
   SPP_EXP_FUN auto CaptureReceiver(
-    PostfixExpressionAst &path, FunctionPrototypeAst const *target,
+    PostfixExpressionAst &path, Opt<FunctionPrototypeAst const&> target,
     Scope const &scope, Vec<Unique<StatementAst>> &prelude,
     Vec<Unique<ClosureExpressionCaptureAst>> &captures,
     std::size_t pos) -> void;

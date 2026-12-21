@@ -122,7 +122,9 @@ build_project() {
         tr '\r' '\n' < "${dir}/build.log" | grep -v '^\s*$' | tail -20
         return 1
     fi
-    EXE="$(find "${dir}/out" -type f -path "*/${mode}/$(basename "${dir}")" | head -1)"
+    # The executable is "<name>.exe" on Windows.
+    EXE="$(find "${dir}/out" -type f \( -path "*/${mode}/$(basename "${dir}")" \
+        -o -path "*/${mode}/$(basename "${dir}").exe" \) | head -1)"
     OBJ="$(find "${dir}/out" -type f -path "*/${mode}/llvm/spp.o" | head -1)"
     if [[ -z "${EXE}" || -z "${OBJ}" ]]; then
         echo "FAIL  ${name}: no executable or object under ${dir}/out"
@@ -150,8 +152,17 @@ check_unreadable_ffi() {
 # pipe, which would report the pipe's status and hide a crash. A run still
 # going after RUN_TIMEOUT seconds (60) is killed and failed here: no check
 # expects a hang, and one that hangs the same way twice compares equal.
+#
+# macOS has no "timeout" unless coreutils is installed, as "gtimeout"; with
+# neither, the run has no limit.
 run_exe() {
-    timeout --kill-after=5 "${RUN_TIMEOUT:-60}" "$1" > "$2" 2>&1
+    local limit=()
+    if command -v timeout > /dev/null; then
+        limit=(timeout --kill-after=5 "${RUN_TIMEOUT:-60}")
+    elif command -v gtimeout > /dev/null; then
+        limit=(gtimeout --kill-after=5 "${RUN_TIMEOUT:-60}")
+    fi
+    ${limit[@]+"${limit[@]}"} "$1" > "$2" 2>&1
     # shellcheck disable=SC2034 # read by the checks
     RC=$?
     if (( RC == 124 || RC == 137 )); then

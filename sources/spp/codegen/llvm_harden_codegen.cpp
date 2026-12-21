@@ -115,17 +115,17 @@ auto spp::codegen::ApplyFfiUnwindGuard(
     if (seh) {
       // A call inside a funclet names it, or WinEHPrepare drops
       // the call as unreachable.
-      const auto pad = builder.CreateCleanupPad(llvm::ConstantTokenNone::get(ctx), {});
+      const auto pad = builder.CreateCleanupPad(llvm::ConstantTokenNone::get(ctx), {}, "ffi.unwound.pad");
       bundles.emplace_back("funclet", llvm::ArrayRef<llvm::Value*>(pad));
     }
     else {
       builder.CreateLandingPad(
-        llvm::StructType::get(ptr_ty, i32_ty), 0)->setCleanup(true);
+        llvm::StructType::get(ptr_ty, i32_ty), 0, "ffi.unwound.exn")->setCleanup(true);
     }
     const auto name = builder.CreateGlobalString(call->getCalledFunction()->getName(), "ffi.name");
     builder.CreateCall(
       check_failed, {
-        llvm::ConstantInt::get(i32_ty, std::to_underlying(RuntimeCheck::FfiUnwind)), builder.CreatePtrToInt(name, i64_ty),
+        llvm::ConstantInt::get(i32_ty, std::to_underlying(RuntimeCheck::FfiUnwind)), builder.CreatePtrToInt(name, i64_ty, "ffi.name.addr"),
         llvm::ConstantInt::get(i64_ty, 0)
       }, bundles)->setDoesNotReturn();
     builder.CreateUnreachable();

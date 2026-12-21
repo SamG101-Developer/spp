@@ -1222,6 +1222,57 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A literal arm is its value, however it is escaped: "\x41" repeats "A", as '\x41' repeats 'A'.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CaseExpressionAst,
+  test_invalid_repeated_escaped_string_value_branch_unreachable,
+  SppCaseBranchUnreachableError, R"(
+  fun f(s: &StrView) -> S32 {
+    case s of {
+      == "A" { ret 1 }
+      == "\x41" { ret 2 }
+      else { ret 3 }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CaseExpressionAst,
+  test_valid_different_escaped_string_value_branches, R"(
+  fun f(s: &StrView) -> S32 {
+    case s of {
+      == "A" { ret 1 }
+      == "\x42" { ret 2 }
+      else { ret 3 }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CaseExpressionAst,
+  test_invalid_repeated_escaped_char_value_branch_unreachable,
+  SppCaseBranchUnreachableError, R"(
+  fun f(c: Char) -> S32 {
+    case c of {
+      == 'A' { ret 1 }
+      == '\x41' { ret 2 }
+      else { ret 3 }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CaseExpressionAst,
+  test_valid_different_escaped_char_value_branches, R"(
+  fun f(c: Char) -> S32 {
+    case c of {
+      == 'A' { ret 1 }
+      == '\x42' { ret 2 }
+      else { ret 3 }
+    }
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   CaseExpressionAst,
   test_valid_branches_take_the_widest_variant_type, R"(

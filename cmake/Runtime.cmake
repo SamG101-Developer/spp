@@ -1,6 +1,18 @@
 # Sanitizers, the static runtime and the allocator, applied to
 # every target defined after this is included.
 
+# libFuzzer's coverage hooks everywhere; only tests/fuzz links the
+# fuzzer itself. ASan + UBSan unless SPP_SANITIZER says otherwise.
+if (SPP_FUZZ)
+  if (NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR MSVC)
+    message(FATAL_ERROR "SPP_FUZZ needs clang (not clang-cl)")
+  endif ()
+  if (NOT SPP_SANITIZER)
+    set(SPP_SANITIZER "address,undefined")
+  endif ()
+  add_compile_options(-fsanitize=fuzzer-no-link)
+endif ()
+
 if (SPP_SANITIZER)
   add_compile_options(
     -fsanitize=${SPP_SANITIZER}

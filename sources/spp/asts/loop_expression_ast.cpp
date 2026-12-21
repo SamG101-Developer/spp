@@ -51,7 +51,7 @@ spp::asts::LoopExpressionAst::LoopExpressionAst(
 spp::asts::LoopExpressionAst::~LoopExpressionAst() = default;
 
 auto spp::asts::LoopExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   //
   IMPORT_UTILS;
   using generate::common_types_precompiled::VoidAt;
@@ -63,27 +63,27 @@ auto spp::asts::LoopExpressionAst::InferType(
       ? generate::common_types_precompiled::NeverAt(PosStart())
       : _LoopExitTypeInfo->Type;
   }
-  if (ElseBlock != nullptr and not meta->IgnoreMissingElseBranchForInference) {
+  if (ElseBlock != nullptr and not meta.IgnoreMissingElseBranchForInference) {
     const auto void_type = VoidAt(PosStart());
     const auto else_type = ElseBlock->InferType(sm, meta);
     RaiseIf<SppTypeMismatchError>(
       not type_compare::Assignable(
-        TypeRef::Of(*void_type, *sm->CurrentScope), TypeRef::Of(*else_type, *sm->CurrentScope),
-        *sm->CurrentScope, *sm->CurrentScope),
+        TypeRef::Of(*void_type, *sm.CurrentScope), TypeRef::Of(*else_type, *sm.CurrentScope),
+        *sm.CurrentScope, *sm.CurrentScope),
       ERR_ARGS(*this, *void_type, *ElseBlock->Body->FinalMember(), *else_type));
   }
   return VoidAt(PosStart());
 }
 
 auto spp::asts::LoopExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The exit type, checked against the else block as written ("InferType"); when that is the type the exits agreed
   // on at stage 7, it is the one resolved then.
   const auto type = InferType(sm, meta);
   if (_LoopExitRef != nullptr and _LoopExitTypeInfo.has_value() and type == _LoopExitTypeInfo->Type) {
     return *_LoopExitRef;
   }
-  return type != nullptr ? TypeRef::Of(*type, *sm->CurrentScope) : TypeRef();
+  return type != nullptr ? TypeRef::Of(*type, *sm.CurrentScope) : TypeRef();
 }
 
 SPP_MOD_END

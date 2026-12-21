@@ -39,15 +39,15 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterGroupAst final : Ast {
 
   ~FunctionParameterGroupAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* override;
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Bind each parameter's storage to its incoming argument, in declaration order, from llvm argument "first_arg"
   /// (a closure's 1: its env is 0). "Stage11_CodeGen" binds from 0.
-  auto CodeGenParams(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx, unsigned first_arg) -> void;
+  auto CodeGenParams(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, unsigned first_arg) -> void;
 
   SPP_ATTR_NODISCARD auto GetAllParams() const -> Vec<FunctionParameterAst*>;
 
@@ -65,6 +65,21 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterGroupAst final : Ast {
 
   /// Remove the parameters whose type is "Void" in "scope". Done by
   /// the prototype that owns this group, once its parameter types
-  /// are known.
+  /// are known. They are kept apart, as is the declared order
+  /// ("GetDeclaredParams").
   auto RemoveVoidParams(Scope const &scope) -> void;
+
+  /// The parameters as declared, a by-value "Void" one included. "RemoveVoidParams" takes those out of "Params",
+  /// which moves every parameter after one; an intrinsic reads its parameters by position, so reads them here, where
+  /// a stripped one is still in its place (its value is "{}", "fn_impls::MemOpsValue").
+  SPP_ATTR_NODISCARD auto GetDeclaredParams() const -> Vec<FunctionParameterAst*>;
+
+  /// "GetDeclaredParams" without "self".
+  SPP_ATTR_NODISCARD auto GetDeclaredNonSelfParams() const -> Vec<FunctionParameterAst*>;
+
+private:
+  /// The parameters "RemoveVoidParams" took out, and every parameter in the
+  /// order declared, once it has run (empty before).
+  Vec<Unique<FunctionParameterAst>> _VoidParams;
+  Vec<FunctionParameterAst*> _Declared;
 };

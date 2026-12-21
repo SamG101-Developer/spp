@@ -39,14 +39,14 @@ namespace spp::codegen {
   /// "fn_sup" carries, so the backend checks that what it reaches was stamped
   /// with the same type (KCFI).
   SPP_EXP_FUN auto CfiFnCallBundles(
-    TypeRef const &fn_sup, LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef>;
+    TypeRef const &fn_sup, LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef>;
 
   /// The same for resuming or destroying a generator whose generator type is
   /// "gen_sup" ("FindGenSup"), which the coroutine lowering turns into a call
   /// through its frame.
   SPP_EXP_FUN auto CfiGenCallBundles(
     TypeRef const &gen_sup, CoroEdge edge,
-    LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef>;
+    LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef>;
 
   /// Mark "fn" as a closure's capture destructor, the type the call in
   /// "EmitDropClosureEnv" checks it against.
@@ -55,7 +55,7 @@ namespace spp::codegen {
   /// The operand bundle the call through a closure's environment header to its
   /// capture destructor carries ("StampCfiClosureEnvDrop").
   SPP_EXP_FUN auto CfiClosureEnvDropCallBundles(
-    LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef>;
+    LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef>;
 
   /// The signature a vtable's drop helper ("void(ptr data)") is stamped and
   /// called with: every helper has it, and no method's ("self(..)" or
@@ -71,7 +71,7 @@ namespace spp::codegen {
   /// The operand bundle a call through a vtable slot carries
   /// ("StampCfiDynSlot").
   SPP_EXP_FUN auto CfiDynCallBundles(
-    StrView signature, LlvmCtx const *ctx) -> Vec<llvm::OperandBundleDef>;
+    StrView signature, LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef>;
 
   /// The control-flow-integrity type of a function type ("FindFnSup"): a hash
   /// of its "Args" and "Out".

@@ -38,34 +38,30 @@ SPP_EXP_CLS struct spp::asts::CoroutinePrototypeAst final : FunctionPrototypeAst
   auto IsCoroutine() const -> bool override;
 
   auto GenerateLlvmDeclaration(
-    ScopeManager *sm, codegen::LlvmCtx *ctx) -> Shared<codegen::LlvmFnWrapper> override;
+    ScopeManager &sm, codegen::LlvmCtx &ctx) -> Shared<codegen::LlvmFnWrapper> override;
 
   SPP_ATTR_NODISCARD auto LowersToCoroutine() const -> bool override;
 
   SPP_ATTR_NODISCARD auto LoweredReturnType() const -> Shared<TypeAst> override;
 
 protected:
-  auto Stage8_AfterParams(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto Stage8_AfterParams(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto _BeforeBody(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto _BeforeBody(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto _AfterBody(ScopeManager *sm, CompilerMetaData *meta) -> void override;
+  auto _AfterBody(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto _EmitPrologue(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void override;
+  auto _EmitPrologue(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void override;
 
-  auto _EmitBody(ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void override;
+  auto _EmitBody(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void override;
 
   auto _EmitEpilogue(
-    llvm::BasicBlock &entry_bb, ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> void override;
+    llvm::BasicBlock &entry_bb, ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void override;
 
 private:
   bool _IsOnce;
   Shared<TypeAst> _YieldType;
   Shared<TypeRef> _SendRef;
-
-  /// The suffix of the names stage 11 gives this coroutine's boot, suspends and frame release: drawn once by
-  /// "_EmitPrologue", read by "_EmitBody" and "_EmitEpilogue".
-  Str _EmitUid;
 
   /// What the frame owns at the initial suspend, before the body has run: the
   /// parameters taken by value, as "OwnedAtSuspend" records them. Dropped if

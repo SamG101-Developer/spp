@@ -1,7 +1,7 @@
 ---
 name: comp-key-structural-parts
 description: A comp value without a structural CompKey part is Opaque, keyed by its spelling: unifies only with the same spelling, never rewritten; arrays got Part::Array 2026-11-22, objects still opaque
-updated: 2026-11-22
+updated: 2026-12-12
 ---
 
 `RawCompKey` (`sources/spp/analyse/scopes/scope.cpp`) gives a comp value a structural key only for the shapes it knows:
@@ -16,6 +16,11 @@ An `Opaque` key:
 - is never rewritten under a substitution (`RewriteCompId` returns it as is), so `cls B[cmp n] { a: A[Some(val=n)] }`
   keeps the `n` (E1);
 - doesn't normalise literals, so `Some(val=1_u64)` and `Some(val=0x1_u64)` are two types.
+
+A literal that is opaque itself (a char or string, or a float its type cannot hold) is the exception: `RecordedOpaque`
+keys it to the first recorded literal its AST `Equals`, so `'A'` and `'\x41'` are one identity (`OpaqueIdentities`).
+A literal's comp identity is therefore its `Equals`: changing one changes the other. Literals nested in an opaque
+object are still compared by the object's spelling.
 
 Before 2026-11-22 arrays were `Opaque` too, which is how all three were found. Objects are written up in
 `../../docs_open/comp-object-keys.md`, with the design questions still open.

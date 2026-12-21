@@ -66,7 +66,7 @@ namespace spp::analyse::utils::mem_utils {
   /// that reaches it: "p.b" is whole on every path even where
   /// "p.a" was taken on one of them.
   static auto RaiseIfInconsistent(
-    VariableSymbol const &sym, Ast const &usage, SymbolMemoryOptions const &options, Scope const *scope) -> void;
+    VariableSymbol const &sym, Ast const &usage, SymbolMemoryOptions const &options, Scope const &scope) -> void;
 }
 
 /// [CHECKED]
@@ -87,7 +87,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   // may be writing to it. Only a name or an attribute path
   // reads the memory itself; a call, index or slice off it
   // is checked against the loans as the call it is.
-  const auto reads_memory = value_ast.To<IdentifierAst>() != nullptr or regions::IsAttr(&value_ast, &sm);
+  const auto reads_memory = value_ast.To<IdentifierAst>() != nullptr or regions::IsAttr(value_ast, sm);
   if (not moves_value and reads_memory) {
     borrows::CheckAgainstLoans(regions::PlaceAtOf(value_ast, *scope), false, loans, {}, value_ast, sm);
   }
@@ -123,15 +123,15 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
 
 /// [CHECKED]
 auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
-  VariableSymbol const &sym, Ast const &usage, SymbolMemoryOptions const &options, Scope const *scope) -> void {
-  auto const &state = memory_state::StateOf(*scope, sym);
+  VariableSymbol const &sym, Ast const &usage, SymbolMemoryOptions const &options, Scope const &scope) -> void {
+  auto const &state = memory_state::StateOf(scope, sym);
   if (const auto maybe = state.MaybeInit; maybe.has_value()) {
     Raise<errors::SppInconsistentlyInitializedMemoryUseError>(
       ERR_ARGS(usage, *maybe->First, *maybe->Other, "initialized"));
   }
 
   // A check of the value's presence alone (the object a member is read off) leaves its parts to the read itself.
-  const auto used = regions::PlaceAtOf(usage, *scope);
+  const auto used = regions::PlaceAtOf(usage, scope);
   for (auto const &[part, paths] : options.CheckPartialMove
        ? state.MaybePartialMoves
        : Vec<memory_state::MaybeMovedPart>()) {
@@ -142,7 +142,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
   }
 
   // A loan of it, or one it holds, on only some of the paths that met.
-  for (auto const &loan : memory_state::LoansOf(*scope)) {
+  for (auto const &loan : memory_state::LoansOf(scope)) {
     const auto involved = loan.Holder == &sym or memory_state::RootOf(loan) == &sym;
     if (involved and loan.Maybe.has_value() and not loan.Pending) {
       Raise<errors::SppInconsistentlyEscapingBorrows>(ERR_ARGS(usage, *loan.Maybe->First, *loan.Maybe->Other));
@@ -152,7 +152,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
 
 auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   ExpressionAst &value_ast, Ast const &move_ast, ScopeManager &sm,
-  CompilerMetaData *meta, SymbolMemoryOptions const &options) -> void {
+  CompilerMetaData &meta, SymbolMemoryOptions const &options) -> void {
   // For tuple and array literals, recursively analyse each
   // element, with all checks enabled, except the pass-through
   // "MarkMoves".
@@ -205,7 +205,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   auto view_place = Opt<regions::Place>();
   auto const &named = *var_sym;
   const auto moves_borrow_whole = regions::IsView(*var_sym) and value_ast.To<IdentifierAst>() != nullptr
-    and value_ast.InferTypeRef(&sm, meta).IsBorrowed();
+    and value_ast.InferTypeRef(sm, meta).IsBorrowed();
   auto const *where_borrowed = moves_borrow_whole ? nullptr : var_sym->MemInfo->AstBorrowed;
   for (auto const *link = var_sym; where_borrowed == nullptr and regions::IsView(*link); link = link->ViewRoot) {
     where_borrowed = link->ViewRoot->MemInfo->AstBorrowed;
@@ -236,7 +236,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // A borrow is used up by name like any value that is not "Copy" ("TypeRef::IsCopy"): the variable itself (a borrow
   // parameter, or a binding that borrows, "is A(&n)") or a part that is one (an element of a borrowed pack, "xs.0" for
   // "..xs: &Ts"; a field never is one).
-  const auto value_ref = value_ast.InferTypeRef(&sm, meta);
+  const auto value_ref = value_ast.InferTypeRef(sm, meta);
   const auto outer_is_copyable = not var_sym->IsBorrow() and var_sym->TypeRefIn(*var_scope).IsCopy();
   const auto partial_is_copyable = value_ref.IsCopy();
 
@@ -252,8 +252,8 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // Check for inconsistent memory states (from branching),
   // deferred values being moved, general moves, escaping
   // borrows being moved.
-  RaiseIfInconsistent(*var_sym, value_ast, options, sm.CurrentScope);
-  RaiseIfMoved(*var_sym, value_ast, sm.CurrentScope);
+  RaiseIfInconsistent(*var_sym, value_ast, options, *sm.CurrentScope);
+  RaiseIfMoved(*var_sym, value_ast, *sm.CurrentScope);
   RaiseIfBadEscapingBorrow(*var_sym, named, value_ast, move_ast, moves_value, options, sm);
 
   // Check we aren't trying to move a comptime constant
@@ -311,7 +311,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   }
   else if (options.MarkMoves and moves_value) {
     const auto place = view_place.has_value()
-      ? regions::PlaceAt(&value_ast, view_place)
+      ? regions::PlaceAt(value_ast, view_place)
       : regions::PlaceAtOf(value_ast, *sm.CurrentScope);
     memory_state::StateOf(*sm.CurrentScope, *var_sym).PartMovedBy(place);
   }
@@ -326,19 +326,19 @@ auto spp::analyse::utils::mem_utils::TakeApart(
   auto const &owner = region.has_value() ? *region->Root : sym;
   auto &state = memory_state::StateOf(*sm.CurrentScope, owner);
   if (region.has_value() and not regions::FirstUnaccountedPart(owner, *region, sm).empty()) {
-    if (disarms) { state.TakenApartAt(regions::PlaceAt(&place, region)); }
+    if (disarms) { state.TakenApartAt(regions::PlaceAt(place, region)); }
     return;
   }
   const auto whole = region.has_value() ? region->Steps.empty() : place.To<IdentifierAst>() != nullptr;
   if (whole) { state.MovedBy(by); }
-  else { state.PartMovedBy(regions::PlaceAt(&place, region)); }
+  else { state.PartMovedBy(regions::PlaceAt(place, region)); }
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::mem_utils::RaiseIfMoved(
-  VariableSymbol const &sym, Ast const &use, Scope const *scope) -> void {
+  VariableSymbol const &sym, Ast const &use, Scope const &scope) -> void {
   // Held on only some of the paths that met is not held either.
-  auto const &state = memory_state::StateOf(*scope, sym);
+  auto const &state = memory_state::StateOf(scope, sym);
   const auto maybe = state.MaybeInit;
   RaiseIf<errors::SppInconsistentlyInitializedMemoryUseError>(
     maybe.has_value(),
@@ -372,8 +372,8 @@ auto spp::analyse::utils::mem_utils::AssignmentTargetSymbol(
 }
 
 auto spp::analyse::utils::mem_utils::IsBeingDeclared(
-  VariableSymbol const *holder, CompilerMetaData const &meta) -> bool {
-  return holder != nullptr and holder == meta.AssignmentTargetSymbol;
+  Opt<VariableSymbol const&> holder, CompilerMetaData const &meta) -> bool {
+  return holder.has_value() and ToPtr(holder) == meta.AssignmentTargetSymbol;
 }
 
 auto spp::analyse::utils::mem_utils::ReturnTarget(

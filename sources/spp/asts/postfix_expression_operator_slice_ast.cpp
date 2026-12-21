@@ -87,15 +87,15 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::ToString() const -> Str {
   }
   SPP_STRING_APPEND_RAW("[");
   SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
-  SPP_STRING_APPEND(ExprLBound);
-  SPP_STRING_APPEND_RAW("to ");
+  SPP_STRING_APPEND(ExprLBound).append(ExprLBound ? " " : "");
+  SPP_STRING_APPEND_RAW(ExprRBound ? "to " : "to");
   SPP_STRING_APPEND(ExprRBound);
   SPP_STRING_APPEND_RAW("]");
   SPP_STRING_END;
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Already analysed => return early.
   IMPORT_UTILS;
   if (_MappedFn != nullptr) { return; }
@@ -122,30 +122,30 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::Stage7_AnalyseSemantics(
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   _MappedFn->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Forward to the mapped function.
   return _MappedFn->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward to the mapped function.
   _MappedFn->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Forward to the mapped function's return type.
   return _MappedFn->InferType(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return _MappedFn->InferTypeRef(sm, meta);
 }
 

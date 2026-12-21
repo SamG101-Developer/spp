@@ -56,7 +56,7 @@ auto spp::asts::LocalVariableDestructureSkipSingleArgumentAst::ExtractName() con
 }
 
 auto spp::asts::LocalVariableDestructureSkipSingleArgumentAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *) -> void {
+  ScopeManager &, CompilerMetaData &) -> void {
 }
 
 SPP_MOD_END

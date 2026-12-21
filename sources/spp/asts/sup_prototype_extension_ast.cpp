@@ -61,7 +61,7 @@ use_alias(spp::codegen, LlvmCtx);
 namespace spp::asts {
   /// The package a scope belongs to: its module's owner, or "" for
   /// the project's modules.
-  static auto PackageOfScope(Scope const *const scope) -> Opt<Str>;
+  static auto PackageOfScope(Opt<Scope const&> scope) -> Opt<Str>;
 
   /// The first block in "scopes" extending a type matching
   /// "name" with a super class matching "super_class". The
@@ -78,8 +78,8 @@ namespace spp::asts {
     -> Pair<Scope*, SupPrototypeExtensionAst const*>;
 }
 
-auto spp::asts::PackageOfScope(Scope const *const scope) -> Opt<Str> {
-  const auto mod_scope = scope != nullptr ? scope->GetParentModule() : nullptr;
+auto spp::asts::PackageOfScope(Opt<Scope const&> scope) -> Opt<Str> {
+  const auto mod_scope = scope.has_value() ? scope->GetParentModule() : nullptr;
   const auto mod_ast = mod_scope != nullptr ? AstAs<ModulePrototypeAst>(mod_scope->AstNode) : nullptr;
   if (mod_ast == nullptr) { return Nullopt; }
   return mod_ast->Owner.value_or(Str());
@@ -154,7 +154,7 @@ auto spp::asts::SupPrototypeExtensionAst::Clone() const -> Unique<Ast> {
     AstClone(Impl));
   ast->_Ctx = _Ctx;
   ast->_Scope = _Scope;
-  for (auto const &a : ast->Annotations) { a->SetAstCtx(ast.get()); }
+  for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
 
@@ -172,25 +172,25 @@ auto spp::asts::SupPrototypeExtensionAst::ToString() const -> Str {
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage1_PreProcess(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // Don't need to pre-process function-classes -- they are introduced from preprocessing functions.
   if (Name->IsCompilerGeneratedType()) { return; }
   Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->Stage1_PreProcess(this); }
+  for (auto const &a : Annotations) { a->Stage1_PreProcess(*this); }
 
   // Preprocess the implementation.
-  Impl->Stage1_PreProcess(this);
+  Impl->Stage1_PreProcess(*this);
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Create a new scope for the superimposition extension.
   auto scope_name = ScopeBlockName::FromParts(
     "sup-prototype-extension", {Name.get(), SuperCls.get()}, PosStart());
-  sm->CreateAndMoveIntoNewScope(std::move(scope_name), this);
+  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
   Ast::Stage2_GenTopLvlScopes(sm, meta);
   for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
 
@@ -199,65 +199,65 @@ auto spp::asts::SupPrototypeExtensionAst::Stage2_GenTopLvlScopes(
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
   sup_blocks::CheckGnParams(
     *GnParamGroup,
-    Name->IsCompilerGeneratedType() ? Vec<TypeAst const*>() : Vec<TypeAst const*>{Name.get(), SuperCls.get()}, *sm);
+    Name->IsCompilerGeneratedType() ? Vec<TypeAst const*>() : Vec<TypeAst const*>{Name.get(), SuperCls.get()}, sm);
 
   Impl->Stage2_GenTopLvlScopes(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage3_GenTopLvlAliases(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
-  self_type::RegisterProvisionalSelf(*Name, *sm);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
+  self_type::RegisterProvisionalSelf(*Name, sm);
   Impl->Stage3_GenTopLvlAliases(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward to the implementation.
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
   Impl->Stage4_ResolveDeclarations(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Move into the superimposition scope.
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // The type superimposed over: analysed, qualified, the block filed against it (a method's "$" mock block too), and
   // "Self" made precise.
-  const auto base_cls_sym = sup_blocks::LoadTarget(*this, Name, true, *sm, meta);
+  const auto base_cls_sym = sup_blocks::LoadTarget(*this, Name, true, sm, meta);
 
   // A method's "$" mock block sits in its "sup" block and has no
   // "Self" of its own, so the function type's "Self" is that
   // block's owner: read in by identity, before it is analysed.
-  if (Name->IsCompilerGeneratedType() and sm->CurrentScope->Parent != sm->CurrentScope->GetParentModule()) {
+  if (Name->IsCompilerGeneratedType() and sm.CurrentScope->Parent != sm.CurrentScope->GetParentModule()) {
     SuperCls = self_type::SubstituteSelf(
-      *SuperCls, sm->CurrentScope->FindEnclosingSelfType().get(), *sm->CurrentScope);
+      *SuperCls, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope);
   }
 
   // Analyse the supertype after Self has been added
   // (allows use in generic arguments to the superclass).
   SuperCls->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequireNotBorrowed(
-    *SuperCls, *this, "superimposition supertype", *sm);
+    *SuperCls, *this, "superimposition supertype", sm);
 
   // Check the supertype is not generic.
-  const auto sup_sym = sm->CurrentScope->FindTypeSymbol(SuperCls.get());
+  const auto sup_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(SuperCls.get()));
   if (sup_sym == nullptr) {
-    Ice(*SuperCls, *sm->CurrentScope, "a superclass analysed does not resolve where its block is");
+    Ice(*SuperCls, *sm.CurrentScope, "a superclass analysed does not resolve where its block is");
   }
   RaiseIf<SppGenericTypeInvalidUsageError>(
     sup_sym->IsGn(),
@@ -270,8 +270,8 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
   // change the analysis of code that cannot see it - including
   // the package's own, which is analysed as if it were absent.
   if (not Name->IsCompilerGeneratedType()) {
-    const auto super_kind = TypeRef::ForKindCheck(*SuperCls, *sm->CurrentScope);
-    auto const &scope = *sm->CurrentScope;
+    const auto super_kind = TypeRef::ForKindCheck(*SuperCls, *sm.CurrentScope);
+    auto const &scope = *sm.CurrentScope;
     const auto is_marker = marker_sups::IsCopyMarker(super_kind, scope)
       or marker_sups::IsDropMarker(super_kind, scope)
       or marker_sups::IsFwdMarker(super_kind, scope);
@@ -281,27 +281,27 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
     // and it marks every type there is.
     auto owner_package = Opt<Str>();
     if (is_marker and base_cls_sym->Kind != TypeKind::GnTypeParam) {
-      owner_package = PackageOfScope(base_cls_sym->LinkedScope);
+      owner_package = PackageOfScope(FromPtr(base_cls_sym->LinkedScope));
     }
 
     RaiseIf<SppSuperimpositionExternalMarkerExtensionError>(
-      is_marker and owner_package != PackageOfScope(sm->CurrentScope),
+      is_marker and owner_package != PackageOfScope(*sm.CurrentScope),
       ERR_ARGS(*Name, *SuperCls));
   }
 
   // Load the implementation and move out of the scope.
   Impl->Stage5_LoadSupScopes(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Move to the next scope.
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
 
   // Analyse the superclass type again, which checks its generic
   // arguments' constraints at this pre-analysis stage. If
@@ -311,10 +311,10 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   SuperCls->Stage7_AnalyseSemantics(sm, meta);
 
   // Get the symbols.
-  const auto cls_sym = sm->CurrentScope->FindTypeSymbol(Name.get());
-  const auto sup_sym = sm->CurrentScope->FindTypeSymbol(SuperCls.get());
+  const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));
+  const auto sup_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(SuperCls.get()));
   if (sup_sym == nullptr or sup_sym->LinkedScope == nullptr) {
-    Ice(*SuperCls, *sm->CurrentScope, "a superclass analysed again does not resolve where its block is");
+    Ice(*SuperCls, *sm.CurrentScope, "a superclass analysed again does not resolve where its block is");
   }
 
   // We use "direct" super scopes here because it enforces
@@ -330,7 +330,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   // in stage 7).
   for (const auto sup_scope : sup_scopes) {
     if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_scope), *sup_scope)) {
-      sm->CurrentScope->FindHeadSymbol(*Name)->Markers.Copyable = true;
+      sm.CurrentScope->FindHeadSymbol(*Name)->Markers.Copyable = true;
       cls_sym->Markers.Copyable = true;
       break;
     }
@@ -338,24 +338,24 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
 
   // Pre-analyse the implementation.
   Impl->Stage6_PreAnalyseSemantics(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   //
 
   // Move to the next scope.
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
 
   {
     Name->Stage7_AnalyseSemantics(sm, meta);
-    const auto cls_sym = sm->CurrentScope->FindTypeSymbol(Name.get());
+    const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));
 
     SuperCls->Stage7_AnalyseSemantics(sm, meta);
 
@@ -363,16 +363,16 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
     // destructor of its own. Every "Copy" is marked by stage 6, so this sees it whichever block comes first.
     RaiseIf<SppSuperimpositionCopyAndDropError>(
       cls_sym->IsCopyable()
-        and marker_sups::IsDropMarker(TypeRef::ForKindCheck(*SuperCls, *sm->CurrentScope), *sm->CurrentScope),
+        and marker_sups::IsDropMarker(TypeRef::ForKindCheck(*SuperCls, *sm.CurrentScope), *sm.CurrentScope),
       ERR_ARGS(*Name, *SuperCls));
 
     if (cls_sym->Type and not cls_sym->IsMock()) {
-      const auto sup_sym = sm->CurrentScope->FindTypeSymbol(SuperCls.get());
+      const auto sup_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(SuperCls.get()));
 
       // What the superclass still has to be overridden, for an
       // editor to offer inside this block.
       if (lsp::resolution_index::IsEnabled() and sup_sym != nullptr and sup_sym->LinkedScope != nullptr) {
-        lsp::resolution_index::RecordOverridables(*this, *sup_sym->LinkedScope, *sm, meta);
+        lsp::resolution_index::RecordOverridables(*this, *sup_sym->LinkedScope, sm, meta);
       }
 
       // Copying a value copies every attribute, so "Copy" only
@@ -380,7 +380,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
       // otherwise the copy duplicates something owned (a "Str"
       // buffer), which is then destroyed twice. An attribute of
       // a generic parameter's type is left to the instantiation.
-      if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_sym, *sm->CurrentScope), *sm->CurrentScope)
+      if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_sym, *sm.CurrentScope), *sm.CurrentScope)
         and cls_sym->LinkedScope != nullptr) {
         // Each attribute's type as its declaring class reads it (an inherited one is the base's); the declaration
         // is only looked up to point the error at.
@@ -396,45 +396,45 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
   }
 
   Impl->Stage7_AnalyseSemantics(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Move to the next scope.
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
   Impl->Stage8_CheckMemory(sm, meta);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage10_PreCodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Move to the next scope.
-  sm->MoveToNextScope();
-  SPP_ASSERT(sm->CurrentScope == _Scope);
+  sm.MoveToNextScope();
+  SPP_ASSERT(sm.CurrentScope == _Scope);
   Impl->Stage10_PreCodeGen(sm, meta, ctx);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Move to the next scope.
-  sm->MoveToNextScope();
+  sm.MoveToNextScope();
   Impl->Stage11_CodeGen(sm, meta, ctx);
-  sm->MoveOutOfCurrentScope();
+  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 
 auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
-  ScopeManager &sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Checked for every block before any is pre-analysed: a member that overrides nothing leaves the abstract method it
   // meant to implement unimplemented, so a type using this block is abstract, and whichever module happened to name
   // that type first would otherwise report it as an abstract type use instead of this, the cause.
   IMPORT_UTILS;
-  const auto cls_sym = _Scope->FindTypeSymbol(Name.get());
-  const auto sup_sym = _Scope->FindTypeSymbol(SuperCls.get());
+  const auto cls_sym = _Scope->FindTypeSymbol(FromPtr(Name.get()));
+  const auto sup_sym = _Scope->FindTypeSymbol(FromPtr(SuperCls.get()));
 
   // Check every member on the superimposition exists on
   // the supertype.
@@ -444,7 +444,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
       // is overriding.
       const auto this_method = ext_member->Impl->FinalMember()->To<FunctionPrototypeAst>();
       const auto base_method = fn_signatures::CheckForConflictingOverride(
-        *member->GetAstScope(), sup_sym->LinkedScope, *this_method, sm, meta);
+        *member->GetAstScope(), FromPtr(sup_sym->LinkedScope), *this_method, sm, meta);
 
       // Check the base method exists.
       RaiseIf<SppSuperimpositionExtensionMethodInvalidError>(
@@ -460,7 +460,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
       // Sync up the annotations from the base function.
       // Todo: Once "inheriting" annotations is supported at definition, do it dynamically.
       this_method->Visibility = base_method->Visibility;
-      const auto func_sym = _Scope->FindVarSymbol(this_method->Name.get(), true);
+      const auto func_sym = _Scope->FindVarSymbol(FromPtr(this_method->Name.get()), true);
       func_sym->VisibilityFrom = this_method;
     }
 
@@ -468,7 +468,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
       // Get the associated type from the supertype directly.
       const auto this_type = type_member->NewType;
       const auto base_type = sup_sym->LinkedScope->FindTypeSymbol(
-        this_type.get(), true);
+        FromPtr(this_type.get()), true);
 
       // Check to see if the base type exists.
       RaiseIf<SppSuperimpositionExtensionTypeStatementInvalidError>(
@@ -480,7 +480,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
       // Get the associated cmp from the supertype directly.
       const auto this_const = cmp_member->Name;
       const auto base_const = sup_sym->LinkedScope->FindVarSymbol(
-        this_const.get(), true);
+        FromPtr(this_const.get()), true);
 
       // Check to see if the base cmp exists. Same as method,
       // as part of an extension, it's "overriding" the
@@ -498,7 +498,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
 }
 
 auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
-  Scope const *super_scope, Scope &check_scope) const -> void {
+  Opt<Scope const&> super_scope, Scope &check_scope) const -> void {
   IMPORT_UTILS;
 
   // Cyclic: the super class already extends this type, at any
@@ -507,7 +507,7 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
   // class that did not resolve under this instance's arguments
   // ("Try[.., Value=T]" with "T" bound to "Self", still open) has
   // nothing to be cyclic with.
-  if (super_scope != nullptr) {
+  if (super_scope.has_value()) {
     const auto cycle = FindMatchingExtension(super_scope->GetSupScopes(), *Name, *SuperCls, check_scope, true);
     RaiseIf<SppSuperimpositionCyclicExtensionError>(
       cycle.second != nullptr,

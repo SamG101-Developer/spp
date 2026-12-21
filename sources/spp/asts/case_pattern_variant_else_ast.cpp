@@ -45,17 +45,17 @@ auto spp::asts::CasePatternVariantElseAst::ToString() const -> Str {
 }
 
 auto spp::asts::CasePatternVariantElseAst::Stage11_CodeGen(
-  ScopeManager *, CompilerMetaData *, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // The "else" pattern always matches, so return "true".
   // However, should a previous branch match before this one
   // is reached, then that one will be selected.
-  return llvm::ConstantInt::getTrue(*ctx->Context);
+  return llvm::ConstantInt::getTrue(*ctx.Context);
 }
 
 auto spp::asts::CasePatternVariantElseAst::EvaluateCompTime(
-  ScopeManager *, CompilerMetaData *meta) -> void {
+  ScopeManager &, CompilerMetaData &meta) -> void {
   // The "else" pattern always matches, so return "true".
-  meta->CompTimeResult = BooleanLiteralAst::True(TokElse->PosStart());
+  meta.CompTimeResult = BooleanLiteralAst::FromCppVal(true, TokElse->PosStart());
 }
 
 SPP_MOD_END

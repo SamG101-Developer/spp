@@ -44,6 +44,9 @@ Each entry gives:
 | U27 | LLVM             | SafeStack pointer accessor on Windows (DLLs cannot export TLS)  | 2026-11-25   |
 | U28 | GCC, clang, MSVC | P2243R0: C language linkage for templates (C++29, as a DR)      | 2026-11-25   |
 | U29 | LLVM             | SafeStack keeps a moved variable's debug location a frame slot  | 2026-11-25   |
+| U31 | GCC              | Braced scalar `constexpr` local in a template ICE (PR 127395)   | 2026-12-13   |
+| U32 | MSVC STL         | `std::optional<T&>` (P2988)                                     | 2026-12-18   |
+| U33 | LLVM             | ConstraintElimination facts from post-increment latch exits     | 2026-12-20   |
 
 ## U1. LLVM: the new pass manager's codegen pipeline on every target
 
@@ -691,8 +694,71 @@ Each entry gives:
   out of draft to be reviewed. Mergeable over `main` `c74ad751117c`; `SafeStack.cpp` since: #228169, #244099, #245007,
   none touching debug locations).
 
+## U31. GCC: a braced scalar `constexpr` local in a template ICEs
+
+- **Library:** GCC 17 (`gcc/cp/constexpr.cc`, `verify_ctor_sanity`; regression from r17-4199, `dad7275f7cc`, the first
+  PR126811 fix).
+- **Want:** https://gcc.gnu.org/bugzilla/show_bug.cgi?id=127395 fixed.
+- **Why:** `static constexpr auto c = std::size_t{1};` in any template ICEs at parse time; any third-party header
+  with it stops a GCC trunk build (see \[[gcc17-braced-scalar-constexpr-ice]\]). GCC 16 (CI's pin) is unaffected.
+- **Meanwhile:** spell the type (`static constexpr std::size_t c{1};`); upstream patches where a dependency
+  has it (semver: merged, see Resolved).
+- **Status (2026-12-13):** ASSIGNED (Iain Sandoe), six duplicates (protobuf, abseil, folly, ...); a draft fix was
+  withdrawn for a rework of PR126811, posted for review on 2026-10-05, not landed. `/usr/local/gcc-dev` (2026-11-25)
+  still ICEs.
+- **Check:** compile the one-liner above with the newest GCC trunk, or the PR's status via Bugzilla's REST API
+  (`/bugzilla/rest/bug/127395`; the HTML pages block automated fetches).
+- **When it lands:** nothing to change in spp; semver already carries the workaround upstream (Resolved).
+- **Last checked:** 2026-12-13.
+
+## U32. MSVC STL: `std::optional<T&>`
+
+- **Library:** Microsoft STL (P2988R12, C++26).
+- **Want:** `std::optional<T&>`, as libstdc++ (GCC 16, `__cpp_lib_optional` `202506L`) and libc++ 22 already have.
+- **Why:** `Opt<T&>` / `Opt<T const&>` for parameters that may be absent, in place of nullable pointers, on every lane
+  from the standard library.
+- **Meanwhile:** `Opt` and `Expected` in `utils/types.ixx` alias bemanproject's `beman::optional::optional` (the P2988
+  reference implementation) and `beman::expected::expected` (which also has `expected<T&, E>`) on every lane, through
+  the `beman` wrapper module (`headers/wrappers/beman.ixx`); both are `[[library]]` pins in `.github/dependencies.toml`.
+  `beman.ixx` also declares the standard's `optional(T) -> optional<T>` deduction guide, which beman's header lacks
+  (only ever in a synopsis comment, removed in `f858d49`, 2024-08), so `Opt(x)` deduces. `Nullopt` is spp's own
+  `NulloptT`, converting to both `Opt<T>` and `std::optional<T>`; `FromStd`/`ToStd` convert values at library boundaries.
+- **Status:** not implemented: the MSVC STL's `main` still defines `__cpp_lib_optional` as `202110L`. Tracked as
+  microsoft/STL#5607 (open) (2026-12-18).
+- **Check:** `__cpp_lib_optional` in the MSVC STL's `stl/inc/yvals_core.h` on `main` (`202506L` once it lands), or
+  `gh search issues P2988 --repo microsoft/STL`.
+- **When it lands:** alias `Opt`/`Nullopt` back to `std::optional`/`std::nullopt`, drop the optional half of
+  `beman.ixx` (its deduction guide with it) and the `beman.optional` pin; `NulloptT`'s `Opt<T>` conversion and
+  `FromStd`/`ToStd` become redundant. `Expected` stays on beman while `expected<T&, E>` is in use: the standard
+  has no reference `expected`.
+- **Last checked:** 2026-12-18.
+
+### U33. LLVM: ConstraintElimination facts from post-increment latch exits
+
+- **Library:** LLVM, `llvm/lib/Transforms/Scalar/ConstraintElimination.cpp` (`State::addInfoForInductions`).
+- **Want:** an induction fact (`iv u< n`) from a rotated loop's latch exit on the post-increment (`iv + 1 == n`), so
+  a check of `iv` against `n` in an early-exit block folds.
+- **Why:** a search loop that returns its index (`Opt[USize]`) leaves the caller's bounds check on that index
+  (`xs[i]` after `find`) in place, though `i < len` holds on the only path to it.
+- **Meanwhile:** nothing; the check stays (one compare and a cold branch).
+- **Status:** upstream main has latch and post-increment facts (#226297, 2026-10-08, and later), with tests in
+  `llvm/test/Transforms/ConstraintElimination/induction-condition-in-loop-exit*.ll`. Debian's 23.1.8 fails both
+  `induction-condition-in-loop-exit-latch-counted.ll` and `-postinc.ll`, so they are not in 23.x. Upstream's tests use
+  constant bounds; a symbolic bound guarded by `n != 0` is not confirmed (2026-12-20).
+- **Check:** run those two tests through the installed `opt` and `FileCheck`, then the reduced loop (start 0, guard
+  `n == 0` to the exit, latch `icmp eq (add nuw %iv, 1), %n`, early exit checking `icmp ult %iv, %n`) through
+  `opt -passes=constraint-elimination`.
+- **When it lands:** rebuild the variant repro (`sum_opt` in the O13 work) and check the bounds check is gone. This
+  needs the variant phi split per field first (\[[variant-phis-hide-pointer-payloads]\]): through a whole-variant phi
+  the checked index is an `extractvalue`, not the induction variable, so no induction fact reaches it.
+- **Last checked:** 2026-12-20.
+
 ## Resolved
 
+- **Neargye/semver `std::hash<version>` under GCC 17** (was U30: the braced scalar `constexpr` local hit U31, so no TU
+  including `semver.hpp` compiled on GCC 17 trunk). PR #65 merged 2026-12-13 as `ec739f95`, the same tree as the fork's
+  `9b17c8c4`; `.github/dependencies.toml` pins upstream at `ec739f95` since 2026-12-15. The fork is gone, which broke
+  the clang lanes' cold library installs until the pin moved.
 - **A current GCC for the runner images** (was U10: `ppa:ubuntu-toolchain-r/test` only had a pre-PR125768 gcc-16
   snapshot, so CI took GCC 16.2 from Homebrew, with its binutils and a specs-file strip, and the Clang lanes borrowed
   its libstdc++ through a `clang.cfg`). The stable `ppa:ubuntu-toolchain-r/ppa` published gcc-16 `16.2.0-8ubuntu1~26.04`

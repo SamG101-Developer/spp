@@ -23,7 +23,7 @@ spp::asts::TypeUnaryExpressionOperatorBorrowAst::~TypeUnaryExpressionOperatorBor
 auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::EqualsOpBorrow(
   TypeUnaryExpressionOperatorBorrowAst const &other) const -> Ordering {
   // Equality is based on the convention.
-  return *Conv == other.Conv.get() ? Ordering::equal : Ordering::less;
+  return *Conv == FromPtr(other.Conv.get()) ? Ordering::equal : Ordering::less;
 }
 
 auto spp::asts::TypeUnaryExpressionOperatorBorrowAst::Equals(

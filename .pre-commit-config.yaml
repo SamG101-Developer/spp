@@ -3,7 +3,7 @@ default_stages: [ pre-commit ]
 default_install_hook_types: [ pre-commit, pre-push, commit-msg ]
 default_language_version:
   python: python3.14
-exclude: '^\.vale/'
+exclude: '^(\.vale|tests/fuzz/regressions)/'
 repos:
   # GENERAL CHECKS
   - repo: https://github.com/pre-commit/pre-commit-hooks

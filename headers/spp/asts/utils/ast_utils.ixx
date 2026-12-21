@@ -122,39 +122,39 @@ namespace spp::asts {
     return cloned_asts;
   }
 
-  SPP_EXP_FUN auto AstNameOrNull(Ast *ast) -> Shared<TypeAst>;
+  SPP_EXP_FUN auto AstNameOrNull(Ast &ast) -> Shared<TypeAst>;
 
-  SPP_EXP_FUN auto AstName(Ast *ast) -> Shared<TypeAst>;
+  SPP_EXP_FUN auto AstName(Ast &ast) -> Shared<TypeAst>;
 
-  SPP_EXP_FUN auto AstBody(Ast *ast) -> Vec<Ast*>;
+  SPP_EXP_FUN auto AstBody(Opt<Ast&> ast) -> Vec<Ast*>;
 
   /// The members a module, "sup" or "sup ext" body owns, to add to
   /// or take from (stage 1 turns a function into a mock "sup").
-  SPP_EXP_FUN auto AstMembers(Ast *ast) -> Vec<Unique<Ast>>&;
+  SPP_EXP_FUN auto AstMembers(Ast &ast) -> Vec<Unique<Ast>>&;
 
   /// Check if an expression is a postfix expression whose operator is a runtime
   /// member access. For example, "a.b" is.
-  SPP_EXP_FUN auto IsRuntimeMemberAccess(Ast const *ast) -> bool;
+  SPP_EXP_FUN auto IsRuntimeMemberAccess(Ast const &ast) -> bool;
 
   /// Check if an expression is a postfix expression whose operator is a static
   /// member access. For example, "Type::b" is.
-  SPP_EXP_FUN auto IsStaticMemberAccess(Ast const *ast) -> bool;
+  SPP_EXP_FUN auto IsStaticMemberAccess(Ast const &ast) -> bool;
 
   /// Check if an expression is a postfix expression whose operator is a deref
   /// operation. For example, "a@" is.
-  SPP_EXP_FUN auto IsDeref(Ast const *ast) -> bool;
+  SPP_EXP_FUN auto IsDeref(Ast const &ast) -> bool;
 
   /// The expression inside any parentheses around "ast": "(x)" is the place
   /// "x", the same storage (code generation reads it straight from "x").
-  SPP_EXP_FUN auto Unparenthesised(Ast const *ast) -> Ast const*;
+  SPP_EXP_FUN auto Unparenthesised(Ast const &ast) -> Ast const*;
 
   /// Check if an expression is a postfix expression whose operator is a
   /// function call. For example, "a()" is.
-  SPP_EXP_FUN auto IsFuncCall(Ast const *ast) -> bool;
+  SPP_EXP_FUN auto IsFuncCall(Ast const &ast) -> bool;
 
   /// Check if an expression is a postfix expression whose operator is a not
   /// expression. For example, "a.not" is.
-  SPP_EXP_FUN auto IsNotExpression(Ast const *ast) -> bool;
+  SPP_EXP_FUN auto IsNotExpression(Ast const &ast) -> bool;
 
   /**
    * Bind an expression to a fresh local. @code let $uid = <expr>@endcode is appended to the prelude, and the expression

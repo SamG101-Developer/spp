@@ -23,14 +23,14 @@ namespace {
   using Node = spp::Opt<CompKey>;
 
   auto Int(const std::int64_t value, spp::Str const &suffix) -> CompKey {
-    return CompKey::OfInt(spp::utils::numbers::ExactInt(value), suffix);
+    return CompKey::OfInt(spp::utils::numbers::IntToApInt(value, suffix).value(), suffix);
   }
 
   auto Bool(const bool value) -> CompKey { return CompKey::OfBool(value); }
 
   /// A float value written as a decimal, in the format of the type "suffix" spells (the nearest value there).
   auto Float(spp::Str const &text, spp::Str const &suffix) -> CompKey {
-    return CompKey::OfFloat(spp::utils::numbers::ReadFloat(text, suffix), suffix);
+    return CompKey::OfFloat(spp::utils::numbers::StrToApFloat(text, suffix).value(), suffix);
   }
 
   /// The value of "num / den" in the format of the type "suffix" spells: the exact quotient (to 400 places, by long
@@ -140,11 +140,11 @@ TEST(TestCompKey, test_fold_values) {
   EXPECT_EQ(FoldCompValues("+", Bool(true), Bool(false)), spp::Nullopt);
   EXPECT_EQ(FoldCompValues("==", Bool(true), Int(1, "")), spp::Nullopt);
 
-  // Past 64 bits, as a "BigInt" holds it.
-  const auto big = *spp::utils::numbers::ParseInteger("18446744073709551616");
+  // Past 64 bits, at a "u128"'s width.
+  const auto big = spp::utils::numbers::StrToApInt("18446744073709551616", "u128")->value();
   EXPECT_EQ(
     FoldCompValues("*", CompKey::OfInt(big, "u128"), Int(2, "u128")),
-    CompKey::OfInt(*spp::utils::numbers::ParseInteger("36893488147419103232"), "u128"));
+    CompKey::OfInt(spp::utils::numbers::StrToApInt("36893488147419103232", "u128")->value(), "u128"));
 }
 
 TEST(TestCompKey, test_float_values_are_their_values_in_format) {
@@ -309,6 +309,29 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cls A[cmp x: F64] { }
   fun g() -> Void {
     let a: A[1.0_f64 / 3.0_f64] = A[0.333_f64]()
+    std::mem::ops::drop(a)
+  }
+)");
+
+// A char comp argument is its value, however it is escaped: one type, as the literals are equal. (A string cannot be
+// one: its type is a borrow, E2.)
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompKey,
+  test_valid_escaped_char_spellings_are_one_type, R"(
+  cls A[cmp c: Char] { }
+  fun g() -> Void {
+    let a: A['A'] = A['\x41']()
+    let b: A['\n'] = A['\x0a']()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompKey,
+  test_invalid_different_char_values_are_different_types,
+  SppTypeMismatchError, R"(
+  cls A[cmp c: Char] { }
+  fun g() -> Void {
+    let a: A['A'] = A['\x42']()
     std::mem::ops::drop(a)
   }
 )");

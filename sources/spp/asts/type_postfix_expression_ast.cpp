@@ -101,7 +101,7 @@ auto spp::asts::TypePostfixExpressionAst::ToString() const -> Str {
 }
 
 auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -121,23 +121,23 @@ auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
 
   // Ensure the type exists on the "lhs" part.
   const auto _meta_guard = MetaGuard(meta);
-  meta->TypeAnalysisTypeScope = lhs_type_sym->LinkedScope;
+  meta.TypeAnalysisTypeScope = lhs_type_sym->LinkedScope;
   op_nested->Name->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::TypePostfixExpressionAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   return _NestedSymbol(sm, meta)->FqName();
 }
 
 auto spp::asts::TypePostfixExpressionAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // Read here.
-  return TypeRef::Of(*_NestedSymbol(sm, meta), *sm->CurrentScope);
+  return TypeRef::Of(*_NestedSymbol(sm, meta), *sm.CurrentScope);
 }
 
 auto spp::asts::TypePostfixExpressionAst::_NestedSymbol(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeSymbol* {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
   // The nested type the left-hand side's scope declares ("A::B"). The left-hand
   // side analysed again only checks it, once resolved.
   IMPORT_UTILS;
@@ -146,7 +146,7 @@ auto spp::asts::TypePostfixExpressionAst::_NestedSymbol(
 }
 
 auto spp::asts::TypePostfixExpressionAst::_LhsSymbol(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeSymbol* {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
   Lhs->Stage7_AnalyseSemantics(sm, meta);
   return Lhs->InferTypeRef(sm, meta).Symbol;
 }

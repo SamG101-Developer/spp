@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos windows
 
 # Visibility across modules, which the unit tests cannot see: each builds one module, and std has no private class. A
 # project with a second module ("other::m") declaring a private and a public class names each from "main" in a body, a

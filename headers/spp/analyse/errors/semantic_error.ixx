@@ -105,7 +105,6 @@ use(spp::analyse::errors, struct SppDestructureGenericAmbiguousError);
 use(spp::analyse::errors, struct SppStaticCallReceiverAmbiguousError);
 use(spp::analyse::errors, struct SppGenericArgumentTooManyError);
 use(spp::analyse::errors, struct SppMissingMainFunctionError);
-use(spp::analyse::errors, struct SppInvalidVoidValueError);
 use(spp::analyse::errors, struct SppBorrowLifetimeIncreaseError);
 use(spp::analyse::errors, struct SppInvalidCompTimeOperationError);
 use(spp::analyse::errors, struct SppGenericConstraintError);
@@ -120,6 +119,8 @@ use(spp::analyse::errors, struct SppFfiAttributeTypeError);
 use(spp::analyse::errors, struct SppEmptyBodyRequiredError);
 use(spp::analyse::errors, struct SppInvalidBinaryFoldExpressionError);
 use(spp::analyse::errors, struct SppAccessViolationError);
+use(spp::analyse::errors, struct SppImportNotExportedError);
+use(spp::analyse::errors, struct SppAnnotationOnUseStatementError);
 use(spp::analyse::errors, struct SppFunctionOverloadVisibilityMismatchError);
 use(spp::analyse::errors, struct SppMovingEscapingBorrowedMemoryError);
 use(spp::analyse::errors, struct SppMovingCompTimeConstantMemoryError);
@@ -161,9 +162,9 @@ namespace spp::analyse::errors {
 /// for, for as long as it lives, unless an outer one is marked:
 /// the outermost was written by whoever asked for it all.
 SPP_EXP_CLS struct spp::analyse::errors::InstantiatedFromGuard {
-  explicit InstantiatedFromGuard(asts::Ast const *site);
+  explicit InstantiatedFromGuard(Opt<asts::Ast const&> site);
   ~InstantiatedFromGuard();
-  InstantiatedFromGuard(InstantiatedFromGuard const &) = delete;
+  InstantiatedFromGuard(FromPtr(InstantiatedFromGuard const &)) = delete;
   auto operator=(InstantiatedFromGuard const &) -> InstantiatedFromGuard& = delete;
 
 private:
@@ -241,16 +242,16 @@ SPP_EXP_CLS struct spp::analyse::errors::SemanticError :
   /// will get "^^^" underlined based on start/end positions,
   /// and the tag appended after "<-". Transform to linked asts
   /// for better reporting.
-  SPP_ATTR_COLD auto AddErr(Ast const *ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddErr(Ast const &ast, Str &&tag) -> void;
 
   /// A slightly modified error append. Usually, the asts have
   /// some transformation they can go through depending on what
   /// variant they are. In this case, no transformation at all.
-  SPP_ATTR_COLD auto AddErrExact(Ast const *ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddErrExact(Ast const &ast, Str &&tag) -> void;
 
   /// Add context to an error, for example, pointing to another
   /// ast that provides more information about the error.
-  SPP_ATTR_COLD auto AddCtxForErr(Ast const *ast, Str &&tag) -> void;
+  SPP_ATTR_COLD auto AddCtxForErr(Ast const &ast, Str &&tag) -> void;
 
   /// Add the footer, containing the final summary note, and a
   /// help line.
@@ -720,10 +721,6 @@ SPP_EXP_CLS struct spp::analyse::errors::SppMissingMainFunctionError final : Sem
   explicit SppMissingMainFunctionError();
 };
 
-SPP_EXP_CLS struct spp::analyse::errors::SppInvalidVoidValueError final : SemanticError {
-  explicit SppInvalidVoidValueError(Ast const &expr, StrView what);
-};
-
 SPP_EXP_CLS struct spp::analyse::errors::SppBorrowLifetimeIncreaseError final : SemanticError {
   explicit SppBorrowLifetimeIncreaseError(Ast const &extension_ast, Ast const &lhs_init_definition,
     Ast const &rhs_borrow_definition);
@@ -799,6 +796,20 @@ SPP_EXP_CLS struct spp::analyse::errors::SppInvalidBinaryFoldExpressionError fin
 SPP_EXP_CLS struct spp::analyse::errors::SppAccessViolationError final : SemanticError {
   explicit SppAccessViolationError(Ast const &access_site, Ast const &symbol_definition, StrView visibility,
     StrView what);
+};
+
+/// A symbol a "use" brought into another module, named from outside it: a
+/// "use" is private to its module, so the symbol is named from where it is
+/// defined ("defined_as").
+SPP_EXP_CLS struct spp::analyse::errors::SppImportNotExportedError final : SemanticError {
+  explicit SppImportNotExportedError(Ast const &access_site, Ast const &imported_as, StrView defined_as,
+    StrView what);
+};
+
+/// An annotation on a "use", which takes none but "!cfg": what it imports
+/// is always private to its module.
+SPP_EXP_CLS struct spp::analyse::errors::SppAnnotationOnUseStatementError final : SemanticError {
+  explicit SppAnnotationOnUseStatementError(Ast const &annotation, Ast const &use_stmt);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFunctionOverloadVisibilityMismatchError final : SemanticError {

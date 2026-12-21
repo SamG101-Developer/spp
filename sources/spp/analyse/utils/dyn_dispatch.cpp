@@ -86,13 +86,13 @@ auto spp::analyse::utils::dyn_dispatch::Upcasts() -> Map<TypeId, Vec<TypeRef>>& 
 }
 
 auto spp::analyse::utils::dyn_dispatch::RequireVtableFor(
-  TypeRef const &concrete, TypeRef const &w, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  TypeRef const &concrete, TypeRef const &w, ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Each slot's copy for the concrete type, made and required, so the drain gives it a body before code generation,
   // and its destructor, which the vtable's drop helper runs (nothing else names it: "drop-needs-forced-instantiation").
   const auto concrete_id = scopes::BareOf(concrete.Id);
   const auto w_id = scopes::BareOf(w.Id);
   if (not Vtables()[concrete_id].try_emplace(w_id, VtableRecord{.Concrete = concrete}).second) { return; }
-  drop_utils::EnsureDropInstantiated(concrete, *sm, meta);
+  drop_utils::EnsureDropInstantiated(concrete, sm, meta);
   auto slots = Vec<FunctionPrototypeAst*>();
   for (auto const &slot : SlotsOf(*w.Symbol)) {
     slots.push_back(overload_resolution::RequireMethodOn(slot, *concrete.Symbol, sm, meta));
@@ -133,8 +133,8 @@ auto spp::analyse::utils::dyn_dispatch::SlotsOf(
   // Each method name, in the order the "sup" blocks declare it ("sup $name ext FunXxx", whose body is the method).
   auto names = Vec<Shared<asts::IdentifierAst>>();
   for (auto const *sup_scope : sym.LinkedScope->GetSupScopes()) {
-    for (auto *const sup_ast : asts::AstBody(sup_scope->AstNode) | genex::views::cast_dynamic<SupPrototypeExtensionAst*>) {
-      auto const body = asts::AstBody(sup_ast);
+    for (auto *const sup_ast : asts::AstBody(FromPtr(sup_scope->AstNode)) | genex::views::cast_dynamic<SupPrototypeExtensionAst*>) {
+      auto const body = asts::AstBody(FromPtr(sup_ast));
       auto const *const method = body.empty() ? nullptr : body[0]->To<FunctionPrototypeAst>();
       if (method == nullptr) { continue; }
       if (genex::none_of(names, [&](auto const &n) { return *n == *method->Name; })) { names.push_back(method->Name); }
@@ -238,10 +238,10 @@ auto spp::analyse::utils::dyn_dispatch::UpcastSlotIndex(
 }
 
 auto spp::analyse::utils::dyn_dispatch::RequireVtable(
-  TypeRef const &value, TypeRef const &target, ScopeManager *sm, CompilerMetaData *meta) -> void {
+  TypeRef const &value, TypeRef const &target, ScopeManager &sm, CompilerMetaData &meta) -> void {
   // An upcast ("dyn Label" into "dyn Widget") records the supertype among "Label"'s upcasts, and every vtable for
   // "dyn Label" made so far gains one for "dyn Widget" for its slot to hold (one made later does so itself).
-  if (const auto upcast = DynUpcast(value, target, *sm->CurrentScope); upcast.has_value()) {
+  if (const auto upcast = DynUpcast(value, target, *sm.CurrentScope); upcast.has_value()) {
     auto const &[w, s] = *upcast;
     auto &targets = Upcasts()[scopes::BareOf(w.Id)];
     if (genex::any_of(targets, [&](auto const &t) { return scopes::BareOf(t.Id) == scopes::BareOf(s.Id); })) { return; }
@@ -255,7 +255,7 @@ auto spp::analyse::utils::dyn_dispatch::RequireVtable(
   }
 
   // A coercion into a "dyn" type, of a concrete one.
-  const auto coercion = DynCoercion(value, target, *sm->CurrentScope);
+  const auto coercion = DynCoercion(value, target, *sm.CurrentScope);
   if (not coercion.has_value()) { return; }
   auto const &[concrete, w] = *coercion;
   if (concrete.Symbol == nullptr or w.Symbol == nullptr or concrete.Symbol->AsBound()->IsGn()) { return; }

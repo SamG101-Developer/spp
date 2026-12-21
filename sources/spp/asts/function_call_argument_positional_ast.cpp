@@ -48,8 +48,8 @@ auto spp::asts::FunctionCallArgumentPositionalAst::Clone() const -> Unique<Ast> 
 
 auto spp::asts::FunctionCallArgumentPositionalAst::ToString() const -> Str {
   SPP_STRING_START;
-  SPP_STRING_APPEND(TokUnpack);
   SPP_STRING_APPEND(Conv);
+  SPP_STRING_APPEND(TokUnpack);
   SPP_STRING_APPEND(Val);
   SPP_STRING_END;
 }

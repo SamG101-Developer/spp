@@ -24,7 +24,6 @@ import spp.codegen.builtins;
 import spp.codegen.llvm_fn_impls;
 import spp.codegen.llvm_type;
 import spp.utils.numbers;
-import spp.utils.strings;
 import spp.utils.traits;
 import genex;
 import std;
@@ -50,20 +49,20 @@ auto spp::asts::FunctionImplementationLoweredAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstCloneVec(Members),
     AstClone(TokR));
-  f->SetBuiltin(_Builtin);
-  f->SetProtoPtr(_ProtoPtr);
+  f->SetBuiltin(*_Builtin);
+  f->SetProtoPtr(*_ProtoPtr);
   return f;
 }
 
 auto spp::asts::FunctionImplementationLoweredAst::SetProtoPtr(
-  FunctionPrototypeAst *proto) -> void {
+  FunctionPrototypeAst &proto) -> void {
   // Non-owning: this is a back-pointer to the prototype that
   // owns this "Impl", not something to clone/free.
-  _ProtoPtr = proto;
+  _ProtoPtr = &proto;
 }
 
 auto spp::asts::FunctionImplementationLoweredAst::_ValidateOperands(
-  Vec<Unique<ExpressionAst>> const &args, CompilerMetaData const *meta) const -> void {
+  Vec<Unique<ExpressionAst>> const &args, CompilerMetaData const &meta) const -> void {
   IMPORT_UTILS;
   using codegen::builtins::CompTimeCheck;
   if (_Builtin->Check == CompTimeCheck::None or args.size() < 2) { return; }
@@ -72,8 +71,8 @@ auto spp::asts::FunctionImplementationLoweredAst::_ValidateOperands(
   // wrote; neither this builtin nor its folded operand is
   // written there.
   auto const &operand = *args[1];
-  auto const &site = meta->CompTimeCallSite != nullptr ? *meta->CompTimeCallSite : static_cast<Ast const&>(*this);
-  auto const &at = meta->CompTimeCallSite != nullptr ? *meta->CompTimeCallSite : static_cast<Ast const&>(operand);
+  auto const &site = meta.CompTimeCallSite != nullptr ? *meta.CompTimeCallSite : static_cast<Ast const&>(*this);
+  auto const &at = meta.CompTimeCallSite != nullptr ? *meta.CompTimeCallSite : static_cast<Ast const&>(operand);
 
   if (_Builtin->Check == CompTimeCheck::NonZeroDivisor) {
     // The divisor has already been resolved to a literal, so
@@ -97,25 +96,25 @@ auto spp::asts::FunctionImplementationLoweredAst::_ValidateOperands(
 }
 
 auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Use the builtin to build the llvm custom lowered code. The
   // lowering reads the prototype's own scope, so it runs before
   // the scope walk below moves the cursor off it.
   const auto ret_type = self_type::SubstituteSelf(
-    *_ProtoPtr->ReturnType, sm->CurrentScope->FindEnclosingSelfType().get(),
-    *sm->CurrentScope, sm, meta);
+    *_ProtoPtr->ReturnType, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()),
+    *sm.CurrentScope, sm, meta);
 
-  _Builtin->LlvmImpl(sm, _ProtoPtr, meta, ctx, codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm->CurrentScope), ctx));
+  _Builtin->LlvmImpl(sm, *_ProtoPtr, meta, ctx, codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm.CurrentScope), ctx));
 
   // Skip scopes to get back to the parent scope (skipping inner
   // scopes on the lowered function - `!intrinsic` etc).
-  sm->SkipSubtree(sm->CurrentScope);
+  sm.SkipSubtree(*sm.CurrentScope);
   return nullptr;
 }
 
 auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   if (_Builtin->CompTimeImpl == nullptr) {
     return;
@@ -124,7 +123,7 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   auto &lowered_cmp_code = *_Builtin->CompTimeImpl;
   auto arg_names = Vec<Shared<IdentifierAst>>{};
   auto extracted_args = Vec<Unique<ExpressionAst>>{};
-  for (auto &&[name, arg] : meta->CompTimeCall.FnArgs) {
+  for (auto &&[name, arg] : meta.CompTimeCall.FnArgs) {
     arg_names.emplace_back(name);
     extracted_args.emplace_back(std::move(arg));
   }
@@ -135,8 +134,8 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   // "std::bad_cast". It is read as the integer it stands for.
   for (auto &arg : extracted_args) {
     if (auto const *chr = arg->To<CharLiteralAst>(); chr != nullptr and chr->BytePrefix != nullptr) {
-      const auto byte = spp::utils::strings::DecodeCharLiteral(chr->Val->TokenData) & 0xFFu;
-      arg = IntegerLiteralAst::FromBigVal(spp::utils::numbers::ExactInt(byte), "u8");
+      const auto byte = chr->CppVal() & 0xFFu;
+      arg = IntegerLiteralAst::FromApVal(spp::utils::numbers::IntToApInt(byte, "u8"), "u8");
     }
   }
 
@@ -146,21 +145,21 @@ auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
   // off from here.
   _ValidateOperands(extracted_args, meta);
   const auto ctx = analyse::utils::comp_time_intrinsics::CompTimeCtx{
-    .Sm = sm, .Meta = meta, .GnTypeArgs = meta->CompTimeCall.GnTypeArgs, .GnCompArgs = meta->CompTimeCall.GnCompArgs};
-  meta->CompTimeResult = lowered_cmp_code.Invoke(ctx, extracted_args);
+    .Sm = &sm, .Meta = &meta, .GnTypeArgs = meta.CompTimeCall.GnTypeArgs, .GnCompArgs = meta.CompTimeCall.GnCompArgs};
+  meta.CompTimeResult = lowered_cmp_code.Invoke(ctx, extracted_args);
 
   // An "_assign" builtin writes its "&mut" operand ("Assigning"):
   // the arguments go back as they were left, for the call to
   // write back to the places they came from.
   for (auto i = 0uz; i < arg_names.size(); ++i) {
-    meta->CompTimeCall.FnArgs[arg_names[i]] = std::move(extracted_args[i]);
+    meta.CompTimeCall.FnArgs[arg_names[i]] = std::move(extracted_args[i]);
   }
 }
 
 auto spp::asts::FunctionImplementationLoweredAst::SetBuiltin(
-  codegen::builtins::LoweredFnImpl const *builtin) -> void {
+  codegen::builtins::LoweredFnImpl const &builtin) -> void {
   // Non-owning: an entry of the static "kBuiltinFuncs".
-  _Builtin = builtin;
+  _Builtin = &builtin;
 }
 
 auto spp::asts::FunctionImplementationLoweredAst::Builtin() const

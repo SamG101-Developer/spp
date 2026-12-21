@@ -85,14 +85,14 @@ auto spp::asts::LoopControlFlowStatementAst::_Jumps() const -> std::size_t {
 }
 
 auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using generate::common_types_precompiled::VoidAt;
 
   // The loop it jumps to, against the loops it is in.
   const auto has_skip = TokSkip != nullptr;
   const auto num_controls = _Jumps();
-  auto const &loops = meta->EnclosingLoops;
+  auto const &loops = meta.EnclosingLoops;
 
   // Check the depth of the loop is greater than or equal
   // to the number of control statements. Outside any loop
@@ -111,7 +111,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
     // Analyse the expression if it is present.
     if (Expr != nullptr) {
       Expr->Stage7_AnalyseSemantics(sm, meta);
-      common_errors::RequirePrimary(*Expr, *sm);
+      common_errors::RequirePrimary(*Expr, sm);
 
       expr_type = Expr->InferType(sm, meta);
       _ExprIsNever = expr_type->IsNeverType();
@@ -122,14 +122,14 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
     // that diverges ("!") is no value. A bare "exit" has no
     // expression, so the loop control itself is named.
     auto const &found_at = Expr != nullptr ? *Expr->To<Ast>() : *To<Ast>();
-    loops[loops.size() - num_controls].second->Give(found_at, expr_type, *sm->CurrentScope, expr_type->IsNeverType());
+    loops[loops.size() - num_controls].second->Give(found_at, expr_type, *sm.CurrentScope, expr_type->IsNeverType());
   }
 }
 
 auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  auto &loops = memory_state::FlowOf(*sm->CurrentScope)->Loops;
+  auto &loops = memory_state::FlowOf(*sm.CurrentScope)->Loops;
 
   // What memory looks like on the edge to the "n"th loop out (1 is
   // the innermost): the state here, with what the scopes inside
@@ -138,15 +138,15 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // on past this statement, so its loans (all a release touches)
   // are put back.
   const auto state_leaving_to = [&](const std::size_t n) {
-    auto &loans = memory_state::LoansOf(*sm->CurrentScope);
+    auto &loans = memory_state::LoansOf(*sm.CurrentScope);
     auto saved_loans = loans;
     auto loops_seen = 0uz;
-    for (auto scope = sm->CurrentScope; scope != nullptr; scope = scope->Parent) {
+    for (auto scope = sm.CurrentScope; scope != nullptr; scope = scope->Parent) {
       const auto is_loop = AstAs<LoopConditionalExpressionAst>(scope->AstNode) != nullptr;
       if (is_loop and ++loops_seen == n) { break; }
       drop_utils::ReleaseOwnedLoans(*scope);
     }
-    auto state = memory_state::SnapshotFlow(*sm->CurrentScope);
+    auto state = memory_state::SnapshotFlow(*sm.CurrentScope);
     loans = std::move(saved_loans);
     return state;
   };
@@ -157,7 +157,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   if (Expr != nullptr) {
     Expr->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
-      *Expr, *TokSeqExit.back(), *sm, meta);
+      *Expr, *TokSeqExit.back(), sm, meta);
   }
 
   // Where the jump is: its "skip", or its last "exit".
@@ -181,11 +181,11 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // checks never see it.
   _Drops.AfterJump = {};
   _OwnedAtExit = drop_utils::OwnedUpToLoop(
-    *at, TokSeqExit.size(), TokSkip != nullptr, *sm, meta, _Drops.AfterJump);
+    *at, TokSeqExit.size(), TokSkip != nullptr, sm, meta, _Drops.AfterJump);
 }
 
 auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // The loop stack is ordered outermost-first, so the innermost
   // enclosing loop is the back element.
   const auto has_skip = TokSkip != nullptr;
@@ -201,13 +201,13 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // select, and a bare "skip" the innermost one. Copied, not
   // referenced: generating what the scopes deferred can generate
   // other code, whose loops grow (and move) the stack.
-  const auto target = meta->LlvmLoopStack[meta->LlvmLoopStack.size() - _Jumps()];
+  const auto target = meta.LlvmLoopStack[meta.LlvmLoopStack.size() - _Jumps()];
 
   // The value goes into the loop's phi, so it is coerced into the
   // loop's type as any slot is ("exit Some(val=1)" into an
   // "Opt[S32]" loop).
   const auto coerced_val = Expr != nullptr and target.Type != nullptr and not has_skip
-    ? codegen::CoerceToSlot(llvm_val, *target.Type, Expr->InferTypeRef(sm, meta), *sm, "loop.exit.coerce", ctx)
+    ? codegen::CoerceToSlot(llvm_val, *target.Type, Expr->InferTypeRef(sm, meta), sm, "loop.exit.coerce", ctx)
     : llvm_val;
 
   // The jump skips every scope end inside the loop, so what
@@ -217,14 +217,14 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // whatever it left the builder inserting into.
   codegen::EmitTemporaryDrops(target.TemporaryDepth, sm, meta, ctx);
   codegen::EmitScopeExit(
-      has_skip ? target.LoopScope : target.LoopScope->Parent, sm, meta, ctx, _OwnedAtExit);
+      has_skip ? *target.LoopScope : *target.LoopScope->Parent, sm, meta, ctx, _OwnedAtExit);
 
   codegen::EmitOuterDrops(_Drops.AfterJump, *this, sm, meta, ctx);
 
   // A "skip" starts the next iteration at the condition check.
   // It never has a value, so no phi node is involved.
   if (has_skip) {
-    ctx->Builder.CreateBr(target.CondBB);
+    ctx.Builder.CreateBr(target.CondBB);
     return nullptr;
   }
 
@@ -237,21 +237,21 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
     const auto incoming_val = coerced_val == nullptr ? llvm::UndefValue::get(phi_type)
       : _ExprIsNever ? llvm::PoisonValue::get(phi_type)
       : coerced_val;
-    target.Phi->addIncoming(incoming_val, ctx->Builder.GetInsertBlock());
+    target.Phi->addIncoming(incoming_val, ctx.Builder.GetInsertBlock());
   }
-  ctx->Builder.CreateBr(target.EndBB);
+  ctx.Builder.CreateBr(target.EndBB);
   return nullptr;
 }
 
 auto spp::asts::LoopControlFlowStatementAst::Diverges(
-  ScopeManager *, CompilerMetaData *) -> bool {
+  ScopeManager &, CompilerMetaData &) -> bool {
   // An "exit" or a "skip" always jumps, so nothing after it
   // in this scope runs.
   return true;
 }
 
 auto spp::asts::LoopControlFlowStatementAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // If there is an attached expression, return its type,
   // otherwise Void.
   using generate::common_types_precompiled::VoidAt;
@@ -259,11 +259,11 @@ auto spp::asts::LoopControlFlowStatementAst::InferType(
 }
 
 auto spp::asts::LoopControlFlowStatementAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   using generate::common_types_precompiled::VOID;
   return Expr != nullptr
     ? Expr->InferTypeRef(sm, meta)
-    : TypeRef::Of(*VOID, *sm->CurrentScope);
+    : TypeRef::Of(*VOID, *sm.CurrentScope);
 }
 
 SPP_MOD_END

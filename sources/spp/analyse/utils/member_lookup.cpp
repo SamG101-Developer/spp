@@ -124,7 +124,7 @@ auto spp::analyse::utils::member_lookup::ClosestScopesImpl(
   // Of the blocks a type is superimposed with, a member the narrower declares shadows the wider's: what one instance
   // reaches through several blocks has a narrowest ("sup_attachment::SettleMemberClashes"). Members of different
   // classes at one depth stay ambiguous.
-  const auto is_block = [](Scope const *s) { return sup_blocks::IsSupBlock(s->AstNode); };
+  const auto is_block = [](Scope const *s) { return sup_blocks::IsSupBlock(FromPtr(s->AstNode)); };
   const auto narrower = [](Scope const &a, Scope const &b) {
     auto a_in_b = scopes::GenericSubst();
     auto b_in_a = scopes::GenericSubst();
@@ -191,7 +191,7 @@ auto spp::analyse::utils::member_lookup::FindTypeSymbolOrError(
   Scope const &scope,
   TypeAst const &type)
   -> TypeSymbol* {
-  const auto sym = scope.FindTypeSymbol(&type);
+  const auto sym = scope.FindTypeSymbol(type);
   if (sym == nullptr) {
     RaiseMissingTypeIdentifierAndClosestOptions(*type.LastTypePart(), scope.GetAllTypeSymbols());
   }
@@ -202,7 +202,7 @@ auto spp::analyse::utils::member_lookup::FindNsSymbolOrError(
   Scope const &scope,
   IdentifierAst const &ns)
   -> NamespaceSymbol* {
-  auto *const sym = scope.FindNsSymbol(&ns);
+  auto *const sym = scope.FindNsSymbol(ns);
   if (sym == nullptr) { RaiseMissingIdentifierAndClosestOptions(ns, {}, scope.GetAllNsSymbols()); }
   return sym;
 }
@@ -232,7 +232,7 @@ auto spp::analyse::utils::member_lookup::MemberOf(
   const MemberAccessForm form) -> VariableSymbol* {
   // The cheap lookup first, which answers most accesses; only a declaration of the other form there means walking the
   // super scopes for one this form reaches.
-  const auto found = type_scope.FindVarSymbol(&name, true);
+  const auto found = type_scope.FindVarSymbol(name, true);
   if (found == nullptr or MemberReachableBy(*found, form)) { return found; }
   const auto closest = ClosestMembers(type_scope, name, form);
   return closest.empty() ? found : closest[0].Symbol;
@@ -249,14 +249,14 @@ auto spp::analyse::utils::member_lookup::ScopesDeclaringVar(
   // Each scope asked for its own symbols only: the walk already visits every super scope, so a lookup that searched
   // them too would list a super scope's member again, against the scope that asked.
   return ScopesDeclaring<DeclaringVarScope>(type_scope, name, [](Scope const &scope, IdentifierAst const &n) {
-    return scope.FindVarSymbol(&n, true, false);
+    return scope.FindVarSymbol(n, true, false);
   });
 }
 
 auto spp::analyse::utils::member_lookup::ScopesDeclaringType(
   Scope &type_scope, TypeIdentifierAst const &name) -> Vec<DeclaringTypeScope> {
   return ScopesDeclaring<DeclaringTypeScope>(type_scope, name, [](Scope const &scope, TypeIdentifierAst const &n) {
-    return scope.FindTypeSymbol(&n, true, false);
+    return scope.FindTypeSymbol(n, true, false);
   });
 }
 
@@ -314,7 +314,7 @@ auto spp::analyse::utils::member_lookup::CheckClosestMember(
   ScopeManager const &sm, CompilerMetaData const &meta) -> VariableSymbol* {
   if (closest.empty()) { return nullptr; }
   auto const &declared_in = *closest[0].Where->NonGnScope;
-  auto *const declared = declared_in.FindVarSymbol(&name, true);
+  auto *const declared = declared_in.FindVarSymbol(name, true);
   if (declared != nullptr) { visibility_utils::CheckTypeMemberVisibility(*declared, name, declared_in, sm, meta); }
   else { visibility_utils::CheckTypeMemberVisibility(*closest[0].Symbol, name, *closest[0].Where, sm, meta); }
   RaiseIfAmbiguous(closest, name);

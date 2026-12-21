@@ -152,14 +152,14 @@ private:
   static auto _AddInstantiatedFrom(SemanticError &error) -> void {
     using spp::utils::errors::ErrorFormatter;
     auto const *const site = InstantiatedFrom();
-    auto const *const site_file = site != nullptr ? ErrorFormatter::Owning(site) : nullptr;
+    auto const *const site_file = site != nullptr ? ErrorFormatter::Owning(*site) : nullptr;
     if (site_file == nullptr) { return; }
 
     auto footer = error.ErrorInfo.end();
     for (auto it = error.ErrorInfo.begin(); it != error.ErrorInfo.end(); ++it) {
       const auto quotes = it->Ast != nullptr
         and (it->Kind == ErrorInformationKind::ERROR or it->Kind == ErrorInformationKind::CONTEXT);
-      if (quotes and ErrorFormatter::Owning(it->Ast) == site_file) { return; }
+      if (quotes and ErrorFormatter::Owning(*it->Ast) == site_file) { return; }
       if (it->Kind == ErrorInformationKind::FOOTER and footer == error.ErrorInfo.end()) { footer = it; }
     }
     error.ErrorInfo.insert(footer, {.Ast = site, .Kind = ErrorInformationKind::CONTEXT, .Tag = "Instantiated here", .Msg = ""});

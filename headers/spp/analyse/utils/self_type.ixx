@@ -25,8 +25,8 @@ namespace spp::analyse::utils::self_type {
   /// and a "Self" left standing for want of an enclosing type is
   /// reported by whoever does analyse it.
   SPP_EXP_FUN auto SubstituteSelf(
-    TypeAst const &type, TypeAst const *self, Scope const &scope,
-    ScopeManager *sm = nullptr, CompilerMetaData *meta = nullptr) -> Shared<TypeAst>;
+    TypeAst const &type, Opt<TypeAst const&> self, Scope const &scope,
+    Opt<ScopeManager&> sm = Nullopt, Opt<CompilerMetaData&> meta = Nullopt) -> Shared<TypeAst>;
 
   /// "SubstituteSelf" by identity: "instance_id" (an instance's
   /// own, already substituted) when given, else "written" keyed in
@@ -34,20 +34,20 @@ namespace spp::analyse::utils::self_type {
   /// "self" ("scopes::SubstituteSelfId"). Null when there is no
   /// "self", nowhere to key "written", or it names no "Self".
   SPP_EXP_FUN auto TypeIdWithSelf(
-    TypeId instance_id, TypeAst const &written, Scope const *written_in,
+    TypeId instance_id, TypeAst const &written, Opt<Scope const&> written_in,
     TypeId self) -> TypeId;
 
   /// The symbol for the special "Self" type, defined in
   /// "defined_in" and standing for the type "linked_scope" is.
   SPP_EXP_FUN auto MakeSelfTypeSymbol(
-    Scope *linked_scope, Scope *defined_in,
+    Opt<Scope&> linked_scope, Scope &defined_in,
     std::size_t pos) -> Shared<TypeSymbol>;
 
   /// Add a "Self" symbol to "defined_in", standing for the type
   /// "linked_scope" is (nothing if it is null). Done as early as
   /// possible, making "Self" resolvable.
   SPP_EXP_FUN auto AddSelfTypeSymbol(
-    Scope &defined_in, Scope *linked_scope, std::size_t pos) -> void;
+    Scope &defined_in, Opt<Scope&> linked_scope, std::size_t pos) -> void;
 
   /// Register "Self" as what "name" names: a class prototype's own name, or a block's type once qualified (through an
   /// alias, its target). A "$" mock registers none.

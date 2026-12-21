@@ -3,6 +3,7 @@ module;
 
 export module spp.asts.convention_ast;
 import spp.asts.ast;
+import spp.utils.types;
 import std;
 
 use_common(ConventionAst);
@@ -12,7 +13,7 @@ namespace spp::asts {
 
   /// How strongly a convention ("conv", null by value) uses what it names: by value 2 outranks "&mut" 1, which
   /// outranks "&" 0. The strongest a callable holds or takes decides its "Fun" type ("common_types::FunTypeFor").
-  SPP_EXP_CLS auto ConvRank(ConventionAst const *conv) -> std::uint8_t;
+  SPP_EXP_CLS auto ConvRank(Opt<ConventionAst const&> conv) -> std::uint8_t;
 }
 
 /// A convention for a function parameter, function argument, or
@@ -32,7 +33,7 @@ public:
 
   ~ConventionAst() override;
 
-  auto operator==(ConventionAst const *that) const -> bool;
+  auto operator==(Opt<ConventionAst const&> that) const -> bool;
 
   auto operator==(ConventionTag that_tag) const -> bool;
 

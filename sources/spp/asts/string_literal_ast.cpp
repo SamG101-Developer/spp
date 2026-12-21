@@ -5,7 +5,6 @@ module spp.asts.string_literal_ast;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.asts.ast;
 import spp.asts.convention_ast;
 import spp.asts.convention_ref_ast;
 import spp.asts.token_ast;
@@ -15,7 +14,6 @@ import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_ctx;
-import spp.codegen.llvm_fn;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.utils.strings;
@@ -39,9 +37,10 @@ spp::asts::StringLiteralAst::~StringLiteralAst() = default;
 
 auto spp::asts::StringLiteralAst::EqualsStringLiteral(
   StringLiteralAst const &other) const -> Ordering {
-  // Equality is based on the internal string value.
-  const auto matching_byte_prefix = static_cast<bool>(BytePrefix) == static_cast<bool>(other.BytePrefix);
-  return matching_byte_prefix and Val->TokenData == other.Val->TokenData ? Ordering::equal : Ordering::less;
+  // Equality is based on the decoded value, not the text as written ("\x41"
+  // equals "A"), as a comp-time value is compared by what it folds to.
+  const auto matching_byte_prefix = (BytePrefix != nullptr) == (other.BytePrefix != nullptr);
+  return matching_byte_prefix and CppVal() == other.CppVal() ? Ordering::equal : Ordering::less;
 }
 
 auto spp::asts::StringLiteralAst::Equals(
@@ -75,75 +74,79 @@ auto spp::asts::StringLiteralAst::ToString() const -> Str {
 }
 
 auto spp::asts::StringLiteralAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
-  //
-  using spp::utils::strings::DecodeStringLiteral;
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
+  // Decode the token (which includes its surrounding double quotes) into the
+  // raw bytes, resolving escape sequences, and emit either a string or byte
+  // string for it.
+  const auto bytes = CppVal();
+  const auto llvm_module = ctx.Module.get();
 
-  // Decode the token (which includes its surrounding double
-  // quotes) into the raw bytes, resolving escape sequences,
-  // and emit either a string or byte string for it.
-  const auto bytes = DecodeStringLiteral(Val->TokenData);
-  const auto emission_module = ctx->Module.get();
-  const auto llvm_bytes = ctx->Builder.CreateGlobalString(
-    bytes, "string_literal", 0, emission_module, false);
-
-  // A literal's type is "&StrView" (or "&View[U8]" behind the
-  // "b" prefix), and both of those are a { ptr, length } pair
-  // rather than a bare pointer. Everything in it is a compile
-  // time constant, so the view is emitted as its own constant
-  // global instead of being rebuilt on the stack at every use.
+  // A literal's type is "&StrView" or "&View[U8]", and both of those are a
+  // { ptr, length } pair, not a bare pointer. Everything in it is a compile
+  // time constant, so the view is emitted as its own constant global instead of
+  // being rebuilt on the stack at every use.
   const auto view_type_ref = InferTypeRef(sm, meta).WithoutConvention();
   const auto view_type_sym = view_type_ref.Symbol;
-  const auto llvm_view_type = llvm::dyn_cast_or_null<llvm::StructType>(
+  const auto llvm_view_type = llvm::cast<llvm::StructType>(
     codegen::GetLlvmTypeOf(view_type_ref, ctx));
 
-  // Build the view's fields, which are always a pointer and a
-  // length.
+  // Build the view's fields, which are always a pointer and a length. Get the
+  // indexes off of the type symbol's llvm struct, then create the field values.
   const auto ptr_idx = codegen::GetPhysicalFieldIndex(*view_type_sym->LlvmInfo, 0);
-  const auto length_idx = codegen::GetPhysicalFieldIndex(*view_type_sym->LlvmInfo, 1);
+  const auto len_idx = codegen::GetPhysicalFieldIndex(*view_type_sym->LlvmInfo, 1);
   auto llvm_fields = Vec<llvm::Constant*>(llvm_view_type->getNumElements(), nullptr);
-  llvm_fields[ptr_idx] = llvm_bytes;
-  llvm_fields[length_idx] = llvm::ConstantInt::get(
-    llvm_view_type->getElementType(length_idx), bytes.size());
 
+  const auto llvm_bytes = ctx.Builder.CreateGlobalString(
+    bytes, "string_literal", 0, llvm_module, false);
+  const auto llvm_strlen = llvm::ConstantInt::get(
+    llvm_view_type->getElementType(len_idx), bytes.size());
+
+  llvm_fields[ptr_idx] = llvm_bytes;
+  llvm_fields[len_idx] = llvm_strlen;
+
+  // Build the view type with its fields, and insert it into a global variable.
+  // This is a program-long constant.
   const auto llvm_view = llvm::ConstantStruct::get(
     llvm_view_type, llvm_fields);
   const auto llvm_global_view = new llvm::GlobalVariable(
-    *emission_module, llvm_view_type, true, llvm::GlobalValue::PrivateLinkage, llvm_view, "string_literal.view");
+    *llvm_module, llvm_view_type, true, llvm::GlobalValue::PrivateLinkage,
+    llvm_view, "string_literal.view");
 
-  // Harden string storage.
+  // The view's address is not significant, so identical views merge into one
+  // (fewer copies in ".data.rel.ro", and fewer relocations).
   llvm_global_view->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
   return llvm_global_view;
 }
 
 auto spp::asts::StringLiteralAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
-  // A string literal is a "&StrView", or a "&View[U8]" with the
-  // "b" byte prefix: built and analysed once ("_Type").
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
+  // A string literal is a "&StrView", or a "&View[U8]" with the "b" byte
+  // prefix: built and analysed once ("_Type").
   using generate::common_types_precompiled::StrViewAt;
   using generate::common_types::ViewU8Type;
   if (_Type == nullptr) {
-    _Type = BytePrefix != nullptr
-      ? ViewU8Type(PosStart())->WithConvention(MakeUnique<ConventionRefAst>(nullptr))
-      : StrViewAt(PosStart())->WithConvention(MakeUnique<ConventionRefAst>(nullptr));
+    _Type = (BytePrefix != nullptr
+        ? ViewU8Type(PosStart())
+        : StrViewAt(PosStart()))
+      ->WithConvention(MakeUnique<ConventionRefAst>(nullptr));
     _Type->Stage7_AnalyseSemantics(sm, meta);
   }
   return AstCloneShared(_Type);
 }
 
 auto spp::asts::StringLiteralAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
-  // "View[U8]" is an instantiation "InferType" may be the first to make, so only "&StrView" is answered directly.
-  if (BytePrefix != nullptr) { return TypeRef::Of(*InferType(sm, meta), *sm->CurrentScope); }
-  auto ref = TypeRef::Of(*generate::common_types_precompiled::STR_VIEW, *sm->CurrentScope);
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
+  // "View[U8]" is an instantiation "InferType" may be the first to make, so
+  // only "&StrView" is answered directly.
+  if (BytePrefix != nullptr) { return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope); }
+  auto ref = TypeRef::Of(*generate::common_types_precompiled::STR_VIEW, *sm.CurrentScope);
   ref.Conv = ConventionTag::REF;
   return ref;
 }
 
 auto spp::asts::StringLiteralAst::CppVal() const -> Str {
-  // Reuse the same decoding Stage11_CodeGen uses, so this
-  // matches the literal's actual (escape-resolved) value
-  // instead of the raw source text (which would still
+  // The literal's actual (escape-resolved) value, which Stage11_CodeGen emits
+  // and equality compares, instead of the raw source text (which would still
   // contain unresolved escapes like "\n" as two characters).
   using spp::utils::strings::DecodeStringLiteral;
   return DecodeStringLiteral(Val->TokenData);

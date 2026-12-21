@@ -69,8 +69,8 @@ use_alias(spp::asts::meta, CompilerMetaData);
 
 
 auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
-  BinaryExpressionAst &bin_expr, ScopeManager *const sm,
-  CompilerMetaData *const meta, Vec<Unique<LetStatementInitializedAst>> &temps)
+  BinaryExpressionAst &bin_expr, ScopeManager &sm,
+  CompilerMetaData &meta, Vec<Unique<LetStatementInitializedAst>> &temps)
   -> Unique<BinaryExpressionAst> {
   // The chain written left-nested ("((a < b) < c) < d"), as operands and the operators between them. A parenthesised
   // comparison ("(a < b) < c") is an operand, not part of the chain.
@@ -102,7 +102,7 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
   const auto n = ops.size();
   const auto name_of = [&](const std::size_t k) -> Unique<ExpressionAst> { return AstClone(operands[k]); };
   const auto bound = [&](const std::size_t k) {
-    return not expr_utils::IsPlace(*operands[k], *sm->CurrentScope);
+    return not expr_utils::IsPlace(*operands[k], *sm.CurrentScope);
   };
   const auto cmp = [&](Unique<ExpressionAst> &&l, const std::size_t k, Unique<ExpressionAst> &&r) {
     return MakeUnique<BinaryExpressionAst>(std::move(l), std::move(ops[k]), std::move(r));
@@ -147,8 +147,8 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
 }
 
 auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
-  BinaryExpressionAst &bin_expr, ScopeManager *sm,
-  CompilerMetaData *meta) -> Unique<PostfixExpressionAst> {
+  BinaryExpressionAst &bin_expr, ScopeManager &sm,
+  CompilerMetaData &meta) -> Unique<PostfixExpressionAst> {
   // Get the method names based on the operator token. For
   // example, `1 + 2` is the same as `1.add(2)` (which after
   // further processing is `S32::add(1, 2)`).
@@ -185,7 +185,7 @@ auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
 }
 
 auto spp::analyse::utils::operator_desugaring::ConvertIsExprToCase(
-  IsExpressionAst const &is_expr, Unique<ExpressionAst> &&subject, ScopeManager *, CompilerMetaData *)
+  IsExpressionAst const &is_expr, Unique<ExpressionAst> &&subject, ScopeManager &, CompilerMetaData &)
   -> Unique<CaseExpressionAst> {
   // Construct the expression-pattern based on the
   // right-hand-side of the "x is Type".
@@ -198,12 +198,12 @@ auto spp::analyse::utils::operator_desugaring::ConvertIsExprToCase(
   // "false".
   const auto pos = is_expr.PosStart();
   auto match_members = Vec<Unique<StatementAst>>();
-  match_members.emplace_back(BooleanLiteralAst::True(pos));
+  match_members.emplace_back(BooleanLiteralAst::FromCppVal(true, pos));
   auto match_body = MakeUnique<InnerScopeExpressionAst>(
     nullptr, std::move(match_members), nullptr);
 
   auto no_match_members = Vec<Unique<StatementAst>>();
-  no_match_members.emplace_back(BooleanLiteralAst::False(pos));
+  no_match_members.emplace_back(BooleanLiteralAst::FromCppVal(false, pos));
   auto no_match_body = MakeUnique<InnerScopeExpressionAst>(
     nullptr, std::move(no_match_members), nullptr);
 
@@ -222,12 +222,12 @@ auto spp::analyse::utils::operator_desugaring::ConvertIsExprToCase(
 auto spp::analyse::utils::operator_desugaring::CheckIndexable(
   Ast const &op,
   ExpressionAst &lhs,
-  ScopeManager *sm,
-  CompilerMetaData *meta)
+  ScopeManager &sm,
+  CompilerMetaData &meta)
   -> void {
   // Checked here, not left to the method lookup: the parse of "a[..]" is ambiguous with generic arguments.
   const auto lhs_type = lhs.InferType(sm, meta);
-  const auto type_sym = sm->CurrentScope->FindTypeSymbol(lhs_type.get());
+  const auto type_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(lhs_type.get()));
   RaiseIf<errors::SppMemberAccessNonIndexableError>(
     type_sym == nullptr or type_sym->LinkedScope == nullptr or lhs_type->IsCompilerGeneratedType(),
     ERR_ARGS(lhs, *lhs_type, op));
@@ -239,8 +239,8 @@ auto spp::analyse::utils::operator_desugaring::MapToMethodCall(
   const std::size_t pos,
   const StrView method,
   Vec<Unique<ExpressionAst>> &&args,
-  ScopeManager *sm,
-  CompilerMetaData *meta,
+  ScopeManager &sm,
+  CompilerMetaData &meta,
   const bool lowered)
   -> Shared<PostfixExpressionAst> {
   auto arg_group = MakeUnique<FunctionCallArgumentGroupAst>(nullptr, Vec<Unique<FunctionCallArgumentAst>>{}, nullptr);
@@ -256,8 +256,8 @@ auto spp::analyse::utils::operator_desugaring::MapToMethodCall(
   const std::size_t pos,
   const StrView method,
   Unique<FunctionCallArgumentGroupAst> &&arg_group,
-  ScopeManager *sm,
-  CompilerMetaData *meta,
+  ScopeManager &sm,
+  CompilerMetaData &meta,
   const bool lowered)
   -> Shared<PostfixExpressionAst> {
   auto field_name = MakeUnique<IdentifierAst>(

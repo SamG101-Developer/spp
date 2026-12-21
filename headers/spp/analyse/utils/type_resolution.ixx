@@ -28,10 +28,13 @@ use_alias(spp::analyse::scopes, GenericSubst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::type_resolution {
-  /// Whether "AnalyseWrittenType" replaces "Self" from the scope,
-  /// or leaves it for a caller that decides per use what it stands
-  /// for (function parameter and return types).
-  SPP_EXP_CLS enum class SelfPolicy { kSubstitute, kKeep };
+  /// Whether "AnalyseWrittenType" replaces "Self" from the scope, or leaves it
+  /// for a caller that decides per use what it stands for (function parameter
+  /// and return types).
+  SPP_EXP_CLS enum class SelfPolicy {
+    kSubstitute, ///< Substitute "self" parts from the current scope.
+    kKeep, ///< Leave the "self" parts alone for the calling context to handle.
+  };
 
   /// A type analysis pipe and symbol retrieval. Handles all the
   /// common analysis for a type - checking it exists, qualifying,

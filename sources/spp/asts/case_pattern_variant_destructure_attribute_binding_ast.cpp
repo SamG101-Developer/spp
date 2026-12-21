@@ -58,7 +58,7 @@ auto spp::asts::CasePatternVariantDestructureAttributeBindingAst::BindsByMove() 
 }
 
 auto spp::asts::CasePatternVariantDestructureAttributeBindingAst::ConvToVar(
-  CompilerMetaData *meta) -> Unique<LocalVariableAst> {
+  CompilerMetaData &meta) -> Unique<LocalVariableAst> {
   // Create the local variable destructure attribute binding
   // AST.
   auto var = MakeUnique<LocalVariableDestructureAttributeBindingAst>(

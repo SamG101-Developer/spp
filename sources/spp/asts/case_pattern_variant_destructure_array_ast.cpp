@@ -57,7 +57,7 @@ auto spp::asts::CasePatternVariantDestructureArrayAst::ToString() const -> Str {
 }
 
 auto spp::asts::CasePatternVariantDestructureArrayAst::ConvToVar(
-  CompilerMetaData *meta) -> Unique<LocalVariableAst> {
+  CompilerMetaData &meta) -> Unique<LocalVariableAst> {
   // The "let" destructure of the same shape, tagged as from a case pattern.
   auto var = MakeUnique<LocalVariableDestructureArrayAst>(AstClone(TokL), _ElemsToVars(meta), AstClone(TokR));
   var->MarkFromCasePattern();

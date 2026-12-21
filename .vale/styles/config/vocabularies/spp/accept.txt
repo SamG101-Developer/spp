@@ -122,6 +122,10 @@ SARIF
 ccache
 sccache
 cppcheck
+libFuzzer
+[Ff]uzzers?
+unordered_dense
+magic_enum
 [Uu]npruned
 [Aa]llowlists?
 ReadIn

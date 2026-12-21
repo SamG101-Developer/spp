@@ -33,37 +33,37 @@ spp::asts::ObjectInitializerArgumentAst::ObjectInitializerArgumentAst(
 spp::asts::ObjectInitializerArgumentAst::~ObjectInitializerArgumentAst() = default;
 
 auto spp::asts::ObjectInitializerArgumentAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Forward analysis into the value expression.
   Val->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*Val, *sm);
+  common_errors::RequirePrimary(*Val, sm);
 }
 
 auto spp::asts::ObjectInitializerArgumentAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the value expression.
   IMPORT_UTILS;
   Val->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(*Val, *this, *sm, meta);
+  mem_utils::ValidateSymbolMemory(*Val, *this, sm, meta);
 }
 
 auto spp::asts::ObjectInitializerArgumentAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Comptime resolve the value expression.
   Val->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::ObjectInitializerArgumentAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Infer the type of the value expression.
   return Val->InferType(sm, meta);
 }
 
 auto spp::asts::ObjectInitializerArgumentAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return Val->InferTypeRef(sm, meta);
 }
 

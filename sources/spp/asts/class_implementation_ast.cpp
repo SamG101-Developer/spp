@@ -35,37 +35,37 @@ auto spp::asts::ClassImplementationAst::Clone() const -> Unique<Ast> {
 }
 
 auto spp::asts::ClassImplementationAst::Stage1_PreProcess(
-  Ast *ctx) -> void {
+  Opt<Ast&> ctx) -> void {
   // Preprocess members.
   for (auto const &m : Members) { m->Stage1_PreProcess(ctx); }
 }
 
 auto spp::asts::ClassImplementationAst::Stage2_GenTopLvlScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Generate scopes for each member.
   for (auto const &m : Members) { m->Stage2_GenTopLvlScopes(sm, meta); }
 }
 
 auto spp::asts::ClassImplementationAst::Stage3_GenTopLvlAliases(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Generate aliases for each member.
   for (auto const &m : Members) { m->Stage3_GenTopLvlAliases(sm, meta); }
 }
 
 auto spp::asts::ClassImplementationAst::Stage4_ResolveDeclarations(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Qualify types for each member.
   for (auto const &m : Members) { m->Stage4_ResolveDeclarations(sm, meta); }
 }
 
 auto spp::asts::ClassImplementationAst::Stage5_LoadSupScopes(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Load super scopes for each member.
   for (auto const &m : Members) { m->Stage5_LoadSupScopes(sm, meta); }
 }
 
 auto spp::asts::ClassImplementationAst::Stage6_PreAnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::errors;
 
   // Pre-analyse semantics for each member.
@@ -87,19 +87,19 @@ auto spp::asts::ClassImplementationAst::Stage6_PreAnalyseSemantics(
 }
 
 auto spp::asts::ClassImplementationAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse semantics for each member.
   for (auto const &m : Members) { m->Stage7_AnalyseSemantics(sm, meta); }
 }
 
 auto spp::asts::ClassImplementationAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check memory for each member.
   for (auto const &m : Members) { m->Stage8_CheckMemory(sm, meta); }
 }
 
 auto spp::asts::ClassImplementationAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate code for each member.
   for (auto const &m : Members) { m->Stage11_CodeGen(sm, meta, ctx); }
   return nullptr;

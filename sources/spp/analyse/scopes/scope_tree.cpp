@@ -20,8 +20,8 @@ spp::analyse::scopes::ScopeTree::ScopeTree(
   Global->OwningTree = this;
 }
 
-auto spp::analyse::scopes::ScopeTree::SupBlocksOf(TypeSymbol const *sym) const -> Vec<Scope*> {
-  const auto it = NormalSupBlocks.find(const_cast<TypeSymbol*>(sym));
+auto spp::analyse::scopes::ScopeTree::SupBlocksOf(TypeSymbol const &sym) const -> Vec<Scope*> {
+  const auto it = NormalSupBlocks.find(const_cast<TypeSymbol*>(&sym));
   return it != NormalSupBlocks.end() ? it->second : Vec<Scope*>();
 }
 

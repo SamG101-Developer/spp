@@ -78,7 +78,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::ToString() const -> Str
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
@@ -137,7 +137,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
     std::move(residual_target), std::move(residual_call));
 
   auto residual_statements = Vec<Unique<StatementAst>>();
-  if (meta->EnclosingFnKind == meta::FnKind::kSubroutine) {
+  if (meta.EnclosingFnKind == meta::FnKind::kSubroutine) {
     residual_statements.emplace_back(MakeUnique<RetStatementAst>(nullptr, std::move(residual_extract)));
   }
   else {
@@ -169,40 +169,40 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
     nullptr, std::move(members), nullptr);
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta->ClearAssignmentTarget();
-    meta->ReturnTypeOverloadResolverType = nullptr;
+    meta.ClearAssignmentTarget();
+    meta.ReturnTypeOverloadResolverType = nullptr;
     _TransformedExpr->Stage7_AnalyseSemantics(sm, meta);
   }
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward to the lowered form.
   _TransformedExpr->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _meta_guard = MetaGuard(meta);
-  meta->AssignmentTargetType = nullptr;
+  meta.AssignmentTargetType = nullptr;
   const auto llvm_val = _TransformedExpr->Stage11_CodeGen(sm, meta, ctx);
   return llvm_val;
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward to the lowered form.
   _TransformedExpr->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   //
   IMPORT_UTILS;
   if (_TransformedExpr != nullptr) {
     // Infer from the transformed ast.
     const auto _meta_guard = MetaGuard(meta);
-    meta->ClearAssignmentTarget();
+    meta.ClearAssignmentTarget();
     auto transformed_type = _TransformedExpr->InferType(sm, meta);
     return transformed_type;
   }
@@ -214,13 +214,13 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferType(
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The try type's "Value" is read off the type's arguments,
   // so only the transformed expression is forwarded.
   IMPORT_UTILS;
   if (_TransformedExpr != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
-    meta->ClearAssignmentTarget();
+    meta.ClearAssignmentTarget();
     return _TransformedExpr->InferTypeRef(sm, meta);
   }
 
@@ -228,7 +228,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferTypeRef(
   // left-hand side's "Try" sup gives, as "InferType".
   const auto lhs = Lhs;
   return marker_sups::FindTrySup(
-    lhs->InferTypeRef(sm, meta), *lhs, [&] { return lhs->InferType(sm, meta); }, *sm,
+    lhs->InferTypeRef(sm, meta), *lhs, [&] { return lhs->InferType(sm, meta); }, sm,
     "early return").Symbol->TypeArgRef("Value");
 }
 

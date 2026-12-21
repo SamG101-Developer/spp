@@ -176,18 +176,18 @@ namespace spp::lsp::resolution_index {
   /// and a null one is the ordinary answer. Called from postfix
   /// member access (static + runtime) analysis.
   SPP_EXP_FUN auto RecordVariable(
-    Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta, VariableSymbol const *sym_ptr) -> void;
+    Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta, Opt<VariableSymbol const&> sym_ptr) -> void;
 
   /// Record a use of a type, if there is one. Called from type
   /// identifier analysis.
   SPP_EXP_FUN auto RecordType(
-    Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta, TypeSymbol const *sym_ptr) -> void;
+    Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta, Opt<TypeSymbol const&> sym_ptr) -> void;
 
   /// Record what a written name turned out to be: the variable
   /// it names, or (when nothing of that name is a variable) the
   /// namespace it opens. Called from identifier analysis.
   SPP_EXP_FUN auto RecordIdentifier(
-    Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta, VariableSymbol const *sym) -> void;
+    Ast const &use, ScopeManager const &sm, CompilerMetaData const &meta, Opt<VariableSymbol const&> sym) -> void;
 
   /// Record the type an expression has, so that what follows a "."
   /// on it can be offered: a call or a chain of accesses is not a
@@ -249,7 +249,7 @@ namespace spp::lsp::resolution_index {
   /// Called once the block's supertype is analysed.
   SPP_EXP_FUN auto RecordOverridables(
     SupPrototypeExtensionAst const &ext, Scope const &super_scope,
-    ScopeManager &sm, CompilerMetaData *meta) -> void;
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Everything recorded so far.
   SPP_EXP_FUN SPP_ATTR_NODISCARD auto GetAllEntries() -> Vec<ResolvedName> const&;

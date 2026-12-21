@@ -100,13 +100,16 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::ToString() const -
   SPP_STRING_START;
   SPP_STRING_APPEND(TokL);
   SPP_STRING_APPEND(ParamGroup);
+  if (not ParamGroup->Params.empty() and CaptureGroup != nullptr and not CaptureGroup->Captures.empty()) {
+    SPP_STRING_APPEND_RAW(" ");
+  }
   SPP_STRING_APPEND(CaptureGroup);
   SPP_STRING_APPEND(TokR);
   SPP_STRING_END;
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the arguments against the outer scope's symbols
   // (temp move asts).
   auto caps = CapturesAsArgs(CaptureGroup->Captures);
@@ -122,7 +125,7 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage7_AnalyseSema
   //  global scope? Add unit tests.
   auto scope_name = ScopeBlockName::FromParts(
     "closure-outer", {}, PosStart());
-  sm->CreateAndMoveIntoNewScope(std::move(scope_name), this);
+  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
 
   // Analyse the parameters and captures. A parameter whose type
@@ -131,15 +134,15 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage7_AnalyseSema
   // name it, but the closure's type and its generated function
   // take no argument for it.
   ParamGroup->Stage7_AnalyseSemantics(sm, meta);
-  ParamGroup->RemoveVoidParams(*sm->CurrentScope);
+  ParamGroup->RemoveVoidParams(*sm.CurrentScope);
   CaptureGroup->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the arguments against the outer scope's symbols
   // (temp move asts).
-  meta->CurrentLambdaOuterScope = sm->CurrentScope;
+  meta.CurrentLambdaOuterScope = sm.CurrentScope;
   auto caps = CapturesAsArgs(CaptureGroup->Captures);
 
   const auto cap_group = MakeUnique<FunctionCallArgumentGroupAst>(
@@ -147,20 +150,20 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory
   cap_group->Stage8_CheckMemory(sm, meta);
 
   // New scope for parameters.
-  sm->MoveToNextScope();
+  sm.MoveToNextScope();
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckOwnSymbolsMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the parameters and captures.
   ParamGroup->Stage8_CheckMemory(sm, meta);
   CaptureGroup->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CodeGenInClosure(
-  llvm::StructType *const env_ty, ScopeManager *sm, CompilerMetaData *meta, LlvmCtx *ctx) -> void {
-  sm->MoveToNextScope();
+  llvm::StructType *const env_ty, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void {
+  sm.MoveToNextScope();
   ParamGroup->CodeGenParams(sm, meta, ctx, 1);
   CaptureGroup->BindFromEnv(env_ty, sm, meta, ctx);
 }

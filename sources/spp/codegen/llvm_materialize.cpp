@@ -27,8 +27,8 @@ use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 auto spp::codegen::LlvmAddrOf(
-  ExpressionAst &ast, ScopeManager *sm, CompilerMetaData *meta,
-  LlvmCtx *ctx) -> llvm::Value* {
+  ExpressionAst &ast, ScopeManager &sm, CompilerMetaData &meta,
+  LlvmCtx &ctx) -> llvm::Value* {
   // An expression that is already a borrow evaluates to the
   // address of what it borrows, so it is its own address:
   // this covers re-borrowing a borrowed variable, and the
@@ -44,12 +44,12 @@ auto spp::codegen::LlvmAddrOf(
 }
 
 auto spp::codegen::LlvmPlaceAddr(
-  ExpressionAst &ast, ScopeManager *sm, CompilerMetaData *meta,
-  LlvmCtx *ctx) -> llvm::Value* {
+  ExpressionAst &ast, ScopeManager &sm, CompilerMetaData &meta,
+  LlvmCtx &ctx) -> llvm::Value* {
   // "x@" names the value the borrow points at, so its address
   // is the pointer that "x" holds - not the address of "x"
   // itself, (the borrow)
-  if (IsDeref(&ast)) {
+  if (IsDeref(ast)) {
     return ast.To<PostfixExpressionAst>()->Lhs->Stage11_CodeGen(sm, meta, ctx);
   }
 
@@ -57,7 +57,7 @@ auto spp::codegen::LlvmPlaceAddr(
   // which is the object a borrow of it points at. The symbol
   // lookup below cannot be used for one, because it resolves
   // to the head of the chain ("a" in "a.b").
-  if (IsRuntimeMemberAccess(&ast)) {
+  if (IsRuntimeMemberAccess(ast)) {
     return ast.To<PostfixExpressionAst>()->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->FieldPtr(
       sm, meta, ctx);
   }
@@ -67,7 +67,7 @@ auto spp::codegen::LlvmPlaceAddr(
   // A constant folded where it is used
   // ("cmp n: USize = k + 1_uz" in a generic "sup") has no
   // storage, and is materialised below like any other value.
-  if (const auto sym = sm->CurrentScope->FindVarSymbolOutermost(ast).first;
+  if (const auto sym = sm.CurrentScope->FindVarSymbolOutermost(ast).first;
     sym != nullptr and sym->LlvmInfo != nullptr and sym->LlvmInfo->Alloca != nullptr) {
     const auto llvm_alloca = sym->LlvmInfo->Alloca;
     SPP_ASSERT(llvm_alloca != nullptr and llvm_alloca->getType()->isPointerTy());
@@ -78,7 +78,7 @@ auto spp::codegen::LlvmPlaceAddr(
     // declaration of the symbol, the same way a load of one
     // does.
     if (const auto global_var = llvm::dyn_cast<llvm::GlobalVariable>(llvm_alloca); global_var != nullptr) {
-      return GetOrAddGlobalIntoCurrentModule(*global_var, *ctx->Module);
+      return GetOrAddGlobalIntoCurrentModule(*global_var, *ctx.Module);
     }
     return llvm_alloca;
   }

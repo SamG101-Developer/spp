@@ -25,17 +25,17 @@ TEST(TestErrorFiles, test_an_ast_is_quoted_from_its_own_file) {
 
   // An ast on the third file's first line.
   const auto in_third = spp::asts::IdentifierAst(third->PositionOf(1), "let");
-  EXPECT_EQ(ErrorFormatter::Owning(&in_third), third.get());
+  EXPECT_EQ(ErrorFormatter::Owning(in_third), third.get());
 
-  const auto quoted = third->ErrorAst(&in_third, "", "here");
+  const auto quoted = third->ErrorAst(in_third, "", "here");
   EXPECT_NE(quoted.find("third.spp"), spp::Str::npos) << quoted;
   EXPECT_NE(quoted.find("in_the_third_file"), spp::Str::npos) << quoted;
 
   // Through another file's formatter it has no position, rather than that file's text.
-  const auto elsewhere = second->ErrorAst(&in_third, "", "here");
+  const auto elsewhere = second->ErrorAst(in_third, "", "here");
   EXPECT_EQ(elsewhere.find("in_the_second_file"), spp::Str::npos) << elsewhere;
-  EXPECT_TRUE(second->SpanOfAst(&in_third).Generated);
-  EXPECT_FALSE(third->SpanOfAst(&in_third).Generated);
+  EXPECT_TRUE(second->SpanOfAst(in_third).Generated);
+  EXPECT_FALSE(third->SpanOfAst(in_third).Generated);
   EXPECT_EQ(ErrorFormatter::Owning(first->PositionOf(1)), first.get());
 }
 
@@ -71,13 +71,13 @@ TEST(TestErrorFiles, test_a_prelude_line_is_quoted_as_the_preludes) {
   const auto file = ErrorFormatter::ForFile(std::move(tokens), "main.spp", lexer.PreludeTokenIndex());
 
   const auto name = spp::asts::IdentifierAst(file->PositionOf(at), "F128");
-  const auto quoted = spp_test::StripAnsi(file->ErrorAst(&name, "", "here"));
+  const auto quoted = spp_test::StripAnsi(file->ErrorAst(name, "", "here"));
   EXPECT_NE(quoted.find("in the prelude"), spp::Str::npos) << quoted;
   EXPECT_NE(quoted.find("use std::number::F128"), spp::Str::npos) << quoted;
   EXPECT_NE(quoted.find("^^^^ <- here"), spp::Str::npos) << quoted;
   EXPECT_EQ(quoted.find("end of the file"), spp::Str::npos) << quoted;
 
   // Still no line of the file the author wrote, for an editor.
-  EXPECT_TRUE(file->SpanOfAst(&name).Generated);
+  EXPECT_TRUE(file->SpanOfAst(name).Generated);
   EXPECT_TRUE(file->IsPastUserSource(name.PosStart()));
 }

@@ -18,5 +18,5 @@ namespace spp::codegen {
   /// (needs retagging). Tuples and arrays have per-element coercion.
   SPP_EXP_FUN auto CoerceToSlot(
     llvm::Value *llvm_val, TypeRef const &target, TypeRef const &source,
-    ScopeManager const &sm, Str const &name, LlvmCtx *ctx) -> llvm::Value*;
+    ScopeManager const &sm, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value*;
 }

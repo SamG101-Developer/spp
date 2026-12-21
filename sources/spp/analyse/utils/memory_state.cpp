@@ -256,10 +256,10 @@ auto spp::analyse::utils::memory_state::RestoreSnapshot(
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::Join(
-  MemoryState &into, MemoryState const &other, Ast *into_path, Ast *other_path) -> void {
+  MemoryState &into, MemoryState const &other, Opt<Ast&> into_path, Opt<Ast&> other_path) -> void {
   // A path that already disagreed within itself (a "case"
   // nested in it) still disagrees once it meets the others.
-  const auto here = PathsDisagree{.First = into_path, .Other = other_path};
+  const auto here = PathsDisagree{.First = ToPtr(into_path), .Other = ToPtr(other_path)};
   if (not into.MaybeInit) { into.MaybeInit = other.MaybeInit; }
   for (auto const &maybe : other.MaybePartialMoves) {
     AddMaybePart(into.MaybePartialMoves, maybe.Part, maybe.Paths);
@@ -456,11 +456,11 @@ auto spp::analyse::utils::memory_state::ShareLoans(
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::JoinLoans(
-  LoanSet &into, LoanSet const &other, Ast *into_path,
-  Ast *other_path) -> void {
+  LoanSet &into, LoanSet const &other, Opt<Ast&> into_path,
+  Opt<Ast&> other_path) -> void {
   // A loan held on either path is held after them; one held on
   // only one of them is held maybe.
-  const auto here = PathsDisagree{.First = into_path, .Other = other_path};
+  const auto here = PathsDisagree{.First = ToPtr(into_path), .Other = ToPtr(other_path)};
 
   // Iterate each loan for "into", and check for state agreement
   // (joined result), or a disagreement.
@@ -523,7 +523,7 @@ auto spp::analyse::utils::memory_state::JoinAll(
   }
   auto joined = paths.front().first;
   for (auto const &[state, path] : paths | genex::views::drop(1)) {
-    Join(joined, state, paths.front().second, path);
+    Join(joined, state, FromPtr(paths.front().second), FromPtr(path));
   }
   return joined;
 }

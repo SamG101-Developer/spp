@@ -1,7 +1,7 @@
 ---
 name: prefer-proper-fixes
-description: "Before proposing any fix, look for the root cause and the broader fix covering the whole family, removing other workarounds it makes redundant; only a tiny local guard may stay a patch"
-updated: 2026-12-01
+description: "Before proposing any fix, map every path that reaches the crash, fix the root in one place covering them all (removing redundant workarounds), and unit test every path"
+updated: 2026-12-13
 ---
 
 Always favour the proper fix, even when it means a deeper or architectural change. Don't settle for a band-aid that
@@ -19,8 +19,22 @@ covers only the reported shape.
   then remove the patches it makes redundant ("code reduction is always good"), and test every sibling position: a
   closure call crashing as a loop condition must also be tried as a `case` condition and anywhere else a `Bool` is
   read (the left of `.not()`, ...).
+- 2026-12-12, `Arr[Void, n]` crashing codegen. I rejected `Void` elements at array literals and at written types,
+  and left a substituted `Arr[T, n]` with `T = Void` as a known gap. The maintainer: "this is the same issue so it
+  should all be caught in one place really (and tested), otherwise we just have another path to the same crash. in
+  the future, assess all ways a crash is reached, and fix at the root, and then unit test all paths." Even that one
+  check was still "patchy": the root was the representation (`Void` lowered to llvm `void`), shared by every other
+  `Void` crash too, so the fix became lowering `Void` as a zero-sized type ([[void-is-zero-sized]]), with no
+  rejection at all. When the same kind of crash keeps coming back, step back and look at the whole family across
+  every AST before placing another check.
 
 **How to apply:**
+- Before proposing a fix, list every way the crash or bad state can be reached: written in source, built by the
+  compiler, substituted by an instantiation, folded at comp time, inferred from a literal. Probe each one.
+- Put the check at the one point all those paths go through (for a type, where it is made or instantiated, not each
+  place that writes one). A per-site check that leaves a path open is a band-aid, and "a known gap" is not an
+  acceptable end state for a crash.
+- Add a unit test for every path in the list, each reaching the crash differently.
 - Every time, before proposing a fix: find the actual cause. Then ask what family of bugs that cause produces, and
   whether one broader fix covers the whole family.
 - If so, it should also remove the other workarounds and special cases the family grew (dead guards, duplicate

@@ -34,23 +34,23 @@ spp::asts::TypeAst::TypeAst() = default;
 spp::asts::TypeAst::~TypeAst() = default;
 
 auto spp::asts::TypeAst::_AnalysisScope(
-  ScopeManager const *sm, CompilerMetaData const *meta) -> Scope* {
-  return meta->TypeAnalysisTypeScope != nullptr ? meta->TypeAnalysisTypeScope : sm->CurrentScope;
+  ScopeManager const &sm, CompilerMetaData const &meta) -> Scope* {
+  return meta.TypeAnalysisTypeScope != nullptr ? meta.TypeAnalysisTypeScope : sm.CurrentScope;
 }
 
 auto spp::asts::TypeAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   auto const *const conv = GetConvention();
-  auto const &fq = _AnalysisScope(sm, meta)->FindTypeSymbol(this)->FqName();
+  auto const &fq = _AnalysisScope(sm, meta)->FindTypeSymbol(*this)->FqName();
   return conv != nullptr ? fq->WithConvention(AstClone(conv)) : fq;
 }
 
 auto spp::asts::TypeAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
-  const auto type_sym = _AnalysisScope(sm, meta)->FindTypeSymbol(this);
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
+  const auto type_sym = _AnalysisScope(sm, meta)->FindTypeSymbol(*this);
   if (type_sym == nullptr) { return TypeRef(); }
   auto const *const conv = GetConvention();
-  return TypeRef::Of(*type_sym, *sm->CurrentScope, conv != nullptr ? Opt(conv->Tag()) : Nullopt);
+  return TypeRef::Of(*type_sym, *sm.CurrentScope, conv != nullptr ? Opt(conv->Tag()) : Nullopt);
 }
 
 auto spp::asts::TypeAst::WithoutConvention() const -> Shared<const TypeAst> {
@@ -88,14 +88,14 @@ auto spp::asts::TypeAst::ReadExpr(
 }
 
 auto spp::asts::TypeAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // These are always "zero_type", so return init.
   const auto init = MakeUnique<ObjectInitializerAst>(AstCloneShared(this), nullptr);
   return init->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::TypeAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The zero type's value, with no attributes to resolve.
   const auto init = MakeUnique<ObjectInitializerAst>(AstCloneShared(this), nullptr);
   init->EvaluateCompTime(sm, meta);

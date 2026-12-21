@@ -77,7 +77,7 @@ namespace spp::codegen {
   /// pointer to itself) ends at it; "fill" then gives the fields.
   template <typename F>
   static auto StructureOf(
-    LlvmCtx &ctx, TypeSymbol const *key, StrView name, llvm::Type *llvm_type,
+    LlvmCtx &ctx, TypeSymbol const &key, StrView name, llvm::Type *llvm_type,
     F &&fill) -> llvm::DIType*;
 
   /// The top-level arguments of a mangled type name, "Vec[T=S32]" giving
@@ -203,7 +203,7 @@ auto spp::codegen::DynPairDebugType(
   auto const &dl = ctx.Module->getDataLayout();
   const auto ptr_bits = dl.getPointerSizeInBits();
   const auto ptr_align = static_cast<std::uint32_t>(dl.getPointerABIAlignment(0).value() * 8);
-  auto *const pair_ty = FatPtrType(&ctx);
+  auto *const pair_ty = FatPtrType(ctx);
   auto *pair = di.createStructType(
     ctx.DiUnit, name, ctx.DiUnit->getFile(), 0, 2 * ptr_bits, ptr_align, llvm::DINode::FlagZero,
     nullptr, di.getOrCreateArray({}));
@@ -231,7 +231,7 @@ auto spp::codegen::MemberOf(
 /// [CHECKED]
 template <typename F>
 auto spp::codegen::StructureOf(
-  LlvmCtx &ctx, TypeSymbol const *key, const StrView name,
+  LlvmCtx &ctx, TypeSymbol const &key, const StrView name,
   llvm::Type *llvm_type, F &&fill) -> llvm::DIType* {
   // Get the size/alignment of a type, and build a debug struct type for it,
   // provided the type symbol's information.
@@ -243,7 +243,7 @@ auto spp::codegen::StructureOf(
 
   // Store the struct against the key (type symbol), and run the "fill" function
   // to set the struct body.
-  ctx.DiTypes[key] = structure;
+  ctx.DiTypes[&key] = structure;
   const auto fields = fill(static_cast<llvm::DIScope*>(structure));
   ctx.DiBuilder->replaceArrays(
     structure, ctx.DiBuilder->getOrCreateArray(fields));
@@ -501,7 +501,7 @@ auto spp::codegen::DebugTypeOf(
   // Each type is made once per module, for the symbol its layout belongs to.
   auto *const sym = CanonicalOf(ctx, *ref.Symbol);
   if (const auto it = ctx.DiTypes.find(sym); it != ctx.DiTypes.end()) { return it->second; }
-  const auto llvm_type = GetLlvmTypeOf(ref.WithoutConvention(), &ctx);
+  const auto llvm_type = GetLlvmTypeOf(ref.WithoutConvention(), ctx);
   if (llvm_type == nullptr or IsValuelessType(llvm_type)) { return nullptr; }
   auto *const scope = sym->LinkedScope != nullptr
     ? sym->LinkedScope
@@ -518,7 +518,7 @@ auto spp::codegen::DebugTypeOf(
   // more: LLVM's layout of one is not defined.
   if (scope == nullptr or not llvm_type->isSized() or llvm_type->isScalableTy()) {
     return StructureOf(
-      ctx, sym, mangle::MangleTypeName(*sym), llvm_type, [](llvm::DIScope*) { return Vec<llvm::Metadata*>(); });
+      ctx, *sym, mangle::MangleTypeName(*sym), llvm_type, [](llvm::DIScope*) { return Vec<llvm::Metadata*>(); });
   }
   const auto cls_ref = TypeRef::Of(*sym, *scope);
   const auto shape = ShapeOf(cls_ref, *scope);
@@ -573,7 +573,7 @@ auto spp::codegen::DebugTypeOf(
     // its payload, a union of the members.
     case TypeShape::Variant: {
       const auto name = name_of();
-      return StructureOf(ctx, sym, name, llvm_type, [&](llvm::DIScope *variant) {
+      return StructureOf(ctx, *sym, name, llvm_type, [&](llvm::DIScope *variant) {
         const auto members = analyse::utils::type_members::VariantMemberRefs(cls_ref, *scope);
         auto enumerators = Vec<llvm::Metadata*>();
         auto alternatives = Vec<llvm::Metadata*>();
@@ -587,11 +587,11 @@ auto spp::codegen::DebugTypeOf(
           const auto member_name = NameOf(ctx, members[i]);
           enumerators.push_back(di.createEnumerator(member_name, static_cast<std::uint64_t>(i), true));
           if (member_type != nullptr) {
-            alternatives.push_back(MemberOf(ctx, payload, member_name, member_type, GetLlvmTypeOf(members[i], &ctx), 0));
+            alternatives.push_back(MemberOf(ctx, payload, member_name, member_type, GetLlvmTypeOf(members[i], ctx), 0));
           }
         }
         di.replaceArrays(payload, di.getOrCreateArray(alternatives));
-        const auto tag_type = GetVariantTagType(&ctx);
+        const auto tag_type = GetVariantTagType(ctx);
         const auto [tag_size, tag_align] = BitsOf(ctx, tag_type);
         const auto tag = di.createEnumerationType(
           variant, name + "::tag", ctx.DiUnit->getFile(), 0, tag_size, tag_align, di.getOrCreateArray(enumerators),
@@ -606,8 +606,8 @@ auto spp::codegen::DebugTypeOf(
       });
     }
 
-    // Structures, below. "Void" and an unlaid type have no llvm type, so never
-    // reach here.
+    // Structures, below: "Void" is the empty one ("{}"). An unlaid type has no
+    // llvm type, so never reaches here.
     case TypeShape::FnPair:
     case TypeShape::Generated:
     case TypeShape::Tuple:
@@ -623,7 +623,7 @@ auto spp::codegen::DebugTypeOf(
   const auto name = name_of();
   if (const auto structure = llvm::dyn_cast<llvm::StructType>(llvm_type); structure != nullptr and
     not structure->isOpaque()) {
-    return StructureOf(ctx, sym, name, llvm_type, [&](llvm::DIScope *owner) {
+    return StructureOf(ctx, *sym, name, llvm_type, [&](llvm::DIScope *owner) {
       auto const *const layout = dl.getStructLayout(structure);
       auto fields = Vec<llvm::Metadata*>();
       const auto add = [&](const StrView field_name, std::size_t logical, llvm::DIType *type) {
@@ -662,7 +662,7 @@ auto spp::codegen::DebugTypeOf(
       return fields;
     });
   }
-  return StructureOf(ctx, sym, name, llvm_type, [](llvm::DIScope*) { return Vec<llvm::Metadata*>(); });
+  return StructureOf(ctx, *sym, name, llvm_type, [](llvm::DIScope*) { return Vec<llvm::Metadata*>(); });
 }
 
 auto spp::codegen::DeclareVariable(

@@ -31,7 +31,7 @@ SPP_EXP_CLS struct spp::codegen::builtins::LoweredFnImpl {
   /// The function that upon calling, provides the llvm implementation via the
   /// llvm builder mechanic.
   Func<void(
-    ScopeManager *, FunctionPrototypeAst const *, CompilerMetaData *, LlvmCtx *,
+    ScopeManager &, FunctionPrototypeAst const &, CompilerMetaData &, LlvmCtx &,
     llvm::Type *)> LlvmImpl;
 
   /// The wrapper around the c++ comptime executor for the intrinsic, should it
@@ -57,7 +57,7 @@ SPP_EXP_CLS struct spp::codegen::builtins::LoweredFnImpl {
   /// lowering that has to sit in the caller's own code, like a branch hint.
   /// Effectively a function that doesn't have even an IR body, but rather
   /// lowers to a call-site modifier.
-  Func<llvm::Value*(Vec<llvm::Value*> const &, LlvmCtx *)> CallSiteImpl;
+  Func<llvm::Value*(Vec<llvm::Value*> const &, LlvmCtx &)> CallSiteImpl;
 
   /// What the operands are checked for when the builtin is folded.
   CompTimeCheck Check = CompTimeCheck::None;

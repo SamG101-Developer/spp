@@ -41,14 +41,13 @@ namespace spp::asts {
     /// store it into. Cleared while this lives, and restored after;
     /// nothing is saved when no target is set.
     struct WithoutCallersTarget {
-      explicit WithoutCallersTarget(CompilerMetaData *meta) {
-        if (meta == nullptr or (
-          meta->AssignmentTarget == nullptr
-          and meta->AssignmentTargetType == nullptr
-          and meta->LlvmAssignmentTarget == nullptr)) { return; }
+      explicit WithoutCallersTarget(CompilerMetaData &meta) {
+        if (meta.AssignmentTarget == nullptr
+          and meta.AssignmentTargetType == nullptr
+          and meta.LlvmAssignmentTarget == nullptr) { return; }
         _Guard.emplace(meta);
-        meta->ClearAssignmentTarget();
-        meta->LlvmAssignmentTarget = nullptr;
+        meta.ClearAssignmentTarget();
+        meta.LlvmAssignmentTarget = nullptr;
       }
 
     private:
@@ -74,7 +73,7 @@ auto spp::asts::FunctionCallArgumentAst::IsSpread() const -> bool {
 }
 
 auto spp::asts::FunctionCallArgumentAst::Stage7_AnalyseSemantics(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Analyse the semantics of the value expression. A spread ("..xs"), or an argument of a fold (the call allows it),
@@ -82,19 +81,19 @@ auto spp::asts::FunctionCallArgumentAst::Stage7_AnalyseSemantics(
   const auto _target_guard = WithoutCallersTarget(meta);
   const auto spreads = IsSpread();
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
-    meta->AllowPackWhole, (spreads or meta->AllowPackWhole) and Val->To<IdentifierAst>() != nullptr);
+    meta.AllowPackWhole, (spreads or meta.AllowPackWhole) and Val->To<IdentifierAst>() != nullptr);
   Val->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*Val, *sm);
+  common_errors::RequirePrimary(*Val, sm);
 }
 
 auto spp::asts::FunctionCallArgumentAst::Stage8_CheckMemory(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory status of the value expression.
   Val->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::FunctionCallArgumentAst::Stage11_CodeGen(
-  ScopeManager *sm, CompilerMetaData *meta, codegen::LlvmCtx *ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // An argument passed by value is generated as a value; a borrowed one lowers to the address of what it borrows.
   const auto _target_guard = WithoutCallersTarget(meta);
   if (Conv == nullptr) { return Val->Stage11_CodeGen(sm, meta, ctx); }
@@ -104,13 +103,13 @@ auto spp::asts::FunctionCallArgumentAst::Stage11_CodeGen(
 }
 
 auto spp::asts::FunctionCallArgumentAst::EvaluateCompTime(
-  ScopeManager *sm, CompilerMetaData *meta) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Delegate comptime resolution to the value expression.
   Val->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::FunctionCallArgumentAst::InferType(
-  ScopeManager *sm, CompilerMetaData *meta) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Infer the type from the value expression.
   const auto _target_guard = WithoutCallersTarget(meta);
   auto type = Val->InferType(sm, meta);
@@ -119,7 +118,7 @@ auto spp::asts::FunctionCallArgumentAst::InferType(
 }
 
 auto spp::asts::FunctionCallArgumentAst::InferTypeRef(
-  ScopeManager *sm, CompilerMetaData *meta) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // Held as the argument says: a borrow of "!" is a real value.
   const auto _target_guard = WithoutCallersTarget(meta);
   auto ref = Val->InferTypeRef(sm, meta);

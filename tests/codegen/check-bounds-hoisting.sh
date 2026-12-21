@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# platforms: linux macos
 
 # End-to-end check of index checks proven before their loop ("codegen::AddBoundsPasses", llvm_pass_bounds): a loop whose
 # index checks compare an induction variable with a length gets one guard before it, a copy without the checks when
