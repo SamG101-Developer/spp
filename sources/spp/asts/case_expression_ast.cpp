@@ -27,6 +27,7 @@ import spp.asts.case_pattern_variant_ast;
 import spp.asts.case_pattern_variant_destructure_ast;
 import spp.asts.case_pattern_variant_else_ast;
 import spp.asts.case_pattern_variant_expression_ast;
+import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.is_expression_ast;
 import spp.asts.let_statement_initialized_ast;
