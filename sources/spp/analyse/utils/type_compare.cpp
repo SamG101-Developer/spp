@@ -567,7 +567,19 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
     const auto matched_as_self = genex::any_of(sup_info, [&](auto const &sup) {
       return same_template(sup) and scopes::SubstituteSelfId(sup.first.Id, self) == wanted_as_self;
     });
-    if (not matched_as_self) { return constraint.get(); }
+    if (matched_as_self) { continue; }
+
+    // A class with generics of its sup block's own ("sup [T] Mk ext
+    // Tag[T]") is met as any instance of it: "T" solved from the
+    // constraint, and checked against "T"'s constraints.
+    const auto matched_by_free_gns = type_sym->LinkedScope != nullptr and genex::any_of(sup_info, [&](auto const &sup) {
+      if (not same_template(sup)) { return false; }
+      const auto cls = scopes::SubstituteSelfId(scopes::BareOf(sup.first.Id), self);
+      return type_members::UnifySuperClsFreeGns(
+        cls, *sup.second, type_members::FreeGnsOf(cls, *type_sym->LinkedScope), wanted_as_self,
+        constraints_owner_scope, false, true);
+    });
+    if (not matched_by_free_gns) { return constraint.get(); }
   }
 
   // All constraints are satisfied.
