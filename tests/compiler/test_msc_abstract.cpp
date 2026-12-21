@@ -800,3 +800,101 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     build[A]()
   }
 )");
+
+// An abstract method named statically on a concrete type has no body to run: it compiled and ran the empty body
+// (open-bugs #69). Through a receiver, "Self" or a generic parameter it is the override each class gives.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_static_call_of_an_abstract_method,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret A::f(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_default_method_calls_abstract_method_through_self, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    fun g(&self) -> S32 { ret self.f() }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret b.g()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_override_called_statically_on_the_derived_type, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret B::f(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_abstract_method_called_through_a_generic_receiver, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun call[T: A](t: &T) -> S32 {
+    ret t.f()
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret call(&b)
+  }
+)");

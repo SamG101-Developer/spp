@@ -392,6 +392,25 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     if (not _DynSlot.has_value()) { Ice(*this, *sm.CurrentScope, "a dispatchable method has no vtable slot"); }
   }
 
+  // An abstract method has no body to run. Through a receiver it is the
+  // override the receiver's class gives (an inherited default is resolved
+  // again per class), through "dyn" a vtable slot, and through "Self" or a
+  // generic parameter whatever each instance names. Named on a concrete type
+  // ("A::f(&b)"), it is the abstract method itself.
+  if (_OverloadInfo->Proto->AbstractAnnotation != nullptr and not _DynSlot.has_value()) {
+    auto const *const callee = Lhs != nullptr ? Lhs->To<PostfixExpressionAst>() : nullptr;
+    auto const *const named = callee != nullptr
+      and callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr
+      ? callee->Lhs->To<TypeAst>()
+      : nullptr;
+    auto const *const named_sym = named != nullptr and not named->IsSelfType()
+      ? sm.CurrentScope->FindTypeSymbol(FromPtr(named))
+      : nullptr;
+    RaiseIf<SppFunctionCallAbstractFunctionError>(
+      named_sym != nullptr and not named_sym->IsGn(),
+      ERR_ARGS(*_OverloadInfo->Proto, *this));
+  }
+
   // A unit test belongs to the harness, not to the program.
   // Calling one would run it as part of whatever called it,
   // and there is no sensible meaning for that, so the call
