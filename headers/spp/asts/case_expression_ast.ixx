@@ -16,6 +16,7 @@ use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 use(spp::asts, struct CaseExpressionBranchAst);
 use(spp::asts, struct InnerScopeExpressionAst);
+use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -124,6 +125,20 @@ private:
   /// The "case" is over a temporary that falling through every
   /// branch keeps, so it is dropped on that path.
   bool _KeepsTemporaryOnFallThrough = false;
+
+  /// The subject as written, while "_SubjectLet" holds it and "Cond"
+  /// names that. Printed in place of "Cond", and analysed again from.
+  Unique<ExpressionAst> _WrittenCond;
+
+  /// A subject that is no place, held by a hidden "$case" let in the
+  /// "case"'s scope when a destructuring pattern takes it apart: each
+  /// pattern then clones a name, not the analysed expression, which
+  /// would be analysed and checked a second time. A temporary of the
+  /// condition's, so it is dropped where the subject was.
+  Unique<LetStatementInitializedAst> _SubjectLet;
+
+  /// Hoist the subject into "_SubjectLet", if a pattern needs it.
+  auto _HoistSubject(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Whether control can fall through every branch: from the plan once
   /// there is one, else unless the last branch is an "else".

@@ -131,3 +131,55 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     }
   }
 )");
+
+// A subject that is no place is analysed once. A destructuring pattern read it through a clone of the analysed
+// expression: a resolved call's clone skips stage 7, so a closure argument opened no scopes there, and the clone's
+// stage 8 walked into the wrong one (open-bugs #62, a segfault); a moved argument was moved twice (E5).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_closure_call_subject_variant_destructure, R"(
+  fun f() -> Void {
+    case "abc".find_if(|c: Char| c == 'b') is Some[USize](val) {
+      let x = val
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_closure_call_subject_object_destructure, R"(
+  cls P { !public a: Bool }
+
+  fun mk(f: FunRef[(S32,), Bool]) -> P { ret P(a=f(1_s32)) }
+
+  fun f() -> Void {
+    case mk(|x: S32| x == 1_s32) is P(a) { }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_closure_call_subject_destructure_binding_nothing, R"(
+  fun f() -> Void {
+    case "abc".find_if(|c: Char| c == 'b') of {
+      is Some[USize](..) { }
+      else { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_call_moving_its_argument_as_destructured_subject, R"(
+  cls K { !public v: S32 }
+
+  fun wrap(k: K) -> Opt[K] { ret Some[K](val=k) }
+
+  fun f() -> Void {
+    let k = K(v=1_s32)
+    case wrap(k) of {
+      is Some[K](val) { }
+      else { }
+    }
+  }
+)");

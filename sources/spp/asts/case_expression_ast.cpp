@@ -24,6 +24,7 @@ import spp.asts.binary_expression_ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
+import spp.asts.case_pattern_variant_destructure_ast;
 import spp.asts.case_pattern_variant_else_ast;
 import spp.asts.case_pattern_variant_expression_ast;
 import spp.asts.inner_scope_expression_ast;
@@ -124,7 +125,7 @@ auto spp::asts::CaseExpressionAst::PosStart() const -> std::size_t {
 
 auto spp::asts::CaseExpressionAst::PosEnd() const -> std::size_t {
   // Use the "of" token, or condition.
-  return TokOf != nullptr ? TokOf->PosEnd() : Cond->PosEnd();
+  return TokOf != nullptr ? TokOf->PosEnd() : (_WrittenCond != nullptr ? _WrittenCond : Cond)->PosEnd();
 }
 
 auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {
@@ -139,13 +140,15 @@ auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {
   c->ValueDiscarded = ValueDiscarded;
   c->_KeepsTemporaryOnFallThrough = _KeepsTemporaryOnFallThrough;
   c->_Drops = _Drops;
+  c->_WrittenCond = AstClone(_WrittenCond);
+  c->_SubjectLet = AstClone(_SubjectLet);
   return c;
 }
 
 auto spp::asts::CaseExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(TokCase).append(" ");
-  SPP_STRING_APPEND(Cond).append(" ");
+  SPP_STRING_APPEND((_WrittenCond != nullptr ? _WrittenCond : Cond)).append(" ");
   SPP_STRING_APPEND(TokOf).append(TokOf ? " {\n" : "");
   SPP_STRING_EXTEND(Branches, "\n");
   SPP_STRING_APPEND_RAW(TokOf ? "\n}" : "");
@@ -163,6 +166,7 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   _AgreedRef = nullptr;
   sm.CreateAndMoveIntoNewScope(std::move(scope_name), Nullopt);
   Ast::Stage2_GenTopLvlScopes(sm, meta);
+  _HoistSubject(sm, meta);
 
   // The condition is never what the "case" is assigned to, so it
   // does not see that target: a lowered "is" as the condition has
@@ -253,6 +257,37 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   sm.MoveOutOfCurrentScope();
 }
 
+auto spp::asts::CaseExpressionAst::_HoistSubject(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+  // A copy analysed again starts from the subject as written.
+  if (_WrittenCond != nullptr) { Cond = std::move(_WrittenCond); }
+  _SubjectLet = nullptr;
+
+  // A destructuring pattern reads the subject through a clone of it
+  // ("CasePatternVariantDestructureAst::_AnalyseDestructure"). A clone
+  // of an analysed expression is analysed and checked again: a call's
+  // arguments twice, its closures' scopes opened by one walk and not
+  // the other. A place clones as a name, and a deref is read as one.
+  const auto clones_subject = genex::any_of(Branches, [](Unique<CaseExpressionBranchAst> const &branch) {
+    return genex::any_of(branch->Patterns, [](Unique<CasePatternVariantAst> const &pattern) {
+      return pattern->To<CasePatternVariantDestructureAst>() != nullptr;
+    });
+  });
+  if (not clones_subject or IsDeref(*Cond)) { return; }
+
+  auto hoisted = expr_utils::HoistOnce(*Cond, "$case", sm, meta, false);
+  if (hoisted.Let == nullptr) { return; }
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    hoisted.Let->Stage7_AnalyseSemantics(sm, meta);
+  }
+  _SubjectLet = std::move(hoisted.Let);
+  _WrittenCond = std::move(Cond);
+  Cond = AstClone(hoisted.Name);
+}
+
 auto spp::asts::CaseExpressionAst::Plan(
   ScopeManager &sm, CompilerMetaData &meta) -> MatchPlan const& {
   // Use the cached plan that has already been computed, if it
@@ -290,6 +325,11 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   // Check the memory state of the condition. Tested directly, its
   // true edge is the first branch.
   const auto condition = drop_utils::TemporaryRegion(*sm.CurrentScope);
+  if (_SubjectLet != nullptr) {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    _SubjectLet->Stage8_CheckMemory(sm, meta);
+  }
   if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) { BinaryExpressionAst::MarkCondition(*Cond); }
   Cond->Stage8_CheckMemory(sm, meta);
   // A subject a branch takes stays in the frame: the branch's
@@ -346,6 +386,12 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   IMPORT_UTILS;
   // Scope shift.
   sm.MoveToNextScope();
+  if (_SubjectLet != nullptr) {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    meta.LlvmAssignmentTarget = nullptr;
+    _SubjectLet->Stage11_CodeGen(sm, meta, ctx);
+  }
 
   // Determine if this "case" will be yielding an expression,
   // and generate the condition. The expression flag is needed
@@ -497,6 +543,7 @@ auto spp::asts::CaseExpressionAst::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Scopes.
   sm.MoveToNextScope();
+  if (_SubjectLet != nullptr) { _SubjectLet->EvaluateCompTime(sm, meta); }
 
   // Load meta information for compile-time resolution.
   {
