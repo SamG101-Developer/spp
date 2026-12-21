@@ -12,12 +12,14 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.expr_utils;
+import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
+import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
@@ -57,6 +59,9 @@ namespace spp::asts {
   /// Whether an expression is a namespace path ("a::b"): an identifier reached
   /// only by "::" accesses.
   static auto IsNsPath(ExpressionAst const &path) -> bool;
+
+  /// An abstract overload a method's "$" mock holds, if it holds one.
+  static auto AbstractOverloadOf(TypeRef const &mock) -> FunctionPrototypeAst const*;
 }
 
 /// [CHECKED]
@@ -69,6 +74,16 @@ auto spp::asts::IsNsPath(ExpressionAst const &path) -> bool {
     expr = postfix->Lhs.get();
   }
   return expr->To<IdentifierAst>() != nullptr;
+}
+
+auto spp::asts::AbstractOverloadOf(TypeRef const &mock) -> FunctionPrototypeAst const* {
+  auto const *const mock_sym = mock.KindSymbol();
+  if (mock_sym == nullptr or mock_sym->LinkedScope == nullptr) { return nullptr; }
+  for (auto const *ext_scope : mock_sym->LinkedScope->GetDirectSupScopes()) {
+    auto const *const proto = analyse::utils::fn_values::FnBlockOf(*ext_scope).second;
+    if (proto != nullptr and proto->AbstractAnnotation != nullptr) { return proto; }
+  }
+  return nullptr;
 }
 
 SPP_MOD_BEGIN
@@ -137,6 +152,16 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
   if (member->Kind == VariableKind::FnMock) {
     lsp::resolution_index::RecordVariable(*Name, sm, meta, FromPtr(member));
     ignore = member_lookup::CheckMethodVisible(*_LhsTypeSymbol->LinkedScope, *Name, sm, meta);
+
+    // An abstract method has no body. As a value named on a concrete
+    // type ("let g = A::f", "(A::f)(&b)"), nothing resolves it again
+    // per receiver, as a call through "Self" or a generic parameter
+    // is. Called directly, the call checks the overload it picks.
+    if (not IsCalleeOfCall() and not Lhs->As<TypeAst>()->IsSelfType() and not _LhsTypeSymbol->IsGn()) {
+      if (auto const *const proto = AbstractOverloadOf(InferTypeRef(sm, meta)); proto != nullptr) {
+        Raise<SppFunctionCallAbstractFunctionError>(ERR_ARGS(*proto, *this));
+      }
+    }
     return;
   }
 
