@@ -826,6 +826,157 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// As a value named on a concrete type, an abstract method is the abstract method itself too: nothing resolves it again
+// per receiver, so the call through the value ran the empty body.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_abstract_method_as_a_value,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+  fun test_fn() -> S32 {
+    let b = B()
+    let g = A::f
+    ret g(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_abstract_method_called_through_parentheses,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+  fun test_fn() -> S32 {
+    let b = B()
+    ret (A::f)(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_abstract_method_passed_as_a_function_argument,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  fun call(f: FunRef[(&A,), S32], a: &A) -> S32 { ret f(a) }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    fun g(&self) -> S32 { ret call(A::f, self) }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret b.g()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_abstract_method_as_a_value_through_self, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    fun g(&self) -> S32 {
+      let h = Self::f
+      ret h(self)
+    }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret b.g()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_abstract_method_as_a_value_through_a_generic, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+  fun k[T: A](t: &T) -> S32 {
+    let h = T::f
+    ret h(t)
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret k(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_override_of_an_abstract_method_as_a_value, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+  fun test_fn() -> S32 {
+    let b = B()
+    let g = B::f
+    ret g(&b)
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAbstract,
   test_valid_default_method_calls_abstract_method_through_self, R"(

@@ -157,6 +157,30 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// A deref is read as a name only when its operand is one. A deref of a call was not hoisted, so its clone was analysed
+// again, as above (open-bugs #62, a segfault). The call is hoisted, and the deref kept over its name.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_closure_call_subject_deref_object_destructure, R"(
+  cls P { !public a: Bool }
+  sup P ext std::copy::Copy { }
+
+  cls H { !public p: P }
+
+  sup H {
+    !public cor find(&self, f: FunRef[(S32,), Bool]) -> std::generator::GenOnce[&P] {
+      gen &self.p
+    }
+  }
+
+  fun f() -> Void {
+    let h = H(p=P(a=true))
+    case h.find(|x: S32| x == 1_s32)@ of {
+      is P(a) { }
+    }
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCaseSubjectEvaluation,
   test_valid_closure_call_subject_destructure_binding_nothing, R"(

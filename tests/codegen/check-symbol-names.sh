@@ -10,9 +10,10 @@
 # methods of one name in blocks extending one type; overloads differing only
 # in their return; a generic method; a variadic function instantiated over
 # different packs; constants of one name in two blocks over one type; and
-# comp generic functions. Asserts:
+# comp generic functions, one given a string holding "$h". Asserts:
 #   - no function or constant in any module's IR was renamed (".N");
 #   - a method's symbol names its type ("main::A::h", "other::B::h");
+#   - a debug-info name drops only the hash: the last "$h", not one in a value;
 #   - the program prints what each call returns.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-symbol-names.sh [path/to/spp]
@@ -69,6 +70,8 @@ fun f[cmp n: USize]() -> USize { ret n }
 
 fun count[..Ts](..ts: Ts) -> USize { ret 0_uz }
 
+fun tag[cmp s: Str]() -> USize { ret 0_uz }
+
 fun main() -> Void {
   let a: S32 = k()
   let b: Bool = k()
@@ -76,7 +79,7 @@ fun main() -> Void {
   let has = A::t.contains(&2_s32) and W[Bool]::t.contains(&6_s32)
   std::console::println("{} {} {} {}", A::h(), B::h(), other::A::h(), other::B::h())
   std::console::println("{} {} {} {} {} {}", a, b, w.get(), f[1_uz](), f[2_uz](), has)
-  std::console::println("{} {}", count(1_s32), count(1_s32, true))
+  std::console::println("{} {} {}", count(1_s32), count(1_s32, true), tag["$h"]())
 }
 SPP
 
@@ -101,9 +104,16 @@ if build_project "symbol names" "${project}" dev; then
         ok "each method's symbol names its type"
     fi
 
+    di_name="DISubprogram(name: \"main::tag[s=\\22\$h\\22]\""
+    if find "${ir[@]}" -name '*.ll' ! -name lto.ll -exec cat {} + | grep -q -F "${di_name}"; then
+        ok "a debug-info name keeps a \"\$h\" in a comp value"
+    else
+        fail "no debug-info name \"main::tag[s=\"\$h\"]\" (cut at the wrong \"\$h\")" "${project}/build.log"
+    fi
+
     run_exe "${EXE}" "${project}/run.log"
     rc="${RC}"
-    expected=$'1 2 3 4\n8 true 7 1 2 true\n0 0'
+    expected=$'1 2 3 4\n8 true 7 1 2 true\n0 0 0'
     if (( rc != 0 )); then
         fail "run: exit ${rc}" "${project}/run.log"
     elif [[ "$(cat "${project}/run.log")" != "${expected}" ]]; then
