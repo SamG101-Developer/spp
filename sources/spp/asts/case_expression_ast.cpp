@@ -268,15 +268,18 @@ auto spp::asts::CaseExpressionAst::_HoistSubject(
   // ("CasePatternVariantDestructureAst::_AnalyseDestructure"). A clone
   // of an analysed expression is analysed and checked again: a call's
   // arguments twice, its closures' scopes opened by one walk and not
-  // the other. A place clones as a name, and a deref is read as one.
+  // the other. A place clones as a name. A deref is read as a name
+  // when its operand is one, so a deref of anything else hoists the
+  // operand and keeps the deref over the name ("$case@").
   const auto clones_subject = genex::any_of(Branches, [](Unique<CaseExpressionBranchAst> const &branch) {
     return genex::any_of(branch->Patterns, [](Unique<CasePatternVariantAst> const &pattern) {
       return pattern->To<CasePatternVariantDestructureAst>() != nullptr;
     });
   });
-  if (not clones_subject or IsDeref(*Cond)) { return; }
+  if (not clones_subject) { return; }
 
-  auto hoisted = expr_utils::HoistOnce(*Cond, "$case", sm, meta, false);
+  auto *const deref = IsDeref(*Cond) ? Cond->To<PostfixExpressionAst>() : nullptr;
+  auto hoisted = expr_utils::HoistOnce(deref != nullptr ? *deref->Lhs : *Cond, "$case", sm, meta, false);
   if (hoisted.Let == nullptr) { return; }
   {
     const auto _meta_guard = MetaGuard(meta);
@@ -284,6 +287,11 @@ auto spp::asts::CaseExpressionAst::_HoistSubject(
     hoisted.Let->Stage7_AnalyseSemantics(sm, meta);
   }
   _SubjectLet = std::move(hoisted.Let);
+  if (deref != nullptr) {
+    _WrittenCond = AstClone(Cond);
+    deref->Lhs = AstClone(hoisted.Name);
+    return;
+  }
   _WrittenCond = std::move(Cond);
   Cond = AstClone(hoisted.Name);
 }
