@@ -19,6 +19,7 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.type_postfix_expression_ast;
 import spp.asts.type_statement_ast;
 import spp.asts.utils.ast_utils;
 import genex;
@@ -144,15 +145,30 @@ auto spp::analyse::utils::aliases::StatementTarget(
 auto spp::analyse::utils::aliases::NamesAliasThrough(
   TypeAst const &type, Scope const &scope, TypeSymbol const &self,
   Vec<TypeSymbol const*> &followed) -> bool {
-  return type_predicates::AnyTypePart(type, [&](asts::TypeIdentifierAst const &part) {
-    auto const *const sym = scope.FindHeadSymbol(part);
-    if (sym == nullptr or sym->Alias == nullptr) { return false; }
+  // A nested type ("X::Inner") names the type it is nested in.
+  if (const auto postfix = type.To<asts::TypePostfixExpressionAst>(); postfix != nullptr) {
+    return NamesAliasThrough(*postfix->Lhs, scope, self, followed);
+  }
+
+  // The type is looked up whole, so its namespace stays on it: "b::Node"
+  // is not this module's "Node". A borrow names what it borrows.
+  if (auto const *const sym = scope.FindHeadSymbol(type); sym != nullptr and sym->Alias != nullptr) {
     if (sym == &self) { return true; }
-    if (genex::contains(followed, sym)) { return false; }
-    followed.emplace_back(sym);
-    auto const &alias = *sym->Alias;
-    return alias.Written != nullptr and alias.WrittenIn != nullptr
-      and NamesAliasThrough(*alias.Written, *alias.WrittenIn, self, followed);
+    if (not genex::contains(followed, sym)) {
+      followed.emplace_back(sym);
+      auto const &alias = *sym->Alias;
+      if (alias.Written != nullptr and alias.WrittenIn != nullptr
+        and NamesAliasThrough(*alias.Written, *alias.WrittenIn, self, followed)) { return true; }
+    }
+  }
+
+  // Then its generic arguments, and the types a comp argument names.
+  auto const *const last = type.LastTypePart();
+  if (last == nullptr) { return false; }
+  const auto names = [&](TypeAst const &part) { return NamesAliasThrough(part, scope, self, followed); };
+  return genex::any_of(last->GnArgGroup->Args, [&](auto const &arg) {
+    if (arg->IsTypeArg()) { return names(*arg->TypeVal); }
+    return arg->IsCompArg() and type_predicates::AnyCompPart(*arg->CompVal, nullptr, names);
   });
 }
 
