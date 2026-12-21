@@ -146,14 +146,14 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
   // The attributes' types are what the type's arguments are inferred from: each argument's type (pointed at the
   // argument, so a conflict names where it came from rather than "<generated code>") against the declared type of the
   // attribute it initialises, its own or one it inherits ("GetAllAttrs"), read in the class's terms.
-  auto equations = Vec<Tup<Shared<IdentifierAst>, Shared<TypeAst>, Shared<TypeAst>>>();
+  auto equations = Vec<Pair<Shared<TypeAst>, Shared<TypeAst>>>();
   if (not base_cls_sym->IsGn()) {
     for (auto const &[name, attr_ref, attr_scope] : type_members::GetAllAttrs(*base_cls_sym)) {
       if (attr_ref.Symbol == nullptr) { continue; }
       for (auto const &arg : ArgGroup->Args) {
         if (arg->Name == nullptr or *arg->Name != *name) { continue; }
         equations.emplace_back(
-          name, arg->Val->InferType(sm, meta)->WithSourceSpanAt(*arg->Val), attr_ref.AstIn(*base_cls_sym->LinkedScope));
+          arg->Val->InferType(sm, meta)->WithSourceSpanAt(*arg->Val), attr_ref.AstIn(*base_cls_sym->LinkedScope));
       }
     }
   }

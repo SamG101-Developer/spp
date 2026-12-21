@@ -243,6 +243,11 @@ namespace spp::analyse::scopes {
   /// written. The inverse of "ConventionAst::Tag": how a held type's convention is written back onto its name.
   SPP_EXP_CLS auto ConventionAstOf(
     ConventionTag tag) -> Unique<ConventionAst>;
+
+  /// Whether a value held with "given" fits where "declared" is: the same,
+  /// or "&mut" given for "&". A move fits only a move.
+  SPP_EXP_CLS auto ConventionFits(
+    ConventionTag given, ConventionTag declared) -> bool;
 }
 
 /// The base symbol type for all symbol variations to inherit
@@ -375,9 +380,9 @@ namespace spp::analyse::scopes {
   /// is spelled again (in a type's name, a mangled name, and a stable order).
   SPP_EXP_CLS auto ParamNameOf(std::uint64_t id) -> Str;
 
-  /// The name a key's named argument is written under: its parameter's ("ParamNameOf"). Only a named argument has
-  /// one.
-  SPP_EXP_CLS auto ArgNameOf(TypeIdArg const &arg) -> Str;
+  /// The arguments an instance's identity holds, a pack's list (type or comp) spliced in as its elements,
+  /// positionally, as written ("Tup[A, Ts]" is "A", then each of "Ts"). None for anything but an instance.
+  SPP_EXP_CLS auto SplicedArgsOf(TypeId id) -> Vec<TypeIdArg>;
 
   /// The identity a type symbol stands for wherever it is named, as a type written naming it means it: a parameter
   /// (or a binding of one) is that parameter, read through the reader's bindings ("Scope::ReadIn"); "Self" is "Self";
@@ -661,10 +666,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::AliasInfo {
   /// The statement this describes, for diagnostics.
   TypeStatementAst *Stmt = nullptr;
 
-  /// The scope the alias symbol is declared in, which an instantiation of it is attached to: the one enclosing the
-  /// statement's own scope, or a per-instantiation copy's own scope ("WrittenIn").
-  SPP_ATTR_NODISCARD auto DeclaredIn() const -> Scope*;
-
   /// "TypeSymbol::AliasTargetId"'s target keyed again where its stamp had an unresolved part, once that keys resolved,
   /// with the "Resolved" and "WrittenIn" it was keyed from (held, so a reassigned or copied description misses).
   struct KeyedTarget {
@@ -753,19 +754,12 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// generic, so they can be re-pulled for inference validation.
   Vec<Shared<TypeAst>> TypeConstraints;
 
-  /// For generic-to-generic bindings, we need to store the lexical
-  /// value of the next generic symbol.
-  Shared<TypeAst> BoundTypeVal;
-
-  /// For a type pack's binding ("..Ts" bound to "S32, Bool"), its
-  /// list ("PackIdOf"): no type, so nothing to link to; keyed as it
-  /// ("KeyBinding"), which splices it wherever it is named.
-  TypeId BoundPack = nullptr;
-
   /// A binding's identity, keyed once where it was made, as a comp binding's
   /// is ("VariableSymbol::BoundCompId"): a pack's list, "Self", or what it
   /// links to, a chain of bindings followed to its end. What reading the
-  /// binding answers ("Scope::TypeIdOfSymbol"), with no lookup. Null for
+  /// binding answers ("Scope::TypeIdOfSymbol"), with no lookup. The only
+  /// record of a binding that links nothing: a pack's (keyed as its list,
+  /// spliced wherever it is named, "KeyBinding") and "Self"'s. Null for
   /// anything else, and for a binding whose key does not resolve yet, which is
   /// keyed where it is read; cleared by a new link ("LinkTo", "BindTo").
   TypeId BoundTypeId = nullptr;

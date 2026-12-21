@@ -47,13 +47,6 @@ use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, TypeAst);
 
 namespace spp::analyse::utils::type_compare {
-  /// 2 conventions are only equal if they are the same, or if
-  /// we are coalescing &mut into &
-  static auto ConventionTagEq(
-    const ConventionTag lhs,
-    const ConventionTag rhs)
-    -> bool;
-
   /// If the type has a convention, then get its tag; otherwise,
   /// use the "MOV" convention (the default no-token convention).
   static auto ConventionTagOf(
@@ -88,24 +81,11 @@ namespace spp::analyse::utils::type_compare {
     TypeRef const &lhs, TypeRef const &rhs, Scope const &lhs_scope, Scope const &rhs_scope, bool &both_self)
     -> Pair<TypeRef, TypeRef>;
 
-  /// Check to type identity, shortcutting on never types,
-  /// then a nullptr and convention check. Finally we do a
-  /// "Self"-pair resolution/comparison, before comparing
-  /// the identities.
-  static auto SameType(
-    TypeRef const &lhs, TypeRef const &rhs, Scope const &lhs_scope, Scope const &rhs_scope) -> bool;
-
   /// There are a number of tests that allow one type to be
   /// assignable into another, detailed in the .ixx file.
   static auto AssignableCore(
     TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope,
     const bool widen_variant) -> bool;
-
-  /// The arguments an identity holds: an instance's (a type
-  /// pack's list spliced in as its elements), or a variant's
-  /// members (positionally, in their canonical order). None for
-  /// anything else.
-  static auto IdArgs(const TypeId id) -> Vec<TypeIdArg>;
 
   /// Whether an identity's argument is a variadic parameter
   /// nothing has bound where it was read: a pack, which stands
@@ -118,18 +98,6 @@ namespace spp::analyse::utils::type_compare {
   /// absorbs what is left.
   static auto AssignableArgs(
     TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope) -> bool;
-}
-
-/// [CHECKED]
-auto spp::analyse::utils::type_compare::ConventionTagEq(
-  const ConventionTag lhs,
-  const ConventionTag rhs)
-  -> bool {
-  // Guard against an auto-match for true, and anything that
-  // involves only 1 borrow for false. Coalesce "&mut" -> "&".
-  if (lhs == rhs) { return true; }
-  if (lhs == ConventionTag::MOV or rhs == ConventionTag::MOV) { return false; }
-  return not(lhs == ConventionTag::MUT and rhs == ConventionTag::REF);
 }
 
 /// [CHECKED]
@@ -158,7 +126,7 @@ auto spp::analyse::utils::type_compare::VariantAccepts(
   if (not subset_members.empty()) {
     return genex::all_of(subset_members, [&](auto const &t) {
       return genex::any_of(variant_members, [&](auto const &v) {
-        return SameType(v, t, variant_scope, type_scope);
+        return TypeEq(v, t, variant_scope, type_scope);
       });
     });
   }
@@ -254,21 +222,6 @@ auto spp::analyse::utils::type_compare::ReadSelfPair(
 }
 
 /// [CHECKED]
-auto spp::analyse::utils::type_compare::SameType(
-  TypeRef const &lhs, TypeRef const &rhs, Scope const &lhs_scope, Scope const &rhs_scope) -> bool {
-  // Never and convention shortcut guards to avoid unnecessary
-  // symbol lookups.
-  if (lhs.IsNever or rhs.IsNever) { return lhs.IsNever and rhs.IsNever; }
-  if (lhs.Symbol == nullptr or rhs.Symbol == nullptr or lhs.Conv != rhs.Conv) { return false; }
-
-  // Do the "Self" resolution for the two types, and if they
-  // are both "Self" types, return true.
-  auto both_self = false;
-  const auto [l, r] = ReadSelfPair(lhs, rhs, lhs_scope, rhs_scope, both_self);
-  return both_self or l.SameAs(r);
-}
-
-/// [CHECKED]
 auto spp::analyse::utils::type_compare::AssignableCore(
   TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope,
   const bool widen_variant) -> bool {
@@ -294,7 +247,7 @@ auto spp::analyse::utils::type_compare::AssignableCore(
 
   // Check the conventions are compatible. A mismatch here,
   // aside from permitted coalescing, is an early return false.
-  if (not ConventionTagEq(target.Conv, value.Conv)) { return false; }
+  if (not scopes::ConventionFits(target.Conv, value.Conv)) { return false; }
 
   // Next compare the identities of the types from the "Self"
   // check, the conventions having been compared above.
@@ -350,25 +303,6 @@ auto spp::analyse::utils::type_compare::AssignableCore(
   return AssignableArgs(t, v, target_scope, value_scope);
 }
 
-auto spp::analyse::utils::type_compare::IdArgs(const TypeId id) -> Vec<TypeIdArg> {
-  if (id == nullptr) { return {}; }
-  auto const &head = scopes::HeaderOf(id);
-  if (head.Kind != TypeKey::Tag::Inst) { return {}; }
-  // A type pack's list is its elements, positionally, as written ("Tup[A, Ts]" is "A", then "Ts"); a variant's,
-  // its members in their order.
-  auto out = Vec<TypeIdArg>();
-  for (auto const &arg : scopes::ArgsOf(head.Args)) {
-    if (scopes::IsPackTypeId(arg.TypeVal)) {
-      for (const auto elem : scopes::HeaderOf(arg.TypeVal).PackElements) { out.push_back({.TypeVal = elem}); }
-    }
-    else if (scopes::IsPackCompId(arg.CompVal)) {
-      for (const auto elem : arg.CompVal->Kids) { out.push_back({.CompVal = elem}); }
-    }
-    else { out.push_back(arg); }
-  }
-  return out;
-}
-
 auto spp::analyse::utils::type_compare::IsUnboundPackArg(TypeIdArg const &arg) -> bool {
   if (arg.TypeVal != nullptr) {
     auto const &head = scopes::HeaderOf(arg.TypeVal);
@@ -388,8 +322,8 @@ auto spp::analyse::utils::type_compare::IsUnboundPackArg(TypeIdArg const &arg) -
 auto spp::analyse::utils::type_compare::AssignableArgs(
   TypeRef const &target, TypeRef const &value, Scope const &target_scope, Scope const &value_scope) -> bool {
   using Tag = TypeKey::Tag;
-  const auto target_args = IdArgs(target.Id);
-  const auto value_args = IdArgs(value.Id);
+  const auto target_args = scopes::SplicedArgsOf(target.Id);
+  const auto value_args = scopes::SplicedArgsOf(value.Id);
 
   // Without a pack, a variadic template's (or a variant's)
   // two lists have to be the same length, or the shorter
@@ -425,15 +359,22 @@ auto spp::analyse::utils::type_compare::ConventionEq(
   -> bool {
   // The convention equality checker runs a tag equality
   // on the extracted tags. Nullptr-safe.
-  return ConventionTagEq(ConventionTagOf(lhs_type), ConventionTagOf(rhs_type));
+  return scopes::ConventionFits(ConventionTagOf(lhs_type), ConventionTagOf(rhs_type));
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::type_compare::TypeEq(
-  TypeRef const &lhs, TypeRef const &rhs,
-  Scope const &lhs_scope, Scope const &rhs_scope) -> bool {
-  // Route through the internal "same type" check.
-  return SameType(lhs, rhs, lhs_scope, rhs_scope);
+  TypeRef const &lhs, TypeRef const &rhs, Scope const &lhs_scope, Scope const &rhs_scope) -> bool {
+  // Never and convention shortcut guards to avoid unnecessary
+  // symbol lookups.
+  if (lhs.IsNever or rhs.IsNever) { return lhs.IsNever and rhs.IsNever; }
+  if (lhs.Symbol == nullptr or rhs.Symbol == nullptr or lhs.Conv != rhs.Conv) { return false; }
+
+  // Do the "Self" resolution for the two types, and if they
+  // are both "Self" types, return true.
+  auto both_self = false;
+  const auto [l, r] = ReadSelfPair(lhs, rhs, lhs_scope, rhs_scope, both_self);
+  return both_self or l.SameAs(r);
 }
 
 /// [CHECKED]
@@ -591,7 +532,7 @@ auto spp::analyse::utils::type_compare::IsOpenTuple(
   // Read off the identity, not the spelling: inside an instance a
   // caller's pack can be bound to a parameter of another name.
   if (type.Symbol == nullptr or not type_predicates::IsTypeTuple(type, scope)) { return false; }
-  const auto args = IdArgs(type.Id);
+  const auto args = scopes::SplicedArgsOf(type.Id);
   return not args.empty() and IsUnboundPackArg(args.back());
 }
 
@@ -599,7 +540,7 @@ auto spp::analyse::utils::type_compare::OpenTupleElement(
   TypeRef const &type, const std::size_t n, Scope const &scope) -> TypeRef {
   // The elements before the pack are written one by one; every
   // element from the pack on is one of the pack's.
-  const auto args = IdArgs(type.Id);
+  const auto args = scopes::SplicedArgsOf(type.Id);
   auto const &arg = n + 1 < args.size() ? args[n] : args.back();
   const auto element = TypeRef::Of(arg.TypeVal, scope);
 

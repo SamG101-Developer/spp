@@ -547,8 +547,8 @@ auto spp::analyse::scopes::KeyBinding(
   using Tag = TypeKey::Tag;
 
   // A type pack's binding is its list.
-  if (sym.BoundPack != nullptr) {
-    out.PushSpliced(*sym.BoundPack);
+  if (sym.BoundTypeId != nullptr and IsPackTypeId(sym.BoundTypeId)) {
+    out.PushSpliced(*sym.BoundTypeId);
     return nullptr;
   }
 
@@ -976,7 +976,8 @@ auto spp::analyse::scopes::Scope::IsInTemplate() const -> bool {
 
 auto spp::analyse::scopes::Scope::BoundGns() const -> Vec<BoundGn> {
   // Each binding beside the depth of the scope declaring the parameter it binds, which orders them whatever order
-  // they were registered in. Bindings only: an unbound parameter is no generic of this scope.
+  // they were registered in. Bindings only: an unbound parameter is no generic of this scope. A namespace is never
+  // generic, so the walk stops there, rather than scanning every symbol of the module and the global scope.
   auto found = Vec<Pair<std::size_t, BoundGn>>();
   auto type_names = Vec<spp::utils::InternedId>();
   auto comp_names = Vec<spp::utils::InternedId>();
@@ -984,6 +985,7 @@ auto spp::analyse::scopes::Scope::BoundGns() const -> Vec<BoundGn> {
     return param != nullptr and param->ScopeDefinedIn != nullptr ? param->ScopeDefinedIn->GetAncestors().size() : 0uz;
   };
   for (auto const *const scope : GetAncestors()) {
+    if (scope->LinkedNamespaceSymbol != nullptr) { break; }
     for (auto const *const t : scope->GetAllTypeSymbols(true)) {
       if (not t->IsBound()) { continue; }
       if (genex::contains(type_names, t->Name->NameId())) { continue; }
@@ -1065,19 +1067,6 @@ auto spp::analyse::scopes::Scope::AddTypeSymbolCheckConflict(
 auto spp::analyse::scopes::Scope::AddNsSymbol(
   Shared<NamespaceSymbol> const &sym) -> void {
   // Add a namespace symbol to the symbol table.
-  InternalTable.NsTable.Add(sym->Name.get(), sym);
-}
-
-/// [CHECKED]
-auto spp::analyse::scopes::Scope::AddNsSymbolCheckConflict(
-  Shared<NamespaceSymbol> const &sym) -> void {
-  // A namespace may not be declared twice in one scope,
-  // so if it is found in the immediate parent (exclusive)
-  // then raise an error.
-  const auto existing_sym = FindNsSymbol(FromPtr(sym->Name.get()), true);
-  RaiseIf<errors::SppIdentifierDuplicateError>(
-    existing_sym != nullptr,
-    ERR_ARGS(*existing_sym->Name, *sym->Name, "namespace identifier"));
   InternalTable.NsTable.Add(sym->Name.get(), sym);
 }
 
@@ -1179,13 +1168,6 @@ auto spp::analyse::scopes::Scope::RemTypeSymbol(
 }
 
 /// [CHECKED]
-auto spp::analyse::scopes::Scope::RemNsSymbol(
-  IdentifierAst const &sym_name) -> Shared<NamespaceSymbol> {
-  // Remove a namespace symbol from the symbol table.
-  return InternalTable.NsTable.Rem(&sym_name);
-}
-
-/// [CHECKED]
 auto spp::analyse::scopes::Scope::GetAllVarSymbols(
   const bool exclusive, const bool sup_scope_search) const -> Vec<VariableSymbol*> {
   return AllSymbols<VariableSymbol>(
@@ -1221,13 +1203,6 @@ auto spp::analyse::scopes::Scope::HasVarSymbol(
   Opt<IdentifierAst const&> sym_name, const bool exclusive) const -> bool {
   // Check if getting the symbol returns nullptr or not.
   return FindVarSymbol(sym_name, exclusive) != nullptr;
-}
-
-/// [CHECKED]
-auto spp::analyse::scopes::Scope::HasTypeSymbol(
-  Opt<TypeAst const&> sym_name, const bool exclusive) const -> bool {
-  // Check if getting the symbol returns nullptr or not.
-  return FindTypeSymbol(sym_name, exclusive) != nullptr;
 }
 
 /// [CHECKED]
@@ -1715,7 +1690,7 @@ auto spp::analyse::scopes::Scope::TypeAstOf(const TypeId id) const -> Shared<Typ
           // Named by its parameter's identity as well as spelled,
           // so what reads it back finds the parameter by identity.
           auto name = arg.Named
-            ? TypeIdentifierAst::FromString(ArgNameOf(arg))
+            ? TypeIdentifierAst::FromString(ParamNameOf(arg.Slot))
             : nullptr;
           if (name != nullptr) { name->StampTypeId(ParamTypeId(arg.Slot)); }
           if (arg.TypeVal != nullptr) {

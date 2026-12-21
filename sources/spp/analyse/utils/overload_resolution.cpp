@@ -742,23 +742,13 @@ auto spp::analyse::utils::overload_resolution::RetrieveAllOverloads(
 auto spp::analyse::utils::overload_resolution::BoundGnsOf(
   Scope const &scope)
   -> scopes::GenericSubst {
-  // A namespace is never generic, so nothing it or its ancestors hold binds a parameter: the walk stops there,
-  // rather than scanning every type, import and function mock of the module and the global scope.
+  // Innermost first for one parameter ("Scope::BoundGns"), so its first binding is the one kept; one binding a
+  // parameter to itself binds nothing.
   auto out = scopes::GenericSubst();
-  for (auto const *s : scope.GetAncestors()) {
-    if (s->LinkedNamespaceSymbol != nullptr) { break; }
-    for (auto const *t : s->GetAllTypeSymbols(true)) {
-      const auto pid = t->BindsParamId;
-      if (t->Kind != TypeKind::GnTypeArg or pid == 0) { continue; }
-      if (out.Has(pid)) { continue; }
-      if (const auto id = s->TypeIdOfSymbol(*t); id != scopes::ParamTypeId(pid)) { out.Bind(pid, id); }
-    }
-    for (auto const *v : s->GetAllVarSymbols(true)) {
-      const auto pid = v->BindsParamId;
-      if (v->Kind != VariableKind::GnCompArg or pid == 0) { continue; }
-      if (out.Has(pid)) { continue; }
-      if (const auto id = s->CompIdOfSymbol(*v); id != scopes::ParamCompId(pid)) { out.Bind(pid, id); }
-    }
+  for (auto const &gn : scope.BoundGns()) {
+    if (gn.ParamId == 0 or out.Has(gn.ParamId)) { continue; }
+    const auto self = gn.Value.IsType() ? scopes::GnId(scopes::ParamTypeId(gn.ParamId)) : scopes::ParamCompId(gn.ParamId);
+    if (gn.Value != self) { out.Bind(gn.ParamId, gn.Value); }
   }
   return out;
 }
@@ -1048,7 +1038,6 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
   ScopeManager &sm)
   -> void {
   for (auto const *param : fn_proto.FnParamGroup->GetNonSelfParams()) {
-    const auto name = param->ExtractName();
     const auto slot = genex::find_if(slots, [param](auto const &s) { return s.Param == param; });
     if (slot == slots.end()) { continue; }
 
@@ -1058,7 +1047,7 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
       continue;
     }
     if (not slot->IsPack) {
-      solver.Unify(name, slot->Type->WithSourceSpanAt(SlotSite(*slot, fn_args)), param->Type);
+      solver.Unify(slot->Type->WithSourceSpanAt(SlotSite(*slot, fn_args)), param->Type);
       continue;
     }
 
@@ -1069,12 +1058,12 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
     const auto element = AstCloneShared(param->Type->WithoutConvention());
     if (param->As<FunctionParameterVariadicAst>()->OverTypePack) {
       auto site = slot->Pack.Elems.empty() ? nullptr : slot->Pack.Elems[0]->WithSourceSpanAt(SlotSite(*slot, fn_args));
-      solver.UnifyPack(name, slot->Pack.Elems, element, std::move(site));
+      solver.UnifyPack(slot->Pack.Elems, element, std::move(site));
       continue;
     }
     for (auto const &elem : slot->Pack.Elems) {
       if (packs::DoesTypeNameAnUnboundPack(*elem, *sm.CurrentScope)) { continue; }
-      solver.Unify(name, elem->WithSourceSpanAt(SlotSite(*slot, fn_args)), element);
+      solver.Unify(elem->WithSourceSpanAt(SlotSite(*slot, fn_args)), element);
     }
   }
 
@@ -2105,32 +2094,15 @@ auto spp::analyse::utils::overload_resolution::GetAllFnScopes(
   // functions are being superimposed over a generic type.
   if (target_fn_name.Val.empty() or not target_scope.has_value()) { return {}; }
 
-  // Get the function-type name from the function: "func()"
-  // => "$func". Start with an empty set of function
-  // overloads.
-  const auto mapped_name = target_fn_name.ToFnIdentifier();
-  auto overload_scopes = Vec<FnOverload>();
-
-  // A discovered sup-ext scope is valid if the ast is the
-  // correct type, and its target type matches the mapped
-  // name ("$func"). Todo: no interning?
-  auto is_valid_ext_scope = [mapped_name=mapped_name.get()](auto const *scope) {
-    const auto ext = AstAs<SupPrototypeExtensionAst>(scope->AstNode);
-    if (ext == nullptr) { return false; }
-    const auto ext_name = ext->Name->template To<TypeIdentifierAst>();
-    return ext_name != nullptr and ext_name->Name == mapped_name->Val;
-  };
-
   // Check for namespaced (module-level) functions (they
   // will have no inheritable generics as they are free
-  // functions, not inside a "sup" block).
+  // functions, not inside a "sup" block): each "$func" mock
+  // block of the module and its ancestors.
+  auto overload_scopes = Vec<FnOverload>();
   if (target_scope->LinkedNamespaceSymbol != nullptr) {
-    for (const auto ancestor_scope : target_scope->GetAncestors()) {
-      for (const auto sup_scope : ancestor_scope->Children
-           | genex::views::ptr
-           | genex::views::filter(is_valid_ext_scope)) {
-        overload_scopes.emplace_back(
-          FnOverload{.FnScope = sup_scope, .Proto = fn_values::FnBlockOf(*sup_scope).second});
+    for (auto const *const ancestor : target_scope->GetAncestors()) {
+      for (auto const &entry : MethodsDeclaredIn(*ancestor, target_fn_name)) {
+        overload_scopes.emplace_back(FnOverload{.FnScope = entry.FnScope, .Proto = entry.Proto});
       }
     }
   }

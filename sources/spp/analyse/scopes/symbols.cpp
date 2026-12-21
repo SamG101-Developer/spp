@@ -511,12 +511,6 @@ auto spp::analyse::scopes::GnPackParamId(
   return id;
 }
 
-auto spp::analyse::scopes::ArgNameOf(
-  TypeIdArg const &arg) -> Str {
-  SPP_ASSERT(arg.Named);
-  return ParamNameOf(arg.Slot);
-}
-
 auto spp::analyse::scopes::ParamNameOf(
   const std::uint64_t id) -> Str {
   // "Self" is parameter 0; otherwise whichever registry holds the identity.
@@ -621,12 +615,13 @@ auto spp::analyse::scopes::TypeSymbol::IsGn() const -> bool {
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsBound() const -> bool {
-  return Kind == TypeKind::GnTypeArg and (LinkedSymbol() != this or BoundTypeVal != nullptr or BoundPack != nullptr);
+  return Kind == TypeKind::GnTypeArg and (LinkedSymbol() != this or BoundTypeId != nullptr);
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsBoundToSelf() const -> bool {
   return Kind == TypeKind::GnTypeArg and LinkedSymbol() == this
-    and BoundTypeVal != nullptr and BoundTypeVal->IsSelfType();
+    and BoundTypeId != nullptr
+    and spp::analyse::scopes::BareOf(BoundTypeId) == spp::analyse::scopes::ParamTypeId(0);
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsMock() const -> bool {
@@ -755,8 +750,6 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
   InstanceOf(that.InstanceOf),
   Id(that.Id),
   TypeConstraints(that.TypeConstraints),
-  BoundTypeVal(that.BoundTypeVal),
-  BoundPack(that.BoundPack),
   BoundTypeId(that.BoundTypeId),
   DerivesFromSymbol(that.DerivesFromSymbol),
   VisibilityFallback(that.VisibilityFallback),
@@ -835,11 +828,6 @@ auto spp::analyse::scopes::TypeSymbol::AsBound() const -> TypeSymbol* {
     }
   }
   return s;
-}
-
-auto spp::analyse::scopes::AliasInfo::DeclaredIn() const -> Scope* {
-  if (WrittenIn == nullptr) { Ice("alias has no scope it was written in"); }
-  return WrittenIn->AstNode != nullptr and WrittenIn->AstNode == Stmt ? WrittenIn->Parent : WrittenIn;
 }
 
 auto spp::analyse::scopes::VariableSymbol::UseTarget() const -> VariableSymbol* {
@@ -941,9 +929,7 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
       ? bound->WithConvention(spp::analyse::scopes::ConventionAstOf(Convention))
       : bound;
   }
-  if (Kind == TypeKind::GnTypeArg and BoundTypeVal != nullptr) {
-    return BoundTypeVal;
-  }
+  if (IsBoundToSelf()) { return ScopeDefinedIn->TypeAstOf(BoundTypeId); }
 
   // If the type is generic (an unbound binding), or is "Self",
   // return the name as-is.
@@ -1043,30 +1029,32 @@ auto spp::analyse::scopes::TypeSymbol::TypeArgRef(
     : TypeRef();
 }
 
+auto spp::analyse::scopes::SplicedArgsOf(const TypeId id) -> Vec<TypeIdArg> {
+  if (id == nullptr or spp::analyse::scopes::HeaderOf(id).Kind != TypeKey::Tag::Inst) { return {}; }
+  auto out = Vec<TypeIdArg>();
+  for (auto const &arg : spp::analyse::scopes::ArgsOf(spp::analyse::scopes::HeaderOf(id).Args)) {
+    if (spp::analyse::scopes::IsPackTypeId(arg.TypeVal)) {
+      for (const auto elem : spp::analyse::scopes::HeaderOf(arg.TypeVal).PackElements) {
+        out.push_back({.TypeVal = elem});
+      }
+    }
+    else if (spp::analyse::scopes::IsPackCompId(arg.CompVal)) {
+      for (const auto elem : arg.CompVal->Kids) { out.push_back({.CompVal = elem}); }
+    }
+    else { out.push_back(arg); }
+  }
+  return out;
+}
+
 /// [CHECKED]
 auto spp::analyse::scopes::TypeSymbol::TypeArgRefs() const -> Vec<TypeRef> {
-  // Get the linked symbol and create the empty type arg
-  // list.
+  // The instance's type arguments, by identity, as refs: a type pack's list as its elements ("Tup[S32, Bool]" is
+  // "S32", "Bool").
   auto const &inst = *LinkedSymbol();
   auto types = Vec<TypeRef>();
-
-  // If the instantiation is not a type key "Inst" tag
-  // type, then return the empty type list.
-  if (inst.Id == nullptr or inst.LinkedScope == nullptr or HeaderOf(inst.Id).Kind != TypeKey::Tag::Inst) {
-    return types;
-  }
-
-  // Otherwise, extract the args off of the head (all by
-  // identity), and keep the type args only, as refs: a type
-  // pack's list as its elements ("Tup[S32, Bool]" is "S32",
-  // "Bool").
-  for (auto const &arg : ArgsOf(HeaderOf(inst.Id).Args)) {
-    if (arg.TypeVal == nullptr) { continue; }
-    if (not IsPackTypeId(arg.TypeVal)) {
-      types.emplace_back(TypeRef::Of(arg.TypeVal, *inst.LinkedScope));
-      continue;
-    }
-    for (const auto elem : HeaderOf(arg.TypeVal).PackElements) { types.emplace_back(TypeRef::Of(elem, *inst.LinkedScope)); }
+  if (inst.LinkedScope == nullptr) { return types; }
+  for (auto const &arg : spp::analyse::scopes::SplicedArgsOf(inst.Id)) {
+    if (arg.TypeVal != nullptr) { types.emplace_back(TypeRef::Of(arg.TypeVal, *inst.LinkedScope)); }
   }
   return types;
 }
@@ -1291,6 +1279,13 @@ auto spp::analyse::scopes::ConventionAstOf(
   if (tag == ConventionTag::MUT) { return MakeUnique<ConventionMutAst>(nullptr, nullptr); }
   if (tag == ConventionTag::REF) { return MakeUnique<ConventionRefAst>(nullptr); }
   return nullptr;
+}
+
+auto spp::analyse::scopes::ConventionFits(
+  const ConventionTag given, const ConventionTag declared) -> bool {
+  if (given == declared) { return true; }
+  if (given == ConventionTag::MOV or declared == ConventionTag::MOV) { return false; }
+  return not(given == ConventionTag::MUT and declared == ConventionTag::REF);
 }
 
 auto spp::analyse::scopes::PrecompiledTemplate(

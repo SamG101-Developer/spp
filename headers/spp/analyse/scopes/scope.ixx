@@ -283,11 +283,6 @@ public:
   /// the internal namespace table within the main symbol table.
   auto AddNsSymbol(Shared<NamespaceSymbol> const &sym) -> void;
 
-  /// Add a namespace symbol into the scope, and additionally check
-  /// for a conflict. Namespaces cannot be aliased yet, so nothing
-  /// calls this; it completes the family for when they can be.
-  auto AddNsSymbolCheckConflict(Shared<NamespaceSymbol> const &sym) -> void;
-
   /// Remove a variable symbol into the scope, deleting it from
   /// the internal variable table within the main symbol table.
   auto RemVarSymbol(IdentifierAst const &sym_name) -> Shared<VariableSymbol>;
@@ -341,10 +336,6 @@ public:
   /// the internal type table within the main symbol table.
   auto RemTypeSymbol(TypeIdentifierAst const &sym_name) -> Shared<TypeSymbol>;
 
-  /// Remove a namespace symbol from the scope, deleting it from
-  /// the internal namespace table within the main symbol table.
-  auto RemNsSymbol(IdentifierAst const &sym_name) -> Shared<NamespaceSymbol>;
-
   /// Get all the variable symbols from the internal variable
   /// table unrolled into a vector.
   SPP_ATTR_NODISCARD auto GetAllVarSymbols(
@@ -371,11 +362,6 @@ public:
   /// in the internal variable symbol table.
   SPP_ATTR_NODISCARD auto HasVarSymbol(
     Opt<IdentifierAst const&> sym_name, bool exclusive = false) const -> bool;
-
-  /// Check if a type symbol with a given name is present in the
-  /// internal type symbol table.
-  SPP_ATTR_NODISCARD auto HasTypeSymbol(
-    Opt<TypeAst const&> sym_name, bool exclusive = false) const -> bool;
 
   /// Check if a namespace symbol with a given name is present
   /// in the internal namespace symbol table.

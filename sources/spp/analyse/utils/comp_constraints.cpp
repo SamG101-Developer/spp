@@ -60,10 +60,6 @@ namespace spp::analyse::utils::comp_constraints {
   static auto ParamSymbolsNamedBy(
     CompId read) -> Vec<VariableSymbol const*>;
 
-  /// "bindings" with "param_id" bound to "value" in place of what it was bound to.
-  static auto Rebound(
-    GenericSubst const &bindings, std::uint64_t param_id, CompId value) -> GenericSubst;
-
   /// An operation of interned parts, interned.
   static auto OpOf(
     StrView op, CompId lhs, CompId rhs) -> CompId;
@@ -81,7 +77,7 @@ auto spp::analyse::utils::comp_constraints::FindUnmetCompConstraint(
   if (bound == nullptr) { return Nullopt; }
   const auto elements = scopes::IsPackCompId(bound) ? bound->Kids : Vec<CompId>{bound};
   for (auto i = 0uz; i < elements.size(); ++i) {
-    if (auto unmet = FindUnmetAtom(param, written_scope, Rebound(bindings, pid, elements[i]), sm, meta, left_to_use)) {
+    if (auto unmet = FindUnmetAtom(param, written_scope, bindings.With(pid, elements[i]), sm, meta, left_to_use)) {
       unmet->Element = i;
       return unmet;
     }
@@ -197,13 +193,6 @@ auto spp::analyse::utils::comp_constraints::ParamSymbolsNamedBy(
   for (const auto param_id : scopes::ParamsNamedBy(read).CompParams) {
     if (auto const *const sym = scopes::FindGnCompParamById(param_id); sym != nullptr) { out.emplace_back(sym); }
   }
-  return out;
-}
-
-auto spp::analyse::utils::comp_constraints::Rebound(
-  GenericSubst const &bindings, const std::uint64_t param_id, const CompId value) -> GenericSubst {
-  auto out = bindings;
-  out.Rebind(param_id, value);
   return out;
 }
 

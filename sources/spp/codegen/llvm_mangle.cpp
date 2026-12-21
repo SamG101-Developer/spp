@@ -370,7 +370,7 @@ auto spp::codegen::mangle::MangleTypeNameUncached(
         parts.append_range(ManglePackCompId(scope, arg.CompVal));
       }
       else {
-        const auto name = arg.Named ? analyse::scopes::ArgNameOf(arg) + "=" : Str();
+        const auto name = arg.Named ? analyse::scopes::ParamNameOf(arg.Slot) + "=" : Str();
         parts.push_back(name + (arg.TypeVal != nullptr
           ? MangleTypeId(scope, arg.TypeVal, type_sym)
           : MangleCompId(scope, arg.CompVal)));

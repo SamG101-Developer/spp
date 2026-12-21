@@ -398,7 +398,6 @@ struct spp::analyse::utils::generic_inference::GenericSolver::_Entry {
 
 /// What was given (the source) where something is declared (the target), under the name of that declaration.
 struct spp::analyse::utils::generic_inference::GenericSolver::_Equation {
-  Shared<IdentifierAst> Name;
   Shared<TypeAst> Source;
   Shared<TypeAst> Target;
 
@@ -600,24 +599,21 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Give(
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::Unify(
-  Shared<IdentifierAst> const &name, Shared<TypeAst> source, Shared<TypeAst> target) -> void {
+  Shared<TypeAst> source, Shared<TypeAst> target) -> void {
   auto eq = MakeUnique<_Equation>();
-  eq->Name = name;
   eq->Source = std::move(source);
   eq->Target = std::move(target);
   _Equations.emplace_back(std::move(eq));
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::UnifyPack(
-  Shared<IdentifierAst> const &name, Vec<Shared<TypeAst>> const &source_elems, Shared<TypeAst> const &target,
-  Shared<TypeAst> site) -> void {
+  Vec<Shared<TypeAst>> const &source_elems, Shared<TypeAst> const &target, Shared<TypeAst> site) -> void {
   // Keyed now, as lists: the given elements where the call is (an element naming a bound pack spliced in), the
   // declared pack where the declaration is ("Ts" alone, or what the owner binds it to).
   const auto elems = source_elems
     | genex::views::transform([](auto const &e) -> TypeAst const* { return e.get(); })
     | genex::to<Vec>();
   auto eq = MakeUnique<_Equation>();
-  eq->Name = name;
   eq->Source = std::move(site);
   eq->GivenId = _Sm->CurrentScope->PackIdOfElements(elems);
   eq->DeclaredId = _OwnerScope->PackIdOfElements({target.get()});
@@ -1337,8 +1333,8 @@ auto spp::analyse::utils::generic_inference::GiveEvidence(
   GenericSolver &solver, Evidence &&evidence, TypeSymbol const &type_sym, Ast const &site,
   ScopeManager const &sm) -> void {
   IMPORT_UTILS;
-  for (auto &&[name, source, target] : evidence.Equations) {
-    solver.Unify(name, std::move(source), std::move(target));
+  for (auto &&[source, target] : evidence.Equations) {
+    solver.Unify(std::move(source), std::move(target));
   }
   if (evidence.Subject == nullptr) { return; }
   auto const &subject = *evidence.Subject;

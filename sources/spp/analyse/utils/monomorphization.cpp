@@ -231,7 +231,7 @@ namespace spp::analyse::utils::monomorphization {
 
   /**
    * The name an argument of an arguments' identity ("Scope::ArgsIdOf") binds under: its parameter's own name, else
-   * one spelled from its identity ("ArgNameOf": "Self", or a variadic pack's), which a parameter's records the
+   * one spelled from its identity ("ParamNameOf": "Self", or a variadic pack's), which a parameter's records the
    * identity of, as the parameter's own name does.
    */
   static auto BindingTypeName(
@@ -636,7 +636,7 @@ auto spp::analyse::utils::monomorphization::BindingTypeName(
   if (by_param) {
     if (auto const *const param = scopes::FindGnTypeParamById(arg.Slot); param != nullptr) { return param->Name; }
   }
-  auto name = MakeShared<TypeIdentifierAst>(0, scopes::ArgNameOf(arg), nullptr);
+  auto name = MakeShared<TypeIdentifierAst>(0, scopes::ParamNameOf(arg.Slot), nullptr);
   if (by_param) { name->StampTypeId(scopes::ParamTypeId(arg.Slot)); }
   return name;
 }
@@ -649,7 +649,7 @@ auto spp::analyse::utils::monomorphization::BindingCompName(
   if (by_param) {
     if (auto const *const param = scopes::FindGnCompParamById(arg.Slot); param != nullptr) { return param->Name; }
   }
-  auto name = MakeShared<IdentifierAst>(0, scopes::ArgNameOf(arg));
+  auto name = MakeShared<IdentifierAst>(0, scopes::ParamNameOf(arg.Slot));
   if (by_param) { name->StampCompId(scopes::ParamCompId(arg.Slot)); }
   return name;
 }
@@ -710,7 +710,6 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   // ("KeyBinding"), what the parameter means here, rather than as a binding of the parameter.
   if (value == scopes::ParamTypeId(0)) {
     auto self_binding = MakeShared<TypeSymbol>(name, nullptr, nullptr, sm.CurrentScope, TypeKind::GnTypeArg);
-    self_binding->BoundTypeVal = sm.CurrentScope->TypeAstOf(value);
     self_binding->BoundTypeId = value;
     return self_binding;
   }
@@ -719,7 +718,6 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   if (scopes::IsPackTypeId(value)) {
     auto pack = MakeShared<TypeSymbol>(
       name, nullptr, nullptr, sm.CurrentScope, TypeKind::GnTypeArg, false, asts::utils::Visibility::kPublic);
-    pack->BoundPack = value;
     pack->BoundTypeId = value;
     return pack;
   }
@@ -768,12 +766,11 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
     static_cast<asts::ConventionTag>(scopes::HeaderOf(value).Conv));
   if (true_val_sym != nullptr) { sym->BindTo(*true_val_sym); }
 
-  // Record what the parameter was bound to, where it links
-  // to nothing: then there is no linked scope to recover the
-  // binding from later, so the value type is the only record
-  // of it. A linked binding is read through its link, so its
-  // value is not spelled.
-  if (sym->LinkedSymbol() == sym.get()) { sym->BoundTypeVal = spelled(); }
+  // A binding to a borrow of "Self" ("&Self") links nothing: its identity is its only record ("IsBoundToSelf").
+  if (sym->LinkedSymbol() == sym.get() and scopes::BareOf(value) == scopes::ParamTypeId(0)) {
+    sym->BoundTypeId = value;
+    return sym;
+  }
 
   // Its identity, keyed here once, as a comp binding's is ("CreateGnCompSymbol"): reading the binding then needs no
   // lookup. Null where the key does not resolve yet, which is then keyed where it is read.
