@@ -365,3 +365,136 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     f(1_s32)
   }
 )");
+
+// A method's constraint naming its sup block's generic ("Eq[K]") is met by a
+// type superimposing it with its defaults ("U64 ext Eq", "Eq[Rhs=Self]"):
+// constraint inference reads a super class's "Self" as the type matched
+// ("UnifyInHierarchy"), so it does not reject "Q = K" before the constraint
+// is checked.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_method_constraint_naming_a_sup_generic_met_by_a_sup_with_self_defaults, R"(
+  cls Holder[K] { !public k: K }
+  sup [K] Holder[K] {
+    !public fun find[Q: std::ops::eq::Eq[K]](&self, q: &Q) -> Void { }
+  }
+
+  fun f() -> Void {
+    let h = Holder[U64](k=1_u64)
+    h.find(&5_u64)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstGenericConstraints,
+  test_invalid_method_constraint_naming_a_sup_generic_not_met,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Holder[K] { !public k: K }
+  sup [K] Holder[K] {
+    !public fun find[Q: std::ops::eq::Eq[K]](&self, q: &Q) -> Void { }
+  }
+
+  fun f() -> Void {
+    let h = Holder[U64](k=1_u64)
+    h.find(&true)
+  }
+)");
+
+// The same through a user class, with no std types involved.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_method_constraint_naming_a_sup_generic_met_by_a_user_sup_with_self_defaults, R"(
+  cls Tag[X=Self] { }
+  cls Mk { }
+  sup Mk ext Tag { }
+  cls Holder[K] { !public k: K }
+  sup [K] Holder[K] {
+    !public fun find[Q: Tag[K]](&self, q: &Q) -> Void { }
+  }
+
+  fun f() -> Void {
+    let h = Holder[Mk](k=Mk())
+    h.find(&Mk())
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstGenericConstraints,
+  test_invalid_method_constraint_naming_a_sup_generic_not_met_by_a_user_sup_with_self_defaults,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Tag[X=Self] { }
+  cls Mk { }
+  sup Mk ext Tag { }
+  cls Holder[K] { !public k: K }
+  sup [K] Holder[K] {
+    !public fun find[Q: Tag[K]](&self, q: &Q) -> Void { }
+  }
+
+  fun f() -> Void {
+    let h = Holder[U64](k=1_u64)
+    h.find(&Mk())
+  }
+)");
+
+// A generic inferred through a constraint met by a sup with "Self" defaults
+// is the type matched ("K = Mk"), not the "Self" the sup was written with
+// (once read in the callee as "$f").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_generic_inferred_through_a_constraint_met_by_a_sup_with_self_defaults, R"(
+  cls Tag[X=Self] { }
+  cls Mk { }
+  sup Mk ext Tag { }
+  fun g[K, Q: Tag[K]](q: &Q) -> Opt[K] { ret None }
+
+  fun f() -> Void {
+    let k: Opt[Mk] = g(&Mk())
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstGenericConstraints,
+  test_invalid_generic_inferred_through_a_constraint_met_by_a_sup_with_self_defaults_used_as_another_type,
+  SppTypeMismatchError, R"(
+  cls Tag[X=Self] { }
+  cls Mk { }
+  sup Mk ext Tag { }
+  fun g[K, Q: Tag[K]](q: &Q) -> Opt[K] { ret None }
+
+  fun f() -> Void {
+    let k: Opt[U64] = g(&Mk())
+  }
+)");
+
+// A receiver reaching a block over its super class with "Self" defaults
+// binds that block's generic to itself.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_receiver_reaching_a_block_over_a_sup_with_self_defaults, R"(
+  cls Tag[X=Self] { }
+  sup [X] Tag[X] {
+    !public fun get(&self) -> Opt[X] { ret None }
+  }
+  cls Mk { }
+  sup Mk ext Tag { }
+
+  fun f() -> Void {
+    let x: Opt[Mk] = Mk().get()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstGenericConstraints,
+  test_invalid_receiver_reaching_a_block_over_a_sup_with_self_defaults_used_as_another_type,
+  SppTypeMismatchError, R"(
+  cls Tag[X=Self] { }
+  sup [X] Tag[X] {
+    !public fun get(&self) -> Opt[X] { ret None }
+  }
+  cls Mk { }
+  sup Mk ext Tag { }
+
+  fun f() -> Void {
+    let x: Opt[U64] = Mk().get()
+  }
+)");

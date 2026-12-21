@@ -520,11 +520,15 @@ auto spp::analyse::utils::type_members::UnifyInHierarchy(
   }
   auto const *const given_sym = TypeRef::Of(given, given_scope).Symbol;
   if (given_sym == nullptr or given_sym->LinkedScope == nullptr) { return false; }
+  // A super class's "Self" is "given": "Mk ext Tag" is "Tag[X=Mk]", as
+  // "UnmetConstraint" reads it.
+  const auto self = scopes::BareOf(given);
   for (auto const &[cls, cls_scope] : SuperClsReads(given_sym->LinkedScope->GetSupScopes())) {
     if (cls.Id == nullptr) { continue; }
     auto sup_bindings = scopes::GenericSubst();
+    const auto cls_id = scopes::SubstituteSelfId(scopes::BareOf(cls.Id), self);
     if (scopes::UnifyTypeIds(
-      scopes::BareOf(cls.Id), declared, *cls_scope, declared_scope, sup_bindings, check_variant, check_constraints)) {
+      cls_id, declared, *cls_scope, declared_scope, sup_bindings, check_variant, check_constraints)) {
       bindings = std::move(sup_bindings);
       return true;
     }
