@@ -1420,6 +1420,66 @@ dropped 400
 end
 OUT
 
+# A "GenOnce" whose body holds a "Drop" value across its "gen" (N14.16): one yielding by value finishes when its value
+# is read, dropping what it owns there; one yielding a borrow keeps its frame while the borrow is used, and drops what
+# it owns when the scope holding the borrow ends. Red until "GenOnce" is a real coroutine with a caller-owned frame:
+# the borrowed one's guard is never dropped.
+read -r -d '' GEN_ONCE <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public cor get(&self) -> std::generator::GenOnce[&U64] {
+        let guard = Noisy(n=1_u64)
+        gen &self.v
+    }
+
+    !public cor take(&self) -> std::generator::GenOnce[U64] {
+        let guard = Noisy(n=2_u64)
+        gen self.v.clone()
+    }
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    {
+        let r = h.get()
+        let c = r.clone()
+        std::console::println("read borrowed {}", c)
+    }
+    std::console::println("after borrowed")
+    {
+        let x = h.take()
+        std::console::println("read value {}", x)
+    }
+    std::console::println("after value")
+}
+SPP
+
+read -r -d '' GEN_ONCE_WANT <<'OUT'
+read borrowed 5
+dropped 1
+after borrowed
+dropped 2
+read value 5
+after value
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -1445,5 +1505,6 @@ check_program() {
 
 check_program drops "${PROGRAM}" "${WANT}"
 check_program affine-drops "${AFFINE}" "${AFFINE_WANT}"
+check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
 
 finish
