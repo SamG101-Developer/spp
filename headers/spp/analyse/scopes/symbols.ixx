@@ -245,9 +245,9 @@ namespace spp::analyse::scopes {
     ConventionTag tag) -> Unique<ConventionAst>;
 
   /// Whether a value held with "given" fits where "declared" is: the same,
-  /// or "&mut" given for "&". A move fits only a move.
+  /// or "&mut" given for "&". A move fits only a move. "declared" first.
   SPP_EXP_CLS auto ConventionFits(
-    ConventionTag given, ConventionTag declared) -> bool;
+    ConventionTag declared, ConventionTag given) -> bool;
 }
 
 /// The base symbol type for all symbol variations to inherit

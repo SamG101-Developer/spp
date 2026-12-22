@@ -239,6 +239,9 @@ auto spp::analyse::scopes::Unify(sc::TypeId given, sc::TypeId declared, Ctx &ctx
   if (d.Kind == sc::TypeKey::Tag::TypeParam and d.TypeParamId != 0) {
     if (d.Conv == 0) { return Bind(d.TypeParamId, given, ctx); }
     const auto given_conv = static_cast<ConventionTag>(sc::HeaderOf(given).Conv);
+    // Todo: given first, the reverse of "ConventionFits"'s order, as here
+    //  since "ConventionWordEq": "&mut" given for "&T" reads as unfit. No
+    //  case is known to reach it ("f[T](x: &T)" takes "&mut s" already).
     return ConventionFits(given_conv, static_cast<ConventionTag>(d.Conv))
       and Bind(d.TypeParamId, sc::BareOf(given), ctx);
   }

@@ -1282,10 +1282,10 @@ auto spp::analyse::scopes::ConventionAstOf(
 }
 
 auto spp::analyse::scopes::ConventionFits(
-  const ConventionTag given, const ConventionTag declared) -> bool {
-  if (given == declared) { return true; }
-  if (given == ConventionTag::MOV or declared == ConventionTag::MOV) { return false; }
-  return not(given == ConventionTag::MUT and declared == ConventionTag::REF);
+  const ConventionTag declared, const ConventionTag given) -> bool {
+  if (declared == given) { return true; }
+  if (declared == ConventionTag::MOV or given == ConventionTag::MOV) { return false; }
+  return not(declared == ConventionTag::MUT and given == ConventionTag::REF);
 }
 
 auto spp::analyse::scopes::PrecompiledTemplate(
