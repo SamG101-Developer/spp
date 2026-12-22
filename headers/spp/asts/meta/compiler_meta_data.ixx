@@ -368,10 +368,12 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
 /// Hand-rolled pool system to prevent hot paths allocation
 /// churn on save/restore.
 /// The kind of function a body belongs to, for the checks that
-/// depend on it: a "ret" with a value, a "gen", a "?". A "GenOnce"
-/// coroutine lowered for code generation is a subroutine: its
-/// "gen" is its return.
-SPP_EXP_CLS enum class spp::asts::meta::FnKind { kSubroutine, kCoroutine };
+/// depend on it: a "ret" with a value, a "gen", a "?". "kOnce" is a
+/// "GenOnce" coroutine's body as it is generated and checked to
+/// yield: its "gen" leaves the body, which its caller finishes.
+/// Analysed, the body is a "kCoroutine", code after a "gen" still
+/// reachable ("GenExpressionAst::Diverges").
+SPP_EXP_CLS enum class spp::asts::meta::FnKind { kSubroutine, kCoroutine, kOnce };
 
 SPP_EXP_CLS struct spp::asts::meta::CompilerMetaData :
   CompilerMetaDataState {

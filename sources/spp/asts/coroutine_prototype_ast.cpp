@@ -124,10 +124,10 @@ auto spp::asts::CoroutinePrototypeAst::_BeforeBody(
 auto spp::asts::CoroutinePrototypeAst::_AfterBody(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // A "GenOnce" yields exactly once, and gives back what it yields: a body that can reach its end without a "gen"
-  // has nothing to give there. Asked as the lowered function will run it: a subroutine, whose "gen" is its return.
+  // has nothing to give there. Asked as it is generated ("kOnce"), where a "gen" leaves the body.
   IMPORT_UTILS;
   if (_IsOnce and not (FfiAnnotation or BuiltinAnnotation or AbstractAnnotation)) {
-    meta.EnclosingFnKind = meta::FnKind::kSubroutine;
+    meta.EnclosingFnKind = meta::FnKind::kOnce;
     const auto can_finish = not Impl->Diverges(sm, meta);
     meta.EnclosingFnKind = meta::FnKind::kCoroutine;
     RaiseIf<SppGenOnceFinishesWithoutYieldingError>(can_finish, ERR_ARGS(*Impl->FinalMember()));
@@ -136,7 +136,11 @@ auto spp::asts::CoroutinePrototypeAst::_AfterBody(
 
 auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void {
-  if (_IsOnce) { return; }
+  // A "GenOnce" is a "retcon.once" ramp, its frame in a buffer its caller gives it. An abstract one has no body.
+  if (_IsOnce) {
+    if (not AbstractAnnotation) { meta.LlvmGenerator = codegen::EmitOncePrologue(*GetLlvmFn()->Target, ctx); }
+    return;
+  }
 
   // The coroutine "boot", before the parameters (stored into the frame): what resuming or destroying the generator
   // checks its functions against (its own generator type), then the frame.
@@ -170,12 +174,12 @@ auto spp::asts::CoroutinePrototypeAst::_EmitBody(
 auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   llvm::BasicBlock &entry_bb, ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void {
   if (_IsOnce) {
-    FunctionPrototypeAst::_EmitEpilogue(entry_bb, sm, meta, ctx);
-    _DeclareBorrowedYieldStorage();
+    if (meta.LlvmGenerator == nullptr) { FunctionPrototypeAst::_EmitEpilogue(entry_bb, sm, meta, ctx); }
+    else { codegen::EmitOnceEpilogue(*meta.LlvmGenerator, ctx); }
     return;
   }
 
-  // "Gen"/"GenOnce" lower to the bare handle; a class superimposing one of them carries it in its first field.
+  // A "Gen" lowers to the bare handle; a class superimposing one carries it in its first field.
   IMPORT_UTILS;
   const auto ret_type_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(ReturnType.get()));
   const auto handle_field = type_predicates::IsTypeGenerator(
@@ -190,80 +194,8 @@ auto spp::asts::CoroutinePrototypeAst::IsCoroutine() const -> bool {
   return true;
 }
 
-
-auto spp::asts::CoroutinePrototypeAst::GenerateLlvmDeclaration(
-  ScopeManager &sm, codegen::LlvmCtx &ctx) -> Shared<codegen::LlvmFnWrapper> {
-  auto llvm_fn = FunctionPrototypeAst::GenerateLlvmDeclaration(sm, ctx);
-  if (_IsOnce) { _ForceInlineBorrowedYield(); }
-  return llvm_fn;
-}
-
-auto spp::asts::CoroutinePrototypeAst::LowersToCoroutine() const -> bool {
-  // A "GenOnce" is generated as a subroutine returning what it yields: nothing ever resumes it, so there is no frame
-  // to build and no generator to hand back, and the one "gen" it runs is a "ret".
-  // Todo: A body that holds a guard across its "gen" is miscompiled as one. The guard is meant to be dropped after the
-  //  caller is done with the yielded value - an unlocking guard keeps the lock held while the caller holds the borrow -
-  //  but once the "gen" reads as the return, everything the scope owns is dropped on the way out of it, so the
-  //  release happens before the caller ever sees the value. Declining to lower such a body is not the answer on its
-  //  own: nothing at a call site resumes an unlowered "GenOnce", reads its yield slot, or destroys its frame, so the
-  //  caller is handed a raw handle typed as the value. Fixing this means implementing that path, and binding the frame
-  //  to the caller's scope so the guard is dropped when it ends. "std::threading" avoids the shape entirely - see the
-  //  closure-scoped locks ("with_lock").
-  return not _IsOnce;
-}
-
-auto spp::asts::CoroutinePrototypeAst::LoweredReturnType() const -> Shared<TypeAst> {
-  return _IsOnce ? _YieldType : ReturnType;
-}
-
-auto spp::asts::CoroutinePrototypeAst::_ForceInlineBorrowedYield() const -> void {
-  // A "GenOnce" that yields a borrow hands back the address of something the body built, and a body that yields a
-  // view over its argument ("fwd_ref", "slice_ref") has nowhere to build it but its own frame. That was sound while
-  // this was a coroutine, because the frame is elided into the caller's and outlives the yield; it is not sound once
-  // the same body is an ordinary call, whose frame dies at the return.
-  //
-  // Forcing the inline gives the storage back to the caller, which is where the borrow's lifetime says it belongs.
-  // It also restores the code that is meant to come out of one of these: the view is promoted out of memory
-  // entirely, leaving the pointer it was built from, so "arr.eq" is the "memcmp" it reads as rather than a chain of
-  // calls through a struct. Left out of line, the stores into the view are deleted as writes to a dying frame, and
-  // what remains is an empty function returning a dangling pointer.
-  if (_YieldType == nullptr or _YieldType->GetConvention() == nullptr) { return; }
-  const auto llvm_func = GetLlvmFn();
-  if (llvm_func == nullptr or llvm_func->Target == nullptr) { return; }
-  // Over a written "!no_inline": the yielded borrow is unsound without it, and LLVM rejects a function both.
-  llvm_func->Target->removeFnAttr(llvm::Attribute::NoInline);
-  llvm_func->Target->addFnAttr(llvm::Attribute::AlwaysInline);
-}
-
-auto spp::asts::CoroutinePrototypeAst::_DeclareBorrowedYieldStorage() const -> void {
-  // The other half of "_ForceInlineBorrowedYield", and it has to come after the body exists rather than beside the
-  // attribute, because there are no allocas to describe until the body is generated.
-  //
-  // Inlining moves the body's allocas into the caller's frame, which is the point, but the inliner brackets each one
-  // it moves with lifetime markers scoped to the inlined body - and that scope ends at exactly the return the yielded
-  // borrow has to outlive. The caller then reads storage llvm has been told is dead, and the loads fold to undef.
-  //
-  // So the storage is given a lifetime here instead: a start and no end, saying it lives for as long as whatever
-  // frame it ends up in. The inliner leaves an alloca alone once the alloca describes itself ("no need to add
-  // redundant, less accurate markers"), which is what stops it narrowing them again. The cost is that these slots
-  // cannot be reused for anything else in the caller: a few bytes of frame against a miscompile.
-  if (_YieldType == nullptr or _YieldType->GetConvention() == nullptr) { return; }
-  const auto llvm_func = GetLlvmFn();
-  if (llvm_func == nullptr or llvm_func->Target == nullptr or llvm_func->Target->isDeclaration()) { return; }
-
-  auto &entry = llvm_func->Target->getEntryBlock();
-  auto allocas = Vec<llvm::AllocaInst*>();
-  for (auto &inst : entry) {
-    if (auto *const alloca = llvm::dyn_cast<llvm::AllocaInst>(&inst); alloca != nullptr) {
-      allocas.emplace_back(alloca);
-    }
-  }
-
-  auto builder = llvm::IRBuilder<>(&entry, entry.begin());
-  for (auto *const alloca : allocas) {
-    builder.SetInsertPoint(alloca->getNextNode());
-    builder.CreateLifetimeStart(alloca);
-  }
+auto spp::asts::CoroutinePrototypeAst::OnceYieldType() const -> Shared<TypeAst> {
+  return _IsOnce ? _YieldType : nullptr;
 }
 
 SPP_MOD_END

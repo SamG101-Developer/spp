@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # A function's LLVM declaration carries what the written function asks for, whatever kind it is, read off the dev IR:
-# a "GenOnce" coroutine, generated as a plain function, keeps its inline and temperature annotations. (A variadic
+# a "GenOnce" coroutine, generated as a "retcon.once" ramp, keeps its inline and temperature annotations. (A variadic
 # closure, once checked here for being defined C-variadic, is refused: E100.) A "&" parameter is "readonly", a
 # function's and a closure's alike, except where its pointee holds an "Atom" by value: "a: &Atom[S32]" and a "&" of a
 # class with an "Atom" field are written through ("store"), so promising "readonly" was UB.

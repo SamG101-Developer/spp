@@ -257,12 +257,8 @@ auto spp::asts::RetStatementAst::EmitReturn(
   }
 
   // The value, coerced into a variant return type. A generic instantiated to return "Void" lowers to a function
-  // returning void whose body still reads "ret <expr>": it returns nothing. A bare "ret" reached in a function that
-  // owes a value is a "GenOnce" (generated as a subroutine) finishing on a path that never yielded - an ordinary
-  // subroutine could not get here, because stage 7 rejects a valueless "ret" from one. There is nothing to return, so
-  // the coroutine's own guarantee is what has been broken.
+  // returning void whose body still reads "ret <expr>": it returns nothing.
   const auto returns_void = ctx.Builder.GetInsertBlock()->getParent()->getReturnType()->isVoidTy();
-  RaiseIf<SppGenOnceFinishesWithoutYieldingError>(not expr.has_value() and not returns_void, ERR_ARGS(site));
   codegen::EmitFnReturn(expr.has_value() and not returns_void ? wrap_variant(llvm_ret_val) : nullptr, ctx);
   return nullptr;
 }

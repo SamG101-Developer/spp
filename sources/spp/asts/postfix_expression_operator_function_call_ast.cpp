@@ -57,10 +57,12 @@ import spp.asts.integer_literal_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.literal_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
+import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
+import spp.asts.postfix_expression_operator_keyword_res_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.statement_ast;
@@ -81,6 +83,7 @@ import spp.codegen.llvm_aggregate;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_coerce;
+import spp.codegen.llvm_coros;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_dyn;
 import spp.codegen.llvm_fn;
@@ -168,6 +171,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->_OpenFoldType = _OpenFoldType;
   ast->_FoldIsVoid = _FoldIsVoid;
   ast->_IsCoroAndAutoResume = _IsCoroAndAutoResume;
+  ast->_OnceLet = AstClone(_OnceLet);
+  ast->_OnceRes = AstClone(_OnceRes);
+  ast->_IsFrameCall = _IsFrameCall;
   ast->_OpenSpreadAsts = AstCloneVec(_OpenSpreadAsts);
   ast->_OpenSpreadType = _OpenSpreadType;
   ast->_IsOpenSpreadRemainder = _IsOpenSpreadRemainder;
@@ -274,7 +280,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // resolution, and analysing it again would only repeat it. A fold
   // never sets "_OverloadInfo", so it is analysed afresh (which is why
   // it resets its own state below).
-  if (_OverloadInfo.has_value() or _OpenSpreadType != nullptr) { return; }
+  if (_OverloadInfo.has_value() or _OpenSpreadType != nullptr) {
+    if (_IsCoroAndAutoResume) { _MakeOnceFrame(sm, meta); }
+    return;
+  }
 
   // Analyse the generic arguments, find what is called and its
   // candidates once, and analyse the function call arguments
@@ -436,8 +445,37 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     const auto gen = marker_sups::FindGenSup(
       TypeRef::Of(*proto_ret_type, *sm.CurrentScope), *sm.CurrentScope,
       *Lhs, [&] { return proto_ret_type; }, "GenOnce collapse");
-    _IsCoroAndAutoResume = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
+    _IsCoroAndAutoResume = not _IsFrameCall and marker_sups::IsGenOnce(gen, *sm.CurrentScope);
   }
+  if (_IsCoroAndAutoResume) { _MakeOnceFrame(sm, meta); }
+}
+
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // A clone analysed where its frame is declared already has it; one analysed elsewhere makes its own.
+  IMPORT_UTILS_AND_UID;
+  if (_OnceLet != nullptr) {
+    auto const *const name = _OnceRes->Lhs->To<IdentifierAst>();
+    if (sm.CurrentScope->FindVarSymbol(FromPtr(name)) != nullptr) { return; }
+  }
+
+  // The frame is declared where a temporary of this statement is ("Scope::TemporaryHome").
+  auto frame_call = AstClone(this);
+  frame_call->_IsCoroAndAutoResume = false;
+  frame_call->_IsFrameCall = true;
+  frame_call->_OnceLet = nullptr;
+  frame_call->_OnceRes = nullptr;
+  frame_call->_Inferred = nullptr;
+  auto name = MakeShared<IdentifierAst>(PosStart(), "$once." + spp::utils::Uid());
+  name->TakeSpanOf(*this);
+  _OnceLet = MakeLet(name, MakeUnique<PostfixExpressionAst>(AstClone(Lhs), std::move(frame_call)), true);
+  _OnceLet->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = sm.CurrentScope->TemporaryHome();
+  _OnceRes = MakeUnique<PostfixExpressionAst>(
+    AstClone(name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr, nullptr));
+  const auto _meta_guard = MetaGuard(meta);
+  meta.ClearAssignmentTarget();
+  _OnceLet->Stage7_AnalyseSemantics(sm, meta);
+  _OnceRes->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DynReceiver(
@@ -484,6 +522,17 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
+  // A "GenOnce" is its frame's "let", then its "res": what it yields is held as a resumed generator's is.
+  if (_OnceLet != nullptr) {
+    {
+      const auto _meta_guard = MetaGuard(meta);
+      meta.ClearAssignmentTarget();
+      _OnceLet->Stage8_CheckMemory(sm, meta);
+    }
+    _OnceRes->Stage8_CheckMemory(sm, meta);
+    return;
+  }
+
   // If a fold is taking place, analyse the folded
   // transformations.
   if (Fold != nullptr) {
@@ -557,6 +606,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // the call as written.
   if (_OpenSpreadType != nullptr) {
     Ice(*this, *sm.CurrentScope, "a call spreading a pack of unknown length reached codegen");
+  }
+
+  // A "GenOnce" makes its frame, then reads what it yielded.
+  if (_OnceLet != nullptr) {
+    _OnceLet->Stage11_CodeGen(sm, meta, ctx);
+    return _OnceRes->Stage11_CodeGen(sm, meta, ctx);
   }
 
   // A spread argument that is no place is evaluated once, before anything else the call evaluates.
@@ -717,6 +772,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
   // Create the call instruction (a call returning Void cannot be given a name - llvm forbids naming void
   // values). Its value is the one "Void" value, so no "void" value leaves the call.
+  // A "GenOnce" ramp runs to its "gen", filling a frame record this function holds: the generator's value.
+  if (_IsFrameCall) {
+    return codegen::EmitOnceCall(callee_ty, callee, std::move(llvm_func_args), bundles, ctx);
+  }
   const auto is_void = llvm_func->getReturnType()->isVoidTy();
   const auto llvm_raw_call = ctx.Builder.CreateCall(
     callee_ty, callee, llvm_func_args, bundles, is_void ? Str() : "call");
@@ -1289,6 +1348,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAllowedInDefault() c
   // isn't allowed here (too complex right now).
   return
     FnArgGroup->IsAllowedInDefault() and Fold == nullptr;
+}
+
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::OnceFrame() const -> IdentifierAst const* {
+  return _OnceRes != nullptr ? _OnceRes->Lhs->To<IdentifierAst>() : nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::WalksOperand() const -> bool {

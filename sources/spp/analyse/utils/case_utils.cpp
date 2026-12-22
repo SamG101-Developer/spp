@@ -291,8 +291,10 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
     else { drop_utils::AddDrops(branch->_Drops.End, std::move(path_drops[k])); }
   }
 
-  // The loans held after the "case", likewise.
+  // The loans held after the "case", likewise; the condition's temporaries hold none past it.
   drop_utils::JoinPathLoans(join_paths, *sm.CurrentScope, carried);
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  for (auto const *const sym : condition_temporaries) { memory_state::ReleaseLoans(loans, *sym); }
   return fall_through_drops;
 }
 

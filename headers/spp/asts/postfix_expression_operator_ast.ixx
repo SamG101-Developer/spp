@@ -45,6 +45,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorAst : Ast, mixins::TypeIn
   /// operand always does.
   SPP_ATTR_NODISCARD virtual auto WalksOperand() const -> bool;
 
+  /// The name of the frame of the "GenOnce" the operator calls, if it calls
+  /// one: what it yields is a place in that frame, not in the receiver.
+  SPP_ATTR_NODISCARD virtual auto OnceFrame() const -> IdentifierAst const*;
+
   SPP_ATTR_NODISCARD virtual auto ExprParts() const -> Vec<IdentifierAst*>;
 
   SPP_ATTR_NODISCARD virtual auto ReadExpr(

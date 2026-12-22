@@ -93,6 +93,13 @@ auto spp::analyse::utils::regions::PlaceOf(
   auto cur = asts::Unparenthesised(ast);
   for (; cur->To<PostfixExpressionAst>() != nullptr; cur = asts::Unparenthesised(*cur)) {
     const auto postfix = cur->To<PostfixExpressionAst>();
+
+    // What a "GenOnce" yields is a place in its frame, named by the frame: the
+    // frame holds the call's borrows, and this reaches them through it.
+    if (auto const *const frame = postfix->Op->OnceFrame(); frame != nullptr) {
+      cur = frame;
+      break;
+    }
     // For a runtime member access, get the interned id of the member being
     // accessed, and add it to the steps.
     const auto member = postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();

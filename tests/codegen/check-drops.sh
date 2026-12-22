@@ -1422,8 +1422,7 @@ OUT
 
 # A "GenOnce" whose body holds a "Drop" value across its "gen" (N14.16): one yielding by value finishes when its value
 # is read, dropping what it owns there; one yielding a borrow keeps its frame while the borrow is used, and drops what
-# it owns when the scope holding the borrow ends. Red until "GenOnce" is a real coroutine with a caller-owned frame:
-# the borrowed one's guard is never dropped.
+# it owns when the scope holding the borrow ends.
 read -r -d '' GEN_ONCE <<'SPP'
 cls Noisy {
     !public n: U64
@@ -1480,6 +1479,119 @@ read value 5
 after value
 OUT
 
+# The same frames at their edges: a borrow into what the body built, from a ramp kept out of line
+# ("!std::llvm::no_inline", so the frame is the caller's buffer, not inlined away); a "ret" and an "exit" between
+# the read and the end of the scope, which finish the frame on the way out; a loop body reading both kinds each
+# iteration, each frame finished before the next.
+read -r -d '' GEN_ONCE_EDGES <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public cor get(&self) -> std::generator::GenOnce[&U64] {
+        let guard = Noisy(n=1_u64)
+        gen &self.v
+    }
+
+    !public cor take(&self) -> std::generator::GenOnce[U64] {
+        let guard = Noisy(n=2_u64)
+        gen self.v.clone()
+    }
+
+    !public
+    !std::llvm::no_inline
+    cor view(&self) -> std::generator::GenOnce[&Noisy] {
+        let local = Noisy(n=self.v + 5_u64)
+        gen &local
+    }
+}
+
+fun from_frame(h: &Holder) -> Void {
+    let r = h.view()
+    std::console::println("read frame {}", r.n.clone())
+}
+
+fun early_ret(h: &Holder, flag: Bool) -> Void {
+    let r = h.get()
+    std::console::println("early read {}", r.clone())
+    case flag { ret }
+    std::console::println("not taken")
+}
+
+fun early_exit(h: &Holder) -> Void {
+    loop true {
+        let r = h.get()
+        std::console::println("loop read {}", r.clone())
+        exit
+    }
+    std::console::println("after exit")
+}
+
+fun each_iteration(h: &Holder) -> Void {
+    let mut i = 0_u64
+    loop i < 3_u64 {
+        let x = h.take()
+        let r = h.get()
+        std::console::println("iteration {} {}", x, r.clone())
+        i = i + 1_u64
+    }
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    from_frame(&h)
+    std::console::println("after frame")
+    early_ret(&h, true)
+    std::console::println("after ret")
+    early_ret(&h, false)
+    std::console::println("after fallthrough")
+    early_exit(&h)
+    each_iteration(&h)
+    std::console::println("end")
+}
+SPP
+
+read -r -d '' GEN_ONCE_EDGES_WANT <<'OUT'
+read frame 10
+dropped 10
+after frame
+early read 5
+dropped 1
+after ret
+early read 5
+not taken
+dropped 1
+after fallthrough
+loop read 5
+dropped 1
+after exit
+dropped 2
+iteration 5 5
+dropped 1
+dropped 2
+iteration 5 5
+dropped 1
+dropped 2
+iteration 5 5
+dropped 1
+end
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -1506,5 +1618,6 @@ check_program() {
 check_program drops "${PROGRAM}" "${WANT}"
 check_program affine-drops "${AFFINE}" "${AFFINE_WANT}"
 check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
+check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
 
 finish

@@ -63,6 +63,7 @@ import spp.asts.utils.ast_utils;
 import spp.asts.utils.orderable;
 import spp.codegen.builtins;
 import spp.codegen.llvm_abi;
+import spp.codegen.llvm_coros;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_fn;
@@ -201,9 +202,17 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // tuple value ahead of time, so the callee is an ordinary
     // fixed-arity function whose last parameter happens to
     // have a tuple type.
-    const auto declared_ret_type = abi.ReturnOf(codegen::DeclaredReturnType(llvm_ret_type, ctx));
+    // A "GenOnce" is a "retcon.once" ramp: it returns its continuation with
+    // what it yields, and takes the caller's buffer for its frame last
+    // ("codegen::OnceRampType").
+    const auto once_ramp = OnceYieldType() != nullptr;
+    auto declared_params = declared_param_types;
+    if (once_ramp) { declared_params.emplace_back(llvm::PointerType::get(*ctx.Context, 0)); }
+    const auto declared_ret_type = once_ramp
+      ? codegen::OnceRampType(llvm_ret_type, ctx)
+      : abi.ReturnOf(codegen::DeclaredReturnType(llvm_ret_type, ctx));
     const auto llvm_fun_type = llvm::FunctionType::get(
-      declared_ret_type, declared_param_types, false);
+      declared_ret_type, declared_params, false);
 
     // Shortcut for ffi functions: only ever one symbol
     // because of the C ABI compatibility. Enforced by the
@@ -230,7 +239,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // to guard its calls rather than claimed not to.
     if (not ffi_symbol.has_value()) { func->Target->addFnAttr(llvm::Attribute::NoUnwind); }
     else { func->Target->addFnAttr(codegen::kFfiFnAttr); }
-    abi.AddAttrs(*func->Target, abi_params, is_signed(*LoweredReturnType()));
+    abi.AddAttrs(*func->Target, abi_params, not once_ramp and is_signed(*ReturnType));
     // What the inlining and temperature annotations ask of the function.
     for (auto const *const annotation : {InlineAnnotation, TemperatureAnnotation}) {
       if (annotation == nullptr) { continue; }
@@ -248,7 +257,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // The "willreturn" can't be auto added because of
     // functions that can crash (ie overflowing "+",
     // index/slice out of bounds, etc).
-    if (LoweredReturnType()->IsNeverType()) {
+    if (ReturnType->IsNeverType()) {
       func->Target->addFnAttr(llvm::Attribute::NoReturn);
     }
 
@@ -612,9 +621,8 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
     _EmitPrologue(sm, meta, ctx);
     FnParamGroup->Stage11_CodeGen(sm, meta, ctx);
     GnParamGroup->Stage11_CodeGen(sm, meta, ctx);
-    const auto ret = LoweredReturnType();
-    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ret), ret, *sm.CurrentScope);
-    meta.EnclosingFnKind = LowersToCoroutine() ? meta::FnKind::kCoroutine : meta::FnKind::kSubroutine;
+    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ReturnType), ReturnType, *sm.CurrentScope);
+    if (OnceYieldType() != nullptr) { meta.EnclosingFnKind = meta::FnKind::kOnce; }
     meta.TemporaryBase = codegen::TemporaryDepth(ctx);
     _EmitBody(sm, meta, ctx);
     _EmitEpilogue(*entry_bb, sm, meta, ctx);
@@ -654,7 +662,7 @@ auto spp::asts::FunctionPrototypeAst::_EmitEpilogue(
 auto spp::asts::FunctionPrototypeAst::_EnclosingRetType(
   ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst> {
   // The qualified name, keeping what was written: its text (errors point at it) and its convention (a symbol's name
-  // has none, and a "GenOnce" yielding a borrow returns one).
+  // has none).
   return sm.CurrentScope->FindTypeSymbol(ret)->FqName()
     ->WithSourceSpanOf(ret)->WithConvention(AstClone(ret.GetConvention()));
 }
@@ -995,12 +1003,8 @@ auto spp::asts::FunctionPrototypeAst::GetFfiSymbolName() const -> Opt<Str> {
   return symbol.empty() ? Name->Val : symbol;
 }
 
-auto spp::asts::FunctionPrototypeAst::LowersToCoroutine() const -> bool {
-  return false;
-}
-
-auto spp::asts::FunctionPrototypeAst::LoweredReturnType() const -> Shared<TypeAst> {
-  return ReturnType;
+auto spp::asts::FunctionPrototypeAst::OnceYieldType() const -> Shared<TypeAst> {
+  return nullptr;
 }
 
 auto spp::asts::FunctionPrototypeAst::GetIntrinsicName() const -> Opt<Str> {
@@ -1199,7 +1203,8 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
   };
 
   // Convert the return and parameter types to LLVM types.
-  const auto llvm_ret_type = codegen::GetLlvmTypeOf(read_type(*LoweredReturnType()), ctx);
+  const auto once_yield = OnceYieldType();
+  const auto llvm_ret_type = codegen::GetLlvmTypeOf(read_type(once_yield != nullptr ? *once_yield : *ReturnType), ctx);
 
   // An instantiation has a parameter per element of its pack ("monomorphization::ExpandClosedPack"), so each
   // parameter lowers as its own type.

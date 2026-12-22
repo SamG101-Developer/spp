@@ -176,6 +176,11 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::IsAllowedInDefault() const ->
     (ExprRBound == nullptr or ExprRBound->IsAllowedInDefault());
 }
 
+auto spp::asts::PostfixExpressionOperatorSliceAst::OnceFrame() const -> IdentifierAst const* {
+  // The frame of the call it maps to.
+  return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame() : nullptr;
+}
+
 auto spp::asts::PostfixExpressionOperatorSliceAst::WalksOperand() const -> bool {
   // Checked through "slice_ref"/"slice_mut", over the operand.
   return true;

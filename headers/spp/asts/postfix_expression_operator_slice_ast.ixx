@@ -13,6 +13,7 @@ use_common(PostfixExpressionOperatorSliceAst);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
+use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -55,6 +56,8 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorSliceAst final : PostfixE
   /// superimposed over the left-hand-side, depending on the
   /// presence of the "mut" keyword.
   SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
+
+  SPP_ATTR_NODISCARD auto OnceFrame() const -> IdentifierAst const* override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 

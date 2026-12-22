@@ -6,6 +6,7 @@ import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
 import spp.asts.generate.common_types;
+import spp.asts.generate.common_types_precompiled;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_coerce;
@@ -52,6 +53,25 @@ namespace spp::codegen {
     LlvmCtx &ctx)
     -> llvm::Value*;
 
+  /// The words of the buffer a caller gives a "GenOnce" frame: a frame that
+  /// needs more is allocated ("OnceAllocFn"). Indexing frames need two.
+  constexpr auto kOnceBufferWords = 4u;
+
+  /// The caller's record of one "GenOnce" call: the continuation, the buffer
+  /// its frame is built in, and what it yielded ("yield_type"). Kept apart
+  /// from the buffer, which the ramp and continuation are handed, the record
+  /// never escapes: once promoted, the continuation is a constant to call.
+  static auto OnceRecordType(
+    llvm::Type *yield_type,
+    LlvmCtx const &ctx)
+    -> llvm::StructType*;
+
+  /// The allocator "retcon.once" calls for a frame its buffer cannot hold
+  /// ("i32" size), over "sppc_malloc".
+  static auto OnceAllocFn(
+    LlvmCtx &ctx)
+    -> llvm::Function*;
+
   /// Emit a suspension point, and leave the builder inserting into the block
   /// that control returns to, when the coroutine is resumed from it.
   static auto EmitSuspend(
@@ -94,6 +114,29 @@ auto spp::codegen::SlotPtr(
   LlvmCtx &ctx)
   -> llvm::Value* {
   return ctx.Builder.CreateStructGEP(state_type, state, std::to_underlying(field), name);
+}
+
+auto spp::codegen::OnceRecordType(
+  llvm::Type *const yield_type,
+  LlvmCtx const &ctx)
+  -> llvm::StructType* {
+  const auto ptr_ty = llvm::PointerType::get(*ctx.Context, 0);
+  return llvm::StructType::get(*ctx.Context, {ptr_ty, ptr_ty, yield_type});
+}
+
+auto spp::codegen::OnceAllocFn(
+  LlvmCtx &ctx)
+  -> llvm::Function* {
+  constexpr auto name = "spp.once.alloc";
+  if (const auto existing = ctx.Module->getFunction(name); existing != nullptr) { return existing; }
+  const auto fn_ty = llvm::FunctionType::get(ctx.Builder.getPtrTy(), {ctx.Builder.getInt32Ty()}, false);
+  const auto fn = llvm::Function::Create(fn_ty, llvm::Function::LinkOnceODRLinkage, name, ctx.Module.get());
+  fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
+  fn->addFnAttr(llvm::Attribute::NoUnwind);
+  auto builder = llvm::IRBuilder<>(llvm::BasicBlock::Create(*ctx.Context, "entry", fn));
+  const auto size = builder.CreateZExt(fn->getArg(0), TargetSizeType(*ctx.Context), "once.alloc.size");
+  builder.CreateRet(builder.CreateCall(SppcMallocFn(ctx), {size}, "once.alloc.mem"));
+  return fn;
 }
 
 auto spp::codegen::EmitSuspend(
@@ -373,6 +416,11 @@ auto spp::codegen::EmitGenResume(
   LlvmCtx &ctx)
   -> llvm::Value* {
   using namespace analyse::utils;
+  // A "GenOnce" has run to its "gen" already, its frame record holding what it yielded, and has no finished case.
+  const auto yield_ref = marker_sups::GenYieldOf(gen_ref);
+  const auto llvm_yield_ty = GetLlvmTypeOf(yield_ref, ctx);
+  if (marker_sups::IsGenOnce(gen_ref, *sm.CurrentScope)) { return EmitOnceRead(handle, llvm_yield_ty, ctx); }
+
   const auto llvm_state = ctx.Builder.CreateIntrinsic(
     llvm::Intrinsic::coro_promise, {}, {handle, FrameAlign(ctx), ctx.Builder.getFalse()}, {},
     "gen.state");
@@ -380,9 +428,6 @@ auto spp::codegen::EmitGenResume(
   // The yielded value is read with the yield type's own layout, because that is what the "gen" expression stored
   // into the slot. Reading the slot's raw cell type instead would hand back eight bytes whatever the yield type is,
   // and storing those into a narrower binding writes past it.
-  const auto yield_ref = marker_sups::GenYieldOf(gen_ref);
-  const auto is_once = marker_sups::IsGenOnce(gen_ref, *sm.CurrentScope);
-  const auto llvm_yield_ty = GetLlvmTypeOf(yield_ref, ctx);
   const auto send_ref = marker_sups::GenSendOf(gen_ref, *sm.CurrentScope);
   const auto llvm_send_ty = GetLlvmTypeOf(send_ref, ctx);
   const auto llvm_gen_state_ty = StateTypeOf(llvm_yield_ty, llvm_send_ty, ctx);
@@ -405,17 +450,12 @@ auto spp::codegen::EmitGenResume(
   };
 
   // Generators are lazy: creating one runs nothing, and each resumption runs the body on to its next "gen", so the
-  // value is read after resuming, never before. A "GenOnce" is guaranteed to yield exactly once, so it has no
-  // finished case to report.
+  // value is read after resuming, never before.
   const auto resume = [&] {
     const auto coro_resume = llvm::Intrinsic::getOrInsertDeclaration(
       ctx.Module.get(), llvm::Intrinsic::coro_resume);
     ctx.Builder.CreateCall(coro_resume, {handle}, CfiGenCallBundles(gen_ref, CoroEdge::Resume, ctx));
   };
-  if (is_once) {
-    resume();
-    return read_yielded_val();
-  }
 
   // A coroutine parked on its final suspend must not be resumed again, so completion is tested both before resuming
   // (finished last time) and after (finished this time); either way there is no value, and the answer is "GenDone".
@@ -484,8 +524,14 @@ auto spp::codegen::EmitGenResume(
 auto spp::codegen::EmitGenDestroy(
   llvm::Value *const handle,
   analyse::scopes::TypeRef const &gen_ref,
+  analyse::scopes::ScopeManager const &sm,
   LlvmCtx &ctx)
   -> void {
+  if (gen_ref.IsA(*asts::generate::common_types_precompiled::GEN_ONCE, *sm.CurrentScope)) {
+    EmitOnceFinish(handle, ctx);
+    return;
+  }
+
   // A handle is null only if it was never assigned one; destroying that would fault.
   const auto func = ctx.Builder.GetInsertBlock()->getParent();
   const auto live_bb = llvm::BasicBlock::Create(*ctx.Context, "drop.gen.live", func);
@@ -496,6 +542,139 @@ auto spp::codegen::EmitGenDestroy(
   const auto coro_destroy = llvm::Intrinsic::getOrInsertDeclaration(
     ctx.Module.get(), llvm::Intrinsic::coro_destroy);
   ctx.Builder.CreateCall(coro_destroy, {handle}, CfiGenCallBundles(gen_ref, CoroEdge::Destroy, ctx));
+  ctx.Builder.CreateBr(done_bb);
+  ctx.Builder.SetInsertPoint(done_bb);
+}
+
+auto spp::codegen::OnceRampType(
+  llvm::Type *const yield_type,
+  LlvmCtx const &ctx)
+  -> llvm::StructType* {
+  return llvm::StructType::get(*ctx.Context, {llvm::PointerType::get(*ctx.Context, 0), yield_type});
+}
+
+auto spp::codegen::EmitOncePrologue(
+  llvm::Function &fn,
+  LlvmCtx &ctx)
+  -> Shared<LlvmGenerator> {
+  // The frame is built in the buffer the caller passes last, or allocated if
+  // it does not fit. The continuation is "void (ptr buffer, i1 unwind)", typed
+  // by a prototype that is never defined.
+  fn.setPresplitCoroutine();
+  StampCfiOnce(fn);
+  const auto ptr_ty = ctx.Builder.getPtrTy();
+  const auto proto_ty = llvm::FunctionType::get(
+    ctx.Builder.getVoidTy(), {ptr_ty, ctx.Builder.getInt1Ty()}, false);
+  const auto proto = llvm::cast<llvm::Function>(
+    ctx.Module->getOrInsertFunction("spp.once.proto", proto_ty).getCallee());
+  proto->addParamAttr(1, llvm::Attribute::ZExt);
+  const auto coro_id = ctx.Builder.CreateIntrinsic(
+    llvm::Intrinsic::coro_id_retcon_once, {},
+    {ctx.Builder.getInt32(kOnceBufferWords * 8), ctx.Builder.getInt32(8), fn.getArg(fn.arg_size() - 1), proto,
+      OnceAllocFn(ctx), SppcFreeFn(ctx)}, {},
+    "once.id");
+  const auto coro_handle = ctx.Builder.CreateIntrinsic(
+    llvm::Intrinsic::coro_begin, {}, {coro_id, llvm::ConstantPointerNull::get(ptr_ty)}, {}, "once.begin");
+
+  auto gen = MakeShared<LlvmGenerator>(coro_handle);
+  gen->State = nullptr;
+  gen->CleanupBlock = nullptr;
+  gen->SuspendBlock = nullptr;
+  gen->FinalBlock = llvm::BasicBlock::Create(*ctx.Context, "once.final");
+  gen->Id = coro_id;
+  return gen;
+}
+
+auto spp::codegen::EmitOnceYield(
+  LlvmGenerator const &,
+  llvm::Value *const yield,
+  LlvmCtx &ctx)
+  -> void {
+  // The caller never unwinds the frame, so the flag it resumes with is unread.
+  const auto ramp_ty = llvm::cast<llvm::StructType>(ctx.Builder.GetInsertBlock()->getParent()->getReturnType());
+  const auto yield_ty = ramp_ty->getElementType(1);
+  const auto suspend = llvm::Intrinsic::getOrInsertDeclaration(
+    ctx.Module.get(), llvm::Intrinsic::coro_suspend_retcon, {ctx.Builder.getInt1Ty()});
+  ctx.Builder.CreateCall(
+    suspend, {yield != nullptr ? yield : llvm::PoisonValue::get(yield_ty)}, "once.unwind");
+}
+
+auto spp::codegen::EmitOnceEpilogue(
+  LlvmGenerator const &gen,
+  LlvmCtx &ctx)
+  -> void {
+  // Every path through the body yields ("SppGenOnceFinishesWithoutYieldingError"),
+  // and leaves through "ret"'s branch here.
+  const auto fn = ctx.Builder.GetInsertBlock()->getParent();
+  if (not ctx.Builder.GetInsertBlock()->hasTerminator()) { ctx.Builder.CreateBr(gen.FinalBlock); }
+  gen.FinalBlock->insertInto(fn);
+  ctx.Builder.SetInsertPoint(gen.FinalBlock);
+  ctx.Builder.CreateIntrinsic(
+    llvm::Intrinsic::coro_end, {},
+    {gen.Handle, ctx.Builder.getFalse(), llvm::ConstantTokenNone::get(*ctx.Context)});
+  ctx.Builder.CreateUnreachable();
+}
+
+auto spp::codegen::EmitOnceCall(
+  llvm::FunctionType *const ramp_ty,
+  llvm::Value *const callee,
+  Vec<llvm::Value*> args,
+  Vec<llvm::OperandBundleDef> const &bundles,
+  LlvmCtx &ctx)
+  -> llvm::Value* {
+  // A ramp is called through "llvm.coro.prepare.retcon" until it is split:
+  // the unsplit body never returns, which interprocedural passes would read
+  // into the call.
+  const auto ret_ty = llvm::cast<llvm::StructType>(ramp_ty->getReturnType());
+  const auto record_ty = OnceRecordType(ret_ty->getElementType(1), ctx);
+  const auto record = LlvmEntryAlloca(record_ty, "once.frame", ctx);
+  const auto buffer = LlvmEntryAlloca(
+    llvm::ArrayType::get(ctx.Builder.getInt64Ty(), kOnceBufferWords), "once.buffer", ctx);
+  const auto prepared = llvm::isa<llvm::Function>(callee)
+    ? ctx.Builder.CreateIntrinsic(llvm::Intrinsic::coro_prepare_retcon, {}, {callee}, {}, "once.ramp.fn")
+    : callee;
+  args.emplace_back(buffer);
+  const auto ramp = ctx.Builder.CreateCall(ramp_ty, prepared, args, bundles, "once.ramp");
+  ctx.Builder.CreateStore(
+    ctx.Builder.CreateExtractValue(ramp, {0}, "once.cont"),
+    ctx.Builder.CreateStructGEP(record_ty, record, 0, "once.cont.slot"));
+  ctx.Builder.CreateStore(buffer, ctx.Builder.CreateStructGEP(record_ty, record, 1, "once.buffer.slot"));
+  ctx.Builder.CreateStore(
+    ctx.Builder.CreateExtractValue(ramp, {1}, "once.yield"),
+    ctx.Builder.CreateStructGEP(record_ty, record, 2, "once.yield.slot"));
+  return record;
+}
+
+auto spp::codegen::EmitOnceRead(
+  llvm::Value *const record,
+  llvm::Type *const yield_type,
+  LlvmCtx &ctx)
+  -> llvm::Value* {
+  const auto record_ty = OnceRecordType(yield_type, ctx);
+  return ctx.Builder.CreateLoad(
+    yield_type, ctx.Builder.CreateStructGEP(record_ty, record, 2, "once.yield.slot"), "once.yield");
+}
+
+auto spp::codegen::EmitOnceFinish(
+  llvm::Value *const record,
+  LlvmCtx &ctx)
+  -> void {
+  // The continuation is null if the body finished in the ramp.
+  const auto ptr_ty = ctx.Builder.getPtrTy();
+  const auto head_ty = OnceRecordType(ptr_ty, ctx);
+  const auto cont = ctx.Builder.CreateLoad(
+    ptr_ty, ctx.Builder.CreateStructGEP(head_ty, record, 0, "once.cont.slot"), "once.cont");
+  const auto buffer = ctx.Builder.CreateLoad(
+    ptr_ty, ctx.Builder.CreateStructGEP(head_ty, record, 1, "once.buffer.slot"), "once.buffer");
+  const auto func = ctx.Builder.GetInsertBlock()->getParent();
+  const auto live_bb = llvm::BasicBlock::Create(*ctx.Context, "once.finish", func);
+  const auto done_bb = llvm::BasicBlock::Create(*ctx.Context, "once.finished", func);
+  ctx.Builder.CreateCondBr(ctx.Builder.CreateIsNotNull(cont, "once.live"), live_bb, done_bb);
+
+  ctx.Builder.SetInsertPoint(live_bb);
+  const auto cont_ty = llvm::FunctionType::get(ctx.Builder.getVoidTy(), {ptr_ty, ctx.Builder.getInt1Ty()}, false);
+  const auto call = ctx.Builder.CreateCall(cont_ty, cont, {buffer, ctx.Builder.getFalse()}, CfiOnceCallBundles(ctx));
+  call->addParamAttr(1, llvm::Attribute::ZExt);
   ctx.Builder.CreateBr(done_bb);
   ctx.Builder.SetInsertPoint(done_bb);
 }

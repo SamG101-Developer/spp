@@ -37,12 +37,7 @@ SPP_EXP_CLS struct spp::asts::CoroutinePrototypeAst final : FunctionPrototypeAst
 
   auto IsCoroutine() const -> bool override;
 
-  auto GenerateLlvmDeclaration(
-    ScopeManager &sm, codegen::LlvmCtx &ctx) -> Shared<codegen::LlvmFnWrapper> override;
-
-  SPP_ATTR_NODISCARD auto LowersToCoroutine() const -> bool override;
-
-  SPP_ATTR_NODISCARD auto LoweredReturnType() const -> Shared<TypeAst> override;
+  SPP_ATTR_NODISCARD auto OnceYieldType() const -> Shared<TypeAst> override;
 
 protected:
   auto Stage8_AfterParams(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -67,14 +62,6 @@ private:
   /// parameters taken by value, as "OwnedAtSuspend" records them. Dropped if
   /// the coroutine is destroyed without ever being resumed.
   analyse::utils::drop_utils::OwnedScopes _OwnedAtStart;
-
-  /// Mark a "GenOnce" generated as a subroutine "alwaysinline" when it yields a borrow, so the storage the borrow
-  /// points at ends up in the caller's frame - where the yield's lifetime says it belongs, and where it can be
-  /// promoted away.
-  auto _ForceInlineBorrowedYield() const -> void;
-
-  /// Give that subroutine's allocas a lifetime of their own; see the definition. Needs the body, so runs after it.
-  auto _DeclareBorrowedYieldStorage() const -> void;
 
   SPP_ATTR_NODISCARD auto _CloneWithImpl(
     decltype(Impl) &&impl) const -> Unique<CoroutinePrototypeAst>;

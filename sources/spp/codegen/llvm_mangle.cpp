@@ -505,7 +505,7 @@ auto spp::codegen::mangle::MangleFnName(
     auto const *const conv = type->GetConvention();
     return "#" + (conv != nullptr ? conv->ToString() : Str()) + MangleTypeName(ResolveSelf(*sym));
   };
-  identity += signature_part(fun_proto.LoweredReturnType().get());
+  identity += signature_part(fun_proto.ReturnType.get());
   for (auto const &param : fun_proto.FnParamGroup->Params) { identity += signature_part(param->Type.get()); }
   return readable + std::format("$h{:016x}", utils::strings::Fnv1a64(identity));
 }

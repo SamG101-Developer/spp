@@ -256,6 +256,17 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   }
 }
 
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage8_CheckMemory(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // Read through forwarding, the access is the forwarding call's ("x.fwd_ref().n"), which takes the operand as its
+  // "self" argument.
+  if (_MappedFwd != nullptr) { _MappedFwd->Stage8_CheckMemory(sm, meta); }
+}
+
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::WalksOperand() const -> bool {
+  return _MappedFwd != nullptr;
+}
+
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;

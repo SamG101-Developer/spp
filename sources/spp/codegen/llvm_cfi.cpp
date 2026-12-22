@@ -36,6 +36,10 @@ namespace spp::codegen {
   /// destructor ("void(ptr env)"), which every closure shares.
   static auto CfiClosureEnvDropType() -> std::uint32_t;
 
+  /// The control-flow-integrity type of a "GenOnce" continuation ("void(ptr
+  /// buffer, i1 unwind)"), which every one shares.
+  static auto CfiOnceType() -> std::uint32_t;
+
   /// The control-flow-integrity type of a vtable slot's function, by the
   /// receiver-erased signature of the method it holds.
   static auto CfiDynSlotType(StrView signature) -> std::uint32_t;
@@ -78,6 +82,10 @@ auto spp::codegen::CfiClosureEnvDropType() -> std::uint32_t {
   return utils::strings::Fnv1a32("closure env drop");
 }
 
+auto spp::codegen::CfiOnceType() -> std::uint32_t {
+  return utils::strings::Fnv1a32("once continuation");
+}
+
 auto spp::codegen::CfiDynSlotType(const StrView signature) -> std::uint32_t {
   // Prefixed apart from any function type ("fn ...").
   return utils::strings::Fnv1a32("dyn " + Str(signature));
@@ -107,7 +115,8 @@ auto spp::codegen::TypeCfiFunctions(llvm::Module &llvm_mod) -> void {
     auto type = static_cast<llvm::ConstantInt*>(nullptr);
     const auto name = fn.getName();
     const auto coro = fn.getMetadata(kCfiCoroMd);
-    if (coro != nullptr and name.ends_with(".resume")) { type = CfiTypeAt(*coro, 0); }
+    // A "GenOnce" continuation is "<ramp>.resume.0".
+    if (coro != nullptr and (name.ends_with(".resume") or name.contains(".resume."))) { type = CfiTypeAt(*coro, 0); }
     else if (coro != nullptr and (name.ends_with(".destroy") or name.ends_with(".cleanup"))) { type = CfiTypeAt(*coro, 1); }
     else if (const auto md = fn.getMetadata(kCfiMd)) { type = CfiTypeAt(*md, 0); }
     if (type != nullptr) {
@@ -167,6 +176,17 @@ auto spp::codegen::StampCfiDynSlot(
 auto spp::codegen::CfiDynCallBundles(
   const StrView signature, LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
   return KcfiBundles(CfiDynSlotType(signature), ctx);
+}
+
+auto spp::codegen::StampCfiOnce(
+  llvm::Function &ramp) -> void {
+  // A ramp has no destroy part: both edges are the continuation.
+  ramp.setMetadata(kCfiCoroMd, CfiMd(ramp.getContext(), {CfiOnceType(), CfiOnceType()}));
+}
+
+auto spp::codegen::CfiOnceCallBundles(
+  LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
+  return KcfiBundles(CfiOnceType(), ctx);
 }
 
 auto spp::codegen::StampCfiClosureEnvDrop(

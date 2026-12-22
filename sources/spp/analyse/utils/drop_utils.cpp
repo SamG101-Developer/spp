@@ -715,8 +715,20 @@ auto spp::analyse::utils::drop_utils::TemporaryRegion::End(
   Ast const &end, ScopeManager &sm, CompilerMetaData &meta, Opt<IdentifierAst const&> own_let) const
   -> Vec<OwnedValue> {
   auto owned = Vec<OwnedValue>();
-  for (auto *const sym : Declared()) {
+  const auto declared = Declared();
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  for (auto *const sym : declared) {
     if (own_let.has_value() and sym->Name->NameId() == own_let->NameId()) { continue; }
+
+    // A generator whose yield is still borrowed past the region (a "GenOnce" frame, "let x = v[i]") lives on, to its
+    // scope's end: the borrow may point into it.
+    const auto yield_held = genex::any_of(loans, [&](auto const &loan) {
+      return loan.Yielded and memory_state::RootOf(loan) == sym and not genex::contains(declared, loan.Holder);
+    });
+    if (yield_held) { continue; }
+
+    // Ended here, it holds nothing on ("ReleaseOwnedLoans", at a scope's end).
+    memory_state::ReleaseLoans(loans, *sym);
 
     // Dropped here, the temporary is gone: the scope's end does not
     // drop it again (one a destructure took apart is still owned).

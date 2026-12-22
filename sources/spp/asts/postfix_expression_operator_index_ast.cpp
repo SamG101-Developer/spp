@@ -144,6 +144,11 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::IsAllowedInDefault() const ->
   return Expr->IsAllowedInDefault();
 }
 
+auto spp::asts::PostfixExpressionOperatorIndexAst::OnceFrame() const -> IdentifierAst const* {
+  // The frame of the call it maps to.
+  return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame() : nullptr;
+}
+
 auto spp::asts::PostfixExpressionOperatorIndexAst::WalksOperand() const -> bool {
   // Checked through "index_ref"/"index_mut", over the operand.
   return true;

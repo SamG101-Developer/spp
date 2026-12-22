@@ -107,6 +107,17 @@ namespace spp::codegen {
   /// only fuses them ("add", "jo") as one "*.with.overflow" intrinsic.
   auto AddCheckedFusePasses(ModulePassManager &mpm) -> void;
 
+  // ==== GenOnce split early ("llvm_pass_once_split.cpp") ====
+
+  /// Add the pass that splits every "GenOnce" ramp ("retcon.once") to "mpm",
+  /// at the pipeline's start. Split with the inliner, as the other coroutines
+  /// are, is too late: the ramps are inlined as calls still opaque to the
+  /// passes before, and an index's bounds check stays in a loop it could leave.
+  /// A split ramp is an ordinary function, its continuation another. With
+  /// "infer_attrs", what calls keep of their arguments is inferred first, so
+  /// that a frame handed to one ("View::len") need not move into a ramp's.
+  auto AddOnceSplitPass(ModulePassManager &mpm, bool infer_attrs) -> void;
+
   // ==== Aggregate phis ("llvm_pass_aggregate_phis.cpp") ====
 
   /// Add the pass that splits a phi of a whole aggregate, read only through

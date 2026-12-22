@@ -68,6 +68,8 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
   SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
 
+  SPP_ATTR_NODISCARD auto OnceFrame() const -> IdentifierAst const* override;
+
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -240,6 +242,19 @@ private:
 
   Ast *_IsAsync;
   bool _IsCoroAndAutoResume;
+
+  /// A "GenOnce" called is a frame its caller holds: "let mut $once.N = <the
+  /// call, unresumed>" ("_IsFrameCall"), its value "$once.N.res()". The frame
+  /// is a temporary, so it ends with the statement, unless what it yielded is
+  /// still borrowed ("drop_utils::TemporaryRegion::End"), and its drop runs
+  /// the rest of the body.
+  Unique<LetStatementInitializedAst> _OnceLet;
+  Unique<PostfixExpressionAst> _OnceRes;
+
+  /// The call "_OnceLet" makes the frame with: typed as the "GenOnce".
+  bool _IsFrameCall = false;
+
+  auto _MakeOnceFrame(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto _HandleFnFolding(
     ScopeManager &sm,

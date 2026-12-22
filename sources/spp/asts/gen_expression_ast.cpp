@@ -59,8 +59,7 @@ spp::asts::GenExpressionAst::GenExpressionAst(
   TokGen(std::move(tok_gen)),
   Conv(std::move(conv)),
   Expr(std::move(expr)),
-  _GenType(nullptr),
-  _IsOnce(false) {
+  _GenType(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokGen, lex::SppTokenType::KW_GEN, "gen");
   Source.OriginalPosEnd = Expr ? Expr->PosEnd() : Conv ? Conv->PosEnd() : TokGen->PosEnd();
 }
@@ -84,7 +83,6 @@ auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(Conv),
     AstClone(Expr));
   g->_GenType = AstClone(_GenType);
-  g->_IsOnce = _IsOnce;
   g->_YieldRef = _YieldRef;
   g->_OwnedAtSuspend = _OwnedAtSuspend;
   return g;
@@ -194,7 +192,6 @@ auto spp::asts::GenExpressionAst::ResolveYield(
   // The enclosing return type, unless it only reaches a generator
   // through a super class, which is then named.
   if (gen_sym != gen_ref.Symbol) { _GenType = gen_sym->FqName(); }
-  _IsOnce = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
 
   // The yield type is read off the generator's identity, shared
   // by every spelling of it, so the error points at the return
@@ -261,7 +258,7 @@ auto spp::asts::GenExpressionAst::Stage8_CheckMemory(
 
 auto spp::asts::GenExpressionAst::Diverges(
   ScopeManager &, CompilerMetaData &meta) -> bool {
-  return meta.EnclosingFnFlavour != nullptr and meta.EnclosingFnKind == meta::FnKind::kSubroutine;
+  return meta.EnclosingFnFlavour != nullptr and meta.EnclosingFnKind == meta::FnKind::kOnce;
 }
 
 auto spp::asts::GenExpressionAst::SetOwnedAtSuspend(
@@ -272,31 +269,6 @@ auto spp::asts::GenExpressionAst::SetOwnedAtSuspend(
 auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
-  // In a lowered "GenOnce", the "gen" is the return.
-  if (Diverges(sm, meta)) {
-    // A borrow yielded is its address, coerced into the yield type as any
-    // yielded value is: a variant holding the borrow as a member ("&S32 or
-    // None") wraps it, tagged (open-bugs #49). Nothing the body owns is
-    // dropped here: the borrow may point into it, and is read after this
-    // returns (see the "GenOnce frame ends on read" note).
-    if (Conv != nullptr) {
-      auto llvm_addr = codegen::LlvmAddrOf(*Expr, sm, meta, ctx);
-      if (_YieldRef != nullptr and _YieldRef->Symbol != nullptr) {
-        const auto borrow_ref = TypeRef::Of(
-          *Expr->InferType(sm, meta)->WithoutConvention()->WithConvention(AstClone(Conv)), *sm.CurrentScope);
-        llvm_addr = codegen::CoerceToSlot(llvm_addr, *_YieldRef, borrow_ref, sm, "gen.yield.coerce", ctx);
-      }
-      ctx.Builder.CreateRet(llvm_addr);
-      return nullptr;
-    }
-
-    // A "gen" in a lowered "GenOnce" reads as the return. "Expr"
-    // stays where it is, so the node can be generated again. What the
-    // body still owns here is dropped as the return leaves each scope:
-    // the same values a frame destroyed at this "gen" would drop.
-    return RetStatementAst::EmitReturn(FromPtr(Expr.get()), nullptr, *this, sm, meta, ctx, _OwnedAtSuspend);
-  }
-
   // Store the yielded value into the generator's yield slot, suspend, and
   // give back what the resumer sends.
   // A borrow ("gen &x") yields the address of what it borrows.
@@ -315,6 +287,14 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
       ? Expr->InferTypeRef(sm, meta)
       : TypeRef::Of(*Expr->InferType(sm, meta)->WithoutConvention()->WithConvention(AstClone(Conv)), *sm.CurrentScope);
     llvm_yield_val = codegen::CoerceToSlot(llvm_yield_val, *_YieldRef, expr_ref, sm, "gen.yield.coerce", ctx);
+  }
+
+  // A "GenOnce" hands the value back, and carries on when its caller is done
+  // with it: what it still owns is dropped as a return would drop it, leaving
+  // each scope out to the coroutine's ("ret" in a coroutine ends its body).
+  if (Diverges(sm, meta)) {
+    codegen::EmitOnceYield(*meta.LlvmGenerator, llvm_yield_val, ctx);
+    return RetStatementAst::EmitReturn(Nullopt, nullptr, *this, sm, meta, ctx, _OwnedAtSuspend);
   }
 
   // Destroying the frame here leaves every scope out to the

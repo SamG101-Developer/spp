@@ -1,42 +1,65 @@
 ---
 name: retcon-once-split-at-pipeline-start
-description: "A retcon.once ramp must be split before any IPO pass and called through coro.prepare.retcon; split late it breaks Gen callers and costs the hot loops"
+description: "A retcon.once ramp is split at pipeline start, bottom-up, with split ramps and continuations inlined into ramps and callers; else IPSCCP folds calls, frames spill to the heap and callers lose arg promotion"
 updated: 2026-12-22
 ---
 
-Three traps in LLVM 23's `llvm.coro.id.retcon.once`, found in the N14.16 spike
-(`docs_wip/coroutine-lowering-redo.md`, sources in
-`docs_wip/coroutine-lowering-spike/`):
+`GenOnce` lowers to `llvm.coro.id.retcon.once` and is split by
+`SplitOnceEarlyPass` (`codegen/llvm_passes/llvm_pass_once_split.cpp`) at
+`registerPipelineStartEPCallback`, at every level. Traps in LLVM 23 that shaped
+it, found in the N14.16 spike and in phase 3
+(`docs_wip/coroutine-lowering-redo.md`):
 
 - **IPSCCP folds a direct call to an unsplit ramp.** The ramp's body ends in
   `coro.end` + `unreachable`, so before `CoroSplit` it never returns, and IPSCCP
-  makes every call's result `undef`; the caller folds to `unreachable`. Call
-  the ramp through `llvm.coro.prepare.retcon(@ramp)` (CoroSplit rewrites it to
-  a direct call once it has split the ramp).
-- **A split ramp keeps its `coro.id` and `coro.begin` until `CoroCleanup`**, at
-  the very end of the pipeline. If the inliner puts it into a coroutine not yet
-  split (a `Gen` body that indexes, another `GenOnce`), that coroutine has two
-  `coro.begin`s and `CoroSplit` aborts: "coroutine should have exactly one
-  defining @llvm.coro.begin". `prepare.retcon` does not help: by then the ramp
-  is split.
+  makes every call's result `undef`. Call the ramp through
+  `llvm.coro.prepare.retcon(@ramp)`.
+- **A split ramp keeps its `coro.id` and `coro.begin` until `CoroCleanup`.**
+  Inlined into a coroutine not yet split, that coroutine has two `coro.begin`s
+  and `CoroSplit` aborts. The pass deletes them right after the split.
 - **Split in the CGSCC pipeline, the ramp inlines too late** for the loop
-  passes: `v[i]` in `loop i < v.len()` kept its bounds check (23 → 30
-  instructions).
+  passes (`v[i]` in a loop kept its bounds check, 23 → 30 instructions).
+- **`CoroEarly` marks every `retcon.once` ramp presplit again**, so it runs
+  once, before the staged split; a stage hides the ramps not ready by taking
+  that attribute off them.
+- **An escaped alloca always goes on the frame** (no lifetime markers:
+  `SpillUtils.cpp` `computeShouldLiveOnFrame`). A ramp that holds the frames
+  of other `GenOnce` calls across its `gen` (`gen &xs[i]`, a `case xs[i]@ ==
+  k` condition) overflows the 32-byte buffer and heap-allocates per call unless
+  those callees are inlined into it first. So ramps split bottom-up: before a
+  ramp is split, the split ramps it calls and their continuations are inlined
+  into it, a few rounds (an inlined ramp's continuation is
+  `extractvalue(insertvalue {@cont, ...})`, which EarlyCSE does not fold:
+  `CalledFn` looks through it with `FindInsertedValue`). At O1 and up,
+  `PostOrderFunctionAttrsPass` runs first (it skips presplit coroutines), so a
+  frame passed to `View::len` and the like is known not captured.
+- **Callers need the same inlining.** Left as calls until the inliner reaches
+  the caller, the caller's buffer escapes into the ramp call, and a callee
+  taking the yield (`Vec::from(&[1, 2, 3])`) is no longer argument-promoted:
+  its inline cost went 90 → 405 and `./project` grew 3.5%. Every function
+  calling a split ramp gets the inline rounds, as the force-inlined
+  subroutines they replace did.
+- **`InlineFunction` ignores `noinline`.** The rounds call it directly, so
+  they check the attribute themselves: a ramp marked `!std::llvm::no_inline`
+  stays out of line, its frame in the caller's buffer (`gen-once-edges` in
+  `check-drops.sh` reads a borrow into one).
 
-The fix for all three: split the `GenOnce` coroutines at pipeline start
-(`registerPipelineStartEPCallback`) with only their own `presplitcoroutine`
-attribute set (take it off the switched `Gen` ones and put it back), after a
-SROA/EarlyCSE/SimplifyCFG of the ramps only, then delete each ramp's
-`coro.id`/`coro.begin` as `CoroCleanup` would. With that, every hot indexing
-function was instruction-identical to today's forced-inline lowering, and the
-whole program's instruction total was equal.
+Result against the old lowering (2026-12-22): the hot index paths
+(`hsum::sum`, `hbump::bump`, `hsame::same`) have identical disassembly; rel
+`./project` is +23 instructions of 6,154, dev 1.4% smaller; no rel frame is
+heap-allocated in `./project` or `check-aggregate-phis`.
 
 **Why:** Swift, the main user of `retcon.once`, does not run the stock
 pipeline over a mix of switched and retcon coroutines, so none of this is
 handled for a front end like ours.
 
-**How to apply:** keep the early split in `llvm_pass_pipeline.cpp` whenever
-`GenOnce` lowers to `retcon.once`, and never run the early simplification over
-other functions (it shifted register allocation in unrelated code). Also run
-`simplifycfg` on the continuations at `-O0`: they keep dead blocks holding a
+**How to apply:** keep the early split whenever `GenOnce` lowers to
+`retcon.once`, and keep its simplification to the ramps and the functions
+calling them (running it over other code shifted register allocation in the
+spike). Check a change here with heap frames (`once.alloc` in `lto.ll`), the
+hot-path disassembly against the old compiler, and inline remarks
+(`-pass-remarks=inline` through `llvm::cl::ParseCommandLineOptions`; spp has
+no LLVM flag passthrough and no print instrumentation, and
+`-filter-print-funcs` splits a name at its commas). Also run `simplifycfg` on
+the continuations at -O0: they keep dead blocks holding a
 `coro.suspend.retcon`.

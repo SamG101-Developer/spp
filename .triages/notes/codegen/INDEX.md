@@ -9,10 +9,9 @@
 - [noalias on &mut params](noalias-unsound-on-mut-params.md) — on since 2026-10-13, sound only via the checker (M7); history of the miscompile
 - [readonly excludes Atom holders](readonly-excludes-atom-holders.md) — & params readonly for fns and closures, not self or a pointee holding an Atom (BorrowParamAttrs)
 - [No CoroElideSafe](coro-elide-safe-unsound.md) — it put a coroutine's generators from one call site in one slot of its frame; rel miscompiled; CoroElide still elides
-- [retcon.once: split at pipeline start](retcon-once-split-at-pipeline-start.md) — call via prepare.retcon (IPSCCP), split before IPO (two coro.begins in a Gen), else loops keep bounds checks
+- [retcon.once: split at pipeline start](retcon-once-split-at-pipeline-start.md) — prepare.retcon (IPSCCP); split bottom-up, split ramps inlined into ramps and callers, else heap frames, lost arg promotion
 - [GetAllParams includes self](getallparams-includes-self.md) — [0] on a method is `self`
 - [llvm.expect at the call site](expect-lowered-before-inlining.md) — hints via CallSiteImpl; expect in the branch's own block, else dropped
-- [rel miscompiles with intrinsics](rel-profile-miscompiles-with-intrinsics.md) — strip inliner lifetime markers
 - [Symbol mangling](spp-symbol-mangling.md) — path::Owner::name[gns]$h<fnv64>; constants by sup header; a taken name is an ICE (LLVM renames .1); check-symbol-names
 - [Stack protector heuristics](stack-protector-heuristics.md) — canaries everywhere; sspstrong = all
 - [ELF section hardening](spp-elf-section-hardening.md) — full RELRO + BIND_NOW; no nodlopen

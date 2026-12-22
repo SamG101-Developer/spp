@@ -67,10 +67,9 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
     Shared<TypeAst> gen_type, Shared<TypeAst> expr_type, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
 
-  /// A "gen" diverges where it reads as the return: in a "GenOnce",
-  /// which is generated as a subroutine ("LowersToCoroutine", the
-  /// enclosing kind "kSubroutine"). In a coroutine it suspends, and
-  /// control comes back to it.
+  /// A "gen" diverges where it leaves the body: in a "GenOnce" as it
+  /// is generated (the enclosing kind "kOnce"). Anywhere else it
+  /// suspends, and control comes back to it.
   SPP_ATTR_NODISCARD auto Diverges(
     ScopeManager &sm, CompilerMetaData &meta) -> bool override;
 
@@ -82,7 +81,6 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
 
 private:
   Shared<TypeAst> _GenType;
-  bool _IsOnce;
 
   /// The enclosing generator's "Yield", resolved at stage 7: what a
   /// yielded value is coerced into at codegen.

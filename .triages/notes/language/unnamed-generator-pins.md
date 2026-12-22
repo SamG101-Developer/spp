@@ -1,7 +1,7 @@
 ---
 name: unnamed-generator-pins
 description: "A generator or future with no name holds its borrows through PinnedBy: held by the call it is given to, carried to the holder of a value that can hold them"
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 A coroutine or `async` call pins its borrowed arguments on the name it is bound to (the `pin` lambda in
@@ -21,4 +21,4 @@ call making a value that can hold them hands them to its holder.
 
 **How to apply:** a new way to make a value holding borrows (another coroutine-like call form) must answer through
 `MakesHolder()` or `PinnedBy`. Tests: `test_mem_escaping_borrows.cpp`, `*unnamed_generator*`, `*unnamed_future*`.
-Related: [[resume-ends-mut-yields]], [[gen-once-frame-ends-on-read]].
+Related: [[resume-ends-mut-yields]], [[gen-once-frame-lifetime]].

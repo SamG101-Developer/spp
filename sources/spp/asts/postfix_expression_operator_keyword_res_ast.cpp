@@ -141,9 +141,11 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // generator until its next resume, drop or move: it may point
   // into the generator's frame. It may point into what the
   // generator borrows too ("gen &self.s"), so it holds those loans
-  // as well: moving the owner is refused while it is used.
+  // as well: moving the owner is refused while it is used. Only a borrow holds
+  // one: a target still set around this "res" that is not ("f(&mut g.res().a,
+  // x)", whose result is "x") is not what the yield went to.
   const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta) : nullptr;
-  if (holder != nullptr) {
+  if (holder != nullptr and holder->IsBorrow()) {
     if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
       loans.emplace_back(memory_state::Loan{
         .Borrowed = regions::PlaceAtOf(*Lhs, *sm.CurrentScope), .IsMut = yield_ref.Conv == ConventionTag::MUT,

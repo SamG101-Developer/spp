@@ -24,7 +24,7 @@
 - [Copied capture is FunMov](closure-copied-capture-is-fun-mov.md) — copyable by-value capture still FunMov: FunRef is Copy, heap env would leak; reverted 2026-11-19
 - [$ mock types](spp-dollar-mock-types.md) — TypeFuncEq for $ types; IsTypeFunction yes
 - [GenDone sentinel](generator-gen-done-sentinel.md) — finished Gen answers GenDone; E110
-- [GenOnce frame ends on read](gen-once-frame-ends-on-read.md) — a borrowed `gen` drops nothing the frame owns (a guard leaks, by-value yields drop); locks are closure-scoped; N14.16
+- [GenOnce frame lifetime](gen-once-frame-lifetime.md) — frame in the caller; by-value finishes at the statement end, borrowed at the scope end; scoped-resource coroutines work
 - [Resume ends yields](resume-ends-mut-yields.md) — 2nd g.res() ends every earlier borrowed yield (& too); drop/move of the gen ends them; yield shares gen loans
 - [Unnamed generator pins](unnamed-generator-pins.md) — PinnedBy: a generator/future with no name is held by its call, carried to a holder; an index is an auto-resumed GenOnce, not a holder
 - [Green task detach UAF](spp-green-task-detach-uaf.md) — a dropped future must await
@@ -32,6 +32,7 @@
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped
 - [Void is zero-sized](void-is-zero-sized.md) — lowers to {} (void only as return); by-value Void params stripped, borrows kept; IRBuilder refuses void values
 - [Local holder moves transfer loans](local-holder-moves-transfer-loans.md) — let/assign/case/destructure hand a holder's loans on; E85 only when it escapes (MoveDest)
+- [Temporary regions release loans](temporary-regions-release-loans.md) — an ended temporary or case-condition temporary holds no loans; a frame whose yield is borrowed lives on
 - [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions
 - [! meets constraints by is-a](never-meets-constraints-by-is-a.md) — `!` meets C only via its own blocks, not because a ! value fits anywhere (2026-11-30)
 - [Value checks at value positions](abstract-generic-arguments.md) — E45/E133 judged where a value is held (let, attr, param, return, object init, call), as written; no per-name check or flags; &A stays E45

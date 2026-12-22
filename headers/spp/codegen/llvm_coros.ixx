@@ -56,16 +56,61 @@ namespace spp::codegen {
   /// A "res" on the generator "handle" (of type "gen_ref"): store what
   /// "send_value" makes (if given) into the send slot, resume, and give back
   /// the yielded value - tagged into "res_ref" ("Yield or GenDone"), with the
-  /// finished case, unless the generator is a "GenOnce" ("res_ref" is then
-  /// its yield type, and unread).
+  /// finished case, unless the generator is a "GenOnce": its frame record
+  /// ("EmitOnceCall") holds what it yielded, and "res_ref" is unread.
   SPP_EXP_FUN auto EmitGenResume(
     llvm::Value *handle, analyse::scopes::TypeRef const &gen_ref, analyse::scopes::TypeRef const &res_ref,
     Opt<FuncRef<llvm::Value*()>> send_value, asts::Ast const &at, analyse::scopes::ScopeManager &sm,
     LlvmCtx &ctx) -> llvm::Value*;
 
   /// Destroy the frame behind "handle", a generator of type "gen_ref", unless
-  /// it is null (never assigned one).
+  /// it is null (never assigned one). A "GenOnce" is finished instead
+  /// ("EmitOnceFinish").
   SPP_EXP_FUN auto EmitGenDestroy(
-    llvm::Value *handle, analyse::scopes::TypeRef const &gen_ref,
+    llvm::Value *handle, analyse::scopes::TypeRef const &gen_ref, analyse::scopes::ScopeManager const &sm,
+    LlvmCtx &ctx) -> void;
+
+  /// What a "GenOnce" coroutine (a "retcon.once" ramp) returns: its
+  /// continuation, null once the body has finished, then what it yielded.
+  /// It takes its parameters, then the caller's buffer for its frame.
+  SPP_EXP_FUN auto OnceRampType(
+    llvm::Type *yield_type,
+    LlvmCtx const &ctx) -> llvm::StructType*;
+
+  /// The boot of the "GenOnce" ramp "fn": "llvm.coro.id.retcon.once" over the
+  /// buffer it is passed last, and "llvm.coro.begin". The final block
+  /// "EmitOnceEpilogue" attaches is where every exit of the body goes.
+  SPP_EXP_FUN auto EmitOncePrologue(
+    llvm::Function &fn,
+    LlvmCtx &ctx) -> Shared<LlvmGenerator>;
+
+  /// A "GenOnce"'s "gen": hand "yield" (none for a bare "gen") back to the
+  /// caller, and carry on when the caller finishes the frame.
+  SPP_EXP_FUN auto EmitOnceYield(
+    LlvmGenerator const &gen, llvm::Value *yield,
+    LlvmCtx &ctx) -> void;
+
+  /// The final block of a "GenOnce" ramp: "llvm.coro.end".
+  SPP_EXP_FUN auto EmitOnceEpilogue(
+    LlvmGenerator const &gen,
+    LlvmCtx &ctx) -> void;
+
+  /// Call the "GenOnce" ramp "callee" (of type "ramp_ty") with "args" and a
+  /// buffer: the frame record it fills ("{continuation, buffer, yield}"), on
+  /// the stack of the function calling it, is the generator.
+  SPP_EXP_FUN auto EmitOnceCall(
+    llvm::FunctionType *ramp_ty, llvm::Value *callee, Vec<llvm::Value*> args,
+    Vec<llvm::OperandBundleDef> const &bundles, LlvmCtx &ctx) -> llvm::Value*;
+
+  /// What the "GenOnce" whose frame record is "record" yielded, of
+  /// "yield_type".
+  SPP_EXP_FUN auto EmitOnceRead(
+    llvm::Value *record, llvm::Type *yield_type,
+    LlvmCtx &ctx) -> llvm::Value*;
+
+  /// Run the rest of the "GenOnce" body whose frame record is "record", after
+  /// its "gen": what it still owns is dropped, and its frame freed.
+  SPP_EXP_FUN auto EmitOnceFinish(
+    llvm::Value *record,
     LlvmCtx &ctx) -> void;
 }

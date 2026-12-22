@@ -327,12 +327,9 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   virtual auto IsCoroutine() const -> bool = 0;
 
-  /// Whether code generation makes a coroutine (a frame, a generator handed back): a "GenOnce" coroutine is generated
-  /// as a subroutine returning what it yields, its one "gen" the return ("CoroutinePrototypeAst").
-  SPP_ATTR_NODISCARD virtual auto LowersToCoroutine() const -> bool;
-
-  /// The return type code generation declares and returns: "ReturnType", except a "GenOnce" coroutine's yield type.
-  SPP_ATTR_NODISCARD virtual auto LoweredReturnType() const -> Shared<TypeAst>;
+  /// What a "GenOnce" coroutine yields, generated as a "retcon.once" ramp returning it with its continuation
+  /// ("codegen::EmitOncePrologue"); null for any other function.
+  SPP_ATTR_NODISCARD virtual auto OnceYieldType() const -> Shared<TypeAst>;
 
   /// A copy of the prototype without its body (the empty one a
   /// prototype is made with), as an instantiation is made: it takes
@@ -360,8 +357,7 @@ protected:
   virtual auto _EmitEpilogue(
     llvm::BasicBlock &entry_bb, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
-  /// The return type a body is checked against and coerced into ("ret", the "ReturnType" or the "LoweredReturnType"):
-  /// the qualified name, as written.
+  /// The return type a body is checked against and coerced into ("ret"): the qualified name, as written.
   SPP_ATTR_NODISCARD static auto _EnclosingRetType(ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst>;
 
   /// Called by "Stage8_CheckMemory" once the parameters are checked and before the body is, in the function's scope:
