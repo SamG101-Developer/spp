@@ -229,3 +229,30 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let v = a.get()
   }
 )");
+
+// Todo (red): clash blame must not follow module order. Two sup blocks in two
+// modules declare one method; the conflict (E23) blames the block written later
+// (by module path, then position: "sup_attachment::WrittenBefore"), whichever
+// module is compiled first. The harness compiles one "main.spp" and has no hook
+// to set the order modules are attached in, so this can't run yet: it needs
+// both modules ("src/a.spp", "src/b.spp") compiled in both orders, checking each
+// time that the primary block underlines "b.spp"'s "f".
+TEST(AstSupPrototypeFunctionsAst, DISABLED_test_invalid_method_clash_blames_the_later_block_in_any_module_order) {
+  [[maybe_unused]] constexpr auto main_spp = R"(
+  cls A { }
+  fun main() -> Void { }
+)";
+  [[maybe_unused]] constexpr auto a_spp = R"(
+  sup main::A {
+    !public
+    fun f(&self) -> Void { }
+  }
+)";
+  [[maybe_unused]] constexpr auto b_spp = R"(
+  sup main::A {
+    !public
+    fun f(&self) -> Void { }
+  }
+)";
+  GTEST_FAIL() << "Needs a way to compile a project's modules in a set order (see module-order-failures).";
+}

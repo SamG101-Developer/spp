@@ -363,6 +363,8 @@ auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
     auto blocks = scope.DirectSupScopesAsIs()
       | genex::views::filter([](auto const *s) { return sup_blocks::IsWrittenSupBlock(FromPtr(s->AstNode)); })
       | genex::to<Vec>();
+    // Todo: no test pins this order; the harness can't set module order (see
+    // the red "..._blames_the_later_block_in_any_module_order").
     genex::actions::sort(blocks, WrittenBefore);
     return blocks;
   };

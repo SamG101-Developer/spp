@@ -949,7 +949,10 @@ auto spp::analyse::scopes::TypeSymbol::FqName(
     if (ignore_dollar or not in_sup_block or Kind == TypeKind::ClosureMock) { return Name; }
 
     // A generic owner ("sup [T] A[T]", or "sup Str" over a
-    // defaulted "Str[A]") keeps the bare name.
+    // defaulted "Str[A]") keeps the bare name. Todo: nothing
+    // outside the block finds that name, so "pick[F](f: F)"
+    // given "W[S32]::get" is E26 (red test in the static member
+    // access suite). Name it through the owner's instance.
     const auto owner_name = AstName(*sup_node);
     const auto owner_gn = owner_name->LastTypePart()->GnArgGroup.get();
     if (owner_gn != nullptr and not owner_gn->Args.empty()) { return Name; }

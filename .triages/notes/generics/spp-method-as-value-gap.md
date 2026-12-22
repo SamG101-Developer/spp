@@ -1,7 +1,7 @@
 ---
 name: spp-method-as-value-gap
 description: "`Type::method` as a value works via nested-type naming (`main::A::$M`) + per-block mock coalescing + a mock per generic-owner instance; the traps hit on the way; `Type::method()` without self used to segfault"
-updated: 2026-12-02
+updated: 2026-12-22
 ---
 
 **Method as a value (done 2026-09-12, nested-type approach, the user's choice):** before this, `Type::method` as a value
@@ -46,6 +46,14 @@ cloned generic `sup` block owns its `$M`. `MakeSupInstance` re-links the copy to
   the sweep) never had its method mocks' `FunXxx` attached, so a typed `let` gave E1. Since 2026-12-02 every scope
   not yet attached is attached on its first read, so a clone needs no mark.
 `tests/codegen/check-fn-values.sh` runs every shape; the gtests only build.
+
+**Bound to a generic, a generic owner's mock is E26 (red, 2026-12-22).** `pick[F](f: F)` given `W[S32]::get` reads
+`f: F` through the bindings (`ReadVarSymbolTypes`), where `Scope::TypeAstOf` spells the bound mock as its `FqName`,
+the bare `$get`, unstamped. `pick`'s scope finds no `$get`. Stamping the id onto a copy there is not the fix: the
+E26 goes away, but `let g = W[S32]::get` then `g(&a)` becomes E51/E72 (the candidate is the template's
+`get[T: Copy]`). The fix is to name the mock through the owner's instance (`W[S32]::$get`), which also keeps the two
+instances' `pick[F=$get]` from mangling alike. Red test:
+`DISABLED_test_valid_method_as_value_on_two_instances_of_a_generic_owner_bound_to_a_generic`.
 
 **Kinds follow `self`:** `&self` gives `FunRef`, `&mut self` gives `FunMut` and `self` gives `FunMov`. Free functions and
 static methods are `FunRef`. So `Counter::add` (`&mut self`) does not fit a `FunRef[(&mut Counter, S32), Void]`, which a
