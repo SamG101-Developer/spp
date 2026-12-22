@@ -11,8 +11,9 @@
 # differing only in their return; a generic method; a variadic function
 # instantiated over different packs; constants of one name in blocks over
 # different types and over two instances of one type; comp generic
-# functions; and a generic bound to a function named "h", whose "$h" mock
-# puts a "$h" in the readable name. Asserts:
+# functions, two binding one value written alike at two variant types; and a
+# generic bound to a function named "h", whose "$h" mock puts a "$h" in the
+# readable name. Asserts:
 #   - no function or constant in any module's IR was renamed (".N");
 #   - a method's symbol names its type ("main::A::h", "other::B::h");
 #   - a debug-info name drops only the hash: the last "$h", not the mock's;
@@ -82,6 +83,9 @@ fun count[..Ts](..ts: Ts) -> USize { ret 0_uz }
 
 fun pick[F](f: F) -> USize { ret 0_uz }
 
+fun vf[cmp n: Bool or S32]() -> Bool or S32 { ret n }
+fun vg[cmp n: Bool or U8]() -> Bool or U8 { ret n }
+
 fun main() -> Void {
   let a: S32 = k()
   let b: Bool = k()
@@ -91,6 +95,14 @@ fun main() -> Void {
   std::console::println("{} {} {} {} {} {}", a, b, w.get(), f[1_uz](), f[2_uz](), has)
   std::console::println("{} {} {}", count(1_s32), count(1_s32, true), pick(B::h))
   std::console::println("{} {}", W[Bool]::s(), W[S32]::s())
+  case vf[true]() of {
+    is Bool(..) { std::console::println("vf bool") }
+    else { std::console::println("vf other") }
+  }
+  case vg[true]() of {
+    is Bool(..) { std::console::println("vg bool") }
+    else { std::console::println("vg other") }
+  }
 }
 SPP
 
@@ -126,7 +138,7 @@ if build_project "symbol names" "${project}" dev; then
 
     run_exe "${EXE}" "${project}/run.log"
     rc="${RC}"
-    expected=$'1 2 3 4\n8 true 7 1 2 true\n0 0 0\n9 10'
+    expected=$'1 2 3 4\n8 true 7 1 2 true\n0 0 0\n9 10\nvf bool\nvg bool'
     if (( rc != 0 )); then
         fail "run: exit ${rc}" "${project}/run.log"
     elif [[ "$(cat "${project}/run.log")" != "${expected}" ]]; then
