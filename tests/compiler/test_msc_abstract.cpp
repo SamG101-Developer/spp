@@ -984,6 +984,30 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAbstract,
+  test_valid_static_call_of_an_abstract_method_through_a_generic, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun k[T: A](t: &T) -> S32 { ret T::f(t) }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret k(&b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
   test_valid_override_of_an_abstract_method_as_a_value, R"(
   cls A { }
   cls B { }

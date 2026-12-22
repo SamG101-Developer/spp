@@ -482,3 +482,86 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     h(&mut a, a.items())
   }
 )");
+
+// A method call on an unnamed generator borrows the generator, which is reached through what it pins: the receiver's
+// borrow holds those pins, rather than the call holding them apart (they overlapped: E20 on "a.items().res()").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_resume_of_an_unnamed_generator_method_borrowing_mutably, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&mut self) -> Gen[U64] { gen 1_u64 }
+  }
+
+  fun f() -> Void {
+    let mut a = A()
+    let r = a.items().res()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_resume_of_an_unnamed_generator_method_borrowing_immutably, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&self) -> Gen[U64] { gen 1_u64 }
+  }
+
+  fun f() -> Void {
+    let a = A()
+    let r = a.items().res()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_valid_memory_borrow_of_an_unnamed_generator_method, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&mut self) -> Gen[U64] { gen 1_u64 }
+  }
+
+  fun peek(g: &Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut a = A()
+    peek(&a.items())
+  }
+)");
+
+// Held by the borrow of the generator, a "&mut" pin makes that borrow exclusive: beside "&a" it still overlaps.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_ref_borrow_beside_a_borrowed_unnamed_generator_method_borrowing_mutably,
+  SppMemoryOverlapUsageError, R"(
+  cls A { }
+
+  sup A {
+    !public cor items(&mut self) -> Gen[U64] { gen 1_u64 }
+  }
+
+  fun h(a: &A, g: &Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut a = A()
+    h(&a, &a.items())
+  }
+)");
+
+// A borrowed generator that is no place (a free call's) holds its pins through the call, as before.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstEscapingBorrows,
+  test_invalid_memory_mut_borrow_beside_a_borrowed_unnamed_generator_borrowing_it,
+  SppMemoryOverlapUsageError, R"(
+  cor g(x: &mut U64) -> Gen[U64] { gen 1_u64 }
+
+  fun h(x: &mut U64, c: &mut Gen[U64]) -> Void { }
+
+  fun f() -> Void {
+    let mut x = 1_u64
+    h(&mut x, &mut g(&mut x))
+  }
+)");

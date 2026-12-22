@@ -71,10 +71,13 @@ namespace spp_test {
   /// ast with no position: they point at the candidates'
   /// definitions, wherever those are. With
   /// "underline" set, the first primary block must underline
-  /// exactly that text.
+  /// exactly that text; with "context_underline" set, the first
+  /// context block must.
   template <typename Messages>
-  auto CheckErrorLocations(Messages const &messages, char const *underline) -> void {
+  auto CheckErrorLocations(
+    Messages const &messages, char const *underline, char const *context_underline = nullptr) -> void {
     auto primary_seen = false;
+    auto context_seen = false;
     for (auto const &raw : messages) {
       const auto block = StripAnsi(spp::Str(raw));
 
@@ -100,7 +103,14 @@ namespace spp_test {
         << "An error block points past the end of the file:\n" << block;
       EXPECT_EQ(block.find("in the prelude"), std::string::npos)
         << "An error block points into the prelude:\n" << block;
-      if (not is_error) { continue; }
+      if (not is_error) {
+        if (context_underline != nullptr and not context_seen) {
+          EXPECT_EQ(Underlined(block), spp::Str(context_underline))
+            << "The context block underlines the wrong code:\n" << block;
+        }
+        context_seen = true;
+        continue;
+      }
 
       const auto q1 = block.find('\'');
       const auto q2 = block.find('\'', q1 + 1);
@@ -124,18 +134,22 @@ namespace spp_test {
     if (underline != nullptr and not primary_seen) {
       ADD_FAILURE() << "The error has no primary block to check the underline of.";
     }
+    if (context_underline != nullptr and not context_seen) {
+      ADD_FAILURE() << "The error has no context block to check the underline of.";
+    }
   }
 
   /// Compile "code", expect it to raise "E", and check where the
   /// error points (see "CheckErrorLocations").
   template <typename E>
   auto ExpectSemanticError(
-    spp::Str code, const bool add_main, char const *error_name, char const *underline) -> void {
+    spp::Str code, const bool add_main, char const *error_name, char const *underline,
+    char const *context_underline = nullptr) -> void {
     try {
       build_temp_project(std::move(code), add_main);
     }
     catch (E const &e) {
-      CheckErrorLocations(e.Blocks(), underline);
+      CheckErrorLocations(e.Blocks(), underline, context_underline);
       return;
     }
     catch (std::exception const &e) {
@@ -169,6 +183,11 @@ namespace spp_test {
 #define SPP_TEST_SHOULD_FAIL_SEMANTIC_AT(group, name, error, underline, code)                       \
     TEST(group, name) {                                                                             \
         spp_test::ExpectSemanticError<spp::analyse::errors::error>(code, true, #error, underline); \
+    }
+
+#define SPP_TEST_SHOULD_FAIL_SEMANTIC_CONTEXT_AT(group, name, error, context_underline, code)                     \
+    TEST(group, name) {                                                                                         \
+        spp_test::ExpectSemanticError<spp::analyse::errors::error>(code, true, #error, nullptr, context_underline); \
     }
 
 #define SPP_TEST_CMP_VALUES(group, name, code, ...)                                      \

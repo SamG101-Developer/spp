@@ -207,3 +207,21 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     }
   }
 )");
+
+// A hoisted subject is read through a name made for it ("$case.<uid>"), which underlined its own spelling's length
+// from the subject's start, past the code as written.
+SPP_TEST_SHOULD_FAIL_SEMANTIC_CONTEXT_AT(
+  TestCaseSubjectEvaluation,
+  test_invalid_hoisted_subject_underlines_the_subject_as_written,
+  SppTypeMismatchError, "mk()", R"(
+  cls Q { !public a: Bool }
+  cls R { !public a: Bool }
+
+  fun mk() -> R or Bool { ret true }
+
+  fun f() -> Void {
+    case mk() of {
+      is Q(a) { }
+    }
+  }
+)");
