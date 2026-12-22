@@ -288,19 +288,19 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type B = Opt[A]
 )");
 
-// A namespaced name is not the alias of its last part's name: "std::option::Some" is std's class, not this module's
-// "Some". Each part was looked up without its namespace, so these were false cycles.
+// A namespaced name is not the alias of its last part's name: "std::time::clock::Monotonic" is std's class, not this
+// module's "Monotonic". Each part was looked up without its namespace, so these were false cycles.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestTypeStatementAst,
   test_valid_type_statement_naming_a_namespaced_class_of_its_own_name, R"(
-  type Some = Vec[std::option::Some[S32]]
+  type Monotonic = Vec[std::time::clock::Monotonic]
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestTypeStatementAst,
   test_valid_type_statement_naming_a_namespaced_class_of_its_own_name_through_an_alias, R"(
-  type Some = Vec[Wrapper]
-  type Wrapper = std::option::Opt[std::option::Some[S32]]
+  type Monotonic = Vec[Wrapper]
+  type Wrapper = std::option::Opt[std::time::clock::Monotonic]
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(

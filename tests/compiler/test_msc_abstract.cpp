@@ -880,7 +880,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cls A { }
   cls B { }
 
-  fun call(f: FunRef[(&A,), S32], a: &A) -> S32 { ret f(a) }
+  fun call[T](f: FunRef[(&T,), S32], a: &T) -> S32 { ret f(a) }
 
   sup A {
     !public
@@ -889,6 +889,33 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
     !public
     fun g(&self) -> S32 { ret call(A::f, self) }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun test_fn() -> S32 {
+    let b = B()
+    ret b.g()
+  }
+)");
+
+// "Self" is replaced by the class it names before the access is analysed, so both checks read it as "A" in "A"'s own
+// blocks, and raised E49 for an override's route ("Self::f(self)" in a default method).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_static_call_of_an_abstract_method_through_self, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    fun g(&self) -> S32 { ret Self::f(self) }
   }
 
   sup B ext A {
