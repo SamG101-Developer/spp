@@ -1,6 +1,6 @@
 - [analyse::utils module map](analyse-utils-module-map.md) — 2026-09-28 reorg + 2026-10-16 regrouping old→new homes
 - [IMPORT_UTILS convention](import-utils-macro-convention.md) — utils as module::F, errors unqualified
-- [Scope symbol family duplication](scope-symbol-family-duplication.md) — one member per kind (symmetric), shared bodies; FindTypeSymbol kept apart
+- [Scope symbol family duplication](scope-symbol-family-duplication.md) — a member per kind where used (unused dropped 2026-12-21), shared bodies; FindTypeSymbol kept apart
 - [ScopeDefinedIn can dangle](scope-defined-in-can-dangle.md) — resolve through LinkedScope
 - [Same-scope shadowing](spp-same-scope-shadowing.md) — lets declare at their position each walk (M2); hide on entry, reveal on exit; $_dst_ temps; is bindings declared only where their match holds
 - [Parameters declared through a mock let](parameters-declared-through-a-mock-let.md) — let-statement checks run for params too; skip DeclaresParameter, TokLet is never null

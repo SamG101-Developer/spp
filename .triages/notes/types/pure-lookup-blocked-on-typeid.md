@@ -33,7 +33,7 @@ Hook calls went from about 2,600 to 588, none of them from keying. The rest are 
 
 **How to apply:** if a raw `FindTypeSymbol` caller starts getting null where it used to get an instance, it needs `FindOrMakeTypeSymbol`. Reading a type to use it is an instantiation point; looking one up is not. The last `check_abstract` stage gate is deliberate: codegen can't instantiate.
 
-**TypeId migration, 2026-09-29.** Instances are filed by `TypeId` (`ArgsId`, `Instances`, `GenericSubstitution`). `SameType`/`Assignable` identity is `SameId` (`Scope::TypeIdOfSymbol`). `TypeIdOf` is cached per node, per scope, under `TypeLookupGeneration` and the stamp. Nested args and variant members are one `Id` word (`PushId`/`PushTypePart`); an unresolved part stays inlined so `HasUnresolved` propagates.
+**TypeId migration, 2026-09-29.** Instances are filed by `TypeId` (`ArgsId`, `Instances`, `GenericSubstitution`). `SameType`/`Assignable` identity is `SameId` (`Scope::TypeIdOfSymbol`); both since gone, `SameType` folded into `TypeEq` (2026-12-21). `TypeIdOf` is cached per node, per scope, under `TypeLookupGeneration` and the stamp. Nested args and variant members are one `Id` word (`PushId`/`PushTypePart`); an unresolved part stays inlined so `HasUnresolved` propagates.
 - Kept by design: stamps, the caches and generations, `InstanceIdentityKey` (now the args half of a TypeId), and `ReadSelfPair`.
 - A memoised TypeId→TypeId substitution needs a TypeId-headed type, not an AST; that is the next foundation, not part of the migration.
 

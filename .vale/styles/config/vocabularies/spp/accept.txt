@@ -46,6 +46,7 @@ Todo
 [Mm]onomorphis(e|es|ed|ing|ation)
 [Mm]ultiprecision
 [Mm]utex[es]?
+[Nn]amespaced?
 [Nn]amespaces?
 [Oo]ptionals
 [Pp]arameterization
