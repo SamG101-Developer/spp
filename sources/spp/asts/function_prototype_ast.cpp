@@ -305,7 +305,7 @@ auto spp::asts::FunctionPrototypeAst::Stage1_PreProcess(
   const auto needs_generation = genex::none_of(ctx_members, [&mock_class_name](auto const &x) {
     auto const *const cls = x->template To<ClassPrototypeAst>();
     auto const *const last = cls != nullptr ? cls->Name->LastTypePart() : nullptr;
-    return last != nullptr and last->Name == mock_class_name->Name;
+    return last != nullptr and last->NameId() == mock_class_name->NameId();
   });
 
   if (needs_generation) {
