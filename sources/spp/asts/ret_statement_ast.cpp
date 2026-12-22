@@ -253,7 +253,7 @@ auto spp::asts::RetStatementAst::EmitReturn(
   // "gen"), with nothing to give back. "gen" itself leaves through here too.
   RaiseIf<SppGenOnceFinishesWithoutYieldingError>(
     meta.EnclosingFnKind == meta::FnKind::kOnce and
-    AstAs<RetStatementAst>(&site) != nullptr, ERR_ARGS(site));
+    site.To<RetStatementAst>() != nullptr, ERR_ARGS(site));
 
   // Inside a coroutine, "ret" ends the generator rather than
   // returning anything (stage 7 rejects one carrying a value),
