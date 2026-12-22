@@ -72,6 +72,8 @@ Todo
 [Tt]oolchains?
 [Tt]uples?
 [Uu]nary
+[Uu]nstaged?
+[Uu]ntracked
 [Uu]ntaken
 [Uu]serspaces?
 [Uu]noptimised

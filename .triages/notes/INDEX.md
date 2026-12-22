@@ -68,6 +68,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Every codegen part has a benchmark](build/every-codegen-part-has-a-benchmark.md) — new AST with codegen or codegen module: a `covers` entry or exempt.txt reason; pre-commit checks
 - [long-function instructions vary](build/compile-bench-long-function-instructions-vary.md) — cachegrind count swings 5-9% per run (LLVM trimLocationRanges); judge by counters or cg_diff
 - [std tests can't see unreachable](build/std-tests-cannot-see-unreachable.md) — spp test defaults to rel+LTO (`-m dev` keeps it); virtual base, no prior call
+- [Local review before push](build/local-review-before-push.md) — pr-review-local skill: CI's review prompt on the local diff; run before a branch's first push
 
 ## Areas (open the area's INDEX.md when the work touches it)
 - [Toolchain](toolchain/INDEX.md) — GCC/clang C++20 module bugs and workarounds, LLVM wrapper module, linters (21)
