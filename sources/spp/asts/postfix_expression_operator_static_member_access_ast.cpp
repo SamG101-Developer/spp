@@ -115,6 +115,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Clone() const ->
     AstClone(Name));
   p->_LhsTypeSymbol = _LhsTypeSymbol;
   p->_LhsNsScope = _LhsNsScope;
+  p->_IsWrittenOnSelf = _IsWrittenOnSelf;
   return p;
 }
 
@@ -161,7 +162,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
     //  expected type picks one with a body ("let g: FunRef[(&A, S32),
     //  S32] = A::f"). Raise here only when every overload is abstract,
     //  and check the picked one where an expected type picks it.
-    if (not IsCalleeOfCall() and not Lhs->As<TypeAst>()->IsSelfType() and not _LhsTypeSymbol->IsGn()) {
+    if (not IsCalleeOfCall() and not IsWrittenOnSelf() and not _LhsTypeSymbol->IsGn()) {
       if (auto const *const proto = AbstractOverloadOf(InferTypeRef(sm, meta)); proto != nullptr) {
         Raise<SppFunctionCallAbstractFunctionError>(ERR_ARGS(*proto, *this));
       }

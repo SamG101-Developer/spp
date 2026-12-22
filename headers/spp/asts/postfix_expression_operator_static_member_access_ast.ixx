@@ -63,9 +63,16 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
   auto LeaveReceiverToCall(const bool left) -> void { _IsReceiverLeftToCall = left; }
   SPP_ATTR_NODISCARD auto IsReceiverLeftToCall() const -> bool { return _IsReceiverLeftToCall; }
 
+  /// Mark the type left-hand-side as written "Self" ("Self::f"), which its
+  /// analysis replaces with the type it names: each class reads it as its
+  /// own, so an abstract method named through it is the override.
+  auto MarkWrittenOnSelf() -> void { _IsWrittenOnSelf = true; }
+  SPP_ATTR_NODISCARD auto IsWrittenOnSelf() const -> bool { return _IsWrittenOnSelf; }
+
 private:
   bool _IsCalleeOfCall = false;
   bool _IsReceiverLeftToCall = false;
+  bool _IsWrittenOnSelf = false;
 
   /// The type a type left-hand-side names, or the type it forwards
   /// to when the member is reached that way ("_Resolve").

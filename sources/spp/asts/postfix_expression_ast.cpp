@@ -142,6 +142,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
       // A call's static receiver written without the arguments it needs ("Vec" in "Vec::from(&[1, 2])") is left for
       // the call, which has the arguments to infer it from ("InferTemplateReceiver"), and analyses this again.
       auto *const access = Op->To<PostfixExpressionOperatorStaticMemberAccessAst>();
+      if (access != nullptr and temp_lhs->IsSelfType()) { access->MarkWrittenOnSelf(); }
       try {
         temp_lhs = type_resolution::AnalyseWrittenType(*temp_lhs, sm, meta);
       }

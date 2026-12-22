@@ -399,11 +399,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // ("A::f(&b)"), it is the abstract method itself.
   if (_OverloadInfo->Proto->AbstractAnnotation != nullptr and not _DynSlot.has_value()) {
     auto const *const callee = Lhs != nullptr ? Lhs->To<PostfixExpressionAst>() : nullptr;
-    auto const *const named = callee != nullptr
-      and callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr
+    auto const *const access = callee != nullptr
+      ? callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>()
+      : nullptr;
+    auto const *const named = access != nullptr and not access->IsWrittenOnSelf()
       ? callee->Lhs->To<TypeAst>()
       : nullptr;
-    auto const *const named_sym = named != nullptr and not named->IsSelfType()
+    auto const *const named_sym = named != nullptr
       ? sm.CurrentScope->FindTypeSymbol(FromPtr(named))
       : nullptr;
     RaiseIf<SppFunctionCallAbstractFunctionError>(
