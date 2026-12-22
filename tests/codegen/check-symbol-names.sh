@@ -7,13 +7,15 @@
 # functions that a backtrace, a debugger or the linker cannot tell apart. A
 # program of two modules with each shape that once mangled alike: methods of
 # one signature on different types, in this module and another; static
-# methods of one name in blocks extending one type; overloads differing only
-# in their return; a generic method; a variadic function instantiated over
-# different packs; constants of one name in two blocks over one type; and
-# comp generic functions, one given a string holding "$h". Asserts:
+# methods of one name in blocks over two instances of one type; overloads
+# differing only in their return; a generic method; a variadic function
+# instantiated over different packs; constants of one name in blocks over
+# different types and over two instances of one type; comp generic
+# functions; and a generic bound to a function named "h", whose "$h" mock
+# puts a "$h" in the readable name. Asserts:
 #   - no function or constant in any module's IR was renamed (".N");
 #   - a method's symbol names its type ("main::A::h", "other::B::h");
-#   - a debug-info name drops only the hash: the last "$h", not one in a value;
+#   - a debug-info name drops only the hash: the last "$h", not the mock's;
 #   - the program prints what each call returns.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-symbol-names.sh [path/to/spp]
@@ -61,6 +63,14 @@ sup [T] W[T] {
 sup W[Bool] {
   !public
   cmp t: [S32; 2_uz] = [5_s32, 6_s32]
+  !public
+  fun s() -> S32 { ret 9_s32 }
+}
+sup W[S32] {
+  !public
+  cmp t: [S32; 2_uz] = [3_s32, 4_s32]
+  !public
+  fun s() -> S32 { ret 10_s32 }
 }
 
 fun k() -> S32 { ret 8_s32 }
@@ -70,23 +80,26 @@ fun f[cmp n: USize]() -> USize { ret n }
 
 fun count[..Ts](..ts: Ts) -> USize { ret 0_uz }
 
-fun tag[cmp s: Str]() -> USize { ret 0_uz }
+fun pick[F](f: F) -> USize { ret 0_uz }
 
 fun main() -> Void {
   let a: S32 = k()
   let b: Bool = k()
   let w = W[S32](t=0_s32)
-  let has = A::t.contains(&2_s32) and W[Bool]::t.contains(&6_s32)
+  let has = A::t.contains(&2_s32) and W[Bool]::t.contains(&6_s32) and W[S32]::t.contains(&4_s32)
   std::console::println("{} {} {} {}", A::h(), B::h(), other::A::h(), other::B::h())
   std::console::println("{} {} {} {} {} {}", a, b, w.get(), f[1_uz](), f[2_uz](), has)
-  std::console::println("{} {} {}", count(1_s32), count(1_s32, true), tag["$h"]())
+  std::console::println("{} {} {}", count(1_s32), count(1_s32, true), pick(B::h))
+  std::console::println("{} {}", W[Bool]::s(), W[S32]::s())
 }
 SPP
 
 if build_project "symbol names" "${project}" dev; then
     ir=("$(dirname "${OBJ}")")
+    # A function-as-value thunk ends ".as_value.<8 hex>", all digits at times.
     renamed="$(find "${ir[@]}" -name '*.ll' ! -name lto.ll -exec cat {} + \
-        | grep -o -E '^(define [^@]*|declare [^@]*|)@"[^"]*::[^"]*\.[0-9]+"' | sort -u)"
+        | grep -o -E '^(define [^@]*|declare [^@]*|)@"[^"]*::[^"]*\.[0-9]+"' \
+        | grep -v -F '.as_value.' | sort -u)"
     if [[ -n "${renamed}" ]]; then
         fail "symbols renamed apart by LLVM: ${renamed//$'\n'/ | }" "${project}/build.log"
     else
@@ -104,16 +117,16 @@ if build_project "symbol names" "${project}" dev; then
         ok "each method's symbol names its type"
     fi
 
-    di_name="DISubprogram(name: \"main::tag[s=\\22\$h\\22]\""
-    if find "${ir[@]}" -name '*.ll' ! -name lto.ll -exec cat {} + | grep -q -F "${di_name}"; then
-        ok "a debug-info name keeps a \"\$h\" in a comp value"
+    di_name="DISubprogram(name: \"main::pick[F=\$h]\""
+    if find "${ir[@]}" -name '*.ll' ! -name lto.ll -exec cat {} + | grep -F "${di_name}" > /dev/null; then
+        ok "a debug-info name keeps the \"\$h\" of a function's mock"
     else
-        fail "no debug-info name \"main::tag[s=\"\$h\"]\" (cut at the wrong \"\$h\")" "${project}/build.log"
+        fail "no debug-info name \"main::pick[F=\$h]\" (cut at the wrong \"\$h\")" "${project}/build.log"
     fi
 
     run_exe "${EXE}" "${project}/run.log"
     rc="${RC}"
-    expected=$'1 2 3 4\n8 true 7 1 2 true\n0 0 0'
+    expected=$'1 2 3 4\n8 true 7 1 2 true\n0 0 0\n9 10'
     if (( rc != 0 )); then
         fail "run: exit ${rc}" "${project}/run.log"
     elif [[ "$(cat "${project}/run.log")" != "${expected}" ]]; then

@@ -1,7 +1,7 @@
 ---
 name: generic-inference-engine-shape
 description: "GenericSolver: two constructors, given layers, equations and evidence, one matcher, worklist solve; the shared helpers new inference sites hook into (I5, 2026-11-19)"
-updated: 2026-11-27
+updated: 2026-12-22
 ---
 
 Inference is `generic_inference::GenericSolver` (since 2026-09-28; `InferGnArgs`, `GenericBindingSet`, `NameGnArgs` and
@@ -79,9 +79,9 @@ Re-reading a comp value while `U32`'s own alias is resolving (stage 4) crashed, 
   (`ReadVarSymbolTypes(..., self_type)`). Calling `FindEnclosingSelfType` per subtree scope segfaulted.
 
 **Variadic comp packs:** `VariableSymbol::IsVariadic` mirrors `TypeSymbol::IsVariadic`. It is set in
-`GenericParameterAst`, copied onto bindings in `RegisterGnTypeSymbol`/`RegisterGnCompSymbol`, and read by `IsCompPack`
-so a lone `A[n]` forwards the pack. A comp parameter's placeholder `cmp` global is typed from the symbol, not from
-`CompType`, because a pack holds a tuple.
+`GenericParameterAst`, copied onto bindings in `RegisterGnTypeSymbol`/`RegisterGnCompSymbol`, and read by `packs`
+(`IsGn() and IsVariadic`) so a lone `A[n]` forwards the pack. A comp parameter's placeholder `cmp` global is typed from
+the symbol, not from `CompType`, because a pack holds a tuple.
 
 **Test-writing:** unsuffixed literals are `S32` and never adapt (`n + 1` for a `USize` n is E51). Destructuring a
 generic class with no arguments (`let A(..) = x`) infers from the value since 2026-11-19

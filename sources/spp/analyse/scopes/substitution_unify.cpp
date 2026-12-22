@@ -25,10 +25,14 @@ namespace spp::analyse::scopes {
 
   namespace {
     /// What every step of one unification reads: the bindings made
-    /// so far, and whether variants are checked.
+    /// so far, whether variants are checked, and whether constraints
+    /// are, read where each side is written.
     struct Ctx {
       GenericSubst &Bindings;
       bool CheckVariant;
+      bool CheckConstraints;
+      Scope const &Given;
+      Scope const &Declared;
     };
   }
 
@@ -42,9 +46,15 @@ namespace spp::analyse::scopes {
   /// one bound after it ("sup [T: Add[U], U]") included. A pack's hold for each element, the pack bound to each in
   /// turn. The type is read to be used ("TypeRef::FindOrMake"), so made if it is not yet: one that cannot be read
   /// meets nothing. Failing, the bindings are kept: a match that fails is still read ("GenericSolver::_Match" on a
-  /// bare parameter, whose constraints are reported later).
+  /// bare parameter, whose constraints are reported later). "settled_only" skips a parameter whose constraints still
+  /// name a parameter once read, which a binding made later may settle.
   static auto TypeBindingsMeetConstraints(
-    sc::GenericSubst const &bindings, Scope const &given_scope, Scope const &declared_scope) -> bool;
+    sc::GenericSubst const &bindings, Scope const &given_scope, Scope const &declared_scope,
+    bool settled_only = false) -> bool;
+
+  /// Whether the bindings one choice made so far (a variant member) meet the type constraints they settle, so that
+  /// one breaking a constraint is undone and the next choice tried. The rest are checked once the match is whole.
+  static auto ChoiceMeetsConstraints(Ctx const &ctx) -> bool;
 
   /// The variadic parameter a declared value is, if it is one: a pack the rest of a list is gathered into.
   static auto PackParamOf(sc::TypeId declared) -> std::uint64_t;
@@ -81,7 +91,8 @@ auto spp::analyse::scopes::Bind(const std::uint64_t param_id, const sc::GnId giv
 }
 
 auto spp::analyse::scopes::TypeBindingsMeetConstraints(
-  sc::GenericSubst const &bindings, Scope const &given_scope, Scope const &declared_scope) -> bool {
+  sc::GenericSubst const &bindings, Scope const &given_scope, Scope const &declared_scope,
+  const bool settled_only) -> bool {
   // Each constraint as the bindings read it: written in the declaring
   // group's terms, so a parameter it names is the one bound opposite it.
   // One the bindings leave as written is read as written.
@@ -101,15 +112,28 @@ auto spp::analyse::scopes::TypeBindingsMeetConstraints(
     return ref.Symbol != nullptr and spp::analyse::utils::type_compare::UnmetConstraint(
       read_through(param, with), ref, false, declared_scope, given_scope) == nullptr;
   };
+  const auto settled = [&](sc::TypeSymbol const &param) {
+    return genex::all_of(param.TypeConstraints, [&](auto const &constraint) {
+      const auto written = declared_scope.TypeIdOf(*constraint);
+      return written != nullptr and not sc::DoesTypeIdNameAnyGnParams(sc::SubstituteTypeId(written, bindings));
+    });
+  };
   return not bindings.Any([&](const std::uint64_t param_id, const sc::GnId id) {
     if (id.IsComp()) { return false; }
     auto const *const param = sc::FindGnTypeParamById(param_id);
     if (param == nullptr or param->TypeConstraints.empty()) { return false; }
+    if (settled_only and not settled(*param)) { return false; }
     if (not param->IsVariadic) { return not holds(*param, id.Type, bindings); }
     return genex::any_of(sc::HeaderOf(id.Type).PackElements, [&](const sc::TypeId element) {
       return not holds(*param, element, bindings.With(param_id, element));
     });
   });
+}
+
+auto spp::analyse::scopes::ChoiceMeetsConstraints(Ctx const &ctx) -> bool {
+  // Comp constraints are left for the end: an atom naming a parameter not
+  // yet bound reads as unmet ("JudgeAtom").
+  return not ctx.CheckConstraints or TypeBindingsMeetConstraints(ctx.Bindings, ctx.Given, ctx.Declared, true);
 }
 
 auto spp::analyse::scopes::CompBindingsMeetConstraints(
@@ -238,7 +262,7 @@ auto spp::analyse::scopes::Unify(sc::TypeId given, sc::TypeId declared, Ctx &ctx
   if (ctx.CheckVariant and d.IsVariant and not (pattern_has_pack and g.IsVariant)) {
     for (const auto member : d.VariantMembers) {
       auto saved = ctx.Bindings;
-      if (Unify(sc::BareOf(given), member, ctx)) { return true; }
+      if (Unify(sc::BareOf(given), member, ctx) and ChoiceMeetsConstraints(ctx)) { return true; }
       ctx.Bindings = std::move(saved);
     }
   }
@@ -259,7 +283,7 @@ auto spp::analyse::scopes::Unify(sc::TypeId given, sc::TypeId declared, Ctx &ctx
         for (auto i = 0uz; i < g.VariantMembers.size() and not found; ++i) {
           if (used[i]) { continue; }
           auto saved = ctx.Bindings;
-          if (Unify(g.VariantMembers[i], member, ctx)) { used[i] = found = true; }
+          if (Unify(g.VariantMembers[i], member, ctx) and ChoiceMeetsConstraints(ctx)) { used[i] = found = true; }
           else { ctx.Bindings = std::move(saved); }
         }
         if (not found) { return false; }
@@ -303,7 +327,9 @@ auto spp::analyse::scopes::UnifyTypeIds(
   const bool check_variant,
   const bool check_constraints)
   -> bool {
-  auto ctx = Ctx{.Bindings = bindings, .CheckVariant = check_variant};
+  auto ctx = Ctx{
+    .Bindings = bindings, .CheckVariant = check_variant, .CheckConstraints = check_constraints,
+    .Given = given_scope, .Declared = declared_scope};
   return Unify(given, declared, ctx) and (not check_constraints or (
     TypeBindingsMeetConstraints(bindings, given_scope, declared_scope) and CompBindingsMeetConstraints(bindings)));
 }

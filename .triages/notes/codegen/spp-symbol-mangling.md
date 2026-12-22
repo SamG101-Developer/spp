@@ -1,7 +1,7 @@
 ---
 name: spp-symbol-mangling
 description: "Function symbols are \"path::Owner::name[gns]$h<fnv64>\", constants \"path::<sup header>::name\"; a name taken twice is an ICE, not LLVM's .1 rename; closures \"<enclosing>::{closure#N}$h...\""
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 `MangleFnName` (`codegen/llvm_mangle.cpp`) returns a readable part, then `$h` and 16 hex digits of FNV-1a over an
@@ -21,13 +21,14 @@ placeholder, one per instantiation) also gets the bound generics and a hash. Two
 rather than raise: placeholders (the value is among the bindings) and function mocks (zero `{ptr, ptr}`, one per
 `sup` block an overload is written in). Headers are not unique: `sup A { fun f }` twice is legal.
 
-Comp keys in names hold no counter or address: a parameter is `C<where declared>.<name>`, a member constant
-`M<type>.<name>`. No fallback writes a placeholder (`?`, empty): those paths are ICEs.
+Comp keys in names hold no counter or address: a parameter is `C<module>.<name>` (`MangleModName` drops function and
+`sup` scopes, so `f[cmp n]` and `g[cmp n]` share `Cmain.n`; the rest of the identity keeps them apart), a member
+constant `M<type>.<name>`. No fallback writes a placeholder (`?`, empty): those paths are ICEs.
 
 `FunctionPrototypeAst` and `CmpStatementAst` raise an ICE when the name is already in the module. LLVM would rename
 the second `.1`, which hid real collisions until 2026-12-21: methods of one signature on different types, return-type
 overloads each making their own mock class and constant (a pointer-comparing guard), variadic instances over
-different packs (`BoundGns` skipped `BoundPack` bindings), and comp generic placeholders. `tests/codegen/check-
+different packs (`BoundGns` skipped pack bindings), and comp generic placeholders. `tests/codegen/check-
 symbol-names.sh` asserts no `.N` symbol in any module's IR.
 
 Three places cut the hash off a mangled name: `MangleClosureName`, the debug-info name in `codegen/llvm_debug.cpp`,

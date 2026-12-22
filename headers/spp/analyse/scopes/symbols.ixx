@@ -333,7 +333,7 @@ SPP_EXP_CLS enum class spp::analyse::scopes::VariableKind {
 
 /// What a type symbol names, the counterpart of "VariableKind".
 /// Whether a generic is bound, and to what, is still read off
-/// its "LinkedScope" and "BoundTypeVal" - a binding to another
+/// its "LinkedScope" and "BoundTypeId" - a binding to another
 /// generic behaves like an unbound one, which no kind captures.
 SPP_EXP_CLS enum class spp::analyse::scopes::TypeKind {
   Cls, // A class, or an instantiation of one.
@@ -857,8 +857,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
 
   /// Whether this is a binding of a generic type parameter, whichever way it
   /// holds what it binds: a link to a symbol (a type, or another parameter),
-  /// "Self" or a spelling with nothing to link to ("BoundTypeVal"), or a
-  /// pack's list ("BoundPack"). The one way to ask; the fields are only set.
+  /// or an identity with nothing to link to ("BoundTypeId": "Self", or a
+  /// pack's list). The one way to ask; the fields are only set.
   /// "VariableSymbol::IsBound" for comp generics.
   SPP_ATTR_NODISCARD auto IsBound() const -> bool;
 

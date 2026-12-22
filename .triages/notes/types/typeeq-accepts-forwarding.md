@@ -1,10 +1,11 @@
 ---
 name: typeeq-accepts-forwarding
 description: "Since 2026-09-28 TypeEq IS identity and Assignable(target, value) carries forwarding/variants/&mut→&/mocks; before that TypeEq accepted &Single[S32] for &S32 and needed calling both ways"
+updated: 2026-12-22
 ---
 
 On 2026-09-28 (audit F3), `type_compare` was split into two predicates:
-- **`TypeEq`** is symmetric identity (`SameType`). Conventions must match exactly, arguments compare invariantly, and `!` equals only `!`.
+- **`TypeEq`** is symmetric identity. Conventions must match exactly, arguments compare invariantly, and `!` equals only `!`.
 - **`Assignable(target, value)`** keeps every looseness the old `TypeEq` had:
   - `!` fits anywhere;
   - `&mut` is accepted for `&`;

@@ -1,7 +1,7 @@
 ---
 name: scope-symbol-family-duplication
 description: "Scope's symbol API keeps one member per kind per family (symmetric); bodies are shared where they were copies; FindTypeSymbol stays its own"
-updated: 2026-12-03
+updated: 2026-12-22
 ---
 
 `Scope` (`sources/spp/analyse/scopes/scope.cpp`) declares six near-identical families, one member per symbol kind
@@ -23,8 +23,8 @@ identical ones (`Rem*`, `Has*`, `FindInSupScopesByName*`) can be consolidated sa
 other's bodies: `Has*` are `Find* != nullptr`, `GetAll*Symbols` call one file-local `AllSymbols` (a table member
 pointer), the var and type `Add*CheckConflict` share `RaiseIfDuplicate`, and the sup search is the
 `FindInSupScopesByName` template. Still separate on purpose: `FindTypeSymbol` (namespace shift, instances),
-`FindVarSymbol` (alias, stamped identity), `AddNsSymbolCheckConflict` (exclusive, no prelude rule).
+`FindVarSymbol` (alias, stamped identity).
 
-**Unused members stay (maintainer, 2026-10-16):** `AddNsSymbolCheckConflict`, `RemNsSymbol` and `HasTypeSymbol` have no
-callers, but are kept so each family has one member per kind ("leave them (api symmetric)"). Don't propose removing a
-family member just because it is unused.
+**Unused members were removed (maintainer, 2026-12-21):** `AddNsSymbolCheckConflict`, `RemNsSymbol` and
+`HasTypeSymbol` had no callers and went in the type-system reduction (`a4aed327`), reversing the 2026-10-16 decision
+to keep them for symmetry ("leave them (api symmetric)").

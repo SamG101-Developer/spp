@@ -77,9 +77,9 @@ namespace spp::codegen::mangle {
 
   /// A comp identity ("CompKey") written out, for a value that builds no ast
   /// to print (an opaque one): a value as its literal ("V2_uz"), a comp
-  /// parameter by where it is declared and its name ("Cmain::f.n"), a pack
-  /// ("P(V1_uz, Cmain::f.n)"), an operation over two of them
-  /// ("(Cmain::f.n + V1_uz)"), a constant named through a type
+  /// parameter by its module and name ("Cmain.n"), a pack
+  /// ("P(V1_uz, Cmain.n)"), an operation over two of them
+  /// ("(Cmain.n + V1_uz)"), a constant named through a type
   /// ("M<type>.name", the type as "MangleTypeId" writes it), or anything else
   /// as its spelling, length-prefixed ("O5:x.y()"). None is a counter or an
   /// address, so a symbol reads the same however much was compiled before it.

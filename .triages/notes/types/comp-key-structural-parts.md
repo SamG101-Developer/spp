@@ -1,7 +1,7 @@
 ---
 name: comp-key-structural-parts
 description: A comp value without a structural CompKey part is Opaque, keyed by its spelling: unifies only with the same spelling, never rewritten; arrays got Part::Array 2026-11-22, objects still opaque
-updated: 2026-12-12
+updated: 2026-12-22
 ---
 
 `RawCompKey` (`sources/spp/analyse/scopes/scope.cpp`) gives a comp value a structural key only for the shapes it knows:
@@ -28,6 +28,7 @@ Before 2026-11-22 arrays were `Opaque` too, which is how all three were found. O
 **Why:** a spelling is not a value, and the type system compares comp arguments by key.
 
 **How to apply:** a new comp-value shape that must unify, substitute or compare by value needs a part in all of
-`CompKey::Part` plus an `Of*` constructor, `RawCompKey`, `UnifyCompIds`, `RewriteCompId`, `CompAstOf` and
-`IsValueCompId`. Copy `Part::Array`, which shares the tuple's case labels. A shape `type_predicates::AnyCompPart` doesn't walk
-is also invisible to `DoesTypeNameAGnParam` (E65 on the `sup`) and to stamping.
+`CompKey::Part` plus an `Of*` constructor, `RawCompKey`, the comp `Unify` (`substitution_unify.cpp`), `RewriteCompId`,
+`CompAstOf` and `IsValueCompId`. Copy `Part::Array`, which shares the tuple's case labels. A shape
+`type_predicates::AnyCompPart` doesn't walk is also invisible to `DoesTypeNameAGnParam` (E65 on the `sup`) and to
+stamping.

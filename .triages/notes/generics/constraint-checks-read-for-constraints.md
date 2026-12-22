@@ -1,7 +1,7 @@
 ---
 name: constraint-checks-read-for-constraints
 description: "A constraint check reads its type to use it, so TypeRef::FindOrMake makes it (blocks attached on read); the 10-09 TypeId refactor used the pure Of and counted 'no type' as met"
-updated: 2026-12-01
+updated: 2026-12-22
 ---
 
 "Does `X` meet `C`" is answered from `X`'s made scope: `UnmetConstraint` reads its attached blocks
@@ -12,8 +12,8 @@ made (`monomorphization::InstantiateForScope`). Two identities are not made:
 - a template over its own parameters (its `GnSelfId`, `Sortable[T=T]`, `Var[Variants]`): the template itself. Making
   it as an instance gave an open pack instance that reached codegen (ICE "unhandled type key tag: 11").
 
-`BindType` and `generic_inference`'s argument check read through it. A type that still cannot be read meets nothing
-(`BindType`), and is an ICE in the argument check.
+`TypeBindingsMeetConstraints` (`substitution_unify.cpp`) and `generic_inference`'s argument check read through it. A
+type that still cannot be read meets nothing (`TypeBindingsMeetConstraints`), and is an ICE in the argument check.
 
 **Why:** before 2026-10-09 the check took `TypeRef::Of(type_ast)`, which makes on read. The TypeId refactor
 (`fbd9d6d6`, `c527da04`) moved it to `BindType` with the pure `TypeRef::Of(TypeId)` and added `ref.Symbol ==

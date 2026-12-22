@@ -1,7 +1,7 @@
 ---
 name: pure-lookup-blocked-on-typeid
 description: "Why Scope lookups still instantiate (OnInstantiationMissing): 90% of hook hits come from InstanceIdentityKey, and a structural key needs defaults/aliases applied first - i.e. TypeId (audit F6)"
-updated: 2026-09-28
+updated: 2026-12-22
 ---
 
 Measured 2026-09-28 while attempting audit F5 ("pure lookup"). One std compile fires `Scope::OnInstantiationMissing` about 2,600 times, all successfully.
@@ -23,7 +23,7 @@ Related: F3 exposed that "S32 or Bool" and "Bool or S32" were two instances. Var
 
 Hook calls went from about 2,600 to 588, none of them from keying. The rest are `RelaxedTypeEq` on sup attach, and `Assignable`/`TypeEq` in `SameSignature`, `CheckDoubleExtension` and constraints; those need symbols.
 
-`TypeEq` by key is blocked on `Self`: `SameType` reads `Self` as the other side's class, while a key uses the spelling.
+`TypeEq` by key is blocked on `Self`: `TypeEq` reads `Self` as the other side's class, while a key uses the spelling.
 
 **Done 2026-09-29.** Lookup is pure: `FindTypeSymbol`/`Canon` answer null for an instantiation not made yet. `FindOrMakeTypeSymbol` (file-local in symbols.cpp, via `MakeOnRead`) is the single place one is made on reading a type. It is used by `TypeRef::Of`, `AliasTarget`, the constraint check and `CreateGenericSym`'s argument binding.
 - Removed: `Canon`'s re-keying guard, and `InstantiateForScope`'s re-entry guard and its swallowed errors.

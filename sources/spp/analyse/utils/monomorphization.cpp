@@ -1477,7 +1477,7 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   auto new_sup_scope = CopyTemplateScope(old_sup_scope, 2uz, false);
   auto *const new_sup_scope_ptr = new_sup_scope.get();
 
-  // A "cmp" on a generic "sup" block mangles to "<module>::<type>::<name>", the type as the block writes it
+  // A "cmp" on a generic "sup" block mangles to "<module>::<sup header>::<name>", the header as the block writes it
   // ("MangleCmpName"), so the block's generic arguments never reach the name, and one written constant is one global
   // however many instantiations name it. The copy above therefore has to be undone for the llvm record specifically, or stage 10 -
   // which only ever walks the template - would give storage to a symbol that "Atom[Bool]::mo_release" never resolves

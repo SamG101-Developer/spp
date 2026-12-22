@@ -977,6 +977,35 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// Todo (red): "A::f" as a value is rejected (E49) when any overload of "f" is abstract, not only when the one picked
+//  is: here the expected type picks the overload with a body. See "PostfixExpressionOperatorStaticMemberAccessAst::
+//  _AnalyseTypeMember".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  DISABLED_test_valid_concrete_overload_of_an_abstract_method_as_a_value, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    !virtual_method
+    fun f(&self, a: S32) -> S32 { ret 1 }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+    fun f(&self, a: S32) -> S32 { ret 6 }
+  }
+
+  fun test_fn() -> Void {
+    let g: FunRef[(&A, S32), S32] = A::f
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestAbstract,
   test_valid_default_method_calls_abstract_method_through_self, R"(

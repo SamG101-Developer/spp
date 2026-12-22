@@ -157,6 +157,10 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
     // type ("let g = A::f", "(A::f)(&b)"), nothing resolves it again
     // per receiver, as a call through "Self" or a generic parameter
     // is. Called directly, the call checks the overload it picks.
+    // Todo: any abstract overload rejects the value, even when an
+    //  expected type picks one with a body ("let g: FunRef[(&A, S32),
+    //  S32] = A::f"). Raise here only when every overload is abstract,
+    //  and check the picked one where an expected type picks it.
     if (not IsCalleeOfCall() and not Lhs->As<TypeAst>()->IsSelfType() and not _LhsTypeSymbol->IsGn()) {
       if (auto const *const proto = AbstractOverloadOf(InferTypeRef(sm, meta)); proto != nullptr) {
         Raise<SppFunctionCallAbstractFunctionError>(ERR_ARGS(*proto, *this));

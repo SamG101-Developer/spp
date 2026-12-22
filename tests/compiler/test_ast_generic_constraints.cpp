@@ -695,3 +695,58 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let k: Opt[S32] = g(&Mk())
   }
 )");
+
+// A variant pattern's member that breaks a constraint is not the one taken: the next member is tried. Constraints
+// moved to the end of the match (2026-12-21), so the first member of the right shape won, and "T" bound to
+// "Vec[S32]" failed "Copy" (E78), or the wrong "T" was inferred (E71).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_variant_member_breaking_a_constraint_is_skipped, R"(
+  fun f[T: std::copy::Copy](x: T or Vec[T]) -> Void { }
+
+  fun test_fn() -> Void {
+    f(Vec[S32]::new())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_variant_member_breaking_a_constraint_is_skipped_for_inference, R"(
+  fun g[T: std::copy::Copy](x: T or Vec[T], y: T) -> Void { }
+
+  fun test_fn() -> Void {
+    g(Vec[S32]::new(), 1_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_variant_member_breaking_a_constraint_is_skipped_beside_a_pack, R"(
+  fun f[T: std::copy::Copy, ..Rest](x: T or Rest) -> Void { }
+
+  fun test_fn() -> Void {
+    let v: Str or U8 = 1_u8
+    f(v)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_variant_member_meeting_a_constraint_directly, R"(
+  fun f[T: std::copy::Copy](x: T or Vec[T]) -> Void { }
+
+  fun test_fn() -> Void {
+    f(1_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstGenericConstraints,
+  test_invalid_no_variant_member_meets_a_constraint,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun f[T: std::copy::Copy](x: T or Vec[T]) -> Void { }
+
+  fun test_fn() -> Void {
+    f(Vec[Str]::new())
+  }
+)");
