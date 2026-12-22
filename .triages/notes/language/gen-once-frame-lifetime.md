@@ -6,8 +6,10 @@ updated: 2026-12-22
 
 A `GenOnce` is a `retcon.once` coroutine whose frame is in the caller's stack (N14.16, done 2026-12-22). An
 auto-resumed call (`let v = x.lock()`, `x.fwd_mut()@ = ...`) is a hidden `let mut $once.<uid> = <call>` read by
-`$once.<uid>.res()`, and the frame finishes, running what the body has after its `gen` and dropping what it still
-owns, when that hidden binding ends:
+`$once.<uid>.res()`, and the frame finishes, dropping what the body still owns, when that hidden binding ends. What
+is written after a `gen` is never run: `gen` leaves the body at codegen (`EmitOnceYield`, then `EmitReturn`) and
+`InnerScopeExpressionAst` skips the rest of the block, though stage 7 (`kCoroutine`) raises no E28 for it. The frame
+finishes:
 
 - **By value** (`gen self.v.clone()`): at the end of the statement that read it, like any temporary.
 - **Borrowed** (`gen &self.v`, `gen &local`): when the scope holding the borrow ends ("frame holds loans",
@@ -24,6 +26,7 @@ dropped its locals there, and a borrowed one dropped none of them (a guard leake
 before the borrow was used). SPP-STL moved its locks to closures (`with_lock`, `with_read`/`with_write`, SPP-STL
 #56 and 2026-11-15) for that reason; they can stay.
 
-**How to apply:** a coroutine yielding a borrow may clean up after its `gen`. To release early, put the read in an
-inner block. `check-drops.sh` `gen-once-drops` and `gen-once-edges` check the drop points in dev and rel. Lowering:
-[[retcon-once-split-at-pipeline-start]]; borrow rules: [[temporary-regions-release-loans]].
+**How to apply:** a coroutine yielding a borrow cleans up through its locals' drops (a guard local), never through
+statements after its `gen`, which do not run (`gen &mut self.v` then `self.unlock()` never unlocks). To release early,
+put the read in an inner block. `check-drops.sh` `gen-once-drops` and `gen-once-edges` check the drop points in dev and
+rel. Lowering: [[retcon-once-split-at-pipeline-start]]; borrow rules: [[temporary-regions-release-loans]].

@@ -247,6 +247,14 @@ auto spp::asts::RetStatementAst::EmitReturn(
   codegen::EmitTemporaryDrops(meta.TemporaryBase, sm, meta, ctx);
   codegen::EmitScopeExit(*meta.EnclosingFnScope->Parent, sm, meta, ctx, owned);
 
+  // A "GenOnce" gives back what it yields, and its "gen" leaves the body
+  // (the rest of a block after one is not generated): a "ret" generated
+  // there is on a path that never yielded ("case c { ret }" before the
+  // "gen"), with nothing to give back. "gen" itself leaves through here too.
+  RaiseIf<SppGenOnceFinishesWithoutYieldingError>(
+    meta.EnclosingFnKind == meta::FnKind::kOnce and
+    AstAs<RetStatementAst>(&site) != nullptr, ERR_ARGS(site));
+
   // Inside a coroutine, "ret" ends the generator rather than
   // returning anything (stage 7 rejects one carrying a value),
   // so it leaves the body the same way running off the end

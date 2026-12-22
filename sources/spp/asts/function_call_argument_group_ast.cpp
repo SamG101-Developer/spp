@@ -41,6 +41,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.unary_expression_ast;
+import spp.asts.unary_expression_operator_ast;
 import spp.asts.unary_expression_operator_async_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.mixins.orderable_ast;

@@ -462,6 +462,9 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     const auto _fn_guard = MetaGuard(meta, true);
     codegen::BeginFnBody(ctx, *llvm_fn, PosStart());
     meta.EnterFn(FromPtr(Tok.get()), _TrueRetType, _TrueRetType, *sm.CurrentScope);
+    // Not the enclosing coroutine's: a "ret" here returns from the closure,
+    // rather than joining that coroutine's final block.
+    meta.LlvmGenerator = nullptr;
     const auto closure_temporaries = codegen::TemporaryDepth(ctx);
     meta.TemporaryBase = closure_temporaries;
 
