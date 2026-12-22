@@ -1,6 +1,7 @@
-______________________________________________________________________
-
-## name: pr-review-local description: Run the CI pull-request review (.github/review/prompt.md) locally on this branch's changes before pushing, and report confirmed findings in the terminal. Use when asked to review the branch, review before push, or run the PR review locally.
+---
+name: pr-review-local
+description: Run the CI pull-request review (.github/review/prompt.md) locally on this branch's changes before pushing, and report confirmed findings in the terminal. Use when asked to review the branch, review before push, or run the PR review locally.
+---
 
 # Local pull-request review
 

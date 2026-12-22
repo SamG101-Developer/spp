@@ -41,4 +41,5 @@ process-wide `Uid()` counter, so a symbol involving one depends on how much was 
 invisible.
 
 **How to apply:** a new kind of symbol goes through the mangler and the existing-name check; run
-`tests/codegen/run.sh symbol-names` after touching naming. Related: [[sppc-sibling-repo]], [[mangled-names-may-change]].
+`tests/codegen/run.sh <spp> symbol-names` after touching naming. Related: [[sppc-sibling-repo]],
+[[mangled-names-may-change]].

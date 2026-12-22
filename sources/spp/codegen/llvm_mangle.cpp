@@ -448,7 +448,8 @@ auto spp::codegen::mangle::MangleCmpName(
   // generic block ("monomorphization"), and one block per header, so two
   // blocks over one type ("Arr[T, n]", "Arr[U8, n]") stay apart. A constant
   // read in a scope with bindings (a comp generic parameter's, one per
-  // instantiation) is told apart by them, as a function is.
+  // instantiation) is told apart by them, as a function is, and by its type:
+  // "f[cmp n: Bool or S32]" and "g[cmp n: Bool or U8]" both bind "n=true".
   const auto [owner, ext, gns] = EnclosingSup(owner_scope);
   auto head = Str();
   if (owner != nullptr) {
@@ -458,9 +459,11 @@ auto spp::codegen::mangle::MangleCmpName(
   }
   const auto [gns_identity, gns_readable] = MangleBoundGns(owner_scope);
   const auto name = MangleModName(owner_scope) + head + "::" + cmp_stmt.Name->Val;
-  return gns_identity.empty()
-    ? name
-    : name + gns_readable + std::format("$h{:016x}", utils::strings::Fnv1a64(name + gns_identity));
+  if (gns_identity.empty()) { return name; }
+  auto const *const type_sym = owner_scope.FindTypeSymbol(FromPtr(cmp_stmt.Type.get()));
+  if (type_sym == nullptr) { Ice(cmp_stmt, "a constant's type has no symbol"); }
+  const auto identity = name + gns_identity + "#" + MangleTypeName(ResolveSelf(*type_sym));
+  return name + gns_readable + std::format("$h{:016x}", utils::strings::Fnv1a64(identity));
 }
 
 auto spp::codegen::mangle::MangleFnName(

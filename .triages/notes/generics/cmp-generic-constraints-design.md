@@ -14,8 +14,8 @@ Design decided 2026-11-19 (not yet implemented; full write-up in `.triages/docs_
   wrap-around makes naive arithmetic unsound.
 - Overloads and sups: ordered as type constraints are ([[narrower-overload-wins]], 2026-11-27): the narrower wins a tie,
   equivalent ones are E23/E60, and unordered ones are E52/E60 only where both apply. A predicate joins that order
-  through `Bind` (`CompBindingsMeetConstraints`), with "within" being syntactic implication. The disjointedness fragment
-  of 2026-11-19 is no longer needed.
+  through `UnifyTypeIds` (`CompBindingsMeetConstraints`), with "within" being syntactic implication. The disjointedness
+  fragment of 2026-11-19 is no longer needed.
 - Inference is unchanged (a predicate binds nothing). Packs check per element.
 
 **Why:** the maintainer wants constraints to hold all the way through generic chains (no C++-style late failure in an
