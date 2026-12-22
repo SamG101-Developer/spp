@@ -126,6 +126,7 @@ auto spp::analyse::utils::expr_utils::HoistOnce(
   -> Hoisted {
   if (IsPlace(value, *sm.CurrentScope)) { return {}; }
   auto name = MakeShared<asts::IdentifierAst>(value.PosStart(), Str(uid_prefix) + "." + spp::utils::Uid());
+  name->TakeSpanOf(value);
   // Held by the condition around an "and"'s right operand, if it is made in one ("Scope::TemporaryHome").
   auto var = MakeUnique<asts::LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
   var->DeclareIn = sm.CurrentScope->TemporaryHome();

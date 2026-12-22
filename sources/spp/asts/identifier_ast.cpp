@@ -70,6 +70,11 @@ auto spp::asts::IdentifierAst::OfNameId(
   return Unique<IdentifierAst>(new IdentifierAst(0uz, Str(spp::utils::InternedText(name_id)), name_id));
 }
 
+auto spp::asts::IdentifierAst::TakeSpanOf(Ast const &written) -> void {
+  _Pos = written.PosStart();
+  _ForTok = written.PosEnd() > _Pos ? written.PosEnd() - _Pos : 0;
+}
+
 auto spp::asts::IdentifierAst::MappedFromTok(
   TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst> {
   //

@@ -44,6 +44,11 @@ private:
 public:
   static auto MappedFromTok(TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst>;
 
+  /// Span "written": a name made to stand for an expression as written
+  /// ("expr_utils::HoistOnce") underlines that expression, not its own
+  /// spelling.
+  auto TakeSpanOf(Ast const &written) -> void;
+
   /// A name made from its interned id, at no position, without interning its text again.
   static auto OfNameId(utils::InternedId name_id) -> Unique<IdentifierAst>;
 
@@ -119,7 +124,7 @@ private:
   std::size_t _Pos;
 
   /// The raw tokens the token a mapped name came from covers
-  /// ("MappedFromTok"), which "PosEnd" spans instead of the
+  /// ("MappedFromTok", "TakeSpanOf"), which "PosEnd" spans instead of the
   /// name's own length (a keyword is one raw token, whatever
   /// its length); 0 for a name spelt as written.
   std::size_t _ForTok = 0;
