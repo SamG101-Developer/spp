@@ -106,6 +106,11 @@ auto spp::analyse::utils::aliases::StatementTarget(
   // statement, the generics to attach are from the "type" statement. Add the
   // "attach" to "named" and stick them onto the old type.
   const auto carrier = old_sym->UseTarget();
+  // Its parameters are what its own reading gives it, whichever module was walked first ("type C = B" before
+  // "type B = A", which takes "A"'s).
+  if (carrier->Alias != nullptr and carrier->Alias->Stmt != nullptr) {
+    carrier->Alias->Stmt->ReadTargetEarly(*carrier, sm, meta);
+  }
   auto named = generic_inference::NamedGnArgs(
     *old_type->LastTypePart()->GnArgGroup,
     carrier->GnParams() != nullptr ? *carrier->GnParams() : *GenericParameterGroupAst::NewEmpty(),

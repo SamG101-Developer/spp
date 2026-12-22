@@ -14,3 +14,4 @@
 - [Comp keys fold by intrinsics](comp-key-folds-by-intrinsics.md) — FoldBinaryOp op table; key refuses what the call raises (E90/E91)
 - [Comp key structural parts](comp-key-structural-parts.md) — no part = Opaque spelling: no unify, no rewrite; opaque literals key by AST Equals; arrays keyed (copies for repeats), objects not yet
 - [Aliased constraint scopes after the sweep](aliased-constraint-scope-after-sweep.md) — at stage 4 an alias links its target's template; generic constraint scopes read via TypeRef::Of in SweepSuperScopes
+- [Alias params read on demand](alias-params-read-on-demand.md) — an alias inheriting params is read early (ReadTargetEarly) by an alias reading it first; was E73 by order

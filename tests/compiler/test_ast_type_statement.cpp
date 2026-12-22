@@ -343,3 +343,25 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let x: Both = (Some[S32](val=1), Vec[Inner]::new())
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_alias_taking_parameters_from_an_alias_declared_after_it, R"(
+  type MyVec3 = MyVec2
+  type MyVec2 = MyVec
+  type MyVec[T] = std::vector::Vec[T]
+
+  fun f() -> Void {
+    let v = MyVec3[std::number::S32]::from(&[1, 2, 3])
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_alias_taking_parameters_from_an_alias_declared_after_it_used_as_a_type, R"(
+  type Ints = MyVec2[std::number::S32]
+  type MyVec2 = MyVec
+  type MyVec[T] = std::vector::Vec[T]
+
+  fun f(v: Ints) -> Void { }
+)");

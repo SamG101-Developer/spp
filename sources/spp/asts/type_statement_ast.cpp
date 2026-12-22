@@ -163,10 +163,31 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
   // Skip the class scope, and enter the type statement scope.
   sm.MoveToNextScope();
   SPP_ASSERT(sm.CurrentScope == _Scope);
+  _ReadTarget(sm, meta);
+  sm.MoveOutOfCurrentScope();
+}
+
+auto spp::asts::TypeStatementAst::ReadTargetEarly(
+  TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void {
+  // Read from a clean context, where this statement is written, as "ResolveTargetEarly" resolves it.
+  if (_IsTargetRead or &alias != _AliasSymbol.get()) { return; }
+  auto tm = sm.NewManagerAt(FromPtr(_Scope));
+  const auto _meta_guard = MetaGuard(meta);
+  meta.ResetContext();
+  _ReadTarget(tm, meta);
+}
+
+auto spp::asts::TypeStatementAst::_ReadTarget(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // Once, at stage 3 or earlier on demand ("ReadTargetEarly"); marked first, so an alias cycle reaching it again finds
+  // it under way, and is rejected by the cycle check.
+  IMPORT_UTILS;
+  if (_IsTargetRead) { return; }
+  _IsTargetRead = true;
+
   // "Self" is the enclosing sup's type. This stage comes before that name is qualified, so the "Self" symbol is only a
   // provisional one naming the template ("Box"), and an alias of that is of a generic missing its arguments - "T" is
   // then never inferred, or is filled a second time per instance. The sup's name as written ("Box[T]") carries them,
@@ -215,7 +236,6 @@ auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
     _AliasSymbol->Alias->Params = GnParamGroup;
     _AliasSymbol->Alias->IsParamsFromTarget = true;
   }
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::TypeStatementAst::Stage4_ResolveDeclarations(

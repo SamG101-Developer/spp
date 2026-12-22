@@ -109,6 +109,13 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
   auto ResolveTargetEarly(
     TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
+  /// Read this alias's target now, ahead of its own stage 3: for
+  /// an alias read before it that takes its parameters from it
+  /// ("type C = B" walked before "type B = A"). Only for this
+  /// statement's own alias symbol, and only once.
+  auto ReadTargetEarly(
+    TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void;
+
 private:
   bool _Generated;
   bool _FromUseStatement;
@@ -117,6 +124,16 @@ private:
   /// Whether the target has been resolved ("_ResolveTarget"), at
   /// stage 4 or earlier.
   bool _IsTargetResolved = false;
+
+  /// Whether the target has been read ("_ReadTarget"), at stage 3
+  /// or earlier.
+  bool _IsTargetRead = false;
+
+  /// The target's reading: followed to the class it ends at, and
+  /// the parameters it gives this alias attached. "sm" stands in
+  /// this statement's scope.
+  auto _ReadTarget(
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The target's resolution: its parameters, its analysis where
   /// it is written, flattened by identity, and the alias linked

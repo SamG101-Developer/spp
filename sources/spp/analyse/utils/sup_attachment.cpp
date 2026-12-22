@@ -24,6 +24,7 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
 import spp.asts.identifier_ast;
+import spp.asts.module_prototype_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
@@ -54,6 +55,12 @@ namespace spp::analyse::utils::sup_attachment {
       Opt<Pair<std::size_t, std::size_t>> Clash;
     };
   }
+
+  /// Whether "a" is written before "b": by module path, then position. A choice made in this order (which block an
+  /// error blames) is the same in any module order.
+  static auto WrittenBefore(
+    Scope const *a, Scope const *b)
+    -> bool;
 
   /// Whether a sup block is over a pack: its head names its variadic
   /// parameter ("sup [..Items] Tup[Items]"). A pack only a call binds
@@ -350,16 +357,31 @@ auto spp::analyse::utils::sup_attachment::OrderBlocks(
 
 auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
   Scope &scope) -> void {
-  // The blocks attached at this level, as written ("$" mocks' own are none of them).
+  // The blocks attached at this level, as written ("$" mocks' own are none of them), in the order they are written: the
+  // order they were attached in follows the modules', which a clash's report and choice must not.
   const auto blocks_of = [&] {
-    return scope.DirectSupScopesAsIs()
+    auto blocks = scope.DirectSupScopesAsIs()
       | genex::views::filter([](auto const *s) { return sup_blocks::IsWrittenSupBlock(FromPtr(s->AstNode)); })
       | genex::to<Vec>();
+    genex::actions::sort(blocks, WrittenBefore);
+    return blocks;
   };
   SettleExtClashes(scope, blocks_of());
   const auto blocks = blocks_of();
   SettleStatementClashes(scope, blocks);
   SettleMethodClashes(scope, blocks);
+}
+
+auto spp::analyse::utils::sup_attachment::WrittenBefore(
+  Scope const *a, Scope const *b) -> bool {
+  const auto path_of = [](Scope const &block) {
+    auto const *const mod = block.GetParentModule();
+    auto const *const ast = mod != nullptr ? asts::AstAs<asts::ModulePrototypeAst>(mod->AstNode) : nullptr;
+    return ast != nullptr ? ast->FilePath : Path();
+  };
+  const auto path_a = path_of(*a);
+  const auto path_b = path_of(*b);
+  return path_a != path_b ? path_a < path_b : a->AstNode->PosStart() < b->AstNode->PosStart();
 }
 
 auto spp::analyse::utils::sup_attachment::SettleExtClashes(
