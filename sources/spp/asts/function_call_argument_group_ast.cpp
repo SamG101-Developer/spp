@@ -464,9 +464,19 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
 
     // What a generator or future with no name in the argument holds ("g(&mut x)", "v.iter_mut()") is held by the
     // call, and, given by value to a call making a value that can hold it, by that value's holder ("let c =
-    // id(g(&mut x))").
+    // id(g(&mut x))"). A borrowed argument with no symbol is held below as its own place ("a.items()" is "a" through
+    // the generator), so a pin under that place is held by that borrow, made exclusive if the pin is: held apart, the
+    // two overlap ("a.items().res()").
+    const auto own_conv = sym != nullptr
+      ? ConventionTag::MOV
+      : arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv;
+    const auto own_place = own_conv != ConventionTag::MOV ? regions::PlaceOf(*arg->Val, *sm.CurrentScope) : Nullopt;
+    auto own_exclusive = own_conv == ConventionTag::MUT;
     for (auto loan : PinnedBy(*arg->Val, sm, meta)) {
-      borrows::HoldCallBorrow(loan.Borrowed, loan.IsMut, call_loans, *arg->Val);
+      const auto under_own = own_place.has_value() and loan.Borrowed.Of.has_value()
+        and regions::Relate(*own_place, *loan.Borrowed.Of) != regions::MemRegionRelation::Disjoint;
+      if (under_own) { own_exclusive = own_exclusive or loan.IsMut; }
+      else { borrows::HoldCallBorrow(loan.Borrowed, loan.IsMut, call_loans, *arg->Val); }
       if (arg->Conv != nullptr or not carries()) { continue; }
       loan.Holder = handle_sym;
       loan.Pending = handle_pending;
@@ -482,7 +492,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
         // off one ("&mk().a") is part of the temporary its read makes, which is dropped whole.
         arg->DropsTemporary = drop_utils::FieldReadOffTemporary(*arg->Val, sm, meta) == nullptr
           and drop_utils::IsTemporary(*arg->Val, sm, meta);
-        const auto is_mut = conv == ConventionTag::MUT;
+        const auto is_mut = conv == ConventionTag::MUT or own_exclusive;
         const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope);
         borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, sm);
       }
