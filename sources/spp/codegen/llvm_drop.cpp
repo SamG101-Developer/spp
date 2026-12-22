@@ -14,7 +14,6 @@ import spp.asts.identifier_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.codegen.llvm_alloca;
-import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_coros;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_layout;
@@ -76,22 +75,7 @@ auto spp::codegen::EmitDrop(
   // one abandoned part-way is parked mid-body, and both hold their frame until someone destroys them. The
   // values the frame still owns are dropped by its own destroy edge, at the "gen" it is parked on.
   if (moved.empty() and analyse::utils::type_predicates::IsTypeGenerator(type, *sm.CurrentScope)) {
-    const auto ptr_ty = ctx.Builder.getPtrTy();
-    const auto handle = ctx.Builder.CreateLoad(ptr_ty, ptr, "drop.gen.handle");
-
-    // A handle is null only if it was never assigned one; destroying that would fault.
-    const auto func = ctx.Builder.GetInsertBlock()->getParent();
-    const auto live_bb = llvm::BasicBlock::Create(*ctx.Context, "drop.gen.live", func);
-    const auto done_bb = llvm::BasicBlock::Create(*ctx.Context, "drop.gen.done", func);
-    ctx.Builder.CreateCondBr(ctx.Builder.CreateIsNotNull(handle, "drop.gen.ok"), live_bb, done_bb);
-
-    ctx.Builder.SetInsertPoint(live_bb);
-    const auto coro_destroy = llvm::Intrinsic::getOrInsertDeclaration(
-      ctx.Module.get(), llvm::Intrinsic::coro_destroy);
-    ctx.Builder.CreateCall(
-      coro_destroy, {handle}, CfiGenCallBundles(type, CoroEdge::Destroy, ctx));
-    ctx.Builder.CreateBr(done_bb);
-    ctx.Builder.SetInsertPoint(done_bb);
+    EmitGenDestroy(ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), ptr, "drop.gen.handle"), type, ctx);
     return;
   }
 

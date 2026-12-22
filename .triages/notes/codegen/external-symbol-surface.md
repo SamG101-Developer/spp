@@ -1,7 +1,7 @@
 ---
 name: external-symbol-surface
 description: "What a linked spp program needs from outside its own object, by source: libm, compiler builtins, libatomic, libgcc_s, crt files, libc via sppc"
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 Measured 2026-12-21 with `nm -u` on std's rel test object (x86_64), and on std's dev `lto.ll` run through `llc-23`
@@ -17,7 +17,7 @@ for a few other triples. `sppc_*` imports are left out of these lists.
 - **libc, called by the object itself:** `exit atexit` (`llvm_entry.cpp`), `__stack_chk_fail`, and at O3 also
   `memcpy memmove memset`, which LLVM inserts.
 - **libgcc_s:** `__gcc_personality_v0`, used only by the FFI unwind guard (`llvm_harden_codegen.cpp`). MSVC targets
-  use `__C_specific_handler` there instead.
+  use `__C_specific_handler` there instead (`_except_handler3` on 32-bit x86 MSVC).
 - **libatomic** (`-latomic`): only when `ImportsAtomicLibcalls` finds `__atomic_*` imports. armv5 instead gets
   `__sync_*` from libgcc ([[arm-narrow-atomics-sync-libcall-extension]]).
 - **Added by `cc`:** `Scrt1.o`/`crt1.o`, `crti.o`, `crtn.o`, and gcc's `crtbegin(S).o`/`crtend(S).o`, plus the

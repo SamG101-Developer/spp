@@ -33,7 +33,6 @@ import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_aggregate;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
-import spp.codegen.llvm_coros;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_dyn;

@@ -28,19 +28,15 @@ import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
-import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.LlvmMaterialize;
-import spp.codegen.llvm_alloca;
-import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_coros;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
-import spp.codegen.llvm_variant;
 import spp.lex.tokens;
 import spp.utils.ice;
 import genex;
@@ -160,11 +156,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
-  // The three-step operation for the "res" operation is to
-  // store the potential argument into the send slot of the
-  // env, resume the coroutine, then use the yielded value.
-
-  // Step 0: the generator's storage. The left-hand-side is not
+  // The generator's storage. The left-hand-side is not
   // necessarily a bare identifier - it can be a field, an
   // element, or a temporary - so it is resolved to an address
   // rather than to a symbol.
@@ -185,129 +177,25 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
       lhs_type_sym->LlvmInfo->LlvmType, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot",
       ctx);
   const auto llvm_handle = ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
-  auto llvm_generator_env = MakeUnique<codegen::LlvmGenerator>();
-  llvm_generator_env->Handle = llvm_handle;
-  llvm_generator_env->State = codegen::GetLlvmGeneratorStateFromHandle(llvm_handle, ctx);
 
-  // The yielded value is read with the yield type's own layout, because that is what the "gen" expression stored
-  // into the slot. Reading the slot's raw cell type instead would hand back eight bytes whatever the yield type is,
-  // and storing those into a narrower binding writes past it.
-  auto const &gen = *_GenRef;
-  const auto yield_ref = marker_sups::GenYieldOf(gen);
-  const auto is_once = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
-  const auto llvm_yield_ty = codegen::GetLlvmTypeOf(yield_ref, ctx);
-
-  const auto send_ref = marker_sups::GenSendOf(gen, *sm.CurrentScope);
-  const auto llvm_send_ty = codegen::GetLlvmTypeOf(send_ref, ctx);
-  const auto llvm_gen_state_ty = codegen::CreateLlvmGeneratorStateType(llvm_yield_ty, llvm_send_ty, ctx);
-
-  // Step 1: Place the value of the argument (if it exists),
-  // into the "send" slot on the generator state struct. A bare
-  // "res()" sends nothing, so there is simply no store to make:
-  // there is no such thing as a void value to write into the
-  // slot, and asking for one ("getNullValue" of a void type)
-  // is itself invalid. The receiver is an argument of the
-  // mapped ".send()" call too, and is not one of these.
+  // The argument (if any) is sent. The receiver is an argument of the mapped
+  // ".send()" call too, and is not one of these.
   const auto mapped_call = _MappedFn->Op->As<PostfixExpressionOperatorFunctionCallAst>();
   const auto &args_group = mapped_call->FnArgGroup;
   const auto send_arg = genex::find_if(
     args_group->Args, [mapped_call](auto const &x) { return not mapped_call->IsReceiverArg(*x); });
-
-  if (send_arg != args_group->Args.end()) {
-    const auto llvm_send_slot = codegen::GetLlvmGeneratorSlotPtr(
-      llvm_generator_env->State, llvm_gen_state_ty, codegen::LlvmGeneratorStateStructFields::SEND_SLOT,
-      "gen.send.slot", ctx);
-    const auto llvm_send_value = codegen::CoerceToSlot(
-      (*send_arg)->Stage11_CodeGen(sm, meta, ctx), send_ref, (*send_arg)->InferTypeRef(sm, meta), sm,
-      "gen.send.coerce", ctx);
-    ctx.Builder.CreateStore(llvm_send_value, llvm_send_slot);
-  }
-
-  const auto read_yielded_val = [&] {
-    const auto llvm_yield_slot = codegen::GetLlvmGeneratorSlotPtr(
-      llvm_generator_env->State, llvm_gen_state_ty, codegen::LlvmGeneratorStateStructFields::YIELD_SLOT,
-      "gen.yield.slot", ctx);
-    return ctx.Builder.CreateLoad(llvm_yield_ty, llvm_yield_slot, "gen.yield.value");
+  const auto send_value = [&] {
+    return codegen::CoerceToSlot(
+      (*send_arg)->Stage11_CodeGen(sm, meta, ctx), marker_sups::GenSendOf(*_GenRef, *sm.CurrentScope),
+      (*send_arg)->InferTypeRef(sm, meta), sm, "gen.send.coerce", ctx);
   };
-
-  // Generators are lazy: creating one runs nothing, and each resumption runs the body on to its next "gen", so the
-  // value is read after resuming, never before. A "GenOnce" is guaranteed to yield exactly once, so it has no
-  // finished case to report.
-  const auto resume = [&] {
-    const auto coro_resume = llvm::Intrinsic::getOrInsertDeclaration(
-      ctx.Module.get(), llvm::Intrinsic::coro_resume);
-    ctx.Builder.CreateCall(
-      coro_resume, {llvm_generator_env->Handle},
-      codegen::CfiGenCallBundles(gen, codegen::CoroEdge::Resume, ctx));
-  };
-  if (is_once) {
-    resume();
-    return read_yielded_val();
-  }
-
-  // A coroutine parked on its final suspend must not be resumed again, so completion is tested both before resuming
-  // (finished last time) and after (finished this time); either way there is no value, and the answer is "GenDone".
-  const auto llvm_func_target = ctx.Builder.GetInsertBlock()->getParent();
-  const auto resume_bb = llvm::BasicBlock::Create(*ctx.Context, "gen.resume", llvm_func_target);
-  const auto yielded_bb = llvm::BasicBlock::Create(*ctx.Context, "gen.yielded", llvm_func_target);
-  const auto exhausted_bb = llvm::BasicBlock::Create(*ctx.Context, "gen.exhausted", llvm_func_target);
-  const auto joined_bb = llvm::BasicBlock::Create(*ctx.Context, "gen.joined", llvm_func_target);
-  const auto llvm_was_done = ctx.Builder.CreateIntrinsic(
-    llvm::Intrinsic::coro_done, {}, {llvm_generator_env->Handle}, {}, "gen.was.done");
-  ctx.Builder.CreateCondBr(llvm_was_done, exhausted_bb, resume_bb);
-
-  ctx.Builder.SetInsertPoint(resume_bb);
-  resume();
-  const auto llvm_done = ctx.Builder.CreateIntrinsic(
-    llvm::Intrinsic::coro_done, {}, {llvm_generator_env->Handle}, {}, "gen.done");
-  ctx.Builder.CreateCondBr(llvm_done, exhausted_bb, yielded_bb);
-
-  // The result type is "Yield or GenDone", so both edges
-  // tag their way into it. A yield type that is itself a
-  // variant ("Opt[Str]") is flattened into the result
-  // rather than being one member of it, so it is re-tagged
-  // member by member instead.
-  const auto res_ref = InferTypeRef(sm, meta);
-  const auto llvm_res_ty = codegen::GetLlvmTypeOf(res_ref, ctx);
-  const auto done_type = generate::common_types::GenDone(PosStart());
-  const auto yield_tag = codegen::GetVariantIndexOfMember(res_ref, yield_ref, *sm.CurrentScope);
-  const auto yield_is_variant = type_predicates::IsTypeVariant(yield_ref, *sm.CurrentScope);
-  const auto done_tag = codegen::GetVariantIndexOfMember(
-    res_ref, TypeRef::Of(*done_type, *sm.CurrentScope), *sm.CurrentScope);
-
-  const auto bad_shape_msg = Str(
-    "The result of a resumption is not the \"Yield or GenDone\" "
-    "variant it has to be, so there is no discriminant "
-    "to tag the yielded value or the finished case into");
-  if (llvm_res_ty == nullptr or (not yield_tag.has_value() and not yield_is_variant) or not done_tag.has_value()) {
-    Ice(*this, *sm.CurrentScope, bad_shape_msg);
-  }
-
-  // Both edges write the one result slot, and the join loads it
-  // once. A phi of the two whole variants instead hides a
-  // reference payload from the optimiser as an integer, so a
-  // loop over the generator can never reduce to a counted loop
-  // and vectorise ("StoreVariant").
-  const auto llvm_res_slot = codegen::LlvmEntryAlloca(llvm_res_ty, "gen.res.slot", ctx);
-
-  // The resumption just made put this value in the slot.
-  ctx.Builder.SetInsertPoint(yielded_bb);
-  const auto llvm_yielded_val = read_yielded_val();
-  if (yield_tag.has_value()) {
-    codegen::StoreVariant(llvm_res_slot, llvm_yielded_val, llvm_res_ty, *yield_tag, "gen.some", ctx);
-  }
-  else {
-    ctx.Builder.CreateStore(
-      codegen::CoerceToSlot(llvm_yielded_val, res_ref, yield_ref, sm, "gen.some", ctx), llvm_res_slot);
-  }
-  ctx.Builder.CreateBr(joined_bb);
-
-  ctx.Builder.SetInsertPoint(exhausted_bb);
-  codegen::StoreVariant(llvm_res_slot, nullptr, llvm_res_ty, *done_tag, "gen.done", ctx);
-  ctx.Builder.CreateBr(joined_bb);
-
-  ctx.Builder.SetInsertPoint(joined_bb);
-  return ctx.Builder.CreateLoad(llvm_res_ty, llvm_res_slot, "gen.res");
+  // A "GenOnce" has no finished case, so what it resumes to is its yield.
+  const auto res_ref = marker_sups::IsGenOnce(*_GenRef, *sm.CurrentScope)
+    ? marker_sups::GenYieldOf(*_GenRef)
+    : InferTypeRef(sm, meta);
+  return codegen::EmitGenResume(
+    llvm_handle, *_GenRef, res_ref,
+    send_arg != args_group->Args.end() ? Opt<FuncRef<llvm::Value*()>>(send_value) : Nullopt, *this, sm, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferTypeRef(

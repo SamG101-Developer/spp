@@ -341,13 +341,9 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// is only a namespace is no value, so it is an unknown identifier.
   bool AllowNamespaceName = false;
 
-  /// The coroutine being generated into, for "gen" and ".res()"
+  /// The coroutine being generated into, for "gen" and "ret"
   /// to interact with in stage 11.
   Shared<codegen::LlvmGenerator> LlvmGenerator;
-
-  /// Additional coroutine information for the "gen" expression
-  /// to interact with.
-  llvm::AllocaInst *LlvmGeneratorState;
 
   /// How many temporaries were held ("codegen::TemporaryDepth") as
   /// the body being generated began: a "ret" drops those after it.

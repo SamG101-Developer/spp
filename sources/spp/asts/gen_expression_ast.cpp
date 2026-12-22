@@ -297,16 +297,8 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
     return RetStatementAst::EmitReturn(FromPtr(Expr.get()), nullptr, *this, sm, meta, ctx, _OwnedAtSuspend);
   }
 
-  // The three-step operation for the "gen" expression is
-  // to store the expression into the yield slot of the env,
-  // suspend the coroutine, then receive the sent value.
-
-  // Step 1: Generate the expression into an llvm value, and
-  // store it in the generator state object. The slot layout
-  // is taken from the promise's own allocation rather than
-  // rebuilt here, so the store cannot be wider than the
-  // storage the frame reserved for it.
-  const auto llvm_gen_state_ty = meta.LlvmGeneratorState->getAllocatedType();
+  // Store the yielded value into the generator's yield slot, suspend, and
+  // give back what the resumer sends.
   // A borrow ("gen &x") yields the address of what it borrows.
   auto llvm_yield_val = Expr == nullptr ? nullptr
     : Conv != nullptr ? codegen::LlvmAddrOf(*Expr, sm, meta, ctx)
@@ -325,46 +317,11 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
     llvm_yield_val = codegen::CoerceToSlot(llvm_yield_val, *_YieldRef, expr_ref, sm, "gen.yield.coerce", ctx);
   }
 
-  // A bare "gen" yields Void, so there is nothing to store.
-  if (llvm_yield_val != nullptr) {
-    const auto llvm_yield_slot = codegen::GetLlvmGeneratorSlotPtr(
-      meta.LlvmGeneratorState, llvm_gen_state_ty,
-      codegen::LlvmGeneratorStateStructFields::YIELD_SLOT,
-      "gen.yield.slot", ctx);
-    ctx.Builder.CreateStore(llvm_yield_val, llvm_yield_slot);
-  }
-
-  // Step 2: Invoke the coroutine suspension intrinsic,
-  // allowing the caller to use the yielded value. Control
-  // comes back into the block this leaves the builder in.
-  const auto parked_bb = ctx.Builder.GetInsertBlock();
-  const auto destroy_bb = llvm::BasicBlock::Create(
-    *ctx.Context, "gen.coro.destroy", parked_bb->getParent());
-
   // Destroying the frame here leaves every scope out to the
   // coroutine's, running and dropping what each still holds.
-  ctx.Builder.SetInsertPoint(destroy_bb);
-  codegen::EmitSuspendDestroy(_OwnedAtSuspend, *this, sm, meta, ctx);
-
-  ctx.Builder.SetInsertPoint(parked_bb);
-  codegen::EmitLlvmGeneratorSuspend(
-    false, meta.LlvmGenerator->SuspendBlock, destroy_bb,
-    "gen.coro.suspend", "gen.resume", ctx);
-
-  // Step 3: Read the value from the send slot on the generator
-  // state, and as this is an expression, return the value out
-  // of this function.
-  const auto llvm_send_slot = codegen::GetLlvmGeneratorSlotPtr(
-    meta.LlvmGeneratorState, llvm_gen_state_ty,
-    codegen::LlvmGeneratorStateStructFields::SEND_SLOT,
-    "gen.send.slot", ctx);
-
-  const auto llvm_recv_val = ctx.Builder.CreateLoad(
-    llvm::cast<llvm::StructType>(llvm_gen_state_ty)->getElementType(
-      static_cast<unsigned>(std::to_underlying(
-        codegen::LlvmGeneratorStateStructFields::SEND_SLOT))),
-    llvm_send_slot, "gen.send.value");
-  return llvm_recv_val;
+  return codegen::EmitGenYield(
+    *meta.LlvmGenerator, llvm_yield_val,
+    [&] { codegen::EmitSuspendDestroy(_OwnedAtSuspend, *this, sm, meta, ctx); }, ctx);
 }
 
 auto spp::asts::GenExpressionAst::InferTypeRef(

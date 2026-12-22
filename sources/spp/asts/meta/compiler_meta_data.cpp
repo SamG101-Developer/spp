@@ -22,7 +22,6 @@ spp::asts::meta::CompilerMetaData::CompilerMetaData() {
   ResetContext();
   CompTimeResult = nullptr;
   LlvmGenerator = nullptr;
-  LlvmGeneratorState = nullptr;
   TemporaryBase = 0;
   LlvmCaseTemporary = nullptr;
   LlvmCaseTemporaryType = nullptr;
@@ -156,7 +155,6 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.CompTimeCallSite = CompTimeCallSite;
   s.ParameterDefaultScope = ParameterDefaultScope;
   s.LlvmGenerator = LlvmGenerator;
-  s.LlvmGeneratorState = LlvmGeneratorState;
   s.TemporaryBase = TemporaryBase;
   s.LlvmCaseTemporary = LlvmCaseTemporary;
   s.LlvmCaseTemporaryType = LlvmCaseTemporaryType;
@@ -212,7 +210,6 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   CompTimeCallSite = state.CompTimeCallSite;
   ParameterDefaultScope = state.ParameterDefaultScope;
   LlvmGenerator = state.LlvmGenerator;
-  LlvmGeneratorState = state.LlvmGeneratorState;
   TemporaryBase = state.TemporaryBase;
   LlvmCaseTemporary = state.LlvmCaseTemporary;
   LlvmCaseTemporaryType = std::move(state.LlvmCaseTemporaryType);
