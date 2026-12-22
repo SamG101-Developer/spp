@@ -75,7 +75,7 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
   /// argument is its receiver decide the memory rules. Without a call
   /// (the override), the arguments are checked as plain values.
   auto CheckMemoryFor(
-    Opt<PostfixExpressionOperatorFunctionCallAst const&> call, ScopeManager &sm, CompilerMetaData &meta) -> void;
+    Opt<PostfixExpressionOperatorFunctionCallAst&> call, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Generate "SpreadTemps", which the arguments read: before the call
   /// evaluates anything else.

@@ -26,6 +26,7 @@
 - [GenDone sentinel](generator-gen-done-sentinel.md) — finished Gen answers GenDone; E110
 - [GenOnce frame ends on read](gen-once-frame-ends-on-read.md) — a borrowed `gen` drops nothing the frame owns (a guard leaks, by-value yields drop); locks are closure-scoped; N14.16
 - [Resume ends yields](resume-ends-mut-yields.md) — 2nd g.res() ends every earlier borrowed yield (& too); drop/move of the gen ends them; yield shares gen loans
+- [Unnamed generator pins](unnamed-generator-pins.md) — PinnedBy: a generator/future with no name is held by its call, carried to a holder; an index is an auto-resumed GenOnce, not a holder
 - [Green task detach UAF](spp-green-task-detach-uaf.md) — a dropped future must await
 - [!extends desugar](extends-annotation-desugar.md) — stage-1 desugar to unconditional empty sup blocks; `()` required; std must ship with it (prelude)
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped

@@ -1061,6 +1061,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAsync() const -> boo
   return _IsAsync != nullptr;
 }
 
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MakesHolder() const -> bool {
+  const auto target = ResolvedProto();
+  return IsAsync() or (target != nullptr and target->IsCoroutine() and not _IsCoroAndAutoResume);
+}
+
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) const
   -> Vec<Pair<FunctionCallArgumentAst*, llvm::Value*>> {

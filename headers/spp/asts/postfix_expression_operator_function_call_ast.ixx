@@ -112,6 +112,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// Whether the call is made "async".
   SPP_ATTR_NODISCARD auto IsAsync() const -> bool;
 
+  /// Whether the value the call makes holds the borrows it is given: a future, or a generator not resumed where it is
+  /// made (an index's "GenOnce" is, and gives its yield).
+  SPP_ATTR_NODISCARD auto MakesHolder() const -> bool;
+
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
 private:

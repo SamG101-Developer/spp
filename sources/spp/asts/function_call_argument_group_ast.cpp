@@ -40,6 +40,8 @@ import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.unary_expression_ast;
+import spp.asts.unary_expression_operator_async_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.mixins.orderable_ast;
 import spp.asts.utils.ast_utils;
@@ -84,6 +86,12 @@ namespace spp::asts {
     ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet const &loans, ScopeManager const &sm)
     -> bool;
 
+  /// The borrows a value with no name holds while it lives: a coroutine's or "async" call's borrowed arguments, and
+  /// what a value with no name given to it by value holds ("id(g(&mut x))"). None if its type holds no borrows.
+  static auto PinnedBy(
+    ExpressionAst &val, ScopeManager &sm, CompilerMetaData &meta)
+    -> analyse::utils::memory_state::LoanSet;
+
   /// A closure's borrowed captures are held by the call while it runs, as its arguments' borrows are.
   static auto HoldCaptures(
     ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
@@ -101,6 +109,31 @@ namespace spp::asts {
     ExpressionAst &callee, ConventionTag conv, analyse::utils::memory_state::LoanSet &loans,
     analyse::utils::memory_state::LoanSet &call_loans, ScopeManager &sm, CompilerMetaData &meta)
     -> void;
+}
+
+auto spp::asts::PinnedBy(
+  ExpressionAst &val, ScopeManager &sm, CompilerMetaData &meta)
+  -> analyse::utils::memory_state::LoanSet {
+  using namespace analyse::utils;
+  auto held = memory_state::LoanSet();
+  // "async f(..)" holds what the call it was written as is given by borrow (that call is analysed only as lowered).
+  auto const *const unary = val.To<UnaryExpressionAst>();
+  const auto is_async = unary != nullptr and unary->Op->To<UnaryExpressionOperatorAsyncAst>() != nullptr;
+  auto &made = is_async ? *unary->Expr : val;
+  auto const *const postfix = made.To<PostfixExpressionAst>();
+  auto const *const call = postfix != nullptr ? postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() : nullptr;
+  if (call == nullptr) { return held; }
+  const auto pins = is_async or call->MakesHolder();
+  for (auto const &arg : call->FnArgGroup->Args) {
+    if (arg->Conv == nullptr and not is_async) { held.append_range(PinnedBy(*arg->Val, sm, meta)); }
+    if (arg->Conv == nullptr or not pins) { continue; }
+    const auto place = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope);
+    held.push_back({.Borrowed = place, .IsMut = *arg->Conv == ConventionTag::MUT});
+  }
+  if (held.empty()) { return held; }
+  const auto ref = val.InferTypeRef(sm, meta);
+  if (ref.Symbol == nullptr or not ref.Symbol->CanHoldBorrows()) { held.clear(); }
+  return held;
 }
 
 auto spp::asts::CarriesBorrows(
@@ -313,7 +346,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
-  Opt<PostfixExpressionOperatorFunctionCallAst const&> call, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  Opt<PostfixExpressionOperatorFunctionCallAst&> call, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // The temporaries spread arguments are read off are made first.
@@ -341,6 +374,11 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   // A coroutine or future created straight into a "ret" leaves
   // the function with every borrow it was given, and nothing
   // outside the function knows it holds them.
+  // Whether the value the call makes can hold what its arguments give it, for that value's holder to hold.
+  const auto carries = [&] {
+    const auto result = call.has_value() and handle_sym != nullptr ? call->InferTypeRef(sm, meta) : TypeRef();
+    return result.Symbol != nullptr and not result.IsBorrowed() and result.Symbol->CanHoldBorrows();
+  };
   const auto into_return = mem_utils::IntoReturn(meta);
   const auto raise_if_returned = [&](FunctionCallArgumentAst const &arg) {
     if (not into_return or not pins_required) { return; }
@@ -422,6 +460,17 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     // checks below, so this reads the argument's own type.
     if (arg->Conv != nullptr and *arg->Conv == ConventionTag::MUT) {
       common_errors::RequireNotRefBorrow(arg_ref, *arg->Val, *arg->Conv);
+    }
+
+    // What a generator or future with no name in the argument holds ("g(&mut x)", "v.iter_mut()") is held by the
+    // call, and, given by value to a call making a value that can hold it, by that value's holder ("let c =
+    // id(g(&mut x))").
+    for (auto loan : PinnedBy(*arg->Val, sm, meta)) {
+      borrows::HoldCallBorrow(loan.Borrowed, loan.IsMut, call_loans, *arg->Val);
+      if (arg->Conv != nullptr or not carries()) { continue; }
+      loan.Holder = handle_sym;
+      loan.Pending = handle_pending;
+      loans.emplace_back(std::move(loan));
     }
 
     // An argument with no outermost symbol ("v[mut i]", "&v.m()", a temporary) has none for the bookkeeping below to
