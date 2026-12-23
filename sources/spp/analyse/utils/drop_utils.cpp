@@ -105,6 +105,21 @@ namespace spp::analyse::utils::drop_utils {
     VariableSymbol const &sym, memory_state::MemoryState const &state, Ast const &exit_point,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
+  /// "CheckDestructorStillReachable" for the place "prefix" in a value of
+  /// type "root" ("OwnedBeforeWrite" over a field): each move in "gone"
+  /// under it, relative to it.
+  static auto RaiseIfGoneStrands(
+    TypeRef const &root, Vec<regions::PlaceAt> const &gone, Vec<regions::PlaceStep> const &prefix,
+    Vec<Vec<spp::utils::InternedId>> const &taken_apart, Ast const &exit_point,
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// Whether "whole" begins with "prefix".
+  template <typename T>
+  static auto StartsWith(
+    Vec<T> const &whole, Vec<T> const &prefix) -> bool {
+    return whole.size() >= prefix.size() and std::equal(prefix.begin(), prefix.end(), whole.begin());
+  }
+
   /// Whether "sym" is "self" in its own type's "drop", whose end
   /// drops what is left of it field by field.
   static auto IsSelfInItsOwnDrop(
@@ -353,9 +368,7 @@ auto spp::analyse::utils::drop_utils::EnsureDropInstantiated(
   // field.
   const auto apart = [&](auto const &self, TypeRef const &ref, Vec<spp::utils::InternedId> &path) -> void {
     walk(walk, ref);
-    const auto under = genex::any_of(taken_apart, [&](auto const &taken) {
-      return taken.size() >= path.size() and std::equal(path.begin(), path.end(), taken.begin());
-    });
+    const auto under = genex::any_of(taken_apart, [&](auto const &taken) { return StartsWith(taken, path); });
     if (not under) { return; }
     seen.clear();
     for (auto const &member : type_members::VariantMemberRefs(ref, *sm.CurrentScope)) {
@@ -385,10 +398,19 @@ auto spp::analyse::utils::drop_utils::CheckDestructorStillReachable(
   // behind it is not this scope's to destroy.
   if (sym.IsBorrow()) { return; }
 
-  const auto root = sym.TypeRefIn(*sm.CurrentScope);
-  const auto taken_apart = TakenApartPathsUnder(state.TakenApart, {});
+  RaiseIfGoneStrands(
+    sym.TypeRefIn(*sm.CurrentScope), gone, {}, TakenApartPathsUnder(state.TakenApart, {}), exit_point, sm, meta);
+}
+
+auto spp::analyse::utils::drop_utils::RaiseIfGoneStrands(
+  TypeRef const &root, Vec<regions::PlaceAt> const &gone, Vec<regions::PlaceStep> const &prefix,
+  Vec<Vec<spp::utils::InternedId>> const &taken_apart, Ast const &exit_point,
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   for (auto const &move : gone) {
-    RaiseIfPathStrandsDestructor(root, move.Of->Steps, *move.Site, exit_point, sm, meta, taken_apart);
+    auto const &steps = move.Of->Steps;
+    if (steps.size() <= prefix.size() or not StartsWith(steps, prefix)) { continue; }
+    const auto rel = Vec<regions::PlaceStep>(steps.begin() + static_cast<std::ptrdiff_t>(prefix.size()), steps.end());
+    RaiseIfPathStrandsDestructor(root, rel, *move.Site, exit_point, sm, meta, taken_apart);
   }
 }
 
@@ -405,7 +427,7 @@ auto spp::analyse::utils::drop_utils::TakenApartPathsUnder(
   auto paths = Vec<Vec<spp::utils::InternedId>>();
   for (auto const &place : taken_apart) {
     auto const &steps = place.Of->Steps;
-    if (steps.size() < prefix.size() or not std::equal(prefix.begin(), prefix.end(), steps.begin())) { continue; }
+    if (not StartsWith(steps, prefix)) { continue; }
     auto &path = paths.emplace_back();
     for (auto i = prefix.size(); i < steps.size(); ++i) { path.emplace_back(steps[i].Name); }
   }
@@ -523,12 +545,12 @@ auto spp::analyse::utils::drop_utils::EndRegion(
   auto owned = Vec<OwnedValue>();
   for (auto *const sym : scope.GetOwners()) {
     // A part taken from inside a value with its own "drop" strands it (E106), even when the part was all it owned:
-    // only a whole destructure in the type's own methods takes such a value apart.
-    if (sym->Type != nullptr and not IsSelfInItsOwnDrop(*sym, sym->TypeRefIn(scope), sm, meta)) {
-      CheckDestructorStillReachable(*sym, memory_state::StateOf(*sm.CurrentScope, *sym), at, sm, meta);
-    }
-    if (auto value = OwnedOnPath(*sym, memory_state::StateOf(*sm.CurrentScope, *sym), scope, at, sm, meta)) {
-      owned.emplace_back(std::move(*value));
+    // only a whole destructure in the type's own methods takes such a value apart. "OwnedOnPath" checks a value still
+    // owned.
+    auto const &state = memory_state::StateOf(*sm.CurrentScope, *sym);
+    if (auto value = OwnedOnPath(*sym, state, scope, at, sm, meta)) { owned.emplace_back(std::move(*value)); }
+    else if (sym->Type != nullptr and not IsSelfInItsOwnDrop(*sym, sym->TypeRefIn(scope), sm, meta)) {
+      CheckDestructorStillReachable(*sym, state, at, sm, meta);
     }
   }
   SortNewestFirst(owned);
@@ -570,9 +592,7 @@ auto spp::analyse::utils::drop_utils::OwnedOnJoinPath(
       return regions::Relate(*move.Of, *part.Of) == regions::MemRegionRelation::Contains;
     }) or genex::any_of(path.MaybePartialMoves, [&](auto const &maybe) { return *maybe.Part.Of == *part.Of; });
     if (gone_here) { continue; }
-    RaiseIfThroughCall(part);
-    drops.emplace_back(part.Of->Steps | genex::views::transform([](auto const &step) { return step.Name; })
-      | genex::to<Vec>());
+    drops.append_range(MovedPathsUnder({part}, {}));
   }
   if (drops.empty()) { return Nullopt; }
   auto value = OwnedOnPath(sym, path, *owner->second, at, sm, meta);
@@ -587,9 +607,6 @@ auto spp::analyse::utils::drop_utils::PathsOutside(
   -> Vec<Vec<spp::utils::InternedId>> {
   auto outside = Vec<Vec<spp::utils::InternedId>>();
   auto path = Vec<spp::utils::InternedId>();
-  const auto starts_with = [](auto const &whole, auto const &prefix) {
-    return whole.size() >= prefix.size() and std::equal(prefix.begin(), prefix.end(), whole.begin());
-  };
   const auto walk = [&](auto const &self, TypeRef const &ref) -> void {
     auto children = Vec<Pair<spp::utils::InternedId, TypeRef>>();
     for (auto const &member : type_members::VariantMemberRefs(ref, scope)) {
@@ -603,7 +620,7 @@ auto spp::analyse::utils::drop_utils::PathsOutside(
     for (auto const &[step, child] : children) {
       path.emplace_back(step);
       if (genex::any_of(keep, [&](auto const &kept) { return kept == path; })) {}
-      else if (genex::any_of(keep, [&](auto const &kept) { return starts_with(kept, path); })) { self(self, child); }
+      else if (genex::any_of(keep, [&](auto const &kept) { return StartsWith(kept, path); })) { self(self, child); }
       else { outside.emplace_back(path); }
       path.pop_back();
     }
@@ -671,14 +688,6 @@ auto spp::analyse::utils::drop_utils::JoinedPathLoans(
   return joined;
 }
 
-auto spp::analyse::utils::drop_utils::JoinPathLoans(
-  Vec<JoinPath> const &paths, Scope const &scope, Opt<JoinPath> const &carried) -> void {
-  auto const *const carried_loans = not carried.has_value() ? nullptr
-    : carried->State == nullptr ? &memory_state::LoansOf(scope) : &carried->State->Loans;
-  auto joined = JoinedPathLoans(paths, scope, FromPtr(carried_loans), FromPtr(carried.has_value() ? carried->At : nullptr));
-  memory_state::LoansOf(scope) = std::move(joined);
-}
-
 auto spp::analyse::utils::drop_utils::DropOnEveryPath(
   VariableSymbol const &sym, Scope const &owner_scope, Vec<JoinPath> const &paths,
   Vec<Vec<OwnedValue>> &drops, ScopeManager &sm, CompilerMetaData &meta) -> void {
@@ -721,7 +730,7 @@ auto spp::analyse::utils::drop_utils::TemporaryRegion::End(
   // held ("let x = v[i]"), and one a kept temporary borrows from (the forward's frame "v[i]" reads through, whose view
   // it points into).
   auto kept = Vec<VariableSymbol*>();
-  for (auto grew = true; grew;) {
+  for (auto grew = not loans.empty(); grew;) {
     grew = false;
     for (auto *const sym : declared) {
       if (genex::contains(kept, sym)) { continue; }
@@ -888,14 +897,7 @@ auto spp::analyse::utils::drop_utils::OwnedBeforeWrite(
 
   // Overwritten, what is left of it is destroyed, as at its scope's end: a part
   // moved from inside a value with its own "drop" strands that "drop" (E106).
-  for (auto const &move : gone) {
-    auto const &steps = move.Of->Steps;
-    if (steps.size() <= place->Steps.size() or not std::equal(place->Steps.begin(), place->Steps.end(), steps.begin())) {
-      continue;
-    }
-    const auto rel = Vec<regions::PlaceStep>(steps.begin() + static_cast<std::ptrdiff_t>(place->Steps.size()), steps.end());
-    RaiseIfPathStrandsDestructor(ref, rel, *move.Site, target, sm, meta, taken_apart);
-  }
+  RaiseIfGoneStrands(ref, gone, place->Steps, taken_apart, target, sm, meta);
   EnsureDropInstantiated(ref, sm, meta, taken_apart, target);
   return OwnedValue{.Moved = std::move(moved), .TakenApart = std::move(taken_apart)};
 }
@@ -942,8 +944,7 @@ auto spp::analyse::utils::drop_utils::MovedPathsUnder(
   auto moved = Vec<Vec<spp::utils::InternedId>>();
   for (auto const &move : moves) {
     auto const &steps = move.Of->Steps;
-    if (steps.size() <= prefix.size() and not prefix.empty()) { continue; }
-    if (not std::equal(prefix.begin(), prefix.end(), steps.begin())) { continue; }
+    if ((steps.size() <= prefix.size() and not prefix.empty()) or not StartsWith(steps, prefix)) { continue; }
     RaiseIfThroughCall(move);
     moved.emplace_back(steps | genex::views::drop(prefix.size())
       | genex::views::transform([](auto const &step) { return step.Name; }) | genex::to<Vec>());

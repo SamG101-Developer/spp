@@ -97,7 +97,8 @@ namespace spp::codegen {
 
   /// Call the "GenOnce" ramp "callee" (of type "ramp_ty") with "args" and a
   /// buffer: the frame record it fills ("{continuation, buffer, yield}"), on
-  /// the stack of the function calling it, is the generator.
+  /// the stack of the function calling it, is the generator. The frame an
+  /// earlier run of the same call left live (round a loop) is finished first.
   SPP_EXP_FUN auto EmitOnceCall(
     llvm::FunctionType *ramp_ty, llvm::Value *callee, Vec<llvm::Value*> args,
     Vec<llvm::OperandBundleDef> const &bundles, LlvmCtx &ctx) -> llvm::Value*;
@@ -109,7 +110,8 @@ namespace spp::codegen {
     LlvmCtx &ctx) -> llvm::Value*;
 
   /// Run the rest of the "GenOnce" body whose frame record is "record", after
-  /// its "gen": what it still owns is dropped, and its frame freed.
+  /// its "gen": what it still owns is dropped, and its frame freed. A record
+  /// finished already, or never run, is left as it is.
   SPP_EXP_FUN auto EmitOnceFinish(
     llvm::Value *record,
     LlvmCtx &ctx) -> void;

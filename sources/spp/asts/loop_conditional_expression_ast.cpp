@@ -404,7 +404,7 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
   if (paths.empty()) { return; }
   const auto owners = drop_utils::OwnersAround(*sm.CurrentScope, meta);
   auto path_drops = drop_utils::JoinPaths(outer_syms, paths, owners, sm, meta);
-  drop_utils::JoinPathLoans(paths, *sm.CurrentScope);
+  memory_state::LoansOf(*sm.CurrentScope) = drop_utils::JoinedPathLoans(paths, *sm.CurrentScope);
 
   // The value that ends with the loop is dropped on every way out,
   // whatever else each path holds, and is gone after it: the loans it

@@ -630,6 +630,17 @@ auto spp::codegen::EmitOnceCall(
   const auto record = LlvmEntryAlloca(record_ty, "once.frame", ctx);
   const auto buffer = LlvmEntryAlloca(
     llvm::ArrayType::get(ctx.Builder.getInt64Ty(), kOnceBufferWords), "once.buffer", ctx);
+
+  // The record and buffer are this call's, reused each time it runs: round a
+  // loop the frame the last run made is still live ("a = view(i)", with "a"
+  // outside), and the ramp would write over it. It is finished first; the
+  // continuation is null until a run sets it, so the first finishes nothing.
+  {
+    auto entry = llvm::IRBuilder(record->getParent(), std::next(record->getIterator()));
+    entry.CreateStore(
+      llvm::ConstantPointerNull::get(ctx.Builder.getPtrTy()), entry.CreateStructGEP(record_ty, record, 0));
+  }
+  EmitOnceFinish(record, ctx);
   const auto prepared = llvm::isa<llvm::Function>(callee)
     ? ctx.Builder.CreateIntrinsic(llvm::Intrinsic::coro_prepare_retcon, {}, {callee}, {}, "once.ramp.fn")
     : callee;
@@ -675,6 +686,9 @@ auto spp::codegen::EmitOnceFinish(
   const auto cont_ty = llvm::FunctionType::get(ctx.Builder.getVoidTy(), {ptr_ty, ctx.Builder.getInt1Ty()}, false);
   const auto call = ctx.Builder.CreateCall(cont_ty, cont, {buffer, ctx.Builder.getFalse()}, CfiOnceCallBundles(ctx));
   call->addParamAttr(1, llvm::Attribute::ZExt);
+  // Finished once: a later finish of the same record ("EmitOnceCall") is none.
+  ctx.Builder.CreateStore(
+    llvm::ConstantPointerNull::get(ptr_ty), ctx.Builder.CreateStructGEP(head_ty, record, 0, "once.cont.slot"));
   ctx.Builder.CreateBr(done_bb);
   ctx.Builder.SetInsertPoint(done_bb);
 }

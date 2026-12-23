@@ -85,6 +85,10 @@ namespace spp::analyse::utils::regions {
   SPP_EXP_FUN auto PlaceAtOf(
     Ast const &ast, Scope const &scope) -> PlaceAt;
 
+  /// The opaque step a generator's yield is reached through ("res"): what
+  /// it yields may point anywhere in it.
+  SPP_EXP_FUN auto ResStep() -> PlaceStep;
+
   /// What a borrow "through" (rooted at a holder of loans) reaches of a place
   /// "held" that the holder borrows: "held" with the steps "through" takes
   /// below its root. A read off a "GenOnce" frame ("v[i]", the frame's opaque

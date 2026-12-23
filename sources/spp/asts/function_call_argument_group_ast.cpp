@@ -435,6 +435,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
 
     auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*arg->Val);
     const auto arg_ref = arg->Val->InferTypeRef(sm, meta);
+    const auto arg_conv = arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv;
 
     // A coroutine or future holds a borrow it is given past the call (the call holds it while it runs).
     const auto pin = [&](regions::PlaceAt const &place, const bool is_mut) {
@@ -471,14 +472,12 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     // id(g(&mut x))"). A borrowed argument with no symbol is held below as its own place ("a.items()" is "a" through
     // the generator), so a pin under that place is held by that borrow, made exclusive if the pin is: held apart, the
     // two overlap ("a.items().res()").
-    const auto own_conv = sym != nullptr
-      ? ConventionTag::MOV
-      : arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv;
-    const auto own_place = own_conv != ConventionTag::MOV ? regions::PlaceOf(*arg->Val, *sm.CurrentScope) : Nullopt;
+    const auto own_conv = sym != nullptr ? ConventionTag::MOV : arg_conv;
+    const auto own_place = regions::PlaceAt(
+      *arg->Val, own_conv != ConventionTag::MOV ? regions::PlaceOf(*arg->Val, *sm.CurrentScope) : Nullopt);
     auto own_exclusive = own_conv == ConventionTag::MUT;
     for (auto loan : PinnedBy(*arg->Val, sm, meta)) {
-      const auto under_own = own_place.has_value() and loan.Borrowed.Of.has_value()
-        and regions::Relate(*own_place, *loan.Borrowed.Of) != regions::MemRegionRelation::Disjoint;
+      const auto under_own = regions::Overlap(own_place, loan.Borrowed);
       if (under_own) { own_exclusive = own_exclusive or loan.IsMut; }
       else { borrows::HoldCallBorrow(loan.Borrowed, loan.IsMut, call_loans, *arg->Val); }
       if (arg->Conv != nullptr or not carries()) { continue; }
@@ -491,12 +490,12 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     // key on. A borrow it makes, spelled or inferred, is still kept apart from the call's other borrows. A tuple or
     // array value has its elements checked.
     if (sym == nullptr) {
-      if (const auto conv = arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv; conv != ConventionTag::MOV) {
+      if (arg_conv != ConventionTag::MOV) {
         // A borrowed temporary is held by nothing once the call is done, so its statement drops it. A field borrowed
         // off one ("&mk().a") is part of the temporary its read makes, which is dropped whole.
         arg->DropsTemporary = drop_utils::FieldReadOffTemporary(*arg->Val, sm, meta) == nullptr
           and drop_utils::IsTemporary(*arg->Val, sm, meta);
-        const auto is_mut = conv == ConventionTag::MUT or own_exclusive;
+        const auto is_mut = arg_conv == ConventionTag::MUT or own_exclusive;
         const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope);
         borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, sm);
 
@@ -521,35 +520,26 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     // hands the callee the ways to what those loans borrow: the call holds them beside its other arguments' borrows,
     // so two ways to one place never reach a call together, whatever the holder's later uses. The holder is the root
     // of the place passed: a read off a "GenOnce" frame ("v[mut i]") is its frame's, not the name written ("v").
-    const auto arg_place = regions::PlaceOf(*arg->Val, *sm.CurrentScope);
-    auto const *const arg_root = arg_place.has_value() and arg_place->Root != nullptr ? arg_place->Root : sym;
-    const auto arg_conv = arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv;
-    HoldLoansOf(*arg_root, *arg->Val, loans, call_loans, arg_conv != ConventionTag::REF, arg_place);
+    const auto arg_at = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope);
+    auto const *const arg_root = arg_at.Of.has_value() and arg_at.Of->Root != nullptr ? arg_at.Of->Root : sym;
+    HoldLoansOf(*arg_root, *arg->Val, loans, call_loans, arg_conv != ConventionTag::REF, arg_at.Of);
 
     if (arg->Conv == nullptr) {
       // Ensure that attributes aren't being moved off of a borrowed value. Mark the move or partial move of the
       // argument. Function calls can only imply an inner scope, so it is guaranteed that lifetimes aren't being
       // extended.
-      if (copies_through_borrow) {
-        mem_utils::ValidateSymbolMemory(*arg->Val, *arg, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
-      }
-      else {
-        mem_utils::ValidateSymbolMemory(*arg->Val, *arg, sm, meta);
-      }
+      mem_utils::ValidateSymbolMemory(
+        *arg->Val, *arg, sm, meta,
+        {.CheckMoveFromBorrowedCtx = not copies_through_borrow, .MarkMoves = not copies_through_borrow});
 
       // A borrow passed on as it is - a borrow parameter - is held
       // by a coroutine or future just as one written "&x" is.
-      if (arg_ref.IsBorrowed()) {
-        pin(regions::PlaceAtOf(*arg->Val, *sm.CurrentScope), arg_ref.Conv == ConventionTag::MUT);
-      }
+      if (arg_ref.IsBorrowed()) { pin(arg_at, arg_ref.Conv == ConventionTag::MUT); }
 
       // Check the move doesn't overlap with any borrows. This is to ensure that "f(&x, x)" can never happen,
       // because the first argument requires the owned object to outlive the function call, and moving it as the
       // second argument breaks this. Doesn't apply to copyable types.
-      if (not arg_ref.IsCopy()) {
-        borrows::CheckAgainstLoans(
-          regions::PlaceAtOf(*arg->Val, *sm.CurrentScope), true, loans, call_loans, *arg->Val, sm);
-      }
+      if (not arg_ref.IsCopy()) { borrows::CheckAgainstLoans(arg_at, true, loans, call_loans, *arg->Val, sm); }
     }
 
     else {
@@ -560,7 +550,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       if (is_mut) { common_errors::RequireMutablyBorrowable(*sym, *arg->Conv, sm); }
 
       // An immutable borrow cannot overlap a mutable one; a mutable borrow cannot overlap any other borrow.
-      const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope);
+      auto const &borrowed = arg_at;
       // A receiver is borrowed as its "self" parameter takes it: "self.len()" through a "&mut self" only reads. A
       // forwarding call's receiver is projected, not written: the method called on what it yields decides.
       const auto writes = is_mut and (not is_receiver or (not call->IsForwarding and receiver_self != nullptr

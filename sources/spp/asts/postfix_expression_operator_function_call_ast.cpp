@@ -457,10 +457,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // A clone analysed where its frame is declared already has it; one analysed elsewhere makes its own.
   IMPORT_UTILS_AND_UID;
-  if (_OnceLet != nullptr) {
-    auto const *const name = _OnceRes->Lhs->To<IdentifierAst>();
-    if (sm.CurrentScope->FindVarSymbol(FromPtr(name)) != nullptr) { return; }
-  }
+  if (_OnceLet != nullptr and sm.CurrentScope->FindVarSymbol(FromPtr(OnceFrame())) != nullptr) { return; }
 
   // The frame is declared where a temporary of this statement is ("Scope::TemporaryHome"). One yielding a borrow given
   // to a binding is declared with that binding ("CompilerMetaData::FrameHome"): the borrow may point into the frame.

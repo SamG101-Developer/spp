@@ -144,7 +144,9 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
     // as a parameter is. A loop body is checked twice against the
     // same scopes, so without this the second pass would still see
     // whatever the body did to the copy on the first.
-    const auto inner_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
+    const auto cap_val = cap->Val->To<IdentifierAst>();
+    const auto inner_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap_val));
+    const auto outer_cap_sym = meta.CurrentLambdaOuterScope->FindVarSymbol(FromPtr(cap_val));
     if (inner_sym != nullptr) {
       memory_state::StateOf(*sm.CurrentScope, *inner_sym).InitializedBy(*cap);
     }
@@ -153,9 +155,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       RaiseIf<analyse::errors::SppMovingEscapingBorrowedMemoryError>(leaves_fn, ERR_ARGS(*cap, *ret_target));
 
       // Mark the borrow on the closure's own copy of the symbol.
-      const auto cap_val = cap->Val->To<IdentifierAst>();
-      const auto cap_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap_val));
-      cap_sym->MemInfo->AstBorrowed = cap->Conv.get();
+      inner_sym->MemInfo->AstBorrowed = cap->Conv.get();
 
       // The closure object outlives the expression that created
       // it, so a borrowed capture escapes the frame in the same
@@ -163,7 +163,6 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // loan held by the closure's holder, in the body the closure
       // is written in, so the captured value can't move whilst the
       // closure holds it, and the closure itself can't move either.
-      const auto outer_cap_sym = meta.CurrentLambdaOuterScope->FindVarSymbol(FromPtr(cap_val));
       if (holder_keeps and outer_cap_sym != nullptr) {
         // A borrow of a holder of loans reaches what it borrows ("|caps &c|" of a closure over "&s", which "async
         // c()" makes): the closure's holder holds those loans too ("Lend").
@@ -177,19 +176,18 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // Mark the symbol from the outer context as moved, unless
       // the capture copies it, in which case no action needs to
       // be taken.
-      const auto cap_sym = meta.CurrentLambdaOuterScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
-      const auto cap_type = cap_sym->TypeRefIn(*meta.CurrentLambdaOuterScope);
+      const auto cap_type = outer_cap_sym->TypeRefIn(*meta.CurrentLambdaOuterScope);
       const auto consumes = cap->ConsumesCapture(*meta.CurrentLambdaOuterScope);
       if (consumes) {
-        memory_state::StateOf(*meta.CurrentLambdaOuterScope, *cap_sym).MovedBy(*cap);
+        memory_state::StateOf(*meta.CurrentLambdaOuterScope, *outer_cap_sym).MovedBy(*cap);
       }
 
       // A holder of loans captured ("$0" an "async" call binds "v[0]" to) takes them into the closure, as a "let" it is
       // moved into does: the closure's holder holds them from here (a copy shares them).
       if (holder_keeps) {
         const auto pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta);
-        if (consumes) { memory_state::TransferLoans(outer_loans, *cap_sym, *ass_sym, pending); }
-        else { memory_state::ShareLoans(outer_loans, *cap_sym, *ass_sym); }
+        if (consumes) { memory_state::TransferLoans(outer_loans, *outer_cap_sym, *ass_sym, pending); }
+        else { memory_state::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym); }
       }
 
       // A closure dropped uncalled drops what it captured by value, which

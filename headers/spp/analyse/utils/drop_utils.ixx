@@ -129,10 +129,6 @@ namespace spp::analyse::utils::drop_utils {
     Vec<JoinPath> const &paths, Scope const &scope, Opt<Vec<memory_state::Loan> const&> carried = Nullopt,
     Opt<Ast&> carried_at = Nullopt) -> Vec<memory_state::Loan>;
 
-  /// "JoinedPathLoans" into the body's loans, "carried" a path.
-  SPP_EXP_FUN auto JoinPathLoans(
-    Vec<JoinPath> const &paths, Scope const &scope, Opt<JoinPath> const &carried = Nullopt) -> void;
-
   /// A value nothing after the join names ("sym", owned by
   /// "owner_scope"), dropped at the end of every path still holding
   /// it, whatever the others hold: added to "drops", by path.

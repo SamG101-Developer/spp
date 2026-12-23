@@ -49,6 +49,16 @@ use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::mem_utils {
+  /// Whether "sym" holds a loan of its own, not one a generator's yield
+  /// gave it (which stays with the generator's frame).
+  static auto HoldsOwnLoans(
+    memory_state::LoanSet const &loans, VariableSymbol const &sym) -> bool;
+
+  /// The elements of a tuple or array literal ("[x; n]" has the one), or
+  /// nothing for any other value.
+  static auto LiteralElements(
+    ExpressionAst &value) -> Opt<Vec<ExpressionAst*>>;
+
   /// Raise if using "sym" here breaks a loan: one of it (held by
   /// a coroutine, a future, a closure, or the binding a yielded
   /// or indexed borrow went to), or one it holds itself. "named" is
@@ -101,7 +111,6 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   // pattern binding "&val", an index borrow, a borrow a
   // generator yielded), which a callee cannot keep, and for
   // loans a generator's yields hold of it, which stays here.
-  const auto holds = memory_state::LoansHeldBy(loans, sym);
   const auto is_borrow = named.IsBorrow();
 
   // A borrow binding passed on somewhere other than a call (which holds it only while it runs) - a block's or a
@@ -116,7 +125,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
     }
   }
   if (options.Dest == MoveDest::kEscapes and moves_value and not is_borrow
-    and genex::any_of(holds, [](auto const *loan) { return not loan->Yielded; })) {
+    and HoldsOwnLoans(loans, sym)) {
     Raise<errors::SppMovingEscapingBorrowedMemoryError>(ERR_ARGS(*sym.Name, move_ast));
   }
 }
@@ -131,14 +140,14 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
   }
 
   // A check of the value's presence alone (the object a member is read off) leaves its parts to the read itself.
-  const auto used = regions::PlaceAtOf(usage, scope);
-  for (auto const &[part, paths] : options.CheckPartialMove
-       ? state.MaybePartialMoves
-       : Vec<memory_state::MaybeMovedPart>()) {
-    const auto reaches = not used.Of.has_value()
-      or regions::Relate(*used.Of, *part.Of) != regions::MemRegionRelation::Disjoint;
-    RaiseIf<errors::SppInconsistentlyInitializedMemoryUseError>(
-      reaches, ERR_ARGS(usage, *paths.First, *paths.Other, "partially moved"));
+  if (options.CheckPartialMove and not state.MaybePartialMoves.empty()) {
+    const auto used = regions::PlaceOf(usage, scope);
+    for (auto const &[part, paths] : state.MaybePartialMoves) {
+      const auto reaches = not used.has_value()
+        or regions::Relate(*used, *part.Of) != regions::MemRegionRelation::Disjoint;
+      RaiseIf<errors::SppInconsistentlyInitializedMemoryUseError>(
+        reaches, ERR_ARGS(usage, *paths.First, *paths.Other, "partially moved"));
+    }
   }
 
   // A loan of it, or one it holds, on only some of the paths that met.
@@ -150,25 +159,35 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
   }
 }
 
+auto spp::analyse::utils::mem_utils::HoldsOwnLoans(
+  memory_state::LoanSet const &loans, VariableSymbol const &sym) -> bool {
+  return genex::any_of(loans, [&](auto const &loan) {
+    return loan.Holder == &sym and not loan.Pending and not loan.Yielded;
+  });
+}
+
+auto spp::analyse::utils::mem_utils::LiteralElements(
+  ExpressionAst &value) -> Opt<Vec<ExpressionAst*>> {
+  auto elems = Vec<ExpressionAst*>();
+  if (const auto arr = value.To<ArrayLiteralRepeatedElementAst>(); arr != nullptr) { elems.emplace_back(arr->Elem.get()); }
+  else if (const auto arr = value.To<ArrayLiteralExplicitElementsAst>(); arr != nullptr) {
+    for (auto &&x : arr->Elems) { elems.emplace_back(x.get()); }
+  }
+  else if (const auto tup = value.To<TupleLiteralAst>(); tup != nullptr) {
+    for (auto &&x : tup->Elems) { elems.emplace_back(x.get()); }
+  }
+  else { return Nullopt; }
+  return elems;
+}
+
 auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   ExpressionAst &value_ast, Ast const &move_ast, ScopeManager &sm,
   CompilerMetaData &meta, SymbolMemoryOptions const &options) -> void {
   // For tuple and array literals, recursively analyse each
   // element, with all checks enabled, except the pass-through
   // "MarkMoves".
-  if (const auto arr_literal = value_ast.To<ArrayLiteralRepeatedElementAst>(); arr_literal != nullptr) {
-    const auto x = arr_literal->Elem.get();
-    ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
-    return;
-  }
-  if (const auto arr_literal = value_ast.To<ArrayLiteralExplicitElementsAst>(); arr_literal != nullptr) {
-    for (auto &&x : arr_literal->Elems) {
-      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
-    }
-    return;
-  }
-  if (const auto tup_literal = value_ast.To<TupleLiteralAst>(); tup_literal != nullptr) {
-    for (auto &&x : tup_literal->Elems) {
+  if (const auto elems = LiteralElements(value_ast); elems.has_value()) {
+    for (auto *const x : *elems) {
       ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
     }
     return;
@@ -266,17 +285,14 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   }
 
   // Check the symbol doesn't have any outstanding partial
-  // moved (moving a partially moved object).
+  // moves: moving a partially moved object, or naming a part
+  // moved out of it.
   auto const &state = memory_state::StateOf(*sm.CurrentScope, *var_sym);
   if (options.CheckPartialMove and not state.PartialMoves.empty() and names_whole) {
-    const auto where_init = state.AstLastInitialization;
-    auto const *const where_pm = state.PartialMoves.front().Site;
-    Raise<errors::SppPartiallyInitializedMemoryUseError>(ERR_ARGS(value_ast, *where_init, *where_pm));
+    Raise<errors::SppPartiallyInitializedMemoryUseError>(
+      ERR_ARGS(value_ast, *state.AstLastInitialization, *state.PartialMoves.front().Site));
   }
-
-  // Check the symbol doesn't have any outstanding partial
-  // moves (directly moving a partial move).
-  if (options.CheckPartialMove and not state.PartialMoves.empty() and not names_whole) {
+  else if (options.CheckPartialMove and not state.PartialMoves.empty()) {
     // "Contains" covers the move naming the place exactly
     // as well as the move naming something the place sits
     // inside of. Writing "o.inner.val" puts the first back
@@ -291,9 +307,8 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
       })
       | genex::to<Vec>();
     if (not overlaps.empty()) {
-      const auto where_init = state.AstLastInitialization;
-      auto const *const where_pm = overlaps.front().Site;
-      Raise<errors::SppUninitializedMemoryUseError>(ERR_ARGS(value_ast, *where_init, *where_pm));
+      Raise<errors::SppUninitializedMemoryUseError>(
+        ERR_ARGS(value_ast, *state.AstLastInitialization, *overlaps.front().Site));
     }
   }
 
@@ -356,7 +371,6 @@ auto spp::analyse::utils::mem_utils::RaiseIfMoved(
     ERR_ARGS(use, *where_init, *where_moved));
 }
 
-/// [CHECKED]
 auto spp::analyse::utils::mem_utils::AssignmentTargetSymbol(
   Scope const &scope, CompilerMetaData const &meta) -> VariableSymbol* {
   // Get the assignment target symbol off of the meta
@@ -434,12 +448,11 @@ auto spp::analyse::utils::mem_utils::HoldersMovedIn(
 auto spp::analyse::utils::mem_utils::RequireNoLoansLeave(
   asts::ExpressionAst const &value, asts::Ast const &site, ScopeManager const &sm) -> void {
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  if (loans.empty()) { return; }
   for (auto const *part : WholeParts(value)) {
-    if (loans.empty()) { continue; }
     const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*part);
     if (sym == nullptr or sym->IsBorrow()) { continue; }
-    const auto held = memory_state::LoansHeldBy(loans, *sym);
-    if (genex::none_of(held, [](auto const *loan) { return not loan->Yielded; })) { continue; }
+    if (not HoldsOwnLoans(loans, *sym)) { continue; }
     auto const *const type = sym->TypeRefIn(*sm.CurrentScope).Symbol;
     RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(
       type == nullptr or type->CanHoldBorrows(), ERR_ARGS(*sym->Name, site));

@@ -13,6 +13,7 @@ import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.regions;
+import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.convention_ast;
@@ -39,7 +40,6 @@ import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
-import spp.utils.interner;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -125,14 +125,21 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // borrows of one element would alias. Using one afterwards reads
   // as using memory moved by this resume. Each is a loan on the
   // generator, held by the binding it went to (a name rebound
-  // since is a new symbol, holding nothing).
+  // since is a new symbol, holding nothing). The binding is moved,
+  // so it holds nothing at all: the loans the yield reached through
+  // the generator ("gen &self.s") end with it.
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   if (gen_sym != nullptr) {
-    loans |= genex::actions::remove_if([&](auto const &loan) {
-      const auto ends = loan.Yielded and memory_state::RootOf(loan) == gen_sym;
-      if (ends) { memory_state::StateOf(*sm.CurrentScope, *loan.Holder).MovedBy(*this); }
-      return ends;
-    });
+    auto ended = Vec<analyse::scopes::VariableSymbol*>();
+    for (auto const &loan : loans) {
+      if (loan.Yielded and memory_state::RootOf(loan) == gen_sym and not genex::contains(ended, loan.Holder)) {
+        ended.emplace_back(loan.Holder);
+      }
+    }
+    for (auto *const holder : ended) {
+      memory_state::StateOf(*sm.CurrentScope, *holder).MovedBy(*this);
+      memory_state::ReleaseLoans(loans, *holder);
+    }
   }
 
   // Forward the memory check to the mapped function, which will check the arguments, and the function call.
@@ -143,19 +150,21 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // into the generator's frame. It may point into what the
   // generator borrows too ("gen &self.s"), so it holds those loans
   // as well: moving the owner is refused while it is used. Only what the yield
-  // went to holds one: a borrow, or a binding of this resume's own result ("&Str
-  // or GenDone" from a "Gen"). A target still set around this "res" that is not
-  // ("f(&mut g.res().a, x)", whose result is "x") holds nothing of it.
+  // went to holds one: a borrow, or a binding that can hold this resume's own
+  // result ("&Str or GenDone" from a "Gen", or a wider variant of it). A target
+  // still set around this "res" that cannot ("f(&mut g.res().a, x)", whose
+  // result is "x") holds nothing of it.
   const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta) : nullptr;
   const auto takes_result = [&] {
-    const auto result = InferTypeRef(sm, meta).WithoutConvention().Id;
-    return result != nullptr and holder->TypeRefIn(*sm.CurrentScope).WithoutConvention().Id == result;
+    const auto result = InferTypeRef(sm, meta).WithoutConvention();
+    return result.Id != nullptr and type_compare::Assignable(
+      holder->TypeRefIn(*sm.CurrentScope).WithoutConvention(), result, *sm.CurrentScope, *sm.CurrentScope);
   };
   if (holder != nullptr and (holder->IsBorrow() or takes_result())) {
     if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
       // The yield is reached through the generator, an opaque step into it.
       auto yielded = regions::PlaceAtOf(*Lhs, *sm.CurrentScope);
-      if (yielded.Of.has_value()) { yielded.Of->Steps.push_back({.Name = spp::utils::Intern("res"), .Opaque = true}); }
+      if (yielded.Of.has_value()) { yielded.Of->Steps.push_back(regions::ResStep()); }
       memory_state::Lend(loans, memory_state::Loan{
         .Borrowed = std::move(yielded), .IsMut = yield_ref.Conv == ConventionTag::MUT,
         .Holder = holder, .Yielded = true, .Pending = mem_utils::IsBeingDeclared(FromPtr(holder), meta)});
