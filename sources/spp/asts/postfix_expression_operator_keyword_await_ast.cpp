@@ -122,7 +122,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
     if (const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*lhs).first; sym != nullptr) {
       auto &loans = memory_state::LoansOf(*sm.CurrentScope);
       if (handle_sym != nullptr) {
-        memory_state::TransferLoans(loans, *sym, *handle_sym, mem_utils::IsBeingDeclared(FromPtr(handle_sym), meta));
+        memory_state::TransferLoans(
+          loans, *sym, *handle_sym, mem_utils::IsBeingDeclared(FromPtr(handle_sym), meta), false);
       }
       else { memory_state::ReleaseLoans(loans, *sym); }
     }

@@ -46,9 +46,10 @@ namespace spp::analyse::utils::memory_state {
 
   /// Give "as"'s holder a copy of each loan "from" holds, reached through
   /// "as"'s place and made as "as" is (pending, yielded): "Lend",
-  /// "ShareLoans".
+  /// "ShareLoans". With "keeps_yields", a yielded loan's copy is
+  /// one too (a part of the yield).
   static auto CopyLoansOf(
-    LoanSet &loans, VariableSymbol const &from, Loan const &as) -> void;
+    LoanSet &loans, VariableSymbol const &from, Loan const &as, bool keeps_yields = false) -> void;
 
   /// The loan in "loans" that is "loan", if any.
   static auto FindLoan(
@@ -426,23 +427,24 @@ auto spp::analyse::utils::memory_state::RootOf(
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::TransferLoans(
   LoanSet &loans, VariableSymbol const &from, VariableSymbol &to,
-  const bool pending) -> void {
-  // For each load, if the holder is the "from" symbol, remap
+  const bool pending, const bool keeps_yields) -> void {
+  // For each loan, if the holder is the "from" symbol, remap
   // the holder to the "to" symbol, and set the "pending" and
-  // "escaped" flag. A yield moved in ("$0 = g.res()" captured
-  // by a future) is held by what took it: it acts as "to"
-  // does, not only when used.
+  // "escaped" flag. A yield rebound by name ("let y = r") is
+  // still the yield. One moved into a closure or a future
+  // ("$0 = g.res()" captured by a future) is held by what took
+  // it: it acts as "to" does, not only when used.
   for (auto &loan : loans) {
     if (loan.Holder != &from) { continue; }
     loan.Holder = &to;
     loan.Pending = pending;
     loan.Escaped = false;
-    loan.Yielded = false;
+    loan.Yielded = loan.Yielded and keeps_yields;
   }
 }
 
 auto spp::analyse::utils::memory_state::CopyLoansOf(
-  LoanSet &loans, VariableSymbol const &from, Loan const &as) -> void {
+  LoanSet &loans, VariableSymbol const &from, Loan const &as, const bool keeps_yields) -> void {
   // Copied by index: appending would move the ones a pointer to them was taken of.
   for (auto i = 0uz, n = loans.size(); i < n; ++i) {
     if (loans[i].Holder != &from or loans[i].Pending) { continue; }
@@ -451,7 +453,7 @@ auto spp::analyse::utils::memory_state::CopyLoansOf(
     copy.Holder = as.Holder;
     copy.Escaped = false;
     copy.Pending = as.Pending;
-    copy.Yielded = as.Yielded;
+    copy.Yielded = as.Yielded or (keeps_yields and copy.Yielded);
     loans.push_back(std::move(copy));
   }
 }
@@ -464,7 +466,7 @@ auto spp::analyse::utils::memory_state::Lend(
 
 auto spp::analyse::utils::memory_state::ShareLoans(
   LoanSet &loans, VariableSymbol const &from, VariableSymbol &to) -> void {
-  CopyLoansOf(loans, from, Loan{.Holder = &to});
+  CopyLoansOf(loans, from, Loan{.Holder = &to}, true);
 }
 
 /// [CHECKED]
