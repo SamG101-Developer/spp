@@ -186,7 +186,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // moved into does: the closure's holder holds them from here (a copy shares them).
       if (holder_keeps) {
         const auto pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta);
-        if (consumes) { memory_state::TransferLoans(outer_loans, *outer_cap_sym, *ass_sym, pending); }
+        if (consumes) { memory_state::TransferLoans(outer_loans, *outer_cap_sym, *ass_sym, pending, false); }
         else { memory_state::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym); }
       }
 
