@@ -16,10 +16,10 @@ import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
-import spp.asts.binary_expression_ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
+import spp.asts.logical_expression_ast;
 import spp.asts.loop_control_flow_statement_ast;
 import spp.asts.loop_else_statement_ast;
 import spp.asts.token_ast;
@@ -225,9 +225,9 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
     }
     drop_utils::ForgetIterationBindings(*walk.CurrentScope);
     const auto iteration = drop_utils::TemporaryRegion(*walk.CurrentScope);
-    BinaryExpressionAst::MarkCondition(*Cond);
+    LogicalExpressionAst::MarkCondition(*Cond);
     Cond->Stage8_CheckMemory(walk, meta);
-    held_at_cond_end = iteration.Held(*TokLoop, walk, meta, BinaryExpressionAst::HeldWhenTrue(*Cond));
+    held_at_cond_end = iteration.Held(*TokLoop, walk, meta, LogicalExpressionAst::HeldWhenTrue(*Cond));
     Body->Stage8_CheckMemory(walk, meta);
     if (not body_diverges) {
       auto const &end = Body->TokR != nullptr ? static_cast<Ast const&>(*Body->TokR) : static_cast<Ast const&>(*Body);
@@ -363,7 +363,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   // What the condition held only where it was true is not held on the
   // path where it ended the loop.
   if (cond_can_end) {
-    for (auto *const sym : BinaryExpressionAst::HeldWhenTrue(*Cond)) {
+    for (auto *const sym : LogicalExpressionAst::HeldWhenTrue(*Cond)) {
       memory_state::StateOf(*sm.CurrentScope, *sym).MovedBy(*TokLoop);
     }
   }

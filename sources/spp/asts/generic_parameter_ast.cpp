@@ -19,12 +19,12 @@ import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
@@ -94,13 +94,11 @@ auto spp::asts::AtomsOf(
     AtomsOf(*paren->Expr, out);
     return;
   }
-  if (const auto bin = expr.To<BinaryExpressionAst>();
-    bin != nullptr and bin->TokOp->TokenType == lex::SppTokenType::KW_AND) {
-    if (const auto [lhs, rhs] = bin->Operands(); lhs != nullptr and rhs != nullptr) {
-      AtomsOf(*lhs, out);
-      AtomsOf(*rhs, out);
-      return;
-    }
+  if (const auto op = analyse::utils::operator_desugaring::OperationOf(expr);
+    op.has_value() and op->Op == lex::SppTokenType::KW_AND and op->Lhs != nullptr and op->Rhs != nullptr) {
+    AtomsOf(*op->Lhs, out);
+    AtomsOf(*op->Rhs, out);
+    return;
   }
   out.emplace_back(&expr);
 }

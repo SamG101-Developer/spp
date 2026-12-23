@@ -8,7 +8,10 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
+import spp.analyse.utils.type_compare;
+import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
 import spp.asts.binary_expression_ast;
 import spp.asts.boolean_literal_ast;
@@ -29,6 +32,7 @@ import spp.asts.is_expression_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
+import spp.asts.logical_expression_ast;
 import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
@@ -38,6 +42,8 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.lex.tokens;
+import spp.utils.functions;
 import spp.utils.uid;
 import genex;
 
@@ -52,6 +58,7 @@ use_alias(spp::asts, CasePatternVariantAst);
 use_alias(spp::asts, CasePatternVariantElseAst);
 use_alias(spp::asts, ConventionRefAst);
 use_alias(spp::asts, ExpressionAst);
+use_alias(spp::asts, FoldExpressionAst);
 use_alias(spp::asts, FunctionCallArgumentAst);
 use_alias(spp::asts, FunctionCallArgumentGroupAst);
 use_alias(spp::asts, FunctionCallArgumentPositionalAst);
@@ -60,6 +67,7 @@ use_alias(spp::asts, InnerScopeExpressionAst);
 use_alias(spp::asts, IsExpressionAst);
 use_alias(spp::asts, LetStatementInitializedAst);
 use_alias(spp::asts, LocalVariableSingleIdentifierAst);
+use_alias(spp::asts, LogicalExpressionAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
@@ -67,14 +75,163 @@ use_alias(spp::asts, StatementAst);
 use_alias(spp::asts, TokenAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
+namespace spp::analyse::utils::operator_desugaring {
+  /// Analyse a fold's tuple operand, once: anything but a name is bound to a
+  /// temporary (added to "temps"), which "operand" then names, as the fold
+  /// reads an element off it per element.
+  static auto BindFoldOperand(
+    Unique<ExpressionAst> &operand, Vec<Unique<LetStatementInitializedAst>> &temps,
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// A fold's tuple or pack operand ("t" in ".. + t" or "t + ..") bound and
+  /// checked, and each of its elements read off it in order ("t.0", "t.1", ...;
+  /// a closed pack's are its parameters, "xs#0", ...), analysed. It must have
+  /// at least two elements; "tok" (the "..") is named in the error too. An
+  /// open pack gives three, and is recorded in "fold".
+  static auto FoldElements(
+    Unique<ExpressionAst> &tuple, Ast const &tok, Fold &fold,
+    Vec<Unique<LetStatementInitializedAst>> &temps, ScopeManager &sm,
+    CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>>;
+}
+
+auto spp::analyse::utils::operator_desugaring::BindFoldOperand(
+  Unique<ExpressionAst> &operand, Vec<Unique<LetStatementInitializedAst>> &temps, ScopeManager &sm,
+  CompilerMetaData &meta) -> void {
+  // Each element is read off it, so it is evaluated once ("HoistOnce"): a place where it is, anything else into a
+  // temporary.
+  if (auto hoisted = expr_utils::HoistOnce(*operand, "$fold", sm, meta); hoisted.Let != nullptr) {
+    temps.emplace_back(std::move(hoisted.Let));
+    operand = AstClone(hoisted.Name);
+  }
+
+  // A name may be a pack, which a fold names whole ("AllowPackWhole").
+  const auto _pack_guard = spp::utils::functions::ScopedAssign(
+    meta.AllowPackWhole, true);
+  operand->Stage7_AnalyseSemantics(sm, meta);
+}
+
+auto spp::analyse::utils::operator_desugaring::FoldElements(
+  Unique<ExpressionAst> &tuple, Ast const &tok, Fold &fold, Vec<Unique<LetStatementInitializedAst>> &temps,
+  ScopeManager &sm, CompilerMetaData &meta)
+  -> Vec<Unique<ExpressionAst>> {
+  IMPORT_UTILS;
+  BindFoldOperand(tuple, temps, sm, meta);
+  common_errors::RequirePrimary(*tuple, sm);
+
+  // The elements, read off as a spread reads them ("ExpandTupleSpread": a closed pack's parameters "xs#0", ..., or a
+  // tuple's "t.0", ...), each analysed. The operand is a place by now, so nothing more is hoisted.
+  const auto elements_of = [&] {
+    auto spread = expr_utils::ExpandTupleSpread(*tuple, *tuple, sm, meta);
+    for (auto const &elem : spread->Elems) { elem->Stage7_AnalyseSemantics(sm, meta); }
+    return std::move(spread->Elems);
+  };
+
+  // A closed pack has at least two elements.
+  auto const *const pack_name = tuple->To<IdentifierAst>();
+  auto const *const pack = pack_name != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(pack_name)) : nullptr;
+  if (pack != nullptr and pack->Pack.has_value() and not pack->Pack->Open) {
+    if (pack->Pack->Elements.size() < 2) {
+      const auto tuple_type = tuple->InferType(sm, meta);
+      Raise<SppInvalidBinaryFoldExpressionError>(ERR_ARGS(*tuple, *tuple_type, pack->Pack->Elements.size()));
+    }
+    return elements_of();
+  }
+
+  // An open pack, or a value of an open tuple (a fold's results over an open
+  // pack, "(..xs)"): of unknown length, so three elements are read off it
+  // ("xs.0", "xs.1", "xs.2"). A fold of two and of three are then checked to
+  // agree on their type ("BinaryExpressionAst::_CheckOpenPackFold"), so each
+  // element more keeps it, whatever the length.
+  const auto open_ref = tuple->InferTypeRef(sm, meta);
+  if (type_compare::IsOpenTuple(open_ref.WithoutConvention(), *sm.CurrentScope) and tuple->To<IdentifierAst>() != nullptr) {
+    fold.OpenPack = AstClone(tuple->To<IdentifierAst>());
+    auto elems = Vec<Unique<ExpressionAst>>();
+    for (auto i = 0uz; i < 3; ++i) {
+      auto elem = expr_utils::ElementAccess(*tuple, i);
+      elem->Stage7_AnalyseSemantics(sm, meta);
+      elems.emplace_back(std::move(elem));
+    }
+    const auto element = elems.front()->InferTypeRef(sm, meta);
+    fold.OpenPackMoves = not element.IsBorrowed() and not open_ref.IsBorrowed()
+      and (element.Symbol == nullptr or not element.Symbol->IsCopyable());
+    return elems;
+  }
+
+  // The operand is a tuple (Todo: maybe allow arrays too?) of at
+  // least two elements.
+  const auto tuple_ref = tuple->InferTypeRef(sm, meta);
+  if (not type_predicates::IsTypeTuple(tuple_ref, *sm.CurrentScope)) {
+    const auto tuple_type = tuple->InferType(sm, meta);
+    Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*tuple, *tuple_type, tok));
+  }
+  const auto num_elems = tuple_ref.Symbol->TypeArgRefs().size();
+  if (num_elems < 2) {
+    const auto tuple_type = tuple->InferType(sm, meta);
+    Raise<SppInvalidBinaryFoldExpressionError>(ERR_ARGS(*tuple, *tuple_type, num_elems));
+  }
+  return elements_of();
+}
+
+auto spp::analyse::utils::operator_desugaring::MakeOperator(
+  Unique<ExpressionAst> &&lhs, Unique<TokenAst> &&tok_op, Unique<ExpressionAst> &&rhs)
+  -> Unique<ExpressionAst> {
+  if (LogicalExpressionAst::IsLogicalOperator(tok_op->TokenType)) {
+    return MakeUnique<LogicalExpressionAst>(std::move(lhs), std::move(tok_op), std::move(rhs));
+  }
+  return MakeUnique<BinaryExpressionAst>(std::move(lhs), std::move(tok_op), std::move(rhs));
+}
+
+auto spp::analyse::utils::operator_desugaring::OperationOf(
+  ExpressionAst const &expr) -> Opt<Operation> {
+  if (auto const *const logical = expr.To<LogicalExpressionAst>(); logical != nullptr) {
+    return Operation{.Op = logical->TokOp->TokenType, .Lhs = logical->Lhs.get(), .Rhs = logical->Rhs.get()};
+  }
+  auto const *const binary = expr.To<BinaryExpressionAst>();
+  if (binary == nullptr) { return Nullopt; }
+  if (auto const *const chain = binary->LoweredChain(); chain != nullptr) { return OperationOf(*chain); }
+  const auto [lhs, rhs] = binary->Operands();
+  return Operation{.Op = binary->TokOp->TokenType, .Lhs = lhs, .Rhs = rhs};
+}
+
+auto spp::analyse::utils::operator_desugaring::ExpandFold(
+  Unique<ExpressionAst> &lhs, TokenAst const &tok_op, Unique<ExpressionAst> &rhs,
+  Vec<Unique<LetStatementInitializedAst>> &temps, ScopeManager &sm, CompilerMetaData &meta) -> Opt<Fold> {
+  auto fold = Fold();
+  fold.FromLeft = lhs->To<FoldExpressionAst>() != nullptr;
+  if (not fold.FromLeft and rhs->To<FoldExpressionAst>() == nullptr) { return Nullopt; }
+
+  // A comparison's fold is a chain, which reads the same from either end, so it is nested from the left.
+  auto elems = fold.FromLeft
+    ? FoldElements(rhs, *lhs, fold, temps, sm, meta)
+    : FoldElements(lhs, *rhs, fold, temps, sm, meta);
+  if (fold.FromLeft or genex::contains(kBinComparisonOps, tok_op.TokenType)) {
+    lhs = std::move(elems[0]);
+    rhs = std::move(elems[1]);
+    for (auto &&elem : elems | genex::views::move | genex::views::drop(2)) {
+      lhs = MakeOperator(std::move(lhs), AstClone(&tok_op), std::move(rhs));
+      rhs = std::move(elem);
+    }
+  }
+  else {
+    lhs = std::move(elems[elems.size() - 2]);
+    rhs = std::move(elems[elems.size() - 1]);
+    for (auto &&elem : elems | genex::views::move_reverse | genex::views::drop(2)) {
+      rhs = MakeOperator(std::move(lhs), AstClone(&tok_op), std::move(rhs));
+      lhs = std::move(elem);
+    }
+  }
+  return fold;
+}
 
 auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
   BinaryExpressionAst &bin_expr, ScopeManager &sm,
   CompilerMetaData &meta, Vec<Unique<LetStatementInitializedAst>> &temps)
-  -> Unique<BinaryExpressionAst> {
+  -> Unique<LogicalExpressionAst> {
   // The chain written left-nested ("((a < b) < c) < d"), as operands and the operators between them. A parenthesised
   // comparison ("(a < b) < c") is an operand, not part of the chain.
   const auto is_cmp = [](BinaryExpressionAst const &e) { return genex::contains(kBinComparisonOps, e.TokOp->TokenType); };
+  auto const *const first = bin_expr.Lhs->To<BinaryExpressionAst>();
+  if (first == nullptr or not is_cmp(bin_expr) or not is_cmp(*first)) { return nullptr; }
   auto operands = Vec<Unique<ExpressionAst>>();
   auto ops = Vec<Unique<TokenAst>>();
   auto *link = &bin_expr;
@@ -91,9 +248,6 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
   }
   operands | genex::actions::reverse;
   ops | genex::actions::reverse;
-  if (ops.size() == 1) {
-    return MakeUnique<BinaryExpressionAst>(std::move(operands[0]), std::move(ops[0]), std::move(operands[1]));
-  }
 
   // Each middle operand is read by the two comparisons beside it, so it is evaluated once, into a name; a place
   // already is one. Evaluated in order and only as far as the chain is true, as an "and" would: the first two before
@@ -109,7 +263,7 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
   };
   const auto and_of = [](Unique<ExpressionAst> &&l, Unique<ExpressionAst> &&r) {
     const auto pos = l->PosStart();
-    return MakeUnique<BinaryExpressionAst>(std::move(l), MakeUnique<TokenAst>(pos, lex::SppTokenType::KW_AND, "and"), std::move(r));
+    return MakeUnique<LogicalExpressionAst>(std::move(l), MakeUnique<TokenAst>(pos, lex::SppTokenType::KW_AND, "and"), std::move(r));
   };
 
   // The first two, before the chain.

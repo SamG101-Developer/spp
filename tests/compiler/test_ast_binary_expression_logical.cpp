@@ -182,3 +182,147 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let a = false or elem
   }
 )");
+
+// A fold of "and" or "or" is the operator written between each element. It
+// stopped the compiler, looking for a method to map the operator to.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_and_left_fold_over_a_tuple, R"(
+  fun f() -> Bool {
+    let t = (true, false, true)
+    ret .. and t
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_and_right_fold_over_a_tuple, R"(
+  fun f() -> Bool {
+    let t = (true, false, true)
+    ret t and ..
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_or_left_fold_over_a_tuple, R"(
+  fun f() -> Bool {
+    let t = (true, false, true)
+    ret .. or t
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_or_right_fold_over_a_tuple, R"(
+  fun f() -> Bool {
+    let t = (true, false, true)
+    ret t or ..
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_and_fold_over_two_elements, R"(
+  fun f() -> Bool {
+    let t = (true, false)
+    ret .. and t
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_and_fold_over_a_call, R"(
+  fun g() -> (Bool, Bool, Bool) { ret (true, false, true) }
+
+  fun f() -> Bool {
+    ret .. and g()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_and_fold_followed_by_another_operand, R"(
+  fun g() -> (Bool, Bool, Bool) { ret (true, false, true) }
+
+  fun f() -> Bool {
+    let t = (true, false, true)
+    let a = .. and t and true
+    let b = .. and g() and a and false
+    ret b
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_and_fold_as_a_case_condition, R"(
+  fun f() -> Void {
+    let t = (true, false, true)
+    case .. and t { }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_and_fold_over_a_pack, R"(
+  fun g(..xs: Bool) -> Bool {
+    ret .. and xs
+  }
+
+  fun f() -> Void {
+    let a = g(true, false)
+    let b = g(true, false, true, true)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_valid_or_fold_over_a_pack, R"(
+  fun g(..xs: Bool) -> Bool {
+    ret xs or ..
+  }
+
+  fun f() -> Void {
+    let a = g(true, false)
+    let b = g(true, false, true, true)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_invalid_and_fold_over_integers,
+  SppExpressionNotBooleanError, R"(
+  fun f() -> Void {
+    let t = (1, 2, 3)
+    let a = .. and t
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_invalid_or_fold_with_a_last_element_not_boolean,
+  SppExpressionNotBooleanError, R"(
+  fun f() -> Void {
+    let t = (true, false, 1)
+    let a = t or ..
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_invalid_and_fold_over_an_unconstrained_type_pack,
+  SppExpressionNotBooleanError, R"(
+  fun f[..Ts](..xs: Ts) -> Bool {
+    ret .. and xs
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  BinaryExpressionLogicalAst,
+  test_invalid_and_fold_over_one_element,
+  SppInvalidBinaryFoldExpressionError, R"(
+  fun f() -> Void {
+    let t = (true,)
+    let a = .. and t
+  }
+)");

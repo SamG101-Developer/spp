@@ -164,7 +164,7 @@ namespace spp::analyse::utils::drop_utils {
     /// What they still own, without ending them: for a way out of
     /// the stretch part way through (a loop's condition ending it).
     /// Those in "except" are passed over: held only where a
-    /// condition is true ("BinaryExpressionAst::HeldWhenTrue"), they
+    /// condition is true ("LogicalExpressionAst::HeldWhenTrue"), they
     /// are not held on its false edge.
     SPP_ATTR_NODISCARD auto Held(
       Ast const &end, ScopeManager &sm, CompilerMetaData &meta,

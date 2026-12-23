@@ -83,6 +83,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct LocalVariableDestructureTupleAst;
   SPP_EXP_CLS struct LocalVariableSingleIdentifierAliasAst;
   SPP_EXP_CLS struct LocalVariableSingleIdentifierAst;
+  SPP_EXP_CLS struct LogicalExpressionAst;
   SPP_EXP_CLS struct LoopConditionalExpressionAst;
   SPP_EXP_CLS struct LoopControlFlowStatementAst;
   SPP_EXP_CLS struct LoopElseStatementAst;
@@ -674,6 +675,13 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kLocalVariableSingleIdentifierAst;
     static constexpr auto Last = AstKind::kLocalVariableSingleIdentifierAst;
+  };
+
+  template <>
+  struct AstKindRange<LogicalExpressionAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kLogicalExpressionAst;
+    static constexpr auto Last = AstKind::kLogicalExpressionAst;
   };
 
   template <>

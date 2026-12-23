@@ -9,11 +9,11 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_members;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
@@ -51,7 +51,6 @@ use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
-use_alias(spp::asts, BinaryExpressionAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, GenericArgumentAst);
 use_alias(spp::asts, GenericParameterAst);
@@ -144,10 +143,9 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
   }
 
   // Move inside the left and right operands for the binary expression checking.
-  if (const auto bin = expr.To<BinaryExpressionAst>(); bin != nullptr) {
-    const auto [lhs, rhs] = bin->Operands();
-    return (lhs != nullptr and AnyCompPart(*lhs, comp_match, owner, value))
-      or (rhs != nullptr and AnyCompPart(*rhs, comp_match, owner, value));
+  if (const auto op = operator_desugaring::OperationOf(expr); op.has_value()) {
+    return (op->Lhs != nullptr and AnyCompPart(*op->Lhs, comp_match, owner, value))
+      or (op->Rhs != nullptr and AnyCompPart(*op->Rhs, comp_match, owner, value));
   }
 
   // Move inside the operand of a unary expression ("~n").

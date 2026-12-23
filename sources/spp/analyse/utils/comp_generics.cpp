@@ -12,11 +12,11 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.member_lookup;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
@@ -45,7 +45,6 @@ use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::analyse::scopes, TypeKey);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableSymbol);
-use_alias(spp::asts, BinaryExpressionAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, GenericArgumentGroupAst);
 use_alias(spp::asts, GenericParameterGroupAst);
@@ -213,7 +212,7 @@ auto spp::analyse::utils::comp_generics::IsCompOperator(
   // A comp expression is an operator if any part is a binary
   // operation ast of a parenthesized expression.
   return type_predicates::AnyCompPart(value, nullptr, nullptr, [](ExpressionAst const &part) {
-    return part.To<BinaryExpressionAst>() != nullptr or part.To<ParenthesisedExpressionAst>() != nullptr;
+    return operator_desugaring::OperationOf(part).has_value() or part.To<ParenthesisedExpressionAst>() != nullptr;
   });
 }
 

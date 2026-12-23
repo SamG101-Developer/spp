@@ -23,6 +23,7 @@ import spp.asts.case_pattern_variant_expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.let_statement_initialized_ast;
+import spp.asts.logical_expression_ast;
 import spp.asts.pattern_guard_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
@@ -167,9 +168,9 @@ auto spp::asts::CaseExpressionBranchAst::Stage8_CheckMemory(
     // hold is dropped on that edge.
     _StateBeforeGuard = MakeShared<memory_state::ScopeSnapshot>(memory_state::SnapshotFlow(*sm.CurrentScope));
     const auto guard = drop_utils::TemporaryRegion(*sm.CurrentScope);
-    BinaryExpressionAst::MarkCondition(*Guard->Expr);
+    LogicalExpressionAst::MarkCondition(*Guard->Expr);
     Guard->Stage8_CheckMemory(sm, meta);
-    const auto held_when_true = BinaryExpressionAst::HeldWhenTrue(*Guard->Expr);
+    const auto held_when_true = LogicalExpressionAst::HeldWhenTrue(*Guard->Expr);
     _Drops.BadGuard = guard.Held(*Guard, sm, meta, held_when_true);
     _StateAfterGuard = MakeShared<memory_state::ScopeSnapshot>(memory_state::SnapshotFlow(*sm.CurrentScope));
   }

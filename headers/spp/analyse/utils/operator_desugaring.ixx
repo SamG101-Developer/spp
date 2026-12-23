@@ -12,9 +12,12 @@ use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct BinaryExpressionAst);
 use(spp::asts, struct CaseExpressionAst);
 use(spp::asts, struct ExpressionAst);
+use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct IsExpressionAst);
 use(spp::asts, struct LetStatementInitializedAst);
+use(spp::asts, struct LogicalExpressionAst);
 use(spp::asts, struct PostfixExpressionAst);
+use(spp::asts, struct TokenAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::operator_desugaring {
@@ -63,18 +66,69 @@ namespace spp::analyse::utils::operator_desugaring {
     lex::SppTokenType::TK_GE
   };
 
+  /// The ast for "lhs op rhs": a "LogicalExpressionAst" for "and" and "or", a
+  /// "BinaryExpressionAst" for anything else.
+  SPP_EXP_FUN auto MakeOperator(
+    Unique<ExpressionAst> &&lhs,
+    Unique<TokenAst> &&tok_op,
+    Unique<ExpressionAst> &&rhs)
+    -> Unique<ExpressionAst>;
+
+  /// An operator between two operands, whichever ast holds it. The operands are
+  /// null when analysis moved them somewhere they cannot be read from.
+  SPP_EXP_CLS struct Operation {
+    lex::SppTokenType Op;
+    ExpressionAst const *Lhs;
+    ExpressionAst const *Rhs;
+  };
+
+  /// "expr" as an operator between two operands: an "and", an "or" or a binary
+  /// operator, before analysis or after it (a comparison chain is then the
+  /// "and" it was lowered to). None for any other expression.
+  SPP_EXP_FUN auto OperationOf(
+    ExpressionAst const &expr)
+    -> Opt<Operation>;
+
+  /// What is known of a fold once it is written out ("ExpandFold").
+  SPP_EXP_CLS struct Fold {
+    /// Whether the ".." is on the left (".. + t").
+    bool FromLeft = false;
+
+    /// A template's open pack, or value of an open tuple, the fold is over:
+    /// three elements stand for any length. Null for any other operand.
+    Unique<IdentifierAst> OpenPack;
+
+    /// Whether folding "OpenPack" moves its elements: each is neither copied
+    /// nor a borrow.
+    bool OpenPackMoves = false;
+  };
+
+  /// Write a fold out in place: its elements read off the tuple or pack and
+  /// combined, for "t = (0, 1, 2, 3)" as "(((t.0 + t.1) + t.2) + t.3)" for
+  /// ".. + t", and "(t.0 + (t.1 + (t.2 + t.3)))" for "t + ..", the outermost
+  /// pair left in "lhs" and "rhs". An operand that is no place is bound to a
+  /// temporary first, added to "temps". None if neither side is "..".
+  SPP_EXP_FUN auto ExpandFold(
+    Unique<ExpressionAst> &lhs,
+    TokenAst const &tok_op,
+    Unique<ExpressionAst> &rhs,
+    Vec<Unique<LetStatementInitializedAst>> &temps,
+    ScopeManager &sm,
+    CompilerMetaData &meta)
+    -> Opt<Fold>;
+
   /// Lower a chain of comparisons ("a < b < c") into an "and" of
   /// its pairs, evaluated left to right and only as far as the
   /// chain is true, each operand once: the first two into "temps"
   /// (run before the chain), each later middle one bound in a
-  /// block of the "and" that reaches it. A single comparison is
-  /// given back as it is.
+  /// block of the "and" that reaches it. Null, with nothing
+  /// moved, for anything that is not a chain.
   SPP_EXP_FUN auto LowerComparisonChain(
     BinaryExpressionAst &bin_expr,
     ScopeManager &sm,
     CompilerMetaData &meta,
     Vec<Unique<LetStatementInitializedAst>> &temps)
-    -> Unique<BinaryExpressionAst>;
+    -> Unique<LogicalExpressionAst>;
 
   /// Convert the binary expression to the equivalent
   /// function call, based on the above mapping. For example,

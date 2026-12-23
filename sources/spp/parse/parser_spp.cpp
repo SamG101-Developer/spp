@@ -93,6 +93,7 @@ use_alias(spp::asts, LocalVariableDestructureSkipSingleArgumentAst);
 use_alias(spp::asts, LocalVariableDestructureTupleAst);
 use_alias(spp::asts, LocalVariableSingleIdentifierAliasAst);
 use_alias(spp::asts, LocalVariableSingleIdentifierAst);
+use_alias(spp::asts, LogicalExpressionAst);
 use_alias(spp::asts, LoopConditionalExpressionAst);
 use_alias(spp::asts, LoopControlFlowStatementAst);
 use_alias(spp::asts, LoopElseStatementAst);
@@ -795,12 +796,14 @@ auto spp::parse::ParserSpp::ParseBinaryExpression(const std::uint8_t min_prec)
       lhs = _CreateAst<IsExpressionAst>(lhs, bin_op.Tok, rhs);
     }
     else {
+      const auto is_logical = LogicalExpressionAst::IsLogicalOperator(bin_op.Tok->TokenType);
       auto rhs = ParseBinaryExpression(static_cast<std::uint8_t>(bin_op.Prec + 1));
       if (not rhs) {
         _Pos = saved;
         break;
       }
-      lhs = _CreateAst<BinaryExpressionAst>(lhs, bin_op.Tok, rhs);
+      if (is_logical) { lhs = _CreateAst<LogicalExpressionAst>(lhs, bin_op.Tok, rhs); }
+      else { lhs = _CreateAst<BinaryExpressionAst>(lhs, bin_op.Tok, rhs); }
     }
   }
 

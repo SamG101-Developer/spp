@@ -1,7 +1,7 @@
 ---
 name: loans-through-holders
 description: "A borrow rooted at a holder of loans (GenOnce frame, closure, generator, borrow binding) also holds what the holder borrows: memory_state::Lend, regions::Reached"
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 A place can be rooted at a holder of loans and not at the variable it reaches: a `GenOnce` read (`v[mut i]`) is a

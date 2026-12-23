@@ -12,12 +12,12 @@ import spp.analyse.scopes.symbol_table;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
@@ -57,7 +57,6 @@ use_alias(spp::analyse::scopes, TypeKey);
 use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstCloneShared);
-use_alias(spp::asts, BinaryExpressionAst);
 use_alias(spp::asts, ConventionTag);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, GenericArgumentAst);
@@ -797,13 +796,12 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // Create a node for a binary expression, creating nodes
   // for the two operands and keeping the token, folded into
   // one value when both operands are values.
-  if (const auto bin = expr.To<BinaryExpressionAst>(); bin != nullptr) {
-    if (const auto [lhs, rhs] = bin->Operands(); lhs != nullptr and rhs != nullptr) {
-      // The operands keyed in order, left then right (as arguments, their order would be unspecified).
-      const auto lhs_id = InternCompKey(RawCompKey(*lhs, scope));
-      const auto rhs_id = InternCompKey(RawCompKey(*rhs, scope));
-      return FoldOrOp(spp::lex::TokToString(bin->TokOp->TokenType), lhs_id, rhs_id);
-    }
+  if (const auto op = utils::operator_desugaring::OperationOf(expr);
+    op.has_value() and op->Lhs != nullptr and op->Rhs != nullptr) {
+    // The operands keyed in order, left then right (as arguments, their order would be unspecified).
+    const auto lhs_id = InternCompKey(RawCompKey(*op->Lhs, scope));
+    const auto rhs_id = InternCompKey(RawCompKey(*op->Rhs, scope));
+    return FoldOrOp(spp::lex::TokToString(op->Op), lhs_id, rhs_id);
   }
 
   // "b.not" on a "Bool" is "b == false": the same value, keyed as
@@ -1779,7 +1777,7 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
       auto lhs = CompAstOf(node.Kids[0]);
       auto rhs = CompAstOf(node.Kids[1]);
       if (not tok.has_value() or lhs == nullptr or rhs == nullptr) { return nullptr; }
-      return MakeUnique<BinaryExpressionAst>(
+      return utils::operator_desugaring::MakeOperator(
         std::move(lhs), MakeUnique<TokenAst>(0uz, *tok, lex::TokToString(*tok)), std::move(rhs));
     }
 

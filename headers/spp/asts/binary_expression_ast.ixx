@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.binary_expression_ast;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.expression_ast;
 import spp.codegen.llvm_ctx;
@@ -11,22 +10,22 @@ import llvm;
 import std;
 
 use_common(BinaryExpressionAst);
-use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
+use(spp::asts, struct LogicalExpressionAst);
 use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct VariableSymbol);
 
 /// A binary expression between 2 operators, either a normal
 /// "+", "*" etc, or a compound assignment operator like "+=".
 /// These all map to their method like ".add". Also handles
 /// comparison chain collapsing, like Python, and binary
-/// folding. Note "is" has its own expression ast.
+/// folding. Note "is" has its own expression ast, and so do
+/// "and" and "or" ("LogicalExpressionAst").
 SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   SPP_AST_KEY_FUNCTIONS(BinaryExpressionAst);
 
@@ -44,32 +43,9 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
     std::size_t OriginalPosEnd;
   } Source;
 
-  /// The logic operators ("and", "or") are short-circuiting, meaning the rhs
-  /// operands only run on one path. Also track introduced hidden temporaries
-  /// introduced on the right-hand-side (e.g. from the "is" expression).
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> ShortCircuit, AfterRhs;
-    Vec<analyse::utils::drop_utils::OwnedValue> RhsTemporaries;
-  } _Drops;
-
-  /// Check if this is a logical binary operator ("and"/"or"), which have some
-  /// special behaviour - no function mapping, direct LLVM intrinsics, for
-  /// short-circuiting.
-  SPP_ATTR_NODISCARD auto IsLogicalOperator() const -> bool;
-
-  /// Called by a loop, a guard or a boolean "case" on its condition before
-  /// checking it, whose true edge leads into a body. An "and" there keeps what
-  /// its right operand's temporaries hold where it answers true, for the body
-  /// to read its "is" bindings through, and drops it where the right operand
-  /// answers false: after it, they are held exactly where it is true. Anywhere
-  /// else they end with the right operand.
-  static auto MarkCondition(ExpressionAst &cond) -> void;
-
-  /// The temporaries held where the condition "cond" answers true, for its
-  /// consumer to end on that edge and pass over on the other (none unless it is
-  /// an "and" marked a condition).
-  SPP_ATTR_NODISCARD static auto HeldWhenTrue(
-    ExpressionAst const &cond) -> Vec<analyse::scopes::VariableSymbol*>;
+  /// The "and" a chain of comparisons ("a < b < c") was lowered to by Stage 7.
+  /// Null for anything else.
+  SPP_ATTR_NODISCARD auto LoweredChain() const -> LogicalExpressionAst*;
 
   /// The two operands to the binary expression, left hand side and right hand
   /// side, held until their owning pointers are moved into the function call.
@@ -87,27 +63,21 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   /// comparison chains, and handle binary folding like "a + .." for tuples.
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Run the memory check through the mapped function. For logical operations,
-  /// check the left and right are valid - we could be doing "a.b or c", and "a"
-  /// must be valid.
+  /// Run the memory check through what this was lowered to.
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Forward the codegen into the mapped function, or build an "and"/"or" IR
-  /// injection that allows for short-circuiting.
+  /// Forward the codegen into what this was lowered to.
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  /// Resolve the binary operator at compile time - either moving into the
-  /// mapped function (must be "cmp") or manually computing the "and"/"or" (+
-  /// short-circuiting)
+  /// Resolve the binary operator at compile time, through what this was lowered
+  /// to (a mapped function must be "cmp").
   auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Infer the type from the mapped function, or use Bool for the logical
-  /// operators.
+  /// Infer the type from what this was lowered to.
   auto InferType(
     ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
-  /// The type-ref equivalent, again either from the function or Bool for
-  /// short-circuiting.
+  /// The type-ref equivalent.
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
@@ -119,9 +89,12 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
 private:
-  /// The compiler-generated function call representing the operation. Stays
-  /// nullptr for the logical operators.
+  /// The compiler-generated function call representing the operation. Shared
+  /// with clones. Null for a chain.
   Shared<PostfixExpressionAst> _MappedFn;
+
+  /// See "LoweredChain". A clone has its own, as it may be analysed again.
+  Unique<LogicalExpressionAst> _MappedChain;
 
   /// Temporaries run before the expression, in order, holding an operand that
   /// is read more than once or has to run first, like a chain's first pair
@@ -129,50 +102,6 @@ private:
   /// (".. + f()" reads each element off one "f()"), and a compound assignment's
   /// value ("x += f()" runs "f()" before taking "&mut x").
   Vec<Unique<LetStatementInitializedAst>> _ChainTemps;
-
-  /// Whether this is a condition ("MarkCondition"), and the right operand's
-  /// temporaries it holds on where it answers true: they are dropped only where
-  /// it answers false.
-  bool _IsCondition = false;
-  Vec<VariableSymbol*> _HeldWhenTrue;
-
-  /// Nest a chain of one logical operator to the right ("a and b and c" as
-  /// "a and (b and c)").
-  auto _NestChainRight() -> void;
-
-  /// An "and"'s right operand's scope, holding what its left operand bound
-  /// ("IsOperandScope"), made by Stage 7 when there is any. None otherwise: the
-  /// right operand is then walked where the operator stands.
-  analyse::scopes::Scope *_RhsScope = nullptr;
-
-  /// Whether "_RhsScope" is the next scope on the walk "sm" makes.
-  SPP_ATTR_NODISCARD auto _RhsScopeIsNext(ScopeManager const &sm) const -> bool;
-
-  /// Walk the right operand in its scope ("_RhsScope"), declaring there what
-  /// its left operand bound where it is true: "walk" is given the manager to
-  /// walk it with. That is "sm", entering the scope, when it is the next on the
-  /// walk. Otherwise, the operator is evaluated again out of order (a boolean
-  /// "case"'s condition, re-read at compile time in its branch), and a manager
-  /// standing at the scope walks it.
-  auto _InRhsScope(ScopeManager &sm, auto &&walk) const -> void;
-
-  /// An "and"'s right operand's scope holds what its left operand bound where
-  /// it is true: declared on entering it, in every walk.
-  auto _DeclareLhsBound(analyse::scopes::Scope &rhs_scope) const -> void;
-
-  /// Stage 8 for a logical operator: join the state the left operand left
-  /// with the right operand's, filling the two drop lists above.
-  auto _JoinShortCircuit(
-    ScopeSnapshot const &short_circuit,
-    Vec<VariableSymbol*> const &rhs_temporaries, ScopeManager &sm,
-    CompilerMetaData &meta) -> void;
-
-  /// Check whether a logical operator has been analysed - the mirror of
-  /// checking if "_MappedFn" is not nullptr.
-  bool _LogicalAnalysed;
-
-  /// Track if this binary operation is a logic "and"/"or" operation or not.
-  bool _IsLogical;
 
   /// A template's open pack, or value of an open tuple, this fold is over
   /// (".. + xs"): checked on three elements, the type holding for any length
@@ -184,19 +113,12 @@ private:
   /// a borrow.
   bool _OpenPackMoves = false;
 
-  /// Analyse a fold's tuple operand, once: anything but a name is bound to a
-  /// temporary (see "_ChainTemps"), which @p operand then names, as the fold
-  /// reads an element off it per element.
-  auto _BindFoldOperand(
-    Unique<ExpressionAst> &operand, ScopeManager &sm,
-    CompilerMetaData &meta) -> void;
+  /// An open pack's fold of three elements is only the type of every fold of
+  /// three or more if the fold of two has it too: each element more is then the
+  /// same step again.
+  auto _CheckOpenPackFold(
+    bool from_left, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// A fold's tuple or pack operand ("t" in ".. + t" or "t + ..") bound and
-  /// checked, and each of its elements read off it in order ("t.0", "t.1", ...;
-  /// a closed pack's are its parameters, "xs#0", ...), analysed. It must have
-  /// at least two elements; "fold" (the "..") is named in the error too. An
-  /// open pack gives three, the type each prefix folds to checked to agree.
-  auto _FoldElements(
-    Unique<ExpressionAst> &tuple, Ast const &fold, ScopeManager &sm,
-    CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>>;
+  /// What this was lowered to: the chain or the call.
+  SPP_ATTR_NODISCARD auto _Lowered() const -> ExpressionAst&;
 };

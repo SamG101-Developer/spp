@@ -805,3 +805,65 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     }
   }
 )");
+
+// A yield rebound by name is still the yield: the next "res" ends it, and the
+// new name is moved there, as the first was.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_valid_memory_yield_rebound_by_a_let_then_resumed, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let r = a.res()
+    let y = r
+    let s = a.res()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_invalid_memory_yield_rebound_by_a_let_used_after_the_next_resume,
+  SppUninitializedMemoryUseError, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let r = a.res()
+    let y = r
+    let s = a.res()
+    let z = y
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_valid_memory_yield_rebound_by_an_assignment_then_resumed, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let mut b = g()
+    let r = a.res()
+    let mut y = b.res()
+    y = r
+    let s = a.res()
+  }
+)");
+
+// A yield moved into a closure is held by the closure, which may be called
+// after any later "res": resuming while the closure holds it is refused.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstYieldedBorrow,
+  test_invalid_memory_yield_moved_into_a_closure_then_resumed,
+  SppMemoryOverlapUsageError, R"(
+  cor g() -> Gen[Yield=&Str] { gen &Str::from("x") }
+
+  fun f() -> Void {
+    let mut a = g()
+    let r = a.res()
+    let c = |caps r| -> Void { let z = r }
+    let s = a.res()
+    c()
+  }
+)");

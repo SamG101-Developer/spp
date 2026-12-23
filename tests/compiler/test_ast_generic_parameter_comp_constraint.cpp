@@ -1,5 +1,6 @@
 #include "test_macros.hpp"
 
+import spp.analyse.utils.operator_desugaring;
 import spp.asts._all;
 import spp.asts.utils.ast_utils;
 import spp.lex.lexer;
@@ -20,11 +21,11 @@ namespace {
 
   /// The constraint's top-level operator: what the whole expression is, "and" for a chain of atoms.
   auto TopOp(spp::asts::GenericParameterAst const &param) -> spp::lex::SppTokenType {
-    auto const *const bin = param.CompConstraint != nullptr
-      ? param.CompConstraint->To<spp::asts::BinaryExpressionAst>()
-      : nullptr;
-    EXPECT_NE(bin, nullptr) << "the constraint is not a binary expression";
-    return bin != nullptr ? bin->TokOp->TokenType : spp::lex::SppTokenType::SP_NO_TOK;
+    const auto op = param.CompConstraint != nullptr
+      ? spp::analyse::utils::operator_desugaring::OperationOf(*param.CompConstraint)
+      : spp::Nullopt;
+    EXPECT_TRUE(op.has_value()) << "the constraint is not a binary expression";
+    return op.has_value() ? op->Op : spp::lex::SppTokenType::SP_NO_TOK;
   }
 }
 

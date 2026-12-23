@@ -10,11 +10,11 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.case_expression_ast;
 import spp.asts.case_expression_branch_ast;
 import spp.asts.expression_ast;
@@ -109,10 +109,10 @@ auto spp::analyse::utils::expr_utils::BoundWhenTrue(
   if (auto const *const paren = cond.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
     return BoundWhenTrue(*paren->Expr);
   }
-  auto const *const binary = cond.To<asts::BinaryExpressionAst>();
-  if (binary == nullptr or binary->TokOp->TokenType != lex::SppTokenType::KW_AND) { return {}; }
-  auto bound = BoundWhenTrue(*binary->Lhs);
-  bound.append_range(BoundWhenTrue(*binary->Rhs));
+  const auto op = operator_desugaring::OperationOf(cond);
+  if (not op.has_value() or op->Op != lex::SppTokenType::KW_AND) { return {}; }
+  auto bound = BoundWhenTrue(*op->Lhs);
+  bound.append_range(BoundWhenTrue(*op->Rhs));
   return bound;
 }
 

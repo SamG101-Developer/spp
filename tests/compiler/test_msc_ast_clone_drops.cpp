@@ -57,9 +57,9 @@ TEST(TestAstCloneDrops, test_loop_control_flow) {
   EXPECT_SAME_DROPS(clone, ast, AfterJump);
 }
 
-TEST(TestAstCloneDrops, test_binary_expression) {
+TEST(TestAstCloneDrops, test_logical_expression) {
   const auto parsed = Parse("a and b", [](auto &p) { return p.ParseBinaryExpression(); });
-  auto *const ast = parsed->To<spp::asts::BinaryExpressionAst>();
+  auto *const ast = parsed->To<spp::asts::LogicalExpressionAst>();
   ASSERT_NE(ast, nullptr);
   ast->_Drops.ShortCircuit = Owned(1);
   ast->_Drops.AfterRhs = Owned(2);

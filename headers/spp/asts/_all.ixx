@@ -75,6 +75,7 @@ export import spp.asts.local_variable_destructure_skip_single_argument_ast;
 export import spp.asts.local_variable_destructure_tuple_ast;
 export import spp.asts.local_variable_single_identifier_alias_ast;
 export import spp.asts.local_variable_single_identifier_ast;
+export import spp.asts.logical_expression_ast;
 export import spp.asts.loop_conditional_expression_ast;
 export import spp.asts.loop_control_flow_statement_ast;
 export import spp.asts.loop_else_statement_ast;

@@ -20,7 +20,6 @@ import spp.analyse.utils.pattern_solver;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
@@ -31,6 +30,7 @@ import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.is_expression_ast;
 import spp.asts.let_statement_initialized_ast;
+import spp.asts.logical_expression_ast;
 import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -339,7 +339,7 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
     meta.ClearAssignmentTarget();
     _SubjectLet->Stage8_CheckMemory(sm, meta);
   }
-  if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) { BinaryExpressionAst::MarkCondition(*Cond); }
+  if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) { LogicalExpressionAst::MarkCondition(*Cond); }
   Cond->Stage8_CheckMemory(sm, meta);
   // A subject a branch takes stays in the frame: the branch's
   // bindings read it, and what it holds loans of stays locked.
@@ -383,7 +383,7 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
     // views of it, which the subject's owner keeps owning.
     _Drops.FallThrough = case_utils::ValidateInconsistentMemory(
       *this, branches, coverage, FromPtr(subject != nullptr and not LoweredFromIsExpr ? &plan.Edges : nullptr),
-      condition.Declared(), BinaryExpressionAst::HeldWhenTrue(*Cond), sm, meta);
+      condition.Declared(), LogicalExpressionAst::HeldWhenTrue(*Cond), sm, meta);
   }
 
   // Move out of the case expression scope.
