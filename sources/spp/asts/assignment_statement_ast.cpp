@@ -223,11 +223,9 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
       *rhs_expr, *TokAssign, sm, meta,
       {.CheckMove = is_attr, .CheckPartialMove = false, .MarkMoves = false});
 
-    // When we assign a replacement value, we need to release the loans that
-    // were present on the symbol, by comparing the holder symbol.
-    if (is_id and lhs_sym != nullptr) {
-      loans |= genex::actions::remove_if([&](auto const &loan) { return loan.Holder == lhs_sym and not loan.Yielded; });
-    }
+    // A replacement value ends every loan the old one held, a yield's included
+    // (and the loans it reached through its generator).
+    if (is_id and lhs_sym != nullptr) { memory_state::ReleaseLoans(loans, *lhs_sym); }
 
     // Next run the standard memory analysis on the rhs expression, providing it
     // with the assignment info from this AST.
