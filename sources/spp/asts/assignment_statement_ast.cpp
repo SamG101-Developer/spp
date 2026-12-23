@@ -104,15 +104,16 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
     Lhs.size() != Rhs.size(),
     ERR_ARGS(*Lhs.front(), Lhs.size(), *Rhs.front(), Rhs.size()));
 
-  // For each part of the LHS, ensure it is semantically valid. Use the deref
-  // helper to allow a "move-looking" ast on the left side.
+  // For each part of the left-hand-side, ensure it is semantically valid. Use
+  // the deref helper to allow a "move-looking" ast on the left side.
   for (auto const &lhs_expr : Lhs) {
     const auto _meta_guard = MetaGuard(meta);
     meta.AllowMoveDeref = asts::IsDeref(*lhs_expr);
     lhs_expr->Stage7_AnalyseSemantics(sm, meta);
 
-    // A "case" subject in a branch that narrowed it is a view of one member of its variant ("o" under "is Some(..)"):
-    // writing all of it may change the member the branch reads it as. A field written through it keeps the member.
+    // A "case" subject in a branch that narrowed it is a view of one member of
+    // its variant: writing all of it may change the member the branch reads it
+    // as. A field written through it keeps the member.
     auto const *const id = lhs_expr->To<IdentifierAst>();
     auto const *const sym = id != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(id)) : nullptr;
     if (sym != nullptr and regions::IsView(*sym) and not sym->ViewSteps.empty()) {
@@ -123,32 +124,32 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
     }
   }
 
+  // For each part of the right-hand-side, ensure it is semantically valid. Use
+  // the return type overload helper to assist with selecting return type
+  // overload functions.
   for (auto [i, rhs_expr] : Rhs | genex::views::enumerate) {
     const auto _meta_guard = MetaGuard(meta);
-
-    // Handle return type overloading matching from the lhs elem type (already
-    // analysed above), before the rhs call resolves its overload.
     if (asts::IsFuncCall(*rhs_expr)) {
       meta.ReturnTypeOverloadResolverType = MakeShared<TypeRef>(Lhs[i]->InferTypeRef(sm, meta));
     }
 
-    // Analyse the RHS expression, with its target bound.
+    // Bind the left-hand-side information to the meta context, then analyse the
+    // right-hand-side expression.
     _BindTarget(i, sm, meta);
     rhs_expr->Stage7_AnalyseSemantics(sm, meta);
   }
 
-  // For each assignment, get the outermost symbol of the expression.
+  // For each assignment, get the outermost symbol of the expression. This is
+  // used for the mutation checks.
   auto lhs_syms = Lhs | genex::views::transform([&sm](auto const &x) {
-    return sm.CurrentScope->FindVarSymbolOutermost(*x);
+    return sm.CurrentScope->FindVarSymbolOutermost(*x).first;
   });
 
   // Full mutation checks, for identifiers, attribute accesses, mutable/
   // immutable values, mutable/immutable borrows.
   for (
-    auto const &[lhs_expr, rhs_expr, lhs_sym_and_scope] :
+    auto const &[lhs_expr, rhs_expr, lhs_sym] :
     genex::views::zip(Lhs | genex::views::ptr, Rhs | genex::views::ptr, lhs_syms)) {
-
-    const auto [lhs_sym, _] = lhs_sym_and_scope;
 
     // Attribute assignment (ie "x.y = z") requires an outermost "mut" symbol,
     // or one borrowed other than immutably.
@@ -163,7 +164,7 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
     }
 
     // Dereference assignment (ie "x@ = y") writes through a borrow, so the
-    // borrow being dereferenced must be &mut.
+    // borrow being dereferenced must be mutable.
     if (IsDeref(*lhs_expr)) {
       const auto borrow_ref = lhs_expr->To<PostfixExpressionAst>()->Lhs->InferTypeRef(sm, meta);
       RaiseIf<SppInvalidMutationError>(
@@ -178,7 +179,8 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
     if (not type_compare::Assignable(lhs_ref, rhs_ref, *sm.CurrentScope, *sm.CurrentScope)) {
       const auto lhs_type = lhs_expr->InferType(sm, meta);
       const auto rhs_type = rhs_expr->InferType(sm, meta);
-      Raise<SppTypeMismatchError>(ERR_ARGS(*lhs_expr, *lhs_type, *rhs_expr, *rhs_type));
+      Raise<SppTypeMismatchError>(
+        ERR_ARGS(*lhs_expr, *lhs_type, *rhs_expr, *rhs_type));
     }
 
     // A function named as the value stands for the overload the target's type
@@ -196,25 +198,27 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
   // For each assignment, check the memory status and resolve any partial-moves
   // or full moves.
   auto lhs_syms = Lhs | genex::views::transform([&sm](auto const &x) {
-    return sm.CurrentScope->FindVarSymbolOutermost(*x);
+    return sm.CurrentScope->FindVarSymbolOutermost(*x).first;
   }) | genex::to<Vec>();
 
+  // Create the manually injecting drop list to be defaulted to "Nullopt" (ie no
+  // manual dropping needed) for the number of elements being assigned.
   _Drops.Overwrite.assign(Lhs.size(), Nullopt);
+
+  //
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   const auto targets = genex::views::zip(
     genex::views::iota(0uz, Lhs.size()),
-    Lhs | genex::views::ptr,
-    Rhs | genex::views::ptr,
-    lhs_syms);
+    Lhs | genex::views::ptr, Rhs | genex::views::ptr, lhs_syms);
 
-  for (auto const &[i, lhs_expr, rhs_expr, lhs_sym_and_scope] : targets) {
-    auto const &[lhs_sym, _] = lhs_sym_and_scope;
+  // Because we support "a, b = b, a", we individually verify all the right hand
+  // side expressions first, before looking on the left hand side ones.
+  for (auto const &[i, lhs_expr, rhs_expr, lhs_sym] : targets) {
     const auto is_id = lhs_expr->To<IdentifierAst>() != nullptr;
     const auto is_attr = regions::IsAttr(*lhs_expr, sm);
 
     // Partially validate the memory of the right-hand-side expression, if it is
-    // an attribute being set. Don't mark the move, but do some checks before
-    // calling the internal memory checker on the postfix expression.
+    // an attribute being set.
     mem_utils::ValidateSymbolMemory(
       *rhs_expr, *TokAssign, sm, meta,
       {.CheckMove = is_attr, .CheckPartialMove = false, .MarkMoves = false});
@@ -222,9 +226,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     // When we assign a replacement value, we need to release the loans that
     // were present on the symbol, by comparing the holder symbol.
     if (is_id and lhs_sym != nullptr) {
-      loans |= genex::actions::remove_if([&](auto const &loan) {
-        return loan.Holder == lhs_sym and not loan.Yielded;
-      });
+      loans |= genex::actions::remove_if([&](auto const &loan) { return loan.Holder == lhs_sym and not loan.Yielded; });
     }
 
     // Next run the standard memory analysis on the rhs expression, providing it
@@ -237,30 +239,20 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     }
 
     // For a left-hand-side identifier (symbolic), activate any loans (escaping
-    // borrows) on it.
-    if (is_id and lhs_sym != nullptr) {
-      memory_state::ActivateLoans(loans, *lhs_sym);
-    }
-
-    // Fully validate the memory of the right-hand-side expression, marking the
-    // move. A value carrying loans is let through here, because
-    // "EnforceBorrowsOutliveHolder" below weighs the destination against those
-    // loans rather than refusing the move on sight.
+    // borrows) on it, before fully validate the memory of the right-hand-side
+    // expression, marking the move.
+    if (is_id and lhs_sym != nullptr) { memory_state::ActivateLoans(loans, *lhs_sym); }
     mem_utils::ValidateSymbolMemory(
-      *rhs_expr, *TokAssign, sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
+      *rhs_expr, *TokAssign, sm, meta,
+      {.Dest = mem_utils::MoveDest::kStaysInFrame});
   }
 
-  // Every value is read before any target is written, as code generation does,
-  // to support "a, b = b, a": the second value reads the "a" the statement
-  // started with, so it is moved there, and no old value it took is dropped by
-  // the write over "a".
-  for (auto const &[i, lhs_expr, rhs_expr, lhs_sym_and_scope] : targets) {
-    auto const &[lhs_sym, _] = lhs_sym_and_scope;
+  // Next the left hand side is validated, handling memory state and loans. This
+  // ensures that drops are recorded, loans are handled, and memory status is
+  // verified.
+  for (auto const &[i, lhs_expr, rhs_expr, lhs_sym] : targets) {
     const auto is_id = lhs_expr->To<IdentifierAst>() != nullptr;
     const auto is_attr = regions::IsAttr(*lhs_expr, sm);
-    const auto lhs_state = [&]() -> memory_state::MemoryState& {
-      return memory_state::StateOf(*sm.CurrentScope, *lhs_sym);
-    };
 
     // Writing over a value that a live coroutine, future or iterator borrows
     // changes what that borrow points at, just as moving it out would, and is
@@ -281,7 +273,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
       // Writing something that is no place (a temporary's attribute) puts
       // nothing back.
       if (const auto written = regions::PlaceOf(*lhs_expr, *sm.CurrentScope)) {
-        lhs_state().RemovePartialMoves(*written);
+        memory_state::StateOf(*sm.CurrentScope, *lhs_sym).RemovePartialMoves(*written);
       }
     }
 
@@ -302,7 +294,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
       // An immutable may be given its value once: only if no path here has
       // given it one yet. A value held now, on some path only, or since moved
       // on, was a first one (a loop body's second time round included).
-      auto const &state = lhs_state();
+      auto &state = memory_state::StateOf(*sm.CurrentScope, *lhs_sym);
       const auto never_given = not state.Given
         and state.AstInitialization == nullptr
         and not state.MaybeInit;
@@ -313,8 +305,8 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
           *lhs_sym->Name, *TokAssign,
           *(state.AstInitialization != nullptr ? state.AstInitialization : state.AstMoved), "immutable sym"));
 
-      _Drops.Overwrite[i] = drop_utils::OwnedOnPath(*lhs_sym, lhs_state(), *sm.CurrentScope, *this, sm, meta);
-      lhs_state().InitializedBy(*this);
+      _Drops.Overwrite[i] = drop_utils::OwnedOnPath(*lhs_sym, state, *sm.CurrentScope, *this, sm, meta);
+      state.InitializedBy(*this);
     }
 
     // A holder moved in whole ("x = c", "x = (c, 1)") hands its loans to the
@@ -339,13 +331,17 @@ auto spp::asts::AssignmentStatementAst::_DropsOldAt(
   return i < _Drops.Overwrite.size() and _Drops.Overwrite[i].has_value();
 }
 
+/// [CHECKED]
 auto spp::asts::AssignmentStatementAst::_BindTarget(
   const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void {
+  // Set the assignment target and its type onto the meta context, allowing the
+  // asts to look back into what target it's being set into.
   meta.AssignmentTarget = AstCloneShared(Lhs[i]->To<IdentifierAst>());
   meta.AssignmentTargetType = Lhs[i]->InferType(sm, meta);
 
-  // A borrow binding given a borrow through a "GenOnce" frame ("a = v[mut i]") keeps the frame as long as itself.
-  auto *const target = analyse::utils::mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta);
+  // A borrow binding given a borrow through a "GenOnce" frame ("a = v[mut i]")
+  // keeps the frame as long as itself.
+  auto const *const target = analyse::utils::mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta);
   meta.FrameHome = target != nullptr and target->IsBorrow() ? target->ScopeDefinedIn : nullptr;
 }
 
