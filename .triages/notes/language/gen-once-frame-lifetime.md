@@ -1,7 +1,7 @@
 ---
 name: gen-once-frame-lifetime
 description: "A GenOnce frame lives in the caller: a by-value yield finishes it at the statement's end, a borrowed one at the end of the scope holding the borrow; scoped-resource coroutines work"
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 A `GenOnce` is a `retcon.once` coroutine whose frame is in the caller's stack (N14.16, done 2026-12-22). An
@@ -23,7 +23,11 @@ frame yielding a borrow made for the value assigned to a borrow binding, which i
 its binding is a borrow is known only after its value is, and lifting a receiver's frame past a pattern binding
 (`let n = case r of { is Fail(e) { e.id() } }`) outlives what it borrows (E76). So `let r = case c { v[mut 0] } ...`
 with the read in a branch is still E76.
-Round a loop the join drops the previous frame on the back edge. A closure body and a parameter default clear the
+Round a loop, a frame homed outside it (`a = view(i)` with `a` outside) is not in the head's join: it is declared
+after the loop reads its outer symbols, so nothing drops it on the back edge. Each run of the call reuses the
+call's frame record and buffer, so `EmitOnceCall` finishes the frame the last run left before the ramp, and the record
+is its own drop flag: its continuation is null from the function's entry and after a finish (`EmitOnceFinish`).
+Before 2026-12-23 every iteration's frame but the last leaked. A closure body and a parameter default clear the
 target: neither is the value assigned. A default makes no frame where it is written
 (`CompilerMetaData::ParameterDefaultScope`): each call taking it makes its own at stage 8, in the caller. The
 `async f(&v[0])` prelude block is an operand scope (`InnerScopeExpressionAst::IsOperand`), so its frames belong to the
@@ -41,5 +45,6 @@ before the borrow was used). SPP-STL moved its locks to closures (`with_lock`, `
 
 **How to apply:** a coroutine yielding a borrow cleans up through its locals' drops (a guard local), never through
 statements after its `gen`, which do not run (`gen &mut self.v` then `self.unlock()` never unlocks). To release early,
-put the read in an inner block. `check-drops.sh` `gen-once-drops` and `gen-once-edges` check the drop points in dev and
-rel. Lowering: [[retcon-once-split-at-pipeline-start]]; borrow rules: [[temporary-regions-release-loans]].
+put the read in an inner block. `check-drops.sh` `gen-once-drops`, `gen-once-edges` and `gen-once-reassigned` check
+the drop points in dev and rel. Lowering: [[retcon-once-split-at-pipeline-start]]; borrow rules:
+[[temporary-regions-release-loans]].

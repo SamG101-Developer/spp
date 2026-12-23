@@ -1592,6 +1592,69 @@ dropped 1
 end
 OUT
 
+# A "GenOnce" frame given to a binding declared outside a loop and reassigned in it: each iteration's frame is
+# finished when the next replaces it, the last with the binding's scope; a loop running no times finishes none.
+read -r -d '' GEN_ONCE_REASSIGNED <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public
+    !std::llvm::no_inline
+    cor view(&self, n: U64) -> std::generator::GenOnce[&Noisy] {
+        let local = Noisy(n=n)
+        gen &local
+    }
+}
+
+fun reassigned(h: &Holder, count: U64) -> Void {
+    let mut a = h.view(9_u64)
+    let mut i = 0_u64
+    loop i < count {
+        a = h.view(i)
+        std::console::println("read {}", a.n.clone())
+        i = i + 1_u64
+    }
+    std::console::println("after loop")
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    reassigned(&h, 3_u64)
+    reassigned(&h, 0_u64)
+    std::console::println("end")
+}
+SPP
+
+read -r -d '' GEN_ONCE_REASSIGNED_WANT <<'OUT'
+read 0
+dropped 0
+read 1
+dropped 1
+read 2
+after loop
+dropped 2
+dropped 9
+after loop
+dropped 9
+end
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -1619,5 +1682,6 @@ check_program drops "${PROGRAM}" "${WANT}"
 check_program affine-drops "${AFFINE}" "${AFFINE_WANT}"
 check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
 check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
+check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
 
 finish

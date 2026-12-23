@@ -334,3 +334,24 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     gen g(1)
   }
 )");
+
+// Each run of the call finishes the frame the last run left live (see
+// check-drops.sh "gen-once-reassigned").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CoroutinePrototypeAst,
+  test_valid_gen_once_borrow_reassigned_in_a_loop, R"(
+  cor view(n: U64) -> GenOnce[&U64] {
+    let local = n
+    gen &local
+  }
+
+  fun f() -> Void {
+    let mut a = view(9_u64)
+    let mut i = 0_u64
+    loop i < 3_u64 {
+      a = view(i)
+      let c = a.clone()
+      i = i + 1_u64
+    }
+  }
+)");
