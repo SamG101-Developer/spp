@@ -74,4 +74,19 @@ private:
   /// assigned to it to read.
   auto _BindTarget(
     std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void;
+
+  /// Raise if target "i" is an attribute or a deref that may not be written:
+  /// neither "mut" nor mutably borrowed.
+  auto _CheckTargetWritable(
+    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void;
+
+  /// Check the memory of value "i", moving it and handling the loans its
+  /// target holds. Run for every value before any target is checked.
+  auto _CheckValueMemory(
+    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void;
+
+  /// Check that target "i" can be written over, recording the drop of what it
+  /// held, and mark it initialised.
+  auto _CheckTargetMemory(
+    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) -> void;
 };

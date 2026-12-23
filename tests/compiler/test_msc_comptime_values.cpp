@@ -610,6 +610,38 @@ SPP_TEST_CMP_VALUES(
 
 SPP_TEST_CMP_VALUES(
   TestCompTimeValues,
+  test_swap_variables, R"(
+  cmp fun swap() -> S32 {
+    let mut a = 1
+    let mut b = 2
+    a, b = b, a
+    ret a * 10 + b
+  }
+
+  cmp a: S32 = swap()
+)", {"a", "21_s32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_swap_attributes, R"(
+  cls Point {
+    !public x: S32
+    !public y: S32
+  }
+
+  sup Point ext Copy { }
+
+  cmp fun swap() -> S32 {
+    let mut p = Point(x=1, y=2)
+    p.x, p.y = p.y, p.x
+    ret p.x * 10 + p.y
+  }
+
+  cmp a: S32 = swap()
+)", {"a", "21_s32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
   test_integer_division_and_bitwise, R"(
   cmp band: S32 = 12 & 10
   cmp bior: S32 = 12 | 10
