@@ -25,9 +25,7 @@ spp::asts::Ast::Ast() {
 spp::asts::Ast::~Ast() = default;
 
 auto spp::asts::Ast::_AsFailed(
-  Opt<Ast const&> self,
-  const std::source_location raised_at)
-  -> void {
+  const Opt<Ast const&> self, const std::source_location raised_at) -> void {
   // Quote the node when there is one: its kind is what the
   // casting site got wrong.
   if (not self.has_value()) { Ice("a null ast cast as a kind it must be", raised_at); }
@@ -48,8 +46,7 @@ auto spp::asts::Ast::AnkerlHash() const -> std::size_t {
   return 0uz;
 }
 
-auto spp::asts::Ast::Stage1_PreProcess(
-  Opt<Ast&> ctx) -> void {
+auto spp::asts::Ast::Stage1_PreProcess(const Opt<Ast&> ctx) -> void {
   // Bind the context by default.
   _Ctx = ToPtr(ctx);
 }
@@ -70,14 +67,12 @@ auto spp::asts::Ast::GetAstScope() const -> Scope* {
   return _Scope;
 }
 
-auto spp::asts::Ast::SetAstCtx(
-  Opt<Ast&> ctx) -> void {
+auto spp::asts::Ast::SetAstCtx(const Opt<Ast&> ctx) -> void {
   // Context setter.
   _Ctx = ToPtr(ctx);
 }
 
-auto spp::asts::Ast::SetAstScope(
-  Scope &scope) -> void {
+auto spp::asts::Ast::SetAstScope(Scope &scope) -> void {
   // Scope setter.
   _Scope = &scope;
 }
