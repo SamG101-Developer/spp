@@ -33,6 +33,7 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   AssignmentTarget = nullptr;
   AssignmentTargetType = nullptr;
   AssignmentTargetSymbol = nullptr;
+  FrameHome = nullptr;
   IgnoreMissingElseBranchForInference = false;
   CaseCondition = nullptr;
   CaseSubject = nullptr;
@@ -86,6 +87,7 @@ auto spp::asts::meta::CompTimeCallArgs::Clear() -> void {
 auto spp::asts::meta::CompilerMetaData::ClearAssignmentTarget() -> void {
   AssignmentTarget = nullptr;
   AssignmentTargetType = nullptr;
+  FrameHome = nullptr;
 }
 
 auto spp::asts::meta::CompilerMetaData::EnterFn(
@@ -114,6 +116,7 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.AssignmentTarget = AssignmentTarget;
   s.AssignmentTargetType = AssignmentTargetType;
   s.AssignmentTargetSymbol = AssignmentTargetSymbol;
+  s.FrameHome = FrameHome;
   s.IgnoreMissingElseBranchForInference = IgnoreMissingElseBranchForInference;
   s.CaseCondition = CaseCondition;
   s.CaseSubject = CaseSubject;
@@ -172,6 +175,7 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   AssignmentTarget = std::move(state.AssignmentTarget);
   AssignmentTargetType = std::move(state.AssignmentTargetType);
   AssignmentTargetSymbol = state.AssignmentTargetSymbol;
+  FrameHome = state.FrameHome;
   IgnoreMissingElseBranchForInference = state.IgnoreMissingElseBranchForInference;
   CaseCondition = state.CaseCondition;
   CaseSubject = state.CaseSubject;

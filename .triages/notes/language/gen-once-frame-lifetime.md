@@ -16,6 +16,19 @@ finishes:
   `TemporaryRegion::End` skips a frame whose yield is still borrowed). On a `ret`, `exit` or `?` out of that scope it
   finishes on the way out. A borrow into a local of the body stays valid until then.
 
+Where the frame is declared (`_MakeOnceFrame`): with the statement's temporaries (`Scope::TemporaryHome`), except a
+frame yielding a borrow made for the value assigned to a borrow binding, which is declared in that binding's scope
+(`CompilerMetaData::FrameHome`, set with `AssignmentTarget` and cleared with it). So `a = v[mut i]` in a branch, with
+`a` outside it, keeps the frame (and the forward frame under it) to `a`'s scope's end. A `let` sets no home: whether
+its binding is a borrow is known only after its value is, and lifting a receiver's frame past a pattern binding
+(`let n = case r of { is Fail(e) { e.id() } }`) outlives what it borrows (E76). So `let r = case c { v[mut 0] } ...`
+with the read in a branch is still E76.
+Round a loop the join drops the previous frame on the back edge. A closure body and a parameter default clear the
+target: neither is the value assigned. A default makes no frame where it is written
+(`CompilerMetaData::ParameterDefaultScope`): each call taking it makes its own at stage 8, in the caller. The
+`async f(&v[0])` prelude block is an operand scope (`InnerScopeExpressionAst::IsOperand`), so its frames belong to the
+statement holding the future.
+
 So a coroutine can hold a resource for the life of the borrow it yields: `cor lock(&self) -> GenOnce[&mut T]` with
 an unlocking guard local hands out `&mut T` with the lock held, and releases it at the end of the caller's scope, not
 at the borrow's last use. `case v of` over a yielded `&mut T or Err` builds (E85 until 2026-11-30, reprobed

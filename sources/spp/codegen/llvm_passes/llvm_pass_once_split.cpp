@@ -129,7 +129,6 @@ auto spp::codegen::SplitOnceEarlyPass::run(
     infer.addPass(llvm::createModuleToPostOrderCGSCCPassAdaptor(llvm::PostOrderFunctionAttrsPass()));
     mam.invalidate(llvm_mod, infer.run(llvm_mod, mam));
   }
-  for (auto *const fn : parked) { fn->removeFnAttr(llvm::Attribute::PresplitCoroutine); }
 
   // A ramp simplified first keeps out of its frame what lives only until the
   // "gen" (its parameters' slots), so the frame fits the caller's buffer.
@@ -144,10 +143,13 @@ auto spp::codegen::SplitOnceEarlyPass::run(
   // Split bottom-up, a ramp only once every ramp it calls is split and inlined
   // into it with its continuations ("InlineSplitCallees"); a ramp calling
   // itself, or one in a cycle, splits as it is once nothing else is left.
-  // "CoroEarly" runs once: it marks every ramp presplit, ready or not.
+  // "CoroEarly" runs once: it marks every ramp presplit, ready or not. The
+  // switch-ABI coroutines are parked only after it, as it asserts that one
+  // is still marked presplit; they need hiding from "CoroSplit" alone.
   auto early = ModulePassManager();
   early.addPass(llvm::CoroEarlyPass());
   early.run(llvm_mod, mam);
+  for (auto *const fn : parked) { fn->removeFnAttr(llvm::Attribute::PresplitCoroutine); }
   auto split_fns = Set<llvm::Function*>();
   auto pending = Set<llvm::Function*>(ramps.begin(), ramps.end());
   auto cleanup = FunctionPassManager();

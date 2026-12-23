@@ -147,7 +147,8 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
         temp_lhs = type_resolution::AnalyseWrittenType(*temp_lhs, sm, meta);
       }
       catch (SppGenericParameterNotInferredError const &) {
-        if (access == nullptr or not access->IsCalleeOfCall() or not temp_lhs->LastTypePart()->GnArgGroup->Args.empty()) {
+        if (access == nullptr or not access->IsCalleeOfCall() or access->IsCalleeOfFold()
+          or not temp_lhs->LastTypePart()->GnArgGroup->Args.empty()) {
           throw;
         }
         access->LeaveReceiverToCall(true);
@@ -170,10 +171,10 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
       // An element of a pack ("xs.0") names the pack whole, as a spread does.
       if (not _LhsAnalysed) {
         // A static access called ("Vec::from(..)") may leave its receiver for the call (see above).
-        if (auto const *const call = Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr and call->Fold == nullptr) {
+        if (auto const *const call = Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
           if (auto *const callee = Lhs->To<PostfixExpressionAst>(); callee != nullptr) {
             if (auto *const callee_access = callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>()) {
-              callee_access->MarkCalleeOfCall();
+              callee_access->MarkCalleeOfCall(true, call->Fold != nullptr);
             }
           }
         }

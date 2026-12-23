@@ -98,10 +98,12 @@ namespace spp::asts {
     ClosureExpressionAst const &closure, analyse::utils::memory_state::LoanSet &call_loans, ScopeManager const &sm)
     -> void;
 
-  /// What "holder" (a closure, a generator, a borrow binding) borrows is held by the call while it runs.
+  /// What "holder" (a closure, a generator, a "GenOnce" frame, a borrow binding) borrows is held by the call while
+  /// it runs, as exclusively as the call is given it: a "&" of a holder of a "&mut" only reads through it.
   static auto HoldLoansOf(
     analyse::scopes::VariableSymbol const &holder, Ast const &use, analyse::utils::memory_state::LoanSet const &loans,
-    analyse::utils::memory_state::LoanSet &call_loans)
+    analyse::utils::memory_state::LoanSet &call_loans, bool exclusive = true,
+    Opt<analyse::utils::regions::Place> const &through = Nullopt)
     -> void;
 
   /// A value called through its function type is held by the call first: what it borrows, and, for a "FunRef" or
@@ -162,11 +164,12 @@ auto spp::asts::HoldCaptures(
 
 auto spp::asts::HoldLoansOf(
   analyse::scopes::VariableSymbol const &holder, Ast const &use, analyse::utils::memory_state::LoanSet const &loans,
-  analyse::utils::memory_state::LoanSet &call_loans)
+  analyse::utils::memory_state::LoanSet &call_loans, const bool exclusive,
+  Opt<analyse::utils::regions::Place> const &through)
   -> void {
   using namespace analyse::utils;
   for (auto const *held : memory_state::LoansHeldBy(loans, holder)) {
-    borrows::HoldCallBorrow(held->Borrowed, held->IsMut, call_loans, use);
+    borrows::HoldCallBorrow(regions::Reached(held->Borrowed, through), held->IsMut and exclusive, call_loans, use);
   }
 }
 
@@ -437,7 +440,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     const auto pin = [&](regions::PlaceAt const &place, const bool is_mut) {
       raise_if_returned(*arg);
       if (handle_sym != nullptr and pins_required) {
-        loans.emplace_back(memory_state::Loan{.Borrowed = place, .IsMut = is_mut, .Holder = handle_sym, .Pending = handle_pending});
+        memory_state::Lend(loans, memory_state::Loan{.Borrowed = place, .IsMut = is_mut, .Holder = handle_sym, .Pending = handle_pending});
       }
     };
 
@@ -496,6 +499,12 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
         const auto is_mut = conv == ConventionTag::MUT or own_exclusive;
         const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope);
         borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, sm);
+
+        // Rooted at a holder ("v[mut i]", a place in its "GenOnce" frame), it is passed as a named holder is.
+        if (auto const *const root = borrowed.Of.has_value() ? borrowed.Of->Root : nullptr; root != nullptr) {
+          HoldLoansOf(*root, *arg->Val, loans, call_loans, is_mut, borrowed.Of);
+          pin(borrowed, is_mut);
+        }
       }
       if (arg->Conv == nullptr) { mem_utils::ValidateSymbolMemory(*arg->Val, *arg, sm, meta); }
       continue;
@@ -510,8 +519,12 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
 
     // An argument rooted at a holder of loans (a borrow binding passed on, a closure or generator given or borrowed)
     // hands the callee the ways to what those loans borrow: the call holds them beside its other arguments' borrows,
-    // so two ways to one place never reach a call together, whatever the holder's later uses.
-    HoldLoansOf(*sym, *arg->Val, loans, call_loans);
+    // so two ways to one place never reach a call together, whatever the holder's later uses. The holder is the root
+    // of the place passed: a read off a "GenOnce" frame ("v[mut i]") is its frame's, not the name written ("v").
+    const auto arg_place = regions::PlaceOf(*arg->Val, *sm.CurrentScope);
+    auto const *const arg_root = arg_place.has_value() and arg_place->Root != nullptr ? arg_place->Root : sym;
+    const auto arg_conv = arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv;
+    HoldLoansOf(*arg_root, *arg->Val, loans, call_loans, arg_conv != ConventionTag::REF, arg_place);
 
     if (arg->Conv == nullptr) {
       // Ensure that attributes aren't being moved off of a borrowed value. Mark the move or partial move of the

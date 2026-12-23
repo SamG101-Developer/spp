@@ -32,7 +32,8 @@
 - [Call results are temporaries](method-result-receiver-temporary-unchecked.md) — PlaceOf derives v.clone() from v; IsTemporary skips it for calls, so the result is dropped
 - [Void is zero-sized](void-is-zero-sized.md) — lowers to {} (void only as return); by-value Void params stripped, borrows kept; IRBuilder refuses void values
 - [Local holder moves transfer loans](local-holder-moves-transfer-loans.md) — let/assign/case/destructure hand a holder's loans on; E85 only when it escapes (MoveDest)
-- [Temporary regions release loans](temporary-regions-release-loans.md) — an ended temporary or case-condition temporary holds no loans; a frame whose yield is borrowed lives on
+- [Loans through holders](loans-through-holders.md) — a borrow rooted at a frame/closure/generator/borrow binding holds what it borrows: Lend, Reached, root-held args
+- [Temporary regions release loans](temporary-regions-release-loans.md) — an ended temporary holds no loans; one still borrowed from past the region (fixpoint) lives on
 - [Borrows move on use](borrows-move-on-use.md) — & and &mut both used up by name; &a lends; IsCopy (use) vs IsMoveOnly (drop); receiver/view exceptions
 - [! meets constraints by is-a](never-meets-constraints-by-is-a.md) — `!` meets C only via its own blocks, not because a ! value fits anywhere (2026-11-30)
 - [Value checks at value positions](abstract-generic-arguments.md) — E45/E133 judged where a value is held (let, attr, param, return, object init, call), as written; no per-name check or flags; &A stays E45

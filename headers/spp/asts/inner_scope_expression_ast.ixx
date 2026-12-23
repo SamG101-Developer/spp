@@ -38,6 +38,12 @@ SPP_EXP_CLS struct spp::asts::InnerScopeExpressionAst : PrimaryExpressionAst {
   /// written as a statement takes nothing from it.
   bool ValueDiscarded = false;
 
+  /// Set on a lowering's block that is part of the statement it is
+  /// in ("async f(&v[0])"'s prelude): its temporaries, and the frames
+  /// its "let"s borrow through, are that statement's
+  /// ("Scope::IsOperandScope").
+  bool IsOperand = false;
+
   static auto NewEmpty() -> Unique<InnerScopeExpressionAst>;
 
   /// An inner scope records owned values that need to be dropped at the end of

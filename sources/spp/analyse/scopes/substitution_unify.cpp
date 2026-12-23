@@ -124,8 +124,19 @@ auto spp::analyse::scopes::TypeBindingsMeetConstraints(
     if (param == nullptr or param->TypeConstraints.empty()) { return false; }
     if (settled_only and not settled(*param)) { return false; }
     if (not param->IsVariadic) { return not holds(*param, id.Type, bindings); }
-    return genex::any_of(sc::HeaderOf(id.Type).PackElements, [&](const sc::TypeId element) {
-      return not holds(*param, element, bindings.With(param_id, element));
+
+    // A pack's constraint holds per element, the pack bound to each in turn. One naming the pack ("..Ts: Add[Ts]")
+    // holds for every pair: each element with the pack bound to each other ("CheckTypeArgConstraint").
+    auto const &elements = sc::HeaderOf(id.Type).PackElements;
+    const auto names_pack = genex::any_of(param->TypeConstraints, [&](auto const &constraint) {
+      const auto written = declared_scope.TypeIdOf(*constraint);
+      return written != nullptr and sc::ParamsNamedBy(written).Has(param_id);
+    });
+    return genex::any_of(elements, [&](const sc::TypeId element) {
+      if (not names_pack) { return not holds(*param, element, bindings.With(param_id, element)); }
+      return genex::any_of(elements, [&](const sc::TypeId other) {
+        return not holds(*param, element, bindings.With(param_id, other));
+      });
     });
   });
 }

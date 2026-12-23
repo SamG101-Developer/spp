@@ -123,7 +123,10 @@ auto spp::asts::FunctionParameterOptionalAst::Stage8_CheckMemory(
   IMPORT_UTILS;
   FunctionParameterAst::Stage8_CheckMemory(sm, meta);
 
-  // Check the memory status of the default value expression.
+  // Check the memory status of the default value expression. It is never run here, only copied into each call that
+  // leaves it out, which makes its "GenOnce" frames ("CompilerMetaData::ParameterDefaultScope").
+  const auto _meta_guard = MetaGuard(meta);
+  meta.ParameterDefaultScope = sm.CurrentScope;
   DefaultVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
     *DefaultVal, *DefaultVal, sm, meta);

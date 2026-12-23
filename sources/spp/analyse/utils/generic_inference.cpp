@@ -862,8 +862,10 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadConstraints() -
 
     for (auto const &constraint : entry->Param->TypeConstraints->Constraints) {
       // A constraint that does not key binds nothing and matches nothing; it is reported by "_CheckTypeArgConstraints".
-      const auto declared = _OwnerScope->TypeIdOf(*constraint);
-      if (declared == nullptr) { continue; }
+      // "Self" left in it is a default's ("Ret=Self" of "Add[T]"): the implementer, the type checked.
+      const auto written = _OwnerScope->TypeIdOf(*constraint);
+      if (written == nullptr) { continue; }
+      const auto declared = concrete_id != nullptr ? scopes::SubstituteSelfId(written, concrete_id) : written;
       auto inferred = scopes::GenericSubst();
       const auto matched = concrete_id != nullptr and type_members::UnifyInHierarchy(
         scopes::BareOf(concrete_id), scope, scopes::BareOf(declared), *_OwnerScope, inferred, true, false);

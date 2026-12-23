@@ -846,7 +846,10 @@ auto spp::analyse::utils::overload_resolution::AnalysedDefault(
   ScopeManager const &sm,
   CompilerMetaData &meta)
   -> Unique<ExpressionAst> {
+  // Analysed as a default, where it is written: the call taking it makes its "GenOnce" frames.
   auto tm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(&scope)));
+  const auto _meta_guard = asts::meta::MetaGuard(meta);
+  meta.ParameterDefaultScope = &scope;
   val->Stage7_AnalyseSemantics(tm, meta);
   return val;
 }

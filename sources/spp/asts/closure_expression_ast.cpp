@@ -201,6 +201,9 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     // in the loop. Prevent this by clearing loop info.
     meta.EnclosingLoops.clear();
 
+    // Prevent the body inheriting external assignments (as stage 8 does): its value is not the one assigned.
+    meta.ClearAssignmentTarget();
+
     // With no written return type, the "ret"s agree on one, as a
     // "case"'s branches do ("type_join::TypeJoin"), and so does the
     // body's own value when it can finish without one. A coroutine

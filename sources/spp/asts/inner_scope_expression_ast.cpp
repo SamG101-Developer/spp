@@ -106,6 +106,7 @@ auto spp::asts::InnerScopeExpressionAst::Clone() const -> Unique<Ast> {
   i->_DropsDiscarded = _DropsDiscarded;
   i->_Drops = _Drops;
   i->ValueDiscarded = ValueDiscarded;
+  i->IsOperand = IsOperand;
   return i;
 }
 
@@ -134,6 +135,7 @@ auto spp::asts::InnerScopeExpressionAst::Stage7_AnalyseSemantics(
     "inner-scope-expression", {}, PosStart());
   sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
   _Scope = sm.CurrentScope;
+  sm.CurrentScope->IsOperandScope = IsOperand;
   sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
 
   // Analyse the members of the inner scope. Only the final one

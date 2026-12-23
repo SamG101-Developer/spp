@@ -165,14 +165,12 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // closure holds it, and the closure itself can't move either.
       const auto outer_cap_sym = meta.CurrentLambdaOuterScope->FindVarSymbol(FromPtr(cap_val));
       if (holder_keeps and outer_cap_sym != nullptr) {
-        const auto is_mut = *cap->Conv == ConventionTag::MUT;
-        const auto borrowed = regions::PlaceAtOf(*cap->Val, *meta.CurrentLambdaOuterScope);
-        outer_loans.emplace_back(memory_state::Loan{
-          .Borrowed = borrowed, .IsMut = is_mut, .Holder = ass_sym, .Pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta)});
-
         // A borrow of a holder of loans reaches what it borrows ("|caps &c|" of a closure over "&s", which "async
-        // c()" makes): the closure's holder holds those loans too, as a "let" sharing them would.
-        memory_state::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym);
+        // c()" makes): the closure's holder holds those loans too ("Lend").
+        memory_state::Lend(outer_loans, memory_state::Loan{
+          .Borrowed = regions::PlaceAtOf(*cap->Val, *meta.CurrentLambdaOuterScope),
+          .IsMut = *cap->Conv == ConventionTag::MUT, .Holder = ass_sym,
+          .Pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta)});
       }
     }
     else {

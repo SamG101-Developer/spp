@@ -156,6 +156,14 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// "mem_utils::AssignmentTargetSymbol".
   VariableSymbol *AssignmentTargetSymbol = nullptr;
 
+  /// Where a "GenOnce" frame yielding a borrow, made for the value
+  /// assigned to a borrow binding, is declared: that binding's scope, so
+  /// the frame lives as long as the binding can borrow into it
+  /// ("a = v[mut i]" in a branch, "a" outside it). Set and cleared with
+  /// "AssignmentTarget"; else "Scope::TemporaryHome". A "let" sets none:
+  /// whether its binding is a borrow is known only after its value is.
+  analyse::scopes::Scope *FrameHome = nullptr;
+
   /// There are some contexts where we allow ignoring a missing
   /// else branch, such as some basic type analysis that just
   /// needs to know the branch's returning type.
@@ -181,7 +189,9 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
 
   /// The scope holding a function's parameters while one of
   /// their defaults is analysed. A default is copied into the
-  /// calls that leave it out, so it cannot name a parameter.
+  /// calls that leave it out, so it cannot name a parameter,
+  /// and makes no "GenOnce" frame where it is written: each
+  /// call taking it makes its own.
   Scope const *ParameterDefaultScope = nullptr;
 
 

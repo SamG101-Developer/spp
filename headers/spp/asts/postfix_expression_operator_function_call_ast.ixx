@@ -243,6 +243,10 @@ private:
   Ast *_IsAsync;
   bool _IsCoroAndAutoResume;
 
+  /// Whether the "GenOnce" auto-resumed yields a borrow, which may point into
+  /// its frame ("CompilerMetaData::FrameHome").
+  bool _OnceYieldsBorrow = false;
+
   /// A "GenOnce" called is a frame its caller holds: "let mut $once.N = <the
   /// call, unresumed>" ("_IsFrameCall"), its value "$once.N.res()". The frame
   /// is a temporary, so it ends with the statement, unless what it yielded is

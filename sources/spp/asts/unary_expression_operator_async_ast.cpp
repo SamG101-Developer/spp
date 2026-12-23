@@ -272,9 +272,11 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   }
   else {
     prelude.emplace_back(std::move(mapped));
-    _TransformedFn = MakeUnique<InnerScopeExpressionAst>(
+    auto block = MakeUnique<InnerScopeExpressionAst>(
       tok(lex::SppTokenType::TK_LEFT_CURLY_BRACE), std::move(prelude),
       tok(lex::SppTokenType::TK_RIGHT_CURLY_BRACE));
+    block->IsOperand = true;
+    _TransformedFn = std::move(block);
   }
 
   // Analysed here so that codegen has a fully resolved call to

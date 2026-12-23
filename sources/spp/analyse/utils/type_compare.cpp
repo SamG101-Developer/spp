@@ -499,12 +499,17 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
     // are substituted: each substitution interns a key.
     if (matched) { continue; }
     const auto self = concrete.WithoutConvention().Id;
-    const auto wanted_head = wanted.Id != nullptr ? scopes::HeaderOf(wanted.Id).Ptr : nullptr;
+
+    // Keyed with "Self" open, not as "TypeRef::Of" read it: a default's "Self" ("Ret=Self" of "Add[T]") is the
+    // implementer, but read in a sup block's scope it is that block's type ("Box[S32]").
+    const auto open = constraints_owner_scope.TypeIdOf(*constraint);
+    const auto wanted_id = open != nullptr and open->HasSelf ? open : wanted.Id;
+    const auto wanted_head = wanted_id != nullptr ? scopes::HeaderOf(wanted_id).Ptr : nullptr;
     const auto same_template = [&](auto const &sup) {
       return sup.first.Id != nullptr and wanted_head != nullptr and scopes::HeaderOf(sup.first.Id).Ptr == wanted_head;
     };
     if (self == nullptr or not genex::any_of(sup_info, same_template)) { return constraint.get(); }
-    const auto wanted_as_self = wanted.Id->HasSelf ? scopes::SubstituteSelfId(wanted.Id, self) : wanted.Id;
+    const auto wanted_as_self = wanted_id->HasSelf ? scopes::SubstituteSelfId(wanted_id, self) : wanted_id;
     const auto matched_as_self = genex::any_of(sup_info, [&](auto const &sup) {
       return same_template(sup) and scopes::SubstituteSelfId(sup.first.Id, self) == wanted_as_self;
     });

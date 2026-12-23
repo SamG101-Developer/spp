@@ -161,10 +161,12 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   // and anything the value does on the way - an early "ret" out of a "?" - happens with this binding not yet holding
   // anything. What the value hands a borrow to (a coroutine handle, a closure) finds this binding through
   // "AssignmentTargetSymbol". A binding written with a borrow convention borrows its value rather than taking it:
-  // "is Some[T](&val)" looks at the payload, it does not move it off the subject.
+  // "is Some[T](&val)" looks at the payload, it does not move it off the subject. A clone walked over its original's
+  // scope has no symbol of its own ("_Binding"): a "GenOnce" frame's "let" in a call's injected receiver, whose
+  // frame call would otherwise hold nothing of what it borrows ("v.fwd_mut().m()").
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTargetSymbol = _Symbol.get();
+    meta.AssignmentTargetSymbol = _Binding(sm);
     meta.LetStatementValue->Stage8_CheckMemory(sm, meta);
   }
 
@@ -198,13 +200,12 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
 
   // A binding that borrows its value ("is A(&mut n, ..)") holds a loan of the place it names, to its last use. Read
   // off a holder of loans (a "case" subject's temporary holding "v[0]"), it borrows into what that holder borrows, so
-  // it holds those loans too, as a part taken off a holder does.
+  // it holds those loans too ("Lend").
   if (Conv != nullptr) {
     sym->MemInfo->AstBorrowed = Conv.get();
-    auto borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope);
-    auto *const root = borrowed.Of.has_value() ? borrowed.Of->Root : nullptr;
-    loans.emplace_back(memory_state::Loan{.Borrowed = std::move(borrowed), .IsMut = *Conv == ConventionTag::MUT, .Holder = sym});
-    if (root != nullptr) { memory_state::ShareLoans(loans, *root, *sym); }
+    memory_state::Lend(loans, memory_state::Loan{
+      .Borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope), .IsMut = *Conv == ConventionTag::MUT,
+      .Holder = sym});
   }
 }
 

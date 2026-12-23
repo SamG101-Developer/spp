@@ -305,6 +305,13 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_FUN auto RootOf(
     Loan const &loan) -> VariableSymbol*;
 
+  /// Add "loan". A borrow rooted at a holder of loans (a generator, a closure,
+  /// a "GenOnce" frame, a borrow binding) reaches what that holder borrows, so
+  /// its holder holds those loans too, made as "loan" is (pending, yielded):
+  /// held through a chain of holders, each holds what all below it borrow.
+  SPP_EXP_FUN auto Lend(
+    LoanSet &loans, Loan loan) -> void;
+
   /// Give "to" a copy of every loan "from" holds, which keeps its own: "to"
   /// took a part of what "from" holds, which may carry any of the borrows.
   /// "yielded" for a borrow a generator "from" yielded: the copies act only

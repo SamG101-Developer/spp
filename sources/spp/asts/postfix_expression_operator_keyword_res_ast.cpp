@@ -39,6 +39,7 @@ import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
+import spp.utils.interner;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -141,16 +142,23 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // generator until its next resume, drop or move: it may point
   // into the generator's frame. It may point into what the
   // generator borrows too ("gen &self.s"), so it holds those loans
-  // as well: moving the owner is refused while it is used. Only a borrow holds
-  // one: a target still set around this "res" that is not ("f(&mut g.res().a,
-  // x)", whose result is "x") is not what the yield went to.
+  // as well: moving the owner is refused while it is used. Only what the yield
+  // went to holds one: a borrow, or a binding of this resume's own result ("&Str
+  // or GenDone" from a "Gen"). A target still set around this "res" that is not
+  // ("f(&mut g.res().a, x)", whose result is "x") holds nothing of it.
   const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta) : nullptr;
-  if (holder != nullptr and holder->IsBorrow()) {
+  const auto takes_result = [&] {
+    const auto result = InferTypeRef(sm, meta).WithoutConvention().Id;
+    return result != nullptr and holder->TypeRefIn(*sm.CurrentScope).WithoutConvention().Id == result;
+  };
+  if (holder != nullptr and (holder->IsBorrow() or takes_result())) {
     if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
-      loans.emplace_back(memory_state::Loan{
-        .Borrowed = regions::PlaceAtOf(*Lhs, *sm.CurrentScope), .IsMut = yield_ref.Conv == ConventionTag::MUT,
+      // The yield is reached through the generator, an opaque step into it.
+      auto yielded = regions::PlaceAtOf(*Lhs, *sm.CurrentScope);
+      if (yielded.Of.has_value()) { yielded.Of->Steps.push_back({.Name = spp::utils::Intern("res"), .Opaque = true}); }
+      memory_state::Lend(loans, memory_state::Loan{
+        .Borrowed = std::move(yielded), .IsMut = yield_ref.Conv == ConventionTag::MUT,
         .Holder = holder, .Yielded = true, .Pending = mem_utils::IsBeingDeclared(FromPtr(holder), meta)});
-      memory_state::ShareLoans(loans, *gen_sym, *holder, true);
     }
   }
 }

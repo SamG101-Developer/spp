@@ -717,15 +717,25 @@ auto spp::analyse::utils::drop_utils::TemporaryRegion::End(
   auto owned = Vec<OwnedValue>();
   const auto declared = Declared();
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  // A temporary still borrowed from past the region lives on, to its scope's end: a "GenOnce" frame whose yield is
+  // held ("let x = v[i]"), and one a kept temporary borrows from (the forward's frame "v[i]" reads through, whose view
+  // it points into).
+  auto kept = Vec<VariableSymbol*>();
+  for (auto grew = true; grew;) {
+    grew = false;
+    for (auto *const sym : declared) {
+      if (genex::contains(kept, sym)) { continue; }
+      const auto borrowed_on = genex::any_of(loans, [&](auto const &loan) {
+        return memory_state::RootOf(loan) == sym
+          and (genex::contains(kept, loan.Holder) or not genex::contains(declared, loan.Holder));
+      });
+      if (borrowed_on) { kept.emplace_back(sym); grew = true; }
+    }
+  }
+
   for (auto *const sym : declared) {
     if (own_let.has_value() and sym->Name->NameId() == own_let->NameId()) { continue; }
-
-    // A generator whose yield is still borrowed past the region (a "GenOnce" frame, "let x = v[i]") lives on, to its
-    // scope's end: the borrow may point into it.
-    const auto yield_held = genex::any_of(loans, [&](auto const &loan) {
-      return loan.Yielded and memory_state::RootOf(loan) == sym and not genex::contains(declared, loan.Holder);
-    });
-    if (yield_held) { continue; }
+    if (genex::contains(kept, sym)) { continue; }
 
     // Ended here, it holds nothing on ("ReleaseOwnedLoans", at a scope's end).
     memory_state::ReleaseLoans(loans, *sym);

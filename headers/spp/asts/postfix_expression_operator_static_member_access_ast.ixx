@@ -54,8 +54,13 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
   /// Mark this access as a call's callee ("Vec::from(..)"), so a
   /// generic class named without arguments can be left for the call
   /// to infer ("LeaveReceiverToCall"), as only the call has the arguments.
-  auto MarkCalleeOfCall(const bool callee = true) -> void { _IsCalleeOfCall = callee; }
+  /// A fold's ("A::f(xs)..") is never left: each element is a call.
+  auto MarkCalleeOfCall(const bool callee = true, const bool fold = false) -> void {
+    _IsCalleeOfCall = callee;
+    _IsCalleeOfFold = callee and fold;
+  }
   SPP_ATTR_NODISCARD auto IsCalleeOfCall() const -> bool { return _IsCalleeOfCall; }
+  SPP_ATTR_NODISCARD auto IsCalleeOfFold() const -> bool { return _IsCalleeOfFold; }
 
   /// Leave the receiver type, a generic class named without its
   /// arguments, for the call ("overload_resolution::InferTemplateReceiver");
@@ -71,6 +76,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
 
 private:
   bool _IsCalleeOfCall = false;
+  bool _IsCalleeOfFold = false;
   bool _IsReceiverLeftToCall = false;
   bool _IsWrittenOnSelf = false;
 

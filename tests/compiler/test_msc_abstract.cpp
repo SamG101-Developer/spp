@@ -1129,3 +1129,59 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret call(&b)
   }
 )");
+
+// A fold through a concrete type checks each folded call's overload, as the
+// call without ".." does: the abstract overload is not the one picked.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAbstract,
+  test_valid_static_fold_call_picking_a_concrete_overload, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self) -> S32 { }
+
+    !public
+    !virtual_method
+    fun f(&self, a: S32) -> S32 { ret a }
+  }
+
+  sup B ext A {
+    fun f(&self) -> S32 { ret 5 }
+  }
+
+  fun t(..xs: S32) -> Void {
+    let b = B()
+    let r = A::f(&b, xs)..
+  }
+
+  fun test_fn() -> Void { t(1_s32, 2_s32) }
+)");
+
+// Each folded call still rejects the abstract overload when it picks it.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAbstract,
+  test_invalid_static_fold_call_picking_an_abstract_overload,
+  SppFunctionCallAbstractFunctionError, R"(
+  cls A { }
+  cls B { }
+
+  sup A {
+    !public
+    !abstract_method
+    fun f(&self, a: S32) -> S32 { }
+  }
+
+  sup B ext A {
+    fun f(&self, a: S32) -> S32 { ret a }
+  }
+
+  fun t(..xs: S32) -> Void {
+    let b = B()
+    let r = A::f(&b, xs)..
+  }
+
+  fun test_fn() -> Void { t(1_s32, 2_s32) }
+)");

@@ -343,6 +343,10 @@ auto spp::asts::AssignmentStatementAst::_BindTarget(
   const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void {
   meta.AssignmentTarget = AstCloneShared(Lhs[i]->To<IdentifierAst>());
   meta.AssignmentTargetType = Lhs[i]->InferType(sm, meta);
+
+  // A borrow binding given a borrow through a "GenOnce" frame ("a = v[mut i]") keeps the frame as long as itself.
+  auto *const target = analyse::utils::mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta);
+  meta.FrameHome = target != nullptr and target->IsBorrow() ? target->ScopeDefinedIn : nullptr;
 }
 
 /// [CHECKED]

@@ -94,9 +94,11 @@ auto spp::analyse::utils::regions::PlaceOf(
   for (; cur->To<PostfixExpressionAst>() != nullptr; cur = asts::Unparenthesised(*cur)) {
     const auto postfix = cur->To<PostfixExpressionAst>();
 
-    // What a "GenOnce" yields is a place in its frame, named by the frame: the
-    // frame holds the call's borrows, and this reaches them through it.
+    // What a "GenOnce" yields is a place reached through its frame, named by
+    // the frame: the frame holds the call's borrows, and this reaches into them
+    // ("Reached"), as a resume of a named generator does.
     if (auto const *const frame = postfix->Op->OnceFrame(); frame != nullptr) {
+      steps.push_back({.Name = spp::utils::Intern("res"), .Opaque = true});
       cur = frame;
       break;
     }
@@ -227,6 +229,13 @@ auto spp::analyse::utils::regions::PlaceAtOf(
   // Bind the ast into the place struct, and forward the ast
   // into the general place analysis function.
   return PlaceAt(ast, PlaceOf(ast, scope));
+}
+
+auto spp::analyse::utils::regions::Reached(
+  PlaceAt const &held, Opt<Place> const &through) -> PlaceAt {
+  auto out = held;
+  if (out.Of.has_value() and through.has_value()) { out.Of->Steps.append_range(through->Steps); }
+  return out;
 }
 
 auto spp::analyse::utils::regions::Overlap(

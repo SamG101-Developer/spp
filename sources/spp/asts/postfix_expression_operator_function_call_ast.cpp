@@ -173,6 +173,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->_IsCoroAndAutoResume = _IsCoroAndAutoResume;
   ast->_OnceLet = AstClone(_OnceLet);
   ast->_OnceRes = AstClone(_OnceRes);
+  ast->_OnceYieldsBorrow = _OnceYieldsBorrow;
   ast->_IsFrameCall = _IsFrameCall;
   ast->_OpenSpreadAsts = AstCloneVec(_OpenSpreadAsts);
   ast->_OpenSpreadType = _OpenSpreadType;
@@ -281,7 +282,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // never sets "_OverloadInfo", so it is analysed afresh (which is why
   // it resets its own state below).
   if (_OverloadInfo.has_value() or _OpenSpreadType != nullptr) {
-    if (_IsCoroAndAutoResume) { _MakeOnceFrame(sm, meta); }
+    if (_IsCoroAndAutoResume and meta.ParameterDefaultScope == nullptr) { _MakeOnceFrame(sm, meta); }
     return;
   }
 
@@ -446,8 +447,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       TypeRef::Of(*proto_ret_type, *sm.CurrentScope), *sm.CurrentScope,
       *Lhs, [&] { return proto_ret_type; }, "GenOnce collapse");
     _IsCoroAndAutoResume = not _IsFrameCall and marker_sups::IsGenOnce(gen, *sm.CurrentScope);
+    _OnceYieldsBorrow = _IsCoroAndAutoResume and marker_sups::GenYieldOf(gen).IsBorrowed();
   }
-  if (_IsCoroAndAutoResume) { _MakeOnceFrame(sm, meta); }
+  // A default makes its frames in the call taking it ("CompilerMetaData::ParameterDefaultScope").
+  if (_IsCoroAndAutoResume and meta.ParameterDefaultScope == nullptr) { _MakeOnceFrame(sm, meta); }
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
@@ -459,7 +462,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
     if (sm.CurrentScope->FindVarSymbol(FromPtr(name)) != nullptr) { return; }
   }
 
-  // The frame is declared where a temporary of this statement is ("Scope::TemporaryHome").
+  // The frame is declared where a temporary of this statement is ("Scope::TemporaryHome"). One yielding a borrow given
+  // to a binding is declared with that binding ("CompilerMetaData::FrameHome"): the borrow may point into the frame.
   auto frame_call = AstClone(this);
   frame_call->_IsCoroAndAutoResume = false;
   frame_call->_IsFrameCall = true;
@@ -468,8 +472,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   frame_call->_Inferred = nullptr;
   auto name = MakeShared<IdentifierAst>(PosStart(), "$once." + spp::utils::Uid());
   name->TakeSpanOf(*this);
-  _OnceLet = MakeLet(name, MakeUnique<PostfixExpressionAst>(AstClone(Lhs), std::move(frame_call)), true);
-  _OnceLet->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = sm.CurrentScope->TemporaryHome();
+  // Over the analysed callee: analysing a clone of it again would open its
+  // scopes twice ("(case c { a } else { b }).m()").
+  _OnceLet = MakeLet(name, PostfixExpressionAst::NewOverAnalysedLhs(AstClone(Lhs), std::move(frame_call)), true);
+  _OnceLet->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = _OnceYieldsBorrow and meta.FrameHome != nullptr
+    ? meta.FrameHome
+    : sm.CurrentScope->TemporaryHome();
   _OnceRes = MakeUnique<PostfixExpressionAst>(
     AstClone(name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr, nullptr));
   const auto _meta_guard = MetaGuard(meta);
@@ -522,7 +530,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // A "GenOnce" is its frame's "let", then its "res": what it yields is held as a resumed generator's is.
+  // A "GenOnce" is its frame's "let", then its "res": what it yields is held as a resumed generator's is. A default,
+  // analysed where it is written with no frame, makes it in the call taking it.
+  if (_IsCoroAndAutoResume and _OnceLet == nullptr and meta.ParameterDefaultScope == nullptr) {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.CurrentStage = meta::CompilerStage::kAnalyseSemantics;
+    _MakeOnceFrame(sm, meta);
+  }
   if (_OnceLet != nullptr) {
     {
       const auto _meta_guard = MetaGuard(meta);

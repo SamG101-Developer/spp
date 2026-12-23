@@ -85,6 +85,13 @@ namespace spp::analyse::utils::regions {
   SPP_EXP_FUN auto PlaceAtOf(
     Ast const &ast, Scope const &scope) -> PlaceAt;
 
+  /// What a borrow "through" (rooted at a holder of loans) reaches of a place
+  /// "held" that the holder borrows: "held" with the steps "through" takes
+  /// below its root. A read off a "GenOnce" frame ("v[i]", the frame's opaque
+  /// "res" step) reaches into what the frame borrows ("v"), not "v" whole.
+  SPP_EXP_FUN auto Reached(
+    PlaceAt const &held, Opt<Place> const &through) -> PlaceAt;
+
   /// Whether two places share memory: one is, or holds, the
   /// other. A value naming no place (a temporary) shares none.
   SPP_EXP_FUN auto Overlap(

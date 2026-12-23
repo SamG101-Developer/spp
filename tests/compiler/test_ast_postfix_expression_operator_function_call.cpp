@@ -666,6 +666,27 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// The frame of a GenOnce method is declared over the analysed receiver: one
+// that opens scopes (a case, a block) is not analysed a second time.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_postfix_func_call_genonce_auto_resume_on_a_case_receiver, R"(
+  cls A { }
+  sup A {
+    !public
+    cor items(&self) -> GenOnce[S32] { gen 1 }
+  }
+
+  fun f(c: Bool) -> S32 {
+    let a = A()
+    let b = A()
+    let v: S32 = (case c { a } else { b }).items()
+    let w: S32 = { let x = A()
+      x }.items()
+    ret v + w
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorFunctionCallAst,
   test_invalid_postfix_func_call_non_cmp_in_cmp_context,
