@@ -86,10 +86,12 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::PosEnd() const -> std::size_t
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  return MakeUnique<ObjectInitializerArgumentGroupAst>(
+  auto ast = MakeUnique<ObjectInitializerArgumentGroupAst>(
     AstClone(TokL),
     AstCloneVec(Args),
     AstClone(TokR));
+  ast->InitType = InitType;
+  return ast;
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::ToString() const -> Str {
@@ -307,9 +309,8 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     else {
       // Otherwise default initialize the attribute with an empty
       // object initializer over its type.
-      auto obj_init = MakeUnique<ObjectInitializerAst>(attr_ref.AstIn(*attr_parent_scope), nullptr);
-      obj_init->Source.OriginalType = attr_ast->Source.OriginalType;
-      val = std::move(obj_init);
+      val = MakeUnique<ObjectInitializerAst>(
+        attr_ref.AstIn(*attr_parent_scope)->WithSourceSpanOf(*attr_ast->Source.OriginalType), nullptr);
       val_scope = attr_parent_scope;
       // Whilst this seems like it should be current scope, the
       // type is FQ and we need error reporting

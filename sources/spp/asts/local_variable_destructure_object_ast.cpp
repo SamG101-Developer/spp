@@ -97,9 +97,9 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
   const auto val = meta.LetStatementValue;
   const auto val_type = val->InferType(sm, meta);
   // The arguments not written are the value's ("let Box(v) = b").
-  Type = type_resolution::AnalyseInferredType(*Type, {.Subject = val_type}, sm, meta);
+  const auto type = type_resolution::AnalyseInferredType(*Type, {.Subject = val_type}, sm, meta);
 
-  auto const *const cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Type.get()));
+  auto const *const cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(type.get()));
   const auto cls_proto = cls_sym->Type;
   using Members = decltype(cls_proto->Impl->Members);
   const auto cls_attrs = cls_proto != nullptr
@@ -133,7 +133,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
   // check the shape ("IsTypeTuple" / "IsTypeArray"). Manually
   // apply the same semantics here.
   const auto val_ref = TypeRef::Of(*val_type, *sm.CurrentScope);
-  const auto type_ref = TypeRef::Of(*Type, *sm.CurrentScope);
+  const auto type_ref = TypeRef::Of(*type, *sm.CurrentScope);
   const auto same_type = type_compare::TypeEq(val_ref, type_ref, *sm.CurrentScope, *sm.CurrentScope);
   const auto conv_only_mismatch = _FromCasePattern
     and type_compare::TypeEq(val_ref.WithoutConvention(), type_ref, *sm.CurrentScope, *sm.CurrentScope);
@@ -147,7 +147,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
   if (type_predicates::IsTypeDyn(val_ref.WithoutConvention(), *sm.CurrentScope)
     and (not names_dyn_whole or not assigned_attributes.empty())) {
     Raise<SppDynFieldAccessError>(
-      ERR_ARGS(*Type, val_ref.WithoutConvention().AstIn(*sm.CurrentScope)->ToString()));
+      ERR_ARGS(*type, val_ref.WithoutConvention().AstIn(*sm.CurrentScope)->ToString()));
   }
 
   // Check the type matches.
@@ -155,7 +155,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
     not (_FromCasePattern
       ? type_compare::Assignable(val_ref, type_ref, *sm.CurrentScope, *sm.CurrentScope)
       : same_type) and not conv_only_mismatch,
-    ERR_ARGS(*val, *val_type, *Type, *Type));
+    ERR_ARGS(*val, *val_type, *type, *type));
 
   // Only 1 "multi-skip" allowed in a destructure, and it cannot be bound. A clone being analysed again starts its
   // "let"s afresh.
@@ -196,7 +196,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
     }
     _FlowSymbol = MakeShared<VariableSymbol>(*_CondSymbol);
     _FlowSymbol->LlvmInfo = _CondSymbol->LlvmInfo;
-    _FlowSymbol->Type = Type;
+    _FlowSymbol->Type = type;
     if (addressable and type_predicates::IsTypeVariant(val_ref, *sm.CurrentScope)) {
       _FlowSymbol->ViewSteps.emplace_back(type_members::VariantMemberStep(type_ref));
     }

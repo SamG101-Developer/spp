@@ -168,7 +168,7 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
     return any(rep->Elem.get()) or any(&rep->Length());
   }
   if (const auto obj = expr.To<ObjectInitializerAst>(); obj != nullptr) {
-    return (owner != nullptr and obj->Type != nullptr and owner(*obj->Type)) or any_arg(obj->ArgGroup->Args);
+    return (owner != nullptr and obj->SettledType() != nullptr and owner(*obj->SettledType())) or any_arg(obj->ArgGroup->Args);
   }
 
   // Postfix checks

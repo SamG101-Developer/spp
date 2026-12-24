@@ -286,7 +286,7 @@ auto spp::analyse::utils::comp_time_intrinsics::SetCompTimeAttrValue(
   // ("..old") so the rest of it is kept. The last attribute's
   // value is replaced, or added if it is missing.
   auto const *current = object;
-  auto current_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(object->Type.get()));
+  auto current_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(object->SettledType().get()));
 
   // An argument added for "name" of "current_sym" fills that attribute ("AttrIndex"): a path names a field, so the name
   // is unique.

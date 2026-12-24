@@ -18,6 +18,7 @@ import spp.asts.class_attribute_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.convention_ast;
+import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.object_initializer_argument_ast;
 import spp.asts.object_initializer_argument_group_ast;
@@ -50,14 +51,17 @@ spp::asts::ObjectInitializerAst::ObjectInitializerAst(
   Type(std::move(type)),
   ArgGroup(std::move(arg_group)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->ArgGroup);
-  Source.OriginalType = AstClone(Type);
 }
 
 spp::asts::ObjectInitializerAst::~ObjectInitializerAst() = default;
 
+auto spp::asts::ObjectInitializerAst::SettledType() const -> Shared<TypeAst> const& {
+  return ArgGroup->InitType != nullptr ? ArgGroup->InitType : Type;
+}
+
 auto spp::asts::ObjectInitializerAst::PosStart() const -> std::size_t {
   // Use the type.
-  return Source.OriginalType->PosStart();
+  return Type->PosStart();
 }
 
 auto spp::asts::ObjectInitializerAst::PosEnd() const -> std::size_t {
@@ -66,19 +70,18 @@ auto spp::asts::ObjectInitializerAst::PosEnd() const -> std::size_t {
 }
 
 auto spp::asts::ObjectInitializerAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast. The constructor records the
-  // type it is given as the written one, but "Type" may already be
-  // the resolved type by now, so the written one is carried over.
+  // Clone all the members of the ast.
   auto ast = MakeUnique<ObjectInitializerAst>(
     AstClone(Type),
     AstClone(ArgGroup));
-  ast->Source = Source;
+  ast->IsWritten = IsWritten;
   return ast;
 }
 
 auto spp::asts::ObjectInitializerAst::ToString() const -> Str {
+  // By the type it settled on, as a comp argument is keyed by its text.
   SPP_STRING_START;
-  SPP_STRING_APPEND(Type);
+  SPP_STRING_APPEND(SettledType());
   SPP_STRING_APPEND(ArgGroup);
   SPP_STRING_END;
 }
@@ -95,7 +98,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
   }
 
   // Check this type isn't a borrow violation.
-  common_errors::RequireNotBorrowed(*Type, *this, *Source.OriginalType, "object initializer", sm);
+  common_errors::RequireNotBorrowed(*Type, *this, *Type, "object initializer", sm);
   const auto named_cls_sym = sm.CurrentScope->FindHeadSymbol(*Type);
 
   // "Self(...)" names the class it stands for, and the
@@ -111,7 +114,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
   // If the type is a variant type, prevent instantiation.
   RaiseIf<SppObjectInitializerVariantError>(
     type_predicates::IsTypeVariant(TypeRef::ForKindCheck(*base_cls_sym, *sm.CurrentScope), *sm.CurrentScope),
-    ERR_ARGS(*Source.OriginalType));
+    ERR_ARGS(*Type));
 
   // A zero type has exactly one value, written as the type's name
   // ("None", not "None()"). The rule is about what the author
@@ -119,7 +122,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
   // one) may become a zero type, and is the only way to ask for a
   // value of whatever it becomes, so it is never an error - in the
   // template, or in an instance, where it is bound to an argument.
-  if (Source.IsWritten) {
+  if (IsWritten) {
     auto const *written = named_cls_sym;
     if (written != nullptr and written->IsSelf() and written->LinkedSymbol() != nullptr) {
       written = written->LinkedSymbol();
@@ -130,7 +133,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
     if (resolved == nullptr or resolved->IsSelf()) { resolved = written; }
     RaiseIf<SppObjectInitializerZeroTypeError>(
       written != nullptr and not written->IsGn() and resolved != nullptr and resolved->IsZeroType(),
-      ERR_ARGS(*this, *Source.OriginalType));
+      ERR_ARGS(*this, *Type));
   }
 
   // Prepare the object initializer arguments. The type is passed
@@ -158,34 +161,34 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
     }
   }
 
-  Type = type_resolution::AnalyseInferredType(*Type, {.Equations = std::move(equations)}, sm, meta);
+  const auto type = type_resolution::AnalyseInferredType(*Type, {.Equations = std::move(equations)}, sm, meta);
 
   // A value of the type is made here: none of an abstract type, or one holding a "dyn" type, can be, a generic
   // parameter's included once it is bound ("T()" in an instance).
   common_errors::RequireHoldableByValue(
-    *Type, *Source.OriginalType, "object initializer", *sm.CurrentScope, meta, true);
+    *type, *Type, "object initializer", *sm.CurrentScope, meta, true);
 
   // A generator cannot be initialized either.
   auto const *const gen_sym = marker_sups::FindGenSup(
-    TypeRef::Of(*Type, *sm.CurrentScope), *sm.CurrentScope, *Source.OriginalType,
-    [&] { return Type; }, "object initializer", false).Symbol;
+    TypeRef::Of(*type, *sm.CurrentScope), *sm.CurrentScope, *Type,
+    [&] { return type; }, "object initializer", false).Symbol;
   if (gen_sym != nullptr) {
     const auto gen_type = gen_sym->FqName();
-    Raise<SppObjectInitializerGeneratorError>(ERR_ARGS(*Source.OriginalType, *gen_type));
+    Raise<SppObjectInitializerGeneratorError>(ERR_ARGS(*Type, *gen_type));
   }
 
   // A "NonNull" left null by the zero filling of the attributes left out ("Holder()", "Arr[Rc[X], 2]()"). Checked
   // where the author wrote the initializer, so the error names what they asked for; an "..other" fills them all.
-  if (Source.IsWritten and ArgGroup->GetAutoFillArg() == nullptr) {
+  if (IsWritten and ArgGroup->GetAutoFillArg() == nullptr) {
     auto given = Vec<IdentifierAst const*>();
     for (auto const *arg : ArgGroup->GetNonAutoFillArgs()) {
       if (not arg->IsCompilerGenerated and arg->Name != nullptr) { given.emplace_back(arg->Name.get()); }
     }
-    common_errors::RequireNoZeroedNonNull(*Type, *Source.OriginalType, given, *this, *sm.CurrentScope);
+    common_errors::RequireNoZeroedNonNull(*type, *Type, given, *this, *sm.CurrentScope);
   }
 
   const auto _meta_guard = MetaGuard(meta);
-  ArgGroup->InitType = Type;
+  ArgGroup->InitType = type;
   ArgGroup->Stage7_AnalyseSemantics(sm, meta);
 }
 
@@ -202,7 +205,7 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
   // Create an empty struct based on the llvm type - will
   // never be a borrow so always stack allocated, not a
   // pointer.
-  const auto type_ref = TypeRef::Of(*Type, *sm.CurrentScope).WithoutConvention();
+  const auto type_ref = TypeRef::Of(*SettledType(), *sm.CurrentScope).WithoutConvention();
   const auto type_sym = type_ref.Symbol;
   const auto llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
   SPP_ASSERT(llvm_type != nullptr);
@@ -281,13 +284,13 @@ auto spp::asts::ObjectInitializerAst::EvaluateCompTime(
 
   // Wrap the compile-time array value.
   meta.CompTimeResult = MakeUnique<ObjectInitializerAst>(
-    Type, std::move(cmp_elems));
+    SettledType(), std::move(cmp_elems));
 }
 
 auto spp::asts::ObjectInitializerAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &) -> TypeRef {
-  // The type being initialized, held as written.
-  return TypeRef::Of(*Type, *sm.CurrentScope);
+  // The type being initialized.
+  return TypeRef::Of(*SettledType(), *sm.CurrentScope);
 }
 
 auto spp::asts::ObjectInitializerAst::ReadExpr(
@@ -296,9 +299,10 @@ auto spp::asts::ObjectInitializerAst::ReadExpr(
   // The initialiser names its type outright, and each
   // of its arguments is an expression in its own right.
   auto arg_group = AstClone(ArgGroup);
+  arg_group->InitType = nullptr;
   for (auto const &arg : arg_group->Args) { arg->Val = AstClone(arg->Val->ReadExpr(sub)); }
   return MakeShared<ObjectInitializerAst>(
-    type_resolution::ReadType(*Type, sub), std::move(arg_group));
+    type_resolution::ReadType(*SettledType(), sub), std::move(arg_group));
 }
 
 SPP_MOD_END

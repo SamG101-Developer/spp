@@ -1613,7 +1613,7 @@ auto spp::parse::ParserSpp::ParseObjectInitializer()
   PARSE_ONCE(p1, ParseTypeExpressionSimple);
   PARSE_ONCE(p2, ParseObjectInitializerArgumentGroup);
   auto ast = _CreateAst<ObjectInitializerAst>(p1, p2);
-  ast->Source.IsWritten = true;
+  ast->IsWritten = true;
   return ast;
 }
 

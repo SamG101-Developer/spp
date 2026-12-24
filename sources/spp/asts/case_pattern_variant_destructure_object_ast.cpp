@@ -110,7 +110,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
 
   // All factors type analysis. The arguments not written are the
   // subject's member of this class ("case o is Some(val)").
-  Type = type_resolution::AnalyseInferredType(
+  const auto type = type_resolution::AnalyseInferredType(
     *Type, {.Subject = meta.CaseCondition->InferType(sm, meta)}, sm, meta);
 
   // Flow-type the case condition (when it's a simple
@@ -123,17 +123,17 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
   _CondSymbol = cond_sym != nullptr ? cond_sym->SharedFromThis<VariableSymbol>() : nullptr;
   const auto cond_ref = _CondSymbol != nullptr ? _CondSymbol->TypeRefIn(*sm.CurrentScope) : TypeRef();
   if (_CondSymbol != nullptr and type_predicates::IsTypeVariant(cond_ref, *sm.CurrentScope)) {
-    const auto type_ref = TypeRef::Of(*Type, *sm.CurrentScope);
+    const auto type_ref = TypeRef::Of(*type, *sm.CurrentScope);
     RaiseIf<SppTypeMismatchError>(
       not type_compare::Assignable(cond_ref, type_ref, *sm.CurrentScope, *sm.CurrentScope),
-      ERR_ARGS(*meta.CaseCondition, *_CondSymbol->Type, *Type, *Type));
+      ERR_ARGS(*meta.CaseCondition, *_CondSymbol->Type, *type, *type));
     _FlowSymbol = MakeShared<VariableSymbol>(*_CondSymbol);
     _FlowSymbol->LlvmInfo = _CondSymbol->LlvmInfo;
 
     // A view of the subject, held as the member it narrows to
     // ("regions::IsView", "o.<Some[T]>"): using the narrowed name
     // uses that part of the subject, which keeps owning it.
-    _FlowSymbol->Type = Type;
+    _FlowSymbol->Type = type;
     _FlowSymbol->Kind = VariableKind::FlowNarrowing;
     _FlowSymbol->ViewRoot = _CondSymbol.get();
     _FlowSymbol->ViewSteps = {type_members::VariantMemberStep(type_ref)};
@@ -191,7 +191,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
     }
     SPP_ASSERT(_CondSymbol->LlvmInfo->Alloca != nullptr);
 
-    codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, Type, *sm.CurrentScope, "case.pattern", ctx);
+    codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, _FlowSymbol->Type, *sm.CurrentScope, "case.pattern", ctx);
     _DeclareFlowSymbol(sm);
   }
 

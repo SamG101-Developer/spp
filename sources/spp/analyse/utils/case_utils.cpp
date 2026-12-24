@@ -25,6 +25,7 @@ import spp.asts.case_expression_ast;
 import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.case_pattern_variant_else_ast;
+import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.object_initializer_ast;
@@ -131,7 +132,7 @@ auto spp::analyse::utils::case_utils::ResolvePatternChecks(
       if (value == nullptr) { return false; }
       const auto obj = value->To<ObjectInitializerAst>();
       if (obj == nullptr) { continue; }
-      const auto held = TypeRef::Of(*obj->Type, *sm.CurrentScope);
+      const auto held = TypeRef::Of(*obj->SettledType(), *sm.CurrentScope);
       const auto is_member = genex::any_of(check.MemberRefs, [&](auto const &member) {
         return type_compare::TypeEq(member, held, *sm.CurrentScope, *sm.CurrentScope);
       });

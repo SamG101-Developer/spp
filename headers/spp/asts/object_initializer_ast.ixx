@@ -26,20 +26,20 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerAst final : PrimaryExpressionAst 
   /// attributes of the object being created.
   Unique<ObjectInitializerArgumentGroupAst> ArgGroup;
 
-  struct {
-    Shared<TypeAst> OriginalType;
-
-    /// Whether the author wrote this initializer, rather than the
-    /// compiler building it for its own analysis. Needed for the
-    /// zero-type initialisation check.
-    bool IsWritten = false;
-  } Source;
+  /// Whether the author wrote this initializer, rather than the
+  /// compiler building it for its own analysis. Needed for the
+  /// zero-type initialisation check.
+  bool IsWritten = false;
 
   ObjectInitializerAst(
     decltype(Type) type,
     decltype(ArgGroup) &&arg_group);
 
   ~ObjectInitializerAst() override;
+
+  /// The type of the value made: "Type" as analysis resolved it, its
+  /// unwritten arguments inferred, or as it stands before that.
+  SPP_ATTR_NODISCARD auto SettledType() const -> Shared<TypeAst> const&;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 

@@ -27,6 +27,7 @@ import spp.asts.closure_expression_capture_ast;
 import spp.asts.closure_expression_capture_group_ast;
 import spp.asts.closure_expression_parameter_and_capture_group_ast;
 import spp.asts.convention_ast;
+import spp.asts.expression_ast;
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
 import spp.asts.gen_expression_ast;
@@ -196,12 +197,12 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     // in the body is checked against it and coerced into it -
     // the same path a subroutine's body takes.
     // The written type is what an error about it points at: the analysed one may be rebuilt ("Self" replaced).
+    auto declared_ret = Shared<TypeAst>();
     if (ReturnType != nullptr) {
-      const auto written_ret = ReturnType;
-      ReturnType = type_resolution::AnalyseWrittenType(*ReturnType, sm, meta);
-      common_errors::RequireHoldableByValue(*ReturnType, *written_ret, "return value", *sm.CurrentScope, meta);
-      meta.EnclosingFnRetType = ReturnType;
-      meta.EnclosingFnSourceRetType = written_ret;
+      declared_ret = type_resolution::AnalyseWrittenType(*ReturnType, sm, meta);
+      common_errors::RequireHoldableByValue(*declared_ret, *ReturnType, "return value", *sm.CurrentScope, meta);
+      meta.EnclosingFnRetType = declared_ret;
+      meta.EnclosingFnSourceRetType = ReturnType;
     }
 
     // A closure that is defined inside of a loop cannot touch
@@ -258,9 +259,9 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
 
     // A function named as the body's value stands for the
     // overload the declared return type asks for.
-    if (ReturnType != nullptr) {
+    if (declared_ret != nullptr) {
       fn_values::InstantiateFnValue(
-        Body->InferTypeRef(sm, meta), TypeRef::Of(*ReturnType, *sm.CurrentScope), sm, meta);
+        Body->InferTypeRef(sm, meta), TypeRef::Of(*declared_ret, *sm.CurrentScope), sm, meta);
     }
 
     // The return type is inferred rather than declared, so it
