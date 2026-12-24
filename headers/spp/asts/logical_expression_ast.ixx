@@ -88,9 +88,6 @@ private:
   /// off one "f()"), run before the expression.
   Vec<Unique<LetStatementInitializedAst>> _FoldTemps;
 
-  /// Whether this has been analysed. A clone has not.
-  bool _Analysed = false;
-
   /// Whether this is a fold, as written or expanded.
   SPP_ATTR_NODISCARD auto _IsFold() const -> bool;
 

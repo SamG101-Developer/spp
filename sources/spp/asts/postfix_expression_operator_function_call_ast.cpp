@@ -276,8 +276,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   //
   IMPORT_UTILS;
 
-  if (_OverloadInfo.has_value() or _OpenSpreadType != nullptr) { Ice(*this, *sm.CurrentScope, "call analysed twice"); }
-
   // Analyse the generic arguments, find what is called and its
   // candidates once, and analyse the function call arguments
   // against them before determining the overload.
@@ -451,17 +449,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // A clone analysed where its frame is declared already has it; one analysed elsewhere makes its own.
   IMPORT_UTILS_AND_UID;
-  if (_OnceLet != nullptr and sm.CurrentScope->FindVarSymbol(FromPtr(OnceFrame())) != nullptr) { return; }
 
   // The frame is declared where a temporary of this statement is ("Scope::TemporaryHome"). One yielding a borrow given
   // to a binding is declared with that binding ("CompilerMetaData::FrameHome"): the borrow may point into the frame.
   auto frame_call = AstClone(this);
   frame_call->_IsCoroAndAutoResume = false;
   frame_call->_IsFrameCall = true;
-  frame_call->_OnceLet = nullptr;
-  frame_call->_OnceRes = nullptr;
   frame_call->_Inferred = nullptr;
   auto name = MakeShared<IdentifierAst>(PosStart(), "$once." + spp::utils::Uid());
   name->TakeSpanOf(*this);

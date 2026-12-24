@@ -121,7 +121,6 @@ LocalVariableDestructureAst._NewAsts L
 LocalVariableDestructureAst._TmpName L
 LocalVariableSingleIdentifierAst.DeclareIn S
 LocalVariableSingleIdentifierAst._Symbol S
-LogicalExpressionAst._Analysed G
 LogicalExpressionAst._FoldTemps L
 LoopConditionalExpressionAst.EndsWithLoop L
 LoopConditionalExpressionAst.LoweredFrom L
@@ -140,6 +139,7 @@ ObjectInitializerArgumentAst.AttrIndex T
 ObjectInitializerArgumentAst.IsCompilerGenerated L
 ObjectInitializerArgumentGroupAst.InitType T
 ObjectInitializerAst.Source O
+OperandRefAst.AnalysedIn X
 PostfixExpressionOperatorAst.Lhs U
 PostfixExpressionOperatorAst.WrittenOperand U
 PostfixExpressionOperatorEarlyReturnAst._TransformedExpr L

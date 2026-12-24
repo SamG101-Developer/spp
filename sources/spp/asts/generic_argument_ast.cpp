@@ -239,7 +239,7 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
 auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   AnalyseCompExpr(*CompVal, sm, meta);
-  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal)) { OperandRefAst::Share(CompVal); }
+  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal)) { OperandRefAst::ShareFrom(CompVal, *sm.CurrentScope); }
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseCompExpr(

@@ -117,8 +117,6 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  if (_Analysed) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
-
   // A fold (".. and t") is the operator written between each element. One over
   // an open pack needs no check of the whole pack, as "BinaryExpressionAst" has:
   // its elements are "Bool", so copied, and none can have been moved out.
@@ -144,7 +142,6 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
     analyse_rhs();
   }
   else { analyse_rhs(); }
-  _Analysed = true;
 }
 
 auto spp::asts::LogicalExpressionAst::_HasRhsScope() const -> bool {

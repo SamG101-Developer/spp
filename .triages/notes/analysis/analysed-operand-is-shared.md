@@ -14,10 +14,14 @@ it is written in.
 - **`To<T>()` looks through a reference** (`Ast::Referred`), so `Kind()` or a raw cast is the wrong question to ask.
 - **Compare with `==`, not `Equals`**: `ExpressionAst::operator==` looks through a reference on the right as well.
 - **Types are never wrapped** (`OperandRefAst::Share` leaves them).
+- **A comp argument is read from other scopes**, as its type carries it ("[false; case n == 1 { 2 } else { n }]" read
+  in `Arr`'s "sup" blocks). A node's scope is found outwards from where it is asked for (`ScopeManager::ScopeOf`), so
+  that reference records where the value was analysed (`AnalysedIn`) and asks its type there.
 - **An instance does not see any of it**: it starts from the template's pristine body (`Source.OriginalImpl`).
 
 **Why:** a receiver used to be cloned as written into the call's `self` argument, so a chain of 22 calls doubled per
 call and took 11 GB; a `$receiver` stand-in thinned the copy until references replaced it.
 
 **How to apply:** a lowering over an operand that is analysed holds it by reference, never by a fresh analysis of a
-clone. "analysed twice" (an internal error) names a caller that does not.
+clone. Nothing turns a second analysis away: the "analysed twice" internal errors that found the callers were deleted
+once a full CI run hit none. To look for a new one, raise it again where Stage 7 finds its own result already set.

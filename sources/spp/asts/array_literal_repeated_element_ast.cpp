@@ -120,8 +120,6 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
   using generate::common_types::ArrayType;
 
-  if (_ArrayType != nullptr) { Ice(*this, *sm.CurrentScope, "array analysed twice"); }
-
   // Analyse the repeated element.
   Elem->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequirePrimary(*Elem, sm);

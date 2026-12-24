@@ -32,7 +32,6 @@ import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
-import spp.utils.ice;
 import genex;
 import llvm;
 
@@ -113,8 +112,6 @@ auto spp::asts::BinaryExpressionAst::_Lowered() const -> ExpressionAst& {
 auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-
-  if (_MappedFn != nullptr or _MappedChain != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // Write a fold (".. + t") out as the operator between each element.
   auto fold = operator_desugaring::ExpandFold(Lhs, *TokOp, Rhs, _ChainTemps, sm, meta);

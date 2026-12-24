@@ -12,6 +12,7 @@ import std;
 use_common(OperandRefAst);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeAst);
 
@@ -26,8 +27,14 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
   /// The operand, held by every reference to it.
   Shared<ExpressionAst> Operand;
 
+  /// The scope the operand was analysed in, if it is read from
+  /// elsewhere: its type is asked for there, where the scopes it
+  /// opened are. Null for an operand only read where it is written.
+  Scope *AnalysedIn;
+
   explicit OperandRefAst(
-    decltype(Operand) operand);
+    decltype(Operand) operand,
+    Scope *analysed_in = nullptr);
 
   ~OperandRefAst() override;
 
@@ -36,6 +43,10 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
   /// name, and is looked up wherever it is read.
   static auto Share(Unique<ExpressionAst> &slot) -> void;
   static auto Share(Shared<ExpressionAst> &slot) -> void;
+
+  /// As "Share", for a value analysed in "analysed_in" and read from
+  /// other scopes: a comp argument, which its type carries with it.
+  static auto ShareFrom(Shared<ExpressionAst> &slot, Scope &analysed_in) -> void;
 
   SPP_ATTR_NODISCARD auto Referred() const -> Ast* override;
 
@@ -59,4 +70,8 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
 
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
+
+private:
+  /// A manager to ask the operand's type from ("AnalysedIn").
+  SPP_ATTR_NODISCARD auto _ToAsk(ScopeManager const &sm) const -> ScopeManager;
 };

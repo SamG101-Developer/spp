@@ -132,11 +132,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseS
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Already rewritten against a forwarded-to value by an
-  // earlier pass, which analysed the rewrite as it built
-  // it.
-  if (_MappedFwd != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
-
   // A type is reached with "::", except a zero type, whose name
   // is its one value ("GlobalAlloc.allocate(..)", "None").
   {

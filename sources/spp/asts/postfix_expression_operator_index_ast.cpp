@@ -27,7 +27,6 @@ import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
-import spp.utils.ice;
 import spp.utils.ptr;
 import genex;
 
@@ -89,9 +88,7 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::ToString() const -> Str {
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Already analysed => return early.
   IMPORT_UTILS;
-  if (_MappedFn != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // "a[i]" is "a.index_ref(i)", or "a.index_mut(i)" for "a[mut i]".
   operator_desugaring::CheckIndexable(*this, *Lhs, sm, meta);
