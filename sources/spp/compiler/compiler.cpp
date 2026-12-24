@@ -295,17 +295,17 @@ auto spp::compiler::Compiler::CollectCompTimeConstants() -> void {
     });
   if (main_module == modules.end()) { return; }
 
-  // Comp-time resolution replaces a "cmp" statement's value with the literal it
-  // resolved to, so the module's own ast is the record of what was computed.
+  // A "cmp" statement's value settles as the literal it folds to, so the
+  // module's own ast is the record of what was computed.
   for (const auto member : asts::AstBody(FromPtr((*main_module)->ModuleAst.get()))) {
     const auto cmp = member->To<asts::CmpStatementAst>();
-    if (cmp == nullptr or cmp->Value == nullptr) { continue; }
+    if (cmp == nullptr or cmp->Value.Get() == nullptr) { continue; }
 
     // Don't keep "use" aliased constants, or compiler-generated mock function
     // values like from "cmp func = $func()".
     if (cmp->IsFromUseStatement()) { continue; }
     if (cmp->Type.Get()->IsCompilerGeneratedType()) { continue; }
-    _CompTimeConstants[cmp->Name->Val] = cmp->Value->ToString();
+    _CompTimeConstants[cmp->Name->Val] = cmp->Value.Get()->ToString();
   }
 }
 

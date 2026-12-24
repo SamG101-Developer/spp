@@ -24,6 +24,7 @@ import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.asts.utils.comp_value;
 import spp.codegen.llvm_alloca;
 import spp.lex.tokens;
 import spp.utils.ice;
@@ -42,7 +43,7 @@ spp::asts::ArrayLiteralRepeatedElementAst::ArrayLiteralRepeatedElementAst(
   decltype(TokL) &&tok_l,
   decltype(Elem) &&elem,
   decltype(TokSemicolon) &&tok_semicolon,
-  decltype(Size) &&size,
+  Shared<ExpressionAst> size,
   decltype(TokR) &&tok_r) :
   TokL(std::move(tok_l)),
   Elem(std::move(elem)),
@@ -56,7 +57,7 @@ spp::asts::ArrayLiteralRepeatedElementAst::ArrayLiteralRepeatedElementAst(
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
     this->TokSemicolon, SppTokenType::TK_SEMICOLON, ";", Elem->PosEnd());
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokR, SppTokenType::TK_RIGHT_SQUARE_BRACKET, "]", Size->PosEnd());
+    this->TokR, SppTokenType::TK_RIGHT_SQUARE_BRACKET, "]", Size.Written->PosEnd());
 }
 
 spp::asts::ArrayLiteralRepeatedElementAst::~ArrayLiteralRepeatedElementAst()
@@ -66,15 +67,9 @@ auto
 spp::asts::ArrayLiteralRepeatedElementAst::EqualsArrayLiteralRepeatedElement(
   ArrayLiteralRepeatedElementAst const &other) const -> Ordering {
   // Equality based off the element and size.
-  return *Elem == *other.Elem and Length() == other.Length()
+  return *Elem == *other.Elem and *Size.Get() == *other.Size.Get()
     ? Ordering::equal
     : Ordering::less;
-}
-
-auto spp::asts::ArrayLiteralRepeatedElementAst::Length() const -> ExpressionAst& {
-  return _ArrayType != nullptr
-    ? *_ArrayType->LastTypePart()->GnArgGroup->GetCompArgs().front()->CompVal
-    : *Size;
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::Equals(
@@ -99,8 +94,9 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstClone(Elem),
     AstClone(TokSemicolon),
-    AstClone(Size),
+    Size.Written,
     AstClone(TokR));
+  ast->Size = Size.Clone();
   ast->_ArrayType = _ArrayType;
   return ast;
 }
@@ -110,7 +106,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::ToString() const -> Str {
   SPP_STRING_APPEND(TokL);
   SPP_STRING_APPEND(Elem);
   SPP_STRING_APPEND(TokSemicolon).append(" ");
-  SPP_STRING_APPEND_RAW(Length().ToString());
+  SPP_STRING_APPEND(Size.Get());
   SPP_STRING_APPEND(TokR);
   SPP_STRING_END;
 }
@@ -118,7 +114,6 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::ToString() const -> Str {
 auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  using generate::common_types::ArrayType;
 
   // Analyse the repeated element.
   Elem->Stage7_AnalyseSemantics(sm, meta);
@@ -138,27 +133,26 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
     *elem_type, *Elem, "repeated array element type", sm);
 
   // A literal size is the array's size as it is.
-  if (Size->To<LiteralAst>() != nullptr) {
-    Size->Stage7_AnalyseSemantics(sm, meta);
-    _ArrayType = ArrayType(PosStart(), AstCloneShared(elem_type), AstClone(Size));
-    _ArrayType->Stage7_AnalyseSemantics(sm, meta);
+  if (Size.Written->To<LiteralAst>() != nullptr) {
+    Size.Written->Stage7_AnalyseSemantics(sm, meta);
+    _MakeType(elem_type, AstClone(Size.Written), sm, meta);
     return;
   }
 
   // Anything else is analysed in a scope of its own. The type of a
   // template's array keeps the size as it is written here.
-  auto written = AstClone(Size);
+  auto written = AstClone(Size.Written);
   auto scope_name = analyse::scopes::ScopeBlockName::FromParts(
-    "array-size", {}, Size->PosStart());
+    "array-size", {}, Size.Written->PosStart());
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.ReturnTypeOverloadResolverType = nullptr;
     meta.ClearAssignmentTarget();
-    Size->Stage7_AnalyseSemantics(sm, meta);
+    Size.Written->Stage7_AnalyseSemantics(sm, meta);
   }
-  common_errors::RequirePrimary(*Size, sm);
+  common_errors::RequirePrimary(*Size.Written, sm);
 
   // In a template, the size may depend on a generic that has no value yet
   // ("n + 1_uz", or a "case" reading "n"), so it is not evaluated, it is kept
@@ -169,25 +163,31 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
   // once it is written into the array type.
   if (sm.CurrentScope->IsInTemplate()) {
     RaiseIf<SppCompTimeConstantError>(
-      type_predicates::AnyCompPart(*Size, [&](IdentifierAst const &name) {
+      type_predicates::AnyCompPart(*Size.Written, [&](IdentifierAst const &name) {
         const auto var = sm.CurrentScope->FindVarSymbol(name);
         return var != nullptr and not var->IsCompTime();
       }),
-      ERR_ARGS(*Size));
-    _ArrayType = ArrayType(
-      PosStart(), AstCloneShared(elem_type), std::move(written));
-    _ArrayType->Stage7_AnalyseSemantics(sm, meta);
+      ERR_ARGS(*Size.Written));
+    _MakeType(elem_type, std::move(written), sm, meta);
     return;
   }
 
   // Otherwise, the size must be a constant: it is folded, as a "cmp"
   // statement's value is, and the type has the literal it folds to.
-  auto folded = comp_generics::EvaluateIn(*Size, *sm.CurrentScope, sm, meta);
-  RaiseIf<SppCompTimeConstantError>(folded == nullptr, ERR_ARGS(*Size));
+  auto folded = comp_generics::EvaluateIn(*Size.Written, *sm.CurrentScope, sm, meta);
+  RaiseIf<SppCompTimeConstantError>(folded == nullptr, ERR_ARGS(*Size.Written));
+  _MakeType(elem_type, std::move(folded), sm, meta);
+}
 
-  _ArrayType = ArrayType(
-    PosStart(), AstCloneShared(elem_type), std::move(folded));
+auto spp::asts::ArrayLiteralRepeatedElementAst::_MakeType(
+  Shared<TypeAst> elem_type, Unique<ExpressionAst> size,
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // The type's own argument is read back, as analysing the type stamps the
+  // generics it names.
+  _ArrayType = generate::common_types::ArrayType(
+    PosStart(), AstCloneShared(elem_type), std::move(size));
   _ArrayType->Stage7_AnalyseSemantics(sm, meta);
+  Size.Settle(_ArrayType->LastTypePart()->GnArgGroup->GetCompArgs().front()->CompVal.Get());
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::Stage8_CheckMemory(
@@ -202,11 +202,11 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage8_CheckMemory(
   // The size is checked in its own scope, like any analysed
   // expression; it is a comp-time value, so it is only read, never
   // moved.
-  if (Size->To<LiteralAst>() != nullptr) { return; }
+  if (Size.Written->To<LiteralAst>() != nullptr) { return; }
   const auto _scope_guard = sm.Enter(*this);
-  Size->Stage8_CheckMemory(sm, meta);
+  Size.Written->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *Size, *TokSemicolon, sm, meta, {.MarkMoves = false});
+    *Size.Written, *TokSemicolon, sm, meta, {.MarkMoves = false});
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::Stage11_CodeGen(
@@ -216,7 +216,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage11_CodeGen(
   // The length, from the generic comp arg (always resolved by now), and the
   // element, generated once and repeated into every slot. The array lowers to
   // the llvm "[T x n]" type.
-  const auto n = Length().As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
+  const auto n = Size.Get()->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   const auto llvm_elem = Elem->Stage11_CodeGen(sm, meta, ctx);
   SPP_ASSERT(llvm_elem != nullptr);
   const auto llvm_arr_ty = llvm::ArrayType::get(llvm_elem->getType(), n);
@@ -301,7 +301,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::EvaluateCompTime(
 
   // Wrap the compile-time array value.
   meta.CompTimeResult = MakeUnique<ArrayLiteralRepeatedElementAst>(
-    nullptr, std::move(meta.CompTimeResult), nullptr, AstClone(&Length()), nullptr);
+    nullptr, std::move(meta.CompTimeResult), nullptr, AstClone(Size.Get()), nullptr);
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::InferType(
@@ -312,7 +312,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::InferType(
   // analysed has none, and one is built for it as it is.
   if (_ArrayType != nullptr) { return _ArrayType; }
   auto array_type = ArrayType(
-    PosStart(), Elem->InferType(sm, meta), AstClone(Size));
+    PosStart(), Elem->InferType(sm, meta), AstClone(Size.Get()));
   array_type->Stage7_AnalyseSemantics(sm, meta);
   return array_type;
 }
@@ -331,7 +331,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::ReadExpr(
     AstClone(TokL),
     AstClone(Elem->ReadExpr(sub)),
     AstClone(TokSemicolon),
-    AstClone(Length().ReadExpr(sub)),
+    AstClone(Size.Get()->ReadExpr(sub)),
     AstClone(TokR));
 }
 

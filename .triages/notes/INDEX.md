@@ -75,7 +75,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [CI and platforms](ci/INDEX.md) — workflow quirks, compiler caches, macOS libc++, MSVC bugs, cross-target blockers (54)
 - [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (17)
 - [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (35)
-- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (46)
+- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (47)
 - [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (42)
 - [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (52)
 - [Std and sibling repos](repos/INDEX.md) — SPP-STL and sppc: what lives where, prelude, link-time library checks (8)

@@ -111,9 +111,8 @@ auto spp::analyse::utils::type_predicates::AnyTypePart(
   // whose name matches the filter should it exist, and check its
   for (auto const &arg : name->GnArgGroup->Args) {
     if (arg->IsCompArg()) {
-      if (AnyCompPart(*arg->CompVal, comp_match, [&](TypeAst const &owner) { return AnyTypePart(owner, type_match, comp_match); })) {
-        return true;
-      }
+      const auto owner_match = [&](TypeAst const &owner) { return AnyTypePart(owner, type_match, comp_match); };
+      if (AnyCompPart(*arg->CompVal.Get(), comp_match, owner_match)) { return true; }
     }
     else if (arg->IsTypeArg() and AnyTypePart(*arg->TypeVal, type_match, comp_match)) { return true; }
   }
@@ -165,7 +164,7 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
   if (const auto tup = expr.To<TupleLiteralAst>(); tup != nullptr) { return any_elem(tup->Elems); }
   if (const auto arr = expr.To<ArrayLiteralExplicitElementsAst>(); arr != nullptr) { return any_elem(arr->Elems); }
   if (const auto rep = expr.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
-    return any(rep->Elem.get()) or any(&rep->Length());
+    return any(rep->Elem.get()) or any(rep->Size.Get().get());
   }
   if (const auto obj = expr.To<ObjectInitializerAst>(); obj != nullptr) {
     auto const &type = obj->Type.Get();

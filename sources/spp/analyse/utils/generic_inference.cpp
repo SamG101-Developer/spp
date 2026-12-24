@@ -271,7 +271,7 @@ auto spp::analyse::utils::generic_inference::NameArgs(
       break;
     }
     named->TypeVal = positional->TypeVal != nullptr ? AstCloneShared(positional->TypeVal) : nullptr;
-    named->CompVal = positional->CompVal != nullptr ? AstCloneShared(positional->CompVal) : nullptr;
+    named->CompVal = positional->CompVal.Clone();
     named->ExpectedCompType = positional->ExpectedCompType;
     analyse(*named);
     args[i] = std::move(named);
@@ -293,7 +293,7 @@ auto spp::analyse::utils::generic_inference::NameCompArgs(
   Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &arg) {
-    auto const &val = *arg.CompVal;
+    auto const &val = *arg.CompVal.Get();
     const auto stage = meta.CurrentStage;
     if (stage >= CompilerStage::kResolveDeclarations and (not comp_generics::NeedsSupScopesToType(val)
       or (stage >= CompilerStage::kPreAnalyseSemantics and not comp_generics::IsCompOperator(val)))) {
@@ -484,7 +484,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Give(
   for (auto &arg : args) {
     if (arg->KeywordName() == nullptr and (arg->IsTypeArg() or arg->IsCompArg())) {
       if (arg->IsTypeArg()) { pack_elems.emplace_back(arg->TypeVal); }
-      else { comp_pack_elems.emplace_back(AstCloneShared(arg->CompVal)); }
+      else { comp_pack_elems.emplace_back(AstCloneShared(arg->CompVal.Get())); }
       _Given.emplace_back(std::move(arg));
       continue;
     }
@@ -519,7 +519,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Give(
       entry->IsGiven = true;
     }
     else {
-      entry->CompVals.emplace_back(_CompVal{.Val = arg->CompVal, .Site = nullptr});
+      entry->CompVals.emplace_back(_CompVal{.Val = arg->CompVal.Get(), .Site = nullptr});
       entry->IsGiven = true;
     }
     _Given.emplace_back(std::move(arg));

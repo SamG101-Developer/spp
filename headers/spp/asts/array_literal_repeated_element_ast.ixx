@@ -4,6 +4,7 @@ module;
 export module spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast_kind;
 import spp.asts.literal_ast;
+import spp.asts.utils.comp_value;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
@@ -12,6 +13,7 @@ import std;
 use_common(ArrayLiteralRepeatedElementAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct ExprSubst);
+use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -32,8 +34,10 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   /// The ";" separator token.
   Unique<TokenAst> TokSemicolon;
 
-  /// The size of the array (comptime evaluatable).
-  Unique<ExpressionAst> Size;
+  /// The size of the array (comptime evaluatable). It settles as the array's
+  /// type has it: the literal it folds to, or, in a template, the size as
+  /// written, for each instantiation to fold.
+  utils::CompValue Size;
 
   /// The closing "]" token.
   Unique<TokenAst> TokR;
@@ -42,7 +46,7 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
     decltype(TokL) &&tok_l,
     decltype(Elem) &&elem,
     decltype(TokSemicolon) &&tok_semicolon,
-    decltype(Size) &&size,
+    Shared<ExpressionAst> size,
     decltype(TokR) &&tok_r);
 
   ~ArrayLiteralRepeatedElementAst() override;
@@ -51,11 +55,6 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   /// the lengths are equal too.
   SPP_ATTR_NODISCARD auto EqualsArrayLiteralRepeatedElement(
     ArrayLiteralRepeatedElementAst const &other) const -> Ordering override;
-
-  /// The length, as the array's type has it: the literal the size folds to, or,
-  /// in a template, the size as written, for each instantiation to fold. "Size"
-  /// until this is analysed.
-  SPP_ATTR_NODISCARD auto Length() const -> ExpressionAst&;
 
   /// Reverse hook to activate the array equality check from the other ast.
   SPP_ATTR_NODISCARD auto Equals(
@@ -103,6 +102,11 @@ private:
   /// for every "InferType" would analyse its size argument again each time, and
   /// a "case" there opens its scopes again each time.
   Shared<TypeAst> _ArrayType;
+
+  /// Make "_ArrayType", of "size" elements, and settle "Size" as it has it.
+  auto _MakeType(
+    Shared<TypeAst> elem_type, Unique<ExpressionAst> size,
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Store "llvm_elem" into each of the "n" slots of "llvm_arr" (of type
   /// "llvm_arr_ty") one by one: a few slots, cheaper than a loop.

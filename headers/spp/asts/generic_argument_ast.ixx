@@ -5,6 +5,7 @@ export module spp.asts.generic_argument_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.mixins.orderable_ast;
+import spp.asts.utils.comp_value;
 import spp.asts.utils.orderable;
 import spp.utils.types;
 import std;
@@ -38,7 +39,7 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   /// The value of a comp argument. Any type is allowed, as any
   /// type can be represented at compile time. Null for a type
   /// argument.
-  Shared<ExpressionAst> CompVal;
+  utils::CompValue CompVal;
 
   /// The type of the comp parameter this argument binds, when it is known before analysis and has a type of its own
   /// ("comp_generics::ExpectCompParamTypes", "OverloadSolver::ExpectedCompArgTypes"): the value's target, as a "let"
@@ -55,13 +56,13 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
     Shared<TypeAst> name, decltype(TypeVal) val) -> Unique<GenericArgumentAst>;
 
   static auto NewComp(
-    Shared<TypeAst> name, decltype(CompVal) val) -> Unique<GenericArgumentAst>;
+    Shared<TypeAst> name, Shared<ExpressionAst> val) -> Unique<GenericArgumentAst>;
 
   GenericArgumentAst(
     Shared<TypeAst> name,
     decltype(TokAssign) &&tok_assign,
     decltype(TypeVal) type_val,
-    decltype(CompVal) comp_val);
+    Shared<ExpressionAst> comp_val);
 
   ~GenericArgumentAst() override;
 

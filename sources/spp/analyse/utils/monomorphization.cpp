@@ -599,8 +599,8 @@ auto spp::analyse::utils::monomorphization::RecordClosedBindings(
   for (auto &arg : args.Args) {
     if (arg->KeywordName() == nullptr) { continue; }
     if (arg->IsCompArg()) {
-      if (auto folded = scope.FoldedCompAstOf(*arg->CompVal); folded != nullptr) {
-        arg->CompVal = std::move(folded);
+      if (auto folded = scope.FoldedCompAstOf(*arg->CompVal.Get()); folded != nullptr) {
+        arg->CompVal.Settle(std::move(folded));
       }
       continue;
     }
@@ -1258,7 +1258,7 @@ auto spp::analyse::utils::monomorphization::InstanceNameOf(
     type_resolution::StampTypeParts(*arg->TypeVal, scope);
   }
   for (auto const *arg : type_part.GnArgGroup->GetCompArgs()) {
-    type_resolution::StampCompParts(*arg->CompVal, scope);
+    type_resolution::StampCompParts(*arg->CompVal.Get(), scope);
   }
 
   // The clone names the instantiation; it is not written where

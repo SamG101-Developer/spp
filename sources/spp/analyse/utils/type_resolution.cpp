@@ -259,7 +259,7 @@ auto spp::analyse::utils::type_resolution::StampTypeParts(
   // through.
   for (auto const &arg : part->GnArgGroup->Args) {
     if (arg->IsTypeArg()) { StampTypeParts(*arg->TypeVal, scope); }
-    else { StampCompParts(*arg->CompVal, scope); }
+    else { StampCompParts(*arg->CompVal.Get(), scope); }
   }
 }
 
@@ -322,7 +322,7 @@ auto spp::analyse::utils::type_resolution::RecordedArgsFor(
         if (targets[i] != pack) { continue; }
         out.emplace_back(all_args[i]->IsTypeArg()
           ? GenericArgumentAst::NewType(nullptr, all_args[i]->TypeVal)
-          : GenericArgumentAst::NewComp(nullptr, AstCloneShared(all_args[i]->CompVal)));
+          : GenericArgumentAst::NewComp(nullptr, AstCloneShared(all_args[i]->CompVal.Get())));
       }
       continue;
     }
@@ -333,7 +333,7 @@ auto spp::analyse::utils::type_resolution::RecordedArgsFor(
       continue;
     }
     if (given != nullptr and given->IsCompArg()) {
-      out.emplace_back(GenericArgumentAst::NewComp(param->Name, AstCloneShared(given->CompVal)));
+      out.emplace_back(GenericArgumentAst::NewComp(param->Name, AstCloneShared(given->CompVal.Get())));
       continue;
     }
 

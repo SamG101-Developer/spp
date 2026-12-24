@@ -79,6 +79,7 @@ import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.asts.utils.comp_value;
 import spp.codegen.builtins;
 import spp.codegen.llvm_abi;
 import spp.codegen.llvm_aggregate;
@@ -906,7 +907,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
   const auto bound = type_resolution::ParamsBoundByArgs(all_args, fn_proto->GnParamGroup->Params);
   for (auto i = 0uz; i < all_args.size(); ++i) {
     if (not all_args[i]->IsCompArg()) { continue; }
-    gn_arg_comp_map.emplace_back(sm.CurrentScope->CompIdOf(*all_args[i]->CompVal));
+    gn_arg_comp_map.emplace_back(sm.CurrentScope->CompIdOf(*all_args[i]->CompVal.Get()));
     if (auto const *const param = bound[i]; param != nullptr and not param->IsVariadic()) {
       gn_comp_values.emplace_back(IdentifierAst::FromType(*param->Name), gn_arg_comp_map.back());
     }
@@ -1320,7 +1321,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ReadExpr(
       gn_arg->TypeVal = type_resolution::ReadType(*gn_arg->TypeVal, sub);
     }
     else if (gn_arg->IsCompArg()) {
-      gn_arg->CompVal = AstClone(gn_arg->CompVal->ReadExpr(sub));
+      gn_arg->CompVal = utils::CompValue(AstClone(gn_arg->CompVal.Get()->ReadExpr(sub)));
     }
   }
 

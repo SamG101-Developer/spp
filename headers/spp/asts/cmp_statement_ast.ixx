@@ -9,6 +9,7 @@ import spp.asts.module_member_ast;
 import spp.asts.statement_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
+import spp.asts.utils.comp_value;
 import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
@@ -63,8 +64,9 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   /// The value, evaluated at compile time, so it must be
   /// constant. It can be any expression valid in a compile time
   /// context, such as a literal or an object initialization
-  /// that only uses compile time values.
-  Unique<ExpressionAst> Value;
+  /// that only uses compile time values. It settles in stage 7;
+  /// one naming a generic has no value, and is kept as written.
+  utils::CompValue Value;
 
   CmpStatementAst(
     decltype(Annotations) &&annotations,
@@ -73,7 +75,7 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
     decltype(TokColon) &&tok_colon,
     Shared<TypeAst> type,
     decltype(TokAssign) &&tok_assign,
-    decltype(Value) &&value);
+    Shared<ExpressionAst> value);
 
   ~CmpStatementAst() override;
 
@@ -111,10 +113,6 @@ private:
 
   /// How far stage 7 has got with this statement ("AnalyseAhead").
   analyse::utils::analyse_ahead::Progress _Stage7{};
-
-  /// The value folded in stage 7, which replaces "Value" once stage 8 has checked the analysed one, as that walks the
-  /// scopes the analysis built ("case" branches). Null for a value naming a generic, which is kept as written.
-  Unique<ExpressionAst> _FoldedValue;
 
   /// Stage 7 in the statement's own scope: the value analysed, checked against the type, and folded.
   auto _AnalyseValue(ScopeManager &sm, CompilerMetaData &meta) -> void;

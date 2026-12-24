@@ -255,7 +255,7 @@ auto spp::codegen::mangle::MangleGnArgs(
     const auto key = arg->KeywordName() != nullptr ? arg->KeywordName()->ToString() + "=" : Str();
     parts.push_back(key + (arg->IsTypeArg()
       ? MangleTypeArg(*arg->TypeVal, scope, naming)
-      : MangleCompArg(*arg->CompVal, scope)));
+      : MangleCompArg(*arg->CompVal.Get(), scope)));
   }
   return JoinArgs(parts);
 }
@@ -273,7 +273,7 @@ auto spp::codegen::mangle::ShortTypeName(
     ? Span<Unique<asts::GenericArgumentAst> const>(last->GnArgGroup->Args)
     : Span<Unique<asts::GenericArgumentAst> const>();
   const auto short_arg = [](asts::GenericArgumentAst const &arg) -> Str {
-    return arg.IsTypeArg() ? ShortTypeName(*arg.TypeVal) : arg.CompVal->ToString();
+    return arg.IsTypeArg() ? ShortTypeName(*arg.TypeVal) : arg.CompVal.Get()->ToString();
   };
   const auto join = [&](auto const &list, Str const &sep) {
     auto joined = Str();

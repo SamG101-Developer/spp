@@ -1,7 +1,7 @@
 ---
 name: stage-9-walk-removed
 description: No Stage 9 walk since N7.11; constants fold in Stage 7 (CmpStatementAst::AnalyseAhead); Stage9 methods are the evaluator
-updated: 2026-10-26
+updated: 2026-12-24
 ---
 
 Since 2026-10-26 (N7.11) there is no Stage 9 walk over the modules: no `kCompTimeResolve`, no
@@ -14,8 +14,8 @@ folds call (`FoldCompCall`, a call's `EvaluateCompTime`, the `cmp` fold). The ev
 
 The walk's three jobs moved into Stage 7:
 - **Constants:** `CmpStatementAst::_AnalyseValue` analyses the value and then folds it, putting the result on the
-  symbol (`CompTimeValue`) for any later read. It keeps the folded value in `_FoldedValue` until Stage 8 has checked
-  the analysed one, because Stage 8 walks the scopes the analysis built (a `case`), and only then replaces `Value`.
+  symbol (`CompTimeValue`) for any later read. The result is held beside the written value ([[comp-value]]), because
+  Stage 8 checks the written one, walking the scopes the analysis built (a `case`).
   Until a constant's Stage 7, its symbol holds the value as written in Stage 2, never analysed. Folding that segfaulted
   (`[1; b]` with `cmp b = 1_uz + 2_uz`, in either order). So a read (`IdentifierAst::EvaluateCompTime`, a static member
   access) calls `VariableSymbol::Stmt->AnalyseAhead` first. That runs the statement's Stage 7 on a manager standing on

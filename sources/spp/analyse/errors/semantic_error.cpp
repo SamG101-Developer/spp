@@ -171,7 +171,7 @@ auto spp::analyse::errors::ShortTypeText(TypeAst const &type) -> Str {
   auto args = Vec<Str>();
   if (auto const *last = parts.empty() ? nullptr : parts.back(); last != nullptr and last->GnArgGroup != nullptr) {
     for (auto const &arg : last->GnArgGroup->Args) {
-      args.push_back(arg->IsTypeArg() ? ShortTypeText(*arg->TypeVal) : arg->CompVal->ToString());
+      args.push_back(arg->IsTypeArg() ? ShortTypeText(*arg->TypeVal) : arg->CompVal.Get()->ToString());
     }
   }
   const auto join = [&](StrView sep) {
@@ -249,7 +249,7 @@ auto spp::analyse::errors::SugaredTypeText(TypeAst const &type) -> Str {
     for (auto const &[j, arg] : part->GnArgGroup->Args | genex::views::enumerate) {
       if (j > 0) { text += ", "; }
       if (arg->KeywordName() != nullptr) { text += arg->KeywordName()->ToString() + "="; }
-      text += arg->IsTypeArg() ? SugaredTypeText(*arg->TypeVal) : arg->CompVal->ToString();
+      text += arg->IsTypeArg() ? SugaredTypeText(*arg->TypeVal) : arg->CompVal.Get()->ToString();
     }
     text += "]";
   }

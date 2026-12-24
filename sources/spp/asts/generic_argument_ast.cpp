@@ -22,7 +22,6 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.literal_ast;
-import spp.asts.operand_ref_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
@@ -30,6 +29,7 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.asts.utils.comp_value;
 import spp.lex.tokens;
 import genex;
 
@@ -50,7 +50,7 @@ auto spp::asts::GenericArgumentAst::NewType(
 }
 
 auto spp::asts::GenericArgumentAst::NewComp(
-  Shared<TypeAst> name, decltype(CompVal) val) -> Unique<GenericArgumentAst> {
+  Shared<TypeAst> name, Shared<ExpressionAst> val) -> Unique<GenericArgumentAst> {
   // Build a new generic argument for a comp argument.
   return MakeUnique<GenericArgumentAst>(std::move(name), nullptr, nullptr, std::move(val));
 }
@@ -59,7 +59,7 @@ spp::asts::GenericArgumentAst::GenericArgumentAst(
   Shared<TypeAst> name,
   decltype(TokAssign) &&tok_assign,
   decltype(TypeVal) type_val,
-  decltype(CompVal) comp_val) :
+  Shared<ExpressionAst> comp_val) :
   OrderableAst(name != nullptr ? utils::OrderableTag::kKeywordArg : utils::OrderableTag::kPositionalArg),
   TokAssign(std::move(tok_assign)),
   TypeVal(std::move(type_val)),
@@ -86,7 +86,8 @@ auto spp::asts::GenericArgumentAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast, and the parameter type a
   // comp value is analysed against.
   auto ast = MakeUnique<GenericArgumentAst>(
-    AstCloneShared(_KeywordName), AstClone(TokAssign), AstCloneShared(TypeVal), AstCloneShared(CompVal));
+    AstCloneShared(_KeywordName), AstClone(TokAssign), AstCloneShared(TypeVal), CompVal.Written);
+  ast->CompVal = CompVal.Clone();
   ast->ExpectedCompType = ExpectedCompType;
   return ast;
 }
@@ -98,7 +99,7 @@ auto spp::asts::GenericArgumentAst::ToString() const -> Str {
     SPP_STRING_APPEND(TokAssign);
   }
   if (IsTypeArg()) { SPP_STRING_APPEND(TypeVal); }
-  else { SPP_STRING_APPEND(CompVal); }
+  else { SPP_STRING_APPEND(CompVal.Get()); }
   SPP_STRING_END;
 }
 
@@ -110,7 +111,7 @@ auto spp::asts::GenericArgumentAst::operator==(
   if ((_KeywordName == nullptr) != (other._KeywordName == nullptr)) { return false; }
   if (_KeywordName != nullptr and *_KeywordName != *other._KeywordName) { return false; }
   if (IsTypeArg() and other.IsTypeArg()) { return *TypeVal == *other.TypeVal; }
-  return IsCompArg() and other.IsCompArg() and *CompVal == *other.CompVal;
+  return IsCompArg() and other.IsCompArg() and *CompVal.Get() == *other.CompVal.Get();
 }
 
 auto spp::asts::GenericArgumentAst::IsTypeArg() const -> bool {
@@ -118,7 +119,7 @@ auto spp::asts::GenericArgumentAst::IsTypeArg() const -> bool {
 }
 
 auto spp::asts::GenericArgumentAst::IsCompArg() const -> bool {
-  return CompVal != nullptr;
+  return CompVal.Written != nullptr;
 }
 
 auto spp::asts::GenericArgumentAst::KeywordName() const -> Shared<TypeAst> const& {
@@ -126,7 +127,7 @@ auto spp::asts::GenericArgumentAst::KeywordName() const -> Shared<TypeAst> const
 }
 
 auto spp::asts::GenericArgumentAst::Value() const -> ExpressionAst* {
-  return IsTypeArg() ? TypeVal.get() : CompVal.get();
+  return IsTypeArg() ? TypeVal.get() : CompVal.Get().get();
 }
 
 auto spp::asts::GenericArgumentAst::Stage7_AnalyseSemantics(
@@ -144,9 +145,9 @@ auto spp::asts::GenericArgumentAst::Stage8_CheckMemory(
   // Ensure a comp value isn't moved or partially moved
   // (for all conventions). A type value holds no memory.
   if (not IsCompArg() or not IsCompValAnalysedInPlace(*sm.CurrentScope)) { return; }
-  CompVal->Stage8_CheckMemory(sm, meta);
+  CompVal.Get()->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *CompVal, *CompVal, sm, meta);
+    *CompVal.Get(), *CompVal.Get(), sm, meta);
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
@@ -182,8 +183,8 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
 auto spp::asts::GenericArgumentAst::IsCompValAnalysedInPlace(
   Scope const &scope) const -> bool {
   namespace comp_generics = analyse::utils::comp_generics;
-  if (comp_generics::IsCompOperator(*CompVal)) { return false; }
-  return not comp_generics::NeedsSupScopesToType(*CompVal) or scope.FoldedCompAstOf(*CompVal) == nullptr;
+  if (comp_generics::IsCompOperator(*CompVal.Get())) { return false; }
+  return not comp_generics::NeedsSupScopesToType(*CompVal.Get()) or scope.FoldedCompAstOf(*CompVal.Get()) == nullptr;
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseCompVal(
@@ -194,7 +195,7 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   // the sup scopes of its operand's type, which are only
   // attached once stage 5 ends, so it waits until then; a
   // literal or a name needs no sup scope.
-  const auto needs_sup_scopes = comp_generics::NeedsSupScopesToType(*CompVal);
+  const auto needs_sup_scopes = comp_generics::NeedsSupScopesToType(*CompVal.Get());
   if (needs_sup_scopes and meta.CurrentStage<CompilerStage::kPreAnalyseSemantics) { return; }
 
   // A comp expression that folds has been evaluated by the
@@ -202,11 +203,11 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   // value is checked against its type's bounds, and it is
   // not analysed as the operator call it desugars to.
   if (needs_sup_scopes) {
-    if (const auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal); folded != nullptr) {
+    if (const auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal.Get()); folded != nullptr) {
       if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
-        lit->ValidateBounds(*CompVal);
+        lit->ValidateBounds(*CompVal.Get());
       }
-      type_resolution::StampCompParts(*CompVal, *sm.CurrentScope);
+      type_resolution::StampCompParts(*CompVal.Get(), *sm.CurrentScope);
       return;
     }
   }
@@ -215,17 +216,20 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   // and moves its operands there ("n + 1" becomes "n.add(1)"),
   // so one is checked on a copy: the written expression is what
   // is folded, keyed and substituted.
-  const auto checked = comp_generics::IsCompOperator(*CompVal) ? AstClone(CompVal) : nullptr;
+  const auto checked = comp_generics::IsCompOperator(*CompVal.Get()) ? AstClone(CompVal.Get()) : nullptr;
   if (checked != nullptr) { AnalyseCompExpr(*checked, sm, meta); }
   else { AnalyseCompValInPlace(sm, meta); }
-  auto &target = checked != nullptr ? *checked : *CompVal;
+  auto &target = checked != nullptr ? *checked : *CompVal.Get();
   common_errors::RequirePrimary(target, sm);
 
-  // A call keys as its spelling, so it is evaluated here, and the argument is the literal it folds to: "A[ct()]" is
+  // A call keys as its spelling, so it is evaluated here, and the
+  // argument reads as the literal it folds to: "A[ct()]" is
   // "A[3_uz]".
   if (auto folded = comp_generics::FoldCompCall(target, sm, meta); folded != nullptr) {
-    if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) { lit->ValidateBounds(*CompVal); }
-    CompVal = std::move(folded);
+    if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
+      lit->ValidateBounds(*CompVal.Get());
+    }
+    CompVal.Settle(std::move(folded));
     return;
   }
 
@@ -233,13 +237,13 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   // ("n + 1") - with that parameter, so a copy of this argument
   // carried into another scope keeps naming it there, where the
   // same spelling may name another.
-  type_resolution::StampCompParts(*CompVal, *sm.CurrentScope);
+  type_resolution::StampCompParts(*CompVal.Get(), *sm.CurrentScope);
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  AnalyseCompExpr(*CompVal, sm, meta);
-  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal)) { OperandRefAst::ShareFrom(CompVal, *sm.CurrentScope); }
+  AnalyseCompExpr(*CompVal.Get(), sm, meta);
+  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get())) { CompVal.ShareFrom(*sm.CurrentScope); }
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseCompExpr(

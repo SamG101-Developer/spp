@@ -763,7 +763,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   }
 
   if (const auto rep = expr.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
-    const auto size = RawCompKey(rep->Length(), scope);
+    const auto size = RawCompKey(*rep->Size.Get(), scope);
     const auto count = U64Of(&size);
     constexpr auto kMaxExpandedRepeat = 4096uz;
     if (count.has_value() and *count > 0 and *count <= kMaxExpandedRepeat) {
@@ -1509,7 +1509,7 @@ auto spp::analyse::scopes::Scope::ArgsIdOf(
       continue;
     }
     if (comp_pack != nullptr and param == comp_pack and arg->IsCompArg()) {
-      comp_pack_elems.push_back(CompIdOf(*arg->CompVal));
+      comp_pack_elems.push_back(CompIdOf(*arg->CompVal.Get()));
       continue;
     }
 
@@ -1538,7 +1538,7 @@ auto spp::analyse::scopes::Scope::ArgsIdOf(
     // type or comp value in afterwards. Note the asymmetric calls
     // below, because types can be unresolved but still need keying.
     if (arg->IsTypeArg()) { key.PushTypePart(InternTypeKey(RawTypeKey(FromPtr(arg->TypeVal.get()), Nullopt, *this))); }
-    if (arg->IsCompArg()) { key.PushCompPart(CompIdOf(*arg->CompVal)); }
+    if (arg->IsCompArg()) { key.PushCompPart(CompIdOf(*arg->CompVal.Get())); }
   }
 
   // The type pack's list, after the parameters before it.

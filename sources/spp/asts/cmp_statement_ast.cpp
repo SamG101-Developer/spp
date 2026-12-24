@@ -58,7 +58,7 @@ spp::asts::CmpStatementAst::CmpStatementAst(
   decltype(TokColon) &&tok_colon,
   Shared<TypeAst> type,
   decltype(TokAssign) &&tok_assign,
-  decltype(Value) &&value) :
+  Shared<ExpressionAst> value) :
   Annotations(std::move(annotations)),
   TokCmp(std::move(tok_cmp)),
   Name(std::move(name)),
@@ -82,7 +82,7 @@ auto spp::asts::CmpStatementAst::PosStart() const -> std::size_t {
 
 auto spp::asts::CmpStatementAst::PosEnd() const -> std::size_t {
   // Use the value.
-  return Value->PosEnd();
+  return Value.Written->PosEnd();
 }
 
 auto spp::asts::CmpStatementAst::Clone() const -> Unique<Ast> {
@@ -94,8 +94,9 @@ auto spp::asts::CmpStatementAst::Clone() const -> Unique<Ast> {
     AstClone(TokColon),
     Type.Written,
     AstClone(TokAssign),
-    AstClone(Value));
+    Value.Written);
   ast->Type = Type.Clone();
+  ast->Value = Value.Clone();
   ast->Visibility = Visibility;
   ast->_Ctx = _Ctx;
   ast->_FromUseStatement = _FromUseStatement;
@@ -112,7 +113,7 @@ auto spp::asts::CmpStatementAst::ToString() const -> Str {
   SPP_STRING_APPEND(TokColon).append(" ");
   SPP_STRING_APPEND(Type.Written).append(" ");
   SPP_STRING_APPEND(TokAssign).append(" ");
-  SPP_STRING_APPEND(Value);
+  SPP_STRING_APPEND(Value.Written);
   SPP_STRING_END;
 }
 
@@ -141,7 +142,7 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
     Name, Type.Written, sm.CurrentScope, kind);
   memory_state::StateOf(
     *sm.CurrentScope, *_AliasSymbol).InitializedBy(*this);
-  _AliasSymbol->CompTimeValue = AstClone(Value);
+  _AliasSymbol->CompTimeValue = AstClone(Value.Get());
   _AliasSymbol->Stmt = this;
   sm.CurrentScope->AddVarSymbolCheckConflict(_AliasSymbol);
 
@@ -223,16 +224,16 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
     // The declared type is the value's target, as a "let"'s is: an
     // array literal takes its element type from it.
     meta.AssignmentTargetType = Type.Get();
-    Value->Stage7_AnalyseSemantics(sm, meta);
+    Value.Written->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Check the value's type is the same as the given type;
   // it is only spelled out for the error.
   if (not IsFromUseStatement() and not type_compare::Assignable(
-    Type.In(*sm.CurrentScope), Value->InferTypeRef(sm, meta),
+    Type.In(*sm.CurrentScope), Value.Written->InferTypeRef(sm, meta),
     *sm.CurrentScope, *sm.CurrentScope)) {
-    const auto inferred_type = Value->InferType(sm, meta);
-    Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *Value, *inferred_type));
+    const auto inferred_type = Value.Written->InferType(sm, meta);
+    Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *Value.Written, *inferred_type));
   }
 
   // The value is folded, and its symbol takes the result, for any
@@ -241,20 +242,18 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   // 1_uz") has no value until an instantiation binds it: it is kept
   // as written, and read where it is used ("comp_generics::
   // FindCompMemberId", the folded static access).
-  if (not Type.Get()->IsCompilerGeneratedType()) {
-    const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
-    if (not analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*Value))) {
-      var_sym->CompTimeValue = AstClone(Value);
-    }
-    else {
-      _FoldedValue = analyse::utils::comp_generics::EvaluateIn(*Value, *sm.CurrentScope, sm, meta);
-      var_sym->CompTimeValue = AstClone(_FoldedValue);
+  const auto is_mock = Type.Get()->IsCompilerGeneratedType();
+  if (not is_mock and analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*Value.Written))) {
+    auto folded = comp_generics::EvaluateIn(*Value.Written, *sm.CurrentScope, sm, meta);
 
-      // Use the hook to record information for the resolution and
-      // completion plugin.
-      lsp::resolution_index::RecordCompTimeValue(
-        *Name, sm, meta, _FoldedValue != nullptr ? _FoldedValue->ToString() : Str());
-    }
+    // Use the hook to record information for the resolution and
+    // completion plugin.
+    lsp::resolution_index::RecordCompTimeValue(
+      *Name, sm, meta, folded != nullptr ? folded->ToString() : Str());
+    Value.Settle(std::move(folded));
+  }
+  if (not is_mock or not _FromUseStatement) {
+    sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->CompTimeValue = AstClone(Value.Get());
   }
   _Stage7 = analyse_ahead::Progress::kDone;
 }
@@ -277,17 +276,9 @@ auto spp::asts::CmpStatementAst::Stage8_CheckMemory(
       const auto _meta_guard = MetaGuard(meta, true);
       meta.Facts = &facts;
       meta.InCompTimeValue = true;
-      Value->Stage8_CheckMemory(sm, meta);
+      Value.Written->Stage8_CheckMemory(sm, meta);
     }
-    mem_utils::ValidateSymbolMemory(*Value, *Value, sm, meta);
-  }
-
-  // The value is checked as it was analysed, and is the folded one
-  // from here on.
-  if (_FoldedValue != nullptr) { Value = std::move(_FoldedValue); }
-  if (not _FromUseStatement) {
-    const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
-    var_sym->CompTimeValue = AstClone(Value);
+    mem_utils::ValidateSymbolMemory(*Value.Written, *Value.Written, sm, meta);
   }
 }
 
@@ -306,8 +297,9 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   // written in terms of such a parameter ("Unit[T]"). Nor has a
   // value naming such a parameter ("k + 1_uz", Stage 7). The
   // use site folds the value instead.
+  auto const &value = Value.Get();
   if (not type_predicates::IsTypeConcrete(*Type.Get(), *sm.CurrentScope)
-    or (Value != nullptr and not analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*Value)))) { return; }
+    or (value != nullptr and not analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*value)))) { return; }
   const auto llvm_type = codegen::GetLlvmTypeOf(Type.In(*sm.CurrentScope), ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
@@ -317,14 +309,14 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   // off the symbol the instantiation's own scope registered.
   ctx.InConstantContext = true;
   const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
-  const auto generic_val = Value == nullptr ? var_sym->BoundCompVal() : nullptr;
+  const auto generic_val = value == nullptr ? var_sym->BoundCompVal() : nullptr;
 
   // A binding that is still a name stands for another parameter
   // rather than for a value, so there is nothing to emit for it.
   // The same test that decides an instantiation is not concrete.
   const auto bound_val = generic_val != nullptr and generic_val->To<IdentifierAst>() == nullptr
     ? static_cast<Ast*>(generic_val)
-    : Value != nullptr
+    : value != nullptr
     ? var_sym->CompTimeValue.get()
     : nullptr;
 
@@ -377,7 +369,7 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   // holds nothing (one per "sup" block an overload is written in).
   const auto symbol = codegen::mangle::MangleCmpName(*sm.CurrentScope, *this);
   auto *const existing = ctx.Module->getNamedGlobal(symbol);
-  const auto shares = Value == nullptr or var_sym->Kind == VariableKind::FnMock;
+  const auto shares = value == nullptr or var_sym->Kind == VariableKind::FnMock;
   if (existing != nullptr and not shares) { Ice(*this, "two constants mangle to \"" + symbol + "\""); }
   const auto llvm_global_var = existing != nullptr ? existing : new llvm::GlobalVariable(
     *ctx.Module, coerced_val->getType(), true, llvm::GlobalValue::ExternalLinkage,

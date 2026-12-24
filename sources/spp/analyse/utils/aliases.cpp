@@ -173,7 +173,7 @@ auto spp::analyse::utils::aliases::NamesAliasThrough(
   const auto names = [&](TypeAst const &part) { return NamesAliasThrough(part, scope, self, followed); };
   return genex::any_of(last->GnArgGroup->Args, [&](auto const &arg) {
     if (arg->IsTypeArg()) { return names(*arg->TypeVal); }
-    return arg->IsCompArg() and type_predicates::AnyCompPart(*arg->CompVal, nullptr, names);
+    return arg->IsCompArg() and type_predicates::AnyCompPart(*arg->CompVal.Get(), nullptr, names);
   });
 }
 

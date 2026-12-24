@@ -15,7 +15,7 @@
 - [Clone() carries cached analysis](ast-clone-carries-cached-analysis.md) — rewriting a clone's child does nothing
 - [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original is checked twice (moves, errors, scopes); clone places, hoist, or refer (OperandRefAst)
 - [Call args replaced after analysis](call-args-replaced-after-analysis.md) — args moved into the winner
-- [Array repeat size](array-repeat-size-folding.md) — [x; n]: size analysed once, in place, in its own scope; read it through Length()
+- [Array repeat size](array-repeat-size-folding.md) — [x; n]: size analysed once, in place, in its own scope; read it through Size.Get()
 - [Body facts beside the ast](body-facts-beside-the-ast.md) — Stage 8 results go in `meta.Facts` by NodeId, not on nodes; AstClone keeps the id, AstDuplicate does not
 - [Scopes recorded on asts](scopes-recorded-on-asts.md) — sm.Open/Enter(ast) + guard; no scope walk, no skipping; clones carry it; Enter checks the parent
 - [Diverges is the one definition](diverges-single-definition.md) — StatementAst::Diverges virtual (N4.1); Terminates() gone
@@ -23,6 +23,7 @@
 - [ERR_ARGS holds references](err-args-hold-references.md) — fresh ASTs inline in ERR_ARGS dangle; hold in a local
 - [Errors quote each AST from its own file](error-scope-per-block.md) — N8.7: positions name their file; Raise takes no scopes
 - [Error block at the user's code](error-block-at-the-users-code.md) — AddErr on the use to fix, declarations as context; harness checks; give the written AST, never FqName()
+- [CompValue](comp-value.md) — a cmp value, array size or comp argument: Written stays, Get() is what it comes to
 - [DeclaredType](declared-type.md) — a declaration's type: read Written, In, IdIn or Get; never analyse Written; Analyse, not Get()->Stage7
 - [Type source-span override](type-source-span-override.md) — WithSourceSpanOf(written) last; error locations
 - [InstantiatedFrom error site](instantiated-from-error-site.md) — outermost site an instantiation was asked for; "Instantiated here" block; field borrows reported there

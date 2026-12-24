@@ -1,6 +1,7 @@
 AnnotationAst.Builtin D
 AnnotationAst._Target D
 ArrayLiteralExplicitElementsAst._InferredType T
+ArrayLiteralRepeatedElementAst.Size T
 ArrayLiteralRepeatedElementAst._ArrayType T
 Ast._Ctx D
 Ast._NodeId K
@@ -41,8 +42,8 @@ ClosureExpressionAst._MockFnTypes D
 ClosureExpressionAst._MockType T
 ClosureExpressionAst._TrueRetType T
 CmpStatementAst.Type D
+CmpStatementAst.Value T
 CmpStatementAst._AliasSymbol D
-CmpStatementAst._FoldedValue T
 CmpStatementAst._FromUseStatement L
 CmpStatementAst._Scope X
 CmpStatementAst._Stage7 G
@@ -89,6 +90,7 @@ GenExpressionAst._GenType T
 GenExpressionAst._YieldRef T
 GenWithExpressionAst.Source O
 GenWithExpressionAst._MappedLoop L
+GenericArgumentAst.CompVal T
 GenericArgumentAst.ExpectedCompType T
 GenericArgumentAst._KeywordName K
 GenericParameterAst.CompType D
@@ -233,5 +235,6 @@ UseStatementAst._Conversion L
 UseStatementVariableAst._Conversion L
 mixins::OrderableAst._OrderTag K
 mixins::VisibilityAst.Visibility D
+utils::CompValue._Settled T
 utils::DeclaredType._InstanceId D
 utils::DeclaredType._Resolved D
