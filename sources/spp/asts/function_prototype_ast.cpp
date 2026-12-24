@@ -23,7 +23,6 @@ import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
-import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_prototype_ast;
@@ -109,7 +108,7 @@ spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   decltype(GnParamGroup) &&generic_param_group,
   decltype(FnParamGroup) &&param_group,
   decltype(TokArrow) &&tok_arrow,
-  decltype(ReturnType) return_type,
+  Shared<TypeAst> return_type,
   decltype(Impl) &&impl) :
   AbstractAnnotation(nullptr),
   VirtualAnnotation(nullptr),
@@ -149,7 +148,7 @@ auto spp::asts::FunctionPrototypeAst::PosStart() const -> std::size_t {
 
 auto spp::asts::FunctionPrototypeAst::PosEnd() const -> std::size_t {
   // Use the return type.
-  return ReturnType->PosEnd();
+  return ReturnType.Written->PosEnd();
 }
 
 auto spp::asts::FunctionPrototypeAst::Clone() const -> Unique<Ast> {
@@ -167,7 +166,7 @@ auto spp::asts::FunctionPrototypeAst::ToString() const -> Str {
   SPP_STRING_APPEND(GnParamGroup);
   SPP_STRING_APPEND(FnParamGroup).append(" ");
   SPP_STRING_APPEND_RAW("-> ");
-  SPP_STRING_APPEND(ReturnType).append(" ");
+  SPP_STRING_APPEND(ReturnType.Get()).append(" ");
   SPP_STRING_APPEND(Impl);
   SPP_STRING_END;
 }
@@ -191,7 +190,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
       return type_predicates::IsTypeSignedInteger(type, *sm.CurrentScope);
     };
     const auto params_signed = FnParamGroup->Params
-      | genex::views::transform([&](auto const &x) { return is_signed(*x->Type); })
+      | genex::views::transform([&](auto const &x) { return is_signed(*x->Type.Get()); })
       | genex::to<Vec>();
     const auto abi_params = abi.ParamsOf(llvm_param_types, params_signed, *ctx.Module);
     const auto declared_param_types = abi_params
@@ -241,7 +240,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // to guard its calls rather than claimed not to.
     if (not ffi_symbol.has_value()) { func->Target->addFnAttr(llvm::Attribute::NoUnwind); }
     else { func->Target->addFnAttr(codegen::kFfiFnAttr); }
-    abi.AddAttrs(*func->Target, abi_params, not once_ramp and is_signed(*ReturnType));
+    abi.AddAttrs(*func->Target, abi_params, not once_ramp and is_signed(*ReturnType.Get()));
     // What the inlining and temperature annotations ask of the function.
     for (auto const *const annotation : {InlineAnnotation, TemperatureAnnotation}) {
       if (annotation == nullptr) { continue; }
@@ -259,7 +258,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // The "willreturn" can't be auto added because of
     // functions that can crash (ie overflowing "+",
     // index/slice out of bounds, etc).
-    if (ReturnType->IsNeverType()) {
+    if (ReturnType.Get()->IsNeverType()) {
       func->Target->addFnAttr(llvm::Attribute::NoReturn);
     }
 
@@ -275,10 +274,10 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     const auto param_attrs = FnParamGroup->Params
       | genex::views::transform([&](auto const &param) {
         const auto self_param = param->template To<FunctionParameterSelfAst>();
-        auto const *const conv = self_param != nullptr ? self_param->Conv.get() : param->Type->GetConvention();
+        auto const *const conv = self_param != nullptr ? self_param->Conv.get() : param->Type.Get()->GetConvention();
         if (conv == nullptr) { return codegen::FnParamAttrs(); }
         const auto pointee_id = analyse::scopes::SubstituteSelfId(
-          scope.TypeIdOf(*param->Type->WithoutConvention()), self_id);
+          scope.TypeIdOf(*param->Type.Get()->WithoutConvention()), self_id);
         return codegen::BorrowParamAttrs(
           TypeRef::Of(pointee_id, scope), *conv == ConventionTag::MUT, self_param != nullptr, scope, ctx);
       })
@@ -430,12 +429,11 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
   }
 
   FnParamGroup->Stage7_AnalyseSemantics(sm, meta);
-  ReturnType = type_resolution::AnalyseWrittenType(
-    *ReturnType, sm, meta, type_resolution::SelfPolicy::kKeep);
+  ReturnType.ResolveKeepingSelf(sm, meta);
 
   // Ensure the function's return type does not have
   // a convention.
-  common_errors::RequireNotBorrowed(*ReturnType, *ReturnType, "function return type", sm);
+  common_errors::RequireNotBorrowed(*ReturnType.Get(), *ReturnType.Written, "function return type", sm);
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
@@ -447,9 +445,9 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
   // analysis errors due to multiple possible prototypes.
   const auto _scope_guard = sm.Enter(*this);
   for (auto const &param : FnParamGroup->GetAllParams()) {
-    param->Type->Stage7_AnalyseSemantics(sm, meta);
+    param->Type.Analyse(sm, meta);
   }
-  ReturnType->Stage7_AnalyseSemantics(sm, meta);
+  ReturnType.Analyse(sm, meta);
 
   const auto mod_ctx = _Ctx->To<ModulePrototypeAst>();
   const auto type_scope = mod_ctx
@@ -551,7 +549,7 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   // Put back (the heavy fields too) when the body is done.
   {
     const auto _fn_guard = MetaGuard(meta, true);
-    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ReturnType), ReturnType, *sm.CurrentScope);
+    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ReturnType.Get()), ReturnType.Get(), *sm.CurrentScope);
     meta.EnclosingFnCmp = TokCmp.get();
     _BeforeBody(sm, meta);
     Impl->Stage7_AnalyseSemantics(sm, meta);
@@ -600,7 +598,7 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
     _EmitPrologue(sm, meta, ctx);
     FnParamGroup->Stage11_CodeGen(sm, meta, ctx);
     GnParamGroup->Stage11_CodeGen(sm, meta, ctx);
-    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ReturnType), ReturnType, *sm.CurrentScope);
+    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ReturnType.Get()), ReturnType.Get(), *sm.CurrentScope);
     if (OnceYieldType() != nullptr) { meta.EnclosingFnKind = meta::FnKind::kOnce; }
     meta.TemporaryBase = codegen::TemporaryDepth(ctx);
     _EmitBody(sm, meta, ctx);
@@ -660,13 +658,14 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
 
   // Each parameter and the return hold a value of their types (a borrow, of what it borrows), judged as written; an
   // instance's substituted ones are judged where its arguments are chosen (the call).
-  if (InstanceReturnTypeId == nullptr) {
+  if (ReturnType.InstanceId() == nullptr) {
     for (auto const &param : FnParamGroup->GetAllParams()) {
-      auto const *const written = param->Source.OriginalType.get();
+      auto const &type = param->Type;
       common_errors::RequireHoldableByValue(
-        *param->Type, *param->Type, "parameter", *sm.CurrentScope, meta, false, FromPtr(written));
+        *type.Get(), *type.Written, "parameter", *sm.CurrentScope, meta, false, FromPtr(type.Written.get()));
     }
-    common_errors::RequireHoldableByValue(*ReturnType, *ReturnType, "return value", *sm.CurrentScope, meta);
+    common_errors::RequireHoldableByValue(
+      *ReturnType.Get(), *ReturnType.Written, "return value", *sm.CurrentScope, meta);
   }
 
   // A unit test is entered by the test harness, which has
@@ -681,7 +680,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
     if (TokCmp != nullptr) { bad("is a 'cmp' function"); }
     if (not FnParamGroup->Params.empty()) { bad("declares parameters"); }
     if (not GnParamGroup->Params.empty()) { bad("declares generic parameters"); }
-    if (not type_predicates::IsTypeVoid(TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope)) {
+    if (not type_predicates::IsTypeVoid(ReturnType.In(*sm.CurrentScope), *sm.CurrentScope)) {
       bad("does not return 'Void'");
     }
   }
@@ -970,7 +969,7 @@ auto spp::asts::FunctionPrototypeAst::PrintSignature(
   SPP_STRING_APPEND(GnParamGroup);
   SPP_STRING_APPEND(FnParamGroup).append(" ");
   SPP_STRING_APPEND(TokArrow).append(" ");
-  SPP_STRING_APPEND(ReturnType);
+  SPP_STRING_APPEND(ReturnType.Get());
   SPP_STRING_END;
 }
 
@@ -992,6 +991,7 @@ auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
   // An instantiation built from the signature ("CloneSignature") takes the template's body only if it is analysed
   // ("AnalysePendingGnSubstitutions"), so it is not given a copy here.
   if (with_body) { ast.Source.OriginalImpl = AstClone(Source.OriginalImpl); }
+  ast.ReturnType = ReturnType.Clone();
   ast._Ctx = _Ctx;
   ast._Scope = _Scope;
   ast.AbstractAnnotation = AbstractAnnotation;
@@ -1083,17 +1083,19 @@ auto spp::asts::FunctionPrototypeAst::_DeduceMockClsType() const -> Shared<TypeA
   auto param_types = FnParamGroup->Params
     | genex::views::transform([](auto &&x) -> Shared<TypeAst> {
       const auto self_param = x->template To<FunctionParameterSelfAst>();
-      return self_param != nullptr ? x->Type->WithConvention(AstClone(self_param->Conv)) : x->Type;
+      // Copies, as the mock's block analyses them in place.
+      return self_param != nullptr
+        ? x->Type.Written->WithConvention(AstClone(self_param->Conv))
+        : AstCloneShared(x->Type.Written);
     })
     | genex::to<Vec>();
-  const auto &return_type = ReturnType;
 
   // A method is called as its "self" is taken: by value FunMov, by "&mut self" FunMut. A module function, a static
   // method and a "&self" method are FunRef.
   auto const *const self_param = _Ctx->To<ModulePrototypeAst>() == nullptr ? FnParamGroup->GetSelfParam() : nullptr;
   return generate::common_types::FunTypeFor(
     PosStart(), self_param != nullptr ? ConvRank(FromPtr(self_param->Conv.get())) : 0,
-    TupleType(PosStart(), std::move(param_types)), return_type);
+    TupleType(PosStart(), std::move(param_types)), AstCloneShared(ReturnType.Written));
 }
 
 auto spp::asts::FunctionPrototypeAst::_IsPureGn(
@@ -1120,12 +1122,13 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
 
   // Convert the return and parameter types to LLVM types.
   const auto once_yield = OnceYieldType();
-  const auto llvm_ret_type = codegen::GetLlvmTypeOf(read_type(once_yield != nullptr ? *once_yield : *ReturnType), ctx);
+  const auto llvm_ret_type = codegen::GetLlvmTypeOf(
+    read_type(once_yield != nullptr ? *once_yield : *ReturnType.Get()), ctx);
 
   // An instantiation has a parameter per element of its pack ("monomorphization::ExpandClosedPack"), so each
   // parameter lowers as its own type.
   auto llvm_param_types = FnParamGroup->GetNonSelfParams()
-    | genex::views::transform([&](auto const &x) { return codegen::GetLlvmTypeOf(read_type(*x->Type), ctx); })
+    | genex::views::transform([&](auto const &x) { return codegen::GetLlvmTypeOf(read_type(*x->Type.Get()), ctx); })
     | genex::to<Vec>();
 
   // For the self param, we add the pointer for "self", if "self"
@@ -1139,7 +1142,7 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
     }
     else {
       const auto self_val_type = codegen::GetLlvmTypeOf(
-        read_type(*self_param->Type).WithoutConvention(), ctx);
+        read_type(*self_param->Type.Get()).WithoutConvention(), ctx);
       llvm_param_types.insert(llvm_param_types.begin(), self_val_type);
     }
   }

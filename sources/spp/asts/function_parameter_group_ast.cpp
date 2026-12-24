@@ -198,8 +198,8 @@ auto spp::asts::FunctionParameterGroupAst::IsVoidParam(
   // ("&Void", "&mut Void", a "&self" of "Void") is a pointer like
   // any other borrow. "self" keeps its convention apart.
   if (const auto self = param.To<FunctionParameterSelfAst>(); self != nullptr and self->Conv != nullptr) { return false; }
-  return param.Type->GetConvention() == nullptr
-    and type_predicates::IsTypeVoid(TypeRef::ForKindCheck(*param.Type, scope), scope);
+  return param.Type.Get()->GetConvention() == nullptr
+    and type_predicates::IsTypeVoid(TypeRef::ForKindCheck(*param.Type.Get(), scope), scope);
 }
 
 auto spp::asts::FunctionParameterGroupAst::RemoveVoidParams(

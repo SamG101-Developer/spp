@@ -308,15 +308,17 @@ auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
   auto const *holder = static_cast<ClassAttributeAst const*>(nullptr);
   for (auto const &member : Impl->Members) {
     auto const *const attr = member->To<ClassAttributeAst>();
-    if (attr == nullptr or not type_predicates::DoesTypeNameAGnParam(*attr->Type, pointee_param, *sm.CurrentScope)) {
+    if (attr == nullptr
+      or not type_predicates::DoesTypeNameAGnParam(*attr->Type.Get(), pointee_param, *sm.CurrentScope)) {
       continue;
     }
-    if (holder != nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *attr->Type, "a second attribute holding the pointee")); }
+    RaiseIf<SppSmartPointerLayoutError>(
+      holder != nullptr, ERR_ARGS(annotation, *attr->Type.Written, "a second attribute holding the pointee"));
     holder = attr;
   }
   if (holder == nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *Name, "no attribute holding the pointee")); }
   // cppcheck-suppress nullPointerRedundantCheck
-  auto const &held = *holder->Type;
+  auto const &held = *holder->Type.Get();
   auto const *const part = held.LastTypePart();
   const auto args = part->GnArgGroup->GetTypeArgs();
   const auto is_non_null = held.GetConvention() == nullptr
@@ -538,7 +540,7 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
       if (const auto what = FfiAttrProblem(attr_ref, sm, ctx); what.has_value()) {
         const auto attr = type_members::AttrAstOf(*attr_scope, *name);
         Raise<SppFfiAttributeTypeError>(
-          ERR_ARGS(*FfiAnnotation, attr != nullptr ? static_cast<Ast const&>(*attr->Type) : *Name, *what));
+          ERR_ARGS(*FfiAnnotation, attr != nullptr ? static_cast<Ast const&>(*attr->Type.Written) : *Name, *what));
       }
     }
   }

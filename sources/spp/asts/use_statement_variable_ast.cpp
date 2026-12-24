@@ -139,9 +139,9 @@ auto spp::asts::UseStatementVariableAst::_TakeTarget(
   // The import takes the kind of what it names (a function's mock, or a constant).
   _Conversion->_AliasSymbol->Kind = target.Kind;
   if (target.Kind == VariableKind::Constant) { return; }
-  _Conversion->Type = target.TypeRefIn(target_scope).Symbol->FqName(false);
-  target.Type = _Conversion->Type;
-  _Conversion->_AliasSymbol->Type = _Conversion->Type;
+  _Conversion->Type.ResolveAs(target.TypeRefIn(target_scope).Symbol->FqName(false));
+  target.Type = _Conversion->Type.Get();
+  _Conversion->_AliasSymbol->Type = _Conversion->Type.Get();
 }
 
 auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
@@ -159,8 +159,8 @@ auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
   // whatever this module can spell; in stage 3 it could name an alias whose target is not resolved yet.
   if (target != nullptr and target->Kind == VariableKind::Constant) {
     auto tm = sm.NewManagerAt(FromPtr(target->ScopeDefinedIn));
-    _Conversion->Type = type_resolution::AnalyseWrittenType(*target->Type, tm, meta);
-    _Conversion->_AliasSymbol->Type = _Conversion->Type;
+    _Conversion->Type.ResolveAs(type_resolution::AnalyseWrittenType(*target->Type, tm, meta));
+    _Conversion->_AliasSymbol->Type = _Conversion->Type.Get();
   }
 
   // Qualify the types in the conversion AST.

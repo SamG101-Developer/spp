@@ -859,7 +859,7 @@ auto spp::codegen::fn_impls::SelfField0(
 
 auto spp::codegen::fn_impls::ParamType(
   ScopeManager &sm, FunctionParameterAst const &param, LlvmCtx &ctx) -> llvm::Type* {
-  return GetLlvmTypeOf(TypeRef::Of(*param.Type, *sm.CurrentScope).WithoutConvention(), ctx);
+  return GetLlvmTypeOf(param.Type.In(*sm.CurrentScope).WithoutConvention(), ctx);
 }
 
 auto spp::codegen::fn_impls::MemOpsValue(
@@ -1009,7 +1009,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicBinop(
   // folds to a constant.
   const auto params = proto.FnParamGroup->GetDeclaredParams();
   const auto operand_of = [&](llvm::Value *arg, FunctionParameterAst const &param) {
-    if (param.Type->GetConvention() == nullptr) { return arg; }
+    if (param.Type.Get()->GetConvention() == nullptr) { return arg; }
     const auto value_ty = ParamType(sm, param, ctx);
     return llvm::cast<llvm::Value>(ctx.Builder.CreateLoad(value_ty, arg, "intrinsic.operand"));
   };
@@ -1562,7 +1562,7 @@ auto spp::codegen::fn_impls::SimpleCoroContiguousFwd(
   -> void {
   // The view type is taken from what the coroutine yields rather than rebuilt from the element type, because what is
   // written here has to be the same "View[T]" the caller resolved - a freshly built one has no symbol in this scope.
-  auto view_type_ref = TypeRef::Of(*proto.ReturnType, *sm.CurrentScope).WithoutConvention();
+  auto view_type_ref = proto.ReturnType.In(*sm.CurrentScope).WithoutConvention();
   if (const auto yield = view_type_ref.Symbol->TypeArgRef("Yield"); yield.Symbol != nullptr) {
     view_type_ref = yield.WithoutConvention();
   }
@@ -1651,7 +1651,8 @@ auto spp::codegen::fn_impls::SimpleLimit(
     EmitFnReturn(llvm::ConstantFP::get(*ctx.Context, largest), ctx);
     return;
   }
-  const auto is_signed = analyse::utils::type_predicates::IsTypeSignedInteger(*proto.ReturnType, *sm.CurrentScope);
+  const auto is_signed = analyse::utils::type_predicates::IsTypeSignedInteger(
+    *proto.ReturnType.Get(), *sm.CurrentScope);
   const auto bits = ty->getIntegerBitWidth();
   const auto limit = max
     ? (is_signed ? llvm::APInt::getSignedMaxValue(bits) : llvm::APInt::getMaxValue(bits))

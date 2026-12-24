@@ -456,13 +456,14 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
       if (param.get() == self_param) {
         const auto substituted_self = AstCloneShared(pinned_self);
         substituted_self->Stage7_AnalyseSemantics(tm, meta);
-        param->Type = substituted_self;
+        param->Type.ResolveAs(substituted_self);
         if (auto *const sym = symbol_of(*param->ExtractName()); sym != nullptr) {
           sym->Type = substituted_self->WithConvention(AstClone(self_param->Conv));
         }
       }
-      else if (param->Type != nullptr and type_predicates::DoesTypeNameSelf(*param->Type)) {
-        param->Type = self_type::SubstituteSelf(*param->Type, FromPtr(pinned_self.get()), *new_fn_scope, tm, meta);
+      else if (type_predicates::DoesTypeNameSelf(*param->Type.Get())) {
+        param->Type.ResolveAs(
+          self_type::SubstituteSelf(*param->Type.Get(), FromPtr(pinned_self.get()), *new_fn_scope, tm, meta));
       }
     }
   }
@@ -481,12 +482,12 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
       sym->Type = std::move(pack_type);
       if (sym->Pack.has_value()) { sym->Pack->Open = given_pack->Open; }
     }
-    else if (not type_predicates::DoesTypeNameSelf(*p->Type)) { sym->Type = p->Type; }
+    else if (not type_predicates::DoesTypeNameSelf(*p->Type.Get())) { sym->Type = p->Type.Get(); }
 
     // The interface a callable parameter's constraint promised, read as the parameter's own type is: the
     // constraint is written in the template's terms ("FunMov[(T,), U]"), and what the call needs is this
     // instantiation's argument and return types.
-    const auto declared = p->Source.OriginalType;
+    const auto declared = p->Type.Written;
     if (declared == nullptr) { continue; }
     const auto gn_param = genex::find_if(
       fn_proto.GnParamGroup->Params, [&](auto const &g) { return *g->Name == *declared; });
@@ -525,10 +526,10 @@ auto spp::analyse::utils::monomorphization::ExpandClosedPack(
   // Each element's parameter, declared as a parameter is: a pack over a type pack ("..xs: Ts") types each as the
   // element the call gave, with the pack's convention; a pack of one element type ("..xs: S32", "..xs: T") as
   // that type, substituted, so an argument of another type is a mismatch.
-  const auto conv = (*at)->Type->GetConvention();
+  const auto conv = (*at)->Type.Get()->GetConvention();
   auto element_types = given_pack->Elems;
   if (not (*at)->template As<FunctionParameterVariadicAst>()->OverTypePack) {
-    for (auto &element : element_types) { element = AstCloneShared((*at)->Type->WithoutConvention()); }
+    for (auto &element : element_types) { element = AstCloneShared((*at)->Type.Get()->WithoutConvention()); }
   }
   auto elements = Vec<Unique<FunctionParameterAst>>();
   auto ptm = tm.NewManagerAt(params_scope);
@@ -577,9 +578,9 @@ auto spp::analyse::utils::monomorphization::ComputeIsConcrete(
       : scopes::IsConcreteCompId(scopes::SubstituteCompId(arg.CompVal, bindings));
   });
   return args_concrete
-    and type_is_concrete(*new_fn_proto.ReturnType)
+    and type_is_concrete(*new_fn_proto.ReturnType.Get())
     and genex::all_of(new_fn_proto.FnParamGroup->GetAllParams(), [&](auto *p) {
-      return type_is_concrete(*p->Type);
+      return type_is_concrete(*p->Type.Get());
     });
 }
 
@@ -1646,7 +1647,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
     // the parameter, and get the id of it under the template
     // scope (ie where this was originally written).
     const auto p = instance_fn_params[i];
-    const auto declared = template_scope.TypeIdOf(*template_fn_params[i]->Type);
+    const auto declared = template_scope.TypeIdOf(*template_fn_params[i]->Type.Get());
 
     // Run the parameter's type's id through the instance
     // bindings, and stamp it onto the new parameter. A pack over
@@ -1655,9 +1656,8 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
     // from the call, or stays open, typed as its tuple.
     const auto substituted = declared != nullptr ? scopes::SubstituteTypeId(declared, instance_bindings) : nullptr;
     if (scopes::IsPackTypeId(substituted)) { continue; }
-    p->InstanceTypeId = substituted;
-    p->Type = type_resolution::ReadType(*p->Type, ExprSubst::In(*new_fn_scope));
-    p->Type->Stage7_AnalyseSemantics(tm, meta);
+    p->Type.Instantiate(type_resolution::ReadType(*p->Type.Get(), ExprSubst::In(*new_fn_scope)), substituted);
+    p->Type.Analyse(tm, meta);
 
     // The default is checked against the substituted type,
     // so it is rebuilt from what was written, in the same
@@ -1674,15 +1674,15 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   ExpandClosedPack(*new_fn_proto, given_pack, tm, meta);
   new_fn_proto->FnParamGroup->RemoveVoidParams(*new_fn_scope);
 
-  if (const auto declared = template_scope.TypeIdOf(*fn_proto.ReturnType); declared != nullptr) {
-    new_fn_proto->InstanceReturnTypeId = scopes::SubstituteTypeId(declared, instance_bindings);
-  }
-  new_fn_proto->ReturnType = type_resolution::ReadType(*new_fn_proto->ReturnType, ExprSubst::In(*new_fn_scope));
-  new_fn_proto->ReturnType->Stage7_AnalyseSemantics(tm, meta);
+  auto &ret_type = new_fn_proto->ReturnType;
+  ret_type.Instantiate(
+    type_resolution::ReadType(*ret_type.Get(), ExprSubst::In(*new_fn_scope)),
+    scopes::SubstituteTypeId(template_scope.TypeIdOf(*fn_proto.ReturnType.Get()), instance_bindings));
+  ret_type.Analyse(tm, meta);
 
   // Check the new return type isn't a borrow type.
   common_errors::RequireNotBorrowed(
-    *new_fn_proto->ReturnType, *new_fn_proto->ReturnType, "substituted function return type", tm);
+    *ret_type.Get(), *ret_type.Written, "substituted function return type", tm);
 
   const auto is_concrete = ComputeIsConcrete(id, *new_fn_proto, FromPtr(instance_self.get()), tm, meta);
 

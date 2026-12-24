@@ -18,7 +18,6 @@ import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
-import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
@@ -57,7 +56,7 @@ spp::asts::CmpStatementAst::CmpStatementAst(
   decltype(TokCmp) &&tok_cmp,
   decltype(Name) name,
   decltype(TokColon) &&tok_colon,
-  decltype(Type) type,
+  Shared<TypeAst> type,
   decltype(TokAssign) &&tok_assign,
   decltype(Value) &&value) :
   Annotations(std::move(annotations)),
@@ -93,9 +92,10 @@ auto spp::asts::CmpStatementAst::Clone() const -> Unique<Ast> {
     AstClone(TokCmp),
     AstClone(Name),
     AstClone(TokColon),
-    AstClone(Type),
+    Type.Written,
     AstClone(TokAssign),
     AstClone(Value));
+  ast->Type = Type.Clone();
   ast->Visibility = Visibility;
   ast->_Ctx = _Ctx;
   ast->_FromUseStatement = _FromUseStatement;
@@ -110,7 +110,7 @@ auto spp::asts::CmpStatementAst::ToString() const -> Str {
   SPP_STRING_APPEND(TokCmp).append(" ");
   SPP_STRING_APPEND(Name);
   SPP_STRING_APPEND(TokColon).append(" ");
-  SPP_STRING_APPEND(Type).append(" ");
+  SPP_STRING_APPEND(Type.Written).append(" ");
   SPP_STRING_APPEND(TokAssign).append(" ");
   SPP_STRING_APPEND(Value);
   SPP_STRING_END;
@@ -134,11 +134,11 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
   // names, and then takes that symbol's kind.
   const auto kind = _FromUseStatement
     ? VariableKind::Import
-    : Type != nullptr and Type->IsCompilerGeneratedType()
+    : Type.Written != nullptr and Type.Written->IsCompilerGeneratedType()
     ? VariableKind::FnMock
     : VariableKind::Constant;
   _AliasSymbol = MakeShared<VariableSymbol>(
-    Name, Type, sm.CurrentScope, kind);
+    Name, Type.Written, sm.CurrentScope, kind);
   memory_state::StateOf(
     *sm.CurrentScope, *_AliasSymbol).InitializedBy(*this);
   _AliasSymbol->CompTimeValue = AstClone(Value);
@@ -165,14 +165,14 @@ auto spp::asts::CmpStatementAst::Stage4_ResolveDeclarations(
   // Resolve the type: a "use" import's is its target's qualified
   // name already.
   if (_FromUseStatement) {
-    Type->Stage7_AnalyseSemantics(sm, meta);
+    Type.Analyse(sm, meta);
   }
   else {
     // Todo: a class-typed "cmp" in a generic sup gets a global
     //  of the unbound "Unit[T=T]", which LLVM rejects as unsized
     //  SupCmpStatementGeneric.test_valid_class_typed_cmp_in_a_generic_sup.
-    Type = type_resolution::AnalyseWrittenType(*Type, sm, meta);
-    _AliasSymbol->Type = Type;
+    Type.Resolve(sm, meta);
+    _AliasSymbol->Type = Type.Get();
   }
 }
 
@@ -181,7 +181,7 @@ auto spp::asts::CmpStatementAst::Stage5_LoadSupScopes(
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
   const auto _scope_guard = sm.Enter(*this);
 
-  if (_AliasSymbol != nullptr and not Type->IsCompilerGeneratedType()) {
+  if (_AliasSymbol != nullptr and not Type.Get()->IsCompilerGeneratedType()) {
     _AliasSymbol->VisibilityFrom = this;
   }
 }
@@ -218,22 +218,21 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   {
     const auto _meta_guard = MetaGuard(meta);
     // Todo: Add this to unit tests.
-    meta.ReturnTypeOverloadResolverType = MakeShared<TypeRef>(
-      TypeRef::Of(*Type, *sm.CurrentScope));
+    meta.ReturnTypeOverloadResolverType = MakeShared<TypeRef>(Type.In(*sm.CurrentScope));
 
     // The declared type is the value's target, as a "let"'s is: an
     // array literal takes its element type from it.
-    meta.AssignmentTargetType = Type;
+    meta.AssignmentTargetType = Type.Get();
     Value->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Check the value's type is the same as the given type;
   // it is only spelled out for the error.
   if (not IsFromUseStatement() and not type_compare::Assignable(
-    TypeRef::Of(*Type, *sm.CurrentScope), Value->InferTypeRef(sm, meta),
+    Type.In(*sm.CurrentScope), Value->InferTypeRef(sm, meta),
     *sm.CurrentScope, *sm.CurrentScope)) {
     const auto inferred_type = Value->InferType(sm, meta);
-    Raise<SppTypeMismatchError>(ERR_ARGS(*Type, *Type, *Value, *inferred_type));
+    Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *Value, *inferred_type));
   }
 
   // The value is folded, and its symbol takes the result, for any
@@ -242,7 +241,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   // 1_uz") has no value until an instantiation binds it: it is kept
   // as written, and read where it is used ("comp_generics::
   // FindCompMemberId", the folded static access).
-  if (not Type->IsCompilerGeneratedType()) {
+  if (not Type.Get()->IsCompilerGeneratedType()) {
     const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
     if (not analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*Value))) {
       var_sym->CompTimeValue = AstClone(Value);
@@ -307,9 +306,9 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   // written in terms of such a parameter ("Unit[T]"). Nor has a
   // value naming such a parameter ("k + 1_uz", Stage 7). The
   // use site folds the value instead.
-  if (not type_predicates::IsTypeConcrete(*Type, *sm.CurrentScope)
+  if (not type_predicates::IsTypeConcrete(*Type.Get(), *sm.CurrentScope)
     or (Value != nullptr and not analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*Value)))) { return; }
-  const auto llvm_type = codegen::GetLlvmTypeOf(TypeRef::Of(*Type, *sm.CurrentScope), ctx);
+  const auto llvm_type = codegen::GetLlvmTypeOf(Type.In(*sm.CurrentScope), ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
   // Generate the value in a constant context. A "cmp" generic
@@ -365,7 +364,7 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   const auto generated = bound_val != nullptr ? bound_val->To<ExpressionAst>() : nullptr;
   const auto coerced_val = generated != nullptr
     ? codegen::CoerceToSlot(
-      val, TypeRef::Of(*Type, *sm.CurrentScope), generated->InferTypeRef(sm, meta), sm, "cmp.coerce", ctx)
+      val, Type.In(*sm.CurrentScope), generated->InferTypeRef(sm, meta), sm, "cmp.coerce", ctx)
     : val;
   ctx.InConstantContext = false;
 

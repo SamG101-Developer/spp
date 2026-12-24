@@ -22,7 +22,7 @@ SPP_EXP_CLS struct spp::asts::SubroutinePrototypeAst final : FunctionPrototypeAs
     decltype(GnParamGroup) &&generic_param_group,
     decltype(FnParamGroup) &&param_group,
     decltype(TokArrow) &&tok_arrow,
-    decltype(ReturnType) return_type,
+    Shared<TypeAst> return_type,
     decltype(Impl) &&impl);
 
   ~SubroutinePrototypeAst() override;

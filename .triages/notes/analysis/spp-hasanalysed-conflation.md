@@ -31,7 +31,7 @@ written occurrence with `FqName()` *during* stage 5. The check only ever fires b
 **Fixing the check properly is the prerequisite, and it is its own piece of work.** A full fix was built and reverted:
 `DecideVisibility` as the single implementation, a deferred `{symbol, occurrence, accessing scope}` list drained at the
 start of stage 6, `_VisibilityChecked`/`_VisibilityDeferred` carried by `Clone()`, and a recursive walk of
-`Source.OriginalOldType` for alias targets. It made all ten type positions report correctly with no false positives -
+the written target for aliases (`TypeStatementAst::OldType.Written` now). It made all ten type positions report correctly with no false positives -
 but it touches `visibility_utils`, `compiler_boot`, `type_statement_ast` and the `TypeIdentifierAst` flag set.
 
 **Four dead ends, do not retry:**

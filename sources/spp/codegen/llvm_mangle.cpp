@@ -460,7 +460,7 @@ auto spp::codegen::mangle::MangleCmpName(
   const auto [gns_identity, gns_readable] = MangleBoundGns(owner_scope);
   const auto name = MangleModName(owner_scope) + head + "::" + cmp_stmt.Name->Val;
   if (gns_identity.empty()) { return name; }
-  auto const *const type_sym = owner_scope.FindTypeSymbol(FromPtr(cmp_stmt.Type.get()));
+  auto const *const type_sym = owner_scope.FindTypeSymbol(FromPtr(cmp_stmt.Type.Get().get()));
   if (type_sym == nullptr) { Ice(cmp_stmt, "a constant's type has no symbol"); }
   const auto identity = name + gns_identity + "#" + MangleTypeName(ResolveSelf(*type_sym));
   return name + gns_readable + std::format("$h{:016x}", utils::strings::Fnv1a64(identity));
@@ -505,8 +505,8 @@ auto spp::codegen::mangle::MangleFnName(
     auto const *const conv = type->GetConvention();
     return "#" + (conv != nullptr ? conv->ToString() : Str()) + MangleTypeName(ResolveSelf(*sym));
   };
-  identity += signature_part(fun_proto.ReturnType.get());
-  for (auto const &param : fun_proto.FnParamGroup->Params) { identity += signature_part(param->Type.get()); }
+  identity += signature_part(fun_proto.ReturnType.Get().get());
+  for (auto const &param : fun_proto.FnParamGroup->Params) { identity += signature_part(param->Type.Get().get()); }
   return readable + std::format("$h{:016x}", utils::strings::Fnv1a64(identity));
 }
 

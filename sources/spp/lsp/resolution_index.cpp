@@ -259,9 +259,9 @@ auto spp::lsp::resolution_index::SignaturesOf(
     if (ext == nullptr) { continue; }
     const auto body = AstBody(FromPtr(ext));
     const auto proto = not body.empty() ? body[0]->To<FunctionPrototypeAst>() : nullptr;
-    if (proto == nullptr or proto->FnParamGroup == nullptr or proto->ReturnType == nullptr) { continue; }
+    if (proto == nullptr or proto->FnParamGroup == nullptr or proto->ReturnType.Written == nullptr) { continue; }
 
-    signatures.emplace_back(proto->FnParamGroup->ToString() + " -> " + proto->ReturnType->ToString());
+    signatures.emplace_back(proto->FnParamGroup->ToString() + " -> " + proto->ReturnType.Get()->ToString());
   }
   return signatures;
 }
@@ -388,7 +388,7 @@ auto spp::lsp::resolution_index::PrototypeOf(
   out += proto.TokFun->ToString() + " " + proto.Name->ToString();
   if (proto.GnParamGroup != nullptr) { out += proto.GnParamGroup->ToString(); }
   if (proto.FnParamGroup != nullptr) { out += proto.FnParamGroup->ToString(); }
-  if (proto.ReturnType != nullptr) { out += " -> " + proto.ReturnType->ToString(); }
+  if (proto.ReturnType.Written != nullptr) { out += " -> " + proto.ReturnType.Get()->ToString(); }
   return out;
 }
 
@@ -856,7 +856,7 @@ auto spp::lsp::resolution_index::RecordFnCallArguments(
     taken.emplace_back(Member{
       .Name = param_name->ToString(),
       .Kind = "parameter",
-      .Type = param->Type != nullptr ? param->Type->ToString() : Str(),
+      .Type = param->Type.Written != nullptr ? param->Type.Get()->ToString() : Str(),
       .Definition = {}
     });
   }
@@ -884,7 +884,7 @@ auto spp::lsp::resolution_index::RecordFnCallArguments(
       .Use = SpanOf(FromPtr(written.get()), use_scope),
       .Kind = "parameter",
       .Name = written->ToString(),
-      .Type = param->Type != nullptr ? param->Type->ToString() : Str(),
+      .Type = param->Type.Written != nullptr ? param->Type.Get()->ToString() : Str(),
       .Definition = SpanOf(FromPtr(param_name.get()), overload_scope)
     });
   }

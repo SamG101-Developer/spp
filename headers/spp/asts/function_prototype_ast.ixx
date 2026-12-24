@@ -10,6 +10,7 @@ import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
+import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_fn;
 import spp.utils.types;
@@ -113,12 +114,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   /// The return type. This is required, and is never inferred
   /// from the expressions inside the function.
-  Shared<TypeAst> ReturnType;
-
-  /// In an instantiation, the return type by identity: the
-  /// template's, with the bindings substituted once, which is what
-  /// a call returns. Null in a template.
-  TypeId InstanceReturnTypeId = nullptr;
+  utils::DeclaredType ReturnType;
 
   /// The body of the function, containing the code executed
   /// when it is called.
@@ -136,7 +132,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
     decltype(GnParamGroup) &&generic_param_group,
     decltype(FnParamGroup) &&param_group,
     decltype(TokArrow) &&tok_arrow,
-    decltype(ReturnType) return_type,
+    Shared<TypeAst> return_type,
     decltype(Impl) &&impl);
 
   ~FunctionPrototypeAst() override;

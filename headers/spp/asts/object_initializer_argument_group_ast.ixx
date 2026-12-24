@@ -29,9 +29,9 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
   /// The ")" token closing the argument group.
   Unique<TokenAst> TokR;
 
-  /// The type being initialised, generics and all: set by the
-  /// object initializer, as written before stage 6, and as it
-  /// settled ("ObjectInitializerAst::SettledType") before stage 7.
+  /// The type being initialised, generics and all: given by the
+  /// object initializer, as written for stage 6, and as it
+  /// resolved for stage 7.
   Shared<TypeAst> InitType;
 
   static auto NewEmpty() -> Unique<ObjectInitializerArgumentGroupAst>;

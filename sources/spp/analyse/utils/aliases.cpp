@@ -75,7 +75,7 @@ auto spp::analyse::utils::aliases::StatementTarget(
   // "type B = Opt[A]", from infinitely expanding.
   if (not from_use_stmt) {
     const auto self_sym = sm.CurrentScope->FindHeadSymbol(*alias_stmt.NewType);
-    auto const &args = alias_stmt.OldType->LastTypePart()->GnArgGroup->Args;
+    auto const &args = alias_stmt.OldType.Get()->LastTypePart()->GnArgGroup->Args;
     for (auto const &arg : args) {
       auto followed = Vec<TypeSymbol const*>();
       RaiseIf<errors::SppTypeAliasCyclicError>(
@@ -88,7 +88,7 @@ auto spp::analyse::utils::aliases::StatementTarget(
   // The immediate target, and its symbol, read in the statement's own scope,
   // where its parameters are declared, so a target that is one of them
   // ("type Id[T] = T") is found as it is in any other position.
-  auto old_type = alias_stmt.OldType;
+  auto old_type = alias_stmt.OldType.Get();
   const auto old_sym = member_lookup::FindTypeSymbolOrError(
     *sm.CurrentScope, *old_type->WithoutGns());
 

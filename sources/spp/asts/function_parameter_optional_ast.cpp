@@ -32,7 +32,7 @@ SPP_MOD_BEGIN
 spp::asts::FunctionParameterOptionalAst::FunctionParameterOptionalAst(
   decltype(Var) &&var,
   decltype(TokColon) &&tok_colon,
-  decltype(Type) type,
+  Shared<TypeAst> type,
   decltype(TokAssign) &&tok_assign,
   decltype(DefaultVal) &&default_val) :
   FunctionParameterAst(
@@ -60,9 +60,10 @@ auto spp::asts::FunctionParameterOptionalAst::Clone() const -> Unique<Ast> {
   auto ast = MakeUnique<FunctionParameterOptionalAst>(
     AstClone(Var),
     AstClone(TokColon),
-    AstCloneShared(Type),
+    Type.Written,
     AstClone(TokAssign),
     AstClone(DefaultVal));
+  ast->Type = Type.Clone();
   ast->Source.OriginalDefaultVal = AstClone(Source.OriginalDefaultVal);
   return ast;
 }
@@ -71,7 +72,7 @@ auto spp::asts::FunctionParameterOptionalAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(Var);
   SPP_STRING_APPEND(TokColon).append(" ");
-  SPP_STRING_APPEND(Type).append(" ");
+  SPP_STRING_APPEND(Type.Written).append(" ");
   SPP_STRING_APPEND(TokAssign).append(" ");
   SPP_STRING_APPEND(DefaultVal);
   SPP_STRING_END;
@@ -88,10 +89,10 @@ auto spp::asts::FunctionParameterOptionalAst::AnalyseDefault(
   // given; the default's type is only spelled out for the
   // error.
   if (not type_compare::Assignable(
-    TypeRef::Of(*Type, *sm.CurrentScope), DefaultVal->InferTypeRef(sm, meta),
+    Type.In(*sm.CurrentScope), DefaultVal->InferTypeRef(sm, meta),
     *sm.CurrentScope, *sm.CurrentScope)) {
     const auto default_type = DefaultVal->InferType(sm, meta);
-    Raise<SppTypeMismatchError>(ERR_ARGS(*Source.OriginalType, *Type, *DefaultVal, *default_type));
+    Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *DefaultVal, *default_type));
   }
 }
 

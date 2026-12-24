@@ -90,7 +90,6 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Clone() const -> Unique<Ast> 
     AstClone(TokL),
     AstCloneVec(Args),
     AstClone(TokR));
-  ast->InitType = InitType;
   return ast;
 }
 
@@ -310,7 +309,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
       // Otherwise default initialize the attribute with an empty
       // object initializer over its type.
       val = MakeUnique<ObjectInitializerAst>(
-        attr_ref.AstIn(*attr_parent_scope)->WithSourceSpanOf(*attr_ast->Source.OriginalType), nullptr);
+        attr_ref.AstIn(*attr_parent_scope)->WithSourceSpanOf(*attr_ast->Type.Written), nullptr);
       val_scope = attr_parent_scope;
       // Whilst this seems like it should be current scope, the
       // type is FQ and we need error reporting

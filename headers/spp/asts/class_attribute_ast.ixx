@@ -6,6 +6,7 @@ import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.class_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
+import spp.asts.utils.declared_type;
 import spp.utils.types;
 import std;
 
@@ -33,7 +34,7 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   Unique<TokenAst> TokColon;
 
   /// The type the attribute holds, which must be specified.
-  Shared<TypeAst> Type;
+  utils::DeclaredType Type;
 
   /// An optional default value, assigned to the attribute if
   /// no value is provided when creating an instance of the
@@ -42,8 +43,6 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   Unique<ExpressionAst> DefaultVal;
 
   struct {
-    Shared<TypeAst> OriginalType;
-
     /// The default as written: what each object initializer
     /// leaving it out analyses a copy of.
     Unique<ExpressionAst> OriginalDefaultVal;
@@ -53,7 +52,7 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
     decltype(Annotations) &&annotations,
     decltype(Name) &&name,
     decltype(TokColon) &&tok_colon,
-    decltype(Type) &&type,
+    Shared<TypeAst> type,
     decltype(DefaultVal) &&default_val);
 
   ~ClassAttributeAst() override;

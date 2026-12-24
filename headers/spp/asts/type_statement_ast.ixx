@@ -8,6 +8,7 @@ import spp.asts.statement_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.type_ast;
 import spp.asts.mixins.visibility_enabled_ast;
+import spp.asts.utils.declared_type;
 import spp.utils.types;
 import std;
 
@@ -51,17 +52,11 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
   /// The "=" token separating the new type from the old type.
   Unique<TokenAst> TokAssign;
 
-  /// The type this statement aliases, as it was written: the
-  /// "std::Str" of "type Str = std::Str". What it resolves to
-  /// once the chain of aliases behind it has been followed is
-  /// kept on the symbol instead, as "AliasInfo::Resolved": one
-  /// piece of syntax, one meaning, and neither rewritten to
-  /// hold the other at some point in the walk.
-  Shared<TypeAst> OldType;
-
-  struct {
-    Shared<TypeAst> OriginalOldType;
-  } Source;
+  /// The type this statement aliases: the "std::Str" of "type
+  /// Str = std::Str". It resolves only as far as "Self"; what it
+  /// is once the chain of aliases behind it has been followed is
+  /// kept on the symbol ("AliasInfo::Resolved").
+  utils::DeclaredType OldType;
 
   TypeStatementAst(
     decltype(Annotations) &&annotations,
@@ -69,7 +64,7 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
     decltype(NewType) new_type,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(TokAssign) &&tok_assign,
-    decltype(OldType) old_type);
+    Shared<TypeAst> old_type);
 
   ~TypeStatementAst() override;
 

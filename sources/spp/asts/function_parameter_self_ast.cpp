@@ -15,6 +15,7 @@ import spp.asts.type_ast;
 import spp.asts.generate.common_types;
 import spp.asts.mixins.orderable_ast;
 import spp.asts.utils.ast_utils;
+import spp.asts.utils.declared_type;
 import spp.asts.utils.orderable;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -32,7 +33,7 @@ spp::asts::FunctionParameterSelfAst::FunctionParameterSelfAst(
   Conv(std::move(conv)) {
   // Set the type to "Self" -> will resolve later in scope.
   using generate::common_types::SelfType;
-  Type = SelfType(PosStart());
+  Type = utils::DeclaredType(SelfType(PosStart()));
 }
 
 spp::asts::FunctionParameterSelfAst::~FunctionParameterSelfAst() = default;
@@ -53,7 +54,7 @@ auto spp::asts::FunctionParameterSelfAst::Clone() const -> Unique<Ast> {
   auto p = MakeUnique<FunctionParameterSelfAst>(
     AstClone(Conv),
     AstClone(Var));
-  p->Type = AstCloneShared(Type);
+  p->Type = Type.Clone();
   return p;
 }
 
@@ -75,7 +76,7 @@ auto spp::asts::FunctionParameterSelfAst::Stage7_AnalyseSemantics(
     or (Conv and *Conv == ConventionTag::MUT);
 
   // Apply the convention from the attribute.
-  sym->Type = Type->WithConvention(AstClone(Conv));
+  sym->Type = Type.Get()->WithConvention(AstClone(Conv));
 
   // And record the borrow, which the base class could not: a "self" parameter keeps its convention in "Conv" rather
   // than on "Type", so the base sees a bare type, reads no convention off it, and marks the symbol as owning its

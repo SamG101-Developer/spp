@@ -25,7 +25,7 @@ SPP_EXP_CLS struct spp::asts::CoroutinePrototypeAst final : FunctionPrototypeAst
     decltype(GnParamGroup) &&generic_param_group,
     decltype(FnParamGroup) &&param_group,
     decltype(TokArrow) &&tok_arrow,
-    decltype(ReturnType) return_type,
+    Shared<TypeAst> return_type,
     decltype(Impl) &&impl);
 
   ~CoroutinePrototypeAst() override;

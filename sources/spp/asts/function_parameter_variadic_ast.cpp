@@ -21,14 +21,14 @@ spp::asts::FunctionParameterVariadicAst::FunctionParameterVariadicAst(
   decltype(TokEllipsis) &&tok_ellipsis,
   decltype(Var) &&var,
   decltype(TokColon) &&tok_colon,
-  decltype(Type) type) :
+  Shared<TypeAst> type) :
   FunctionParameterAst(
     std::move(var), std::move(tok_colon), std::move(type),
     utils::OrderableTag::kVariadicParam),
   TokEllipsis(std::move(tok_ellipsis)) {
   using lex::SppTokenType;
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
-    this->TokEllipsis, SppTokenType::TK_DOUBLE_DOT, "..", this->Type ? this->Type->PosStart() : 0uz);
+    this->TokEllipsis, SppTokenType::TK_DOUBLE_DOT, "..", this->Type.Written ? this->Type.Written->PosStart() : 0uz);
 }
 
 spp::asts::FunctionParameterVariadicAst::~FunctionParameterVariadicAst() = default;
@@ -40,7 +40,7 @@ auto spp::asts::FunctionParameterVariadicAst::PosStart() const -> std::size_t {
 
 auto spp::asts::FunctionParameterVariadicAst::PosEnd() const -> std::size_t {
   // Use the type.
-  return Source.OriginalType->PosEnd();
+  return Type.Written->PosEnd();
 }
 
 auto spp::asts::FunctionParameterVariadicAst::Clone() const -> Unique<Ast> {
@@ -49,7 +49,8 @@ auto spp::asts::FunctionParameterVariadicAst::Clone() const -> Unique<Ast> {
     AstClone(TokEllipsis),
     AstClone(Var),
     AstClone(TokColon),
-    AstCloneShared(Type));
+    Type.Written);
+  ast->Type = Type.Clone();
   ast->OverTypePack = OverTypePack;
   return ast;
 }
@@ -59,7 +60,7 @@ auto spp::asts::FunctionParameterVariadicAst::ToString() const -> Str {
   SPP_STRING_APPEND_RAW("..");
   SPP_STRING_APPEND(Var);
   SPP_STRING_APPEND(TokColon).append(" ");
-  SPP_STRING_APPEND(Type);
+  SPP_STRING_APPEND(Type.Written);
   SPP_STRING_END;
 }
 

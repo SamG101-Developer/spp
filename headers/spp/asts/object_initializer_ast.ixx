@@ -4,6 +4,7 @@ module;
 export module spp.asts.object_initializer_ast;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
+import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
@@ -19,8 +20,9 @@ use(spp::asts, struct TypeAst);
 SPP_EXP_CLS struct spp::asts::ObjectInitializerAst final : PrimaryExpressionAst {
   SPP_AST_KEY_FUNCTIONS(ObjectInitializerAst);
 
-  /// The type of the object being created.
-  Shared<TypeAst> Type;
+  /// The type of the object being created. What it resolves to
+  /// has the arguments that were not written inferred.
+  utils::DeclaredType Type;
 
   /// The argument group, whose arguments are passed into the
   /// attributes of the object being created.
@@ -32,14 +34,10 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerAst final : PrimaryExpressionAst 
   bool IsWritten = false;
 
   ObjectInitializerAst(
-    decltype(Type) type,
+    Shared<TypeAst> type,
     decltype(ArgGroup) &&arg_group);
 
   ~ObjectInitializerAst() override;
-
-  /// The type of the value made: "Type" as analysis resolved it, its
-  /// unwritten arguments inferred, or as it stands before that.
-  SPP_ATTR_NODISCARD auto SettledType() const -> Shared<TypeAst> const&;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 

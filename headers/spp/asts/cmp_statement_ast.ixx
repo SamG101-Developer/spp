@@ -9,6 +9,7 @@ import spp.asts.module_member_ast;
 import spp.asts.statement_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
+import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
@@ -54,7 +55,7 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   /// specified rather than inferred, because the type must be
   /// known at a stage that completes before type-inference can
   /// be considered.
-  Shared<TypeAst> Type;
+  utils::DeclaredType Type;
 
   /// The "=" token separating the type from the value.
   Unique<TokenAst> TokAssign;
@@ -70,7 +71,7 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
     decltype(TokCmp) &&tok_cmp,
     decltype(Name) name,
     decltype(TokColon) &&tok_colon,
-    decltype(Type) type,
+    Shared<TypeAst> type,
     decltype(TokAssign) &&tok_assign,
     decltype(Value) &&value);
 

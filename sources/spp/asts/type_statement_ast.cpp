@@ -54,7 +54,7 @@ spp::asts::TypeStatementAst::TypeStatementAst(
   decltype(NewType) new_type,
   decltype(GnParamGroup) &&generic_param_group,
   decltype(TokAssign) &&tok_assign,
-  decltype(OldType) old_type) :
+  Shared<TypeAst> old_type) :
   Annotations(std::move(annotations)),
   TokType(std::move(tok_type)),
   NewType(std::move(new_type)),
@@ -66,7 +66,6 @@ spp::asts::TypeStatementAst::TypeStatementAst(
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokType, lex::SppTokenType::KW_TYPE, "type");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnParamGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokAssign, lex::SppTokenType::TK_ASSIGN, "=");
-  Source.OriginalOldType = AstClone(OldType);
 }
 
 spp::asts::TypeStatementAst::~TypeStatementAst() {
@@ -79,7 +78,7 @@ auto spp::asts::TypeStatementAst::PosStart() const -> std::size_t {
 
 auto spp::asts::TypeStatementAst::PosEnd() const -> std::size_t {
   // Use the old type.
-  return Source.OriginalOldType->PosEnd();
+  return OldType.Written->PosEnd();
 }
 
 auto spp::asts::TypeStatementAst::Clone() const -> Unique<Ast> {
@@ -90,7 +89,8 @@ auto spp::asts::TypeStatementAst::Clone() const -> Unique<Ast> {
     NewType,
     AstClone(GnParamGroup),
     AstClone(TokAssign),
-    OldType);
+    OldType.Written);
+  ast->OldType = OldType.Clone();
   ast->_Ctx = _Ctx;
   ast->_FromUseStatement = _FromUseStatement;
   ast->Visibility = Visibility;
@@ -106,7 +106,7 @@ auto spp::asts::TypeStatementAst::ToString() const -> Str {
   SPP_STRING_APPEND(NewType);
   SPP_STRING_APPEND(GnParamGroup).append(" ");
   SPP_STRING_APPEND(TokAssign).append(" ");
-  SPP_STRING_APPEND(OldType);
+  SPP_STRING_APPEND(OldType.Written);
   SPP_STRING_END;
 }
 
@@ -132,11 +132,11 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   _AliasSymbol = MakeShared<TypeSymbol>(
     NewType, nullptr, nullptr, sm.CurrentScope, TypeKind::Alias);
   _AliasSymbol->Alias = MakeShared<AliasInfo>();
-  _AliasSymbol->Alias->Written = OldType;
+  _AliasSymbol->Alias->Written = OldType.Get();
   // Seeded with the written type, and refined in stage 3 once the chain behind it has been followed. It is never
   // null, because analysing the target is itself what reads it: naming an alias asks the symbol what it resolves to,
   // and that happens while this alias is still being resolved.
-  _AliasSymbol->Alias->Resolved = OldType;
+  _AliasSymbol->Alias->Resolved = AstCloneShared(OldType.Get());
   _AliasSymbol->Alias->Params = GnParamGroup;
   _AliasSymbol->Alias->IsFromUseStmt = _FromUseStatement;
   _AliasSymbol->Alias->Stmt = this;
@@ -185,22 +185,24 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
   //  TestSelfTypePositionsGeneric.test_valid_self_{as_a_type_alias_target,in_a_type_alias_generic_argument}.
   auto *const enclosing = sm.CurrentScope->Parent != nullptr ? sm.CurrentScope->Parent->AstNode : nullptr;
   const auto sup_name = analyse::utils::sup_blocks::IsSupBlock(FromPtr(enclosing)) ? AstName(*enclosing) : nullptr;
-  OldType = TypeAst::WithSourceSpanOf(sup_name != nullptr and not sup_name->LastTypePart()->GnArgGroup->Args.empty()
-    ? self_type::SubstituteSelf(*OldType, FromPtr(sup_name.get()), *sm.CurrentScope)
-    : self_type::SubstituteSelf(*OldType, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope),
-    *OldType);
+  auto const &written = *OldType.Get();
+  const auto has_sup_args = sup_name != nullptr and not sup_name->LastTypePart()->GnArgGroup->Args.empty();
+  OldType.ResolveAs(TypeAst::WithSourceSpanOf(has_sup_args
+    ? self_type::SubstituteSelf(written, FromPtr(sup_name.get()), *sm.CurrentScope)
+    : self_type::SubstituteSelf(written, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope),
+    written));
 
   // An alias names a type, and a borrow is not one a type can be: it is second class, so it cannot be what a name
   // stands for any more than it can be an attribute or a variant member. The new type is checked at stage 2, where
   // nothing is loaded yet; the old type has to wait until here, because it is a type expression to resolve rather
   // than a name to declare.
-  common_errors::RequireNotBorrowed(*OldType, *this, "type statement old type", sm, false);
+  common_errors::RequireNotBorrowed(*OldType.Get(), *this, "type statement old type", sm, false);
 
   // Check the "old type" exists (non-generic).
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.SkipTypeAnalysisGnChecks = true;
-    OldType->WithoutGns()->Stage7_AnalyseSemantics(sm, meta);
+    OldType.Get()->WithoutGns()->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Recursively discover the actual type being mapped to.
@@ -323,10 +325,10 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
 
     // Check visibility here specifically (almost always done in TypeIdentifierAst) because of the source type
     // auto expansion.
-    const auto named_target_sym = sm.CurrentScope->FindHeadSymbol(*Source.OriginalOldType);
+    const auto named_target_sym = sm.CurrentScope->FindHeadSymbol(*OldType.Written);
     if (named_target_sym != nullptr and named_target_sym->ScopeDefinedIn != nullptr) {
       visibility_utils::CheckModuleTypeVisibility(
-        *named_target_sym, *Source.OriginalOldType, *named_target_sym->ScopeDefinedIn, sm, meta);
+        *named_target_sym, *OldType.Written, *named_target_sym->ScopeDefinedIn, sm, meta);
     }
 
     return;
@@ -357,7 +359,7 @@ auto spp::asts::TypeStatementAst::_IndexWrittenTarget(
   IMPORT_UTILS;
   if (not lsp::resolution_index::IsEnabled()) { return; }
   try {
-    Source.OriginalOldType->Stage7_AnalyseSemantics(sm, meta);
+    AstCloneShared(OldType.Written)->Stage7_AnalyseSemantics(sm, meta);
   }
   catch (SemanticError const &) {}
 }

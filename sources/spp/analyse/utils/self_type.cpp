@@ -43,12 +43,11 @@ auto spp::analyse::utils::self_type::SubstituteSelf(
 }
 
 auto spp::analyse::utils::self_type::TypeIdWithSelf(
-  const TypeId instance_id, TypeAst const &written, Opt<Scope const&> written_in,
+  asts::utils::DeclaredType const &type, Opt<Scope const&> declared_in,
   const TypeId self) -> TypeId {
-  auto id = instance_id;
-  if (id == nullptr and written_in.has_value() and self != nullptr and type_predicates::DoesTypeNameSelf(written)) {
-    id = written_in->TypeIdOf(written);
-  }
+  auto id = type.InstanceId();
+  if (id == nullptr and declared_in.has_value() and self != nullptr
+    and type_predicates::DoesTypeNameSelf(*type.Get())) { id = declared_in->TypeIdOf(*type.Get()); }
   return SubstituteSelfId(id, self);
 }
 

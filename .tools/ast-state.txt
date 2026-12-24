@@ -27,6 +27,7 @@ CasePatternVariantDestructureAst._MappedLet L
 CasePatternVariantDestructureObjectAst._CondSymbol S
 CasePatternVariantDestructureObjectAst._FlowSymbol S
 ClassAttributeAst.Source O
+ClassAttributeAst.Type D
 ClassPrototypeAst.ConvAnnotation D
 ClassPrototypeAst.FfiAnnotation D
 ClassPrototypeAst.SmartPointerAnnotation D
@@ -39,6 +40,7 @@ ClosureExpressionAst._MockAsts D
 ClosureExpressionAst._MockFnTypes D
 ClosureExpressionAst._MockType T
 ClosureExpressionAst._TrueRetType T
+CmpStatementAst.Type D
 CmpStatementAst._AliasSymbol D
 CmpStatementAst._FoldedValue T
 CmpStatementAst._FromUseStatement L
@@ -55,8 +57,8 @@ FunctionCallArgumentGroupAst.ExpectedTypes T
 FunctionCallArgumentGroupAst.SpreadTemps L
 FunctionImplementationLoweredAst._Builtin D
 FunctionImplementationLoweredAst._ProtoPtr D
-FunctionParameterAst.InstanceTypeId D
 FunctionParameterAst.Source O
+FunctionParameterAst.Type D
 FunctionParameterGroupAst._Declared D
 FunctionParameterGroupAst._VoidParams D
 FunctionParameterVariadicAst.OverTypePack T
@@ -66,7 +68,7 @@ FunctionPrototypeAst.ConvAnnotation D
 FunctionPrototypeAst.DeclaredAbi D
 FunctionPrototypeAst.FfiAnnotation D
 FunctionPrototypeAst.InlineAnnotation D
-FunctionPrototypeAst.InstanceReturnTypeId D
+FunctionPrototypeAst.ReturnType D
 FunctionPrototypeAst.Source O
 FunctionPrototypeAst.TemperatureAnnotation D
 FunctionPrototypeAst.TestAnnotation D
@@ -89,6 +91,7 @@ GenWithExpressionAst.Source O
 GenWithExpressionAst._MappedLoop L
 GenericArgumentAst.ExpectedCompType T
 GenericArgumentAst._KeywordName K
+GenericParameterAst.CompType D
 GenericParameterAst.CompTypeReadCache D
 GenericParameterAst.IsInherited D
 GenericParameterAst.WrittenCompConstraint O
@@ -139,6 +142,7 @@ ObjectInitializerArgumentAst.AttrIndex T
 ObjectInitializerArgumentAst.IsCompilerGenerated L
 ObjectInitializerArgumentGroupAst.InitType T
 ObjectInitializerAst.IsWritten O
+ObjectInitializerAst.Type T
 OperandRefAst.AnalysedIn X
 PostfixExpressionOperatorAst.Lhs U
 PostfixExpressionOperatorAst.WrittenOperand U
@@ -214,7 +218,7 @@ TypeIdentifierAst._RecheckedAt G
 TypeIdentifierAst._ResolvedSym N
 TypeIdentifierAst._StampedTemplateId K
 TypeIdentifierAst._TypePack N
-TypeStatementAst.Source O
+TypeStatementAst.OldType D
 TypeStatementAst._AliasSymbol D
 TypeStatementAst._FromUseStatement L
 TypeStatementAst._Scope X
@@ -229,3 +233,5 @@ UseStatementAst._Conversion L
 UseStatementVariableAst._Conversion L
 mixins::OrderableAst._OrderTag K
 mixins::VisibilityAst.Visibility D
+utils::DeclaredType._InstanceId D
+utils::DeclaredType._Resolved D

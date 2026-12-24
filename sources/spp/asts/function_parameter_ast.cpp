@@ -11,7 +11,6 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.packs;
-import spp.analyse.utils.type_resolution;
 import spp.asts.convention_ast;
 import spp.asts.function_parameter_variadic_ast;
 import spp.asts.generic_argument_group_ast;
@@ -39,7 +38,7 @@ SPP_MOD_BEGIN
 spp::asts::FunctionParameterAst::FunctionParameterAst(
   decltype(Var) &&var,
   decltype(TokColon) &&tok_colon,
-  decltype(Type) type,
+  Shared<TypeAst> type,
   const utils::OrderableTag order_tag) :
   OrderableAst(order_tag),
   Var(std::move(var)),
@@ -50,11 +49,10 @@ spp::asts::FunctionParameterAst::FunctionParameterAst(
     this->TokColon, SppTokenType::TK_COLON, ":", this->Var ? this->Var->PosEnd() : 0);
   if (this->Var == nullptr) {
     const auto uid = spp::utils::Uid();
-    const auto pos = this->Type ? this->Type->PosStart() : 0uz;
+    const auto pos = this->Type.Written ? this->Type.Written->PosStart() : 0uz;
     auto var_name = MakeShared<IdentifierAst>(pos, uid);
     this->Var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, std::move(var_name), nullptr);
   }
-  Source.OriginalType = AstClone(Type);
 }
 
 spp::asts::FunctionParameterAst::~FunctionParameterAst() = default;
@@ -64,13 +62,13 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   // Analyse the type. "Self" is kept, and substituted per
   // call.
   IMPORT_UTILS;
-  using type_resolution::SelfPolicy;
-  Type = type_resolution::AnalyseWrittenType(*Type, sm, meta, SelfPolicy::kKeep);
+  Type.ResolveKeepingSelf(sm, meta);
+  auto const &type = Type.Get();
 
   // A parameter holds a value of its type (behind a borrow, of what it borrows), judged as written: an instance's
   // substituted parameter is judged where its argument is chosen.
-  auto const *const written = Source.OriginalType.get();
-  common_errors::RequireHoldableByValue(*Type, *Type, "parameter", *sm.CurrentScope, meta, false, FromPtr(written));
+  common_errors::RequireHoldableByValue(
+    *type, *Type.Written, "parameter", *sm.CurrentScope, meta, false, FromPtr(Type.Written.get()));
 
   // A template's variadic parameter holds, as a whole, an open tuple of its pack, of a length only an instance knows:
   // "Tup[Ts]" for "..b: Ts". A pack of one element type ("..b: T", "..b: S32") has no type pack of its own to name its
@@ -80,16 +78,16 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   // the hidden parameter is held to what a "T" meets: a generic element's constraints, or a concrete element itself.
   // An element ("b.0") is typed as the pack declares it ("PackInfo"), never off the tuple. In an instance the pack is
   // its elements' parameters ("monomorphization::ExpandClosedPack").
-  auto var_type = Type;
+  auto var_type = type;
   if (auto *const variadic = To<FunctionParameterVariadicAst>(); variadic != nullptr) {
-    auto element = Type;
-    variadic->OverTypePack = packs::DoesTypeNameAnUnboundPack(*Type, *sm.CurrentScope);
+    auto element = type;
+    variadic->OverTypePack = packs::DoesTypeNameAnUnboundPack(*type, *sm.CurrentScope);
     if (not variadic->OverTypePack) {
       const auto hidden = packs::DeclareHiddenPack(
-        packs::FnVariadicParamName(*ExtractName()), *Type, variadic, Type->PosStart(), *sm.CurrentScope);
-      element = hidden->WithConvention(AstClone(Type->GetConvention()));
+        packs::FnVariadicParamName(*ExtractName()), *type, variadic, type->PosStart(), *sm.CurrentScope);
+      element = hidden->WithConvention(AstClone(type->GetConvention()));
     }
-    var_type = generate::common_types::TupleType(Type->PosStart(), {element});
+    var_type = generate::common_types::TupleType(type->PosStart(), {element});
     var_type->Stage7_AnalyseSemantics(sm, meta);
   }
 
@@ -110,7 +108,7 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
 
   // Mark the symbol as initialized. A variadic parameter's
   // symbol holds a pack, as a variadic comp parameter's does.
-  const auto conv = Type->GetConvention();
+  const auto conv = type->GetConvention();
   for (auto const &name : ExtractNames()) {
     const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
     memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*this);
@@ -118,7 +116,7 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
 
     // A pack is no value ("PackInfo"): what it declares each element to be. Open, as a signature is analysed in its
     // template; an instance closes its copy ("monomorphization::FindOrMakeFnInstance").
-    if (To<FunctionParameterVariadicAst>() != nullptr) { sym->Pack = analyse::scopes::PackInfo{.Element = Type}; }
+    if (To<FunctionParameterVariadicAst>() != nullptr) { sym->Pack = analyse::scopes::PackInfo{.Element = type}; }
   }
 }
 

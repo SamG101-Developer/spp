@@ -451,7 +451,7 @@ auto spp::analyse::utils::sup_attachment::SettleStatementClashes(
         declare(true, type_stmt->NewType->NameId(), block, type_stmt->NewType.get());
       }
       else if (auto const *const cmp_stmt = member->To<CmpStatementAst>();
-        cmp_stmt != nullptr and not cmp_stmt->Type->IsCompilerGeneratedType()) {
+        cmp_stmt != nullptr and not cmp_stmt->Type.Get()->IsCompilerGeneratedType()) {
         declare(false, cmp_stmt->Name->NameId(), block, cmp_stmt->Name.get());
       }
     }

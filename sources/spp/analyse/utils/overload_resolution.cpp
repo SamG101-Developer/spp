@@ -1005,7 +1005,7 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
       continue;
     }
     if (not slot->IsPack) {
-      solver.Unify(slot->Type->WithSourceSpanAt(SlotSite(*slot, fn_args)), param->Type);
+      solver.Unify(slot->Type->WithSourceSpanAt(SlotSite(*slot, fn_args)), param->Type.Get());
       continue;
     }
 
@@ -1013,7 +1013,7 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
     // which it declares for all of them. Over a type pack ("..xs: Ts"), their list against "Ts", which binds it.
     // A pack of one element type ("..xs: T") offers each element to it; the open tail of a forwarded pack restates
     // the caller's pack, which binds nothing here.
-    const auto element = AstCloneShared(param->Type->WithoutConvention());
+    const auto element = AstCloneShared(param->Type.Get()->WithoutConvention());
     if (param->As<FunctionParameterVariadicAst>()->OverTypePack) {
       auto site = slot->Pack.Elems.empty() ? nullptr : slot->Pack.Elems[0]->WithSourceSpanAt(SlotSite(*slot, fn_args));
       solver.UnifyPack(slot->Pack.Elems, element, std::move(site));
@@ -1109,7 +1109,7 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
   // rather than being held to it ("MatchRank::Bound").
   const auto chose_its_type = [&](ParamSlot const &slot) {
     if (slot.Param == nullptr or inferred.empty()) { return false; }
-    const auto declared = template_scope.TypeIdOf(*slot.Param->Type);
+    const auto declared = template_scope.TypeIdOf(*slot.Param->Type.Get());
     if (declared == nullptr) { return false; }
     return scopes::ParamsNamedBy(declared).Any([&](const std::uint64_t pid) { return genex::contains(inferred, pid); });
   };
@@ -1137,8 +1137,7 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
     // bug). One nothing pins, and a variadic parameter's tuple, are
     // read from the parameter as written.
     const auto is_variadic = param->To<FunctionParameterVariadicAst>() != nullptr;
-    auto p_sig = self_type::TypeIdWithSelf(
-      is_variadic ? nullptr : param->InstanceTypeId, *param->Type, is_variadic ? Opt<Scope const&>() : Opt<Scope const&>(fn_scope), self_id);
+    auto p_sig = is_variadic ? nullptr : self_type::TypeIdWithSelf(param->Type, fn_scope, self_id);
     if (p_sig != nullptr and p_sig->HasSelf) { p_sig = nullptr; }
 
     // The parameter's type as shown, built only where one is wanted: an error, and a variadic parameter's tuple. A
@@ -1148,13 +1147,13 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
         if (auto shown = sm.CurrentScope->TypeAstOf(p_sig); shown != nullptr) { return shown; }
       }
       else if (is_variadic) {
-        const auto element = self_type::TypeIdWithSelf(nullptr, *param->Type, fn_scope, self_id);
+        const auto element = self_type::TypeIdWithSelf(param->Type, fn_scope, self_id);
         if (auto shown = element != nullptr ? sm.CurrentScope->TypeAstOf(element) : nullptr; shown != nullptr) {
           return shown;
         }
       }
-      return fn_scope.FindTypeSymbol(FromPtr(param->Type.get()))->FqName()->WithConvention(
-        AstClone(param->Type->GetConvention()));
+      return fn_scope.FindTypeSymbol(FromPtr(param->Type.Get().get()))->FqName()->WithConvention(
+        AstClone(param->Type.Get()->GetConvention()));
     };
     // A pack still a parameter here is a template's own forwarded on, open ("SplitPackSlot" gave every closed one a
     // slot per element): used whole, it is the open tuple of its list.
@@ -1166,11 +1165,11 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
 
     // "..a: T" takes a tuple of "T"s, one per element the call passed; "..a: Ts" (a variadic generic) the tuple of
     // its list, "Tup[Ts]", keyed where "Ts" is bound. Anything else is matched as written.
-    auto p_written = Shared<TypeAst const>(param->Type);
+    auto p_written = Shared<TypeAst const>(param->Type.Get());
     if (const auto variadic_param = param->To<FunctionParameterVariadicAst>(); variadic_param != nullptr) {
       if (variadic_param->OverTypePack) {
         auto p_tuple = asts::generate::common_types::TupleType(
-          param->PosStart(), {AstCloneShared(param->Type->WithoutConvention())});
+          param->PosStart(), {AstCloneShared(param->Type.Get()->WithoutConvention())});
         p_sig = fn_scope.TypeIdOf(*p_tuple);
         p_written = std::move(p_tuple);
       }
@@ -1262,10 +1261,7 @@ auto spp::analyse::utils::overload_resolution::NarrowByReturnType(
     auto const &matched = pass_overloads[i];
     // Its return type by identity, "Self" what the call decided.
     auto const &proto = *matched.Proto;
-    const auto declared = proto.InstanceReturnTypeId != nullptr
-      ? proto.InstanceReturnTypeId
-      : matched.FnScope->TypeIdOf(*proto.ReturnType);
-    const auto ret_id = scopes::SubstituteSelfId(declared, matched.SelfId);
+    const auto ret_id = scopes::SubstituteSelfId(proto.ReturnType.IdIn(*matched.FnScope), matched.SelfId);
     const auto ret_ref = TypeRef::Of(ret_id, *matched.FnScope);
     if (type_compare::Assignable(
       ret_ref, *meta.ReturnTypeOverloadResolverType, *matched.FnScope, *sm.CurrentScope)) {
@@ -1287,7 +1283,7 @@ auto spp::analyse::utils::overload_resolution::ArityLooseness(
   auto const *const variadic = tmpl->FnParamGroup->GetVariadicParam();
   if (variadic == nullptr) { return 0; }
   auto const *const pack = tmpl->GnParamGroup->GetVariadicParam();
-  const auto element = shared_cast<TypeIdentifierAst>(variadic->Type);
+  const auto element = shared_cast<TypeIdentifierAst>(variadic->Type.Get());
   const auto pack_name = pack != nullptr ? shared_cast<TypeIdentifierAst>(pack->Name) : nullptr;
   return element != nullptr and pack_name != nullptr and *element == *pack_name ? 2 : 1;
 }
@@ -1539,7 +1535,7 @@ auto spp::analyse::utils::overload_resolution::FindMisfitSlot(
   const auto misfit = genex::find_if(slots, [&](ParamSlot const &slot) {
     if (slot.IsPack or slot.Default != nullptr or slot.Type == nullptr or slot.Param == nullptr) { return false; }
     if (slot.Param->To<FunctionParameterSelfAst>() != nullptr) { return false; }
-    const auto declared_id = entry.FnScope->TypeIdOf(*slot.Param->Type);
+    const auto declared_id = entry.FnScope->TypeIdOf(*slot.Param->Type.Get());
     if (declared_id == nullptr) { return false; }
 
     // A parameter naming generics takes what matches its shape, whatever
@@ -1551,7 +1547,7 @@ auto spp::analyse::utils::overload_resolution::FindMisfitSlot(
         and not generic_inference::MatchGiven(given_id, scope, declared_id, *entry.FnScope, false).first;
     }
     return not type_compare::Assignable(
-      TypeRef::Of(*slot.Param->Type, *entry.FnScope), TypeRef::Of(*slot.Type, scope), *entry.FnScope, scope);
+      slot.Param->Type.In(*entry.FnScope), TypeRef::Of(*slot.Type, scope), *entry.FnScope, scope);
   });
   return misfit != slots.end() ? &*misfit : nullptr;
 }
@@ -1646,7 +1642,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
   // inferred: that mismatch is the error, as it is with the receiver written.
   if (fits.empty() and tried == 1 and misfit.has_value()) {
     auto const &[param, arg, arg_type] = *misfit;
-    Raise<errors::SppTypeMismatchError>(ERR_ARGS(param, *param.Type, arg, *arg_type));
+    Raise<errors::SppTypeMismatchError>(ERR_ARGS(param, *param.Type.Get(), arg, *arg_type));
   }
   if (fits.empty()) { return nullptr; }
   RaiseIf<errors::SppStaticCallReceiverAmbiguousError>(
@@ -1771,8 +1767,8 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedArgTypes(
           return nullptr;
         }();
       if (found == nullptr or found->To<FunctionParameterVariadicAst>() != nullptr
-        or type_predicates::DoesTypeNameSelf(*found->Type)) { return nullptr; }
-      return found->Type.get();
+        or type_predicates::DoesTypeNameSelf(*found->Type.Get())) { return nullptr; }
+      return found->Type.Get().get();
     });
   }
   return out;
@@ -1794,7 +1790,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedCompArgTy
     if (not args[i]->IsCompArg()) { continue; }
     out[i] = AgreedType(_Candidates.Overloads, [&](const std::size_t c, FnOverload const &) -> TypeAst const* {
       auto const *const param = bound[c][i];
-      return param == nullptr or param->IsVariadic() ? nullptr : param->CompType.get();
+      return param == nullptr or param->IsVariadic() ? nullptr : param->CompType.Get().get();
     });
   }
   return out;

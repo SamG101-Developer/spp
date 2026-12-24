@@ -38,7 +38,7 @@ spp::asts::SubroutinePrototypeAst::SubroutinePrototypeAst(
   decltype(GnParamGroup) &&generic_param_group,
   decltype(FnParamGroup) &&param_group,
   decltype(TokArrow) &&tok_arrow,
-  decltype(ReturnType) return_type,
+  Shared<TypeAst> return_type,
   decltype(Impl) &&impl) :
   FunctionPrototypeAst(
     std::move(annotations), std::move(tok_cmp), std::move(tok_fun), std::move(name),
@@ -70,7 +70,7 @@ auto spp::asts::SubroutinePrototypeAst::_CloneWithImpl(
     AstClone(GnParamGroup),
     AstClone(FnParamGroup),
     AstClone(TokArrow),
-    AstClone(ReturnType),
+    ReturnType.Written,
     std::move(impl));
   _CloneStateInto(*ast, with_body);
   return ast;
@@ -81,7 +81,7 @@ auto spp::asts::SubroutinePrototypeAst::_AfterBody(
   IMPORT_UTILS;
   // Check for a void return type.
   const auto is_void = type_predicates::IsTypeVoid(
-    TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope);
+    ReturnType.In(*sm.CurrentScope), *sm.CurrentScope);
 
   // Check there is a return statement at the end (for non-void
   // functions).
@@ -94,7 +94,7 @@ auto spp::asts::SubroutinePrototypeAst::_AfterBody(
   const auto body_diverges = Impl->Diverges(sm, meta);
   RaiseIf<SppFunctionSubroutineMissingReturnStatementError>(
     not is_void and not annotation_blocks_ret and not body_diverges,
-    ERR_ARGS(*final_member, *ReturnType, *ReturnType));
+    ERR_ARGS(*final_member, *ReturnType.Written, *ReturnType.Get()));
 
   // Ffi functions cannot be generic, otherwise we get
   // multiple prototypes for the singular C function,

@@ -398,7 +398,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
   // function sig is "(env: $ClosureX, ...params: Params) -> RetType").
   auto llvm_param_types = PcGroup->ParamGroup->GetAllParams()
     | genex::views::transform([&](auto const &param) {
-      return codegen::GetLlvmTypeOf(TypeRef::Of(*param->Type, *sm.CurrentScope), ctx);
+      return codegen::GetLlvmTypeOf(param->Type.In(*sm.CurrentScope), ctx);
     })
     | genex::to<Vec>();
   llvm_param_types.insert(llvm_param_types.begin(), ctx.Builder.getPtrTy());
@@ -436,13 +436,13 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       ? codegen::FnParamAttrs()
       : codegen::FnParamAttrs{.IsBorrow = true, .Pointee = closure_env_ty}};
   for (auto const *const param : PcGroup->ParamGroup->GetAllParams()) {
-    auto const *const conv = param->Type->GetConvention();
+    auto const *const conv = param->Type.Get()->GetConvention();
     if (conv == nullptr) {
       param_attrs.emplace_back();
       continue;
     }
     param_attrs.push_back(codegen::BorrowParamAttrs(
-      TypeRef::Of(*param->Type->WithoutConvention(), *sm.CurrentScope), *conv == ConventionTag::MUT, false,
+      TypeRef::Of(*param->Type.Get()->WithoutConvention(), *sm.CurrentScope), *conv == ConventionTag::MUT, false,
       *sm.CurrentScope, ctx));
   }
   codegen::ApplyFnAttrs(*llvm_fn, param_attrs, 0);
@@ -580,7 +580,7 @@ auto spp::asts::ClosureExpressionAst::_StrongestCapture() const -> std::uint8_t 
 auto spp::asts::ClosureExpressionAst::_FnType(
   ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {
   auto param_types = PcGroup->ParamGroup->Params
-    | genex::views::transform([](auto const &x) { return x->Type; })
+    | genex::views::transform([](auto const &x) { return x->Type.Get(); })
     | genex::to<Vec>();
 
   // The most constraining capture decides the kind ("_StrongestCapture"). A copied capture still makes a FunMov: its

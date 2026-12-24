@@ -30,7 +30,7 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterVariadicAst final : FunctionParam
     decltype(TokEllipsis) &&tok_ellipsis,
     decltype(Var) &&var,
     decltype(TokColon) &&tok_colon,
-    decltype(Type) type);
+    Shared<TypeAst> type);
 
   ~FunctionParameterVariadicAst() override;
 };

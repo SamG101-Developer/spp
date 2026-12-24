@@ -304,7 +304,7 @@ auto spp::compiler::Compiler::CollectCompTimeConstants() -> void {
     // Don't keep "use" aliased constants, or compiler-generated mock function
     // values like from "cmp func = $func()".
     if (cmp->IsFromUseStatement()) { continue; }
-    if (cmp->Type->IsCompilerGeneratedType()) { continue; }
+    if (cmp->Type.Get()->IsCompilerGeneratedType()) { continue; }
     _CompTimeConstants[cmp->Name->Val] = cmp->Value->ToString();
   }
 }

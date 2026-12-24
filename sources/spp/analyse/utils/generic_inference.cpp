@@ -806,7 +806,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
     // Only a parameter whose declared type names a type parameter has anything to infer from its value ("cmp n: T");
     // one of a closed type ("cmp n: USize") is not read, so a value that cannot be typed yet ("Self::n", before the
     // "sup" blocks are attached) is not asked to be.
-    if (const auto declared = _OwnerScope->TypeIdOf(*entry->Param->CompType);
+    if (const auto declared = _OwnerScope->TypeIdOf(*entry->Param->CompType.Get());
       declared != nullptr and scopes::ParamsNamedBy(declared).TypeParams.empty() and not declared->HasSelf) {
       entry->IsCompValueRead = true;
       continue;
@@ -828,7 +828,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
         AstCloneShared(folded != nullptr ? folded->InferType(sm, meta) : CompElementType(*source, sm, meta)),
         val.Site != nullptr ? static_cast<Ast const&>(*val.Site) : *source);
       newly_bound = _OfferAll(
-        _Match(*site, *entry->Param->CompType), site,
+        _Match(*site, *entry->Param->CompType.Get()), site,
         [](auto const &e) { return not e.TypeVals.empty(); }) or newly_bound;
     }
   }
@@ -1080,7 +1080,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
     if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics and needs_sups) { continue; }
     // The parameter's type by identity, as "ReadType" reads it: spelled only to be shown, or where it does not key.
     auto const &scope = *sm.CurrentScope;
-    auto const &comp_type = *entry->Param->CompType;
+    auto const &comp_type = *entry->Param->CompType.Get();
     const auto p_type = [&] {
       return type_resolution::ReadType(comp_type, ExprSubst::Across(*_OwnerScope, bindings, scope));
     };

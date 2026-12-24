@@ -56,7 +56,7 @@ spp::asts::CoroutinePrototypeAst::CoroutinePrototypeAst(
   decltype(GnParamGroup) &&generic_param_group,
   decltype(FnParamGroup) &&param_group,
   decltype(TokArrow) &&tok_arrow,
-  decltype(ReturnType) return_type,
+  Shared<TypeAst> return_type,
   decltype(Impl) &&impl) :
   FunctionPrototypeAst(
     std::move(annotations), std::move(tok_cmp), std::move(tok_fun), std::move(name),
@@ -93,7 +93,7 @@ auto spp::asts::CoroutinePrototypeAst::_CloneWithImpl(
     AstClone(GnParamGroup),
     AstClone(FnParamGroup),
     AstClone(TokArrow),
-    AstClone(ReturnType),
+    ReturnType.Written,
     std::move(impl));
   _CloneStateInto(*ast, with_body);
   return ast;
@@ -104,9 +104,10 @@ auto spp::asts::CoroutinePrototypeAst::_BeforeBody(
   // Check the return type superimposes the generator type, before the body reads its yield type.
   IMPORT_UTILS;
   const auto gen = marker_sups::FindGenSup(
-    TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope, *ReturnType,
-    [&] { return sm.CurrentScope->FindTypeSymbol(FromPtr(ReturnType.get()))->FqName(); }, "coroutine return type");
-  marker_sups::EnforceYieldTypeWithoutGenDone(gen, *sm.CurrentScope, *ReturnType, "coroutine return type");
+    ReturnType.In(*sm.CurrentScope), *sm.CurrentScope, *ReturnType.Written,
+    [&] { return sm.CurrentScope->FindTypeSymbol(FromPtr(ReturnType.Get().get()))->FqName(); },
+    "coroutine return type");
+  marker_sups::EnforceYieldTypeWithoutGenDone(gen, *sm.CurrentScope, *ReturnType.Written, "coroutine return type");
   _IsOnce = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
   _YieldType = marker_sups::GenYieldOf(gen).AstIn(*sm.CurrentScope);
   _SendRef = MakeShared<TypeRef>(marker_sups::GenSendOf(gen, *sm.CurrentScope));
@@ -138,8 +139,8 @@ auto spp::asts::CoroutinePrototypeAst::_EmitPrologue(
   IMPORT_UTILS;
   const auto llvm_func_target = GetLlvmFn()->Target;
   const auto gen_sup = marker_sups::FindGenSup(
-    TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope, *ReturnType,
-    [&] { return ReturnType; }, "coroutine return type");
+    ReturnType.In(*sm.CurrentScope), *sm.CurrentScope, *ReturnType.Written,
+    [&] { return ReturnType.Get(); }, "coroutine return type");
   codegen::StampCfiCoroutine(*llvm_func_target, gen_sup);
   meta.LlvmGenerator = codegen::EmitGenPrologue(
     *llvm_func_target, codegen::GetLlvmTypeOf(TypeRef::Of(*_YieldType, *sm.CurrentScope), ctx),
@@ -172,7 +173,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
 
   // A "Gen" lowers to the bare handle; a class superimposing one carries it in its first field.
   IMPORT_UTILS;
-  const auto ret_type_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(ReturnType.get()));
+  const auto ret_type_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(ReturnType.Get().get()));
   const auto handle_field = type_predicates::IsTypeGenerator(
     TypeRef::ForKindCheck(*ret_type_sym, *sm.CurrentScope), *sm.CurrentScope)
     ? Nullopt

@@ -240,7 +240,7 @@ auto spp::analyse::utils::fn_signatures::CallsAlike(
   // with either borrow as the same: a call cannot choose between "&Bool" and "&mut Bool", but can between "T" and
   // "&T". A return type keeps its convention, as return types overload.
   const auto terms = SigTermsOf(fn_a, scope_a, fn_b, scope_b);
-  if (not terms.has_value() or not terms->Same(*fn_a.ReturnType, *fn_b.ReturnType)) { return Nullopt; }
+  if (not terms.has_value() or not terms->Same(*fn_a.ReturnType.Get(), *fn_b.ReturnType.Get())) { return Nullopt; }
 
   // Position by position: a pair of the same type is one a call cannot tell apart; any other parameter, either side's,
   // has to be optional for a call to reach both.
@@ -251,7 +251,7 @@ auto spp::analyse::utils::fn_signatures::CallsAlike(
   for (auto i = 0uz; i < std::max(params_a.size(), params_b.size()); ++i) {
     auto const *const p = i < params_a.size() ? params_a[i].get() : nullptr;
     auto const *const q = i < params_b.size() ? params_b[i].get() : nullptr;
-    if (p != nullptr and q != nullptr and terms->Same(*p->Type, *q->Type, true)) {
+    if (p != nullptr and q != nullptr and terms->Same(*p->Type.Get(), *q->Type.Get(), true)) {
       if (p->To<FunctionParameterSelfAst>() == nullptr) {
         same_a.emplace_back(p);
         same_b.emplace_back(q);
@@ -281,8 +281,8 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
   // A borrow of either kind is the same parameter: a call cannot choose between "&Bool" and "&mut Bool".
   for (auto i = 0uz; i < params_a.size() and i < params_b.size(); ++i) {
     if (params_a[i] == nullptr or params_b[i] == nullptr) { continue; }
-    const auto p_id = scope_a.TypeIdOf(*params_a[i]->Type->WithoutConvention());
-    const auto q_id = scope_b.TypeIdOf(*params_b[i]->Type->WithoutConvention());
+    const auto p_id = scope_a.TypeIdOf(*params_a[i]->Type.Get()->WithoutConvention());
+    const auto q_id = scope_b.TypeIdOf(*params_b[i]->Type.Get()->WithoutConvention());
     if (p_id == nullptr or q_id == nullptr
       or not scopes::UnifyTypeIds(p_id, q_id, scope_a, scope_b, bindings, false, true)) { return false; }
   }
@@ -333,7 +333,7 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
   const auto terms = SigTermsOf(fn_a, scope_a, fn_b, scope_b);
   if (not terms.has_value()) { return false; }
   for (auto const &[p, q] : genex::views::zip(params_a, params_b)) {
-    if (not terms->Same(*p->Type, *q->Type)) { return false; }
+    if (not terms->Same(*p->Type.Get(), *q->Type.Get())) { return false; }
   }
 
   // The function type (subroutine vs coroutine) must match, as must the "self" parameters' conventions.
@@ -349,7 +349,7 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
   // returns must be taken where the other's return type is wanted. Compared as identities in "fn_a"'s terms; two that
   // differ are checked by assignment, each made where it is not yet ("TypeRef::Substitute").
   const auto ret_of = [&scope_a](FunctionPrototypeAst const &fn, Scope const &scope, GenericSubst const &subst) {
-    auto const &ret = *fn.ReturnType;
+    auto const &ret = *fn.ReturnType.Get();
     const auto id = scope.TypeIdOf(ret);
     const auto ref = TypeRef::Of(id, scope, ConventionTag::MOV, ret.IsNeverType());
 
@@ -363,7 +363,7 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
     return ref.Substitute(subst, scope_a, TypeRef::OnMissing::Make);
   };
   // The same identity in "fn_a"'s terms is the same type, made or not (as the parameters are compared).
-  if (terms->Same(*fn_a.ReturnType, *fn_b.ReturnType)) { return true; }
+  if (terms->Same(*fn_a.ReturnType.Get(), *fn_b.ReturnType.Get())) { return true; }
   const auto ret_a = ret_of(fn_a, scope_a, terms->SubstA);
   const auto ret_b = ret_of(fn_b, scope_b, terms->SubstB);
   if (ret_a.Id == nullptr or ret_b.Id == nullptr) { return false; }

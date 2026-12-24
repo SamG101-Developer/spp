@@ -5,6 +5,7 @@ export module spp.asts.generic_parameter_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.mixins.orderable_ast;
+import spp.asts.utils.declared_type;
 import spp.asts.utils.orderable;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
@@ -53,7 +54,7 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   /// The type of a comp parameter, such as "I32" or "F64", as
   /// the type must be known at compile time. Null for a type
   /// parameter.
-  Shared<TypeAst> CompType;
+  utils::DeclaredType CompType;
 
   /// "CompType" read where it was last read ("In", as "Of" was then):
   /// what every comp argument naming this parameter is analysed
@@ -111,7 +112,7 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
     decltype(Name) name,
     decltype(TypeConstraints) &&constraints,
     decltype(TokColon) &&tok_colon,
-    decltype(CompType) comp_type,
+    Shared<TypeAst> comp_type,
     decltype(TokAnd) &&tok_and,
     decltype(CompConstraint) comp_constraint,
     decltype(TokAssign) &&tok_assign,

@@ -372,7 +372,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
           if (attr_sym == nullptr or attr_sym->IsGn() or attr_sym->IsCopyable()) { continue; }
           auto const *const attr_ast = type_members::AttrAstOf(*attr_scope, *attr_name);
           Raise<SppGenericConstraintError>(
-            ERR_ARGS(*SuperCls, attr_ast != nullptr ? static_cast<Ast const&>(*attr_ast->Type) : *SuperCls));
+            ERR_ARGS(*SuperCls, attr_ast != nullptr ? static_cast<Ast const&>(*attr_ast->Type.Written) : *SuperCls));
         }
       }
     }

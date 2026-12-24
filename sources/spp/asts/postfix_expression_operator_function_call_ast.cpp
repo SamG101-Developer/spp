@@ -116,7 +116,7 @@ namespace spp::asts {
 
 auto spp::asts::ParamConvention(spp::asts::FunctionParameterAst const &param) -> spp::asts::ConventionAst const* {
   if (const auto self = param.To<spp::asts::FunctionParameterSelfAst>(); self != nullptr) { return self->Conv.get(); }
-  return param.Type->GetConvention();
+  return param.Type.Get()->GetConvention();
 }
 
 SPP_MOD_BEGIN
@@ -379,7 +379,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   for (auto i = 0uz; i < FnArgGroup->Args.size() and i < params.size(); ++i) {
     fn_values::InstantiateFnValue(
       FnArgGroup->Args[i]->InferTypeRef(sm, meta),
-      TypeRef::Of(*params[i]->Type, *sm.CurrentScope), sm, meta);
+      params[i]->Type.In(*sm.CurrentScope), sm, meta);
   }
   _RequireValueTypes(sm, meta);
 
@@ -436,7 +436,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   if (_OverloadInfo->Proto->TokFun->TokenType == lex::SppTokenType::KW_COR) {
     // This needs to be any type that EXTENDS GenOnce, not
     // just GenOnce itself.
-    auto const &proto_ret_type = _OverloadInfo->Proto->ReturnType;
+    auto const &proto_ret_type = _OverloadInfo->Proto->ReturnType.Get();
     const auto gen = marker_sups::FindGenSup(
       TypeRef::Of(*proto_ret_type, *sm.CurrentScope), *sm.CurrentScope,
       *Lhs, [&] { return proto_ret_type; }, "GenOnce collapse");
@@ -497,14 +497,14 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
   auto const &proto = *_OverloadInfo->Proto;
   auto const &scope = _OverloadInfo->OverloadScope != nullptr ? *_OverloadInfo->OverloadScope : *sm.CurrentScope;
   if (meta.CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
-    common_errors::RequireNotAbstractByValue(*proto.ReturnType, *this, scope, true);
+    common_errors::RequireNotAbstractByValue(*proto.ReturnType.Get(), *this, scope, true);
   }
   auto const &params = proto.FnParamGroup->Params;
   for (auto i = 0uz; i < params.size(); ++i) {
     auto const &at = i < FnArgGroup->Args.size() ? static_cast<Ast const&>(*FnArgGroup->Args[i]) : *this;
-    common_errors::RequireNoDynByValue(*params[i]->Type, at, "argument", scope, true);
+    common_errors::RequireNoDynByValue(*params[i]->Type.Get(), at, "argument", scope, true);
   }
-  common_errors::RequireNoDynByValue(*proto.ReturnType, *this, "return value", scope, true);
+  common_errors::RequireNoDynByValue(*proto.ReturnType.Get(), *this, "return value", scope, true);
 
   // "size_of[T]"/"align_of[T]" of a "dyn" type, or of anything holding one by value, has no answer.
   const auto intrinsic = proto.GetIntrinsicName();
@@ -1009,13 +1009,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
 
   // Get the function return type from the overload.
   auto const &proto = *_OverloadInfo->Proto;
-  auto ret_type = proto.ReturnType;
+  auto ret_type = proto.ReturnType.Get();
 
   // An instantiation whose arguments name a parameter it binds returns by identity, as does one naming "Self", keyed
   // where the overload is; "Self" is what the call decided it stands for ("PassedOverload::SelfId"). Spelled where the
   // call is, whose parameters those are.
   const auto ret_id = self_type::TypeIdWithSelf(
-    proto.InstanceReturnTypeId, *ret_type, FromPtr(_OverloadInfo->OverloadScope), _OverloadInfo->SelfId);
+    proto.ReturnType, FromPtr(_OverloadInfo->OverloadScope), _OverloadInfo->SelfId);
   if (ret_id != nullptr) {
     if (auto spelled = sm.CurrentScope->TypeAstOf(ret_id); spelled != nullptr) {
       // Analysed, as every other path's result is, so an instantiation this scope has not made yet has a symbol for
@@ -1044,7 +1044,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
       *Lhs, [&] { return ret_type; }, "function call"));
     // Read off the generator's identity, shared by every spelling of it, so it points at the return type the callee
     // wrote.
-    ret_type = TypeAst::WithSourceSpanAt(yield_ref.AstIn(*sm.CurrentScope), *proto.ReturnType);
+    ret_type = TypeAst::WithSourceSpanAt(yield_ref.AstIn(*sm.CurrentScope), *proto.ReturnType.Written);
   }
 
   _Inferred = AstCloneShared(ret_type);
@@ -1066,7 +1066,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferTypeRef(
     // one written naming "Self" keyed where the overload is ("Res[Self, E]" called through "K[A]" in a template).
     auto const &proto = *_OverloadInfo->Proto;
     if (const auto ret_id = self_type::TypeIdWithSelf(
-        proto.InstanceReturnTypeId, *proto.ReturnType, FromPtr(_OverloadInfo->OverloadScope), _OverloadInfo->SelfId);
+        proto.ReturnType, FromPtr(_OverloadInfo->OverloadScope), _OverloadInfo->SelfId);
       ret_id != nullptr) {
       if (not ret_id->HasSelf) {
         if (const auto read = TypeRef::Of(ret_id, *sm.CurrentScope); read.Symbol != nullptr) {
@@ -1075,7 +1075,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferTypeRef(
       }
       return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope);
     }
-    auto const &ret_type = proto.ReturnType;
+    auto const &ret_type = proto.ReturnType.Get();
     if (not type_predicates::DoesTypeNameSelf(*ret_type)) {
       auto *ret_sym = _OverloadInfo->OverloadScope->FindTypeSymbol(FromPtr(ret_type.get()));
       if (ret_sym == nullptr) { ret_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(ret_type.get())); }
@@ -1166,7 +1166,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
     // call has to widen into anyway.
     const auto param_ref = p < fn_params.size()
       ? TypeRef::Of(
-        analyse::scopes::SubstituteSelfId(fn_scope->TypeIdOf(*fn_params[p]->Type), owner_id), *sm.CurrentScope)
+        analyse::scopes::SubstituteSelfId(fn_scope->TypeIdOf(*fn_params[p]->Type.Get()), owner_id), *sm.CurrentScope)
       : TypeRef();
 
     // Only a by-value parameter is ever widened. A borrowed one

@@ -15,7 +15,6 @@ import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
-import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.convention_ast;
 import spp.asts.generic_argument_ast;
@@ -61,15 +60,17 @@ auto spp::asts::FirstWrittenBorrow(TypeAst const &type) -> TypeAst const* {
 }
 
 auto spp::asts::RequireFieldNotBorrowed(ClassAttributeAst const &attr, ScopeManager const &sm) -> void {
-  if (not spp::analyse::utils::type_predicates::IsTypeBorrowed(*attr.Type, *sm.CurrentScope)) { return; }
-  auto const *const site = attr.Source.OriginalType->GetConvention() == nullptr ? spp::analyse::errors::InstantiatedFrom() : nullptr;
+  if (not spp::analyse::utils::type_predicates::IsTypeBorrowed(*attr.Type.Get(), *sm.CurrentScope)) { return; }
+  auto const *const site = attr.Type.Written->GetConvention() == nullptr
+    ? spp::analyse::errors::InstantiatedFrom()
+    : nullptr;
   auto const *const site_type = site != nullptr ? site->To<TypeAst>() : nullptr;
   if (auto const *const written = site_type != nullptr ? FirstWrittenBorrow(*site_type) : nullptr) {
     spp::analyse::utils::common_errors::RequireNotBorrowed(
-      *attr.Type, *written, *attr.Source.OriginalType, "class field type", sm);
+      *attr.Type.Get(), *written, *attr.Type.Written, "class field type", sm);
   }
   spp::analyse::utils::common_errors::RequireNotBorrowed(
-    *attr.Type, *attr.Source.OriginalType, "class field type", sm);
+    *attr.Type.Get(), *attr.Type.Written, "class field type", sm);
 }
 
 SPP_MOD_BEGIN
@@ -77,14 +78,13 @@ spp::asts::ClassAttributeAst::ClassAttributeAst(
   decltype(Annotations) &&annotations,
   decltype(Name) &&name,
   decltype(TokColon) &&tok_colon,
-  decltype(Type) &&type,
+  Shared<TypeAst> type,
   decltype(DefaultVal) &&default_val) :
   Annotations(std::move(annotations)),
   Name(std::move(name)),
   TokColon(std::move(tok_colon)),
   Type(std::move(type)),
   DefaultVal(std::move(default_val)) {
-  Source.OriginalType = AstClone(Type);
   Source.OriginalDefaultVal = AstClone(DefaultVal);
 }
 
@@ -97,7 +97,7 @@ auto spp::asts::ClassAttributeAst::PosStart() const -> std::size_t {
 
 auto spp::asts::ClassAttributeAst::PosEnd() const -> std::size_t {
   // Use the "type".
-  return Type->PosEnd();
+  return Type.Written->PosEnd();
 }
 
 auto spp::asts::ClassAttributeAst::Clone() const -> Unique<Ast> {
@@ -106,9 +106,9 @@ auto spp::asts::ClassAttributeAst::Clone() const -> Unique<Ast> {
     AstCloneVec(Annotations),
     AstClone(Name),
     AstClone(TokColon),
-    AstClone(Type),
+    Type.Written,
     AstClone(DefaultVal));
-  ast->Source.OriginalType = AstClone(Source.OriginalType);
+  ast->Type = Type.Clone();
   ast->Source.OriginalDefaultVal = AstClone(Source.OriginalDefaultVal);
   ast->_Ctx = _Ctx;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
@@ -121,7 +121,7 @@ auto spp::asts::ClassAttributeAst::ToString() const -> Str {
   SPP_STRING_APPEND_RAW(not Annotations.empty() ? "\n" : "");
   SPP_STRING_APPEND(Name);
   SPP_STRING_APPEND(TokColon).append(" ");
-  SPP_STRING_APPEND(Type);
+  SPP_STRING_APPEND(Type.Written);
   if (DefaultVal != nullptr) { SPP_STRING_APPEND_RAW(" = "); }
   SPP_STRING_APPEND(DefaultVal);
   SPP_STRING_END;
@@ -140,7 +140,7 @@ auto spp::asts::ClassAttributeAst::Stage2_GenTopLvlScopes(
   // Create a variable symbol for this attribute in the
   // current scope (class scope).
   auto sym = MakeShared<VariableSymbol>(
-    Name, Type, sm.CurrentScope, VariableKind::Attribute);
+    Name, Type.Written, sm.CurrentScope, VariableKind::Attribute);
   sm.CurrentScope->AddVarSymbol(std::move(sym));
 }
 
@@ -154,13 +154,12 @@ auto spp::asts::ClassAttributeAst::Stage4_ResolveDeclarations(
 auto spp::asts::ClassAttributeAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  using type_resolution::SelfPolicy;
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // Check the type is valid before scopes are attached.
-  Type = type_resolution::AnalyseWrittenType(
-    *Type, sm, meta, Type->IsSelfType() ? SelfPolicy::kKeep : SelfPolicy::kSubstitute);
-  sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->Type = Type;
+  if (Type.Get()->IsSelfType()) { Type.ResolveKeepingSelf(sm, meta); }
+  else { Type.Resolve(sm, meta); }
+  sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->Type = Type.Get();
 
   // Ensure that the field type doesn't have a convention.
   RequireFieldNotBorrowed(*this, sm);
@@ -177,18 +176,19 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
   }
 
   const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
-  Type->Stage7_AnalyseSemantics(sm, meta);
-  if (not Type->IsSelfType()) {
+  Type.Analyse(sm, meta);
+  if (not Type.Get()->IsSelfType()) {
     RequireFieldNotBorrowed(*this, sm);
-    common_errors::RequireNoDynByValue(*Type, *Source.OriginalType, "class field type", *sm.CurrentScope);
+    common_errors::RequireNoDynByValue(*Type.Get(), *Type.Written, "class field type", *sm.CurrentScope);
 
     // An attribute holds a value of its type, judged as written: an instance's "t: T" is judged where its argument
     // is chosen, as a value holding it ("let c: C[A]"); naming "C[A]" holds none ("B[C[A]]").
     if (meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
-      common_errors::RequireNotAbstractByValue(*Type, *Source.OriginalType, *sm.CurrentScope, false, FromPtr(Source.OriginalType.get()));
+      common_errors::RequireNotAbstractByValue(
+        *Type.Get(), *Type.Written, *sm.CurrentScope, false, FromPtr(Type.Written.get()));
     }
   }
-  var_sym->Type = Type;
+  var_sym->Type = Type.Get();
 
   if (meta.CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
   if (DefaultVal != nullptr) {
@@ -196,10 +196,10 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
     // Make sure the default's inferred type matches the
     // attribute's type; it is only spelled out for the error.
     if (not type_compare::Assignable(
-      TypeRef::Of(*Type, *sm.CurrentScope), DefaultVal->InferTypeRef(sm, meta),
+      Type.In(*sm.CurrentScope), DefaultVal->InferTypeRef(sm, meta),
       *sm.CurrentScope, *sm.CurrentScope)) {
       const auto default_type = DefaultVal->InferType(sm, meta);
-      Raise<SppTypeMismatchError>(ERR_ARGS(*Source.OriginalType, *Type, *DefaultVal, *default_type));
+      Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *DefaultVal, *default_type));
     }
   }
 }
