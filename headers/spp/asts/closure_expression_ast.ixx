@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.closure_expression_ast;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
@@ -47,12 +46,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   /// declared return type requires the braced form, because
   /// that is the only one a "ret" can be written in.
   Unique<ExpressionAst> Body;
-
-  /// A closure is its own scope, so record owned values that need to be dropped
-  /// at the end of the closure.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> End;
-  } _Drops;
 
   /// Made by "async" for "Fut::spawn": its value is handed to the
   /// future, which holds what it borrows until it is awaited, so

@@ -5,7 +5,6 @@ export module spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
-import spp.utils.interner;
 import spp.utils.types;
 import llvm;
 import std;
@@ -75,23 +74,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
   /// The position a tuple's or an array's element is named by ("t.0"); none for a field's name. One past every
   /// "std::size_t" is the largest, out of bounds of anything.
   SPP_ATTR_NODISCARD auto ElementIndex() const -> Opt<std::size_t>;
-
-  /// Read off a temporary ("mk().a"), the rest of it is dropped as
-  /// its statement ends, less this member if it is moved out (the
-  /// path to it). Set by memory checking ("PostfixExpressionAst").
-  Opt<Vec<Vec<spp::utils::InternedId>>> DropsReceiverRest;
-
-  /// Another member is read off this one's value ("mk().a.b"), so
-  /// this access is no end of a chain: the access at the end checks
-  /// what the temporary is left missing ("PostfixExpressionAst").
-  bool ReadOnwards = false;
-
-  /// The value is only borrowed ("f(&mk().a)", or the receiver of a
-  /// "&self" method) or discarded ("mk().a" as a statement): read off
-  /// a temporary, nothing is moved out of it, so the temporary is
-  /// dropped whole. Set by the call's argument check and by
-  /// "expr_utils::DiscardValue".
-  bool ReadByBorrow = false;
 
 private:
   /// The access rewritten against the forwarded-to value

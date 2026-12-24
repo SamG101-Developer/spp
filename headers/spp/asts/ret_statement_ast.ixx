@@ -59,8 +59,4 @@ SPP_EXP_CLS struct spp::asts::RetStatementAst final : StatementAst {
 
 private:
   Shared<TypeAst> _RetType;
-
-  /// What each scope the "ret" leaves still owns there, innermost
-  /// first ("drop_utils::OwnedUpToFn").
-  analyse::utils::drop_utils::OwnedScopes _OwnedAtExit;
 };

@@ -15,6 +15,7 @@ use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 use(spp::analyse::utils::pattern_solver, struct PatternCheck);
 use(spp::analyse::utils::pattern_solver, struct SubjectEdges);
 use(spp::asts, struct Ast);
+use(spp::asts, struct CaseExpressionAst);
 use(spp::asts, struct CaseExpressionBranchAst);
 use(spp::asts, struct TypeAst);
 
@@ -55,15 +56,15 @@ namespace spp::analyse::utils::case_utils {
   /// about is no error until it is used ("maybe" states). A value
   /// of an enclosing scope held on only some paths is dropped on
   /// each path still holding it: each branch is given its own
-  /// (its "_Drops.End"), and what the path falling through every
+  /// ("BranchDrops::End"), and what the path falling through every
   /// branch drops is returned. The temporaries the condition made
   /// ("condition_temporaries", "drop_utils::TemporaryRegion") are
   /// held on every path out, each dropping what it still holds, but
   /// those held only where a boolean condition is true
   /// ("held_in_first_branch") are held in its first branch alone.
   SPP_EXP_FUN auto ValidateInconsistentMemory(
-    Ast &parent, Span<Unique<CaseExpressionBranchAst> const> branches,
-    CaseCoverage const &coverage, Opt<SubjectEdges const&> subject_edges,
+    CaseExpressionAst &parent, CaseCoverage const &coverage,
+    Opt<SubjectEdges const&> subject_edges,
     Vec<VariableSymbol*> const &condition_temporaries, Vec<VariableSymbol*> const &held_in_first_branch,
     ScopeManager &sm, CompilerMetaData &meta) -> Vec<drop_utils::OwnedValue>;
 }

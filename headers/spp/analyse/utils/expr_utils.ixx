@@ -95,12 +95,18 @@ namespace spp::analyse::utils::expr_utils {
   SPP_EXP_FUN auto MarkValueDiscarded(
     Ast &member) -> void;
 
-  /// The value of "owner"'s member "i" goes nowhere: a temporary is
-  /// dropped once it is made ("SetDropsDiscarded"), unless its type
-  /// is "!must_use" (E95). A "case" or a block written as the member
-  /// discards each value it ends on, in the block that ends on it.
+  /// The value of "owner"'s member "i" goes nowhere: its type may
+  /// not be "!must_use" (E95). A "case" or a block written as the
+  /// member discards each value it ends on, in the block that ends
+  /// on it.
   SPP_EXP_FUN auto DiscardValue(
     InnerScopeExpressionAst &owner, std::size_t i,
     ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
+  /// Whether "member", whose value goes nowhere, makes a temporary, to
+  /// be dropped once made. Asked before "member" is checked: a field
+  /// read off a temporary is told it is only read
+  /// ("BodyFacts::ReadByBorrow").
+  SPP_EXP_FUN auto DropsDiscarded(
+    Ast &member, ScopeManager &sm, CompilerMetaData &meta) -> bool;
 }

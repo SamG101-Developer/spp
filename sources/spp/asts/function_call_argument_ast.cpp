@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.asts.convention_ast;
@@ -98,7 +99,9 @@ auto spp::asts::FunctionCallArgumentAst::Stage11_CodeGen(
   const auto _target_guard = WithoutCallersTarget(meta);
   if (Conv == nullptr) { return Val->Stage11_CodeGen(sm, meta, ctx); }
   const auto addr = codegen::LlvmAddrOf(*Val, sm, meta, ctx);
-  if (DropsTemporary) { codegen::PushTemporary(addr, Val->InferTypeRef(sm, meta).WithoutConvention(), {}, ctx); }
+  if (meta.Facts->BorrowedTemporaries.Has(*this)) {
+    codegen::PushTemporary(addr, Val->InferTypeRef(sm, meta).WithoutConvention(), {}, ctx);
+  }
   return addr;
 }
 

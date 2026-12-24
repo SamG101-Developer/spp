@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.fn_values;
@@ -107,7 +108,6 @@ auto spp::asts::ClosureExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(Body));
   c->_TrueRetType = _TrueRetType;
   c->_MockType = _MockType;
-  c->_Drops = _Drops;
   c->ForFuture = ForFuture;
   return c;
 }
@@ -328,9 +328,8 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
 
     // A body that falls off its end drops what its parameters still
     // own there, as a function's does.
-    if (not diverges) {
-      _Drops.End = drop_utils::EndRegion(*outer_scope, *Body, sm, meta);
-    }
+    meta.Facts->Ends.Set(
+      *this, diverges ? Vec<drop_utils::OwnedValue>() : drop_utils::EndRegion(*outer_scope, *Body, sm, meta));
   }
 }
 
@@ -506,7 +505,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
           body_val = codegen::CoerceToSlot(body_val, ret_ref, body_ref, sm, "closure.ret.variant", ctx);
         }
         codegen::EmitTemporaryDrops(closure_temporaries, sm, meta, ctx);
-        codegen::EmitOwnedDrops(*outer_scope, _Drops.End, *this, sm, meta, ctx);
+        codegen::EmitOwnedDrops(*outer_scope, meta.Facts->Ends.Of(*this), *this, sm, meta, ctx);
         codegen::EmitFnReturn(body_val, ctx);
       }
 

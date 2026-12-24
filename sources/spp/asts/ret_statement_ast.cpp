@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.default_values;
 import spp.analyse.utils.drop_utils;
@@ -73,7 +74,6 @@ auto spp::asts::RetStatementAst::Clone() const -> Unique<Ast> {
   auto r = MakeUnique<RetStatementAst>(
     AstClone(TokRet),
     AstClone(Expr));
-  r->_OwnedAtExit = _OwnedAtExit;
   return r;
 }
 
@@ -195,12 +195,12 @@ auto spp::asts::RetStatementAst::Stage8_CheckMemory(
   // closing brace is ever reached for them and their own scope-exit
   // checks never run against this path. Checked after the returned
   // value moves, so returning a value counts as consuming it.
-  _OwnedAtExit = drop_utils::OwnedUpToFn(*TokRet, sm, meta);
+  meta.Facts->Leaving.Set(*this, drop_utils::OwnedUpToFn(*TokRet, sm, meta));
 }
 
 auto spp::asts::RetStatementAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  return EmitReturn(FromPtr(Expr.get()), _RetType, *this, sm, meta, ctx, _OwnedAtExit);
+  return EmitReturn(FromPtr(Expr.get()), _RetType, *this, sm, meta, ctx, meta.Facts->Leaving.Of(*this));
 }
 
 auto spp::asts::RetStatementAst::EvaluateCompTime(

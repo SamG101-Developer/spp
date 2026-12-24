@@ -7,7 +7,7 @@
 #   - may open a scope (a block, "case", "loop", "is", closure, "async") or
 #     make a temporary (a comparison chain), taken by more than one caller;
 #   - is run by each call taking it, which drops its locals once, before the
-#     callee's body;
+#     callee's body, and a value written over where it is;
 #   - reads its names where it is written, not in the caller;
 #   - names the callee's own generics, in a scope or a closure too.
 #
@@ -55,6 +55,12 @@ fun dropped(a: S32 = {
     show(20)
     22
 }) -> Void { show(a) }
+fun reassigned(a: S32 = {
+    let mut d = D(n=27)
+    d = D(n=29)
+    show(28)
+    30
+}) -> Void { show(a) }
 fun dropped_temporary(a: S32 = case true { use_d(&D(n=25)) } else { 0 }) -> Void { show(a) }
 
 fun number[cmp n: S32](a: S32 = {
@@ -96,6 +102,8 @@ fun main() -> Void {
     dropped()
     dropped()
     dropped_temporary()
+    reassigned()
+    reassigned()
     number[15]()
     number[16]()
     typed(1_s32)
@@ -111,7 +119,7 @@ fun main() -> Void {
 }
 EOF
 
-want="10 10 11 12 13 14 15 15 16 10 15 20 21 22 20 21 22 25 26 30 32 33 33 33 41 41 10 10 99 98"
+want="10 10 11 12 13 14 15 15 16 10 15 20 21 22 20 21 22 25 26 27 28 29 30 27 28 29 30 30 32 33 33 33 41 41 10 10 99 98"
 if build_project "defaults" "${dir}" dev; then
     run_exe "${EXE}" "${dir}/run.log"
     got="$(tr -d '\r' < "${dir}/run.log" | xargs)"

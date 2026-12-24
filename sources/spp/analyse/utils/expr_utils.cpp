@@ -9,6 +9,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
@@ -221,13 +222,26 @@ auto spp::analyse::utils::expr_utils::DiscardValue(
     const auto type_name = type->ToString();
     Raise<SppDiscardedValueError>(ERR_ARGS(member, StrView(type_name)));
   }
+}
+
+auto spp::analyse::utils::expr_utils::DropsDiscarded(
+  Ast &member, ScopeManager &sm, CompilerMetaData &meta) -> bool {
+  // As "DiscardValue": a "case" or a block discards within itself, and
+  // only an expression that finishes leaves a value.
+  auto *const expr = member.To<ExpressionAst>();
+  if (expr == nullptr or member.To<CaseExpressionAst>() != nullptr
+    or member.To<InnerScopeExpressionAst>() != nullptr) { return false; }
+  const auto _meta_guard = MetaGuard(meta);
+  meta.IgnoreMissingElseBranchForInference = true;
+  if (expr->InferType(sm, meta)->IsNeverType()) { return false; }
 
   // A temporary nothing takes is dropped once made. A place
   // ("x", "x.a") written as a statement takes nothing from it, nor
   // does a field read off a temporary ("mk().a"): the temporary is
   // dropped whole, as for a borrowed read.
-  if (auto *const field = drop_utils::FieldReadOffTemporary(*expr, tm, meta); field != nullptr) {
-    field->ReadByBorrow = true;
+  if (auto const *const field = drop_utils::FieldReadOffTemporary(*expr, sm, meta); field != nullptr) {
+    meta.Facts->ReadByBorrow.Mark(*field);
+    return false;
   }
-  else if (drop_utils::IsTemporary(*expr, tm, meta)) { owner.SetDropsDiscarded(i); }
+  return drop_utils::IsTemporary(*expr, sm, meta);
 }

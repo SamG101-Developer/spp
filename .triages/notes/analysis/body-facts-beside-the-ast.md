@@ -1,0 +1,30 @@
+---
+name: body-facts-beside-the-ast
+description: "What analysis works out about a node goes in its body's BodyFacts, by NodeId, not on the node; AstClone keeps the id, AstDuplicate makes a new node"
+updated: 2026-12-24
+---
+
+`BodyFacts` (`analyse/utils/body_facts.ixx`) holds what a stage works out about the nodes of one body, a `FactTable` per
+kind of fact. A `FunctionPrototypeAst` owns its body's (`_Facts`); an instantiation has its own prototype, so its own
+facts. Stages reach it through `meta.Facts`. All that Stage 8 decides is there (phase C): what each construct drops,
+and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `BorrowedTemporaries`, `Conditions`).
+
+- **Set in** `_CheckBodyMemory` (Stage 8) and the prototype's `Stage11_CodeGen`. A closure uses its function's. A `cmp`'s
+  value and an attribute's default are checked with throwaway facts: neither is generated from the node checked.
+- **By `NodeId`, not address:** throwaway nodes are freed during analysis, and a new one at the same address would find
+  the old one's facts. The counter is never reset, as some nodes (the common types) outlive a compile.
+- **`AstClone` keeps the id:** the copy stands for its original, so finds its facts. **`AstDuplicate`** gives new ids at
+  every depth: a second occurrence, analysed for itself. Only a default taken by a call or initializer uses it so far.
+- **A missing fact is an ICE** ("no fact was recorded for this in its body"): the node was generated in a body it was not
+  checked in, or was never checked.
+- **A second `Set` replaces:** a loop's body is checked twice. `Edit` adds to a fact already set: a join gives each path
+  its drops after the path's own check. A mark is only ever added, and an unmarked node reads as "no", with no ICE.
+- **Nothing is there in Stage 7** (`meta.Facts` is null): the facts are made as Stage 8 starts.
+- **A node made at codegen** has no fact unless it is given one (`fn_impls::YieldWith`).
+
+**Why:** a fact on the node has to be copied by hand in `Clone()`, and which ones are has drifted
+([[ast-clone-carries-cached-analysis]]). The plan is `ast-analysis-separation` (local, phases C on move the rest).
+
+**How to apply:** a new Stage 8 result is a struct and a table in `body_facts.ixx`, not a member. Build the value whole,
+then `Set` it: a nested node's `Set` in between moves the table's entries. Do not keep an `Of` reference across a `Set`.
+`.tools/ast-state.txt` fails a commit that adds a member to a node instead.

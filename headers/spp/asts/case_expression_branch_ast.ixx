@@ -3,6 +3,7 @@ module;
 
 export module spp.asts.case_expression_branch_ast;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.memory_state;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.mixins.type_inferrable_ast;
@@ -44,16 +45,6 @@ SPP_EXP_CLS struct
   /// The statements executed if the branch matches.
   Unique<InnerScopeExpressionAst> Body;
 
-  /// There are 3 ways out of a case branch: either the pattern never matched
-  /// (but bindings may have been introduced); the guard after the matched
-  /// patterns is false (again pattern bindings could exist); or the end of the
-  /// branch is reached normally.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> End;
-    Vec<analyse::utils::drop_utils::OwnedValue> BadMatch;
-    Vec<analyse::utils::drop_utils::OwnedValue> BadGuard;
-  } _Drops;
-
   CaseExpressionBranchAst(
     decltype(Op) &&op,
     decltype(Patterns) &&patterns,
@@ -69,8 +60,21 @@ SPP_EXP_CLS struct
   auto Stage7_AnalyseSemantics(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// What checking the branch told its "case", which joins its paths:
+  /// the states just before and just after the guard ran (the patterns'
+  /// own effects are in both; none without a guard), and whether the
+  /// body diverges.
+  struct Checked {
+    Opt<ScopeSnapshot> BeforeGuard, AfterGuard;
+    bool Diverges = false;
+  };
+
+  /// Stage 8, called by the "case" alone. "drops_bindings": whether the
+  /// patterns' bindings are dropped at the branch's end. A lowered
+  /// "is"'s are not, being views of its subject, handed on to the
+  /// statement it is in.
+  auto CheckMemory(
+    bool drops_bindings, ScopeManager &sm, CompilerMetaData &meta) -> Checked;
 
   auto Stage11_CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
@@ -98,30 +102,9 @@ SPP_EXP_CLS struct
   /// matching it with "is".
   SPP_ATTR_NODISCARD auto ComparesSubject() const -> bool;
 
-  /// Whether this branch drops its patterns' bindings at its end,
-  /// set by its "case": not for a lowered "is", whose bindings are
-  /// views of its subject, handed on to the statement it is in.
-  auto SetDropsBindings(bool patterns) -> void;
-
-  /// The states just before and just after the guard ran, as stage
-  /// 8 last left them (the patterns' own effects are in both); none
-  /// without a guard.
-  SPP_ATTR_NODISCARD auto StateBeforeGuard() const
-    -> analyse::utils::memory_state::ScopeSnapshot const*;
-
-  SPP_ATTR_NODISCARD auto StateAfterGuard() const
-    -> analyse::utils::memory_state::ScopeSnapshot const*;
-
-  /// Whether the body diverges, as stage 8 last worked it out.
-  SPP_ATTR_NODISCARD auto BodyDiverges() const -> bool;
-
-  /// See "_KeepsTemporary".
-  auto SetKeepsTemporary(bool keeps) -> void;
-  SPP_ATTR_NODISCARD auto KeepsTemporary() const -> bool;
-
 private:
   /// The block an edge passing this branch over leads to: "next_bb",
-  /// or one dropping "drops" (the edge's, in "_Drops") first.
+  /// or one dropping "drops" (the edge's) first.
   auto _EdgeToNext(
     Vec<analyse::utils::drop_utils::OwnedValue> const &drops, llvm::Twine const &name,
     llvm::BasicBlock *next_bb, ScopeManager &sm, CompilerMetaData &meta,
@@ -135,20 +118,6 @@ private:
   /// See "UsePlan". Not carried by "Clone": a copy is analysed afresh.
   MatchPlan const *_CasePlan = nullptr;
   std::size_t _CaseIndex = 0;
-
-  /// See "SetDropsBindings". Not carried by "Clone": a copy's "case" sets them again.
-  bool _DropsPatternBindings = false;
-
-  /// See "StateAfterGuard". Not carried by "Clone": read only by the
-  /// "case" analysing this branch, straight after.
-  Shared<analyse::utils::memory_state::ScopeSnapshot> _StateBeforeGuard;
-  Shared<analyse::utils::memory_state::ScopeSnapshot> _StateAfterGuard;
-  bool _BodyDiverges = false;
-
-  /// The "case" is over a temporary this branch does not take: it
-  /// is dropped at the branch's end, or where the branch is left
-  /// early ("meta->LlvmCaseTemporary").
-  bool _KeepsTemporary = false;
 
   /// The pattern this branch binds only once its tags are checked: a
   /// single destructure of a borrowed member ("is &T(..)"), whose

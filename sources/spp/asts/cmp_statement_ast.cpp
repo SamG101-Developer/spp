@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
@@ -276,10 +277,12 @@ auto spp::asts::CmpStatementAst::Stage8_CheckMemory(
     // operands snapshot and join states, which needs a flow, and a
     // module-level statement is in no body's.
     const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
+    auto facts = body_facts::BodyFacts();
     {
       // Evaluated at compile time: what the value makes never
       // exists at run time.
-      const auto _meta_guard = MetaGuard(meta);
+      const auto _meta_guard = MetaGuard(meta, true);
+      meta.Facts = &facts;
       meta.InCompTimeValue = true;
       Value->Stage8_CheckMemory(sm, meta);
     }

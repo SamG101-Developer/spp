@@ -18,7 +18,7 @@ declared. `ScopeManager` only says where an analysis stands (`CurrentScope`):
 A stage with nothing to do in a scope does not mention it. Bodies can be checked in any order, more than once (a loop's
 passes) or not at all.
 
-- **Clones:** `AstClone` gives the copy its original's scope, in one place (`CloneWithScope`), so no `Clone()` copies
+- **Clones:** `AstClone` gives the copy its original's scope, in one place (`Ast::StandFor`), so no `Clone()` copies
   `_Scope`. A copy analysed again opens its own over it. `ast.Clone()` called directly carries no scope.
 - **The check:** `Enter` ICEs unless the manager stands at or inside the scope's parent (`LexicalParent` for a closure's
   outer scope, which is re-parented to the module), or was written in a default value, which its callers run

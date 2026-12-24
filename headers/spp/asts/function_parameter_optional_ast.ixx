@@ -31,10 +31,11 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterOptionalAst final : FunctionParam
 
   ~FunctionParameterOptionalAst() override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Analyse the default value, and check it against the type. Run
+  /// once: for a declared function once every signature is known
+  /// ("FunctionPrototypeAst::AnalysePendingDefaults"), for an
+  /// instance as its own signature is analysed.
+  auto AnalyseDefault(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-private:
-  bool _DefaultAnalysed = false;
 };

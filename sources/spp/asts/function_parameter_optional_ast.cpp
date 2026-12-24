@@ -78,13 +78,9 @@ auto spp::asts::FunctionParameterOptionalAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::FunctionParameterOptionalAst::Stage6_PreAnalyseSemantics(
+auto spp::asts::FunctionParameterOptionalAst::AnalyseDefault(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-
-  // Perform default analysis steps.
-  if (_DefaultAnalysed) { return; }
-  FunctionParameterAst::Stage7_AnalyseSemantics(sm, meta);
 
   common_errors::RequirePrimary(*DefaultVal, sm);
   DefaultVal = default_values::AnalyseDefault(*DefaultVal, *sm.CurrentScope, sm, meta);
@@ -98,7 +94,6 @@ auto spp::asts::FunctionParameterOptionalAst::Stage6_PreAnalyseSemantics(
     const auto default_type = DefaultVal->InferType(sm, meta);
     Raise<SppTypeMismatchError>(ERR_ARGS(*Source.OriginalType, *Type, *DefaultVal, *default_type));
   }
-  _DefaultAnalysed = true;
 }
 
 auto spp::asts::FunctionParameterOptionalAst::Stage8_CheckMemory(

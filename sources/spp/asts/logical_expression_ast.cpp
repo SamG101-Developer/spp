@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
@@ -83,9 +84,6 @@ auto spp::asts::LogicalExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokOp),
     AstClone(Rhs));
   ast->_FoldTemps = AstCloneVec(_FoldTemps);
-  ast->_IsCondition = _IsCondition;
-  ast->_HeldWhenTrue = _HeldWhenTrue;
-  ast->_Drops = _Drops;
   return ast;
 }
 
@@ -104,14 +102,16 @@ auto spp::asts::LogicalExpressionAst::IsLogicalOperator(
 }
 
 auto spp::asts::LogicalExpressionAst::MarkCondition(
-  ExpressionAst &cond) -> void {
-  if (auto *const logical = AsLogical(cond); logical != nullptr) { logical->_IsCondition = true; }
+  ExpressionAst const &cond, CompilerMetaData &meta) -> void {
+  if (auto const *const logical = AsLogical(cond); logical != nullptr) { meta.Facts->Conditions.Mark(*logical); }
 }
 
 auto spp::asts::LogicalExpressionAst::HeldWhenTrue(
-  ExpressionAst const &cond) -> Vec<analyse::scopes::VariableSymbol*> {
+  ExpressionAst const &cond, CompilerMetaData const &meta) -> Vec<analyse::scopes::VariableSymbol*> {
   auto const *const logical = AsLogical(cond);
-  return logical != nullptr ? logical->_HeldWhenTrue : Vec<analyse::scopes::VariableSymbol*>();
+  return logical != nullptr
+    ? meta.Facts->Logicals.Of(*logical).HeldWhenTrue
+    : Vec<analyse::scopes::VariableSymbol*>();
 }
 
 auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
@@ -183,7 +183,7 @@ auto spp::asts::LogicalExpressionAst::_NestChainRight() -> void {
   // operand run or skipped alike. Nested to the right, "c" runs on
   // "b"'s path, where what "b" made is still held: the "$is" its
   // "is" bindings view lives to the end of the operand it is made
-  // in ("_Drops.RhsTemporaries"), and "c" can read them. A fold
+  // in ("RhsTemporaries"), and "c" can read them. A fold
   // (".. and t") is one operand: its "t" is not "c"'s to take.
   while (true) {
     auto *const inner = Lhs->To<LogicalExpressionAst>();
@@ -208,8 +208,8 @@ auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
   // An "and" held where it is true is so through its right
   // operand: in "a and (b and c)", "b and c" is true just where
   // the whole is (given "a").
-  const auto held_when_true = _IsCondition and TokOp->TokenType == lex::SppTokenType::KW_AND;
-  if (held_when_true) { MarkCondition(*Rhs); }
+  const auto held_when_true = meta.Facts->Conditions.Has(*this) and TokOp->TokenType == lex::SppTokenType::KW_AND;
+  if (held_when_true) { MarkCondition(*Rhs, meta); }
 
   const auto short_circuit = memory_state::SnapshotFlow(*sm.CurrentScope);
   const auto rhs_region = drop_utils::TemporaryRegion(*sm.CurrentScope->TemporaryHome());
@@ -224,23 +224,23 @@ auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
   // right operand, or, held where the "and" is true, is dropped only
   // where the right operand answers false (but not what a nested
   // "and" there already dropped where it answered false).
-  _HeldWhenTrue.clear();
+  auto drops = body_facts::LogicalDrops();
   if (held_when_true) {
-    _HeldWhenTrue = rhs_region.Declared();
-    _Drops.RhsTemporaries = rhs_region.Held(*Rhs, sm, meta, HeldWhenTrue(*Rhs));
+    drops.HeldWhenTrue = rhs_region.Declared();
+    drops.RhsTemporaries = rhs_region.Held(*Rhs, sm, meta, HeldWhenTrue(*Rhs, meta));
   }
   else {
-    _Drops.RhsTemporaries = rhs_region.End(*Rhs, sm, meta);
+    drops.RhsTemporaries = rhs_region.End(*Rhs, sm, meta);
   }
-  _JoinShortCircuit(short_circuit, rhs_region.Declared(), sm, meta);
+  _JoinShortCircuit(short_circuit, rhs_region.Declared(), drops, sm, meta);
+  meta.Facts->Logicals.Set(*this, std::move(drops));
 }
 
 auto spp::asts::LogicalExpressionAst::_JoinShortCircuit(
   analyse::utils::memory_state::ScopeSnapshot const &short_circuit,
-  Vec<analyse::scopes::VariableSymbol*> const &rhs_temporaries, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  Vec<analyse::scopes::VariableSymbol*> const &rhs_temporaries, analyse::utils::body_facts::LogicalDrops &into,
+  ScopeManager &sm, CompilerMetaData &meta) const -> void {
   IMPORT_UTILS;
-  _Drops.ShortCircuit = {};
-  _Drops.AfterRhs = {};
   auto const *const flow = memory_state::FlowOf(*sm.CurrentScope);
   if (flow == nullptr) { return; }
 
@@ -258,8 +258,8 @@ auto spp::asts::LogicalExpressionAst::_JoinShortCircuit(
   }
   auto drops = drop_utils::JoinPaths(
     syms, {{&short_circuit, Lhs.get(), Lhs.get()}, {nullptr, Rhs.get(), Rhs.get()}}, owners, sm, meta);
-  _Drops.ShortCircuit = std::move(drops[0]);
-  _Drops.AfterRhs = std::move(drops[1]);
+  into.ShortCircuit = std::move(drops[0]);
+  into.AfterRhs = std::move(drops[1]);
 }
 
 auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
@@ -283,20 +283,21 @@ auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
     *ctx.Context, "logical.join", func);
 
   // The short-circuit edge drops what only the right operand would
-  // have taken ("_Drops.ShortCircuit"), in a block of its own. The
+  // have taken ("ShortCircuit"), in a block of its own. The
   // edge into the join is taken from where the builder is, as the
   // left operand may have left it in a block of its own making (a
   // "case" on the left of an "and").
+  auto const &drops = meta.Facts->Logicals.Of(*this);
   auto short_end_bb = ctx.Builder.GetInsertBlock();
   auto short_bb = join_bb;
-  if (not _Drops.ShortCircuit.empty()) {
+  if (not drops.ShortCircuit.empty()) {
     short_bb = llvm::BasicBlock::Create(*ctx.Context, "logical.short", func);
   }
   ctx.Builder.CreateCondBr(
     llvm_lhs, is_and ? rhs_bb : short_bb, is_and ? short_bb : rhs_bb);
   if (short_bb != join_bb) {
     ctx.Builder.SetInsertPoint(short_bb);
-    codegen::EmitOuterDrops(_Drops.ShortCircuit, *this, sm, meta, ctx);
+    codegen::EmitOuterDrops(drops.ShortCircuit, *this, sm, meta, ctx);
     short_end_bb = ctx.Builder.GetInsertBlock();
     ctx.Builder.CreateBr(join_bb);
   }
@@ -313,24 +314,24 @@ auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
   _InRhsScope(sm, [&] { llvm_rhs = Rhs->Stage11_CodeGen(sm, meta, ctx); });
   SPP_ASSERT(llvm_rhs->getType()->isIntegerTy(1));
   auto &home = *sm.CurrentScope->TemporaryHome();
-  if (_HeldWhenTrue.empty()) {
-    codegen::EndTemporaryRegion(temporaries, home, _Drops.RhsTemporaries, *Rhs, sm, meta, ctx);
+  if (drops.HeldWhenTrue.empty()) {
+    codegen::EndTemporaryRegion(temporaries, home, drops.RhsTemporaries, *Rhs, sm, meta, ctx);
   }
   else {
     // Held where the "and" is true: dropped on the right operand's
     // false edge only.
     codegen::EndTemporaryRegion(temporaries, home, {}, *Rhs, sm, meta, ctx);
-    if (not _Drops.RhsTemporaries.empty() and not ctx.Builder.GetInsertBlock()->hasTerminator()) {
+    if (not drops.RhsTemporaries.empty() and not ctx.Builder.GetInsertBlock()->hasTerminator()) {
       const auto false_bb = llvm::BasicBlock::Create(*ctx.Context, "logical.rhs_false", func);
       const auto done_bb = llvm::BasicBlock::Create(*ctx.Context, "logical.rhs_done", func);
       ctx.Builder.CreateCondBr(llvm_rhs, done_bb, false_bb);
       ctx.Builder.SetInsertPoint(false_bb);
-      codegen::EmitOwnedDrops(home, _Drops.RhsTemporaries, *Rhs, sm, meta, ctx);
+      codegen::EmitOwnedDrops(home, drops.RhsTemporaries, *Rhs, sm, meta, ctx);
       ctx.Builder.CreateBr(done_bb);
       ctx.Builder.SetInsertPoint(done_bb);
     }
   }
-  codegen::EmitOuterDrops(_Drops.AfterRhs, *this, sm, meta, ctx);
+  codegen::EmitOuterDrops(drops.AfterRhs, *this, sm, meta, ctx);
   const auto rhs_end_bb = ctx.Builder.GetInsertBlock();
   ctx.Builder.CreateBr(join_bb);
 

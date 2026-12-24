@@ -16,6 +16,7 @@
 - [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original is checked twice (moves, errors, scopes); clone places, hoist, or NewOverAnalysedLhs
 - [Call args replaced after analysis](call-args-replaced-after-analysis.md) — args moved into the winner
 - [Array repeat size](array-repeat-size-folding.md) — [x; n]: size analysed on a copy in its own scope; templates keep it as written
+- [Body facts beside the ast](body-facts-beside-the-ast.md) — Stage 8 results go in `meta.Facts` by NodeId, not on nodes; AstClone keeps the id, AstDuplicate does not
 - [Scopes recorded on asts](scopes-recorded-on-asts.md) — sm.Open/Enter(ast) + guard; no scope walk, no skipping; clones carry it; Enter checks the parent
 - [Diverges is the one definition](diverges-single-definition.md) — StatementAst::Diverges virtual (N4.1); Terminates() gone
 - [Ice for impossible states](ice-for-impossible-states.md) — spp::Ice, not SemanticError/unreachable; SPP_ASSERT live in release

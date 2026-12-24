@@ -3,7 +3,6 @@ module;
 
 export module spp.asts.postfix_expression_operator_function_call_ast;
 import spp.analyse.scopes.type_key;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.convention_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -52,12 +51,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   struct {
     Ast *OriginalExpr;
   } Source;
-
-  /// Handle drops for temporaries created from folding, so they all last as
-  /// long as the fold.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> Fold;
-  } _Drops;
 
   explicit PostfixExpressionOperatorFunctionCallAst(
     decltype(GnArgGroup) &&generic_arg_group,
@@ -185,7 +178,7 @@ private:
   /// The temporaries in "_FoldTemps" its calls do not take (a
   /// receiver or argument only borrowed, or any, when no call reads
   /// it), and what of them is still owned after the calls: dropped
-  /// there ("_Drops.Fold"), so each lasts as long as
+  /// there ("BodyFacts::Ends"), so each lasts as long as
   /// the fold.
   Vec<Shared<IdentifierAst>> _FoldUnconsumed;
 

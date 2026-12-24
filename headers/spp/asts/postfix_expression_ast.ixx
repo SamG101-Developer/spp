@@ -77,7 +77,7 @@ private:
 
   /// Stage 8 for the field read ending a chain ("mk().a.b"): a chain
   /// starting at a temporary drops the rest of it as the statement ends,
-  /// less what is moved out ("DropsReceiverRest" on the first read).
+  /// less what is moved out ("BodyFacts::ReceiverRests", on the first).
   auto _TakeFieldsOffTemporary(ScopeManager &sm, CompilerMetaData &meta) -> void;
 };
 

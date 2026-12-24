@@ -40,6 +40,7 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   CaseSubjectOnMatch = SubjectOnMatch::kKeep;
   InCompTimeValue = false;
   EnclosingFnScope = nullptr;
+  Facts = nullptr;
   EnclosingFnFlavour = nullptr;
   EnclosingFnKind = FnKind::kSubroutine;
   EnclosingFnRetType = nullptr;
@@ -125,6 +126,7 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.InCompTimeValue = InCompTimeValue;
   if (heavy) {
     s.EnclosingFnScope = EnclosingFnScope;
+    s.Facts = Facts;
     s.EnclosingFnFlavour = EnclosingFnFlavour;
     s.EnclosingFnKind = EnclosingFnKind;
     s.EnclosingFnRetType = EnclosingFnRetType;
@@ -184,6 +186,7 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   InCompTimeValue = state.InCompTimeValue;
   if (heavy) {
     EnclosingFnScope = state.EnclosingFnScope;
+    Facts = state.Facts;
     EnclosingFnFlavour = state.EnclosingFnFlavour;
     EnclosingFnKind = state.EnclosingFnKind;
     EnclosingFnRetType = std::move(state.EnclosingFnRetType);

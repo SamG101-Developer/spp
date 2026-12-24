@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.logical_expression_ast;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.expression_ast;
 import spp.codegen.llvm_ctx;
@@ -12,6 +11,7 @@ import llvm;
 import std;
 
 use_common(LogicalExpressionAst);
+use(spp::analyse::utils::body_facts, struct LogicalDrops);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct LetStatementInitializedAst);
@@ -36,14 +36,6 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
   /// The right-hand-side value.
   Unique<ExpressionAst> Rhs;
 
-  /// The logic operators ("and", "or") are short-circuiting, meaning the rhs
-  /// operands only run on one path. Also track introduced hidden temporaries
-  /// introduced on the right-hand-side (e.g. from the "is" expression).
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> ShortCircuit, AfterRhs;
-    Vec<analyse::utils::drop_utils::OwnedValue> RhsTemporaries;
-  } _Drops;
-
   /// Whether "op" is one this ast is for: "and" or "or".
   SPP_ATTR_NODISCARD static auto IsLogicalOperator(lex::SppTokenType op) -> bool;
 
@@ -53,13 +45,13 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
   /// to read its "is" bindings through, and drops it where the right operand
   /// answers false: after it, they are held exactly where it is true. Anywhere
   /// else they end with the right operand.
-  static auto MarkCondition(ExpressionAst &cond) -> void;
+  static auto MarkCondition(ExpressionAst const &cond, CompilerMetaData &meta) -> void;
 
   /// The temporaries held where the condition "cond" answers true, for its
   /// consumer to end on that edge and pass over on the other (none unless it is
   /// an "and" marked a condition).
   SPP_ATTR_NODISCARD static auto HeldWhenTrue(
-    ExpressionAst const &cond) -> Vec<analyse::scopes::VariableSymbol*>;
+    ExpressionAst const &cond, CompilerMetaData const &meta) -> Vec<analyse::scopes::VariableSymbol*>;
 
   LogicalExpressionAst(
     decltype(Lhs) &&lhs,
@@ -102,12 +94,6 @@ private:
   /// Whether this is a fold, as written or expanded.
   SPP_ATTR_NODISCARD auto _IsFold() const -> bool;
 
-  /// Whether this is a condition ("MarkCondition"), and the right operand's
-  /// temporaries it holds on where it answers true: they are dropped only where
-  /// it answers false.
-  bool _IsCondition = false;
-  Vec<VariableSymbol*> _HeldWhenTrue;
-
   /// Nest a chain of one logical operator to the right ("a and b and c" as
   /// "a and (b and c)").
   auto _NestChainRight() -> void;
@@ -122,9 +108,9 @@ private:
   auto _DeclareLhsBound() const -> void;
 
   /// Stage 8 for a logical operator: join the state the left operand left
-  /// with the right operand's, filling the two drop lists above.
+  /// with the right operand's, filling "into"'s first two lists.
   auto _JoinShortCircuit(
     ScopeSnapshot const &short_circuit,
-    Vec<VariableSymbol*> const &rhs_temporaries, ScopeManager &sm,
-    CompilerMetaData &meta) -> void;
+    Vec<VariableSymbol*> const &rhs_temporaries, LogicalDrops &into,
+    ScopeManager &sm, CompilerMetaData &meta) const -> void;
 };

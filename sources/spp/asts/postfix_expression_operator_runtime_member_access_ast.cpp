@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
@@ -119,9 +120,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Clone() const -
   ast->_MappedFwd = _MappedFwd;
   ast->Source.OriginalExpr = Source.OriginalExpr;
   ast->Source.Lowered = Source.Lowered;
-  ast->DropsReceiverRest = DropsReceiverRest;
-  ast->ReadOnwards = ReadOnwards;
-  ast->ReadByBorrow = ReadByBorrow;
   return ast;
 }
 
@@ -210,7 +208,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   if (declaring.empty()) {
     auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, FromPtr(Name.get())) : nullptr;
     if (fwd_call != nullptr) {
-      _MappedFwd = MakeShared<PostfixExpressionAst>(
+      _MappedFwd = PostfixExpressionAst::NewOverAnalysedLhs(
         std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name));
       _MappedFwd->Stage7_AnalyseSemantics(sm, meta);
       return;
@@ -314,8 +312,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   SPP_ASSERT(llvm_type != nullptr);
   const auto temp = codegen::LlvmEntryAlloca(llvm_type, "temp.member_access.lhs", ctx);
   ctx.Builder.CreateStore(Lhs->Stage11_CodeGen(sm, meta, ctx), temp);
-  if (DropsReceiverRest.has_value()) {
-    codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *DropsReceiverRest, ctx);
+  if (const auto rest = meta.Facts->ReceiverRests.Find(*this); rest.has_value()) {
+    codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *rest, ctx);
   }
   return temp;
 }

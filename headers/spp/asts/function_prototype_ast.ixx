@@ -4,7 +4,6 @@ module;
 export module spp.asts.function_prototype_ast;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.annotation_utils;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
@@ -29,6 +28,7 @@ use(spp::asts, struct SupPrototypeExtensionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::utils::body_facts, struct BodyFacts);
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::codegen, LlvmFnWrapper);
 use(spp::codegen, class Abi);
@@ -130,12 +130,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   struct {
     Unique<FunctionImplementationAst> OriginalImpl;
   } Source;
-
-  /// A function is its own scope, so record owned values that need to be
-  /// dropped at the end of the closure.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> End;
-  } _Drops;
 
   FunctionPrototypeAst(
     decltype(Annotations) &&annotations,
@@ -345,12 +339,7 @@ protected:
   /// The return type a body is checked against and coerced into ("ret"): the qualified name, as written.
   SPP_ATTR_NODISCARD static auto _EnclosingRetType(ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst>;
 
-  /// Called by "Stage8_CheckMemory" once the parameters are checked and before the body is, in the function's scope:
-  /// what holds at the function's start. Nothing for a subroutine; a coroutine records what its frame owns there.
-  virtual auto Stage8_AfterParams(
-    ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// The memory check of the parameters, "Stage8_AfterParams", the body, and the body's end (unless nothing written in
+  /// The memory check of the parameters, the body, and the body's end (unless nothing written in
   /// S++ is there to consume the parameters, or the body diverges), in the function's scope. Shared by the prototype
   /// and each of its generic instantiations, so neither misses a step the other takes.
   auto _CheckBodyMemory(
@@ -377,6 +366,9 @@ protected:
   FunctionPrototypeAst *_NonGnImpl;
 
   /// How far stage 7 has got with this prototype; an instantiation is analysed on its own clone, so it is not copied.
+  /// What Stage 8 worked out about the body: null until it runs.
+  Unique<BodyFacts> _Facts;
+
   enum class _Stage7Progress { kPending, kAnalysing, kDone } _Stage7 = _Stage7Progress::kPending;
 
   /// The LLVM generated function for this prototype. This is

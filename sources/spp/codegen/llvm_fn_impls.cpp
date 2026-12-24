@@ -7,6 +7,7 @@ import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.type_predicates;
@@ -174,14 +175,12 @@ namespace spp::codegen::fn_impls {
 
   }
 
-  /// A mock "gen" yielding what "make" lowers when it is emitted. Analysis
-  /// never sees it: a builtin coroutine's body is written as its yields.
-  static auto LazyGen(
-    Func<llvm::Value*()> make) -> Unique<GenExpressionAst>;
-
-  /// Yield what "make" lowers, once ("LazyGen").
+  /// Yield what "make" lowers, through a mock "gen": a builtin coroutine's
+  /// body is written as its yields. Analysis never sees it, so what the frame
+  /// still owns there, for its destruction to drop, is "owned".
   static auto YieldWith(
-    Func<llvm::Value*()> make, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
+    Func<llvm::Value*()> make, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx,
+    analyse::utils::drop_utils::OwnedScopes owned = {}) -> void;
 
   /// The buffer a "RawBuf[T]" at "raw_buf" holds: its first field, loaded as
   /// "<name>.buf" (through "<name>.buf_ptr").
@@ -1395,23 +1394,19 @@ auto spp::codegen::fn_impls::SimpleCoroIter(
     GetLlvmTypeOf(self_sym->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx));
   const auto elem_ty = arr_ty->getElementType();
   const auto n = arr_ty->getNumElements();
-  auto i = 0uz;
 
-  const auto mock_gen = LazyGen([&] {
-    const auto idx_0 = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*ctx.Context), 0uz);
-    const auto idx_i = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*ctx.Context), i);
-    const auto shift = ctx.Builder.CreateInBoundsGEP(arr_ty, self_ptr, {idx_0, idx_i}, "array.iter.elem_ptr");
-    return static_cast<llvm::Value*>(ctx.Builder.CreateLoad(elem_ty, shift, "array.iter.elem"));
-  });
-
-  // Analysis never sees this "gen", so what the frame still owns at each suspension is given here: "self", less the
-  // elements yielded so far, named as an array's parts are ("0", "1", ...). Destroyed there, the frame drops the rest.
+  // What the frame still owns at each suspension is "self", less the elements yielded so far, named as an array's parts
+  // are ("0", "1", ...). Destroyed there, the frame drops the rest.
   auto moved = Vec<Vec<spp::utils::InternedId>>();
   for (auto j = 0uz; j < n; ++j) {
-    i = reverse ? n - 1 - j : j;
+    const auto i = reverse ? n - 1 - j : j;
     moved.push_back({spp::utils::Intern(std::to_string(i))});
-    mock_gen->SetOwnedAtSuspend({{OwnedValue{.Name = SELF_VAR, .Moved = moved}}});
-    mock_gen->Stage11_CodeGen(sm, meta, ctx);
+    YieldWith([&] {
+      const auto idx_0 = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*ctx.Context), 0uz);
+      const auto idx_i = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*ctx.Context), i);
+      const auto shift = ctx.Builder.CreateInBoundsGEP(arr_ty, self_ptr, {idx_0, idx_i}, "array.iter.elem_ptr");
+      return static_cast<llvm::Value*>(ctx.Builder.CreateLoad(elem_ty, shift, "array.iter.elem"));
+    }, sm, meta, ctx, {{OwnedValue{.Name = SELF_VAR, .Moved = moved}}});
   }
 }
 
@@ -1420,14 +1415,12 @@ auto spp::codegen::fn_impls::YieldRaw(
   YieldWith([value] { return value; }, sm, meta, ctx);
 }
 
-auto spp::codegen::fn_impls::LazyGen(
-  Func<llvm::Value*()> make) -> Unique<GenExpressionAst> {
-  return MakeUnique<GenExpressionAst>(nullptr, nullptr, MakeUnique<LazyExpr>(std::move(make)));
-}
-
 auto spp::codegen::fn_impls::YieldWith(
-  Func<llvm::Value*()> make, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void {
-  LazyGen(std::move(make))->Stage11_CodeGen(sm, meta, ctx);
+  Func<llvm::Value*()> make, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx,
+  analyse::utils::drop_utils::OwnedScopes owned) -> void {
+  const auto gen = MakeUnique<GenExpressionAst>(nullptr, nullptr, MakeUnique<LazyExpr>(std::move(make)));
+  meta.Facts->Leaving.Set(*gen, std::move(owned));
+  gen->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::codegen::fn_impls::RawBufData(

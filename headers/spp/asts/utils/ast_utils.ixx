@@ -25,13 +25,12 @@ namespace spp::asts {
     else { return dynamic_cast<T*>(clone); }
   }
 
-  /// "ast.Clone()", standing for "ast" in the scope tree: whatever scope "ast"
-  /// opened is the clone's too, until the clone is analysed again.
+  /// "ast.Clone()", standing for "ast" ("Ast::StandFor").
   template <typename A>
   SPP_ATTR_ALWAYS_INLINE
-  inline auto CloneWithScope(A const &ast) -> Ast* {
+  inline auto CloneFor(A const &ast) -> Ast* {
     auto clone = ast.Clone();
-    if (auto *const scope = ast.GetAstScope(); scope != nullptr) { clone->SetAstScope(*scope); }
+    clone->StandFor(ast);
     return clone.release();
   }
 
@@ -42,10 +41,11 @@ namespace spp::asts {
   SPP_ATTR_ALWAYS_INLINE
   inline auto CloneSharedOf(A const &ast) -> Shared<T> {
     if (auto clone = ast.CloneShared(); clone != nullptr) {
+      clone->StandFor(ast);
       if constexpr (std::derived_from<T, Ast>) { return static_shared_cast<T>(std::move(clone)); }
       else { return dynamic_shared_case<T>(std::move(clone)); }
     }
-    return Shared<T>(CloneAs<T>(CloneWithScope(ast)));
+    return Shared<T>(CloneAs<T>(CloneFor(ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -53,7 +53,7 @@ namespace spp::asts {
   inline auto AstClone(Unique<T> const &ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(CloneWithScope(*ast)));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneFor(*ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -61,7 +61,7 @@ namespace spp::asts {
   inline auto AstClone(Shared<T> const &ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(CloneWithScope(*ast)));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneFor(*ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -69,7 +69,15 @@ namespace spp::asts {
   inline auto AstClone(T *ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(CloneWithScope(*ast)));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneFor(*ast)));
+  }
+
+  /// A second occurrence of "ast" in one body, to be analysed for
+  /// itself: a clone that, at every depth, is a node of its own.
+  SPP_EXP_FUN template <typename T>
+  auto AstDuplicate(T const &ast) -> Unique<T> {
+    const auto _duplicate = DuplicateGuard();
+    return AstClone(&ast);
   }
 
   SPP_EXP_FUN template <typename T>

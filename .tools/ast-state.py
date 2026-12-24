@@ -27,7 +27,7 @@ CODES = {
 }
 
 # Exported from the ast headers, but no part of a node.
-NOT_NODES = re.compile(r"(meta::.*|PackElementCloneGuard|)\.")
+NOT_NODES = re.compile(r"(meta::.*|PackElementCloneGuard|DuplicateGuard|)\.")
 
 CHILD = re.compile(r"(Unique<\w+Ast>|Vec<Unique<\w+Ast>>|Shared<\w+Ast>|Vec<Shared<\w+Ast>>)$")
 CLASS = re.compile(r"SPP_EXP_CLS (?:struct|class)\s+spp::asts::(\w[\w:]*)")

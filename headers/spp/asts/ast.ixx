@@ -12,8 +12,14 @@ use_common(Ast);
 use(spp::analyse::scopes, class Scope);
 
 GCC_BUGZILLA_127346_FORWARD_DECL_GLOBAL_FRAGMENT
+use(spp::asts, struct DuplicateGuard);
 use(spp::asts, struct TokenAst);
 use(spp::asts::meta, struct CompilerMetaData);
+
+namespace spp::asts {
+  /// Which node of the program an ast is ("Ast::GetNodeId").
+  SPP_EXP_CLS using NodeId = std::uint32_t;
+}
 
 /// The base ast for all ast nodes in the tree, using the compiler stages as the
 /// method stage basis. Provides ast position, clone, casting, stringification,
@@ -136,6 +142,16 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// if it is a clone not analysed again: null for an ast that has none.
   SPP_ATTR_NODISCARD auto GetAstScope() const -> Scope*;
 
+  /// Which node this is. A clone that stands for its original
+  /// ("AstClone") has the original's; one that is a second
+  /// occurrence of it ("AstDuplicate") has its own.
+  SPP_ATTR_NODISCARD auto GetNodeId() const -> NodeId;
+
+  /// Make this, a clone of "original", stand for it: the same
+  /// node, with the scope it opened. Not while an "AstDuplicate"
+  /// is cloning.
+  auto StandFor(Ast const &original) -> void;
+
   /// Setter for the internal context from the stage 1 pass.
   auto SetAstCtx(Opt<Ast&> ctx) -> void;
 
@@ -149,6 +165,11 @@ protected:
   /// The scope this ast opened ("GetAstScope").
   Scope *_Scope = nullptr;
 
+private:
+  /// Which node this is ("GetNodeId").
+  NodeId _NodeId;
+
+protected:
   /// Creating a raw Ast isn't allowed, but to be created from its base classes,
   /// the constructor is marked as "protected".
   explicit Ast();
@@ -169,5 +190,17 @@ namespace spp::asts {
     return ast != nullptr ? ast->template To<T>() : nullptr;
   }
 }
+
+/// While one lives, a clone is a second occurrence of its original,
+/// at every depth ("AstDuplicate").
+SPP_EXP_CLS struct spp::asts::DuplicateGuard {
+  DuplicateGuard();
+  ~DuplicateGuard();
+  DuplicateGuard(DuplicateGuard const &) = delete;
+  auto operator=(DuplicateGuard const &) -> DuplicateGuard& = delete;
+
+private:
+  bool _Outer;
+};
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::Ast)

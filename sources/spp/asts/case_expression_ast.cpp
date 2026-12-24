@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.case_utils;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
@@ -139,8 +140,6 @@ auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {
   c->LoweredFromIsExpr = LoweredFromIsExpr;
   c->LoweredFromTryOperator = LoweredFromTryOperator;
   c->ValueDiscarded = ValueDiscarded;
-  c->_KeepsTemporaryOnFallThrough = _KeepsTemporaryOnFallThrough;
-  c->_Drops = _Drops;
   c->_WrittenCond = AstClone(_WrittenCond);
   c->_SubjectLet = AstClone(_SubjectLet);
   return c;
@@ -206,7 +205,6 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   // it is in. Nothing takes a branch's value when nothing takes
   // the "case"'s.
   for (auto const &branch : Branches) {
-    branch->SetDropsBindings(not LoweredFromIsExpr);
     if (ValueDiscarded) { expr_utils::MarkValueDiscarded(*branch->Body); }
 
     // Check the "else" branch is the last branch (also checks
@@ -333,7 +331,7 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
     meta.ClearAssignmentTarget();
     _SubjectLet->Stage8_CheckMemory(sm, meta);
   }
-  if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) { LogicalExpressionAst::MarkCondition(*Cond); }
+  if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) { LogicalExpressionAst::MarkCondition(*Cond, meta); }
   Cond->Stage8_CheckMemory(sm, meta);
   // A subject a branch takes stays in the frame: the branch's
   // bindings read it, and what it holds loans of stays locked.
@@ -357,15 +355,8 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
 
   auto const &branches = Branches;
   auto const &coverage = plan.Coverage;
-  // A temporary the "case" is over ("case mk() of") is held by
-  // nothing once a path out of it does not take it: a branch that
-  // keeps it drops it at its end (or where it is left early), and
-  // so does falling through every branch.
   const auto temporary = subject == nullptr and drop_utils::IsTemporary(*Cond, sm, meta);
-  for (auto const &[i, branch] : branches | genex::views::enumerate) {
-    branch->SetKeepsTemporary(temporary and coverage.Reachable[i] and plan.Edges.OnMatch[i] == SubjectOnMatch::kKeep);
-  }
-  _KeepsTemporaryOnFallThrough = temporary and coverage.FallsThrough;
+  auto drops = body_facts::CaseDrops{.KeepsTemporary = temporary and coverage.FallsThrough};
 
   // Validate the memory state across all branches (also calls
   // stage 8 from within).
@@ -375,10 +366,20 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
     meta.CaseSubject = subject;
     // An "is" never takes its subject on a match: its bindings are
     // views of it, which the subject's owner keeps owning.
-    _Drops.FallThrough = case_utils::ValidateInconsistentMemory(
-      *this, branches, coverage, FromPtr(subject != nullptr and not LoweredFromIsExpr ? &plan.Edges : nullptr),
-      condition.Declared(), LogicalExpressionAst::HeldWhenTrue(*Cond), sm, meta);
+    drops.FallThrough = case_utils::ValidateInconsistentMemory(
+      *this, coverage, FromPtr(subject != nullptr and not LoweredFromIsExpr ? &plan.Edges : nullptr),
+      condition.Declared(), LogicalExpressionAst::HeldWhenTrue(*Cond, meta), sm, meta);
   }
+
+  // A temporary the "case" is over ("case mk() of") is held by
+  // nothing once a path out of it does not take it: a branch that
+  // keeps it drops it at its end (or where it is left early), and
+  // so does falling through every branch.
+  for (auto const &[i, branch] : branches | genex::views::enumerate) {
+    meta.Facts->Branches.Edit(*branch).KeepsTemporary =
+      temporary and coverage.Reachable[i] and plan.Edges.OnMatch[i] == SubjectOnMatch::kKeep;
+  }
+  meta.Facts->Cases.Set(*this, std::move(drops));
 }
 
 auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
@@ -411,8 +412,9 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   if (auto const &plan = Plan(sm, meta); plan.ReadsSubject) {
     subject_ptr = codegen::BindSubjectValue(plan, llvm_cond, ctx);
   }
-  const auto keeps_temporary = _KeepsTemporaryOnFallThrough or genex::any_of(
-    Branches, [](auto const &branch) { return branch->KeepsTemporary(); });
+  auto const &drops = meta.Facts->Cases.Of(*this);
+  const auto keeps_temporary = drops.KeepsTemporary or genex::any_of(
+    Branches, [&](auto const &branch) { return meta.Facts->Branches.Of(*branch).KeepsTemporary; });
   if (keeps_temporary and subject_ptr == nullptr and llvm_cond != nullptr) {
     subject_ptr = codegen::LlvmEntrySpill(llvm_cond, "case.temporary", ctx);
   }
@@ -521,10 +523,10 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     if (not ctx.Builder.GetInsertBlock()->hasTerminator()) {
       if (is_expr or not falls_through) { ctx.Builder.CreateUnreachable(); }
       else {
-        if (_KeepsTemporaryOnFallThrough and subject_ptr != nullptr) {
+        if (drops.KeepsTemporary and subject_ptr != nullptr) {
           codegen::EmitDrop(*subject_ref, subject_ptr, sm, meta, ctx);
         }
-        codegen::EmitOuterDrops(_Drops.FallThrough, *this, sm, meta, ctx);
+        codegen::EmitOuterDrops(drops.FallThrough, *this, sm, meta, ctx);
         ctx.Builder.CreateBr(case_end_bb);
       }
     }

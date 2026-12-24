@@ -30,12 +30,6 @@ SPP_EXP_CLS struct spp::asts::AssignmentStatementAst final : StatementAst {
   /// The values on the right-hand-side.
   Vec<Unique<ExpressionAst>> Rhs;
 
-  /// An assignment can overwrite an owned value currently stored, so track it
-  /// for "drop" injection. Nullopt per slot where no overwrite takes place.
-  struct {
-    Vec<Opt<analyse::utils::drop_utils::OwnedValue>> Overwrite;
-  } _Drops;
-
   AssignmentStatementAst(
     decltype(Lhs) &&lhs,
     decltype(TokAssign) &&tok_assign,
@@ -67,9 +61,6 @@ SPP_EXP_CLS struct spp::asts::AssignmentStatementAst final : StatementAst {
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:
-  /// Whether target "i" drops the value it held before the store.
-  SPP_ATTR_NODISCARD auto _DropsOldAt(std::size_t i) const -> bool;
-
   /// Bind target "i" (and its type) into the meta data, for the value
   /// assigned to it to read.
   auto _BindTarget(
@@ -85,8 +76,8 @@ private:
   auto _CheckValueMemory(
     std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void;
 
-  /// Check that target "i" can be written over, recording the drop of what it
-  /// held, and mark it initialised.
+  /// Check that target "i" can be written over, and mark it initialised.
+  /// Returns what it held, to be dropped: none if nothing owned.
   auto _CheckTargetMemory(
-    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) -> void;
+    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> Opt<analyse::utils::drop_utils::OwnedValue>;
 };

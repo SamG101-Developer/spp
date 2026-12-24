@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.type_predicates;
@@ -96,16 +97,7 @@ auto spp::asts::CoroutinePrototypeAst::_CloneWithImpl(
     AstClone(ReturnType),
     std::move(impl));
   _CloneStateInto(*ast, with_body);
-  ast->_OwnedAtStart = _OwnedAtStart;
   return ast;
-}
-
-auto spp::asts::CoroutinePrototypeAst::Stage8_AfterParams(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Calling a coroutine stores its parameters and parks before the body runs (generators are lazy), so a generator
-  // dropped unresumed is destroyed here, owning every parameter it took by value.
-  IMPORT_UTILS;
-  _OwnedAtStart = drop_utils::OwnedAtSuspend(*this, sm, meta);
 }
 
 auto spp::asts::CoroutinePrototypeAst::_BeforeBody(
@@ -163,9 +155,9 @@ auto spp::asts::CoroutinePrototypeAst::_EmitBody(
   }
 
   // Destroyed before it was ever resumed, the frame still owns every parameter it took by value, so its destroy
-  // edge drops them ("_OwnedAtStart") before the frame's cleanup.
+  // edge drops them ("BodyFacts::OwnedAtStart") before the frame's cleanup.
   codegen::EmitGenStart(
-    *meta.LlvmGenerator, [&] { codegen::EmitSuspendDestroy(_OwnedAtStart, *this, sm, meta, ctx); }, ctx);
+    *meta.LlvmGenerator, [&] { codegen::EmitSuspendDestroy(meta.Facts->OwnedAtStart, *this, sm, meta, ctx); }, ctx);
 
   // An abstract coroutine has no body to run.
   if (not AbstractAnnotation) { Impl->Stage11_CodeGen(sm, meta, ctx); }
@@ -186,7 +178,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
     TypeRef::ForKindCheck(*ret_type_sym, *sm.CurrentScope), *sm.CurrentScope)
     ? Nullopt
     : Opt<unsigned>(codegen::GetPhysicalFieldIndex(*ret_type_sym->LlvmInfo, 0));
-  codegen::EmitOwnedDrops(*sm.CurrentScope, _Drops.End, *this, sm, meta, ctx);
+  codegen::EmitOwnedDrops(*sm.CurrentScope, meta.Facts->End, *this, sm, meta, ctx);
   codegen::EmitGenEpilogue(*meta.LlvmGenerator, handle_field, ctx);
 }
 

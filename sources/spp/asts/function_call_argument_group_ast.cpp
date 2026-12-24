@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.borrows;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
@@ -412,7 +413,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     if (arg->Conv != nullptr or (receiver_self != nullptr and receiver_self->Conv != nullptr)) {
       if (auto const *const postfix = arg->Val->To<PostfixExpressionAst>(); postfix != nullptr) {
         if (auto *const field = postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()) {
-          field->ReadByBorrow = true;
+          meta.Facts->ReadByBorrow.Mark(*field);
         }
       }
     }
@@ -493,8 +494,8 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       if (arg_conv != ConventionTag::MOV) {
         // A borrowed temporary is held by nothing once the call is done, so its statement drops it. A field borrowed
         // off one ("&mk().a") is part of the temporary its read makes, which is dropped whole.
-        arg->DropsTemporary = drop_utils::FieldReadOffTemporary(*arg->Val, sm, meta) == nullptr
-          and drop_utils::IsTemporary(*arg->Val, sm, meta);
+        if (drop_utils::FieldReadOffTemporary(*arg->Val, sm, meta) == nullptr
+          and drop_utils::IsTemporary(*arg->Val, sm, meta)) { meta.Facts->BorrowedTemporaries.Mark(*arg); }
         const auto is_mut = arg_conv == ConventionTag::MUT or own_exclusive;
         const auto borrowed = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope);
         borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, sm);

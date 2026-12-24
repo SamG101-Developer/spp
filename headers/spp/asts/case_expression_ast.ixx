@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.case_expression_ast;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
@@ -61,12 +60,6 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   /// discarded, and dropped as that ("expr_utils::DiscardValue").
   bool ValueDiscarded = false;
 
-  /// Record the drops that need to take place when no branches match. This is
-  /// only applicable for non-exhaustive "case of" blocks.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> FallThrough;
-  } _Drops;
-
   CaseExpressionAst(
     decltype(TokCase) &&tok_case,
     decltype(Cond) &&cond,
@@ -121,10 +114,6 @@ private:
   Shared<TypeAst> _AgreedType;
   Shared<TypeRef> _AgreedRef;
   Shared<VariableSymbol> _SubjectValue;
-
-  /// The "case" is over a temporary that falling through every
-  /// branch keeps, so it is dropped on that path.
-  bool _KeepsTemporaryOnFallThrough = false;
 
   /// The subject as written, while "_SubjectLet" holds it and "Cond"
   /// names that. Printed in place of "Cond", and analysed again from.

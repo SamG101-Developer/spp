@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.drop_utils;
@@ -165,7 +166,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->_FoldCallee = _FoldCallee;
   ast->_FoldTemps = AstCloneVec(_FoldTemps);
   ast->_FoldUnconsumed = _FoldUnconsumed;
-  ast->_Drops = _Drops;
   ast->_OpenFolded = AstCloneVec(_OpenFolded);
   ast->_OpenFoldType = _OpenFoldType;
   ast->_FoldIsVoid = _FoldIsVoid;
@@ -566,7 +566,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
         state.MovedBy(*this);
       }
     }
-    _Drops.Fold = std::move(fold_drops);
+    meta.Facts->Ends.Set(*this, std::move(fold_drops));
     for (auto const &name : _OpenFolded) {
       auto *const sym = sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
       const auto borrows = genex::any_of(FnArgGroup->GetAllArgs(), [&](auto const *const arg) {
@@ -635,7 +635,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     for (auto const &temp : _FoldTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
     auto results = Vec<llvm::Value*>();
     for (auto const &ast : _FoldedAsts) { results.emplace_back(AstClone(ast)->Stage11_CodeGen(sm, meta, ctx)); }
-    codegen::EmitOuterDrops(_Drops.Fold, *this, sm, meta, ctx);
+    codegen::EmitOuterDrops(meta.Facts->Ends.Of(*this), *this, sm, meta, ctx);
 
     // A fold of a function returning "Void" is "Void" itself ("_FoldIsVoid"), not a tuple of them.
     const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();

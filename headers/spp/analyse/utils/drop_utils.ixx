@@ -39,7 +39,7 @@ namespace spp::analyse::utils::drop_utils {
   };
 
   /// Add "drops" to a construct's drops at one of its edges ("into", one
-  /// of the lists in its "_Drops": a join's, after the construct's own
+  /// of the lists in its facts: a join's, after the construct's own
   /// Stage 8 recorded its), newest first.
   SPP_EXP_FUN auto AddDrops(
     Vec<OwnedValue> &into, Vec<OwnedValue> drops) -> void;
@@ -261,7 +261,7 @@ namespace spp::analyse::utils::drop_utils {
   /// The field read ending "expr" when "expr" is a chain of field reads
   /// that starts at a temporary ("mk().a", "mk().a.b"), or none. The
   /// temporary owns what the chain reads: the first read makes it and
-  /// drops what is left of it as the statement ends ("DropsReceiverRest"),
+  /// drops what is left of it as the statement ends ("BodyFacts::ReceiverRests"),
   /// so a value only borrowed or discarded there is no temporary of its
   /// own ("ReadByBorrow").
   SPP_EXP_FUN auto FieldReadOffTemporary(

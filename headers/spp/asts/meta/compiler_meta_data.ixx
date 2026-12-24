@@ -13,6 +13,7 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::analyse::utils::body_facts, struct BodyFacts);
 use(spp::analyse::utils::type_join, class TypeJoin);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
@@ -201,6 +202,10 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// is not reset on a restore, so persists throughout all save/
   /// restore operations on "meta" during analysis.
   Scope *EnclosingFnScope;
+
+  /// What is worked out about the surrounding function's body,
+  /// from Stage 8. A closure's is its function's.
+  BodyFacts *Facts;
 
   /// The keyword of the surrounding function ("fun", "cor"), which
   /// errors about a "ret" or "gen" in the wrong kind point at.
@@ -427,7 +432,7 @@ private:
 
   /// Snapshot the current values into the history, making them
   /// "restorable": the light ones, and with "heavy" the function
-  /// context too ("EnclosingFn*", "ClosureRetJoin"). Only through
+  /// context too ("EnclosingFn*", "Facts", "ClosureRetJoin"). Only through
   /// a "MetaGuard", so a raised error unwinds it, and the same
   /// "heavy" reaches both.
   SPP_ATTR_HOT auto Save(bool heavy) -> void;

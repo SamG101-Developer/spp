@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.default_values;
 import spp.analyse.utils.mem_utils;
@@ -211,7 +212,9 @@ auto spp::asts::ClassAttributeAst::Stage8_CheckMemory(
   IMPORT_UTILS;
   if (DefaultVal == nullptr) { return; }
   const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
-  const auto _meta_guard = MetaGuard(meta);
+  auto facts = body_facts::BodyFacts();
+  const auto _meta_guard = MetaGuard(meta, true);
+  meta.Facts = &facts;
   meta.DefaultValueScope = sm.CurrentScope;
   DefaultVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(

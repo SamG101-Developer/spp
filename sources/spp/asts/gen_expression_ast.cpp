@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.default_values;
 import spp.analyse.utils.drop_utils;
@@ -85,7 +86,6 @@ auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(Expr));
   g->_GenType = AstClone(_GenType);
   g->_YieldRef = _YieldRef;
-  g->_OwnedAtSuspend = _OwnedAtSuspend;
   return g;
 }
 
@@ -222,7 +222,7 @@ auto spp::asts::GenExpressionAst::Stage8_CheckMemory(
 
   // Once the yielded value has gone, what is still owned is the
   // frame's to drop should the coroutine be destroyed here.
-  const auto record_owned = [&] { _OwnedAtSuspend = drop_utils::OwnedAtSuspend(*this, sm, meta); };
+  const auto record_owned = [&] { meta.Facts->Leaving.Set(*this, drop_utils::OwnedAtSuspend(*this, sm, meta)); };
 
   // If there is no expression, then now ork needs to be
   // done.
@@ -264,11 +264,6 @@ auto spp::asts::GenExpressionAst::Diverges(
   return meta.EnclosingFnFlavour != nullptr and meta.EnclosingFnKind == meta::FnKind::kOnce;
 }
 
-auto spp::asts::GenExpressionAst::SetOwnedAtSuspend(
-  analyse::utils::drop_utils::OwnedScopes owned) -> void {
-  _OwnedAtSuspend = std::move(owned);
-}
-
 auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
@@ -292,19 +287,21 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
     llvm_yield_val = codegen::CoerceToSlot(llvm_yield_val, *_YieldRef, expr_ref, sm, "gen.yield.coerce", ctx);
   }
 
+  auto const &owned = meta.Facts->Leaving.Of(*this);
+
   // A "GenOnce" hands the value back, and carries on when its caller is done
   // with it: what it still owns is dropped as a return would drop it, leaving
   // each scope out to the coroutine's ("ret" in a coroutine ends its body).
   if (Diverges(sm, meta)) {
     codegen::EmitOnceYield(*meta.LlvmGenerator, llvm_yield_val, ctx);
-    return RetStatementAst::EmitReturn(Nullopt, nullptr, *this, sm, meta, ctx, _OwnedAtSuspend);
+    return RetStatementAst::EmitReturn(Nullopt, nullptr, *this, sm, meta, ctx, owned);
   }
 
   // Destroying the frame here leaves every scope out to the
   // coroutine's, running and dropping what each still holds.
   return codegen::EmitGenYield(
     *meta.LlvmGenerator, llvm_yield_val,
-    [&] { codegen::EmitSuspendDestroy(_OwnedAtSuspend, *this, sm, meta, ctx); }, ctx);
+    [&] { codegen::EmitSuspendDestroy(owned, *this, sm, meta, ctx); }, ctx);
 }
 
 auto spp::asts::GenExpressionAst::InferTypeRef(

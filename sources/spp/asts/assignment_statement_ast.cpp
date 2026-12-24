@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.borrows;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.drop_utils;
@@ -73,12 +74,10 @@ auto spp::asts::AssignmentStatementAst::PosEnd() const -> std::size_t {
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto a = MakeUnique<AssignmentStatementAst>(
+  return MakeUnique<AssignmentStatementAst>(
     AstCloneVec(Lhs),
     AstClone(TokAssign),
     AstCloneVec(Rhs));
-  a->_Drops = _Drops;
-  return a;
 }
 
 /// [CHECKED]
@@ -162,20 +161,12 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Create the manually injecting drop list to be defaulted to "Nullopt" (ie no
-  // manual dropping needed) for the number of elements being assigned.
-  _Drops.Overwrite.assign(Lhs.size(), Nullopt);
-
   // Because we support "a, b = b, a", every right-hand-side value is verified
   // before any left-hand-side target is.
   for (auto i = 0uz; i < Rhs.size(); ++i) { _CheckValueMemory(i, sm, meta); }
-  for (auto i = 0uz; i < Lhs.size(); ++i) { _CheckTargetMemory(i, sm, meta); }
-}
-
-auto spp::asts::AssignmentStatementAst::_DropsOldAt(
-  const std::size_t i) const -> bool {
-  // The ith target drops the value it held if Stage 8 recorded one there.
-  return i < _Drops.Overwrite.size() and _Drops.Overwrite[i].has_value();
+  auto drops = analyse::utils::body_facts::AssignmentDrops();
+  for (auto i = 0uz; i < Lhs.size(); ++i) { drops.Overwrite.emplace_back(_CheckTargetMemory(i, sm, meta)); }
+  meta.Facts->Assignments.Set(*this, std::move(drops));
 }
 
 /// [CHECKED]
@@ -259,8 +250,10 @@ auto spp::asts::AssignmentStatementAst::_CheckValueMemory(
 }
 
 auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
-  const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const
+  -> Opt<analyse::utils::drop_utils::OwnedValue> {
   IMPORT_UTILS;
+  auto old = Opt<drop_utils::OwnedValue>();
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   auto &lhs_expr = *Lhs[i];
   auto *const lhs_sym = sm.CurrentScope->FindVarSymbolOutermost(lhs_expr).first;
@@ -281,7 +274,7 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
     mem_utils::ValidateSymbolMemory(
       lhs_expr, *TokAssign, sm, meta,
       {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false, .IsPlaceWritten = true});
-    _Drops.Overwrite[i] = drop_utils::OwnedBeforeWrite(FromPtr(lhs_sym), lhs_expr, sm, meta);
+    old = drop_utils::OwnedBeforeWrite(FromPtr(lhs_sym), lhs_expr, sm, meta);
 
     // Writing something that is no place (a temporary's attribute) puts nothing
     // back.
@@ -298,7 +291,7 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
         borrows::RaiseIfConflictedUse(*borrow_sym, *sm.CurrentScope);
       }
     }
-    _Drops.Overwrite[i] = drop_utils::OwnedBeforeWrite(Nullopt, lhs_expr, sm, meta);
+    old = drop_utils::OwnedBeforeWrite(Nullopt, lhs_expr, sm, meta);
   }
 
   // Otherwise, resolve the moved identifier's memory status to the
@@ -318,7 +311,7 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
         *lhs_sym->Name, *TokAssign,
         *(state.AstInitialization != nullptr ? state.AstInitialization : state.AstMoved), "immutable sym"));
 
-    _Drops.Overwrite[i] = drop_utils::OwnedOnPath(*lhs_sym, state, *sm.CurrentScope, *this, sm, meta);
+    old = drop_utils::OwnedOnPath(*lhs_sym, state, *sm.CurrentScope, *this, sm, meta);
     state.InitializedBy(*this);
 
     // A holder moved in whole ("x = c", "x = (c, 1)") hands its loans to the
@@ -333,12 +326,16 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
     const auto rhs_outermost = sm.CurrentScope->FindVarSymbolOutermost(*Rhs[i]).first;
     borrows::EnforceBorrowsOutliveHolder(*lhs_sym, FromPtr(rhs_outermost), *this, sm);
   }
+  return old;
 }
 
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
+
+  // What Stage 8 found each target still holds.
+  auto const &drops = meta.Facts->Assignments.Of(*this);
 
   // Use a 2-pass system to ensure that "a, b = b, a" is supported and doesn't
   // clobber the values being reused. Firstly generate all the right-hand-side
@@ -352,7 +349,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
     // Built straight into the target's slot only when it is the one target:
     // with more, a later value may still read that target. Optimization.
     auto const *const id = Lhs[i]->To<IdentifierAst>();
-    if (Lhs.size() == 1 and id != nullptr and not _DropsOldAt(i)) {
+    if (Lhs.size() == 1 and id != nullptr and not drops.Overwrite[i].has_value()) {
       meta.LlvmAssignmentTarget = sm.CurrentScope->FindVarSymbol(FromPtr(id))->LlvmInfo->Alloca;
     }
 
@@ -387,11 +384,10 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
 
     // Emit a drop if we are overwriting a value that needs the drop (value,
     // field or under a borrow).
-    if (_DropsOldAt(i)) {
-      auto const &old = *_Drops.Overwrite[i];
+    if (auto const &old = drops.Overwrite[i]; old.has_value()) {
       codegen::EmitDrop(
         Lhs[i]->InferTypeRef(sm, meta).WithoutConvention(), llvm_lhs_locs[i],
-        sm, meta, ctx, old.Moved, old.TakenApart);
+        sm, meta, ctx, old->Moved, old->TakenApart);
     }
     ctx.Builder.CreateStore(llvm_rhs_vals[i], llvm_lhs_locs[i]);
 

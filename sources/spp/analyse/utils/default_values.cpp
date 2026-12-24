@@ -64,11 +64,11 @@ auto spp::analyse::utils::default_values::AnalyseDefault(
   own_scope.IsDefaultValue = true;
   auto tm = sm.NewManagerAt(own_scope);
 
-  auto value = asts::AstClone(&written);
+  auto value = asts::AstDuplicate(written);
   value->Stage7_AnalyseSemantics(tm, meta);
   if (own_scope.Children.empty() and own_scope.LetBindings.empty()) { return value; }
 
-  value = CallOfClosure(asts::AstClone(&written));
+  value = CallOfClosure(asts::AstDuplicate(written));
   value->Stage7_AnalyseSemantics(tm, meta);
   return value;
 }

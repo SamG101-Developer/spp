@@ -17,8 +17,16 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
+namespace spp::asts {
+  /// Whether an "AstDuplicate" is cloning ("DuplicateGuard").
+  static auto duplicating = false;
+}
+
 SPP_MOD_BEGIN
 spp::asts::Ast::Ast() {
+  // Never reset: some nodes (the common types) outlive a compile.
+  static auto next_id = NodeId(0);
+  _NodeId = next_id++;
   spp::utils::stats::Bump(spp::utils::stats::Counter::AstNodesCreated);
 }
 
@@ -59,6 +67,26 @@ auto spp::asts::Ast::GetAstCtx() const -> Ast* {
 auto spp::asts::Ast::GetAstScope() const -> Scope* {
   // Scope getter.
   return _Scope;
+}
+
+auto spp::asts::Ast::GetNodeId() const -> NodeId {
+  // Node id getter.
+  return _NodeId;
+}
+
+auto spp::asts::Ast::StandFor(Ast const &original) -> void {
+  // A second occurrence is analysed for itself.
+  if (duplicating) { return; }
+  _NodeId = original._NodeId;
+  if (original._Scope != nullptr) { _Scope = original._Scope; }
+}
+
+spp::asts::DuplicateGuard::DuplicateGuard() :
+  _Outer(std::exchange(duplicating, true)) {
+}
+
+spp::asts::DuplicateGuard::~DuplicateGuard() {
+  duplicating = _Outer;
 }
 
 auto spp::asts::Ast::SetAstCtx(const Opt<Ast&> ctx) -> void {

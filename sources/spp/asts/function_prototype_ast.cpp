@@ -12,6 +12,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
@@ -35,6 +36,7 @@ import spp.asts.function_implementation_ast;
 import spp.asts.function_implementation_lowered_ast;
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
+import spp.asts.function_parameter_optional_ast;
 import spp.asts.function_parameter_self_ast;
 import spp.asts.function_parameter_variadic_ast;
 import spp.asts.generic_argument_ast;
@@ -593,6 +595,7 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // its body ("_EmitBody") and end ("_EmitEpilogue") in the body's context. Put back when the body is done.
   {
     const auto _meta_guard = MetaGuard(meta, true);
+    meta.Facts = _Facts.get();
     _EmitPrologue(sm, meta, ctx);
     FnParamGroup->Stage11_CodeGen(sm, meta, ctx);
     GnParamGroup->Stage11_CodeGen(sm, meta, ctx);
@@ -629,7 +632,7 @@ auto spp::asts::FunctionPrototypeAst::_EmitEpilogue(
     }
     return;
   }
-  codegen::EmitOwnedDrops(*sm.CurrentScope, _Drops.End, *this, sm, meta, ctx);
+  codegen::EmitOwnedDrops(*sm.CurrentScope, _Facts->End, *this, sm, meta, ctx);
   if (not ctx.Builder.GetInsertBlock()->hasTerminator()) { codegen::EmitFnReturn(nullptr, ctx); }
 }
 
@@ -707,10 +710,10 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
     ERR_ARGS(
       *AbstractAnnotation, *Impl->Members.front(), "an '!abstract_method' method", "abstract methods aren't callable"));
 
-  // Analyse the generic parameter group, and the parameter
-  // group.
-  for (auto const &p : FnParamGroup->GetNonSelfParams()) {
-    p->Stage6_PreAnalyseSemantics(sm, meta);
+  // An instance's defaults, against its own types; a declared
+  // function's are done ("AnalysePendingDefaults").
+  if (_NonGnImpl != this) {
+    for (auto *const param : FnParamGroup->GetOptionalParams()) { param->AnalyseDefault(sm, meta); }
   }
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
 
@@ -744,16 +747,16 @@ auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage8_AfterParams(
-  ScopeManager &, CompilerMetaData &) -> void {
-  // A subroutine has nothing to record at its start.
-}
-
 auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
+  _Facts = MakeUnique<body_facts::BodyFacts>();
+  meta.Facts = _Facts.get();
   FnParamGroup->Stage8_CheckMemory(sm, meta);
-  Stage8_AfterParams(sm, meta);
+
+  // Calling a coroutine stores its parameters and parks before the
+  // body runs, so one dropped unresumed is destroyed there.
+  if (IsCoroutine()) { _Facts->OwnedAtStart = drop_utils::OwnedAtSuspend(*this, sm, meta); }
   Impl->Stage8_CheckMemory(sm, meta);
 
   // A function whose body is not written in S++ is exempt: an
@@ -763,7 +766,7 @@ auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   // parameters, so there is nothing to hold to the rule.
   if (BuiltinAnnotation == nullptr and FfiAnnotation == nullptr and AbstractAnnotation == nullptr
     and not Impl->Diverges(sm, meta)) {
-    _Drops.End = drop_utils::EndRegion(*sm.CurrentScope, *Impl, sm, meta);
+    _Facts->End = drop_utils::EndRegion(*sm.CurrentScope, *Impl, sm, meta);
   }
 }
 
@@ -1009,7 +1012,6 @@ auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
   ast.InlineAnnotation = InlineAnnotation;
   ast.Visibility = Visibility;
   ast._LlvmFn = _LlvmFn;
-  ast._Drops = _Drops;
   for (auto const &a : ast.Annotations) { a->SetAstCtx(ast); }
 }
 
@@ -1169,9 +1171,7 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingDefaults(
     auto meta = CompilerMetaData();
     meta.CurrentStage = CompilerStage::kAnalyseSemantics;
     meta.IsTestHarness = is_test_harness;
-    for (auto const &p : proto->FnParamGroup->GetNonSelfParams()) {
-      p->Stage6_PreAnalyseSemantics(tm, meta);
-    }
+    for (auto *const param : proto->FnParamGroup->GetOptionalParams()) { param->AnalyseDefault(tm, meta); }
   }
 }
 

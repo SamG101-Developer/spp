@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.inner_scope_expression_ast;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.inner_scope_ast;
@@ -46,14 +45,6 @@ SPP_EXP_CLS struct spp::asts::InnerScopeExpressionAst : PrimaryExpressionAst {
 
   static auto NewEmpty() -> Unique<InnerScopeExpressionAst>;
 
-  /// An inner scope records owned values that need to be dropped at the end of
-  /// the scope, and the temporaries that each statement introduces and need to
-  /// be dropped at the end of the statement (but in this scope).
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> End;
-    Vec<Vec<analyse::utils::drop_utils::OwnedValue>> StatementTemporaries;
-  } _Drops;
-
   InnerScopeExpressionAst(
     decltype(TokL) &&tok_l,
     decltype(Members) &&members,
@@ -96,14 +87,7 @@ SPP_EXP_CLS struct spp::asts::InnerScopeExpressionAst : PrimaryExpressionAst {
   /// on entering its scope, in every walk.
   auto SetBoundOnEntry(Vec<Shared<VariableSymbol>> bound) -> void;
 
-  /// Member "i" makes a temporary whose value goes nowhere: it is
-  /// dropped once made ("expr_utils::DiscardValue").
-  auto SetDropsDiscarded(std::size_t i) -> void;
-
 protected:
   /// See "SetBoundOnEntry".
   Vec<Shared<VariableSymbol>> _BoundOnEntry;
-
-  /// Per member, whether its value is a temporary dropped once made.
-  Vec<bool> _DropsDiscarded;
 };

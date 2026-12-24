@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
@@ -231,7 +232,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   // A member read off another member's value ("mk().a.b") leaves the inner read no end of a chain.
   auto const *const field = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
   if (auto *const inner = field != nullptr ? _InnerFieldRead() : nullptr; inner != nullptr) {
-    inner->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->ReadOnwards = true;
+    meta.Facts->ReadOnwards.Mark(*inner->Op);
   }
 
   // A dereference copies out of the borrow its lhs produced, so the value this expression is being assigned to holds
@@ -245,7 +246,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
     if (Lhs != nullptr) { Lhs->Stage8_CheckMemory(sm, meta); }
   }
 
-  if (field != nullptr and not field->ReadOnwards) { _TakeFieldsOffTemporary(sm, meta); }
+  if (field != nullptr and not meta.Facts->ReadOnwards.Has(*field)) { _TakeFieldsOffTemporary(sm, meta); }
 
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = Lhs.get();
@@ -275,8 +276,7 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
   auto path = Vec<regions::PlaceStep>();
   auto *first = this;
   for (auto *at = this; at != nullptr; at = at->_InnerFieldRead()) {
-    auto *const read = at->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
-    read->DropsReceiverRest = Nullopt;
+    auto const *const read = at->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
     path.insert(path.begin(), regions::PlaceStep{.Name = read->Name->NameId()});
     first = at;
   }
@@ -294,18 +294,17 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
   if (auto *const fwd_call = first_read->GetFwdReceiver(); fwd_call != nullptr) {
     if (auto const *const call = fwd_call->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
       for (auto *const arg : call->FnArgGroup->GetKeywordArgs()) {
-        if (arg->Name->Val == "self") { arg->DropsTemporary = true; }
+        if (arg->Name->Val == "self") { meta.Facts->BorrowedTemporaries.Mark(*arg); }
       }
     }
     return;
   }
-  auto &rest = first->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->DropsReceiverRest;
-  const auto read_by_borrow = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->ReadByBorrow;
-  if (read_by_borrow or not InferTypeRef(sm, meta).IsMoveOnly()) {
-    rest = Vec<Vec<spp::utils::InternedId>>();
+  auto &rests = meta.Facts->ReceiverRests;
+  if (meta.Facts->ReadByBorrow.Has(*Op) or not InferTypeRef(sm, meta).IsMoveOnly()) {
+    rests.Set(*first->Op, {});
     return;
   }
-  rest = Vec<Vec<spp::utils::InternedId>>{path | genex::views::transform(&regions::PlaceStep::Name) | genex::to<Vec>()};
+  rests.Set(*first->Op, {path | genex::views::transform(&regions::PlaceStep::Name) | genex::to<Vec>()});
   const auto field_name = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->Name;
   drop_utils::RaiseIfPathStrandsDestructor(
     first->Lhs->InferTypeRef(sm, meta).WithoutConvention(), path, *field_name, *this, sm, meta);
