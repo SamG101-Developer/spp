@@ -11,53 +11,32 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.async_utils;
 import spp.analyse.utils.common_errors;
-import spp.analyse.utils.expr_utils;
-import spp.asts.closure_expression_ast;
 import spp.asts.closure_expression_capture_ast;
-import spp.asts.closure_expression_capture_group_ast;
-import spp.asts.closure_expression_parameter_and_capture_group_ast;
-import spp.asts.convention_ast;
-import spp.asts.convention_mut_ast;
-import spp.asts.convention_ref_ast;
 import spp.asts.expression_ast;
-import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
-import spp.asts.function_call_argument_positional_ast;
-import spp.asts.function_parameter_ast;
-import spp.asts.function_parameter_group_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
-import spp.asts.literal_ast;
-import spp.asts.local_variable_single_identifier_alias_ast;
-import spp.asts.object_initializer_argument_group_ast;
-import spp.asts.object_initializer_argument_keyword_ast;
-import spp.asts.object_initializer_ast;
+import spp.asts.let_statement_initialized_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
-import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.statement_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
-import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_alloca;
-import spp.codegen.llvm_type;
-import spp.lex.lexer;
 import spp.lex.tokens;
-import spp.parse.parser_spp;
 import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
@@ -84,7 +63,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Clone() const -> Unique<Ast> {
   auto ast = MakeUnique<UnaryExpressionOperatorAsyncAst>(
     AstClone(TokAsync));
   ast->_TransformedFn = AstClone(_TransformedFn);
-  ast->_TypedOperand = AstClone(_TypedOperand);
   ast->_FutType = _FutType;
   return ast;
 }
@@ -104,174 +82,96 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   //
   IMPORT_UTILS;
 
-  // The operand is analysed on a copy, in a scope of its own,
-  // only to type the future.
-  SPP_ASSERT(WrittenOperand != nullptr);
-  _TypedOperand = AstClone(WrittenOperand);
-  {
-    auto scope_name = ScopeBlockName::FromParts("async-operand", {}, WrittenOperand->PosStart());
-    const auto _scope_guard = sm.Open(std::move(scope_name), *this);
-    _TypedOperand->Stage7_AnalyseSemantics(sm, meta);
-    common_errors::RequirePrimary(*_TypedOperand, sm);
-  }
-
   // Check that the right-hand-side to the "async" keyword is
-  // a function call ast. This blocks things like "async 123"
-  // before any downstream errors occur.
-  const auto rhs = _TypedOperand->To<PostfixExpressionAst>();
-  const auto rhs_fn_call = rhs != nullptr
-    ? rhs->Op->To<PostfixExpressionOperatorFunctionCallAst>()
-    : nullptr;
-
-  RaiseIf<SppAsyncTargetNotFunctionCallError>(
-    rhs_fn_call == nullptr,
-    ERR_ARGS(*TokAsync, *WrittenOperand));
-  rhs_fn_call->MarkAsAsync(*this);
-
-  // "async f(a, b)" becomes "Fut[T]::spawn(|| f(a, b))".
-
-  // The future type wraps the target's type. Built once, here:
-  // "InferType" answers it, and the spawn call is made on it.
-  _FutType = generate::common_types::FutureType(
-    TokAsync->PosStart(), _TypedOperand->InferType(sm, meta));
-  _FutType->Stage7_AnalyseSemantics(sm, meta);
-  auto fut_type = AstClone(_FutType);
-
-  // Cast out the rhs into the function call asts, to begin
-  // the closure transformation procedure.
+  // a function call ast. This blocks things like "async 123".
+  // Anything else is analysed first, as what is wrong with it
+  // comes before it being no call.
+  SPP_ASSERT(WrittenOperand != nullptr);
   auto inner_call = std::move(WrittenOperand);
-  const auto pristine = inner_call->As<PostfixExpressionAst>();
-  const auto pristine_call = pristine->Op->As<PostfixExpressionOperatorFunctionCallAst>();
+  if (not IsFuncCall(*inner_call)) {
+    inner_call->Stage7_AnalyseSemantics(sm, meta);
+    common_errors::RequirePrimary(*inner_call, sm);
+    Raise<SppAsyncTargetNotFunctionCallError>(ERR_ARGS(*TokAsync, *inner_call));
+  }
 
-  // Temp helper methods until TokenAst is properly refactored
-  // to handle stringification properly.
-  const auto pos = TokAsync->PosStart();
-  const auto tok = [pos](const lex::SppTokenType type) {
-    return TokenAst::NewEmpty(type, lex::TokToString(type), pos);
+  // "async f(a, b())" becomes "{ let $b = b(); Fut[T]::spawn(|caps a, $b| f(a, $b)) }".
+  // What can be captured before the call is typed is, which leaves a
+  // call over names, places and plain literals.
+  auto &call = *inner_call->As<PostfixExpressionAst>();
+  auto spawn = async_utils::AsyncSpawn(TokAsync->PosStart());
+  spawn.BindTemporaryCallee(call, *sm.CurrentScope);
+  for (auto const &arg : call.Op->As<PostfixExpressionOperatorFunctionCallAst>()->FnArgGroup->Args) {
+    spawn.CaptureArg(*arg, *sm.CurrentScope);
+  }
+
+  if (not spawn.MayBind(call)) {
+    _TransformedFn = _AnalyseSpawn(spawn, std::move(inner_call), sm, meta);
+    return;
+  }
+
+  // The locals and the spawn are one scope, whose value is the
+  // future. Its members are analysed here, not by the block, as the
+  // spawn is made from what the locals are.
+  const auto tok = [&spawn](const lex::SppTokenType type) {
+    return TokenAst::NewEmpty(type, lex::TokToString(type), spawn.Pos);
   };
-
-  // The prelude holds the "let" bindings made before the closure,
-  // and the captures are what the closure takes from this frame.
-  // A variable is captured once however many parts of the call
-  // use it.
-  auto prelude = Vec<Unique<StatementAst>>();
-  auto captures = Vec<Unique<ClosureExpressionCaptureAst>>();
-  auto const &scope = *sm.CurrentScope;
-
-  // If the call target is an identifier, ie "async hello()",
-  // then add the "hello" symbol into the captures - but only when
-  // it names something in this frame ie a closure. A module
-  // function needs nothing: it is a compile-time constant the
-  // body resolves on its own, and capturing it would consume a
-  // global. A closure is captured the way its call uses it: a
-  // "FunMov" moved in, a "FunMut" by "&mut" and a "FunRef" by "&",
-  // which the future holds until it is awaited, as it does a
-  // borrowed argument (moved in, a "FunMut" carried its "&mut"
-  // capture out of the frame: E85).
-  if (const auto target = pristine->Lhs->To<IdentifierAst>(); target != nullptr) {
-    const auto sym = scope.FindVarSymbol(FromPtr(target));
-    if (sym != nullptr and sym->ScopeDefinedIn != scope.GetParentModule()) {
-      const auto callee = rhs_fn_call->IndirectCallee();
-      const auto conv = callee.has_value() ? callee->second : ConventionTag::MOV;
-      auto capture_conv = conv == ConventionTag::MUT
-        ? Unique<ConventionAst>(MakeUnique<ConventionMutAst>(nullptr, nullptr))
-        : conv == ConventionTag::REF
-        ? Unique<ConventionAst>(MakeUnique<ConventionRefAst>(nullptr))
-        : nullptr;
-      async_utils::CaptureOnce(captures, AstClone(target), std::move(capture_conv));
-    }
+  auto block = MakeUnique<InnerScopeExpressionAst>(
+    tok(lex::SppTokenType::TK_LEFT_CURLY_BRACE), Vec<Unique<StatementAst>>(),
+    tok(lex::SppTokenType::TK_RIGHT_CURLY_BRACE));
+  block->IsOperand = true;
+  {
+    const auto _scope_guard = sm.Open(ScopeBlockName::FromParts("async-block", {}, spawn.Pos), *block);
+    sm.CurrentScope->IsOperandScope = true;
+    auto future = _AnalyseSpawn(spawn, std::move(inner_call), sm, meta);
+    block->Members = std::move(spawn.Locals);
+    block->Members.emplace_back(std::move(future));
   }
+  _TransformedFn = std::move(block);
+}
 
-  // A runtime member access, "async a.b.c()" - a method on an
-  // object - has a receiver, used the way the method's "self"
-  // says - see "CaptureReceiver".
-  else if (IsRuntimeMemberAccess(*pristine->Lhs)) {
-    async_utils::CaptureReceiver(
-      *pristine->Lhs->As<PostfixExpressionAst>(),
-      FromPtr(rhs_fn_call->ResolvedProto()), scope, prelude, captures, pos);
+auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
+  analyse::utils::async_utils::AsyncSpawn &spawn, Unique<ExpressionAst> &&call,
+  ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst> {
+  IMPORT_UTILS;
+  const auto bind = [&](StatementAst &let) {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    let.Stage7_AnalyseSemantics(sm, meta);
+    // Shown as the value written: the "let" is generated.
+    RaiseIf<SppUnreachableCodeError>(
+      let.Diverges(sm, meta), ERR_ARGS(*let.As<LetStatementInitializedAst>()->Val, *call));
+  };
+  for (auto const &let : spawn.Locals) { bind(*let); }
+
+  // A copy of the call is analysed, in a scope of its own, for the
+  // callee it resolves to and the type the future is of.
+  _TypedCall = AstClone(call);
+  {
+    auto scope_name = ScopeBlockName::FromParts("async-operand", {}, _TypedCall->PosStart());
+    const auto _scope_guard = sm.Open(std::move(scope_name), *this);
+    _TypedCall->Stage7_AnalyseSemantics(sm, meta);
+    common_errors::RequirePrimary(*_TypedCall, sm);
   }
+  _FutType = generate::common_types::FutureType(spawn.Pos, _TypedCall->InferType(sm, meta));
+  _FutType->Stage7_AnalyseSemantics(sm, meta);
 
-  // Any other postfix target - a static path, "Type::f" - is left
-  // for the body. Anything else is an expression that produces the
-  // callable - "async (chooser())()" - so it is evaluated here into
-  // a local of its own, and that local is captured.
-  else if (pristine->Lhs->To<PostfixExpressionAst>() == nullptr) {
-    async_utils::CaptureMoved(pristine->Lhs, prelude, captures, pos);
-  }
-
-  for (auto const &arg : pristine_call->FnArgGroup->Args) {
-    // A borrow - see "CaptureBorrow".
-    if (arg->Conv != nullptr) {
-      async_utils::CaptureBorrow(arg->Val, *arg->Conv, scope, prelude, captures, pos);
-      continue;
-    }
-
-    // Pass literals in directly, no extra mapping needed
-    // for these - they are temporary.
-    if (arg->Val->To<LiteralAst>() != nullptr) { continue; }
-
-    // Anything else is moved in ("CaptureMoved").
-    async_utils::CaptureMoved(arg->Val, prelude, captures, pos);
-  }
+  // The callee is captured the way the call uses it. A receiver that
+  // moves out of a variable joins the locals, as the first of them.
+  auto &written = *call->As<PostfixExpressionAst>();
+  const auto bound = spawn.Locals.size();
+  spawn.CaptureCallee(
+    written, *_TypedCall->As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>(),
+    *sm.CurrentScope);
+  if (spawn.Locals.size() > bound) { bind(*spawn.Locals.front()); }
 
   // Copy the async flag into the original function for
   // memory borrow rules to correctly apply.
-  pristine_call->MarkAsAsync(*this);
+  written.Op->As<PostfixExpressionOperatorFunctionCallAst>()->MarkAsAsync(*this);
 
-  // Create the closure, with its required parameters and
-  // captures, and place the inner call into the closures
-  // body. It'll look like "|caps ...| inner_call(arg1)" - no {}.
-  auto param_group = MakeUnique<FunctionParameterGroupAst>(
-    nullptr, Vec<Unique<FunctionParameterAst>>(), nullptr);
-  auto capture_group = captures.empty()
-    ? nullptr
-    : MakeUnique<ClosureExpressionCaptureGroupAst>(
-      tok(lex::SppTokenType::KW_CAPS), std::move(captures));
-  auto pc_group = MakeUnique<ClosureExpressionParameterAndCaptureGroupAst>(
-    tok(lex::SppTokenType::TK_VERTICAL_BAR), std::move(param_group),
-    std::move(capture_group), tok(lex::SppTokenType::TK_VERTICAL_BAR));
-  auto closure = MakeUnique<ClosureExpressionAst>(
-    nullptr, std::move(pc_group), nullptr, nullptr, std::move(inner_call));
-  closure->ForFuture = true;
-
-  // "Fut[T]::spawn(<closure>)". Wrap the pre-generated closure
-  // into the future's spawn method.
-  auto method_name = MakeUnique<IdentifierAst>(0uz, "spawn");
-  auto static_member = MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
-    nullptr, std::move(method_name));
-  auto pf = MakeUnique<PostfixExpressionAst>(
-    std::move(fut_type), std::move(static_member));
-
-  auto spawn_args = Vec<Unique<FunctionCallArgumentAst>>();
-  spawn_args.emplace_back(MakeUnique<FunctionCallArgumentPositionalAst>(
-    nullptr, nullptr, std::move(closure)));
-  auto spawn_arg_group = MakeUnique<FunctionCallArgumentGroupAst>(
-    tok(lex::SppTokenType::TK_LEFT_PARENTHESIS),
-    std::move(spawn_args),
-    tok(lex::SppTokenType::TK_RIGHT_PARENTHESIS));
-  auto fn = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
-    nullptr, std::move(spawn_arg_group), nullptr);
-  auto mapped = MakeUnique<PostfixExpressionAst>(
-    std::move(pf), std::move(fn));
-
-  // The prelude and the call are one scope: the locals are bound,
-  // then the future is built from them, and the scope's value is
-  // the future.
-  if (prelude.empty()) {
-    _TransformedFn = std::move(mapped);
-  }
-  else {
-    prelude.emplace_back(std::move(mapped));
-    auto block = MakeUnique<InnerScopeExpressionAst>(
-      tok(lex::SppTokenType::TK_LEFT_CURLY_BRACE), std::move(prelude),
-      tok(lex::SppTokenType::TK_RIGHT_CURLY_BRACE));
-    block->IsOperand = true;
-    _TransformedFn = std::move(block);
-  }
-
-  // Analysed here so that codegen has a fully resolved call to
-  // emit.
-  _TransformedFn->Stage7_AnalyseSemantics(sm, meta);
+  // Analysed here so that codegen has a fully resolved call to emit.
+  auto future = spawn.Build(_FutType, std::move(call));
+  future->Stage7_AnalyseSemantics(sm, meta);
+  return future;
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage8_CheckMemory(
@@ -291,8 +191,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the mapped object initialization, which handles
   // the sppc lowering.
-  const auto value = _TransformedFn->Stage11_CodeGen(sm, meta, ctx);
-  return value;
+  return _TransformedFn->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::InferType(

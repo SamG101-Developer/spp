@@ -221,7 +221,7 @@ UnaryExpressionOperatorAst.Operand U
 UnaryExpressionOperatorAst.WrittenOperand U
 UnaryExpressionOperatorAsyncAst._FutType T
 UnaryExpressionOperatorAsyncAst._TransformedFn L
-UnaryExpressionOperatorAsyncAst._TypedOperand L
+UnaryExpressionOperatorAsyncAst._TypedCall L
 UnaryExpressionOperatorBitNotAst._MappedFn L
 UseStatementAst._Conversion L
 UseStatementAst._Generated G

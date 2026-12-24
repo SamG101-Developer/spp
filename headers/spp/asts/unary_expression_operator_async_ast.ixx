@@ -12,6 +12,7 @@ import std;
 use_common(UnaryExpressionOperatorAsyncAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::utils::async_utils, struct AsyncSpawn);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -41,14 +42,23 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAsyncAst final : UnaryExpre
   SPP_ATTR_NODISCARD auto RebuildsOperand() const -> bool override;
 
 private:
+  /// "{ let $b = b(); Fut[T]::spawn(|caps a, $b| f(a, $b)) }", for
+  /// "async f(a, b())", or the spawn alone with nothing to bind:
+  /// what the later stages check and generate.
   Unique<ExpressionAst> _TransformedFn;
 
-  /// A copy of the operand as written, analysed only to type the
-  /// future: the closure is built from the operand as written, and
-  /// that is what the later stages check and generate.
-  Unique<ExpressionAst> _TypedOperand;
+  /// The call over the locals, analysed to type the future. Read only
+  /// in Stage 7, and kept as a scope opened under it (a generic
+  /// argument's) points at its ast.
+  Unique<ExpressionAst> _TypedCall;
 
-  /// The future type, "Fut[T]", built and analysed once from
-  /// "_TypedOperand", and what "InferType" answers.
+  /// The future type, "Fut[T]", built and analysed once, and what
+  /// "InferType" answers.
   Shared<TypeAst> _FutType;
+
+  /// Bind the locals, type "call" over them, and build and analyse the spawn
+  /// ("AsyncSpawn::Build").
+  auto _AnalyseSpawn(
+    analyse::utils::async_utils::AsyncSpawn &spawn, Unique<ExpressionAst> &&call,
+    ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
 };
