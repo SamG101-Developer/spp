@@ -80,12 +80,20 @@ auto spp::asts::LoopElseStatementAst::Stage11_CodeGen(
 auto spp::asts::LoopElseStatementAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // The type of an else statement is the type of its body.
-  return Body->InferType(sm, meta);
+  auto tm = sm.NewManagerIn(*this);
+  return Body->InferType(tm, meta);
 }
 
 auto spp::asts::LoopElseStatementAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  return Body->InferTypeRef(sm, meta);
+  auto tm = sm.NewManagerIn(*this);
+  return Body->InferTypeRef(tm, meta);
+}
+
+auto spp::asts::LoopElseStatementAst::Diverges(
+  ScopeManager &sm, CompilerMetaData &meta) -> bool {
+  auto tm = sm.NewManagerIn(*this);
+  return Body->Diverges(tm, meta);
 }
 
 SPP_MOD_END

@@ -1171,4 +1171,8 @@ auto spp::asts::FunctionPrototypeAst::ClearPendingDefaults() -> void {
   _PendingDefaults.clear();
 }
 
+auto spp::asts::FunctionPrototypeAst::_ScopeSlot() -> Scope** {
+  return &_Scope;
+}
+
 SPP_MOD_END

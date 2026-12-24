@@ -193,20 +193,21 @@ auto spp::analyse::utils::expr_utils::DiscardValue(
   ScopeManager const &sm, CompilerMetaData &meta) -> void {
   using errors::SppDiscardedValueError;
   auto &member = *owner.Members[i];
-  auto *const scope = owner.GetAstScope();
-  if (scope == nullptr) { return; }
+  auto tm = sm.NewManagerIn(owner);
+  auto const &scope = *tm.CurrentScope;
 
   // A "case" written as a statement discards whatever its branches
   // end on, each in its own body; a bare block, its final statement.
   if (auto const *const case_expr = member.To<CaseExpressionAst>()) {
+    const auto case_sm = tm.NewManagerIn(*case_expr);
     for (auto const &branch : case_expr->Branches) {
       if (branch->Body == nullptr or branch->Body->Members.empty()) { continue; }
-      DiscardValue(*branch->Body, branch->Body->Members.size() - 1, sm, meta);
+      DiscardValue(*branch->Body, branch->Body->Members.size() - 1, case_sm.NewManagerIn(*branch), meta);
     }
     return;
   }
   if (auto *const block = member.To<InnerScopeExpressionAst>()) {
-    if (not block->Members.empty()) { DiscardValue(*block, block->Members.size() - 1, sm, meta); }
+    if (not block->Members.empty()) { DiscardValue(*block, block->Members.size() - 1, tm, meta); }
     return;
   }
 
@@ -215,21 +216,20 @@ auto spp::analyse::utils::expr_utils::DiscardValue(
   // statement was written in.
   const auto expr = member.To<ExpressionAst>();
   if (expr == nullptr) { return; }
-  auto tm = sm.NewManagerAt(FromPtr(scope));
   const auto type = [&] {
     const auto _meta_guard = MetaGuard(meta);
     meta.IgnoreMissingElseBranchForInference = true;
     return expr->InferType(tm, meta);
   }();
-  if (type == nullptr) { Ice(member, *scope, "discarded expression has no inferred type"); }
+  if (type == nullptr) { Ice(member, scope, "discarded expression has no inferred type"); }
   if (type->IsNeverType()) { return; }
 
   // A value of a "!must_use" type is there to be looked at, and so is
   // a variant that may hold one ("Res" may be a "Fail").
   const auto ref = expr->InferTypeRef(tm, meta).WithoutConvention();
   const auto must_use = [](TypeRef const &r) { return r.Symbol != nullptr and r.Symbol->IsMustUse(); };
-  if (must_use(ref) or (type_predicates::IsTypeVariant(ref, *scope)
-    and genex::any_of(type_members::VariantMemberRefs(ref, *scope), must_use))) {
+  if (must_use(ref) or (type_predicates::IsTypeVariant(ref, scope)
+    and genex::any_of(type_members::VariantMemberRefs(ref, scope), must_use))) {
     const auto type_name = type->ToString();
     Raise<SppDiscardedValueError>(ERR_ARGS(member, StrView(type_name)));
   }

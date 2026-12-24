@@ -142,7 +142,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
       auto const *const final_member = ElseBlock->Body->FinalMember();
       join.Give(
         final_member != nullptr ? *static_cast<Ast const*>(final_member) : *static_cast<Ast const*>(ElseBlock.get()),
-        ElseBlock->InferType(sm, meta), *sm.CurrentScope, ElseBlock->Body->Diverges(sm, meta));
+        ElseBlock->InferType(sm, meta), *sm.CurrentScope, ElseBlock->Diverges(sm, meta));
     }
   }
   _LoopExitTypeInfo = Nullopt;

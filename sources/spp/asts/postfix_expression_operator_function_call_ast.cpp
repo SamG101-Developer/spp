@@ -1253,7 +1253,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
     analyse::scopes::VariableSymbol const *Pack;
   };
   auto folded = Vec<Folded>();
-  auto args_sm = sm.NewManagerAt(FromPtr(_Scope));
+  auto args_sm = sm.NewManagerIn(*this);
   _OpenFolded.clear();
   for (auto [i, arg] : FnArgGroup->GetAllArgs() | genex::views::enumerate) {
     RaiseIf<SppSpreadInFoldError>(arg->IsSpread(), ERR_ARGS(*arg, *Fold));

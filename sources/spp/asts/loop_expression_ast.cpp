@@ -65,7 +65,8 @@ auto spp::asts::LoopExpressionAst::InferType(
   }
   if (ElseBlock != nullptr and not meta.IgnoreMissingElseBranchForInference) {
     const auto void_type = VoidAt(PosStart());
-    const auto else_type = ElseBlock->InferType(sm, meta);
+    auto tm = sm.NewManagerIn(*this);
+    const auto else_type = ElseBlock->InferType(tm, meta);
     RaiseIf<SppTypeMismatchError>(
       not type_compare::Assignable(
         TypeRef::Of(*void_type, *sm.CurrentScope), TypeRef::Of(*else_type, *sm.CurrentScope),

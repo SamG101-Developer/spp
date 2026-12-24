@@ -98,14 +98,18 @@ private:
   /// "a and (b and c)").
   auto _NestChainRight() -> void;
 
-  /// Run "run" over the right operand. An "and" whose left operand binds
-  /// anything opened a scope for its right operand ("IsOperandScope"), which is
-  /// entered for it, declaring there what the left bound where it is true.
+  /// Whether the right operand has a scope of its own ("IsOperandScope"): an
+  /// "and"'s, where its left operand binds anything, as what that bound holds
+  /// there.
+  SPP_ATTR_NODISCARD auto _HasRhsScope() const -> bool;
+
+  /// Run "run" over the right operand. Its scope is entered for it if it has one
+  /// ("_HasRhsScope"), declaring there what the left bound where it is true.
   /// Otherwise it runs where the operator stands.
   auto _InRhsScope(ScopeManager &sm, auto &&run) const -> void;
 
   /// Declare what an "and"'s left operand bound in its right operand's scope.
-  auto _DeclareLhsBound() const -> void;
+  auto _DeclareLhsBound(ScopeManager const &sm) const -> void;
 
   /// Stage 8 for a logical operator: join the state the left operand left
   /// with the right operand's, filling "into"'s first two lists.

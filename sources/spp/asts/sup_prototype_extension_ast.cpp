@@ -495,4 +495,8 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionHierarchy(
     ERR_ARGS(*Name, *SuperCls));
 }
 
+auto spp::asts::SupPrototypeExtensionAst::_ScopeSlot() -> Scope** {
+  return &_Scope;
+}
+
 SPP_MOD_END

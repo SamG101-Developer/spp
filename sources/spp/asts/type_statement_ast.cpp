@@ -371,4 +371,8 @@ auto spp::asts::TypeStatementAst::MarkFromUseStatement() -> void {
   _FromUseStatement = true;
 }
 
+auto spp::asts::TypeStatementAst::_ScopeSlot() -> Scope** {
+  return &_Scope;
+}
+
 SPP_MOD_END

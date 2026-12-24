@@ -131,6 +131,11 @@ private:
   /// else needs it.
   auto _IndexWrittenTarget(
     ScopeManager &sm, CompilerMetaData &meta) const -> void;
+
+  /// The scope this declaration opened ("GetAstScope").
+  Scope *_Scope = nullptr;
+
+  auto _ScopeSlot() -> Scope** override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::TypeStatementAst)

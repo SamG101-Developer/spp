@@ -325,7 +325,7 @@ auto spp::asts::InnerScopeExpressionAst::InferType(
   // If there are any members, return the last member's
   // inferred type.
   if (not this->Members.empty()) {
-    auto tm = sm.NewManagerAt(FromPtr(GetAstScope()));
+    auto tm = sm.NewManagerIn(*this);
     return this->Members.back()->InferType(tm, meta);
   }
 
@@ -336,7 +336,7 @@ auto spp::asts::InnerScopeExpressionAst::InferType(
 auto spp::asts::InnerScopeExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   if (not this->Members.empty()) {
-    auto tm = sm.NewManagerAt(FromPtr(GetAstScope()));
+    auto tm = sm.NewManagerIn(*this);
     return this->Members.back()->InferTypeRef(tm, meta);
   }
   return TypeRef::Of(*generate::common_types_precompiled::VOID, *sm.CurrentScope);
@@ -349,7 +349,7 @@ auto spp::asts::InnerScopeExpressionAst::Diverges(
   // Any member, not only the last: elsewhere nothing may follow
   // one that diverges (E28), but in a "GenOnce" statements may
   // follow its "gen", which is the return once it is lowered.
-  auto tm = sm.NewManagerAt(FromPtr(GetAstScope()));
+  auto tm = sm.NewManagerIn(*this);
   return genex::any_of(Members, [&](auto const &m) { return m->Diverges(tm, meta); });
 }
 

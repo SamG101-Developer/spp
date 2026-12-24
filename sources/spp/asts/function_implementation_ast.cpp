@@ -56,7 +56,7 @@ auto spp::asts::FunctionImplementationAst::EvaluateCompTime(
     }
     for (auto const &child : scope.Children) { self(self, *child); }
   };
-  take_values(take_values, *_Scope);
+  take_values(take_values, sm.ScopeOf(*this));
 
   // The body is walked as a call enters it, not as Stage 7 left its scope: the bindings written in it are hidden
   // until each is reached, so a name means what is written before it - the parameter "x", not the "x" an "is" further

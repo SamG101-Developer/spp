@@ -139,8 +139,9 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// Getter over the internal context from the stage 1 pass.
   SPP_ATTR_NODISCARD auto GetAstCtx() const -> Ast*;
 
-  /// The scope this ast opened ("ScopeManager::Open"), or that its original did
-  /// if it is a clone not analysed again: null for an ast that has none.
+  /// The scope a declaration opened, or was given (an instantiation's). Null for
+  /// any other ast, whose scope is found from where it is written
+  /// ("ScopeManager::ScopeOf").
   SPP_ATTR_NODISCARD auto GetAstScope() const -> Scope*;
 
   /// Which node this is. A clone that stands for its original
@@ -149,22 +150,22 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   SPP_ATTR_NODISCARD auto GetNodeId() const -> NodeId;
 
   /// Make this, a clone of "original", stand for it: the same
-  /// node, with the scope it opened. Not while an "AstDuplicate"
+  /// node, with a declaration's scope. Not while an "AstDuplicate"
   /// is cloning.
   auto StandFor(Ast const &original) -> void;
 
   /// Setter for the internal context from the stage 1 pass.
   auto SetAstCtx(Opt<Ast&> ctx) -> void;
 
-  /// Setter for the scope this ast opened.
+  /// Setter for a declaration's scope; any other ast keeps none.
   auto SetAstScope(Scope &scope) -> void;
 
 protected:
   /// The internal context from stage 1.
   Ast *_Ctx = nullptr;
 
-  /// The scope this ast opened ("GetAstScope").
-  Scope *_Scope = nullptr;
+  /// Where a declaration keeps its scope ("GetAstScope"): null for any other ast.
+  virtual auto _ScopeSlot() -> Scope**;
 
 private:
   /// Which node this is ("GetNodeId").

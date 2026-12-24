@@ -40,6 +40,7 @@ import genex;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
@@ -400,6 +401,10 @@ auto spp::asts::CmpStatementAst::MarkFromUseStatement() -> void {
 auto spp::asts::CmpStatementAst::IsFromUseStatement() const -> bool {
   // Getter for the marked "use"-var flag.
   return _FromUseStatement;
+}
+
+auto spp::asts::CmpStatementAst::_ScopeSlot() -> Scope** {
+  return &_Scope;
 }
 
 SPP_MOD_END

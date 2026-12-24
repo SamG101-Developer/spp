@@ -89,6 +89,9 @@ SPP_EXP_CLS struct
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
+  /// Whether its body never reaches its end.
+  SPP_ATTR_NODISCARD auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool;
+
   /// The plan of the "case" this branch is in, and where this branch
   /// is in it: the tests its patterns make are read from there.
   auto UsePlan(MatchPlan const &plan, std::size_t index) -> void;

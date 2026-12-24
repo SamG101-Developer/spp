@@ -582,7 +582,10 @@ auto spp::asts::CaseExpressionAst::InferType(
   //  the missing half needs; see the red test in "test_ast_case_expression.cpp".
   const auto agreed_type = _AgreedType != nullptr
     ? _AgreedType
-    : case_utils::JoinBranches(Branches, sm, meta).Solve().Type;
+    : [&] {
+      auto tm = sm.NewManagerIn(*this);
+      return case_utils::JoinBranches(Branches, tm, meta).Solve().Type;
+    }();
 
   // A "case" that can fall through every branch has no value on that path, so it needs an "else" to be one: either
   // written, or every value matched by the branches ("pattern_solver::Solve").
@@ -631,9 +634,10 @@ auto spp::asts::CaseExpressionAst::Diverges(
   // "else" says nothing falls through, and every branch counts.
   // Not cached: what a branch's body does can depend on where it is asked from - a "gen" diverges once a "GenOnce"
   // is lowered to a subroutine for code generation ("GenExpressionAst::Diverges"), not while it is analysed.
+  auto tm = sm.NewManagerIn(*this);
   auto diverges = not _FallsThrough();
   for (auto i = 0uz; diverges and i < Branches.size(); ++i) {
-    diverges = (_Plan != nullptr and not _Plan->Coverage.Reachable[i]) or Branches[i]->Body->Diverges(sm, meta);
+    diverges = (_Plan != nullptr and not _Plan->Coverage.Reachable[i]) or Branches[i]->Diverges(tm, meta);
   }
   return diverges;
 }

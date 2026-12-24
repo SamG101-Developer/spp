@@ -37,6 +37,7 @@ import spp.lex.tokens;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -205,6 +206,10 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage11_CodeGen(
   const auto _scope_guard = sm.Enter(*this);
   Impl->Stage11_CodeGen(sm, meta, ctx);
   return nullptr;
+}
+
+auto spp::asts::SupPrototypeFunctionsAst::_ScopeSlot() -> Scope** {
+  return &_Scope;
 }
 
 SPP_MOD_END

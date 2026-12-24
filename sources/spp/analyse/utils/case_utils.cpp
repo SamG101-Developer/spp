@@ -157,7 +157,7 @@ auto spp::analyse::utils::case_utils::JoinBranches(
     auto const *const final_member = branch->Body->FinalMember();
     join.Give(
       final_member != nullptr ? *static_cast<Ast const*>(final_member) : *static_cast<Ast const*>(branch.get()),
-      branch->InferType(sm, meta), *sm.CurrentScope, branch->Body->Diverges(sm, meta));
+      branch->InferType(sm, meta), *sm.CurrentScope, branch->Diverges(sm, meta));
   }
   return join;
 }

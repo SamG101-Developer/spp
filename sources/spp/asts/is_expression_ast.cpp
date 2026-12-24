@@ -111,7 +111,8 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
   // nothing else. Nothing is declared where the "is" stands.
   _Bound.clear();
   if (AstAs<InnerScopeAst<Unique<Ast>>>(sm.CurrentScope->AstNode) == nullptr) {
-    const auto destructure_syms = _MappedFn->Branches[0]->GetAstScope()->GetAllVarSymbols(true, true);
+    const auto destructure_syms =
+      sm.NewManagerIn(*_MappedFn).ScopeOf(*_MappedFn->Branches[0]).GetAllVarSymbols(true, true);
     for (auto const &x : destructure_syms) { _Bound.emplace_back(x->SharedFromThis<VariableSymbol>()); }
 
     // What an "is" binds is a view of the part of the subject it names

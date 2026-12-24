@@ -8,6 +8,7 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
 import spp.asts.ast;
 import spp.utils.ice;
+import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -47,23 +48,41 @@ auto spp::analyse::scopes::ScopeManager::AddScope(
 auto spp::analyse::scopes::ScopeManager::Open(
   ScopeName name, Ast &opener) -> ScopeGuard {
   auto &scope = AddScope(std::move(name), opener);
+  scope.OpenedBy = opener.GetNodeId();
+  if (CurrentScope->IsDefaultValue) { _Tree->DefaultValueScopes.insert_or_assign(scope.OpenedBy, &scope); }
   opener.SetAstScope(scope);
   return ScopeGuard(*this, scope);
 }
 
+auto spp::analyse::scopes::ScopeManager::ScopeOf(
+  Ast const &opener) const -> Scope& {
+  if (auto *const own = opener.GetAstScope(); own != nullptr) { return *own; }
+
+  // Usually it is in the current scope. An "and" in a "case"'s condition is
+  // evaluated again from inside a branch, so the scopes around it are looked in
+  // too, as written: a closure's outer scope is re-parented to the module.
+  const auto id = opener.GetNodeId();
+  for (auto const *at = CurrentScope; at != nullptr;
+    at = at->LexicalParent != nullptr ? at->LexicalParent : at->Parent) {
+    for (auto const &child : at->Children | genex::views::reverse) {
+      if (child->OpenedBy == id) { return *child; }
+    }
+  }
+  const auto it = _Tree->DefaultValueScopes.find(id);
+  if (it == _Tree->DefaultValueScopes.end()) {
+    Ice(opener, *CurrentScope, "a scope is asked for before it is opened, or from outside where it is written");
+  }
+  return *it->second;
+}
+
+auto spp::analyse::scopes::ScopeManager::NewManagerIn(
+  Ast const &opener) const -> ScopeManager {
+  return NewManagerAt(ScopeOf(opener));
+}
+
 auto spp::analyse::scopes::ScopeManager::Enter(
   Ast const &opener) -> ScopeGuard {
-  auto *const scope = opener.GetAstScope();
-  if (scope == nullptr) { Ice(opener, *CurrentScope, "a scope is entered before it is opened"); }
-
-  // Usually its parent is the current scope. An "and" in a "case"'s condition
-  // is evaluated again from inside a branch; a closure's outer scope is
-  // re-parented to the module; and one in a default value is run elsewhere.
-  auto const *const written_in = scope->LexicalParent != nullptr ? scope->LexicalParent : scope->Parent;
-  if (not written_in->IsDefaultValue and not CurrentScope->IsWithin(*written_in)) {
-    Ice(opener, *CurrentScope, "a scope is entered from outside where it is written");
-  }
-  return ScopeGuard(*this, *scope);
+  return ScopeGuard(*this, ScopeOf(opener));
 }
 
 spp::analyse::scopes::ScopeGuard::ScopeGuard(

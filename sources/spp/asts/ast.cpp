@@ -69,7 +69,8 @@ auto spp::asts::Ast::GetAstCtx() const -> Ast* {
 
 auto spp::asts::Ast::GetAstScope() const -> Scope* {
   // Scope getter.
-  return _Scope;
+  auto *const *const slot = const_cast<Ast*>(this)->_ScopeSlot();
+  return slot != nullptr ? *slot : nullptr;
 }
 
 auto spp::asts::Ast::GetNodeId() const -> NodeId {
@@ -81,7 +82,7 @@ auto spp::asts::Ast::StandFor(Ast const &original) -> void {
   // A second occurrence is analysed for itself.
   if (duplicating) { return; }
   _NodeId = original._NodeId;
-  if (original._Scope != nullptr) { _Scope = original._Scope; }
+  if (auto *const scope = original.GetAstScope(); scope != nullptr) { SetAstScope(*scope); }
 }
 
 spp::asts::DuplicateGuard::DuplicateGuard() :
@@ -99,7 +100,11 @@ auto spp::asts::Ast::SetAstCtx(const Opt<Ast&> ctx) -> void {
 
 auto spp::asts::Ast::SetAstScope(Scope &scope) -> void {
   // Scope setter.
-  _Scope = &scope;
+  if (auto **const slot = _ScopeSlot(); slot != nullptr) { *slot = &scope; }
+}
+
+auto spp::asts::Ast::_ScopeSlot() -> Scope** {
+  return nullptr;
 }
 
 auto spp::asts::Ast::EvaluateCompTime(

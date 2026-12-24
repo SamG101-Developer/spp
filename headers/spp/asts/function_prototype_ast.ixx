@@ -420,6 +420,11 @@ protected:
   /// the instantiations that do are registered.
   auto _CodeGenGnSubstitutions(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
+
+  /// The scope this declaration opened ("GetAstScope").
+  Scope *_Scope = nullptr;
+
+  auto _ScopeSlot() -> Scope** override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::FunctionPrototypeAst)

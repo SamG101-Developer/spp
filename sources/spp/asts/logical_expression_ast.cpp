@@ -132,41 +132,41 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
   Lhs->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequireBool(*Lhs, what, sm, meta);
 
-  // Where an "and"'s left operand is true, what it bound holds: its
-  // right operand is then analysed in a scope of its own, holding
-  // those bindings. Nothing else has one.
-  const auto scoped = TokOp->TokenType == lex::SppTokenType::KW_AND
-    and not analyse::utils::expr_utils::BoundWhenTrue(*Lhs).empty();
   const auto analyse_rhs = [&] {
     Rhs->Stage7_AnalyseSemantics(sm, meta);
     common_errors::RequireBool(*Rhs, what, sm, meta);
   };
-  _Scope = nullptr;
-  if (scoped) {
+  if (_HasRhsScope()) {
     auto scope_name = ScopeBlockName::FromParts("and-rhs", {}, Rhs->PosStart());
     const auto _scope_guard = sm.Open(std::move(scope_name), *this);
     sm.CurrentScope->IsOperandScope = true;
-    _DeclareLhsBound();
+    _DeclareLhsBound(sm);
     analyse_rhs();
   }
   else { analyse_rhs(); }
   _Analysed = true;
 }
 
-auto spp::asts::LogicalExpressionAst::_DeclareLhsBound() const -> void {
-  _Scope->DeclareBoundWhenTrue(analyse::utils::expr_utils::BoundWhenTrue(*Lhs));
+auto spp::asts::LogicalExpressionAst::_HasRhsScope() const -> bool {
+  return TokOp->TokenType == lex::SppTokenType::KW_AND
+    and not analyse::utils::expr_utils::BoundWhenTrue(*Lhs).empty();
+}
+
+auto spp::asts::LogicalExpressionAst::_DeclareLhsBound(
+  ScopeManager const &sm) const -> void {
+  sm.CurrentScope->DeclareBoundWhenTrue(analyse::utils::expr_utils::BoundWhenTrue(*Lhs));
 }
 
 auto spp::asts::LogicalExpressionAst::_InRhsScope(
   ScopeManager &sm, auto &&run) const -> void {
-  if (_Scope == nullptr) {
+  if (not _HasRhsScope()) {
     run();
     return;
   }
   // Entering a scope hides its "let"s, so the bindings are declared
   // once standing in it.
   const auto _scope_guard = sm.Enter(*this);
-  _DeclareLhsBound();
+  _DeclareLhsBound(sm);
   run();
 }
 

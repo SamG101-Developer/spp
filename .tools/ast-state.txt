@@ -4,7 +4,6 @@ ArrayLiteralExplicitElementsAst._InferredType T
 ArrayLiteralRepeatedElementAst._ArrayType T
 Ast._Ctx D
 Ast._NodeId K
-Ast._Scope X
 BinaryExpressionAst.Source O
 BinaryExpressionAst._ChainTemps L
 BinaryExpressionAst._MappedChain L
@@ -34,6 +33,7 @@ ClassPrototypeAst.SmartPointerAnnotation D
 ClassPrototypeAst.ZeroTypeAnnotation D
 ClassPrototypeAst._ClsSymbol D
 ClassPrototypeAst._GnSubstitutions D
+ClassPrototypeAst._Scope X
 ClosureExpressionAst.ForFuture L
 ClosureExpressionAst._MockAsts D
 ClosureExpressionAst._MockFnTypes D
@@ -42,6 +42,7 @@ ClosureExpressionAst._TrueRetType T
 CmpStatementAst._AliasSymbol D
 CmpStatementAst._FoldedValue T
 CmpStatementAst._FromUseStatement L
+CmpStatementAst._Scope X
 CmpStatementAst._Stage7 G
 ConventionAst._Tag K
 CoroutinePrototypeAst._IsOnce D
@@ -79,6 +80,7 @@ FunctionPrototypeAst._NonGnImpl D
 FunctionPrototypeAst._OwnGnSubstitution D
 FunctionPrototypeAst._OwnerCtx D
 FunctionPrototypeAst._PendingDefaults D
+FunctionPrototypeAst._Scope X
 FunctionPrototypeAst._Stage7 G
 GenExpressionAst.Source O
 GenExpressionAst._GenType T
@@ -184,6 +186,8 @@ PostfixExpressionOperatorStaticMemberAccessAst._MemberScope S
 RetStatementAst.Source O
 RetStatementAst._RetType T
 StringLiteralAst._Type T
+SupPrototypeExtensionAst._Scope X
+SupPrototypeFunctionsAst._Scope X
 TokenAst.TokenData K
 TokenAst.TokenType K
 TokenAst._Pos K
@@ -213,6 +217,7 @@ TypeIdentifierAst._TypePack N
 TypeStatementAst.Source O
 TypeStatementAst._AliasSymbol D
 TypeStatementAst._FromUseStatement L
+TypeStatementAst._Scope X
 TypeStatementAst._Target G
 UnaryExpressionOperatorAst.Operand U
 UnaryExpressionOperatorAst.WrittenOperand U

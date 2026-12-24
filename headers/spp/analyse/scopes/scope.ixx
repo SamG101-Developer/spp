@@ -192,6 +192,10 @@ public:
   /// that leave the value out, wherever they are.
   bool IsDefaultValue = false;
 
+  /// The node that opened this scope ("Ast::GetNodeId"), 0 for none: what "ScopeManager::ScopeOf" finds it by. Not
+  /// copied: an instantiation's body opens its own.
+  std::uint32_t OpenedBy = 0;
+
   /// Called with a scope whose super scopes are not attached yet,
   /// before they are read ("GetDirectSupScopes", the one door the
   /// reads go through), from the start of the sweep

@@ -15,6 +15,7 @@ import llvm;
 import std;
 
 use_common(CmpStatementAst);
+use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct ExpressionAst);
@@ -118,6 +119,11 @@ private:
   auto _AnalyseValue(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   Shared<VariableSymbol> _AliasSymbol;
+
+  /// The scope this declaration opened ("GetAstScope").
+  Scope *_Scope = nullptr;
+
+  auto _ScopeSlot() -> Scope** override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::CmpStatementAst)

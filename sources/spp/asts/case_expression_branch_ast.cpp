@@ -373,12 +373,20 @@ auto spp::asts::CaseExpressionBranchAst::UsePlan(
 auto spp::asts::CaseExpressionBranchAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Forward type inference to the body.
-  return Body->InferType(sm, meta);
+  auto tm = sm.NewManagerIn(*this);
+  return Body->InferType(tm, meta);
 }
 
 auto spp::asts::CaseExpressionBranchAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  return Body->InferTypeRef(sm, meta);
+  auto tm = sm.NewManagerIn(*this);
+  return Body->InferTypeRef(tm, meta);
+}
+
+auto spp::asts::CaseExpressionBranchAst::Diverges(
+  ScopeManager &sm, CompilerMetaData &meta) -> bool {
+  auto tm = sm.NewManagerIn(*this);
+  return Body->Diverges(tm, meta);
 }
 
 auto spp::asts::CaseExpressionBranchAst::_LazyBindingPattern() const -> CasePatternVariantAst* {

@@ -553,4 +553,8 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   }
 }
 
+auto spp::asts::ClassPrototypeAst::_ScopeSlot() -> Scope** {
+  return &_Scope;
+}
+
 SPP_MOD_END
