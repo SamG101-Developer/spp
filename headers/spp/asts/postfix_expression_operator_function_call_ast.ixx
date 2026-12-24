@@ -118,7 +118,7 @@ private:
     CompilerMetaData &meta) -> void;
 
   /// Stage 7 for an indirect callee (a closure or function value), called through its function type "indirect":
-  /// how the call holds it ("_Indirect"), and that a "FunMov" is not taken out of a borrow.
+  /// how the call holds it ("_IndirectInfo"), and that a "FunMov" is not taken out of a borrow.
   auto _ResolveIndirect(TypeAst const &indirect, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// After a comp-time call: each "&mut" argument's place (by its
@@ -128,29 +128,9 @@ private:
     Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>> const &mut_places, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
 
-  struct _OInfo {
-    Scope const *OverloadScope;
-    FunctionPrototypeAst *Proto;
-
-    /// What "Self" stands for at this call, decided with the
-    /// overload ("PassedOverload::SelfId").
-    analyse::scopes::TypeId SelfId;
-
-    /// "PassedOverload::HasReceiver".
-    bool HasReceiver;
-  };
-
-  Opt<_OInfo> _OverloadInfo;
-
-  /// The return type "InferType" built, analysed, in the scope it
-  /// was spelled in ("_InferredIn"), kept so it is built once there.
-  Shared<TypeAst> _Inferred;
-  Scope const *_InferredIn = nullptr;
-
-  /// A value called through its function type (a closure, a "FunXxx" held in
-  /// a variable), resolved once at stage 7: the function type it is
-  /// called through, and how the call holds it ("FunRef" borrowed,
-  /// "FunMut" borrowed mutably, "FunMov" taken). "Callee" is the
+  /// How the call holds a value called through its function type (a
+  /// closure, a "FunXxx" held in a variable): a "FunRef" borrowed, a
+  /// "FunMut" borrowed mutably, a "FunMov" taken. "Callee" is the
   /// value's own type, without its borrow, which lays out its
   /// "{ fn_ptr, env_ptr }"; "FnSup" the function type it superimposes,
   /// whose "Out" is what the value returns.
@@ -161,7 +141,50 @@ private:
     bool Borrowed;
   };
 
-  Opt<_IndirectInfo> _Indirect;
+  /// What stage 7 decided about the call. A fold, and a call spreading
+  /// an open tuple, choose no overload themselves (their calls do), so
+  /// they have no "Proto".
+  struct _ResolvedCall {
+    /// The overload chosen, and the scope it is in.
+    Scope const *FnScope = nullptr;
+    FunctionPrototypeAst *Proto = nullptr;
+
+    /// What "Self" stands for at this call, decided with the overload
+    /// ("PassedOverload::SelfId").
+    analyse::scopes::TypeId SelfId = nullptr;
+
+    /// "PassedOverload::HasReceiver".
+    bool HasReceiver = false;
+
+    /// Set for a value called through its function type.
+    Opt<_IndirectInfo> Indirect = Nullopt;
+
+    /// For a call through a "dyn" type, the vtable slot of the method
+    /// called ("dyn_dispatch::SlotIndexOf"); none for any other call.
+    Opt<std::size_t> DynSlot = Nullopt;
+
+    /// Whether a "GenOnce" called is resumed where it is called, and
+    /// if so whether what it yields is a borrow, which may point into
+    /// its frame ("CompilerMetaData::FrameHome").
+    bool AutoResumes = false;
+    bool YieldsBorrow = false;
+
+    /// The call's type, where no overload's return type gives it:
+    /// - a fold whose callee returns "Void" is "Void", not a tuple of
+    ///   them, and can stand as a statement ("drop(xs)..");
+    /// - a fold over an open pack is the open tuple of a hidden result
+    ///   pack ("packs::DeclareHiddenPack"), as long as the pack;
+    /// - a call spreading an open tuple has the type its calls agree
+    ///   on ("_OpenSpreadAsts").
+    Shared<TypeAst> Type = nullptr;
+  };
+
+  _ResolvedCall _Resolved;
+
+  /// The return type "InferType" built, analysed, in the scope it
+  /// was spelled in ("_InferredIn"), kept so it is built once there.
+  Shared<TypeAst> _Inferred;
+  Scope const *_InferredIn = nullptr;
 
   /// A fold's calls, one per element, each a whole call over
   /// "_FoldCallee" ("PostfixExpressionAst::NewOverAnalysedLhs").
@@ -188,14 +211,6 @@ private:
   /// "t: Tup[Ts]"): one call is checked, on their first element, and the memory checks take each whole (pack-design.md
   /// phase 7).
   Vec<Unique<IdentifierAst>> _OpenFolded;
-
-  /// The type of a fold over an open pack: the open tuple of a hidden result pack ("packs::DeclareHiddenPack"), each
-  /// element the type of the call checked, as long as the pack.
-  Shared<TypeAst> _OpenFoldType;
-
-  /// A call fold whose callee returns "Void": run for its effects, so the fold is "Void", not a tuple of "Void"s, and
-  /// can stand as a statement ("drop(xs)..").
-  bool _FoldIsVoid = false;
 
   /// Generate every argument, in order, for what it does, and give back the
   /// ones that are values, each with its value: a "Void" one is no argument
@@ -224,11 +239,6 @@ private:
     PostfixExpressionOperatorStaticMemberAccessAst &access, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   Ast *_IsAsync;
-  bool _IsCoroAndAutoResume;
-
-  /// Whether the "GenOnce" auto-resumed yields a borrow, which may point into
-  /// its frame ("CompilerMetaData::FrameHome").
-  bool _OnceYieldsBorrow = false;
 
   /// A "GenOnce" called is a frame its caller holds: "let mut $once.N = <the
   /// call, unresumed>" ("_IsFrameCall"), its value "$once.N.res()". The frame
@@ -268,9 +278,6 @@ private:
   /// is a tuple, resolves the call as written.
   Vec<Unique<PostfixExpressionOperatorFunctionCallAst>> _OpenSpreadAsts;
 
-  /// The return type the calls in "_OpenSpreadAsts" agree on.
-  Shared<TypeAst> _OpenSpreadType;
-
   /// Set on the last call "_ResolveOpenSpread" builds, whose open
   /// remainder must reach a variadic parameter rather than being
   /// split per length again.
@@ -285,10 +292,6 @@ private:
     ScopeManager &sm,
     CompilerMetaData &meta)
     -> void;
-
-  /// For a call through a "dyn" type, the vtable slot of the method
-  /// called ("dyn_dispatch::SlotIndexOf"); none for any other call.
-  Opt<std::size_t> _DynSlot;
 
   /// Refuse the chosen overload if it returns an abstract type by value
   /// (E45), or takes, returns or measures a "dyn" type by value (E133).

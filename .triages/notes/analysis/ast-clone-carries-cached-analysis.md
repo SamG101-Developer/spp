@@ -4,7 +4,7 @@ description: "Several Clone() impls copy resolved analysis state, so rewriting a
 updated: 2026-12-24
 ---
 
-`Ast::Clone()` is not uniformly structural. `BinaryExpressionAst` copies `_MappedFn` and `Source`; the index, slice and `.res` postfix operators copy their `_MappedFn`; `PostfixExpressionOperatorFunctionCallAst` copies `_OverloadInfo`, `_TransformedAst` and the closure dummies.
+`Ast::Clone()` is not uniformly structural. `BinaryExpressionAst` copies `_MappedFn` and `Source`; the index, slice and `.res` postfix operators copy their `_MappedFn`; `PostfixExpressionOperatorFunctionCallAst` copies `_Resolved` (what stage 7 decided about the call) and the calls built in its place.
 
 **Why:** every one of those was built from the operands *as they were written*. Clone-and-then-rewrite-a-child therefore produces a node that still dispatches through the old mapping — the rewrite has no effect. Analysing such a clone is an internal error ("analysed twice"), as its mapping is already set.
 

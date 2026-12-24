@@ -1100,3 +1100,41 @@ SPP_TEST_CMP_VALUES(
   test_void_case_is_the_void_value, R"(
   cmp k: (Void, S32) = (case true { } else { }, 1_s32)
 )", {"k", "(std::void::Void(), 1_s32)"});
+
+// A fold, and a call spreading a pack, choose no overload themselves: refused, where reading it crashed (open-bugs #72).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_call_fold_in_a_constant,
+  SppCompTimeConstantError, R"(
+  cmp fun twice(a: S32) -> S32 { ret a }
+  cmp k: (S32, S32) = twice((1, 2))..
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_call_fold_in_an_array_size,
+  SppCompTimeConstantError, R"(
+  cmp fun twice(a: USize) -> USize { ret a }
+  fun f() -> Void { let a = [0; twice((1_uz, 2_uz))..] }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_call_fold_in_a_comptime_function,
+  SppCompTimeConstantError, R"(
+  cmp fun twice(a: S32) -> S32 { ret a }
+  cmp fun g(a: S32) -> S32 {
+    let t = twice((a, 2))..
+    ret 1
+  }
+  cmp k: S32 = g(1)
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_pack_spread_in_a_comptime_function,
+  SppCompTimeConstantError, R"(
+  cmp fun g[..Ts](..a: Ts) -> S32 { ret 1 }
+  cmp fun h[..Ts](..a: Ts) -> S32 { ret g(..a) }
+  cmp k: S32 = h(1, 2)
+)");

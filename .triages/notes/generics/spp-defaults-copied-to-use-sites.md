@@ -24,7 +24,7 @@ bound value itself.
 
 **When parameter defaults are analysed:** in `FunctionPrototypeAst::AnalysePendingDefaults`, drained by
 `CompilerBoot::Stage6` after every module's Stage 6. Not in Stage 7 (caller bodies can precede the callee, which handed
-out an unresolved call - the `_OInfo` abort). Not in each prototype's own Stage 6 (a default can instantiate a generic,
+out an unresolved call - an abort). Not in each prototype's own Stage 6 (a default can instantiate a generic,
 e.g. `n + 1` -> integer `add`, whose template substitutes `Self` only in *its* Stage 6 - E26 in std's `sadd`).
 Instantiations still analyse theirs in Stage 7 (`_DefaultAnalysed` guards the double visit).
 

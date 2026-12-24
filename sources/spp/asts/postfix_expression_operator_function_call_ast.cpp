@@ -128,10 +128,7 @@ spp::asts::PostfixExpressionOperatorFunctionCallAst::PostfixExpressionOperatorFu
   GnArgGroup(std::move(generic_arg_group)),
   FnArgGroup(std::move(arg_group)),
   Fold(std::move(fold)),
-  _OverloadInfo(Nullopt),
-  _Indirect(Nullopt),
-  _IsAsync(nullptr),
-  _IsCoroAndAutoResume(false) {
+  _IsAsync(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnArgGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->FnArgGroup);
   Source.OriginalExpr = this;
@@ -158,8 +155,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   if (Source.OriginalExpr != this) {
     ast->Source.OriginalExpr = Source.OriginalExpr;
   }
-  ast->_OverloadInfo = _OverloadInfo;
-  ast->_Indirect = _Indirect;
+  ast->_Resolved = _Resolved;
   ast->_IsAsync = _IsAsync;
   ast->IsForwarding = IsForwarding;
   ast->_FoldedAsts = AstCloneVec(_FoldedAsts);
@@ -167,17 +163,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->_FoldTemps = AstCloneVec(_FoldTemps);
   ast->_FoldUnconsumed = _FoldUnconsumed;
   ast->_OpenFolded = AstCloneVec(_OpenFolded);
-  ast->_OpenFoldType = _OpenFoldType;
-  ast->_FoldIsVoid = _FoldIsVoid;
-  ast->_IsCoroAndAutoResume = _IsCoroAndAutoResume;
   ast->_OnceLet = AstClone(_OnceLet);
   ast->_OnceRes = AstClone(_OnceRes);
-  ast->_OnceYieldsBorrow = _OnceYieldsBorrow;
   ast->_IsFrameCall = _IsFrameCall;
   ast->_OpenSpreadAsts = AstCloneVec(_OpenSpreadAsts);
-  ast->_OpenSpreadType = _OpenSpreadType;
   ast->_IsOpenSpreadRemainder = _IsOpenSpreadRemainder;
-  ast->_DynSlot = _DynSlot;
   return ast;
 }
 
@@ -219,8 +209,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
   // The calls consume a hoisted receiver only if the method takes "self" by value, and only if there is a call.
   if (receiver != nullptr) {
     auto const *const first = _FoldedAsts.empty() ? nullptr : _FoldedAsts.front()->Op->To<PostfixExpressionOperatorFunctionCallAst>();
-    auto const *const self_param = first != nullptr and first->_OverloadInfo.has_value()
-      ? first->_OverloadInfo->Proto->FnParamGroup->GetSelfParam()
+    auto const *const self_param = first != nullptr and first->_Resolved.Proto != nullptr
+      ? first->_Resolved.Proto->FnParamGroup->GetSelfParam()
       : nullptr;
     if (self_param == nullptr or self_param->Conv != nullptr) { _FoldUnconsumed.emplace_back(receiver); }
   }
@@ -228,15 +218,18 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
   // A callee returning "Void" makes the fold "Void": it is run for its effects, and every element calls the one
   // callee, so all return alike. Otherwise, over an open pack or tuple, the one call checked stands for as many as it
   // has elements: the fold is the open tuple of what each returns. A fold of no calls (over "()") is "()".
-  _OpenFoldType = nullptr;
-  _FoldIsVoid = not _FoldedAsts.empty() and type_predicates::IsTypeVoid(
-    _FoldedAsts.front()->InferTypeRef(sm, meta), *sm.CurrentScope);
-  if (not _FoldIsVoid and open) {
+  _Resolved = {};
+  if (not _FoldedAsts.empty() and type_predicates::IsTypeVoid(
+    _FoldedAsts.front()->InferTypeRef(sm, meta), *sm.CurrentScope)) {
+    _Resolved.Type = generate::common_types::VoidType(Fold->PosStart());
+    _Resolved.Type->Stage7_AnalyseSemantics(sm, meta);
+  }
+  else if (open) {
     const auto each = _FoldedAsts.front()->InferType(sm, meta);
     const auto hidden = analyse::utils::packs::DeclareHiddenPack(
       "FoldOf" + spp::utils::Uid(), *each, this, Fold->PosStart(), *sm.CurrentScope);
-    _OpenFoldType = generate::common_types::TupleType(Fold->PosStart(), {hidden});
-    _OpenFoldType->Stage7_AnalyseSemantics(sm, meta);
+    _Resolved.Type = generate::common_types::TupleType(Fold->PosStart(), {hidden});
+    _Resolved.Type->Stage7_AnalyseSemantics(sm, meta);
   }
 }
 
@@ -255,7 +248,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveIndirect(
   const auto conv = is_fun(FUN_MUT) ? ConventionTag::MUT : is_fun(FUN_REF) ? ConventionTag::REF : ConventionTag::MOV;
   auto &lhs = *Lhs;
   const auto callee = lhs.InferTypeRef(sm, meta);
-  _Indirect = _IndirectInfo{
+  _Resolved.Indirect = _IndirectInfo{
     .Conv = conv, .Callee = MakeShared<TypeRef>(callee.WithoutConvention()),
     .FnSup = MakeShared<TypeRef>(marker_sups::FindFnSup(
       *lhs.InferType(sm, meta)->WithConvention(nullptr), *sm.CurrentScope)),
@@ -352,17 +345,16 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // Resolve the overload for this function call.
   auto [overload, indirect] = solver->Resolve();
 
-  // An indirect callee is called through its function type, which
-  // decides how the call holds it.
-  if (indirect != nullptr) { _ResolveIndirect(*indirect, sm, meta); }
-
-  // Set the overload to the only pass overload.
-  _OverloadInfo = _OInfo{
-    .OverloadScope = overload.FnScope,
+  _Resolved = _ResolvedCall{
+    .FnScope = overload.FnScope,
     .Proto = overload.Proto,
     .SelfId = overload.SelfId,
     .HasReceiver = overload.HasReceiver
   };
+
+  // An indirect callee is called through its function type, which
+  // decides how the call holds it.
+  if (indirect != nullptr) { _ResolveIndirect(*indirect, sm, meta); }
 
   // Use the hook to record information for the resolution and
   // completion plugin.
@@ -376,7 +368,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
 
   // An argument naming a function, passed as a function type, is
   // the overload that type picks; a generic one is minted here.
-  auto const &params = _OverloadInfo->Proto->FnParamGroup->Params;
+  auto const &params = _Resolved.Proto->FnParamGroup->Params;
   for (auto i = 0uz; i < FnArgGroup->Args.size() and i < params.size(); ++i) {
     fn_values::InstantiateFnValue(
       FnArgGroup->Args[i]->InferTypeRef(sm, meta),
@@ -388,12 +380,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // or it cannot be made at all. Code generation calls through that slot of the receiver's vtable.
   if (const auto dyn_receiver = _DynReceiver(sm, meta); dyn_receiver.Symbol != nullptr) {
     const auto dyn_type = dyn_receiver.AstIn(*sm.CurrentScope)->ToString();
-    if (const auto why = dyn_dispatch::WhyNotDispatchable(*_OverloadInfo->Proto); why.has_value()) {
+    if (const auto why = dyn_dispatch::WhyNotDispatchable(*_Resolved.Proto); why.has_value()) {
       Raise<SppDynCallNotDispatchableError>(ERR_ARGS(*this, *why->first, why->second, dyn_type));
     }
     const auto w = type_members::DynTargetOf(dyn_receiver, *sm.CurrentScope);
-    _DynSlot = dyn_dispatch::SlotIndexOf(*w.Symbol, *_OverloadInfo->Proto);
-    if (not _DynSlot.has_value()) { Ice(*this, *sm.CurrentScope, "a dispatchable method has no vtable slot"); }
+    _Resolved.DynSlot = dyn_dispatch::SlotIndexOf(*w.Symbol, *_Resolved.Proto);
+    if (not _Resolved.DynSlot.has_value()) { Ice(*this, *sm.CurrentScope, "a dispatchable method has no vtable slot"); }
   }
 
   // An abstract method has no body to run. Through a receiver it is the
@@ -401,7 +393,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // again per class), through "dyn" a vtable slot, and through "Self" or a
   // generic parameter whatever each instance names. Named on a concrete type
   // ("A::f(&b)"), it is the abstract method itself.
-  if (_OverloadInfo->Proto->AbstractAnnotation != nullptr and not _DynSlot.has_value()) {
+  if (_Resolved.Proto->AbstractAnnotation != nullptr and not _Resolved.DynSlot.has_value()) {
     auto const *const callee = Lhs != nullptr ? Lhs->To<PostfixExpressionAst>() : nullptr;
     auto const *const access = callee != nullptr
       ? callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>()
@@ -414,14 +406,14 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       : nullptr;
     RaiseIf<SppFunctionCallAbstractFunctionError>(
       named_sym != nullptr and not named_sym->IsGn(),
-      ERR_ARGS(*_OverloadInfo->Proto, *this));
+      ERR_ARGS(*_Resolved.Proto, *this));
   }
 
   // A unit test belongs to the harness, not to the program.
   // Calling one would run it as part of whatever called it,
   // and there is no sensible meaning for that, so the call
   // is rejected wherever it appears.
-  if (const auto test_annotation = _OverloadInfo->Proto->TestAnnotation;
+  if (const auto test_annotation = _Resolved.Proto->TestAnnotation;
     test_annotation != nullptr and not meta.IsTestHarness) {
     Raise<SppUnitTestNotCallableError>(ERR_ARGS(*this, *test_annotation));
   }
@@ -429,23 +421,23 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // Check that if we are in a cmp context, that the overload
   // is also cmp.
   RaiseIf<SppInvalidCompTimeOperationError>(
-    meta.EnclosingFnCmp != nullptr and _OverloadInfo->Proto->TokCmp == nullptr,
+    meta.EnclosingFnCmp != nullptr and _Resolved.Proto->TokCmp == nullptr,
     ERR_ARGS(*this));
 
   // Special case for GenOnce called as a coroutine => auto
   // move into the "Yield" type.
-  if (_OverloadInfo->Proto->TokFun->TokenType == lex::SppTokenType::KW_COR) {
+  if (_Resolved.Proto->TokFun->TokenType == lex::SppTokenType::KW_COR) {
     // This needs to be any type that EXTENDS GenOnce, not
     // just GenOnce itself.
-    auto const &proto_ret_type = _OverloadInfo->Proto->ReturnType.Get();
+    auto const &proto_ret_type = _Resolved.Proto->ReturnType.Get();
     const auto gen = marker_sups::FindGenSup(
       TypeRef::Of(*proto_ret_type, *sm.CurrentScope), *sm.CurrentScope,
       *Lhs, [&] { return proto_ret_type; }, "GenOnce collapse");
-    _IsCoroAndAutoResume = not _IsFrameCall and marker_sups::IsGenOnce(gen, *sm.CurrentScope);
-    _OnceYieldsBorrow = _IsCoroAndAutoResume and marker_sups::GenYieldOf(gen).IsBorrowed();
+    _Resolved.AutoResumes = not _IsFrameCall and marker_sups::IsGenOnce(gen, *sm.CurrentScope);
+    _Resolved.YieldsBorrow = _Resolved.AutoResumes and marker_sups::GenYieldOf(gen).IsBorrowed();
   }
   // A default makes its frames in the call taking it ("CompilerMetaData::DefaultValueScope").
-  if (_IsCoroAndAutoResume and meta.DefaultValueScope == nullptr) { _MakeOnceFrame(sm, meta); }
+  if (_Resolved.AutoResumes and meta.DefaultValueScope == nullptr) { _MakeOnceFrame(sm, meta); }
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
@@ -455,7 +447,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   // The frame is declared where a temporary of this statement is ("Scope::TemporaryHome"). One yielding a borrow given
   // to a binding is declared with that binding ("CompilerMetaData::FrameHome"): the borrow may point into the frame.
   auto frame_call = AstClone(this);
-  frame_call->_IsCoroAndAutoResume = false;
+  frame_call->_Resolved.AutoResumes = false;
   frame_call->_IsFrameCall = true;
   frame_call->_Inferred = nullptr;
   auto name = MakeShared<IdentifierAst>(PosStart(), "$once." + spp::utils::Uid());
@@ -463,7 +455,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   auto frame = Unique<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(AstClone(Lhs), std::move(frame_call)));
   OperandRefAst::Share(frame);
   _OnceLet = MakeLet(name, std::move(frame), true);
-  _OnceLet->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = _OnceYieldsBorrow and meta.FrameHome != nullptr
+  const auto with_binding = _Resolved.YieldsBorrow and meta.FrameHome != nullptr;
+  _OnceLet->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = with_binding
     ? meta.FrameHome
     : sm.CurrentScope->TemporaryHome();
   _OnceRes = MakeUnique<PostfixExpressionAst>(
@@ -495,8 +488,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
   // return is a value made here: never of an abstract type ("make[A]()"). A "dyn" type has no size, so it cannot
   // take one by value, return one, or measure one either. Only the call is refused: an instance substituting
   // "T = dyn W" or "T = A" into a by-value "T" exists, uncallable.
-  auto const &proto = *_OverloadInfo->Proto;
-  auto const &scope = _OverloadInfo->OverloadScope != nullptr ? *_OverloadInfo->OverloadScope : *sm.CurrentScope;
+  auto const &proto = *_Resolved.Proto;
+  auto const &scope = _Resolved.FnScope != nullptr ? *_Resolved.FnScope : *sm.CurrentScope;
   if (meta.CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
     common_errors::RequireNotAbstractByValue(*proto.ReturnType.Get(), *this, scope, true);
   }
@@ -520,7 +513,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   IMPORT_UTILS;
   // A "GenOnce" is its frame's "let", then its "res": what it yields is held as a resumed generator's is. A default,
   // analysed where it is written with no frame, makes it in the call taking it.
-  if (_IsCoroAndAutoResume and _OnceLet == nullptr and meta.DefaultValueScope == nullptr) {
+  if (_Resolved.AutoResumes and _OnceLet == nullptr and meta.DefaultValueScope == nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.CurrentStage = meta::CompilerStage::kAnalyseSemantics;
     _MakeOnceFrame(sm, meta);
@@ -578,7 +571,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   }
 
   // An indirect callee is used by the call: taken by a "FunMov" call, borrowed by the others.
-  if (_Indirect.has_value() and _Indirect->Conv == ConventionTag::MOV) {
+  if (_Resolved.Indirect.has_value() and _Resolved.Indirect->Conv == ConventionTag::MOV) {
     // Calling a "FunMov" consumes it where it stands, so what it
     // borrows is used up with it rather than carried anywhere -
     // unlike moving the closure away, which the rule against
@@ -605,7 +598,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // Only a template spreads an open tuple, and a template with a
   // pack is never emitted: each instance has a tuple and resolved
   // the call as written.
-  if (_OpenSpreadType != nullptr) {
+  if (not _OpenSpreadAsts.empty()) {
     Ice(*this, *sm.CurrentScope, "a call spreading a pack of unknown length reached codegen");
   }
 
@@ -629,7 +622,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     for (auto const &ast : _FoldedAsts) { results.emplace_back(AstClone(ast)->Stage11_CodeGen(sm, meta, ctx)); }
     codegen::EmitOuterDrops(meta.Facts->Ends.Of(*this), *this, sm, meta, ctx);
 
-    // A fold of a function returning "Void" is "Void" itself ("_FoldIsVoid"), not a tuple of them.
+    // A fold of a function returning "Void" is "Void" itself, not a tuple of them.
     const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();
     if (type_predicates::IsTypeVoid(tuple_ref, *sm.CurrentScope)) { return codegen::VoidStructValue(ctx); }
     const auto tuple_sym = tuple_ref.Symbol;
@@ -648,7 +641,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // Extract the two pointers and call through fn_ptr,
   // prepending the environment pointer (the closure function
   // is compiled as "(env*, ...params) -> ret").
-  if (_Indirect.has_value()) {
+  if (_Resolved.Indirect.has_value()) {
     const auto ptr_ty = ctx.Builder.getPtrTy();
     const auto closure_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
 
@@ -658,7 +651,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     // own attributes too, and the "spp" layout can reorder any of
     // them - "GetPhysicalFieldIndex" maps back from the fixed
     // declared prefix (0, 1) to wherever they actually ended up.
-    const auto lhs_type_sym = _Indirect->Callee->Symbol;
+    const auto lhs_type_sym = _Resolved.Indirect->Callee->Symbol;
     const auto fn_ptr_idx = codegen::GetPhysicalFieldIndex(*lhs_type_sym->LlvmInfo, 0);
     const auto env_ptr_idx = codegen::GetPhysicalFieldIndex(*lhs_type_sym->LlvmInfo, 1);
 
@@ -667,8 +660,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     // accordingly.
     auto fn_ptr = static_cast<llvm::Value*>(nullptr);
     auto env_ptr = static_cast<llvm::Value*>(nullptr);
-    if (_Indirect->Borrowed) {
-      const auto closure_ty = llvm::cast<llvm::StructType>(codegen::GetLlvmTypeOf(*_Indirect->Callee, ctx));
+    if (_Resolved.Indirect->Borrowed) {
+      const auto closure_ty = llvm::cast<llvm::StructType>(codegen::GetLlvmTypeOf(*_Resolved.Indirect->Callee, ctx));
       fn_ptr = ctx.Builder.CreateLoad(
         ptr_ty, ctx.Builder.CreateStructGEP(closure_ty, closure_val, fn_ptr_idx, "closure.fn_ptr.ptr"),
         "closure.fn_ptr");
@@ -683,7 +676,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
     // Generate the argument values, prepending the environment
     // pointer.
-    auto closure_args = _AdaptedArgs(*_OverloadInfo->Proto, nullptr, sm, meta, ctx);
+    auto closure_args = _AdaptedArgs(*_Resolved.Proto, nullptr, sm, meta, ctx);
     closure_args.insert(closure_args.begin(), env_ptr);
 
     // Reconstruct the closure's function type
@@ -697,7 +690,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     // "Opt[U]" asked for. So it is read off the value's type here, not the type the call resolved through.
     const auto expected_ret_ref = InferTypeRef(sm, meta);
     auto actual_ret_ref = expected_ret_ref;
-    auto const &fn_sup = *_Indirect->FnSup;
+    auto const &fn_sup = *_Resolved.Indirect->FnSup;
     if (fn_sup.Symbol != nullptr) {
       if (const auto out = fn_sup.Symbol->TypeArgRef("Out"); out.Symbol != nullptr) { actual_ret_ref = out; }
     }
@@ -721,8 +714,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
     // A value of a closure's own type holds that closure's function, which the
     // call is made direct to once the modules are linked ("DirectClosureCalls").
-    codegen::StampClosureCall(*closure_call, *_Indirect->Callee);
-    const auto consumes_closure = not _Indirect->Borrowed and _Indirect->Conv == ConventionTag::MOV;
+    codegen::StampClosureCall(*closure_call, *_Resolved.Indirect->Callee);
+    const auto consumes_closure = not _Resolved.Indirect->Borrowed and _Resolved.Indirect->Conv == ConventionTag::MOV;
     if (consumes_closure and not ctx.Builder.GetInsertBlock()->hasTerminator()) {
       codegen::EmitReleaseClosureEnv(env_ptr, ctx);
     }
@@ -745,13 +738,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   const auto callee_ty = llvm_func->getFunctionType();
   auto callee = static_cast<llvm::Value*>(llvm_func);
   auto bundles = Vec<llvm::OperandBundleDef>();
-  if (_DynSlot.has_value()) {
+  if (_Resolved.DynSlot.has_value()) {
     const auto pair = llvm_func_args[0];
     llvm_func_args[0] = ctx.Builder.CreateExtractValue(pair, {0}, "dyn.data");
     callee = codegen::LoadVtableSlot(
-      pair, analyse::utils::dyn_dispatch::kVtableHeaderSlots + *_DynSlot, ctx.Builder.getPtrTy(),
+      pair, analyse::utils::dyn_dispatch::kVtableHeaderSlots + *_Resolved.DynSlot, ctx.Builder.getPtrTy(),
       "dyn.fn", ctx);
-    bundles = codegen::CfiDynCallBundles(analyse::utils::dyn_dispatch::SlotSignature(*_OverloadInfo->Proto), ctx);
+    bundles = codegen::CfiDynCallBundles(analyse::utils::dyn_dispatch::SlotSignature(*_Resolved.Proto), ctx);
   }
 
   // A builtin whose lowering has to sit in this function's own code (a branch
@@ -821,19 +814,25 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
   //
   IMPORT_UTILS;
 
-  // A call folded before its own stage 7 (a comp default folded where it is used) is resolved here, once.
-  if (not _OverloadInfo.has_value()) { Stage7_AnalyseSemantics(sm, meta); }
-
-  // Get the function prototype and resolve it.
-  auto *const fn_proto = _OverloadInfo->Proto->GetNonGnImpl();
-  RaiseIf<SppCompTimeConstantError>(
-    fn_proto->TokCmp == nullptr,
-    ERR_ARGS(*this));
-
   // Todo: For now, don't allow folding in comptime.
   RaiseIf<SppCompTimeConstantError>(
     Fold != nullptr,
     ERR_ARGS(*Fold));
+
+  // A call folded before its own stage 7 (a comp default folded where it is used) is resolved here, once.
+  if (_Resolved.Proto == nullptr and _OpenSpreadAsts.empty()) { Stage7_AnalyseSemantics(sm, meta); }
+
+  // Todo: Nor spreading a pack: the template's body is what is folded,
+  //  where the call has an overload per length, and none of its own.
+  RaiseIf<SppCompTimeConstantError>(
+    not _OpenSpreadAsts.empty(),
+    ERR_ARGS(*this));
+
+  // Get the function prototype and resolve it.
+  auto *const fn_proto = _Resolved.Proto->GetNonGnImpl();
+  RaiseIf<SppCompTimeConstantError>(
+    fn_proto->TokCmp == nullptr,
+    ERR_ARGS(*this));
 
   // Create the argument map for the function to use: stage 7 left one keyword argument per parameter
   // ("ElaborateCall"), the receiver of a method call included. An argument given to a "&mut" parameter is a copy of
@@ -894,7 +893,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
   // What "Self" stands for at this call goes after the call's own
   // type arguments: a builtin with none of its own reads the type
   // it was called on from it ("S32::zero()" is an "S32").
-  const auto self_id = _OverloadInfo->SelfId != nullptr ? in_folded(_OverloadInfo->SelfId) : nullptr;
+  const auto self_id = _Resolved.SelfId != nullptr ? in_folded(_Resolved.SelfId) : nullptr;
   if (self_id != nullptr) {
     gn_arg_type_map.emplace_back(MakeShared<TypeRef>(TypeRef::Of(self_id, *sm.CurrentScope)));
   }
@@ -983,14 +982,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
   //
   using generate::common_types::TupleType;
 
-  // For function folding, collect a tuple of all return types; over an open pack, its open tuple; "Void" for a callee
-  // returning it.
-  if (_FoldIsVoid) {
-    auto void_type = generate::common_types::VoidType(Fold->PosStart());
-    void_type->Stage7_AnalyseSemantics(sm, meta);
-    return void_type;
-  }
-  if (_OpenFoldType != nullptr) { return AstCloneShared(_OpenFoldType); }
+  // Stage 7 may have settled the type whole. Any other fold is a tuple of what its calls return.
+  if (_Resolved.Type != nullptr) { return AstCloneShared(_Resolved.Type); }
   if (Fold != nullptr) {
     auto folded_return_types = _FoldedAsts
       | genex::views::transform([&sm, &meta](auto const &ast) { return ast->InferType(sm, meta); })
@@ -1005,18 +998,15 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
   // Built once per scope it is spelled in, and handed out as a node of its own: callers modify the type they are given.
   if (_Inferred != nullptr and _InferredIn == sm.CurrentScope) { return AstCloneShared(_Inferred); }
 
-  // A call resolved per pack length has the type those calls agreed on.
-  if (_OpenSpreadType != nullptr) { return AstCloneShared(_OpenSpreadType); }
-
   // Get the function return type from the overload.
-  auto const &proto = *_OverloadInfo->Proto;
+  auto const &proto = *_Resolved.Proto;
   auto ret_type = proto.ReturnType.Get();
 
   // An instantiation whose arguments name a parameter it binds returns by identity, as does one naming "Self", keyed
   // where the overload is; "Self" is what the call decided it stands for ("PassedOverload::SelfId"). Spelled where the
   // call is, whose parameters those are.
   const auto ret_id = self_type::TypeIdWithSelf(
-    proto.ReturnType, FromPtr(_OverloadInfo->OverloadScope), _OverloadInfo->SelfId);
+    proto.ReturnType, FromPtr(_Resolved.FnScope), _Resolved.SelfId);
   if (ret_id != nullptr) {
     if (auto spelled = sm.CurrentScope->TypeAstOf(ret_id); spelled != nullptr) {
       // Analysed, as every other path's result is, so an instantiation this scope has not made yet has a symbol for
@@ -1032,14 +1022,14 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
 
   // Otherwise, if there is a scope present (non-closure),
   // then fully qualify the return type.
-  else if (_OverloadInfo->OverloadScope != nullptr and not ret_type->IsSelfType()) {
-    auto ret_sym = _OverloadInfo->OverloadScope->FindTypeSymbol(FromPtr(ret_type.get()));
+  else if (_Resolved.FnScope != nullptr and not ret_type->IsSelfType()) {
+    auto ret_sym = _Resolved.FnScope->FindTypeSymbol(FromPtr(ret_type.get()));
     if (ret_sym == nullptr) { ret_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(ret_type.get())); }
     if (ret_sym != nullptr) { ret_type = ret_sym->FqName(); }
   }
 
   // For GenOnce coroutines, automatically resume the coroutine and return the "Yield" type.
-  if (_IsCoroAndAutoResume) {
+  if (_Resolved.AutoResumes) {
     const auto yield_ref = marker_sups::GenYieldOf(marker_sups::FindGenSup(
       TypeRef::Of(*ret_type, *sm.CurrentScope), *sm.CurrentScope,
       *Lhs, [&] { return ret_type; }, "function call"));
@@ -1056,18 +1046,18 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   IMPORT_UTILS;
-  if (_OpenSpreadType != nullptr) { return TypeRef::Of(*_OpenSpreadType, *sm.CurrentScope); }
+  if (_Resolved.Type != nullptr) { return TypeRef::Of(*_Resolved.Type, *sm.CurrentScope); }
   // The plain case answers from the return type's identity read once where the call is ("Scope::ReadIn"), as
   // "InferType"'s name resolves from here, without building and analysing a copy of the name every time; the call's
   // own analysis has already made sure the instantiation exists. A folded call, a coroutine auto-resumed, and a return
   // type written in terms of "Self" build the type they return, so they are inferred as one - as is any return type
   // whose instantiation is not filed under that identity here.
-  if (Fold == nullptr and not _IsCoroAndAutoResume and _OverloadInfo->OverloadScope != nullptr) {
+  if (Fold == nullptr and not _Resolved.AutoResumes and _Resolved.FnScope != nullptr) {
     // The return type by identity, "Self" what the call decided, as "InferType" reads it: an instantiation's own, or
     // one written naming "Self" keyed where the overload is ("Res[Self, E]" called through "K[A]" in a template).
-    auto const &proto = *_OverloadInfo->Proto;
+    auto const &proto = *_Resolved.Proto;
     if (const auto ret_id = self_type::TypeIdWithSelf(
-        proto.ReturnType, FromPtr(_OverloadInfo->OverloadScope), _OverloadInfo->SelfId);
+        proto.ReturnType, FromPtr(_Resolved.FnScope), _Resolved.SelfId);
       ret_id != nullptr) {
       if (not ret_id->HasSelf) {
         if (const auto read = TypeRef::Of(ret_id, *sm.CurrentScope); read.Symbol != nullptr) {
@@ -1078,7 +1068,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferTypeRef(
     }
     auto const &ret_type = proto.ReturnType.Get();
     if (not type_predicates::DoesTypeNameSelf(*ret_type)) {
-      auto *ret_sym = _OverloadInfo->OverloadScope->FindTypeSymbol(FromPtr(ret_type.get()));
+      auto *ret_sym = _Resolved.FnScope->FindTypeSymbol(FromPtr(ret_type.get()));
       if (ret_sym == nullptr) { ret_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(ret_type.get())); }
       if (ret_sym != nullptr and ret_sym->Kind == TypeKind::Cls and ret_sym->Alias == nullptr
         and ret_sym->Convention == ConventionTag::MOV) {
@@ -1097,13 +1087,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MarkAsAsync(
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::HasReceiver() const -> bool {
-  return _OverloadInfo.has_value() and _OverloadInfo->HasReceiver;
+  return _Resolved.HasReceiver;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IndirectCallee() const
   -> Opt<Pair<ExpressionAst*, ConventionTag>> {
-  if (not _Indirect.has_value()) { return Nullopt; }
-  return Pair<ExpressionAst*, ConventionTag>{Lhs, _Indirect->Conv};
+  if (not _Resolved.Indirect.has_value()) { return Nullopt; }
+  return Pair<ExpressionAst*, ConventionTag>{Lhs, _Resolved.Indirect->Conv};
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsReceiverArg(
@@ -1112,7 +1102,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsReceiverArg(
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ResolvedProto() const -> FunctionPrototypeAst* {
-  return _OverloadInfo.has_value() ? _OverloadInfo->Proto : nullptr;
+  return _Resolved.Proto;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAsync() const -> bool {
@@ -1121,7 +1111,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAsync() const -> boo
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MakesHolder() const -> bool {
   const auto target = ResolvedProto();
-  return IsAsync() or (target != nullptr and target->IsCoroutine() and not _IsCoroAndAutoResume);
+  return IsAsync() or (target != nullptr and target->IsCoroutine() and not _Resolved.AutoResumes);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(
@@ -1148,7 +1138,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
 
   // "Self" in a parameter's type is the owner, as it is in the declaration's own signature, else "Self or S32" widens
   // into "Var[Self, S32]" and the call mismatches it.
-  auto const *const fn_scope = _OverloadInfo->OverloadScope;
+  auto const *const fn_scope = _Resolved.FnScope;
   const auto owner = fn_scope->FindEnclosingSelfType();
   const auto owner_id = owner != nullptr ? fn_scope->TypeIdOf(*owner) : nullptr;
   auto llvm_func_args = Vec<llvm::Value*>();
@@ -1239,8 +1229,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
   // The arguments folded over: each tuple, by its length, and each pack named whole (pack-design.md phase 7). A
   // closed pack is its elements' parameters ("xs#0", ...). An open pack or an open tuple ("t: Tup[Ts]") has no length
   // until its template is instantiated, so one call is checked, on its first element ("xs.0", "t.0"), and the fold
-  // typed as an open tuple ("_OpenFoldType"). A spread would give each call every element (E125); with nothing to fold
-  // over there is no length at all (E137).
+  // typed as an open tuple ("_ResolvedCall::Type"). A spread would give each call every element (E125); with nothing
+  // to fold over there is no length at all (E137).
   struct Folded {
     std::size_t Index;
     FunctionCallArgumentAst *Arg;
@@ -1405,7 +1395,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveOpenSpread(
       Raise<SppTypeMismatchError>(ERR_ARGS(*this, *ret_type, *FnArgGroup, *other));
     }
   }
-  _OpenSpreadType = ret_type;
+  _Resolved = {.Type = ret_type};
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DeferredStaticAccess() const
