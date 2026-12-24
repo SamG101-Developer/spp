@@ -249,6 +249,11 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
   operands | genex::actions::reverse;
   ops | genex::actions::reverse;
 
+  // Every link is emptied now, the outermost's left operand left holding the
+  // others: it is let go, so the expression reads as its lowered chain
+  // ("BinaryExpressionAst::ToString"), not as a hollow "(  )".
+  bin_expr.Lhs = nullptr;
+
   // Each middle operand is read by the two comparisons beside it, so it is evaluated once, into a name; a place
   // already is one. Evaluated in order and only as far as the chain is true, as an "and" would: the first two before
   // the chain (the first only to keep the order when the second is bound), each later one in the block of the "and"

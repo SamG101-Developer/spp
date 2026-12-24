@@ -204,6 +204,16 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// A chain is read as its lowered "and": the value it resolves to, never the
+// hollow comparison it was lowered from (which printed as "(  )").
+SPP_TEST_CMP_VALUES(
+  BinaryExpressionAst,
+  test_comp_time_comparison_chain_values, R"(
+  cmp a: Bool = 1 < 2 < 3
+  cmp b: Bool = 3 < 2 < 1
+  cmp c: Bool = 1_s32 < 2_s32 <= 2_s32 < 5_s32
+)", {"a", "true"}, {"b", "false"}, {"c", "true"});
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   BinaryExpressionAst,
   test_valid_binary_comparison_collapse_mixed_operators, R"(

@@ -1,7 +1,7 @@
 ---
 name: affine-ownership
 description: "Ownership is affine since 2026-11-23: a non-Copy value moves at most once and is dropped by the compiler where its lifetime ends; where each drop point is computed and emitted"
-updated: 2026-11-27
+updated: 2026-12-23
 ---
 
 S++ was linear from 2026-08-26 to 2026-11-23 (every non-`Copy` value consumed exactly once, no implicit drops, E94).
@@ -25,7 +25,7 @@ one line, as some clones are generated without being analysed again (`tests/comp
 | A lowered `GenOnce`'s by-value `gen` (its return) | the same list, passed to `EmitReturn` | `_OwnedAtSuspend` |
 | Paths meeting that disagree (`case` branches and fall-through, loop exits) | `drop_utils::JoinPaths` | a branch's `_Drops.End`, an `exit`'s `_Drops.AfterJump` (both via `AddDrops`), a `case`'s `_Drops.FallThrough`, a loop's `_Drops.BadCond` |
 | A guard's moves, on the edges passing its branch over (no match, guard false); its `$` temporaries on the false edge | `case_utils::CarryGuardMoves` (`JoinPaths`), `TemporaryRegion::Held` | `_Drops.BadMatch`, `_Drops.BadGuard` |
-| A logical operator's right operand vs its short circuit | `JoinPaths` | `BinaryExpressionAst::_Drops.ShortCircuit`, `_Drops.AfterRhs` |
+| A logical operator's right operand vs its short circuit | `JoinPaths` | `LogicalExpressionAst::_Drops.ShortCircuit`, `_Drops.AfterRhs` |
 | Overwrite (`x = v`, `p.a = v`, through `&mut`, `x@ = v`) | `OwnedOnPath`, `OwnedBeforeWrite` | `AssignmentStatementAst::_Drops.Overwrite` (per target) |
 | Temporary borrowed, read a part off, or `case`d over without being taken | `IsTemporary` sets a flag | pending list, `codegen::PushTemporary` |
 | A lowering's hidden `$` temporary (`$cmp`, `$spread`, `$fold`, `$_dst_`, `$is`) at the end of its region | `drop_utils::TemporaryRegion` | a block's `_Drops.StatementTemporaries` (per member), `_Drops.RhsTemporaries`, `_Drops.CondTemporaries`, `_Drops.BadCond`, a `case`'s paths |
@@ -75,9 +75,9 @@ one line, as some clones are generated without being analysed again (`tests/comp
   the body of a loop, a guard's branch and a boolean `case`'s first branch (`InnerScopeExpressionAst::SetBoundOnEntry`),
   in every walk; nothing else makes one (a comp argument's operator is analysed off the walk). A clone walked where the
   original stood and never analysed again (a receiver, `InjectReceiver`; forwarding) shares `_RhsScope`; one analysed
-  again elsewhere (`HoistOnce`: a fold argument) does not share `_LogicalAnalysed`, so its Stage 7 makes its own scope
-  where it stands, as its `is` operands make their own `case` (`ConvertIsExprToCase` lowers from copies, leaving the
-  `is`'s operands as written, so a clone can be analysed again). Only a compile-time re-read is walked out of order
+  again elsewhere (`HoistOnce`: a fold argument) does not share `LogicalExpressionAst::_Analysed`, so its Stage 7
+  makes its own scope where it stands, as its `is` operands make their own `case` (`ConvertIsExprToCase` lowers from
+  copies, leaving the `is`'s operands as written, so a clone can be analysed again). Only a compile-time re-read is walked out of order
   (`_InRhsScope` with a manager standing at the scope). Nothing is
   retracted: no statement end, no `or` or `else` hiding (the old `ExpiresWithStatement`, `ExpiredIsBindings`,
   `EndStatement` are gone). A hidden temporary made in an operand scope lives in the condition around it
@@ -86,9 +86,9 @@ one line, as some clones are generated without being analysed again (`tests/comp
 - **A logical operator's right operand is a path of its own:** a move in it (`flag and take(x)`) is joined with the
   short circuit, which drops what it still holds. A hidden temporary it declares (`flag and mk() is Some(..)`'s `$is`)
   is ended at the operand's end and left out of the join, as the short circuit never made it. A chain of one operator
-  nests to the right (`BinaryExpressionAst::_NestChainRight`: `a and b and c` as `a and (b and c)`), so `c` reads
+  nests to the right (`LogicalExpressionAst::_NestChainRight`: `a and b and c` as `a and (b and c)`), so `c` reads
   what `b` binds while `b`'s value is held.
-- **An `and` as a condition** (a loop's, a guard's, a boolean `case`'s: `BinaryExpressionAst::MarkCondition`, passed
+- **An `and` as a condition** (a loop's, a guard's, a boolean `case`'s: `LogicalExpressionAst::MarkCondition`, passed
   down a right-nested chain) keeps its right operand's temporaries held where it answers true, so the body reads
   their `is` bindings (`loop i < n and next() is Some(v) { v }`). It drops them where the right operand answers false
   (a `logical.rhs_false` block), so after it they are held exactly where it is true (`HeldWhenTrue`). The consumer ends
