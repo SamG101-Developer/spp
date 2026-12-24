@@ -17,7 +17,6 @@ use(spp::analyse::utils::pattern_solver, struct SubjectEdges);
 use(spp::asts, struct Ast);
 use(spp::asts, struct CaseExpressionAst);
 use(spp::asts, struct CaseExpressionBranchAst);
-use(spp::asts, struct TypeAst);
 
 use_alias(spp::asts::meta, CompilerMetaData);
 

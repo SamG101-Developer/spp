@@ -10,11 +10,6 @@ import spp.lex.tokens;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, TypeSymbol);
-use_alias(spp::analyse::scopes, VariableSymbol);
-use_alias(spp::analyse::utils::type_join, TypeJoin);
-use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::meta::CompilerMetaData::CompilerMetaData() {

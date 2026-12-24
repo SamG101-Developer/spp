@@ -11,7 +11,6 @@ import std;
 
 use_common(ClosureExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct ClosureExpressionParameterAndCaptureGroupAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);

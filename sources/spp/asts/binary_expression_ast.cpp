@@ -32,6 +32,7 @@ import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
+import spp.utils.ice;
 import genex;
 import llvm;
 
@@ -39,7 +40,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::asts, TokenAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -118,11 +118,8 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
 
   // Lowered already: a clone shares the mapped call, or has a chain of its own
   // to analyse ("Clone"). What was written is gone, so is not lowered again.
-  if (_MappedFn != nullptr) { return; }
-  if (_MappedChain != nullptr) {
-    _MappedChain->Stage7_AnalyseSemantics(sm, meta);
-    return;
-  }
+  if (_MappedFn != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
+  if (_MappedChain != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // Write a fold (".. + t") out as the operator between each element.
   auto fold = operator_desugaring::ExpandFold(Lhs, *TokOp, Rhs, _ChainTemps, sm, meta);

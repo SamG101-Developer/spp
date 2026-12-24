@@ -92,6 +92,7 @@ SPP_EXP_CLS enum class spp::asts::AstKind : std::uint8_t {
   kBinaryExpressionAst,
   kIsExpressionAst,
   kLogicalExpressionAst,
+  kOperandRefAst,
   kPostfixExpressionAst,
   kPrimaryExpressionAst,
   kCaseExpressionAst,

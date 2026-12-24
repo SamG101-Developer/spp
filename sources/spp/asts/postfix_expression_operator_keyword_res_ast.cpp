@@ -96,7 +96,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Already analysed => return early.
   IMPORT_UTILS;
-  if (_MappedFn != nullptr) { return; }
+  if (_MappedFn != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // Check the left-hand-side is a generator type (for specific errors).
   const auto lhs = Lhs;

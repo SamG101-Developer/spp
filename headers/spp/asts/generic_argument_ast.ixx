@@ -45,12 +45,11 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   /// type is its value's, so "[Some(val=1), None]" is an "[Opt[U64]; 2_uz]". Null otherwise.
   Shared<TypeRef> ExpectedCompType;
 
-  /// Analyse "value" as this argument's comp value is analysed: as an expression of its own, nothing the enclosing one
-  /// set up applying to it, against "ExpectedCompType". For the value itself, a copy of it, or one named after its
-  /// parameter ("generic_inference::NamedGnArgs").
-  auto AnalyseCompExpr(
-    ExpressionAst &value, ScopeManager &sm,
-    CompilerMetaData &meta) const -> void;
+  /// Analyse the comp value itself, and hold it as analysed
+  /// ("OperandRefAst"): naming an argument analyses it, and so does
+  /// each analysis of the type it is written in. A literal or a name
+  /// is left as it is.
+  auto AnalyseCompValInPlace(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   static auto NewType(
     Shared<TypeAst> name, decltype(TypeVal) val) -> Unique<GenericArgumentAst>;
@@ -103,6 +102,12 @@ private:
   /// generic it names records the parameter it means
   /// here.
   auto AnalyseCompVal(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// Analyse "value" as this argument's comp value is analysed: as an expression of its own, nothing the enclosing one
+  /// set up applying to it, against "ExpectedCompType". For the value itself, or a copy of it.
+  auto AnalyseCompExpr(
+    ExpressionAst &value, ScopeManager &sm,
+    CompilerMetaData &meta) const -> void;
 
   /// Whether the comp value itself is what stage 7 analysed
   /// ("AnalyseCompVal"): not one that folds (never analysed), nor

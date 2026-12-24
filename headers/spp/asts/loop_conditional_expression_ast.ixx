@@ -11,7 +11,6 @@ import llvm;
 import std;
 
 use_common(LoopConditionalExpressionAst);
-use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::memory_state, struct LoopEdge);
 use(spp::asts, struct TypeAst);

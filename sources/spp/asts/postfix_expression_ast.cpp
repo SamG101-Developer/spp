@@ -31,6 +31,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
+import spp.asts.operand_ref_ast;
 import spp.asts.utils.ast_utils;
 import spp.lsp.resolution_index;
 import spp.utils.functions;
@@ -62,8 +63,6 @@ spp::asts::PostfixExpressionAst::PostfixExpressionAst(
   decltype(Op) &&op) :
   Lhs(std::move(lhs)),
   Op(std::move(op)) {
-  //
-  Source.CachedInference = nullptr;
   if (Op != nullptr) { Op->Lhs = Lhs.get(); }
 }
 
@@ -71,11 +70,8 @@ spp::asts::PostfixExpressionAst::~PostfixExpressionAst() = default;
 
 auto spp::asts::PostfixExpressionAst::NewOverAnalysedLhs(
   decltype(Lhs) &&lhs, decltype(Op) &&op) -> Unique<PostfixExpressionAst> {
-  // The lhs is a clone of an analysed operand, so it carries its
-  // analysis; analysing it again would open its scopes twice.
-  auto out = MakeUnique<PostfixExpressionAst>(std::move(lhs), std::move(op));
-  out->_LhsAnalysed = true;
-  return out;
+  OperandRefAst::Share(lhs);
+  return MakeUnique<PostfixExpressionAst>(std::move(lhs), std::move(op));
 }
 
 auto spp::asts::PostfixExpressionAst::PosStart() const -> std::size_t {
@@ -102,11 +98,9 @@ auto spp::asts::PostfixExpressionAst::Clone() const -> Unique<Ast> {
   }
 
   // Clone all the members of the ast.
-  auto ast = MakeUnique<PostfixExpressionAst>(
+  return MakeUnique<PostfixExpressionAst>(
     AstClone(Lhs),
     AstClone(Op));
-  ast->_LhsAnalysed = _LhsAnalysed;
-  return ast;
 }
 
 auto spp::asts::PostfixExpressionAst::ToString() const -> Str {
@@ -169,7 +163,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
       // Standard analysis of the lhs (which is not a type), and
       // checking that the lhs is a valid form of primary expression.
       // An element of a pack ("xs.0") names the pack whole, as a spread does.
-      if (not _LhsAnalysed) {
+      if (Lhs->To<OperandRefAst>() == nullptr) {
         // A static access called ("Vec::from(..)") may leave its receiver for the call (see above).
         if (auto const *const call = Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
           if (auto *const callee = Lhs->To<PostfixExpressionAst>(); callee != nullptr) {
@@ -190,6 +184,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
             and Lhs->To<IdentifierAst>() != nullptr);
         Lhs->Stage7_AnalyseSemantics(sm, meta);
         common_errors::RequirePrimary(*Lhs, sm, {.AllowTypeAst = true});
+        OperandRefAst::Share(Lhs);
       }
     }
   }
@@ -329,14 +324,10 @@ auto spp::asts::PostfixExpressionAst::EvaluateCompTime(
 
 auto spp::asts::PostfixExpressionAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // Check cache.
-  // if (Source.CachedInference != nullptr) { return Source.CachedInference; }
-
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = Lhs.get();
-  auto x = Op->InferType(sm, meta);
-  return x;
+  return Op->InferType(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::InferTypeRef(

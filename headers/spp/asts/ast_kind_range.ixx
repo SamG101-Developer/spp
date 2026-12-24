@@ -96,6 +96,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct ObjectInitializerArgumentKeywordAst;
   SPP_EXP_CLS struct ObjectInitializerArgumentShorthandAst;
   SPP_EXP_CLS struct ObjectInitializerAst;
+  SPP_EXP_CLS struct OperandRefAst;
   SPP_EXP_CLS struct ParenthesisedExpressionAst;
   SPP_EXP_CLS struct PatternGuardAst;
   SPP_EXP_CLS struct PostfixExpressionAst;
@@ -766,6 +767,13 @@ namespace spp::asts {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kObjectInitializerAst;
     static constexpr auto Last = AstKind::kObjectInitializerAst;
+  };
+
+  template <>
+  struct AstKindRange<OperandRefAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kOperandRefAst;
+    static constexpr auto Last = AstKind::kOperandRefAst;
   };
 
   template <>

@@ -1,0 +1,62 @@
+module;
+#include <spp/macros.hpp>
+
+export module spp.asts.operand_ref_ast;
+import spp.asts.ast_kind;
+import spp.asts.expression_ast;
+import spp.codegen.llvm_ctx;
+import spp.utils.types;
+import llvm;
+import std;
+
+use_common(OperandRefAst);
+use(spp::analyse::scopes, struct ExprSubst);
+use(spp::analyse::scopes, struct TypeRef);
+use(spp::asts, struct IdentifierAst);
+use(spp::asts, struct TypeAst);
+
+/// An operand that is analysed already, where a second tree needs
+/// it: "a.b()[i]" and the "index_ref" call it lowers to both hold
+/// one, over the same "a.b()". Stage 7 does nothing here, and all
+/// else is the operand's. "Ast::To" looks through it, so code
+/// asking what kind of ast an operand is gets the operand.
+SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
+  SPP_AST_KEY_FUNCTIONS(OperandRefAst);
+
+  /// The operand, held by every reference to it.
+  Shared<ExpressionAst> Operand;
+
+  explicit OperandRefAst(
+    decltype(Operand) operand);
+
+  ~OperandRefAst() override;
+
+  /// Hold "slot", just analysed, by reference, so that a clone of
+  /// it is the same operand. A type is left as it is: it is only a
+  /// name, and is looked up wherever it is read.
+  static auto Share(Unique<ExpressionAst> &slot) -> void;
+  static auto Share(Shared<ExpressionAst> &slot) -> void;
+
+  SPP_ATTR_NODISCARD auto Referred() const -> Ast* override;
+
+  SPP_ATTR_NODISCARD auto AnkerlHash() const -> std::size_t override;
+
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+
+  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+
+  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
+
+  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
+
+  SPP_ATTR_NODISCARD auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool override;
+
+  SPP_ATTR_NODISCARD auto Equals(ExpressionAst const &other) const -> Ordering override;
+
+  SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
+
+  SPP_ATTR_NODISCARD auto ReadExpr(
+    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
+};

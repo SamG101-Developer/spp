@@ -1,0 +1,107 @@
+module;
+#include <spp/macros.hpp>
+#include <spp/analyse/macros.hpp>
+
+module spp.asts.operand_ref_ast;
+import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.symbols;
+import spp.asts.identifier_ast;
+import spp.asts.type_ast;
+import spp.asts.meta.compiler_meta_data;
+
+MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, ExprSubst);
+use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::codegen, LlvmCtx);
+
+SPP_MOD_BEGIN
+spp::asts::OperandRefAst::OperandRefAst(
+  decltype(Operand) operand) :
+  Operand(std::move(operand)) {
+  // The same node as the operand, whichever of them is asked.
+  StandFor(*Operand);
+}
+
+spp::asts::OperandRefAst::~OperandRefAst() = default;
+
+auto spp::asts::OperandRefAst::Share(Unique<ExpressionAst> &slot) -> void {
+  if (slot->To<TypeAst>() != nullptr or slot->Kind() == AstKind::kOperandRefAst) { return; }
+  slot = MakeUnique<OperandRefAst>(Shared<ExpressionAst>(std::move(slot)));
+}
+
+auto spp::asts::OperandRefAst::Share(Shared<ExpressionAst> &slot) -> void {
+  if (slot->To<TypeAst>() != nullptr or slot->Kind() == AstKind::kOperandRefAst) { return; }
+  slot = MakeShared<OperandRefAst>(slot);
+}
+
+auto spp::asts::OperandRefAst::Referred() const -> Ast* {
+  return Operand.get();
+}
+
+auto spp::asts::OperandRefAst::AnkerlHash() const -> std::size_t {
+  return Operand->AnkerlHash();
+}
+
+auto spp::asts::OperandRefAst::PosStart() const -> std::size_t {
+  return Operand->PosStart();
+}
+
+auto spp::asts::OperandRefAst::PosEnd() const -> std::size_t {
+  return Operand->PosEnd();
+}
+
+auto spp::asts::OperandRefAst::Clone() const -> Unique<Ast> {
+  return MakeUnique<OperandRefAst>(Operand);
+}
+
+auto spp::asts::OperandRefAst::ToString() const -> Str {
+  return Operand->ToString();
+}
+
+auto spp::asts::OperandRefAst::Stage8_CheckMemory(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  Operand->Stage8_CheckMemory(sm, meta);
+}
+
+auto spp::asts::OperandRefAst::Stage11_CodeGen(
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
+  return Operand->Stage11_CodeGen(sm, meta, ctx);
+}
+
+auto spp::asts::OperandRefAst::EvaluateCompTime(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  Operand->EvaluateCompTime(sm, meta);
+}
+
+auto spp::asts::OperandRefAst::InferType(
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
+  return Operand->InferType(sm, meta);
+}
+
+auto spp::asts::OperandRefAst::InferTypeRef(
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
+  return Operand->InferTypeRef(sm, meta);
+}
+
+auto spp::asts::OperandRefAst::Diverges(
+  ScopeManager &sm, CompilerMetaData &meta) -> bool {
+  return Operand->Diverges(sm, meta);
+}
+
+auto spp::asts::OperandRefAst::Equals(
+  ExpressionAst const &other) const -> Ordering {
+  return Operand->Equals(other);
+}
+
+auto spp::asts::OperandRefAst::ExprParts() const -> Vec<IdentifierAst*> {
+  return Operand->ExprParts();
+}
+
+auto spp::asts::OperandRefAst::ReadExpr(
+  ExprSubst const &sub) const -> Shared<ExpressionAst> {
+  return Operand->ReadExpr(sub);
+}
+
+SPP_MOD_END

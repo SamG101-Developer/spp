@@ -46,13 +46,11 @@ import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, ExpressionAst);
-use_alias(spp::asts, GenericArgumentAst);
 use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, ObjectInitializerAst);
@@ -167,7 +165,7 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
   if (const auto tup = expr.To<TupleLiteralAst>(); tup != nullptr) { return any_elem(tup->Elems); }
   if (const auto arr = expr.To<ArrayLiteralExplicitElementsAst>(); arr != nullptr) { return any_elem(arr->Elems); }
   if (const auto rep = expr.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
-    return any(rep->Elem.get()) or any(rep->Size.get());
+    return any(rep->Elem.get()) or any(&rep->Length());
   }
   if (const auto obj = expr.To<ObjectInitializerAst>(); obj != nullptr) {
     return (owner != nullptr and obj->Type != nullptr and owner(*obj->Type)) or any_arg(obj->ArgGroup->Args);

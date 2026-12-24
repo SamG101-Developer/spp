@@ -13,6 +13,7 @@ import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
+import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
@@ -58,7 +59,7 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::ToString() const -> Str {
 auto spp::asts::UnaryExpressionOperatorBitNotAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analysed already: a clone shares the mapped call ("Clone").
-  if (_MappedFn != nullptr) { return; }
+  if (_MappedFn != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // Map "~x" to "x.bit_not()", over the operand the expression has
   // analysed. The method comes from the "BitNot" operator class, so

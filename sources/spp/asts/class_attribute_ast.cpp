@@ -38,7 +38,6 @@ use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::asts::meta, CompilerStage);
-use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
   /// The first borrow written in "type" or, at any depth, its generic arguments (a variant's too, once analysed into

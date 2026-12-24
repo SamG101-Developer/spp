@@ -1716,7 +1716,7 @@ auto spp::analyse::utils::monomorphization::RequireFnInstance(
   // whole of what a call site would reach.
   const auto instance = get<0>(FindOrMakeFnInstance(
     fn_proto, fn_scope, args_id, Nullopt, sm, meta));
-  instance->RequireGnSubstitution(at, FromPtr(at.has_value() ? sm.CurrentScope : nullptr));
+  instance->RequireGnSubstitution(at);
   return instance;
 }
 

@@ -22,6 +22,7 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.literal_ast;
+import spp.asts.operand_ref_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
@@ -215,8 +216,9 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   // so one is checked on a copy: the written expression is what
   // is folded, keyed and substituted.
   const auto checked = comp_generics::IsCompOperator(*CompVal) ? AstClone(CompVal) : nullptr;
+  if (checked != nullptr) { AnalyseCompExpr(*checked, sm, meta); }
+  else { AnalyseCompValInPlace(sm, meta); }
   auto &target = checked != nullptr ? *checked : *CompVal;
-  AnalyseCompExpr(target, sm, meta);
   common_errors::RequirePrimary(target, sm);
 
   // A call keys as its spelling, so it is evaluated here, and the argument is the literal it folds to: "A[ct()]" is
@@ -232,6 +234,12 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   // carried into another scope keeps naming it there, where the
   // same spelling may name another.
   type_resolution::StampCompParts(*CompVal, *sm.CurrentScope);
+}
+
+auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  AnalyseCompExpr(*CompVal, sm, meta);
+  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal)) { OperandRefAst::Share(CompVal); }
 }
 
 auto spp::asts::GenericArgumentAst::AnalyseCompExpr(

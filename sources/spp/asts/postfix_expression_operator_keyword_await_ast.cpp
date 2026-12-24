@@ -31,6 +31,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_ctx;
 import spp.lex.tokens;
+import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -88,7 +89,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantic
   using generate::common_types_precompiled::FUT;
 
   // Already analysed => return early.
-  if (_MappedFn != nullptr) { return; }
+  if (_MappedFn != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // Check the lhs is an owned future. This is the only type
   // that can be "awaited" on; its type is only spelled out

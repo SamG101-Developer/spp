@@ -244,6 +244,17 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// The size is memory checked as any expression is.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ArrayLiteralRepeatedElementAst,
+  test_invalid_size_reading_an_uninitialized_variable,
+  SppUninitializedMemoryUseError, R"(
+  fun f[cmp n: USize]() -> Void {
+    let a = [false; case n == 1_uz { let m: USize
+      m } else { n }]
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   ArrayLiteralRepeatedElementAst,
   test_valid_repeated_element_as_a_receiver, R"(

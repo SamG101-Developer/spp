@@ -37,7 +37,6 @@ use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::asts, TokenAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -119,7 +118,7 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
 
   // Analysed already. A clone is analysed again ("Clone").
-  if (_Analysed) { return; }
+  if (_Analysed) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // A fold (".. and t") is the operator written between each element. One over
   // an open pack needs no check of the whole pack, as "BinaryExpressionAst" has:

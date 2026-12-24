@@ -19,12 +19,8 @@ use_common(FunctionPrototypeAst);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct FunctionImplementationAst);
 use(spp::asts, struct FunctionParameterGroupAst);
-use(spp::asts, struct GenExpressionAst);
-use(spp::asts, struct GenericArgumentGroupAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
-use(spp::asts, struct SupPrototypeExtensionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, class Scope);
@@ -229,10 +225,9 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
     /// no instantiation made.
     GenericSubstitution const *RequestedBy = nullptr;
 
-    /// Where the call that first required it is, and the scope it was written
-    /// in; null when it was required other than by a call.
+    /// Where the call that first required it is; null when it was required
+    /// other than by a call.
     Shared<Ast const> RequiredAt;
-    Scope *RequiredIn = nullptr;
 
     /// How many instantiations of its template its request passed
     /// through, itself included: "f[T]" asking for "f[Vec[T]]" is
@@ -254,7 +249,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// Mark this prototype required when it is a substitution of a generic function ("GenericSubstitution::IsRequired"),
   /// and queue its template for the monomorphisation stage the first time. Called on whatever a call resolved to:
   /// nothing for a prototype that is no substitution.
-  auto RequireGnSubstitution(Opt<Ast const&> at = Nullopt, Opt<Scope&> in = Nullopt) const -> void;
+  auto RequireGnSubstitution(Opt<Ast const&> at = Nullopt) const -> void;
 
   /// Find the substitution of this prototype whose arguments have
   /// this identity ("GenericSubstitution::ArgsId"), required

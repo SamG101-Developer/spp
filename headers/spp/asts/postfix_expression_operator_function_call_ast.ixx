@@ -17,20 +17,15 @@ use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
-use(spp::asts, struct FunctionCallArgumentPositionalAst);
-use(spp::asts, struct FunctionParameterGroupAst);
 use(spp::asts, struct FoldExpressionAst);
 use(spp::asts, struct FunctionPrototypeAst);
-use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct GenericArgumentGroupAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct PostfixExpressionOperatorStaticMemberAccessAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct TypeAst);
-use(spp::asts, struct UnaryExpressionOperatorAsyncAst);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : PostfixExpressionOperatorAst {
   SPP_GCC_VTABLE_FIX

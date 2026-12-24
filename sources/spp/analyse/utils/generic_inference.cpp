@@ -293,11 +293,11 @@ auto spp::analyse::utils::generic_inference::NameCompArgs(
   Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &arg) {
-    auto &val = *arg.CompVal;
+    auto const &val = *arg.CompVal;
     const auto stage = meta.CurrentStage;
     if (stage >= CompilerStage::kResolveDeclarations and (not comp_generics::NeedsSupScopesToType(val)
       or (stage >= CompilerStage::kPreAnalyseSemantics and not comp_generics::IsCompOperator(val)))) {
-      arg.AnalyseCompExpr(val, sm, meta);
+      arg.AnalyseCompValInPlace(sm, meta);
     }
   };
   NameArgs(args, params, owner, meta, analyse);

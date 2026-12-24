@@ -55,11 +55,9 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
@@ -137,7 +135,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseS
   // Already rewritten against a forwarded-to value by an
   // earlier pass, which analysed the rewrite as it built
   // it.
-  if (_MappedFwd != nullptr) { return; }
+  if (_MappedFwd != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // A type is reached with "::", except a zero type, whose name
   // is its one value ("GlobalAlloc.allocate(..)", "None").

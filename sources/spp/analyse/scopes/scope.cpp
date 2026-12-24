@@ -672,7 +672,7 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
   auto identity = spelling;
   if (expr.To<spp::asts::LiteralAst>() != nullptr) {
     for (auto const &[id, value] : OpaqueValues()) {
-      if (value->Equals(expr) == Ordering::equal) { identity = id; break; }
+      if (*value == expr) { identity = id; break; }
     }
   }
   if (identity == spelling) {
@@ -763,7 +763,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   }
 
   if (const auto rep = expr.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
-    const auto size = RawCompKey(*rep->Size, scope);
+    const auto size = RawCompKey(rep->Length(), scope);
     const auto count = U64Of(&size);
     constexpr auto kMaxExpandedRepeat = 4096uz;
     if (count.has_value() and *count > 0 and *count <= kMaxExpandedRepeat) {

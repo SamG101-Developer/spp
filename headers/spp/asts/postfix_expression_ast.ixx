@@ -13,7 +13,6 @@ import std;
 
 use_common(PostfixExpressionAst);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionOperatorAst);
 use(spp::asts, struct PackElementCloneGuard);
@@ -31,20 +30,15 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
   /// being performed.
   Unique<PostfixExpressionOperatorAst> Op;
 
-  struct {
-    mutable Shared<TypeAst> CachedInference;
-  } Source;
-
   PostfixExpressionAst(
     decltype(Lhs) &&lhs,
     decltype(Op) &&op);
 
   ~PostfixExpressionAst() override;
 
-  /// A postfix expression over @c lhs that is analysed already:
-  /// an operator mapped to a call over its operand
-  /// ("x.await", "x[i]") builds the call over a clone of it,
-  /// which a second analysis would open the scopes of again.
+  /// A postfix expression over "lhs" that is analysed already, so
+  /// held by reference ("OperandRefAst"): an operator mapped to a
+  /// call over its operand ("x.await", "x[i]") builds one.
   static auto NewOverAnalysedLhs(
     decltype(Lhs) &&lhs, decltype(Op) &&op) -> Unique<PostfixExpressionAst>;
 
@@ -69,9 +63,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
-  /// Set by "NewOverAnalysedLhs": stage 7 does not analyse "Lhs".
-  bool _LhsAnalysed = false;
-
   /// "Lhs", when it is itself a field read ("x.a" in "x.a.b").
   SPP_ATTR_NODISCARD auto _InnerFieldRead() const -> PostfixExpressionAst*;
 

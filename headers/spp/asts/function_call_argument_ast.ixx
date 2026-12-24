@@ -14,7 +14,6 @@ import std;
 use_common(FunctionCallArgumentAst);
 use(spp::asts, struct ConventionAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 

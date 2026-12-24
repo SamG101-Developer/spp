@@ -1027,7 +1027,7 @@ auto spp::asts::FunctionPrototypeAst::AddGnSubstitution(
 }
 
 auto spp::asts::FunctionPrototypeAst::RequireGnSubstitution(
-  Opt<Ast const&> at, Opt<Scope&> in) const -> void {
+  Opt<Ast const&> at) const -> void {
   IMPORT_UTILS;
   const auto tmpl = GetNonGnImpl();
   const auto sub = _OwnGnSubstitution;
@@ -1040,7 +1040,6 @@ auto spp::asts::FunctionPrototypeAst::RequireGnSubstitution(
   sub->RequiredAt = not at.has_value() ? nullptr
     : has_span ? Shared<Ast const>(stand_in->WithSourceSpanAt(*at))
     : Shared<Ast const>(AstClone(ToPtr(at)));
-  sub->RequiredIn = ToPtr(in);
 
   // The instantiation's body has not been analysed yet, and
   // nothing walks the ast to find it - a substitution is

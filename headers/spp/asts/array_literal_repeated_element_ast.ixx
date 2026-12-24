@@ -12,7 +12,6 @@ import std;
 use_common(ArrayLiteralRepeatedElementAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -53,6 +52,11 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   SPP_ATTR_NODISCARD auto EqualsArrayLiteralRepeatedElement(
     ArrayLiteralRepeatedElementAst const &other) const -> Ordering override;
 
+  /// The length, as the array's type has it: the literal the size folds to, or,
+  /// in a template, the size as written, for each instantiation to fold. "Size"
+  /// until this is analysed.
+  SPP_ATTR_NODISCARD auto Length() const -> ExpressionAst&;
+
   /// Reverse hook to activate the array equality check from the other ast.
   SPP_ATTR_NODISCARD auto Equals(
     ExpressionAst const &other) const -> Ordering override;
@@ -62,8 +66,8 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   auto Stage7_AnalyseSemantics(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Check the memory integrity of the element, and of the analysed size in its
-  /// own scope (a comp-time value, so only read, never moved).
+  /// Check the memory integrity of the element, and of the size in its own scope
+  /// (a comp-time value, so only read, never moved).
   auto Stage8_CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -95,13 +99,6 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
-  /// The analysed copy of a size that was not a literal, in this ast's scope,
-  /// kept so that stage 8 can memory check it like any other analysed
-  /// expression. "Size" itself is then never analysed: it is either folded to a
-  /// literal in stage 7, or, in a template, kept as written for each
-  /// instantiation's clone to fold.
-  Unique<ExpressionAst> _AnalysedSize;
-
   /// The "Arr[T, n]" type, built and analysed once in stage 7. Rebuilding it
   /// for every "InferType" would analyse its size argument again each time, and
   /// a "case" there opens its scopes again each time.

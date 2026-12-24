@@ -15,7 +15,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
   /// Whether an "AstDuplicate" is cloning ("DuplicateGuard").
@@ -41,6 +40,10 @@ auto spp::asts::Ast::_AsFailed(
 }
 
 auto spp::asts::Ast::CloneShared() const -> Shared<Ast> {
+  return nullptr;
+}
+
+auto spp::asts::Ast::Referred() const -> Ast* {
   return nullptr;
 }
 

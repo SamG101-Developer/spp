@@ -89,6 +89,7 @@ export import spp.asts.object_initializer_argument_group_ast;
 export import spp.asts.object_initializer_argument_keyword_ast;
 export import spp.asts.object_initializer_argument_shorthand_ast;
 export import spp.asts.object_initializer_ast;
+export import spp.asts.operand_ref_ast;
 export import spp.asts.parenthesised_expression_ast;
 export import spp.asts.pattern_guard_ast;
 export import spp.asts.postfix_expression_ast;

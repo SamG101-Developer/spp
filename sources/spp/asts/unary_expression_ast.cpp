@@ -13,6 +13,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.unary_expression_operator_ast;
 import spp.asts.meta.compiler_meta_data;
+import spp.asts.operand_ref_ast;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -75,6 +76,8 @@ auto spp::asts::UnaryExpressionAst::Stage7_AnalyseSemantics(
   // Analyse the operator and right-hand-side expression.
   Expr->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequirePrimary(*Expr, sm);
+  OperandRefAst::Share(Expr);
+  Op->Operand = Expr.get();
 
   const auto _meta_guard = MetaGuard(meta);
   Op->Stage7_AnalyseSemantics(sm, meta);

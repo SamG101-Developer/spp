@@ -29,7 +29,9 @@ auto spp::asts::ExpressionAst::Diverges(
 
 auto spp::asts::ExpressionAst::operator==(
   const ExpressionAst &rhs_expr) const -> bool {
-  return Equals(rhs_expr) == Ordering::equal;
+  // Each is compared as what it is, not as a reference to it.
+  auto const *const referred = rhs_expr.Referred();
+  return Equals(referred != nullptr ? *referred->As<ExpressionAst>() : rhs_expr) == Ordering::equal;
 }
 
 auto spp::asts::ExpressionAst::EqualsArrayLiteralExplicitElements(

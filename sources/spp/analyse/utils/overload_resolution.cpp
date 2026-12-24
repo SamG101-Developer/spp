@@ -76,12 +76,10 @@ use_alias(spp::analyse::scopes, GenericSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
-use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::asts, Ast);
-use_alias(spp::asts, AstBody);
 use_alias(spp::asts, AstClone);
 use_alias(spp::asts, AstCloneShared);
 use_alias(spp::asts, ClassPrototypeAst);
@@ -107,7 +105,6 @@ use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 use_alias(spp::asts, SubroutinePrototypeAst);
-use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
@@ -603,27 +600,10 @@ auto spp::analyse::utils::overload_resolution::InjectReceiver(
 
   // Wrap the "self" expression into a positional argument
   // and inject it into the 0th argument slot. This argument
-  // group now has an "injected receiver". A receiver that is
-  // itself a resolved method call ("a.b()" of "a.b().c()") keeps
-  // its own receiver twice: under its member access, as written,
-  // and as its "self" argument, the one every later reader takes
-  // ("regions::PlaceOf", the memory checks, code generation). In
-  // the copy given here, the written one is only a position, so
-  // it stands in as one: else each call of a chain held every
-  // receiver below it twice over, and the chain's tree doubled
-  // per call (22 calls: 11 GB). The copy's own "self" argument
-  // was thinned when it was injected, so one level suffices.
+  // group now has an "injected receiver", which is the one every
+  // later reader takes ("regions::PlaceOf", the memory checks,
+  // code generation).
   auto receiver = AstClone(self_expr);
-  if (auto *const postfix = receiver->To<PostfixExpressionAst>(); postfix != nullptr) {
-    auto const *const call = postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>();
-    auto *const access = postfix->Lhs->To<PostfixExpressionAst>();
-    const auto has_self = call != nullptr and genex::any_of(
-      call->FnArgGroup->GetKeywordArgs(), [](auto const *arg) { return arg->Name->Val == "self"; });
-    const auto by_member = access != nullptr and access->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() != nullptr;
-    if (has_self and by_member) {
-      access->Lhs = MakeUnique<IdentifierAst>(access->Lhs->PosStart(), "$receiver");
-    }
-  }
   auto self_arg = MakeUnique<FunctionCallArgumentPositionalAst>(nullptr, nullptr, std::move(receiver));
   auto &args = fn_call.FnArgGroup->Args;
   args.insert(args.begin(), std::move(self_arg));
@@ -1855,7 +1835,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   // Only now is it known which overload the call makes, so only
   // now is its instantiation required; the other candidates' were
   // built just to check the call against.
-  pass_overloads[0].Proto->RequireGnSubstitution(FromPtr(fn_call.Source.OriginalExpr), FromPtr(sm->CurrentScope));
+  pass_overloads[0].Proto->RequireGnSubstitution(FromPtr(fn_call.Source.OriginalExpr));
   pass_overloads[0].HasReceiver = has_receiver;
 
   return {std::move(pass_overloads[0]), candidates.IndirectFnType};

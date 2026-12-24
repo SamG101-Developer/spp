@@ -15,7 +15,6 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct InnerScopeExpressionAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct PostfixExpressionAst);
-use(spp::asts, struct StatementAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::expr_utils {

@@ -59,7 +59,6 @@ use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, InnerScopeExpressionAst);
 use_alias(spp::asts, LetStatementInitializedAst);
 use_alias(spp::asts, PostfixExpressionAst);
-use_alias(spp::asts, StatementAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 

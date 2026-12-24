@@ -42,7 +42,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::analyse::utils::pattern_solver, CaseCoverage);
 use_alias(spp::analyse::utils::pattern_solver, MatchPlan);
@@ -54,10 +53,8 @@ use_alias(spp::asts, AstClone);
 use_alias(spp::asts, BooleanLiteralAst);
 use_alias(spp::asts, CaseExpressionAst);
 use_alias(spp::asts, CaseExpressionBranchAst);
-use_alias(spp::asts, CasePatternVariantElseAst);
 use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts, TupleLiteralAst);
-use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, SubjectOnMatch);
 

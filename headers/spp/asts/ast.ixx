@@ -13,7 +13,6 @@ use(spp::analyse::scopes, class Scope);
 
 GCC_BUGZILLA_127346_FORWARD_DECL_GLOBAL_FRAGMENT
 use(spp::asts, struct DuplicateGuard);
-use(spp::asts, struct TokenAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::asts {
@@ -65,6 +64,10 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// casting checks; see "To", "As" and "AstAs".
   SPP_ATTR_NODISCARD virtual auto Kind() const noexcept -> AstKind = 0;
 
+  /// The ast this one only refers to ("OperandRefAst"), which "To"
+  /// looks through to; null for any other.
+  SPP_ATTR_NODISCARD virtual auto Referred() const -> Ast*;
+
   /// Evaluate this node at compile time, into "meta->CompTimeResult", for a
   /// "cmp" statement's value, a comp generic argument or array size, or a "cmp"
   /// function's body as a call runs it.
@@ -82,9 +85,8 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
       if (self == nullptr) { return nullptr; }
 
       const auto kind = self->Kind();
-      return kind >= AstKindRange<T>::First and kind <= AstKindRange<T>::Last
-        ? static_cast<T*>(self)
-        : nullptr;
+      if (kind >= AstKindRange<T>::First and kind <= AstKindRange<T>::Last) { return static_cast<T*>(self); }
+      return kind == AstKind::kOperandRefAst ? self->Referred()->template To<T>() : nullptr;
     }
     else {
       return dynamic_cast<T*>(this);
@@ -101,9 +103,8 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
       if (self == nullptr) { return nullptr; }
 
       const auto kind = self->Kind();
-      return kind >= AstKindRange<T>::First and kind <= AstKindRange<T>::Last
-        ? static_cast<T const*>(self)
-        : nullptr;
+      if (kind >= AstKindRange<T>::First and kind <= AstKindRange<T>::Last) { return static_cast<T const*>(self); }
+      return kind == AstKind::kOperandRefAst ? self->Referred()->template To<T>() : nullptr;
     }
     else {
       return dynamic_cast<T const*>(this);

@@ -11,7 +11,6 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::body_facts, struct BodyFacts);
 use(spp::analyse::utils::type_join, class TypeJoin);
@@ -19,10 +18,8 @@ use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LoopExpressionAst);
-use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
-use(spp::asts, struct TypeIdentifierAst);
 use(spp::asts::meta, enum class CompilerStage);
 use(spp::asts::meta, enum class FnKind);
 use(spp::asts::meta, enum class SubjectOnMatch);
@@ -31,7 +28,6 @@ use(spp::asts::meta, struct CompilerMetaDataState);
 use(spp::asts::meta, struct CompTimeCallArgs);
 use(spp::asts::meta, struct LlvmLoopInfo);
 use(spp::asts::meta, struct MetaGuard);
-use(spp::codegen, struct LlvmCtx);
 
 SPP_EXP_CLS enum class spp::asts::meta::CompilerStage {
   kNone = 0,

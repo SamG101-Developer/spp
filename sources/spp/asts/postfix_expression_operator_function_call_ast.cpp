@@ -77,6 +77,7 @@ import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
+import spp.asts.operand_ref_ast;
 import spp.asts.utils.ast_utils;
 import spp.codegen.builtins;
 import spp.codegen.llvm_abi;
@@ -100,11 +101,9 @@ import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
-use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
@@ -276,14 +275,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   //
   IMPORT_UTILS;
 
-  // A call is resolved once: a clone of a resolved call carries its
-  // resolution, and analysing it again would only repeat it. A fold
-  // never sets "_OverloadInfo", so it is analysed afresh (which is why
-  // it resets its own state below).
-  if (_OverloadInfo.has_value() or _OpenSpreadType != nullptr) {
-    if (_IsCoroAndAutoResume and meta.DefaultValueScope == nullptr) { _MakeOnceFrame(sm, meta); }
-    return;
-  }
+  if (_OverloadInfo.has_value() or _OpenSpreadType != nullptr) { Ice(*this, *sm.CurrentScope, "call analysed twice"); }
 
   // Analyse the generic arguments, find what is called and its
   // candidates once, and analyse the function call arguments
@@ -468,9 +460,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   frame_call->_Inferred = nullptr;
   auto name = MakeShared<IdentifierAst>(PosStart(), "$once." + spp::utils::Uid());
   name->TakeSpanOf(*this);
-  // Over the analysed callee: analysing a clone of it again would open its
-  // scopes twice ("(case c { a } else { b }).m()").
-  _OnceLet = MakeLet(name, PostfixExpressionAst::NewOverAnalysedLhs(AstClone(Lhs), std::move(frame_call)), true);
+  auto frame = Unique<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(AstClone(Lhs), std::move(frame_call)));
+  OperandRefAst::Share(frame);
+  _OnceLet = MakeLet(name, std::move(frame), true);
   _OnceLet->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = _OnceYieldsBorrow and meta.FrameHome != nullptr
     ? meta.FrameHome
     : sm.CurrentScope->TemporaryHome();
@@ -1362,6 +1354,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveOpenSpread(
   const std::size_t spread_index, const std::size_t max_params,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
+  // Every length's call is over the same analysed arguments.
+  for (auto const &arg : FnArgGroup->Args) { OperandRefAst::Share(arg->Val); }
   auto const &spread = *FnArgGroup->Args[spread_index]->As<FunctionCallArgumentPositionalAst>();
 
   // Past "max_params" arguments only a variadic parameter takes

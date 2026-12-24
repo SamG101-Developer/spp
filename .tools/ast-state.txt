@@ -2,7 +2,6 @@ AnnotationAst.Builtin D
 AnnotationAst._BuiltinResolved G
 AnnotationAst._Target D
 ArrayLiteralExplicitElementsAst._InferredType T
-ArrayLiteralRepeatedElementAst._AnalysedSize L
 ArrayLiteralRepeatedElementAst._ArrayType T
 Ast._Ctx D
 Ast._NodeId K
@@ -141,7 +140,6 @@ ObjectInitializerArgumentAst.IsCompilerGenerated L
 ObjectInitializerArgumentGroupAst.InitType T
 ObjectInitializerAst.Source O
 PostfixExpressionAst.Source N
-PostfixExpressionAst._LhsAnalysed G
 PostfixExpressionOperatorAst.Lhs U
 PostfixExpressionOperatorAst.WrittenOperand U
 PostfixExpressionOperatorEarlyReturnAst._TransformedExpr L
