@@ -34,7 +34,8 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// The generic arguments for the function call.
   Unique<GenericArgumentGroupAst> GnArgGroup;
 
-  /// The function arguments for the function call.
+  /// The function arguments for the function call, as written:
+  /// analysis works on a copy ("Passed").
   Unique<FunctionCallArgumentGroupAst> FnArgGroup;
 
   /// The optional ".." fold token. This folds all tuples in the
@@ -77,6 +78,12 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
     ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
 
   auto MarkAsAsync(Ast &async_token) -> void;
+
+  /// The arguments the call passes, analysed: spreads expanded, the
+  /// receiver first, and then one keyword argument per parameter of
+  /// the overload chosen ("ElaborateCall"). As written until this is
+  /// analysed.
+  SPP_ATTR_NODISCARD auto Passed() const -> FunctionCallArgumentGroupAst&;
 
   /// Whether this is a method called on a value ("obj.m(a)"): its
   /// receiver is the "self" argument, first, and the left-hand side
@@ -127,6 +134,9 @@ private:
   static auto _WriteBackMutArgs(
     Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>> const &mut_places, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
+
+  /// "Passed", null until stage 7.
+  Unique<FunctionCallArgumentGroupAst> _Passed;
 
   /// How the call holds a value called through its function type (a
   /// closure, a "FunXxx" held in a variable): a "FunRef" borrowed, a

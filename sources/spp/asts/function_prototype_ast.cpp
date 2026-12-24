@@ -926,7 +926,7 @@ auto spp::asts::FunctionPrototypeAst::GetFfiSymbolName() const -> Opt<Str> {
   // a non-empty string literal; otherwise the function's own name,
   // which "symbol" only overrides.
   if (FfiAnnotation == nullptr) { return Nullopt; }
-  const auto symbol_arg = FfiAnnotation->FnArgGroup->At("symbol");
+  const auto symbol_arg = FfiAnnotation->Arg("symbol");
   const auto symbol_literal = symbol_arg != nullptr ? symbol_arg->Val->To<StringLiteralAst>() : nullptr;
   auto symbol = symbol_literal != nullptr ? symbol_literal->CppVal() : Str();
   return symbol.empty() ? Name->Val : symbol;
@@ -938,7 +938,7 @@ auto spp::asts::FunctionPrototypeAst::OnceYieldType() const -> Shared<TypeAst> {
 
 auto spp::asts::FunctionPrototypeAst::GetIntrinsicName() const -> Opt<Str> {
   if (BuiltinAnnotation == nullptr) { return Nullopt; }
-  return BuiltinAnnotation->FnArgGroup->At("name")->Val->As<StringLiteralAst>()->CppVal();
+  return BuiltinAnnotation->Arg("name")->Val->As<StringLiteralAst>()->CppVal();
 }
 
 auto spp::asts::FunctionPrototypeAst::GetLlvmFn() const -> Shared<codegen::LlvmFnWrapper> {

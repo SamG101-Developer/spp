@@ -288,7 +288,7 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
   auto const *const first_read = first->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
   if (auto *const fwd_call = first_read->GetFwdReceiver(); fwd_call != nullptr) {
     if (auto const *const call = fwd_call->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
-      for (auto *const arg : call->FnArgGroup->GetKeywordArgs()) {
+      for (auto *const arg : call->Passed().GetKeywordArgs()) {
         if (arg->Name->Val == "self") { meta.Facts->BorrowedTemporaries.Mark(*arg); }
       }
     }

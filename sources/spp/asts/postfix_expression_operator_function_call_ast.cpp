@@ -137,13 +137,15 @@ spp::asts::PostfixExpressionOperatorFunctionCallAst::PostfixExpressionOperatorFu
 spp::asts::PostfixExpressionOperatorFunctionCallAst::~PostfixExpressionOperatorFunctionCallAst() = default;
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::PosStart() const -> std::size_t {
-  // Use the generic argument group.
-  return not GnArgGroup->Args.empty() ? GnArgGroup->PosStart() : FnArgGroup->PosStart();
+  // Use the generic argument group. A call the compiler makes has no
+  // brackets, so is where its first argument is: the receiver, once
+  // that is one ("Passed").
+  return not GnArgGroup->Args.empty() ? GnArgGroup->PosStart() : Passed().PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::PosEnd() const -> std::size_t {
   // Use the fold or function argument group.
-  return Fold ? Fold->PosEnd() : FnArgGroup->PosEnd();
+  return Fold ? Fold->PosEnd() : Passed().PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Unique<Ast> {
@@ -155,6 +157,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   if (Source.OriginalExpr != this) {
     ast->Source.OriginalExpr = Source.OriginalExpr;
   }
+  ast->_Passed = AstClone(_Passed);
   ast->_Resolved = _Resolved;
   ast->_IsAsync = _IsAsync;
   ast->IsForwarding = IsForwarding;
@@ -270,6 +273,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   //
   IMPORT_UTILS;
 
+  // What the call passes is worked out on a copy: the arguments
+  // stay as written. A call analysed again goes on from there, as
+  // the scopes its arguments opened name them.
+  if (_Passed == nullptr) { _Passed = AstClone(FnArgGroup); }
+
   // Analyse the generic arguments, find what is called and its
   // candidates once, and analyse the function call arguments
   // against them before determining the overload.
@@ -297,12 +305,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     for (auto const *const arg : GnArgGroup->GetTypeArgs()) {
       common_errors::RequireNotBorrowed(*arg->TypeVal, *arg->TypeVal, "generic argument", sm, false);
     }
-    if (solver.has_value()) { FnArgGroup->ExpectedTypes = solver->ExpectedArgTypes(); }
+    if (solver.has_value()) { _Passed->ExpectedTypes = solver->ExpectedArgTypes(); }
 
     const auto analyse_args = [&] {
       // A fold's arguments may name a pack whole ("j(xs).."), each argument passing that on to its name alone.
       const auto _pack_guard = spp::utils::functions::ScopedAssign(meta.AllowPackWhole, Fold != nullptr);
-      FnArgGroup->Stage7_AnalyseSemantics(sm, meta);
+      _Passed->Stage7_AnalyseSemantics(sm, meta);
     };
 
     // A fold's arguments that are no place are evaluated into temporaries first. What is left is analysed to type it
@@ -310,8 +318,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     // of it, so that is taken before.
     if (Fold != nullptr) {
       fold_temps = _HoistFoldArgs(sm, meta);
-      fold_args = AstClone(FnArgGroup);
-      auto scope_name = analyse::scopes::ScopeBlockName::FromParts("fold-args", {}, FnArgGroup->PosStart());
+      fold_args = AstClone(_Passed);
+      auto scope_name = analyse::scopes::ScopeBlockName::FromParts("fold-args", {}, _Passed->PosStart());
       const auto _scope_guard = sm.Open(std::move(scope_name), *this);
       analyse_args();
     }
@@ -335,8 +343,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // overload: resolved per length instead. The remainder call
   // "_ResolveOpenSpread" builds resolves its spread as written.
   if (not _IsOpenSpreadRemainder) {
-    for (auto i = 0uz; i < FnArgGroup->Args.size(); ++i) {
-      if (not FnArgGroup->Args[i]->IsSpread()) { continue; }
+    for (auto i = 0uz; i < _Passed->Args.size(); ++i) {
+      if (not _Passed->Args[i]->IsSpread()) { continue; }
       _ResolveOpenSpread(i, solver->MaxParams(), sm, meta);
       return;
     }
@@ -360,18 +368,18 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // completion plugin.
   if (overload.FnScope != nullptr) {
     lsp::resolution_index::RecordFnCallArguments(
-      *FnArgGroup, sm, meta, *overload.Proto, *overload.FnScope);
+      *_Passed, sm, meta, *overload.Proto, *overload.FnScope);
   }
 
   // Only now are the arguments rewritten into what the chosen overload takes.
-  overload_resolution::ElaborateCall(*FnArgGroup, overload, sm, meta);
+  overload_resolution::ElaborateCall(*_Passed, overload, sm, meta);
 
   // An argument naming a function, passed as a function type, is
   // the overload that type picks; a generic one is minted here.
   auto const &params = _Resolved.Proto->FnParamGroup->Params;
-  for (auto i = 0uz; i < FnArgGroup->Args.size() and i < params.size(); ++i) {
+  for (auto i = 0uz; i < _Passed->Args.size() and i < params.size(); ++i) {
     fn_values::InstantiateFnValue(
-      FnArgGroup->Args[i]->InferTypeRef(sm, meta),
+      _Passed->Args[i]->InferTypeRef(sm, meta),
       params[i]->Type.In(*sm.CurrentScope), sm, meta);
   }
   _RequireValueTypes(sm, meta);
@@ -495,7 +503,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
   }
   auto const &params = proto.FnParamGroup->Params;
   for (auto i = 0uz; i < params.size(); ++i) {
-    auto const &at = i < FnArgGroup->Args.size() ? static_cast<Ast const&>(*FnArgGroup->Args[i]) : *this;
+    auto const &at = i < _Passed->Args.size() ? static_cast<Ast const&>(*_Passed->Args[i]) : *this;
     common_errors::RequireNoDynByValue(*params[i]->Type.Get(), at, "argument", scope, true);
   }
   common_errors::RequireNoDynByValue(*proto.ReturnType.Get(), *this, "return value", scope, true);
@@ -554,7 +562,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
     meta.Facts->Ends.Set(*this, std::move(fold_drops));
     for (auto const &name : _OpenFolded) {
       auto *const sym = sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
-      const auto borrows = genex::any_of(FnArgGroup->GetAllArgs(), [&](auto const *const arg) {
+      const auto borrows = genex::any_of(_Passed->GetAllArgs(), [&](auto const *const arg) {
         auto const *const id = arg->Val->template To<IdentifierAst>();
         return id != nullptr and *id == *name and arg->Conv != nullptr;
       });
@@ -587,7 +595,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   // whatever length it turns out to be; the per-length calls only
   // decided the overloads, and take nothing.
   GnArgGroup->Stage8_CheckMemory(sm, meta);
-  FnArgGroup->CheckMemoryFor(*this, sm, meta);
+  _Passed->CheckMemoryFor(*this, sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
@@ -609,7 +617,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   }
 
   // A spread argument that is no place is evaluated once, before anything else the call evaluates.
-  FnArgGroup->GenerateSpreadTemps(sm, meta, ctx);
+  _Passed->GenerateSpreadTemps(sm, meta, ctx);
 
   // For folding, generate the code for the folded
   // transformations and combine into single block.
@@ -840,7 +848,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
   auto args = Vec<Pair<Shared<IdentifierAst>, Unique<ExpressionAst>>>();
   auto mut_places = Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>>();
   const auto params = fn_proto->FnParamGroup->GetAllParams();
-  for (auto *arg : FnArgGroup->GetAllArgs()) {
+  for (auto *arg : _Passed->GetAllArgs()) {
     // The one positional argument left is a "Void" one no parameter took ("ElaborateCall" keeps it for what it does at
     // run time): no argument, and a comp-time call has nothing for it to do.
     auto const *const kw_arg = arg->To<FunctionCallArgumentKeywordAst>();
@@ -1086,6 +1094,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MarkAsAsync(
   _IsAsync = &async_token;
 }
 
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Passed() const -> FunctionCallArgumentGroupAst& {
+  return _Passed != nullptr ? *_Passed : *FnArgGroup;
+}
+
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::HasReceiver() const -> bool {
   return _Resolved.HasReceiver;
 }
@@ -1098,7 +1110,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IndirectCallee() const
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsReceiverArg(
   FunctionCallArgumentAst const &arg) const -> bool {
-  return HasReceiver() and not FnArgGroup->Args.empty() and FnArgGroup->Args.front().get() == &arg;
+  return HasReceiver() and not _Passed->Args.empty() and _Passed->Args.front().get() == &arg;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ResolvedProto() const -> FunctionPrototypeAst* {
@@ -1120,8 +1132,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(
   // Every argument is generated where it is written, a "Void" one included, so
   // what it does happens; only the values are passed.
   auto out = Vec<Pair<FunctionCallArgumentAst*, llvm::Value*>>();
-  out.reserve(FnArgGroup->Args.size());
-  for (auto const &arg : FnArgGroup->Args) {
+  out.reserve(_Passed->Args.size());
+  for (auto const &arg : _Passed->Args) {
     const auto value = arg->Stage11_CodeGen(sm, meta, ctx);
     if (FunctionCallArgumentGroupAst::IsVoidArg(*arg, sm, meta)) { continue; }
     out.emplace_back(arg.get(), value);
@@ -1142,7 +1154,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
   const auto owner = fn_scope->FindEnclosingSelfType();
   const auto owner_id = owner != nullptr ? fn_scope->TypeIdOf(*owner) : nullptr;
   auto llvm_func_args = Vec<llvm::Value*>();
-  llvm_func_args.reserve(FnArgGroup->Args.size());
+  llvm_func_args.reserve(_Passed->Args.size());
 
   const auto arg_values = _ArgValues(sm, meta, ctx);
   for (auto const &[p, arg_value] : arg_values | genex::views::enumerate) {
@@ -1209,8 +1221,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HoistFoldArgs(
   // as a binary fold's operand is read once ("make().m(xs, arg()).." runs "arg" once). A plain literal is left in each
   // call: reading it again is the same value.
   _FoldTemps.clear();
-  auto names = Vec<Shared<IdentifierAst>>(FnArgGroup->Args.size());
-  for (auto const &[i, arg] : FnArgGroup->Args | genex::views::enumerate) {
+  auto names = Vec<Shared<IdentifierAst>>(_Passed->Args.size());
+  for (auto const &[i, arg] : _Passed->Args | genex::views::enumerate) {
     if (arg->IsSpread() or expr_utils::IsPlainLiteral(*arg->Val)) { continue; }
     if (auto hoisted = expr_utils::HoistOnce(*arg->Val, "$fold", sm, meta); hoisted.Let != nullptr) {
       _FoldTemps.emplace_back(std::move(hoisted.Let));
@@ -1240,7 +1252,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
   auto folded = Vec<Folded>();
   auto args_sm = sm.NewManagerIn(*this);
   _OpenFolded.clear();
-  for (auto [i, arg] : FnArgGroup->GetAllArgs() | genex::views::enumerate) {
+  for (auto [i, arg] : _Passed->GetAllArgs() | genex::views::enumerate) {
     RaiseIf<SppSpreadInFoldError>(arg->IsSpread(), ERR_ARGS(*arg, *Fold));
     auto const *const name = arg->Val->To<IdentifierAst>();
     auto const *const pack = name != nullptr ? args_sm.CurrentScope->FindVarSymbol(FromPtr(name)) : nullptr;
@@ -1351,8 +1363,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveOpenSpread(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Every length's call is over the same analysed arguments.
-  for (auto const &arg : FnArgGroup->Args) { OperandRefAst::Share(arg->Val); }
-  auto const &spread = *FnArgGroup->Args[spread_index]->As<FunctionCallArgumentPositionalAst>();
+  for (auto const &arg : _Passed->Args) { OperandRefAst::Share(arg->Val); }
+  auto const &spread = *_Passed->Args[spread_index]->As<FunctionCallArgumentPositionalAst>();
 
   // Past "max_params" arguments only a variadic parameter takes
   // more, so every length up to there is a call of its own, and the
@@ -1360,20 +1372,20 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveOpenSpread(
   const auto lengths = max_params > spread_index ? max_params - spread_index : 0uz;
   const auto make = [&](const std::size_t length, const bool keep_rest) {
     auto args = Vec<Unique<FunctionCallArgumentAst>>();
-    for (auto i = 0uz; i < spread_index; ++i) { args.emplace_back(AstClone(FnArgGroup->Args[i])); }
+    for (auto i = 0uz; i < spread_index; ++i) { args.emplace_back(AstClone(_Passed->Args[i])); }
     for (auto n = 0uz; n < length; ++n) {
       args.emplace_back(MakeUnique<FunctionCallArgumentPositionalAst>(
         AstClone(spread.Conv), nullptr, expr_utils::ElementAccess(*spread.Val, n)));
     }
-    if (keep_rest) { args.emplace_back(AstClone(FnArgGroup->Args[spread_index])); }
-    for (auto i = spread_index + 1; i < FnArgGroup->Args.size(); ++i) {
-      args.emplace_back(AstClone(FnArgGroup->Args[i]));
+    if (keep_rest) { args.emplace_back(AstClone(_Passed->Args[spread_index])); }
+    for (auto i = spread_index + 1; i < _Passed->Args.size(); ++i) {
+      args.emplace_back(AstClone(_Passed->Args[i]));
     }
 
     // The group keeps the written one's parentheses, so an error in
     // a length's call (no overload for the empty pack) points at the
     // call as written.
-    auto group = AstClone(FnArgGroup);
+    auto group = AstClone(_Passed);
     group->Args = std::move(args);
     auto call = _CallWith(std::move(group));
     call->_IsOpenSpreadRemainder = keep_rest;

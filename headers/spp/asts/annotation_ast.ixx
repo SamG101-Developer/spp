@@ -13,6 +13,7 @@ use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentGroupAst);
+use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TokenAst);
@@ -34,7 +35,8 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   /// likely be nullptr for the builtin asts. Currently not used by any.
   Unique<GenericArgumentGroupAst> GnArgGroup;
 
-  /// The function arguments into annotation: !ffi(symbol="CRYPTO_memcmp")
+  /// The function arguments into annotation: !ffi(symbol="CRYPTO_memcmp"), as
+  /// written. Read one by its parameter with "Arg".
   Unique<FunctionCallArgumentGroupAst> FnArgGroup;
 
   /// Which builtin annotation this is ("kNone" for a custom one), resolved from
@@ -67,6 +69,10 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   auto Stage7_AnalyseSemantics(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
+  /// The argument for the parameter "name", null if there is none. Until this
+  /// is analysed, only one written by keyword is found.
+  SPP_ATTR_NODISCARD auto Arg(const char *name) const -> FunctionCallArgumentAst const*;
+
   /// The convention name a "!conv" is written with, empty if it is not a string
   /// literal. Needed for class and function prototype analysis.
   SPP_ATTR_NODISCARD auto ConvName() const -> Str;
@@ -76,6 +82,10 @@ private:
   /// For example, if "!public" is used, then the target is the "fun public()"
   /// function in annotations.spp.
   FunctionPrototypeAst *_Target;
+
+  /// The arguments as they are passed to the target
+  /// ("PostfixExpressionOperatorFunctionCallAst::Passed"), null until stage 7.
+  Unique<FunctionCallArgumentGroupAst> _Passed;
 
   /// Evaluate the annotation definition's "target" bitmask and check the ast
   /// this is applied to is one of its kinds. Safe to do it like this, because

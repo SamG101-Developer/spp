@@ -488,8 +488,7 @@ auto spp::compiler::CompilerBoot::_GenerateTestHarness(
     asts::AnnotationAst const *annotation, Str const &fallback) {
     // Get the "group" argument from the annotation's function argument for the
     // "group" parameter.
-    if (annotation->FnArgGroup == nullptr) { return fallback; }
-    const auto arg = annotation->FnArgGroup->At("group");
+    const auto arg = annotation->Arg("group");
     if (arg == nullptr) { return fallback; }
 
     // Parse the argument as a string literal, and extract the C++ string value

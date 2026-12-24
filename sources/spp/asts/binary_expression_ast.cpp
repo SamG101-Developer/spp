@@ -263,12 +263,11 @@ auto spp::asts::BinaryExpressionAst::InferTypeRef(
 auto spp::asts::BinaryExpressionAst::Operands() const -> Pair<ExpressionAst const*, ExpressionAst const*> {
   if (Lhs != nullptr and Rhs != nullptr) { return {Lhs.get(), Rhs.get()}; }
   if (_MappedFn == nullptr) { return {nullptr, nullptr}; }
-  // "lhs.add(rhs)" as converted, or "Type::add(self=lhs, that=rhs)" once the call is elaborated.
+  // "lhs.add(rhs)", as converted.
   auto const *const access = _MappedFn->Lhs->To<PostfixExpressionAst>();
   auto const *const call = _MappedFn->Op->To<PostfixExpressionOperatorFunctionCallAst>();
   if (call == nullptr) { return {nullptr, nullptr}; }
   auto const &args = call->FnArgGroup->Args;
-  if (args.size() == 2) { return {args[0]->Val.get(), args[1]->Val.get()}; }
   if (args.size() == 1 and access != nullptr and access->Lhs != nullptr) { return {access->Lhs.get(), args[0]->Val.get()}; }
   return {nullptr, nullptr};
 }

@@ -120,6 +120,7 @@ auto spp::asts::AnnotationAst::Clone() const -> Unique<Ast> {
   ast->Builtin = Builtin;
   ast->_Ctx = _Ctx;
   ast->_Target = _Target;
+  ast->_Passed = AstClone(_Passed);
   return ast;
 }
 
@@ -207,16 +208,13 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   // (previous checks were just for the identifier part).
   auto [op, op_ptr] = MakeUniqueAndRaw<
     PostfixExpressionOperatorFunctionCallAst>(
-    std::move(GnArgGroup), std::move(FnArgGroup), nullptr);
+    AstClone(GnArgGroup), AstClone(FnArgGroup), nullptr);
   op->Source.OriginalExpr = this;
   const auto pf = MakeUnique<PostfixExpressionAst>(
     AstClone(Name), std::move(op));
   pf->Stage7_AnalyseSemantics(sm, meta);
 
-  // Restore the function and generic arguments off of the transformed function
-  // call.
-  GnArgGroup = std::move(op_ptr->GnArgGroup);
-  FnArgGroup = std::move(op_ptr->FnArgGroup);
+  _Passed = AstClone(&op_ptr->Passed());
 
   // Check the target function is an annotation (via the "!annotation"
   // annotation). The target function is shown from its own scope, which can be
@@ -264,7 +262,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
 
     // The mask is constants combined by "|", which its key folds without
     // calling anything ("FoldCompValues").
-    auto const &mask = *annotation_info->Definition->FnArgGroup->At("target")->Val;
+    auto const &mask = *annotation_info->Definition->Arg("target")->Val;
     if (const auto folded = scope->FoldedCompAstOf(mask); folded != nullptr) {
       return folded->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
     }
@@ -272,14 +270,14 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     // Get the "target" argument and evaluate it, running any comptime logic,
     // and returning the evaluation result.
     const auto _meta_guard = MetaGuard(meta);
-    annotation_info->Definition->FnArgGroup->At("target")->Val->Stage7_AnalyseSemantics(tm, meta);
-    annotation_info->Definition->FnArgGroup->At("target")->Val->EvaluateCompTime(tm, meta);
+    annotation_info->Definition->Arg("target")->Val->Stage7_AnalyseSemantics(tm, meta);
+    annotation_info->Definition->Arg("target")->Val->EvaluateCompTime(tm, meta);
     const auto result = std::move(meta.CompTimeResult);
     return result->To<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   }();
   annotation_info->AllowedMask = allowed_ctx;
 
-  const auto target = annotation_info->Definition->FnArgGroup->At("target");
+  const auto target = annotation_info->Definition->Arg("target");
 
   // Error for incompatible asts when classes are not valid targets.
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
@@ -422,13 +420,17 @@ auto spp::asts::AnnotationAst::_MarkCls(
   }
 }
 
+auto spp::asts::AnnotationAst::Arg(const char *name) const -> FunctionCallArgumentAst const* {
+  return (_Passed != nullptr ? _Passed : FnArgGroup)->At(name);
+}
+
 /// [CHECKED]
 auto spp::asts::AnnotationAst::_ConvNameArg() const -> ExpressionAst const* {
   // For "!conv" annotations, pull out the name argument, via either the keyword
   // or position. Nullptr for no-args. This is only called for "!conv"
   // annotations. Otherwise, nullptr. Todo: This might need to be more robust /
   // future proofed.
-  const auto keyword = FnArgGroup->At("name");
+  const auto keyword = Arg("name");
   const auto arg = keyword != nullptr
     ? keyword
     : FnArgGroup->Args.empty()

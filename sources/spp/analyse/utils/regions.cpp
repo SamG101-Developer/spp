@@ -131,7 +131,7 @@ auto spp::analyse::utils::regions::PlaceOf(
       // argument, or the variable. No "self" (namespaced free function or
       // static method) is also a free function.
       auto receiver = static_cast<Ast const*>(nullptr);
-      for (const auto arg : call->FnArgGroup->GetKeywordArgs()) {
+      for (const auto arg : call->Passed().GetKeywordArgs()) {
         if (arg->Name->Val == "self") { receiver = arg->Val.get(); }
       }
       if (receiver == nullptr and IsRuntimeMemberAccess(*callee)) {

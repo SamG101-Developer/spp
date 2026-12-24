@@ -1,4 +1,5 @@
 AnnotationAst.Builtin D
+AnnotationAst._Passed T
 AnnotationAst._Target D
 ArrayLiteralExplicitElementsAst._InferredType T
 ArrayLiteralRepeatedElementAst.Size T
@@ -164,6 +165,7 @@ PostfixExpressionOperatorFunctionCallAst._OnceLet L
 PostfixExpressionOperatorFunctionCallAst._OnceRes L
 PostfixExpressionOperatorFunctionCallAst._OpenFolded L
 PostfixExpressionOperatorFunctionCallAst._OpenSpreadAsts L
+PostfixExpressionOperatorFunctionCallAst._Passed T
 PostfixExpressionOperatorFunctionCallAst._Resolved T
 PostfixExpressionOperatorIndexAst._MappedFn L
 PostfixExpressionOperatorKeywordAwaitAst._MappedFn L

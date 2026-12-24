@@ -10,7 +10,7 @@ when exactly one overload matches, so a bad expected type can't break a call; it
 **Contexts that set it:**
 - `let x: T = g()`, assignment, `ret`, `gen`, `cmp`.
 - **Call arguments (2026-09-28).** `PostfixExpressionOperatorFunctionCallAst::Stage7` sets
-  `FnArgGroup->ExpectedTypes = overload_resolution::ExpectedArgTypes(...)` before analysing the arguments.
+  `Passed().ExpectedTypes = overload_resolution::ExpectedArgTypes(...)` before analysing the arguments.
   `FunctionCallArgumentGroupAst::Stage7` applies each one to an argument that is itself a call.
 - **Object-initializer attributes.** The Stage-6 pre-pass receives the written type, generics included, in
   `meta->ObjectInitType`. It names the written generic args against the class's parameters and substitutes them into

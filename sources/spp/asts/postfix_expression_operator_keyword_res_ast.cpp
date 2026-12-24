@@ -71,7 +71,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::PosStart() const -> std:
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::PosEnd() const -> std::size_t {
   // Use the argument group if it exists, otherwise use the "res" token.
-  return FnArgGroup != nullptr ? FnArgGroup->PosEnd() : TokRes != nullptr ? TokRes->PosEnd() : 0;
+  return FnArgGroup->PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Clone() const -> Unique<Ast> {
@@ -107,7 +107,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
   _MappedFn = analyse::utils::operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), "send", std::move(FnArgGroup), sm, meta, true);
+    *this, *Lhs, PosStart(), "send", AstClone(FnArgGroup), sm, meta, true);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
@@ -199,9 +199,9 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // The argument (if any) is sent. The receiver is an argument of the mapped
   // ".send()" call too, and is not one of these.
   const auto mapped_call = _MappedFn->Op->As<PostfixExpressionOperatorFunctionCallAst>();
-  const auto &args_group = mapped_call->FnArgGroup;
+  auto const &args = mapped_call->Passed().Args;
   const auto send_arg = genex::find_if(
-    args_group->Args, [mapped_call](auto const &x) { return not mapped_call->IsReceiverArg(*x); });
+    args, [mapped_call](auto const &x) { return not mapped_call->IsReceiverArg(*x); });
   const auto send_value = [&] {
     return codegen::CoerceToSlot(
       (*send_arg)->Stage11_CodeGen(sm, meta, ctx), marker_sups::GenSendOf(*_GenRef, *sm.CurrentScope),
@@ -213,7 +213,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
     : InferTypeRef(sm, meta);
   return codegen::EmitGenResume(
     llvm_handle, *_GenRef, res_ref,
-    send_arg != args_group->Args.end() ? Opt<FuncRef<llvm::Value*()>>(send_value) : Nullopt, *this, sm, ctx);
+    send_arg != args.end() ? Opt<FuncRef<llvm::Value*()>>(send_value) : Nullopt, *this, sm, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferTypeRef(
