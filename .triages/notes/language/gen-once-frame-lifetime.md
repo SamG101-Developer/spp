@@ -1,7 +1,7 @@
 ---
 name: gen-once-frame-lifetime
 description: "A GenOnce frame lives in the caller: a by-value yield finishes it at the statement's end, a borrowed one at the end of the scope holding the borrow; scoped-resource coroutines work"
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 A `GenOnce` is a `retcon.once` coroutine whose frame is in the caller's stack (N14.16, done 2026-12-22). An
@@ -29,7 +29,10 @@ call's frame record and buffer, so `EmitOnceCall` finishes the frame the last ru
 is its own drop flag: its continuation is null from the function's entry and after a finish (`EmitOnceFinish`).
 Before 2026-12-23 every iteration's frame but the last leaked. A closure body and a parameter default clear the
 target: neither is the value assigned. A default makes no frame where it is written
-(`CompilerMetaData::ParameterDefaultScope`): each call taking it makes its own at stage 8, in the caller. The
+(`CompilerMetaData::DefaultValueScope`): each call taking it makes its own at stage 8, in the caller. So each
+call's default is analysed afresh from `Source.OriginalDefaultVal` (`overload_resolution`): a clone of the analysed
+one shares what a forwarded read or `x[i]` maps to (their `Clone()` copies the pointer), and with it the first
+caller's frame (an ICE before 2026-12-24). The
 `async f(&v[0])` prelude block is an operand scope (`InnerScopeExpressionAst::IsOperand`), so its frames belong to the
 statement holding the future.
 

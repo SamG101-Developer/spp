@@ -53,8 +53,6 @@ SPP_EXP_CLS struct spp::asts::IsExpressionAst final : ExpressionAst {
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
   /// What this "is" binds where it matched (its pattern's names, and
   /// the subject narrowed by it), as views of the subject, for what
   /// it leads into to declare: an "and"'s right operand, a body
@@ -63,7 +61,6 @@ SPP_EXP_CLS struct spp::asts::IsExpressionAst final : ExpressionAst {
 
 private:
   Shared<CaseExpressionAst> _MappedFn;
-
 
   /// A subject that is no place ("mk() is Some(..)") is held by a
   /// hidden "$is" temporary, which owns it to the end of the

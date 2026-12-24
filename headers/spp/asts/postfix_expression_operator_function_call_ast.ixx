@@ -118,8 +118,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// made (an index's "GenOnce" is, and gives its yield).
   SPP_ATTR_NODISCARD auto MakesHolder() const -> bool;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 private:
   /// Stage 7 of a fold ("f(xs).."): one call per element over one callee, a method's receiver evaluated once.
   auto _AnalyseFold(ScopeManager &sm, CompilerMetaData &meta) -> void;
@@ -179,12 +177,6 @@ private:
   /// the temporary the receiver was evaluated into, once.
   Shared<ExpressionAst> _FoldCallee;
 
-  /// The scope a fold's arguments are analysed in, as written: only
-  /// to type them and find the tuples folded over, as each folded
-  /// call analyses arguments of its own. Their scopes ("?", a block)
-  /// are kept in this one, which the later stages skip as one.
-  Scope *_FoldArgsScope = nullptr;
-
   /// What a fold evaluates once, in order, before its calls
   /// ("expr_utils::HoistOnce"): a receiver, then each argument that
   /// is no place, folded or not. Each call reads the temporaries.
@@ -209,10 +201,6 @@ private:
   /// A call fold whose callee returns "Void": run for its effects, so the fold is "Void", not a tuple of "Void"s, and
   /// can stand as a statement ("drop(xs)..").
   bool _FoldIsVoid = false;
-
-  /// Step the walk past "_FoldArgsScope", before the temporaries'
-  /// and the folded calls' scopes (it was created before them).
-  auto _SkipFoldArgsScope(ScopeManager &sm) const -> void;
 
   /// Generate every argument, in order, for what it does, and give back the
   /// ones that are values, each with its value: a "Void" one is no argument

@@ -74,8 +74,6 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
     _StampedTypeId = id;
   }
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
   /// The symbol this type names where types are being analysed
   /// ("_AnalysisScope"), read here and held with its written
   /// convention. A nested type finds its own ("TypePostfixExpressionAst").

@@ -6,6 +6,7 @@ module spp.asts.gen_with_expression_ast;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_resolution;
@@ -87,6 +88,8 @@ auto spp::asts::GenWithExpressionAst::ToString() const -> Str {
 auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
+
+  default_values::RequireNotInDefault(*this, sm, meta);
 
   // Check the enclosing function is a coroutine and not a
   // subroutine (kept explicit so the error points at this

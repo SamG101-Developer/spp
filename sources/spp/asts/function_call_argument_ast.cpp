@@ -129,10 +129,4 @@ auto spp::asts::FunctionCallArgumentAst::InferTypeRef(
   return ref;
 }
 
-auto spp::asts::FunctionCallArgumentAst::IsAllowedInDefault() const -> bool {
-  // Check the internal value of the argument.
-  // Todo: Remove the nullptr guard?
-  return Val == nullptr or Val->IsAllowedInDefault();
-}
-
 SPP_MOD_END

@@ -95,7 +95,6 @@ namespace spp::asts {
   /// The instantiation whose body is being analysed.
   static thread_local auto analysing_gn_substitution =
     static_cast<FunctionPrototypeAst::GenericSubstitution const*>(nullptr);
-
 }
 
 SPP_MOD_BEGIN
@@ -376,12 +375,10 @@ auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
   IMPORT_UTILS;
   using analyse::scopes::ScopeBlockName;
 
-  // Create a new scope for the function prototype, and
-  // move into it.
+  // Create a new scope for the function prototype.
   auto scope_name = ScopeBlockName::FromParts(
     "function", {Name.get()}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   // If there is a self parameter in a free function, throw
   // as error.
@@ -389,32 +386,17 @@ auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
     _Ctx->To<ModulePrototypeAst>() and FnParamGroup->GetSelfParam() != nullptr,
     ERR_ARGS(*FnParamGroup->GetSelfParam()));
 
-  // Run steps for the annotations.
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
-
   // Generate the generic parameters and attributes of the
   // function.
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
-  sm.MoveOutOfCurrentScope();
-}
-
-auto spp::asts::FunctionPrototypeAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &) -> void {
-  // Skip the function scope, as it is already generated.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Skip the function scope, as it is already qualified.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
   Impl->Stage4_ResolveDeclarations(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
@@ -422,14 +404,13 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
   IMPORT_UTILS;
 
   // Analyse the signature before sup scopes are attached.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // Ensure overloads have the same visibility: the mock reads
   // the latest overload's, which this one is checked against
   // where it was written.
-  if (Name and not Name->Val.starts_with("$")) {
+  if (Name and not Name->Val.starts_with('$')) {
     if (const auto *outer_scope = sm.CurrentScope->Parent != nullptr ? sm.CurrentScope->Parent->Parent : nullptr) {
       if (const auto mock_sym = outer_scope->FindVarSymbol(FromPtr(Name.get()), true)) {
         if (mock_sym->Kind == VariableKind::FnMock) {
@@ -452,8 +433,6 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
   // Ensure the function's return type does not have
   // a convention.
   common_errors::RequireNotBorrowed(*ReturnType, *ReturnType, "function return type", sm);
-
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
@@ -463,8 +442,7 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
 
   // Perform conflict checking before standard semantic
   // analysis errors due to multiple possible prototypes.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &param : FnParamGroup->GetAllParams()) {
     param->Type->Stage7_AnalyseSemantics(sm, meta);
   }
@@ -521,7 +499,6 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
   // body is available to any comp-time call regardless of definition
   // order.
   _InstallLoweredImpl(sm);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
@@ -560,7 +537,10 @@ auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
 auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  if (_SkipIfAnalysedAhead(sm)) { return; }
+  // Done already, if a comp-time call needed it sooner ("AnalyseAhead").
+  if (_Stage7 == _Stage7Progress::kDone) { return; }
+  _Stage7 = _Stage7Progress::kAnalysing;
+  const auto _scope_guard = sm.Enter(*this);
   _AnalyseSignature(sm, meta);
 
   // The body, in its function's context ("_EnclosingRetType" the return type it is checked against); what a kind of
@@ -573,7 +553,6 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
     _BeforeBody(sm, meta);
     Impl->Stage7_AnalyseSemantics(sm, meta);
     _AfterBody(sm, meta);
-    sm.MoveOutOfCurrentScope();
   }
   meta.EnclosingLoops.clear();
   _Stage7 = _Stage7Progress::kDone;
@@ -581,7 +560,7 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
 
 auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   const auto llvm_func = GetLlvmFn();
   const auto llvm_func_target = llvm_func != nullptr ? llvm_func->Target : nullptr;
 
@@ -589,8 +568,6 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // emitted into it.
   if (FfiAnnotation != nullptr) {
     ctx.Builder.ClearInsertionPoint();
-    sm.SkipSubtree(*sm.CurrentScope);
-    sm.MoveOutOfCurrentScope();
     return nullptr;
   }
 
@@ -599,8 +576,6 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // enclosing function meta data, and not the return type lookup, which a template's return type need not even
   // satisfy. Only its instantiations have bodies, and those are emitted below.
   if (llvm_func_target == nullptr) {
-    sm.SkipSubtree(*sm.CurrentScope);
-    sm.MoveOutOfCurrentScope();
     _CodeGenGnSubstitutions(sm, meta, ctx);
     return nullptr;
   }
@@ -628,7 +603,6 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
     _EmitEpilogue(*entry_bb, sm, meta, ctx);
     VALIDATE_LLVM;
   }
-  sm.MoveOutOfCurrentScope();
   _CodeGenGnSubstitutions(sm, meta, ctx);
   return nullptr;
 }
@@ -678,12 +652,6 @@ auto spp::asts::FunctionPrototypeAst::_AfterBody(
 auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-
-  // Move into the function scope, as it is now ready for
-  // semantic analysis.
-  sm.MoveToNextScope();
-  _Stage7 = _Stage7Progress::kAnalysing;
-
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
   // Each parameter and the return hold a value of their types (a borrow, of what it borrows), judged as written; an
@@ -750,17 +718,12 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
   // now happens in Stage6_PreAnalyseSemantics, so that the
   // lowered comptime body is available to dependent comp-time
   // calls regardless of definition order.
-
-  // The scope is left open: the body is analysed in it ("Stage7_AnalyseSemantics").
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Move into the function scope, as it is now ready for
-  // memory checking.
   IMPORT_UTILS;
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
 
   // Check the memory for the parameter group and implementation.
   // "EnclosingFnScope" is set here as well as in stage
@@ -779,9 +742,6 @@ auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
   if (lsp::resolution_index::IsEnabled()) {
     lsp::resolution_index::RecordScopeOf(*this, sm);
   }
-
-  // Move out of the function scope, as it is now complete.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage8_AfterParams(
@@ -811,7 +771,7 @@ auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
   ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Create the declaration, but not the definition, of the
   // function. This allows for order-agnostic behaviour.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
 
   // This walk visits every module with that module's own context,
   // so it is where a prototype learns which module owns it. Read
@@ -826,12 +786,9 @@ auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
   for (auto const &sub : _GnSubstitutions) {
     if (not sub.IsRequired or not sub.IsConcrete) { continue; }
     sub.Proto->_OwnerCtx = &ctx;
-    auto tm = sm.NewManagerAt(FromPtr(sub.WalkScope()));
+    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
     sub.Proto->GenerateLlvmDeclaration(tm, ctx);
   }
-
-  // Manual scope skipping.
-  sm.SkipSubtree(*sm.CurrentScope);
   return nullptr;
 }
 
@@ -844,7 +801,7 @@ auto spp::asts::FunctionPrototypeAst::_CodeGenGnSubstitutions(
   // after the module owning its template had already been walked past.
   for (auto const &sub : _GnSubstitutions) {
     if (not sub.IsRequired or not sub.IsConcrete) { continue; }
-    auto tm = sm.NewManagerAt(FromPtr(sub.WalkScope()));
+    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
     GnParamGroup->Stage11_CodeGen(tm, meta, ctx);
     sub.Proto->Stage11_CodeGen(tm, meta, ctx);
   }
@@ -871,15 +828,8 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
     // (see "GenericSubstitution::IsRequired").
     if (sub.IsBodyAnalysed or not sub.IsRequired) { continue; }
     sub.IsBodyAnalysed = true;
-    auto tm = sm.NewManagerAt(FromPtr(sub.WalkScope()));
     if (not sub.IsConcrete) { continue; }
-
-    // Discard any scopes left under the instantiation's function
-    // scope before its body is analysed (a default argument analysed
-    // where the function is declared can leave one): the analysis
-    // below builds the body's scopes in their place, in walk order.
-    sub.ProtoScope()->Children.clear();
-    tm.RestartWalk(FromPtr(tm.CurrentScope));
+    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
 
     // The instantiation was built from the signature alone
     // ("CloneSignature"), so it takes a copy of the template's
@@ -889,7 +839,7 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
     SPP_ASSERT(Source.OriginalImpl != nullptr);
     auto closed_packs = Map<spp::utils::InternedId, std::size_t>();
     if (auto const *const variadic = FnParamGroup->GetVariadicParam(); variadic != nullptr) {
-      auto const *const pack = sub.ProtoScope()->FindVarSymbol(FromPtr(variadic->ExtractName().get()), true);
+      auto const *const pack = tm.CurrentScope->FindVarSymbol(FromPtr(variadic->ExtractName().get()), true);
       if (pack != nullptr and pack->Pack.has_value() and not pack->Pack->Open) {
         closed_packs[variadic->ExtractName()->NameId()] = pack->Pack->Elements.size();
       }
@@ -909,8 +859,7 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
 
     sub.Proto->Stage7_AnalyseSemantics(tm, meta);
 
-    tm.RestartWalk(FromPtr(sub.WalkScope()));
-    tm.MoveToNextScope();
+    const auto _scope_guard = tm.Enter(*sub.Proto);
     meta.EnclosingFnScope = tm.CurrentScope;
     const auto _flow = memory_state::BodyFlow(*tm.CurrentScope);
 
@@ -934,32 +883,17 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
 auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
-  // Analysed already, by the walk or ahead of it.
-  if (_Stage7 == _Stage7Progress::kAnalysedAhead or _Stage7 == _Stage7Progress::kDone) { return; }
+  if (_Stage7 == _Stage7Progress::kDone) { return; }
   RaiseIf<SppCompTimeConstantError>(
     _Stage7 == _Stage7Progress::kAnalysing,
     ERR_ARGS(site));
 
-  // The prototype's scope is the only child of its mock "sup" block's ("GenericSubstitution::ProtoScope"), so a walk
-  // started there steps straight into it, as the stage 7 walk does. Nothing of the caller's metadata applies here.
-  auto tm = sm.NewManagerAt(FromPtr(_Scope->Parent));
+  // Nothing of the caller's metadata applies here.
+  auto tm = sm.NewManagerAt(FromPtr(_Scope));
   auto own_meta = CompilerMetaData();
   own_meta.CurrentStage = CompilerStage::kAnalyseSemantics;
   own_meta.IsTestHarness = meta.IsTestHarness;
   Stage7_AnalyseSemantics(tm, own_meta);
-  _Stage7 = _Stage7Progress::kAnalysedAhead;
-}
-
-auto spp::asts::FunctionPrototypeAst::_SkipIfAnalysedAhead(
-  ScopeManager &sm) -> bool {
-  // The scopes "AnalyseAhead" built are where this walk would
-  // have built them, so it only has to step past them.
-  if (_Stage7 != _Stage7Progress::kAnalysedAhead) { return false; }
-  sm.MoveToNextScope();
-  sm.SkipSubtree(*sm.CurrentScope);
-  sm.MoveOutOfCurrentScope();
-  _Stage7 = _Stage7Progress::kDone;
-  return true;
 }
 
 auto spp::asts::FunctionPrototypeAst::_EnsureBuiltinRequirements(
@@ -1042,18 +976,6 @@ auto spp::asts::FunctionPrototypeAst::PrintSignature(
   SPP_STRING_APPEND(TokArrow).append(" ");
   SPP_STRING_APPEND(ReturnType);
   SPP_STRING_END;
-}
-
-auto spp::asts::FunctionPrototypeAst::GetDeclarationScope() const -> Scope* {
-  return _OwnGnSubstitution != nullptr ? _OwnGnSubstitution->ProtoScope() : GetAstScope();
-}
-
-auto spp::asts::FunctionPrototypeAst::GenericSubstitution::WalkScope() const -> Scope* {
-  return OwnedScope.get();
-}
-
-auto spp::asts::FunctionPrototypeAst::GenericSubstitution::ProtoScope() const -> Scope* {
-  return OwnedScope->Children[0].get();
 }
 
 auto spp::asts::FunctionPrototypeAst::GenericSubstitution::OutermostRequest() const

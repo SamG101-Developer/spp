@@ -312,11 +312,4 @@ auto spp::asts::TupleLiteralAst::ReadExpr(
   return MakeShared<TupleLiteralAst>(AstClone(TokL), std::move(elems), AstClone(TokR));
 }
 
-auto spp::asts::TupleLiteralAst::IsAllowedInDefault() const -> bool {
-  // Check every element - one bad one prevents the entire
-  // ast from being allowed in this specific context.
-  return genex::all_of(
-    Elems, [](auto const &x) { return x->IsAllowedInDefault(); });
-}
-
 SPP_MOD_END

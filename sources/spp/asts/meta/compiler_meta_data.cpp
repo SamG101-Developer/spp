@@ -65,7 +65,7 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   AllowPackWhole = false;
   AllowNamespaceName = false;
   CompTimeCallSite = nullptr;
-  ParameterDefaultScope = nullptr;
+  DefaultValueScope = nullptr;
 }
 
 auto spp::asts::meta::CompTimeCallArgs::Swap(
@@ -100,6 +100,7 @@ auto spp::asts::meta::CompilerMetaData::EnterFn(
   EnclosingFnSourceRetType = std::move(source_ret_type);
   ClosureRetJoin = nullptr;
   EnclosingFnScope = &scope;
+  DefaultValueScope = nullptr;
 }
 
 auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
@@ -156,7 +157,7 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.AllowPackWhole = AllowPackWhole;
   s.AllowNamespaceName = AllowNamespaceName;
   s.CompTimeCallSite = CompTimeCallSite;
-  s.ParameterDefaultScope = ParameterDefaultScope;
+  s.DefaultValueScope = DefaultValueScope;
   s.LlvmGenerator = LlvmGenerator;
   s.TemporaryBase = TemporaryBase;
   s.LlvmCaseTemporary = LlvmCaseTemporary;
@@ -212,7 +213,7 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   AllowPackWhole = state.AllowPackWhole;
   AllowNamespaceName = state.AllowNamespaceName;
   CompTimeCallSite = state.CompTimeCallSite;
-  ParameterDefaultScope = state.ParameterDefaultScope;
+  DefaultValueScope = state.DefaultValueScope;
   LlvmGenerator = state.LlvmGenerator;
   TemporaryBase = state.TemporaryBase;
   LlvmCaseTemporary = state.LlvmCaseTemporary;

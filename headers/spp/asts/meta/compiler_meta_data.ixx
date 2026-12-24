@@ -187,12 +187,14 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   bool InCompTimeValue = false;
 
 
-  /// The scope holding a function's parameters while one of
-  /// their defaults is analysed. A default is copied into the
-  /// calls that leave it out, so it cannot name a parameter,
-  /// and makes no "GenOnce" frame where it is written: each
-  /// call taking it makes its own.
-  Scope const *ParameterDefaultScope = nullptr;
+  /// The scope a default value is written in, while one is
+  /// analysed: its function's or class's. It is copied into the
+  /// calls and object initializers that leave it out, so it
+  /// cannot name a parameter or leave the code it is run in
+  /// ("default_values"), and makes no "GenOnce" frame where it
+  /// is written: each copy makes its own. Not set in the body of
+  /// a closure in one ("EnterFn").
+  Scope const *DefaultValueScope = nullptr;
 
 
   /// The function scope containing the surrounding function. This

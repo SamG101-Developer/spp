@@ -63,7 +63,6 @@ auto spp::asts::UseStatementVariableAst::Clone() const -> Unique<Ast> {
     AstClone(TokUse),
     AstClone(OldVar));
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
@@ -86,10 +85,6 @@ auto spp::asts::UseStatementVariableAst::Stage1_PreProcess(
 
 auto spp::asts::UseStatementVariableAst::Stage2_GenTopLvlScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Run the steps for the annotations.
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
-
   // Create the conversion.
   // Todo: Error based on ordering. move this into stage 3?
   auto identifier = AstCloneShared(OldVar->ExprParts().back());
@@ -122,7 +117,6 @@ auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
     auto *const target = old_var_sym->UseTarget();
     auto const *const target_scope = target != old_var_sym ? target->ScopeDefinedIn : scope;
     if (target->Kind != VariableKind::Import) { _TakeTarget(*target, *target_scope); }
-    _Conversion->Stage3_GenTopLvlAliases(sm, meta);
     return;
   }
 
@@ -181,12 +175,6 @@ auto spp::asts::UseStatementVariableAst::Stage5_LoadSupScopes(
   _Conversion->Stage5_LoadSupScopes(sm, meta);
 }
 
-auto spp::asts::UseStatementVariableAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Pre-analyse semantics for the conversion AST.
-  _Conversion->Stage6_PreAnalyseSemantics(sm, meta);
-}
-
 auto spp::asts::UseStatementVariableAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse semantics for the conversion AST.
@@ -203,12 +191,6 @@ auto spp::asts::UseStatementVariableAst::Stage10_PreCodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Code gen for the conversion AST.
   return _Conversion->Stage10_PreCodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::UseStatementVariableAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Code gen for the conversion AST.
-  return _Conversion->Stage11_CodeGen(sm, meta, ctx);
 }
 
 SPP_MOD_END

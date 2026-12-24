@@ -86,7 +86,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Clone() const -> Unique<Ast> {
   ast->_TransformedFn = AstClone(_TransformedFn);
   ast->_TypedOperand = AstClone(_TypedOperand);
   ast->_FutType = _FutType;
-  ast->_OperandScope = _OperandScope;
   return ast;
 }
 
@@ -100,15 +99,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::UnaryExpressionOperatorAsyncAst::_SkipOperandScope(
-  ScopeManager &sm) const -> void {
-  if (_OperandScope == nullptr) { return; }
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _OperandScope);
-  sm.SkipSubtree(*sm.CurrentScope);
-  sm.MoveOutOfCurrentScope();
-}
-
 auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
@@ -117,13 +107,13 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   // The operand is analysed on a copy, in a scope of its own,
   // only to type the future.
   SPP_ASSERT(WrittenOperand != nullptr);
-  auto scope_name = ScopeBlockName::FromParts("async-operand", {}, WrittenOperand->PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  _OperandScope = sm.CurrentScope;
   _TypedOperand = AstClone(WrittenOperand);
-  _TypedOperand->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequirePrimary(*_TypedOperand, sm);
-  sm.MoveOutOfCurrentScope();
+  {
+    auto scope_name = ScopeBlockName::FromParts("async-operand", {}, WrittenOperand->PosStart());
+    const auto _scope_guard = sm.Open(std::move(scope_name), *this);
+    _TypedOperand->Stage7_AnalyseSemantics(sm, meta);
+    common_errors::RequirePrimary(*_TypedOperand, sm);
+  }
 
   // Check that the right-hand-side to the "async" keyword is
   // a function call ast. This blocks things like "async 123"
@@ -294,7 +284,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage8_CheckMemory(
 
   // Map the analysis to the inner transformation ast - the
   // mapped closure.
-  _SkipOperandScope(sm);
   _TransformedFn->Stage8_CheckMemory(sm, meta);
 }
 
@@ -302,7 +291,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the mapped object initialization, which handles
   // the sppc lowering.
-  _SkipOperandScope(sm);
   const auto value = _TransformedFn->Stage11_CodeGen(sm, meta, ctx);
   return value;
 }
@@ -321,11 +309,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::InferTypeRef(
   // The future type is built as syntax ("Fut[T]"); resolved where it is read.
   const auto type = InferType(sm, meta);
   return type != nullptr ? TypeRef::Of(*type, *sm.CurrentScope) : TypeRef();
-}
-
-auto spp::asts::UnaryExpressionOperatorAsyncAst::IsAllowedInDefault() const -> bool {
-  // Lowers into a closure => not allowed as a default.
-  return false;
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::RebuildsOperand() const -> bool {

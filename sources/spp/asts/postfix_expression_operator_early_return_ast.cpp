@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.type_resolution;
@@ -81,6 +82,8 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
+
+  default_values::RequireNotInDefault(*this, sm, meta);
 
   // The operand is read three times (whether it holds a value, then the value
   // or the residual), so is evaluated once with hoisting: a place where it is,

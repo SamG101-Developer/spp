@@ -41,9 +41,6 @@ SPP_EXP_CLS struct spp::asts::TokenAst final : Ast {
 
   ~TokenAst() override;
 
-  /// Two tokens are equal if their token types are equal.
-  auto operator==(TokenAst const &that) const -> bool;
-
   auto PatchPos(std::size_t pos) -> void;
 
 private:

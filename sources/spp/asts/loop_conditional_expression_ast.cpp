@@ -78,7 +78,6 @@ auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
   cloned->_LoopExitTypeInfo = _LoopExitTypeInfo;
   cloned->_LoopExitRef = _LoopExitRef;
   cloned->_FirstExitSite = _FirstExitSite;
-  cloned->_Scope = _Scope;
   cloned->_Drops = _Drops;
   return cloned;
 }
@@ -99,8 +98,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   // Create the loop scope.
   auto scope_name = ScopeBlockName::FromParts(
     "loop-cond-expr", {}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   // Analyse the condition expression.
   Cond->Stage7_AnalyseSemantics(sm, meta);
@@ -160,9 +158,6 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
     const auto first = genex::find_if(join.Values(), [](auto const &v) { return not v.Diverges; });
     _FirstExitSite = first != join.Values().end() ? first->Site : join.Values().front().Site;
   }
-
-  // Exit the loop scope.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
@@ -171,17 +166,12 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   using memory_state::MemoryState;
   using memory_state::ScopeSnapshot;
 
-  // Move into the loop scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
 
   // What the condition binds is the iteration's own, never an
   // outer symbol the loop's head is over: an enclosing loop's
   // earlier pass may have left a state for it.
   drop_utils::ForgetIterationBindings(*sm.CurrentScope);
-
-  // Where the body's walk starts, for each pass after the first.
-  const auto body_start = sm.Position();
 
   mem_utils::ValidateSymbolMemory(*Cond, *TokLoop, sm, meta);
 
@@ -218,20 +208,20 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   for (auto const &frame : flow.Loops) { marks.emplace_back(frame.Skips.size(), frame.Exits.size()); }
   auto held_at_cond_end = Vec<drop_utils::OwnedValue>();
   const auto body_diverges = Body->Diverges(sm, meta);
-  const auto run_iteration = [&](ScopeManager &walk) {
+  const auto run_iteration = [&] {
     for (auto i = 0uz; i <= frame_at; ++i) {
       flow.Loops[i].Skips.resize(marks[i].first);
       flow.Loops[i].Exits.resize(marks[i].second);
     }
-    drop_utils::ForgetIterationBindings(*walk.CurrentScope);
-    const auto iteration = drop_utils::TemporaryRegion(*walk.CurrentScope);
+    drop_utils::ForgetIterationBindings(*sm.CurrentScope);
+    const auto iteration = drop_utils::TemporaryRegion(*sm.CurrentScope);
     LogicalExpressionAst::MarkCondition(*Cond);
-    Cond->Stage8_CheckMemory(walk, meta);
-    held_at_cond_end = iteration.Held(*TokLoop, walk, meta, LogicalExpressionAst::HeldWhenTrue(*Cond));
-    Body->Stage8_CheckMemory(walk, meta);
+    Cond->Stage8_CheckMemory(sm, meta);
+    held_at_cond_end = iteration.Held(*TokLoop, sm, meta, LogicalExpressionAst::HeldWhenTrue(*Cond));
+    Body->Stage8_CheckMemory(sm, meta);
     if (not body_diverges) {
       auto const &end = Body->TokR != nullptr ? static_cast<Ast const&>(*Body->TokR) : static_cast<Ast const&>(*Body);
-      _Drops.CondTemporaries = iteration.End(end, walk, meta);
+      _Drops.CondTemporaries = iteration.End(end, sm, meta);
     }
   };
 
@@ -254,7 +244,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
     }
     return out;
   };
-  run_iteration(sm);
+  run_iteration();
 
   // Every later iteration begins from one of the ways back round, as
   // a pass over the body leaves them: the body's end (unless it never
@@ -317,8 +307,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
       back_loans = std::move(next_loans);
       for (auto const &[sym, state] : *back) { memory_state::StateOf(*sm.CurrentScope, *sym) = state; }
       memory_state::LoansOf(*sm.CurrentScope) = back_loans;
-      auto tm = sm.NewManagerAt(body_start);
-      run_iteration(tm);
+      run_iteration();
     }
   }
 
@@ -374,9 +363,6 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   }
 
   _JoinExits(frame.Exits, outer_syms, cond_can_end, std::move(held_at_cond_end), sm, meta);
-
-  // Exit the loop scope.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
@@ -434,8 +420,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
-  // Move into the loop scope.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
 
   // Determine if this loop will be yielding an expression.
   // A "Void" loop (used as a statement) and a "Never" loop
@@ -544,7 +529,6 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
       if (phi != nullptr) { phi->addIncoming(llvm::UndefValue::get(phi->getType()), cond_end_bb); }
     }
   }
-  sm.MoveOutOfCurrentScope();
   ctx.Builder.SetInsertPoint(loop_end_bb);
   return phi;
 }

@@ -559,7 +559,7 @@ auto spp::asts::GenericParameterAst::Stage11_CodeGen(
   const auto held_type = sym != nullptr and sym->Type != nullptr ? sym->Type : CompType;
   const auto cmp = MakeUnique<CmpStatementAst>(
     SPP_NO_ANNOTATIONS, nullptr, std::move(cast_name), nullptr, held_type, nullptr, nullptr);
-  cmp->Stage10_PreCodeGen(sm, meta, ctx);
+  cmp->GenerateGlobal(sm, meta, ctx);
   return nullptr;
 }
 

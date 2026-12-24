@@ -54,12 +54,6 @@ auto spp::asts::TokenAst::ToString() const -> Str {
   return TokenData;
 }
 
-auto spp::asts::TokenAst::operator==(
-  TokenAst const &that) const -> bool {
-  // Equality is dependent on the token type alone.
-  return TokenType == that.TokenType;
-}
-
 auto spp::asts::TokenAst::PatchPos(
   const std::size_t pos) -> void {
   // Manually override the pos of this token.

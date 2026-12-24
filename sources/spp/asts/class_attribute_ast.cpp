@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
@@ -34,6 +35,7 @@ use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, ClassAttributeAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -83,6 +85,7 @@ spp::asts::ClassAttributeAst::ClassAttributeAst(
   Type(std::move(type)),
   DefaultVal(std::move(default_val)) {
   Source.OriginalType = AstClone(Type);
+  Source.OriginalDefaultVal = AstClone(DefaultVal);
 }
 
 spp::asts::ClassAttributeAst::~ClassAttributeAst() = default;
@@ -106,8 +109,8 @@ auto spp::asts::ClassAttributeAst::Clone() const -> Unique<Ast> {
     AstClone(Type),
     AstClone(DefaultVal));
   ast->Source.OriginalType = AstClone(Source.OriginalType);
+  ast->Source.OriginalDefaultVal = AstClone(Source.OriginalDefaultVal);
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
@@ -134,9 +137,6 @@ auto spp::asts::ClassAttributeAst::Stage1_PreProcess(
 
 auto spp::asts::ClassAttributeAst::Stage2_GenTopLvlScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Run the generation steps for the annotations.
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
-
   // Create a variable symbol for this attribute in the
   // current scope (class scope).
   auto sym = MakeShared<VariableSymbol>(
@@ -156,14 +156,6 @@ auto spp::asts::ClassAttributeAst::Stage5_LoadSupScopes(
   IMPORT_UTILS;
   using type_resolution::SelfPolicy;
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-
-  // What a default may hold is limited, because it is
-  // copied into every object initializer that leaves
-  // the attribute out. Checked before the analysis below
-  // rewrites it.
-  RaiseIf<SppInvalidDefaultValueError>(
-    DefaultVal != nullptr and not DefaultVal->IsAllowedInDefault(),
-    ERR_ARGS(*DefaultVal, "attribute", "object initializer"));
 
   // Check the type is valid before scopes are attached.
   Type = type_resolution::AnalyseWrittenType(
@@ -200,7 +192,7 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
 
   if (meta.CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
   if (DefaultVal != nullptr) {
-    DefaultVal->Stage7_AnalyseSemantics(sm, meta);
+    DefaultVal = default_values::AnalyseDefault(*Source.OriginalDefaultVal, *sm.CurrentScope, sm, meta);
     // Make sure the default's inferred type matches the
     // attribute's type; it is only spelled out for the error.
     if (not type_compare::Assignable(
@@ -219,6 +211,8 @@ auto spp::asts::ClassAttributeAst::Stage8_CheckMemory(
   IMPORT_UTILS;
   if (DefaultVal == nullptr) { return; }
   const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
+  const auto _meta_guard = MetaGuard(meta);
+  meta.DefaultValueScope = sm.CurrentScope;
   DefaultVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
     *DefaultVal, *DefaultVal, sm, meta);

@@ -113,7 +113,7 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
   // destructures of patterns will reside.
   auto scope_name = ScopeBlockName::FromParts(
     "case-branch", {}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   // Analyse the patterns. A compared one ("== x") is the comparison
   // the branch actually tests, over the subject's hidden borrow (so
@@ -140,15 +140,11 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
     Body->SetBoundOnEntry(analyse::utils::expr_utils::BoundWhenTrue(*Guard->Expr));
   }
   Body->Stage7_AnalyseSemantics(sm, meta);
-
-  // Exit the scope.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionBranchAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Move into the branch's scope.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
 
   // Check the patterns and guard, then the match edge they
   // lead to (what the branch does with the "case" subject),
@@ -190,9 +186,6 @@ auto spp::asts::CaseExpressionBranchAst::Stage8_CheckMemory(
   // The pattern's bindings end with the branch, and so do
   // the loans they hold.
   drop_utils::ReleaseOwnedLoans(*sm.CurrentScope);
-
-  // Move out of the branch's scope.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
@@ -200,7 +193,7 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
   IMPORT_UTILS;
   // Generate the branch architecture. Start by defining blocks
   // for the branch's "body" and "next" (after body) zones.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   const auto func = ctx.Builder.GetInsertBlock()->getParent();
   const auto body_bb = llvm::BasicBlock::Create(
     *ctx.Context, "case.branch.body", func);
@@ -315,11 +308,9 @@ auto spp::asts::CaseExpressionBranchAst::Stage11_CodeGen(
   }
 
   // Set the current point to the "next" zone, so that the next
-  // branch can be added in the right place. Move out of the
-  // branch's scope.
+  // branch can be added in the right place.
   codegen::PopTemporaries(temporaries, ctx);
   ctx.Builder.SetInsertPoint(next_bb);
-  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 
@@ -328,7 +319,7 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateCompTime(
   IMPORT_UTILS;
   // Combine the case expression with the pattern to determine
   // if this branch should be taken, at compile-time.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   const auto tests_condition_directly = TestsConditionDirectly();
   SPP_ASSERT(_MappedPatFns.size() == Patterns.size());
   for (auto const &[i, pattern] : Patterns | genex::views::enumerate) {
@@ -349,30 +340,22 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateCompTime(
     const auto cmp_pat_bool = checks_hold and meta.CompTimeResult != nullptr
       ? meta.CompTimeResult->To<BooleanLiteralAst>()
       : nullptr;
-    if (cmp_pat_bool == nullptr or not cmp_pat_bool->CppVal()) {
-      sm.SkipSubtree(*sm.CurrentScope);
-      continue;
-    }
+    if (cmp_pat_bool == nullptr or not cmp_pat_bool->CppVal()) { continue; }
 
     // Check with the branch guard if it exists.
     if (Guard != nullptr) {
       Guard->EvaluateCompTime(sm, meta);
       const auto cmp_guard_bool = meta.CompTimeResult ? meta.CompTimeResult->To<BooleanLiteralAst>() : nullptr;
-      if (not cmp_guard_bool or not cmp_guard_bool->CppVal()) {
-        sm.SkipSubtree(*sm.CurrentScope);
-        continue;
-      }
+      if (not cmp_guard_bool or not cmp_guard_bool->CppVal()) { continue; }
     }
 
     // At this point, the correct branch has been identified, so resolve the body.
     Body->EvaluateCompTime(sm, meta);
-    sm.MoveOutOfCurrentScope();
     return;
   }
 
   // None of the patterns on this branch matched.
   meta.CompTimeResult = nullptr;
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionBranchAst::TestsConditionDirectly() const -> bool {

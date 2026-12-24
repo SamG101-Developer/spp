@@ -13,6 +13,7 @@ import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.regions;
 import spp.asts.ast;
 import spp.asts.case_expression_ast;
+import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_ast;
@@ -102,7 +103,6 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
   auto *const subject_root = sm.CurrentScope->FindVarSymbolOutermost(*subject).first;
 
   // Convert to a "case" destructure and analyse it.
-  const auto n = sm.CurrentScope->Children.size();
   _MappedFn = operator_desugaring::ConvertIsExprToCase(*this, std::move(subject), sm, meta);
   _MappedFn->Stage7_AnalyseSemantics(sm, meta);
 
@@ -111,7 +111,7 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
   // nothing else. Nothing is declared where the "is" stands.
   _Bound.clear();
   if (AstAs<InnerScopeAst<Unique<Ast>>>(sm.CurrentScope->AstNode) == nullptr) {
-    const auto destructure_syms = sm.CurrentScope->Children[n]->Children[0]->GetAllVarSymbols(true, true);
+    const auto destructure_syms = _MappedFn->Branches[0]->GetAstScope()->GetAllVarSymbols(true, true);
     for (auto const &x : destructure_syms) { _Bound.emplace_back(x->SharedFromThis<VariableSymbol>()); }
 
     // What an "is" binds is a view of the part of the subject it names
@@ -180,14 +180,6 @@ auto spp::asts::IsExpressionAst::InferTypeRef(
   // match)
   using generate::common_types_precompiled::BOOL;
   return TypeRef::Of(*BOOL, *sm.CurrentScope);
-}
-
-auto spp::asts::IsExpressionAst::IsAllowedInDefault() const -> bool {
-  // Along with "case" expressions (which an "is" maps too),
-  // the "is" expression is banned in default statements. In
-  // the future, they might get enabled, even if in a restricted
-  // way. Also depends on "case" being enabled in defaults.
-  return false;
 }
 
 SPP_MOD_END

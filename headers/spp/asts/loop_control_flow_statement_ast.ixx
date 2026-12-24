@@ -17,6 +17,7 @@ use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
 SPP_EXP_CLS struct spp::asts::LoopControlFlowStatementAst final : StatementAst {
+  SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(LoopControlFlowStatementAst);
 
   /// The "exit" tokens, allowing a statement to exit an
@@ -81,3 +82,5 @@ private:
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::LoopControlFlowStatementAst)

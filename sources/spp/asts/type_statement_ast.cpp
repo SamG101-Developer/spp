@@ -34,7 +34,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
 import spp.lsp.resolution_index;
-import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -42,12 +41,10 @@ use_alias(spp::analyse::scopes, AliasInfo);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
-use_alias(spp::analyse::scopes, ScopePositionGuard);
 use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
-use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::TypeStatementAst::TypeStatementAst(
@@ -95,7 +92,6 @@ auto spp::asts::TypeStatementAst::Clone() const -> Unique<Ast> {
     AstClone(TokAssign),
     OldType);
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   ast->_FromUseStatement = _FromUseStatement;
   ast->Visibility = Visibility;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
@@ -125,8 +121,6 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Run top level scope generation for the annotations.
   IMPORT_UTILS;
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
-
   // The new name carries no convention ("type &X = .." is no alias). Read as written, not resolved: the name is being
   // declared, so resolving it finds whatever else has it - another alias of that name (the prelude's "Vec" beside the
   // author's), whose target an instance cannot be keyed yet at this stage. The clash itself is reported just below
@@ -151,23 +145,18 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   // Create a new scope for the type statement.
   auto scope_name = ScopeBlockName::FromParts(
     "type-stmt", {NewType.get()}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
   _AliasSymbol->Alias->WrittenIn = sm.CurrentScope;
 
   Ast::Stage2_GenTopLvlScopes(sm, meta);
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
-  sm.MoveOutOfCurrentScope();
-
   _Generated = true;
 }
 
 auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Skip the class scope, and enter the type statement scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   _ReadTarget(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::TypeStatementAst::ReadTargetEarly(
@@ -241,12 +230,9 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
 auto spp::asts::TypeStatementAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Skip the class scope, and enter the type statement scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   _ResolveTarget(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::TypeStatementAst::ResolveTargetEarly(
@@ -307,22 +293,12 @@ auto spp::asts::TypeStatementAst::_ResolveTarget(
 
 auto spp::asts::TypeStatementAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // The alias symbol, and so its instances, read their visibility here, where the annotations set it: without, the
   // symbol keeps its constructor's default (public), whatever the annotation (an unannotated statement is private).
   if (_AliasSymbol != nullptr) { _AliasSymbol->VisibilityFrom = this; }
-
-  sm.MoveOutOfCurrentScope();
-}
-
-auto spp::asts::TypeStatementAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &) -> void {
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
@@ -333,8 +309,7 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
 
   // If this is a pre-generated AST (mod/sup context), skip any generation steps.
   if (_Generated) {
-    sm.MoveToNextScope();
-    SPP_ASSERT(sm.CurrentScope == _Scope);
+    const auto _scope_guard = sm.Enter(*this);
 
     // Its own parameters are analysed here, as a class's are: their
     // defaults and constraints are checked where they are declared.
@@ -354,24 +329,19 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
         *named_target_sym, *Source.OriginalOldType, *named_target_sym->ScopeDefinedIn, sm, meta);
     }
 
-    sm.MoveOutOfCurrentScope();
     return;
   }
 
   // Otherwise, run all generation steps.
-  // Each stage starts from where the walk stands now.
-  const auto start = sm.Position();
   const auto _meta_guard = MetaGuard(meta);
   const auto real_stage = meta.CurrentStage;
 
   meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlScopes;
   Stage2_GenTopLvlScopes(sm, meta);
 
-  sm.ReturnTo(start);
   meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlAliases;
   Stage3_GenTopLvlAliases(sm, meta);
 
-  sm.ReturnTo(start);
   meta.CurrentStage = real_stage;
   Stage4_ResolveDeclarations(sm, meta);
   _IndexWrittenTarget(sm, meta);
@@ -383,47 +353,18 @@ auto spp::asts::TypeStatementAst::_IndexWrittenTarget(
   // recorded; without this, the target of a "type" or "use" statement has nothing to navigate from. The written
   // target is analysed as it was the first time, abstract types included (an alias may name one).
   // This is only for the index, so it never raises: the alias itself was checked through the rebuilt copies, and a
-  // written target is not always a type on its own (a template named bare, "use std::option::Opt"). Resolving a
-  // namespaced name also moves the scope walk to look it up, and this is not part of the walk, so it is put back.
+  // written target is not always a type on its own (a template named bare, "use std::option::Opt").
   IMPORT_UTILS;
   if (not lsp::resolution_index::IsEnabled()) { return; }
-  const auto _back = ScopePositionGuard(sm);
   try {
     Source.OriginalOldType->Stage7_AnalyseSemantics(sm, meta);
   }
   catch (SemanticError const &) {}
 }
 
-auto spp::asts::TypeStatementAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &) -> void {
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
-  sm.MoveOutOfCurrentScope();
-}
-
-auto spp::asts::TypeStatementAst::Stage10_PreCodeGen(
-  ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &) -> llvm::Value* {
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
-  sm.MoveOutOfCurrentScope();
-  return nullptr;
-}
-
-auto spp::asts::TypeStatementAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &) -> llvm::Value* {
-  sm.MoveToNextScope();
-  // SPP_ASSERT(sm.CurrentScope == _Scope);
-  sm.MoveOutOfCurrentScope();
-  return nullptr;
-}
-
 auto spp::asts::TypeStatementAst::EvaluateCompTime(
-  ScopeManager &sm, CompilerMetaData &) -> void {
-  // A "type" statement in a "cmp" function's body has a scope of
-  // its own, which the walk of the body steps over.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
-  sm.MoveOutOfCurrentScope();
+  ScopeManager &, CompilerMetaData &) -> void {
+  // An alias in a "cmp" function's body has no value.
 }
 
 auto spp::asts::TypeStatementAst::MarkFromUseStatement() -> void {

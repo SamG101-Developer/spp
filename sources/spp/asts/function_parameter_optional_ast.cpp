@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_compare;
@@ -85,25 +86,8 @@ auto spp::asts::FunctionParameterOptionalAst::Stage6_PreAnalyseSemantics(
   if (_DefaultAnalysed) { return; }
   FunctionParameterAst::Stage7_AnalyseSemantics(sm, meta);
 
-  // What a default may hold is limited, because it is
-  // copied into every call that leaves it out. Ensure
-  // it is valid.
-  auto const &written = Source.OriginalDefaultVal != nullptr
-    ? *Source.OriginalDefaultVal
-    : *DefaultVal;
-
-  RaiseIf<SppInvalidDefaultValueError>(
-    not written.IsAllowedInDefault(),
-    ERR_ARGS(written, "parameter", "call"));
-
-  // Standard ast shape check on what's valid as a primary
-  // expression.
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.ParameterDefaultScope = sm.CurrentScope;
-    DefaultVal->Stage7_AnalyseSemantics(sm, meta);
-  }
   common_errors::RequirePrimary(*DefaultVal, sm);
+  DefaultVal = default_values::AnalyseDefault(*DefaultVal, *sm.CurrentScope, sm, meta);
 
   // Do a type check on the default value's type vs the type
   // given; the default's type is only spelled out for the
@@ -124,9 +108,9 @@ auto spp::asts::FunctionParameterOptionalAst::Stage8_CheckMemory(
   FunctionParameterAst::Stage8_CheckMemory(sm, meta);
 
   // Check the memory status of the default value expression. It is never run here, only copied into each call that
-  // leaves it out, which makes its "GenOnce" frames ("CompilerMetaData::ParameterDefaultScope").
+  // leaves it out, which makes its "GenOnce" frames ("CompilerMetaData::DefaultValueScope").
   const auto _meta_guard = MetaGuard(meta);
-  meta.ParameterDefaultScope = sm.CurrentScope;
+  meta.DefaultValueScope = sm.CurrentScope;
   DefaultVal->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
     *DefaultVal, *DefaultVal, sm, meta);

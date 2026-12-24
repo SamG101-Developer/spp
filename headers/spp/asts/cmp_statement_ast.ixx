@@ -78,13 +78,9 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -92,24 +88,26 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
 
   auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
   auto MarkFromUseStatement() -> void;
 
   SPP_ATTR_NODISCARD auto IsFromUseStatement() const -> bool;
 
-  /// Analyse and fold this constant ahead of the stage 7 walk, if the walk has not reached it yet: a fold reads a
-  /// constant through its symbol ("IdentifierAst::EvaluateCompTime"), which holds the value as written until then,
-  /// never analysed. The statement is walked from its own scope, with metadata of its own, so its scopes are built
-  /// where the walk would build them, and the walk skips it on reaching it. One still being analysed (a value that
-  /// reads itself again) cannot be read, so "site" is raised as non-constant.
+  /// Generate the global holding the constant, in the scope its type and value
+  /// are read in: this statement's, or for the placeholder a "cmp" generic
+  /// parameter makes (which has no value, and no scope), the one binding it.
+  auto GenerateGlobal(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void;
+
+  /// Analyse and fold this constant now, if stage 7 has not reached it yet: a
+  /// fold reads a constant's value, which may be written below or in another
+  /// module. Stage 7 finds it done on reaching it. One still being analysed (a
+  /// value that reads itself) has none, so "site" is raised as non-constant.
   auto AnalyseAhead(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
 private:
   bool _FromUseStatement;
 
   /// How far stage 7 has got with this statement ("AnalyseAhead").
-  enum class _Stage7Progress { kPending, kAnalysing, kAnalysedAhead, kDone } _Stage7 = _Stage7Progress::kPending;
+  enum class _Stage7Progress { kPending, kAnalysing, kDone } _Stage7 = _Stage7Progress::kPending;
 
   /// The value folded in stage 7, which replaces "Value" once stage 8 has checked the analysed one, as that walks the
   /// scopes the analysis built ("case" branches). Null for a value naming a generic, which is kept as written.

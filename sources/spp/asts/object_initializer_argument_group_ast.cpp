@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.type_compare;
@@ -301,8 +302,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     else if (attr_ast->DefaultVal != nullptr) {
       // If the attribute provides a default value, use it there.
       // This then loads to codegen later.
-      val = AstClone(attr_ast->DefaultVal);
-      val_scope = cls_sym->LinkedScope;
+      val = default_values::AnalyseDefault(*attr_ast->Source.OriginalDefaultVal, *cls_sym->LinkedScope, sm, meta);
     }
     else {
       // Otherwise default initialize the attribute with an empty
@@ -317,8 +317,10 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
 
     // Analysed where it is read, on a manager of its own there,
     // so a raised error leaves this one where it was.
-    auto tm = sm.NewManagerAt(FromPtr(val_scope));
-    WRAP_ERROR(val->Stage7_AnalyseSemantics(tm, meta));
+    if (val_scope != nullptr) {
+      auto tm = sm.NewManagerAt(FromPtr(val_scope));
+      WRAP_ERROR(val->Stage7_AnalyseSemantics(tm, meta));
+    }
 
     // Add the compiler generated argument.
     auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(attr_name, nullptr, std::move(val));
@@ -372,13 +374,6 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::GetKeywordArgs() -> Vec<Objec
     | genex::views::ptr
     | genex::views::cast_dynamic<ObjectInitializerArgumentKeywordAst*>
     | genex::to<Vec>();
-}
-
-auto spp::asts::ObjectInitializerArgumentGroupAst::IsAllowedInDefault() const -> bool {
-  // Check every argument - one bad one prevents the entire
-  // group from being allowed in this specific context.
-  return not genex::any_of(
-    Args, [](auto const &x) { return not x->IsAllowedInDefault(); });
 }
 
 SPP_MOD_END

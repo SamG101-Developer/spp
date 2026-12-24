@@ -119,7 +119,6 @@ auto spp::asts::AnnotationAst::Clone() const -> Unique<Ast> {
     AstClone(FnArgGroup));
   ast->Builtin = Builtin;
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   ast->_Target = _Target;
   ast->_BuiltinResolved = _BuiltinResolved;
   return ast;
@@ -133,27 +132,6 @@ auto spp::asts::AnnotationAst::ToString() const -> Str {
   SPP_STRING_APPEND(GnArgGroup);
   SPP_STRING_APPEND(FnArgGroup);
   SPP_STRING_END;
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::operator==(
-  AnnotationAst const &that) const -> bool {
-  // Annotation equality is based on the name.
-  return *Name == *that.Name;
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::Stage1_PreProcess(
-  Opt<Ast&> ctx) -> void {
-  // Default AST processing (sets context).
-  Ast::Stage1_PreProcess(ctx);
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::Stage2_GenTopLvlScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Default AST processing (sets scope).
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
 }
 
 /// [CHECKED]

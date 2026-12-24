@@ -68,8 +68,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 private:
   /// Set by "NewOverAnalysedLhs": stage 7 does not analyse "Lhs".
   bool _LhsAnalysed = false;

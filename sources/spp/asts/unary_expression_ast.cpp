@@ -129,13 +129,4 @@ auto spp::asts::UnaryExpressionAst::ReadExpr(
   return MakeShared<UnaryExpressionAst>(Op->ReadExpr(sub), AstClone(Expr->ReadExpr(sub)));
 }
 
-auto spp::asts::UnaryExpressionAst::IsAllowedInDefault() const -> bool {
-  // Check the op and the rhs expression. Nullptr guard in
-  // case of std::move(ast) being used (not 100% sure if
-  // needed or not).
-  return
-    (Op == nullptr or Op->IsAllowedInDefault()) and
-    (Expr == nullptr or Expr->IsAllowedInDefault());
-}
-
 SPP_MOD_END

@@ -27,11 +27,6 @@ auto spp::asts::ExpressionAst::Diverges(
   return InferTypeRef(sm, meta).IsNever;
 }
 
-auto spp::asts::ExpressionAst::operator<=>(
-  const ExpressionAst &rhs_expr) const -> Ordering {
-  return Equals(rhs_expr);
-}
-
 auto spp::asts::ExpressionAst::operator==(
   const ExpressionAst &rhs_expr) const -> bool {
   return Equals(rhs_expr) == Ordering::equal;

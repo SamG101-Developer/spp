@@ -243,13 +243,6 @@ auto spp::utils::errors::ErrorFormatter::ErrorAst(
     std::move(message), std::move(tag_message));
 }
 
-auto spp::utils::errors::ErrorFormatter::ErrorAstMinimal(
-  Ast const &ast, Str &&tag_message) -> Str {
-  return ErrorRawPosMinimal(
-    ast.PosStart(), ast.PosEnd() - ast.PosStart(),
-    std::move(tag_message));
-}
-
 auto spp::utils::errors::ErrorFormatter::FilePath() const
   -> Str const& {
   // Getter for the filepath.

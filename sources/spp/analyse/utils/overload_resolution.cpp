@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
@@ -233,18 +234,6 @@ namespace spp::analyse::utils::overload_resolution {
     Scope const &fn_scope,
     Shared<TypeAst> const &call_self, generic_inference::GenericSolver &solver,
     ScopeManager const &sm, CompilerMetaData const &meta) -> void;
-
-  /**
-   * A parameter's default, analysed where its callee is declared, whose own bindings (an instantiated "sup" block's)
-   * are in view there: on a manager standing in that scope, so the call site's walk is left as it was, on an error
-   * too.
-   */
-  static auto AnalysedDefault(
-    Unique<ExpressionAst> val,
-    Scope const &scope,
-    ScopeManager const &sm,
-    CompilerMetaData &meta)
-    -> Unique<ExpressionAst>;
 
   /// The type every candidate expects at one place ("type_of(c,
   /// candidate)"), when each has a concrete one there and they all
@@ -840,20 +829,6 @@ auto spp::analyse::utils::overload_resolution::PinSelfToReceiver(
   solver.PinSelf(AstCloneShared(call_self), concrete);
 }
 
-auto spp::analyse::utils::overload_resolution::AnalysedDefault(
-  Unique<ExpressionAst> val,
-  Scope const &scope,
-  ScopeManager const &sm,
-  CompilerMetaData &meta)
-  -> Unique<ExpressionAst> {
-  // Analysed as a default, where it is written: the call taking it makes its "GenOnce" frames.
-  auto tm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(&scope)));
-  const auto _meta_guard = asts::meta::MetaGuard(meta);
-  meta.ParameterDefaultScope = &scope;
-  val->Stage7_AnalyseSemantics(tm, meta);
-  return val;
-}
-
 auto spp::analyse::utils::overload_resolution::BindSlots(
   PostfixExpressionOperatorFunctionCallAst const &fn_call, FunctionPrototypeAst const &fn_proto,
   Opt<GenericSubst> const &bindings, Scope const &callee_scope,
@@ -962,14 +937,14 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
 
     const auto optional_param = param->To<FunctionParameterOptionalAst>();
     if (optional_param == nullptr or optional_param->DefaultVal == nullptr) { continue; }
-    auto const &written = optional_param->Source.OriginalDefaultVal != nullptr
-      ? optional_param->Source.OriginalDefaultVal
-      : optional_param->DefaultVal;
-    // Read where it is declared ("AnalysedDefault").
-    auto default_val = not bindings.has_value()
-      ? AstClone(optional_param->DefaultVal)
-      : AnalysedDefault(
-        AstClone(written->ReadExpr(ExprSubst::In(callee_scope, *bindings))), callee_scope, sm, meta);
+    // Each call its own copy of what was written: a clone of the
+    // analysed default shares what it maps to (a forwarded read,
+    // "x[i]"), so every caller shared the first's "GenOnce" frame,
+    // made in the call taking it.
+    auto const &written = optional_param->Source.OriginalDefaultVal;
+    auto default_val = bindings.has_value()
+      ? default_values::AnalyseDefault(*written->ReadExpr(ExprSubst::In(callee_scope, *bindings)), callee_scope, sm, meta)
+      : default_values::AnalyseDefault(*written, callee_scope, sm, meta);
     slots.emplace_back(make_slot(param, param_name, {}, false));
     slots.back().Default = std::move(default_val);
   }
@@ -1556,7 +1531,11 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
       if (param == fn_proto->FnParamGroup->Params.end()) { continue; }
       auto const *const optional = (*param)->To<FunctionParameterOptionalAst>();
       if (optional == nullptr or optional->DefaultVal == nullptr) { continue; }
-      slot.Default = AnalysedDefault(AstClone(optional->DefaultVal), *fn_scope, sm, meta);
+      // Read again from what was written, in the instantiation's terms, as
+      // its own default is ("FindOrMakeFnInstance"): a clone of that one
+      // would share what it maps to with every other call taking it.
+      slot.Default = default_values::AnalyseDefault(
+        *optional->Source.OriginalDefaultVal->ReadExpr(ExprSubst::In(*fn_scope)), *fn_scope, sm, meta);
       slot.Type = slot.Default->InferType(sm, meta);
     }
   }

@@ -23,12 +23,6 @@ auto spp::asts::LocalVariableAst::BindsByMove() const -> bool {
   return false;
 }
 
-auto spp::asts::LocalVariableAst::TakesRest() const -> bool {
-  // Only the rest pattern can bind the rest, and only when
-  // it is given a name to bind it to.
-  return false;
-}
-
 auto spp::asts::LocalVariableAst::Stage11_CodeGen(
   ScopeManager &, CompilerMetaData &, LlvmCtx &, LocalInit const &) -> void {
   // An element binding nothing (a skip, a literal part of a pattern, whose value is checked by the "case") has

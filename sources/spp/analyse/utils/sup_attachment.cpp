@@ -6,7 +6,6 @@ module spp.analyse.utils.sup_attachment;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
-import spp.analyse.scopes.scope_iterator;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
@@ -651,7 +650,7 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
   Scope::OnSupScopesRead = [tree = &sm.Tree()](Scope const &read) {
     auto const *const sym = read.LinkedTypeSymbol.get();
     if (sym == nullptr or sym->Kind == TypeKind::GnTypeParam) { return; }
-    auto attach_sm = ScopeManager::ForTree(*tree);
+    auto attach_sm = ScopeManager(*tree);
     auto attach_meta = CompilerMetaData();
     attach_meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
     ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, attach_meta);
@@ -672,19 +671,20 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
 
   // The sweep creates scopes as it runs - attaching a
   // constrained sup instantiates the substituted type - so
-  // it repeats until a pass attaches nothing new.
-  for (auto found_new = true; found_new;) {
+  // it repeats until a pass attaches nothing new. By index, for
+  // the same reason.
+  auto found_new = false;
+  const auto sweep = [&](auto const &self, Scope &swept) -> void {
+    // A "$" mock's blocks make nothing and are not matched, and
+    // almost no mock is ever read, so it waits until one is.
+    auto const *const sym = swept.LinkedTypeSymbol.get();
+    if (sym == nullptr or not sym->IsMock()) { found_new |= AttachSpecificSuperScopes(swept, sm, meta); }
+    for (auto i = 0uz; i < swept.Children.size(); ++i) { self(self, *swept.Children[i]); }
+  };
+  do {
     found_new = false;
-    sm.RestartWalk();
-    for (auto it = ScopeIterator(*sm.CurrentScope); it != ScopeIterator(); ++it) {
-      // A "$" mock's blocks make nothing and are not matched, and
-      // almost no mock is ever read, so it waits until one is.
-      auto &swept = **it;
-      if (swept.LinkedTypeSymbol != nullptr and swept.LinkedTypeSymbol->IsMock()) { continue; }
-      if (AttachSpecificSuperScopes(swept, sm, meta)) { found_new = true; }
-    }
-  }
-  sm.RestartWalk();
+    sweep(sweep, *sm.GlobalScope());
+  } while (found_new);
 }
 
 auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(

@@ -43,16 +43,6 @@ spp::asts::TypePostfixExpressionAst::TypePostfixExpressionAst(
 
 spp::asts::TypePostfixExpressionAst::~TypePostfixExpressionAst() = default;
 
-auto spp::asts::TypePostfixExpressionAst::operator<=>(
-  TypePostfixExpressionAst const &other) const -> Ordering {
-  return EqualsTypePostfixExpression(other);
-}
-
-auto spp::asts::TypePostfixExpressionAst::operator==(
-  TypePostfixExpressionAst const &other) const -> bool {
-  return EqualsTypePostfixExpression(other) == Ordering::equal;
-}
-
 auto spp::asts::TypePostfixExpressionAst::EqualsTypePostfixExpression(
   TypePostfixExpressionAst const &other) const -> Ordering {
   // Check the lhs and operator are the same.

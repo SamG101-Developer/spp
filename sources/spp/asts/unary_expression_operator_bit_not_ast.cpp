@@ -109,11 +109,6 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::ReadExpr(
   return MakeUnique<UnaryExpressionOperatorBitNotAst>(AstClone(TokBitNot));
 }
 
-auto spp::asts::UnaryExpressionOperatorBitNotAst::IsAllowedInDefault() const -> bool {
-  // A call over its operand, which the expression checks.
-  return true;
-}
-
 auto spp::asts::UnaryExpressionOperatorBitNotAst::WalksOperand() const -> bool {
   // Checked through "bit_not", over the operand.
   return true;

@@ -175,8 +175,7 @@ auto spp::compiler::Compiler::Compile() -> bool {
     _ScopeManager = nullptr;
     _ScopeTree = MakeUnique<analyse::scopes::ScopeTree>(
       analyse::scopes::Scope::NewGlobal(*_Modules->ViewModules()[0]));
-    _ScopeManager = MakeUnique<analyse::scopes::ScopeManager>(
-      analyse::scopes::ScopeManager::ForTree(*_ScopeTree));
+    _ScopeManager = MakeUnique<analyse::scopes::ScopeManager>(*_ScopeTree);
     asts::generate::common_types_precompiled::InitTypes();
 
     /// Run the first three stages, which pre-process the asts, generate type

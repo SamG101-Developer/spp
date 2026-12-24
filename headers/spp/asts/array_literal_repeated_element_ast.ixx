@@ -94,29 +94,18 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// Arrays can be used in a runtime default context, only if both the element
-  /// and size are allowed to be used in a runtime default context.
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 private:
-  /// The scope a size that was not already a literal was analysed in. "Size"
-  /// itself is never analysed: it is either folded to a literal in stage 7, or,
-  /// in a template, kept as written for each instantiation's clone to fold.
-  Scope *_SizeScope = nullptr;
-
-  /// The analysed copy of a size that was not a literal, kept so that stage 8
-  /// can memory check it like any other analysed expression.
+  /// The analysed copy of a size that was not a literal, in this ast's scope,
+  /// kept so that stage 8 can memory check it like any other analysed
+  /// expression. "Size" itself is then never analysed: it is either folded to a
+  /// literal in stage 7, or, in a template, kept as written for each
+  /// instantiation's clone to fold.
   Unique<ExpressionAst> _AnalysedSize;
 
   /// The "Arr[T, n]" type, built and analysed once in stage 7. Rebuilding it
   /// for every "InferType" would analyse its size argument again each time, and
   /// a "case" there opens its scopes again each time.
   Shared<TypeAst> _ArrayType;
-
-  /// Step the walk past "_SizeScope", after the element's own scopes (it was
-  /// created after them), running "in_scope" once inside it first.
-  auto _SkipSizeScope(
-    ScopeManager &sm, FuncRef<void()> in_scope) const -> void;
 
   /// Store "llvm_elem" into each of the "n" slots of "llvm_arr" (of type
   /// "llvm_arr_ty") one by one: a few slots, cheaper than a loop.

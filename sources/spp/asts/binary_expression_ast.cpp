@@ -295,12 +295,4 @@ auto spp::asts::BinaryExpressionAst::ReadExpr(
     AstClone(rhs->ReadExpr(sub)));
 }
 
-auto spp::asts::BinaryExpressionAst::IsAllowedInDefault() const -> bool {
-  // Check the left-hand-side and right-hand-side elems.
-  if (_MappedChain != nullptr) { return _MappedChain->IsAllowedInDefault(); }
-  return
-    (Lhs == nullptr or Lhs->IsAllowedInDefault()) and
-    (Rhs == nullptr or Rhs->IsAllowedInDefault());
-}
-
 SPP_MOD_END

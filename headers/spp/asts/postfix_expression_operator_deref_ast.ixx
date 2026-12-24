@@ -39,5 +39,4 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorDerefAst final : PostfixE
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };

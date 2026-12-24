@@ -51,12 +51,6 @@ auto spp::asts::Ast::Stage1_PreProcess(const Opt<Ast&> ctx) -> void {
   _Ctx = ToPtr(ctx);
 }
 
-auto spp::asts::Ast::Stage2_GenTopLvlScopes(
-  ScopeManager &sm, CompilerMetaData &) -> void {
-  // Bind the scope by default.
-  _Scope = sm.CurrentScope;
-}
-
 auto spp::asts::Ast::GetAstCtx() const -> Ast* {
   // Context getter.
   return _Ctx;
@@ -75,11 +69,6 @@ auto spp::asts::Ast::SetAstCtx(const Opt<Ast&> ctx) -> void {
 auto spp::asts::Ast::SetAstScope(Scope &scope) -> void {
   // Scope setter.
   _Scope = &scope;
-}
-
-auto spp::asts::Ast::IsAllowedInDefault() const -> bool {
-  // Default implementation is to prevent it.
-  return false;
 }
 
 auto spp::asts::Ast::EvaluateCompTime(

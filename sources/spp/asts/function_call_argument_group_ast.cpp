@@ -571,10 +571,4 @@ auto spp::asts::FunctionCallArgumentGroupAst::At(
   return nullptr;
 }
 
-auto spp::asts::FunctionCallArgumentGroupAst::IsAllowedInDefault() const -> bool {
-  // One bad argument prevents the entire group from being
-  // allowed in this specific context.
-  return genex::all_of(Args, [](auto const &x) { return x->IsAllowedInDefault(); });
-}
-
 SPP_MOD_END

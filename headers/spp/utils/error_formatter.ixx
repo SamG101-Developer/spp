@@ -111,11 +111,6 @@ public:
   SPP_ATTR_COLD auto ErrorAst(
     Ast const &ast, Str &&message, Str &&tag_message) -> Str;
 
-  /// Minimal version of the ast scan based highlighting,
-  /// typically for ast "context", not the "error" site.
-  SPP_ATTR_COLD auto ErrorAstMinimal(
-    Ast const &ast, Str &&tag_message) -> Str;
-
   /// The span an ast covers, for a consumer that wants the
   /// position itself rather than a quote of the line: the json
   /// diagnostics, and the language server behind them. Same

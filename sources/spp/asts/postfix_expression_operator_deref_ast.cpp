@@ -130,10 +130,4 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::InferTypeRef(
   return ref;
 }
 
-auto spp::asts::PostfixExpressionOperatorDerefAst::IsAllowedInDefault() const -> bool {
-  // Reads what it is applied to, and holds nothing of its
-  // own.
-  return true;
-}
-
 SPP_MOD_END

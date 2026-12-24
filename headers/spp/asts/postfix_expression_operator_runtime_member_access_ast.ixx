@@ -72,12 +72,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
   /// invoked on.
   SPP_ATTR_NODISCARD auto GetFwdReceiver() const -> PostfixExpressionAst*;
 
-  /// The whole access as rewritten through forwarding ("x.fwd_ref().n"),
-  /// if it was: what is generated in its place, so what is checked too.
-  SPP_ATTR_NODISCARD auto GetFwdAccess() const -> PostfixExpressionAst*;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
   /// The position a tuple's or an array's element is named by ("t.0"); none for a field's name. One past every
   /// "std::size_t" is the largest, out of bounds of anything.
   SPP_ATTR_NODISCARD auto ElementIndex() const -> Opt<std::size_t>;

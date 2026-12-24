@@ -43,6 +43,10 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
 
   struct {
     Shared<TypeAst> OriginalType;
+
+    /// The default as written: what each object initializer
+    /// leaving it out analyses a copy of.
+    Unique<ExpressionAst> OriginalDefaultVal;
   } Source;
 
   ClassAttributeAst(

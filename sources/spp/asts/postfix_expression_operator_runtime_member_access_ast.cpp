@@ -440,10 +440,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_Resolve(
   return _Member;
 }
 
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdAccess() const -> PostfixExpressionAst* {
-  return _MappedFwd.get();
-}
-
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdReceiver() const -> PostfixExpressionAst* {
   // The lhs of the rewritten access is the forwarding call
   // ("x.fwd_ref()") applied to the original lhs.
@@ -460,11 +456,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ElementIndex() 
   const auto [end, err] = std::from_chars(text.data(), text.data() + text.size(), index);
   if (end != text.data() + text.size() or text.empty()) { return Nullopt; }
   return err == std::errc::result_out_of_range ? std::numeric_limits<std::size_t>::max() : index;
-}
-
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::IsAllowedInDefault() const -> bool {
-  // Reads what it is applied to, and holds nothing of its own.
-  return true;
 }
 
 SPP_MOD_END

@@ -44,8 +44,6 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorBitNotAst final : UnaryExpr
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Unique<UnaryExpressionOperatorAst> override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 private:
   /// The "bit_not" call the operator maps to, over the operand.
   Shared<PostfixExpressionAst> _MappedFn;

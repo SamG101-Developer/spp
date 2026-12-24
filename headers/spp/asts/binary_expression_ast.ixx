@@ -85,9 +85,6 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// Check the left and right side are safe to use in runtime default contexts.
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 private:
   /// The compiler-generated function call representing the operation. Shared
   /// with clones. Null for a chain.

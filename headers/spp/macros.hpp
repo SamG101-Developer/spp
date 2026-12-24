@@ -42,11 +42,6 @@
 #define SPP_LOG(x) do {} while (0)
 #endif
 
-#define SPP_ASSERT_LLVM_TYPE_OPAQUE(llvm_type)                                \
-  if (auto st = llvm::dyn_cast<llvm::StructType>(llvm_type); st != nullptr) { \
-    SPP_ASSERT(st->isOpaque());                                               \
-  }
-
 #define SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(ast_attr, ...)                          \
   if ((ast_attr) == nullptr) {                                                    \
     (ast_attr) = std::remove_cvref_t<decltype(*ast_attr)>::NewEmpty(__VA_ARGS__); \
@@ -134,9 +129,6 @@
 
 #define SPP_RETURN_TYPE_OVERLOAD_HELPER(expr) \
   if (auto pe = expr->To<PostfixExpressionAst>(); pe != nullptr and pe->Op->To<PostfixExpressionOperatorFunctionCallAst>() != nullptr)
-
-#define SPP_DEREF_ALLOW_MOVE_HELPER(expr) \
-  if (auto pe = expr->To<PostfixExpressionAst>(); pe != nullptr and pe->Op->To<PostfixExpressionOperatorDerefAst>() != nullptr)
 
 #define SPP_EXP_FUN export
 #define SPP_EXP_CMP export inline

@@ -154,8 +154,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -204,10 +202,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// not run yet.
   SPP_ATTR_NODISCARD auto OwnerCtx() const -> LlvmCtx*;
 
-  /// The scope this prototype's signature is read in: a substitution's own ("GenericSubstitution::ProtoScope", where
-  /// its bindings and "Self" are), else the prototype's. Where a declaration made outside the walk is positioned.
-  SPP_ATTR_NODISCARD auto GetDeclarationScope() const -> Scope*;
-
   auto DetachLlvmFnSlot() -> void;
 
   SPP_ATTR_NODISCARD SPP_ATTR_COLD auto PrintSignature(Str const &owner) const -> Str;
@@ -217,6 +211,8 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// call would mint a fresh, indistinguishable substitution, and the declaration generated for one would not be
   /// findable from another.
   struct GenericSubstitution {
+    /// A copy of the mock "sup" block's scope, which every symbol this
+    /// instantiation bound is in. "Proto"'s own scope is the one inside it.
     Unique<Scope> OwnedScope;
     Unique<FunctionPrototypeAst> Proto;
     bool IsConcrete = false;
@@ -248,17 +244,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
     /// through, itself included: "f[T]" asking for "f[Vec[T]]" is
     /// one deeper, however much else ran between them.
     std::size_t Depth = 1;
-
-    /// The scope to position a scope manager on before running
-    /// any stage over "Proto", and the scope every symbol this
-    /// instantiation bound was registered into.
-    SPP_ATTR_NODISCARD auto WalkScope() const -> Scope*;
-
-    /// The prototype's own scope, one below "WalkScope". The
-    /// mock block Stage1 builds superimposes a single function
-    /// over a mock type, so the block has exactly the one child
-    /// scope and it is this.
-    SPP_ATTR_NODISCARD auto ProtoScope() const -> Scope*;
 
     /// The outermost instantiation whose request reaches this one through calls
     /// ("RequestedBy" while it was "RequiredAt" a call): its call is the one
@@ -293,12 +278,13 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// at its own scope.
   auto AnalysePendingGnSubstitutions(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Analyse this prototype ahead of the stage 7 walk, if the walk has not reached it yet: a comp-time fold run in
-  /// stage 7 ("[x; f()]", "A[f()]") resolves the callee's body, which only holds what stage 7 desugars ("1 + 2" as
-  /// "1.add(2)") once it has been analysed. The prototype is walked from its own position in the scope tree, with
-  /// metadata of its own, so its scopes are built where the walk would build them, and the walk skips it on reaching
-  /// it. One still being analysed (a body folding a call to itself) cannot be resolved, so "site" is raised as
-  /// non-constant.
+  /// Analyse this prototype now, if stage 7 has not reached it
+  /// yet: a comp-time fold run in stage 7 ("[x; f()]", "A[f()]")
+  /// resolves the callee's body, which only holds what stage 7
+  /// desugars ("1 + 2" as "1.add(2)") once it has been analysed.
+  /// Stage 7 finds it done on reaching it. One still being
+  /// analysed (a body folding a call to itself) cannot be
+  /// resolved, so "site" is raised as non-constant.
   auto AnalyseAhead(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
@@ -339,8 +325,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   SPP_ATTR_NODISCARD virtual auto CloneSignature() const -> Unique<FunctionPrototypeAst> = 0;
 
 protected:
-  /// Stage 7 of the signature: the parameters, return type and generic parameters, leaving the function's scope
-  /// open for the body.
+  /// Stage 7 of the signature, in the function's scope: the parameters, return type and generic parameters.
   auto _AnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// What a kind of function checks of its body, before and after it is analysed, in the body's context ("EnterFn").
@@ -392,12 +377,7 @@ protected:
   FunctionPrototypeAst *_NonGnImpl;
 
   /// How far stage 7 has got with this prototype; an instantiation is analysed on its own clone, so it is not copied.
-  enum class _Stage7Progress { kPending, kAnalysing, kAnalysedAhead, kDone } _Stage7 = _Stage7Progress::kPending;
-
-  /// Step the walk over this prototype's scopes when "AnalyseAhead" has already analysed it, returning whether it
-  /// did. The start of each subclass's stage 7.
-  auto _SkipIfAnalysedAhead(
-    ScopeManager &sm) -> bool;
+  enum class _Stage7Progress { kPending, kAnalysing, kDone } _Stage7 = _Stage7Progress::kPending;
 
   /// The LLVM generated function for this prototype. This is
   /// set during the first pass of code generation, and used

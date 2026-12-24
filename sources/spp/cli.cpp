@@ -16,9 +16,6 @@ module;
 #define SPP_VALIDATE_PROJECT_OR(is_exe, ...) \
   if (not ValidateProject(is_exe, true)) { return __VA_ARGS__; }
 
-#define SPP_CLI_NULL \
-  bp::v1::std_out > bp::v1::null
-
 #define CLI_ERR \
   CLI::RuntimeError(1)
 

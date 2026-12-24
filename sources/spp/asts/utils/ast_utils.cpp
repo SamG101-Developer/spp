@@ -114,13 +114,6 @@ auto spp::asts::IsFuncCall(Ast const &ast) -> bool {
     and postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() != nullptr;
 }
 
-/// [CHECKED]
-auto spp::asts::IsNotExpression(Ast const &ast) -> bool {
-  const auto postfix = ast.To<PostfixExpressionAst>();
-  return postfix != nullptr
-    and postfix->Op->To<PostfixExpressionOperatorKeywordNotAst>() != nullptr;
-}
-
 auto spp::asts::BindLocal(
   Unique<ExpressionAst> &slot, Vec<Unique<StatementAst>> &prelude,
   const std::size_t pos) -> Unique<IdentifierAst> {

@@ -19,7 +19,7 @@ The walk's three jobs moved into Stage 7:
   Until a constant's Stage 7, its symbol holds the value as written in Stage 2, never analysed. Folding that segfaulted
   (`[1; b]` with `cmp b = 1_uz + 2_uz`, in either order). So a read (`IdentifierAst::EvaluateCompTime`, a static member
   access) calls `VariableSymbol::Stmt->AnalyseAhead` first. That runs the statement's Stage 7 on a manager standing on
-  its own scope, with fresh metadata, and the walk skips it later. A cycle (`cmp a = 1_uz + a`) is E3, from the
+  its own scope, with fresh metadata, and Stage 7 finds it done later. A cycle (`cmp a = 1_uz + a`) is E3, from the
   in-progress state.
 - **Unused comp defaults** fold in `GenericParameterAst::Stage7`, to prove them constant.
 - **Annotation target masks** are checked in `AnnotationAst::Stage7` (`_CheckTarget`). The mask is read by its comp

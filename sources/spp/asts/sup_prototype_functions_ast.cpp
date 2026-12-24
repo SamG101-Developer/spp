@@ -34,7 +34,6 @@ import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
-import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -82,7 +81,6 @@ auto spp::asts::SupPrototypeFunctionsAst::Clone() const -> Unique<Ast> {
     AstClone(Name),
     AstClone(Impl));
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
@@ -115,37 +113,29 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage2_GenTopLvlScopes(
   // Create a new scope for the superimposition extension.
   auto scope_name = ScopeBlockName::FromParts(
     "sup-prototype-functions", {Name.get()}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
-
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
   // The generic parameters' symbols first: whether each is named in the type is read by identity.
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
   sup_blocks::CheckGnParams(*GnParamGroup, {Name.get()}, sm);
 
   Impl->Stage2_GenTopLvlScopes(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage3_GenTopLvlAliases(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   self_type::RegisterProvisionalSelf(*Name, sm);
   Impl->Stage3_GenTopLvlAliases(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward to the implementation.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
   Impl->Stage4_ResolveDeclarations(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage5_LoadSupScopes(
@@ -153,17 +143,14 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage5_LoadSupScopes(
   //
   IMPORT_UTILS;
 
-  // Move into the superimposition scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // The type superimposed over: analysed, qualified, the block filed against it, and "Self" made precise.
   sup_blocks::LoadTarget(*this, Name, false, sm, meta);
 
-  // Load the implementation and move out of the scope.
+  // Load the implementation.
   Impl->Stage5_LoadSupScopes(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage6_PreAnalyseSemantics(
@@ -171,9 +158,7 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage6_PreAnalyseSemantics(
   //
   IMPORT_UTILS;
 
-  // Move to the next scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
 
   const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));
   for (auto const &member : Impl->Members) {
@@ -185,7 +170,6 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage6_PreAnalyseSemantics(
   }
 
   Impl->Stage6_PreAnalyseSemantics(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage7_AnalyseSemantics(
@@ -193,9 +177,7 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage7_AnalyseSemantics(
   //
   IMPORT_UTILS;
 
-  // Move to the next scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
@@ -203,34 +185,25 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage7_AnalyseSemantics(
   Name->Stage7_AnalyseSemantics(sm, meta);
 
   Impl->Stage7_AnalyseSemantics(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Move to the next scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage8_CheckMemory(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage10_PreCodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Move to the next scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage10_PreCodeGen(sm, meta, ctx);
-  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Move to the next scope.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage11_CodeGen(sm, meta, ctx);
-  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 

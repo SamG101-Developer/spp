@@ -236,13 +236,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::ReadExpr(
     AstClone(TokDot), AstClone(TokRes), std::move(fn_arg_group));
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordResAst::IsAllowedInDefault() const -> bool {
-  // Resumes a generator the way a call runs a function,
-  // so nothing leaves the code it is in. Should be safe
-  // although I can't see where this would even be used.
-  return true;
-}
-
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::WalksOperand() const -> bool {
   // Checked through "send", over the operand.
   return true;

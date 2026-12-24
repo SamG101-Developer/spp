@@ -50,7 +50,6 @@ namespace spp::asts {
   static thread_local auto pack_elements = spp::Map<spp::utils::InternedId, std::size_t>();
 }
 
-
 SPP_MOD_BEGIN
 spp::asts::PackElementCloneGuard::PackElementCloneGuard(
   Map<spp::utils::InternedId, std::size_t> packs) :
@@ -368,15 +367,6 @@ auto spp::asts::PostfixExpressionAst::ReadExpr(
   return MakeShared<PostfixExpressionAst>(
     AstClone(Lhs->ReadExpr(sub)),
     Op->ReadExpr(sub));
-}
-
-auto spp::asts::PostfixExpressionAst::IsAllowedInDefault() const -> bool {
-  // Check both the lhs and the postfix op on this ast.
-  // Leaving the nullptr guards in because there is some
-  // std::move(ast) for postfix iirc.
-  return
-    (Lhs == nullptr or Lhs->IsAllowedInDefault()) and
-    (Op == nullptr or Op->IsAllowedInDefault());
 }
 
 SPP_MOD_END

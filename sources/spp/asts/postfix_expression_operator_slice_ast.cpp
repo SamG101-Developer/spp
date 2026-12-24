@@ -168,14 +168,6 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::ReadExpr(
     AstClone(TokR));
 }
 
-auto spp::asts::PostfixExpressionOperatorSliceAst::IsAllowedInDefault() const -> bool {
-  // Check both the left and right bounds, which can be
-  // nullptr for the unbound slicing.
-  return
-    (ExprLBound == nullptr or ExprLBound->IsAllowedInDefault()) and
-    (ExprRBound == nullptr or ExprRBound->IsAllowedInDefault());
-}
-
 auto spp::asts::PostfixExpressionOperatorSliceAst::OnceFrame() const -> IdentifierAst const* {
   // The frame of the call it maps to.
   return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame() : nullptr;

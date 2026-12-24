@@ -40,7 +40,6 @@ SPP_EXP_CLS struct spp::asts::ExpressionAst : StatementAst {
   ExpressionAst();
   ~ExpressionAst() override;
 
-  auto operator<=>(const ExpressionAst &) const -> Ordering;
   auto operator==(const ExpressionAst &) const -> bool;
 
   SPP_ATTR_NODISCARD virtual auto EqualsArrayLiteralExplicitElements(

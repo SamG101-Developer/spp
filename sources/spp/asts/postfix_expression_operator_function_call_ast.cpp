@@ -163,7 +163,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   ast->IsForwarding = IsForwarding;
   ast->_FoldedAsts = AstCloneVec(_FoldedAsts);
   ast->_FoldCallee = _FoldCallee;
-  ast->_FoldArgsScope = _FoldArgsScope;
   ast->_FoldTemps = AstCloneVec(_FoldTemps);
   ast->_FoldUnconsumed = _FoldUnconsumed;
   ast->_Drops = _Drops;
@@ -282,7 +281,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // never sets "_OverloadInfo", so it is analysed afresh (which is why
   // it resets its own state below).
   if (_OverloadInfo.has_value() or _OpenSpreadType != nullptr) {
-    if (_IsCoroAndAutoResume and meta.ParameterDefaultScope == nullptr) { _MakeOnceFrame(sm, meta); }
+    if (_IsCoroAndAutoResume and meta.DefaultValueScope == nullptr) { _MakeOnceFrame(sm, meta); }
     return;
   }
 
@@ -313,21 +312,21 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     }
     if (solver.has_value()) { FnArgGroup->ExpectedTypes = solver->ExpectedArgTypes(); }
 
-    // A fold's arguments are analysed in a scope of their own (see
-    // "_FoldArgsScope").
-    _FoldArgsScope = nullptr;
-    _FoldTemps.clear();
-    if (Fold != nullptr) {
-      auto scope_name = analyse::scopes::ScopeBlockName::FromParts("fold-args", {}, FnArgGroup->PosStart());
-      sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-      _FoldArgsScope = sm.CurrentScope;
-    }
-    {
+    const auto analyse_args = [&] {
       // A fold's arguments may name a pack whole ("j(xs).."), each argument passing that on to its name alone.
       const auto _pack_guard = spp::utils::functions::ScopedAssign(meta.AllowPackWhole, Fold != nullptr);
       FnArgGroup->Stage7_AnalyseSemantics(sm, meta);
+    };
+
+    // A fold's arguments, as written, are analysed only to type them and find the tuples folded over, in a scope of
+    // their own (this call's): each folded call analyses arguments of its own.
+    _FoldTemps.clear();
+    if (Fold != nullptr) {
+      auto scope_name = analyse::scopes::ScopeBlockName::FromParts("fold-args", {}, FnArgGroup->PosStart());
+      const auto _scope_guard = sm.Open(std::move(scope_name), *this);
+      analyse_args();
     }
-    if (Fold != nullptr) { sm.MoveOutOfCurrentScope(); }
+    else { analyse_args(); }
 
     // The receiver written from the arguments, and the call's candidates found on it, as if it had been written.
     if (deferred != nullptr) {
@@ -449,8 +448,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     _IsCoroAndAutoResume = not _IsFrameCall and marker_sups::IsGenOnce(gen, *sm.CurrentScope);
     _OnceYieldsBorrow = _IsCoroAndAutoResume and marker_sups::GenYieldOf(gen).IsBorrowed();
   }
-  // A default makes its frames in the call taking it ("CompilerMetaData::ParameterDefaultScope").
-  if (_IsCoroAndAutoResume and meta.ParameterDefaultScope == nullptr) { _MakeOnceFrame(sm, meta); }
+  // A default makes its frames in the call taking it ("CompilerMetaData::DefaultValueScope").
+  if (_IsCoroAndAutoResume and meta.DefaultValueScope == nullptr) { _MakeOnceFrame(sm, meta); }
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
@@ -529,7 +528,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   IMPORT_UTILS;
   // A "GenOnce" is its frame's "let", then its "res": what it yields is held as a resumed generator's is. A default,
   // analysed where it is written with no frame, makes it in the call taking it.
-  if (_IsCoroAndAutoResume and _OnceLet == nullptr and meta.ParameterDefaultScope == nullptr) {
+  if (_IsCoroAndAutoResume and _OnceLet == nullptr and meta.DefaultValueScope == nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.CurrentStage = meta::CompilerStage::kAnalyseSemantics;
     _MakeOnceFrame(sm, meta);
@@ -547,7 +546,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   // If a fold is taking place, analyse the folded
   // transformations.
   if (Fold != nullptr) {
-    _SkipFoldArgsScope(sm);
     for (auto const &temp : _FoldTemps) { temp->Stage8_CheckMemory(sm, meta); }
 
     // A fold over a template's open pack or tuple uses the whole of it, not just the element it is checked on: it
@@ -632,10 +630,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // transformations and combine into single block.
   // Each is generated in place, from a clone so the fold can be
   // generated again, and their results make up the tuple the fold
-  // is typed as. An inner scope built here to hold them would step
-  // the scope walk into a scope that was never created.
+  // is typed as.
   if (Fold != nullptr) {
-    _SkipFoldArgsScope(sm);
     for (auto const &temp : _FoldTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
     auto results = Vec<llvm::Value*>();
     for (auto const &ast : _FoldedAsts) { results.emplace_back(AstClone(ast)->Stage11_CodeGen(sm, meta, ctx)); }
@@ -949,7 +945,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
     meta.CompTimeCall.GnCompValues = std::move(gn_comp_values);
     fn_proto->AnalyseAhead(*owner, sm, meta);
     auto *const fn_scope = fn_proto->GetAstScope();
-    auto tm = sm.NewManagerAt(FromPtr(not fn_scope->Children.empty() ? fn_scope->Children[0].get() : fn_scope));
+    auto tm = sm.NewManagerAt(FromPtr(fn_scope));
 
     // The template's own "Self" (its sup's type, in the sup's parameters) matched against the concrete one, for the
     // calls in its body. Each fold binds afresh, and the caller's bindings are back once it returns.
@@ -987,7 +983,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
     meta.CompTimeResult != nullptr ? meta.CompTimeResult->To<FloatLiteralAst>() : nullptr) {
     flt_result->ValidateBounds(site);
   }
-
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
@@ -1224,15 +1219,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
   return llvm_func_args;
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_SkipFoldArgsScope(
-  ScopeManager &sm) const -> void {
-  if (_FoldArgsScope == nullptr) { return; }
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _FoldArgsScope);
-  sm.SkipSubtree(*sm.CurrentScope);
-  sm.MoveOutOfCurrentScope();
-}
-
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
   ScopeManager &sm, CompilerMetaData &meta, Vec<Shared<IdentifierAst>> &unconsumed,
   bool &open) -> Vec<Unique<PostfixExpressionAst>> {
@@ -1249,7 +1235,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
     analyse::scopes::VariableSymbol const *Pack;
   };
   auto folded = Vec<Folded>();
-  auto args_sm = sm.NewManagerAt(FromPtr(_FoldArgsScope));
+  auto args_sm = sm.NewManagerAt(FromPtr(_Scope));
   _OpenFolded.clear();
   for (auto [i, arg] : FnArgGroup->GetAllArgs() | genex::views::enumerate) {
     RaiseIf<SppSpreadInFoldError>(arg->IsSpread(), ERR_ARGS(*arg, *Fold));
@@ -1352,13 +1338,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ReadExpr(
   // cast postfix operator AST.
   return MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
     std::move(gn_arg_group), std::move(fn_arg_group), AstClone(Fold));
-}
-
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAllowedInDefault() const -> bool {
-  // A call is allowed when its arguments are. Folding
-  // isn't allowed here (too complex right now).
-  return
-    FnArgGroup->IsAllowedInDefault() and Fold == nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::OnceFrame() const -> IdentifierAst const* {

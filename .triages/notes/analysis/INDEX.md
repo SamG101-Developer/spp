@@ -13,10 +13,10 @@
 - [Evaluators only read their AST](evaluators-only-read-their-ast.md) — EvaluateCompTime never writes back; a cmp fun body is shared by calls and codegen
 - [Folded template bodies read bindings](folded-template-body-reads-bindings.md) — cmp folds run the template; nested calls substitute Self/type args via the folded call's bindings
 - [Clone() carries cached analysis](ast-clone-carries-cached-analysis.md) — rewriting a clone's child does nothing
-- [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original opens scopes no stage walks (a resolved call's clone skips stage 7); clone places, hoist, or NewOverAnalysedLhs
+- [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original is checked twice (moves, errors, scopes); clone places, hoist, or NewOverAnalysedLhs
 - [Call args replaced after analysis](call-args-replaced-after-analysis.md) — args moved into the winner
-- [ExhaustScope leaves CurrentScope](exhaust-scope-current-scope.md) — now SkipSubtree; folded-expr scope pattern; comp arrays
-- [ScopeManager walk API](scope-manager-walk-api.md) — NewManagerAt (positioned), ScopePositionGuard, SkipSubtree, ScopeTree
+- [Array repeat size](array-repeat-size-folding.md) — [x; n]: size analysed on a copy in its own scope; templates keep it as written
+- [Scopes recorded on asts](scopes-recorded-on-asts.md) — sm.Open/Enter(ast) + guard; no scope walk, no skipping; clones carry it; Enter checks the parent
 - [Diverges is the one definition](diverges-single-definition.md) — StatementAst::Diverges virtual (N4.1); Terminates() gone
 - [Ice for impossible states](ice-for-impossible-states.md) — spp::Ice, not SemanticError/unreachable; SPP_ASSERT live in release
 - [ERR_ARGS holds references](err-args-hold-references.md) — fresh ASTs inline in ERR_ARGS dangle; hold in a local

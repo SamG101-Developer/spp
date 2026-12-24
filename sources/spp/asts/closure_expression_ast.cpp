@@ -137,11 +137,19 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     Tok != nullptr and Tok->TokenType == lex::SppTokenType::KW_COR,
     ERR_ARGS(NotYetSupportedFeature::CoroutineClosure, *this, *Tok));
 
-  // Save the current scope for later resetting.
-  const auto parent_scope = sm.CurrentScope;
   {
     const auto _meta_guard = MetaGuard(meta, true);
     PcGroup->Stage7_AnalyseSemantics(sm, meta);
+
+    // The scope for the parameters and captures.
+    // Todo: It is parented at the module (below) to prevent
+    //  locals leakage. But does this pull in module constants
+    //  still? Potentially need to route in the topmost global
+    //  scope? Add unit tests.
+    auto outer_name = ScopeBlockName::FromParts(
+      "closure-outer", {}, PcGroup->PosStart());
+    const auto _outer_guard = sm.Open(std::move(outer_name), *PcGroup);
+    PcGroup->AnalyseOwnSymbols(sm, meta);
 
     const auto inherited_type_generics = sm.CurrentScope->GetAllTypeSymbols()
       | genex::views::filter([](auto const &sym) { return sym->IsGn(); })
@@ -161,7 +169,7 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     // Update the meta args with the closure information for
     // body analysis; the heavy guard above puts the enclosing
     // function's back.
-    meta.EnclosingFnScope = sm.CurrentScope; // this will be the closure-outer scope
+    meta.EnclosingFnScope = sm.CurrentScope;
 
     // Everything the closure inherits goes in before anything is analysed against it. The scope is re-parented to the
     // module above, so a name only reaches the closure if it is put here: the outer scope, where the return type is
@@ -181,7 +189,7 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
 
     auto scope_name = ScopeBlockName::FromParts(
       "closure-inner", {}, PosStart());
-    sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
+    const auto _inner_guard = sm.Open(std::move(scope_name), *this);
     meta.EnterFn(FromPtr(Tok.get()), nullptr, nullptr, *meta.EnclosingFnScope);
 
     // A declared return type is seeded here, so that a "ret"
@@ -263,9 +271,6 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     }
   }
 
-  // Set the scope back.
-  sm.CurrentScope = parent_scope;
-
   // Minted last, because the functional type it superimposes is
   // not known until the body has given up its return type.
   _MockType = _MakeMockType(sm, meta);
@@ -274,18 +279,15 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
 auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Save the current scope for later resetting.
-  const auto parent_scope = sm.CurrentScope;
   {
     const auto _meta_guard = MetaGuard(meta, true);
     PcGroup->Stage8_CheckMemory(sm, meta);
 
-    // The parameters and captures are in the scope the group
-    // has just moved into, "closure-outer", and that is the
-    // closure's function scope. A "ret" in the body walks up
-    // to and including it, so the parameters in it have to be
-    // consumed by then. Set after moving into the body's scope
-    // instead, the walk stopped one short of them.
+    // The parameters and captures are in "closure-outer", and
+    // that is the closure's function scope. A "ret" in the body
+    // walks up to and including it, so the parameters in it have
+    // to be consumed by then.
+    const auto _outer_guard = sm.Enter(*PcGroup);
     const auto outer_scope = sm.CurrentScope;
 
     // The flow starts before the parameters and captures are
@@ -295,6 +297,7 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     const auto _flow = memory_state::BodyFlow(*outer_scope);
     PcGroup->CheckOwnSymbolsMemory(sm, meta);
     meta.EnclosingFnScope = outer_scope;
+    meta.DefaultValueScope = nullptr;
 
     // Prevent the body inheriting external assignments.
     meta.ClearAssignmentTarget();
@@ -306,7 +309,7 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     // is returned as surely as a "ret" returns one, so it is checked
     // as one is: into the return, as the closure's return type, so
     // a coroutine made from a capture is known to leave with it.
-    sm.MoveToNextScope();
+    const auto _inner_guard = sm.Enter(*this);
     {
       const auto _body_guard = MetaGuard(meta);
       if (not ForFuture) {
@@ -328,13 +331,7 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     if (not diverges) {
       _Drops.End = drop_utils::EndRegion(*outer_scope, *Body, sm, meta);
     }
-
-    // Leave both closure scopes reading as Stage 7 left them. They
-    // are left by setting the scope back, not by moving out: the
-    // outer one's parent is the module, not the enclosing function.
-    outer_scope->RevealNestedLetBindings();
   }
-  sm.CurrentScope = parent_scope;
 }
 
 auto spp::asts::ClosureExpressionAst::_BuildDropCaptures(
@@ -471,8 +468,6 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     const auto closure_temporaries = codegen::TemporaryDepth(ctx);
     meta.TemporaryBase = closure_temporaries;
 
-    // For now, just skip scopes and return a nullptr.
-    const auto parent_scope = sm.CurrentScope;
     {
       const auto _meta_guard = MetaGuard(meta);
 
@@ -481,9 +476,10 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       meta.ClearAssignmentTarget();
       meta.LlvmAssignmentTarget = nullptr;
 
-      PcGroup->CodeGenInClosure(closure_env_ty, sm, meta, ctx);
+      const auto _outer_guard = sm.Enter(*PcGroup);
       const auto outer_scope = sm.CurrentScope;
-      sm.MoveToNextScope();
+      PcGroup->CodeGenInClosure(closure_env_ty, sm, meta, ctx);
+      const auto _inner_guard = sm.Enter(*this);
       auto body_val = Body->Stage11_CodeGen(sm, meta, ctx);
 
       // Terminate the closure function with a return of the body's
@@ -517,12 +513,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       // The closure's temporaries belong to its own function: none is
       // left for the statement the closure is written in.
       codegen::PopTemporaries(closure_temporaries, ctx);
-
-      // Leave both closure scopes reading as Stage 7 left them
-      // (see Stage 8).
-      outer_scope->RevealNestedLetBindings();
     }
-    sm.CurrentScope = parent_scope;
   }
 
   // An environment holding a capture by value may outlive this frame (the closure is moved out of it), so it goes on
@@ -683,14 +674,6 @@ auto spp::asts::ClosureExpressionAst::MockFnType(
   const StrView mock_name) -> TypeAst const* {
   const auto it = _MockFnTypes.find(Str(mock_name));
   return it != _MockFnTypes.end() ? it->second.get() : nullptr;
-}
-
-auto spp::asts::ClosureExpressionAst::IsAllowedInDefault() const -> bool {
-  // A "ret" in a closure's body only leaves the closure, but
-  // a closure still creates scopes of its own, which a copy
-  // of the default would need in its use site's walk. For now,
-  // ban it.
-  return false;
 }
 
 SPP_MOD_END

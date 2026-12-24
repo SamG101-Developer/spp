@@ -38,8 +38,6 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAsyncAst final : UnaryExpre
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
   SPP_ATTR_NODISCARD auto RebuildsOperand() const -> bool override;
 
 private:
@@ -47,19 +45,10 @@ private:
 
   /// A copy of the operand as written, analysed only to type the
   /// future: the closure is built from the operand as written, and
-  /// that is what the later stages walk.
+  /// that is what the later stages check and generate.
   Unique<ExpressionAst> _TypedOperand;
 
   /// The future type, "Fut[T]", built and analysed once from
   /// "_TypedOperand", and what "InferType" answers.
   Shared<TypeAst> _FutType;
-
-  /// The scope "_TypedOperand" is analysed in. Its scopes ("?", a
-  /// block in an argument) are kept in this one, which the later
-  /// stages skip as one, so they are not mistaken for the closure's.
-  Scope *_OperandScope = nullptr;
-
-  /// Step the walk past "_OperandScope", before the closure's
-  /// scopes (it was created before them).
-  auto _SkipOperandScope(ScopeManager &sm) const -> void;
 };

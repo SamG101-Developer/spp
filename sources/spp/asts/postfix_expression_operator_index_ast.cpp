@@ -139,11 +139,6 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::ReadExpr(
     AstClone(TokR));
 }
 
-auto spp::asts::PostfixExpressionOperatorIndexAst::IsAllowedInDefault() const -> bool {
-  // Check the inner expression.
-  return Expr->IsAllowedInDefault();
-}
-
 auto spp::asts::PostfixExpressionOperatorIndexAst::OnceFrame() const -> IdentifierAst const* {
   // The frame of the call it maps to.
   return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame() : nullptr;

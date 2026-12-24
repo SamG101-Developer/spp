@@ -25,8 +25,6 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureSkipSingleArgumentAst fina
 
   ~LocalVariableDestructureSkipSingleArgumentAst() override;
 
-  SPP_ATTR_NODISCARD auto ExtractNames() const -> Vec<Shared<IdentifierAst>> override;
-
   SPP_ATTR_NODISCARD auto ExtractName() const -> Shared<IdentifierAst> override;
 
   /// A skip binds nothing, so there is nothing to resolve: a literal a

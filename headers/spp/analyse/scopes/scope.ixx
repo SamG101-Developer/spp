@@ -187,6 +187,11 @@ public:
   /// inside it ("FindEnclosingSelfType"). Null elsewhere. Not copied: a copy is placed by whoever makes it.
   Scope *LexicalParent = nullptr;
 
+  /// A default value's own scope ("default_values"): what is
+  /// written in it is run by the calls and object initializers
+  /// that leave the value out, wherever they are.
+  bool IsDefaultValue = false;
+
   /// Called with a scope whose super scopes are not attached yet,
   /// before they are read ("GetDirectSupScopes", the one door the
   /// reads go through), from the start of the sweep
@@ -321,11 +326,6 @@ public:
   /// statement's end). A name something else holds now (a symbol
   /// a later stage added) is left alone.
   auto RevealLetBindings() -> void;
-
-  /// "RevealLetBindings" for every scope nested in this one, for a
-  /// walk skipping past them (some may have been entered by a walk
-  /// that left part-way, at a "ret").
-  auto RevealNestedLetBindings() -> void;
 
   /// Take a binding off the record: one declared up front by what
   /// owns the scope (a parameter, a closure's capture), through a
@@ -506,11 +506,6 @@ public:
   /// close they are in the sup-scope chain. This is not a
   /// function to determine based on namespace/module depth.
   auto DepthDiff(Opt<Scope const&> scope) const -> sys::ssize_t;
-
-  /// Get the final child scope recursively from a scope. This
-  /// is the scope that when iterated once more, will move to
-  /// the next sibling of this scope.
-  SPP_ATTR_NODISCARD auto GetFinalChildScope() const -> Scope const*;
 
   /// A list of ancestor scopes of this scope, by checking the
   /// parent scope until it's nullptr, ie we are in the global

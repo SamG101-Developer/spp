@@ -419,12 +419,6 @@ auto spp::analyse::scopes::NamespaceSymbol::NeedsDeepCopy() const -> bool {
   return false;
 }
 
-auto spp::analyse::scopes::NamespaceSymbol::operator==(
-  NamespaceSymbol const &that) const -> bool {
-  // Equality done by pointer.
-  return this == &that;
-}
-
 spp::analyse::scopes::VariableSymbol::VariableSymbol(
   Shared<IdentifierAst> name,
   Shared<TypeAst> type,
@@ -542,11 +536,6 @@ auto spp::analyse::scopes::NextGnParamId() -> std::uint64_t {
 auto spp::analyse::scopes::VariableSymbol::NeedsDeepCopy() const -> bool {
   // The memory state and the alloca belong to one instantiation.
   return true;
-}
-
-auto spp::analyse::scopes::VariableSymbol::operator==(
-  VariableSymbol const &that) const -> bool {
-  return this == &that;
 }
 
 auto spp::analyse::scopes::TypeSymbol::IsCopyable() const -> bool {
@@ -771,11 +760,6 @@ auto spp::analyse::scopes::TypeSymbol::NeedsDeepCopy() const -> bool {
   // An alias is rewritten per instantiation, and a method's "$" mock is the instantiation's own: its function type is
   // read with the block's bindings ("Box[S32]::$get" is a "FunRef[(&Box[S32],), S32]"), so it is not the template's.
   return Alias != nullptr or Kind == TypeKind::FnMock;
-}
-
-auto spp::analyse::scopes::TypeSymbol::operator==(
-  TypeSymbol const &that) const -> bool {
-  return this == &that;
 }
 
 auto spp::analyse::scopes::TypeSymbol::GnParams() const -> GenericParameterGroupAst* {

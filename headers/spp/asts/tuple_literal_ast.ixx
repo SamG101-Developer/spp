@@ -90,10 +90,6 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : LiteralAst {
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// Tuples can be used in a runtime default context, only if all of the
-  /// elements are allowed to be used in a runtime default context.
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
   /// The types one element adds to "out": a spread moved from adds
   /// its pack's, anything else its own ("_ElementTypes" per element).
   static auto AppendElementTypes(

@@ -1138,7 +1138,7 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
   if (const auto made = scope.FindTypeSymbolById(id); made != nullptr) { return made; }
 
   // Made in the global scope, where the instantiation is made, as the stage making it would make it.
-  auto tm = ScopeManager::ForTree(*_OnRead.Tree);
+  auto tm = ScopeManager(*_OnRead.Tree);
   auto stage_meta = CompilerMetaData();
   stage_meta.CurrentStage = _OnRead.Stage;
   return MakeFromId(id, scope, tm, stage_meta);
@@ -1231,7 +1231,6 @@ auto spp::analyse::utils::monomorphization::MonomorphiseToFixedPoint(
     fn_template->AnalysePendingGnSubstitutions(sm, meta);
   }
   ClearInstantiations();
-  sm.RestartWalk();
 }
 
 auto spp::analyse::utils::monomorphization::AliasTargetOf(
@@ -1583,7 +1582,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   // If we have already filed a substitution for the parsed
   // args id, return/reuse that cached prototype/scope.
   if (const auto existing = fn_proto.FindGnSubstitution(id); existing != nullptr) {
-    return {existing->Proto.get(), existing->WalkScope()};
+    return {existing->Proto.get(), existing->OwnedScope.get()};
   }
 
   // Run the recursion checks to ensure we aren't heading
@@ -1607,6 +1606,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   auto new_fn_scope_owned = CreateGnFnScope(fn_scope, id, sm, meta);
   const auto new_fn_scope = new_fn_scope_owned.get();
   auto tm = sm.NewManagerAt(FromPtr(new_fn_scope));
+  if (fn_proto.GetAstScope() != nullptr) { new_fn_proto->SetAstScope(*new_fn_scope->Children[0]); }
 
   // What "Self" is in the instantiation, read once for
   // everything below that retypes by it: what it pins

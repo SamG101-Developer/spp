@@ -673,7 +673,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppAwaitTargetNotFutureError final : Se
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidDefaultValueError final : SemanticError {
-  explicit SppInvalidDefaultValueError(Ast const &default_val, StrView owner, StrView use_site);
+  explicit SppInvalidDefaultValueError(Ast const &leaves);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppDereferenceNonBorrowedTypeError final : SemanticError {

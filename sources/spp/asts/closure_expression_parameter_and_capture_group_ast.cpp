@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 module spp.asts.closure_expression_parameter_and_capture_group_ast;
-import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.asts.closure_expression_capture_ast;
@@ -23,7 +22,6 @@ import spp.utils.ptr;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
@@ -117,17 +115,11 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage7_AnalyseSema
   const auto cap_group = MakeUnique<FunctionCallArgumentGroupAst>(
     nullptr, std::move(caps), nullptr);
   cap_group->Stage7_AnalyseSemantics(sm, meta);
-
-  // New scope for parameters.
-  // Todo: The closure scope is parented at the module to
-  //  prevent locals leakage. But does this pull in module
-  //  constants still? Potentially need to route in the topmost
-  //  global scope? Add unit tests.
-  auto scope_name = ScopeBlockName::FromParts(
-    "closure-outer", {}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
+}
 
+auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::AnalyseOwnSymbols(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the parameters and captures. A parameter whose type
   // is "Void" is no parameter, as a function's is not
   // ("FunctionPrototypeAst"): its symbol stays, as the body may
@@ -148,9 +140,6 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory
   const auto cap_group = MakeUnique<FunctionCallArgumentGroupAst>(
     nullptr, std::move(caps), nullptr);
   cap_group->Stage8_CheckMemory(sm, meta);
-
-  // New scope for parameters.
-  sm.MoveToNextScope();
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
 }
 
@@ -163,7 +152,6 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckOwnSymbolsMem
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CodeGenInClosure(
   llvm::StructType *const env_ty, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void {
-  sm.MoveToNextScope();
   ParamGroup->CodeGenParams(sm, meta, ctx, 1);
   CaptureGroup->BindFromEnv(env_ty, sm, meta, ctx);
 }

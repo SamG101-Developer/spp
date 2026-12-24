@@ -44,7 +44,7 @@ namespace spp::codegen {
 
   /// The llvm function of "proto" (a call's target, a "drop", a function used as a value), in the module being
   /// emitted. One nothing has declared yet (an instance only codegen reaches) is declared first, into the module that
-  /// owns its definition, from the scope its signature is read in ("GetDeclarationScope"). Ices if it cannot be.
+  /// owns its definition, from its own scope. Ices if it cannot be.
   SPP_EXP_FUN auto FnOf(
     asts::FunctionPrototypeAst &proto, ScopeManager const &sm, LlvmCtx &ctx) -> llvm::Function*;
 

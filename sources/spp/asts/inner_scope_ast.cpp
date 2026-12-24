@@ -3,36 +3,18 @@ module;
 #include <spp/analyse/macros.hpp>
 
 module spp.asts.inner_scope_ast;
-import spp.analyse.errors.semantic_error;
-import spp.analyse.errors.semantic_error_builder;
-import spp.analyse.scopes.scope;
-import spp.analyse.scopes.scope_block_name;
-import spp.analyse.scopes.scope_manager;
-import spp.analyse.scopes.symbols;
-import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.mem_utils;
 import spp.asts.class_member_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.loop_control_flow_statement_ast;
-import spp.asts.ret_statement_ast;
 import spp.asts.statement_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.token_ast;
 import spp.asts.type_identifier_ast;
-import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.codegen.llvm_debug;
-import spp.lex.tokens;
-import spp.lsp.resolution_index;
-import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts, Ast);
-use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 template <typename T>
@@ -88,30 +70,6 @@ auto spp::asts::InnerScopeAst<T>::ToString() const -> Str {
   SPP_STRING_APPEND_RAW(not Members.empty() ? "\n" : "");
   SPP_STRING_APPEND_RAW("}");
   SPP_STRING_END;
-}
-
-template <typename T>
-auto spp::asts::InnerScopeAst<T>::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Add all the expressions/statements into the current scope.
-  sm.MoveToNextScope();
-  // SPP_ASSERT(sm.CurrentScope == _Scope);
-
-  // Each member at its own line, for the debug info.
-  for (auto const &m : Members) {
-    codegen::SetDebugLocation(ctx, m->PosStart());
-    m->Stage11_CodeGen(sm, meta, ctx);
-  }
-
-  // Need to add a "return void" if the final member isn't a
-  // RetStatementAst.
-  if (Members.empty() or Members.back()->template To<RetStatementAst>() == nullptr) {
-    ctx.Builder.CreateRetVoid();
-  }
-
-  // Exit the scope.
-  sm.MoveOutOfCurrentScope();
-  return nullptr;
 }
 
 template <typename T>

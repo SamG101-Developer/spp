@@ -301,10 +301,4 @@ auto spp::asts::ObjectInitializerAst::ReadExpr(
     type_resolution::ReadType(*Type, sub), std::move(arg_group));
 }
 
-auto spp::asts::ObjectInitializerAst::IsAllowedInDefault() const -> bool {
-  // Check the argument group for validity of being used
-  // in the default context.
-  return ArgGroup->IsAllowedInDefault();
-}
-
 SPP_MOD_END

@@ -55,12 +55,6 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// identifier asts.
   SPP_ATTR_NODISCARD virtual auto AnkerlHash() const -> std::size_t;
 
-  /// Whether the ast can appear in a runtime default context for a function
-  /// parameter or a class attribute. A default is computed and copied into
-  /// every call or object initialiser that omits a value for it. Defaults to
-  /// being not allowed, and compatible asts opt in, potentially conditionally.
-  SPP_ATTR_NODISCARD virtual auto IsAllowedInDefault() const -> bool;
-
   /// Which concrete ast class this node is. This is used to bypass RTTI dynamic
   /// casting checks; see "To", "As" and "AstAs".
   SPP_ATTR_NODISCARD virtual auto Kind() const noexcept -> AstKind = 0;
@@ -135,28 +129,24 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// This is then used in future compiler stage steps.
   auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
 
-  /// The default behaviour is to bind the scope into this ast's "_Scope" field.
-  /// This is then used in future compiler stage steps.
-  auto Stage2_GenTopLvlScopes(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   /// Getter over the internal context from the stage 1 pass.
   SPP_ATTR_NODISCARD auto GetAstCtx() const -> Ast*;
 
-  /// Getter over the internal scope from the stage 2 pass.
+  /// The scope this ast opened ("ScopeManager::Open"), or that its original did
+  /// if it is a clone not analysed again: null for an ast that has none.
   SPP_ATTR_NODISCARD auto GetAstScope() const -> Scope*;
 
   /// Setter for the internal context from the stage 1 pass.
   auto SetAstCtx(Opt<Ast&> ctx) -> void;
 
-  /// Setter for the internal scope from the stage 2 pass.
+  /// Setter for the scope this ast opened.
   auto SetAstScope(Scope &scope) -> void;
 
 protected:
   /// The internal context from stage 1.
   Ast *_Ctx = nullptr;
 
-  /// The internal context from stage 2.
+  /// The scope this ast opened ("GetAstScope").
   Scope *_Scope = nullptr;
 
   /// Creating a raw Ast isn't allowed, but to be created from its base classes,

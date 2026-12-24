@@ -162,12 +162,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ReadExpr(
     AstClone(TokDot), AstClone(TokAwait));
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::IsAllowedInDefault() const -> bool {
-  // Waits on a future the way a call waits on its callee,
-  // so nothing leaves the code it is in.
-  return true;
-}
-
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::WalksOperand() const -> bool {
   // Checked through "await_", over the operand.
   return true;

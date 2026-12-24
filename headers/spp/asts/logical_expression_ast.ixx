@@ -91,9 +91,6 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// Check the left and right side are safe to use in runtime default contexts.
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 private:
   /// The temporary a fold's operand is held in (".. and f()" reads each element
   /// off one "f()"), run before the expression.
@@ -115,25 +112,14 @@ private:
   /// "a and (b and c)").
   auto _NestChainRight() -> void;
 
-  /// An "and"'s right operand's scope, holding what its left operand bound
-  /// ("IsOperandScope"), made by Stage 7 when there is any. None otherwise: the
-  /// right operand is then walked where the operator stands.
-  analyse::scopes::Scope *_RhsScope = nullptr;
+  /// Run "run" over the right operand. An "and" whose left operand binds
+  /// anything opened a scope for its right operand ("IsOperandScope"), which is
+  /// entered for it, declaring there what the left bound where it is true.
+  /// Otherwise it runs where the operator stands.
+  auto _InRhsScope(ScopeManager &sm, auto &&run) const -> void;
 
-  /// Whether "_RhsScope" is the next scope on the walk "sm" makes.
-  SPP_ATTR_NODISCARD auto _RhsScopeIsNext(ScopeManager const &sm) const -> bool;
-
-  /// Walk the right operand in its scope ("_RhsScope"), declaring there what
-  /// its left operand bound where it is true: "walk" is given the manager to
-  /// walk it with. That is "sm", entering the scope, when it is the next on the
-  /// walk. Otherwise, the operator is evaluated again out of order (a boolean
-  /// "case"'s condition, re-read at compile time in its branch), and a manager
-  /// standing at the scope walks it.
-  auto _InRhsScope(ScopeManager &sm, auto &&walk) const -> void;
-
-  /// An "and"'s right operand's scope holds what its left operand bound where
-  /// it is true: declared on entering it, in every walk.
-  auto _DeclareLhsBound(analyse::scopes::Scope &rhs_scope) const -> void;
+  /// Declare what an "and"'s left operand bound in its right operand's scope.
+  auto _DeclareLhsBound() const -> void;
 
   /// Stage 8 for a logical operator: join the state the left operand left
   /// with the right operand's, filling the two drop lists above.

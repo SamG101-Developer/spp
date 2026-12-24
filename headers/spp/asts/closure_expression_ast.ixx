@@ -80,7 +80,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-
   /// Release the class prototypes minted for closure types. They
   /// are held for the run because the scopes and symbols built
   /// against them outlive the expression that produced them, so
@@ -90,8 +89,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   /// The function type the closure type named "mock_name" ("$closure$<n>") superimposes, which an error shows in place
   /// of the name; null for any other name.
   SPP_ATTR_NODISCARD static auto MockFnType(StrView mock_name) -> TypeAst const*;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
 private:
   /// The strongest convention the captures take ("ConvRank"), which decides the

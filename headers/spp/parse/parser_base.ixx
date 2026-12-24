@@ -45,12 +45,4 @@ protected:
 
   /// The error formatter to use, bound to the token set.
   Shared<utils::errors::ErrorFormatter> _ErrorFormatter;
-
-  /// Helper method type.
-  template <typename T>
-  using parser_method_t = Func<Unique<T>()>;
-
-  /// Helper method type.
-  template <typename T>
-  using parser_method_alt_t = Func<T()>;
 };

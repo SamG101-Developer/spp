@@ -87,10 +87,6 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralExplicitElementsAst final :
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// Arrays can be used in a runtime default context, only if all of the
-  /// elements are allowed to be used in a runtime default context.
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 private:
   /// The generically substituted array type, built and analysed once in stage
   /// 7. Cached for all uses within this class, prevents re-analysis, etc.

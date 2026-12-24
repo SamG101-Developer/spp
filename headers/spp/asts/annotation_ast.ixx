@@ -49,17 +49,6 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
 
   ~AnnotationAst() override;
 
-  /// Do an expression ast equality against another annotation, by name, which
-  /// will move through postfix identifiers and regular identifiers.
-  auto operator==(AnnotationAst const &that) const -> bool;
-
-  /// Run the default stage 1 steps to store the enclosing context on this ast.
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
-
-  /// Run the default stage 2 steps to store the enclosing scope on this ast.
-  auto Stage2_GenTopLvlScopes(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   /// Ensure the target annotation definition is actually: a function, a "cmp"
   /// function, and !annotation bound. This is done in stage 4 because we rely
   /// on builtin annotations legitimately existing in stage 5.

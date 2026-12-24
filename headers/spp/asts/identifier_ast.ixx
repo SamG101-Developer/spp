@@ -54,15 +54,7 @@ public:
 
   ~IdentifierAst() override;
 
-  auto operator<=>(IdentifierAst const &that) const -> Ordering;
-
   auto operator==(IdentifierAst const &that) const -> bool;
-
-  auto operator==(ExpressionAst const &that) const -> bool;
-
-  auto operator+(IdentifierAst const &that) const -> IdentifierAst;
-
-  auto operator+(Str const &that) const -> IdentifierAst;
 
   SPP_ATTR_NODISCARD auto EqualsIdentifier(IdentifierAst const &) const -> Ordering override;
 
@@ -92,16 +84,12 @@ public:
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  SPP_ATTR_NODISCARD auto ToView() const noexcept -> StrView;
-
   /// The identifier's name as an interned id. "Val" never
   /// changes once the node is built, so the id is assigned in
   /// the constructor and stands for the node's lifetime.
   /// Symbol tables key on this rather than on the string.
   SPP_ATTR_NODISCARD SPP_ATTR_ALWAYS_INLINE auto NameId() const noexcept
     -> utils::InternedId { return _NameId; }
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
   /// The comp generic parameter this name resolved to where it was
   /// written, by its identity (a "Param" comp id, "ParamCompId"),

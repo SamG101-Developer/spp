@@ -38,7 +38,6 @@ import spp.codegen.llvm_mangle;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
-import spp.utils.ice;
 import spp.utils.strings;
 import genex;
 import llvm;
@@ -134,7 +133,6 @@ auto spp::asts::ClassPrototypeAst::Clone() const -> Unique<Ast> {
   ast->FfiAnnotation = FfiAnnotation;
   ast->ConvAnnotation = ConvAnnotation;
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   ast->_ClsSymbol = _ClsSymbol;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
@@ -180,21 +178,13 @@ auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(
   // Create the class scope, which is the scope for the class
   // prototype.
   auto scope_name = ScopeTypeIdentifierName(Name);
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
-
-  // Run the generation steps for the annotations.
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   // Generate the symbols for the class prototype, and handle
   // generic parameters.
   _GenerateSymbols(sm);
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
   Impl->Stage2_GenTopLvlScopes(sm, meta);
-
-  // Move out of the class scope, as the class scope is now
-  // complete.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage3_GenTopLvlAliases(
@@ -202,24 +192,20 @@ auto spp::asts::ClassPrototypeAst::Stage3_GenTopLvlAliases(
   IMPORT_UTILS;
   // Register "Self" before any alias in the body is resolved,
   // so that one naming it has something to resolve to. A class's
-  // "Self" is its own scope, which is the scope just moved into.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  // "Self" is its own scope.
+  const auto _scope_guard = sm.Enter(*this);
   if (not Name->IsCompilerGeneratedType()) {
     self_type::AddSelfTypeSymbol(*sm.CurrentScope, FromPtr(sm.CurrentScope), Name->PosStart());
   }
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Qualify the types in the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
   Impl->Stage4_ResolveDeclarations(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
@@ -228,8 +214,7 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   using generate::common_types_precompiled::COPY;
 
   // Load the super scopes for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
 
@@ -257,15 +242,13 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   self_type::RegisterSelf(*Name, sm);
 
   Impl->Stage5_LoadSupScopes(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Pre-analyse semantics for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage6_PreAnalyseSemantics(sm, meta);
 
   // Check the type isn't recursive.
@@ -273,16 +256,13 @@ auto spp::asts::ClassPrototypeAst::Stage6_PreAnalyseSemantics(
   RaiseIf<SppRecursiveTypeError>(
     recursion != nullptr,
     ERR_ARGS(*this, *recursion));
-
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Analyse semantics for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
 
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
@@ -308,7 +288,6 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
     ERR_ARGS(*ConvAnnotation, "convention for an '!ffi' class", spp::utils::strings::ClosestMatch(ConvAnnotation->ConvName(), codegen::AbiNames(true))));
 
   Impl->Stage7_AnalyseSemantics(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
@@ -352,24 +331,18 @@ auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
 auto spp::asts::ClassPrototypeAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check memory for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage8_CheckMemory(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage10_PreCodeGen(
   ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate code for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   const auto cls_sym = sm.CurrentScope->LinkedTypeSymbol;
 
   // $ types are pre-set with a packed empty body.
-  if (Name->IsCompilerGeneratedType()) {
-    sm.MoveOutOfCurrentScope();
-    return nullptr;
-  }
+  if (Name->IsCompilerGeneratedType()) { return nullptr; }
 
   // If this is a raw generic class like Vec[T], then generate
   // the generic implementations.
@@ -380,18 +353,13 @@ auto spp::asts::ClassPrototypeAst::Stage10_PreCodeGen(
   }
 
   FillLlvmLayout(sm, *cls_sym, ctx);
-
-  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 
 auto spp::asts::ClassPrototypeAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Get the class symbol.
-  sm.MoveToNextScope();
-  // SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage11_CodeGen(sm, meta, ctx);
-  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 

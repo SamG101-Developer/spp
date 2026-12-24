@@ -15,11 +15,11 @@ import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_resolution;
 import spp.asts.binary_expression_ast;
+import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.inner_scope_expression_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.literal_ast;
 import spp.asts.parenthesised_expression_ast;
@@ -151,11 +151,15 @@ auto spp::asts::GenericArgumentAst::Stage8_CheckMemory(
 auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // "Self" outside a function body is kept, for the caller
-  // to decide per use; inside one it is the enclosing type.
+  // "Self" in a declaration's head is kept, for the caller
+  // to decide per use; in an expression (or a constant's
+  // value) it is the enclosing type.
   if (TypeVal->IsSelfType()) {
     auto const *const node = sm.CurrentScope->AstNode;
-    if (node != nullptr and AstAs<InnerScopeExpressionAst>(node) == nullptr) { return; }
+    const auto in_expr = node == nullptr
+      or AstAs<ExpressionAst>(node) != nullptr
+      or AstAs<CmpStatementAst>(node) != nullptr;
+    if (not in_expr) { return; }
     TypeVal = sm.CurrentScope->FindEnclosingSelfType()->WithSourceSpanOf(*TypeVal);
   }
   TypeVal->Stage7_AnalyseSemantics(sm, meta);

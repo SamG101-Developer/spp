@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
@@ -101,6 +102,8 @@ auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
   using generate::common_types::GenType;
   using generate::common_types_precompiled::VoidAt;
+
+  default_values::RequireNotInDefault(*this, sm, meta);
 
   // Check the enclosing function is a coroutine and not
   // a subroutine.

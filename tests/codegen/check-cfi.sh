@@ -4,7 +4,8 @@
 # (KCFI). Builds a scratch project that calls closures (with and without
 # captures), a function passed as a value, a generator it loops over, and
 # a virtual coroutine called through "dyn" (its split parts are typed by
-# their edge, not by the slot type they copy from the ramp),
+# their edge, not by the slot type they copy from the ramp), a coroutine whose
+# comp argument spells ".resume." (only a name's end past its hash is read),
 # and asserts, at dev and rel:
 #   - the program runs and prints what it computed;
 #   - with "cfi = true" every indirect call in the program's own object is
@@ -51,6 +52,12 @@ cor counter(n: U64) -> std::iterator::Iterator[U64] {
   }
 }
 
+# Its readable name holds ".resume." ('tagged[tag="a.resume.b"]'): only the
+# end of a name past its hash says which part of a coroutine it is.
+cor tagged[cmp tag: &StrView]() -> Gen[U64] {
+  gen 0_u64
+}
+
 cls Source { }
 sup Source {
   !public !virtual_method
@@ -73,6 +80,7 @@ fun main() -> Void {
     sum = sum + i
   }
   sum = sum + from_dyn(&Source())
+  loop v in tagged["a.resume.b"]() { sum = sum + v }
   let s = Str::from(sum)
   std::console::println(&s)
   std::mem::ops::drop(s)

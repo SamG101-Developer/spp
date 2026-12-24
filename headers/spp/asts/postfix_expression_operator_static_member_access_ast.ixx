@@ -49,8 +49,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
 
   SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
   /// Mark this access as a call's callee ("Vec::from(..)"), so a
   /// generic class named without arguments can be left for the call
   /// to infer ("LeaveReceiverToCall"), as only the call has the arguments.

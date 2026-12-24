@@ -7,7 +7,7 @@
 - [Generic alias constraints](generic-alias-constraints.md) — aliases::TargetOf; checks from arg scope
 - [Generic param syms link a dummy scope](generic-param-sym-links-dummy-scope.md) — use Kind==GenericParam
 - [Comp generic defaults](spp-comp-generic-default-crash.md) — fixed; Stage11 fold still load-bearing
-- [Defaults copied to use sites](spp-defaults-copied-to-use-sites.md) — no scopes in defaults (E108)
+- [Defaults copied to use sites](spp-defaults-copied-to-use-sites.md) — one that opens a scope is run as `(|| ..)()`; E108 is only for `ret`, `gen`, `?`
 - [Generic sup cmp + Void params](spp-generic-sup-cmp-and-void-params.md) — `cmp n: T` folded at the use
 - [Sup attach is lazy + memoised](sup-attach-fixed-point.md) — attach once on first read
 - [Module-order failures](module-order-failures.md) — 5-10% of shuffled orders crash or fail; a use-after-free holding a reference into NormalSupBlocks; GlobSpp's sort hides it

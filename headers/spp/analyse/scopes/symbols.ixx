@@ -310,9 +310,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::NamespaceSymbol final : Symbol {
   /// is ever mutated and shared.
   SPP_ATTR_NODISCARD auto NeedsDeepCopy() const -> bool override;
 
-  /// Equality is done by pointer comparison. We only want to
-  /// know if two pointers are the same effectively.
-  auto operator==(NamespaceSymbol const &that) const -> bool;
 };
 
 /// What a variable symbol names. Several different things share
@@ -358,7 +355,6 @@ namespace spp::analyse::scopes {
 
   /// The generic type parameter filed under "id", if any.
   SPP_EXP_CLS SPP_ATTR_HOT auto FindGnTypeParamById(std::uint64_t id) -> TypeSymbol*;
-
 
   /// Forget every registered parameter, of both kinds: they belong to one compilation's scopes, which are freed
   /// after it ("ScopeTree"). Ids are not reused, so nothing later asks for one.
@@ -575,10 +571,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// especially as the analysis is what mutates it (stages
   /// 7, 8, 11 in particular).
   SPP_ATTR_NODISCARD auto NeedsDeepCopy() const -> bool override;
-
-  /// Equality is done by pointer comparison. We only want to
-  /// know if two pointers are the same effectively.
-  auto operator==(VariableSymbol const &that) const -> bool;
 
   /// Get the fully qualified name of a variable by moving
   /// through ancestors - applicable to constants etc.
@@ -924,10 +916,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// one, through generic arguments or attributes. An unbound generic or an
   /// unresolved type answers yes, as either could be one.
   SPP_ATTR_NODISCARD auto CanHoldBorrows() const -> bool;
-
-  /// Equality is done by pointer comparison. We only want to
-  /// know if two pointers are the same effectively.
-  auto operator==(TypeSymbol const &that) const -> bool;
 
   /// The symbol the scope this one links belongs to via
   /// "LinkedScope->LinkedTypeSymbol": a class for itself,

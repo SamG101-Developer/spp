@@ -17,13 +17,6 @@ SPP_MOD_BEGIN
 spp::asts::LiteralAst::LiteralAst() = default;
 spp::asts::LiteralAst::~LiteralAst() = default;
 
-auto spp::asts::LiteralAst::IsAllowedInDefault() const -> bool {
-  // A literal is a value. The array and tuple literals answer
-  // for their elements instead, but as a baseline for literals,
-  // they can be used as defaults.
-  return true;
-}
-
 auto spp::asts::LiteralAst::EvaluateCompTime(
   ScopeManager &, CompilerMetaData &meta) -> void {
   meta.CompTimeResult = AstClone(this);

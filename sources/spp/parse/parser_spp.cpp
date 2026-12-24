@@ -151,8 +151,6 @@ use_alias(spp::asts, UseStatementAst);
 use_alias(spp::asts, UseStatementVariableAst);
 
 SPP_MOD_BEGIN
-constexpr auto kBinChars = spp::StrView("01");
-constexpr auto kOctChars = spp::StrView("01234567");
 constexpr auto kHexChars = spp::StrView("0123456789abcdef");
 
 auto spp::parse::ParserSpp::Parse() -> Unique<ModulePrototypeAst> {
@@ -206,12 +204,6 @@ auto spp::parse::ParserSpp::ParseModuleMember()
   return FORWARD_AST(p1);
 }
 
-auto spp::parse::ParserSpp::ParseClassPrototype()
-  -> Unique<ClassPrototypeAst> {
-  PARSE_ZERO_OR_MORE(p1, ParseAnnotation, ParseNothing);
-  return _ParseClassPrototype(p1);
-}
-
 auto spp::parse::ParserSpp::_ParseClassPrototype(Annotations &p1)
   -> Unique<ClassPrototypeAst> {
   PARSE_ONCE(p2, ParseKeywordCls);
@@ -253,12 +245,6 @@ auto spp::parse::ParserSpp::ParseClassAttributeDefaultValue()
   return FORWARD_AST(p2);
 }
 
-auto spp::parse::ParserSpp::ParseSupPrototypeFunctions()
-  -> Unique<SupPrototypeFunctionsAst> {
-  PARSE_ZERO_OR_MORE(p0, ParseAnnotation, ParseNothing);
-  return _ParseSupPrototypeFunctions(p0);
-}
-
 auto spp::parse::ParserSpp::_ParseSupPrototypeFunctions(Annotations &p0)
   -> Unique<SupPrototypeFunctionsAst> {
   PARSE_ONCE(p1, ParseKeywordSup);
@@ -266,12 +252,6 @@ auto spp::parse::ParserSpp::_ParseSupPrototypeFunctions(Annotations &p0)
   PARSE_ONCE(p3, ParseTypeExpression);
   PARSE_ONCE(p4, ParseSupImplementation);
   return _CreateAst<SupPrototypeFunctionsAst>(p0, p1, p2, p3, p4);
-}
-
-auto spp::parse::ParserSpp::ParseSupPrototypeExtension()
-  -> Unique<SupPrototypeExtensionAst> {
-  PARSE_ZERO_OR_MORE(p0, ParseAnnotation, ParseNothing);
-  return _ParseSupPrototypeExtension(p0);
 }
 
 auto spp::parse::ParserSpp::_ParseSupPrototypeExtension(Annotations &p0)
@@ -303,12 +283,6 @@ auto spp::parse::ParserSpp::ParseSupMember()
     [&] { return _WithAnnotations(p0, ParseTypeStatement()); },
     [&] { return _WithAnnotations(p0, ParseCmpStatement()); });
   return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseSupTypeStatement()
-  -> Unique<TypeStatementAst> {
-  PARSE_ZERO_OR_MORE(p1, ParseAnnotation, ParseNothing);
-  return _WithAnnotations(p1, ParseTypeStatement());
 }
 
 auto spp::parse::ParserSpp::_ParseFunctionPrototype(Annotations &annotations)
@@ -1502,12 +1476,6 @@ auto spp::parse::ParserSpp::ParseLetStatementUninitialized()
   return _CreateAst<LetStatementUninitializedAst>(p1, p2, p3, p4);
 }
 
-auto spp::parse::ParserSpp::ParseGlobalTypeStatement()
-  -> Unique<TypeStatementAst> {
-  PARSE_ZERO_OR_MORE(p1, ParseAnnotation, ParseNothing);
-  return _WithAnnotations(p1, ParseTypeStatement());
-}
-
 auto spp::parse::ParserSpp::ParseLocalVariable()
   -> Unique<LocalVariableAst> {
   PARSE_ALTERNATE(
@@ -2296,13 +2264,6 @@ auto spp::parse::ParserSpp::ParseLexemeCharacterOrDigit()
   return FORWARD_AST(p1);
 }
 
-auto spp::parse::ParserSpp::ParseLexemeCharacterOrDigitOrUnderscore()
-  -> Unique<TokenAst> {
-  PARSE_ALTERNATE(
-    p1, TokenAst, ParseLexemeCharacter, ParseLexemeDigit, ParseTokenUnderscore)
-  return FORWARD_AST(p1);
-}
-
 auto spp::parse::ParserSpp::ParseLexemeBinInteger()
   -> Unique<TokenAst> {
   _SkipBlank();
@@ -2673,20 +2634,6 @@ auto spp::parse::ParserSpp::ParseTokenBorrow()
 auto spp::parse::ParserSpp::ParseTokenSemicolon()
   -> Unique<TokenAst> {
   PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_SEMICOLON, lex::SppTokenType::TK_SEMICOLON); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenSingleQuote()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_APOSTROPHE, lex::SppTokenType::TK_APOSTROPHE); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenDoubleQuote()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_QUOTATION_MARK, lex::SppTokenType::TK_QUOTATION_MARK); });
   return FORWARD_AST(p1);
 }
 

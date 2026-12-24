@@ -165,8 +165,7 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
     "case-expr", {}, PosStart());
   _AgreedType = nullptr;
   _AgreedRef = nullptr;
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), Nullopt);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
   _HoistSubject(sm, meta);
 
   // The condition is never what the "case" is assigned to, so it
@@ -253,9 +252,6 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
     if (coverage.Reachable[i] or branch->PosStart() == 0) { continue; }
     Raise<SppCaseBranchUnreachableError>(ERR_ARGS(*branch, *Branches[coverage.ShadowedBy[i].value_or(i)]));
   }
-
-  // Move out of the case expression scope.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionAst::_HoistSubject(
@@ -327,9 +323,7 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Move into the "case" scope and check the memory status
-  // of the symbols in the branches.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
 
   // Check the memory state of the condition. Tested directly, its
   // true edge is the first branch.
@@ -385,16 +379,12 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
       *this, branches, coverage, FromPtr(subject != nullptr and not LoweredFromIsExpr ? &plan.Edges : nullptr),
       condition.Declared(), LogicalExpressionAst::HeldWhenTrue(*Cond), sm, meta);
   }
-
-  // Move out of the case expression scope.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
-  // Scope shift.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   if (_SubjectLet != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
@@ -539,19 +529,16 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
       }
     }
 
-    // Clean up by setting the new insertion point as the end of the
-    // case block (for new code to generate at following this "case"
-    // expr), and exit the scope.
   }
+
+  // New code following this "case" is generated in its end block.
   ctx.Builder.SetInsertPoint(case_end_bb);
-  sm.MoveOutOfCurrentScope();
   return phi;
 }
 
 auto spp::asts::CaseExpressionAst::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Scopes.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   if (_SubjectLet != nullptr) { _SubjectLet->EvaluateCompTime(sm, meta); }
 
   // Load meta information for compile-time resolution.
@@ -578,7 +565,6 @@ auto spp::asts::CaseExpressionAst::EvaluateCompTime(
     // Otherwise, if no branches matched, this is non-returning,
     // so nullptr is fine.
   }
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionAst::InferType(

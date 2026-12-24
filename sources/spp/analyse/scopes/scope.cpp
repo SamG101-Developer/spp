@@ -1139,16 +1139,6 @@ auto spp::analyse::scopes::Scope::RevealLetBindings() -> void {
 }
 
 /// [CHECKED]
-auto spp::analyse::scopes::Scope::RevealNestedLetBindings() -> void {
-  // The same as the normal symbol revealer, but for child
-  // scopes, recursively.
-  for (auto const &child : Children) {
-    child->RevealLetBindings();
-    child->RevealNestedLetBindings();
-  }
-}
-
-/// [CHECKED]
 auto spp::analyse::scopes::Scope::UnrecordLetBinding(IdentifierAst const &name) -> void {
   // Remove a binding by matching it on the name. Closures use
   // this to hide the captures post-processing.
@@ -1876,16 +1866,6 @@ auto spp::analyse::scopes::Scope::DepthDiff(Opt<Scope const&> scope) const -> sy
   };
 
   return func(this, ToPtr(scope), 0z);
-}
-
-/// [CHECKED]
-auto spp::analyse::scopes::Scope::GetFinalChildScope() const -> Scope const* {
-  // If there are no children, return this scope (base case
-  // for the recursion). Otherwise, return the final child
-  // scope (recursively searching).
-  return Children.empty()
-    ? this
-    : Children.back()->GetFinalChildScope();
 }
 
 /// [CHECKED]

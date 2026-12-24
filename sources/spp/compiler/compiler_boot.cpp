@@ -411,16 +411,15 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
   analyse::scopes::ScopeManager &sm) -> void {
   // Check whether the "main" function exists with the correct signature:
   // `fun main()`. Get the scope of the "main" module.
-  auto main_scope = static_cast<analyse::scopes::Scope*>(nullptr);
+  auto main_sm = sm.NewManagerAt(Nullopt);
   for (auto const &top_level_child : sm.GlobalScope()->Children) {
     const auto n = get_if<analyse::scopes::ScopeIdentifierName>(
       &top_level_child->Name);
     if (n and n->Name->Val == "main") {
-      main_scope = top_level_child.get();
+      main_sm.CurrentScope = top_level_child.get();
       break;
     }
   }
-  sm.RestartWalk(FromPtr(main_scope));
 
   try {
     // Create and analyse the "main()" call inside the scope for main.spp - this
@@ -428,7 +427,7 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
     const auto main_call = INJECT_CODE("main()", ParseExpression);
     auto meta = asts::meta::CompilerMetaData();
     meta.CurrentStage = asts::meta::CompilerStage::kAnalyseSemantics;
-    main_call->Stage7_AnalyseSemantics(sm, meta);
+    main_call->Stage7_AnalyseSemantics(main_sm, meta);
 
     // Remember what the call resolved to. It is the one function the program is
     // entered through, and so the one thing link-time internalizing has to keep
@@ -455,8 +454,6 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
   catch (analyse::errors::SppFunctionCallNoValidSignaturesError const &) {
     Raise<analyse::errors::SppMissingMainFunctionError>(ERR_ARGS());
   }
-
-  sm.RestartWalk();
 }
 
 /// [CHECKED]
@@ -569,10 +566,7 @@ auto spp::compiler::CompilerBoot::_MoveScopeManagerToNs(
     const auto quick_ns_sym = sm.CurrentScope->FindNsSymbol(
       FromPtr(identifier_part.get()), true);
 
-    if (quick_ns_sym != nullptr) {
-      const auto ns_scope = quick_ns_sym->LinkedScope;
-      sm.RestartWalk(FromPtr(ns_scope));
-    }
+    if (quick_ns_sym != nullptr) { sm.CurrentScope = quick_ns_sym->LinkedScope; }
 
     // Otherwise, create a new scope and move into it.
     else {
@@ -583,12 +577,12 @@ auto spp::compiler::CompilerBoot::_MoveScopeManagerToNs(
       const auto ns_scope_name = analyse::scopes::ScopeIdentifierName(
         identifier_part);
 
-      const auto ns_scope = sm.CreateAndMoveIntoNewScope(
-        ns_scope_name, Nullopt, FromPtr(mod.Formatter.get()));
+      auto &ns_scope = sm.AddScope(
+        ns_scope_name, *mod.ModuleAst, FromPtr(mod.Formatter.get()));
 
-      ns_sym->LinkedScope = ns_scope;
-      ns_sym->LinkedScope->LinkedNamespaceSymbol = ns_sym;
-      ns_sym->LinkedScope->AstNode = mod.ModuleAst.get();
+      ns_sym->LinkedScope = &ns_scope;
+      ns_scope.LinkedNamespaceSymbol = ns_sym;
+      sm.CurrentScope = &ns_scope;
       if (is_top_level) {
         ns_sym->Owner = mod.Owner;
         ns_sym->Declares = mod.Declares;
@@ -629,7 +623,7 @@ auto spp::compiler::CompilerBoot::_EachModule(
     meta.IsTestHarness = mod_in_tree->IsTestHarness;
     meta.CurrentStage = stage;
     body(i, meta);
-    sm.RestartWalk();
+    sm.CurrentScope = sm.GlobalScope();
     if (bar.has_value()) { bar->Next(); }
   }
 }

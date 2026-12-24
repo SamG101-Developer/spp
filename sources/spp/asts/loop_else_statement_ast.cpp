@@ -59,26 +59,22 @@ auto spp::asts::LoopElseStatementAst::Stage7_AnalyseSemantics(
   // Create a scope and analyse the body.
   auto scope_name = ScopeBlockName::FromParts(
     "loop-else-stmt", {}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
   Body->Stage7_AnalyseSemantics(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::LoopElseStatementAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the body for memory issues.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   Body->Stage8_CheckMemory(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::LoopElseStatementAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate code for the body.
-  sm.MoveToNextScope();
-  const auto val = Body->Stage11_CodeGen(sm, meta, ctx);
-  sm.MoveOutOfCurrentScope();
-  return val;
+  const auto _scope_guard = sm.Enter(*this);
+  return Body->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::LoopElseStatementAst::InferType(

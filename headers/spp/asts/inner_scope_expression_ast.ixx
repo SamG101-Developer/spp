@@ -96,8 +96,6 @@ SPP_EXP_CLS struct spp::asts::InnerScopeExpressionAst : PrimaryExpressionAst {
   /// on entering its scope, in every walk.
   auto SetBoundOnEntry(Vec<Shared<VariableSymbol>> bound) -> void;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
   /// Member "i" makes a temporary whose value goes nowhere: it is
   /// dropped once made ("expr_utils::DiscardValue").
   auto SetDropsDiscarded(std::size_t i) -> void;

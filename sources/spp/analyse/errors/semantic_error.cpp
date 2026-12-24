@@ -1373,15 +1373,13 @@ spp::analyse::errors::SppAwaitTargetNotFutureError::SppAwaitTargetNotFutureError
 }
 
 spp::analyse::errors::SppInvalidDefaultValueError::SppInvalidDefaultValueError(
-  Ast const &default_val, const StrView owner, const StrView use_site) {
+  Ast const &leaves) {
   AddHeader(108, "Invalid Default Value Error");
-  AddErr(default_val, "Default value defined here");
+  AddErr(leaves, "This would leave the default value");
   AddFooter(
-    "A default " + Str(owner) + " value is copied into every " + Str(use_site) + " that leaves it out, so it can only "
-    "be an expression that creates no scope and cannot leave the code it is copied into: no " + INLINE_NOTE("{ }")
-    + " block, closure, " + INLINE_NOTE("async") + ", " + INLINE_NOTE("case") + ", " + INLINE_NOTE("loop") + ", "
-    + INLINE_NOTE("gen") + ", " + INLINE_NOTE("ret") + " or " + INLINE_NOTE("?") + ".",
-    "Compute the value in a function, and call that from the default.");
+    "A default value is run by every call or object initializer that leaves it out, so it cannot leave the code that "
+    "runs it: no " + INLINE_NOTE("ret") + ", " + INLINE_NOTE("gen") + " or " + INLINE_NOTE("?") + " outside a closure.",
+    "Make the value the last expression of the default, or compute it in a function that the default calls.");
 }
 
 spp::analyse::errors::SppDereferenceNonBorrowedTypeError::SppDereferenceNonBorrowedTypeError(

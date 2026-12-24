@@ -7,7 +7,6 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
-import spp.analyse.scopes.scope_iterator;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
@@ -86,11 +85,6 @@ auto spp::asts::LogicalExpressionAst::Clone() const -> Unique<Ast> {
   ast->_FoldTemps = AstCloneVec(_FoldTemps);
   ast->_IsCondition = _IsCondition;
   ast->_HeldWhenTrue = _HeldWhenTrue;
-  // A clone walked where this stands, never analysed again (a receiver,
-  // "InjectReceiver"; forwarding), walks this one's scope. One analysed
-  // again ("HoistOnce") makes its own where it stands, as its operands
-  // do: "_Analysed" is not shared, so its Stage 7 runs.
-  ast->_RhsScope = _RhsScope;
   ast->_Drops = _Drops;
   return ast;
 }
@@ -142,53 +136,40 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
 
   // Where an "and"'s left operand is true, what it bound holds: its
   // right operand is then analysed in a scope of its own, holding
-  // those bindings. Nothing else has one (a comp argument's operator
-  // is analysed off the walk, which never enters a scope it makes).
+  // those bindings. Nothing else has one.
   const auto scoped = TokOp->TokenType == lex::SppTokenType::KW_AND
     and not analyse::utils::expr_utils::BoundWhenTrue(*Lhs).empty();
+  const auto analyse_rhs = [&] {
+    Rhs->Stage7_AnalyseSemantics(sm, meta);
+    common_errors::RequireBool(*Rhs, what, sm, meta);
+  };
+  _Scope = nullptr;
   if (scoped) {
     auto scope_name = ScopeBlockName::FromParts("and-rhs", {}, Rhs->PosStart());
-    sm.CreateAndMoveIntoNewScope(std::move(scope_name), Nullopt);
+    const auto _scope_guard = sm.Open(std::move(scope_name), *this);
     sm.CurrentScope->IsOperandScope = true;
-    _RhsScope = sm.CurrentScope;
-    _DeclareLhsBound(*sm.CurrentScope);
+    _DeclareLhsBound();
+    analyse_rhs();
   }
-  Rhs->Stage7_AnalyseSemantics(sm, meta);
-  common_errors::RequireBool(*Rhs, what, sm, meta);
-  if (scoped) { sm.MoveOutOfCurrentScope(); }
+  else { analyse_rhs(); }
   _Analysed = true;
 }
 
-auto spp::asts::LogicalExpressionAst::_DeclareLhsBound(
-  analyse::scopes::Scope &rhs_scope) const -> void {
-  if (TokOp->TokenType != lex::SppTokenType::KW_AND) { return; }
-  rhs_scope.DeclareBoundWhenTrue(analyse::utils::expr_utils::BoundWhenTrue(*Lhs));
-}
-
-auto spp::asts::LogicalExpressionAst::_RhsScopeIsNext(
-  ScopeManager const &sm) const -> bool {
-  auto next = sm.Position().It;
-  return _RhsScope != nullptr and next != analyse::scopes::ScopeIterator() and *++next == _RhsScope;
+auto spp::asts::LogicalExpressionAst::_DeclareLhsBound() const -> void {
+  _Scope->DeclareBoundWhenTrue(analyse::utils::expr_utils::BoundWhenTrue(*Lhs));
 }
 
 auto spp::asts::LogicalExpressionAst::_InRhsScope(
-  ScopeManager &sm, auto &&walk) const -> void {
-  if (_RhsScope == nullptr) {
-    walk(sm);
+  ScopeManager &sm, auto &&run) const -> void {
+  if (_Scope == nullptr) {
+    run();
     return;
   }
-  // Entering a scope hides its "let"s ("MoveToNextScope"), so the
-  // bindings are declared once standing in it.
-  if (_RhsScopeIsNext(sm)) {
-    sm.MoveToNextScope();
-    _DeclareLhsBound(*_RhsScope);
-    walk(sm);
-    sm.MoveOutOfCurrentScope();
-    return;
-  }
-  auto rhs_sm = sm.NewManagerAt(FromPtr(_RhsScope));
-  _DeclareLhsBound(*_RhsScope);
-  walk(rhs_sm);
+  // Entering a scope hides its "let"s, so the bindings are declared
+  // once standing in it.
+  const auto _scope_guard = sm.Enter(*this);
+  _DeclareLhsBound();
+  run();
 }
 
 auto spp::asts::LogicalExpressionAst::_IsFold() const -> bool {
@@ -232,10 +213,10 @@ auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
 
   const auto short_circuit = memory_state::SnapshotFlow(*sm.CurrentScope);
   const auto rhs_region = drop_utils::TemporaryRegion(*sm.CurrentScope->TemporaryHome());
-  _InRhsScope(sm, [&](ScopeManager &rhs_sm) {
-    Rhs->Stage8_CheckMemory(rhs_sm, meta);
+  _InRhsScope(sm, [&] {
+    Rhs->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
-      *Rhs, *this, rhs_sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+      *Rhs, *this, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
   });
 
   // A temporary the right operand declared was never made on the
@@ -329,7 +310,7 @@ auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
   ctx.Builder.SetInsertPoint(rhs_bb);
   const auto temporaries = codegen::TemporaryDepth(ctx);
   auto llvm_rhs = static_cast<llvm::Value*>(nullptr);
-  _InRhsScope(sm, [&](ScopeManager &rhs_sm) { llvm_rhs = Rhs->Stage11_CodeGen(rhs_sm, meta, ctx); });
+  _InRhsScope(sm, [&] { llvm_rhs = Rhs->Stage11_CodeGen(sm, meta, ctx); });
   SPP_ASSERT(llvm_rhs->getType()->isIntegerTy(1));
   auto &home = *sm.CurrentScope->TemporaryHome();
   if (_HeldWhenTrue.empty()) {
@@ -373,17 +354,7 @@ auto spp::asts::LogicalExpressionAst::EvaluateCompTime(
   Lhs->EvaluateCompTime(sm, meta);
   const auto lhs_is_true = meta.CompTimeResult->As<BooleanLiteralAst>()->CppVal();
   const auto runs_rhs = lhs_is_true == (TokOp->TokenType == lex::SppTokenType::KW_AND);
-
-  // Decided by the left operand, the walk goes past the right
-  // operand's scope, when it is the next one.
-  if (runs_rhs) {
-    _InRhsScope(sm, [&](ScopeManager &rhs_sm) { Rhs->EvaluateCompTime(rhs_sm, meta); });
-  }
-  else if (_RhsScopeIsNext(sm)) {
-    sm.MoveToNextScope();
-    sm.SkipSubtree(*sm.CurrentScope);
-    sm.MoveOutOfCurrentScope();
-  }
+  if (runs_rhs) { _InRhsScope(sm, [&] { Rhs->EvaluateCompTime(sm, meta); }); }
 }
 
 auto spp::asts::LogicalExpressionAst::InferType(
@@ -406,11 +377,6 @@ auto spp::asts::LogicalExpressionAst::ReadExpr(
     AstClone(Lhs->ReadExpr(sub)),
     AstClone(TokOp),
     AstClone(Rhs->ReadExpr(sub)));
-}
-
-auto spp::asts::LogicalExpressionAst::IsAllowedInDefault() const -> bool {
-  // Check the left-hand-side and right-hand-side elems.
-  return Lhs->IsAllowedInDefault() and Rhs->IsAllowedInDefault();
 }
 
 SPP_MOD_END

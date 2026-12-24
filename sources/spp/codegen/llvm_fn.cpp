@@ -79,7 +79,7 @@ auto spp::codegen::GetOrAddTargetIntoCurrentModule(
 auto spp::codegen::FnOf(
   asts::FunctionPrototypeAst &proto, analyse::scopes::ScopeManager const &sm, LlvmCtx &ctx) -> llvm::Function* {
   if (proto.GetLlvmFn() == nullptr) {
-    auto tm = sm.NewManagerAt(FromPtr(proto.GetDeclarationScope()));
+    auto tm = sm.NewManagerAt(FromPtr(proto.GetAstScope()));
     const auto owner_ctx = proto.OwnerCtx();
     proto.GenerateLlvmDeclaration(tm, owner_ctx != nullptr ? *owner_ctx : ctx);
   }

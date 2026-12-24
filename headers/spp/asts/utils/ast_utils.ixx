@@ -25,6 +25,16 @@ namespace spp::asts {
     else { return dynamic_cast<T*>(clone); }
   }
 
+  /// "ast.Clone()", standing for "ast" in the scope tree: whatever scope "ast"
+  /// opened is the clone's too, until the clone is analysed again.
+  template <typename A>
+  SPP_ATTR_ALWAYS_INLINE
+  inline auto CloneWithScope(A const &ast) -> Ast* {
+    auto clone = ast.Clone();
+    if (auto *const scope = ast.GetAstScope(); scope != nullptr) { clone->SetAstScope(*scope); }
+    return clone.release();
+  }
+
   /// A shared clone of "ast" as a "T": its one-allocation
   /// "CloneShared" where it has one, else its "Clone" wrapped as a
   /// "Shared<T>", which sets an "enable_shared_from_this" base of "T".
@@ -35,7 +45,7 @@ namespace spp::asts {
       if constexpr (std::derived_from<T, Ast>) { return static_shared_cast<T>(std::move(clone)); }
       else { return dynamic_shared_case<T>(std::move(clone)); }
     }
-    return Shared<T>(CloneAs<T>(ast.Clone().release()));
+    return Shared<T>(CloneAs<T>(CloneWithScope(ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -43,7 +53,7 @@ namespace spp::asts {
   inline auto AstClone(Unique<T> const &ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(ast->Clone().release()));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneWithScope(*ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -51,7 +61,7 @@ namespace spp::asts {
   inline auto AstClone(Shared<T> const &ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(ast->Clone().release()));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneWithScope(*ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -59,7 +69,7 @@ namespace spp::asts {
   inline auto AstClone(T *ast) -> Unique<std::remove_cvref_t<T>> {
     if (ast == nullptr) { return nullptr; }
     using ResultT = std::remove_cvref_t<T>;
-    return Unique<ResultT>(CloneAs<ResultT>(ast->Clone().release()));
+    return Unique<ResultT>(CloneAs<ResultT>(CloneWithScope(*ast)));
   }
 
   SPP_EXP_FUN template <typename T>
@@ -151,10 +161,6 @@ namespace spp::asts {
   /// Check if an expression is a postfix expression whose operator is a
   /// function call. For example, "a()" is.
   SPP_EXP_FUN auto IsFuncCall(Ast const &ast) -> bool;
-
-  /// Check if an expression is a postfix expression whose operator is a not
-  /// expression. For example, "a.not" is.
-  SPP_EXP_FUN auto IsNotExpression(Ast const &ast) -> bool;
 
   /**
    * Bind an expression to a fresh local. @code let $uid = <expr>@endcode is appended to the prelude, and the expression
