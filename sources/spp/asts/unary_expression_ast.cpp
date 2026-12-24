@@ -9,11 +9,11 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
+import spp.asts.operand_ref_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.unary_expression_operator_ast;
 import spp.asts.meta.compiler_meta_data;
-import spp.asts.operand_ref_ast;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
