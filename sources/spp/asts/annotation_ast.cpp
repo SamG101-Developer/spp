@@ -120,7 +120,6 @@ auto spp::asts::AnnotationAst::Clone() const -> Unique<Ast> {
   ast->Builtin = Builtin;
   ast->_Ctx = _Ctx;
   ast->_Target = _Target;
-  ast->_BuiltinResolved = _BuiltinResolved;
   return ast;
 }
 
@@ -138,20 +137,26 @@ auto spp::asts::AnnotationAst::ToString() const -> Str {
 auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
-  // Get the fully qualified name of the annotation, to bypass "use"-imports
-  // annotations. Needed to check if we are currently analysing a "!annotation"
-  // annotation.
-  if (not _ResolveBuiltin(sm)) { return; }
-  const auto func_ctx = _Ctx->To<FunctionPrototypeAst>();
+  // Find the function the annotation names ("std::annotations::public" is found
+  // in "std" -> "annotations"). Its fully qualified name says which builtin this
+  // is, bypassing a "use" import of it. An unknown one is raised in stage 5.
+  auto const *const sym = sm.CurrentScope->FindVarSymbolOutermost(*Name).first;
+  if (sym == nullptr) { return; }
+  Builtin = annotation_utils::BuiltinAnnotationOf(sym->FqName()->ToString());
 
-  // Early-apply the visibility annotations as some stage 5 mechanics need it in
-  // asts that can have visibility.
-  _ApplyVisibility();
+  // The visibility is set now, for the asts that have one, as some stage 5
+  // mechanics read it.
+  if (const auto vis = _VisibilityOf(Builtin)) {
+    if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) {
+      vis_ctx->Visibility = {*vis, this};
+    }
+  }
 
   // If this is a "!annotation" annotation, check that it is a valid target
   // (unique for this ast), as a cmp function, so future steps can read off it
   // properly. Root of all annotations.
   if (Builtin == annotation_utils::BuiltinAnnotation::kAnnotation) {
+    const auto func_ctx = _Ctx->To<FunctionPrototypeAst>();
     RaiseIf<SppAnnotationTargetNotACmpFunctionError>(
       not(func_ctx and func_ctx->TokCmp),
       ERR_ARGS(*this, *_Ctx));
@@ -172,15 +177,10 @@ auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
     Name->Stage7_AnalyseSemantics(sm, meta);
   }
 
-  // Resolved in stage 4, unless its function was not found yet. Todo: Work out
-  // why this might be so we can simplify.
-  if (not _BuiltinResolved) { _ResolveBuiltin(sm); }
-
   // For the known builtin annotations, they will attempt to modify their
   // contextual objects if possible, for required behaviour like virtual and
   // abstract tags on function prototypes. If the context is incorrect, nothing
   // happens, and a later stage will pick up the error.
-  _ApplyVisibility();
   if (const auto fun_ctx = _Ctx->To<FunctionPrototypeAst>()) {
     _MarkFun(*fun_ctx);
   }
@@ -198,7 +198,6 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   // compiled at all. They are moved onto the "type" or "cmp" statement it is
   // converted to, but keep the "use" as their context, so the statement they
   // were written on is the one checked, not the conversion.
-  if (not _BuiltinResolved) { _ResolveBuiltin(sm); }
   RaiseIf<SppAnnotationOnUseStatementError>(
     Builtin != annotation_utils::BuiltinAnnotation::kCfg and
     (_Ctx->To<UseStatementAst>() != nullptr or _Ctx->To<UseStatementVariableAst>() != nullptr),
@@ -316,32 +315,6 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
     sup_blocks::IsSupBlock(FromPtr(_Ctx)) and not(allowed_ctx & AnnotationInfo::kSupCtx),
     ERR_ARGS(*_Ctx, *this, *target));
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::_ResolveBuiltin(ScopeManager const &sm) -> bool {
-  // Use the outermost searcher to backtrack the namespace for the correct scope
-  // of the annotation name, to get the symbol. For "std::annotations::public",
-  // the "public" symbol is found in scopes "std" -> "annotations".
-  const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*Name).first;
-  if (sym == nullptr) { return false; }
-
-  // Parse the symbols name into the annotation util that gets the fixed enum
-  // value for it, writing it into the class field. Cached for all stages.
-  Builtin = analyse::utils::annotation_utils::BuiltinAnnotationOf(
-    sym->FqName()->ToString());
-  _BuiltinResolved = true;
-  return true;
-}
-
-/// [CHECKED]
-auto spp::asts::AnnotationAst::_ApplyVisibility() -> void {
-  // Only the asts that hold a visibility take one.
-  if (const auto vis = _VisibilityOf(Builtin)) {
-    if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) {
-      vis_ctx->Visibility = {*vis, this};
-    }
-  }
 }
 
 /// [CHECKED]

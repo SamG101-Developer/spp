@@ -66,7 +66,6 @@ private:
   /// or inside function bodies; inside a function body all
   /// analysis steps must run together, otherwise they run in
   /// their correct stage.
-  bool _Generated;
 
   /// The cmp statement generated from this use statement, so
   /// it is analysed uniformly with "type Str = std::Str".

@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.analyse_ahead;
 import spp.analyse.utils.annotation_utils;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
@@ -540,8 +541,8 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Done already, if a comp-time call needed it sooner ("AnalyseAhead").
-  if (_Stage7 == _Stage7Progress::kDone) { return; }
-  _Stage7 = _Stage7Progress::kAnalysing;
+  if (_Stage7 == analyse_ahead::Progress::kDone) { return; }
+  _Stage7 = analyse_ahead::Progress::kRunning;
   const auto _scope_guard = sm.Enter(*this);
   _AnalyseSignature(sm, meta);
 
@@ -557,7 +558,7 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
     _AfterBody(sm, meta);
   }
   meta.EnclosingLoops.clear();
-  _Stage7 = _Stage7Progress::kDone;
+  _Stage7 = analyse_ahead::Progress::kDone;
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
@@ -886,17 +887,9 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
 auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
-  if (_Stage7 == _Stage7Progress::kDone) { return; }
-  RaiseIf<SppCompTimeConstantError>(
-    _Stage7 == _Stage7Progress::kAnalysing,
-    ERR_ARGS(site));
-
-  // Nothing of the caller's metadata applies here.
-  auto tm = sm.NewManagerAt(FromPtr(_Scope));
-  auto own_meta = CompilerMetaData();
-  own_meta.CurrentStage = CompilerStage::kAnalyseSemantics;
-  own_meta.IsTestHarness = meta.IsTestHarness;
-  Stage7_AnalyseSemantics(tm, own_meta);
+  analyse_ahead::AnalyseAhead(
+    _Stage7, site, FromPtr(_Scope), sm, meta,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { Stage7_AnalyseSemantics(own_sm, own_meta); });
 }
 
 auto spp::asts::FunctionPrototypeAst::_EnsureBuiltinRequirements(

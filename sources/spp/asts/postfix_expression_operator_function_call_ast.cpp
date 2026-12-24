@@ -56,7 +56,7 @@ import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.let_statement_initialized_ast;
-import spp.asts.literal_ast;
+import spp.asts.local_variable_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.object_initializer_argument_group_ast;
@@ -189,7 +189,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ToString() const -> St
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  FunctionCallArgumentGroupAst const &args, Vec<Shared<IdentifierAst>> const &temps, ScopeManager &sm,
+  CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Every call calls the one callee, so a method's receiver is evaluated once ("expr_utils::HoistOnce"), as a binary
   // fold's operand is: "make().m(xs).." calls "m" on one "make()", not one per element.
@@ -199,7 +200,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
   auto const *const member = access != nullptr ? access->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() : nullptr;
   if (member != nullptr) {
     if (auto hoisted = expr_utils::HoistOnce(*access->Lhs, "$fold", sm, meta); hoisted.Let != nullptr) {
-      _FoldTemps.emplace_back(std::move(hoisted.Let));
+      _FoldTemps.insert(_FoldTemps.begin(), std::move(hoisted.Let));
       receiver = hoisted.Name;
       auto callee = MakeUnique<PostfixExpressionAst>(
         AstClone(hoisted.Name), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, AstClone(member->Name)));
@@ -211,7 +212,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
   // Each element is a whole call over that callee.
   _FoldUnconsumed.clear();
   auto open = false;
-  _FoldedAsts = _HandleFnFolding(sm, meta, _FoldUnconsumed, open);
+  _FoldedAsts = _HandleFnFolding(args, temps, sm, meta, _FoldUnconsumed, open);
   for (auto const &ast : _FoldedAsts) { ast->Stage7_AnalyseSemantics(sm, meta); }
 
   // The calls consume a hoisted receiver only if the method takes "self" by value, and only if there is a call.
@@ -281,6 +282,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   // candidates once, and analyse the function call arguments
   // against them before determining the overload.
   auto solver = Opt<overload_resolution::OverloadSolver>();
+  auto fold_temps = Vec<Shared<IdentifierAst>>();
+  auto fold_args = Unique<FunctionCallArgumentGroupAst>();
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.ReturnTypeOverloadResolverType = nullptr;
@@ -310,10 +313,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       FnArgGroup->Stage7_AnalyseSemantics(sm, meta);
     };
 
-    // A fold's arguments, as written, are analysed only to type them and find the tuples folded over, in a scope of
-    // their own (this call's): each folded call analyses arguments of its own.
-    _FoldTemps.clear();
+    // A fold's arguments that are no place are evaluated into temporaries first. What is left is analysed to type it
+    // and find the tuples folded over, in a scope of its own (this call's), and each folded call analyses its own copy
+    // of it, so that is taken before.
     if (Fold != nullptr) {
+      fold_temps = _HoistFoldArgs(sm, meta);
+      fold_args = AstClone(FnArgGroup);
       auto scope_name = analyse::scopes::ScopeBlockName::FromParts("fold-args", {}, FnArgGroup->PosStart());
       const auto _scope_guard = sm.Open(std::move(scope_name), *this);
       analyse_args();
@@ -329,7 +334,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
 
   // If we are function folding, create transformed asts.
   if (Fold != nullptr) {
-    _AnalyseFold(sm, meta);
+    _AnalyseFold(*fold_args, fold_temps, sm, meta);
     return;
   }
 
@@ -1211,8 +1216,29 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AdaptedArgs(
   return llvm_func_args;
 }
 
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HoistFoldArgs(
+  ScopeManager &sm, CompilerMetaData &meta) -> Vec<Shared<IdentifierAst>> {
+  IMPORT_UTILS;
+  // Every call reads each argument, so each is evaluated once, in order ("HoistOnce"): a place where it is, anything
+  // else into a temporary. A tuple's elements are read off it by each call; any other argument each call passes whole,
+  // as a binary fold's operand is read once ("make().m(xs, arg()).." runs "arg" once). A plain literal is left in each
+  // call: reading it again is the same value.
+  _FoldTemps.clear();
+  auto names = Vec<Shared<IdentifierAst>>(FnArgGroup->Args.size());
+  for (auto const &[i, arg] : FnArgGroup->Args | genex::views::enumerate) {
+    if (arg->IsSpread() or expr_utils::IsPlainLiteral(*arg->Val)) { continue; }
+    if (auto hoisted = expr_utils::HoistOnce(*arg->Val, "$fold", sm, meta); hoisted.Let != nullptr) {
+      _FoldTemps.emplace_back(std::move(hoisted.Let));
+      arg->Val = AstClone(hoisted.Name);
+      names[i] = std::move(hoisted.Name);
+    }
+  }
+  return names;
+}
+
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
-  ScopeManager &sm, CompilerMetaData &meta, Vec<Shared<IdentifierAst>> &unconsumed,
+  FunctionCallArgumentGroupAst const &args, Vec<Shared<IdentifierAst>> const &temps, ScopeManager &sm,
+  CompilerMetaData &meta, Vec<Shared<IdentifierAst>> &unconsumed,
   bool &open) -> Vec<Unique<PostfixExpressionAst>> {
   IMPORT_UTILS;
   // The arguments folded over: each tuple, by its length, and each pack named whole (pack-design.md phase 7). A
@@ -1242,7 +1268,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
       if (not type_predicates::IsTypeTuple(arg_type, *sm.CurrentScope)) { continue; }
       if (not type_compare::IsOpenTuple(arg_type, *sm.CurrentScope)) { length = arg_type.Symbol->TypeArgRefs().size(); }
     }
-    if (not length.has_value() and name != nullptr) { _OpenFolded.emplace_back(AstClone(name)); }
+    if (not length.has_value() and name != nullptr and temps[i] == nullptr) {
+      _OpenFolded.emplace_back(AstClone(name));
+    }
     folded.push_back({i, arg, length, pack != nullptr and pack->Pack.has_value() ? pack : nullptr});
   }
   RaiseIf<SppFoldWithoutSequenceError>(folded.empty(), ERR_ARGS(*FnArgGroup, *Fold));
@@ -1262,39 +1290,22 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_HandleFnFolding(
     }
   }
 
-  // Every call reads each argument, so each is evaluated once, in order, after the receiver ("HoistOnce"): a place
-  // where it is, anything else into a temporary. A folded one each call reads its element off; any other each call
-  // passes whole, as a binary fold's operand is read once ("make().m(xs, arg()).." runs "arg" once). A literal not
-  // folded is left in each call: reading it again is the same value, and it takes its type from the parameter it is
-  // given to ("f(xs, 1).." for a "U8"), which a temporary of its own would not.
-  const auto all_args = FnArgGroup->GetAllArgs();
-  const auto is_folded = [&](const std::size_t i) { return genex::any_of(folded, [i](auto const &f) { return f.Index == i; }); };
-  auto reads = Vec<Shared<ExpressionAst>>(all_args.size());
-  for (auto const &[i, arg] : all_args | genex::views::enumerate) {
-    if (not is_folded(i) and arg->Val->To<LiteralAst>() != nullptr) { continue; }
-    if (auto hoisted = expr_utils::HoistOnce(*arg->Val, "$fold", sm, meta); hoisted.Let != nullptr) {
-      _FoldTemps.emplace_back(std::move(hoisted.Let));
-      if (arg->Conv != nullptr or count == 0) { unconsumed.emplace_back(hoisted.Name); }
-      reads[i] = std::move(hoisted.Name);
-    }
+  // The calls take each temporary, unless they borrow it, or there are none.
+  for (auto const &[i, arg] : args.Args | genex::views::enumerate) {
+    if (temps[i] != nullptr and (arg->Conv != nullptr or count == 0)) { unconsumed.emplace_back(temps[i]); }
   }
 
   // The "i"th call takes the "i"th element of each folded argument, and every other as it was read.
   auto transformed_asts = Vec<Unique<PostfixExpressionAst>>{};
   for (auto i = 0uz; i < count; ++i) {
-    auto new_arg_group = AstClone(FnArgGroup);
-    new_arg_group->SpreadTemps.clear();
-    for (auto k = 0uz; k < reads.size(); ++k) {
-      if (reads[k] != nullptr) { new_arg_group->Args[k]->Val = AstClone(reads[k]); }
-    }
+    auto new_arg_group = AstClone(&args);
     for (auto j = 0uz; j < folded.size(); ++j) {
       auto &val = new_arg_group->Args[folded[j].Index]->Val;
       if (folded[j].Pack != nullptr and folded[j].Length.has_value()) {
         val = MakeUnique<IdentifierAst>(val->PosStart(), Str(folded[j].Pack->Pack->Elements[i]->Val));
         continue;
       }
-      auto const &read = reads[folded[j].Index] != nullptr ? *reads[folded[j].Index] : *folded[j].Arg->Val;
-      val = expr_utils::ElementAccess(read, i);
+      val = expr_utils::ElementAccess(*val, i);
     }
     transformed_asts.emplace_back(
       PostfixExpressionAst::NewOverAnalysedLhs(AstClone(_FoldCallee.get()), _CallWith(std::move(new_arg_group))));

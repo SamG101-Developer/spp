@@ -4,8 +4,7 @@ module;
 module spp.analyse.utils.async_utils;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.symbols;
-import spp.asts.array_literal_explicit_elements_ast;
-import spp.asts.array_literal_repeated_element_ast;
+import spp.analyse.utils.expr_utils;
 import spp.asts.closure_expression_ast;
 import spp.asts.closure_expression_capture_ast;
 import spp.asts.closure_expression_capture_group_ast;
@@ -24,14 +23,12 @@ import spp.asts.function_parameter_self_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.literal_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.statement_ast;
 import spp.asts.token_ast;
-import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
@@ -40,8 +37,6 @@ import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
-use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, ClosureExpressionAst);
 use_alias(spp::asts, ClosureExpressionCaptureAst);
 use_alias(spp::asts, ClosureExpressionCaptureGroupAst);
@@ -57,30 +52,17 @@ use_alias(spp::asts, FunctionCallArgumentPositionalAst);
 use_alias(spp::asts, FunctionParameterAst);
 use_alias(spp::asts, FunctionParameterGroupAst);
 use_alias(spp::asts, IdentifierAst);
-use_alias(spp::asts, LiteralAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 use_alias(spp::asts, StatementAst);
 use_alias(spp::asts, TokenAst);
-use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::lex, SppTokenType);
 
 namespace spp::analyse::utils::async_utils {
-  /// Whether "value" is a literal that names nothing. A tuple or an array may
-  /// name locals, or hold a call.
-  static auto IsPlainLiteral(ExpressionAst const &value) -> bool;
-
   /// The receiver of a method call ("a.b" of "a.b.read()"), else null.
   static auto ReceiverOf(PostfixExpressionAst const &call) -> Unique<ExpressionAst>*;
-}
-
-auto spp::analyse::utils::async_utils::IsPlainLiteral(ExpressionAst const &value) -> bool {
-  return value.To<LiteralAst>() != nullptr
-    and value.To<TupleLiteralAst>() == nullptr
-    and value.To<ArrayLiteralExplicitElementsAst>() == nullptr
-    and value.To<ArrayLiteralRepeatedElementAst>() == nullptr;
 }
 
 auto spp::analyse::utils::async_utils::ReceiverOf(PostfixExpressionAst const &call) -> Unique<ExpressionAst>* {
@@ -111,7 +93,7 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::BindTemporaryCallee(
 auto spp::analyse::utils::async_utils::AsyncSpawn::CaptureArg(
   FunctionCallArgumentAst &arg, Scope const &scope) -> void {
   if (arg.Conv != nullptr) { _CaptureBorrow(arg.Val, *arg.Conv, scope); }
-  else if (not IsPlainLiteral(*arg.Val)) { _CaptureMoved(arg.Val); }
+  else if (not expr_utils::IsPlainLiteral(*arg.Val)) { _CaptureMoved(arg.Val); }
 }
 
 auto spp::analyse::utils::async_utils::AsyncSpawn::CaptureCallee(

@@ -24,7 +24,6 @@ spp::asts::UseStatementAst::UseStatementAst(
   Annotations(std::move(annotations)),
   TokUse(std::move(tok_use)),
   OldType(std::move(old_type)),
-  _Generated(false),
   _Conversion(nullptr) {
 }
 
@@ -77,7 +76,6 @@ auto spp::asts::UseStatementAst::Stage2_GenTopLvlScopes(
     std::move(Annotations), nullptr, new_type, nullptr, nullptr, AstCloneShared(OldType));
   _Conversion->MarkFromUseStatement();
   _Conversion->Stage2_GenTopLvlScopes(sm, meta);
-  _Generated = true;
 }
 
 auto spp::asts::UseStatementAst::Stage3_GenTopLvlAliases(

@@ -52,6 +52,10 @@ namespace spp::analyse::utils::expr_utils {
   SPP_EXP_FUN auto IsPlace(
     ExpressionAst const &value, Scope const &scope) -> bool;
 
+  /// Whether "value" is a literal that names nothing, so reads the same wherever
+  /// it is: a tuple or an array may name locals, or hold a call.
+  SPP_EXP_FUN SPP_ATTR_NODISCARD auto IsPlainLiteral(ExpressionAst const &value) -> bool;
+
   /// Hoisting takes what would be a temporary, and materializes it, allowing
   /// multiple analysis passes to use the same named storage (a "place"). Needed
   /// for the middle of "a < b < c" for example, and several other places.

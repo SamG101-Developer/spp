@@ -57,7 +57,6 @@ private:
   /// or inside function bodies; inside a function body all
   /// analysis steps must run together, otherwise they run in
   /// their correct stage.
-  bool _Generated;
 
   /// The type statement generated from this use statement, so
   /// new types are analysed uniformly with

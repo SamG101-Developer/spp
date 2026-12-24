@@ -107,8 +107,15 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   SPP_ATTR_NODISCARD auto MakesHolder() const -> bool;
 
 private:
-  /// Stage 7 of a fold ("f(xs).."): one call per element over one callee, a method's receiver evaluated once.
-  auto _AnalyseFold(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// Evaluate each of a fold's arguments that is no place into a temporary ("_FoldTemps"), which it then names. Gives
+  /// the names, by argument: null for one left as it is.
+  auto _HoistFoldArgs(ScopeManager &sm, CompilerMetaData &meta) -> Vec<Shared<IdentifierAst>>;
+
+  /// Stage 7 of a fold ("f(xs).."): one call per element over one callee, a method's receiver evaluated once. "args"
+  /// is what each call copies, not analysed, and "temps" the temporaries in it ("_HoistFoldArgs").
+  auto _AnalyseFold(
+    FunctionCallArgumentGroupAst const &args, Vec<Shared<IdentifierAst>> const &temps, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   /// Stage 7 for an indirect callee (a closure or function value), called through its function type "indirect":
   /// how the call holds it ("_Indirect"), and that a "FunMov" is not taken out of a borrow.
@@ -237,6 +244,8 @@ private:
   auto _MakeOnceFrame(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto _HandleFnFolding(
+    FunctionCallArgumentGroupAst const &args,
+    Vec<Shared<IdentifierAst>> const &temps,
     ScopeManager &sm,
     CompilerMetaData &meta,
     Vec<Shared<IdentifierAst>> &unconsumed,

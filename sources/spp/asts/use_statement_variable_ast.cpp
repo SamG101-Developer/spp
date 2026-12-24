@@ -40,7 +40,6 @@ spp::asts::UseStatementVariableAst::UseStatementVariableAst(
   Annotations(std::move(annotations)),
   TokUse(std::move(tok_use)),
   OldVar(std::move(old_var)),
-  _Generated(false),
   _Conversion(nullptr) {
 }
 
@@ -92,7 +91,6 @@ auto spp::asts::UseStatementVariableAst::Stage2_GenTopLvlScopes(
     std::move(Annotations), nullptr, std::move(identifier), nullptr, nullptr, nullptr, AstClone(OldVar));
   _Conversion->MarkFromUseStatement();
   _Conversion->Stage2_GenTopLvlScopes(sm, meta);
-  _Generated = true;
 }
 
 auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(

@@ -38,7 +38,7 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   Unique<FunctionCallArgumentGroupAst> FnArgGroup;
 
   /// Which builtin annotation this is ("kNone" for a custom one), resolved from
-  /// the function it names, once ("_ResolveBuiltin").
+  /// the function it names in stage 4.
   analyse::utils::annotation_utils::BuiltinAnnotation Builtin{};
 
   AnnotationAst(
@@ -77,23 +77,10 @@ private:
   /// function in annotations.spp.
   FunctionPrototypeAst *_Target;
 
-  /// Whether "Builtin" has been resolved: stage 4 does, once the annotation's
-  /// function is found; stage 5 tries again if not.
-  bool _BuiltinResolved = false;
-
   /// Evaluate the annotation definition's "target" bitmask and check the ast
   /// this is applied to is one of its kinds. Safe to do it like this, because
   /// properties for builtins silently fail (fine) for non-matched asts.
   auto _CheckTarget(ScopeManager const &sm, CompilerMetaData &meta) -> void;
-
-  /// Resolve "Builtin" from the annotation function's fully qualified name,
-  /// which bypasses a "use" import of it. False if the function is not found
-  /// yet.
-  auto _ResolveBuiltin(ScopeManager const &sm) -> bool;
-
-  /// Set the visibility this annotation gives its ast ("_VisibilityOf"), if the
-  /// ast has one. Stage 4 applies it early; stage 5 again, once resolved.
-  auto _ApplyVisibility() -> void;
 
   /// Mark the function this builtin annotation is applied to.
   auto _MarkFun(FunctionPrototypeAst &fun) -> void;

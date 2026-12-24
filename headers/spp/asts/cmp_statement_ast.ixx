@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.cmp_statement_ast;
+import spp.analyse.utils.analyse_ahead;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
@@ -31,7 +32,7 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   SPP_AST_KEY_FUNCTIONS(CmpStatementAst);
 
   friend struct UseStatementVariableAst;
-  // Todo: Copy the "_Generated" logic from the "UseStatementAst" and add local insertions into testing?
+  // Todo: Generate a local one in stage 7, as "TypeStatementAst" does, and add local insertions into testing?
 
   /// The annotations applied to this cmp statement, typically
   /// access modifiers in this context.
@@ -107,7 +108,7 @@ private:
   bool _FromUseStatement;
 
   /// How far stage 7 has got with this statement ("AnalyseAhead").
-  enum class _Stage7Progress { kPending, kAnalysing, kDone } _Stage7 = _Stage7Progress::kPending;
+  analyse::utils::analyse_ahead::Progress _Stage7{};
 
   /// The value folded in stage 7, which replaces "Value" once stage 8 has checked the analysed one, as that walks the
   /// scopes the analysis built ("case" branches). Null for a value naming a generic, which is kept as written.

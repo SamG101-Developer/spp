@@ -34,6 +34,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
 import spp.lsp.resolution_index;
+import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -60,7 +61,6 @@ spp::asts::TypeStatementAst::TypeStatementAst(
   GnParamGroup(std::move(generic_param_group)),
   TokAssign(std::move(tok_assign)),
   OldType(std::move(old_type)),
-  _Generated(false),
   _FromUseStatement(false),
   _AliasSymbol(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokType, lex::SppTokenType::KW_TYPE, "type");
@@ -150,7 +150,6 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
 
   Ast::Stage2_GenTopLvlScopes(sm, meta);
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
-  _Generated = true;
 }
 
 auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
@@ -162,7 +161,7 @@ auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
 auto spp::asts::TypeStatementAst::ReadTargetEarly(
   TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void {
   // Read from a clean context, where this statement is written, as "ResolveTargetEarly" resolves it.
-  if (_IsTargetRead or &alias != _AliasSymbol.get()) { return; }
+  if (_Target >= _TargetStep::kRead or &alias != _AliasSymbol.get()) { return; }
   auto tm = sm.NewManagerAt(FromPtr(_Scope));
   const auto _meta_guard = MetaGuard(meta);
   meta.ResetContext();
@@ -174,8 +173,8 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
   // Once, at stage 3 or earlier on demand ("ReadTargetEarly"); marked first, so an alias cycle reaching it again finds
   // it under way, and is rejected by the cycle check.
   IMPORT_UTILS;
-  if (_IsTargetRead) { return; }
-  _IsTargetRead = true;
+  if (_Target >= _TargetStep::kRead) { return; }
+  _Target = _TargetStep::kRead;
 
   // "Self" is the enclosing sup's type. This stage comes before that name is qualified, so the "Self" symbol is only a
   // provisional one naming the template ("Box"), and an alias of that is of a generic missing its arguments - "T" is
@@ -239,7 +238,7 @@ auto spp::asts::TypeStatementAst::ResolveTargetEarly(
   TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void {
   // Read from a clean context, where this statement is written: whatever was being analysed when the binding was made
   // is not what the target is read in.
-  if (_IsTargetResolved or &alias != _AliasSymbol.get()) { return; }
+  if (_Target == _TargetStep::kResolved or &alias != _AliasSymbol.get()) { return; }
   auto tm = sm.NewManagerAt(FromPtr(_Scope));
   const auto _meta_guard = MetaGuard(meta);
   meta.ResetContext();
@@ -251,8 +250,9 @@ auto spp::asts::TypeStatementAst::_ResolveTarget(
   // Once, at stage 4 or earlier on demand ("ResolveTargetEarly"); marked first, so a request for it during its own
   // resolution finds it under way and binds as it would have before (to the alias, waiting).
   IMPORT_UTILS;
-  if (_IsTargetResolved) { return; }
-  _IsTargetResolved = true;
+  if (_Target == _TargetStep::kResolved) { return; }
+  if (_Target == _TargetStep::kWritten) { Ice(*this, *sm.CurrentScope, "alias target resolved before it was read"); }
+  _Target = _TargetStep::kResolved;
 
   // The resolved target is what every reader of this alias means by it, so it is what gets qualified and analysed
   // here. What the source wrote stays in "OldType", untouched.
@@ -308,7 +308,7 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
   // If this is a pre-generated AST (mod/sup context), skip any generation steps.
-  if (_Generated) {
+  if (_AliasSymbol != nullptr) {
     const auto _scope_guard = sm.Enter(*this);
 
     // Its own parameters are analysed here, as a class's are: their

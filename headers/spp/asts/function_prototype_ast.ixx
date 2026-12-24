@@ -3,6 +3,7 @@ module;
 
 export module spp.asts.function_prototype_ast;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.analyse_ahead;
 import spp.analyse.utils.annotation_utils;
 import spp.asts.ast;
 import spp.asts.ast_kind;
@@ -360,11 +361,12 @@ protected:
 
   FunctionPrototypeAst *_NonGnImpl;
 
-  /// How far stage 7 has got with this prototype; an instantiation is analysed on its own clone, so it is not copied.
   /// What Stage 8 worked out about the body: null until it runs.
   Unique<BodyFacts> _Facts;
 
-  enum class _Stage7Progress { kPending, kAnalysing, kDone } _Stage7 = _Stage7Progress::kPending;
+  /// How far stage 7 has got with this prototype ("AnalyseAhead"). An
+  /// instantiation is analysed on its own clone, so it is not copied.
+  analyse::utils::analyse_ahead::Progress _Stage7{};
 
   /// The LLVM generated function for this prototype. This is
   /// set during the first pass of code generation, and used

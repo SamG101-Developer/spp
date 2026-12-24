@@ -106,17 +106,13 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
     TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
 private:
-  bool _Generated;
   bool _FromUseStatement;
   Shared<TypeSymbol> _AliasSymbol;
 
-  /// Whether the target has been resolved ("_ResolveTarget"), at
-  /// stage 4 or earlier.
-  bool _IsTargetResolved = false;
-
-  /// Whether the target has been read ("_ReadTarget"), at stage 3
-  /// or earlier.
-  bool _IsTargetRead = false;
+  /// The last step taken with the target: read at stage 3
+  /// ("_ReadTarget") and resolved at stage 4 ("_ResolveTarget"),
+  /// or either sooner on demand. Set as the step starts.
+  enum class _TargetStep { kWritten, kRead, kResolved } _Target = _TargetStep::kWritten;
 
   /// The target's reading: followed to the class it ends at, and
   /// the parameters it gives this alias attached. "sm" stands in

@@ -1,6 +1,7 @@
 - [CI gcc from the toolchain PPA](ci-gcc-from-ppa.md) — stable ppa:ubuntu-toolchain-r/ppa, not /test; Clang uses its libstdc++ unaided; never pin the Debian version
 - [ccache-action key quirks](ccache-action-key-quirks.md) — append-timestamp:false broken in v1.2.24; keys end in ISO date (prune :3)
 - [ccache serves stale clang module objects](ccache-stale-clang-modules.md) — <4.14.1 ignores BMIs (fixed #1774); CI pins ccache 4.14.2 + sccache; GCC uncacheable
+- [Build tree records its sources](build-tree-records-its-sources.md) — manifest of blob hashes picks what to rebuild; commit dates left stale modules on branches
 - [Libs cache keyed on compiler](libs-cache-keyed-on-compiler.md) — label moved compiler (windows-2025 → MSVC 14.52), stale ColEx.lib: undefined $$_A symbols; key holds compiler-id hash
 - [clang-cl cache keys name cl](clang-cl-cache-keys-name-cl.md) — images mid-rollout mix MSVC builds; clang refuses the other's modules (msvc19.x mismatch); compiler_banner adds cl
 - [CI runner core topology](ci-runner-core-topology.md) — x86 4 vCPU = 2 cores on a varying CPU pool, ARM 4 real cores; don't lower workers

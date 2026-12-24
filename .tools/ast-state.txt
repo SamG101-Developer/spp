@@ -1,5 +1,4 @@
 AnnotationAst.Builtin D
-AnnotationAst._BuiltinResolved G
 AnnotationAst._Target D
 ArrayLiteralExplicitElementsAst._InferredType T
 ArrayLiteralRepeatedElementAst._ArrayType T
@@ -214,9 +213,7 @@ TypeIdentifierAst._TypePack N
 TypeStatementAst.Source O
 TypeStatementAst._AliasSymbol D
 TypeStatementAst._FromUseStatement L
-TypeStatementAst._Generated G
-TypeStatementAst._IsTargetRead G
-TypeStatementAst._IsTargetResolved G
+TypeStatementAst._Target G
 UnaryExpressionOperatorAst.Operand U
 UnaryExpressionOperatorAst.WrittenOperand U
 UnaryExpressionOperatorAsyncAst._FutType T
@@ -224,8 +221,6 @@ UnaryExpressionOperatorAsyncAst._TransformedFn L
 UnaryExpressionOperatorAsyncAst._TypedCall L
 UnaryExpressionOperatorBitNotAst._MappedFn L
 UseStatementAst._Conversion L
-UseStatementAst._Generated G
 UseStatementVariableAst._Conversion L
-UseStatementVariableAst._Generated G
 mixins::OrderableAst._OrderTag K
 mixins::VisibilityAst.Visibility D
