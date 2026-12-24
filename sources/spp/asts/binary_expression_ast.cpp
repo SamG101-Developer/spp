@@ -75,8 +75,6 @@ auto spp::asts::BinaryExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(Lhs),
     AstClone(TokOp),
     AstClone(Rhs));
-  // The chain is not shared: a clone analysed again ("HoistOnce") analyses its
-  // own ("LogicalExpressionAst::Clone").
   ast->_MappedFn = _MappedFn;
   ast->_MappedChain = AstClone(_MappedChain);
   ast->_ChainTemps = AstCloneVec(_ChainTemps);
@@ -116,10 +114,7 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Lowered already: a clone shares the mapped call, or has a chain of its own
-  // to analyse ("Clone"). What was written is gone, so is not lowered again.
-  if (_MappedFn != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
-  if (_MappedChain != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
+  if (_MappedFn != nullptr or _MappedChain != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // Write a fold (".. + t") out as the operator between each element.
   auto fold = operator_desugaring::ExpandFold(Lhs, *TokOp, Rhs, _ChainTemps, sm, meta);

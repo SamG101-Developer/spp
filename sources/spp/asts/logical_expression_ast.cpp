@@ -117,7 +117,6 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Analysed already. A clone is analysed again ("Clone").
   if (_Analysed) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // A fold (".. and t") is the operator written between each element. One over

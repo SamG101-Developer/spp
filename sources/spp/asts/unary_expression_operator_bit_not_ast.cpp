@@ -42,8 +42,7 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::PosEnd() const -> std::size_t 
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::Clone() const -> Unique<Ast> {
-  // A clone shares the mapped call, as a binary expression's does:
-  // one walked where this stands is not analysed again.
+  // A clone shares the mapped call, as a binary expression's does.
   auto ast = MakeUnique<UnaryExpressionOperatorBitNotAst>(
     AstClone(TokBitNot));
   ast->_MappedFn = _MappedFn;
@@ -58,7 +57,6 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::ToString() const -> Str {
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Analysed already: a clone shares the mapped call ("Clone").
   if (_MappedFn != nullptr) { Ice(*this, *sm.CurrentScope, "analysed twice"); }
 
   // Map "~x" to "x.bit_not()", over the operand the expression has

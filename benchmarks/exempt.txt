@@ -12,6 +12,7 @@ ast:class_prototype                   # declares a layout: emits no code
 ast:sup_implementation                # walks into its members; emits no code that runs
 ast:spread_expression                 # expanded into its tuple's elements before codegen (tuple_literal)
 ast:postfix_expression                # dispatches to its operator, each benchmarked on its own
+ast:operand_ref                       # generates the operand it refers to; emits nothing of its own
 
 codegen:llvm_mangle                   # names only
 codegen:llvm_artefact                 # writing the object and IR files

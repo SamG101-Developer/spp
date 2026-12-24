@@ -55,7 +55,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [s++ test writing idioms](build/spp-test-writing-idioms.md) — destructure-only patterns, literal-only unary minus; benchmark idioms (Arr type, closures, black_box, formatted println)
 - [Syntax rewrites from a parser dump](build/syntax-rewrites-from-a-parser-dump.md) — temp registry + dtor erase, gtest dumps offsets; lexer's leading \n; snippets in raw strings, heredocs, sh quotes
 - [Parser error differential](build/parser-error-differential.md) — gtests check only that a syntax error throws; diff two binaries' errors over mutated gtest snippets
-- [Stale module objects](build/cmake-stale-module-objects.md) — a changed .cpp may not rebuild; touch it; a deleted .ixx needs a reconfigure
+- [Stale module objects](build/cmake-stale-module-objects.md) — a changed .cpp may not rebuild; touch it; a deleted .ixx needs a reconfigure; ninja dyndep assertion fix
 - [Split macro headers](build/split-macro-headers.md) — macros.hpp edit = 11 min rebuild; use narrow headers
 - [Genex on one line](build/cmake-genex-no-line-breaks.md) — a wrapped generator expression splits into args; ninja "bad $-escape"; use a variable
 - [Local fuzz build](build/fuzz-build-local.md) — SPP_FUZZ tree = coverage tree flags + -DSPP_FUZZ=ON; tests/fuzz/run.sh; no ulimit -v; targets.cpp + regressions/ replayed by SppFuzzRegressions

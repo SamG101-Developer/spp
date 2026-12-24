@@ -139,7 +139,6 @@ ObjectInitializerArgumentAst.AttrIndex T
 ObjectInitializerArgumentAst.IsCompilerGenerated L
 ObjectInitializerArgumentGroupAst.InitType T
 ObjectInitializerAst.Source O
-PostfixExpressionAst.Source N
 PostfixExpressionOperatorAst.Lhs U
 PostfixExpressionOperatorAst.WrittenOperand U
 PostfixExpressionOperatorEarlyReturnAst._TransformedExpr L

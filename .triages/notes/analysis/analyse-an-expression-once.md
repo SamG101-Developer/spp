@@ -17,5 +17,5 @@ clone's stage 8 still read it: a segfault, and a moved argument counted twice. F
 the two disagree. (Before 2026-12-24 a second set of scopes also put every later stage's scope walk out of step; scopes
 are recorded now, [[scopes-recorded-on-asts]].)
 **How to apply:** when an operation needs a written expression twice, clone only a place (`expr_utils::IsPlace`), or
-hoist it (`expr_utils::HoistOnce`, whose `let` *replaces* the original), or build over the analysed one
-(`PostfixExpressionAst::NewOverAnalysedLhs`, no re-analysis).
+hoist it (`expr_utils::HoistOnce`, whose `let` *replaces* the original), or refer to the analysed one
+([[analysed-operand-is-shared]], no re-analysis).

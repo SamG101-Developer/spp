@@ -90,7 +90,7 @@ private:
   /// with clones. Null for a chain.
   Shared<PostfixExpressionAst> _MappedFn;
 
-  /// See "LoweredChain". A clone has its own, as it may be analysed again.
+  /// See "LoweredChain". A clone has its own.
   Unique<LogicalExpressionAst> _MappedChain;
 
   /// Temporaries run before the expression, in order, holding an operand that

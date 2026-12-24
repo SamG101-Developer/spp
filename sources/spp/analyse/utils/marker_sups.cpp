@@ -387,8 +387,7 @@ auto spp::analyse::utils::marker_sups::BuildFwdCall(
   CompilerMetaData &meta,
   Opt<IdentifierAst const&> member)
   -> Unique<PostfixExpressionAst> {
-  // The built call is over a clone of the analysed receiver, which
-  // carries its analysis.
+  // The built call shares the analysed receiver ("OperandRefAst").
   if (not CanForward(receiver_ref, *sm.CurrentScope)) { return nullptr; }
   return BuildFwdCall(AstClone(&receiver), receiver_ref, sm, meta, member);
 }

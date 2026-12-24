@@ -18,11 +18,6 @@ import spp.asts.closure_expression_capture_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.let_statement_initialized_ast;
-import spp.asts.local_variable_single_identifier_alias_ast;
-import spp.asts.local_variable_single_identifier_ast;
-import spp.asts.object_initializer_argument_group_ast;
-import spp.asts.object_initializer_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -86,34 +81,29 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::ToString() const -> Str {
 
 auto spp::asts::ClosureExpressionCaptureGroupAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+
   // Add the capture variables after analysis, otherwise their
   // symbol checks refer to the new captures, not the original
   // asts from the argument group analysis.
   for (auto const &cap : Captures) {
-    // Create a "let" statement to insert the symbol into the
-    // current scope.
-    auto cap_val = AstClone(cap->Val->To<IdentifierAst>());
-    const auto let = MakeLet(AstClone(cap_val), AstClone(cap->Val));
+    // The closure's own copy of the variable, held as it is
+    // captured. No walk of the body reaches a "let" for it, so it
+    // is none: it is declared up front, as a parameter is.
+    auto const *const outer_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
+    const auto name = AstCloneShared(cap->Val->To<IdentifierAst>());
+    const auto type = TypeAst::WithSourceSpanAtIfNone(cap->Val->InferType(sm, meta), *name);
+    const auto sym = MakeShared<VariableSymbol>(
+      name, type->WithConvention(AstClone(cap->Conv)), sm.CurrentScope, VariableKind::Capture);
+    memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*name);
+    sym->MemInfo->AstBorrowed = cap->Conv.get();
 
     // A generic parameter bound to a callable is called through
     // its constraint, not its own type, and a capture of it has
     // to keep that: "|caps f| { f() }" inside a "FunMov"-constrained
     // generic consumes "f", whatever closure it is.
-    const auto outer_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
-    const auto indirect_type = outer_sym != nullptr ? outer_sym->IndirectFnType : nullptr;
-    let->Stage7_AnalyseSemantics(sm, meta);
-
-    // The closure declares its captures up front; no walk reaches
-    // this "let".
-    sm.CurrentScope->UnrecordLetBinding(*cap->Val->To<IdentifierAst>());
-
-    // Apply the borrow to the symbol.
-    const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap->Val->To<IdentifierAst>()));
-    if (indirect_type != nullptr) { sym->IndirectFnType = indirect_type; }
-    sym->Kind = VariableKind::Capture;
-    const auto conv = cap->Conv.get();
-    sym->MemInfo->AstBorrowed = conv;
-    sym->Type = sym->Type->WithConvention(AstClone(cap->Conv));
+    if (outer_sym != nullptr) { sym->IndirectFnType = outer_sym->IndirectFnType; }
+    sm.CurrentScope->AddVarSymbol(sym);
   }
 }
 
