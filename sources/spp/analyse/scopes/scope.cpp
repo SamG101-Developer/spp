@@ -686,7 +686,7 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
 
 auto spp::analyse::scopes::ConstantNamedBy(ExpressionAst const &expr, Scope const &scope) -> VariableSymbol const* {
   const auto is_ns_access = IsStaticMemberAccess(expr)
-    and expr.As<spp::asts::PostfixExpressionAst>()->Lhs->To<spp::asts::TypeAst>() == nullptr;
+    and expr.As<spp::asts::PostfixExpressionAst>()->Operand().To<spp::asts::TypeAst>() == nullptr;
   if (expr.To<spp::asts::IdentifierAst>() == nullptr and not is_ns_access) { return nullptr; }
   auto const *var = scope.FindVarSymbolOutermost(expr).first;
   if (var != nullptr) { var = var->UseTarget(); }
@@ -818,7 +818,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // A constant named through a type ("Self::mo_seq_cst",
   // "T::SIZE").
   if (const auto pf = expr.To<PostfixExpressionAst>(); pf != nullptr) {
-    const auto lhs_type = pf->Lhs->To<TypeAst>();
+    const auto lhs_type = pf->Operand().To<TypeAst>();
     const auto member = pf->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>();
     // A "Self::n" is also read where its block declares "n", which it does before the block is attached.
     const auto [owner, self_block] = lhs_type == nullptr or member == nullptr
@@ -1271,7 +1271,7 @@ auto spp::analyse::scopes::Scope::FindVarSymbolOutermost(
 
     // Type based left-hand-side, such as
     // "some_namespace::Type::static_member()"
-    if (const auto type_lhs = postfix_expr->Lhs->To<TypeAst>()) {
+    if (const auto type_lhs = postfix_expr->Operand().To<TypeAst>()) {
       const auto type_sym = FindTypeSymbol(FromPtr(type_lhs));
       if (type_sym == nullptr or type_sym->LinkedScope == nullptr) { return {nullptr, this}; }
       const auto var_sym = type_sym->LinkedScope->FindVarSymbol(FromPtr(postfix_op->Name.get()));

@@ -14,6 +14,7 @@ import std;
 
 use_common(CaseExpressionBranchAst);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
+use(spp::analyse::utils::pattern_solver, struct BranchPlan);
 use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 use(spp::asts, struct BinaryExpressionAst);
 use(spp::asts, struct CasePatternVariantAst);
@@ -76,12 +77,17 @@ SPP_EXP_CLS struct
   auto CheckMemory(
     bool drops_bindings, ScopeManager &sm, CompilerMetaData &meta) -> Checked;
 
-  auto Stage11_CodeGen(
-    ScopeManager &sm, CompilerMetaData &meta,
-    LlvmCtx &ctx) -> llvm::Value* override;
+  /// Code generation, called by the "case" alone: "plan" is its plan,
+  /// and "tests" what this branch's patterns test.
+  auto CodeGen(
+    MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm,
+    CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
-  auto EvaluateCompTime(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Compile-time evaluation, called by the "case" alone: the body's
+  /// value if the branch matches, else no result.
+  auto EvaluateMatch(
+    MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   auto InferType(
     ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
@@ -91,10 +97,6 @@ SPP_EXP_CLS struct
 
   /// Whether its body never reaches its end.
   SPP_ATTR_NODISCARD auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool;
-
-  /// The plan of the "case" this branch is in, and where this branch
-  /// is in it: the tests its patterns make are read from there.
-  auto UsePlan(MatchPlan const &plan, std::size_t index) -> void;
 
   /// Whether the branch tests the condition itself: the first branch of
   /// a "case" without "of", which has no operator and an expression
@@ -118,21 +120,17 @@ private:
   /// up the scope manager's alignment.
   Vec<Unique<BinaryExpressionAst>> _MappedPatFns;
 
-  /// See "UsePlan". Not carried by "Clone": a copy is analysed afresh.
-  MatchPlan const *_CasePlan = nullptr;
-  std::size_t _CaseIndex = 0;
-
   /// The pattern this branch binds only once its tags are checked: a
   /// single destructure of a borrowed member ("is &T(..)"), whose
   /// payload is a pointer that is null in another member. None when
   /// the branch binds eagerly ("_CodegenCombinePatterns").
-  SPP_ATTR_NODISCARD auto _LazyBindingPattern() const -> CasePatternVariantAst*;
+  SPP_ATTR_NODISCARD auto _LazyBindingPattern(BranchPlan const &tests) const -> CasePatternVariantAst*;
 
   /// With multiple patterns, the llvm value is a logical OR of
   /// all the pattern matches (analysis guarantees they are all
   /// boolean). With 1 pattern, such as case-of patterns, its
   /// codegen is returned directly.
   auto _CodegenCombinePatterns(
-    ScopeManager &sm, CompilerMetaData &meta,
-    LlvmCtx &ctx) const -> llvm::Value*;
+    MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm,
+    CompilerMetaData &meta, LlvmCtx &ctx) const -> llvm::Value*;
 };

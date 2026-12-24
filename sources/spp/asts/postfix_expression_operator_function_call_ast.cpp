@@ -407,7 +407,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       ? callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>()
       : nullptr;
     auto const *const named = access != nullptr and not access->IsWrittenOnSelf()
-      ? callee->Lhs->To<TypeAst>()
+      ? callee->Operand().To<TypeAst>()
       : nullptr;
     auto const *const named_sym = named != nullptr
       ? sm.CurrentScope->FindTypeSymbol(FromPtr(named))
@@ -1414,7 +1414,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DeferredStaticAccess(
   -> PostfixExpressionOperatorStaticMemberAccessAst* {
   auto *const callee = Lhs != nullptr ? Lhs->To<PostfixExpressionAst>() : nullptr;
   auto *const access = callee != nullptr ? callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() : nullptr;
-  return access != nullptr and access->IsReceiverLeftToCall() ? access : nullptr;
+  return access != nullptr and callee->IsReceiverLeftToCall() ? access : nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_InferStaticReceiver(
@@ -1426,12 +1426,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_InferStaticReceiver(
   auto const &written = *callee.Lhs->As<TypeAst>();
   if (const auto self = overload_resolution::InferTemplateReceiver(*this, written, *access.Name, sm, meta);
     self != nullptr) {
-    callee.Lhs = AstClone(self->WithSourceSpanOf(written));
+    callee.InferReceiverAs(self->WithSourceSpanOf(written));
   }
   else {
     access.MarkCalleeOfCall(false);
   }
-  access.LeaveReceiverToCall(false);
   callee.Stage7_AnalyseSemantics(sm, meta);
 }
 

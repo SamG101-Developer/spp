@@ -462,7 +462,7 @@ auto spp::analyse::utils::overload_resolution::GetFnOwnerTypeAndFnName(
     : nullptr;
 
   // Specific casts.
-  const auto postfix_lhs_as_type = postfix_lhs ? postfix_lhs->Lhs->To<TypeAst>() : nullptr;
+  const auto postfix_lhs_as_type = postfix_lhs ? postfix_lhs->Operand().To<TypeAst>() : nullptr;
   const auto lhs_as_ident = lhs.To<IdentifierAst>();
 
   // Variables that will be set in each branch, and
@@ -475,7 +475,7 @@ auto spp::analyse::utils::overload_resolution::GetFnOwnerTypeAndFnName(
   // Runtime access into an object: "object.method()".
   // No namespacing involved.
   if (postfix_lhs != nullptr and runtime_field != nullptr) {
-    fn_owner_type = postfix_lhs->Lhs->InferType(sm, meta);
+    fn_owner_type = postfix_lhs->Operand().InferType(sm, meta);
     fn_name = runtime_field->Name;
 
     // A "dyn" value's methods are those of the type it is written over ("W" for "dyn W"), called with "Self" as that
@@ -578,9 +578,9 @@ auto spp::analyse::utils::overload_resolution::CallSiteOf(
     const auto member_access = postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
     if (member_access != nullptr and site.OwnerType != nullptr and site.FnName != nullptr) {
       site.MemberAccess = member_access;
-      site.Receiver = postfix->Lhs.get();
+      site.Receiver = &postfix->Operand();
     }
-    site.CalledOn = site.IsMethod() ? site.OwnerType.get() : postfix->Lhs->To<TypeAst>();
+    site.CalledOn = site.IsMethod() ? site.OwnerType.get() : postfix->Operand().To<TypeAst>();
   }
   return site;
 }

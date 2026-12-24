@@ -174,13 +174,13 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
   // Postfix checks
   if (const auto postfix = expr.To<PostfixExpressionAst>(); postfix != nullptr) {
     if (asts::IsStaticMemberAccess(expr)) {
-      const auto type = postfix->Lhs->To<TypeAst>();
+      const auto type = postfix->Operand().To<TypeAst>();
       return owner != nullptr and type != nullptr and owner(*type);
     }
 
     // Check the left-hand-side of the postfix expression for matches, by moving
     // inwards.
-    if (any(postfix->Lhs.get())) { return true; }
+    if (any(&postfix->Operand())) { return true; }
 
     // For function calls, check the function call arguments.
     if (const auto call = postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {

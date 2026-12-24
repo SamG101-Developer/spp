@@ -1,14 +1,14 @@
 ---
 name: static-call-receiver-inference
 description: "Vec::from(&[1, 2]) infers Vec[S32]: the callee defers a bare template receiver, the call solves each block's method, writes the receiver and re-analyses"
-updated: 2026-12-19
+updated: 2026-12-24
 ---
 
 A static call on a generic class written without its arguments (`Vec::from(&[1_s32, 2_s32])`,
 `Range::between(0_uz, 3_uz)`) infers the receiver from the call's arguments, in two phases inside the call:
 1. **Deferral.** `PostfixExpressionAst::Stage7` marks a call's static-access callee (`MarkCalleeOfCall`). If that
-   callee's receiver type raises E72 and was written with no arguments, it is kept as written and deferred
-   (`LeaveReceiverToCall`), and the member check is skipped. The bare template only has its unconditional blocks attached,
+   callee's receiver type raises E72 and was written with no arguments, it is deferred: `PostfixExpressionAst::Lhs`
+   always stays as written, and the type it resolved to (`Operand()`) is left unset (`IsReceiverLeftToCall`), and the member check is skipped. The bare template only has its unconditional blocks attached,
    so `Vec::from` (in `sup [T: Clone] Vec[T]`) is not found on it.
 2. **Inference.** The call analyses its arguments with no expected types, then
    `overload_resolution::InferTemplateReceiver`:
@@ -20,7 +20,7 @@ A static call on a generic class written without its arguments (`Vec::from(&[1_s
      without constraints, or a concrete parameter it is not assignable to);
    - substitutes the solution into the block's pattern: that is the receiver. One distinct result is the receiver,
      more than one is E130, none leaves E72.
-3. **Resolution.** `_InferStaticReceiver` writes that type into the callee, analyses the callee again, and the call
+3. **Resolution.** `_InferStaticReceiver` gives the callee that type (`InferReceiverAs`), analyses the callee again, and the call
    resolves as if the receiver had been written. Attachment, constraints, instantiation and codegen are the normal
    path. With no result, the callee is analysed as written, no longer deferred, so its E72 is reported, unless
    there was **one candidate method and an argument misfit**: then that is raised as E1 (since 2026-12-19). A `Res`

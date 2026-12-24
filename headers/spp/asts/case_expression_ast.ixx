@@ -32,7 +32,8 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   /// The expression being matched against the branches. For
   /// pattern matching it may not be boolean (but combined
   /// with the partial fragments it will be). Otherwise, the
-  /// expression itself must be boolean.
+  /// expression itself must be boolean. As written: analysis
+  /// works on a copy ("_Subject").
   Unique<ExpressionAst> Cond;
 
   /// The optional "of" keyword, indicating pattern matching
@@ -88,12 +89,6 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  /// What this "case" matches and does with its subject using
-  /// the pattern solver. It's worked out when Stage 7 analyses
-  /// it, and read by every later stage.
-  auto Plan(
-    ScopeManager &sm, CompilerMetaData &meta) -> MatchPlan const&;
-
   /// A "case" diverges when nothing falls through it and every
   /// branch that can match diverges. Its type alone misses one in
   /// statement position, which is never typed "!".
@@ -101,23 +96,22 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
     ScopeManager &sm, CompilerMetaData &meta) -> bool override;
 
 private:
-  /// See "Plan". Not carried by "Clone": a copy is analysed afresh.
-  Shared<MatchPlan> _Plan;
+  /// What stage 7 worked out, replaced whole each time this is
+  /// analysed.
+  struct _ResolvedCase {
+    /// What the branches match, and do with the subject.
+    Shared<MatchPlan> Plan;
 
-  /// The subject's type, before any branch narrowed it, and its
-  /// hidden borrow ("pattern_solver::DeclareSubjectValue"), declared
-  /// before the branches compare it.
-  Shared<TypeAst> _SubjectType;
+    /// The type the branches agreed on ("case_utils::JoinBranches"),
+    /// as an ast and resolved, so neither inference nor codegen joins
+    /// them again. Null for a discarded "case", which joins nothing.
+    Shared<TypeAst> AgreedType;
+    Shared<TypeRef> AgreedRef;
+  } _Resolved;
 
-  /// The type the branches agreed on at stage 7 ("case_utils::JoinBranches"), as written and resolved, so neither
-  /// inference afterwards nor codegen joins the branches again. Null for a discarded "case", which joins nothing.
-  Shared<TypeAst> _AgreedType;
-  Shared<TypeRef> _AgreedRef;
-  Shared<VariableSymbol> _SubjectValue;
-
-  /// The subject as written, while "_SubjectLet" holds it and "Cond"
-  /// names that. Printed in place of "Cond", and analysed again from.
-  Unique<ExpressionAst> _WrittenCond;
+  /// The subject the branches match, analysed: a copy of "Cond", or
+  /// the name of "_SubjectLet". Null until stage 7.
+  Unique<ExpressionAst> _Subject;
 
   /// A subject that is no place, held by a hidden "$case" let in the
   /// "case"'s scope when a destructuring pattern takes it apart: each
@@ -126,7 +120,7 @@ private:
   /// condition's, so it is dropped where the subject was.
   Unique<LetStatementInitializedAst> _SubjectLet;
 
-  /// Hoist the subject into "_SubjectLet", if a pattern needs it.
+  /// Make "_Subject", hoisted into "_SubjectLet" if a pattern needs it.
   auto _HoistSubject(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Whether control can fall through every branch: from the plan once

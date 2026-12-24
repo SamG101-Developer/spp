@@ -1,11 +1,12 @@
 ---
 name: case-loop-record-agreed-type
 description: "case and loop record their branches'/exits' agreed type at stage 7, as TypeAst and TypeRef; InferTypeRef returns the TypeRef by identity"
-updated: 2026-12-06
+updated: 2026-12-24
 ---
 
 A `case`'s type is its branches' join (`case_utils::JoinBranches`), a loop's its `exit`s' and `else`'s
-(`type_join::TypeJoin`). Both are recorded at stage 7: `CaseExpressionAst::_AgreedType`/`_AgreedRef` and
+(`type_join::TypeJoin`). Both are recorded at stage 7: `CaseExpressionAst::_Resolved` (with
+the match plan, which its branches are handed as they are generated) and
 `LoopExpressionAst::_LoopExitTypeInfo`/`_LoopExitRef` (the loop's in the join's own `TypeScope`). `InferType` uses the
 record instead of joining again, but still works out the rest where it is asked: a `case` falling through is `Void`,
 one no path leaves is `!` (`Diverges` depends on the stage, [[diverges-depends-on-stage]]), and the missing-`else`
@@ -21,5 +22,5 @@ from `InferTypeRef` by identity with the `InferType` result rather than duplicat
 where work repeats: recording a closure's signature (2026-12-06) resolved in the same scope codegen already used,
 saved nothing measurable and added a clone fallback path, so it was reverted; the other "TypeAst resolved where
 read" sites (tuples, literals, declared types) were closed the same way. A
-`case` clone does not carry the record (it joins again), a loop clone does. Related:
+clone of either carries the record, and analysing it again replaces it. Related:
 [[ast-clone-carries-cached-analysis]].

@@ -51,7 +51,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
 
   /// Mark this access as a call's callee ("Vec::from(..)"), so a
   /// generic class named without arguments can be left for the call
-  /// to infer ("LeaveReceiverToCall"), as only the call has the arguments.
+  /// to infer ("PostfixExpressionAst::IsReceiverLeftToCall"), as only the call has the arguments.
   /// A fold's ("A::f(xs)..") is never left: each element is a call.
   auto MarkCalleeOfCall(const bool callee = true, const bool fold = false) -> void {
     _IsCalleeOfCall = callee;
@@ -59,12 +59,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
   }
   SPP_ATTR_NODISCARD auto IsCalleeOfCall() const -> bool { return _IsCalleeOfCall; }
   SPP_ATTR_NODISCARD auto IsCalleeOfFold() const -> bool { return _IsCalleeOfFold; }
-
-  /// Leave the receiver type, a generic class named without its
-  /// arguments, for the call ("overload_resolution::InferTemplateReceiver");
-  /// the call analyses this access again once it is written.
-  auto LeaveReceiverToCall(const bool left) -> void { _IsReceiverLeftToCall = left; }
-  SPP_ATTR_NODISCARD auto IsReceiverLeftToCall() const -> bool { return _IsReceiverLeftToCall; }
 
   /// Mark the type left-hand-side as written "Self" ("Self::f"), which its
   /// analysis replaces with the type it names: each class reads it as its
@@ -75,7 +69,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
 private:
   bool _IsCalleeOfCall = false;
   bool _IsCalleeOfFold = false;
-  bool _IsReceiverLeftToCall = false;
   bool _IsWrittenOnSelf = false;
 
   /// The type a type left-hand-side names, or the type it forwards

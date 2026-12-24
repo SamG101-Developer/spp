@@ -15,15 +15,9 @@ BinaryExpressionAst._OpenPackMoves T
 CaseExpressionAst.LoweredFromIsExpr L
 CaseExpressionAst.LoweredFromTryOperator L
 CaseExpressionAst.ValueDiscarded U
-CaseExpressionAst._AgreedRef T
-CaseExpressionAst._AgreedType T
-CaseExpressionAst._Plan T
+CaseExpressionAst._Resolved T
+CaseExpressionAst._Subject L
 CaseExpressionAst._SubjectLet L
-CaseExpressionAst._SubjectType T
-CaseExpressionAst._SubjectValue S
-CaseExpressionAst._WrittenCond L
-CaseExpressionBranchAst._CaseIndex T
-CaseExpressionBranchAst._CasePlan T
 CaseExpressionBranchAst._MappedPatFns L
 CasePatternVariantDestructureAst._MappedLet L
 CasePatternVariantDestructureObjectAst._CondSymbol S
@@ -147,6 +141,7 @@ ObjectInitializerArgumentGroupAst.InitType T
 ObjectInitializerAst.IsWritten O
 ObjectInitializerAst.Type T
 OperandRefAst.AnalysedIn X
+PostfixExpressionAst._LhsType T
 PostfixExpressionOperatorAst.Lhs U
 PostfixExpressionOperatorAst.WrittenOperand U
 PostfixExpressionOperatorEarlyReturnAst._TransformedExpr L
@@ -178,7 +173,6 @@ PostfixExpressionOperatorRuntimeMemberAccessAst._Owner T
 PostfixExpressionOperatorSliceAst._MappedFn L
 PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfCall U
 PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfFold U
-PostfixExpressionOperatorStaticMemberAccessAst._IsReceiverLeftToCall U
 PostfixExpressionOperatorStaticMemberAccessAst._IsWrittenOnSelf U
 PostfixExpressionOperatorStaticMemberAccessAst._LhsNsScope S
 PostfixExpressionOperatorStaticMemberAccessAst._LhsTypeSymbol S

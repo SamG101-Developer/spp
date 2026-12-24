@@ -11,7 +11,8 @@ opens a second set.
 Seen 2026-12-21 (open-bugs #62): a `case` destructuring pattern cloned the analysed subject. A resolved call's clone
 skips stage 7 outright (it carried what the call resolved to, `_Resolved` now), so a closure argument in it was never analysed there, while the
 clone's stage 8 still read it: a segfault, and a moved argument counted twice. Fixed by hoisting the subject
-(`CaseExpressionAst::_HoistSubject`), as `IsExpressionAst` already did.
+(`CaseExpressionAst::_HoistSubject`), as `IsExpressionAst` already did. Since E.4 (2026-12-24) a `case`'s `Cond` is
+never analysed: `_Subject`, a copy or the hoisted name, is, and is what `meta.CaseCondition` points at.
 
 **Why:** the clone carries some of the original's results and remakes others ([[ast-clone-carries-cached-analysis]]), so
 the two disagree. (Before 2026-12-24 a second set of scopes also put every later stage's scope walk out of step; scopes
