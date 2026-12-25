@@ -202,7 +202,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 //  with "Some(val=1_u64)" (E26).
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstSupPrototypeFunctionsAst,
-  DISABLED_test_valid_sup_prototype_functions_comp_parameter_inferred_through_an_object_argument, R"(
+  test_valid_sup_prototype_functions_comp_parameter_inferred_through_an_object_argument, R"(
   cls A[cmp o: Opt[U64]] { }
   sup [cmp n: U64] A[Some(val=n)] {
     !public

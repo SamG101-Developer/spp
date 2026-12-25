@@ -196,6 +196,20 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
         return InternCompKey(CompKey{.Kind = id->Kind, .Kids = std::move(elems)});
       }
 
+      // An object is its type and each attribute's value, both
+      // rewritten.
+      case CompKey::Part::Object: {
+        const auto type = RewriteTypeId(TypeIdOfWord(id->Type), subst, subst_id);
+        if (type == nullptr) { return nullptr; }
+        auto attrs = Vec<CompId>();
+        for (const auto attr : id->Kids) {
+          const auto value = RewriteCompId(attr, subst, subst_id);
+          if (value == nullptr) { return nullptr; }
+          attrs.push_back(value);
+        }
+        return InternCompKey(CompKey::OfObject(TypeIdWord(type), std::move(attrs)));
+      }
+
       // For the binary operator, rewrite the left- and
       // right-hand-side operands, and fold them with the
       // operator. Intern the result.
@@ -220,9 +234,7 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
 
   // A constant that cannot be read yet is read again next
   // time: its "sup" block may be attached by then.
-  const auto unevaluated = rewritten != nullptr and rewritten->Any([](CompKey const &part) {
-    return part.HasCall and IsConcreteCompId(&part);
-  });
+  const auto unevaluated = rewritten != nullptr and rewritten->Any([](CompKey const &part) { return part.IsUnread; });
   if (IsReadableCompId(rewritten) and not unevaluated) { memo.emplace(Pair<CompId, TypeId>{id, subst_id}, rewritten); }
   return rewritten;
 }

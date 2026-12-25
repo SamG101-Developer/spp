@@ -741,7 +741,7 @@ auto spp::analyse::scopes::TypeKey::PushCompPart(
   HasSelf = HasSelf or id->HasSelf;
   HasUnresolved = HasUnresolved or not IsReadableCompId(id);
   HasUnevaluated = HasUnevaluated
-    or id->Any([](CompKey const &part) { return part.HasCall and IsConcreteCompId(&part); });
+    or id->Any([](CompKey const &part) { return part.IsUnread; });
 }
 
 auto spp::analyse::scopes::TypeKey::PushArg(

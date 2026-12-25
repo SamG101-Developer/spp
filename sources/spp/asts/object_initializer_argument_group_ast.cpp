@@ -229,8 +229,11 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
   for (auto const &arg : GetNonAutoFillArgs()) {
     // The attribute the argument names, by its position in "all_attrs", which codegen places it by ("AttrIndex"); stage
     // 6 has rejected a name that is no attribute. Each attribute is shown from the class that declares it, which can
-    // be in another file than the initializer.
-    const auto matching = type_members::AttrIndicesOf(all_attrs, *arg->Name);
+    // be in another file than the initializer. One read back from an identity has its position already, as the name may
+    // be shared there.
+    const auto matching = not IsWritten and arg->AttrIndex.has_value()
+      ? Vec<std::size_t>{*arg->AttrIndex}
+      : type_members::AttrIndicesOf(all_attrs, *arg->Name);
     RaiseIf<SppAmbiguousMemberAccessError>(
       matching.size() > 1,
       ERR_ARGS(*spp::get<0>(all_attrs[matching[0]]), *spp::get<0>(all_attrs[matching[1]]), *this));
@@ -238,7 +241,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     auto const &[attr, attr_ref, attr_scope] = all_attrs[matching[0]];
 
     // Enforce visibility on the field being initialized.
-    {
+    if (IsWritten) {
       const auto scope = cls_sym->LinkedScope->NonGnScope;
       const auto sym = scope->FindVarSymbol(FromPtr(arg->Name.get()), true);
       visibility_utils::CheckTypeMemberVisibility(*sym, *arg->Name, *scope, sm, meta);

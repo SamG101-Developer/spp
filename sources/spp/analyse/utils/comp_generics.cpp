@@ -26,6 +26,7 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
+import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -54,6 +55,7 @@ use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, LiteralAst);
+use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts, ParenthesisedExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, CompilerStage);
@@ -62,24 +64,43 @@ namespace spp::analyse::utils::comp_generics {
   /// The constants "CompTimeResolutionGuard" holds.
   static thread_local spp::Set<VariableSymbol const*> resolving_constants;
 
-  /// The stage calls are evaluated in as they are keyed ("StartEvaluatingKeys"): none before the "sup" blocks are
-  /// attached, as a call resolves its function through them.
-  static auto evaluating_stage = spp::asts::meta::CompilerStage::kNone;
+  /// The stage the compile is in ("StartEvaluatingKeys"), which says what a key can read: an object once the "sup"
+  /// blocks are attached, and a call, which resolves its function through them, once bodies are analysed.
+  static auto current_stage = spp::asts::meta::CompilerStage::kNone;
+
+  /// Off while a key is asked for what it names only ("IsOpen").
+  static auto is_evaluating = true;
 }
 
 auto spp::analyse::utils::comp_generics::StartEvaluatingKeys(
   const CompilerStage stage) -> void {
-  evaluating_stage = stage;
+  current_stage = stage;
 }
 
 auto spp::analyse::utils::comp_generics::IsEvaluatingKeys() -> bool {
-  return evaluating_stage >= CompilerStage::kAnalyseSemantics;
+  return is_evaluating and current_stage >= CompilerStage::kAnalyseSemantics;
+}
+
+auto spp::analyse::utils::comp_generics::CanAnalyseKeys() -> bool {
+  return current_stage >= CompilerStage::kPreAnalyseSemantics;
+}
+
+auto spp::analyse::utils::comp_generics::AnalyseKeyed(
+  ObjectInitializerAst const &object, Scope const &scope) -> Unique<ObjectInitializerAst> {
+  if (not CanAnalyseKeys()) { return nullptr; }
+  auto &at = const_cast<Scope&>(scope);
+  auto sm = ScopeManager(*at.Tree()).NewManagerAt(at);
+  auto meta = CompilerMetaData();
+  meta.CurrentStage = CompilerStage::kAnalyseSemantics;
+  auto analysed = AstClone(&object);
+  analysed->Stage7_AnalyseSemantics(sm, meta);
+  return analysed;
 }
 
 auto spp::analyse::utils::comp_generics::IsOpen(
   ExpressionAst const &value, Scope const &scope) -> bool {
   // Its key says, which need not be worked out as far as its value.
-  const auto _unevaluated = spp::utils::functions::ScopedAssign(evaluating_stage, CompilerStage::kNone);
+  const auto _unevaluated = spp::utils::functions::ScopedAssign(is_evaluating, false);
   return not scopes::IsClosedCompId(scope.CompIdOf(value));
 }
 
@@ -230,7 +251,7 @@ auto spp::analyse::utils::comp_generics::FoldCompCall(
   const auto id = sm.CurrentScope->CompIdOf(value);
   if (not scopes::IsConcreteCompId(id)) { return nullptr; }
   if (scopes::IsValueCompId(id)) { return sm.CurrentScope->CompAstOf(id); }
-  if (not id->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Op or part.HasCall; })) {
+  if (not id->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Op or part.IsUnread; })) {
     return nullptr;
   }
 

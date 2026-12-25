@@ -14,6 +14,8 @@ import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_resolution;
+import spp.asts.array_literal_explicit_elements_ast;
+import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.binary_expression_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
@@ -22,6 +24,7 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.literal_ast;
+import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.token_ast;
 import spp.asts.tuple_literal_ast;
@@ -218,8 +221,13 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // One that folds to a value ("1 + 2", "ct()") is that value from
   // here on ("Scope::FoldedCompAstOf"), checked against its type's
-  // bounds, and is not analysed.
-  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get())) {
+  // bounds, and is not analysed. An array, a tuple or an object is
+  // analysed whatever it folds to: each part has a type to meet.
+  const auto value = Unparenthesised(*CompVal.Get());
+  const auto has_parts = value->To<ArrayLiteralExplicitElementsAst>() != nullptr
+    or value->To<ArrayLiteralRepeatedElementAst>() != nullptr or value->To<TupleLiteralAst>() != nullptr
+    or value->To<ObjectInitializerAst>() != nullptr;
+  if (not has_parts and analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get())) {
     if (auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal.Get()); folded != nullptr) {
       if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
         lit->ValidateBounds(*CompVal.Get());

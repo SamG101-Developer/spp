@@ -132,6 +132,7 @@ ModulePrototypeAst.Owner K
 ObjectInitializerArgumentAst.AttrIndex T
 ObjectInitializerArgumentAst.IsCompilerGenerated L
 ObjectInitializerArgumentGroupAst.InitType T
+ObjectInitializerArgumentGroupAst.IsWritten O
 ObjectInitializerAst.IsWritten O
 ObjectInitializerAst.Type T
 OperandRefAst.AnalysedIn X

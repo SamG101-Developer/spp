@@ -38,7 +38,7 @@ namespace spp::analyse::scopes {
     /// A large set of possible types of a comp, which might require certain
     /// behaviour and handling.
     enum class Part : std::uint8_t {
-      Value, Param, Pack, Op, Opaque, Member, Tuple, Array
+      Value, Param, Pack, Op, Opaque, Member, Tuple, Array, Object
     };
 
     /// The kind is on the node because the node takes part in the tree itself,
@@ -53,22 +53,25 @@ namespace spp::analyse::scopes {
     std::uint64_t ParamId = 0;
 
     /// "Pack", "Tuple", "Array": the elements; "Op": the two operands; "Opaque": each
-    /// comp parameter its spelling names, in order. Each is interned
+    /// comp parameter its spelling names, in order; "Object": each attribute's
+    /// value, in the order the class declares them. Each is interned
     /// with "InternCompKey", as a type key's nested types are, so a node's
     /// equality and hash read one pointer per part rather than walking the
     /// parts.
     Vec<CompKey const*> Kids;
 
     /// "Member": the type the constant is named through, as its "TypeId"'s
-    /// word.
+    /// word; "Object": the type it is of.
     std::uint64_t Type = 0;
 
     /// "Opaque": each type its spelling names, in order, as its "TypeId"'s word.
     Vec<std::uint64_t> Types;
 
-    /// "Opaque": whether it is a call, or holds one: a value only once it is evaluated, which keying it does as soon as
-    /// it names nothing open ("comp_generics::EvaluateKeyed").
-    bool HasCall = false;
+    /// "Opaque": whether it was keyed before it could be read: a call
+    /// naming nothing open, which is what it evaluates to
+    /// ("comp_generics::EvaluateKeyed"), or an object, which is its
+    /// attributes ("comp_generics::AnalyseKeyed").
+    bool IsUnread = false;
 
     /// "Member": the constant's name, by its interned id.
     spp::utils::InternedId Name = spp::utils::InternedId::Empty;
@@ -118,10 +121,10 @@ namespace spp::analyse::scopes {
     /// names different values in different places ("own(k)", for each "k" and each "own").
     static auto OfOpaque(
       const StrView spelling, Vec<CompKey const*> comps = {}, Vec<std::uint64_t> types = {},
-      const bool has_call = false) -> CompKey {
+      const bool is_unread = false) -> CompKey {
       return {
         .Kind = Part::Opaque, .Text = Str(spelling), .Kids = std::move(comps), .Types = std::move(types),
-        .HasCall = has_call};
+        .IsUnread = is_unread};
     }
 
     /// A comp pack's list of interned elements.
@@ -138,6 +141,11 @@ namespace spp::analyse::scopes {
     /// copies.
     static auto OfArray(Vec<CompKey const*> elems) -> CompKey {
       return {.Kind = Part::Array, .Kids = std::move(elems)};
+    }
+
+    /// An object: its type, and the value of every attribute, one left out as its default.
+    static auto OfObject(const std::uint64_t type, Vec<CompKey const*> attrs) -> CompKey {
+      return {.Kind = Part::Object, .Kids = std::move(attrs), .Type = type};
     }
 
     /// The binary expression where its two operands are stored as kids and the
@@ -175,7 +183,8 @@ namespace spp::analyse::scopes {
     /// parts are interned, so the same parts are the same pointers.
     auto operator==(CompKey const &that) const -> bool {
       return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
-        and Type == that.Type and Types == that.Types and Name == that.Name and Val == that.Val;
+        and Type == that.Type and Types == that.Types and IsUnread == that.IsUnread and Name == that.Name
+        and Val == that.Val;
     }
   };
 

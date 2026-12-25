@@ -12,6 +12,6 @@
 - [Generic leak into shared instantiations](generic-leak-shared-instantiations.md) — ancestor sweep gone (H18)
 - [Self type resolution](spp-self-type-resolution.md) — Self is stage 3; ~14 sites can't fold into FqName; FqName drops the convention (#54)
 - [Comp keys fold by intrinsics](comp-key-folds-by-intrinsics.md) — FoldBinaryOp op table; key refuses what the call raises (E90/E91)
-- [Comp key structural parts](comp-key-structural-parts.md) — no part = Opaque: spelling plus what it names, substituted; a closed call is its value from stage 7; objects never bind a pattern
+- [Comp key structural parts](comp-key-structural-parts.md) — no part = Opaque (spelling + what it names); a closed call is its value from stage 7; an object is its type + every attribute
 - [Aliased constraint scopes after the sweep](aliased-constraint-scope-after-sweep.md) — at stage 4 an alias links its target's template; generic constraint scopes read via TypeRef::Of in SweepSuperScopes
 - [Alias params read on demand](alias-params-read-on-demand.md) — an alias inheriting params is read early (ReadTargetEarly) by an alias reading it first; was E73 by order

@@ -322,7 +322,9 @@ auto spp::analyse::scopes::Unify(sc::CompId given, sc::CompId declared, Ctx &ctx
   if (declared->Kind == sc::CompKey::Part::Param) { return Bind(declared->ParamId, given, ctx); }
   const auto both = [&](const sc::CompKey::Part kind) { return declared->Kind == kind and given->Kind == kind; };
   if (both(sc::CompKey::Part::Pack)) { return UnifyList(given->Kids, declared->Kids, ctx); }
-  if (both(sc::CompKey::Part::Tuple) or both(sc::CompKey::Part::Array)) {
+  if (both(sc::CompKey::Part::Object)
+    and not Unify(sc::TypeIdOfWord(given->Type), sc::TypeIdOfWord(declared->Type), ctx)) { return false; }
+  if (both(sc::CompKey::Part::Tuple) or both(sc::CompKey::Part::Array) or both(sc::CompKey::Part::Object)) {
     if (declared->Kids.size() != given->Kids.size()) { return false; }
     for (auto i = 0uz; i < declared->Kids.size(); ++i) {
       if (not Unify(given->Kids[i], declared->Kids[i], ctx)) { return false; }

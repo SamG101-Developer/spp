@@ -13,6 +13,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.operator_desugaring;
+import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.array_literal_explicit_elements_ast;
@@ -28,6 +29,11 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
+import spp.asts.object_initializer_argument_ast;
+import spp.asts.object_initializer_argument_group_ast;
+import spp.asts.object_initializer_argument_keyword_ast;
+import spp.asts.object_initializer_argument_shorthand_ast;
+import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -249,6 +255,10 @@ namespace spp::analyse::scopes {
   /// A value with no part of its own ("f(n)", "Some(val=n)"), keyed as its spelling and what that names, with the value
   /// recorded under it: the only way back to it ("Scope::CompAstOf"). A call naming nothing open is its result.
   static auto RecordedOpaque(ExpressionAst const &expr, Scope const &scope) -> CompKey;
+
+  /// An object ("Some(val=n)") as its type and attributes ("CompKey::OfObject"), and the zero of a number or "Bool"
+  /// ("U32()") as that value. None before it can be analysed, or for one of a type still open ("T()").
+  static auto ObjectCompKey(spp::asts::ObjectInitializerAst const &object, Scope const &scope) -> Opt<CompKey>;
 
   /// The "cmp" constant "expr" names, by name or through its namespace ("k", "ns::k"), followed through a "use" to
   /// its target; none for anything else.
@@ -697,6 +707,7 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
   auto comps = Vec<CompId>();
   auto types = Vec<std::uint64_t>();
   auto has_call = false;
+  auto reads_object = false;
   ignore = AnyCompPart(
     *read,
     [&](spp::asts::IdentifierAst const &name) {
@@ -712,13 +723,17 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
     },
     [&](ExpressionAst const &part) {
       has_call = has_call or spp::asts::IsFuncCall(part) or part.To<spp::asts::UnaryExpressionAst>() != nullptr;
+      reads_object = reads_object or part.To<spp::asts::ObjectInitializerAst>() != nullptr
+        or IsRuntimeMemberAccess(part);
       return false;
     });
-  auto key = CompKey::OfOpaque(text, std::move(comps), std::move(types), has_call);
+  auto key = CompKey::OfOpaque(text, std::move(comps), std::move(types));
+  key.IsUnread = (has_call and IsConcreteCompId(InternCompKey(CompKey(key))))
+    or (reads_object and not utils::comp_generics::CanAnalyseKeys());
   const auto id = InternCompKey(CompKey(key));
 
   // A call naming nothing open is what it evaluates to.
-  if (has_call and IsConcreteCompId(id)) {
+  if (has_call and key.IsUnread) {
     if (const auto value = utils::comp_generics::EvaluateKeyed(id, *read, scope); value != nullptr) {
       return RawCompKey(*value, scope);
     }
@@ -730,6 +745,39 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
     OpaqueValues().emplace(id, OpaqueValue{read, where});
   }
   return key;
+}
+
+auto spp::analyse::scopes::ObjectCompKey(
+  spp::asts::ObjectInitializerAst const &object, Scope const &scope) -> Opt<CompKey> {
+  // One whose own type names it ("cls A { b: B[A()] }") has no end to its attributes, so is its spelling inside itself.
+  static auto reading = Set<Pair<CompId, Scope const*>>();
+  const auto entry = spp::utils::functions::ScopedInsert(
+    reading, {InternCompKey(CompKey::OfOpaque(object.ToString())), &scope});
+  if (not entry.Inserted()) { return Nullopt; }
+
+  const auto key_of = [&scope](spp::asts::ObjectInitializerAst const &read) -> Opt<CompKey> {
+    const auto type = scope.TypeIdOf(*read.Type.Get());
+    const auto ref = type != nullptr ? TypeRef::FindOrMake(type, scope) : TypeRef();
+    if (ref.Symbol == nullptr or ref.Symbol->IsGn() or ref.Symbol->IsBareTemplate()) { return Nullopt; }
+
+    // The zero of a type written with literals is the literal.
+    if (auto zero = utils::comp_time_intrinsics::ZeroKeyOf(ref, scope); zero.has_value()) { return zero; }
+
+    // Every attribute's value, by the attribute it fills. One without all of them is not analysed yet.
+    auto attrs = Vec<CompId>(utils::type_members::GetAllAttrs(*ref.Symbol).size(), nullptr);
+    for (auto const &arg : read.ArgGroup->Args) {
+      // What an "..other" supplies is in the arguments made from it.
+      const auto shorthand = arg->To<spp::asts::ObjectInitializerArgumentShorthandAst>();
+      if (shorthand != nullptr and shorthand->TokEllipsis != nullptr) { continue; }
+      if (not arg->AttrIndex.has_value() or *arg->AttrIndex >= attrs.size()) { return Nullopt; }
+      attrs[*arg->AttrIndex] = InternCompKey(RawCompKey(*arg->Val, scope));
+    }
+    if (genex::any_of(attrs, [](const CompId attr) { return attr == nullptr; })) { return Nullopt; }
+    return CompKey::OfObject(TypeIdWord(type), std::move(attrs));
+  };
+  if (auto key = key_of(object); key.has_value()) { return key; }
+  const auto analysed = utils::comp_generics::AnalyseKeyed(object, scope);
+  return analysed != nullptr ? key_of(*analysed) : Nullopt;
 }
 
 auto spp::analyse::scopes::ConstantNamedBy(ExpressionAst const &expr, Scope const &scope) -> VariableSymbol const* {
@@ -891,9 +939,29 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
     }
   }
 
+  // An attribute of an object ("k.b"): the value the object gives it, once the object is known.
+  if (const auto pf = expr.To<PostfixExpressionAst>(); pf != nullptr) {
+    const auto access = pf->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
+    if (access != nullptr and not access->ElementIndex().has_value()) {
+      const auto of = RawCompKey(*pf->Lhs, scope);
+      const auto owner = of.Kind == CompKey::Part::Object
+        ? TypeRef::FindOrMake(TypeIdOfWord(of.Type), scope)
+        : TypeRef();
+      if (owner.Symbol != nullptr) {
+        const auto named = utils::type_members::AttrIndicesOf(
+          utils::type_members::GetAllAttrs(*owner.Symbol), *access->Name);
+        if (named.size() == 1 and named[0] < of.Kids.size()) { return *of.Kids[named[0]]; }
+      }
+    }
+  }
+
+  // An object is its type and its attributes' values, once it is
+  // analysed: what infers the one, and fills in those left out.
+  if (const auto object = expr.To<ObjectInitializerAst>(); object != nullptr) {
+    if (auto key = ObjectCompKey(*object, scope); key.has_value()) { return std::move(*key); }
+  }
+
   // Anything else is its spelling ("x.f()").
-  // Todo: an object value ("Some(val=n)") has no part either, so a pattern never binds "n" from one
-  //  (".triages/docs_open/comp-object-keys.md").
   return RecordedOpaque(expr, scope);
 }
 
@@ -1799,6 +1867,26 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
       return MakeUnique<TupleLiteralAst>(nullptr, std::move(values), nullptr);
     }
 
+    // An object's attributes each by name, over its type.
+    case CompKey::Part::Object: {
+      const auto type_id = TypeIdOfWord(node.Type);
+      auto type = TypeAstOf(type_id);
+      auto const *const sym = TypeRef::FindOrMake(type_id, *this).Symbol;
+      if (type == nullptr or sym == nullptr) { return nullptr; }
+      const auto attrs = utils::type_members::GetAllAttrs(*sym);
+      if (attrs.size() != node.Kids.size()) { return nullptr; }
+      auto group = asts::ObjectInitializerArgumentGroupAst::NewEmpty();
+      for (auto i = 0uz; i < attrs.size(); ++i) {
+        auto value = CompAstOf(node.Kids[i]);
+        if (value == nullptr) { return nullptr; }
+        auto arg = MakeUnique<asts::ObjectInitializerArgumentKeywordAst>(
+          AstCloneShared(spp::get<0>(attrs[i])), nullptr, std::move(value));
+        arg->AttrIndex = i;
+        group->Args.emplace_back(std::move(arg));
+      }
+      return MakeUnique<asts::ObjectInitializerAst>(std::move(type), std::move(group));
+    }
+
     // For a binary expression, convert the two operands,
     // extract the operator token, and build the binary
     // expression back up.
@@ -1862,7 +1950,7 @@ auto spp::analyse::scopes::Scope::PartialTypeIdOf(TypeAst const &type) const -> 
 auto spp::analyse::scopes::Scope::HeadTypeId() const -> TypeId {
   if (_HeadTypeId != nullptr) { return _HeadTypeId; }
   const auto id = AstNode != nullptr ? TypeIdOf(*asts::AstName(*AstNode)) : nullptr;
-  if (id != nullptr and not id->HasUnresolved) { _HeadTypeId = id; }
+  if (id != nullptr and not id->HasUnresolved and not id->HasUnevaluated) { _HeadTypeId = id; }
   return id;
 }
 

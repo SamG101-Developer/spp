@@ -113,7 +113,7 @@ namespace spp::analyse::scopes {
     /// it (its enclosing type) or a binding of 0. Not one of the parameters a key names ("ParamsNamedBy").
     bool HasSelf = false;
 
-    /// Whether any part is a call keyed before calls could be evaluated ("CompKey::HasCall"): it keys as its value once
+    /// Whether any part was keyed before it could be read ("CompKey::IsUnread"): it keys as its value once
     /// they can, so what this names is not settled.
     bool HasUnevaluated = false;
 

@@ -34,9 +34,9 @@ auto spp::analyse::scopes::MemberUnresolved(
 auto spp::analyse::scopes::Summarise(
   CompKey &node) -> void {
   // Its own parameter, the parameters and "Self" of the type
-  // a constant is named through, then each part's, in order.
+  // a constant is named through or an object is of, then each part's, in order.
   if (node.Kind == CompKey::Part::Param) { node.Named.CompParams.push_back(node.ParamId); }
-  if (node.Kind == CompKey::Part::Member) {
+  if (node.Kind == CompKey::Part::Member or node.Kind == CompKey::Part::Object) {
     const auto owner = TypeIdOfWord(node.Type);
     node.Named.Add(ParamsNamedBy(owner));
     node.HasSelf = owner->HasSelf;
@@ -148,13 +148,14 @@ auto spp::analyse::scopes::CompElementOf(
 
 auto spp::analyse::scopes::IsValueCompId(
   const CompId id) -> bool {
-  // If all the parts of a comp id are values, tuples, arrays or
-  // packs, then the comp id can be considered a comp value.
+  // If all the parts of a comp id are values, tuples, arrays,
+  // objects or packs, then the comp id can be considered a comp value.
   return id != nullptr and not id->Any([](CompKey const &part) {
     return part.Kind != CompKey::Part::Value
       and part.Kind != CompKey::Part::Pack
       and part.Kind != CompKey::Part::Tuple
-      and part.Kind != CompKey::Part::Array;
+      and part.Kind != CompKey::Part::Array
+      and part.Kind != CompKey::Part::Object;
   });
 }
 
@@ -180,12 +181,11 @@ auto spp::analyse::scopes::IsConcreteCompId(
 auto spp::analyse::scopes::IsReadableCompId(
   const CompId id) -> bool {
   // A readable comp id is a comp id that doesn't have any
-  // unresolved parts. It can have generic parts however. A call
-  // naming nothing open is its spelling until calls can be
-  // evaluated, and out of date from then on.
+  // unresolved parts. It can have generic parts however. One
+  // keyed before it could be read is out of date once it can be.
   return id != nullptr and not id->Any([](CompKey const &part) {
     return (part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Name))
-      or (part.HasCall and IsConcreteCompId(&part) and utils::comp_generics::IsEvaluatingKeys());
+      or (part.IsUnread and utils::comp_generics::IsEvaluatingKeys());
   });
 }
 

@@ -34,6 +34,10 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
   /// resolved for stage 7.
   Shared<TypeAst> InitType;
 
+  /// The object initializer's own ("ObjectInitializerAst::IsWritten"): one the compiler built, as from an identity,
+  /// may name attributes that cannot be named where it is.
+  bool IsWritten = false;
+
   static auto NewEmpty() -> Unique<ObjectInitializerArgumentGroupAst>;
 
   ObjectInitializerArgumentGroupAst(

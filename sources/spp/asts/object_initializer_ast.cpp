@@ -189,6 +189,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
   const auto _meta_guard = MetaGuard(meta);
   Type.ResolveAs(type);
   ArgGroup->InitType = type;
+  ArgGroup->IsWritten = IsWritten;
   ArgGroup->Stage7_AnalyseSemantics(sm, meta);
 }
 

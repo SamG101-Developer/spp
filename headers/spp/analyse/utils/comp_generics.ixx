@@ -20,6 +20,7 @@ use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentGroupAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
+use(spp::asts, struct ObjectInitializerAst);
 use(spp::asts, struct TypeAst);
 use_alias(spp::analyse::scopes, CompId);
 use_alias(spp::analyse::scopes, TypeId);
@@ -74,11 +75,20 @@ namespace spp::analyse::utils::comp_generics {
   SPP_EXP_FUN auto FoldCompCall(
     ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
 
-  /// Evaluate calls as they are keyed from "stage" on ("EvaluateKeyed").
+  /// The compile has reached "stage", which says what a key can read ("IsEvaluatingKeys", "CanAnalyseKeys").
   SPP_EXP_FUN auto StartEvaluatingKeys(CompilerStage stage) -> void;
 
   /// Whether calls are evaluated as they are keyed yet.
   SPP_EXP_FUN auto IsEvaluatingKeys() -> bool;
+
+  /// Whether an object can be analysed as it is keyed yet
+  /// ("AnalyseKeyed"): once the "sup" blocks are attached.
+  SPP_EXP_FUN auto CanAnalyseKeys() -> bool;
+
+  /// An analysed copy of "object", keyed in "scope", which knows its
+  /// whole type and every attribute's value; null before
+  /// "CanAnalyseKeys".
+  SPP_EXP_FUN auto AnalyseKeyed(ObjectInitializerAst const &object, Scope const &scope) -> Unique<ObjectInitializerAst>;
 
   /// Whether "value" names a parameter with no value where it is read, or a constant that cannot be read yet. Nothing is
   /// evaluated to say so.

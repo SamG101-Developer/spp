@@ -7,7 +7,9 @@ import spp.asts.meta.compiler_meta_data;
 import spp.utils.types;
 import std;
 
+use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct BooleanLiteralAst);
@@ -127,6 +129,10 @@ namespace spp::analyse::utils::comp_time_intrinsics {
   /// or anything but a literal.
   SPP_EXP_FUN auto ValueKeyOf(
     ExpressionAst const &lit) -> Opt<scopes::CompKey>;
+
+  /// The key of the zero of a sized number or "Bool" ("U32()"), as its literal's; none for any other type.
+  SPP_EXP_FUN auto ZeroKeyOf(
+    scopes::TypeRef const &type, scopes::Scope const &scope) -> Opt<scopes::CompKey>;
 
   /// A value key as the literal it is; null for any other part.
   SPP_EXP_FUN auto LiteralOf(
