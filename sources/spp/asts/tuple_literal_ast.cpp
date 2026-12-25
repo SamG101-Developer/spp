@@ -26,6 +26,7 @@ import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_aggregate;
+import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
@@ -192,16 +193,22 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
   // order, less any element carrying no value ("(Void, S32)"): it takes no
   // field, so each element's field is read off the layout's index map, as a
   // named attribute's is. A valueless element is still generated, for what it
-  // does.
+  // does. Each is coerced into the tuple's element type, as any slot is: a
+  // comp-time value's can be a variant's member ("cmp k = (n, 1)", where "n" is
+  // an "Opt[S32]").
   const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();
   const auto llvm_type = codegen::GetLlvmTypeOf(tuple_ref, ctx);
   SPP_ASSERT(llvm_type != nullptr and tuple_ref.Symbol != nullptr);
+  const auto elem_refs = tuple_ref.Symbol->TypeArgRefs();
+  SPP_ASSERT(elem_refs.size() == Elems.size());
   auto fields = Vec<Pair<unsigned, llvm::Value*>>();
   fields.reserve(Elems.size());
   for (auto i = 0uz; i < Elems.size(); ++i) {
     const auto elem_value = Elems[i]->Stage11_CodeGen(sm, meta, ctx);
     if (elem_value == nullptr or codegen::IsValuelessType(elem_value->getType())) { continue; }
-    fields.emplace_back(codegen::GetPhysicalFieldIndex(*tuple_ref.Symbol->LlvmInfo, i), elem_value);
+    fields.emplace_back(
+      codegen::GetPhysicalFieldIndex(*tuple_ref.Symbol->LlvmInfo, i), codegen::CoerceToSlot(
+        elem_value, elem_refs[i], Elems[i]->InferTypeRef(sm, meta), sm, "tuple.elem", ctx));
   }
 
   // A constant tuple where it can be one, else built in a stack slot.
@@ -218,6 +225,11 @@ auto spp::asts::TupleLiteralAst::EvaluateCompTime(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
   result->_InferredType = _InferredType;
   meta.CompTimeResult = std::move(result);
+}
+
+auto spp::asts::TupleLiteralAst::SettleType(
+  Shared<TypeAst> type) -> void {
+  _InferredType = std::move(type);
 }
 
 auto spp::asts::TupleLiteralAst::InferType(

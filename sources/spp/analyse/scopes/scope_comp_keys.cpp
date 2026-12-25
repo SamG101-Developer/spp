@@ -277,9 +277,7 @@ auto spp::analyse::scopes::ConstantNamedBy(ExpressionAst const &expr, Scope cons
 
 auto spp::analyse::scopes::ConstantCompKey(ExpressionAst const &expr, VariableSymbol const &constant, Scope const &scope) -> CompKey {
   thread_local auto keying = Set<VariableSymbol const*>();
-  auto const *const value = constant.CompTimeValue != nullptr
-    ? constant.CompTimeValue->To<ExpressionAst>()
-    : nullptr;
+  auto const *const value = constant.CompTimeValue.get();
   if (value == nullptr or constant.ScopeDefinedIn == nullptr or keying.contains(&constant)) {
     return RecordedOpaque(expr, scope);
   }

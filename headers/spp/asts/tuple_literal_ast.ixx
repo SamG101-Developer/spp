@@ -96,6 +96,10 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : LiteralAst {
     Vec<Shared<TypeAst>> &out, ExpressionAst &elem, ScopeManager &sm, CompilerMetaData &meta,
     bool strip_conventions = false) -> void;
 
+  /// Hold a value read back from its identity as "type"
+  /// ("comp_generics::SettleValueType").
+  auto SettleType(Shared<TypeAst> type) -> void;
+
 private:
   /// The type, built and analysed once in stage 7. Rebuilding it for every
   /// "InferType" analysed it again each time, codegen included, and re-decided

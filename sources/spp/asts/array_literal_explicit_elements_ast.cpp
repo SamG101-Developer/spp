@@ -133,6 +133,9 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
   // pre-defined array type could have been given, allowing a variant element
   // type to be used; otherwise just use the 0th element. Do an array type check
   // as the type->value check happens after value analysis.
+  // Todo: a call's argument, an object's attribute and an outer array's element
+  //  set no target ("pick([None, Some(val=1)])" is E1), see the
+  //  disabled "test_variant_array_literal_*" tests.
   const auto z_elem = Elems[0].get();
   const auto from_target = meta.AssignmentTargetType != nullptr and
     type_predicates::IsTypeArray(
@@ -217,6 +220,11 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::EvaluateCompTime(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
   result->_InferredType = _InferredType;
   meta.CompTimeResult = std::move(result);
+}
+
+auto spp::asts::ArrayLiteralExplicitElementsAst::SettleType(
+  Shared<TypeAst> type) -> void {
+  _InferredType = std::move(type);
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::InferType(

@@ -87,6 +87,10 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralExplicitElementsAst final :
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
+  /// Hold a value read back from its identity as "type"
+  /// ("comp_generics::SettleValueType").
+  auto SettleType(Shared<TypeAst> type) -> void;
+
 private:
   /// The generically substituted array type, built and analysed once in stage
   /// 7. Cached for all uses within this class, prevents re-analysis, etc.

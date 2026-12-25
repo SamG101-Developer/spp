@@ -471,6 +471,31 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// An array literal takes its element type from the slot it lands in.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSlotCoercions,
+  DISABLED_test_variant_array_literal_as_an_argument, R"(
+  fun f(n: [Opt[S32]; 2_uz]) -> Void { }
+  fun g() -> Void { f([None, Some(val=1)]) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSlotCoercions,
+  DISABLED_test_variant_array_literal_as_an_attribute, R"(
+  cls H { a: [Opt[S32]; 2_uz] }
+  fun g() -> Void {
+    let h = H(a=[None, Some(val=1)])
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSlotCoercions,
+  DISABLED_test_variant_array_literal_in_an_array, R"(
+  fun g() -> Void {
+    let k: [[Opt[S32]; 2_uz]; 2_uz] = [[None, Some(val=1)], [Some(val=2), None]]
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestSlotCoercions,
   test_variant_members_nested_in_tuples_and_arrays, R"(

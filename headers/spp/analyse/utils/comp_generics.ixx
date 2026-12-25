@@ -113,6 +113,14 @@ namespace spp::analyse::utils::comp_generics {
     ExpressionAst &value, Opt<Scope&> scope, ScopeManager &sm, CompilerMetaData &meta, bool analyse = false)
     -> Unique<ExpressionAst>;
 
+  /// Give a value read back from its identity ("Scope::CompAstOf")
+  /// the type of "holder", which holds it: an identity says what a
+  /// tuple's or an array's elements are, not what they are held as,
+  /// so "[None, Some(val=1)]" reads back typed by its first element.
+  /// Its elements get theirs from it in turn.
+  SPP_EXP_FUN auto SettleValueType(
+    ExpressionAst &value, VariableSymbol const &holder, Scope const &scope) -> void;
+
   /// The constant "sym" ("k", "ns::k", "Self::k") evaluated into "meta->CompTimeResult", read where "in" is (where it
   /// is declared): analysed first if stage 7 has not reached it. One with no value, or whose value reaches it again
   /// ("cmp a = b", "cmp b = a", "cmp a = Self::b"), has nothing to resolve to: an error at "at".

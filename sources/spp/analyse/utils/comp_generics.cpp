@@ -14,8 +14,10 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.operator_desugaring;
+import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
+import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.cmp_statement_ast;
@@ -26,11 +28,14 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
+import spp.asts.object_initializer_argument_ast;
+import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
+import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.unary_expression_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -53,10 +58,12 @@ use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, GenericArgumentGroupAst);
 use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, IdentifierAst);
+use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, LiteralAst);
 use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts, ParenthesisedExpressionAst);
+use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, CompilerStage);
 
@@ -82,6 +89,61 @@ namespace spp::analyse::utils::comp_generics {
 
   /// Off while a key is asked for what it names only ("IsOpen").
   static auto is_evaluating = true;
+
+  /// "SettleValueType", for a value held in a slot of "slot".
+  static auto SettleTypeInSlot(
+    ExpressionAst &value, TypeRef const &slot, Scope const &scope) -> void;
+}
+
+auto spp::analyse::utils::comp_generics::SettleTypeInSlot(
+  ExpressionAst &value, TypeRef const &slot, Scope const &scope) -> void {
+  // An object says its own type, so gives each attribute's. One
+  // keyed before it could be analysed ("RecordedOpaque") does not
+  // know its attributes yet: analysing it types what it holds.
+  if (auto const *const obj = value.To<ObjectInitializerAst>(); obj != nullptr) {
+    const auto type = obj->Type.In(scope);
+    if (type.Symbol == nullptr) { return; }
+    const auto attrs = type_members::GetAllAttrs(*type.Symbol);
+    for (auto const &arg : obj->ArgGroup->Args) {
+      if (not arg->AttrIndex.has_value()) { return; }
+      SettleTypeInSlot(*arg->Val, spp::get<1>(attrs[*arg->AttrIndex]), scope);
+    }
+    return;
+  }
+
+  // A tuple or an array has the slot's type. In a variant slot it
+  // is the member of its own shape: with no one such member, it
+  // stays typed by its elements.
+  auto *const tup = value.To<TupleLiteralAst>();
+  auto *const arr = value.To<ArrayLiteralExplicitElementsAst>();
+  if ((tup == nullptr and arr == nullptr) or slot.Symbol == nullptr) { return; }
+  auto const &elems = tup != nullptr ? tup->Elems : arr->Elems;
+  const auto fits = [&](TypeRef const &type) {
+    const auto same_kind = tup != nullptr
+      ? type_predicates::IsTypeTuple(type, scope)
+      : type_predicates::IsTypeArray(type, scope);
+    return same_kind and type_members::IndexBoundOf(type, scope) == elems.size();
+  };
+  auto types = type_predicates::IsTypeVariant(slot, scope)
+    ? type_members::VariantMemberRefs(slot, scope)
+    : Vec<TypeRef>{slot};
+  std::erase_if(types, [&](TypeRef const &type) { return not fits(type); });
+  if (types.size() != 1) { return; }
+
+  if (tup != nullptr) { tup->SettleType(types[0].AstIn(scope)); }
+  else { arr->SettleType(types[0].AstIn(scope)); }
+  for (auto i = 0uz; i < elems.size(); ++i) {
+    SettleTypeInSlot(*elems[i], type_members::GetNthTypeOfIndexableType(i, types[0], scope), scope);
+  }
+}
+
+auto spp::analyse::utils::comp_generics::SettleValueType(
+  ExpressionAst &value, VariableSymbol const &holder, Scope const &scope) -> void {
+  // Most values are literals, which say their own type.
+  const auto has_parts = value.To<TupleLiteralAst>() != nullptr
+    or value.To<ArrayLiteralExplicitElementsAst>() != nullptr
+    or value.To<ObjectInitializerAst>() != nullptr;
+  if (has_parts) { SettleTypeInSlot(value, holder.TypeRefIn(scope), scope); }
 }
 
 auto spp::analyse::utils::comp_generics::SetKeyingStage(
@@ -123,7 +185,7 @@ auto spp::analyse::utils::comp_generics::ConstantCompId(
   VariableSymbol const &sym, Scope const &in) -> CompId {
   // Its value as written, unless that holds a call: its type can choose the overload ("cmp x: S32 = f()"), so the
   // constant is evaluated rather than its value on its own.
-  auto const &value = *sym.CompTimeValue->To<ExpressionAst>();
+  auto const &value = *sym.CompTimeValue;
   const auto has_call = type_predicates::AnyCompPart(
     value, nullptr, nullptr, [](ExpressionAst const &part) { return asts::IsFuncCall(part); });
   if (not has_call or not IsEvaluatingKeys() or CompTimeResolutionGuard::IsResolving(sym) or IsOpen(value, in)) {
@@ -200,8 +262,7 @@ auto spp::analyse::utils::comp_generics::FindCompMemberId(
 
   // Its value's identity, where it is declared, when that is a value all the way down ("scopes::IsValueCompId"); one
   // still naming a parameter or a constant, holding anything opaque, or not folding, keeps the member as its identity.
-  auto const *const value = var->CompTimeValue != nullptr ? var->CompTimeValue->To<ExpressionAst>() : nullptr;
-  if (value == nullptr) { return member; }
+  if (var->CompTimeValue == nullptr) { return member; }
   const auto value_id = ConstantCompId(*var, *decl);
   return scopes::IsValueCompId(value_id) ? value_id : member;
 }

@@ -15,6 +15,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.aliases;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_attachment;
@@ -822,6 +823,7 @@ auto spp::analyse::utils::monomorphization::CreateGnCompSymbol(
   auto sym = MakeShared<VariableSymbol>(
     name, std::move(type), sm.CurrentScope, VariableKind::GnCompArg, false, asts::utils::Visibility::kPublic);
   sym->CompTimeValue = std::move(bound);
+  comp_generics::SettleValueType(*sym->CompTimeValue, *sym, *sm.CurrentScope);
 
   // Its identity, keyed here once, as a type binding's link
   // is resolved where its argument is written: reading the
@@ -833,7 +835,7 @@ auto spp::analyse::utils::monomorphization::CreateGnCompSymbol(
   // spells and keys back to itself, so is kept as it is.
   const auto bound_id = scopes::IsPackCompId(value) or scopes::IsClosedCompId(value)
     ? value
-    : sm.CurrentScope->CompIdOf(*sym->CompTimeValue->To<ExpressionAst>());
+    : sm.CurrentScope->CompIdOf(*sym->CompTimeValue);
   sym->BoundCompId = scopes::IsReadableCompId(bound_id) ? bound_id : nullptr;
   return sym;
 }
@@ -909,7 +911,7 @@ auto spp::analyse::utils::monomorphization::BindInstance(
     for (auto const &arg : args) {
       if (arg.CompVal == nullptr) { continue; }
       const auto name = BindingCompName(arg);
-      const auto param = scope.FindVarSymbol(FromPtr(name.get()), true);
+      auto const *const param = scopes::FindGnCompParamById(arg.Slot);
       comp_syms.emplace_back(CreateGnCompSymbol(name, arg.CompVal, scope, sm, meta, FromPtr(param)));
     }
     for (auto const &sym : comp_syms) { RegisterGnCompSymbol(scope, sym); }

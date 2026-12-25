@@ -465,7 +465,7 @@ spp::analyse::scopes::VariableSymbol::VariableSymbol(
 
 spp::analyse::scopes::VariableSymbol::~VariableSymbol() = default;
 
-auto spp::analyse::scopes::VariableSymbol::OwnCompTimeValue() -> Ast* {
+auto spp::analyse::scopes::VariableSymbol::OwnCompTimeValue() -> ExpressionAst* {
   if (CompTimeValue != nullptr and CompTimeValue.use_count() > 1) {
     CompTimeValue = AstCloneShared(CompTimeValue.get());
   }
@@ -671,8 +671,7 @@ auto spp::analyse::scopes::VariableSymbol::IsImport() const -> bool {
 auto spp::analyse::scopes::VariableSymbol::BoundCompVal() const -> ExpressionAst* {
   // Only a comp generic carries a binding, and only once an
   // argument has been given for it.
-  if (Kind != VariableKind::GnCompArg or CompTimeValue == nullptr) { return nullptr; }
-  return CompTimeValue->To<ExpressionAst>();
+  return Kind == VariableKind::GnCompArg ? CompTimeValue.get() : nullptr;
 }
 
 auto spp::analyse::scopes::VariableSymbol::AsBound() const -> VariableSymbol const* {

@@ -26,6 +26,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.asts.utils.comp_value;
 import spp.codegen.llvm_alloca;
+import spp.codegen.llvm_coerce;
 import spp.lex.tokens;
 import spp.utils.ice;
 import llvm;
@@ -214,10 +215,12 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage11_CodeGen(
   IMPORT_UTILS;
 
   // The length, from the generic comp arg (always resolved by now), and the
-  // element, generated once and repeated into every slot. The array lowers to
-  // the llvm "[T x n]" type.
+  // element, generated once, coerced into the array's element type, and
+  // repeated into every slot. The array lowers to the llvm "[T x n]" type.
   const auto n = Size.Get()->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
-  const auto llvm_elem = Elem->Stage11_CodeGen(sm, meta, ctx);
+  const auto llvm_elem = codegen::CoerceToSlot(
+    Elem->Stage11_CodeGen(sm, meta, ctx), InferTypeRef(sm, meta).Symbol->TypeArgRef("T"),
+    Elem->InferTypeRef(sm, meta), sm, "array.repeated.elem", ctx);
   SPP_ASSERT(llvm_elem != nullptr);
   const auto llvm_arr_ty = llvm::ArrayType::get(llvm_elem->getType(), n);
 
@@ -299,9 +302,11 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::EvaluateCompTime(
   Elem->EvaluateCompTime(sm, meta);
   SPP_ASSERT(meta.CompTimeResult != nullptr);
 
-  // Wrap the compile-time array value.
-  meta.CompTimeResult = MakeUnique<ArrayLiteralRepeatedElementAst>(
+  // Wrap the compile-time array value. It keeps the type stage 7 settled on.
+  auto result = MakeUnique<ArrayLiteralRepeatedElementAst>(
     nullptr, std::move(meta.CompTimeResult), nullptr, AstClone(Size.Get()), nullptr);
+  result->_ArrayType = _ArrayType;
+  meta.CompTimeResult = std::move(result);
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::InferType(

@@ -7,7 +7,9 @@
 # declared from another. Another module's constants and function are imported with "use", one of a type only its
 # module declares (open bug 47: the import's type was spelled before the alias it named was resolved). The unit tests
 # only build, so a parameter read back as zero is only seen by running it (open bug 46: the constant was keyed by its
-# spelling, and its instance emitted the parameter as zero).
+# spelling, and its instance emitted the parameter as zero). An array or a tuple is read back at any depth as its
+# parameter's type: an identity says what the elements are, not what they are held as, so "[None, Some(val=5)]" was an
+# array of "None" (open bug 80).
 #
 #   tests/codegen/check-comp-args.sh [path/to/spp]
 
@@ -49,6 +51,61 @@ fun show(v: S32) -> Void {
     std::mem::ops::drop(s)
 }
 
+cmp opts: [Opt[S32]; 2_uz] = [None, Some(val=4)]
+cmp nested: [[Opt[S32]; 2_uz]; 2_uz] = [opts, opts]
+
+cls Holder {
+    !public os: [Opt[S32]; 2_uz]
+}
+
+cmp held: Holder = Holder(os=opts)
+
+fun show_opt(o: Opt[S32]) -> Void {
+    case o of {
+        is Some(val) { show(val) }
+        else { show(-1) }
+    }
+}
+
+fun show_opts[cmp n: [Opt[S32]; 2_uz]]() -> Void {
+    let x = n
+    show_opt(x.0)
+    show_opt(x.1)
+}
+
+fun show_pairs[cmp n: [(Opt[S32], S32); 2_uz]]() -> Void {
+    let x = n
+    let a = x.0
+    let b = x.1
+    show_opt(a.0)
+    show_opt(b.0)
+}
+
+fun show_nested[cmp n: [[Opt[S32]; 2_uz]; 2_uz]]() -> Void {
+    let x = n
+    let b = x.1
+    show_opt(b.0)
+    show_opt(b.1)
+}
+
+fun show_held[cmp h: Holder]() -> Void {
+    let x = h.os
+    show_opt(x.0)
+    show_opt(x.1)
+}
+
+cls Early[cmp n: [Opt[S32]; 2_uz]] { }
+
+sup [cmp n: [Opt[S32]; 2_uz]] Early[n] {
+    !public
+    fun second(&self) -> Void {
+        let x = n
+        show_opt(x.1)
+    }
+}
+
+fun of_early(e: &Early[[None, Some(val=3)]]) -> Void { e.second() }
+
 fun main() -> Void {
     show(with_cmp[k]())
     show(with_cmp[5]())
@@ -64,6 +121,13 @@ fun main() -> Void {
     let s = Str::from(n)
     std::console::println(&s)
     std::mem::ops::drop(s)
+    show_opts[[None, Some(val=5)]]()
+    show_opts[opts]()
+    show_pairs[[(None, 1), (Some(val=6), 2)]]()
+    show_nested[nested]()
+    show_held[held]()
+    let early = Early[[None, Some(val=3)]]()
+    of_early(&early)
 }
 SPP
 
@@ -79,6 +143,17 @@ read -r -d '' WANT <<'OUT'
 8
 42
 9
+-1
+5
+-1
+4
+-1
+6
+-1
+4
+-1
+4
+3
 OUT
 
 for mode in dev rel; do

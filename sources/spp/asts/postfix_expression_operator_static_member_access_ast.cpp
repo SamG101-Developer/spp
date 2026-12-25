@@ -272,6 +272,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::EvaluateCompTime
       if (const auto read = comp_generics::FindCompMemberId(owner_id, Name->NameId()); read != nullptr) {
         if (const auto value = sm.CurrentScope->CompAstOf(read);
           value != nullptr and value->To<LiteralAst>() != nullptr) {
+          comp_generics::SettleValueType(*value, *sym, *owner->LinkedScope);
           meta.CompTimeResult = AstClone(value.get());
           return;
         }

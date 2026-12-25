@@ -54,6 +54,7 @@ use_alias(spp::asts, AstClone);
 use_alias(spp::asts, BooleanLiteralAst);
 use_alias(spp::asts, CaseExpressionAst);
 use_alias(spp::asts, CaseExpressionBranchAst);
+use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -77,11 +78,11 @@ namespace spp::analyse::utils::case_utils {
   /// tuple, an array or an object. None when "value" does not have
   /// the field (it holds another member of a variant).
   static auto CompTimeValueAt(
-    Ast const &value, Vec<PathStep> const &path) -> Unique<Ast>;
+    ExpressionAst const &value, Vec<PathStep> const &path) -> Unique<ExpressionAst>;
 }
 
 auto spp::analyse::utils::case_utils::CompTimeValueAt(
-  Ast const &value, Vec<PathStep> const &path) -> Unique<Ast> {
+  ExpressionAst const &value, Vec<PathStep> const &path) -> Unique<ExpressionAst> {
   auto out = AstClone(&value);
   for (auto const &step : path) {
     if (step.K == PathStep::Kind::Payload) { continue; }
@@ -102,7 +103,7 @@ auto spp::analyse::utils::case_utils::CompTimeValueAt(
 }
 
 auto spp::analyse::utils::case_utils::BindSubjectCompTimeValue(
-  pattern_solver::MatchPlan const &plan, Ast const &value) -> void {
+  pattern_solver::MatchPlan const &plan, ExpressionAst const &value) -> void {
   // The subject's comptime value, and each test's value at its
   // path in it.
   SPP_ASSERT(plan.Subject != nullptr);

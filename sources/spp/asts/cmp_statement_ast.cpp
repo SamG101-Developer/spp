@@ -315,7 +315,7 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   // rather than for a value, so there is nothing to emit for it.
   // The same test that decides an instantiation is not concrete.
   const auto bound_val = generic_val != nullptr and generic_val->To<IdentifierAst>() == nullptr
-    ? static_cast<Ast*>(generic_val)
+    ? generic_val
     : value != nullptr
     ? var_sym->CompTimeValue.get()
     : nullptr;
@@ -353,10 +353,9 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   // type is settled; the value as written may not have been given
   // its target when it was first analysed. A comp generic parameter's
   // placeholder is its bound value ("true" into "Bool or S32"), likewise.
-  const auto generated = bound_val != nullptr ? bound_val->To<ExpressionAst>() : nullptr;
-  const auto coerced_val = generated != nullptr
+  const auto coerced_val = bound_val != nullptr
     ? codegen::CoerceToSlot(
-      val, Type.In(*sm.CurrentScope), generated->InferTypeRef(sm, meta), sm, "cmp.coerce", ctx)
+      val, Type.In(*sm.CurrentScope), bound_val->InferTypeRef(sm, meta), sm, "cmp.coerce", ctx)
     : val;
   ctx.InConstantContext = false;
 
