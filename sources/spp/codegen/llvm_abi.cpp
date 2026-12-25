@@ -277,7 +277,7 @@ auto spp::codegen::CExtendOf(llvm::Type const *type, const bool is_signed) -> ll
 }
 
 auto spp::codegen::AddCExtends(
-  const llvm::FunctionCallee callee, const bool is_signed) -> void {
+  llvm::FunctionCallee callee, const bool is_signed) -> void {
   const auto fn = llvm::dyn_cast<llvm::Function>(callee.getCallee());
   if (fn == nullptr) { return; }
   for (auto &arg : fn->args()) {
