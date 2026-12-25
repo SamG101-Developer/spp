@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.case_expression_ast;
-import spp.analyse.utils.type_join;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
@@ -13,7 +12,6 @@ import std;
 use_common(CaseExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
-use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 use(spp::asts, struct CaseExpressionBranchAst);
 use(spp::asts, struct InnerScopeExpressionAst);
 use(spp::asts, struct LetStatementInitializedAst);
@@ -97,18 +95,6 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
     ScopeManager &sm, CompilerMetaData &meta) -> bool override;
 
 private:
-  /// What stage 7 worked out, replaced whole each time this is
-  /// analysed.
-  struct _ResolvedCase {
-    /// What the branches match, and do with the subject.
-    Shared<MatchPlan> Plan;
-
-    /// The type the branches agreed on ("case_utils::JoinBranches"),
-    /// so neither inference nor codegen joins them again. No type
-    /// for a discarded "case", which joins nothing.
-    analyse::utils::type_join::AgreedType Agreed;
-  } _Resolved;
-
   /// The subject the branches match, analysed: a copy of "Cond", or
   /// the name of "_SubjectLet". Null until stage 7.
   Unique<ExpressionAst> _Subject;
@@ -125,5 +111,5 @@ private:
 
   /// Whether control can fall through every branch: from the plan once
   /// there is one, else unless the last branch is an "else".
-  SPP_ATTR_NODISCARD auto _FallsThrough() const -> bool;
+  SPP_ATTR_NODISCARD auto _FallsThrough(CompilerMetaData const &meta) const -> bool;
 };

@@ -12,7 +12,6 @@ BinaryExpressionAst._OpenPackMoves T
 CaseExpressionAst.LoweredFromIsExpr L
 CaseExpressionAst.LoweredFromTryOperator L
 CaseExpressionAst.ValueDiscarded U
-CaseExpressionAst._Resolved T
 CaseExpressionAst._Subject L
 CaseExpressionAst._SubjectLet L
 CaseExpressionBranchAst._MappedPatFns L

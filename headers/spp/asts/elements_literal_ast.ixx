@@ -10,7 +10,12 @@ import std;
 use_common(ElementsLiteralAst);
 
 GCC_BUGZILLA_127346_FORWARD_DECL_GLOBAL_FRAGMENT
+use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::asts, struct ArrayLiteralExplicitElementsAst);
+use(spp::asts, struct ArrayLiteralRepeatedElementAst);
+use(spp::asts, struct GenericArgumentAst);
+use(spp::asts, struct TupleLiteralAst);
 use(spp::asts, struct TypeAst);
 
 /// The base of the literals made of other expressions: "[a, b]", "[a; n]" and

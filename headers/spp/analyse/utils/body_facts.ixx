@@ -4,6 +4,7 @@ module;
 export module spp.analyse.utils.body_facts;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.type_join;
 import spp.asts.ast;
 import spp.asts.convention_ast;
 import spp.utils.ice;
@@ -27,6 +28,8 @@ use(spp::analyse::utils::body_facts, struct LogicalDrops);
 use(spp::analyse::utils::body_facts, struct LoopDrops);
 use(spp::analyse::utils::body_facts, class NodeSet);
 use(spp::analyse::utils::body_facts, struct ResolvedCall);
+use(spp::analyse::utils::body_facts, struct ResolvedCase);
+use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 
 /// What stages 7 and 8 work out about the nodes of a body, kept beside
 /// the body rather than on its nodes. A fact is found by the
@@ -198,6 +201,18 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
   Scope const *SpelledIn = nullptr;
 };
 
+/// What stage 7 decided about a "case".
+SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCase {
+  /// What the branches match, and do with the subject. Null while the
+  /// branches are being analysed.
+  Shared<MatchPlan> Plan = nullptr;
+
+  /// The type the branches agreed on ("case_utils::JoinBranches"), so
+  /// neither inference nor codegen joins them again. No type for a
+  /// discarded "case", which joins nothing.
+  type_join::AgreedType Agreed = {};
+};
+
 /// The facts of one body: a function's (each instantiation has its
 /// own), closures in it included. Reached through
 /// "CompilerMetaData::Facts".
@@ -216,6 +231,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   FactTable<JumpDrops> Jumps;
   FactTable<LogicalDrops> Logicals;
   FactTable<LoopDrops> Loops;
+  FactTable<ResolvedCase> Matches;
 
   /// What a closure drops at its end, and a fold after its calls.
   FactTable<Vec<drop_utils::OwnedValue>> Ends;
