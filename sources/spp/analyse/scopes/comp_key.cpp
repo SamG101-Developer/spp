@@ -154,6 +154,7 @@ auto spp::analyse::scopes::IsValueCompId(
   // objects or packs, then the comp id can be considered a comp value.
   return id != nullptr and not id->Any([](CompKey const &part) {
     return part.Kind != CompKey::Part::Value
+      and part.Kind != CompKey::Part::Literal
       and part.Kind != CompKey::Part::Pack
       and part.Kind != CompKey::Part::Tuple
       and part.Kind != CompKey::Part::Array

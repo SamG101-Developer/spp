@@ -899,3 +899,263 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let r = Rec()
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_char_constant_of_a_class_in_a_type_is_its_value, R"(
+  cls Own { }
+  sup Own { !public cmp aa: Char = 'p' }
+  cls N[cmp n: Char] { }
+  fun h(v: N[Own::aa]) -> Void { }
+
+  fun g() -> Void {
+    h(N['p']())
+    h(N[Own::aa]())
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_char_constant_of_a_class_in_a_type_another_value,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Own { }
+  sup Own { !public cmp aa: Char = 'p' }
+  cls N[cmp n: Char] { }
+  fun h(v: N[Own::aa]) -> Void { }
+
+  fun g() -> Void {
+    h(N['q']())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_object_constant_as_a_function_comp_argument_twice, R"(
+  cls Foo { !public a: U32 }
+  cls Hol { !public f: Foo }
+  cmp k: Foo = Foo(a=1_u32)
+  fun f[cmp p: Foo]() -> U32 { ret p.a }
+  fun h[cmp p: Hol]() -> U32 { ret p.f.a }
+
+  fun g() -> Void {
+    let a = f[k]()
+    let b = f[k]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_object_constant_inside_an_object_comp_argument, R"(
+  cls Foo { !public a: U32 }
+  cls Hol { !public f: Foo }
+  cmp k: Foo = Foo(a=1_u32)
+  fun f[cmp p: Foo]() -> U32 { ret p.a }
+  fun h[cmp p: Hol]() -> U32 { ret p.f.a }
+
+  fun g() -> Void {
+    let a = h[Hol(f=k)]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_a_function_comp_argument,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    f[x]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_a_keyword_comp_argument,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    f[p=x]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_a_type_comp_argument,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    let b = B[x]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_a_comp_argument_of_a_written_type,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    let b: B[x] = B[5_u32]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_a_comp_pack_element,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    fs[1_u32, x]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_an_object_comp_argument_attribute,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    ff[Foo(a=x)]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_a_tuple_comp_argument_element,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    ft[(1_u32, x)]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_a_parenthesised_comp_argument,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    f[(x)]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_variable_as_a_comp_argument_operand,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let x = 5_u32
+    f[x + 1_u32]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_runtime_attribute_as_a_comp_argument,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g() -> Void {
+    let o = Foo(a=5_u32)
+    f[o.a]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_function_parameter_as_a_comp_argument,
+  SppCompTimeConstantError, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+
+  fun g(x: U32) -> U32 { ret f[x]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_comp_names_as_a_function_comp_argument, R"(
+  cls Foo { !public a: U32 }
+  cls B[cmp n: U32] { }
+  fun f[cmp p: U32]() -> U32 { ret p }
+  fun fs[cmp ..ps: U32]() -> Void { }
+  fun ff[cmp p: Foo]() -> Void { }
+  fun ft[cmp p: (U32, U32)]() -> Void { }
+  cmp k: U32 = 4_u32
+
+  fun g[cmp n: U32]() -> U32 {
+    cmp l: U32 = 2_u32
+    ret f[n]() + f[n + k]() + f[k]() + f[l]()
+  }
+
+  fun h() -> Void { let a = g[3_u32]() }
+)");

@@ -588,13 +588,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
       *Lhs, *this, sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
   }
 
-  // Check the generic and function arguments, the latter
-  // knowing the target (whether it pins its borrows). A call
+  // Check the function arguments, which know the target (whether
+  // it pins its borrows); a generic one holds no memory. A call
   // resolved per pack length ("_ResolveOpenSpread") uses its
   // arguments as written: the spread pack is moved into it once,
   // whatever length it turns out to be; the per-length calls only
   // decided the overloads, and take nothing.
-  GnArgGroup->Stage8_CheckMemory(sm, meta);
   _Passed->CheckMemoryFor(*this, sm, meta);
 }
 

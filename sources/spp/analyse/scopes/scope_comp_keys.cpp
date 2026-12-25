@@ -164,7 +164,7 @@ auto spp::analyse::scopes::SelfOwnerIn(
 }
 
 auto spp::analyse::scopes::RecordedLiteral(ExpressionAst const &expr) -> CompKey {
-  const auto spelling = InternCompKey(CompKey::OfOpaque(expr.ToString()));
+  const auto spelling = InternCompKey(CompKey::OfLiteral(expr.ToString()));
   if (const auto hit = OpaqueIdentities().find(spelling); hit != OpaqueIdentities().end()) { return *hit->second; }
   auto identity = spelling;
   for (auto const &[id, value] : OpaqueValues()) {
@@ -534,9 +534,10 @@ auto spp::analyse::scopes::Scope::CompAstOf(const CompId id) const -> Unique<Exp
         std::move(lhs), MakeUnique<TokenAst>(0uz, *tok, lex::TokToString(*tok)), std::move(rhs));
     }
 
-    // The opaque expression don't have a conversion method,
+    // The opaque expression, or a literal kept by its spelling, don't have a conversion method,
     // so instead, use the static map to grab the value out,
     // and clone the correct target.
+    case CompKey::Part::Literal:
     case CompKey::Part::Opaque: {
       const auto hit = OpaqueValues().find(id);
       return hit != OpaqueValues().end() ? AstClone(hit->second.Expr.get()) : nullptr;

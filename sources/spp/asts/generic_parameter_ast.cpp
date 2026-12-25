@@ -107,15 +107,10 @@ auto spp::asts::AtomsOf(
 
 auto spp::asts::FindRuntimePart(
   ExpressionAst const &expr, Scope const &scope) -> Ast const* {
-  using analyse::scopes::VariableKind;
   auto found = static_cast<Ast const*>(nullptr);
   const auto runtime_name = [&](IdentifierAst const &name) {
-    auto const *const var = scope.FindVarSymbol(name);
-    const auto is_comp = var == nullptr
-      or var->Kind == VariableKind::GnCompParam or var->Kind == VariableKind::GnCompArg
-      or var->Kind == VariableKind::Constant or var->Kind == VariableKind::FnMock;
-    if (not is_comp) { found = &name; }
-    return not is_comp;
+    if (analyse::utils::comp_generics::IsRuntimeName(name, scope)) { found = &name; }
+    return found != nullptr;
   };
   const auto runtime_call = [&](ExpressionAst const &part) {
     if (not IsFuncCall(part)) { return false; }

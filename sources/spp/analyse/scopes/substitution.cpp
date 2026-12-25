@@ -153,6 +153,7 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
     switch (id->Kind) {
       // A value (literal) names nothing to substitute.
       case CompKey::Part::Value:
+      case CompKey::Part::Literal:
         return id;
 
       // An opaque expression is read with the substitution

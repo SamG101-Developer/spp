@@ -42,6 +42,10 @@ namespace spp::analyse::utils::comp_generics {
   SPP_EXP_FUN auto MemberCompId(
     TypeId owner, spp::utils::InternedId name, Opt<Scope const&> declared_in = Nullopt) -> CompId;
 
+  /// Whether "name" is a runtime variable in "scope": anything but a comp generic, a "cmp" constant or a function. One
+  /// that is not known there is not (naming it is an error of its own).
+  SPP_EXP_FUN auto IsRuntimeName(IdentifierAst const &name, Scope const &scope) -> bool;
+
   /// Whether a comp value needs the "sup" scopes attached before
   /// it can be typed: it is more than a bare literal or name. A
   /// literal is typed by its suffix and a name by its declaration,

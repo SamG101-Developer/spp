@@ -175,12 +175,6 @@ auto spp::asts::GenericArgumentGroupAst::Stage7_AnalyseSemantics(
   for (auto const &x : Args) { x->Stage7_AnalyseSemantics(sm, meta); }
 }
 
-auto spp::asts::GenericArgumentGroupAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Check the arguments for memory issues.
-  for (auto const &x : Args) { x->Stage8_CheckMemory(sm, meta); }
-}
-
 auto spp::asts::GenericArgumentGroupAst::At(
   const char *key) const -> GenericArgumentAst const* {
   // Find the keyword argument with the matching key. A type and a comp parameter cannot share a name, so neither can

@@ -106,6 +106,12 @@ auto spp::analyse::utils::comp_generics::AnalyseKeyed(
   return analysed;
 }
 
+auto spp::analyse::utils::comp_generics::IsRuntimeName(
+  IdentifierAst const &name, Scope const &scope) -> bool {
+  auto const *const sym = scope.FindVarSymbol(name);
+  return sym != nullptr and not sym->IsCompTime();
+}
+
 auto spp::analyse::utils::comp_generics::IsOpen(
   ExpressionAst const &value, Scope const &scope) -> bool {
   // Its key says, which need not be worked out as far as its value.

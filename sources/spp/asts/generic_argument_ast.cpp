@@ -12,7 +12,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.mem_utils;
+import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
@@ -140,19 +140,6 @@ auto spp::asts::GenericArgumentAst::Stage7_AnalyseSemantics(
   else { AnalyseCompVal(sm, meta); }
 }
 
-auto spp::asts::GenericArgumentAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  //
-  IMPORT_UTILS;
-
-  // Ensure a comp value isn't moved or partially moved
-  // (for all conventions). A type value holds no memory.
-  if (not IsCompArg()) { return; }
-  CompVal.Get()->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(
-    *CompVal.Get(), *CompVal.Get(), sm, meta);
-}
-
 auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
@@ -219,6 +206,15 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
 
 auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+
+  // A runtime name has no value to be an argument, wherever it is
+  // in one ("x", "(1, x)", "Foo(a=x)", "o.a").
+  ignore = type_predicates::AnyCompPart(*CompVal.Get(), [&sm](IdentifierAst const &name) {
+    RaiseIf<SppCompTimeConstantError>(comp_generics::IsRuntimeName(name, *sm.CurrentScope), ERR_ARGS(name));
+    return false;
+  });
+
   // One that folds to a value ("1 + 2", "ct()") is that value from
   // here on ("Scope::FoldedCompAstOf"), checked against its type's
   // bounds, and is not analysed. An array, a tuple or an object is

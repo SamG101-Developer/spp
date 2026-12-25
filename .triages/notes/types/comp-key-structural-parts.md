@@ -32,9 +32,10 @@ An `Opaque` key:
   where it is read (`SettledTypeId`, in `Scope::TypeIdOf`), not by each holder;
 - never binds a pattern's parameter, and doesn't normalise the literals in its spelling.
 
-A literal that is opaque itself (a char or string, or a float its type cannot hold) is the exception: `RecordedOpaque`
-keys it to the first recorded literal its AST `Equals`, so `'A'` and `'\x41'` are one identity (`OpaqueIdentities`).
-A literal's comp identity is therefore its `Equals`: changing one changes the other.
+A literal with no numeric value (a char or string, or a float its type cannot hold) is `Part::Literal`: a value, by its
+spelling, so a constant holding one keys as it (`Own::aa` is `'p'`). As `Opaque` it stayed a constant of its class, whose
+type was a false E109 (open-bugs #78). `RecordedLiteral` keys it to the first recorded literal its AST `Equals`, so `'A'`
+and `'\x41'` are one identity (`OpaqueIdentities`): changing a literal's `Equals` changes its comp identity.
 
 **Why:** a spelling is not a value, and the type system compares comp arguments by key.
 

@@ -38,7 +38,7 @@ namespace spp::analyse::scopes {
     /// A large set of possible types of a comp, which might require certain
     /// behaviour and handling.
     enum class Part : std::uint8_t {
-      Value, Param, Pack, Op, Opaque, Member, Tuple, Array, Object
+      Value, Param, Pack, Op, Opaque, Member, Tuple, Array, Object, Literal
     };
 
     /// The kind is on the node because the node takes part in the tree itself,
@@ -46,7 +46,7 @@ namespace spp::analyse::scopes {
     Part Kind = Part::Value;
 
     /// "Value": an [integer/float]'s type suffix; "Op": the operator ("+");
-    /// "Opaque": the spelling
+    /// "Opaque", "Literal": the spelling
     Str Text;
 
     /// "Param": the comp parameter's "ParamId"
@@ -117,6 +117,12 @@ namespace spp::analyse::scopes {
     /// "TypeId"'s word, and the constant's name.
     static auto OfMember(const std::uint64_t type, const spp::utils::InternedId name) -> CompKey {
       return {.Kind = Part::Member, .Type = type, .Name = name};
+    }
+
+    /// A literal that "Val" cannot hold (a char, a string): a value all the
+    /// same, by its spelling, which names nothing.
+    static auto OfLiteral(const StrView spelling) -> CompKey {
+      return {.Kind = Part::Literal, .Text = Str(spelling)};
     }
 
     /// The fallback for an expression with no part of its own: its spelling, and what that names, as one spelling

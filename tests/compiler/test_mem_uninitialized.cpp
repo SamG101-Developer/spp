@@ -245,7 +245,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestAstMemoryUninitialized,
   test_invalid_memory_uninitialized_symbol_in_generic_comp_argument_unnamed,
-  SppUninitializedMemoryUseError, R"(
+  SppCompTimeConstantError, R"(
   fun g[cmp n: Str]() -> Void { }
 
   fun f() -> Void {
@@ -257,7 +257,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestAstMemoryUninitialized,
   test_invalid_memory_uninitialized_symbol_in_generic_comp_argument_named,
-  SppUninitializedMemoryUseError, R"(
+  SppCompTimeConstantError, R"(
   fun g[cmp n: Str]() -> Void { }
 
   fun f() -> Void {
