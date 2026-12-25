@@ -882,7 +882,7 @@ auto spp::analyse::utils::drop_utils::OwnedBeforeWrite(
     or state.AstInitialization == nullptr) { return Nullopt; }
   if (state.MaybeInit.has_value()) { return Nullopt; }
 
-  const auto place = regions::PlaceOf(target, *sm.CurrentScope);
+  const auto place = regions::PlaceOf(target, *sm.CurrentScope, meta);
   if (not place.has_value()) { return Nullopt; }
 
   // A part moved on only some of the paths that met is gone on every path, as a
@@ -929,7 +929,7 @@ auto spp::analyse::utils::drop_utils::IsTemporary(
   // new value all the same, and only the borrow test below lets the call's result go.
   if (meta.InCompTimeValue) { return false; }
   const auto is_call = asts::IsFuncCall(expr);
-  if (not is_call and regions::PlaceOf(expr, *sm.CurrentScope).has_value()) { return false; }
+  if (not is_call and regions::PlaceOf(expr, *sm.CurrentScope, meta).has_value()) { return false; }
   const auto ref = expr.InferTypeRef(sm, meta);
   if (not ref.IsMoveOnly()) { return false; }
 

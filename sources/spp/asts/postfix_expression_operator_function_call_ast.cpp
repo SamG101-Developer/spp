@@ -138,14 +138,14 @@ spp::asts::PostfixExpressionOperatorFunctionCallAst::~PostfixExpressionOperatorF
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::PosStart() const -> std::size_t {
   // Use the generic argument group. A call the compiler makes has no
-  // brackets, so is where its first argument is: the receiver, once
-  // that is one ("Passed").
-  return not GnArgGroup->Args.empty() ? GnArgGroup->PosStart() : Passed().PosStart();
+  // brackets, so is where what it calls is.
+  if (not GnArgGroup->Args.empty()) { return GnArgGroup->PosStart(); }
+  return FnArgGroup->TokL == nullptr and Lhs != nullptr ? Lhs->PosStart() : FnArgGroup->PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::PosEnd() const -> std::size_t {
   // Use the fold or function argument group.
-  return Fold ? Fold->PosEnd() : Passed().PosEnd();
+  return Fold ? Fold->PosEnd() : FnArgGroup->PosEnd();
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Unique<Ast> {
@@ -733,11 +733,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
   // The target, declared into the module the call is emitted into (and declared at all first, for an instance only
   // this call reached: "FnOf").
-  const auto llvm_func = codegen::FnOf(*ResolvedProto(), sm, ctx);
+  const auto llvm_func = codegen::FnOf(*ResolvedProto(meta), sm, ctx);
 
   // The arguments have already been reordered to match the
   // parameters, so the two line up index for index.
-  auto llvm_func_args = _AdaptedArgs(*ResolvedProto(), llvm_func->getFunctionType(), sm, meta, ctx);
+  auto llvm_func_args = _AdaptedArgs(*ResolvedProto(meta), llvm_func->getFunctionType(), sm, meta, ctx);
 
   // A call through a "dyn" type: the receiver is "{data, vtable}"; "self" is the data pointer, and the function called
   // is the receiver's type's copy, in the method's slot of its vtable. The copy has the declared method's signature
@@ -758,7 +758,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // hint) is lowered here, not called. For example, "likely" doesn't even have
   // an llvm lowered body, it is a callsite modifier masquerading as a function
   // call.
-  if (const auto lowered = ResolvedProto()->Impl->To<FunctionImplementationLoweredAst>(); lowered != nullptr) {
+  if (const auto lowered = ResolvedProto(meta)->Impl->To<FunctionImplementationLoweredAst>(); lowered != nullptr) {
     if (const auto builtin = lowered->Builtin(); builtin != nullptr and builtin->CallSiteImpl) {
       return builtin->CallSiteImpl(llvm_func_args, ctx);
     }
@@ -766,7 +766,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
 
   // The callee's convention may take an argument in another form
   // than its value (a C struct through a copy, say).
-  auto const &callee_abi = codegen::AbiOf(*ResolvedProto());
+  auto const &callee_abi = codegen::AbiOf(*ResolvedProto(meta));
   callee_abi.AdaptArgs(*llvm_func, llvm_func_args, ctx);
 
   // Create the call instruction (a call returning Void cannot be given a name - llvm forbids naming void
@@ -1097,22 +1097,25 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Passed() const -> Func
   return _Passed != nullptr ? *_Passed : *FnArgGroup;
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::HasReceiver() const -> bool {
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::HasReceiver(
+  CompilerMetaData const &) const -> bool {
   return _Resolved.HasReceiver;
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IndirectCallee() const
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IndirectCallee(
+  CompilerMetaData const &) const
   -> Opt<Pair<ExpressionAst*, ConventionTag>> {
   if (not _Resolved.Indirect.has_value()) { return Nullopt; }
   return Pair<ExpressionAst*, ConventionTag>{Lhs, _Resolved.Indirect->Conv};
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsReceiverArg(
-  FunctionCallArgumentAst const &arg) const -> bool {
-  return HasReceiver() and not _Passed->Args.empty() and _Passed->Args.front().get() == &arg;
+  FunctionCallArgumentAst const &arg, CompilerMetaData const &meta) const -> bool {
+  return HasReceiver(meta) and not _Passed->Args.empty() and _Passed->Args.front().get() == &arg;
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ResolvedProto() const -> FunctionPrototypeAst* {
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ResolvedProto(
+  CompilerMetaData const &) const -> FunctionPrototypeAst* {
   return _Resolved.Proto;
 }
 
@@ -1120,8 +1123,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAsync() const -> boo
   return _IsAsync != nullptr;
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MakesHolder() const -> bool {
-  const auto target = ResolvedProto();
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MakesHolder(
+  CompilerMetaData const &meta) const -> bool {
+  const auto target = ResolvedProto(meta);
   return IsAsync() or (target != nullptr and target->IsCoroutine() and not _Resolved.AutoResumes);
 }
 
@@ -1339,13 +1343,15 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ReadExpr(
     std::move(gn_arg_group), std::move(fn_arg_group), AstClone(Fold));
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::OnceFrame() const -> IdentifierAst const* {
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::OnceFrame(
+  CompilerMetaData const &) const -> IdentifierAst const* {
   return _OnceRes != nullptr ? _OnceRes->Lhs->To<IdentifierAst>() : nullptr;
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::WalksOperand() const -> bool {
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::WalksOperand(
+  CompilerMetaData const &meta) const -> bool {
   // A method call checks its receiver as its "self" argument.
-  return HasReceiver();
+  return HasReceiver(meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_CallWith(

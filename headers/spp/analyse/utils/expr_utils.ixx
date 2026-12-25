@@ -45,7 +45,7 @@ namespace spp::analyse::utils::expr_utils {
   /// of an "and", through parentheses. Nothing else's: an "or" is true where
   /// either side may have failed to match, a "not" where it did not match.
   SPP_EXP_FUN auto BoundWhenTrue(
-    ExpressionAst const &cond) -> Vec<Shared<VariableSymbol>>;
+    ExpressionAst const &cond, CompilerMetaData const &meta) -> Vec<Shared<VariableSymbol>>;
 
   /// Whether an expression names existing storage: a variable, or a field path
   /// off one ("t", "t.items"). Anything else ("g()", "x?") makes a new value.

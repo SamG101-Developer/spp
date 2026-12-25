@@ -126,8 +126,8 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
 
     // A pattern's binding records the place it is read off, which an
     // "is" makes it a view of ("VariableSymbol::ViewRoot").
-    if (const auto place = _FromCasePattern ? regions::PlaceOf(*val, *sm.CurrentScope) : Nullopt; place.has_value()
-      and genex::none_of(place->Steps, [](auto const &step) { return step.Opaque; })) {
+    if (const auto place = _FromCasePattern ? regions::PlaceOf(*val, *sm.CurrentScope, meta) : Nullopt;
+      place.has_value() and genex::none_of(place->Steps, [](auto const &step) { return step.Opaque; })) {
       sym->ViewRoot = place->Root;
       sym->ViewSteps = place->Steps
         | genex::views::transform([](auto const &step) { return step.Name; }) | genex::to<Vec>();
@@ -184,7 +184,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   // shares them; the rest stays with the whole. Both found before this binding is declared, which may shadow them.
   const auto moved_in = takes ? mem_utils::HoldersMovedIn(*meta.LetStatementValue, *sm.CurrentScope) : Vec<VariableSymbol*>();
   auto const *const part_of = takes and regions::IsAttr(*meta.LetStatementValue, sm)
-    ? regions::PlaceOf(*meta.LetStatementValue, *sm.CurrentScope)->Root
+    ? regions::PlaceOf(*meta.LetStatementValue, *sm.CurrentScope, meta)->Root
     : nullptr;
 
   // Declare the binding, holding its value; what the value lent to it is held by it from here.
@@ -204,8 +204,8 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   if (Conv != nullptr) {
     sym->MemInfo->AstBorrowed = Conv.get();
     memory_state::Lend(loans, memory_state::Loan{
-      .Borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope), .IsMut = *Conv == ConventionTag::MUT,
-      .Holder = sym});
+      .Borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope, meta),
+      .IsMut = *Conv == ConventionTag::MUT, .Holder = sym});
   }
 }
 

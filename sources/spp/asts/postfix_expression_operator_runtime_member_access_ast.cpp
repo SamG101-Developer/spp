@@ -254,7 +254,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage8_CheckMem
   if (_MappedFwd != nullptr) { _MappedFwd->Stage8_CheckMemory(sm, meta); }
 }
 
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::WalksOperand() const -> bool {
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::WalksOperand(
+  CompilerMetaData const &) const -> bool {
   return _MappedFwd != nullptr;
 }
 

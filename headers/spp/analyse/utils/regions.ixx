@@ -14,6 +14,7 @@ use(spp::analyse::utils::regions, enum class MemRegionRelation);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
+use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::regions {
   /// A single step into a place. This represents either a field access, or
@@ -66,7 +67,8 @@ namespace spp::analyse::utils::regions {
   /// The place an expression names, within the "scope". The root variable will
   /// be the outermost symbol for the ast, followed by a step per attribute or
   /// method called. Nothing for a placeless value (a temporary or a literal).
-  SPP_EXP_FUN auto PlaceOf(Ast const &ast, Scope const &scope) -> Opt<Place>;
+  SPP_EXP_FUN auto PlaceOf(
+    Ast const &ast, Scope const &scope, CompilerMetaData const &meta) -> Opt<Place>;
 
   /// Whether "sym" is a view. An "is" binding, naming a part of its owner, so a
   /// place rooted at it is that part of the owner.
@@ -83,7 +85,7 @@ namespace spp::analyse::utils::regions {
   /// the ast alongside the result of "PlaceOf" with the ast and
   /// scope.
   SPP_EXP_FUN auto PlaceAtOf(
-    Ast const &ast, Scope const &scope) -> PlaceAt;
+    Ast const &ast, Scope const &scope, CompilerMetaData const &meta) -> PlaceAt;
 
   /// The opaque step a generator's yield is reached through ("res"): what
   /// it yields may point anywhere in it.

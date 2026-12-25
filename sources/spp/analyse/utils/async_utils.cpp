@@ -58,6 +58,7 @@ use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 use_alias(spp::asts, StatementAst);
 use_alias(spp::asts, TokenAst);
 use_alias(spp::asts, TypeAst);
+use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::lex, SppTokenType);
 
 namespace spp::analyse::utils::async_utils {
@@ -98,7 +99,7 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::CaptureArg(
 
 auto spp::analyse::utils::async_utils::AsyncSpawn::CaptureCallee(
   PostfixExpressionAst &call, PostfixExpressionOperatorFunctionCallAst const &typed,
-  Scope const &scope) -> void {
+  Scope const &scope, CompilerMetaData const &meta) -> void {
   // A closure is captured the way its call uses it: a "FunMov" moved
   // in, a "FunMut" by "&mut" and a "FunRef" by "&", which the future
   // holds until it is awaited, as it does a borrowed argument (moved
@@ -107,7 +108,7 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::CaptureCallee(
   if (auto const *const name = call.Lhs->To<IdentifierAst>(); name != nullptr) {
     auto const *const sym = scope.FindVarSymbol(FromPtr(name));
     if (sym == nullptr or sym->ScopeDefinedIn == scope.GetParentModule()) { return; }
-    const auto callee = typed.IndirectCallee();
+    const auto callee = typed.IndirectCallee(meta);
     const auto tag = callee.has_value() ? callee->second : ConventionTag::MOV;
     auto conv = Unique<ConventionAst>();
     if (tag == ConventionTag::MUT) { conv = MakeUnique<ConventionMutAst>(nullptr, nullptr); }
@@ -120,7 +121,7 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::CaptureCallee(
   if (receiver == nullptr) { return; }
 
   // "&self" and "&mut self" borrow the receiver.
-  auto const *const proto = typed.ResolvedProto();
+  auto const *const proto = typed.ResolvedProto(meta);
   auto const *const self_param = proto != nullptr ? proto->FnParamGroup->GetSelfParam() : nullptr;
   if (self_param != nullptr and self_param->Conv != nullptr) {
     _CaptureBorrow(*receiver, *self_param->Conv, scope);

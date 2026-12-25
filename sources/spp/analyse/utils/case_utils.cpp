@@ -318,12 +318,12 @@ auto spp::analyse::utils::case_utils::ApplySubjectOnMatch(
   // gone was E106). One that moved nothing ("is P(..)") only tested it.
   if (meta.CaseSubject == nullptr or meta.CaseCondition == nullptr) { return; }
   if (meta.CaseSubjectOnMatch != SubjectOnMatch::kTake) { return; }
-  const auto region = regions::PlaceOf(*meta.CaseCondition, *sm.CurrentScope);
+  const auto region = regions::PlaceOf(*meta.CaseCondition, *sm.CurrentScope, meta);
   auto const &owner = region.has_value() ? *region->Root : *meta.CaseSubject;
   const auto moved_a_part = region.has_value() and genex::any_of(
     memory_state::StateOf(*sm.CurrentScope, owner).PartialMoves, [&](auto const &part) {
       return part.Of.has_value() and part.Of->Steps.size() > region->Steps.size()
         and regions::Relate(*region, *part.Of) == regions::MemRegionRelation::Contains;
     });
-  mem_utils::TakeApart(*meta.CaseSubject, *meta.CaseCondition, *meta.CaseCondition, moved_a_part, sm);
+  mem_utils::TakeApart(*meta.CaseSubject, *meta.CaseCondition, *meta.CaseCondition, moved_a_part, sm, meta);
 }

@@ -219,7 +219,7 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   // Check the target function is an annotation (via the "!annotation"
   // annotation). The target function is shown from its own scope, which can be
   // another file than the annotation.
-  const auto overload = op_ptr->ResolvedProto();
+  const auto overload = op_ptr->ResolvedProto(meta);
   RaiseIf<SppAnnotationTargetNotAnAnnotationError>(
     not overload->GetAnnotationInfo(),
     ERR_ARGS(*this, *overload));

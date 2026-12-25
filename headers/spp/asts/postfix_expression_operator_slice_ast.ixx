@@ -55,9 +55,9 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorSliceAst final : PostfixE
   /// "iterable". Either "SliceRef" or "SliceMut" must be
   /// superimposed over the left-hand-side, depending on the
   /// presence of the "mut" keyword.
-  SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
+  SPP_ATTR_NODISCARD auto WalksOperand(CompilerMetaData const &meta) const -> bool override;
 
-  SPP_ATTR_NODISCARD auto OnceFrame() const -> IdentifierAst const* override;
+  SPP_ATTR_NODISCARD auto OnceFrame(CompilerMetaData const &meta) const -> IdentifierAst const* override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 

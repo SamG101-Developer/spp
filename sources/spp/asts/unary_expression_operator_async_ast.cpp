@@ -160,7 +160,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
   const auto bound = spawn.Locals.size();
   spawn.CaptureCallee(
     written, *_TypedCall->As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>(),
-    *sm.CurrentScope);
+    *sm.CurrentScope, meta);
   if (spawn.Locals.size() > bound) { bind(*spawn.Locals.front()); }
 
   // Copy the async flag into the original function for

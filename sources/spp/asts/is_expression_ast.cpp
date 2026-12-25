@@ -169,7 +169,8 @@ auto spp::asts::IsExpressionAst::EvaluateCompTime(
   _MappedFn->EvaluateCompTime(sm, meta);
 }
 
-auto spp::asts::IsExpressionAst::Bound() const -> Vec<Shared<VariableSymbol>> const& {
+auto spp::asts::IsExpressionAst::Bound(
+  CompilerMetaData const &) const -> Vec<Shared<VariableSymbol>> const& {
   return _Bound;
 }
 

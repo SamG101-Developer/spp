@@ -46,7 +46,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
+  SPP_ATTR_NODISCARD auto WalksOperand(CompilerMetaData const &meta) const -> bool override;
 
   /// The address of the field this names: what an assignment to it writes, and what a borrow of it is
   /// ("codegen::LlvmPlaceAddr"). Null for a field carrying no value, which has no storage.

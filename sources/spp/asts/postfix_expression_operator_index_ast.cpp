@@ -133,12 +133,14 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::ReadExpr(
     AstClone(TokR));
 }
 
-auto spp::asts::PostfixExpressionOperatorIndexAst::OnceFrame() const -> IdentifierAst const* {
+auto spp::asts::PostfixExpressionOperatorIndexAst::OnceFrame(
+  CompilerMetaData const &meta) const -> IdentifierAst const* {
   // The frame of the call it maps to.
-  return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame() : nullptr;
+  return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame(meta) : nullptr;
 }
 
-auto spp::asts::PostfixExpressionOperatorIndexAst::WalksOperand() const -> bool {
+auto spp::asts::PostfixExpressionOperatorIndexAst::WalksOperand(
+  CompilerMetaData const &) const -> bool {
   // Checked through "index_ref"/"index_mut", over the operand.
   return true;
 }

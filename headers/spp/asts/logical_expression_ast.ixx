@@ -98,15 +98,15 @@ private:
   /// Whether the right operand has a scope of its own ("IsOperandScope"): an
   /// "and"'s, where its left operand binds anything, as what that bound holds
   /// there.
-  SPP_ATTR_NODISCARD auto _HasRhsScope() const -> bool;
+  SPP_ATTR_NODISCARD auto _HasRhsScope(CompilerMetaData const &meta) const -> bool;
 
   /// Run "run" over the right operand. Its scope is entered for it if it has one
   /// ("_HasRhsScope"), declaring there what the left bound where it is true.
   /// Otherwise it runs where the operator stands.
-  auto _InRhsScope(ScopeManager &sm, auto &&run) const -> void;
+  auto _InRhsScope(ScopeManager &sm, CompilerMetaData const &meta, auto &&run) const -> void;
 
   /// Declare what an "and"'s left operand bound in its right operand's scope.
-  auto _DeclareLhsBound(ScopeManager const &sm) const -> void;
+  auto _DeclareLhsBound(ScopeManager const &sm, CompilerMetaData const &meta) const -> void;
 
   /// Stage 8 for a logical operator: join the state the left operand left
   /// with the right operand's, filling "into"'s first two lists.

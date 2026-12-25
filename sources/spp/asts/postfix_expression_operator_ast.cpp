@@ -22,11 +22,13 @@ auto spp::asts::PostfixExpressionOperatorAst::RebuildsOperand() const -> bool {
   return false;
 }
 
-auto spp::asts::PostfixExpressionOperatorAst::OnceFrame() const -> IdentifierAst const* {
+auto spp::asts::PostfixExpressionOperatorAst::OnceFrame(
+  CompilerMetaData const &) const -> IdentifierAst const* {
   return nullptr;
 }
 
-auto spp::asts::PostfixExpressionOperatorAst::WalksOperand() const -> bool {
+auto spp::asts::PostfixExpressionOperatorAst::WalksOperand(
+  CompilerMetaData const &) const -> bool {
   // The expression walks the operand, unless it was
   // never analysed in place.
   return RebuildsOperand();

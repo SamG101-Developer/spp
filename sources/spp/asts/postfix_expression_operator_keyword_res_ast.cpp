@@ -162,7 +162,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   if (holder != nullptr and (holder->IsBorrow() or takes_result())) {
     if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
       // The yield is reached through the generator, an opaque step into it.
-      auto yielded = regions::PlaceAtOf(*Lhs, *sm.CurrentScope);
+      auto yielded = regions::PlaceAtOf(*Lhs, *sm.CurrentScope, meta);
       if (yielded.Of.has_value()) { yielded.Of->Steps.push_back(regions::ResStep()); }
       memory_state::Lend(loans, memory_state::Loan{
         .Borrowed = std::move(yielded), .IsMut = yield_ref.Conv == ConventionTag::MUT,
@@ -201,7 +201,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   const auto mapped_call = _MappedFn->Op->As<PostfixExpressionOperatorFunctionCallAst>();
   auto const &args = mapped_call->Passed().Args;
   const auto send_arg = genex::find_if(
-    args, [mapped_call](auto const &x) { return not mapped_call->IsReceiverArg(*x); });
+    args, [&](auto const &x) { return not mapped_call->IsReceiverArg(*x, meta); });
   const auto send_value = [&] {
     return codegen::CoerceToSlot(
       (*send_arg)->Stage11_CodeGen(sm, meta, ctx), marker_sups::GenSendOf(*_GenRef, *sm.CurrentScope),
@@ -235,7 +235,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::ReadExpr(
     AstClone(TokDot), AstClone(TokRes), std::move(fn_arg_group));
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordResAst::WalksOperand() const -> bool {
+auto spp::asts::PostfixExpressionOperatorKeywordResAst::WalksOperand(
+  CompilerMetaData const &) const -> bool {
   // Checked through "send", over the operand.
   return true;
 }

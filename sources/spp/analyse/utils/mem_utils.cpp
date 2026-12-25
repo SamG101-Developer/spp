@@ -66,7 +66,8 @@ namespace spp::analyse::utils::mem_utils {
   /// a borrow is what says one is passed on.
   static auto RaiseIfBadEscapingBorrow(
     VariableSymbol const &sym, VariableSymbol const &named, Ast const &value_ast, Ast const &move_ast,
-    bool moves_value, SymbolMemoryOptions const &options, ScopeManager const &sm) -> void;
+    bool moves_value, SymbolMemoryOptions const &options, ScopeManager const &sm,
+    CompilerMetaData const &meta) -> void;
 
 
   /// Raise if "sym" was initialized, moved, partially moved,
@@ -76,13 +77,15 @@ namespace spp::analyse::utils::mem_utils {
   /// that reaches it: "p.b" is whole on every path even where
   /// "p.a" was taken on one of them.
   static auto RaiseIfInconsistent(
-    VariableSymbol const &sym, Ast const &usage, SymbolMemoryOptions const &options, Scope const &scope) -> void;
+    VariableSymbol const &sym, Ast const &usage, SymbolMemoryOptions const &options, Scope const &scope,
+    CompilerMetaData const &meta) -> void;
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   VariableSymbol const &sym, VariableSymbol const &named, Ast const &value_ast, Ast const &move_ast,
-  const bool moves_value, SymbolMemoryOptions const &options, ScopeManager const &sm) -> void {
+  const bool moves_value, SymbolMemoryOptions const &options, ScopeManager const &sm,
+  CompilerMetaData const &meta) -> void {
   if (not options.CheckMove) { return; }
   auto const *const scope = sm.CurrentScope;
   auto &loans = memory_state::LoansOf(*scope);
@@ -99,7 +102,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
   // is checked against the loans as the call it is.
   const auto reads_memory = value_ast.To<IdentifierAst>() != nullptr or regions::IsAttr(value_ast, sm);
   if (not moves_value and reads_memory) {
-    borrows::CheckAgainstLoans(regions::PlaceAtOf(value_ast, *scope), false, loans, {}, value_ast, sm);
+    borrows::CheckAgainstLoans(regions::PlaceAtOf(value_ast, *scope, meta), false, loans, {}, value_ast, sm);
   }
 
   // Check we aren't trying to move the holder of a loan out of
@@ -132,7 +135,8 @@ auto spp::analyse::utils::mem_utils::RaiseIfBadEscapingBorrow(
 
 /// [CHECKED]
 auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
-  VariableSymbol const &sym, Ast const &usage, SymbolMemoryOptions const &options, Scope const &scope) -> void {
+  VariableSymbol const &sym, Ast const &usage, SymbolMemoryOptions const &options, Scope const &scope,
+  CompilerMetaData const &meta) -> void {
   auto const &state = memory_state::StateOf(scope, sym);
   if (const auto maybe = state.MaybeInit; maybe.has_value()) {
     Raise<errors::SppInconsistentlyInitializedMemoryUseError>(
@@ -141,7 +145,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
 
   // A check of the value's presence alone (the object a member is read off) leaves its parts to the read itself.
   if (options.CheckPartialMove and not state.MaybePartialMoves.empty()) {
-    const auto used = regions::PlaceOf(usage, scope);
+    const auto used = regions::PlaceOf(usage, scope, meta);
     for (auto const &[part, paths] : state.MaybePartialMoves) {
       const auto reaches = not used.has_value()
         or regions::Relate(*used, *part.Of) != regions::MemRegionRelation::Disjoint;
@@ -230,7 +234,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
     where_borrowed = link->ViewRoot->MemInfo->AstBorrowed;
   }
   if (regions::IsView(*var_sym)) {
-    view_place = regions::PlaceOf(value_ast, *sm.CurrentScope);
+    view_place = regions::PlaceOf(value_ast, *sm.CurrentScope, meta);
     if (not view_place.has_value()) {
       auto *root = var_sym;
       while (regions::IsView(*root)) { root = root->ViewRoot; }
@@ -271,9 +275,9 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // Check for inconsistent memory states (from branching),
   // deferred values being moved, general moves, escaping
   // borrows being moved.
-  RaiseIfInconsistent(*var_sym, value_ast, options, *sm.CurrentScope);
+  RaiseIfInconsistent(*var_sym, value_ast, options, *sm.CurrentScope, meta);
   RaiseIfMoved(*var_sym, value_ast, *sm.CurrentScope);
-  RaiseIfBadEscapingBorrow(*var_sym, named, value_ast, move_ast, moves_value, options, sm);
+  RaiseIfBadEscapingBorrow(*var_sym, named, value_ast, move_ast, moves_value, options, sm, meta);
 
   // Check we aren't trying to move a comptime constant
   // (unless copyable). Every use builds the constant again, so
@@ -298,7 +302,7 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
     // inside of. Writing "o.inner.val" puts the first back
     // but cannot put "o.inner" back, so a write keeps only
     // the second.
-    const auto place = view_place.has_value() ? view_place : regions::PlaceOf(value_ast, *sm.CurrentScope);
+    const auto place = view_place.has_value() ? view_place : regions::PlaceOf(value_ast, *sm.CurrentScope, meta);
     const auto overlaps = state.PartialMoves
       | genex::views::filter([&](auto const &x) {
         return place.has_value()
@@ -327,17 +331,17 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   else if (options.MarkMoves and moves_value) {
     const auto place = view_place.has_value()
       ? regions::PlaceAt(value_ast, view_place)
-      : regions::PlaceAtOf(value_ast, *sm.CurrentScope);
+      : regions::PlaceAtOf(value_ast, *sm.CurrentScope, meta);
     memory_state::StateOf(*sm.CurrentScope, *var_sym).PartMovedBy(place);
   }
 }
 
 auto spp::analyse::utils::mem_utils::TakeApart(
   VariableSymbol const &sym, Ast const &place, Ast const &by,
-  const bool disarms, ScopeManager const &sm) -> void {
+  const bool disarms, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // A view ("regions::IsView") is taken apart in its owner: the place
   // resolves to the owner's ("o.<Some[T]>.val"), which is what is marked.
-  const auto region = regions::PlaceOf(place, *sm.CurrentScope);
+  const auto region = regions::PlaceOf(place, *sm.CurrentScope, meta);
   auto const &owner = region.has_value() ? *region->Root : sym;
   auto &state = memory_state::StateOf(*sm.CurrentScope, owner);
   if (region.has_value() and not regions::FirstUnaccountedPart(owner, *region, sm).empty()) {

@@ -186,7 +186,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
     // The copy names the value it narrows, which keeps owning it: a view of that value ("regions::IsView"), and the
     // narrowed symbol is it held as the member it narrows to ("o.<Some[T]>"). Binding it takes nothing, and nothing
     // drops it (the value's owner does).
-    const auto viewed = regions::PlaceOf(*effective_val, *sm.CurrentScope);
+    const auto viewed = regions::PlaceOf(*effective_val, *sm.CurrentScope, meta);
     const auto addressable = viewed.has_value()
       and genex::none_of(viewed->Steps, [](auto const &step) { return step.Opaque; });
     if (addressable) {

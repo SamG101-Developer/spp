@@ -197,7 +197,7 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
 
   // What a condition tested directly binds where it is true holds in
   // the branch taken then: the first.
-  if (tests_condition_directly) { Branches[0]->Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*_Subject)); }
+  if (tests_condition_directly) { Branches[0]->Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*_Subject, meta)); }
 
   // Analyse each branch. Each drops its bindings at its end,
   // except in a lowered "is", which hands them on to the statement

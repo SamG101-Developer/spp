@@ -157,7 +157,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
         // A borrow of a holder of loans reaches what it borrows ("|caps &c|" of a closure over "&s", which "async
         // c()" makes): the closure's holder holds those loans too ("Lend").
         memory_state::Lend(outer_loans, memory_state::Loan{
-          .Borrowed = regions::PlaceAtOf(*cap->Val, *meta.CurrentLambdaOuterScope),
+          .Borrowed = regions::PlaceAtOf(*cap->Val, *meta.CurrentLambdaOuterScope, meta),
           .IsMut = *cap->Conv == ConventionTag::MUT, .Holder = ass_sym,
           .Pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta)});
       }

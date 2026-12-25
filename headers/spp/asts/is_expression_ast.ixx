@@ -52,7 +52,7 @@ SPP_EXP_CLS struct spp::asts::IsExpressionAst final : ExpressionAst {
   /// the subject narrowed by it), as views of the subject, for what
   /// it leads into to declare: an "and"'s right operand, a body
   /// ("expr_utils::BoundWhenTrue").
-  SPP_ATTR_NODISCARD auto Bound() const -> Vec<Shared<VariableSymbol>> const&;
+  SPP_ATTR_NODISCARD auto Bound(CompilerMetaData const &meta) const -> Vec<Shared<VariableSymbol>> const&;
 
 private:
   Shared<CaseExpressionAst> _MappedFn;

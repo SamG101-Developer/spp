@@ -42,6 +42,7 @@ use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorIndexAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
+use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::regions {
   /// A place written out as its root's name and its steps ("a.b.c"). Runs
@@ -85,7 +86,7 @@ auto spp::analyse::utils::regions::PlaceText(Place const &place) -> Str {
 }
 
 auto spp::analyse::utils::regions::PlaceOf(
-  Ast const &ast, Scope const &scope) -> Opt<Place> {
+  Ast const &ast, Scope const &scope, CompilerMetaData const &meta) -> Opt<Place> {
   // Walk in from the outermost step. An attribute or a method called on a place
   // is a step; a dereference is none. A call of anything else (a function, a
   // value) hands back a temporary, which is no place.
@@ -97,7 +98,7 @@ auto spp::analyse::utils::regions::PlaceOf(
     // What a "GenOnce" yields is a place reached through its frame, named by
     // the frame: the frame holds the call's borrows, and this reaches into them
     // ("Reached"), as a resume of a named generator does.
-    if (auto const *const frame = postfix->Op->OnceFrame(); frame != nullptr) {
+    if (auto const *const frame = postfix->Op->OnceFrame(meta); frame != nullptr) {
       steps.push_back(ResStep());
       cur = frame;
       break;
@@ -229,10 +230,10 @@ auto spp::analyse::utils::regions::Relate(
 }
 
 auto spp::analyse::utils::regions::PlaceAtOf(
-  Ast const &ast, Scope const &scope) -> PlaceAt {
+  Ast const &ast, Scope const &scope, CompilerMetaData const &meta) -> PlaceAt {
   // Bind the ast into the place struct, and forward the ast
   // into the general place analysis function.
-  return PlaceAt(ast, PlaceOf(ast, scope));
+  return PlaceAt(ast, PlaceOf(ast, scope, meta));
 }
 
 auto spp::analyse::utils::regions::ResStep() -> PlaceStep {

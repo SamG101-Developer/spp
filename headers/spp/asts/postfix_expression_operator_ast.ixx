@@ -38,11 +38,11 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorAst : Ast, mixins::TypeIn
   /// (through the call it maps to, or its own form), rather than
   /// the expression walking it first. An operator that rebuilds its
   /// operand always does.
-  SPP_ATTR_NODISCARD virtual auto WalksOperand() const -> bool;
+  SPP_ATTR_NODISCARD virtual auto WalksOperand(CompilerMetaData const &meta) const -> bool;
 
   /// The name of the frame of the "GenOnce" the operator calls, if it calls
   /// one: what it yields is a place in that frame, not in the receiver.
-  SPP_ATTR_NODISCARD virtual auto OnceFrame() const -> IdentifierAst const*;
+  SPP_ATTR_NODISCARD virtual auto OnceFrame(CompilerMetaData const &meta) const -> IdentifierAst const*;
 
   SPP_ATTR_NODISCARD virtual auto ExprParts() const -> Vec<IdentifierAst*>;
 

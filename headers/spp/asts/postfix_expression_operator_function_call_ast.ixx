@@ -55,9 +55,9 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
   ~PostfixExpressionOperatorFunctionCallAst() override;
 
-  SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
+  SPP_ATTR_NODISCARD auto WalksOperand(CompilerMetaData const &meta) const -> bool override;
 
-  SPP_ATTR_NODISCARD auto OnceFrame() const -> IdentifierAst const* override;
+  SPP_ATTR_NODISCARD auto OnceFrame(CompilerMetaData const &meta) const -> IdentifierAst const* override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -88,10 +88,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// Whether this is a method called on a value ("obj.m(a)"): its
   /// receiver is the "self" argument, first, and the left-hand side
   /// ("obj.m") names the method rather than being a use of "obj".
-  SPP_ATTR_NODISCARD auto HasReceiver() const -> bool;
+  SPP_ATTR_NODISCARD auto HasReceiver(CompilerMetaData const &meta) const -> bool;
 
   /// Whether "arg" is that receiver: this call's first argument.
-  SPP_ATTR_NODISCARD auto IsReceiverArg(FunctionCallArgumentAst const &arg) const -> bool;
+  SPP_ATTR_NODISCARD auto IsReceiverArg(FunctionCallArgumentAst const &arg, CompilerMetaData const &meta) const -> bool;
 
   /// A call the compiler inserted to forward a receiver through its "FwdRef"/"FwdMut" sup
   /// ("marker_sups::BuildFwdCall"): a projection of the receiver, not a use of it. The method
@@ -101,17 +101,18 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// A value called through its function type ("c(x)", "(|| 1)()"): the
   /// callee, held by the call beside its arguments, and how it is held (a
   /// "FunRef" borrowed, a "FunMut" borrowed mutably, a "FunMov" taken).
-  SPP_ATTR_NODISCARD auto IndirectCallee() const -> Opt<Pair<ExpressionAst*, ConventionTag>>;
+  SPP_ATTR_NODISCARD auto IndirectCallee(CompilerMetaData const &meta) const
+    -> Opt<Pair<ExpressionAst*, ConventionTag>>;
 
   /// The prototype the call resolved to.
-  SPP_ATTR_NODISCARD auto ResolvedProto() const -> FunctionPrototypeAst*;
+  SPP_ATTR_NODISCARD auto ResolvedProto(CompilerMetaData const &meta) const -> FunctionPrototypeAst*;
 
   /// Whether the call is made "async".
   SPP_ATTR_NODISCARD auto IsAsync() const -> bool;
 
   /// Whether the value the call makes holds the borrows it is given: a future, or a generator not resumed where it is
   /// made (an index's "GenOnce" is, and gives its yield).
-  SPP_ATTR_NODISCARD auto MakesHolder() const -> bool;
+  SPP_ATTR_NODISCARD auto MakesHolder(CompilerMetaData const &meta) const -> bool;
 
 private:
   /// Evaluate each of a fold's arguments that is no place into a temporary ("_FoldTemps"), which it then names. Gives

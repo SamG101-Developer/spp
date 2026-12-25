@@ -17,6 +17,7 @@ use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
 use(spp::asts, struct StatementAst);
 use(spp::asts, struct TypeAst);
+use(spp::asts::meta, struct CompilerMetaData);
 
 /// What "async <call>" becomes, as it is put together: the call runs in a
 /// closure, on a task, so whatever it uses of the frame it is written in is
@@ -50,7 +51,7 @@ SPP_EXP_CLS struct spp::analyse::utils::async_utils::AsyncSpawn {
   /// or a static path ("Type::f"), is resolved by the closure's body.
   auto CaptureCallee(
     PostfixExpressionAst &call, PostfixExpressionOperatorFunctionCallAst const &typed,
-    Scope const &scope) -> void;
+    Scope const &scope, CompilerMetaData const &meta) -> void;
 
   /// Whether anything is, or may yet be, bound to a local: a receiver within a
   /// variable ("a.b" of "a.b.eat()") is, if "CaptureCallee" finds it moved.

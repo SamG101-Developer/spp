@@ -136,7 +136,7 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
   // holds in the body.
   if (Guard) {
     Guard->Stage7_AnalyseSemantics(sm, meta);
-    Body->SetBoundOnEntry(analyse::utils::expr_utils::BoundWhenTrue(*Guard->Expr));
+    Body->SetBoundOnEntry(analyse::utils::expr_utils::BoundWhenTrue(*Guard->Expr, meta));
   }
   Body->Stage7_AnalyseSemantics(sm, meta);
 }

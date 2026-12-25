@@ -92,7 +92,7 @@ auto spp::analyse::utils::destructure_utils::ConsumeDestructureSource(
   // destructured: through a view, its owner ("regions::PlaceOf").
   const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*val).first;
   if (sym == nullptr) { Ice(*val, *sm.CurrentScope, "destructured place has no root variable symbol"); }
-  const auto place = regions::PlaceOf(*val, *sm.CurrentScope);
+  const auto place = regions::PlaceOf(*val, *sm.CurrentScope, meta);
   auto const *const holder = place->Root;
 
   // Destructuring a borrow reads through it. The value behind
@@ -110,10 +110,10 @@ auto spp::analyse::utils::destructure_utils::ConsumeDestructureSource(
   // pattern's "let" holds a copy of the condition, so the
   // two are compared by the place they name.
   if (from_case_pattern and meta.CaseCondition != nullptr
-    and place == regions::PlaceOf(*meta.CaseCondition, *sm.CurrentScope)) {
+    and place == regions::PlaceOf(*meta.CaseCondition, *sm.CurrentScope, meta)) {
     return;
   }
-  mem_utils::TakeApart(*sym, *val, owner, true, sm);
+  mem_utils::TakeApart(*sym, *val, owner, true, sm, meta);
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureTempStage8(
@@ -270,7 +270,7 @@ auto spp::analyse::utils::destructure_utils::DestructureStage8(
       memory_state::StateOf(*sm.CurrentScope, *tmp_sym).MovedBy(*tmp_name);
       return;
     }
-    mem_utils::TakeApart(*tmp_sym, *tmp_name, *tmp_name, true, sm);
+    mem_utils::TakeApart(*tmp_sym, *tmp_name, *tmp_name, true, sm, meta);
     return;
   }
   if (from_case_pattern and not destructure.BindsByMove()) { return; }

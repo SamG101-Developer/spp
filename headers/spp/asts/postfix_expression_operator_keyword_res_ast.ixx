@@ -39,7 +39,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordResAst final : Pos
 
   ~PostfixExpressionOperatorKeywordResAst() override;
 
-  SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
+  SPP_ATTR_NODISCARD auto WalksOperand(CompilerMetaData const &meta) const -> bool override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 

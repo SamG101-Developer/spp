@@ -61,7 +61,7 @@ namespace spp::analyse::utils::mem_utils {
   /// leaves it as the patterns did.
   SPP_EXP_FUN auto TakeApart(
     VariableSymbol const &sym, Ast const &place, Ast const &by,
-    bool disarms, ScopeManager const &sm) -> void;
+    bool disarms, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Raise if the value "sym" holds has already been moved out, or is
   /// held on only some of the paths that met (E8), reported against

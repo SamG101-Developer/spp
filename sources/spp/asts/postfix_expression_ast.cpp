@@ -229,7 +229,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   // method call (or "x[i]", "x.await", "x.res()", which map to
   // one) as its "self" argument, rather than as a use of its own
   // here, and a "?" through the "case" it was rebuilt into.
-  if (Op->WalksOperand()) {
+  if (Op->WalksOperand(meta)) {
     const auto _meta_guard = MetaGuard(meta);
     Op->Lhs = &Operand();
     Op->Stage8_CheckMemory(sm, meta);

@@ -135,36 +135,37 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
     Rhs->Stage7_AnalyseSemantics(sm, meta);
     common_errors::RequireBool(*Rhs, what, sm, meta);
   };
-  if (_HasRhsScope()) {
+  if (_HasRhsScope(meta)) {
     auto scope_name = ScopeBlockName::FromParts("and-rhs", {}, Rhs->PosStart());
     const auto _scope_guard = sm.Open(std::move(scope_name), *this);
     sm.CurrentScope->IsOperandScope = true;
-    _DeclareLhsBound(sm);
+    _DeclareLhsBound(sm, meta);
     analyse_rhs();
   }
   else { analyse_rhs(); }
 }
 
-auto spp::asts::LogicalExpressionAst::_HasRhsScope() const -> bool {
+auto spp::asts::LogicalExpressionAst::_HasRhsScope(
+  CompilerMetaData const &meta) const -> bool {
   return TokOp->TokenType == lex::SppTokenType::KW_AND
-    and not analyse::utils::expr_utils::BoundWhenTrue(*Lhs).empty();
+    and not analyse::utils::expr_utils::BoundWhenTrue(*Lhs, meta).empty();
 }
 
 auto spp::asts::LogicalExpressionAst::_DeclareLhsBound(
-  ScopeManager const &sm) const -> void {
-  sm.CurrentScope->DeclareBoundWhenTrue(analyse::utils::expr_utils::BoundWhenTrue(*Lhs));
+  ScopeManager const &sm, CompilerMetaData const &meta) const -> void {
+  sm.CurrentScope->DeclareBoundWhenTrue(analyse::utils::expr_utils::BoundWhenTrue(*Lhs, meta));
 }
 
 auto spp::asts::LogicalExpressionAst::_InRhsScope(
-  ScopeManager &sm, auto &&run) const -> void {
-  if (not _HasRhsScope()) {
+  ScopeManager &sm, CompilerMetaData const &meta, auto &&run) const -> void {
+  if (not _HasRhsScope(meta)) {
     run();
     return;
   }
   // Entering a scope hides its "let"s, so the bindings are declared
   // once standing in it.
   const auto _scope_guard = sm.Enter(*this);
-  _DeclareLhsBound(sm);
+  _DeclareLhsBound(sm, meta);
   run();
 }
 
@@ -209,7 +210,7 @@ auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
 
   const auto short_circuit = memory_state::SnapshotFlow(*sm.CurrentScope);
   const auto rhs_region = drop_utils::TemporaryRegion(*sm.CurrentScope->TemporaryHome());
-  _InRhsScope(sm, [&] {
+  _InRhsScope(sm, meta, [&] {
     Rhs->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
       *Rhs, *this, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
@@ -307,7 +308,7 @@ auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
   ctx.Builder.SetInsertPoint(rhs_bb);
   const auto temporaries = codegen::TemporaryDepth(ctx);
   auto llvm_rhs = static_cast<llvm::Value*>(nullptr);
-  _InRhsScope(sm, [&] { llvm_rhs = Rhs->Stage11_CodeGen(sm, meta, ctx); });
+  _InRhsScope(sm, meta, [&] { llvm_rhs = Rhs->Stage11_CodeGen(sm, meta, ctx); });
   SPP_ASSERT(llvm_rhs->getType()->isIntegerTy(1));
   auto &home = *sm.CurrentScope->TemporaryHome();
   if (drops.HeldWhenTrue.empty()) {
@@ -351,7 +352,7 @@ auto spp::asts::LogicalExpressionAst::EvaluateCompTime(
   Lhs->EvaluateCompTime(sm, meta);
   const auto lhs_is_true = meta.CompTimeResult->As<BooleanLiteralAst>()->CppVal();
   const auto runs_rhs = lhs_is_true == (TokOp->TokenType == lex::SppTokenType::KW_AND);
-  if (runs_rhs) { _InRhsScope(sm, [&] { Rhs->EvaluateCompTime(sm, meta); }); }
+  if (runs_rhs) { _InRhsScope(sm, meta, [&] { Rhs->EvaluateCompTime(sm, meta); }); }
 }
 
 auto spp::asts::LogicalExpressionAst::InferType(

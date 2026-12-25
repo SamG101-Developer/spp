@@ -278,7 +278,7 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
 
     // Writing something that is no place (a temporary's attribute) puts nothing
     // back.
-    if (const auto written = regions::PlaceOf(lhs_expr, *sm.CurrentScope)) {
+    if (const auto written = regions::PlaceOf(lhs_expr, *sm.CurrentScope, meta)) {
       memory_state::StateOf(*sm.CurrentScope, *lhs_sym).RemovePartialMoves(*written);
     }
   }

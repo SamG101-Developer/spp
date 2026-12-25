@@ -166,12 +166,14 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::ReadExpr(
     AstClone(TokR));
 }
 
-auto spp::asts::PostfixExpressionOperatorSliceAst::OnceFrame() const -> IdentifierAst const* {
+auto spp::asts::PostfixExpressionOperatorSliceAst::OnceFrame(
+  CompilerMetaData const &meta) const -> IdentifierAst const* {
   // The frame of the call it maps to.
-  return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame() : nullptr;
+  return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame(meta) : nullptr;
 }
 
-auto spp::asts::PostfixExpressionOperatorSliceAst::WalksOperand() const -> bool {
+auto spp::asts::PostfixExpressionOperatorSliceAst::WalksOperand(
+  CompilerMetaData const &) const -> bool {
   // Checked through "slice_ref"/"slice_mut", over the operand.
   return true;
 }

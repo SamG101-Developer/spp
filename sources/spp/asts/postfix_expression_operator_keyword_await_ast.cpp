@@ -159,7 +159,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ReadExpr(
     AstClone(TokDot), AstClone(TokAwait));
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::WalksOperand() const -> bool {
+auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::WalksOperand(
+  CompilerMetaData const &) const -> bool {
   // Checked through "await_", over the operand.
   return true;
 }

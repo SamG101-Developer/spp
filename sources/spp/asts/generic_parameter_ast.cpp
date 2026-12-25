@@ -87,7 +87,7 @@ namespace spp::asts {
   /// "cmp" constant or a function), or a call of a function that is
   /// not "cmp". Null when every part is one.
   static auto FindRuntimePart(
-    ExpressionAst const &expr, Scope const &scope) -> Ast const*;
+    ExpressionAst const &expr, Scope const &scope, CompilerMetaData const &meta) -> Ast const*;
 }
 
 auto spp::asts::AtomsOf(
@@ -106,7 +106,7 @@ auto spp::asts::AtomsOf(
 }
 
 auto spp::asts::FindRuntimePart(
-  ExpressionAst const &expr, Scope const &scope) -> Ast const* {
+  ExpressionAst const &expr, Scope const &scope, CompilerMetaData const &meta) -> Ast const* {
   auto found = static_cast<Ast const*>(nullptr);
   const auto runtime_name = [&](IdentifierAst const &name) {
     if (analyse::utils::comp_generics::IsRuntimeName(name, scope)) { found = &name; }
@@ -115,13 +115,13 @@ auto spp::asts::FindRuntimePart(
   const auto runtime_call = [&](ExpressionAst const &part) {
     if (not IsFuncCall(part)) { return false; }
     auto const *const call = part.As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>();
-    auto const *const proto = call->ResolvedProto();
+    auto const *const proto = call->ResolvedProto(meta);
     if (proto != nullptr and proto->GetNonGnImpl()->TokCmp == nullptr) { found = &part; }
 
     // The walk reads a call's arguments as written, which hold no
     // results: what it passes is asked here ("id(rt())").
     for (auto const &arg : call->Passed().Args) {
-      if (found == nullptr) { found = FindRuntimePart(*arg->Val, scope); }
+      if (found == nullptr) { found = FindRuntimePart(*arg->Val, scope, meta); }
     }
     return found != nullptr;
   };
@@ -552,7 +552,7 @@ auto spp::asts::GenericParameterAst::_AnalyseCompConstraint(
 
   // Folded only where its parameters are bound, so whether it is a
   // compile-time value is read off its parts here.
-  if (auto const *const runtime = FindRuntimePart(*constraint, *read_sm->CurrentScope); runtime != nullptr) {
+  if (auto const *const runtime = FindRuntimePart(*constraint, *read_sm->CurrentScope, meta); runtime != nullptr) {
     Raise<SppCompTimeConstantError>(ERR_ARGS(*runtime));
   }
 }
