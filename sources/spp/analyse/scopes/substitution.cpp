@@ -3,6 +3,7 @@ module;
 
 module spp.analyse.scopes.substitution;
 import spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.scope;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
 import spp.utils.ice;
@@ -137,7 +138,7 @@ auto spp::analyse::scopes::RewriteTypeId(const TypeId id, GenericSubst const &su
   // block is not attached marks the key unresolved), or
   // rewritten at all, is rewritten again next time, as the
   // comp side's is.
-  if (rewritten != nullptr and not rewritten->HasUnresolved) {
+  if (rewritten != nullptr and not rewritten->HasUnresolved and not rewritten->HasUnevaluated) {
     memo.emplace(Pair<TypeId, TypeId>{id, subst_id}, rewritten);
   }
   return rewritten;
@@ -150,11 +151,15 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
 
   const auto rewritten = [&]() -> CompId {
     switch (id->Kind) {
-      // A value (literal) or opaque expression cannot be
-      // substituted, so return the id that was sent in.
+      // A value (literal) names nothing to substitute.
       case CompKey::Part::Value:
-      case CompKey::Part::Opaque:
         return id;
+
+      // An opaque expression is read with the substitution
+      // applied, and keyed again; so is a call keyed before it
+      // could be evaluated.
+      case CompKey::Part::Opaque:
+        return IsConcreteCompId(id) and IsReadableCompId(id) ? id : Scope::SubstituteOpaque(id, subst);
 
       // For members of a type, substitute the type with
       // the generics. If the type is now closed, get the
@@ -215,7 +220,10 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
 
   // A constant that cannot be read yet is read again next
   // time: its "sup" block may be attached by then.
-  if (IsReadableCompId(rewritten)) { memo.emplace(Pair<CompId, TypeId>{id, subst_id}, rewritten); }
+  const auto unevaluated = rewritten != nullptr and rewritten->Any([](CompKey const &part) {
+    return part.HasCall and IsConcreteCompId(&part);
+  });
+  if (IsReadableCompId(rewritten) and not unevaluated) { memo.emplace(Pair<CompId, TypeId>{id, subst_id}, rewritten); }
   return rewritten;
 }
 
@@ -247,6 +255,14 @@ auto spp::analyse::scopes::SubstId(GenericSubst const &subst) -> TypeId {
     key.PushCompId(value);
   }
   return InternTypeKey(std::move(key));
+}
+
+auto spp::analyse::scopes::SettledTypeId(
+  const TypeId id) -> TypeId {
+  if (id == nullptr or not id->HasUnevaluated or not utils::comp_generics::IsEvaluatingKeys()) { return id; }
+  const auto subst = GenericSubst();
+  const auto settled = RewriteTypeId(id, subst, SubstId(subst));
+  return settled != nullptr and not settled->HasUnresolved ? settled : id;
 }
 
 /// [CHECKED]

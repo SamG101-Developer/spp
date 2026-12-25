@@ -182,9 +182,12 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
     // inwards.
     if (any(&postfix->Operand())) { return true; }
 
-    // For function calls, check the function call arguments.
+    // For function calls, check the generic and function call arguments.
     if (const auto call = postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
-      return any_arg(call->FnArgGroup->Args);
+      const auto any_gn = genex::any_of(call->GnArgGroup->Args, [&](auto const &arg) {
+        return arg->IsCompArg() ? any(arg->CompVal.Get().get()) : owner != nullptr and owner(*arg->TypeVal);
+      });
+      return any_gn or any_arg(call->FnArgGroup->Args);
     }
 
     // For an index expression, check the element being accessed. Todo: This

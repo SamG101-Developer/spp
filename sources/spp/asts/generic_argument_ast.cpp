@@ -144,7 +144,7 @@ auto spp::asts::GenericArgumentAst::Stage8_CheckMemory(
 
   // Ensure a comp value isn't moved or partially moved
   // (for all conventions). A type value holds no memory.
-  if (not IsCompArg() or not IsCompValAnalysedInPlace(*sm.CurrentScope)) { return; }
+  if (not IsCompArg()) { return; }
   CompVal.Get()->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
     *CompVal.Get(), *CompVal.Get(), sm, meta);
@@ -180,13 +180,6 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
   }
 }
 
-auto spp::asts::GenericArgumentAst::IsCompValAnalysedInPlace(
-  Scope const &scope) const -> bool {
-  namespace comp_generics = analyse::utils::comp_generics;
-  if (comp_generics::IsCompOperator(*CompVal.Get())) { return false; }
-  return not comp_generics::NeedsSupScopesToType(*CompVal.Get()) or scope.FoldedCompAstOf(*CompVal.Get()) == nullptr;
-}
-
 auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
@@ -198,33 +191,14 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   const auto needs_sup_scopes = comp_generics::NeedsSupScopesToType(*CompVal.Get());
   if (needs_sup_scopes and meta.CurrentStage<CompilerStage::kPreAnalyseSemantics) { return; }
 
-  // A comp expression that folds has been evaluated by the
-  // comp-time intrinsics ("Scope::FoldedCompAstOf"): its
-  // value is checked against its type's bounds, and it is
-  // not analysed as the operator call it desugars to.
-  if (needs_sup_scopes) {
-    if (const auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal.Get()); folded != nullptr) {
-      if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
-        lit->ValidateBounds(*CompVal.Get());
-      }
-      type_resolution::StampCompParts(*CompVal.Get(), *sm.CurrentScope);
-      return;
-    }
-  }
-
-  // Analysing an operator expression desugars it into a call
-  // and moves its operands there ("n + 1" becomes "n.add(1)"),
-  // so one is checked on a copy: the written expression is what
-  // is folded, keyed and substituted.
-  const auto checked = comp_generics::IsCompOperator(*CompVal.Get()) ? AstClone(CompVal.Get()) : nullptr;
-  if (checked != nullptr) { AnalyseCompExpr(*checked, sm, meta); }
-  else { AnalyseCompValInPlace(sm, meta); }
-  auto &target = checked != nullptr ? *checked : *CompVal.Get();
+  // Analysed where it is: it still reads as written after, which
+  // is what is folded, keyed and substituted.
+  AnalyseCompValInPlace(sm, meta);
+  auto &target = *CompVal.Get();
   common_errors::RequirePrimary(target, sm);
 
-  // A call keys as its spelling, so it is evaluated here, and the
-  // argument reads as the literal it folds to: "A[ct()]" is
-  // "A[3_uz]".
+  // One naming nothing open that still did not fold is evaluated
+  // for the error it raises.
   if (auto folded = comp_generics::FoldCompCall(target, sm, meta); folded != nullptr) {
     if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
       lit->ValidateBounds(*CompVal.Get());
@@ -242,12 +216,19 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
 
 auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  AnalyseCompExpr(*CompVal.Get(), sm, meta);
-  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get())) { CompVal.ShareFrom(*sm.CurrentScope); }
-}
+  // One that folds to a value ("1 + 2", "ct()") is that value from
+  // here on ("Scope::FoldedCompAstOf"), checked against its type's
+  // bounds, and is not analysed.
+  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get())) {
+    if (auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal.Get()); folded != nullptr) {
+      if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
+        lit->ValidateBounds(*CompVal.Get());
+      }
+      CompVal.Settle(std::move(folded));
+      return;
+    }
+  }
 
-auto spp::asts::GenericArgumentAst::AnalyseCompExpr(
-  ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) const -> void {
   // A comp argument is an expression of its own: nothing the
   // enclosing one set up - the return type a "ret" resolves
   // overloads against, an assignment target - applies to it. Its
@@ -259,9 +240,12 @@ auto spp::asts::GenericArgumentAst::AnalyseCompExpr(
   const auto _meta_guard = MetaGuard(meta);
   meta.ReturnTypeOverloadResolverType = nullptr;
   meta.ClearAssignmentTarget();
-  meta.AllowPackWhole = value.To<IdentifierAst>() != nullptr;
+  meta.AllowPackWhole = CompVal.Get()->To<IdentifierAst>() != nullptr;
   if (ExpectedCompType != nullptr) { meta.AssignmentTargetType = ExpectedCompType->ViewIn(*sm.CurrentScope); }
-  value.Stage7_AnalyseSemantics(sm, meta);
+  CompVal.Get()->Stage7_AnalyseSemantics(sm, meta);
+
+  // Held as analysed, so analysing it again does nothing more.
+  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get())) { CompVal.ShareFrom(*sm.CurrentScope); }
 }
 
 SPP_MOD_END

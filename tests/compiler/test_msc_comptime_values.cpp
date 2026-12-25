@@ -1158,3 +1158,167 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun take[cmp k: U32](b: Box[n=own[k]()]) -> Void { }
   fun give[cmp k: U32](b: Box[n=own[k]()]) -> Void { take[k](b) }
 )");
+
+// A comp argument is analysed where it is written, whatever is in it: one holding an operator was analysed on a copy,
+// so a call around it had no type, which crashed the compiler (open-bugs #74).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_on_an_operation_in_a_parameter_type, R"(
+  cls Box[cmp n: U32] { }
+  cls Any[T, cmp n: T] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32](b: Box[n=own(k + 1_u32)]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_on_an_operation_as_a_comp_argument, R"(
+  cls Box[cmp n: U32] { }
+  cls Any[T, cmp n: T] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32]() -> Void { let b = Box[n=own(own(k + 1_u32) + 1_u32)]() }
+  fun g() -> Void { f[3_u32]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_operation_on_a_call_as_a_comp_argument, R"(
+  cls Box[cmp n: U32] { }
+  cls Any[T, cmp n: T] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32]() -> Void { let b = Box[n=own(k) + 1_u32]() }
+  fun g() -> Void { f[3_u32]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_for_a_generic_typed_comp_parameter, R"(
+  cls Box[cmp n: U32] { }
+  cls Any[T, cmp n: T] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32]() -> Void { let b = Any[U32, own(k + 1_u32)]() }
+  fun g() -> Void { f[3_u32]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_typing_an_inferred_generic, R"(
+  cls Box[cmp n: U32] { }
+  cls Any[T, cmp n: T] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32]() -> Void { let b = Any[n=own(k + 1_u32)]() }
+  fun g() -> Void { f[3_u32]() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_call_on_an_operation_of_the_wrong_type,
+  SppTypeMismatchError, R"(
+  cls Box[cmp n: U32] { }
+  cls Any[T, cmp n: T] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cmp fun big(k: U32) -> U64 { ret 1_u64 }
+  fun f[cmp k: U32]() -> Void { let b = Box[n=big(k + 1_u32)]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_on_a_binding_to_an_operation, R"(
+  cls Box[cmp n: U32] { }
+  cls Any[T, cmp n: T] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun take[cmp k: U32](b: Box[n=own(k)]) -> Void { }
+  fun f[cmp k: U32](b: Box[n=own(k + 1_u32)]) -> Void { take[k + 1_u32](b) }
+)");
+
+// A call in a type is keyed by what it names and by its value once that is closed, not by its spelling: substituted
+// with the rest of the type, and one value with any other way to write it (open-bugs #75, #76).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_closed_call_in_a_parameter_type, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f(b: Box[n=own(3_u32)]) -> Void { }
+  fun g() -> Void { f(Box[n=4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_substituted_in_a_parameter_type, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32](b: Box[n=own(k)]) -> Void { }
+  fun g() -> Void { f[3_u32](Box[n=4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_substituted_in_a_return_type, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32]() -> Box[n=own(own(k))] { ret Box[n=own(own(k))]() }
+  fun g() -> Void { let b: Box[n=5_u32] = f[3_u32]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_substituted_in_an_attribute_type, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls H[cmp k: U32] {
+    !public
+    b: Box[n=own(k)]
+  }
+  fun g() -> Void { let h = H[k=3_u32](b=Box[n=4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_given_a_generic_substituted, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cmp fun mk[cmp k: U32]() -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32](b: Box[n=mk[k]()]) -> Void { }
+  fun g() -> Void { f[3_u32](Box[n=4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_over_differently_named_generics, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32](b: Box[n=own(k)]) -> Void { }
+  fun g[cmp j: U32](b: Box[n=own(j)]) -> Void { f[j](b) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_call_over_same_named_generics,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32](b: Box[n=own(k)]) -> Void { }
+  fun g[cmp j: U32, cmp k: U32](b: Box[n=own(k)]) -> Void { f[j](b) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_call_substituted_to_another_value,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f[cmp k: U32](b: Box[n=own(k)]) -> Void { }
+  fun g() -> Void { f[3_u32](Box[n=3_u32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_call_overflowing_once_substituted,
+  SppIntegerOutOfBoundsError, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Tiny[cmp n: U8] { }
+  cmp fun inc(k: U8) -> U8 { ret k + 1_u8 }
+  fun f[cmp k: U8]() -> Void { let b = Tiny[n=inc(k)]() }
+  fun g() -> Void { f[255_u8]() }
+)");

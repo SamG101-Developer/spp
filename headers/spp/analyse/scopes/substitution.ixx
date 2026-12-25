@@ -111,6 +111,10 @@ namespace spp::analyse::scopes {
   SPP_EXP_FUN SPP_ATTR_HOT auto SubstituteTypeId(
     TypeId id, GenericSubst const &subst) -> TypeId;
 
+  /// "id" with each call in it keyed before calls could be evaluated
+  /// ("TypeKey::HasUnevaluated") as its value, once they can be.
+  SPP_EXP_FUN auto SettledTypeId(TypeId id) -> TypeId;
+
   /// Substitute the generics in "id", using the "subst" struct,
   /// creating a new comp id. Memoised.
   SPP_EXP_FUN auto SubstituteCompId(

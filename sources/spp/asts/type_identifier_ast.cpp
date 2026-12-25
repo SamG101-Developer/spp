@@ -469,7 +469,8 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
 auto spp::asts::TypeIdentifierAst::_ResolvedProvisionally(
   CompilerMetaData const &meta) const -> bool {
   IMPORT_UTILS;
-  if (meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics) { return false; }
+  // A call is evaluated from stage 7 on ("comp_generics::IsEvaluatingKeys").
+  if (meta.CurrentStage >= CompilerStage::kAnalyseSemantics) { return false; }
   return genex::any_of(GnArgGroup->Args, [](auto const &arg) {
     if (arg->IsCompArg()) { return comp_generics::NeedsSupScopesToType(*arg->CompVal.Get()); }
     auto const *const part = arg->TypeVal != nullptr ? arg->TypeVal->LastTypePart() : nullptr;

@@ -41,6 +41,10 @@ auto spp::analyse::scopes::Summarise(
     node.Named.Add(ParamsNamedBy(owner));
     node.HasSelf = owner->HasSelf;
   }
+  for (const auto type : node.Types) {
+    node.Named.Add(ParamsNamedBy(TypeIdOfWord(type)));
+    node.HasSelf = node.HasSelf or TypeIdOfWord(type)->HasSelf;
+  }
   for (auto const *kid : node.Kids) {
     node.Named.Add(kid->Named);
     node.HasSelf = node.HasSelf or kid->HasSelf;
@@ -176,9 +180,12 @@ auto spp::analyse::scopes::IsConcreteCompId(
 auto spp::analyse::scopes::IsReadableCompId(
   const CompId id) -> bool {
   // A readable comp id is a comp id that doesn't have any
-  // unresolved parts. It can have generic parts however.
+  // unresolved parts. It can have generic parts however. A call
+  // naming nothing open is its spelling until calls can be
+  // evaluated, and out of date from then on.
   return id != nullptr and not id->Any([](CompKey const &part) {
-    return part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Name);
+    return (part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Name))
+      or (part.HasCall and IsConcreteCompId(&part) and utils::comp_generics::IsEvaluatingKeys());
   });
 }
 

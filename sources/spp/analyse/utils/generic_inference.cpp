@@ -97,8 +97,8 @@ namespace spp::analyse::utils::generic_inference {
   /// "NameTypeArgs" for comp arguments: a comp pack's elements stay positional, each analysed, one naming a bound
   /// comp pack spliced into the list where it is keyed. A literal or a name is analysed once types resolve; anything
   /// else waits until stage 5 ends, as a comp expression ("n + 1") resolves its operator through the sup scopes of
-  /// its operand's type, attached only then. An operator expression is never analysed here - analysing it consumes it
-  /// - but by the argument's own "AnalyseCompVal", which folds it or checks a copy.
+  /// its operand's type, attached only then. One that folds is never analysed: the argument's own "AnalyseCompVal"
+  /// checks the value it folds to.
   static auto NameCompArgs(
     Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
@@ -296,7 +296,7 @@ auto spp::analyse::utils::generic_inference::NameCompArgs(
     auto const &val = *arg.CompVal.Get();
     const auto stage = meta.CurrentStage;
     if (stage >= CompilerStage::kResolveDeclarations and (not comp_generics::NeedsSupScopesToType(val)
-      or (stage >= CompilerStage::kPreAnalyseSemantics and not comp_generics::IsCompOperator(val)))) {
+      or stage >= CompilerStage::kPreAnalyseSemantics)) {
       arg.AnalyseCompValInPlace(sm, meta);
     }
   };
@@ -789,7 +789,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
   // Comp-to-type inference: a comp argument's value has a type, which binds the type parameters its parameter's
   // declared type names ("A[n=1_uz]" for "[T, cmp n: T]" binds "T" to "USize"). Only fills what nothing else has
   // bound, so a comp value of the wrong type is still reported against its parameter ("_CheckCompArgTypes"), not as a
-  // conflict. An expression is read through its folded value, as its operator call is only analysed on a copy.
+  // conflict. An expression that folds is read through its folded value, as it is never analysed itself.
   // A literal's type is its suffix, so it can be read as soon as types resolve (a signature or attribute type is
   // written in stage 4). Anything else is only safe to ask once the sup scopes are attached, as "_CheckCompArgTypes"
   // does: resolving a name earlier caches its type without them.
@@ -818,9 +818,9 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
     entry->IsCompValueRead = true;
     for (auto *source : sources) {
       if (not sups_attached and source->To<LiteralAst>() == nullptr) { continue; }
-      const auto is_operator = comp_generics::IsCompOperator(*source);
-      const auto folded = is_operator ? sm.CurrentScope->FoldedCompAstOf(*source) : nullptr;
-      if (is_operator and folded == nullptr) { continue; }
+      const auto folded = comp_generics::NeedsSupScopesToType(*source)
+        ? sm.CurrentScope->FoldedCompAstOf(*source)
+        : nullptr;
       // A copy: a literal's type is its symbol's cached "FqName" node, shared by every use of the type, and the
       // binding is analysed where it is used - early, it would cache a resolution made before the sups exist on all
       // of them.

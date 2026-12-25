@@ -562,6 +562,10 @@ public:
   /// keyed. They are freed in the cleanup process.
   static auto ClearOpaqueCompValues() -> void;
 
+  /// The identity of what an opaque key ("CompKey::Part::Opaque") stands for once "subst" is applied: its expression
+  /// read with it, keyed where it was first.
+  static auto SubstituteOpaque(CompId id, GenericSubst const &subst) -> CompId;
+
 private:
   /// The sup-scopes directly attached to this type, changed only through "EditSups". To recursively find the super
   /// scopes, use "GetSupScopes()".

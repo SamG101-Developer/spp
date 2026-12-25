@@ -52,7 +52,8 @@ namespace spp::analyse::scopes {
     /// "Param": the comp parameter's "ParamId"
     std::uint64_t ParamId = 0;
 
-    /// "Pack", "Tuple", "Array": the elements; "Op": the two operands. Each is interned
+    /// "Pack", "Tuple", "Array": the elements; "Op": the two operands; "Opaque": each
+    /// comp parameter its spelling names, in order. Each is interned
     /// with "InternCompKey", as a type key's nested types are, so a node's
     /// equality and hash read one pointer per part rather than walking the
     /// parts.
@@ -61,6 +62,13 @@ namespace spp::analyse::scopes {
     /// "Member": the type the constant is named through, as its "TypeId"'s
     /// word.
     std::uint64_t Type = 0;
+
+    /// "Opaque": each type its spelling names, in order, as its "TypeId"'s word.
+    Vec<std::uint64_t> Types;
+
+    /// "Opaque": whether it is a call, or holds one: a value only once it is evaluated, which keying it does as soon as
+    /// it names nothing open ("comp_generics::EvaluateKeyed").
+    bool HasCall = false;
 
     /// "Member": the constant's name, by its interned id.
     spp::utils::InternedId Name = spp::utils::InternedId::Empty;
@@ -106,9 +114,14 @@ namespace spp::analyse::scopes {
       return {.Kind = Part::Member, .Type = type, .Name = name};
     }
 
-    /// The fallback "opaque" version for all non-specialized asts.
-    static auto OfOpaque(const StrView spelling) -> CompKey {
-      return {.Kind = Part::Opaque, .Text = Str(spelling)};
+    /// The fallback for an expression with no part of its own: its spelling, and what that names, as one spelling
+    /// names different values in different places ("own(k)", for each "k" and each "own").
+    static auto OfOpaque(
+      const StrView spelling, Vec<CompKey const*> comps = {}, Vec<std::uint64_t> types = {},
+      const bool has_call = false) -> CompKey {
+      return {
+        .Kind = Part::Opaque, .Text = Str(spelling), .Kids = std::move(comps), .Types = std::move(types),
+        .HasCall = has_call};
     }
 
     /// A comp pack's list of interned elements.
@@ -162,7 +175,7 @@ namespace spp::analyse::scopes {
     /// parts are interned, so the same parts are the same pointers.
     auto operator==(CompKey const &that) const -> bool {
       return Kind == that.Kind and Text == that.Text and ParamId == that.ParamId and Kids == that.Kids
-        and Type == that.Type and Name == that.Name and Val == that.Val;
+        and Type == that.Type and Types == that.Types and Name == that.Name and Val == that.Val;
     }
   };
 
@@ -183,6 +196,7 @@ namespace spp::analyse::scopes {
       mix(Hash<StrView>()(node.Text));
       mix(node.ParamId);
       mix(node.Type);
+      for (const auto type : node.Types) { mix(type); }
       mix(static_cast<std::uint64_t>(node.Name));
       mix(node.Val.index());
       if (const auto value = node.AsInt(); value != nullptr) {

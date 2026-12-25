@@ -10,6 +10,7 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::asts::meta, enum class CompilerStage);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::analyse::utils::comp_generics, struct CompTimeResolutionGuard);
 use(spp::analyse::scopes, struct ExprSubst);
@@ -63,15 +64,32 @@ namespace spp::analyse::utils::comp_generics {
   /// evaluated as a "cmp" statement's value is: the literal it
   /// folds to, running any "cmp fun" it calls, or an E3 for one
   /// that is no comp-time value (a runtime function's call). A
-  /// call keys only as its spelling, so is folded where it is
-  /// written. So is an operation over values its key leaves
-  /// unfolded ("1_uz / 0_uz"), as the call it desugars to, for
-  /// the error that call raises. Nullptr for anything else, or
-  /// in a template or naming a parameter still open, which each
-  /// instantiation folds for itself.
+  /// call's key is its value already ("EvaluateKeyed"); one that
+  /// is not, or an operation its key leaves unfolded
+  /// ("1_uz / 0_uz"), is evaluated for the error it raises.
+  /// Nullptr for anything else, before stage 7, or for a value
+  /// naming a parameter still open, which each instantiation
+  /// folds for itself.
   /// "value" is analysed already.
   SPP_EXP_FUN auto FoldCompCall(
     ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
+
+  /// Evaluate calls as they are keyed from "stage" on ("EvaluateKeyed").
+  SPP_EXP_FUN auto StartEvaluatingKeys(CompilerStage stage) -> void;
+
+  /// Whether calls are evaluated as they are keyed yet.
+  SPP_EXP_FUN auto IsEvaluatingKeys() -> bool;
+
+  /// Whether "value" names a parameter with no value where it is read, or a constant that cannot be read yet. Nothing is
+  /// evaluated to say so.
+  SPP_EXP_FUN auto IsOpen(ExpressionAst const &value, Scope const &scope) -> bool;
+
+  /// The identity of the constant "sym"'s value, declared in "in".
+  SPP_EXP_FUN auto ConstantCompId(VariableSymbol const &sym, Scope const &in) -> CompId;
+
+  /// The value of a call naming nothing open, keyed as "id" in "scope"; null before calls can be evaluated, or while
+  /// this one is being.
+  SPP_EXP_FUN auto EvaluateKeyed(CompId id, ExpressionAst const &value, Scope const &scope) -> Shared<ExpressionAst>;
 
   /// "value" evaluated with a walk of its own over "scope" (analysed first if "analyse"), as a "cmp" statement's value,
   /// an array's repeat count and a call folded in place are: a "case" takes the first branch that matches, leaving the
@@ -85,10 +103,6 @@ namespace spp::analyse::utils::comp_generics {
   /// ("cmp a = b", "cmp b = a", "cmp a = Self::b"), has nothing to resolve to: an error at "at".
   SPP_EXP_FUN auto EvaluateConstant(
     VariableSymbol &sym, asts::Ast const &at, Opt<Scope&> in, ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// Whether a comp value (or an element of it) is an operation,
-  /// which is analysed on a copy, as its operator call.
-  SPP_EXP_FUN auto IsCompOperator(ExpressionAst const &value) -> bool;
 }
 
 /// A "cmp" constant being resolved at compile time, for as long

@@ -56,35 +56,66 @@ use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, LiteralAst);
 use_alias(spp::asts, ParenthesisedExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, CompilerStage);
 
 namespace spp::analyse::utils::comp_generics {
   /// The constants "CompTimeResolutionGuard" holds.
   static thread_local spp::Set<VariableSymbol const*> resolving_constants;
 
-  /// Whether "value" names a generic parameter with no value where it is
-  /// read ("scope"), its calls' own generic arguments included ("own[k]()").
-  /// The scope alone does not say: an instance made for a call inside a
-  /// template binds its parameters to that template's.
-  static auto NamesOpenGn(ExpressionAst const &value, Scope const &scope) -> bool;
+  /// The stage calls are evaluated in as they are keyed ("StartEvaluatingKeys"): none before the "sup" blocks are
+  /// attached, as a call resolves its function through them.
+  static auto evaluating_stage = spp::asts::meta::CompilerStage::kNone;
 }
 
-auto spp::analyse::utils::comp_generics::NamesOpenGn(
+auto spp::analyse::utils::comp_generics::StartEvaluatingKeys(
+  const CompilerStage stage) -> void {
+  evaluating_stage = stage;
+}
+
+auto spp::analyse::utils::comp_generics::IsEvaluatingKeys() -> bool {
+  return evaluating_stage >= CompilerStage::kAnalyseSemantics;
+}
+
+auto spp::analyse::utils::comp_generics::IsOpen(
   ExpressionAst const &value, Scope const &scope) -> bool {
-  const auto open_type = [&](asts::TypeAst const &type) {
-    const auto id = scope.TypeIdOf(type);
-    return id != nullptr and scopes::DoesTypeIdNameAnyGnParams(id);
-  };
-  const auto open_call = [&](ExpressionAst const &part) {
-    auto const *const postfix = part.To<asts::PostfixExpressionAst>();
-    auto const *const call = postfix != nullptr
-      ? postfix->Op->To<asts::PostfixExpressionOperatorFunctionCallAst>()
-      : nullptr;
-    return call != nullptr and genex::any_of(call->GnArgGroup->Args, [&](auto const &arg) {
-      return arg->IsCompArg() ? NamesOpenGn(*arg->CompVal.Get(), scope) : open_type(*arg->TypeVal);
-    });
-  };
-  return not comp_constraints::GnCompParamsNamedBy(value, scope).empty()
-    or type_predicates::AnyCompPart(value, nullptr, open_type, open_call);
+  // Its key says, which need not be worked out as far as its value.
+  const auto _unevaluated = spp::utils::functions::ScopedAssign(evaluating_stage, CompilerStage::kNone);
+  return not scopes::IsClosedCompId(scope.CompIdOf(value));
+}
+
+auto spp::analyse::utils::comp_generics::ConstantCompId(
+  VariableSymbol const &sym, Scope const &in) -> CompId {
+  // Its value as written, unless that holds a call: its type can choose the overload ("cmp x: S32 = f()"), so the
+  // constant is evaluated rather than its value on its own.
+  auto const &value = *sym.CompTimeValue->To<ExpressionAst>();
+  const auto has_call = type_predicates::AnyCompPart(
+    value, nullptr, nullptr, [](ExpressionAst const &part) { return asts::IsFuncCall(part); });
+  if (not has_call or not IsEvaluatingKeys() or CompTimeResolutionGuard::IsResolving(sym) or IsOpen(value, in)) {
+    return in.CompIdOf(value);
+  }
+  auto &at = const_cast<Scope&>(in);
+  auto sm = ScopeManager(*at.Tree());
+  auto meta = CompilerMetaData();
+  meta.CurrentStage = CompilerStage::kAnalyseSemantics;
+  EvaluateConstant(const_cast<VariableSymbol&>(sym), value, at, sm, meta);
+  auto const *const result = meta.CompTimeResult != nullptr ? meta.CompTimeResult->To<ExpressionAst>() : nullptr;
+  return in.CompIdOf(result != nullptr ? *result : value);
+}
+
+auto spp::analyse::utils::comp_generics::EvaluateKeyed(
+  const CompId id, ExpressionAst const &value, Scope const &scope) -> Shared<ExpressionAst> {
+  if (not IsEvaluatingKeys()) { return nullptr; }
+
+  // Evaluating it keys it again, which is not to evaluate it.
+  static auto evaluating = Set<std::remove_const_t<decltype(id)>>();
+  const auto entry = spp::utils::functions::ScopedInsert(evaluating, id);
+  if (not entry.Inserted()) { return nullptr; }
+
+  auto &at = const_cast<Scope&>(scope);
+  auto sm = ScopeManager(*at.Tree());
+  auto meta = CompilerMetaData();
+  meta.CurrentStage = CompilerStage::kAnalyseSemantics;
+  return EvaluateIn(*AstClone(&value), at, sm, meta, true);
 }
 
 auto spp::analyse::utils::comp_generics::FindCompMemberId(
@@ -141,7 +172,7 @@ auto spp::analyse::utils::comp_generics::FindCompMemberId(
   // still naming a parameter or a constant, holding anything opaque, or not folding, keeps the member as its identity.
   auto const *const value = var->CompTimeValue != nullptr ? var->CompTimeValue->To<ExpressionAst>() : nullptr;
   if (value == nullptr) { return member; }
-  const auto value_id = decl->CompIdOf(*value);
+  const auto value_id = ConstantCompId(*var, *decl);
   return scopes::IsValueCompId(value_id) ? value_id : member;
 }
 
@@ -193,17 +224,15 @@ auto spp::analyse::utils::comp_generics::MemberCompId(
 auto spp::analyse::utils::comp_generics::FoldCompCall(
   ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst> {
   IMPORT_UTILS;
-  // A unary operator ("~n") is the call it maps to ("n.bit_not()").
-  const auto has_call = type_predicates::AnyCompPart(value, nullptr, nullptr, [](ExpressionAst const &part) {
-    return asts::IsFuncCall(part) or part.To<asts::UnaryExpressionAst>() != nullptr;
-  });
-  const auto unfolded_op = [&] {
-    if (not IsCompOperator(value)) { return false; }
-    const auto id = sm.CurrentScope->CompIdOf(value);
-    return scopes::IsClosedCompId(id) and not scopes::IsValueCompId(id);
-  };
-  if ((not has_call and not unfolded_op()) or sm.CurrentScope->IsInTemplate()) { return nullptr; }
-  if (NamesOpenGn(value, *sm.CurrentScope)) { return nullptr; }
+  // One naming a parameter still open is left for each instantiation, and one with no call or operation in it is a value
+  // already. One that does not fold is evaluated for the error it raises.
+  if (not IsEvaluatingKeys() or not NeedsSupScopesToType(value)) { return nullptr; }
+  const auto id = sm.CurrentScope->CompIdOf(value);
+  if (not scopes::IsConcreteCompId(id)) { return nullptr; }
+  if (scopes::IsValueCompId(id)) { return sm.CurrentScope->CompAstOf(id); }
+  if (not id->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Op or part.HasCall; })) {
+    return nullptr;
+  }
 
   // Folded where it is written.
   auto folded = EvaluateIn(value, *sm.CurrentScope, sm, meta);
@@ -236,15 +265,6 @@ auto spp::analyse::utils::comp_generics::EvaluateConstant(
 }
 
 /// [CHECKED]
-auto spp::analyse::utils::comp_generics::IsCompOperator(
-  ExpressionAst const &value) -> bool {
-  // A comp expression is an operator if any part is a binary
-  // operation ast of a parenthesized expression.
-  return type_predicates::AnyCompPart(value, nullptr, nullptr, [](ExpressionAst const &part) {
-    return operator_desugaring::OperationOf(part).has_value() or part.To<ParenthesisedExpressionAst>() != nullptr;
-  });
-}
-
 SPP_MOD_BEGIN
 spp::analyse::utils::comp_generics::CompTimeResolutionGuard::CompTimeResolutionGuard(
   VariableSymbol const &sym) :

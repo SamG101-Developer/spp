@@ -6,7 +6,7 @@ updated: 2026-10-26
 
 A comp argument's value is analysed as an expression of its own (no enclosing `let`/`ret` target applies), **against
 its parameter's type**, which is carried on the argument as `GenericArgumentAst::ExpectedCompType`. One shared method
-does that analysis, `GenericArgumentAst::AnalyseCompExpr`: `AnalyseCompVal` and `NameCompArgs`' `bind` both call it.
+does that analysis, `GenericArgumentAst::AnalyseCompValInPlace`: `AnalyseCompVal` and `NameCompArgs` both call it.
 Without it, an explicit array of variants (`[Some(val=1), None]` for `cmp n: [Opt[U64]; 2_uz]`) held every element to
 the first one's type, giving E1. That has been true since `6fc4d47f`, which cleared the target.
 

@@ -243,7 +243,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   // as written, and read where it is used ("comp_generics::
   // FindCompMemberId", the folded static access).
   const auto is_mock = Type.Get()->IsCompilerGeneratedType();
-  if (not is_mock and analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*Value.Written))) {
+  if (not is_mock and not comp_generics::IsOpen(*Value.Written, *sm.CurrentScope)) {
     auto folded = comp_generics::EvaluateIn(*Value.Written, *sm.CurrentScope, sm, meta);
 
     // Use the hook to record information for the resolution and
@@ -299,7 +299,7 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   // use site folds the value instead.
   auto const &value = Value.Get();
   if (not type_predicates::IsTypeConcrete(*Type.Get(), *sm.CurrentScope)
-    or (value != nullptr and not analyse::scopes::IsClosedCompId(sm.CurrentScope->CompIdOf(*value)))) { return; }
+    or (value != nullptr and comp_generics::IsOpen(*value, *sm.CurrentScope))) { return; }
   const auto llvm_type = codegen::GetLlvmTypeOf(Type.In(*sm.CurrentScope), ctx);
   SPP_ASSERT(llvm_type != nullptr);
 

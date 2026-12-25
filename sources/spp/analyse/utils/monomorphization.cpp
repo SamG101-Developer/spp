@@ -280,11 +280,12 @@ namespace spp::analyse::utils::monomorphization {
   /**
    * "CreateGnTypeSymbol" for a comp argument: a variable symbol carrying the bound comp-time value, typed as its
    * parameter is declared ("cmp n: USize"), which the value has been checked against; a pack ("cmp ..ns: USize") is
-   * the tuple of that type, one per element its value holds, as a type pack is bound to a tuple. Only a parameter
-   * typed by another ("cmp n: T") is typed by its value, which may not be readable yet: a constant named through a
-   * type ("Self::n") is only reachable once the "sup" blocks are attached.
+   * the tuple of that type, one per element its value holds, as a type pack is bound to a tuple. One typed by another
+   * ("cmp n: T") is typed as that is bound here, and only by its value while that is open: the value may not be readable
+   * yet, as a constant named through a type ("Self::n") is only reachable once the "sup" blocks are attached.
    * @param name The parameter's name, which the binding is registered under.
    * @param value The identity of the value bound.
+   * @param scope The instance's scope, its types bound already.
    * @param sm The scope manager whose current scope the value is read in.
    * @param meta The compiler meta data.
    * @param param The parameter's symbol, if the scope declares the parameter.
@@ -293,6 +294,7 @@ namespace spp::analyse::utils::monomorphization {
   static auto CreateGnCompSymbol(
     Shared<IdentifierAst> const &name,
     const CompId value,
+    Scope const &scope,
     ScopeManager &sm,
     CompilerMetaData &meta,
     Opt<VariableSymbol const&> param)
@@ -782,6 +784,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
 auto spp::analyse::utils::monomorphization::CreateGnCompSymbol(
   Shared<IdentifierAst> const &name,
   const CompId value,
+  Scope const &scope,
   ScopeManager &sm,
   CompilerMetaData &meta,
   Opt<VariableSymbol const&> param)
@@ -799,7 +802,12 @@ auto spp::analyse::utils::monomorphization::CreateGnCompSymbol(
   auto type = Shared<TypeAst>(nullptr);
   // A pack forwarded unbound ("A[ns]" in the template) is
   // not a tuple yet, and keeps its element type.
-  if (not scopes::IsClosedTypeId(declared_id)) { type = bound->InferType(sm, meta); }
+  // One of a type this instance binds ("cmp n: T") is of what "T" is bound to.
+  const auto bound_type_id = declared != nullptr and not scopes::IsClosedTypeId(declared_id)
+    ? scope.TypeIdOf(*declared)
+    : nullptr;
+  if (scopes::IsClosedTypeId(bound_type_id)) { type = sm.CurrentScope->TypeAstOf(bound_type_id); }
+  else if (not scopes::IsClosedTypeId(declared_id)) { type = bound->InferType(sm, meta); }
   else if (not param->IsVariadic or bound->To<asts::TupleLiteralAst>() == nullptr) {
     type = AstCloneShared(declared);
   }
@@ -902,7 +910,7 @@ auto spp::analyse::utils::monomorphization::BindInstance(
       if (arg.CompVal == nullptr) { continue; }
       const auto name = BindingCompName(arg);
       const auto param = scope.FindVarSymbol(FromPtr(name.get()), true);
-      comp_syms.emplace_back(CreateGnCompSymbol(name, arg.CompVal, sm, meta, FromPtr(param)));
+      comp_syms.emplace_back(CreateGnCompSymbol(name, arg.CompVal, scope, sm, meta, FromPtr(param)));
     }
     for (auto const &sym : comp_syms) { RegisterGnCompSymbol(scope, sym); }
   }

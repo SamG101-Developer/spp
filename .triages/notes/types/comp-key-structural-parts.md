@@ -1,20 +1,24 @@
 ---
 name: comp-key-structural-parts
-description: A comp value without a structural CompKey part is Opaque, keyed by its spelling: unifies only with the same spelling, never rewritten; arrays got Part::Array 2026-11-22, objects still opaque
-updated: 2026-12-22
+description: A comp value without a structural CompKey part is Opaque, keyed by its spelling plus what that names; substituted by reading its recorded ast, and a closed call is its value from stage 7 on
+updated: 2026-12-25
 ---
 
 `RawCompKey` (`sources/spp/analyse/scopes/scope.cpp`) gives a comp value a structural key only for the shapes it knows:
 a literal (`Part::Value`), a parameter (`Param`), a pack's list (`Pack`), an operation (`Op`), a constant named through
 a type (`Member`), a tuple (`Tuple`) and an array (`Array`). A repeated array whose count is a value is keyed as its
 copies, so `[1_u64; 2_uz]` and `[1_u64, 1_u64]` are one value. Anything else falls through to `RecordedOpaque`, so it
-is `Part::Opaque` keyed by its spelling. That is objects (`Some(val=n)`), calls in a template (`f(n)`, folded only where
-concrete) and a repeated array whose count is a parameter.
+is `Part::Opaque`. That is objects (`Some(val=n)`), calls in a template (`f(n)`) and a repeated array whose count is a parameter.
 
 An `Opaque` key:
-- unifies only with an identical spelling, so a `sup [cmp n] A[Some(val=n)]` never matches (E26 on its methods);
-- is never rewritten under a substitution (`RewriteCompId` returns it as is), so `cls B[cmp n] { a: A[Some(val=n)] }`
-  keeps the `n` (E1);
+- is its spelling **and what that names** (2026-12-25): each comp parameter (`Kids`), type (`Types`) and function (its
+  full name, in `Text`). By spelling alone, `own(k)` was one value for every `k`, so a wrong argument type compiled;
+  it counted as closed, so was folded while open; and it was never substituted (open-bugs #73-#76, one cause);
+- is substituted by reading its recorded ast with the bindings and keying that again (`Scope::SubstituteOpaque`);
+- that is a call naming nothing open is its value (`comp_generics::EvaluateKeyed`), but only from stage 7 on, as a call
+  resolves through attached sups and analysed bodies. One keyed sooner has `TypeKey::HasUnevaluated`, and is settled
+  where it is read (`SettledTypeId`, in `Scope::TypeIdOf`), not by each holder;
+- still never binds a pattern's parameter, so a `sup [cmp n] A[Some(val=n)]` never matches (E26 on its methods);
 - doesn't normalise literals, so `Some(val=1_u64)` and `Some(val=0x1_u64)` are two types.
 
 A literal that is opaque itself (a char or string, or a float its type cannot hold) is the exception: `RecordedOpaque`

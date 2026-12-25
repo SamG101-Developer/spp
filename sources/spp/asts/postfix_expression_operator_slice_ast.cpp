@@ -112,10 +112,10 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::Stage7_AnalyseSemantics(
   const auto mut = TokMut != nullptr ? "mut" : "ref";
   const auto func_name = Str("slice_") + mut + (std::strlen(prefix) == 0 ? "" : "_") + prefix;
 
-  // The bounds written, in order, are the method's arguments.
+  // Copies of the bounds written, in order, are the method's arguments.
   auto args = Vec<Unique<ExpressionAst>>();
-  if (ExprLBound != nullptr) { args.emplace_back(std::move(ExprLBound)); }
-  if (ExprRBound != nullptr) { args.emplace_back(std::move(ExprRBound)); }
+  if (ExprLBound != nullptr) { args.emplace_back(AstClone(ExprLBound)); }
+  if (ExprRBound != nullptr) { args.emplace_back(AstClone(ExprRBound)); }
   _MappedFn = operator_desugaring::MapToMethodCall(*this, *Lhs, PosStart(), func_name, std::move(args), sm, meta);
 }
 

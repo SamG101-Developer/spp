@@ -208,7 +208,14 @@ auto spp::analyse::utils::type_resolution::ReadCompDefault(
 auto spp::analyse::utils::type_resolution::ReadComp(
   ExpressionAst const &written, ExprSubst const &sub) -> Shared<ExpressionAst> {
   if (auto value = ReadCompId(written, sub); value != nullptr) { return value; }
-  if (written.To<IdentifierAst>() != nullptr) { return AstCloneShared(&written); }
+  if (auto const *const name = written.To<IdentifierAst>(); name != nullptr) {
+    // A function's name means what it does where it was written, so is qualified where it would not be found.
+    auto const *const sym = sub.Written->FindVarSymbol(*name);
+    if (sym != nullptr and sym->Kind == scopes::VariableKind::FnMock and sub.Reading->FindVarSymbol(*name) != sym) {
+      return AstCloneShared(sym->FqName());
+    }
+    return AstCloneShared(&written);
+  }
   return written.ReadExpr(sub);
 }
 

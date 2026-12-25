@@ -113,6 +113,10 @@ namespace spp::analyse::scopes {
     /// it (its enclosing type) or a binding of 0. Not one of the parameters a key names ("ParamsNamedBy").
     bool HasSelf = false;
 
+    /// Whether any part is a call keyed before calls could be evaluated ("CompKey::HasCall"): it keys as its value once
+    /// they can, so what this names is not settled.
+    bool HasUnevaluated = false;
+
     /// What "HeaderOf", "ParamsNamedBy" and "BareOf" read off an interned key, kept on it: an interned
     /// key never changes, so each is worked out once. Not part of the key; written only by those functions.
     ///   - the "head" of this type key (the template for this type, "Vec" for "Vec[S32]" etc);
@@ -149,6 +153,7 @@ namespace spp::analyse::scopes {
     /// makes equal keys one address.
     auto PushTypeId(const TypeId id) -> void {
       HasSelf = HasSelf or id->HasSelf;
+      HasUnevaluated = HasUnevaluated or id->HasUnevaluated;
       Push(Tag::TypeId);
       _Append(reinterpret_cast<std::uintptr_t>(id));
     }
@@ -228,6 +233,7 @@ namespace spp::analyse::scopes {
     auto _AppendKey(TypeKey const &that) -> void {
       HasUnresolved = HasUnresolved or that.HasUnresolved;
       HasSelf = HasSelf or that.HasSelf;
+      HasUnevaluated = HasUnevaluated or that.HasUnevaluated;
       for (const auto word : that.Words) { _Append(word); }
     }
 

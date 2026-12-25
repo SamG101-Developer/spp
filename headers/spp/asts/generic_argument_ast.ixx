@@ -46,7 +46,9 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   /// type is its value's, so "[Some(val=1), None]" is an "[Opt[U64]; 2_uz]". Null otherwise.
   Shared<TypeRef> ExpectedCompType;
 
-  /// Analyse the comp value itself, and hold it as analysed
+  /// Analyse the comp value itself, as an expression of its own
+  /// (nothing the enclosing one set up applies to it) against
+  /// "ExpectedCompType", and hold it as analysed
   /// ("OperandRefAst"): naming an argument analyses it, and so does
   /// each analysis of the type it is written in. A literal or a name
   /// is left as it is.
@@ -96,26 +98,11 @@ private:
   /// node and written identity, and is resolved on read instead.
   auto AnalyseTypeVal(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Analyse a comp value: one that folds is checked against its
-  /// type's bounds and not analysed further, anything else is
-  /// analysed (an operator expression on a copy) against its
-  /// parameter's type ("ExpectedCompType"), and every comp
-  /// generic it names records the parameter it means
-  /// here.
+  /// Analyse a comp value: one that folds is settled as its value,
+  /// anything else is analysed against its parameter's type
+  /// ("ExpectedCompType"), and every comp generic it names records
+  /// the parameter it means here.
   auto AnalyseCompVal(ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// Analyse "value" as this argument's comp value is analysed: as an expression of its own, nothing the enclosing one
-  /// set up applying to it, against "ExpectedCompType". For the value itself, or a copy of it.
-  auto AnalyseCompExpr(
-    ExpressionAst &value, ScopeManager &sm,
-    CompilerMetaData &meta) const -> void;
-
-  /// Whether the comp value itself is what stage 7 analysed
-  /// ("AnalyseCompVal"): not one that folds (never analysed), nor
-  /// an operator expression (analysed on a copy, as analysing it
-  /// desugars it). Only that is checked again after.
-  SPP_ATTR_NODISCARD auto IsCompValAnalysedInPlace(
-    Scope const &scope) const -> bool;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::GenericArgumentAst)

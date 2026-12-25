@@ -320,6 +320,7 @@ auto spp::analyse::scopes::HeaderOf(
         auto args = TypeKey();
         args._AppendWords(
           words.subspan(4, PayloadOf(words[3])), id->HasUnresolved, id->HasSelf);
+        args.HasUnevaluated = id->HasUnevaluated;
         head.Args = InternTypeKey(std::move(args));
 
         // A variant is the variant template's instance: its members are its
@@ -365,6 +366,7 @@ auto spp::analyse::scopes::BareOf(
   auto key = TypeKey();
   key._AppendWords(
     id->ViewWords().subspan(1), id->HasUnresolved, id->HasSelf);
+  key.HasUnevaluated = id->HasUnevaluated;
   id->_CachedBare = InternTypeKey(std::move(key));
   return id->_CachedBare;
 }
@@ -738,6 +740,8 @@ auto spp::analyse::scopes::TypeKey::PushCompPart(
   if (id == nullptr) { return; }
   HasSelf = HasSelf or id->HasSelf;
   HasUnresolved = HasUnresolved or not IsReadableCompId(id);
+  HasUnevaluated = HasUnevaluated
+    or id->Any([](CompKey const &part) { return part.HasCall and IsConcreteCompId(&part); });
 }
 
 auto spp::analyse::scopes::TypeKey::PushArg(

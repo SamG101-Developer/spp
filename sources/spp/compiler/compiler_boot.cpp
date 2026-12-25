@@ -12,6 +12,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.sup_attachment;
 import spp.asts.annotation_ast;
@@ -605,6 +606,7 @@ auto spp::compiler::CompilerBoot::_EachModule(
   // An analysis stage reads an instantiation as a lookup needs one, made for
   // that stage.
   using asts::meta::CompilerStage;
+  analyse::utils::comp_generics::StartEvaluatingKeys(stage);
   if (
     stage >= CompilerStage::kPreAnalyseSemantics and
     stage <= CompilerStage::kCheckMemory) {

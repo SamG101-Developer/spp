@@ -75,10 +75,6 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::Clone() const -> Unique<Ast> 
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (_MappedFn != nullptr) {
-    SPP_STRING_APPEND(_MappedFn->Op);
-    SPP_STRING_END;
-  }
   SPP_STRING_APPEND_RAW("[");
   SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
   SPP_STRING_APPEND(Expr);
@@ -90,10 +86,10 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // "a[i]" is "a.index_ref(i)", or "a.index_mut(i)" for "a[mut i]".
+  // "a[i]" is "a.index_ref(i)", or "a.index_mut(i)" for "a[mut i]", over a copy: this stays as written.
   operator_desugaring::CheckIndexable(*this, *Lhs, sm, meta);
   auto args = Vec<Unique<ExpressionAst>>();
-  args.emplace_back(std::move(Expr));
+  args.emplace_back(AstClone(Expr));
   _MappedFn = operator_desugaring::MapToMethodCall(
     *this, *Lhs, PosStart(), TokMut != nullptr ? "index_mut" : "index_ref", std::move(args), sm, meta);
 }
