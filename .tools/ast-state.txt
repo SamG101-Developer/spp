@@ -35,6 +35,7 @@ ClosureExpressionAst._TrueRetType T
 CmpStatementAst.Type D
 CmpStatementAst.Value T
 CmpStatementAst._AliasSymbol D
+CmpStatementAst._Facts D
 CmpStatementAst._FromUseStatement L
 CmpStatementAst._Scope X
 CmpStatementAst._Stage7 G
@@ -129,6 +130,7 @@ ObjectInitializerArgumentGroupAst.IsWritten O
 ObjectInitializerAst.IsWritten O
 ObjectInitializerAst.Type T
 OperandRefAst.AnalysedIn X
+OperandRefAst.Facts D
 PostfixExpressionAst._LhsType T
 PostfixExpressionOperatorAst.Lhs U
 PostfixExpressionOperatorEarlyReturnAst._TransformedExpr L
@@ -138,8 +140,6 @@ PostfixExpressionOperatorFunctionCallAst._FoldCallee L
 PostfixExpressionOperatorFunctionCallAst._FoldTemps L
 PostfixExpressionOperatorFunctionCallAst._FoldUnconsumed L
 PostfixExpressionOperatorFunctionCallAst._FoldedAsts L
-PostfixExpressionOperatorFunctionCallAst._Inferred T
-PostfixExpressionOperatorFunctionCallAst._InferredIn T
 PostfixExpressionOperatorFunctionCallAst._IsAsync U
 PostfixExpressionOperatorFunctionCallAst._IsFrameCall L
 PostfixExpressionOperatorFunctionCallAst._IsOpenSpreadRemainder L
@@ -148,7 +148,6 @@ PostfixExpressionOperatorFunctionCallAst._OnceRes L
 PostfixExpressionOperatorFunctionCallAst._OpenFolded L
 PostfixExpressionOperatorFunctionCallAst._OpenSpreadAsts L
 PostfixExpressionOperatorFunctionCallAst._Passed T
-PostfixExpressionOperatorFunctionCallAst._Resolved T
 PostfixExpressionOperatorIndexAst._MappedFn L
 PostfixExpressionOperatorKeywordAwaitAst._MappedFn L
 PostfixExpressionOperatorKeywordResAst._GenRef T

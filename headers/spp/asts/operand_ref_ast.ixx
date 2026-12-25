@@ -13,6 +13,7 @@ use_common(OperandRefAst);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::utils::body_facts, struct BodyFacts);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeAst);
 
@@ -32,9 +33,15 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
   /// opened are. Null for an operand only read where it is written.
   Scope *AnalysedIn;
 
+  /// The facts of an operand read from other bodies, which are its
+  /// own ("CompilerMetaData::Facts"). Null for one that is part of
+  /// the body reading it.
+  Shared<BodyFacts> Facts;
+
   explicit OperandRefAst(
     decltype(Operand) operand,
-    Scope *analysed_in = nullptr);
+    Scope *analysed_in = nullptr,
+    Shared<BodyFacts> facts = nullptr);
 
   ~OperandRefAst() override;
 
@@ -44,9 +51,11 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
   static auto Share(Unique<ExpressionAst> &slot) -> void;
   static auto Share(Shared<ExpressionAst> &slot) -> void;
 
-  /// As "Share", for a value analysed in "analysed_in" and read from
-  /// other scopes: a comp argument, which its type carries with it.
-  static auto ShareFrom(Shared<ExpressionAst> &slot, Scope &analysed_in) -> void;
+  /// As "Share", for a value analysed in "analysed_in", with "facts",
+  /// and read from other scopes and bodies: a comp argument, which its
+  /// type carries with it.
+  static auto ShareFrom(
+    Shared<ExpressionAst> &slot, Scope &analysed_in, Shared<BodyFacts> facts) -> void;
 
   SPP_ATTR_NODISCARD auto Referred() const -> Ast* override;
 
@@ -74,4 +83,7 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
 private:
   /// A manager to ask the operand's type from ("AnalysedIn").
   SPP_ATTR_NODISCARD auto _ToAsk(ScopeManager const &sm) const -> ScopeManager;
+
+  /// The facts to read the operand with: its own, else the reader's.
+  SPP_ATTR_NODISCARD auto _FactsIn(CompilerMetaData const &meta) const -> BodyFacts*;
 };

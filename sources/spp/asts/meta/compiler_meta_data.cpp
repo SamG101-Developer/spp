@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 module spp.asts.meta.compiler_meta_data;
+import spp.analyse.utils.body_facts;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.token_ast;
@@ -10,9 +11,11 @@ import spp.lex.tokens;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
+use_alias(spp::analyse::utils::body_facts, BodyFacts);
 
 SPP_MOD_BEGIN
-spp::asts::meta::CompilerMetaData::CompilerMetaData() {
+spp::asts::meta::CompilerMetaData::CompilerMetaData() :
+  _OwnFacts(MakeShared<BodyFacts>()) {
   CurrentStage = CompilerStage::kNone;
   ResetContext();
   CompTimeResult = nullptr;
@@ -35,7 +38,7 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   CaseSubjectOnMatch = SubjectOnMatch::kKeep;
   InCompTimeValue = false;
   EnclosingFnScope = nullptr;
-  Facts = nullptr;
+  Facts = _OwnFacts.get();
   EnclosingFnFlavour = nullptr;
   EnclosingFnKind = FnKind::kSubroutine;
   EnclosingFnRetType = nullptr;
@@ -229,6 +232,12 @@ spp::asts::meta::MetaGuard::MetaGuard(
 
 spp::asts::meta::MetaGuard::~MetaGuard() {
   _Meta->Restore(_Heavy);
+}
+
+spp::asts::meta::CleanContextGuard::CleanContextGuard(
+  CompilerMetaData &meta) :
+  _Outer(meta, true) {
+  meta.ResetContext();
 }
 
 SPP_MOD_END

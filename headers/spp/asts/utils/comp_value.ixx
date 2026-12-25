@@ -5,6 +5,7 @@ export module spp.asts.utils.comp_value;
 import spp.utils.types;
 import std;
 
+use(spp::analyse::utils::body_facts, struct BodyFacts);
 use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct ExpressionAst);
 
@@ -26,9 +27,10 @@ SPP_EXP_CLS struct spp::asts::utils::CompValue {
   /// to. Null for one that has no result, which stays as written.
   auto Settle(Shared<ExpressionAst> value) -> void;
 
-  /// Hold the value "Get" gives as analysed in "scope", so that it
-  /// is not analysed again wherever it is read ("OperandRefAst").
-  auto ShareFrom(Scope &scope) -> void;
+  /// Hold the value "Get" gives as analysed in "scope" with "facts",
+  /// so that it is not analysed again wherever it is read
+  /// ("OperandRefAst").
+  auto ShareFrom(Scope &scope, Shared<BodyFacts> facts) -> void;
 
   /// What the value comes to, or the written one until (or unless)
   /// that is known: one naming a generic has no result.

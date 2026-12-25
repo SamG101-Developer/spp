@@ -1,7 +1,7 @@
 ---
 name: spp-self-type-resolution
 description: "Self is registered in stage 3 and substituted per written-type position; why it cannot be centralised in FqName"
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 `Self` is a real `TypeSymbol` registered into the class or superimposition scope, linked to the scope of the type the
@@ -56,7 +56,7 @@ decides what `Self` stands for:
 - the resolved receiver of `Type::method(..)`, unless the candidate was reached by forwarding (`FnOverload::FwdType`);
 - otherwise, or with no receiver, the instance scope's enclosing `Self`.
 
-It is carried as an identity, `PassedOverload::SelfId`, then `_ResolvedCall::SelfId` (an AST, `SelfType`, until the identity
+It is carried as an identity, `PassedOverload::SelfId`, then `ResolvedCall::SelfId` (an AST, `SelfType`, until the identity
 rewrite). `ValidateArgsMatchParams`, `NarrowByReturnType` and the call's `InferType` read it instead of re-deriving it. Two traps found on the way, each giving E83 in `socket.spp`
 (a `!package` field read as private):
 - **Unmarked value:** the decided type is cloned with `ClearPartsSourceWritten()`. A symbol's name is written

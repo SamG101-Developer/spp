@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.class_attribute_ast;
+import spp.analyse.utils.default_values;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.class_member_ast;
@@ -65,6 +66,6 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:
-  /// The copy of "DefaultVal" checked where it is declared.
-  Unique<ExpressionAst> _Default;
+  /// "DefaultVal", checked where it is declared.
+  analyse::utils::default_values::DeclaredDefault _Default;
 };

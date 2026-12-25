@@ -163,8 +163,7 @@ auto spp::asts::TypeStatementAst::ReadTargetEarly(
   // Read from a clean context, where this statement is written, as "ResolveTargetEarly" resolves it.
   if (_Target >= _TargetStep::kRead or &alias != _AliasSymbol.get()) { return; }
   auto tm = sm.NewManagerAt(FromPtr(_Scope));
-  const auto _meta_guard = MetaGuard(meta);
-  meta.ResetContext();
+  const auto _clean_guard = meta::CleanContextGuard(meta);
   _ReadTarget(tm, meta);
 }
 
@@ -242,8 +241,7 @@ auto spp::asts::TypeStatementAst::ResolveTargetEarly(
   // is not what the target is read in.
   if (_Target == _TargetStep::kResolved or &alias != _AliasSymbol.get()) { return; }
   auto tm = sm.NewManagerAt(FromPtr(_Scope));
-  const auto _meta_guard = MetaGuard(meta);
-  meta.ResetContext();
+  const auto _clean_guard = meta::CleanContextGuard(meta);
   _ResolveTarget(tm, meta);
 }
 

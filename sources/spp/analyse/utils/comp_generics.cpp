@@ -356,6 +356,8 @@ auto spp::analyse::utils::comp_generics::EvaluateConstant(
     sym.CompTimeValue == nullptr or CompTimeResolutionGuard::IsResolving(sym), ERR_ARGS(at));
   const auto _guard = CompTimeResolutionGuard(sym);
   auto tm = sm.NewManagerAt(in);
+  auto *const facts = sym.Stmt != nullptr ? sym.Stmt->Facts() : nullptr;
+  const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, facts != nullptr ? facts : meta.Facts);
   sym.OwnCompTimeValue()->EvaluateCompTime(tm, meta);
 }
 

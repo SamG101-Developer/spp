@@ -754,8 +754,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
       and scopes::HeaderOf(value).Kind == TypeKey::Tag::Inst) {
       const auto made = AstCloneShared(written);
       {
-        const auto _meta_guard = MetaGuard(meta);
-        meta.ResetContext();
+        const auto _clean_guard = asts::meta::CleanContextGuard(meta);
         meta.IgnoreAccessModifierViolations = true;
         meta.SkipSubstitutedConstraintChecks = true;
         made->Stage7_AnalyseSemantics(sm, meta);

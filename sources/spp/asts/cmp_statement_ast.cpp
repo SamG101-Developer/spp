@@ -34,6 +34,7 @@ import spp.codegen.llvm_mangle;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.lsp.resolution_index;
+import spp.utils.functions;
 import spp.utils.ice;
 import genex;
 import llvm;
@@ -45,6 +46,7 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
+use_alias(spp::analyse::utils::body_facts, BodyFacts);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::asts::meta, MetaGuard);
@@ -210,10 +212,16 @@ auto spp::asts::CmpStatementAst::AnalyseAhead(
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseValue(own_sm, own_meta); });
 }
 
+auto spp::asts::CmpStatementAst::Facts() const -> BodyFacts* {
+  return _Facts.get();
+}
+
 auto spp::asts::CmpStatementAst::_AnalyseValue(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   _Stage7 = analyse_ahead::Progress::kRunning;
+  _Facts = MakeUnique<body_facts::BodyFacts>();
+  const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
 
   // Analyse the type and value.
   {
@@ -269,12 +277,11 @@ auto spp::asts::CmpStatementAst::Stage8_CheckMemory(
     // operands snapshot and join states, which needs a flow, and a
     // module-level statement is in no body's.
     const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
-    auto facts = body_facts::BodyFacts();
+    const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
     {
       // Evaluated at compile time: what the value makes never
       // exists at run time.
-      const auto _meta_guard = MetaGuard(meta, true);
-      meta.Facts = &facts;
+      const auto _meta_guard = MetaGuard(meta);
       meta.InCompTimeValue = true;
       Value.Written->Stage8_CheckMemory(sm, meta);
     }
@@ -310,6 +317,9 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   ctx.InConstantContext = true;
   const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
   const auto generic_val = value == nullptr ? var_sym->BoundCompVal() : nullptr;
+
+  const auto _facts_guard = spp::utils::functions::ScopedAssign(
+    meta.Facts, _Facts != nullptr ? _Facts.get() : meta.Facts);
 
   // A binding that is still a name stands for another parameter
   // rather than for a value, so there is nothing to emit for it.

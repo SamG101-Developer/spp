@@ -9,6 +9,10 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
+import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
+import spp.analyse.utils.mem_utils;
+import spp.analyse.utils.type_compare;
 import spp.asts.ast;
 import spp.asts.closure_expression_ast;
 import spp.asts.closure_expression_capture_group_ast;
@@ -22,9 +26,12 @@ import spp.asts.generic_argument_group_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.token_ast;
+import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.asts.utils.declared_type;
 import spp.lex.tokens;
+import spp.utils.functions;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -78,3 +85,36 @@ auto spp::analyse::utils::default_values::RequireNotInDefault(
   using namespace spp::analyse::errors;
   RaiseIf<SppInvalidDefaultValueError>(meta.DefaultValueScope != nullptr, ERR_ARGS(leaves));
 }
+
+SPP_MOD_BEGIN
+spp::analyse::utils::default_values::DeclaredDefault::DeclaredDefault() = default;
+spp::analyse::utils::default_values::DeclaredDefault::~DeclaredDefault() = default;
+
+auto spp::analyse::utils::default_values::DeclaredDefault::Analyse(
+  asts::ExpressionAst const &written, asts::utils::DeclaredType const &type,
+  scopes::ScopeManager &sm, asts::meta::CompilerMetaData &meta) -> void {
+  using namespace spp::analyse::errors;
+  _Facts = MakeUnique<body_facts::BodyFacts>();
+  const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
+  _Value = AnalyseDefault(written, *sm.CurrentScope, sm, meta);
+
+  // The default's type is only spelled out for the error.
+  if (not type_compare::Assignable(
+    type.In(*sm.CurrentScope), _Value->InferTypeRef(sm, meta), *sm.CurrentScope, *sm.CurrentScope)) {
+    const auto default_type = _Value->InferType(sm, meta);
+    Raise<SppTypeMismatchError>(ERR_ARGS(*type.Written, *type.Get(), written, *default_type));
+  }
+}
+
+auto spp::analyse::utils::default_values::DeclaredDefault::CheckMemory(
+  scopes::ScopeManager &sm, asts::meta::CompilerMetaData &meta) const -> void {
+  // Its "GenOnce" frames are made by each call taking a copy of it ("CompilerMetaData::DefaultValueScope").
+  if (_Value == nullptr) { return; }
+  const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
+  const auto _meta_guard = asts::meta::MetaGuard(meta);
+  meta.DefaultValueScope = sm.CurrentScope;
+  _Value->Stage8_CheckMemory(sm, meta);
+  mem_utils::ValidateSymbolMemory(*_Value, *_Value, sm, meta);
+}
+
+SPP_MOD_END

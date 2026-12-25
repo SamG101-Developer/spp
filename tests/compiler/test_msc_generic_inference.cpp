@@ -1003,3 +1003,57 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let b = Box::from_fn(|| 1_s32)
   }
 )");
+
+// Binding "U" makes the first "Vec[Box[U16]]" partway through "g", in a context
+// of its own. The rest of "g" is still analysed as the body of "g": a "ret" and
+// a "gen" are held to its type.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_InstanceMadeInBody,
+  test_invalid_ret_after_it,
+  SppTypeMismatchError, R"(
+  cls Box[T] { !public v: T }
+  fun f[T, U = Vec[Box[T]]](a: T) -> U { ret U() }
+
+  fun g() -> Str {
+    let x = f(123_u16)
+    ret true
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_InstanceMadeInBody,
+  test_invalid_ret_of_a_value_from_void_after_it,
+  SppTypeMismatchError, R"(
+  cls Box[T] { !public v: T }
+  fun f[T, U = Vec[Box[T]]](a: T) -> U { ret U() }
+
+  fun g() -> Void {
+    let x = f(123_u16)
+    ret true
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_InstanceMadeInBody,
+  test_invalid_gen_after_it,
+  SppYieldedTypeMismatchError, R"(
+  cls Box[T] { !public v: T }
+  fun f[T, U = Vec[Box[T]]](a: T) -> U { ret U() }
+
+  cor g() -> Gen[Str] {
+    let x = f(123_u16)
+    gen true
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericInference_InstanceMadeInBody,
+  test_valid_ret_after_it, R"(
+  cls Box[T] { !public v: T }
+  fun f[T, U = Vec[Box[T]]](a: T) -> U { ret U() }
+
+  fun g() -> Opt[S32] {
+    let x = f(123_u16)
+    ret None
+  }
+)");

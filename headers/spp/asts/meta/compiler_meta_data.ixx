@@ -23,6 +23,7 @@ use(spp::asts, struct TypeAst);
 use(spp::asts::meta, enum class CompilerStage);
 use(spp::asts::meta, enum class FnKind);
 use(spp::asts::meta, enum class SubjectOnMatch);
+use(spp::asts::meta, struct CleanContextGuard);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts::meta, struct CompilerMetaDataState);
 use(spp::asts::meta, struct CompTimeCallArgs);
@@ -199,8 +200,9 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// restore operations on "meta" during analysis.
   Scope *EnclosingFnScope;
 
-  /// What is worked out about the surrounding function's body,
-  /// from Stage 8. A closure's is its function's.
+  /// What is worked out about the body being analysed: a function's
+  /// (a closure's is its function's), a "cmp" value's or a default's.
+  /// Never null: what is in no body goes into a table of this one's own.
   BodyFacts *Facts;
 
   /// The keyword of the surrounding function ("fun", "cor"), which
@@ -332,7 +334,7 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// in the "tst" folder not "src". Used to prevent certain
   /// actions. Not context: it is set per module as each is booted
   /// (and when a module's pending defaults are analysed), so no
-  /// guard restores it and "ResetContext" leaves it alone.
+  /// guard restores it and "CleanContextGuard" leaves it alone.
   bool IsTestHarness = false;
 
   /// Set while a generator's or a function type's generic arguments
@@ -399,15 +401,11 @@ private:
   /// history.
   std::size_t _Depth = 0;
 
+  /// The facts of what is in no body ("Facts").
+  Shared<BodyFacts> _OwnFacts;
+
 public:
   CompilerMetaData();
-
-  /// Put every context field back to its default, as though no
-  /// analysis were under way: for an analysis started from inside
-  /// another one that is not part of it (a lazy sup attach run by
-  /// a lookup). The stage, "CompTimeResult" and the LLVM generator are
-  /// kept. Pair it with a heavy "MetaGuard".
-  auto ResetContext() -> void;
 
   /// Clear the assignment target and its type: what is analysed
   /// next is not what the enclosing expression is assigned to.
@@ -425,6 +423,11 @@ public:
 
 private:
   friend struct MetaGuard;
+  friend struct CleanContextGuard;
+
+  /// Put every context field back to its default ("CleanContextGuard").
+  /// The stage, "CompTimeResult" and the LLVM generator are kept.
+  auto ResetContext() -> void;
 
   /// Snapshot the current values into the history, making them
   /// "restorable": the light ones, and with "heavy" the function
@@ -461,4 +464,16 @@ private:
 
   /// Whether to restore the "heavy" fields too.
   bool _Heavy;
+};
+
+/// A context in which no analysis is under way, while this lives: for
+/// an analysis started from inside another that is not part of it (an
+/// alias's target, or an instance, first needed partway through a
+/// body). All of the outer context is put back after, the function's
+/// included, as the rest of its body is still to be analysed.
+SPP_EXP_CLS struct spp::asts::meta::CleanContextGuard {
+  explicit CleanContextGuard(CompilerMetaData &meta);
+
+private:
+  MetaGuard _Outer;
 };

@@ -277,6 +277,10 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   SPP_ATTR_NODISCARD auto GetNonGnImpl() const -> FunctionPrototypeAst*;
 
+  /// The facts of its body, once stage 7 has run
+  /// ("CompilerMetaData::Facts").
+  SPP_ATTR_NODISCARD auto Facts() const -> BodyFacts*;
+
   /// The instantiation whose body is being analysed
   /// ("AnalysePendingGnSubstitutions"), which is what requests
   /// any instantiation made meanwhile; null for none. Instances
@@ -360,7 +364,8 @@ protected:
 
   FunctionPrototypeAst *_NonGnImpl;
 
-  /// What Stage 8 worked out about the body: null until it runs.
+  /// What stages 7 and 8 worked out about the signature and the
+  /// body: null until stage 7 runs.
   Unique<BodyFacts> _Facts;
 
   /// How far stage 7 has got with this prototype ("AnalyseAhead"). An

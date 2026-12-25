@@ -4,12 +4,14 @@ module;
 
 module spp.asts.utils.comp_value;
 import spp.analyse.scopes.scope;
+import spp.analyse.utils.body_facts;
 import spp.asts.expression_ast;
 import spp.asts.operand_ref_ast;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
+use_alias(spp::analyse::utils::body_facts, BodyFacts);
 
 SPP_MOD_BEGIN
 spp::asts::utils::CompValue::CompValue(
@@ -22,8 +24,8 @@ auto spp::asts::utils::CompValue::Settle(
 }
 
 auto spp::asts::utils::CompValue::ShareFrom(
-  Scope &scope) -> void {
-  OperandRefAst::ShareFrom(_Settled != nullptr ? _Settled : Written, scope);
+  Scope &scope, Shared<BodyFacts> facts) -> void {
+  OperandRefAst::ShareFrom(_Settled != nullptr ? _Settled : Written, scope, std::move(facts));
 }
 
 auto spp::asts::utils::CompValue::Get() const -> Shared<ExpressionAst> const& {

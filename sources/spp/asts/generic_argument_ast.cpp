@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
@@ -31,6 +32,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.asts.utils.comp_value;
 import spp.lex.tokens;
+import spp.utils.functions;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -219,7 +221,8 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   const auto value = Unparenthesised(*CompVal.Get());
   const auto has_parts = value->To<ElementsLiteralAst>() != nullptr
     or value->To<ObjectInitializerAst>() != nullptr;
-  if (not has_parts and analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get())) {
+  const auto needs_sups = analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get());
+  if (not has_parts and needs_sups) {
     if (auto folded = sm.CurrentScope->FoldedCompAstOf(*CompVal.Get()); folded != nullptr) {
       if (auto const *const lit = folded->To<IntegerLiteralAst>(); lit != nullptr) {
         lit->ValidateBounds(*CompVal.Get());
@@ -242,10 +245,19 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   meta.ClearAssignmentTarget();
   meta.AllowPackWhole = CompVal.Get()->To<IdentifierAst>() != nullptr;
   if (ExpectedCompType != nullptr) { meta.AssignmentTargetType = ExpectedCompType->ViewIn(*sm.CurrentScope); }
-  CompVal.Get()->Stage7_AnalyseSemantics(sm, meta);
+  if (not needs_sups) {
+    CompVal.Get()->Stage7_AnalyseSemantics(sm, meta);
+    return;
+  }
 
-  // Held as analysed, so analysing it again does nothing more.
-  if (analyse::utils::comp_generics::NeedsSupScopesToType(*CompVal.Get())) { CompVal.ShareFrom(*sm.CurrentScope); }
+  // Held as analysed, with facts of its own, so analysing it again does
+  // nothing more, in whichever body the type naming it is read.
+  auto facts = MakeShared<body_facts::BodyFacts>();
+  {
+    const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, facts.get());
+    CompVal.Get()->Stage7_AnalyseSemantics(sm, meta);
+  }
+  CompVal.ShareFrom(*sm.CurrentScope, std::move(facts));
 }
 
 SPP_MOD_END

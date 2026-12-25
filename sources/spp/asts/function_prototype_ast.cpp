@@ -86,6 +86,7 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableKind);
+use_alias(spp::analyse::utils::body_facts, BodyFacts);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, CompilerStage);
@@ -541,6 +542,8 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   // Done already, if a comp-time call needed it sooner ("AnalyseAhead").
   if (_Stage7 == analyse_ahead::Progress::kDone) { return; }
   _Stage7 = analyse_ahead::Progress::kRunning;
+  _Facts = MakeUnique<body_facts::BodyFacts>();
+  const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
   const auto _scope_guard = sm.Enter(*this);
   _AnalyseSignature(sm, meta);
   if (BuiltinAnnotation == nullptr and _CanHaveInstances(*sm.CurrentScope)) { _WrittenImpl = AstClone(Impl); }
@@ -653,6 +656,10 @@ auto spp::asts::FunctionPrototypeAst::_BeforeBody(
   ScopeManager &, CompilerMetaData &) -> void {
 }
 
+auto spp::asts::FunctionPrototypeAst::Facts() const -> BodyFacts* {
+  return _Facts.get();
+}
+
 auto spp::asts::FunctionPrototypeAst::_AfterBody(
   ScopeManager &, CompilerMetaData &) -> void {
 }
@@ -752,7 +759,7 @@ auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
 auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  _Facts = MakeUnique<body_facts::BodyFacts>();
+  SPP_ASSERT(_Facts != nullptr);
   meta.Facts = _Facts.get();
 
   // The body's context, as in stages 7 and 11: the early-exit drops

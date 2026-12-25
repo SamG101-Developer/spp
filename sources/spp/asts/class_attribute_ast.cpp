@@ -8,12 +8,8 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
-import spp.analyse.utils.default_values;
-import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
-import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.asts.annotation_ast;
 import spp.asts.convention_ast;
@@ -35,7 +31,6 @@ use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, ClassAttributeAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::asts::meta, CompilerStage);
 
 namespace spp::asts {
@@ -108,7 +103,6 @@ auto spp::asts::ClassAttributeAst::Clone() const -> Unique<Ast> {
     Type.Written,
     AstClone(DefaultVal));
   ast->Type = Type.Clone();
-  ast->_Default = AstClone(_Default);
   ast->_Ctx = _Ctx;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
@@ -190,33 +184,16 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
   var_sym->Type = Type.Get();
 
   if (meta.CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
-  if (DefaultVal != nullptr) {
-    _Default = default_values::AnalyseDefault(*DefaultVal, *sm.CurrentScope, sm, meta);
-    // Make sure the default's inferred type matches the
-    // attribute's type; it is only spelled out for the error.
-    if (not type_compare::Assignable(
-      Type.In(*sm.CurrentScope), _Default->InferTypeRef(sm, meta),
-      *sm.CurrentScope, *sm.CurrentScope)) {
-      const auto default_type = _Default->InferType(sm, meta);
-      Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *DefaultVal, *default_type));
-    }
-  }
+  if (DefaultVal != nullptr) { _Default.Analyse(*DefaultVal, Type, sm, meta); }
 }
 
 auto spp::asts::ClassAttributeAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // If there is a default value, check it for memory errors, as a
-  // body of its own, in a flow of its own: it is in no function's.
+  // A default is checked as a body of its own, in a flow of its own: it is in no
+  // function's.
   IMPORT_UTILS;
-  if (_Default == nullptr) { return; }
   const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
-  auto facts = body_facts::BodyFacts();
-  const auto _meta_guard = MetaGuard(meta, true);
-  meta.Facts = &facts;
-  meta.DefaultValueScope = sm.CurrentScope;
-  _Default->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(
-    *_Default, *_Default, sm, meta);
+  _Default.CheckMemory(sm, meta);
 }
 
 SPP_MOD_END

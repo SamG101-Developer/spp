@@ -20,3 +20,4 @@
 - [GCC verify_unstripped_args ICE](gcc-verify-unstripped-args-ice.md) — ICE at cp/pt.cc: lifted TEMPLATE_SYMBOLS lambda; inline static Set in an .ixx; struct or Vec<Str> const& in llvm_mangle; bisect forward
 - [Lambda default argument breaks the CMI](gcc-lambda-default-argument-bad-cmi.md) — `FuncRef<void()> f = [] {}` in an .ixx: importers fail "Bad file data"; pass the no-op at call sites
 - [GCC 17 accepts duplicate definitions](gcc17-accepts-duplicate-member-definitions.md) — a member function defined twice in a module builds locally, fails all of CI; build spp_lib with clang before pushing
+- [Undefined std::exchange at link](gcc-modules-inline-container-member.md) — an inline member inserting into a Set in an interface; define it in the .cpp

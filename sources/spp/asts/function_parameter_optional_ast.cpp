@@ -1,17 +1,9 @@
 module;
 #include <spp/macros.hpp>
-#include <spp/analyse/macros.hpp>
 
 module spp.asts.function_parameter_optional_ast;
-import spp.analyse.errors.semantic_error;
-import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
-import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
-import spp.analyse.utils.default_values;
-import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.mem_utils;
-import spp.analyse.utils.type_compare;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_ast;
@@ -26,7 +18,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, MetaGuard);
 
 SPP_MOD_BEGIN
 spp::asts::FunctionParameterOptionalAst::FunctionParameterOptionalAst(
@@ -63,7 +54,6 @@ auto spp::asts::FunctionParameterOptionalAst::Clone() const -> Unique<Ast> {
     AstClone(TokAssign),
     AstClone(DefaultVal));
   ast->Type = Type.Clone();
-  ast->_Default = AstClone(_Default);
   return ast;
 }
 
@@ -79,35 +69,15 @@ auto spp::asts::FunctionParameterOptionalAst::ToString() const -> Str {
 
 auto spp::asts::FunctionParameterOptionalAst::AnalyseDefault(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-
-  common_errors::RequirePrimary(*DefaultVal, sm);
-  _Default = default_values::AnalyseDefault(*DefaultVal, *sm.CurrentScope, sm, meta);
-
-  // Do a type check on the default value's type vs the type
-  // given; the default's type is only spelled out for the
-  // error.
-  if (not type_compare::Assignable(
-    Type.In(*sm.CurrentScope), _Default->InferTypeRef(sm, meta),
-    *sm.CurrentScope, *sm.CurrentScope)) {
-    const auto default_type = _Default->InferType(sm, meta);
-    Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *DefaultVal, *default_type));
-  }
+  analyse::utils::common_errors::RequirePrimary(*DefaultVal, sm);
+  _Default.Analyse(*DefaultVal, Type, sm, meta);
 }
 
 auto spp::asts::FunctionParameterOptionalAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Perform default memory checking steps.
-  IMPORT_UTILS;
+  // Check the parameter as any other, then its default.
   FunctionParameterAst::Stage8_CheckMemory(sm, meta);
-
-  // Check the memory status of the default value expression. It is never run here, only copied into each call that
-  // leaves it out, which makes its "GenOnce" frames ("CompilerMetaData::DefaultValueScope").
-  const auto _meta_guard = MetaGuard(meta);
-  meta.DefaultValueScope = sm.CurrentScope;
-  _Default->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(
-    *_Default, *_Default, sm, meta);
+  _Default.CheckMemory(sm, meta);
 }
 
 SPP_MOD_END

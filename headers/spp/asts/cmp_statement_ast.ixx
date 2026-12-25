@@ -18,6 +18,7 @@ import std;
 
 use_common(CmpStatementAst);
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::utils::body_facts, struct BodyFacts);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct ExpressionAst);
@@ -79,6 +80,10 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
 
   ~CmpStatementAst() override;
 
+  /// The facts of its value, once it is analysed
+  /// ("CompilerMetaData::Facts").
+  SPP_ATTR_NODISCARD auto Facts() const -> BodyFacts*;
+
   auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
@@ -113,6 +118,9 @@ private:
 
   /// How far stage 7 has got with this statement ("AnalyseAhead").
   analyse::utils::analyse_ahead::Progress _Stage7{};
+
+  /// "Facts".
+  Unique<BodyFacts> _Facts;
 
   /// Stage 7 in the statement's own scope: the value analysed, checked against the type, and folded.
   auto _AnalyseValue(ScopeManager &sm, CompilerMetaData &meta) -> void;

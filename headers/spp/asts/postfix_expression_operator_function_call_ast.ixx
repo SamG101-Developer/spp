@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.postfix_expression_operator_function_call_ast;
-import spp.analyse.scopes.type_key;
 import spp.asts.ast_kind;
 import spp.asts.convention_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -13,7 +12,6 @@ import std;
 
 use_common(PostfixExpressionOperatorFunctionCallAst);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
@@ -126,7 +124,7 @@ private:
     CompilerMetaData &meta) -> void;
 
   /// Stage 7 for an indirect callee (a closure or function value), called through its function type "indirect":
-  /// how the call holds it ("_IndirectInfo"), and that a "FunMov" is not taken out of a borrow.
+  /// how the call holds it ("ResolvedCall::Indirect"), and that a "FunMov" is not taken out of a borrow.
   auto _ResolveIndirect(TypeAst const &indirect, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// After a comp-time call: each "&mut" argument's place (by its
@@ -138,64 +136,6 @@ private:
 
   /// "Passed", null until stage 7.
   Unique<FunctionCallArgumentGroupAst> _Passed;
-
-  /// How the call holds a value called through its function type (a
-  /// closure, a "FunXxx" held in a variable): a "FunRef" borrowed, a
-  /// "FunMut" borrowed mutably, a "FunMov" taken. "Callee" is the
-  /// value's own type, without its borrow, which lays out its
-  /// "{ fn_ptr, env_ptr }"; "FnSup" the function type it superimposes,
-  /// whose "Out" is what the value returns.
-  struct _IndirectInfo {
-    ConventionTag Conv;
-    Shared<TypeRef> Callee;
-    Shared<TypeRef> FnSup;
-    bool Borrowed;
-  };
-
-  /// What stage 7 decided about the call. A fold, and a call spreading
-  /// an open tuple, choose no overload themselves (their calls do), so
-  /// they have no "Proto".
-  struct _ResolvedCall {
-    /// The overload chosen, and the scope it is in.
-    Scope const *FnScope = nullptr;
-    FunctionPrototypeAst *Proto = nullptr;
-
-    /// What "Self" stands for at this call, decided with the overload
-    /// ("PassedOverload::SelfId").
-    analyse::scopes::TypeId SelfId = nullptr;
-
-    /// "PassedOverload::HasReceiver".
-    bool HasReceiver = false;
-
-    /// Set for a value called through its function type.
-    Opt<_IndirectInfo> Indirect = Nullopt;
-
-    /// For a call through a "dyn" type, the vtable slot of the method
-    /// called ("dyn_dispatch::SlotIndexOf"); none for any other call.
-    Opt<std::size_t> DynSlot = Nullopt;
-
-    /// Whether a "GenOnce" called is resumed where it is called, and
-    /// if so whether what it yields is a borrow, which may point into
-    /// its frame ("CompilerMetaData::FrameHome").
-    bool AutoResumes = false;
-    bool YieldsBorrow = false;
-
-    /// The call's type, where no overload's return type gives it:
-    /// - a fold whose callee returns "Void" is "Void", not a tuple of
-    ///   them, and can stand as a statement ("drop(xs)..");
-    /// - a fold over an open pack is the open tuple of a hidden result
-    ///   pack ("packs::DeclareHiddenPack"), as long as the pack;
-    /// - a call spreading an open tuple has the type its calls agree
-    ///   on ("_OpenSpreadAsts").
-    Shared<TypeAst> Type = nullptr;
-  };
-
-  _ResolvedCall _Resolved;
-
-  /// The return type "InferType" built, analysed, in the scope it
-  /// was spelled in ("_InferredIn"), kept so it is built once there.
-  Shared<TypeAst> _Inferred;
-  Scope const *_InferredIn = nullptr;
 
   /// A fold's calls, one per element, each a whole call over
   /// "_FoldCallee" ("PostfixExpressionAst::NewOverAnalysedLhs").

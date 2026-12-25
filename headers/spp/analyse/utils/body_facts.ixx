@@ -2,24 +2,33 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.body_facts;
+import spp.analyse.scopes.type_key;
 import spp.analyse.utils.drop_utils;
 import spp.asts.ast;
+import spp.asts.convention_ast;
 import spp.utils.ice;
 import spp.utils.interner;
 import spp.utils.types;
 import std;
 
+use(spp::analyse::scopes, class Scope);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::asts, struct FunctionPrototypeAst);
+use(spp::asts, struct TypeAst);
 use(spp::analyse::utils::body_facts, struct AssignmentDrops);
 use(spp::analyse::utils::body_facts, struct BlockDrops);
 use(spp::analyse::utils::body_facts, struct BodyFacts);
 use(spp::analyse::utils::body_facts, struct BranchDrops);
 use(spp::analyse::utils::body_facts, struct CaseDrops);
+use(spp::analyse::utils::body_facts, struct IndirectCall);
 use(spp::analyse::utils::body_facts, struct JumpDrops);
 use(spp::analyse::utils::body_facts, struct LogicalDrops);
 use(spp::analyse::utils::body_facts, struct LoopDrops);
+use(spp::analyse::utils::body_facts, class NodeSet);
+use(spp::analyse::utils::body_facts, struct ResolvedCall);
 
-/// What analysis works out about the nodes of a body, kept beside
+/// What stages 7 and 8 work out about the nodes of a body, kept beside
 /// the body rather than on its nodes. A fact is found by the
 /// node's "NodeId", so a clone standing for a node ("AstClone")
 /// has its facts, and a second occurrence ("AstDuplicate") none.
@@ -27,19 +36,23 @@ namespace spp::analyse::utils::body_facts {
   /// One kind of fact, by node.
   SPP_EXP_CLS template <typename T>
   class FactTable {
-    Map<asts::NodeId, T> _Facts;
+    /// Each held on its own, as one is read while others are recorded.
+    Map<asts::NodeId, Unique<T>> _Facts;
 
   public:
     /// Record "node"'s, replacing any it has: a loop's body is
     /// checked twice, and the last check is the one that holds.
-    auto Set(asts::Ast const &node, T fact) -> void {
-      _Facts.insert_or_assign(node.GetNodeId(), std::move(fact));
+    auto Set(asts::Ast const &node, T fact) -> T& {
+      auto &slot = _Facts[node.GetNodeId()];
+      if (slot == nullptr) { slot = MakeUnique<T>(std::move(fact)); }
+      else { *slot = std::move(fact); }
+      return *slot;
     }
 
     /// The fact recorded for "node", if any.
     SPP_ATTR_NODISCARD auto Find(asts::Ast const &node) const -> Opt<T const&> {
       const auto it = _Facts.find(node.GetNodeId());
-      return it != _Facts.end() ? Opt<T const&>(it->second) : Nullopt;
+      return it != _Facts.end() ? Opt<T const&>(*it->second) : Nullopt;
     }
 
     /// The fact recorded for "node". Without one, "node" was not
@@ -56,17 +69,17 @@ namespace spp::analyse::utils::body_facts {
       return const_cast<T&>(Of(node));
     }
   };
-
-  /// The nodes something is true of.
-  SPP_EXP_CLS class NodeSet {
-    Set<asts::NodeId> _Nodes;
-
-  public:
-    auto Mark(asts::Ast const &node) -> void { _Nodes.insert(node.GetNodeId()); }
-
-    SPP_ATTR_NODISCARD auto Has(asts::Ast const &node) const -> bool { return _Nodes.contains(node.GetNodeId()); }
-  };
 }
+
+/// The nodes something is true of.
+SPP_EXP_CLS class spp::analyse::utils::body_facts::NodeSet {
+  Set<asts::NodeId> _Nodes;
+
+public:
+  auto Mark(asts::Ast const &node) -> void;
+
+  SPP_ATTR_NODISCARD auto Has(asts::Ast const &node) const -> bool;
+};
 
 /// What an assignment drops: for each target, the value it held
 /// before the store, or none where nothing owned is overwritten.
@@ -129,6 +142,62 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::LoopDrops {
   Vec<drop_utils::OwnedValue> Entry, BackEdge, CondTemporaries, BadCond;
 };
 
+/// How a call holds a value called through its function type (a
+/// closure, a "FunXxx" held in a variable): a "FunRef" borrowed, a
+/// "FunMut" borrowed mutably, a "FunMov" taken.
+SPP_EXP_CLS struct spp::analyse::utils::body_facts::IndirectCall {
+  asts::ConventionTag Conv;
+
+  /// The value's own type, without its borrow, which lays out its
+  /// "{ fn_ptr, env_ptr }"; and the function type it superimposes,
+  /// whose "Out" is what the value returns.
+  Shared<TypeRef> Callee, FnSup;
+  bool Borrowed;
+};
+
+/// What stage 7 decided about a call. A fold, and a call spreading an
+/// open tuple, choose no overload themselves (their calls do), so they
+/// have no "Proto".
+SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
+  /// The overload chosen, and the scope it is in.
+  Scope const *FnScope = nullptr;
+  FunctionPrototypeAst *Proto = nullptr;
+
+  /// What "Self" stands for at this call, decided with the overload
+  /// ("PassedOverload::SelfId").
+  scopes::TypeId SelfId = nullptr;
+
+  /// "PassedOverload::HasReceiver".
+  bool HasReceiver = false;
+
+  /// Set for a value called through its function type.
+  Opt<IndirectCall> Indirect = Nullopt;
+
+  /// For a call through a "dyn" type, the vtable slot of the method
+  /// called ("dyn_dispatch::SlotIndexOf"); none for any other call.
+  Opt<std::size_t> DynSlot = Nullopt;
+
+  /// Whether a "GenOnce" called is resumed where it is called, and if
+  /// so whether what it yields is a borrow, which may point into its
+  /// frame ("CompilerMetaData::FrameHome").
+  bool AutoResumes = false;
+  bool YieldsBorrow = false;
+
+  /// The call's type, where no overload's return type gives it:
+  /// - a fold whose callee returns "Void" is "Void", not a tuple of
+  ///   them, and can stand as a statement ("drop(xs)..");
+  /// - a fold over an open pack is the open tuple of a hidden result
+  ///   pack ("packs::DeclareHiddenPack"), as long as the pack;
+  /// - a call spreading an open tuple has the type its calls agree on
+  ///   ("_OpenSpreadAsts").
+  Shared<TypeAst> Type = nullptr;
+
+  /// The return type as last spelled, and the scope it was spelled in,
+  /// kept so it is built once there.
+  Shared<TypeAst> Spelled = nullptr;
+  Scope const *SpelledIn = nullptr;
+};
+
 /// The facts of one body: a function's (each instantiation has its
 /// own), closures in it included. Reached through
 /// "CompilerMetaData::Facts".
@@ -142,6 +211,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   FactTable<AssignmentDrops> Assignments;
   FactTable<BlockDrops> Blocks;
   FactTable<BranchDrops> Branches;
+  FactTable<ResolvedCall> Calls;
   FactTable<CaseDrops> Cases;
   FactTable<JumpDrops> Jumps;
   FactTable<LogicalDrops> Logicals;
