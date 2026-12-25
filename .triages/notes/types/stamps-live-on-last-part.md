@@ -3,7 +3,7 @@ name: stamps-live-on-last-part
 description: "A type's stamp must be on its LastTypePart (KeyStamped reads only that); FqName and the precompiled common types now stamp there (2026-10-07), and why a missing stamp is a silent slow path"
 ---
 
-`KeyStamped` (in scope.cpp `RawTypeKey`) reads only `t.LastTypePart()->StampedTypeId()`. Every stamper must stamp
+`KeyStamped` (in scope_type_keys.cpp `RawTypeKey`) reads only `t.LastTypePart()->StampedTypeId()`. Every stamper must stamp
 the last part: `StampTypeParts`, `TypeAstOf` and now `FqName` do. Since 2026-10-07 `FqName` stamps both the last part
 (a copy of `Name`, because `Name` is shared) and the outer node (`FindTypeSymbol` reads that first).
 

@@ -10,7 +10,7 @@ that is safe (checked 2026-12-12). Every way one is built has at least one eleme
 - a destructure's bound rest (`..b`, `local_variable_destructure_array_ast.cpp` `MakeRest`) that would bind nothing is
   rejected first with E32 (array destructure size mismatch), in `let` and `case` alike;
 - a comp-time array value (`Scope::CompAstOf`, `CompKey::Part::Array`) comes from an explicit literal, or from a
-  repeated one only when its count is `> 0` (`scope.cpp` `RawCompKey`, `kMaxExpandedRepeat`).
+  repeated one only when its count is `> 0` (`scope_comp_keys.cpp` `RawCompKey`, `kMaxExpandedRepeat`).
 
 **Why:** an empty literal (no element type, no target) would read out of bounds; the guard lives in the producers,
 not the AST.

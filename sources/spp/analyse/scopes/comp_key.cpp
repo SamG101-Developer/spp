@@ -18,7 +18,7 @@ namespace spp::analyse::scopes {
     std::uint64_t type, spp::utils::InternedId name) -> bool;
 
   /// Fill a node's derived summaries ("CompKey::Named",
-  /// "CompKey::HasSelf") from its parts, which are interned.
+  /// "CompKey::HasSelf", "CompKey::HasUnread") from its parts, which are interned.
   static auto Summarise(CompKey &node) -> void;
 }
 
@@ -35,6 +35,7 @@ auto spp::analyse::scopes::Summarise(
   CompKey &node) -> void {
   // Its own parameter, the parameters and "Self" of the type
   // a constant is named through or an object is of, then each part's, in order.
+  node.HasUnread = node.IsUnread;
   if (node.Kind == CompKey::Part::Param) { node.Named.CompParams.push_back(node.ParamId); }
   if (node.Kind == CompKey::Part::Member or node.Kind == CompKey::Part::Object) {
     const auto owner = TypeIdOfWord(node.Type);
@@ -48,6 +49,7 @@ auto spp::analyse::scopes::Summarise(
   for (auto const *kid : node.Kids) {
     node.Named.Add(kid->Named);
     node.HasSelf = node.HasSelf or kid->HasSelf;
+    node.HasUnread = node.HasUnread or kid->HasUnread;
   }
 }
 
@@ -183,9 +185,9 @@ auto spp::analyse::scopes::IsReadableCompId(
   // A readable comp id is a comp id that doesn't have any
   // unresolved parts. It can have generic parts however. One
   // keyed before it could be read is out of date once it can be.
-  return id != nullptr and not id->Any([](CompKey const &part) {
-    return (part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Name))
-      or (part.IsUnread and utils::comp_generics::IsEvaluatingKeys());
+  if (id == nullptr or (id->HasUnread and utils::comp_generics::IsEvaluatingKeys())) { return false; }
+  return not id->Any([](CompKey const &part) {
+    return part.Kind == CompKey::Part::Member and MemberUnresolved(part.Type, part.Name);
   });
 }
 

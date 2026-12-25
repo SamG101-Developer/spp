@@ -64,15 +64,27 @@ namespace spp::analyse::utils::comp_generics {
   /// The constants "CompTimeResolutionGuard" holds.
   static thread_local spp::Set<VariableSymbol const*> resolving_constants;
 
-  /// The stage the compile is in ("StartEvaluatingKeys"), which says what a key can read: an object once the "sup"
+  /// The stage the compile is in ("SetKeyingStage"), which says what a key can read: an object once the "sup"
   /// blocks are attached, and a call, which resolves its function through them, once bodies are analysed.
   static auto current_stage = spp::asts::meta::CompilerStage::kNone;
+
+  /// What analysing a value where it is keyed needs, apart from whatever is being analysed there.
+  struct KeyedAnalysis {
+    Scope &At;
+    ScopeManager Sm;
+    CompilerMetaData Meta;
+
+    explicit KeyedAnalysis(Scope const &scope) :
+      At(const_cast<Scope&>(scope)), Sm(ScopeManager(*At.Tree()).NewManagerAt(At)) {
+      Meta.CurrentStage = CompilerStage::kAnalyseSemantics;
+    }
+  };
 
   /// Off while a key is asked for what it names only ("IsOpen").
   static auto is_evaluating = true;
 }
 
-auto spp::analyse::utils::comp_generics::StartEvaluatingKeys(
+auto spp::analyse::utils::comp_generics::SetKeyingStage(
   const CompilerStage stage) -> void {
   current_stage = stage;
 }
@@ -88,12 +100,9 @@ auto spp::analyse::utils::comp_generics::CanAnalyseKeys() -> bool {
 auto spp::analyse::utils::comp_generics::AnalyseKeyed(
   ObjectInitializerAst const &object, Scope const &scope) -> Unique<ObjectInitializerAst> {
   if (not CanAnalyseKeys()) { return nullptr; }
-  auto &at = const_cast<Scope&>(scope);
-  auto sm = ScopeManager(*at.Tree()).NewManagerAt(at);
-  auto meta = CompilerMetaData();
-  meta.CurrentStage = CompilerStage::kAnalyseSemantics;
+  auto with = KeyedAnalysis(scope);
   auto analysed = AstClone(&object);
-  analysed->Stage7_AnalyseSemantics(sm, meta);
+  analysed->Stage7_AnalyseSemantics(with.Sm, with.Meta);
   return analysed;
 }
 
@@ -114,12 +123,9 @@ auto spp::analyse::utils::comp_generics::ConstantCompId(
   if (not has_call or not IsEvaluatingKeys() or CompTimeResolutionGuard::IsResolving(sym) or IsOpen(value, in)) {
     return in.CompIdOf(value);
   }
-  auto &at = const_cast<Scope&>(in);
-  auto sm = ScopeManager(*at.Tree());
-  auto meta = CompilerMetaData();
-  meta.CurrentStage = CompilerStage::kAnalyseSemantics;
-  EvaluateConstant(const_cast<VariableSymbol&>(sym), value, at, sm, meta);
-  auto const *const result = meta.CompTimeResult != nullptr ? meta.CompTimeResult->To<ExpressionAst>() : nullptr;
+  auto with = KeyedAnalysis(in);
+  EvaluateConstant(const_cast<VariableSymbol&>(sym), value, with.At, with.Sm, with.Meta);
+  auto const *const result = with.Meta.CompTimeResult != nullptr ? with.Meta.CompTimeResult->To<ExpressionAst>() : nullptr;
   return in.CompIdOf(result != nullptr ? *result : value);
 }
 
@@ -132,11 +138,8 @@ auto spp::analyse::utils::comp_generics::EvaluateKeyed(
   const auto entry = spp::utils::functions::ScopedInsert(evaluating, id);
   if (not entry.Inserted()) { return nullptr; }
 
-  auto &at = const_cast<Scope&>(scope);
-  auto sm = ScopeManager(*at.Tree());
-  auto meta = CompilerMetaData();
-  meta.CurrentStage = CompilerStage::kAnalyseSemantics;
-  return EvaluateIn(*AstClone(&value), at, sm, meta, true);
+  auto with = KeyedAnalysis(scope);
+  return EvaluateIn(*AstClone(&value), with.At, with.Sm, with.Meta, true);
 }
 
 auto spp::analyse::utils::comp_generics::FindCompMemberId(
@@ -246,12 +249,18 @@ auto spp::analyse::utils::comp_generics::FoldCompCall(
   ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst> {
   IMPORT_UTILS;
   // One naming a parameter still open is left for each instantiation, and one with no call or operation in it is a value
-  // already. One that does not fold is evaluated for the error it raises.
-  if (not IsEvaluatingKeys() or not NeedsSupScopesToType(value)) { return nullptr; }
+  // already, kept as written for errors to point at. One that does not fold is evaluated for the error it raises.
+  const auto is_worked_out = [](ExpressionAst const &part) {
+    return part.To<ArrayLiteralRepeatedElementAst>() != nullptr or (part.To<LiteralAst>() == nullptr
+      and part.To<IdentifierAst>() == nullptr and part.To<ObjectInitializerAst>() == nullptr);
+  };
+  if (not IsEvaluatingKeys() or not type_predicates::AnyCompPart(value, nullptr, nullptr, is_worked_out)) {
+    return nullptr;
+  }
   const auto id = sm.CurrentScope->CompIdOf(value);
   if (not scopes::IsConcreteCompId(id)) { return nullptr; }
   if (scopes::IsValueCompId(id)) { return sm.CurrentScope->CompAstOf(id); }
-  if (not id->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Op or part.IsUnread; })) {
+  if (not id->HasUnread and not id->Any([](CompKey const &part) { return part.Kind == CompKey::Part::Op; })) {
     return nullptr;
   }
 

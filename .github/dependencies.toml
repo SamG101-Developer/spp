@@ -72,9 +72,9 @@ developer-dir-macos-26 = "/Applications/Xcode_26.6.app/Contents/Developer"
 # than rustup's. Its LLVM major should match [pin.llvm-lib], as the
 # comparison is of the IR each frontend hands the same LLVM.
 [pin.rust]
-version = "1.100.1"
-sha256-rustc = "e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e"
-sha256-rust-std = "27c6ff8ce7d6a968dc98c74e0c214a92a1e7b61d7c2b027189040bc649a4bdc1"
+version = "1.101.0"
+sha256-rustc = "e4b015cbd2cc8abd44ab79e97f813e9f6053069ef1cb3093829d2f25e1a6baed"
+sha256-rust-std = "6114df92459b012144a6cdefd7779549344a115cb145d55541a51cba7719b3b4"
 
 [pin.doxygen]
 version = "1.17.0"
@@ -176,7 +176,7 @@ generation = "v3"
 [[library]]
 name = "unordered_dense"
 repo = "https://github.com/martinus/unordered_dense.git"
-commit = "c7c88e03668c376117887863051a49937fac1c74"
+commit = "4913e0276e113cd98673f854bc286d53277d4fb2"
 
 [[library]]
 name = "mimalloc"
@@ -199,7 +199,7 @@ commit = "9a9993380b01a15039342e3fa2fd177ef708b13a"
 [[library]]
 name = "magic_enum"
 repo = "https://github.com/Neargye/magic_enum.git"
-commit = "da999272696ebc093225ccd0bbf1e961b27a0388"
+commit = "7a60f52b98ce934520630a6612b2ae64f256d0eb"
 cmake-flags = [
   "-DMAGIC_ENUM_OPT_BUILD_TESTS=OFF",
   "-DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF",

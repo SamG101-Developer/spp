@@ -89,6 +89,9 @@ namespace spp::analyse::scopes {
     TypeIdParams Named;
     bool HasSelf = false;
 
+    /// Derived too: whether this node or any below it "IsUnread".
+    bool HasUnread = false;
+
     /// Create a comp key part for an integer literal, using its big int
     /// internal value, and type suffix.
     static auto OfInt(llvm::APInt const &value, const StrView suffix) -> CompKey {
@@ -105,14 +108,13 @@ namespace spp::analyse::scopes {
       return {.Kind = Part::Value, .Val = value};
     }
 
-    /// A comp parameter, by its "ParamId", and a constant named through a type,
-    /// the type by its "TypeId"'s word ("Box[S32]::N").
+    /// A comp parameter, by its "ParamId".
     static auto OfParam(const std::uint64_t param_id) -> CompKey {
       return {.Kind = Part::Param, .ParamId = param_id};
     }
 
-    /// A comp parameter, by its interned owning type, and the name that is
-    /// being accessed.
+    /// A constant named through a type ("Box[S32]::N"): the type by its
+    /// "TypeId"'s word, and the constant's name.
     static auto OfMember(const std::uint64_t type, const spp::utils::InternedId name) -> CompKey {
       return {.Kind = Part::Member, .Type = type, .Name = name};
     }
@@ -232,7 +234,7 @@ namespace spp::analyse::scopes {
   /// The one canonical node equal to "node" by hash. Its parts must be interned
   /// already. This says "given this comp key, if an interned one is already
   /// equal, use this interned version". A new node's derived summaries
-  /// ("Named", "HasSelf") are filled from its parts.
+  /// ("Named", "HasSelf", "HasUnread") are filled from its parts.
   SPP_EXP_FUN auto InternCompKey(CompKey &&node) -> CompId;
 
   /// A lightweight comp-time evaluation, where a number of operations are

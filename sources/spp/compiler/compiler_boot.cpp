@@ -606,7 +606,7 @@ auto spp::compiler::CompilerBoot::_EachModule(
   // An analysis stage reads an instantiation as a lookup needs one, made for
   // that stage.
   using asts::meta::CompilerStage;
-  analyse::utils::comp_generics::StartEvaluatingKeys(stage);
+  analyse::utils::comp_generics::SetKeyingStage(stage);
   if (
     stage >= CompilerStage::kPreAnalyseSemantics and
     stage <= CompilerStage::kCheckMemory) {

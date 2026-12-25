@@ -177,37 +177,26 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
         return bound != nullptr ? bound : id;
       }
 
-      // For a comp pack's list, a tuple or an array, rewrite each
-      // element; one bound to a pack's list is spliced in, as
-      // a type pack's is ("RewriteTypeId").
+      // For a comp pack's list, a tuple, an array or an object,
+      // rewrite its type, where it has one, and each part. One
+      // bound to a pack's list is spliced in, as a type pack's is
+      // ("RewriteTypeId"); an object has one part per attribute,
+      // so nothing splices there.
       case CompKey::Part::Pack:
       case CompKey::Part::Tuple:
-      case CompKey::Part::Array: {
-        auto elems = Vec<CompId>();
-        for (const auto elem : id->Kids) {
-          const auto value = RewriteCompId(elem, subst, subst_id);
-          if (value == nullptr) { return nullptr; }
-          if (IsPackCompId(value)) {
-            elems.insert(elems.end(), value->Kids.begin(), value->Kids.end());
-            continue;
-          }
-          elems.push_back(value);
-        }
-        return InternCompKey(CompKey{.Kind = id->Kind, .Kids = std::move(elems)});
-      }
-
-      // An object is its type and each attribute's value, both
-      // rewritten.
+      case CompKey::Part::Array:
       case CompKey::Part::Object: {
-        const auto type = RewriteTypeId(TypeIdOfWord(id->Type), subst, subst_id);
-        if (type == nullptr) { return nullptr; }
-        auto attrs = Vec<CompId>();
-        for (const auto attr : id->Kids) {
-          const auto value = RewriteCompId(attr, subst, subst_id);
+        const auto is_object = id->Kind == CompKey::Part::Object;
+        const auto type = is_object ? RewriteTypeId(TypeIdOfWord(id->Type), subst, subst_id) : nullptr;
+        if (is_object and type == nullptr) { return nullptr; }
+        auto parts = Vec<CompId>();
+        for (const auto part : id->Kids) {
+          const auto value = RewriteCompId(part, subst, subst_id);
           if (value == nullptr) { return nullptr; }
-          attrs.push_back(value);
+          if (IsPackCompId(value) and not is_object) { parts.append_range(value->Kids); }
+          else { parts.push_back(value); }
         }
-        return InternCompKey(CompKey::OfObject(TypeIdWord(type), std::move(attrs)));
+        return InternCompKey(CompKey{.Kind = id->Kind, .Kids = std::move(parts), .Type = TypeIdWord(type)});
       }
 
       // For the binary operator, rewrite the left- and
@@ -234,8 +223,7 @@ auto spp::analyse::scopes::RewriteCompId(const CompId id, GenericSubst const &su
 
   // A constant that cannot be read yet is read again next
   // time: its "sup" block may be attached by then.
-  const auto unevaluated = rewritten != nullptr and rewritten->Any([](CompKey const &part) { return part.IsUnread; });
-  if (IsReadableCompId(rewritten) and not unevaluated) { memo.emplace(Pair<CompId, TypeId>{id, subst_id}, rewritten); }
+  if (IsReadableCompId(rewritten) and not rewritten->HasUnread) { memo.emplace(Pair<CompId, TypeId>{id, subst_id}, rewritten); }
   return rewritten;
 }
 

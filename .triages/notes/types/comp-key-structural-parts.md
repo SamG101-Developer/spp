@@ -4,7 +4,7 @@ description: A comp value without a structural CompKey part is Opaque, keyed by 
 updated: 2026-12-25
 ---
 
-`RawCompKey` (`sources/spp/analyse/scopes/scope.cpp`) gives a comp value a structural key only for the shapes it knows:
+`RawCompKey` (`sources/spp/analyse/scopes/scope_comp_keys.cpp`) gives a comp value a structural key only for the shapes it knows:
 a literal (`Part::Value`), a parameter (`Param`), a pack's list (`Pack`), an operation (`Op`), a constant named through
 a type (`Member`), a tuple (`Tuple`), an array (`Array`) and an object
 (`Object`). A repeated array whose count is a value is keyed as its copies, so `[1_u64; 2_uz]` and `[1_u64, 1_u64]`

@@ -10,7 +10,7 @@ is what makes a module-private `use` name (`Vec`'s default `A = GlobalAlloc`) re
 
 Rules that make the self-stamp safe (all landed 2026-10-02 while getting `./project` to build after the cleanup series):
 - **Key-time follow**: `KeyWritten` keys a stamped alias head via `KeyAliasTarget`, and `KeyAliasTarget` follows a
-  target that is itself an alias (`AliasHeadOf`, scope.cpp). A stamp taken before the alias's statement resolved (a
+  target that is itself an alias (`AliasHeadOf`, scope_type_keys.cpp). A stamp taken before the alias's statement resolved (a
   `use` read first, module order) would otherwise name the alias forever.
 - **No stamp for a bare template or a `use` of one** (`sym.UseTarget()->IsBareTemplate()`): `type MyNewType = Str`
   reaches `Str` through the prelude's `use`, and a stamp made `TypeIdentifierAst::Stage7` early-return before filling

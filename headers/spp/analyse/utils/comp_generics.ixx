@@ -76,7 +76,7 @@ namespace spp::analyse::utils::comp_generics {
     ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
 
   /// The compile has reached "stage", which says what a key can read ("IsEvaluatingKeys", "CanAnalyseKeys").
-  SPP_EXP_FUN auto StartEvaluatingKeys(CompilerStage stage) -> void;
+  SPP_EXP_FUN auto SetKeyingStage(CompilerStage stage) -> void;
 
   /// Whether calls are evaluated as they are keyed yet.
   SPP_EXP_FUN auto IsEvaluatingKeys() -> bool;

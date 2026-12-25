@@ -73,8 +73,8 @@ namespace spp::analyse::scopes {
 
   static auto Unify(sc::TypeId given, sc::TypeId declared, Ctx &ctx) -> bool;
 
-  /// "Unify" for a comp value: a comp parameter binds the value opposite it, a pack, a tuple and an array match element
-  /// by element, and anything else is the same value by identity.
+  /// "Unify" for a comp value: a comp parameter binds the value opposite it, a pack, a tuple, an array and an object
+  /// match part by part, and anything else is the same value by identity.
   static auto Unify(sc::CompId given, sc::CompId declared, Ctx &ctx) -> bool;
 }
 
@@ -320,12 +320,17 @@ auto spp::analyse::scopes::Unify(sc::TypeId given, sc::TypeId declared, Ctx &ctx
 auto spp::analyse::scopes::Unify(sc::CompId given, sc::CompId declared, Ctx &ctx) -> bool {
   if (given == nullptr or declared == nullptr) { return false; }
   if (declared->Kind == sc::CompKey::Part::Param) { return Bind(declared->ParamId, given, ctx); }
-  const auto both = [&](const sc::CompKey::Part kind) { return declared->Kind == kind and given->Kind == kind; };
-  if (both(sc::CompKey::Part::Pack)) { return UnifyList(given->Kids, declared->Kids, ctx); }
-  if (both(sc::CompKey::Part::Object)
-    and not Unify(sc::TypeIdOfWord(given->Type), sc::TypeIdOfWord(declared->Type), ctx)) { return false; }
-  if (both(sc::CompKey::Part::Tuple) or both(sc::CompKey::Part::Array) or both(sc::CompKey::Part::Object)) {
-    if (declared->Kids.size() != given->Kids.size()) { return false; }
+
+  // A pack, a tuple, an array and an object match part by part, an object's type as well. Anything else is the same
+  // value by identity.
+  using Part = sc::CompKey::Part;
+  const auto kind = declared->Kind;
+  if (given->Kind == kind and kind == Part::Pack) { return UnifyList(given->Kids, declared->Kids, ctx); }
+  if (given->Kind == kind and (kind == Part::Tuple or kind == Part::Array or kind == Part::Object)) {
+    if (given->Kids.size() != declared->Kids.size()) { return false; }
+    if (kind == Part::Object and not Unify(sc::TypeIdOfWord(given->Type), sc::TypeIdOfWord(declared->Type), ctx)) {
+      return false;
+    }
     for (auto i = 0uz; i < declared->Kids.size(); ++i) {
       if (not Unify(given->Kids[i], declared->Kids[i], ctx)) { return false; }
     }
