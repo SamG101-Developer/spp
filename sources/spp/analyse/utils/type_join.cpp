@@ -36,7 +36,7 @@ auto spp::analyse::utils::type_join::TypeJoin::Give(
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::Solve() const
-  -> JoinedValue {
+  -> AgreedType {
   using errors::SppTypeMismatchError;
   const auto ref_of = [](JoinedValue const &v) { return TypeRef::Of(*v.Type, *v.TypeScope); };
 
@@ -51,7 +51,8 @@ auto spp::analyse::utils::type_join::TypeJoin::Solve() const
     valued = _Values | genex::views::filter([](auto const &v) { return v.Type->IsNeverType(); }) | genex::to<Vec>();
   }
   if (valued.empty()) { valued = _Values; }
-  if (valued.empty()) { return JoinedValue(); }
+  if (valued.empty()) { return AgreedType(); }
+  auto const *const first_site = valued.front().Site;
 
   // The target, when every value fits it; otherwise the widest
   // variant among the values; otherwise the first value with a type
@@ -84,27 +85,29 @@ auto spp::analyse::utils::type_join::TypeJoin::Solve() const
     agreed = first != valued.end() ? *first : valued.front();
   }
 
+  const auto settle = [&] {
+    return AgreedType{
+      .Type = agreed.Type, .Ref = MakeShared<TypeRef>(ref_of(agreed)), .FirstSite = first_site,
+      .Diverges = every_value_diverges};
+  };
+
   // Every other value goes into it. A "!" value fits any type.
-  if (every_value_diverges) {
-    agreed.Diverges = true;
-    return agreed;
-  }
+  if (every_value_diverges) { return settle(); }
   for (auto const &v : valued) {
     if (v.Site == agreed.Site and v.Type == agreed.Type) { continue; }
     if (type_compare::Assignable(ref_of(agreed), ref_of(v), *agreed.TypeScope, *v.TypeScope)) { continue; }
     auto const &expected_at = agreed.Site != nullptr ? *agreed.Site : *v.Site;
     Raise<SppTypeMismatchError>(ERR_ARGS(expected_at, *agreed.Type, *v.Site, *v.Type));
   }
-  return agreed;
+  return settle();
 }
 
 auto spp::analyse::utils::type_join::TypeJoin::InstantiateFnValues(
-  JoinedValue const &agreed, ScopeManager &sm, CompilerMetaData &meta) const
+  AgreedType const &agreed, ScopeManager &sm, CompilerMetaData &meta) const
   -> void {
   if (agreed.Type == nullptr) { return; }
-  const auto agreed_ref = TypeRef::Of(*agreed.Type, *agreed.TypeScope);
   for (auto const &v : _Values) {
-    fn_values::InstantiateFnValue(TypeRef::Of(*v.Type, *v.TypeScope), agreed_ref, sm, meta);
+    fn_values::InstantiateFnValue(TypeRef::Of(*v.Type, *v.TypeScope), *agreed.Ref, sm, meta);
   }
 }
 

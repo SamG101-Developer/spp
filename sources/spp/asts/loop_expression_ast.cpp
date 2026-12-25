@@ -58,10 +58,10 @@ auto spp::asts::LoopExpressionAst::InferType(
 
   // The type the loop's "exit"s and "else" agreed on ("TypeJoin", at stage 7): "!" when every one diverges. A loop
   // with no "exit" is "Void", and its "else" must be too.
-  if (_LoopExitTypeInfo.has_value()) {
-    return _LoopExitTypeInfo->Diverges
+  if (_Agreed.Type != nullptr) {
+    return _Agreed.Diverges
       ? generate::common_types_precompiled::NeverAt(PosStart())
-      : _LoopExitTypeInfo->Type;
+      : _Agreed.Type;
   }
   if (ElseBlock != nullptr and not meta.IgnoreMissingElseBranchForInference) {
     const auto void_type = VoidAt(PosStart());
@@ -81,9 +81,7 @@ auto spp::asts::LoopExpressionAst::InferTypeRef(
   // The exit type, checked against the else block as written ("InferType"); when that is the type the exits agreed
   // on at stage 7, it is the one resolved then.
   const auto type = InferType(sm, meta);
-  if (_LoopExitRef != nullptr and _LoopExitTypeInfo.has_value() and type == _LoopExitTypeInfo->Type) {
-    return *_LoopExitRef;
-  }
+  if (type != nullptr and type == _Agreed.Type) { return *_Agreed.Ref; }
   return type != nullptr ? TypeRef::Of(*type, *sm.CurrentScope) : TypeRef();
 }
 

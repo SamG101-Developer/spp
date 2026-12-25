@@ -8,6 +8,7 @@ import std;
 
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::analyse::utils::destructure_utils, struct NarrowedSubject);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
@@ -19,6 +20,20 @@ use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::destructure_utils {
   constexpr auto kUnmatchableTag = "_UNMATCHABLE";
+
+  /// The value an object pattern matches, and it seen as the type the
+  /// pattern names: over the same storage until code generation points
+  /// it at the variant's member ("NarrowFlowSymbol"). Both null where
+  /// nothing is narrowed.
+  SPP_EXP_CLS struct NarrowedSubject {
+    Shared<VariableSymbol> Subject, Narrowed;
+  };
+
+  /// "subject" narrowed to "type", which was written as "written": a
+  /// borrow when that is one. The caller says what it is a view of.
+  SPP_EXP_FUN auto NarrowSubject(
+    Shared<VariableSymbol> subject, Shared<TypeAst> type,
+    TypeAst const &written) -> NarrowedSubject;
 
   /// Extract the names of the bindings at any depth, using a transform mapping
   /// to the "ExtractNames" function.

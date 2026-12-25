@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.local_variable_destructure_ast;
+import spp.analyse.utils.destructure_utils;
 import spp.asts.local_variable_ast;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
@@ -9,7 +10,6 @@ import llvm;
 import std;
 
 use_common(LocalVariableDestructureAst);
-use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct TokenAst);
@@ -61,12 +61,10 @@ protected:
   Shared<IdentifierAst> _TmpName;
 
   /// An object pattern from a "case" narrowing the value to the type
-  /// it names: the "let" binding the narrowed view, the view as it
-  /// was declared, and the narrowed symbol replacing it. Null
-  /// otherwise.
+  /// it names: the "let" binding a view of the value, and that view
+  /// narrowed. Null otherwise.
   Unique<LetStatementInitializedAst> _CondLet;
-  Shared<VariableSymbol> _CondSymbol;
-  Shared<VariableSymbol> _FlowSymbol;
+  analyse::utils::destructure_utils::NarrowedSubject _Flow;
 
   /// Copy what stage 7 made, and the case-pattern mark, onto a clone.
   auto _CloneInto(LocalVariableDestructureAst &clone) const -> void;

@@ -65,7 +65,6 @@ auto spp::asts::LoopControlFlowStatementAst::Clone() const -> Unique<Ast> {
     AstCloneVec(TokSeqExit),
     AstClone(TokSkip),
     AstClone(Expr));
-  p->_ExprIsNever = _ExprIsNever;
   return p;
 }
 
@@ -113,7 +112,6 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
       common_errors::RequirePrimary(*Expr, sm);
 
       expr_type = Expr->InferType(sm, meta);
-      _ExprIsNever = expr_type->IsNeverType();
     }
 
     // The value goes to the loop it exits, whose "exit"s and "else"
@@ -206,8 +204,9 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // The value goes into the loop's phi, so it is coerced into the
   // loop's type as any slot is ("exit Some(val=1)" into an
   // "Opt[S32]" loop).
+  const auto expr_ref = Expr != nullptr and not has_skip ? Expr->InferTypeRef(sm, meta) : TypeRef();
   const auto coerced_val = Expr != nullptr and target.Type != nullptr and not has_skip
-    ? codegen::CoerceToSlot(llvm_val, *target.Type, Expr->InferTypeRef(sm, meta), sm, "loop.exit.coerce", ctx)
+    ? codegen::CoerceToSlot(llvm_val, *target.Type, expr_ref, sm, "loop.exit.coerce", ctx)
     : llvm_val;
 
   // The jump skips every scope end inside the loop, so what
@@ -236,7 +235,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
     // an operand of the phi's type; so does an "exit" with no value.
     auto *const phi_type = target.Phi->getType();
     const auto incoming_val = coerced_val == nullptr ? llvm::UndefValue::get(phi_type)
-      : _ExprIsNever ? llvm::PoisonValue::get(phi_type)
+      : expr_ref.IsNever ? llvm::PoisonValue::get(phi_type)
       : coerced_val;
     target.Phi->addIncoming(incoming_val, ctx.Builder.GetInsertBlock());
   }

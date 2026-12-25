@@ -545,12 +545,12 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   _AnalyseSignature(sm, meta);
   if (BuiltinAnnotation == nullptr and _CanHaveInstances(*sm.CurrentScope)) { _WrittenImpl = AstClone(Impl); }
 
-  // The body, in its function's context ("_EnclosingRetType" the return type it is checked against); what a kind of
+  // The body, in its function's context ("_EnterBody"); what a kind of
   // function checks before ("_BeforeBody") and after ("_AfterBody").
   // Put back (the heavy fields too) when the body is done.
   {
     const auto _fn_guard = MetaGuard(meta, true);
-    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ReturnType.Get()), ReturnType.Get(), *sm.CurrentScope);
+    _EnterBody(sm, meta);
     meta.EnclosingFnCmp = TokCmp.get();
     _BeforeBody(sm, meta);
     Impl->Stage7_AnalyseSemantics(sm, meta);
@@ -599,7 +599,7 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
     _EmitPrologue(sm, meta, ctx);
     FnParamGroup->Stage11_CodeGen(sm, meta, ctx);
     GnParamGroup->Stage11_CodeGen(sm, meta, ctx);
-    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ReturnType.Get()), ReturnType.Get(), *sm.CurrentScope);
+    _EnterBody(sm, meta);
     if (OnceYieldType() != nullptr) { meta.EnclosingFnKind = meta::FnKind::kOnce; }
     meta.TemporaryBase = codegen::TemporaryDepth(ctx);
     _EmitBody(sm, meta, ctx);
@@ -636,12 +636,17 @@ auto spp::asts::FunctionPrototypeAst::_EmitEpilogue(
   if (not ctx.Builder.GetInsertBlock()->hasTerminator()) { codegen::EmitFnReturn(nullptr, ctx); }
 }
 
-auto spp::asts::FunctionPrototypeAst::_EnclosingRetType(
-  ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst> {
-  // The qualified name, keeping what was written: its text (errors point at it) and its convention (a symbol's name
-  // has none).
-  return sm.CurrentScope->FindTypeSymbol(ret)->FqName()
-    ->WithSourceSpanOf(ret)->WithConvention(AstClone(ret.GetConvention()));
+auto spp::asts::FunctionPrototypeAst::_EnterBody(
+  ScopeManager &sm, CompilerMetaData &meta) const -> void {
+  IMPORT_UTILS;
+  // The return type by its qualified name, keeping what was written: its text (errors point at it) and its convention
+  // (a symbol's name has none).
+  auto const &ret = ReturnType.Get();
+  const auto named = sm.CurrentScope->FindTypeSymbol(*ret)->FqName()
+    ->WithSourceSpanOf(*ret)->WithConvention(AstClone(ret->GetConvention()));
+  auto ret_type = self_type::SubstituteSelf(
+    *named, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope, sm, meta);
+  meta.EnterFn(FromPtr(TokFun.get()), std::move(ret_type), ret, *sm.CurrentScope);
 }
 
 auto spp::asts::FunctionPrototypeAst::_BeforeBody(
@@ -730,12 +735,8 @@ auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
   const auto _scope_guard = sm.Enter(*this);
 
   // Check the memory for the parameter group and implementation.
-  // "EnclosingFnScope" is set here as well as in stage
-  // 7, because the early-exit drop collection needs to know
-  // where to stop walking outwards.
   {
     const auto _meta_guard = MetaGuard(meta, true);
-    meta.EnclosingFnScope = sm.CurrentScope;
     const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
     _CheckBodyMemory(sm, meta);
   }
@@ -753,6 +754,10 @@ auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   IMPORT_UTILS;
   _Facts = MakeUnique<body_facts::BodyFacts>();
   meta.Facts = _Facts.get();
+
+  // The body's context, as in stages 7 and 11: the early-exit drops
+  // stop at its scope, and a "ret" carries out what its type holds.
+  _EnterBody(sm, meta);
   FnParamGroup->Stage8_CheckMemory(sm, meta);
 
   // Calling a coroutine stores its parameters and parks before the
@@ -864,7 +869,6 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
     sub.Proto->Stage7_AnalyseSemantics(tm, meta);
 
     const auto _scope_guard = tm.Enter(*sub.Proto);
-    meta.EnclosingFnScope = tm.CurrentScope;
     const auto _flow = memory_state::BodyFlow(*tm.CurrentScope);
 
     // A parameter stripped for being "Void" is still named by the

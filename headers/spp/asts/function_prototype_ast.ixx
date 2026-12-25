@@ -323,8 +323,9 @@ protected:
   virtual auto _EmitEpilogue(
     llvm::BasicBlock &entry_bb, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
-  /// The return type a body is checked against and coerced into ("ret"): the qualified name, as written.
-  SPP_ATTR_NODISCARD static auto _EnclosingRetType(ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst>;
+  /// Make this the function "meta" is in ("CompilerMetaData::EnterFn"), for its body in stages 7, 8 and 11. "sm" is in
+  /// its scope. The return type in it has "Self" read as the enclosing type, so nothing in the body does that again.
+  auto _EnterBody(ScopeManager &sm, CompilerMetaData &meta) const -> void;
 
   /// The memory check of the parameters, the body, and the body's end (unless nothing written in
   /// S++ is there to consume the parameters, or the body diverges), in the function's scope. Shared by the prototype

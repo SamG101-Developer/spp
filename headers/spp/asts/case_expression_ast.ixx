@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.case_expression_ast;
+import spp.analyse.utils.type_join;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
@@ -103,10 +104,9 @@ private:
     Shared<MatchPlan> Plan;
 
     /// The type the branches agreed on ("case_utils::JoinBranches"),
-    /// as an ast and resolved, so neither inference nor codegen joins
-    /// them again. Null for a discarded "case", which joins nothing.
-    Shared<TypeAst> AgreedType;
-    Shared<TypeRef> AgreedRef;
+    /// so neither inference nor codegen joins them again. No type
+    /// for a discarded "case", which joins nothing.
+    analyse::utils::type_join::AgreedType Agreed;
   } _Resolved;
 
   /// The subject the branches match, analysed: a copy of "Cond", or

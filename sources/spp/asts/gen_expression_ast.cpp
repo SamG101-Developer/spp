@@ -16,7 +16,6 @@ import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
-import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_resolution;
@@ -60,8 +59,7 @@ spp::asts::GenExpressionAst::GenExpressionAst(
   decltype(Expr) &&expr) :
   TokGen(std::move(tok_gen)),
   Conv(std::move(conv)),
-  Expr(std::move(expr)),
-  _GenType(nullptr) {
+  Expr(std::move(expr)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokGen, lex::SppTokenType::KW_GEN, "gen");
 }
 
@@ -84,8 +82,7 @@ auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokGen),
     AstClone(Conv),
     AstClone(Expr));
-  g->_GenType = AstClone(_GenType);
-  g->_YieldRef = _YieldRef;
+  g->_GenRef = _GenRef;
   return g;
 }
 
@@ -124,8 +121,6 @@ auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
         [&] { return ret_type; }, "coroutine")).AstIn(*sm.CurrentScope);
 
       meta.AssignmentTargetType = yield_type;
-      meta.AssignmentTargetType = self_type::SubstituteSelf(
-        *meta.AssignmentTargetType, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope, sm, meta);
       meta.AssignmentTarget = IdentifierAst::FromType(*meta.AssignmentTargetType);
       SPP_RETURN_TYPE_OVERLOAD_HELPER(Expr.get()) {
         meta.ReturnTypeOverloadResolverType = yield_type != nullptr
@@ -163,16 +158,13 @@ auto spp::asts::GenExpressionAst::ResolveYield(
   Shared<TypeAst> gen_type, Shared<TypeAst> expr_type, ScopeManager &sm, CompilerMetaData &meta)
   -> void {
   IMPORT_UTILS;
-  _GenType = std::move(gen_type);
 
   // Determine the "Yield" type of the enclosing function
   // (to type check the expression against).
-  const auto gen_ref = TypeRef::Of(*_GenType, *sm.CurrentScope);
   const auto gen = marker_sups::FindGenSup(
-    gen_ref, *sm.CurrentScope, *_GenType, [&] { return _GenType; }, "coroutine");
-  const auto gen_sym = gen.Symbol;
+    TypeRef::Of(*gen_type, *sm.CurrentScope), *sm.CurrentScope, *gen_type, [&] { return gen_type; }, "coroutine");
   const auto yield_ref = marker_sups::GenYieldOf(gen);
-  _YieldRef = MakeShared<TypeRef>(yield_ref);
+  _GenRef = MakeShared<TypeRef>(gen);
 
   // When we are yielding a value that *forwards* to the return
   // type, we need to call the forwarding function and inject
@@ -191,10 +183,6 @@ auto spp::asts::GenExpressionAst::ResolveYield(
 
   const auto direct_match = type_compare::Assignable(
     yield_ref, TypeRef::Of(*expr_type, *sm.CurrentScope), *meta.EnclosingFnScope, *sm.CurrentScope);
-
-  // The enclosing return type, unless it only reaches a generator
-  // through a super class, which is then named.
-  if (gen_sym != gen_ref.Symbol) { _GenType = gen_sym->FqName(); }
 
   // The yield type is read off the generator's identity, shared
   // by every spelling of it, so the error points at the return
@@ -280,11 +268,12 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   // type. Otherwise the slot holds the bare member, untagged. A
   // borrow ("gen &x") is coerced as the borrow it is, so a variant
   // holding it ("&S32 or None") wraps it (open-bugs #49).
-  if (llvm_yield_val != nullptr and _YieldRef != nullptr and _YieldRef->Symbol != nullptr) {
+  if (llvm_yield_val != nullptr and _GenRef != nullptr) {
+    const auto yield_ref = marker_sups::GenYieldOf(*_GenRef);
     const auto expr_ref = Conv == nullptr
       ? Expr->InferTypeRef(sm, meta)
       : TypeRef::Of(*Expr->InferType(sm, meta)->WithoutConvention()->WithConvention(AstClone(Conv)), *sm.CurrentScope);
-    llvm_yield_val = codegen::CoerceToSlot(llvm_yield_val, *_YieldRef, expr_ref, sm, "gen.yield.coerce", ctx);
+    llvm_yield_val = codegen::CoerceToSlot(llvm_yield_val, yield_ref, expr_ref, sm, "gen.yield.coerce", ctx);
   }
 
   auto const &owned = meta.Facts->Leaving.Of(*this);
@@ -294,7 +283,7 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   // each scope out to the coroutine's ("ret" in a coroutine ends its body).
   if (Diverges(sm, meta)) {
     codegen::EmitOnceYield(*meta.LlvmGenerator, llvm_yield_val, ctx);
-    return RetStatementAst::EmitReturn(Nullopt, nullptr, *this, sm, meta, ctx, owned);
+    return RetStatementAst::EmitReturn(Nullopt, *this, sm, meta, ctx, owned);
   }
 
   // Destroying the frame here leaves every scope out to the
@@ -310,8 +299,8 @@ auto spp::asts::GenExpressionAst::InferTypeRef(
   using generate::common_types_precompiled::VOID;
   // Before an inferred coroutine closure resolves it, its generator
   // takes nothing sent ("Gen[Yield]"), as it will once it does.
-  return _GenType != nullptr
-    ? analyse::utils::marker_sups::GenSendOf(TypeRef::Of(*_GenType, *sm.CurrentScope), *sm.CurrentScope)
+  return _GenRef != nullptr
+    ? analyse::utils::marker_sups::GenSendOf(*_GenRef, *sm.CurrentScope)
     : TypeRef::Of(*VOID, *sm.CurrentScope);
 }
 

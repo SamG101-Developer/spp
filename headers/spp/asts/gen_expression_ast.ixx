@@ -69,9 +69,8 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
     ScopeManager &sm, CompilerMetaData &meta) -> bool override;
 
 private:
-  Shared<TypeAst> _GenType;
-
-  /// The enclosing generator's "Yield", resolved at stage 7: what a
-  /// yielded value is coerced into at codegen.
-  Shared<TypeRef> _YieldRef;
+  /// The enclosing generator ("Gen[Yield, Send]"), found at stage 7,
+  /// as ".res" keeps the one it resumes: what is yielded is coerced
+  /// into its "Yield", and this is typed as its "Send".
+  Shared<TypeRef> _GenRef;
 };

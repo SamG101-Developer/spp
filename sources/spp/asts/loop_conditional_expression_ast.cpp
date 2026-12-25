@@ -76,9 +76,7 @@ auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(ElseBlock));
   cloned->EndsWithLoop = EndsWithLoop;
   cloned->LoweredFrom = LoweredFrom;
-  cloned->_LoopExitTypeInfo = _LoopExitTypeInfo;
-  cloned->_LoopExitRef = _LoopExitRef;
-  cloned->_FirstExitSite = _FirstExitSite;
+  cloned->_Agreed = _Agreed;
   return cloned;
 }
 
@@ -145,19 +143,8 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
         ElseBlock->InferType(sm, meta), *sm.CurrentScope, ElseBlock->Diverges(sm, meta));
     }
   }
-  _LoopExitTypeInfo = Nullopt;
-  _LoopExitRef = nullptr;
-  _FirstExitSite = nullptr;
-  if (not join.Empty()) {
-    _LoopExitTypeInfo = join.Solve();
-    join.InstantiateFnValues(*_LoopExitTypeInfo, sm, meta);
-    if (auto const &agreed = *_LoopExitTypeInfo; agreed.Type != nullptr) {
-      _LoopExitRef = MakeShared<TypeRef>(
-        TypeRef::Of(*agreed.Type, agreed.TypeScope != nullptr ? *agreed.TypeScope : *sm.CurrentScope));
-    }
-    const auto first = genex::find_if(join.Values(), [](auto const &v) { return not v.Diverges; });
-    _FirstExitSite = first != join.Values().end() ? first->Site : join.Values().front().Site;
-  }
+  _Agreed = join.Solve();
+  join.InstantiateFnValues(_Agreed, sm, meta);
 }
 
 auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
@@ -547,19 +534,17 @@ auto spp::asts::LoopConditionalExpressionAst::InferType(
 
   // A "loop true" with no exit statements returns "Never".
   const auto cond_is_true = _CondIsTrue();
-  if (cond_is_true and not _LoopExitTypeInfo.has_value()) { return NeverAt(PosStart()); }
+  if (cond_is_true and _Agreed.Type == nullptr) { return NeverAt(PosStart()); }
 
   // A condition other than "true" can end the loop without an
   // "exit", and then the "else" block is its value: one with a
   // value from its "exit"s needs one (as a "case" does).
   auto type = LoopExpressionAst::InferType(sm, meta);
-  if (not cond_is_true and ElseBlock == nullptr and _LoopExitTypeInfo.has_value()
+  if (not cond_is_true and ElseBlock == nullptr and _Agreed.Type != nullptr
     and not meta.IgnoreMissingElseBranchForInference) {
-    auto const &agreed = *_LoopExitTypeInfo;
-    const auto exit_ref = TypeRef::Of(*agreed.Type, *agreed.TypeScope);
     RaiseIf<SppLoopMissingElseError>(
-      not agreed.Diverges and not exit_ref.IsNever and not type_predicates::IsTypeVoid(exit_ref, *sm.CurrentScope),
-      ERR_ARGS(LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this), *_FirstExitSite));
+      not _Agreed.Diverges and not _Agreed.Ref->IsNever and not type_predicates::IsTypeVoid(*_Agreed.Ref, *sm.CurrentScope),
+      ERR_ARGS(LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this), *_Agreed.FirstSite));
   }
   return type;
 }

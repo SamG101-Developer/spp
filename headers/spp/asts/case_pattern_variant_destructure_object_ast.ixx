@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.case_pattern_variant_destructure_object_ast;
+import spp.analyse.utils.destructure_utils;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.case_pattern_variant_ast;
@@ -48,8 +49,9 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureObjectAst final : Cas
   auto ConvToVar(CompilerMetaData &meta) -> Unique<LocalVariableAst> override;
 
 private:
-  Shared<VariableSymbol> _CondSymbol;
-  Shared<VariableSymbol> _FlowSymbol;
+  /// The subject and it narrowed, when it is a variable of a variant
+  /// type.
+  analyse::utils::destructure_utils::NarrowedSubject _Flow;
 
   /// Put the narrowed subject under its name in the current scope.
   /// Adds the "Some" version of the "Opt" symbol.

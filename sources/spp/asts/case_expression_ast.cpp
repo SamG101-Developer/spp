@@ -229,15 +229,11 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
     meta.CaseCondition = _Subject.get();
     meta.IgnoreMissingElseBranchForInference = true;
     const auto join = case_utils::JoinBranches(Branches, sm, meta);
-    const auto agreed = join.Solve();
+    _Resolved.Agreed = join.Solve();
 
     // A function named as a branch's value stands for the
     // overload the case's type asks for.
-    join.InstantiateFnValues(agreed, sm, meta);
-    _Resolved.AgreedType = agreed.Type;
-    _Resolved.AgreedRef = agreed.Type != nullptr
-      ? MakeShared<TypeRef>(TypeRef::Of(*agreed.Type, *sm.CurrentScope))
-      : nullptr;
+    join.InstantiateFnValues(_Resolved.Agreed, sm, meta);
   }
 
   // What the branches match, solved once against the subject's type
@@ -552,8 +548,8 @@ auto spp::asts::CaseExpressionAst::InferType(
   //  used as an expression that agreed type should be "Void" - "case x of { == 1 { 1 } else { 2 } }" discards an
   //  "S32" that nothing asked for. A case carries no signal for which of the two positions it is in, which is what
   //  the missing half needs; see the red test in "test_ast_case_expression.cpp".
-  const auto agreed_type = _Resolved.AgreedType != nullptr
-    ? _Resolved.AgreedType
+  const auto agreed_type = _Resolved.Agreed.Type != nullptr
+    ? _Resolved.Agreed.Type
     : [&] {
       auto tm = sm.NewManagerIn(*this);
       return case_utils::JoinBranches(Branches, tm, meta).Solve().Type;
@@ -595,7 +591,7 @@ auto spp::asts::CaseExpressionAst::InferTypeRef(
   // The type "InferType" settles on where it is asked ("Void" when the "case" falls through, "!" when no path leaves
   // it); when that is the branches' agreed type, it is the one resolved at stage 7.
   const auto type = InferType(sm, meta);
-  if (_Resolved.AgreedRef != nullptr and type == _Resolved.AgreedType) { return *_Resolved.AgreedRef; }
+  if (type != nullptr and type == _Resolved.Agreed.Type) { return *_Resolved.Agreed.Ref; }
   return type != nullptr ? TypeRef::Of(*type, *sm.CurrentScope) : TypeRef();
 }
 

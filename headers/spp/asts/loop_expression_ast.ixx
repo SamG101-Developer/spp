@@ -19,16 +19,8 @@ SPP_EXP_CLS struct spp::asts::LoopExpressionAst : PrimaryExpressionAst {
   SPP_GCC_VTABLE_FIX
 protected:
   /// The type the loop's "exit"s and its "else" agreed on, at stage 7
-  /// ("type_join::TypeJoin"); none for a loop with no "exit".
-  Opt<analyse::utils::type_join::JoinedValue> _LoopExitTypeInfo;
-
-  /// "_LoopExitTypeInfo"'s type resolved where it is read ("JoinedValue::TypeScope"), once, at stage 7.
-  Shared<TypeRef> _LoopExitRef;
-
-  /// Where the first value given to the loop was written (an
-  /// "exit"'s), for an error about the loop's value: the agreed
-  /// value may be what the loop is assigned to, which has none.
-  Ast const *_FirstExitSite = nullptr;
+  /// ("type_join::TypeJoin"); no type for a loop with no "exit".
+  analyse::utils::type_join::AgreedType _Agreed;
 
 public:
   /// The "loop" token starting the loop expression.

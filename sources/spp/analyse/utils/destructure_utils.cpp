@@ -25,6 +25,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_sym_info;
 import spp.utils.ice;
 import spp.utils.uid;
 import genex;
@@ -33,6 +34,7 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
+use_alias(spp::analyse::utils::destructure_utils, NarrowedSubject);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, IdentifierAst);
@@ -166,6 +168,17 @@ auto spp::analyse::utils::destructure_utils::UnmatchableSingleIdentifier(
   const std::size_t pos) -> Shared<IdentifierAst> {
   // No single identifier represents a binding destructuring.
   return MakeShared<IdentifierAst>(pos, kUnmatchableTag);
+}
+
+auto spp::analyse::utils::destructure_utils::NarrowSubject(
+  Shared<VariableSymbol> subject, Shared<TypeAst> type,
+  TypeAst const &written) -> NarrowedSubject {
+  // A copy of the symbol, sharing its storage.
+  auto narrowed = MakeShared<VariableSymbol>(*subject);
+  narrowed->LlvmInfo = subject->LlvmInfo;
+  narrowed->Type = std::move(type);
+  if (written.GetConvention() != nullptr) { narrowed->MemInfo->AstBorrowed = &written; }
+  return {.Subject = std::move(subject), .Narrowed = std::move(narrowed)};
 }
 
 auto spp::analyse::utils::destructure_utils::BindDestructureTemporary(

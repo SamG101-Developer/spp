@@ -74,20 +74,20 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
     codegen::EmitDestructureTemp(_TmpName, init.Precomputed, FromPtr(init.Value), sm, meta, ctx);
   }
 
-  // A narrowing "let" from an object pattern. _FlowSymbol replaced
-  // _CondSymbol in the symbol table (same scope, same string key),
-  // so the single identifier's Stage 11 inside _CondLet already sets
-  // _FlowSymbol's storage.
+  // A narrowing "let" from an object pattern. The narrowed symbol
+  // replaced the subject's in the symbol table (same scope, same
+  // string key), so the single identifier's Stage 11 inside _CondLet
+  // already sets its storage.
   if (_CondLet != nullptr) {
     _CondLet->Stage11_CodeGen(sm, meta, ctx);
 
     // Narrowing the type is not enough on its own when the value is a variant: its members live behind the
     // discriminant, so a member read against the variant's own address lands on the discriminant rather than on the
     // field. The flow symbol is pointed at the payload as a case pattern's is ("codegen::NarrowFlowSymbol").
-    if (_FlowSymbol != nullptr and _CondSymbol != nullptr and _CondSymbol->LlvmInfo->Alloca != nullptr
+    if (_Flow.Narrowed != nullptr and _Flow.Subject->LlvmInfo->Alloca != nullptr
       and type_predicates::IsTypeVariant(
-        TypeRef::ForKindCheck(*_CondSymbol->Type->WithoutConvention(), *sm.CurrentScope), *sm.CurrentScope)) {
-      codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, _FlowSymbol->Type, *sm.CurrentScope, "destructure", ctx);
+        TypeRef::ForKindCheck(*_Flow.Subject->Type->WithoutConvention(), *sm.CurrentScope), *sm.CurrentScope)) {
+      codegen::NarrowFlowSymbol(*_Flow.Narrowed, *_Flow.Subject, *sm.CurrentScope, "destructure", ctx);
     }
   }
 

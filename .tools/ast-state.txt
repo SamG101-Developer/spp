@@ -19,8 +19,7 @@ CaseExpressionAst._Subject L
 CaseExpressionAst._SubjectLet L
 CaseExpressionBranchAst._MappedPatFns L
 CasePatternVariantDestructureAst._MappedLet L
-CasePatternVariantDestructureObjectAst._CondSymbol S
-CasePatternVariantDestructureObjectAst._FlowSymbol S
+CasePatternVariantDestructureObjectAst._Flow S
 ClassAttributeAst.Type D
 ClassAttributeAst._Default L
 ClassPrototypeAst.ConvAnnotation D
@@ -79,8 +78,7 @@ FunctionPrototypeAst._PendingDefaults D
 FunctionPrototypeAst._Scope X
 FunctionPrototypeAst._Stage7 G
 FunctionPrototypeAst._WrittenImpl O
-GenExpressionAst._GenType T
-GenExpressionAst._YieldRef T
+GenExpressionAst._GenRef T
 GenWithExpressionAst._MappedLoop L
 GenericArgumentAst.CompVal T
 GenericArgumentAst.ExpectedCompType T
@@ -109,8 +107,7 @@ LetStatementInitializedAst._SlotRef T
 LetStatementUninitializedAst.DeclaresParameter L
 LocalVariableAst._FromCasePattern L
 LocalVariableDestructureAst._CondLet L
-LocalVariableDestructureAst._CondSymbol S
-LocalVariableDestructureAst._FlowSymbol S
+LocalVariableDestructureAst._Flow S
 LocalVariableDestructureAst._NewAsts L
 LocalVariableDestructureAst._TmpName L
 LocalVariableSingleIdentifierAst.DeclareIn S
@@ -118,10 +115,7 @@ LocalVariableSingleIdentifierAst._Symbol S
 LogicalExpressionAst._FoldTemps L
 LoopConditionalExpressionAst.EndsWithLoop L
 LoopConditionalExpressionAst.LoweredFrom L
-LoopControlFlowStatementAst._ExprIsNever T
-LoopExpressionAst._FirstExitSite T
-LoopExpressionAst._LoopExitRef T
-LoopExpressionAst._LoopExitTypeInfo T
+LoopExpressionAst._Agreed T
 LoopIterableExpressionAst._IterablePosEnd O
 LoopIterableExpressionAst._TransformedFlagLet L
 LoopIterableExpressionAst._TransformedLet L
@@ -168,7 +162,6 @@ PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfCall U
 PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfFold U
 PostfixExpressionOperatorStaticMemberAccessAst._IsWrittenOnSelf U
 PostfixExpressionOperatorStaticMemberAccessAst._Resolved S
-RetStatementAst._RetType T
 StringLiteralAst._Type T
 SupPrototypeExtensionAst._Scope X
 SupPrototypeFunctionsAst._Scope X

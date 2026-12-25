@@ -64,11 +64,6 @@ private:
   /// "skip" (which continues the loop after those the "exit"s leave).
   SPP_ATTR_NODISCARD auto _Jumps() const -> std::size_t;
 
-  /// Whether the exited value is "!", found when it is analysed.
-  /// Kept rather than asked for again during code generation,
-  /// where a re-inference was intermittently crashing.
-  bool _ExprIsNever = false;
-
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 };
 
