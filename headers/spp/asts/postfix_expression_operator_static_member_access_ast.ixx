@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.postfix_expression_operator_static_member_access_ast;
+import spp.analyse.utils.member_lookup;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
@@ -11,12 +12,11 @@ import std;
 
 use_common(PostfixExpressionOperatorStaticMemberAccessAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, class Scope);
-use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
+
+use_alias(spp::analyse::utils::member_lookup, ResolvedMember);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst final : PostfixExpressionOperatorAst {
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorStaticMemberAccessAst);
@@ -71,30 +71,17 @@ private:
   bool _IsCalleeOfFold = false;
   bool _IsWrittenOnSelf = false;
 
-  /// The type a type left-hand-side names, or the type it forwards
-  /// to when the member is reached that way ("_Resolve").
-  TypeSymbol *_LhsTypeSymbol;
-
-  /// The namespace a namespace left-hand-side resolved to, kept so a
-  /// copy of this access analysed elsewhere (a parameter default at
-  /// a call site) still reaches it, as the lhs may be relative.
-  Scope const *_LhsNsScope;
-
-  /// The member the access names ("_Resolve"): nullptr for a
-  /// namespace inside a namespace, or a name not found.
-  VariableSymbol *_Member = nullptr;
-
-  /// The scope "_Member" is read in (the type's, the type it is
-  /// forwarded to, or the namespace's); nullptr until resolved.
-  Scope const *_MemberScope = nullptr;
-
-  auto LhsNsScope(ScopeManager const &sm) -> Scope const*;
+  /// What the access names ("_Resolve"). A copy keeps a namespace's
+  /// member, as the left-hand side may be relative to where it was
+  /// written (a parameter default, copied to a call site); a type's
+  /// is looked up again, where the copy is.
+  Opt<ResolvedMember> _Resolved;
 
   /// Look the name up once, from "sm": a type's member as "::"
-  /// reaches it ("member_lookup::MemberOf"), or failing that, the
-  /// forwarded-to type's; a namespace's own. Stage 7 resolves it
-  /// again in its own scope; every later read reuses it.
-  auto _Resolve(ScopeManager const &sm) -> VariableSymbol*;
+  /// reaches it, or failing that, the forwarded-to type's; a
+  /// namespace's own. Stage 7 resolves a type's again in its own
+  /// scope; every later read reuses it.
+  auto _Resolve(ScopeManager const &sm) -> ResolvedMember const&;
 
   /// Stage 7 with a type on the left ("T::x"): a method or a
   /// constant of it, or of the type it forwards to, visible here.

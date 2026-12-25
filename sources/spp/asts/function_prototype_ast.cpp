@@ -151,8 +151,10 @@ auto spp::asts::FunctionPrototypeAst::PosEnd() const -> std::size_t {
 }
 
 auto spp::asts::FunctionPrototypeAst::Clone() const -> Unique<Ast> {
-  // FunctionPrototypeAst is abstract, so cloning it is not allowed.
-  Ice(*this, "FunctionPrototypeAst is abstract: clone the SubroutinePrototypeAst or CoroutinePrototypeAst");
+  auto ast = CloneSignature();
+  ast->Impl = AstClone(Impl);
+  ast->_WrittenImpl = AstClone(_WrittenImpl);
+  return ast;
 }
 
 auto spp::asts::FunctionPrototypeAst::ToString() const -> Str {
@@ -979,13 +981,6 @@ auto spp::asts::FunctionPrototypeAst::GenericSubstitution::OutermostRequest() co
     sub = sub->RequestedBy;
   }
   return sub;
-}
-
-auto spp::asts::FunctionPrototypeAst::Clone() const -> Unique<Ast> {
-  auto ast = CloneSignature();
-  ast->Impl = AstClone(Impl);
-  ast->_WrittenImpl = AstClone(_WrittenImpl);
-  return ast;
 }
 
 auto spp::asts::FunctionPrototypeAst::_CanHaveInstances(

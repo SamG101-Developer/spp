@@ -57,6 +57,7 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
+use_alias(spp::analyse::utils::member_lookup, ResolvedMember);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -190,7 +191,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
 
   // A "dyn" value is known only as the type it is written over ("W" for "dyn W"), so its members are that type's own:
   // nothing the real type adds, and nothing forwarded, which would reach it as a plain "W".
-  auto const *const owner = type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope);
+  auto *const owner = type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope);
   const auto via_dyn = owner != lhs_ref.Symbol;
 
   // Declared nowhere on the type (supers included): reached by
@@ -214,8 +215,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   }
 
   // The member, as "." reaches it, for every later read.
-  _Owner = nullptr;
-  ignore = _Resolve(sm, meta);
+  _Resolved = member_lookup::MemberOfType(*owner, *Name, MemberAccessForm::Runtime);
 
   // A method, visible through any block declaring it (not checked
   // for a lowering's own access).
@@ -417,18 +417,18 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
 
   // Read where the field is declared for this instance: its
   // owner's scope, which binds the parameters its type names.
-  return _Resolve(sm, meta)->TypeRefIn(*_Owner->LinkedScope);
+  auto const &resolved = _Resolve(sm, meta);
+  return resolved.Member->TypeRefIn(*resolved.Where);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_Resolve(
-  ScopeManager &sm, CompilerMetaData &meta) -> VariableSymbol* {
+  ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember const& {
   //
   IMPORT_UTILS;
-  if (_Owner != nullptr) { return _Member; }
+  if (_Resolved.has_value()) { return *_Resolved; }
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-  _Owner = type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope);
-  _Member = member_lookup::MemberOf(*_Owner->LinkedScope, *Name, member_lookup::MemberAccessForm::Runtime);
-  return _Member;
+  return _Resolved.emplace(member_lookup::MemberOfType(
+    *type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope), *Name, member_lookup::MemberAccessForm::Runtime));
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdReceiver() const -> PostfixExpressionAst* {

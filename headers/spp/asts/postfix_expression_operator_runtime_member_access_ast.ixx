@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.postfix_expression_operator_runtime_member_access_ast;
+import spp.analyse.utils.member_lookup;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
@@ -14,9 +15,9 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct TypeAst);
+
+use_alias(spp::analyse::utils::member_lookup, ResolvedMember);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst final : PostfixExpressionOperatorAst {
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorRuntimeMemberAccessAst);
@@ -83,16 +84,13 @@ private:
   /// and code generation both defer to it.
   Shared<PostfixExpressionAst> _MappedFwd;
 
-  /// For a named member (not a forwarded one, nor ".0"): the type
-  /// owning it, as the left-hand side's type, and the member as
-  /// "." reaches it ("_Resolve"). Not cloned: a copy resolves for
-  /// itself.
-  TypeSymbol *_Owner = nullptr;
-  VariableSymbol *_Member = nullptr;
+  /// What a named access names ("_Resolve"): not set for a forwarded
+  /// one, nor for ".0". Not cloned: a copy resolves for itself.
+  Opt<ResolvedMember> _Resolved;
 
   /// The named member, looked up once: Stage 7 sets it in its own
   /// scope, and anything asking before then resolves it here.
-  auto _Resolve(ScopeManager &sm, CompilerMetaData &meta) -> VariableSymbol*;
+  auto _Resolve(ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember const&;
 
   /// Stage 7 for an element read ("t.0"): the lhs is a tuple or an
   /// array, and the index within its bounds.
