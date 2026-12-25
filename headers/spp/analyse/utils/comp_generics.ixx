@@ -67,7 +67,8 @@ namespace spp::analyse::utils::comp_generics {
   /// written. So is an operation over values its key leaves
   /// unfolded ("1_uz / 0_uz"), as the call it desugars to, for
   /// the error that call raises. Nullptr for anything else, or
-  /// in a template, which each instantiation folds for itself.
+  /// in a template or naming a parameter still open, which each
+  /// instantiation folds for itself.
   /// "value" is analysed already.
   SPP_EXP_FUN auto FoldCompCall(
     ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;

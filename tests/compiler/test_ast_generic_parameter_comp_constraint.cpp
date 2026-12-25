@@ -105,7 +105,8 @@ TEST(TestGenericParameterCompConstraint, test_clone_keeps_constraint) {
   ASSERT_NE(param, nullptr);
   const auto clone = spp::asts::AstClone(param);
   ASSERT_NE(clone->CompConstraint, nullptr);
-  EXPECT_NE(clone->CompConstraint.get(), param->CompConstraint.get());
+  // Never analysed, so shared.
+  EXPECT_EQ(clone->CompConstraint.get(), param->CompConstraint.get());
   EXPECT_EQ(clone->ToString(), param->ToString());
 }
 
@@ -227,6 +228,32 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   SppCompTimeConstantError, R"(
   fun g(n: U32) -> Bool { ret true }
   fun f[cmp n: U32 and g(n)]() -> Void { }
+)");
+
+// A runtime call is found wherever it is: behind an operator, in an operand of one, or passed to a "cmp fun".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintAnalysis,
+  test_invalid_constraint_calling_a_runtime_function_on_the_right,
+  SppCompTimeConstantError, R"(
+  fun g() -> U32 { ret 1_u32 }
+  fun f[cmp n: U32 and n > g()]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintAnalysis,
+  test_invalid_constraint_calling_a_runtime_function_inside_an_operand,
+  SppCompTimeConstantError, R"(
+  fun g() -> U32 { ret 1_u32 }
+  fun f[cmp n: U32 and n > 1_u32 + g()]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintAnalysis,
+  test_invalid_constraint_calling_a_runtime_function_in_an_argument,
+  SppCompTimeConstantError, R"(
+  cmp fun id(a: U32) -> U32 { ret a }
+  fun g() -> U32 { ret 1_u32 }
+  fun f[cmp n: U32 and id(g()) < n]() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(

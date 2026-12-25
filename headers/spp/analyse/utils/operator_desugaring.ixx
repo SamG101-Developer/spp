@@ -124,7 +124,9 @@ namespace spp::analyse::utils::operator_desugaring {
   /// block of the "and" that reaches it. Null, with nothing
   /// moved, for anything that is not a chain.
   SPP_EXP_FUN auto LowerComparisonChain(
-    BinaryExpressionAst &bin_expr,
+    Unique<ExpressionAst> &lhs,
+    TokenAst const &tok_op,
+    Unique<ExpressionAst> &rhs,
     ScopeManager &sm,
     CompilerMetaData &meta,
     Vec<Unique<LetStatementInitializedAst>> &temps)
@@ -136,8 +138,8 @@ namespace spp::analyse::utils::operator_desugaring {
   /// "S32::add(a, b)" or whatever the type is.
   SPP_EXP_FUN auto ConvertBinExprToFnCall(
     BinaryExpressionAst &bin_expr,
-    ScopeManager &sm,
-    CompilerMetaData &meta)
+    Unique<ExpressionAst> &&lhs,
+    Unique<ExpressionAst> &&rhs)
     -> Unique<PostfixExpressionAst>;
 
   /// Convert the is expression to the equivalent "case"

@@ -1,7 +1,7 @@
 ---
 name: generic-inference-engine-shape
 description: "GenericSolver: two constructors, given layers, equations and evidence, one matcher, worklist solve; the shared helpers new inference sites hook into (I5, 2026-11-19)"
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 Inference is `generic_inference::GenericSolver` (since 2026-09-28; `InferGnArgs`, `GenericBindingSet`, `NameGnArgs` and
@@ -90,8 +90,7 @@ generic class with no arguments (`let A(..) = x`) infers from the value since 20
 **Defaults (2026-09-29).**
 - A call default feeds inference only when its type is fully concrete. After solving, it is remade from the
   instantiation's own parameter, with the whole solution applied.
-- A comp default is translated from `GenericParameterAst::WrittenCompDefault`, because the parameter's own
-  `CompDefault` is analysed and so desugared (`n + 1_uz` becomes `n.add(1_uz)`). It is folded when closed, and
-  `_CrossSubstitute` re-derives it once all its names are bound.
+- A comp default is translated from `GenericParameterAst::CompDefault`, which stays as written (stage 7 analyses a
+  copy). It is folded when closed, and `_CrossSubstitute` re-derives it once all its names are bound.
 - `GenericParameterAst::Stage7` folds a closed comp default to prove it constant, and skips one that names a comp param
   (`IsClosedCompId`). This was `GenericParameterGroupAst::Stage9` before the Stage 9 walk went (N7.11, 2026-10-26).

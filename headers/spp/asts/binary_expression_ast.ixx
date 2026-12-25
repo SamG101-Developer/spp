@@ -38,17 +38,12 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   /// The right-hand-side value.
   Unique<ExpressionAst> Rhs;
 
-  struct {
-    std::size_t OriginalPosStart;
-    std::size_t OriginalPosEnd;
-  } Source;
-
   /// The "and" a chain of comparisons ("a < b < c") was lowered to by Stage 7.
   /// Null for anything else.
   SPP_ATTR_NODISCARD auto LoweredChain() const -> LogicalExpressionAst*;
 
-  /// The two operands to the binary expression, left hand side and right hand
-  /// side, held until their owning pointers are moved into the function call.
+  /// The two operands as analysed: those of the call this was lowered to, or
+  /// "Lhs" and "Rhs" (which stay as written) before it is.
   SPP_ATTR_NODISCARD auto Operands() const
     -> Pair<ExpressionAst const*, ExpressionAst const*>;
 

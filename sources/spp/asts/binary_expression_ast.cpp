@@ -53,20 +53,18 @@ spp::asts::BinaryExpressionAst::BinaryExpressionAst(
   Rhs(std::move(rhs)),
   _MappedFn(nullptr),
   _MappedChain(nullptr) {
-  Source.OriginalPosStart = Lhs ? Lhs->PosStart() : 0;
-  Source.OriginalPosEnd = Rhs ? Rhs->PosEnd() : 0;
 }
 
 spp::asts::BinaryExpressionAst::~BinaryExpressionAst() = default;
 
 auto spp::asts::BinaryExpressionAst::PosStart() const -> std::size_t {
   // Use the left hand side operand.
-  return Lhs ? Lhs->PosStart() : Source.OriginalPosStart;
+  return Lhs->PosStart();
 }
 
 auto spp::asts::BinaryExpressionAst::PosEnd() const -> std::size_t {
   // Use the right hand side operand.
-  return Rhs ? Rhs->PosEnd() : Source.OriginalPosEnd;
+  return Rhs->PosEnd();
 }
 
 auto spp::asts::BinaryExpressionAst::Clone() const -> Unique<Ast> {
@@ -80,24 +78,15 @@ auto spp::asts::BinaryExpressionAst::Clone() const -> Unique<Ast> {
   ast->_ChainTemps = AstCloneVec(_ChainTemps);
   ast->_OpenPack = AstClone(_OpenPack);
   ast->_OpenPackMoves = _OpenPackMoves;
-  ast->Source = Source;
   return ast;
 }
 
 auto spp::asts::BinaryExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (Lhs != nullptr) {
-    raw_string.append("(");
-    SPP_STRING_APPEND(Lhs).append(" ");
-    SPP_STRING_APPEND(TokOp).append(" ");
-    SPP_STRING_APPEND(Rhs).append(")");
-  }
-  else if (_MappedChain != nullptr) {
-    SPP_STRING_APPEND(_MappedChain);
-  }
-  else {
-    SPP_STRING_APPEND(_MappedFn);
-  }
+  raw_string.append("(");
+  SPP_STRING_APPEND(Lhs).append(" ");
+  SPP_STRING_APPEND(TokOp).append(" ");
+  SPP_STRING_APPEND(Rhs).append(")");
   SPP_STRING_END;
 }
 
@@ -114,8 +103,12 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
+  // What this is lowered to takes copies of the operands, which stay as written.
+  auto lhs = AstClone(Lhs);
+  auto rhs = AstClone(Rhs);
+
   // Write a fold (".. + t") out as the operator between each element.
-  auto fold = operator_desugaring::ExpandFold(Lhs, *TokOp, Rhs, _ChainTemps, sm, meta);
+  auto fold = operator_desugaring::ExpandFold(lhs, *TokOp, rhs, _ChainTemps, sm, meta);
   if (fold.has_value()) {
     _OpenPack = std::move(fold->OpenPack);
     _OpenPackMoves = fold->OpenPackMoves;
@@ -125,7 +118,7 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   // a chain ("t.0 < t.1 < t.2"), below.
   const auto is_comparison = genex::contains(operator_desugaring::kBinComparisonOps, TokOp->TokenType);
   if (fold.has_value() and not is_comparison) {
-    _MappedFn = operator_desugaring::ConvertBinExprToFnCall(*this, sm, meta);
+    _MappedFn = operator_desugaring::ConvertBinExprToFnCall(*this, std::move(lhs), std::move(rhs));
     _MappedFn->Stage7_AnalyseSemantics(sm, meta);
     if (_OpenPack != nullptr) { _CheckOpenPackFold(fold->FromLeft, sm, meta); }
     return;
@@ -135,24 +128,24 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   // value may reallocate what the place points into ("v[mut 0_uz]@ += { v.append(1_u32) .. }"). A value that is
   // no place is bound first, so the place's borrow is taken after it.
   if (operator_desugaring::kBinMethods.at(TokOp->TokenType).ends_with("_assign")) {
-    if (auto hoisted = expr_utils::HoistOnce(*Rhs, "$assign", sm, meta); hoisted.Let != nullptr) {
+    if (auto hoisted = expr_utils::HoistOnce(*rhs, "$assign", sm, meta); hoisted.Let != nullptr) {
       _ChainTemps.emplace_back(std::move(hoisted.Let));
-      Rhs = AstClone(hoisted.Name);
+      rhs = AstClone(hoisted.Name);
     }
   }
 
   // A chain of comparisons ("a < b < c", or a comparison's fold) is an "and" of
   // its pairs, run left to right and only as far as it is true.
-  _MappedChain = operator_desugaring::LowerComparisonChain(*this, sm, meta, _ChainTemps);
+  _MappedChain = operator_desugaring::LowerComparisonChain(lhs, *TokOp, rhs, sm, meta, _ChainTemps);
   if (_MappedChain != nullptr) {
     _MappedChain->Stage7_AnalyseSemantics(sm, meta);
     return;
   }
 
   // Standard non-folding binary expression.
-  common_errors::RequirePrimary(*Lhs, sm);
-  common_errors::RequirePrimary(*Rhs, sm);
-  _MappedFn = operator_desugaring::ConvertBinExprToFnCall(*this, sm, meta);
+  common_errors::RequirePrimary(*lhs, sm);
+  common_errors::RequirePrimary(*rhs, sm);
+  _MappedFn = operator_desugaring::ConvertBinExprToFnCall(*this, std::move(lhs), std::move(rhs));
   _MappedFn->Stage7_AnalyseSemantics(sm, meta);
 }
 
@@ -261,14 +254,13 @@ auto spp::asts::BinaryExpressionAst::InferTypeRef(
 }
 
 auto spp::asts::BinaryExpressionAst::Operands() const -> Pair<ExpressionAst const*, ExpressionAst const*> {
-  if (Lhs != nullptr and Rhs != nullptr) { return {Lhs.get(), Rhs.get()}; }
-  if (_MappedFn == nullptr) { return {nullptr, nullptr}; }
-  // "lhs.add(rhs)", as converted.
+  if (_MappedFn == nullptr) { return {Lhs.get(), Rhs.get()}; }
+  // "lhs.add(rhs)": the last argument the call passes, behind the receiver once it is analysed.
   auto const *const access = _MappedFn->Lhs->To<PostfixExpressionAst>();
   auto const *const call = _MappedFn->Op->To<PostfixExpressionOperatorFunctionCallAst>();
   if (call == nullptr) { return {nullptr, nullptr}; }
-  auto const &args = call->FnArgGroup->Args;
-  if (args.size() == 1 and access != nullptr and access->Lhs != nullptr) { return {access->Lhs.get(), args[0]->Val.get()}; }
+  auto const &args = call->Passed().Args;
+  if (not args.empty() and access != nullptr) { return {access->Lhs.get(), args.back()->Val.get()}; }
   return {nullptr, nullptr};
 }
 

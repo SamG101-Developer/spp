@@ -1138,3 +1138,23 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cmp fun h[..Ts](..a: Ts) -> S32 { ret g(..a) }
   cmp k: S32 = h(1, 2)
 )");
+
+// An instance made inside a template may bind its parameters to that template's own, which have no value: a call in a
+// type over one is left for each instantiation, not folded, which crashed the compiler (open-bugs #73).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_on_an_open_generic_in_a_parameter_type, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun take[cmp k: U32](b: Box[n=own(k)]) -> Void { }
+  fun give[cmp k: U32](b: Box[n=own(k)]) -> Void { take[k](b) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_given_an_open_generic_in_a_parameter_type, R"(
+  cls Box[cmp n: U32] { }
+  cmp fun own[cmp k: U32]() -> U32 { ret k + 1_u32 }
+  fun take[cmp k: U32](b: Box[n=own[k]()]) -> Void { }
+  fun give[cmp k: U32](b: Box[n=own[k]()]) -> Void { take[k](b) }
+)");

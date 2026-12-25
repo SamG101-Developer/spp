@@ -85,7 +85,6 @@ spp::asts::ClassAttributeAst::ClassAttributeAst(
   TokColon(std::move(tok_colon)),
   Type(std::move(type)),
   DefaultVal(std::move(default_val)) {
-  Source.OriginalDefaultVal = AstClone(DefaultVal);
 }
 
 spp::asts::ClassAttributeAst::~ClassAttributeAst() = default;
@@ -109,7 +108,7 @@ auto spp::asts::ClassAttributeAst::Clone() const -> Unique<Ast> {
     Type.Written,
     AstClone(DefaultVal));
   ast->Type = Type.Clone();
-  ast->Source.OriginalDefaultVal = AstClone(Source.OriginalDefaultVal);
+  ast->_Default = AstClone(_Default);
   ast->_Ctx = _Ctx;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
@@ -192,13 +191,13 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
 
   if (meta.CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
   if (DefaultVal != nullptr) {
-    DefaultVal = default_values::AnalyseDefault(*Source.OriginalDefaultVal, *sm.CurrentScope, sm, meta);
+    _Default = default_values::AnalyseDefault(*DefaultVal, *sm.CurrentScope, sm, meta);
     // Make sure the default's inferred type matches the
     // attribute's type; it is only spelled out for the error.
     if (not type_compare::Assignable(
-      Type.In(*sm.CurrentScope), DefaultVal->InferTypeRef(sm, meta),
+      Type.In(*sm.CurrentScope), _Default->InferTypeRef(sm, meta),
       *sm.CurrentScope, *sm.CurrentScope)) {
-      const auto default_type = DefaultVal->InferType(sm, meta);
+      const auto default_type = _Default->InferType(sm, meta);
       Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *DefaultVal, *default_type));
     }
   }
@@ -209,15 +208,15 @@ auto spp::asts::ClassAttributeAst::Stage8_CheckMemory(
   // If there is a default value, check it for memory errors, as a
   // body of its own, in a flow of its own: it is in no function's.
   IMPORT_UTILS;
-  if (DefaultVal == nullptr) { return; }
+  if (_Default == nullptr) { return; }
   const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
   auto facts = body_facts::BodyFacts();
   const auto _meta_guard = MetaGuard(meta, true);
   meta.Facts = &facts;
   meta.DefaultValueScope = sm.CurrentScope;
-  DefaultVal->Stage8_CheckMemory(sm, meta);
+  _Default->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *DefaultVal, *DefaultVal, sm, meta);
+    *_Default, *_Default, sm, meta);
 }
 
 SPP_MOD_END

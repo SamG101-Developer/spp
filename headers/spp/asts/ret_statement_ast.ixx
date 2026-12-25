@@ -24,10 +24,6 @@ SPP_EXP_CLS struct spp::asts::RetStatementAst final : StatementAst {
   /// The optional value being returned from the function.
   Unique<ExpressionAst> Expr;
 
-  struct {
-    Shared<TypeAst> _OriginalRetType;
-  } Source;
-
   RetStatementAst(
     decltype(TokRet) &&tok_ret,
     decltype(Expr) &&val);

@@ -54,7 +54,6 @@ spp::asts::RetStatementAst::RetStatementAst(
   Expr(std::move(val)),
   _RetType(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokRet, lex::SppTokenType::KW_RET, "ret", Expr ? Expr->PosStart() : 0);
-  Source._OriginalRetType = nullptr;
 }
 
 spp::asts::RetStatementAst::~RetStatementAst() = default;
@@ -115,7 +114,6 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   // Analyse the expression if it exists, and determine the type of the expression.
   auto expr_type = VoidAt(PosStart());
   _RetType = ret_target != nullptr ? ret_target : VoidAt(PosStart());
-  Source._OriginalRetType = meta.EnclosingFnSourceRetType;
   if (Expr != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
 
@@ -155,7 +153,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
     const auto expr_for_err = Expr ? Expr->To<Ast>() : TokRet->To<Ast>();
     RaiseIf<SppTypeMismatchError>(
       not direct_match,
-      ERR_ARGS(Source._OriginalRetType != nullptr ? *Source._OriginalRetType : *_RetType, *_RetType, *expr_for_err,
+      ERR_ARGS(meta.EnclosingFnSourceRetType != nullptr ? *meta.EnclosingFnSourceRetType : *_RetType, *_RetType, *expr_for_err,
         *expr_type));
 
     // A function named as the value stands for the overload the

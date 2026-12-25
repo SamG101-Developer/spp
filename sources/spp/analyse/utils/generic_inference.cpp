@@ -912,7 +912,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ApplyDefaults() -> 
   // written in the declaration's own terms: it is read in
   // the use site's, with everything bound, by "_CrossSubstitute". A type default is keyed where it is written ("Self"
   // as "_SelfForDefault" decides, in the use site's terms already); nothing is keyed before the aliases exist. A comp
-  // default is read from its written form ("GenericParameterAst::WrittenCompDefault").
+  // default is read from its written form ("GenericParameterAst::CompDefault").
   for (auto const &entry : _Entries) {
     if (entry->Param == nullptr or entry->IsBound()) { continue; }
     if (entry->IsTypeParam() and entry->Param->IsOptional()) {
@@ -1007,7 +1007,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
     const auto rewrites_type = entry->IsFromDefault and entry->IsTypeParam() and entry->TypeVals[0].Id != nullptr;
     const auto rewrites_comp = entry->IsFromDefault and entry->IsCompParam()
       and _Meta->CurrentStage >= CompilerStage::kGenTopLvlAliases
-      and entry->Param->WrittenCompDefault->To<LiteralAst>() == nullptr;
+      and entry->Param->CompDefault->To<LiteralAst>() == nullptr;
     if (not rewrites_type and not rewrites_comp) { continue; }
     auto bindings = _Bindings(FromPtr(entry.get()));
     if (rewrites_type) {

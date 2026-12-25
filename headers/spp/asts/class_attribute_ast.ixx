@@ -39,14 +39,9 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   /// An optional default value, assigned to the attribute if
   /// no value is provided when creating an instance of the
   /// class. Otherwise, standard "default initialization" is
-  /// used, which is the default value of the type.
+  /// used, which is the default value of the type. Stays as
+  /// written: each initializer leaving it out analyses a copy.
   Unique<ExpressionAst> DefaultVal;
-
-  struct {
-    /// The default as written: what each object initializer
-    /// leaving it out analyses a copy of.
-    Unique<ExpressionAst> OriginalDefaultVal;
-  } Source;
 
   ClassAttributeAst(
     decltype(Annotations) &&annotations,
@@ -68,4 +63,8 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+
+private:
+  /// The copy of "DefaultVal" checked where it is declared.
+  Unique<ExpressionAst> _Default;
 };

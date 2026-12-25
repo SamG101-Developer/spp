@@ -128,7 +128,7 @@ auto spp::asts::PinnedBy(
   auto const *const call = postfix != nullptr ? postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() : nullptr;
   if (call == nullptr) { return held; }
   const auto pins = is_async or call->MakesHolder();
-  for (auto const &arg : call->FnArgGroup->Args) {
+  for (auto const &arg : call->Passed().Args) {
     if (arg->Conv == nullptr and not is_async) { held.append_range(PinnedBy(*arg->Val, sm, meta)); }
     if (arg->Conv == nullptr or not pins) { continue; }
     const auto place = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope);

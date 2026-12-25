@@ -224,35 +224,28 @@ auto spp::analyse::utils::operator_desugaring::ExpandFold(
 }
 
 auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
-  BinaryExpressionAst &bin_expr, ScopeManager &sm,
+  Unique<ExpressionAst> &lhs, TokenAst const &tok_op, Unique<ExpressionAst> &rhs, ScopeManager &sm,
   CompilerMetaData &meta, Vec<Unique<LetStatementInitializedAst>> &temps)
   -> Unique<LogicalExpressionAst> {
   // The chain written left-nested ("((a < b) < c) < d"), as operands and the operators between them. A parenthesised
   // comparison ("(a < b) < c") is an operand, not part of the chain.
-  const auto is_cmp = [](BinaryExpressionAst const &e) { return genex::contains(kBinComparisonOps, e.TokOp->TokenType); };
-  auto const *const first = bin_expr.Lhs->To<BinaryExpressionAst>();
-  if (first == nullptr or not is_cmp(bin_expr) or not is_cmp(*first)) { return nullptr; }
+  const auto is_cmp = [](TokenAst const &op) { return genex::contains(kBinComparisonOps, op.TokenType); };
+  auto const *const first = lhs->To<BinaryExpressionAst>();
+  if (first == nullptr or not is_cmp(tok_op) or not is_cmp(*first->TokOp)) { return nullptr; }
   auto operands = Vec<Unique<ExpressionAst>>();
   auto ops = Vec<Unique<TokenAst>>();
-  auto *link = &bin_expr;
-  while (true) {
-    auto *const inner = link->Lhs->To<BinaryExpressionAst>();
-    const auto continues = inner != nullptr and is_cmp(*link) and is_cmp(*inner);
+  operands.emplace_back(std::move(rhs));
+  ops.emplace_back(AstClone(&tok_op));
+  auto left = std::move(lhs);
+  for (auto *link = left->To<BinaryExpressionAst>(); link != nullptr and is_cmp(*link->TokOp);
+    link = left->To<BinaryExpressionAst>()) {
     operands.emplace_back(std::move(link->Rhs));
     ops.emplace_back(std::move(link->TokOp));
-    if (not continues) {
-      operands.emplace_back(std::move(link->Lhs));
-      break;
-    }
-    link = inner;
+    left = Unique<ExpressionAst>(std::move(link->Lhs));
   }
+  operands.emplace_back(std::move(left));
   operands | genex::actions::reverse;
   ops | genex::actions::reverse;
-
-  // Every link is emptied now, the outermost's left operand left holding the
-  // others: it is let go, so the expression reads as its lowered chain
-  // ("BinaryExpressionAst::ToString"), not as a hollow "(  )".
-  bin_expr.Lhs = nullptr;
 
   // Each middle operand is read by the two comparisons beside it, so it is evaluated once, into a name; a place
   // already is one. Evaluated in order and only as far as the chain is true, as an "and" would: the first two before
@@ -306,8 +299,8 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
 }
 
 auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
-  BinaryExpressionAst &bin_expr, ScopeManager &sm,
-  CompilerMetaData &meta) -> Unique<PostfixExpressionAst> {
+  BinaryExpressionAst &bin_expr, Unique<ExpressionAst> &&lhs, Unique<ExpressionAst> &&rhs)
+  -> Unique<PostfixExpressionAst> {
   // Get the method names based on the operator token. For
   // example, `1 + 2` is the same as `1.add(2)` (which after
   // further processing is `S32::add(1, 2)`).
@@ -321,7 +314,7 @@ auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
   auto field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
     nullptr, std::move(method_name_wrapped));
   auto field_access = MakeUnique<PostfixExpressionAst>(
-    std::move(bin_expr.Lhs), std::move(field));
+    std::move(lhs), std::move(field));
   auto fn_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
     nullptr, nullptr, nullptr);
 
@@ -332,7 +325,7 @@ auto spp::analyse::utils::operator_desugaring::ConvertBinExprToFnCall(
     ? MakeUnique<ConventionRefAst>(nullptr)
     : nullptr;
   auto arg = MakeUnique<FunctionCallArgumentPositionalAst>(
-    std::move(conv), nullptr, std::move(bin_expr.Rhs));
+    std::move(conv), nullptr, std::move(rhs));
   fn_call->FnArgGroup->Args.emplace_back(std::move(arg));
   fn_call->Source.OriginalExpr = &bin_expr;
 

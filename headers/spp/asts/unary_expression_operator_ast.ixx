@@ -14,11 +14,6 @@ use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAst : Ast, mixins::TypeInferrableAst {
-  /// The operand as written, taken before it is analysed; only
-  /// set for an operator that rebuilds its operand
-  /// ("RebuildsOperand").
-  Unique<ExpressionAst> WrittenOperand;
-
   /// The operand the operator applies to: its expression's "Expr",
   /// not owned, set when the expression is built.
   ExpressionAst *Operand = nullptr;
@@ -30,8 +25,8 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAst : Ast, mixins::TypeInfe
   /// Whether the operator builds its own form from its operand as
   /// written ("async" into a closure), which is what the later
   /// stages walk. The expression does not analyse the operand
-  /// then: it hands the written copy over in "WrittenOperand",
-  /// and the operator owns every analysis of it.
+  /// then, so "Operand" stays as written, and the operator analyses
+  /// copies of it.
   SPP_ATTR_NODISCARD virtual auto RebuildsOperand() const -> bool;
 
   /// Whether the operator walks its operand's later stages itself

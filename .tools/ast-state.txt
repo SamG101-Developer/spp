@@ -6,7 +6,6 @@ ArrayLiteralRepeatedElementAst.Size T
 ArrayLiteralRepeatedElementAst._ArrayType T
 Ast._Ctx D
 Ast._NodeId K
-BinaryExpressionAst.Source O
 BinaryExpressionAst._ChainTemps L
 BinaryExpressionAst._MappedChain L
 BinaryExpressionAst._MappedFn L
@@ -22,8 +21,8 @@ CaseExpressionBranchAst._MappedPatFns L
 CasePatternVariantDestructureAst._MappedLet L
 CasePatternVariantDestructureObjectAst._CondSymbol S
 CasePatternVariantDestructureObjectAst._FlowSymbol S
-ClassAttributeAst.Source O
 ClassAttributeAst.Type D
+ClassAttributeAst._Default L
 ClassPrototypeAst.ConvAnnotation D
 ClassPrototypeAst.FfiAnnotation D
 ClassPrototypeAst.SmartPointerAnnotation D
@@ -53,10 +52,10 @@ FunctionCallArgumentGroupAst.ExpectedTypes T
 FunctionCallArgumentGroupAst.SpreadTemps L
 FunctionImplementationLoweredAst._Builtin D
 FunctionImplementationLoweredAst._ProtoPtr D
-FunctionParameterAst.Source O
 FunctionParameterAst.Type D
 FunctionParameterGroupAst._Declared D
 FunctionParameterGroupAst._VoidParams D
+FunctionParameterOptionalAst._Default L
 FunctionParameterVariadicAst.OverTypePack T
 FunctionPrototypeAst.AbstractAnnotation D
 FunctionPrototypeAst.BuiltinAnnotation D
@@ -80,10 +79,8 @@ FunctionPrototypeAst._OwnerCtx D
 FunctionPrototypeAst._PendingDefaults D
 FunctionPrototypeAst._Scope X
 FunctionPrototypeAst._Stage7 G
-GenExpressionAst.Source O
 GenExpressionAst._GenType T
 GenExpressionAst._YieldRef T
-GenWithExpressionAst.Source O
 GenWithExpressionAst._MappedLoop L
 GenericArgumentAst.CompVal T
 GenericArgumentAst.ExpectedCompType T
@@ -91,8 +88,6 @@ GenericArgumentAst._KeywordName K
 GenericParameterAst.CompType D
 GenericParameterAst.CompTypeReadCache D
 GenericParameterAst.IsInherited D
-GenericParameterAst.WrittenCompConstraint O
-GenericParameterAst.WrittenCompDefault O
 GenericParameterAst._CompConstraints D
 GenericParameterAst._DummyScopeAsts X
 GenericParameterAst._DummyScopes X
@@ -107,7 +102,6 @@ InnerScopeExpressionAst.ValueDiscarded U
 InnerScopeExpressionAst._BoundOnEntry S
 IntegerLiteralAst.Type K
 IntegerLiteralAst._ApVal K
-IsExpressionAst.Source O
 IsExpressionAst._Bound S
 IsExpressionAst._MappedFn L
 IsExpressionAst._SubjectLet L
@@ -143,7 +137,6 @@ ObjectInitializerAst.Type T
 OperandRefAst.AnalysedIn X
 PostfixExpressionAst._LhsType T
 PostfixExpressionOperatorAst.Lhs U
-PostfixExpressionOperatorAst.WrittenOperand U
 PostfixExpressionOperatorEarlyReturnAst._TransformedExpr L
 PostfixExpressionOperatorFunctionCallAst.IsForwarding L
 PostfixExpressionOperatorFunctionCallAst.Source O
@@ -178,7 +171,6 @@ PostfixExpressionOperatorStaticMemberAccessAst._LhsNsScope S
 PostfixExpressionOperatorStaticMemberAccessAst._LhsTypeSymbol S
 PostfixExpressionOperatorStaticMemberAccessAst._Member S
 PostfixExpressionOperatorStaticMemberAccessAst._MemberScope S
-RetStatementAst.Source O
 RetStatementAst._RetType T
 StringLiteralAst._Type T
 SupPrototypeExtensionAst._Scope X
@@ -215,7 +207,6 @@ TypeStatementAst._FromUseStatement L
 TypeStatementAst._Scope X
 TypeStatementAst._Target G
 UnaryExpressionOperatorAst.Operand U
-UnaryExpressionOperatorAst.WrittenOperand U
 UnaryExpressionOperatorAsyncAst._FutType T
 UnaryExpressionOperatorAsyncAst._TransformedFn L
 UnaryExpressionOperatorAsyncAst._TypedCall L

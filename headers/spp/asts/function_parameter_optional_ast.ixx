@@ -19,7 +19,8 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterOptionalAst final : FunctionParam
   /// The "=" token separating the parameter from its default.
   Unique<TokenAst> TokAssign;
 
-  /// The default value, used if the argument is not provided.
+  /// The default value, used if the argument is not provided. Stays
+  /// as written: each call leaving it out analyses a copy.
   Unique<ExpressionAst> DefaultVal;
 
   FunctionParameterOptionalAst(
@@ -38,4 +39,8 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterOptionalAst final : FunctionParam
   auto AnalyseDefault(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+
+private:
+  /// The copy of "DefaultVal" checked where it is declared.
+  Unique<ExpressionAst> _Default;
 };

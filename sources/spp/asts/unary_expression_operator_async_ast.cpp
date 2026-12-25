@@ -86,8 +86,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   // a function call ast. This blocks things like "async 123".
   // Anything else is analysed first, as what is wrong with it
   // comes before it being no call.
-  SPP_ASSERT(WrittenOperand != nullptr);
-  auto inner_call = std::move(WrittenOperand);
+  auto inner_call = AstClone(Operand);
   if (not IsFuncCall(*inner_call)) {
     inner_call->Stage7_AnalyseSemantics(sm, meta);
     common_errors::RequirePrimary(*inner_call, sm);

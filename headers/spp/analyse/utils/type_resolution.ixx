@@ -134,7 +134,7 @@ namespace spp::analyse::utils::type_resolution {
 
 
   /// "ReadTypeDefault" for a comp parameter's default, read as
-  /// written ("GenericParameterAst::WrittenCompDefault": analysing
+  /// written ("GenericParameterAst::CompDefault": analysing
   /// it desugars its operators) ("ReadComp"). Null when there is
   /// no default.
   SPP_EXP_FUN auto ReadCompDefault(

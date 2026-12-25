@@ -50,7 +50,6 @@ spp::asts::GenWithExpressionAst::GenWithExpressionAst(
     this->TokGen, SppTokenType::KW_GEN, "gen");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
     this->TokWith, SppTokenType::KW_WITH, "with");
-  Source.OriginalPosEnd = Expr ? Expr->PosEnd() : TokWith->PosEnd();
 }
 
 spp::asts::GenWithExpressionAst::~GenWithExpressionAst() = default;
@@ -61,8 +60,8 @@ auto spp::asts::GenWithExpressionAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::GenWithExpressionAst::PosEnd() const -> std::size_t {
-  // Use the expression, or where it ended once it was moved.
-  return Expr ? Expr->PosEnd() : Source.OriginalPosEnd;
+  // Use the expression.
+  return Expr->PosEnd();
 }
 
 auto spp::asts::GenWithExpressionAst::Clone() const -> Unique<Ast> {
@@ -113,7 +112,7 @@ auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
   auto loop_body = InnerScopeExpressionAst::NewEmpty();
   loop_body->Members.emplace_back(std::move(gen_expression));
   _MappedLoop = MakeUnique<LoopIterableExpressionAst>(
-    nullptr, std::move(temp_var), nullptr, std::move(Expr), std::move(loop_body), nullptr);
+    nullptr, std::move(temp_var), nullptr, AstClone(Expr), std::move(loop_body), nullptr);
 
   // Analyse the desugared loop. The inner "gen" populates the
   // enclosing coroutine's return type (for closures) and

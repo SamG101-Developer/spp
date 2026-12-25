@@ -34,10 +34,6 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterAst : Ast, mixins::OrderableAst {
   /// required, as the type must be known at compile time.
   utils::DeclaredType Type;
 
-  struct {
-    Unique<ExpressionAst> OriginalDefaultVal;
-  } Source;
-
   FunctionParameterAst(
     decltype(Var) &&var,
     decltype(TokColon) &&tok_colon,

@@ -64,11 +64,9 @@ auto spp::asts::UnaryExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
 
   // An operator that rebuilds its operand ("async" into a closure)
-  // is handed a copy of it as written, and owns every analysis of
-  // it.
+  // reads it as written, and owns every analysis of it.
   if (Op->RebuildsOperand()) {
     const auto _meta_guard = MetaGuard(meta);
-    Op->WrittenOperand = AstClone(Expr);
     Op->Stage7_AnalyseSemantics(sm, meta);
     return;
   }

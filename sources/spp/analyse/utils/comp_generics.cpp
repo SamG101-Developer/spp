@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_predicates;
@@ -26,7 +27,9 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.literal_ast;
 import spp.asts.parenthesised_expression_ast;
+import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
+import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.type_ast;
 import spp.asts.unary_expression_ast;
 import spp.asts.meta.compiler_meta_data;
@@ -57,6 +60,31 @@ use_alias(spp::asts::meta, CompilerMetaData);
 namespace spp::analyse::utils::comp_generics {
   /// The constants "CompTimeResolutionGuard" holds.
   static thread_local spp::Set<VariableSymbol const*> resolving_constants;
+
+  /// Whether "value" names a generic parameter with no value where it is
+  /// read ("scope"), its calls' own generic arguments included ("own[k]()").
+  /// The scope alone does not say: an instance made for a call inside a
+  /// template binds its parameters to that template's.
+  static auto NamesOpenGn(ExpressionAst const &value, Scope const &scope) -> bool;
+}
+
+auto spp::analyse::utils::comp_generics::NamesOpenGn(
+  ExpressionAst const &value, Scope const &scope) -> bool {
+  const auto open_type = [&](asts::TypeAst const &type) {
+    const auto id = scope.TypeIdOf(type);
+    return id != nullptr and scopes::DoesTypeIdNameAnyGnParams(id);
+  };
+  const auto open_call = [&](ExpressionAst const &part) {
+    auto const *const postfix = part.To<asts::PostfixExpressionAst>();
+    auto const *const call = postfix != nullptr
+      ? postfix->Op->To<asts::PostfixExpressionOperatorFunctionCallAst>()
+      : nullptr;
+    return call != nullptr and genex::any_of(call->GnArgGroup->Args, [&](auto const &arg) {
+      return arg->IsCompArg() ? NamesOpenGn(*arg->CompVal.Get(), scope) : open_type(*arg->TypeVal);
+    });
+  };
+  return not comp_constraints::GnCompParamsNamedBy(value, scope).empty()
+    or type_predicates::AnyCompPart(value, nullptr, open_type, open_call);
 }
 
 auto spp::analyse::utils::comp_generics::FindCompMemberId(
@@ -175,6 +203,7 @@ auto spp::analyse::utils::comp_generics::FoldCompCall(
     return scopes::IsClosedCompId(id) and not scopes::IsValueCompId(id);
   };
   if ((not has_call and not unfolded_op()) or sm.CurrentScope->IsInTemplate()) { return nullptr; }
+  if (NamesOpenGn(value, *sm.CurrentScope)) { return nullptr; }
 
   // Folded where it is written.
   auto folded = EvaluateIn(value, *sm.CurrentScope, sm, meta);

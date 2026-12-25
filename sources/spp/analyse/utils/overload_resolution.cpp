@@ -917,11 +917,10 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
 
     const auto optional_param = param->To<FunctionParameterOptionalAst>();
     if (optional_param == nullptr or optional_param->DefaultVal == nullptr) { continue; }
-    // Each call its own copy of what was written: a clone of the
-    // analysed default shares what it maps to (a forwarded read,
-    // "x[i]"), so every caller shared the first's "GenOnce" frame,
-    // made in the call taking it.
-    auto const &written = optional_param->Source.OriginalDefaultVal;
+    // Each call analyses its own copy of what was written: a clone of
+    // the declaration's analysed one shares what it maps to (a forwarded
+    // read, "x[i]"), so every caller would share one "GenOnce" frame.
+    auto const &written = optional_param->DefaultVal;
     auto default_val = bindings.has_value()
       ? default_values::AnalyseDefault(*written->ReadExpr(ExprSubst::In(callee_scope, *bindings)), callee_scope, sm, meta)
       : default_values::AnalyseDefault(*written, callee_scope, sm, meta);
@@ -1507,11 +1506,8 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
       if (param == fn_proto->FnParamGroup->Params.end()) { continue; }
       auto const *const optional = (*param)->To<FunctionParameterOptionalAst>();
       if (optional == nullptr or optional->DefaultVal == nullptr) { continue; }
-      // Read again from what was written, in the instantiation's terms, as
-      // its own default is ("FindOrMakeFnInstance"): a clone of that one
-      // would share what it maps to with every other call taking it.
-      slot.Default = default_values::AnalyseDefault(
-        *optional->Source.OriginalDefaultVal->ReadExpr(ExprSubst::In(*fn_scope)), *fn_scope, sm, meta);
+      // Written in the instantiation's terms ("FindOrMakeFnInstance").
+      slot.Default = default_values::AnalyseDefault(*optional->DefaultVal, *fn_scope, sm, meta);
       slot.Type = slot.Default->InferType(sm, meta);
     }
   }

@@ -88,10 +88,9 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
   // The operand is read three times (whether it holds a value, then the value
   // or the residual), so is evaluated once with hoisting: a place where it is,
   // anything else into a temporary, placed in the lowering's own scope (below).
-  SPP_ASSERT(WrittenOperand != nullptr);
-  auto hoisted = expr_utils::HoistOnce(*WrittenOperand, "$try", sm, meta, false);
+  auto hoisted = expr_utils::HoistOnce(*Lhs, "$try", sm, meta, false);
   const auto read = [&]() -> Unique<ExpressionAst> {
-    return hoisted.Name != nullptr ? AstClone(hoisted.Name) : AstClone(WrittenOperand);
+    return hoisted.Name != nullptr ? AstClone(hoisted.Name) : AstClone(Lhs);
   };
 
   // Test for if the `Try`-superimposed type is in the value

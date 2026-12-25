@@ -30,7 +30,7 @@ is its own drop flag: its continuation is null from the function's entry and aft
 Before 2026-12-23 every iteration's frame but the last leaked. A closure body and a parameter default clear the
 target: neither is the value assigned. A default makes no frame where it is written
 (`CompilerMetaData::DefaultValueScope`): each call taking it makes its own at stage 8, in the caller. So each
-call's default is analysed afresh from `Source.OriginalDefaultVal` (`overload_resolution`): a clone of the analysed
+call's default is analysed afresh from the written `DefaultVal` (`overload_resolution`): a clone of the analysed
 one shares what a forwarded read or `x[i]` maps to (their `Clone()` copies the pointer), and with it the first
 caller's frame (an ICE before 2026-12-24). The
 `async f(&v[0])` prelude block is an operand scope (`InnerScopeExpressionAst::IsOperand`), so its frames belong to the

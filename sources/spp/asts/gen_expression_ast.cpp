@@ -63,7 +63,6 @@ spp::asts::GenExpressionAst::GenExpressionAst(
   Expr(std::move(expr)),
   _GenType(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokGen, lex::SppTokenType::KW_GEN, "gen");
-  Source.OriginalPosEnd = Expr ? Expr->PosEnd() : Conv ? Conv->PosEnd() : TokGen->PosEnd();
 }
 
 spp::asts::GenExpressionAst::~GenExpressionAst() = default;
@@ -74,8 +73,9 @@ auto spp::asts::GenExpressionAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::GenExpressionAst::PosEnd() const -> std::size_t {
-  // Use the expression, or where it ended once it was moved.
-  return Expr ? Expr->PosEnd() : Source.OriginalPosEnd;
+  // Use the expression, then the convention, then the "gen" token.
+  if (Expr != nullptr) { return Expr->PosEnd(); }
+  return Conv != nullptr ? Conv->PosEnd() : TokGen->PosEnd();
 }
 
 auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {

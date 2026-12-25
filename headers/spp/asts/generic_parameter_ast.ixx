@@ -75,14 +75,9 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   /// expression over its group's parameters: "n > 0_uz" in
   /// "cmp n: USize and n > 0_uz". Everything after the first
   /// "and" is this one expression. Null when it has none, and
-  /// for a type parameter.
+  /// for a type parameter. Stays as written (a copy is analysed):
+  /// its atoms are parts of it, so copies of the parameter share it.
   Shared<ExpressionAst> CompConstraint;
-
-  /// The constraint as written, before analysis desugars its
-  /// operators ("n > 0_uz" analysed is the call "n.gt(0_uz)"): what
-  /// its atoms are split from and keyed as, and named as in an
-  /// error ("WrittenCompDefault" for a default).
-  Shared<ExpressionAst> WrittenCompConstraint;
 
   /// The "=" token separating an optional parameter from its
   /// default. Null otherwise.
@@ -93,13 +88,9 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   Shared<TypeAst> TypeDefault;
 
   /// The default of an optional comp parameter, used if the
-  /// argument is not provided.
+  /// argument is not provided. Stays as written (a copy is
+  /// analysed): a use reads it in its own terms.
   Shared<ExpressionAst> CompDefault;
-
-  /// The comp default as written, before analysis desugars its
-  /// operators ("n + 1_uz" analysed is the call "n.add(1_uz)"):
-  /// what a use translates the default from, in its own terms.
-  Shared<ExpressionAst> WrittenCompDefault;
 
   /// Whether the parameter was copied onto a method from its enclosing
   /// "sup" block. The method binds it per instantiation like its own, but

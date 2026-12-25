@@ -133,12 +133,10 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
 
   // An operator that rebuilds its operand ("?" into a "case")
-  // get a copy of it as written, and owns every analysis of
-  // it.
+  // reads it as written, and owns every analysis of it.
   if (Op->RebuildsOperand()) {
     const auto _meta_guard = MetaGuard(meta);
     Op->Lhs = &Operand();
-    Op->WrittenOperand = AstClone(Lhs);
     Op->Stage7_AnalyseSemantics(sm, meta);
     return;
   }

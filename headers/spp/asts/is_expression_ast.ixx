@@ -31,11 +31,6 @@ SPP_EXP_CLS struct spp::asts::IsExpressionAst final : ExpressionAst {
   /// The right-hand-side pattern being tested against.
   Unique<CasePatternVariantAst> Rhs;
 
-  struct {
-    std::size_t OriginalPosStart;
-    std::size_t OriginalPosEnd;
-  } Source;
-
   IsExpressionAst(
     decltype(Lhs) &&lhs,
     decltype(TokOp) &&tok_op,

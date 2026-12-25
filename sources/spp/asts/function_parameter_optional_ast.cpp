@@ -40,7 +40,6 @@ spp::asts::FunctionParameterOptionalAst::FunctionParameterOptionalAst(
     utils::OrderableTag::kOptionalParam),
   TokAssign(std::move(tok_assign)),
   DefaultVal(std::move(default_val)) {
-  Source.OriginalDefaultVal = AstClone(DefaultVal);
 }
 
 spp::asts::FunctionParameterOptionalAst::~FunctionParameterOptionalAst() = default;
@@ -64,7 +63,7 @@ auto spp::asts::FunctionParameterOptionalAst::Clone() const -> Unique<Ast> {
     AstClone(TokAssign),
     AstClone(DefaultVal));
   ast->Type = Type.Clone();
-  ast->Source.OriginalDefaultVal = AstClone(Source.OriginalDefaultVal);
+  ast->_Default = AstClone(_Default);
   return ast;
 }
 
@@ -83,15 +82,15 @@ auto spp::asts::FunctionParameterOptionalAst::AnalyseDefault(
   IMPORT_UTILS;
 
   common_errors::RequirePrimary(*DefaultVal, sm);
-  DefaultVal = default_values::AnalyseDefault(*DefaultVal, *sm.CurrentScope, sm, meta);
+  _Default = default_values::AnalyseDefault(*DefaultVal, *sm.CurrentScope, sm, meta);
 
   // Do a type check on the default value's type vs the type
   // given; the default's type is only spelled out for the
   // error.
   if (not type_compare::Assignable(
-    Type.In(*sm.CurrentScope), DefaultVal->InferTypeRef(sm, meta),
+    Type.In(*sm.CurrentScope), _Default->InferTypeRef(sm, meta),
     *sm.CurrentScope, *sm.CurrentScope)) {
-    const auto default_type = DefaultVal->InferType(sm, meta);
+    const auto default_type = _Default->InferType(sm, meta);
     Raise<SppTypeMismatchError>(ERR_ARGS(*Type.Written, *Type.Get(), *DefaultVal, *default_type));
   }
 }
@@ -106,9 +105,9 @@ auto spp::asts::FunctionParameterOptionalAst::Stage8_CheckMemory(
   // leaves it out, which makes its "GenOnce" frames ("CompilerMetaData::DefaultValueScope").
   const auto _meta_guard = MetaGuard(meta);
   meta.DefaultValueScope = sm.CurrentScope;
-  DefaultVal->Stage8_CheckMemory(sm, meta);
+  _Default->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *DefaultVal, *DefaultVal, sm, meta);
+    *_Default, *_Default, sm, meta);
 }
 
 SPP_MOD_END

@@ -1663,8 +1663,8 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
     // so it is rebuilt from what was written, in the same
     // terms.
     const auto opt = p->To<FunctionParameterOptionalAst>();
-    if (opt != nullptr and opt->Source.OriginalDefaultVal != nullptr) {
-      opt->DefaultVal = AstClone(opt->Source.OriginalDefaultVal->ReadExpr(ExprSubst::In(*new_fn_scope)));
+    if (opt != nullptr) {
+      opt->DefaultVal = AstClone(opt->DefaultVal->ReadExpr(ExprSubst::In(*new_fn_scope)));
     }
   }
 

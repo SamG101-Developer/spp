@@ -201,8 +201,8 @@ auto spp::analyse::utils::type_resolution::ReadType(
 auto spp::analyse::utils::type_resolution::ReadCompDefault(
   GenericParameterAst const &param, GenericSubst bindings,
   Scope const &written_in, Scope const &read_in) -> Shared<ExpressionAst> {
-  if (param.WrittenCompDefault == nullptr) { Ice(param, "optional comp parameter has no written default"); }
-  return ReadComp(*param.WrittenCompDefault, ExprSubst::Across(written_in, std::move(bindings), read_in));
+  if (param.CompDefault == nullptr) { Ice(param, "optional comp parameter has no written default"); }
+  return ReadComp(*param.CompDefault, ExprSubst::Across(written_in, std::move(bindings), read_in));
 }
 
 auto spp::analyse::utils::type_resolution::ReadComp(

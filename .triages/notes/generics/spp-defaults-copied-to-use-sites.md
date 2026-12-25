@@ -28,8 +28,8 @@ out an unresolved call - an abort). Not in each prototype's own Stage 6 (a defau
 e.g. `n + 1` -> integer `add`, whose template substitutes `Self` only in *its* Stage 6 - E26 in std's `sadd`).
 Instantiations still analyse theirs in Stage 7 (`_DefaultAnalysed` guards the double visit).
 
-**Generic callees** substitute from `Source.OriginalDefaultVal` (analysis moves a binary operator's operands into its
-lowered call) and analyse the copy in the callee's scope by swapping `CurrentScope` on the existing manager, as
+**Generic callees** substitute from `DefaultVal`, which stays as written (`_Default` is the copy checked where it is
+declared; an instance's `DefaultVal` is already in the instance's terms), and analyse the copy in the callee's scope by swapping `CurrentScope` on the existing manager, as
 attribute defaults do - never a fresh `ScopeManager`.
 
 **`cmp` generic defaults** are folded via Stage 9 where the bound value is emitted (`CmpStatementAst::Stage11`,

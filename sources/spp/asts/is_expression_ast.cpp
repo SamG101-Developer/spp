@@ -44,20 +44,18 @@ spp::asts::IsExpressionAst::IsExpressionAst(
   Rhs(std::move(rhs)),
   _MappedFn(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokOp, lex::SppTokenType::KW_IS, "is");
-  Source.OriginalPosStart = Lhs ? Lhs->PosStart() : 0;
-  Source.OriginalPosEnd = Rhs ? Rhs->PosEnd() : 0;
 }
 
 spp::asts::IsExpressionAst::~IsExpressionAst() = default;
 
 auto spp::asts::IsExpressionAst::PosStart() const -> std::size_t {
-  // Use the lhs, or the mapped function.
-  return Lhs ? Lhs->PosStart() : Source.OriginalPosStart;
+  // Use the lhs.
+  return Lhs->PosStart();
 }
 
 auto spp::asts::IsExpressionAst::PosEnd() const -> std::size_t {
-  // Use the rhs, or the mapped function.
-  return Rhs ? Rhs->PosEnd() : Source.OriginalPosEnd;
+  // Use the rhs.
+  return Rhs->PosEnd();
 }
 
 auto spp::asts::IsExpressionAst::Clone() const -> Unique<Ast> {
