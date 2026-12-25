@@ -276,6 +276,19 @@ auto spp::codegen::CExtendOf(llvm::Type const *type, const bool is_signed) -> ll
   }
 }
 
+auto spp::codegen::AddCExtends(
+  const llvm::FunctionCallee callee, const bool is_signed) -> void {
+  const auto fn = llvm::dyn_cast<llvm::Function>(callee.getCallee());
+  if (fn == nullptr) { return; }
+  for (auto &arg : fn->args()) {
+    const auto ext = CExtendOf(arg.getType(), is_signed);
+    if (ext != llvm::Attribute::None and not arg.hasAttribute(ext)) { arg.addAttr(ext); }
+  }
+  if (const auto ext = CExtendOf(fn->getReturnType(), is_signed); ext != llvm::Attribute::None) {
+    fn->addRetAttr(ext);
+  }
+}
+
 auto spp::codegen::LayOutInOrder(
   llvm::StructType &type, Vec<llvm::Type*> const &fields,
   LlvmTypeSymbolInfo &info, const bool packed) -> void {

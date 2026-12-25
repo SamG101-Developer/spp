@@ -142,6 +142,7 @@ commit = "b2fa303dfc82a80cb8a019a04165c41e0c3a72c1"
 
 [runner]
 linux = "ubuntu-26.04"
+linux-mips = "ubuntu-24.04"
 linux-arm = "ubuntu-26.04-arm"
 macos = "macos-26"
 windows = "windows-2025"

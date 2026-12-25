@@ -1,7 +1,7 @@
 ---
 name: ffi-struct-params-c-abi
 description: "!ffi declarations take the target's C form: structs byval/by pointer (ppc32, m68k, s390x), small integers signext/zeroext; one-field structs are scalars, in and out"
-updated: 2026-11-10
+updated: 2026-12-25
 ---
 
 LLVM passes a value as it is: a struct as its fields, an integer with whatever is above it in its register. Neither
@@ -17,6 +17,9 @@ always matches the C calling convention, so `!ffi` declarations take the C form 
   parameters (`AbiParam::Kind::Unwrap`, extracted at the call) and returns (`ReturnOf`, wrapped back up by
   `AdaptReturn` at the call). It is the C form, and what lets LLVM see a pointer as a pointer (O14:
   `sppc_malloc` returning `ptr` is what makes it an allocator, [[runtime-allocator-attrs]]).
+- **Functions the compiler declares itself** (`getOrInsertFunction`: `sppc_set_args`, `exit`, `sppc_check_failed`) go
+  through no `!ffi` declaration, so they need `AddCExtends`. Without it s390x's sppc read a garbage argument count and
+  `std::os::env::args` ended in "Allocation failed" (2026-12-25).
 - Returned structs of two or more fields ("sret") are not lowered; sppc returns none.
 
 **Why:** with the fields passed in registers, sppc read `sppc_closure` (`CClosure` in SPP-STL's stub) as a pointer, so

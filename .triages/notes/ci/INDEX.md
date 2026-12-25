@@ -6,6 +6,7 @@
 - [clang-cl cache keys name cl](clang-cl-cache-keys-name-cl.md) — images mid-rollout mix MSVC builds; clang refuses the other's modules (msvc19.x mismatch); compiler_banner adds cl
 - [CI runner core topology](ci-runner-core-topology.md) — x86 4 vCPU = 2 cores on a varying CPU pool, ARM 4 real cores; don't lower workers
 - [Cross-run blocker sparc64](cross-run-blockers-sparc64.md) — sparc64 RWX PLT keeps it emit-only; m68k tests overflow 16-bit PIC reach; ppc32 fixed; musl in Alpine; aarch64_be via arm-gnu
+- [MIPS gcc needs Ubuntu 24.04](mips-gcc-needs-ubuntu-24-04.md) — 26.04 packages no MIPS cross gcc; those rows set `os`; spp must stay at glibc 2.39 or below
 - [GHA parallel steps](gha-parallel-steps-limits.md) — not inside composite actions; actionlint ignore
 - [PR checks can't be grouped](pr-checks-cannot-be-grouped.md) — merge box only groups by status (2026-12-13); every shard is a check; CI Success is the summary
 - [harden-runner not composable](harden-runner-not-composable.md) — its pre: step must stay in the job

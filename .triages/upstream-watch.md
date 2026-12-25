@@ -47,6 +47,7 @@ Each entry gives:
 | U31 | GCC              | Braced scalar `constexpr` local in a template ICE (PR 127395)   | 2026-12-13   |
 | U32 | MSVC STL         | `std::optional<T&>` (P2988)                                     | 2026-12-18   |
 | U33 | LLVM             | ConstraintElimination facts from post-increment latch exits     | 2026-12-20   |
+| U34 | LLVM             | `llvm.convert.*.arbitrary.fp` on RISC-V, LoongArch, soft float  | 2026-12-25   |
 
 ## U1. LLVM: the new pass manager's codegen pipeline on every target
 
@@ -752,6 +753,23 @@ Each entry gives:
   needs the variant phi split per field first (\[[variant-phis-hide-pointer-payloads]\]): through a whole-variant phi
   the checked index is an `extractvalue`, not the induction variable, so no induction fact reaches it.
 - **Last checked:** 2026-12-20.
+
+## U34. LLVM: `llvm.convert.{to,from}.arbitrary.fp` crash on RISC-V, LoongArch and soft-float targets
+
+- **Library:** LLVM's SelectionDAG (`LegalizeFloatTypes.cpp`) and the RISC-V and LoongArch backends.
+- **Want:** both intrinsics lowered for scalars on every target.
+- **Why:** they are the direct form of an `F8` conversion.
+- **Meanwhile:** `EmitF8Decode` and `EmitF8Encode` (`../sources/spp/codegen/llvm_fn_impls.cpp`) build the conversion
+  from integer operations on every target. The same IR matched llvm's x86-64 lowering on all 2^32 `f32` encodes and
+  all 256 decodes (2026-12-25).
+- **Status (2026-12-25):** not reported. With stock `llc` 23.1.8, `float` to and from `Float8E4M3FN` divides by zero in
+  `RISCVTargetLowering::lowerToScalableOp` (riscv64), segfaults in `BuildVectorSDNode::getSplatValue` (loongarch64),
+  and stops with "Do not know how to soften this operator's operand!" (arm-linux-gnueabi, m68k). A TODO in
+  `LegalizeFloatTypes.cpp` names the softening gap.
+- **Check:** `llc -mtriple=<t>` on a function that only calls
+  `@llvm.convert.to.arbitrary.fp.i8.f32(float %x, metadata !"Float8E4M3FN", metadata !"round.tonearest", i1 true)`.
+- **When it lands:** nothing has to change; the intrinsics could replace the integer form.
+- **Last checked:** 2026-12-25.
 
 ## Resolved
 

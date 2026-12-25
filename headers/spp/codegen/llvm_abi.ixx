@@ -127,6 +127,12 @@ namespace spp::codegen {
   /// one, else the default.
   SPP_EXP_FUN auto AbiOf(FunctionPrototypeAst const &fn) -> Abi const&;
 
+  /// Extend the small integers "callee", a C function the compiler declares
+  /// itself rather than from an "!ffi" one, takes and returns, as the target's
+  /// C convention does. "is_signed" is whether they are C's "int" or
+  /// "unsigned".
+  SPP_EXP_FUN auto AddCExtends(llvm::FunctionCallee callee, bool is_signed) -> void;
+
   /// Whether a value of LLVM type "type" crosses to C as it is: an integer, a
   /// float, a pointer, an array of those, or a struct of one field that stands
   /// for one (however deeply wrapped). A struct of two or more fields only

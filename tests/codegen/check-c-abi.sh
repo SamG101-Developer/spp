@@ -41,7 +41,8 @@ pac_ret = false
 split = false
 TOML
 
-# Build for "triple", then expect each remaining argument in the declaration of the "sppc_*" function it names.
+# Build for "triple", then expect each remaining argument in the declaration of the "sppc_*" function it names. A named
+# struct type in the declaration is compared as its body.
 check() {
     local triple="$1"
     shift
@@ -61,10 +62,15 @@ check() {
         fail "${triple}: no IR emitted" "${dir}/build.log"
         return
     fi
-    local want fn got
+    local want fn got name body
     for want in "$@"; do
         fn="$(grep -oE '@sppc_[a-z_]+' <<< "${want}")"
         got="$(grep -m1 -oE "declare[^@]*${fn}\\([^#]*" "${ir}")"
+        while read -r name; do
+            [[ -n "${name}" ]] || continue
+            body="$(grep -m1 -F "${name} = type " "${ir}")"
+            got="${got//"${name}"/"${body#*= type }"}"
+        done < <(grep -oE '%("[^"]*"|[-a-zA-Z$._0-9]+)' <<< "${got}" | sort -ru)
         if [[ "${got}" == *"${want}"* ]]; then
             ok "${triple}: ${want}..."
         else

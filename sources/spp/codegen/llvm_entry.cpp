@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 module spp.codegen.llvm_entry;
+import spp.codegen.llvm_abi;
 import spp.codegen.llvm_harden_memory;
 import spp.utils.ice;
 import spp.utils.types;
@@ -78,6 +79,7 @@ auto spp::codegen::RuntimeInitShim(
   const auto code = builder.CreatePHI(i32_ty, static_cast<unsigned>(steps.size()), "rt.failed.rc");
   const auto exit_fn = llvm_mod.getOrInsertFunction(
     "exit", llvm::FunctionType::get(llvm::Type::getVoidTy(ctx), {i32_ty}, false));
+  AddCExtends(exit_fn, true);
   builder.CreateCall(exit_fn, {code})->setDoesNotReturn();
   builder.CreateUnreachable();
 
@@ -212,6 +214,7 @@ auto spp::codegen::EmitCEntryPoint(
   const auto void_t = llvm::Type::getVoidTy(ctx);
   const auto set_args = llvm_mod.getOrInsertFunction(
     "sppc_set_args", llvm::FunctionType::get(void_t, {i32_ty, ptr_ty}, false));
+  AddCExtends(set_args, true);
   builder.CreateCall(set_args, {main_fn->getArg(0), main_fn->getArg(1)});
 
   const auto atexit_ty = llvm::FunctionType::get(i32_ty, {ptr_ty}, false);
