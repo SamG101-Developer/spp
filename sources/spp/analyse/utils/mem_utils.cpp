@@ -13,14 +13,13 @@ import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
-import spp.asts.array_literal_explicit_elements_ast;
-import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.closure_expression_ast;
 import spp.asts.closure_expression_capture_ast;
 import spp.asts.closure_expression_capture_group_ast;
 import spp.asts.closure_expression_parameter_and_capture_group_ast;
 import spp.asts.convention_ast;
+import spp.asts.elements_literal_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.identifier_ast;
@@ -29,7 +28,6 @@ import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.spread_expression_ast;
-import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import genex;
 import std;
@@ -38,14 +36,11 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, VariableSymbol);
-use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
-use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, FunctionCallArgumentAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, SpreadExpressionAst);
-use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::mem_utils {
@@ -53,11 +48,6 @@ namespace spp::analyse::utils::mem_utils {
   /// gave it (which stays with the generator's frame).
   static auto HoldsOwnLoans(
     memory_state::LoanSet const &loans, VariableSymbol const &sym) -> bool;
-
-  /// The elements of a tuple or array literal ("[x; n]" has the one), or
-  /// nothing for any other value.
-  static auto LiteralElements(
-    ExpressionAst &value) -> Opt<Vec<ExpressionAst*>>;
 
   /// Raise if using "sym" here breaks a loan: one of it (held by
   /// a coroutine, a future, a closure, or the binding a yielded
@@ -170,28 +160,14 @@ auto spp::analyse::utils::mem_utils::HoldsOwnLoans(
   });
 }
 
-auto spp::analyse::utils::mem_utils::LiteralElements(
-  ExpressionAst &value) -> Opt<Vec<ExpressionAst*>> {
-  auto elems = Vec<ExpressionAst*>();
-  if (const auto arr = value.To<ArrayLiteralRepeatedElementAst>(); arr != nullptr) { elems.emplace_back(arr->Elem.get()); }
-  else if (const auto arr = value.To<ArrayLiteralExplicitElementsAst>(); arr != nullptr) {
-    for (auto &&x : arr->Elems) { elems.emplace_back(x.get()); }
-  }
-  else if (const auto tup = value.To<TupleLiteralAst>(); tup != nullptr) {
-    for (auto &&x : tup->Elems) { elems.emplace_back(x.get()); }
-  }
-  else { return Nullopt; }
-  return elems;
-}
-
 auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   ExpressionAst &value_ast, Ast const &move_ast, ScopeManager &sm,
   CompilerMetaData &meta, SymbolMemoryOptions const &options) -> void {
   // For tuple and array literals, recursively analyse each
   // element, with all checks enabled, except the pass-through
   // "MarkMoves".
-  if (const auto elems = LiteralElements(value_ast); elems.has_value()) {
-    for (auto *const x : *elems) {
+  if (const auto literal = value_ast.To<asts::ElementsLiteralAst>(); literal != nullptr) {
+    for (auto *const x : literal->Elements()) {
       ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
     }
     return;
@@ -412,16 +388,8 @@ auto spp::analyse::utils::mem_utils::WholeParts(
       self(*paren->Expr);
       return;
     }
-    if (auto const *const tup = part.To<asts::TupleLiteralAst>(); tup != nullptr) {
-      for (auto const &elem : tup->Elems) { self(*elem); }
-      return;
-    }
-    if (auto const *const arr = part.To<asts::ArrayLiteralExplicitElementsAst>(); arr != nullptr) {
-      for (auto const &elem : arr->Elems) { self(*elem); }
-      return;
-    }
-    if (auto const *const arr = part.To<asts::ArrayLiteralRepeatedElementAst>(); arr != nullptr) {
-      self(*arr->Elem);
+    if (auto const *const literal = part.To<asts::ElementsLiteralAst>(); literal != nullptr) {
+      for (auto const *const elem : literal->Elements()) { self(*elem); }
       return;
     }
     if (auto const *const spread = part.To<asts::SpreadExpressionAst>(); spread != nullptr) {

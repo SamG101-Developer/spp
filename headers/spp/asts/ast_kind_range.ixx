@@ -42,6 +42,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct ConventionMutAst;
   SPP_EXP_CLS struct ConventionRefAst;
   SPP_EXP_CLS struct CoroutinePrototypeAst;
+  SPP_EXP_CLS struct ElementsLiteralAst;
   SPP_EXP_CLS struct ExpressionAst;
   SPP_EXP_CLS struct FloatLiteralAst;
   SPP_EXP_CLS struct FoldExpressionAst;
@@ -392,6 +393,13 @@ namespace spp::asts {
   };
 
   template <>
+  struct AstKindRange<ElementsLiteralAst> {
+    static constexpr auto Known = true;
+    static constexpr auto First = AstKind::kElementsLiteralAst;
+    static constexpr auto Last = AstKind::kTupleLiteralAst;
+  };
+
+  template <>
   struct AstKindRange<ExpressionAst> {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kExpressionAst;
@@ -605,7 +613,7 @@ namespace spp::asts {
   struct AstKindRange<LiteralAst> {
     static constexpr auto Known = true;
     static constexpr auto First = AstKind::kLiteralAst;
-    static constexpr auto Last = AstKind::kTupleLiteralAst;
+    static constexpr auto Last = AstKind::kStringLiteralAst;
   };
 
   template <>

@@ -12,6 +12,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.packs;
+import spp.analyse.utils.type_predicates;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
@@ -40,6 +41,7 @@ use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, SpreadExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
@@ -109,7 +111,7 @@ auto spp::asts::TupleLiteralAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  ast->_InferredType = _InferredType;
+  ast->_Type = _Type;
   ast->_SpreadTemps = AstCloneVec(_SpreadTemps);
   return ast;
 }
@@ -129,7 +131,7 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
 
   // Expand each spread of a closed tuple into its elements ("(a, ..t)" is
   // "(a, t.0, t.1)"). An open one's (a template's pack) stays, giving the type
-  // its elements ("_ElementTypes"); each instance expands it.
+  // its elements ("AppendElementTypes"); each instance expands it.
   auto elems = Vec<Unique<ExpressionAst>>();
   elems.reserve(Elems.size());
   for (auto &elem : Elems) {
@@ -157,18 +159,28 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
   }
   Elems = std::move(elems);
 
+  // The type of each element's slot, in the tuple the literal goes into, where
+  // that is known.
+  const auto target = meta.AssignmentTargetType != nullptr
+    ? TypeRef::Of(*meta.AssignmentTargetType, *sm.CurrentScope)
+    : TypeRef();
+  const auto slots = type_predicates::IsTypeTuple(target, *sm.CurrentScope)
+    ? target.Symbol->TypeArgRefs()
+    : Vec<TypeRef>();
+  const auto has_slots = slots.size() == Elems.size();
+
   // Analyse each element, require it to be a value, and owned by the tuple, not
   // borrowed.
-  for (auto const &elem : Elems) {
+  const auto _meta_guard = MetaGuard(meta);
+  for (auto const &[i, elem] : Elems | genex::views::enumerate) {
+    meta.AssignmentTargetType = has_slots ? slots[i].ViewIn(*sm.CurrentScope) : nullptr;
     elem->Stage7_AnalyseSemantics(sm, meta);
     common_errors::RequirePrimary(ValueOf(*elem), sm);
-    const auto elem_type = elem->InferType(sm, meta);
     common_errors::RequireNotBorrowed(
-      *elem_type, *elem, "tuple element type", sm);
+      *elem->InferType(sm, meta), *elem, "tuple element type", sm);
   }
 
-  // Analyse the inferred tuple type to generate the generic implementation.
-  _InferredType = _BuildType(sm, meta);
+  _Type = _BuildType(sm, meta);
 }
 
 auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
@@ -223,45 +235,21 @@ auto spp::asts::TupleLiteralAst::EvaluateCompTime(
   // does, not its elements' own.
   auto result = MakeUnique<TupleLiteralAst>(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
-  result->_InferredType = _InferredType;
+  result->_Type = _Type;
   meta.CompTimeResult = std::move(result);
 }
 
-auto spp::asts::TupleLiteralAst::SettleType(
-  Shared<TypeAst> type) -> void {
-  _InferredType = std::move(type);
-}
-
-auto spp::asts::TupleLiteralAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // The type stage 7 settled on; a tuple not analysed yet has its type built as
-  // it is.
-  return _InferredType != nullptr ? _InferredType : _BuildType(sm, meta);
-}
-
-auto spp::asts::TupleLiteralAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  // The tuple type is built as syntax ("Tup[...]", "_BuildType"); resolved
-  // where it is read.
-  return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope);
+auto spp::asts::TupleLiteralAst::Elements() const -> Vec<ExpressionAst*> {
+  return Elems | genex::views::ptr | genex::to<Vec>();
 }
 
 auto spp::asts::TupleLiteralAst::_BuildType(
   ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {
-  // The tuple of the elements' types, analysed.
-  auto tuple_type = generate::common_types::TupleType(
-    PosStart(), _ElementTypes(Elems, sm, meta));
-  tuple_type->Stage7_AnalyseSemantics(sm, meta);
-  return tuple_type;
-}
-
-auto spp::asts::TupleLiteralAst::_ElementTypes(
-  const Span<Unique<ExpressionAst> const> elems, ScopeManager &sm,
-  CompilerMetaData &meta) -> Vec<Shared<TypeAst>> {
-  // Each element's types in turn, a spread's pack giving several.
-  auto types_gen = Vec<Shared<TypeAst>>();
-  for (auto const &elem : elems) { AppendElementTypes(types_gen, *elem, sm, meta); }
-  return types_gen;
+  auto types = Vec<Shared<TypeAst>>();
+  for (auto const &elem : Elems) { AppendElementTypes(types, *elem, sm, meta); }
+  auto type = generate::common_types::TupleType(PosStart(), std::move(types));
+  type->Stage7_AnalyseSemantics(sm, meta);
+  return type;
 }
 
 auto spp::asts::TupleLiteralAst::AppendElementTypes(

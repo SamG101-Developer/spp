@@ -11,6 +11,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.default_values;
+import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.type_compare;
@@ -177,12 +178,14 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
     bindings = BindArgs(*own_params, written_args->Args, *sm.CurrentScope);
   }
 
-  // Analyse the arguments in the group.
+  // Analyse the arguments in the group. An overloaded call is resolved against its attribute's type, and an array or
+  // tuple literal types its elements by it. What the object goes into is no target of theirs.
   for (auto const &arg : Args) {
-    // Return type overload helper.
     const auto _meta_guard = MetaGuard(meta);
+    meta.AssignmentTargetType = nullptr;
     if (const auto kw_arg = arg->To<ObjectInitializerArgumentKeywordAst>(); kw_arg != nullptr) {
-      SPP_RETURN_TYPE_OVERLOAD_HELPER(arg->Val.get()) {
+      const auto is_call = IsFuncCall(*arg->Val);
+      if (is_call or expr_utils::HasSlottedElements(*arg->Val)) {
         // Multiple attributes with same name (via base classes)
         // -> can't infer the one to use.
         auto attrs = all_attrs
@@ -193,20 +196,24 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
         // Use the type off the single matching attribute, with the
         // written generic arguments bound ("Opt[T]" is "Opt[Str]").
         // What is still generic after that depends on the argument
-        // itself, so is no help.
+        // itself, so is no help to a call. A literal can take one
+        // written in the terms of the function around it ("G[T=T]
+        // (a=[None, Some(val=t)])").
         auto const &attr_ref = spp::get<1>(attrs[0]);
         const auto attr_type_sym = attr_ref.Symbol;
         auto expected = Shared<TypeRef>(nullptr);
         if (bindings.has_value() and attr_type_sym != nullptr and attr_ref.Id != nullptr) {
           if (const auto read = attr_ref.Substitute(*bindings, *sm.CurrentScope, TypeRef::OnMissing::Make);
-            read.Symbol != nullptr and IsClosedTypeId(read.Id)) {
+            read.Symbol != nullptr and (not is_call or IsClosedTypeId(read.Id))) {
             expected = MakeShared<TypeRef>(read);
           }
         }
-        if (expected == nullptr and attr_type_sym != nullptr and not attr_type_sym->IsGn()) {
+        if (expected == nullptr and attr_type_sym != nullptr and not attr_type_sym->IsGn()
+          and (is_call or IsClosedTypeId(attr_ref.Id))) {
           expected = MakeShared<TypeRef>(attr_ref);
         }
-        meta.ReturnTypeOverloadResolverType = expected;
+        if (is_call) { meta.ReturnTypeOverloadResolverType = expected; }
+        else if (expected != nullptr) { meta.AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
       }
     }
 

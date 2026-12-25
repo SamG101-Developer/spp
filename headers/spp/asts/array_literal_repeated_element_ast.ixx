@@ -3,7 +3,7 @@ module;
 
 export module spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast_kind;
-import spp.asts.literal_ast;
+import spp.asts.elements_literal_ast;
 import spp.asts.utils.comp_value;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
@@ -21,7 +21,7 @@ use(spp::asts, struct TypeAst);
 /// bits, the provided element (so it must superimpose Copy), n times into the
 /// "Arr[T, n]" type.
 SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
-  LiteralAst {
+  ElementsLiteralAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(ArrayLiteralRepeatedElementAst);
 
@@ -82,30 +82,21 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   auto EvaluateCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Create the "Arr[T, n]" type based off the element's type, and the provided
-  /// size; and then analyse the type to trigger a generic instantiation.
-  auto InferType(
-    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
-  /// The type ref version of the standard type inference, for internal type
-  /// logic which relies on TypeRef instantiations.
-  auto InferTypeRef(
-    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
   /// Move through the element and size to substitute generics in as they might
   /// contain postfix ops that need to be checked.
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-private:
-  /// The "Arr[T, n]" type, built and analysed once in stage 7. Rebuilding it
-  /// for every "InferType" would analyse its size argument again each time, and
-  /// a "case" there opens its scopes again each time.
-  Shared<TypeAst> _ArrayType;
+  SPP_ATTR_NODISCARD auto Elements() const -> Vec<ExpressionAst*> override;
 
-  /// Make "_ArrayType", of "size" elements, and settle "Size" as it has it.
-  auto _MakeType(
-    Shared<TypeAst> elem_type, Unique<ExpressionAst> size,
+private:
+  /// "Arr[T, n]", of the element's type and the size as it stands.
+  auto _BuildType(
+    ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> override;
+
+  /// Settle the type, of "size" elements, and "Size" as the type has it.
+  auto _SettleSize(
+    TypeAst const &elem_type, Unique<ExpressionAst> size,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Store "llvm_elem" into each of the "n" slots of "llvm_arr" (of type

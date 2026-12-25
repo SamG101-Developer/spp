@@ -56,6 +56,11 @@ namespace spp::analyse::utils::expr_utils {
   /// it is: a tuple or an array may name locals, or hold a call.
   SPP_EXP_FUN SPP_ATTR_NODISCARD auto IsPlainLiteral(ExpressionAst const &value) -> bool;
 
+  /// Whether "value" is a literal with elements (an array or a tuple), which are
+  /// typed by the slot it goes into where that is known: "[None, Some(val=1)]" is
+  /// an array of "Opt[S32]" in a slot of one, and of "None" on its own.
+  SPP_EXP_FUN SPP_ATTR_NODISCARD auto HasSlottedElements(ExpressionAst const &value) -> bool;
+
   /// Hoisting takes what would be a temporary, and materializes it, allowing
   /// multiple analysis passes to use the same named storage (a "place"). Needed
   /// for the middle of "a < b < c" for example, and several other places.

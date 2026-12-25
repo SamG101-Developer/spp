@@ -17,10 +17,10 @@ import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
-import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.cmp_statement_ast;
+import spp.asts.elements_literal_ast;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
@@ -54,11 +54,11 @@ use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::analyse::scopes, TypeKey);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableSymbol);
+use_alias(spp::asts, ElementsLiteralAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, GenericArgumentGroupAst);
 use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, IdentifierAst);
-use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
 use_alias(spp::asts, LiteralAst);
 use_alias(spp::asts, ObjectInitializerAst);
@@ -114,12 +114,12 @@ auto spp::analyse::utils::comp_generics::SettleTypeInSlot(
   // A tuple or an array has the slot's type. In a variant slot it
   // is the member of its own shape: with no one such member, it
   // stays typed by its elements.
-  auto *const tup = value.To<TupleLiteralAst>();
-  auto *const arr = value.To<ArrayLiteralExplicitElementsAst>();
-  if ((tup == nullptr and arr == nullptr) or slot.Symbol == nullptr) { return; }
-  auto const &elems = tup != nullptr ? tup->Elems : arr->Elems;
+  auto *const literal = value.To<ElementsLiteralAst>();
+  if (literal == nullptr or slot.Symbol == nullptr) { return; }
+  const auto elems = literal->Elements();
+  const auto is_tuple = value.To<TupleLiteralAst>() != nullptr;
   const auto fits = [&](TypeRef const &type) {
-    const auto same_kind = tup != nullptr
+    const auto same_kind = is_tuple
       ? type_predicates::IsTypeTuple(type, scope)
       : type_predicates::IsTypeArray(type, scope);
     return same_kind and type_members::IndexBoundOf(type, scope) == elems.size();
@@ -130,8 +130,7 @@ auto spp::analyse::utils::comp_generics::SettleTypeInSlot(
   std::erase_if(types, [&](TypeRef const &type) { return not fits(type); });
   if (types.size() != 1) { return; }
 
-  if (tup != nullptr) { tup->SettleType(types[0].AstIn(scope)); }
-  else { arr->SettleType(types[0].AstIn(scope)); }
+  literal->SettleType(types[0].AstIn(scope));
   for (auto i = 0uz; i < elems.size(); ++i) {
     SettleTypeInSlot(*elems[i], type_members::GetNthTypeOfIndexableType(i, types[0], scope), scope);
   }
@@ -140,8 +139,7 @@ auto spp::analyse::utils::comp_generics::SettleTypeInSlot(
 auto spp::analyse::utils::comp_generics::SettleValueType(
   ExpressionAst &value, VariableSymbol const &holder, Scope const &scope) -> void {
   // Most values are literals, which say their own type.
-  const auto has_parts = value.To<TupleLiteralAst>() != nullptr
-    or value.To<ArrayLiteralExplicitElementsAst>() != nullptr
+  const auto has_parts = value.To<ElementsLiteralAst>() != nullptr
     or value.To<ObjectInitializerAst>() != nullptr;
   if (has_parts) { SettleTypeInSlot(value, holder.TypeRefIn(scope), scope); }
 }

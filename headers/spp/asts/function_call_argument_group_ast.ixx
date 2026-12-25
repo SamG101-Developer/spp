@@ -33,7 +33,8 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
   /// Per argument, the type the callee expects there when every
   /// overload agrees on it (see "ExpectedArgTypes"), set by the
   /// call before this group is analysed. An argument that is an
-  /// overloaded call resolves its return type against it.
+  /// overloaded call resolves its return type against it, and an array or tuple
+  /// literal types its elements by it.
   Vec<Shared<analyse::scopes::TypeRef>> ExpectedTypes;
 
   /// The ")" token that closes the argument group.

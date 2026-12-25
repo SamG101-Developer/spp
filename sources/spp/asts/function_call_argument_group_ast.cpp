@@ -332,10 +332,13 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage7_AnalyseSemantics(
   // convention (for method calls) is only applied after overload
   // resolution.
   for (auto const &[i, arg] : Args | genex::views::enumerate) {
+    // What the call's own result goes into is no target of an argument's:
+    // its parameter is.
     const auto _meta_guard = MetaGuard(meta);
-    SPP_RETURN_TYPE_OVERLOAD_HELPER(arg->Val.get()) {
-      meta.ReturnTypeOverloadResolverType = i < ExpectedTypes.size() ? ExpectedTypes[i] : nullptr;
-    }
+    meta.ClearAssignmentTarget();
+    const auto expected = i < ExpectedTypes.size() ? ExpectedTypes[i] : nullptr;
+    SPP_RETURN_TYPE_OVERLOAD_HELPER(arg->Val.get()) { meta.ReturnTypeOverloadResolverType = expected; }
+    else if (expected != nullptr) { meta.AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
     arg->Stage7_AnalyseSemantics(sm, meta);
   }
 }

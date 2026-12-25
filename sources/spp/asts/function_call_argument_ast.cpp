@@ -79,7 +79,6 @@ auto spp::asts::FunctionCallArgumentAst::Stage7_AnalyseSemantics(
 
   // Analyse the semantics of the value expression. A spread ("..xs"), or an argument of a fold (the call allows it),
   // may name a pack whole; nothing under it may.
-  const auto _target_guard = WithoutCallersTarget(meta);
   const auto spreads = IsSpread();
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
     meta.AllowPackWhole, (spreads or meta.AllowPackWhole) and Val->To<IdentifierAst>() != nullptr);

@@ -15,11 +15,10 @@ import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
-import spp.asts.array_literal_explicit_elements_ast;
-import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.case_expression_ast;
 import spp.asts.case_expression_branch_ast;
+import spp.asts.elements_literal_ast;
 import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
@@ -39,7 +38,6 @@ import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.statement_ast;
 import spp.asts.token_ast;
-import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -127,10 +125,12 @@ auto spp::analyse::utils::expr_utils::IsPlace(
 
 auto spp::analyse::utils::expr_utils::IsPlainLiteral(
   ExpressionAst const &value) -> bool {
-  return value.To<asts::LiteralAst>() != nullptr
-    and value.To<asts::TupleLiteralAst>() == nullptr
-    and value.To<asts::ArrayLiteralExplicitElementsAst>() == nullptr
-    and value.To<asts::ArrayLiteralRepeatedElementAst>() == nullptr;
+  return value.To<asts::LiteralAst>() != nullptr and value.To<asts::ElementsLiteralAst>() == nullptr;
+}
+
+auto spp::analyse::utils::expr_utils::HasSlottedElements(
+  ExpressionAst const &value) -> bool {
+  return asts::Unparenthesised(value)->To<asts::ElementsLiteralAst>() != nullptr;
 }
 
 auto spp::analyse::utils::expr_utils::HoistOnce(

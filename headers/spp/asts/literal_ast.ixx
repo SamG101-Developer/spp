@@ -26,12 +26,6 @@ SPP_EXP_CLS struct spp::asts::LiteralAst : PrimaryExpressionAst {
   LiteralAst();
   ~LiteralAst() override;
 
-  /// A literal is its own comp-time value: a copy of it. The tuple and array literals evaluate their elements.
+  /// A literal is its own comp-time value: a copy of it. One made of elements ("ElementsLiteralAst") evaluates them.
   auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-protected:
-  /// The comp-time values of a tuple's or an array's elements, in order. One that has none raises in its own
-  /// evaluation.
-  static auto _CompTimeElems(
-    Vec<Unique<ExpressionAst>> const &elems, ScopeManager &sm, CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>>;
 };

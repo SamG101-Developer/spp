@@ -11,6 +11,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.default_values;
+import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
@@ -1732,12 +1733,11 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedArgTypes(
   if (expands or _Candidates.Overloads.empty()) { return out; }
 
   // Only an argument that is itself a call reads its expected type (to choose among overloads differing by return
-  // type, "SPP_RETURN_TYPE_OVERLOAD_HELPER").
-  const auto is_call = [](FunctionCallArgumentAst const &arg) {
-    auto const *const postfix = arg.Val->To<PostfixExpressionAst>();
-    return postfix != nullptr and postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() != nullptr;
+  // type, "SPP_RETURN_TYPE_OVERLOAD_HELPER"), or an array or tuple literal (to type its elements).
+  const auto reads_type = [](FunctionCallArgumentAst const &arg) {
+    return asts::IsFuncCall(*arg.Val) or expr_utils::HasSlottedElements(*arg.Val);
   };
-  if (genex::none_of(args, [&](auto const &arg) { return is_call(*arg); })) { return out; }
+  if (genex::none_of(args, [&](auto const &arg) { return reads_type(*arg); })) { return out; }
 
   // Each candidate's parameters the written arguments line up with
   // (a method's receiver is not among them).
@@ -1752,7 +1752,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedArgTypes(
   // "Self": what the argument must be is not known without the argument, so a multi-overload call as the argument
   // is ambiguous.
   for (auto const &[i, arg] : args | genex::views::enumerate) {
-    if (not is_call(*arg)) { continue; }
+    if (not reads_type(*arg)) { continue; }
     const auto kw_arg = arg->To<FunctionCallArgumentKeywordAst>();
     out[i] = AgreedType(_Candidates.Overloads, [&](const std::size_t c, FnOverload const &) -> TypeAst const* {
       auto const &ps = params[c];

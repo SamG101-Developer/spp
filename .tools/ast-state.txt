@@ -1,9 +1,7 @@
 AnnotationAst.Builtin D
 AnnotationAst._Passed T
 AnnotationAst._Target D
-ArrayLiteralExplicitElementsAst._InferredType T
 ArrayLiteralRepeatedElementAst.Size T
-ArrayLiteralRepeatedElementAst._ArrayType T
 Ast._Ctx D
 Ast._NodeId K
 BinaryExpressionAst._ChainTemps L
@@ -44,6 +42,7 @@ ConventionAst._Tag K
 CoroutinePrototypeAst._IsOnce D
 CoroutinePrototypeAst._SendRef D
 CoroutinePrototypeAst._YieldType D
+ElementsLiteralAst._Type T
 FloatLiteralAst.NonFinite K
 FloatLiteralAst.Type K
 FloatLiteralAst._ApVal K
@@ -168,7 +167,6 @@ SupPrototypeFunctionsAst._Scope X
 TokenAst.TokenData K
 TokenAst.TokenType K
 TokenAst._Pos K
-TupleLiteralAst._InferredType T
 TupleLiteralAst._SpreadTemps L
 TypeAst._CachedWithoutGns K
 TypeAst._SpanEnd K
