@@ -18,7 +18,7 @@ consumed its operands: the copy left a call inside it with no type, a segfault (
 - **A comp argument is read from other scopes**, as its type carries it ("[false; case n == 1 { 2 } else { n }]" read
   in `Arr`'s "sup" blocks). A node's scope is found outwards from where it is asked for (`ScopeManager::ScopeOf`), so
   that reference records where the value was analysed (`AnalysedIn`) and asks its type there.
-- **An instance does not see any of it**: it starts from the template's pristine body (`Source.OriginalImpl`).
+- **An instance does not see any of it**: it starts from the template's body as written (`FunctionPrototypeAst::_WrittenImpl`).
 
 **Why:** a receiver used to be cloned as written into the call's `self` argument, so a chain of 22 calls doubled per
 call and took 11 GB; a `$receiver` stand-in thinned the copy until references replaced it.

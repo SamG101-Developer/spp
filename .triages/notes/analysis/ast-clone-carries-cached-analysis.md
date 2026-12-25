@@ -1,7 +1,7 @@
 ---
 name: ast-clone-carries-cached-analysis
 description: "Several Clone() impls copy resolved analysis state, so rewriting a clone silently does nothing - build the node instead"
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 `Ast::Clone()` is not uniformly structural. `BinaryExpressionAst` copies `_MappedFn`; the index, slice and `.res` postfix operators copy their `_MappedFn`; `PostfixExpressionOperatorFunctionCallAst` copies `_Resolved` (what stage 7 decided about the call) and the calls built in its place.
@@ -13,7 +13,8 @@ updated: 2026-12-24
 **Desugared nodes (N1.3, 2026-10-13):** a clone carries its lowering and its desugaring markers, so it equals the
 original at whatever stage it was taken (async `_TransformedFn`, call `_TransformedLhs`, iterable loop's
 `_Transformed*`/`_Iter*` members, `?`'s `_TransformedExpr`). Clones after Stage
-7 come from generic instantiation, which then swaps in `Source.OriginalImpl` - re-analysis always starts from the
+7 come from generic instantiation, which then clones `FunctionPrototypeAst::_WrittenImpl`, kept
+before stage 7 where a function can have instances (generic, variadic, or any method: a call pins `Self`) - re-analysis always starts from the
 pristine body, never from a clone of an analysed one.
 
 **Settled types too (2026-10-26).** `ArrayLiteralExplicitElementsAst` and `TupleLiteralAst` clones copy

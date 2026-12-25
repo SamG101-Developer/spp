@@ -1,18 +1,22 @@
 ---
 name: msvc-imported-type-redeclared
 description: "MSVC: use(ns, struct/enum X) in a file that imports X's module makes a second, empty X (C1117 for enums, C2027 for structs); use use_alias"
-updated: 2026-12-06
+updated: 2026-12-25
 ---
 
 `use(ns, struct X)` / `use(ns, enum class X)` expands to a forward declaration, `namespace ns { struct X; }`, attached
 to the module that writes it. When that module also imports the module that defines `X`, MSVC 14.51 keeps the two
-apart. GCC and clang accept it. MSVC fails in one of two ways:
+apart. GCC and clang accept it. MSVC fails in one of three ways:
 
 - **enum:** `fatal error C1117: unrecoverable error importing module '<defining module>': symbol 'X' has already been
   defined`, in any file that names `X` (`ConventionTag` from `symbols.ixx`).
 - **struct/class:** a type that importers see through the interface is the never-defined forward declaration:
   `C2027: use of undefined type 'spp::codegen::LlvmFnWrapper'` on `GetLlvmFn()->Target` in
   `subroutine_prototype_ast.cpp`, from `function_prototype_ast.ixx`'s `use(spp::codegen, struct LlvmFnWrapper)`.
+- **enum as a parameter, no import needed:** only `spp.exe` fails, at the link: `undefined symbol: ?SetKeyingStage@...
+  $$_Aspp.asts.meta.compiler_meta_data...`. The caller, which imports the enum, mangles it with its module's name; the
+  definition, declared from `use(..., enum class CompilerStage)`, does not (`comp_generics.ixx`, 2026-12-25). An
+  interface passing an enum by value imports its module.
 
 a55be4f4 added 25 of these (4 enums, 21 structs); 16 more were older and had not yet failed. All were changed to
 `use_alias` on 2026-11-07/08.

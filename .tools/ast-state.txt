@@ -64,7 +64,6 @@ FunctionPrototypeAst.DeclaredAbi D
 FunctionPrototypeAst.FfiAnnotation D
 FunctionPrototypeAst.InlineAnnotation D
 FunctionPrototypeAst.ReturnType D
-FunctionPrototypeAst.Source O
 FunctionPrototypeAst.TemperatureAnnotation D
 FunctionPrototypeAst.TestAnnotation D
 FunctionPrototypeAst.VirtualAnnotation D
@@ -79,6 +78,7 @@ FunctionPrototypeAst._OwnerCtx D
 FunctionPrototypeAst._PendingDefaults D
 FunctionPrototypeAst._Scope X
 FunctionPrototypeAst._Stage7 G
+FunctionPrototypeAst._WrittenImpl O
 GenExpressionAst._GenType T
 GenExpressionAst._YieldRef T
 GenWithExpressionAst._MappedLoop L

@@ -3,6 +3,7 @@ module;
 
 export module spp.analyse.utils.comp_generics;
 import spp.analyse.scopes.type_key;
+import spp.asts.meta.compiler_meta_data;
 import spp.utils.functions;
 import spp.utils.interner;
 import spp.utils.types;
@@ -10,8 +11,6 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
-use(spp::asts::meta, enum class CompilerStage);
-use(spp::asts::meta, struct CompilerMetaData);
 use(spp::analyse::utils::comp_generics, struct CompTimeResolutionGuard);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct VariableSymbol);
@@ -24,6 +23,8 @@ use(spp::asts, struct ObjectInitializerAst);
 use(spp::asts, struct TypeAst);
 use_alias(spp::analyse::scopes, CompId);
 use_alias(spp::analyse::scopes, TypeId);
+use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, CompilerStage);
 
 namespace spp::analyse::utils::comp_generics {
   /// Read a constant, such as "Buf::n" or "Box[S32]::n", and

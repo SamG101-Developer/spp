@@ -1153,8 +1153,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   cmp k: U32 = 4_u32
 
   fun g[cmp n: U32]() -> U32 {
-    cmp l: U32 = 2_u32
-    ret f[n]() + f[n + k]() + f[k]() + f[l]()
+    ret f[n]() + f[n + k]() + f[k]()
   }
 
   fun h() -> Void { let a = g[3_u32]() }

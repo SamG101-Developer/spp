@@ -134,7 +134,6 @@ spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   _AnnotationInfo(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnParamGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Impl);
-  Source.OriginalImpl = AstClone(this->Impl);
   _NonGnImpl = this;
   _LlvmFn = MakeShared<Shared<codegen::LlvmFnWrapper>>(nullptr);
 }
@@ -398,7 +397,6 @@ auto spp::asts::FunctionPrototypeAst::Stage4_ResolveDeclarations(
   const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
-  Impl->Stage4_ResolveDeclarations(sm, meta);
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
@@ -543,6 +541,7 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   _Stage7 = analyse_ahead::Progress::kRunning;
   const auto _scope_guard = sm.Enter(*this);
   _AnalyseSignature(sm, meta);
+  if (BuiltinAnnotation == nullptr and _CanHaveInstances(*sm.CurrentScope)) { _WrittenImpl = AstClone(Impl); }
 
   // The body, in its function's context ("_EnclosingRetType" the return type it is checked against); what a kind of
   // function checks before ("_BeforeBody") and after ("_AfterBody").
@@ -836,10 +835,10 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
 
     // The instantiation was built from the signature alone
     // ("CloneSignature"), so it takes a copy of the template's
-    // pristine body, made only for an instantiation analysed: with
+    // body as written, made only for an instantiation analysed: with
     // each element of a closed pack ("xs.0") as the name of its
-    // parameter ("xs#0", "PackElementCloneGuard").
-    SPP_ASSERT(Source.OriginalImpl != nullptr);
+    // parameter ("xs#0", "PackElementCloneGuard"). A builtin's is
+    // lowered instead.
     auto closed_packs = Map<spp::utils::InternedId, std::size_t>();
     if (auto const *const variadic = FnParamGroup->GetVariadicParam(); variadic != nullptr) {
       auto const *const pack = tm.CurrentScope->FindVarSymbol(FromPtr(variadic->ExtractName().get()), true);
@@ -847,12 +846,12 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
         closed_packs[variadic->ExtractName()->NameId()] = pack->Pack->Elements.size();
       }
     }
-    if (closed_packs.empty()) { sub.Proto->Impl = AstClone(Source.OriginalImpl); }
+    if (BuiltinAnnotation != nullptr) { sub.Proto->_InstallLoweredImpl(tm); }
     else {
+      SPP_ASSERT(_WrittenImpl != nullptr);
       const auto _elements = PackElementCloneGuard(std::move(closed_packs));
-      sub.Proto->Impl = AstClone(Source.OriginalImpl);
+      sub.Proto->Impl = AstClone(_WrittenImpl);
     }
-    sub.Proto->_InstallLoweredImpl(tm);
 
     const auto _meta_guard = MetaGuard(meta, true);
     const auto _analysing = spp::utils::functions::ScopedAssign(analysing_gn_substitution, &sub);
@@ -982,15 +981,27 @@ auto spp::asts::FunctionPrototypeAst::GenericSubstitution::OutermostRequest() co
   return sub;
 }
 
+auto spp::asts::FunctionPrototypeAst::Clone() const -> Unique<Ast> {
+  auto ast = CloneSignature();
+  ast->Impl = AstClone(Impl);
+  ast->_WrittenImpl = AstClone(_WrittenImpl);
+  return ast;
+}
+
+auto spp::asts::FunctionPrototypeAst::_CanHaveInstances(
+  Scope const &scope) const -> bool {
+  // An instantiation is not a template of any more.
+  return _OwnGnSubstitution == nullptr
+    and (not GnParamGroup->Params.empty() or FnParamGroup->GetVariadicParam() != nullptr
+      or scope.FindEnclosingSelfType() != nullptr);
+}
+
 auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
-  FunctionPrototypeAst &ast, const bool with_body) const -> void {
+  FunctionPrototypeAst &ast) const -> void {
   IMPORT_UTILS;
   ast._AnnotationInfo = _AnnotationInfo
     ? MakeUnique<annotation_utils::AnnotationInfo>(*_AnnotationInfo)
     : nullptr;
-  // An instantiation built from the signature ("CloneSignature") takes the template's body only if it is analysed
-  // ("AnalysePendingGnSubstitutions"), so it is not given a copy here.
-  if (with_body) { ast.Source.OriginalImpl = AstClone(Source.OriginalImpl); }
   ast.ReturnType = ReturnType.Clone();
   ast._Ctx = _Ctx;
   ast._Scope = _Scope;

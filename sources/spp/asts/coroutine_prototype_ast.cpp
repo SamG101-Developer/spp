@@ -72,19 +72,7 @@ spp::asts::CoroutinePrototypeAst::CoroutinePrototypeAst(
 
 spp::asts::CoroutinePrototypeAst::~CoroutinePrototypeAst() = default;
 
-auto spp::asts::CoroutinePrototypeAst::Clone() const -> Unique<Ast> {
-  return _CloneWithImpl(AstClone(Impl));
-}
-
 auto spp::asts::CoroutinePrototypeAst::CloneSignature() const -> Unique<FunctionPrototypeAst> {
-  return _CloneWithImpl(nullptr);
-}
-
-auto spp::asts::CoroutinePrototypeAst::_CloneWithImpl(
-  decltype(Impl) &&impl) const -> Unique<CoroutinePrototypeAst> {
-  IMPORT_UTILS;
-  // A signature-only clone (an instantiation) takes no copy of the template's body snapshot.
-  const auto with_body = impl != nullptr;
   auto ast = MakeUnique<CoroutinePrototypeAst>(
     AstCloneVec(Annotations),
     nullptr, // "cmp cor" is not syntactically allowed.
@@ -94,8 +82,8 @@ auto spp::asts::CoroutinePrototypeAst::_CloneWithImpl(
     AstClone(FnParamGroup),
     AstClone(TokArrow),
     ReturnType.Written,
-    std::move(impl));
-  _CloneStateInto(*ast, with_body);
+    nullptr);
+  _CloneStateInto(*ast);
   return ast;
 }
 

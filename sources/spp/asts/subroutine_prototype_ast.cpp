@@ -49,19 +49,7 @@ spp::asts::SubroutinePrototypeAst::SubroutinePrototypeAst(
 
 spp::asts::SubroutinePrototypeAst::~SubroutinePrototypeAst() = default;
 
-auto spp::asts::SubroutinePrototypeAst::Clone() const -> Unique<Ast> {
-  return _CloneWithImpl(AstClone(Impl));
-}
-
 auto spp::asts::SubroutinePrototypeAst::CloneSignature() const -> Unique<FunctionPrototypeAst> {
-  return _CloneWithImpl(nullptr);
-}
-
-auto spp::asts::SubroutinePrototypeAst::_CloneWithImpl(
-  decltype(Impl) &&impl) const -> Unique<SubroutinePrototypeAst> {
-  IMPORT_UTILS;
-  // A signature-only clone (an instantiation) takes no copy of the template's body snapshot.
-  const auto with_body = impl != nullptr;
   auto ast = MakeUnique<SubroutinePrototypeAst>(
     AstCloneVec(Annotations),
     AstClone(TokCmp),
@@ -71,8 +59,8 @@ auto spp::asts::SubroutinePrototypeAst::_CloneWithImpl(
     AstClone(FnParamGroup),
     AstClone(TokArrow),
     ReturnType.Written,
-    std::move(impl));
-  _CloneStateInto(*ast, with_body);
+    nullptr);
+  _CloneStateInto(*ast);
   return ast;
 }
 

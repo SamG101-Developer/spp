@@ -120,10 +120,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// when it is called.
   Unique<FunctionImplementationAst> Impl;
 
-  struct {
-    Unique<FunctionImplementationAst> OriginalImpl;
-  } Source;
-
   FunctionPrototypeAst(
     decltype(Annotations) &&annotations,
     decltype(TokCmp) &&tok_cmp,
@@ -305,9 +301,8 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   /// A copy of the prototype without its body (the empty one a
   /// prototype is made with), as an instantiation is made: it takes
-  /// the template's pristine body ("Source.OriginalImpl") when its
-  /// own body is analysed, so the analysed one is not copied only to
-  /// be thrown away.
+  /// the template's body as written ("_WrittenImpl") when its own
+  /// is analysed.
   SPP_ATTR_NODISCARD virtual auto CloneSignature() const -> Unique<FunctionPrototypeAst> = 0;
 
 protected:
@@ -337,10 +332,17 @@ protected:
   auto _CheckBodyMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// What "Clone" copies besides the children it constructs the copy from: the analysed annotation state, the
-  /// original body, the context, scope and lowered function, and the variadic pack type. Re-parents the copy's
-  /// annotations onto it.
-  auto _CloneStateInto(FunctionPrototypeAst &ast, bool with_body = true) const -> void;
+  /// What "CloneSignature" copies besides the children it constructs the copy from: the analysed annotation state, the
+  /// context, scope and lowered function, and the variadic pack type. Re-parents the copy's annotations onto it.
+  auto _CloneStateInto(FunctionPrototypeAst &ast) const -> void;
+
+  /// Whether a call can need an instantiation of this: one with generic parameters or a variadic one, or any method,
+  /// which is compiled for each type it is called on ("overload_resolution::PinSelfToReceiver"). Asked in its scope.
+  SPP_ATTR_NODISCARD auto _CanHaveInstances(Scope const &scope) const -> bool;
+
+  /// The body as written, which each instantiation is a copy of: kept as stage 7 is about to analyse "Impl", where
+  /// there can be any ("_CanHaveInstances"). Null otherwise, and for a builtin, whose body is not written in S++.
+  Unique<FunctionImplementationAst> _WrittenImpl;
 
   /// Using a list because there are times that the collection
   /// is iterated whilst being appended to.
