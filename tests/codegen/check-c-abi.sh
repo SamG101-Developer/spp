@@ -3,7 +3,8 @@
 # Check that "!ffi" functions are declared as the target's C calling convention takes their parameters, not as their
 # LLVM values, each as clang lowers that prototype for the target:
 #  - a struct by value: "sppc_pthread_create" takes "sppc_closure" (two pointers), which 32-bit PowerPC takes "byval",
-#    s390x and Windows x64 as a pointer to a copy, and x86_64 Linux and Windows arm64 as the struct itself;
+#    s390x and Windows x64 as a pointer to a copy, x86_64 Linux as two pointers and Windows arm64 as two integers (every
+#    other shape and target is in "check-ffi-abi.sh", by what C receives);
 #  - a small integer: s390x extends an "int" by its signedness ("sppc_open"'s flags and mode), riscv64 sign-extends
 #    either, and x86_64 neither; the "int" returned is extended where its argument is.
 # Without either, sppc read garbage on ppc32 and s390x: every thread crashed, and clocks and sockets failed by chance.
@@ -113,12 +114,12 @@ check riscv64-unknown-linux-gnu \
     '@sppc_open(ptr noundef, i32 noundef signext, i32 noundef signext, ' \
     'signext i32 @sppc_clock_gettime(i32 noundef signext, '
 check x86_64-unknown-linux-gnu \
-    '@sppc_pthread_create({ ptr, ptr } noundef, ' \
+    '@sppc_pthread_create({ ptr, ptr }, ' \
     'noundef i32 @sppc_open(ptr noundef, i32 noundef, i32 noundef, ' \
     'noundef i32 @sppc_clock_gettime(i32 noundef, '
 check x86_64-pc-windows-msvc \
     '@sppc_pthread_create(ptr noundef, '
 check aarch64-pc-windows-msvc \
-    '@sppc_pthread_create({ ptr, ptr } noundef, '
+    '@sppc_pthread_create([2 x i64], '
 
 finish

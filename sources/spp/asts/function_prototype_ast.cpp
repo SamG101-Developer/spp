@@ -66,6 +66,7 @@ import spp.asts.utils.ast_utils;
 import spp.asts.utils.orderable;
 import spp.codegen.builtins;
 import spp.codegen.llvm_abi;
+import spp.codegen.llvm_abi_signature;
 import spp.codegen.llvm_coros;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_drop;
@@ -190,16 +191,29 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // not always their LLVM values.
     const auto ffi_symbol = GetFfiSymbolName();
     auto const &abi = codegen::AbiOf(*this);
-    const auto is_signed = [&](TypeAst const &type) {
-      return type_predicates::IsTypeSignedInteger(type, *sm.CurrentScope);
+    const auto abi_value = [&](TypeAst const &type, llvm::Type *const llvm_type) {
+      if (not abi.IsForeign()) { return codegen::AbiValue{.Type = llvm_type}; }
+      const auto ref = TypeRef::Of(sm.CurrentScope->TypeIdOf(type), *sm.CurrentScope);
+      const auto what = codegen::CTypeProblem(ref, false, sm, ctx);
+      if (what.has_value()) { Raise<SppFfiSignatureTypeError>(ERR_ARGS(*Name, type, *what)); }
+      return codegen::AbiValue{
+        .Type = llvm_type, .IsSigned = type_predicates::IsTypeSignedInteger(type, *sm.CurrentScope),
+        .IsTransparent = codegen::IsTransparent(ref)};
     };
-    const auto params_signed = FnParamGroup->Params
-      | genex::views::transform([&](auto const &x) { return is_signed(*x->Type.Get()); })
-      | genex::to<Vec>();
-    const auto abi_params = abi.ParamsOf(llvm_param_types, params_signed, *ctx.Module);
-    const auto declared_param_types = abi_params
-      | genex::views::transform([](auto const &param) { return param.Declared; })
-      | genex::to<Vec>();
+    auto abi_params = Vec<codegen::AbiValue>();
+    for (auto const &[param, llvm_type] : genex::views::zip(FnParamGroup->Params, llvm_param_types)) {
+      abi_params.emplace_back(abi_value(*param->Type.Get(), llvm_type));
+    }
+    auto signature = abi.SignatureOf(
+      abi_params, abi_value(*ReturnType.Get(), codegen::DeclaredReturnType(llvm_ret_type, ctx)), *ctx.Module);
+    const auto check_supported = [&](codegen::AbiPass const &pass, TypeAst const &type) {
+      if (pass.How != codegen::AbiPass::Kind::Unsupported) { return; }
+      Raise<SppFfiSignatureTypeError>(ERR_ARGS(*Name, type, "a c struct, which this target has no rule for yet"));
+    };
+    check_supported(signature.Ret, *ReturnType.Get());
+    for (auto const &[param, pass] : genex::views::zip(FnParamGroup->Params, signature.Params)) {
+      check_supported(pass, *param->Type.Get());
+    }
 
     // Create the LLVM function type. A "..a: T" parameter is
     // never true C-ABI varargs - the call site ("BindSlots")
@@ -211,20 +225,20 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // what it yields, and takes the caller's buffer for its frame last
     // ("codegen::OnceRampType").
     const auto once_ramp = OnceYieldType() != nullptr;
-    auto declared_params = declared_param_types;
-    if (once_ramp) { declared_params.emplace_back(llvm::PointerType::get(*ctx.Context, 0)); }
-    const auto declared_ret_type = once_ramp
-      ? codegen::OnceRampType(llvm_ret_type, ctx)
-      : abi.ReturnOf(codegen::DeclaredReturnType(llvm_ret_type, ctx));
-    const auto llvm_fun_type = llvm::FunctionType::get(
-      declared_ret_type, declared_params, false);
+    if (once_ramp) {
+      const auto ramp_type = codegen::OnceRampType(llvm_ret_type, ctx);
+      const auto buffer_type = llvm::PointerType::get(*ctx.Context, 0);
+      signature.Ret = {.Value = ramp_type, .Declared = ramp_type};
+      signature.Params.emplace_back(codegen::AbiPass{.Value = buffer_type, .Declared = buffer_type});
+    }
+    const auto llvm_fun_type = llvm::FunctionType::get(signature.ReturnType(), signature.ParamTypes(), false);
 
     // Shortcut for ffi functions: only ever one symbol
     // because of the C ABI compatibility. Enforced by the
     // generics ban too.
     if (ffi_symbol.has_value()) {
       if (const auto existing = ctx.Module->getFunction(*ffi_symbol); existing != nullptr) {
-        *_LlvmFn = MakeShared<codegen::LlvmFnWrapper>(existing);
+        *_LlvmFn = MakeShared<codegen::LlvmFnWrapper>(existing, signature);
         return *_LlvmFn;
       }
     }
@@ -235,7 +249,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     if (ctx.Module->getFunction(symbol) != nullptr) { Ice(*this, "two functions mangle to \"" + symbol + "\""); }
     const auto created_llvm_func = llvm::Function::Create(
       llvm_fun_type, llvm::Function::ExternalLinkage, symbol, ctx.Module.get());
-    const auto func = MakeShared<codegen::LlvmFnWrapper>(created_llvm_func);
+    const auto func = MakeShared<codegen::LlvmFnWrapper>(created_llvm_func, signature);
 
     // Apply standard optimization flags for the function,
     // and read the inline annotation if its present. An s++
@@ -244,7 +258,6 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // to guard its calls rather than claimed not to.
     if (not ffi_symbol.has_value()) { func->Target->addFnAttr(llvm::Attribute::NoUnwind); }
     else { func->Target->addFnAttr(codegen::kFfiFnAttr); }
-    abi.AddAttrs(*func->Target, abi_params, not once_ramp and is_signed(*ReturnType.Get()));
     // What the inlining and temperature annotations ask of the function.
     for (auto const *const annotation : {InlineAnnotation, TemperatureAnnotation}) {
       if (annotation == nullptr) { continue; }
@@ -286,7 +299,8 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
           TypeRef::Of(pointee_id, scope), *conv == ConventionTag::MUT, self_param != nullptr, scope, ctx);
       })
       | genex::to<Vec>();
-    codegen::ApplyFnAttrs(*func->Target, param_attrs, 0);
+    codegen::ApplyFnAttrs(*func->Target, param_attrs, signature.ReturnsThroughPointer() ? 1 : 0);
+    codegen::AddAbiAttrs(*func->Target, signature);
 
     *_LlvmFn = func;
   }

@@ -89,6 +89,7 @@ paths = [
   ".github/scripts/build/*",
   ".github/scripts/test/cross-codegen.sh",
   ".github/scripts/test/cross-unit-tests.sh",
+  ".github/scripts/test/cross-ffi-abi.sh",
   ".github/scripts/test/cross-emit-only.sh",
   ".github/scripts/test/codegen.sh",
 ]

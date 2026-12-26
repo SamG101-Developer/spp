@@ -1893,6 +1893,29 @@ spp::analyse::errors::SppFfiAttributeTypeError::SppFfiAttributeTypeError(
     "behind a pointer.");
 }
 
+spp::analyse::errors::SppFfiSignatureTypeError::SppFfiSignatureTypeError(
+  Ast const &function, Ast const &type, const StrView what) {
+  AddHeader(143, "Ffi Signature Type Error");
+  AddCtxForErr(function, "Ffi function here");
+  AddErr(type, "Passed or returned by value, but is " + Str(what));
+  AddFooter(
+    "An " + INLINE_NOTE("!ffi") + " function is called as c calls it, so every value it takes or returns has to be one "
+    "c has a type for: a number, a pointer, a tuple, or a class laid out the c way.",
+    "Mark the class " + INLINE_NOTE("!ffi") + " (with " + INLINE_NOTE("transparent=true") + " if it stands for its one "
+    "attribute), or pass a borrow of the value.");
+}
+
+spp::analyse::errors::SppFfiTransparentError::SppFfiTransparentError(
+  Ast const &annotation, Ast const &marked, const StrView what) {
+  AddHeader(144, "Ffi Transparent Error");
+  AddCtxForErr(annotation, "Marked transparent here");
+  AddErr(marked, "This is " + Str(what));
+  AddFooter(
+    "A transparent class stands for its one attribute in c, so it has to have exactly one, which c passes as a scalar: "
+    "a number, a pointer, or another transparent class.",
+    "Remove " + INLINE_NOTE("transparent") + ", so that c sees a struct.");
+}
+
 spp::analyse::errors::SppFoldWithoutSequenceError::SppFoldWithoutSequenceError(
   Ast const &args, Ast const &fold) {
   AddHeader(137, "Fold Without Sequence Error");

@@ -426,43 +426,6 @@ auto spp::asts::ClassPrototypeAst::_GenerateSymbols(
   return _ClsSymbol.get();
 }
 
-/// Why a C struct cannot hold a value of "ref" as a field, or none if it can:
-/// a number, a pointer, a fixed array of those, or a class (or tuple) laid out
-/// the C way whose own fields it can hold. A generator lowers to a pointer, and
-/// a closure or variant to a struct, but C holds none of them.
-static auto FfiAttrProblem(
-  TypeRef const &ref, ScopeManager const &sm, spp::codegen::LlvmCtx const &ctx)
-  -> spp::Opt<spp::StrView> {
-  using namespace spp::analyse::utils;
-  auto const &scope = *sm.CurrentScope;
-  if (type_predicates::IsTypeVoid(ref, scope)) { return spp::Nullopt; }
-  if (type_predicates::IsTypeGenerator(ref, scope)) { return "a generator"; }
-  if (type_predicates::IsTypeFunction(ref, scope)) { return "a function"; }
-  if (type_predicates::IsTypeVariant(ref, scope)) { return "a variant"; }
-
-  const auto type = spp::codegen::GetLlvmTypeOf(ref.WithoutConvention(), ctx);
-  if (type_predicates::IsTypeArray(ref, scope)) {
-    return FfiAttrProblem(ref.Symbol->AsBound()->TypeArgRefs().front(), sm, ctx);
-  }
-  if (spp::codegen::IsCScalar(type)) { return spp::Nullopt; }
-
-  // A struct of two or more fields: a tuple is laid out the C way, and
-  // a class only if its convention is a foreign one. Either way its own
-  // fields have to be ones C can hold too.
-  auto const &sym = *ref.Symbol->AsBound();
-  const auto is_tuple = type_predicates::IsTypeTuple(ref, scope);
-  if (not is_tuple and not spp::codegen::AbiOf(sym).IsForeign()) { return "a class laid out the s++ way"; }
-  const auto fields = is_tuple
-    ? sym.TypeArgRefs()
-    : type_members::GetAllAttrs(sym)
-      | genex::views::transform([](auto const &attr) { return spp::get<1>(attr); })
-      | genex::to<spp::Vec>();
-  for (auto const &field : fields) {
-    if (const auto what = FfiAttrProblem(field, sm, ctx); what.has_value()) { return what; }
-  }
-  return spp::Nullopt;
-}
-
 auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   ScopeManager const &sm, TypeSymbol const &type_sym, codegen::LlvmCtx const &ctx) const -> void {
   IMPORT_UTILS;
@@ -537,12 +500,25 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   // a generic one's attributes are only known there.
   if (not is_tuple and FfiAnnotation != nullptr and genex::all_of(types, [](auto const &x) { return x != nullptr; })) {
     for (auto const &[name, attr_ref, attr_scope] : type_members::GetAllAttrs(type_sym)) {
-      if (const auto what = FfiAttrProblem(attr_ref, sm, ctx); what.has_value()) {
+      if (const auto what = codegen::CTypeProblem(attr_ref, true, sm, ctx); what.has_value()) {
         const auto attr = type_members::AttrAstOf(*attr_scope, *name);
         Raise<SppFfiAttributeTypeError>(
           ERR_ARGS(*FfiAnnotation, attr != nullptr ? static_cast<Ast const&>(*attr->Type.Written) : *Name, *what));
       }
     }
+  }
+
+  // A transparent one stands for its one field, which C has to pass as a scalar:
+  // a number, a pointer, or another transparent class.
+  if (not is_tuple and codegen::IsTransparent(type_sym)) {
+    const auto attrs = type_members::GetAllAttrs(type_sym);
+    RaiseIf<SppFfiTransparentError>(
+      attrs.size() != 1, ERR_ARGS(*FfiAnnotation, *Name, "a class without exactly one attribute"));
+    auto const &attr_ref = spp::get<1>(attrs.front());
+    const auto is_scalar = types.front() == nullptr or not types.front()->isAggregateType()
+      or codegen::IsTransparent(attr_ref);
+    RaiseIf<SppFfiTransparentError>(
+      not is_scalar, ERR_ARGS(*FfiAnnotation, *Name, "a class whose attribute is not a c scalar"));
   }
 
   // If there are any generic types present (llvm_type is nullptr),

@@ -808,6 +808,9 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
     /// The convention a "!conv" or "!ffi" annotation gave the class: how its fields are laid out. Null for the
     /// default ("spp"); read it through "codegen::AbiOf".
     Abi const *DeclaredAbi = nullptr;
+
+    /// Marked "!ffi(transparent=true)": C sees a value of it as its one field, not as a struct holding it.
+    bool Transparent = false;
   } Markers;
 
   /// The cached fully qualified name of this symbol. This is an

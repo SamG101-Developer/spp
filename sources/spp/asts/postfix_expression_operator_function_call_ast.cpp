@@ -83,6 +83,7 @@ import spp.asts.utils.ast_utils;
 import spp.asts.utils.comp_value;
 import spp.codegen.builtins;
 import spp.codegen.llvm_abi;
+import spp.codegen.llvm_abi_signature;
 import spp.codegen.llvm_aggregate;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
@@ -772,27 +773,17 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     }
   }
 
-  // The callee's convention may take an argument in another form
-  // than its value (a C struct through a copy, say).
-  auto const &callee_abi = codegen::AbiOf(*ResolvedProto(meta));
-  callee_abi.AdaptArgs(*llvm_func, llvm_func_args, ctx);
-
-  // Create the call instruction (a call returning Void cannot be given a name - llvm forbids naming void
-  // values). Its value is the one "Void" value, so no "void" value leaves the call.
   // A "GenOnce" ramp runs to its "gen", filling a frame record this function holds: the generator's value.
   if (_IsFrameCall) {
     return codegen::EmitOnceCall(callee_ty, callee, std::move(llvm_func_args), bundles, ctx);
   }
-  const auto is_void = llvm_func->getReturnType()->isVoidTy();
-  const auto llvm_raw_call = ctx.Builder.CreateCall(
-    callee_ty, callee, llvm_func_args, bundles, is_void ? Str() : "call");
-  callee_abi.AddCallAttrs(*llvm_raw_call, *llvm_func);
-  if (is_void) { return codegen::VoidStructValue(ctx); }
 
-  // The callee's convention may return another form than the value
-  // (a C one-field struct as its scalar); the caller's is the value.
-  const auto llvm_call = callee_abi.AdaptReturn(
-    llvm_raw_call, codegen::GetLlvmTypeOf(InferTypeRef(sm, meta), ctx), ctx);
+  // The callee's convention may pass and return a value in another form (a C
+  // struct in shared registers, say). A call returning nothing gives the one
+  // "Void" value, so no "void" value leaves the call.
+  const auto llvm_call = codegen::EmitAbiCall(
+    callee, ResolvedProto(meta)->GetLlvmFn()->Signature, llvm_func_args, bundles, ctx);
+  if (llvm_call == nullptr) { return codegen::VoidStructValue(ctx); }
 
   // No "CoroElideSafe": it promises llvm the callee's frame lives no longer than the calling coroutine's, which then
   // holds it in one slot per call site ("CoroAnnotationElide"). A coroutine may yield, store or return a generator it

@@ -15,6 +15,7 @@ ast:postfix_expression                # dispatches to its operator, each benchma
 ast:operand_ref                       # generates the operand it refers to; emits nothing of its own
 
 codegen:llvm_mangle                   # names only
+codegen:llvm_abi_signature            # how a call is declared: data for llvm_abi, emits nothing itself
 codegen:llvm_artefact                 # writing the object and IR files
 codegen:llvm_target                   # target selection
 codegen:llvm_ctx                      # the LLVM context and module set-up

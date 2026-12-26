@@ -94,8 +94,8 @@ version = "18.1"
 sha256 = "cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f"
 
 [pin.qemu-user]
-tag = "spp-2026.12.21"
-sha256 = "e991e9e5d015bea030648e4e9ab5ef892c96994484a9aea8dbd4cfbe78fd9160"
+tag = "spp-2026.12.26"
+sha256 = "0a87257b62a5d561026affd6ffa4687391acc720c5e15bc032256a77e8ea95f1"
 
 [pin.arm-gnu]
 version = "16.2.rel1"

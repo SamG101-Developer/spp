@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.codegen.llvm_abi;
+import spp.codegen.llvm_abi_signature;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_sym_info;
 import spp.utils.types;
@@ -9,42 +10,10 @@ import llvm;
 import std;
 
 use(spp::codegen, class Abi);
-use(spp::codegen, struct AbiParam);
+use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct FunctionPrototypeAst);
-
-/// How one by-value parameter crosses a convention ("How"), what it is
-/// declared as ("Declared"), and whether the caller extends it to its register
-/// ("Extend"). A C struct here is one of two or more fields; a struct of one
-/// field stands for that field's scalar ("NonNull" is a pointer).
-/// - Direct: passed as its LLVM value is. Every S++ parameter, and a C one
-///   most targets take as it is (a small C struct passed as its fields).
-/// - Unwrap: a one-field struct, declared and passed as the scalar inside it,
-///   on every target: the C form, and what lets LLVM read a pointer as a
-///   pointer.
-/// - ByVal: a C struct passed through a pointer to a copy the callee may write
-///   ("byval"), as 32-bit PowerPC and m68k take one.
-/// - Indirect: a C struct passed through a pointer to a copy the caller makes,
-///   as s390x and Windows x64 take one not of 1, 2, 4 or 8 bytes.
-/// - Coerce: a C struct of 1, 2, 4 or 8 bytes passed as an integer of that
-///   size, as s390x and Windows x64 take one.
-SPP_EXP_CLS struct spp::codegen::AbiParam {
-  enum class Kind { Direct, Unwrap, ByVal, Indirect, Coerce };
-
-  /// How the parameter crosses, as above.
-  Kind How = Kind::Direct;
-
-  /// The parameter's LLVM value type, as S++ lays it out.
-  llvm::Type *Value = nullptr;
-
-  /// Its type in the declaration: "Value", a pointer, or an integer of
-  /// "Value"'s size.
-  llvm::Type *Declared = nullptr;
-
-  /// "SExt" or "ZExt" for a small integer the caller extends to its register,
-  /// as the target's C convention says, else "None".
-  llvm::Attribute::AttrKind Extend = llvm::Attribute::None;
-};
 
 /// A convention, named by "!conv" ("!ffi" implies "C"): how a class it is on
 /// lays out its fields, and how a function it is on takes its parameters and
@@ -75,39 +44,11 @@ public:
     llvm::StructType &type, Vec<llvm::Type*> const &fields,
     LlvmTypeSymbolInfo &info, LlvmCtx const &ctx) const -> void = 0;
 
-  /// The declared form of each parameter of a function whose LLVM value
-  /// types are "value_types", "is_signed" saying which are signed integers.
-  SPP_ATTR_NODISCARD virtual auto ParamsOf(
-    Vec<llvm::Type*> const &value_types, Vec<bool> const &is_signed,
-    llvm::Module const &llvm_mod) const -> Vec<AbiParam> = 0;
-
-  /// The type a function declares it returns, for a return of LLVM value
-  /// type "type".
-  SPP_ATTR_NODISCARD virtual auto ReturnOf(
-    llvm::Type *type) const -> llvm::Type* = 0;
-
-  /// The attributes "ParamsOf" and "ReturnOf" call for on "fn", declared with
-  /// each parameter's "Declared" type and the return "ReturnOf" gave, which is
-  /// a signed integer if "ret_signed".
-  virtual auto AddAttrs(
-    llvm::Function &fn, Vec<AbiParam> const &params,
-    bool ret_signed) const -> void = 0;
-
-  /// Pass "args" to "callee" as its declaration takes them.
-  virtual auto AdaptArgs(
-    llvm::Function const &callee, Vec<llvm::Value*> &args,
-    LlvmCtx &ctx) const -> void = 0;
-
-  /// Repeat on "call", a call of "callee", the attributes of its declaration
-  /// that LLVM reads from the call itself ("byval").
-  virtual auto AddCallAttrs(
-    llvm::CallBase &call, llvm::Function const &callee) const -> void = 0;
-
-  /// The value of a call's "result", as the S++ type it returns (LLVM type
-  /// "expected").
-  SPP_ATTR_NODISCARD virtual auto AdaptReturn(
-    llvm::Value *result, llvm::Type *expected,
-    LlvmCtx &ctx) const -> llvm::Value* = 0;
+  /// The form a function takes "params" and returns "ret" in ("ret"'s type is
+  /// LLVM "void" for no value).
+  SPP_ATTR_NODISCARD virtual auto SignatureOf(
+    Vec<AbiValue> const &params, AbiValue const &ret,
+    llvm::Module const &llvm_mod) const -> AbiSignature = 0;
 };
 
 namespace spp::codegen {
@@ -138,9 +79,26 @@ namespace spp::codegen {
   /// "unsigned".
   SPP_EXP_FUN auto AddCExtends(llvm::FunctionCallee callee, bool is_signed) -> void;
 
-  /// Whether a value of LLVM type "type" crosses to C as it is: an integer, a
-  /// float, a pointer, an array of those, or a struct of one field that stands
-  /// for one (however deeply wrapped). A struct of two or more fields only
-  /// crosses if its own convention is C, which only the caller knows.
-  SPP_EXP_FUN auto IsCScalar(llvm::Type const *type) -> bool;
+  /// The attributes "signature" asks of its declaration "fn", over the ones
+  /// every function has ("ApplyFnAttrs"). "EmitAbiCall" puts them on its call.
+  SPP_EXP_FUN auto AddAbiAttrs(llvm::Function &fn, AbiSignature const &signature) -> void;
+
+  /// Call "callee", declared as "signature", with the S++ values "args": every
+  /// call of a function with a signature is made here. The S++ value it
+  /// returns, or null for none.
+  SPP_EXP_FUN auto EmitAbiCall(
+    llvm::Value *callee, AbiSignature const &signature,
+    Vec<llvm::Value*> const &args, Vec<llvm::OperandBundleDef> const &bundles, LlvmCtx &ctx) -> llvm::Value*;
+
+  /// Whether "cls" stands for its one field in C ("!ffi(transparent=true)"),
+  /// and whether a value of "ref" does: a borrow is a pointer like any other.
+  SPP_EXP_FUN auto IsTransparent(TypeSymbol const &cls) -> bool;
+  SPP_EXP_FUN auto IsTransparent(TypeRef const &ref) -> bool;
+
+  /// Why C has no type for a field ("is_field") or a by-value parameter or
+  /// return of type "ref", or none if it has: a number, a pointer, a tuple, a
+  /// class laid out the C way whose own fields it can hold, or, as a field
+  /// only, a fixed array of those.
+  SPP_EXP_FUN auto CTypeProblem(
+    TypeRef const &ref, bool is_field, ScopeManager const &sm, LlvmCtx const &ctx) -> Opt<StrView>;
 }

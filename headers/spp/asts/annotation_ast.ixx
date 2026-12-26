@@ -98,6 +98,9 @@ private:
   /// Mark the class this builtin annotation is applied to, and its symbol.
   auto _MarkCls(ClassPrototypeAst &cls, TypeSymbol &cls_sym) -> void;
 
+  /// Whether an "!ffi" is written with "transparent=true".
+  SPP_ATTR_NODISCARD auto _IsTransparent() const -> bool;
+
   /// The convention a "!conv" names, raising an unknown identifier for a name
   /// no convention has. Null if it names none at all.
   SPP_ATTR_NODISCARD auto _NamedAbi() const -> Abi const*;

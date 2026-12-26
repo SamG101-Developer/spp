@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
 import spp.analyse.utils.sup_blocks;
+import spp.asts.boolean_literal_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
@@ -317,6 +318,8 @@ auto spp::asts::AnnotationAst::_CheckTarget(
 
 /// [CHECKED]
 auto spp::asts::AnnotationAst::_MarkFun(FunctionPrototypeAst &fun) -> void {
+  IMPORT_UTILS;
+
   using A = annotation_utils::BuiltinAnnotation;
   switch (Builtin) {
     // Set the "builtin" flag on the function prototype.
@@ -341,6 +344,7 @@ auto spp::asts::AnnotationAst::_MarkFun(FunctionPrototypeAst &fun) -> void {
 
     // Set the fii annotation and mark the abi as "C" ("!conv" can override).
     case A::kFfi:
+      RaiseIf<SppFfiTransparentError>(_IsTransparent(), ERR_ARGS(*this, *fun.Name, "a function"));
       fun.FfiAnnotation = this;
       fun.DeclaredAbi = &codegen::GetCAbi();
       break;
@@ -380,6 +384,7 @@ auto spp::asts::AnnotationAst::_MarkCls(
     case A::kFfi:
       cls.FfiAnnotation = this;
       cls_sym.Markers.DeclaredAbi = &codegen::GetCAbi();
+      cls_sym.Markers.Transparent = _IsTransparent();
       break;
 
     // Set the conv annotation and mark the abi from the argument.
@@ -439,6 +444,12 @@ auto spp::asts::AnnotationAst::_ConvNameArg() const -> ExpressionAst const* {
 
   // Pull the value off of the argument. Keep it in the expression ast form.
   return arg != nullptr ? arg->Val.get() : nullptr;
+}
+
+auto spp::asts::AnnotationAst::_IsTransparent() const -> bool {
+  const auto arg = Arg("transparent");
+  const auto literal = arg != nullptr ? arg->Val->To<BooleanLiteralAst>() : nullptr;
+  return literal != nullptr and literal->CppVal();
 }
 
 /// [CHECKED]
