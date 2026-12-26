@@ -1655,6 +1655,51 @@ dropped 9
 end
 OUT
 
+# A write through a value worked out ("v[mut i]", a call) drops what it writes over, as one through a name does, and what
+# working it out moved is not dropped again.
+read -r -d '' WRITES <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+cls Holder {
+    !public x: Noisy
+}
+
+fun index_of(x: Noisy) -> USize {
+    ret 0_uz
+}
+
+fun main() -> Void {
+    let mut v = Vec[Holder]::new()
+    v.append(Holder(x=Noisy(n=1)))
+    v[mut 0_uz].x = Noisy(n=2)
+    println("field written")
+    v[mut 0_uz]@ = Holder(x=Noisy(n=3))
+    println("element written")
+    let i = Noisy(n=9)
+    v[mut index_of(i)].x = Noisy(n=4)
+    println("done")
+}
+SPP
+
+read -r -d '' WRITES_WANT <<'OUT'
+dropped 1
+field written
+dropped 2
+element written
+dropped 9
+dropped 3
+done
+dropped 4
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -1682,6 +1727,7 @@ check_program drops "${PROGRAM}" "${WANT}"
 check_program affine-drops "${AFFINE}" "${AFFINE_WANT}"
 check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
 check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
+check_program computed-writes "${WRITES}" "${WRITES_WANT}"
 check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
 
 finish

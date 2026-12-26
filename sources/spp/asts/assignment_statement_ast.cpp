@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.borrows;
+import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.fn_values;
@@ -22,6 +23,7 @@ import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.object_initializer_ast;
+import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
@@ -40,6 +42,24 @@ use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
+
+namespace spp::asts {
+  /// What a target reaches its place through, where that is a value
+  /// worked out rather than a name: "v[mut i]" in "v[mut i]@" and in
+  /// "v[mut i].a.b", "f(x)" in "f(x).a". None for "a", "a.b" or "a@".
+  static auto ComputedRoot(ExpressionAst &target) -> Opt<ExpressionAst&>;
+}
+
+auto spp::asts::ComputedRoot(ExpressionAst &target) -> Opt<ExpressionAst&> {
+  auto *root = &target;
+  while (true) {
+    if (auto *const paren = root->To<ParenthesisedExpressionAst>(); paren != nullptr) { root = paren->Expr.get(); }
+    else if (IsRuntimeMemberAccess(*root) or IsDeref(*root)) { root = root->To<PostfixExpressionAst>()->Lhs.get(); }
+    else { break; }
+  }
+  const auto named = root->To<IdentifierAst>() != nullptr or IsStaticMemberAccess(*root);
+  return root == &target or named ? Nullopt : Opt<ExpressionAst&>(*root);
+}
 
 SPP_MOD_BEGIN
 /// [CHECKED]
@@ -201,6 +221,12 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetWritable(
       ERR_ARGS(*lhs_sym.Name, *TokAssign, *state.AstInitialization, "immutable borrow"));
   }
 
+  // One through a value worked out ("v[i].a = z") must not reach it by an
+  // immutable borrow.
+  if (const auto root = ComputedRoot(*Lhs[i]); root.has_value()) {
+    common_errors::RequireNotRefBorrow(root->InferTypeRef(sm, meta), lhs_expr, *TokAssign);
+  }
+
   // Dereference assignment (ie "x@ = y") writes through a borrow, so the borrow
   // being dereferenced must be mutable.
   if (IsDeref(lhs_expr)) {
@@ -260,6 +286,16 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
   const auto is_id = lhs_expr.To<IdentifierAst>() != nullptr;
   const auto is_attr = regions::IsAttr(lhs_expr, sm);
 
+  // A value worked out to reach the place ("v[mut f(x)]@", "f(x).a") is
+  // used as it is anywhere else: it moves and borrows what it is given. Only
+  // the write is through it, so nothing it borrows is held by the target.
+  const auto root = ComputedRoot(lhs_expr);
+  if (root.has_value()) {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.AssignmentTarget = nullptr;
+    root->Stage8_CheckMemory(sm, meta);
+  }
+
   // Writing over a value that a live coroutine, future or iterator borrows
   // changes what that borrow points at, just as moving it out would, and is
   // refused the same way.
@@ -283,9 +319,9 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
     }
   }
 
-  // Writing through a dereference ("x@ = ..") writes over whatever the borrow
-  // points at, and uses the borrow.
-  else if (IsDeref(lhs_expr)) {
+  // Writing through a borrow ("x@ = ..", "v[mut i].a = ..") writes over
+  // whatever it points at, and uses the borrow.
+  else if (IsDeref(lhs_expr) or root.has_value()) {
     if (const auto borrow = lhs_expr.To<PostfixExpressionAst>()->Lhs->To<IdentifierAst>()) {
       if (const auto borrow_sym = sm.CurrentScope->FindVarSymbol(FromPtr(borrow))) {
         borrows::RaiseIfConflictedUse(*borrow_sym, *sm.CurrentScope);
