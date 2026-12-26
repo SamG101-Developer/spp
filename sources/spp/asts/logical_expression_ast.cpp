@@ -42,17 +42,16 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
-  /// The "and" or "or" that "expr" is: written as one, or lowered to one (a
-  /// chain of comparisons). Null for anything else.
-  static auto AsLogical(auto &expr)
-    -> decltype(expr.template To<LogicalExpressionAst>());
+  /// The "and" or "or" that "expr" is analysed as: itself, or what it was
+  /// lowered to (a fold's, a chain's). Null for anything else.
+  static auto AsLogical(
+    ExpressionAst const &expr, CompilerMetaData const &meta) -> LogicalExpressionAst const*;
 }
 
-auto spp::asts::AsLogical(auto &expr)
-  -> decltype(expr.template To<LogicalExpressionAst>()) {
-  if (auto *const logical = expr.template To<LogicalExpressionAst>(); logical != nullptr) { return logical; }
-  auto *const binary = expr.template To<BinaryExpressionAst>();
-  return binary != nullptr ? binary->LoweredChain() : nullptr;
+auto spp::asts::AsLogical(
+  ExpressionAst const &expr, CompilerMetaData const &meta) -> LogicalExpressionAst const* {
+  if (const auto lowered = meta.Facts->Lowered.Find(expr)) { return AsLogical(*lowered->Node, meta); }
+  return expr.To<LogicalExpressionAst>();
 }
 
 SPP_MOD_BEGIN
@@ -79,12 +78,10 @@ auto spp::asts::LogicalExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::LogicalExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<LogicalExpressionAst>(
+  return MakeUnique<LogicalExpressionAst>(
     AstClone(Lhs),
     AstClone(TokOp),
     AstClone(Rhs));
-  ast->_FoldTemps = AstCloneVec(_FoldTemps);
-  return ast;
 }
 
 auto spp::asts::LogicalExpressionAst::ToString() const -> Str {
@@ -103,12 +100,12 @@ auto spp::asts::LogicalExpressionAst::IsLogicalOperator(
 
 auto spp::asts::LogicalExpressionAst::MarkCondition(
   ExpressionAst const &cond, CompilerMetaData &meta) -> void {
-  if (auto const *const logical = AsLogical(cond); logical != nullptr) { meta.Facts->Conditions.Mark(*logical); }
+  if (auto const *const logical = AsLogical(cond, meta); logical != nullptr) { meta.Facts->Conditions.Mark(*logical); }
 }
 
 auto spp::asts::LogicalExpressionAst::HeldWhenTrue(
   ExpressionAst const &cond, CompilerMetaData const &meta) -> Vec<analyse::scopes::VariableSymbol*> {
-  auto const *const logical = AsLogical(cond);
+  auto const *const logical = AsLogical(cond, meta);
   return logical != nullptr
     ? meta.Facts->Logicals.Of(*logical).HeldWhenTrue
     : Vec<analyse::scopes::VariableSymbol*>();
@@ -120,11 +117,23 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
 
   // A fold (".. and t") is the operator written between each element. One over
   // an open pack needs no check of the whole pack, as "BinaryExpressionAst" has:
-  // its elements are "Bool", so copied, and none can have been moved out.
-  operator_desugaring::ExpandFold(Lhs, *TokOp, Rhs, _FoldTemps, sm, meta);
+  // its elements are "Bool", so copied, and none can have been moved out. It,
+  // and a chain, are lowered to an operator over copies: this stays as written.
+  if (_IsFold() or _InnerOfChain() != nullptr) {
+    auto lhs = AstClone(Lhs);
+    auto rhs = AstClone(Rhs);
+    auto first = Vec<Shared<LetStatementInitializedAst>>();
+    operator_desugaring::ExpandFold(lhs, *TokOp, rhs, first, sm, meta);
+    common_errors::RequirePrimary(*lhs, sm);
+    common_errors::RequirePrimary(*rhs, sm);
+    const auto nested = MakeShared<LogicalExpressionAst>(std::move(lhs), AstClone(TokOp), std::move(rhs));
+    nested->_NestChainRight();
+    meta.Facts->Lowered.Set(*this, {nested, std::move(first)});
+    nested->Stage7_AnalyseSemantics(sm, meta);
+    return;
+  }
   common_errors::RequirePrimary(*Lhs, sm);
   common_errors::RequirePrimary(*Rhs, sm);
-  _NestChainRight();
 
   // An owned "Bool" each (a borrow is not one).
   const auto what = Str("\"") + TokOp->TokenData + "\" expression";
@@ -170,9 +179,12 @@ auto spp::asts::LogicalExpressionAst::_InRhsScope(
 }
 
 auto spp::asts::LogicalExpressionAst::_IsFold() const -> bool {
-  // As written, or expanded already over a temporary (a clone).
-  return not _FoldTemps.empty()
-    or Lhs->To<FoldExpressionAst>() != nullptr or Rhs->To<FoldExpressionAst>() != nullptr;
+  return Lhs->To<FoldExpressionAst>() != nullptr or Rhs->To<FoldExpressionAst>() != nullptr;
+}
+
+auto spp::asts::LogicalExpressionAst::_InnerOfChain() const -> LogicalExpressionAst* {
+  auto *const inner = Lhs->To<LogicalExpressionAst>();
+  return inner != nullptr and inner->TokOp->TokenType == TokOp->TokenType and not inner->_IsFold() ? inner : nullptr;
 }
 
 auto spp::asts::LogicalExpressionAst::_NestChainRight() -> void {
@@ -182,9 +194,7 @@ auto spp::asts::LogicalExpressionAst::_NestChainRight() -> void {
   // "is" bindings view lives to the end of the operand it is made
   // in ("RhsTemporaries"), and "c" can read them. A fold
   // (".. and t") is one operand: its "t" is not "c"'s to take.
-  while (true) {
-    auto *const inner = Lhs->To<LogicalExpressionAst>();
-    if (inner == nullptr or inner->TokOp->TokenType != TokOp->TokenType or inner->_IsFold()) { return; }
+  while (auto *const inner = _InnerOfChain()) {
     auto rhs = MakeUnique<LogicalExpressionAst>(std::move(inner->Rhs), std::move(TokOp), std::move(Rhs));
     TokOp = std::move(inner->TokOp);
     Lhs = std::move(inner->Lhs);
@@ -195,7 +205,10 @@ auto spp::asts::LogicalExpressionAst::_NestChainRight() -> void {
 auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  for (auto const &temp : _FoldTemps) { temp->Stage8_CheckMemory(sm, meta); }
+  if (meta.Facts->Lowered.Find(*this)) {
+    Ast::Stage8_CheckMemory(sm, meta);
+    return;
+  }
 
   // Both operands are checked, as at worst they both evaluate. The
   // right operand runs only when the left does not decide the
@@ -261,7 +274,7 @@ auto spp::asts::LogicalExpressionAst::_JoinShortCircuit(
 
 auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  for (auto const &temp : _FoldTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
+  if (meta.Facts->Lowered.Find(*this)) { return Ast::Stage11_CodeGen(sm, meta, ctx); }
 
   // The "and" and "or" operations cannot map from the function
   // as there is no function to map from. Instead, they have
@@ -344,7 +357,10 @@ auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
 
 auto spp::asts::LogicalExpressionAst::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  for (auto const &temp : _FoldTemps) { temp->EvaluateCompTime(sm, meta); }
+  if (meta.Facts->Lowered.Find(*this)) {
+    Ast::EvaluateCompTime(sm, meta);
+    return;
+  }
 
   // Do the short-circuiting at compile time by evaluating
   // the left-hand-side, and if it is true, and we are not
@@ -355,16 +371,10 @@ auto spp::asts::LogicalExpressionAst::EvaluateCompTime(
   if (runs_rhs) { _InRhsScope(sm, meta, [&] { Rhs->EvaluateCompTime(sm, meta); }); }
 }
 
-auto spp::asts::LogicalExpressionAst::InferType(
-  ScopeManager &, CompilerMetaData &) -> Shared<TypeAst> {
-  // Boolean by construction: both operands are required to be, and
-  // the result is one of them.
-  return generate::common_types_precompiled::BoolAt(PosStart());
-}
-
 auto spp::asts::LogicalExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &) -> TypeRef {
-  // Boolean by construction, as above.
+  // Boolean by construction: both operands are required to be, and
+  // the result is one of them.
   using generate::common_types_precompiled::BOOL;
   return TypeRef::Of(*BOOL, *sm.CurrentScope);
 }

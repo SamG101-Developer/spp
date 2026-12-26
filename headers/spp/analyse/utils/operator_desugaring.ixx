@@ -82,8 +82,8 @@ namespace spp::analyse::utils::operator_desugaring {
   };
 
   /// "expr" as an operator between two operands: an "and", an "or" or a binary
-  /// operator, before analysis or after it (a comparison chain is then the
-  /// "and" it was lowered to). None for any other expression.
+  /// operator, as written, so the last of a chain's. None for any other
+  /// expression.
   SPP_EXP_FUN auto OperationOf(
     ExpressionAst const &expr)
     -> Opt<Operation>;
@@ -111,24 +111,38 @@ namespace spp::analyse::utils::operator_desugaring {
     Unique<ExpressionAst> &lhs,
     TokenAst const &tok_op,
     Unique<ExpressionAst> &rhs,
-    Vec<Unique<LetStatementInitializedAst>> &temps,
+    Vec<Shared<LetStatementInitializedAst>> &temps,
     ScopeManager &sm,
     CompilerMetaData &meta)
     -> Opt<Fold>;
+
+  /// A chain of comparisons ("a < b < c"): its operands, and the operators
+  /// between them.
+  SPP_EXP_CLS struct ComparisonChain {
+    Vec<ExpressionAst const*> Operands;
+    Vec<TokenAst const*> Ops;
+  };
+
+  /// The chain "lhs op rhs" is, written left-nested ("((a < b) < c) < d"), or
+  /// none. A parenthesised comparison ("(a < b) < c") is an operand, not part
+  /// of the chain.
+  SPP_EXP_FUN auto ComparisonChainOf(
+    ExpressionAst const &lhs, TokenAst const &tok_op, ExpressionAst const &rhs)
+    -> Opt<ComparisonChain>;
 
   /// Lower a chain of comparisons ("a < b < c") into an "and" of
   /// its pairs, evaluated left to right and only as far as the
   /// chain is true, each operand once: the first two into "temps"
   /// (run before the chain), each later middle one bound in a
-  /// block of the "and" that reaches it. Null, with nothing
-  /// moved, for anything that is not a chain.
+  /// block of the "and" that reaches it. Null for anything that
+  /// is not a chain.
   SPP_EXP_FUN auto LowerComparisonChain(
-    Unique<ExpressionAst> &lhs,
+    ExpressionAst const &lhs,
     TokenAst const &tok_op,
-    Unique<ExpressionAst> &rhs,
+    ExpressionAst const &rhs,
     ScopeManager &sm,
     CompilerMetaData &meta,
-    Vec<Unique<LetStatementInitializedAst>> &temps)
+    Vec<Shared<LetStatementInitializedAst>> &temps)
     -> Unique<LogicalExpressionAst>;
 
   /// Convert the binary expression to the equivalent

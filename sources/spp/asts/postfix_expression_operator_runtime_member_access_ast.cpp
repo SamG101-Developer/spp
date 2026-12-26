@@ -201,7 +201,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
       auto access = Shared<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(
         std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name)));
       access->Stage7_AnalyseSemantics(sm, meta);
-      meta.Facts->Lowered.Set(*this, std::move(access));
+      meta.Facts->Lowered.Set(*this, {std::move(access)});
       return;
     }
     if (const auto try_op = AstAs<PostfixExpressionOperatorEarlyReturnAst>(Source.OriginalExpr); try_op != nullptr) {
@@ -252,7 +252,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen
   // value, so the lowered ast generates it: the forwarding call
   // it is applied to produces the borrow that is then indexed
   // into.
-  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return (*lowered)->Stage11_CodeGen(sm, meta, ctx); }
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return lowered->Node->Stage11_CodeGen(sm, meta, ctx); }
 
   // The value held in the field. Fields are never borrows (the second class borrow rules forbid storing one), so the
   // field's own lowered type is always the type held in the slot.
@@ -266,7 +266,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::FieldPtr(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
-    return codegen::LlvmPlaceAddr(**lowered, sm, meta, ctx);
+    return codegen::LlvmPlaceAddr(*lowered->Node, sm, meta, ctx);
   }
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
   const auto base_ptr = _EmitBasePtr(lhs_ref, sm, meta, ctx);
@@ -335,7 +335,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTim
   // A member reached by forwarding is resolved against the
   // forwarded-to value, which the rewritten access names.
   if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
-    (*lowered)->EvaluateCompTime(sm, meta);
+    lowered->Node->EvaluateCompTime(sm, meta);
     return;
   }
 
@@ -365,7 +365,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
   // side's arguments; a named field is its type's symbol,
   // where the field's type resolves.
   IMPORT_UTILS;
-  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return (*lowered)->InferTypeRef(sm, meta); }
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return lowered->Node->InferTypeRef(sm, meta); }
 
   // Numeric index access (for tuples), or an element of a
   // pack not yet bound to its tuple, which is typed as its
@@ -410,7 +410,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdReceiver(
   // The lhs of the rewritten access is the forwarding call
   // ("x.fwd_ref()") applied to the original lhs.
   const auto lowered = meta.Facts->Lowered.Find(*this);
-  return lowered ? (*lowered)->As<PostfixExpressionAst>()->Lhs->To<PostfixExpressionAst>() : nullptr;
+  return lowered ? lowered->Node->As<PostfixExpressionAst>()->Lhs->To<PostfixExpressionAst>() : nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ExprParts() const -> Vec<IdentifierAst*> {

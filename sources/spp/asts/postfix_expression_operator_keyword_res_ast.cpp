@@ -103,8 +103,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
   meta.Facts->Generators.Set(*this, gen);
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
-  meta.Facts->Lowered.Set(*this, operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), "send", AstClone(FnArgGroup), sm, meta, true));
+  meta.Facts->Lowered.Set(*this, {operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), "send", AstClone(FnArgGroup), sm, meta, true)});
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
@@ -197,7 +197,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
 
   // The argument (if any) is sent. The receiver is an argument of the mapped
   // ".send()" call too, and is not one of these.
-  const auto mapped_call = meta.Facts->Lowered.Of(*this)->As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>();
+  const auto mapped_call = meta.Facts->Lowered.Of(*this).Node->As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>();
   auto const &args = mapped_call->Passed().Args;
   const auto send_arg = genex::find_if(
     args, [&](auto const &x) { return not mapped_call->IsReceiverArg(*x, meta); });
@@ -213,12 +213,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   return codegen::EmitGenResume(
     llvm_handle, gen_ref, res_ref,
     send_arg != args.end() ? Opt<FuncRef<llvm::Value*()>>(send_value) : Nullopt, *this, sm, ctx);
-}
-
-auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // Not the ".send()" call's own type, which holds the yield.
-  return TypeAst::WithSourceSpanAt(InferTypeRef(sm, meta).AstIn(*sm.CurrentScope), *this);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferTypeRef(

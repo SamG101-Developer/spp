@@ -14,7 +14,6 @@ use_common(LogicalExpressionAst);
 use(spp::analyse::utils::body_facts, struct LogicalDrops);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
@@ -60,7 +59,7 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
 
   ~LogicalExpressionAst() override;
 
-  /// Expand a fold (".. and t"), then check both operands are "Bool". The right
+  /// Lower a fold (".. and t") or a chain, else check both operands are "Bool". The right
   /// operand of an "and" is analysed holding what the left one bound.
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -75,8 +74,6 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
   auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Always "Bool".
-  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   /// Do the substitution of the left and right side operators.
@@ -84,12 +81,12 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
-  /// The temporary a fold's operand is held in (".. and f()" reads each element
-  /// off one "f()"), run before the expression.
-  Vec<Unique<LetStatementInitializedAst>> _FoldTemps;
-
-  /// Whether this is a fold, as written or expanded.
+  /// Whether this is a fold (".. and t").
   SPP_ATTR_NODISCARD auto _IsFold() const -> bool;
+
+  /// The left operand, where it is the same operator ("a and b" in
+  /// "a and b and c"), so the two are a chain. Null otherwise.
+  SPP_ATTR_NODISCARD auto _InnerOfChain() const -> LogicalExpressionAst*;
 
   /// Nest a chain of one logical operator to the right ("a and b and c" as
   /// "a and (b and c)").

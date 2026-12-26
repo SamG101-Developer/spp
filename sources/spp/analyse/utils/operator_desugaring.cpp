@@ -80,7 +80,7 @@ namespace spp::analyse::utils::operator_desugaring {
   /// temporary (added to "temps"), which "operand" then names, as the fold
   /// reads an element off it per element.
   static auto BindFoldOperand(
-    Unique<ExpressionAst> &operand, Vec<Unique<LetStatementInitializedAst>> &temps,
+    Unique<ExpressionAst> &operand, Vec<Shared<LetStatementInitializedAst>> &temps,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// A fold's tuple or pack operand ("t" in ".. + t" or "t + ..") bound and
@@ -90,12 +90,12 @@ namespace spp::analyse::utils::operator_desugaring {
   /// open pack gives three, and is recorded in "fold".
   static auto FoldElements(
     Unique<ExpressionAst> &tuple, Ast const &tok, Fold &fold,
-    Vec<Unique<LetStatementInitializedAst>> &temps, ScopeManager &sm,
+    Vec<Shared<LetStatementInitializedAst>> &temps, ScopeManager &sm,
     CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>>;
 }
 
 auto spp::analyse::utils::operator_desugaring::BindFoldOperand(
-  Unique<ExpressionAst> &operand, Vec<Unique<LetStatementInitializedAst>> &temps, ScopeManager &sm,
+  Unique<ExpressionAst> &operand, Vec<Shared<LetStatementInitializedAst>> &temps, ScopeManager &sm,
   CompilerMetaData &meta) -> void {
   // Each element is read off it, so it is evaluated once ("HoistOnce"): a place where it is, anything else into a
   // temporary.
@@ -111,7 +111,7 @@ auto spp::analyse::utils::operator_desugaring::BindFoldOperand(
 }
 
 auto spp::analyse::utils::operator_desugaring::FoldElements(
-  Unique<ExpressionAst> &tuple, Ast const &tok, Fold &fold, Vec<Unique<LetStatementInitializedAst>> &temps,
+  Unique<ExpressionAst> &tuple, Ast const &tok, Fold &fold, Vec<Shared<LetStatementInitializedAst>> &temps,
   ScopeManager &sm, CompilerMetaData &meta)
   -> Vec<Unique<ExpressionAst>> {
   IMPORT_UTILS;
@@ -188,13 +188,12 @@ auto spp::analyse::utils::operator_desugaring::OperationOf(
   }
   auto const *const binary = expr.To<BinaryExpressionAst>();
   if (binary == nullptr) { return Nullopt; }
-  if (auto const *const chain = binary->LoweredChain(); chain != nullptr) { return OperationOf(*chain); }
   return Operation{.Op = binary->TokOp->TokenType, .Lhs = *binary->Lhs, .Rhs = *binary->Rhs};
 }
 
 auto spp::analyse::utils::operator_desugaring::ExpandFold(
   Unique<ExpressionAst> &lhs, TokenAst const &tok_op, Unique<ExpressionAst> &rhs,
-  Vec<Unique<LetStatementInitializedAst>> &temps, ScopeManager &sm, CompilerMetaData &meta) -> Opt<Fold> {
+  Vec<Shared<LetStatementInitializedAst>> &temps, ScopeManager &sm, CompilerMetaData &meta) -> Opt<Fold> {
   auto fold = Fold();
   fold.FromLeft = lhs->To<FoldExpressionAst>() != nullptr;
   if (not fold.FromLeft and rhs->To<FoldExpressionAst>() == nullptr) { return Nullopt; }
@@ -222,29 +221,34 @@ auto spp::analyse::utils::operator_desugaring::ExpandFold(
   return fold;
 }
 
-auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
-  Unique<ExpressionAst> &lhs, TokenAst const &tok_op, Unique<ExpressionAst> &rhs, ScopeManager &sm,
-  CompilerMetaData &meta, Vec<Unique<LetStatementInitializedAst>> &temps)
-  -> Unique<LogicalExpressionAst> {
-  // The chain written left-nested ("((a < b) < c) < d"), as operands and the operators between them. A parenthesised
-  // comparison ("(a < b) < c") is an operand, not part of the chain.
+auto spp::analyse::utils::operator_desugaring::ComparisonChainOf(
+  ExpressionAst const &lhs, TokenAst const &tok_op, ExpressionAst const &rhs) -> Opt<ComparisonChain> {
   const auto is_cmp = [](TokenAst const &op) { return genex::contains(kBinComparisonOps, op.TokenType); };
-  auto const *const first = lhs->To<BinaryExpressionAst>();
-  if (first == nullptr or not is_cmp(tok_op) or not is_cmp(*first->TokOp)) { return nullptr; }
-  auto operands = Vec<Unique<ExpressionAst>>();
-  auto ops = Vec<Unique<TokenAst>>();
-  operands.emplace_back(std::move(rhs));
-  ops.emplace_back(AstClone(&tok_op));
-  auto left = std::move(lhs);
-  for (auto *link = left->To<BinaryExpressionAst>(); link != nullptr and is_cmp(*link->TokOp);
-    link = left->To<BinaryExpressionAst>()) {
-    operands.emplace_back(std::move(link->Rhs));
-    ops.emplace_back(std::move(link->TokOp));
-    left = Unique<ExpressionAst>(std::move(link->Lhs));
+  auto const *link = lhs.To<BinaryExpressionAst>();
+  if (link == nullptr or not is_cmp(tok_op) or not is_cmp(*link->TokOp)) { return Nullopt; }
+  auto chain = ComparisonChain{.Operands = {&rhs}, .Ops = {&tok_op}};
+  auto const *left = &lhs;
+  for (; link != nullptr and is_cmp(*link->TokOp); link = left->To<BinaryExpressionAst>()) {
+    chain.Operands.emplace_back(link->Rhs.get());
+    chain.Ops.emplace_back(link->TokOp.get());
+    left = link->Lhs.get();
   }
-  operands.emplace_back(std::move(left));
-  operands | genex::actions::reverse;
-  ops | genex::actions::reverse;
+  chain.Operands.emplace_back(left);
+  chain.Operands | genex::actions::reverse;
+  chain.Ops | genex::actions::reverse;
+  return chain;
+}
+
+auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
+  ExpressionAst const &lhs, TokenAst const &tok_op, ExpressionAst const &rhs, ScopeManager &sm,
+  CompilerMetaData &meta, Vec<Shared<LetStatementInitializedAst>> &temps)
+  -> Unique<LogicalExpressionAst> {
+  const auto chain = ComparisonChainOf(lhs, tok_op, rhs);
+  if (not chain.has_value()) { return nullptr; }
+  auto const &ops = chain->Ops;
+  auto operands = chain->Operands
+    | genex::views::transform([](auto const *operand) { return AstClone(operand); })
+    | genex::to<Vec>();
 
   // Each middle operand is read by the two comparisons beside it, so it is evaluated once, into a name; a place
   // already is one. Evaluated in order and only as far as the chain is true, as an "and" would: the first two before
@@ -256,7 +260,7 @@ auto spp::analyse::utils::operator_desugaring::LowerComparisonChain(
     return not expr_utils::IsPlace(*operands[k], *sm.CurrentScope);
   };
   const auto cmp = [&](Unique<ExpressionAst> &&l, const std::size_t k, Unique<ExpressionAst> &&r) {
-    return MakeUnique<BinaryExpressionAst>(std::move(l), std::move(ops[k]), std::move(r));
+    return MakeUnique<BinaryExpressionAst>(std::move(l), AstClone(ops[k]), std::move(r));
   };
   const auto and_of = [](Unique<ExpressionAst> &&l, Unique<ExpressionAst> &&r) {
     const auto pos = l->PosStart();

@@ -20,6 +20,8 @@ use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionPrototypeAst);
+use(spp::asts, struct IdentifierAst);
+use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::utils::body_facts, struct AssignmentDrops);
 use(spp::analyse::utils::body_facts, struct BlockDrops);
@@ -30,7 +32,9 @@ use(spp::analyse::utils::body_facts, struct IndirectCall);
 use(spp::analyse::utils::body_facts, struct JumpDrops);
 use(spp::analyse::utils::body_facts, struct LogicalDrops);
 use(spp::analyse::utils::body_facts, struct LoopDrops);
+use(spp::analyse::utils::body_facts, struct LoweredNode);
 use(spp::analyse::utils::body_facts, class NodeSet);
+use(spp::analyse::utils::body_facts, struct OpenFold);
 use(spp::analyse::utils::body_facts, struct ResolvedCall);
 use(spp::analyse::utils::body_facts, struct ResolvedCase);
 use(spp::analyse::utils::body_facts, struct ResolvedClosure);
@@ -227,6 +231,27 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedClosure {
   Shared<TypeAst> Type = nullptr;
 };
 
+/// What a node written as another was lowered to in stage 7.
+SPP_EXP_CLS struct spp::analyse::utils::body_facts::LoweredNode {
+  /// The other node, analysed ("a.index_ref(i)" for "a[i]").
+  Shared<asts::ExpressionAst> Node;
+
+  /// The hidden "let"s run before it, in order: each holds an operand it
+  /// reads more than once, or that runs first, or that has to outlive it
+  /// ("$is"). They are where the node stands, not in a block of its own.
+  Vec<Shared<asts::LetStatementInitializedAst>> First = {};
+};
+
+/// A fold over a template's open pack, or a value of an open tuple
+/// (".. + xs"). It is checked on three elements, and uses the whole.
+SPP_EXP_CLS struct spp::analyse::utils::body_facts::OpenFold {
+  Shared<asts::IdentifierAst> Pack;
+
+  /// Whether folding it moves its elements: each is neither copied nor a
+  /// borrow.
+  bool Moves = false;
+};
+
 /// The facts of one body: a function's (each instantiation has its
 /// own), closures in it included. Reached through
 /// "CompilerMetaData::Facts".
@@ -259,10 +284,17 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// resumes.
   FactTable<scopes::TypeRef> Generators;
 
-  /// What a node written as another was lowered to in stage 7 ("a[i]"
-  /// to "a.index_ref(i)"), analysed: the later stages and type queries
-  /// go to it, from the defaults on "Ast" and "TypeInferrableAst".
-  FactTable<Shared<asts::ExpressionAst>> Lowered;
+  /// What a node written as another was lowered to ("a[i]" to
+  /// "a.index_ref(i)"): the later stages and type queries go to it, from
+  /// the defaults on "Ast" and "TypeInferrableAst".
+  FactTable<LoweredNode> Lowered;
+  FactTable<OpenFold> OpenFolds;
+
+  /// What an "is" binds where it matched (its pattern's names, and the
+  /// subject narrowed by it), as views of the subject, for what it leads
+  /// into to declare: an "and"'s right operand, a body
+  /// ("expr_utils::BoundWhenTrue").
+  FactTable<Vec<Shared<scopes::VariableSymbol>>> Bound;
 
   /// The subject an object pattern narrows, and it narrowed.
   FactTable<destructure_utils::NarrowedSubject> Narrowed;

@@ -108,8 +108,8 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::Stage7_AnalyseSemantics(
   auto args = Vec<Unique<ExpressionAst>>();
   if (ExprLBound != nullptr) { args.emplace_back(AstClone(ExprLBound)); }
   if (ExprRBound != nullptr) { args.emplace_back(AstClone(ExprRBound)); }
-  meta.Facts->Lowered.Set(*this, operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), func_name, std::move(args), sm, meta));
+  meta.Facts->Lowered.Set(*this, {operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), func_name, std::move(args), sm, meta)});
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::ReadExpr(

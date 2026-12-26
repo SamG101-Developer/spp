@@ -109,7 +109,7 @@ auto spp::analyse::utils::expr_utils::ExpandTupleSpread(
 
 auto spp::analyse::utils::expr_utils::BoundWhenTrue(
   ExpressionAst const &cond, CompilerMetaData const &meta) -> Vec<Shared<VariableSymbol>> {
-  if (auto const *const is_expr = cond.To<asts::IsExpressionAst>(); is_expr != nullptr) { return is_expr->Bound(meta); }
+  if (auto const *const is_expr = cond.To<asts::IsExpressionAst>(); is_expr != nullptr) { return meta.Facts->Bound.Of(*is_expr); }
   if (auto const *const paren = cond.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
     return BoundWhenTrue(*paren->Expr, meta);
   }

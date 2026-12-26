@@ -19,6 +19,7 @@ import spp.analyse.utils.type_resolution;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
+import spp.asts.binary_expression_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.float_literal_ast;
@@ -57,6 +58,7 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, AstCloneShared);
+use_alias(spp::asts, BinaryExpressionAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, PostfixExpressionAst);
@@ -422,6 +424,24 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
       return RawCompKey(*value, scope);
     }
     return CompKey::OfParam(var->ParamId());
+  }
+
+  // A chain of comparisons is the "and" of its pairs, as it is
+  // lowered: "a < b < c" is "a < b and b < c".
+  if (auto const *const binary = expr.To<BinaryExpressionAst>(); binary != nullptr) {
+    if (const auto chain = utils::operator_desugaring::ComparisonChainOf(*binary->Lhs, *binary->TokOp, *binary->Rhs)) {
+      const auto operand_ids = chain->Operands
+        | genex::views::transform([&scope](auto const *operand) { return InternCompKey(RawCompKey(*operand, scope)); })
+        | genex::to<Vec>();
+      const auto pair = [&](const std::size_t k) {
+        return FoldOrOp(spp::lex::TokToString(chain->Ops[k]->TokenType), operand_ids[k], operand_ids[k + 1]);
+      };
+      auto key = pair(chain->Ops.size() - 1);
+      for (auto k = chain->Ops.size() - 1; k > 0; --k) {
+        key = FoldOrOp("and", InternCompKey(pair(k - 1)), InternCompKey(std::move(key)));
+      }
+      return key;
+    }
   }
 
   // Create a node for a binary expression, creating nodes

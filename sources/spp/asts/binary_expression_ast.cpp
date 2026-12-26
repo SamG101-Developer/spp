@@ -51,8 +51,7 @@ spp::asts::BinaryExpressionAst::BinaryExpressionAst(
   decltype(Rhs) &&rhs) :
   Lhs(std::move(lhs)),
   TokOp(std::move(tok_op)),
-  Rhs(std::move(rhs)),
-  _MappedChain(nullptr) {
+  Rhs(std::move(rhs)) {
 }
 
 spp::asts::BinaryExpressionAst::~BinaryExpressionAst() = default;
@@ -69,15 +68,10 @@ auto spp::asts::BinaryExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::BinaryExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<BinaryExpressionAst>(
+  return MakeUnique<BinaryExpressionAst>(
     AstClone(Lhs),
     AstClone(TokOp),
     AstClone(Rhs));
-  ast->_MappedChain = _MappedChain;
-  ast->_ChainTemps = AstCloneVec(_ChainTemps);
-  ast->_OpenPack = AstClone(_OpenPack);
-  ast->_OpenPackMoves = _OpenPackMoves;
-  return ast;
 }
 
 auto spp::asts::BinaryExpressionAst::ToString() const -> Str {
@@ -89,16 +83,13 @@ auto spp::asts::BinaryExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::BinaryExpressionAst::LoweredChain() const -> LogicalExpressionAst* {
-  return _MappedChain.get();
-}
-
 auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  const auto lower_to = [&](Shared<ExpressionAst> lowered) {
-    meta.Facts->Lowered.Set(*this, lowered);
-    lowered->Stage7_AnalyseSemantics(sm, meta);
+  auto first = Vec<Shared<LetStatementInitializedAst>>();
+  const auto lower_to = [&](Shared<ExpressionAst> node) {
+    meta.Facts->Lowered.Set(*this, {node, std::move(first)});
+    node->Stage7_AnalyseSemantics(sm, meta);
   };
 
   // What this is lowered to takes copies of the operands, which stay as written.
@@ -106,10 +97,9 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   auto rhs = AstClone(Rhs);
 
   // Write a fold (".. + t") out as the operator between each element.
-  auto fold = operator_desugaring::ExpandFold(lhs, *TokOp, rhs, _ChainTemps, sm, meta);
-  if (fold.has_value()) {
-    _OpenPack = std::move(fold->OpenPack);
-    _OpenPackMoves = fold->OpenPackMoves;
+  auto fold = operator_desugaring::ExpandFold(lhs, *TokOp, rhs, first, sm, meta);
+  if (fold.has_value() and fold->OpenPack != nullptr) {
+    meta.Facts->OpenFolds.Set(*this, {std::move(fold->OpenPack), fold->OpenPackMoves});
   }
 
   // A fold of an arithmetic operator is a call per pair; one of a comparison is
@@ -117,7 +107,7 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   const auto is_comparison = genex::contains(operator_desugaring::kBinComparisonOps, TokOp->TokenType);
   if (fold.has_value() and not is_comparison) {
     lower_to(operator_desugaring::ConvertBinExprToFnCall(*this, std::move(lhs), std::move(rhs)));
-    if (_OpenPack != nullptr) { _CheckOpenPackFold(fold->FromLeft, sm, meta); }
+    if (const auto open = meta.Facts->OpenFolds.Find(*this)) { _CheckOpenPackFold(*open->Pack, fold->FromLeft, sm, meta); }
     return;
   }
 
@@ -126,30 +116,30 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   // no place is bound first, so the place's borrow is taken after it.
   if (operator_desugaring::kBinMethods.at(TokOp->TokenType).ends_with("_assign")) {
     if (auto hoisted = expr_utils::HoistOnce(*rhs, "$assign", sm, meta); hoisted.Let != nullptr) {
-      _ChainTemps.emplace_back(std::move(hoisted.Let));
+      first.emplace_back(std::move(hoisted.Let));
       rhs = AstClone(hoisted.Name);
     }
   }
 
   // A chain of comparisons ("a < b < c", or a comparison's fold) is an "and" of
   // its pairs, run left to right and only as far as it is true.
-  _MappedChain = operator_desugaring::LowerComparisonChain(lhs, *TokOp, rhs, sm, meta, _ChainTemps);
-  if (_MappedChain != nullptr) {
-    lower_to(_MappedChain);
+  if (auto chain = operator_desugaring::LowerComparisonChain(*lhs, *TokOp, *rhs, sm, meta, first); chain != nullptr) {
+    lower_to(std::move(chain));
     return;
   }
 
-  // Standard non-folding binary expression.
+  // Any other is a call: "1 + 2" is "1.add(2)", that is "S32::add(1, 2)",
+  // which inlines to the one instruction ("std::intrinsics::add").
   common_errors::RequirePrimary(*lhs, sm);
   common_errors::RequirePrimary(*rhs, sm);
   lower_to(operator_desugaring::ConvertBinExprToFnCall(*this, std::move(lhs), std::move(rhs)));
 }
 
 auto spp::asts::BinaryExpressionAst::_CheckOpenPackFold(
-  const bool from_left, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IdentifierAst const &pack, const bool from_left, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // A fold of fewer than two is the call's to reject.
-  const auto element = [&](const std::size_t i) { return expr_utils::ElementAccess(*_OpenPack, i); };
+  const auto element = [&](const std::size_t i) { return expr_utils::ElementAccess(pack, i); };
   auto two = from_left
     ? MakeUnique<BinaryExpressionAst>(element(0), AstClone(TokOp), element(1))
     : MakeUnique<BinaryExpressionAst>(element(1), AstClone(TokOp), element(2));
@@ -166,62 +156,34 @@ auto spp::asts::BinaryExpressionAst::_CheckOpenPackFold(
 auto spp::asts::BinaryExpressionAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Run memory analysis on the temporary materialized
-  // comparison chain values.
-  for (auto const &temp : _ChainTemps) { temp->Stage8_CheckMemory(sm, meta); }
+  const auto open = meta.Facts->OpenFolds.Find(*this);
+  if (not open) {
+    Ast::Stage8_CheckMemory(sm, meta);
+    return;
+  }
 
   // A fold over a template's open pack uses the whole pack, of whatever length,
   // not just the three elements it is checked on: it must hold every element
   // first, and has moved them all after, unless each is copied or (a chain of
   // comparisons) borrowed.
-  const auto borrows = _MappedChain != nullptr;
-  if (_OpenPack != nullptr) {
-    const auto dest = borrows ? mem_utils::MoveDest::kStaysInFrame : mem_utils::MoveDest::kEscapes;
-    mem_utils::ValidateSymbolMemory(
-      *_OpenPack, *this, sm, meta, {.CheckMoveFromBorrowedCtx = not borrows, .MarkMoves = false, .Dest = dest});
-  }
-  Ast::Stage8_CheckMemory(sm, meta);
-  if (_OpenPack != nullptr and _OpenPackMoves and not borrows) {
-    auto *const held = sm.CurrentScope->FindVarSymbol(FromPtr(_OpenPack.get()));
+  auto const &lowered = meta.Facts->Lowered.Of(*this);
+  for (auto const &let : lowered.First) { let->Stage8_CheckMemory(sm, meta); }
+  const auto borrows = lowered.Node->To<LogicalExpressionAst>() != nullptr;
+  const auto dest = borrows ? mem_utils::MoveDest::kStaysInFrame : mem_utils::MoveDest::kEscapes;
+  mem_utils::ValidateSymbolMemory(
+    *open->Pack, *this, sm, meta, {.CheckMoveFromBorrowedCtx = not borrows, .MarkMoves = false, .Dest = dest});
+  lowered.Node->Stage8_CheckMemory(sm, meta);
+  if (open->Moves and not borrows) {
+    auto *const held = sm.CurrentScope->FindVarSymbol(FromPtr(open->Pack.get()));
     memory_state::StateOf(*sm.CurrentScope, *held).MovedBy(*this);
   }
-}
-
-auto spp::asts::BinaryExpressionAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Forward the code generation to the mapped function. The common
-  // expressions like "1 + 2" follow these steps:
-  // |- 1 + 2
-  // |- 1.add(2)
-  // |- S32::add(self=1, that=2) [inlined]
-  //    |- std::intrinsics::add(1, 2) [inlined]
-  //    |- ctx.Builder.CreateAdd(a, b)
-  //    |- add #1 #2
-  // This allows the optimal instruction to be used, whilst maintaining
-  // the uniform function processing for all operations in s++.
-
-  // Run codegen on the temporary materialized comparison
-  // chain values.
-  for (auto const &temp : _ChainTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
-
-  return Ast::Stage11_CodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::BinaryExpressionAst::EvaluateCompTime(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Run comptime resolution on the temporary materialized
-  // comparison chain values (checks validity).
-  for (auto const &temp : _ChainTemps) { temp->EvaluateCompTime(sm, meta); }
-
-  // Forward the compile-time resolution.
-  Ast::EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::BinaryExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   using analyse::utils::operator_desugaring::kBinComparisonOps;
   using generate::common_types_precompiled::BOOL;
-  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return (*lowered)->InferTypeRef(sm, meta); }
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return lowered->Node->InferTypeRef(sm, meta); }
 
   // Not yet analysed (a comp argument waits for the sup scopes its
   // operator is resolved through): a comparison is boolean, and
@@ -233,7 +195,6 @@ auto spp::asts::BinaryExpressionAst::InferTypeRef(
 
 auto spp::asts::BinaryExpressionAst::ReadExpr(
   ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  if (_MappedChain != nullptr) { return _MappedChain->ReadExpr(sub); }
   // Both operands are expressions.
   return MakeShared<BinaryExpressionAst>(
     AstClone(Lhs->ReadExpr(sub)),

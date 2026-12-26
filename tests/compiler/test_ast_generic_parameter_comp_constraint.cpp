@@ -1748,3 +1748,56 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
   fun f() -> Void { let x = X[32_u32]::from(X[64_u32]()) }
 )");
+
+// A chain of comparisons is keyed as the "and" of its pairs, analysed or not ("ComparisonChainOf"). It was keyed as
+// "(a < b) < c", a "Bool" against a number.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_valid_value_within_a_chain, R"(
+  fun g[cmp n: USize and 0_uz < n < 4_uz](x: Arr[U8, n]) -> USize { ret n }
+  fun f() -> Void { let x = g([1_u8, 2_u8]) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_invalid_value_outside_a_chain,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun g[cmp n: USize and 0_uz < n < 2_uz](x: Arr[U8, n]) -> USize { ret n }
+  fun f() -> Void { let x = g([1_u8, 2_u8]) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_valid_chain_is_narrower_than_one_of_its_pairs, R"(
+  cls X[cmp w: U32] { }
+  sup [cmp a: U32, cmp b: U32 and 0_u32 < b < 100_u32] X[a] ext std::cast::From[X[b]] {
+    fun from(that: X[b]) -> Self { ret X[a]() }
+  }
+  sup [cmp a: U32, cmp b: U32 and b < 100_u32] X[a] ext std::cast::From[X[b]] {
+    fun from(that: X[b]) -> Self { ret X[a]() }
+  }
+
+  fun f() -> Void { let x = X[32_u32]::from(X[64_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_valid_chain_as_a_comp_argument, R"(
+  cls W[cmp b: Bool] { }
+  fun g[cmp n: USize](x: W[1_uz < n < 5_uz], y: Arr[U8, n]) -> Void { }
+  fun made() -> W[1_u32 < 2_u32 < 1_u32] { ret W[false]() }
+
+  fun f() -> Void {
+    g(W[true](), [1_u8, 2_u8])
+    let a: W[false] = made()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_invalid_chain_as_a_comp_argument_of_another_value,
+  SppTypeMismatchError, R"(
+  cls W[cmp b: Bool] { }
+  fun made() -> W[1_u32 < 2_u32 < 1_u32] { ret W[false]() }
+  fun f() -> Void { let a: W[true] = made() }
+)");

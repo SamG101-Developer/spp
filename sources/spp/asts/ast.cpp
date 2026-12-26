@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.utils.body_facts;
 import spp.asts.expression_ast;
+import spp.asts.let_statement_initialized_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.codegen.llvm_ctx;
 import spp.utils.ice;
@@ -114,19 +115,25 @@ auto spp::asts::Ast::_ScopeSlot() -> Scope** {
 
 auto spp::asts::Ast::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { (*lowered)->Stage8_CheckMemory(sm, meta); }
+  const auto lowered = meta.Facts->Lowered.Find(*this);
+  if (not lowered) { return; }
+  for (auto const &let : lowered->First) { let->Stage8_CheckMemory(sm, meta); }
+  lowered->Node->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::Ast::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   const auto lowered = meta.Facts->Lowered.Find(*this);
-  return lowered ? (*lowered)->Stage11_CodeGen(sm, meta, ctx) : nullptr;
+  if (not lowered) { return nullptr; }
+  for (auto const &let : lowered->First) { let->Stage11_CodeGen(sm, meta, ctx); }
+  return lowered->Node->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::Ast::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
-    (*lowered)->EvaluateCompTime(sm, meta);
+    for (auto const &let : lowered->First) { let->EvaluateCompTime(sm, meta); }
+    lowered->Node->EvaluateCompTime(sm, meta);
     return;
   }
 

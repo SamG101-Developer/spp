@@ -4,10 +4,6 @@ AnnotationAst._Target D
 ArrayLiteralRepeatedElementAst.Size T
 Ast._Ctx D
 Ast._NodeId K
-BinaryExpressionAst._ChainTemps L
-BinaryExpressionAst._MappedChain L
-BinaryExpressionAst._OpenPack L
-BinaryExpressionAst._OpenPackMoves T
 CaseExpressionAst.LoweredFromIsExpr L
 CaseExpressionAst.ValueDiscarded U
 CaseExpressionAst._Subject L
@@ -93,9 +89,6 @@ InnerScopeExpressionAst.ValueDiscarded U
 InnerScopeExpressionAst._BoundOnEntry S
 IntegerLiteralAst.Type K
 IntegerLiteralAst._ApVal K
-IsExpressionAst._Bound S
-IsExpressionAst._MappedFn L
-IsExpressionAst._SubjectLet L
 LetStatementUninitializedAst.DeclaresParameter L
 LocalVariableAst._FromCasePattern L
 LocalVariableDestructureAst._CondLet L
@@ -103,7 +96,6 @@ LocalVariableDestructureAst._NewAsts L
 LocalVariableDestructureAst._TmpName L
 LocalVariableSingleIdentifierAst.DeclareIn S
 LocalVariableSingleIdentifierAst._Symbol S
-LogicalExpressionAst._FoldTemps L
 LoopConditionalExpressionAst.EndsWithLoop L
 LoopConditionalExpressionAst.LoweredFrom L
 LoopExpressionAst.ValueDiscarded U

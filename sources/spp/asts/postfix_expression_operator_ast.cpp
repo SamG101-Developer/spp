@@ -29,7 +29,7 @@ auto spp::asts::PostfixExpressionOperatorAst::OnceFrame(
   CompilerMetaData const &meta) const -> IdentifierAst const* {
   // The frame of the call it was lowered to, if it was.
   const auto lowered = meta.Facts->Lowered.Find(*this);
-  auto const *const call = lowered ? (*lowered)->To<PostfixExpressionAst>() : nullptr;
+  auto const *const call = lowered ? lowered->Node->To<PostfixExpressionAst>() : nullptr;
   return call != nullptr ? call->Op->OnceFrame(meta) : nullptr;
 }
 

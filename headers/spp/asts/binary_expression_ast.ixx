@@ -13,7 +13,6 @@ use_common(BinaryExpressionAst);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct LogicalExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -37,10 +36,6 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   /// The right-hand-side value.
   Unique<ExpressionAst> Rhs;
 
-  /// The "and" a chain of comparisons ("a < b < c") was lowered to by Stage 7.
-  /// Null for anything else.
-  SPP_ATTR_NODISCARD auto LoweredChain() const -> LogicalExpressionAst*;
-
   BinaryExpressionAst(
     decltype(Lhs) &&lhs,
     decltype(TokOp) &&tok_op,
@@ -55,13 +50,6 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   /// Run the memory check through what this was lowered to.
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Forward the codegen into what this was lowered to.
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  /// Resolve the binary operator at compile time, through what this was lowered
-  /// to (a mapped function must be "cmp").
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   /// The type of what this was lowered to; before then, what it will be.
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
@@ -71,30 +59,9 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
-  /// See "LoweredChain". What "BodyFacts::Lowered" holds, kept here as a comp
-  /// key reads it without them.
-  Shared<LogicalExpressionAst> _MappedChain;
-
-  /// Temporaries run before the expression, in order, holding an operand that
-  /// is read more than once or has to run first, like a chain's first pair
-  /// ("f() < g() < h" must bind "f()" and "g()"), a fold's tuple operand
-  /// (".. + f()" reads each element off one "f()"), and a compound assignment's
-  /// value ("x += f()" runs "f()" before taking "&mut x").
-  Vec<Unique<LetStatementInitializedAst>> _ChainTemps;
-
-  /// A template's open pack, or value of an open tuple, this fold is over
-  /// (".. + xs"): checked on three elements, the type holding for any length
-  /// ("_FoldElements"), and used whole by the memory checks, not element by
-  /// element.
-  Unique<IdentifierAst> _OpenPack;
-
-  /// Whether folding "_OpenPack" moves its elements: each is neither copied nor
-  /// a borrow.
-  bool _OpenPackMoves = false;
-
   /// An open pack's fold of three elements is only the type of every fold of
   /// three or more if the fold of two has it too: each element more is then the
   /// same step again.
   auto _CheckOpenPackFold(
-    bool from_left, ScopeManager &sm, CompilerMetaData &meta) -> void;
+    IdentifierAst const &pack, bool from_left, ScopeManager &sm, CompilerMetaData &meta) -> void;
 };

@@ -22,15 +22,12 @@ spp::asts::mixins::TypeInferrableAst::~TypeInferrableAst() = default;
 
 auto spp::asts::mixins::TypeInferrableAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  return meta.Facts->Lowered.Of(dynamic_cast<Ast const&>(*this))->InferTypeRef(sm, meta);
+  return meta.Facts->Lowered.Of(dynamic_cast<Ast const&>(*this)).Node->InferTypeRef(sm, meta);
 }
 
 auto spp::asts::mixins::TypeInferrableAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   const auto site = dynamic_cast<Ast const*>(this);
-  if (site != nullptr) {
-    if (const auto lowered = meta.Facts->Lowered.Find(*site)) { return (*lowered)->InferType(sm, meta); }
-  }
 
   // The resolved type's name, placed at this expression rather
   // than where its class is declared, so a message pointing at

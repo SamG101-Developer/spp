@@ -388,7 +388,12 @@ auto spp::asts::GenericParameterAst::Stage4_ResolveDeclarations(
       AtomsOf(*CompConstraint, atoms);
       _CompConstraints->clear();
       for (auto const *const atom : atoms) {
-        _CompConstraints->emplace_back(CompConstraintAtom{.Written = atom, .Id = sm.CurrentScope->CompIdOf(*atom)});
+        // A chain ("0_uz < n < 4_uz") is one expression and an atom per pair: the "and" of them is its key.
+        auto id = sm.CurrentScope->CompIdOf(*atom);
+        for (; id->Kind == analyse::scopes::CompKey::Part::Op and id->Text == "and"; id = id->Kids[1]) {
+          _CompConstraints->emplace_back(CompConstraintAtom{.Written = atom, .Id = id->Kids[0]});
+        }
+        _CompConstraints->emplace_back(CompConstraintAtom{.Written = atom, .Id = id});
       }
     }
   }

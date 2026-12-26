@@ -88,8 +88,8 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::Stage7_AnalyseSemantics(
   operator_desugaring::CheckIndexable(*this, *Lhs, sm, meta);
   auto args = Vec<Unique<ExpressionAst>>();
   args.emplace_back(AstClone(Expr));
-  meta.Facts->Lowered.Set(*this, operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), TokMut != nullptr ? "index_mut" : "index_ref", std::move(args), sm, meta));
+  meta.Facts->Lowered.Set(*this, {operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), TokMut != nullptr ? "index_mut" : "index_ref", std::move(args), sm, meta)});
 }
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::ReadExpr(

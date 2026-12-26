@@ -23,6 +23,7 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
 - **An instance's parameters have none:** they are copied from the template, not analysed again, and the template's
   facts are in its own terms (`T`). A pattern in one would need some, so it moves into the body ([[param-patterns-are-lets]]).
 - **A node written as another** (`a[i]` as `a.index_ref(i)`) records what it was lowered to in `Lowered`, in stage 7,
+  with the hidden `let`s run before it (`LoweredNode::First`),
   and overrides none of the later stages or type queries: the defaults on `Ast`, `TypeInferrableAst` and
   `PostfixExpressionOperatorAst` (`WalksOperand`, `OnceFrame`) go to it. `InferTypeRef` is no longer pure for this, so
   a new expression that forgets it compiles, and is an ICE when asked its type.
