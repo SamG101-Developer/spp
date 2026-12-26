@@ -23,6 +23,10 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
   facts made at stage 7 lost what its destructure's hidden `let`s recorded (an ICE in codegen, run on `f8980cd1`).
 - **An instance's parameters have none:** they are copied from the template, not analysed again, and the template's
   facts are in its own terms (`T`). A reader that can meet one uses `Find` (`Slots`).
+- **A node written as another** (`a[i]` as `a.index_ref(i)`) records what it was lowered to in `Lowered`, in stage 7,
+  and overrides none of the later stages or type queries: the defaults on `Ast`, `TypeInferrableAst` and
+  `PostfixExpressionOperatorAst` (`WalksOperand`, `OnceFrame`) go to it. `InferTypeRef` is no longer pure for this, so
+  a new expression that forgets it compiles, and is an ICE when asked its type.
 - **A node made at codegen** has no fact unless it is given one (`fn_impls::YieldWith`).
 
 **Why:** a fact on the node has to be copied by hand in `Clone()`, and which ones are has drifted

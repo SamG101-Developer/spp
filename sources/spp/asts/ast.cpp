@@ -7,6 +7,10 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.utils.body_facts;
+import spp.asts.expression_ast;
+import spp.asts.meta.compiler_meta_data;
+import spp.codegen.llvm_ctx;
 import spp.utils.ice;
 import spp.utils.stats;
 import std;
@@ -15,6 +19,7 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
   /// Whether an "AstDuplicate" is cloning ("DuplicateGuard").
@@ -107,8 +112,24 @@ auto spp::asts::Ast::_ScopeSlot() -> Scope** {
   return nullptr;
 }
 
+auto spp::asts::Ast::Stage8_CheckMemory(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { (*lowered)->Stage8_CheckMemory(sm, meta); }
+}
+
+auto spp::asts::Ast::Stage11_CodeGen(
+  ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
+  const auto lowered = meta.Facts->Lowered.Find(*this);
+  return lowered ? (*lowered)->Stage11_CodeGen(sm, meta, ctx) : nullptr;
+}
+
 auto spp::asts::Ast::EvaluateCompTime(
-  ScopeManager &, CompilerMetaData &) -> void {
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
+    (*lowered)->EvaluateCompTime(sm, meta);
+    return;
+  }
+
   // Default behaviour: this AST does not support
   // comptime resolution, so throw an error.
   using namespace spp::analyse::errors;

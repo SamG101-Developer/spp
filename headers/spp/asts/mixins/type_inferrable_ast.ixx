@@ -24,11 +24,15 @@ SPP_EXP_CLS struct spp::asts::mixins::TypeInferrableAst {
   /// The core type inference function: what the expression's
   /// type resolves to where it is inferred, its symbol and how
   /// it is held. Every analysis and codegen reader uses this.
+  /// By default the type of what the node was lowered to
+  /// ("BodyFacts::Lowered"); any other node overrides it, and it
+  /// is an internal error to ask one that does not.
   virtual auto InferTypeRef(
-    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef = 0;
+    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef;
 
   /// The inferred type as syntax, for messages and for building
-  /// other syntax. By default the resolved type's name, placed at
+  /// other syntax. By default as what the node was lowered to
+  /// spells it, else the resolved type's name, placed at
   /// this expression ("TypeRef::AstIn"); an expression overrides
   /// it where the written form says more (an alias's name, a
   /// declared type), or where its type is built as syntax.

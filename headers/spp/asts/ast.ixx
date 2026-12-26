@@ -6,14 +6,17 @@ import spp.asts.ast_kind;
 import spp.asts.ast_kind_range;
 import spp.asts.mixins.compiler_stages;
 import spp.utils.types;
+import llvm;
 import std;
 
 use_common(Ast);
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::scopes, class ScopeManager);
 
 GCC_BUGZILLA_127346_FORWARD_DECL_GLOBAL_FRAGMENT
 use(spp::asts, struct DuplicateGuard);
 use(spp::asts::meta, struct CompilerMetaData);
+use(spp::codegen, struct LlvmCtx);
 
 namespace spp::asts {
   /// Which node of the program an ast is ("Ast::GetNodeId").
@@ -70,7 +73,8 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
 
   /// Evaluate this node at compile time, into "meta->CompTimeResult", for a
   /// "cmp" statement's value, a comp generic argument or array size, or a "cmp"
-  /// function's body as a call runs it.
+  /// function's body as a call runs it. As the stages, it goes to what the node
+  /// was lowered to.
   virtual auto EvaluateCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
@@ -135,6 +139,13 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// The default behaviour is to bind the context into this ast's "_Ctx" field.
   /// This is then used in future compiler stage steps.
   auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+
+  /// The stages after analysis go to what the node was lowered to
+  /// ("BodyFacts::Lowered"), if it was: a node written as another is
+  /// lowered in stage 7, and overrides none of them.
+  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+
+  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Getter over the internal context from the stage 1 pass.
   SPP_ATTR_NODISCARD auto GetAstCtx() const -> Ast*;

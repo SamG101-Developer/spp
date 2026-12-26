@@ -18,6 +18,7 @@ import std;
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::utils::body_facts, struct AssignmentDrops);
@@ -257,6 +258,11 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// The generator ("Gen[Yield, Send]") a "gen" is in, or a ".res"
   /// resumes.
   FactTable<scopes::TypeRef> Generators;
+
+  /// What a node written as another was lowered to in stage 7 ("a[i]"
+  /// to "a.index_ref(i)"), analysed: the later stages and type queries
+  /// go to it, from the defaults on "Ast" and "TypeInferrableAst".
+  FactTable<Shared<asts::ExpressionAst>> Lowered;
 
   /// The subject an object pattern narrows, and it narrowed.
   FactTable<destructure_utils::NarrowedSubject> Narrowed;

@@ -2,7 +2,10 @@ module;
 #include <spp/macros.hpp>
 
 module spp.asts.postfix_expression_operator_ast;
+import spp.analyse.utils.body_facts;
 import spp.asts.expression_ast;
+import spp.asts.postfix_expression_ast;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -23,15 +26,19 @@ auto spp::asts::PostfixExpressionOperatorAst::RebuildsOperand() const -> bool {
 }
 
 auto spp::asts::PostfixExpressionOperatorAst::OnceFrame(
-  CompilerMetaData const &) const -> IdentifierAst const* {
-  return nullptr;
+  CompilerMetaData const &meta) const -> IdentifierAst const* {
+  // The frame of the call it was lowered to, if it was.
+  const auto lowered = meta.Facts->Lowered.Find(*this);
+  auto const *const call = lowered ? (*lowered)->To<PostfixExpressionAst>() : nullptr;
+  return call != nullptr ? call->Op->OnceFrame(meta) : nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorAst::WalksOperand(
-  CompilerMetaData const &) const -> bool {
+  CompilerMetaData const &meta) const -> bool {
   // The expression walks the operand, unless it was
-  // never analysed in place.
-  return RebuildsOperand();
+  // never analysed in place, or what the operator was
+  // lowered to is over it.
+  return RebuildsOperand() or meta.Facts->Lowered.Find(*this).has_value();
 }
 
 auto spp::asts::PostfixExpressionOperatorAst::ExprParts() const -> Vec<IdentifierAst*> {
