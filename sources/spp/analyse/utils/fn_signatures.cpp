@@ -319,14 +319,13 @@ auto spp::analyse::utils::fn_signatures::SameSignature(
   // NOT have to match.
   if (*fn_a.Name != *fn_b.Name) { return false; }
 
-  // The same number of parameters, with the same names.
+  // The same number of parameters, with the same names; a pattern's
+  // hidden name says what it binds ("param_patterns").
   const auto params_a = fn_a.FnParamGroup->GetNonSelfParams();
   const auto params_b = fn_b.FnParamGroup->GetNonSelfParams();
   if (params_a.size() != params_b.size()) { return false; }
   for (auto const &[p, q] : genex::views::zip(params_a, params_b)) {
-    if (not genex::equals(p->ExtractNames(), q->ExtractNames(), {}, genex::meta::deref, genex::meta::deref)) {
-      return false;
-    }
+    if (*p->ExtractName() != *q->ExtractName()) { return false; }
   }
 
   // All parameters must have the same types, read in "fn_a"'s terms.

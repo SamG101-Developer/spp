@@ -19,10 +19,9 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
   checked in, or was never checked.
 - **A second `Set` replaces:** a loop's body is checked twice. `Edit` adds to a fact already set: a join gives each path
   its drops after the path's own check. A mark is only ever added, and an unmarked node reads as "no", with no ICE.
-- **The prototype has its facts from the start**, and `meta.Facts` is never null. A parameter is analysed at stage 5, so
-  facts made at stage 7 lost what its destructure's hidden `let`s recorded (an ICE in codegen, run on `f8980cd1`).
+- **The prototype has its facts from the start**, and `meta.Facts` is never null: its parameters are analysed at stage 5.
 - **An instance's parameters have none:** they are copied from the template, not analysed again, and the template's
-  facts are in its own terms (`T`). A reader that can meet one uses `Find` (`Slots`).
+  facts are in its own terms (`T`). A pattern in one would need some, so it moves into the body ([[param-patterns-are-lets]]).
 - **A node written as another** (`a[i]` as `a.index_ref(i)`) records what it was lowered to in `Lowered`, in stage 7,
   and overrides none of the later stages or type queries: the defaults on `Ast`, `TypeInferrableAst` and
   `PostfixExpressionOperatorAst` (`WalksOperand`, `OnceFrame`) go to it. `InferTypeRef` is no longer pure for this, so

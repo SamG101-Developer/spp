@@ -24,7 +24,9 @@ use(spp::asts, struct TypeAst);
 /// common to all of them.
 SPP_EXP_CLS struct spp::asts::FunctionParameterAst : Ast, mixins::OrderableAst {
   /// The local variable declaration for this parameter, which
-  /// uses the same syntax as variables, such as destructuring.
+  /// uses the same syntax as variables, such as destructuring. A
+  /// pattern moves into the body before anything analyses this
+  /// ("param_patterns"), which leaves one name here.
   Unique<LocalVariableAst> Var;
 
   /// The ":" token, separating the parameter name from the type.
@@ -45,8 +47,6 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterAst : Ast, mixins::OrderableAst {
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  SPP_ATTR_NODISCARD auto ExtractNames() const -> Vec<Shared<IdentifierAst>>;
 
   SPP_ATTR_NODISCARD auto ExtractName() const -> Shared<IdentifierAst>;
 };

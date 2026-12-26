@@ -1700,6 +1700,94 @@ done
 dropped 4
 OUT
 
+# A parameter written as a pattern takes its argument apart: each name has its part's value, in an instance, a closure, a
+# method and a coroutine too, and what the pattern skips is dropped by the function. It read zeroes, and dropped nothing.
+read -r -d '' PATTERNS <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+cls Pair {
+    !public x: S32
+    !public y: Noisy
+}
+
+cls Scale {
+    !public k: S32
+}
+
+sup Scale {
+    !public
+    fun apply(&self, (a, b): (S32, S32), c: S32) -> S32 { ret self.k * a + b + c }
+}
+
+fun taken((v, i): (Vec[S32], USize)) -> S32 { ret v[i]@ }
+
+fun swap[T]((a, b): (T, T)) -> (T, T) { ret (b, a) }
+
+fun object(Pair(x, y): Pair) -> S32 { ret x + y.n }
+
+fun skipped((a, _): (S32, Noisy)) -> S32 { ret a }
+
+fun rest((a, ..others): (S32, S32, S32)) -> S32 { ret a + others.0 * others.1 }
+
+fun changed((mut a, b): (S32, S32)) -> S32 {
+    a += b
+    ret a
+}
+
+fun array([a, _, c]: Arr[S32, 3_uz]) -> S32 { ret a * 10 + c }
+
+fun optional(z: S32, (a, b): (S32, S32) = (3, 4)) -> S32 { ret z + a * b }
+
+cor yields((a, y): (S32, Noisy)) -> Gen[S32] {
+    gen a
+    gen y.n
+}
+
+fun main() -> Void {
+    println("{}", taken((Vec[S32]::from(&[1, 2, 3]), 1_uz)))
+    let (p, q) = swap((1, 2))
+    let (r, s) = swap((true, false))
+    println("{} {} {} {}", p, q, r, s)
+    println("{}", object(Pair(x=5, y=Noisy(n=7))))
+    println("{}", skipped((1, Noisy(n=2))))
+    println("{} {} {}", rest((1, 2, 3)), changed((1, 2)), array([1, 2, 3]))
+    println("{} {}", optional(1), optional(1, (5, 6)))
+    println("{}", Scale(k=2).apply((3, 4), 5))
+    let closure = |(a, b): (S32, S32)| a * 10 + b
+    println("{}", closure((1, 2)))
+    loop x in yields((8, Noisy(n=9))) { println("{}", x) }
+    let unused = yields((1, Noisy(n=3)))
+    std::mem::ops::drop(unused)
+    println("done")
+}
+SPP
+
+read -r -d '' PATTERNS_WANT <<'OUT'
+2
+2 1 false true
+dropped 7
+12
+dropped 2
+1
+7 3 13
+13 31
+15
+12
+8
+9
+dropped 9
+dropped 3
+done
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -1728,6 +1816,7 @@ check_program affine-drops "${AFFINE}" "${AFFINE_WANT}"
 check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
 check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
 check_program computed-writes "${WRITES}" "${WRITES_WANT}"
+check_program param-patterns "${PATTERNS}" "${PATTERNS_WANT}"
 check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
 
 finish

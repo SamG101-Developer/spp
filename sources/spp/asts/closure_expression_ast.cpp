@@ -17,6 +17,7 @@ import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.param_patterns;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -135,6 +136,7 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     Tok != nullptr and Tok->TokenType == lex::SppTokenType::KW_COR,
     ERR_ARGS(NotYetSupportedFeature::CoroutineClosure, *this, *Tok));
 
+  param_patterns::MoveIntoBody(*PcGroup->ParamGroup, Body);
   {
     const auto _meta_guard = MetaGuard(meta, true);
     PcGroup->Stage7_AnalyseSemantics(sm, meta);
@@ -148,6 +150,9 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
       "closure-outer", {}, PcGroup->PosStart());
     const auto _outer_guard = sm.Open(std::move(outer_name), *PcGroup);
     PcGroup->AnalyseOwnSymbols(sm, meta);
+    if (auto const *const block = Body->To<InnerScopeExpressionAst>(); block != nullptr) {
+      param_patterns::CheckNames(*PcGroup->ParamGroup, block->Members);
+    }
 
     const auto inherited_type_generics = sm.CurrentScope->GetAllTypeSymbols()
       | genex::views::filter([](auto const &sym) { return sym->IsGn(); })

@@ -102,37 +102,26 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   // A parameter is declared by the signature, not by a "let"
   // a walk reaches in the body, so it is never hidden on
   // entering the scope.
-  for (auto const &name : ExtractNames()) {
-    sm.CurrentScope->UnrecordLetBinding(*name);
-  }
+  const auto name = ExtractName();
+  sm.CurrentScope->UnrecordLetBinding(*name);
 
   // Mark the symbol as initialized. A variadic parameter's
   // symbol holds a pack, as a variadic comp parameter's does.
-  const auto conv = type->GetConvention();
-  for (auto const &name : ExtractNames()) {
-    const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
-    memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*this);
-    sym->MemInfo->AstBorrowed = conv;
+  const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
+  memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*this);
+  sym->MemInfo->AstBorrowed = type->GetConvention();
 
-    // A pack is no value ("PackInfo"): what it declares each element to be. Open, as a signature is analysed in its
-    // template; an instance closes its copy ("monomorphization::FindOrMakeFnInstance").
-    if (To<FunctionParameterVariadicAst>() != nullptr) { sym->Pack = analyse::scopes::PackInfo{.Element = type}; }
-  }
+  // A pack is no value ("PackInfo"): what it declares each element to be. Open, as a signature is analysed in its
+  // template; an instance closes its copy ("monomorphization::FindOrMakeFnInstance").
+  if (To<FunctionParameterVariadicAst>() != nullptr) { sym->Pack = analyse::scopes::PackInfo{.Element = type}; }
 }
 
 auto spp::asts::FunctionParameterAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
-  // Check the memory of each name.
-  for (auto const &name : ExtractNames()) {
-    const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
-    memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*this);
-  }
-}
-
-auto spp::asts::FunctionParameterAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {
-  // Forward to the variable declaration.
-  return Var->ExtractNames();
+  // The argument gives it its value.
+  const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(ExtractName().get()));
+  memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*this);
 }
 
 auto spp::asts::FunctionParameterAst::ExtractName() const -> Shared<IdentifierAst> {

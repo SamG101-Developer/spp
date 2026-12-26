@@ -17,6 +17,7 @@
 - [Call args replaced after analysis](call-args-replaced-after-analysis.md) — args moved into the winner
 - [Array repeat size](array-repeat-size-folding.md) — [x; n]: size analysed once, in place, in its own scope; read it through Size.Get()
 - [Body facts beside the ast](body-facts-beside-the-ast.md) — analysis results go in `meta.Facts` by NodeId, not on nodes; AstClone keeps the id, AstDuplicate does not
+- [Param patterns are lets](param-patterns-are-lets.md) — `(a, b): T` is a hidden param and a `let` in the body; run such tests, not only compile
 - [Scopes recorded on asts](scopes-recorded-on-asts.md) — sm.Open/Enter(ast) + guard; no scope walk, no skipping; clones carry it; Enter checks the parent
 - [Diverges is the one definition](diverges-single-definition.md) — StatementAst::Diverges virtual (N4.1); Terminates() gone
 - [Ice for impossible states](ice-for-impossible-states.md) — spp::Ice, not SemanticError/unreachable; SPP_ASSERT live in release

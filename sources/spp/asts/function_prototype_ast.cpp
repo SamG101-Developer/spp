@@ -20,6 +20,7 @@ import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.param_patterns;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -360,6 +361,7 @@ auto spp::asts::FunctionPrototypeAst::Stage1_PreProcess(
   }
 
   for (auto const &a : owned->Annotations) { a->Stage1_PreProcess(FromPtr(owned.get())); }
+  analyse::utils::param_patterns::MoveIntoBody(*owned->FnParamGroup, owned->Impl->Members);
   sup_ext_impl_members.emplace_back(std::move(owned));
   auto mock_sup_ext_impl = MakeUnique<SupImplementationAst>(nullptr, std::move(sup_ext_impl_members), nullptr);
   auto mock_sup_ext = MakeUnique<SupPrototypeExtensionAst>(
@@ -436,6 +438,7 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
     const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
     FnParamGroup->Stage7_AnalyseSemantics(sm, meta);
   }
+  param_patterns::CheckNames(*FnParamGroup, Impl->Members);
   ReturnType.ResolveKeepingSelf(sm, meta);
 
   // Ensure the function's return type does not have
@@ -716,17 +719,18 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
 
   // An ffi function body is in C, so there is no body
   // expressible in S++.
+  const auto body = param_patterns::FirstWritten(Impl->Members);
   RaiseIf<SppEmptyBodyRequiredError>(
-    FfiAnnotation != nullptr and not Impl->Members.empty(),
+    FfiAnnotation != nullptr and body.has_value(),
     ERR_ARGS(
-      *FfiAnnotation, *Impl->Members.front(), "an '!ffi' function", "the linker resolves the implementation from C"));
+      *FfiAnnotation, *body, "an '!ffi' function", "the linker resolves the implementation from C"));
 
   // An abstract function body is never ran (unreachable)
   // so must be empty.
   RaiseIf<SppEmptyBodyRequiredError>(
-    AbstractAnnotation != nullptr and not Impl->Members.empty(),
+    AbstractAnnotation != nullptr and body.has_value(),
     ERR_ARGS(
-      *AbstractAnnotation, *Impl->Members.front(), "an '!abstract_method' method", "abstract methods aren't callable"));
+      *AbstractAnnotation, *body, "an '!abstract_method' method", "abstract methods aren't callable"));
 
   // An instance's defaults, against its own types; a declared
   // function's are done ("AnalysePendingDefaults").
@@ -886,10 +890,8 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
     // body, and still holds the template's own analysis, so every
     // template parameter's symbol starts initialized.
     for (auto const &param : FnParamGroup->Params) {
-      for (auto const &name : param->ExtractNames()) {
-        if (const auto sym = tm.CurrentScope->FindVarSymbol(FromPtr(name.get())); sym != nullptr) {
-          memory_state::StateOf(*tm.CurrentScope, *sym).InitializedBy(*param);
-        }
+      if (const auto sym = tm.CurrentScope->FindVarSymbol(FromPtr(param->ExtractName().get())); sym != nullptr) {
+        memory_state::StateOf(*tm.CurrentScope, *sym).InitializedBy(*param);
       }
     }
 

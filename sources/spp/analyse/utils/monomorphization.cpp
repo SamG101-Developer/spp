@@ -474,7 +474,6 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
   // Each named parameter's symbol, from its parameter.
   auto const *const variadic_param = new_fn_proto.FnParamGroup->GetVariadicParam();
   for (auto const *p : new_fn_proto.FnParamGroup->GetNonSelfParams()) {
-    if (p->Var->To<LocalVariableSingleIdentifierAst>() == nullptr) { continue; }
     auto *const sym = symbol_of(*p->ExtractName());
     if (sym == nullptr) { continue; }
     // The pack, used whole, is the tuple of its list. Closed when the call gave every element; a template

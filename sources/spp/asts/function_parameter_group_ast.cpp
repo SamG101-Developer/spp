@@ -90,13 +90,6 @@ auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
     | genex::views::cast_dynamic<FunctionParameterVariadicAst*>
     | genex::to<Vec>();
 
-  const auto param_names = Params
-    | genex::views::transform([](auto const &x) { return x->ExtractNames(); })
-    | genex::views::join
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
-    | genex::to<Vec>();
-
   const auto unordered_params = order_utils::DoOrderParams(Params
     | genex::views::ptr
     | genex::views::cast_dynamic<mixins::OrderableAst*>
@@ -111,11 +104,6 @@ auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
   RaiseIf<SppMultipleVariadicParametersError>(
     variadic_params.size() > 1,
     ERR_ARGS(*variadic_params[0], *variadic_params[1]));
-
-  // Check there are no duplicate parameter names.
-  RaiseIf<SppIdentifierDuplicateError>(
-    not param_names.empty(),
-    ERR_ARGS(*param_names[0], *param_names[1], "keyword function-argument"));
 
   // Check the parameters are in the correct order.
   RaiseIf<SppOrderInvalidError>(

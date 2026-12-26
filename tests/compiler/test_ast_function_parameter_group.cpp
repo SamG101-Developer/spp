@@ -259,3 +259,92 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let x = swap((1, 2))
   }
 )");
+
+// A pattern is taken apart by a "let" in the body ("param_patterns"); what it reads is run by "check-drops.sh".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_pattern_binding_a_parameters_name,
+  SppIdentifierDuplicateError, R"(
+  fun f(a: S32, (a, b): (S32, S32)) -> S32 { ret b }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_two_patterns_binding_one_name,
+  SppIdentifierDuplicateError, R"(
+  fun f((a, b): (S32, S32), (c, a): (S32, S32)) -> S32 { ret b }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_closure_pattern_binding_a_parameters_name,
+  SppIdentifierDuplicateError, R"(
+  fun f() -> Void {
+    let c = |a: S32, (a, b): (S32, S32)| b
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_pattern_size_mismatch,
+  SppVariableTupleDestructureTupleSizeMismatchError, R"(
+  fun f((a, b, c): (S32, S32)) -> S32 { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_abstract_pattern_size_mismatch,
+  SppVariableTupleDestructureTupleSizeMismatchError, R"(
+  cls A { }
+  sup A {
+    !abstract_method
+    fun f(&self, (a, b, c): (S32, S32)) -> S32 { }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_abstract_method_with_a_pattern_and_a_body,
+  SppEmptyBodyRequiredError, R"(
+  cls A { }
+  sup A {
+    !abstract_method
+    fun f(&self, (a, b): (S32, S32)) -> S32 { ret a }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_use_of_a_pattern_name_moved,
+  SppUninitializedMemoryUseError, R"(
+  fun f((a, b): (Str, Str)) -> Str {
+    let c = a
+    ret a
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_valid_patterns_wherever_a_parameter_is, R"(
+  cls P { !public x: S32 }
+
+  cls A { }
+  sup A {
+    !abstract_method
+    fun f(&self, (a, b): (S32, S32)) -> S32 { }
+  }
+  cls B { }
+  sup B ext A {
+    fun f(&self, (mut a, b): (S32, S32)) -> S32 { ret a + b }
+  }
+
+  fun two((a, _): (S32, Str), P(x): P) -> S32 { ret a + x }
+  fun none((_, _): (S32, Str)) -> Void { }
+
+  fun f() -> Void {
+    let c = |(a, b): (S32, S32)| a + b
+    let d = |(a, b): (S32, S32)| { ret a + b }
+    let e = c((1, 2)) + d((3, 4)) + two((1, Str::new()), P(x=2))
+    none((1, Str::new()))
+  }
+)");
