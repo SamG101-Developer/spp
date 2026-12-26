@@ -46,11 +46,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   /// that is the only one a "ret" can be written in.
   Unique<ExpressionAst> Body;
 
-  /// Made by "async" for "Fut::spawn": its value is handed to the
-  /// future, which holds what it borrows until it is awaited, so
-  /// the value is not checked as returned.
-  bool ForFuture = false;
-
   ClosureExpressionAst(
     decltype(Tok) &&tok,
     decltype(PcGroup) &&pc_group,

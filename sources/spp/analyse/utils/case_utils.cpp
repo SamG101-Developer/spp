@@ -217,7 +217,7 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
       : SubjectOnMatch::kKeep;
     // An "is" hands its bindings, views of its subject, to the
     // statement it is in, so its branches drop none.
-    const auto checked = branch->CheckMemory(not parent.LoweredFromIsExpr, sm, meta);
+    const auto checked = branch->CheckMemory(not parent.IsFromIsExpr(meta), sm, meta);
     diverges.emplace_back(checked.Diverges);
     paths.emplace_back(memory_state::SnapshotSymbols(var_syms, *sm.CurrentScope));
     memory_state::RestoreSnapshot(pre_analysis);

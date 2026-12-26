@@ -7,6 +7,7 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::utils::async_utils, struct AsyncSpawn);
+use(spp::asts, struct Ast);
 use(spp::asts, struct ClosureExpressionCaptureAst);
 use(spp::asts, struct ConventionAst);
 use(spp::asts, struct ExpressionAst);
@@ -57,9 +58,11 @@ SPP_EXP_CLS struct spp::analyse::utils::async_utils::AsyncSpawn {
   /// variable ("a.b" of "a.b.eat()") is, if "CaptureCallee" finds it moved.
   SPP_ATTR_NODISCARD auto MayBind(PostfixExpressionAst const &call) const -> bool;
 
-  /// "Fut[T]::spawn(|caps ..| call)", not analysed. Takes the captures.
+  /// "Fut[T]::spawn(|caps ..| call)", not analysed, the closure made from
+  /// "async_op" ("BodyFacts::MadeFrom"). Takes the captures.
   auto Build(
-    Shared<TypeAst> const &fut_type, Unique<ExpressionAst> &&call) -> Unique<PostfixExpressionAst>;
+    Ast const &async_op, Shared<TypeAst> const &fut_type, Unique<ExpressionAst> &&call,
+    CompilerMetaData const &meta) -> Unique<PostfixExpressionAst>;
 
 private:
   /// Add a capture, or strengthen the variable's existing one, so "&a.b" and

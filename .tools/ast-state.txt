@@ -4,7 +4,6 @@ AnnotationAst._Target D
 ArrayLiteralRepeatedElementAst.Size T
 Ast._Ctx D
 Ast._NodeId K
-CaseExpressionAst.LoweredFromIsExpr L
 CaseExpressionAst.ValueDiscarded U
 CaseExpressionAst._Subject L
 CaseExpressionAst._SubjectLet L
@@ -17,7 +16,6 @@ ClassPrototypeAst.ZeroTypeAnnotation D
 ClassPrototypeAst._ClsSymbol D
 ClassPrototypeAst._GnSubstitutions D
 ClassPrototypeAst._Scope X
-ClosureExpressionAst.ForFuture L
 ClosureExpressionAst._MockAsts D
 ClosureExpressionAst._MockFnTypes D
 CmpStatementAst.Type D
@@ -90,8 +88,6 @@ LetStatementUninitializedAst.DeclaresParameter L
 LocalVariableAst._FromCasePattern L
 LocalVariableSingleIdentifierAst.DeclareIn S
 LocalVariableSingleIdentifierAst._Symbol S
-LoopConditionalExpressionAst.EndsWithLoop L
-LoopConditionalExpressionAst.LoweredFrom L
 LoopExpressionAst.ValueDiscarded U
 ModuleImplementationAst.Members K
 ModulePrototypeAst.FilePath K

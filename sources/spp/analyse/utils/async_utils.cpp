@@ -4,7 +4,9 @@ module;
 module spp.analyse.utils.async_utils;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.expr_utils;
+import spp.asts.ast;
 import spp.asts.closure_expression_ast;
 import spp.asts.closure_expression_capture_ast;
 import spp.asts.closure_expression_capture_group_ast;
@@ -30,6 +32,7 @@ import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.statement_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
 import spp.utils.types;
@@ -37,6 +40,7 @@ import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
+use_alias(spp::asts, Ast);
 use_alias(spp::asts, ClosureExpressionAst);
 use_alias(spp::asts, ClosureExpressionCaptureAst);
 use_alias(spp::asts, ClosureExpressionCaptureGroupAst);
@@ -145,7 +149,8 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::MayBind(
 }
 
 auto spp::analyse::utils::async_utils::AsyncSpawn::Build(
-  Shared<TypeAst> const &fut_type, Unique<ExpressionAst> &&call) -> Unique<PostfixExpressionAst> {
+  Ast const &async_op, Shared<TypeAst> const &fut_type, Unique<ExpressionAst> &&call,
+  CompilerMetaData const &meta) -> Unique<PostfixExpressionAst> {
   const auto tok = [this](const SppTokenType type) {
     return TokenAst::NewEmpty(type, lex::TokToString(type), Pos);
   };
@@ -159,7 +164,7 @@ auto spp::analyse::utils::async_utils::AsyncSpawn::Build(
     tok(SppTokenType::TK_VERTICAL_BAR), std::move(params), std::move(caps), tok(SppTokenType::TK_VERTICAL_BAR));
   auto closure = MakeUnique<ClosureExpressionAst>(
     nullptr, std::move(params_and_caps), nullptr, nullptr, std::move(call));
-  closure->ForFuture = true;
+  meta.Facts->MadeFrom.Set(*closure, &async_op);
 
   // "Fut[T]::spawn(closure)".
   auto spawn = MakeUnique<PostfixExpressionAst>(

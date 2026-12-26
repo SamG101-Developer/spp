@@ -289,8 +289,13 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
 
   /// What a node written as another was lowered to ("a[i]" to
   /// "a.index_ref(i)"): the later stages and type queries go to it, from
-  /// the defaults on "Ast" and "TypeInferrableAst".
+  /// the defaults on "Ast" and "TypeInferrableAst". Recorded by "Lower".
   FactTable<LoweredNode> Lowered;
+
+  /// The written node a generated one was made from. A generated node reads
+  /// off it what it does differently from a written one of its kind.
+  FactTable<asts::Ast const*> MadeFrom;
+
   FactTable<OpenFold> OpenFolds;
 
   /// What an "is" binds where it matched (its pattern's names, and the
@@ -338,4 +343,11 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// The logical operators whose true edge leads into a body
   /// ("LogicalExpressionAst::MarkCondition").
   NodeSet Conditions;
+
+  /// Record that "node" is lowered to "lowered", whose node is made from it.
+  /// Before "lowered" is analysed, which may ask.
+  auto Lower(asts::Ast const &node, LoweredNode lowered) -> void;
+
+  /// The node "made" was made from; none for a written one.
+  SPP_ATTR_NODISCARD auto SourceOf(asts::Ast const &made) const -> Opt<asts::Ast const&>;
 };

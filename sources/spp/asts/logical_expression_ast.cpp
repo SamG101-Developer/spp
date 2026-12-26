@@ -128,7 +128,7 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
     common_errors::RequirePrimary(*rhs, sm);
     const auto nested = MakeShared<LogicalExpressionAst>(std::move(lhs), AstClone(TokOp), std::move(rhs));
     nested->_NestChainRight();
-    meta.Facts->Lowered.Set(*this, {nested, std::move(first)});
+    meta.Facts->Lower(*this, {nested, std::move(first)});
     nested->Stage7_AnalyseSemantics(sm, meta);
     return;
   }

@@ -115,7 +115,7 @@ auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
   // enclosing coroutine's return type (for closures) and
   // type-checks the sub-generator's "Yield" against the enclosing
   // coroutine's "Yield".
-  meta.Facts->Lowered.Set(*this, {loop});
+  meta.Facts->Lower(*this, {loop});
   loop->Stage7_AnalyseSemantics(sm, meta);
 }
 

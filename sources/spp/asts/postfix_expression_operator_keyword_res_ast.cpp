@@ -103,7 +103,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
   meta.Facts->Generators.Set(*this, gen);
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
-  meta.Facts->Lowered.Set(*this, {operator_desugaring::MapToMethodCall(
+  meta.Facts->Lower(*this, {operator_desugaring::MapToMethodCall(
     *this, *Lhs, PosStart(), "send", AstClone(FnArgGroup), sm, meta, true)});
 }
 

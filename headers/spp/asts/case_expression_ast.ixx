@@ -44,11 +44,6 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   /// all branches, if need be.
   Vec<Unique<CaseExpressionBranchAst>> Branches;
 
-  /// Set when this "case" was desugared from an "is" expression
-  /// ("x is T(..)"), whose two branches yield "true" and
-  /// "false".
-  bool LoweredFromIsExpr = false;
-
   /// Set when nothing takes this "case"'s value (a statement, a
   /// loop body's final one: "expr_utils::MarkValueDiscarded"). Its
   /// branches need not agree on a type: each one's value is
@@ -69,6 +64,10 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
     Unique<InnerScopeExpressionAst> &&first,
     decltype(Branches) &&branches)
     -> Unique<CaseExpressionAst>;
+
+  /// Whether this is what an "is" ("x is T(..)") is lowered to: its two
+  /// branches yield "true" and "false".
+  SPP_ATTR_NODISCARD auto IsFromIsExpr(CompilerMetaData const &meta) const -> bool;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 

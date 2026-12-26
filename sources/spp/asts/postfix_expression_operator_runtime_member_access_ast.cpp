@@ -201,7 +201,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
       auto access = Shared<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(
         std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name)));
       access->Stage7_AnalyseSemantics(sm, meta);
-      meta.Facts->Lowered.Set(*this, {std::move(access)});
+      meta.Facts->Lower(*this, {std::move(access)});
       return;
     }
     if (const auto try_op = AstAs<PostfixExpressionOperatorEarlyReturnAst>(Source.OriginalExpr); try_op != nullptr) {

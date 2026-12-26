@@ -205,19 +205,15 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
     nullptr, AstClone(flag_name), nullptr, AstClone(ElseBlock));
   loop_new->Body->Members.emplace_back(std::move(resume_let));
   loop_new->Body->Members.emplace_back(std::move(case_expr));
-  loop_new->LoweredFrom = this;
   loop_new->ValueDiscarded = ValueDiscarded;
 
-  // The iterator is dropped on every way out of the loop, and
-  // only then, which ends what it borrows.
-  loop_new->EndsWithLoop = iterable_name;
-
-  // Analyse the rest of it.
+  // Analyse the rest of it. The loop drops the iterator, the first
+  // of the "let"s, on every way out of it.
   flag_let->Stage7_AnalyseSemantics(sm, meta);
   auto first = Vec<Shared<LetStatementInitializedAst>>();
   first.emplace_back(std::move(iterable_let));
   first.emplace_back(std::move(flag_let));
-  meta.Facts->Lowered.Set(*this, {loop_new, std::move(first)});
+  meta.Facts->Lower(*this, {loop_new, std::move(first)});
   loop_new->Stage7_AnalyseSemantics(sm, meta);
 }
 

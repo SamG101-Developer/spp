@@ -21,9 +21,12 @@ import spp.analyse.utils.type_predicates;
 import spp.asts.boolean_literal_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
+import spp.asts.let_statement_initialized_ast;
+import spp.asts.local_variable_ast;
 import spp.asts.logical_expression_ast;
 import spp.asts.loop_control_flow_statement_ast;
 import spp.asts.loop_else_statement_ast;
+import spp.asts.loop_iterable_expression_ast;
 import spp.asts.token_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
@@ -69,14 +72,12 @@ auto spp::asts::LoopConditionalExpressionAst::PosEnd() const -> std::size_t {
 }
 
 auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, carrying over the desugaring marker.
+  // Clone all the members of the ast.
   auto cloned = MakeUnique<LoopConditionalExpressionAst>(
     AstClone(TokLoop),
     AstClone(Cond),
     AstClone(Body),
     AstClone(ElseBlock));
-  cloned->EndsWithLoop = EndsWithLoop;
-  cloned->LoweredFrom = LoweredFrom;
   cloned->ValueDiscarded = ValueDiscarded;
   return cloned;
 }
@@ -149,7 +150,9 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
 
   // An "exit" is only given a value to hand it to whatever takes the
   // loop's, so one in a loop nothing takes the value of is a mistake.
-  auto const &written = LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this);
+  // An iterable loop is the one written: this has no "loop" of its own.
+  auto const *const iterable = _IterableSource(meta);
+  auto const &written = iterable != nullptr ? *static_cast<Ast const*>(iterable) : *static_cast<Ast const*>(this);
   const auto gives_value = agreed.GivesValue(*sm.CurrentScope);
   RaiseIf<SppLoopUnusedValueError>(ValueDiscarded and gives_value, ERR_ARGS(written, *agreed.FirstSite));
 
@@ -377,6 +380,12 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   meta.Facts->Loops.Set(*this, std::move(drops));
 }
 
+auto spp::asts::LoopConditionalExpressionAst::_IterableSource(
+  CompilerMetaData const &meta) const -> LoopIterableExpressionAst const* {
+  const auto from = meta.Facts->SourceOf(*this);
+  return from.has_value() ? from->To<LoopIterableExpressionAst>() : nullptr;
+}
+
 auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
   Vec<analyse::utils::memory_state::LoopEdge> const &exits, Vec<VariableSymbol*> const &outer_syms,
   const bool cond_can_end, Vec<analyse::utils::drop_utils::OwnedValue> &&held_at_cond_end, ScopeManager &sm,
@@ -404,10 +413,15 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
   auto path_drops = drop_utils::JoinPaths(outer_syms, paths, owners, sm, meta);
   memory_state::LoansOf(*sm.CurrentScope) = drop_utils::JoinedPathLoans(paths, *sm.CurrentScope);
 
-  // The value that ends with the loop is dropped on every way out,
-  // whatever else each path holds, and is gone after it: the loans it
-  // holds end here.
-  auto *const ends_with_loop = EndsWithLoop != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(EndsWithLoop.get())) : nullptr;
+  // An iterable loop's iterator, the first of its hidden "let"s, ends
+  // with the loop: it is dropped on every way out, whatever else each
+  // path holds, and is gone after it, with the loans it holds. A "ret"
+  // or an "exit" past this loop drops it with the scope it is in.
+  auto const *const iterable = _IterableSource(meta);
+  auto *const ends_with_loop = iterable != nullptr
+    ? sm.CurrentScope->FindVarSymbol(FromPtr(
+      meta.Facts->Lowered.Of(*iterable).First.front()->Var->ExtractName().get()))
+    : nullptr;
   if (ends_with_loop != nullptr) {
     if (const auto owner = owners.find(ends_with_loop); owner != owners.end()) {
       drop_utils::DropOnEveryPath(*ends_with_loop, *owner->second, paths, path_drops, sm, meta);

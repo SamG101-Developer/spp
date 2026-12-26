@@ -101,14 +101,12 @@ auto spp::asts::ClosureExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::ClosureExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto c = MakeUnique<ClosureExpressionAst>(
+  return MakeUnique<ClosureExpressionAst>(
     AstClone(Tok),
     AstClone(PcGroup),
     AstClone(TokArrow),
     AstCloneShared(ReturnType),
     AstClone(Body));
-  c->ForFuture = ForFuture;
-  return c;
 }
 
 auto spp::asts::ClosureExpressionAst::ToString() const -> Str {
@@ -313,10 +311,12 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     // is returned as surely as a "ret" returns one, so it is checked
     // as one is: into the return, as the closure's return type, so
     // a coroutine made from a capture is known to leave with it.
+    // One made by an "async" hands its value to the future, which
+    // holds what it borrows until it is awaited: that is no return.
     const auto _inner_guard = sm.Enter(*this);
     {
       const auto _body_guard = MetaGuard(meta);
-      if (not ForFuture) {
+      if (not meta.Facts->SourceOf(*this).has_value()) {
         meta.AssignmentTarget = mem_utils::ReturnTarget(Body->PosStart());
         meta.EnclosingFnRetType = meta.Facts->Closures.Of(*this).RetType;
       }

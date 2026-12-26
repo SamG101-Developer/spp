@@ -128,7 +128,6 @@ auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(Cond),
     AstClone(TokOf),
     AstCloneVec(Branches));
-  c->LoweredFromIsExpr = LoweredFromIsExpr;
   c->ValueDiscarded = ValueDiscarded;
   c->_Subject = AstClone(_Subject);
   c->_SubjectLet = AstClone(_SubjectLet);
@@ -143,6 +142,12 @@ auto spp::asts::CaseExpressionAst::ToString() const -> Str {
   SPP_STRING_EXTEND(Branches, "\n");
   SPP_STRING_APPEND_RAW(TokOf ? "\n}" : "");
   SPP_STRING_END;
+}
+
+auto spp::asts::CaseExpressionAst::IsFromIsExpr(
+  CompilerMetaData const &meta) const -> bool {
+  const auto from = meta.Facts->SourceOf(*this);
+  return from.has_value() and from->To<IsExpressionAst>() != nullptr;
 }
 
 auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
@@ -181,7 +186,7 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   const auto tests_condition_directly = not Branches.empty() and Branches[0]->TestsConditionDirectly();
 
   RaiseIf<SppExpressionNotBooleanError>(
-    tests_condition_directly and not LoweredFromIsExpr
+    tests_condition_directly and not IsFromIsExpr(meta)
     and not type_predicates::IsTypeBool(subject, *sm.CurrentScope),
     ERR_ARGS(*Cond, *subject_type, "case"));
 
@@ -332,7 +337,7 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
     // An "is" never takes its subject on a match: its bindings are
     // views of it, which the subject's owner keeps owning.
     drops.FallThrough = case_utils::ValidateInconsistentMemory(
-      *this, coverage, FromPtr(subject != nullptr and not LoweredFromIsExpr ? &plan.Edges : nullptr),
+      *this, coverage, FromPtr(subject != nullptr and not IsFromIsExpr(meta) ? &plan.Edges : nullptr),
       condition.Declared(), LogicalExpressionAst::HeldWhenTrue(*_Subject, meta), sm, meta);
   }
 

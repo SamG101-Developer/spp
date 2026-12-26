@@ -368,10 +368,8 @@ auto spp::analyse::utils::operator_desugaring::ConvertIsExprToCase(
   branches.emplace_back(CaseExpressionBranchAst::Else(std::move(no_match_body), nullptr));
 
   // Construct and return the case expression AST.
-  auto case_expr = MakeUnique<CaseExpressionAst>(
+  return MakeUnique<CaseExpressionAst>(
     nullptr, std::move(subject), nullptr, std::move(branches));
-  case_expr->LoweredFromIsExpr = true;
-  return case_expr;
 }
 
 auto spp::analyse::utils::operator_desugaring::CheckIndexable(

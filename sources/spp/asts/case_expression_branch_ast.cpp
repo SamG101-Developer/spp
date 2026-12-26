@@ -123,7 +123,7 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
     common_errors::RequirePrimary(*pe->Expr, sm);
     auto subject = MakeUnique<IdentifierAst>(meta.CaseCondition->PosStart(), pattern_solver::SubjectValueName());
     const auto comparison = MakeShared<BinaryExpressionAst>(std::move(subject), AstClone(Op), AstClone(pe->Expr));
-    meta.Facts->Lowered.Set(*pe, {comparison});
+    meta.Facts->Lower(*pe, {comparison});
     comparison->Stage7_AnalyseSemantics(sm, meta);
   }
 

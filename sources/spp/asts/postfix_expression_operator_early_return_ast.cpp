@@ -166,7 +166,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
 
   const auto lowered = MakeShared<InnerScopeExpressionAst>(
     nullptr, std::move(members), nullptr);
-  meta.Facts->Lowered.Set(*this, {lowered});
+  meta.Facts->Lower(*this, {lowered});
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();

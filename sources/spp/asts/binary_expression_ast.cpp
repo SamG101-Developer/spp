@@ -88,7 +88,7 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
   auto first = Vec<Shared<LetStatementInitializedAst>>();
   const auto lower_to = [&](Shared<ExpressionAst> node) {
-    meta.Facts->Lowered.Set(*this, {node, std::move(first)});
+    meta.Facts->Lower(*this, {node, std::move(first)});
     node->Stage7_AnalyseSemantics(sm, meta);
   };
 

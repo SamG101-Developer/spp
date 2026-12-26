@@ -64,7 +64,7 @@ auto spp::asts::CasePatternVariantDestructureAst::_AnalyseDestructure(
   // nested object pattern's type is resolved by the "let" it maps to, against
   // the value it takes apart, and by the "case"'s plan for its tests.
   const auto let = Shared<LetStatementInitializedAst>(MakeLet(ConvToVar(meta), AstClone(&cond)));
-  meta.Facts->Lowered.Set(*this, {nullptr, {let}});
+  meta.Facts->Lower(*this, {nullptr, {let}});
   let->Stage7_AnalyseSemantics(sm, meta);
 }
 

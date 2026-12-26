@@ -96,7 +96,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantic
   // Map to the private "await_" method, so the wait
   // itself stays written in s++ rather than being built
   // here.
-  meta.Facts->Lowered.Set(*this, {operator_desugaring::MapToMethodCall(
+  meta.Facts->Lower(*this, {operator_desugaring::MapToMethodCall(
     *this, *Lhs, PosStart(), "await_", Vec<Unique<ExpressionAst>>(), sm, meta, true)});
 }
 

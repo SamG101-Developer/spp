@@ -96,7 +96,7 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
   // Convert to a "case" destructure and analyse it.
   const auto match = Shared<CaseExpressionAst>(
     operator_desugaring::ConvertIsExprToCase(*this, std::move(subject), sm, meta));
-  meta.Facts->Lowered.Set(*this, {match, std::move(first)});
+  meta.Facts->Lower(*this, {match, std::move(first)});
   match->Stage7_AnalyseSemantics(sm, meta);
 
   // What the pattern binds, and the subject it narrows, hold where

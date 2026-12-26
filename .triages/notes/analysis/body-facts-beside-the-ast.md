@@ -29,6 +29,10 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
   a new expression that forgets it compiles, and is an ICE when asked its type.
   One that needs its own part of a stage overrides that stage alone (`.res` its type, `~` its type before stage 7) and
   calls the default for the rest. A clone keeps its node's id, so an operand as written finds its lowered copy's facts.
+- **Record a lowering with `BodyFacts::Lower`**, before analysing the node it makes. It also records on that node what it
+  was made from (`SourceOf`), which a generated node reads to differ from a written one: an iterable loop's iterator
+  ends with its loop, an `is`'s `case` keeps its bindings. A node deeper in a lowering sets `MadeFrom` itself (the
+  closure of an `async`). No flag on the generated node.
 - **A `case` pattern** is lowered to its `let` with no node (`LoweredNode::Node` null), or for `== x` to the comparison.
   A destructure is not in `Lowered`: the later stages work between and after its `let`s, so it has `Destructures`.
 - **A node made at codegen** has no fact unless it is given one (`fn_impls::YieldWith`).

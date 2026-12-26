@@ -97,7 +97,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   }
 
   if (not spawn.MayBind(call)) {
-    meta.Facts->Lowered.Set(*this, {_AnalyseSpawn(spawn, std::move(inner_call), sm, meta)});
+    meta.Facts->Lower(*this, {_AnalyseSpawn(spawn, std::move(inner_call), sm, meta)});
     return;
   }
 
@@ -118,7 +118,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
     block->Members = std::move(spawn.Locals);
     block->Members.emplace_back(std::move(future));
   }
-  meta.Facts->Lowered.Set(*this, {std::move(block)});
+  meta.Facts->Lower(*this, {std::move(block)});
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
@@ -161,7 +161,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
   written.Op->As<PostfixExpressionOperatorFunctionCallAst>()->MarkAsAsync(*this);
 
   // Analysed here so that codegen has a fully resolved call to emit.
-  auto future = spawn.Build(fut_type, std::move(call));
+  auto future = spawn.Build(*this, fut_type, std::move(call), meta);
   future->Stage7_AnalyseSemantics(sm, meta);
   return future;
 }
