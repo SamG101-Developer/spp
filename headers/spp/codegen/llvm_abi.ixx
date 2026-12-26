@@ -98,6 +98,11 @@ public:
     llvm::Function const &callee, Vec<llvm::Value*> &args,
     LlvmCtx &ctx) const -> void = 0;
 
+  /// Repeat on "call", a call of "callee", the attributes of its declaration
+  /// that LLVM reads from the call itself ("byval").
+  virtual auto AddCallAttrs(
+    llvm::CallBase &call, llvm::Function const &callee) const -> void = 0;
+
   /// The value of a call's "result", as the S++ type it returns (LLVM type
   /// "expected").
   SPP_ATTR_NODISCARD virtual auto AdaptReturn(

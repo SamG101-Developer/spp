@@ -45,6 +45,9 @@ namespace spp::codegen {
       auto AdaptArgs(llvm::Function const &, Vec<llvm::Value*> &, LlvmCtx &) const -> void override {
         // Arguments already have their declared types.
       }
+      auto AddCallAttrs(llvm::CallBase &, llvm::Function const &) const -> void override {
+        // The declaration has no ABI attributes to repeat.
+      }
       auto AdaptReturn(llvm::Value *result, llvm::Type *, LlvmCtx &) const -> llvm::Value* override { return result; }
     };
   }
@@ -188,6 +191,19 @@ namespace spp::codegen {
           const auto slot = LlvmEntrySpill(value, "cabi.arg", ctx);
           args[i] = declared->isPointerTy() ? static_cast<llvm::Value*>(slot)
             : ctx.Builder.CreateLoad(declared, slot, "cabi.arg.int");
+        }
+      }
+
+      auto AddCallAttrs(
+        llvm::CallBase &call, llvm::Function const &callee) const -> void override {
+        // With "byval" on the declaration only, LLVM makes the call a
+        // "tail" one, then takes it not to read the copy (its alias
+        // analysis asks the call alone) and deletes the copy's stores.
+        for (auto const &param : callee.args()) {
+          if (not param.hasByValAttr()) { continue; }
+          const auto i = param.getArgNo();
+          call.addParamAttr(i, param.getAttribute(llvm::Attribute::ByVal));
+          call.addParamAttr(i, param.getAttribute(llvm::Attribute::Alignment));
         }
       }
 

@@ -26,7 +26,7 @@
 - [ARM narrow atomics miscompare](arm-narrow-atomics-sync-libcall-extension.md) — pre-v6: LLVM assumes __sync_* results zero-extended, libgcc sign-extends; U8 > 127 fails
 - [musl programs need libgcc_s](musl-programs-need-libgcc-s.md) — __gcc_personality_v0; bare Alpine needs `apk add libgcc`, not an sppc gap
 - [External symbol surface](external-symbol-surface.md) — what a linked program needs: libm, builtins per target, libgcc_s personality, libatomic, crt files, sppc's 168 libc imports
-- [ffi params in the C ABI](ffi-struct-params-c-abi.md) — structs byval/by pointer on ppc32, m68k, s390x; small ints signext/zeroext per target; one-field structs are scalars, params and returns
+- [ffi params in the C ABI](ffi-struct-params-c-abi.md) — structs byval (on the call too) or by pointer on ppc32, m68k, s390x; small ints signext/zeroext; one-field structs are scalars, in and out
 - [MSVC target: link and SEH](msvc-target-link-and-seh.md) — lld-link, import .lib + DLL beside the .exe, static CRT; FFI guard as SEH cleanuppads; no probe-stack attr (__chkstk); Win64 C structs by pointer
 - [Variant phis hide tags and pointers](variant-phis-hide-pointer-payloads.md) — merged rets make `phi %Var`; InstCombine won't split it; llvm_pass_aggregate_phis splits per field (fixed 2026-12-20)
 - [Direct closure calls](indirect-closure-calls-block-nested-coro-elide.md) — DirectClosureCalls after linking lets nested adapter frames elide (iter_adapters -90%); sound as a closure type accepts only itself

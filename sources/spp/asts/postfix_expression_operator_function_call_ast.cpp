@@ -786,6 +786,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   const auto is_void = llvm_func->getReturnType()->isVoidTy();
   const auto llvm_raw_call = ctx.Builder.CreateCall(
     callee_ty, callee, llvm_func_args, bundles, is_void ? Str() : "call");
+  callee_abi.AddCallAttrs(*llvm_raw_call, *llvm_func);
   if (is_void) { return codegen::VoidStructValue(ctx); }
 
   // The callee's convention may return another form than the value

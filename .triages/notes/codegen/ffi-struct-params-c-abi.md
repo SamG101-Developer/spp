@@ -1,7 +1,7 @@
 ---
 name: ffi-struct-params-c-abi
 description: "!ffi declarations take the target's C form: structs byval/by pointer (ppc32, m68k, s390x), small integers signext/zeroext; one-field structs are scalars, in and out"
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 LLVM passes a value as it is: a struct as its fields, an integer with whatever is above it in its register. Neither
@@ -20,6 +20,11 @@ always matches the C calling convention, so `!ffi` declarations take the C form 
 - **Functions the compiler declares itself** (`getOrInsertFunction`: `sppc_set_args`, `exit`, `sppc_check_failed`) go
   through no `!ffi` declaration, so they need `AddCExtends`. Without it s390x's sppc read a garbage argument count and
   `std::os::env::args` ended in "Allocation failed" (2026-12-25).
+- **`byval` goes on the call as well as the declaration** (`Abi::AddCallAttrs`, after the `CreateCall`). LLVM's
+  `TailCallElim` reads it from either, but `BasicAA` from the call alone: with it only on the declaration, the call
+  becomes `tail`, is taken not to read the caller's copy, and DSE deletes the stores filling it. `Once::call_once`
+  crashed on ppc32 in `rel` only (open bug 87, 2026-12-26). A call also passing a pointer to a local is never made
+  `tail`, which is likely why `sppc_pthread_create` and `sppc_async` worked.
 - Returned structs of two or more fields ("sret") are not lowered; sppc returns none.
 
 **Why:** with the fields passed in registers, sppc read `sppc_closure` (`CClosure` in SPP-STL's stub) as a pointer, so
@@ -27,5 +32,6 @@ every thread crashed on ppc32 and s390x; without the extension, s390x's sppc rea
 garbage above it, so clocks and sockets failed depending on what ran before (2026-10-27).
 **How to apply:** the rules came from `clang --target=<t> -S -emit-llvm` on C prototypes; check a new target, or a new
 shape crossing into sppc (a struct over 16 bytes, floats, a returned struct, a 64-bit integer on MIPS), the same way.
-`tests/codegen/check-c-abi.sh` checks the rules on sppc declarations for ppc32, s390x, riscv64 and x86_64; it needs
+`tests/codegen/check-c-abi.sh` checks the rules on sppc declarations for ppc32, s390x, riscv64, x86_64 and Windows,
+and on ppc32 that a `byval` copy is marked on the call and still filled after optimisation; it needs
 an all-targets spp (it skips otherwise), so CI runs it in the cross-codegen lane's ppc32 entry.

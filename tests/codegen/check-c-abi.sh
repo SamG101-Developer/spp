@@ -8,6 +8,8 @@
 #    either, and x86_64 neither; the "int" returned is extended where its argument is.
 # Without either, sppc read garbage on ppc32 and s390x: every thread crashed, and clocks and sockets failed by chance.
 # On Windows x64 the closure's environment was read as "out", so a capture-less thread wrote its handle to address 0.
+# A "byval" struct is marked on the call too, and its copy still filled once optimised: with "byval" on the declaration
+# only, LLVM deleted the copy's stores, and "sppc_pthread_once" ran an uninitialised closure on ppc32.
 # Only emitted, not linked or run, so no cross toolchain is needed; skipped by an spp without those backends (the
 # default build: "-DSPP_ALL_TARGETS=ON" links them), so it is run in the cross-codegen lane.
 #
@@ -20,6 +22,8 @@ read -r -d '' PROGRAM <<'SPP'
 fun main() -> Void {
     let h = std::threading::thread::spawn(|| -> Void { }).expect("spawn failed")
     h.join().expect("join failed")
+    let once = std::threading::once::Once::new()
+    once.call_once(|| { std::console::println("once") })
     let now = std::time::time_point::TimePoint::now()
     let path = std::fs::path::Path::new("/nonexistent")
     let file = std::fs::file::File::open(&path, std::fs::file::FileMode().read())
@@ -79,8 +83,28 @@ check() {
     done
 }
 
+# In the IR "check" left for "triple": every call of "fn" passes a "byval" copy, which something stores to.
+check_byval_call() {
+    local triple="$1" fn="$2" ir call slot calls=0
+    ir="$(find "${WORK}/c-abi-${triple}/cabi/out" -type f -path '*/rel/llvm/lto.ll' | head -1)"
+    [[ -n "${ir}" ]] || return  # Reported by "check".
+    while read -r call; do
+        calls=$((calls + 1))
+        slot="$(sed -nE 's/.* byval\(.*\) align [0-9]+ (%[-a-zA-Z$._0-9]+).*/\1/p' <<< "${call}")"
+        if [[ -z "${slot}" ]]; then
+            fail "${triple}: a call of ${fn} is not marked byval: ${call}"
+        elif ! grep -qE "store .*, ptr ${slot//./\\.}," "${ir}"; then
+            fail "${triple}: the byval copy ${slot} passed to ${fn} is never filled"
+        else
+            ok "${triple}: ${fn} is passed a filled byval copy"
+        fi
+    done < <(grep -E "call .*@${fn}\(" "${ir}")
+    [[ "${calls}" -gt 0 ]] || fail "${triple}: no call of ${fn}"
+}
+
 check powerpc-unknown-linux-gnu \
     '@sppc_pthread_create(ptr noundef byval({ ptr, ptr }) align 4, '
+check_byval_call powerpc-unknown-linux-gnu sppc_pthread_once
 check s390x-unknown-linux-gnu \
     '@sppc_pthread_create(ptr noundef, ' \
     '@sppc_open(ptr noundef, i32 noundef signext, i32 noundef zeroext, ' \
