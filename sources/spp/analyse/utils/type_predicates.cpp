@@ -9,11 +9,11 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_members;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
@@ -46,14 +46,11 @@ import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
-use_alias(spp::asts, BinaryExpressionAst);
 use_alias(spp::asts, ExpressionAst);
-use_alias(spp::asts, GenericArgumentAst);
 use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, ObjectInitializerAst);
@@ -114,9 +111,8 @@ auto spp::analyse::utils::type_predicates::AnyTypePart(
   // whose name matches the filter should it exist, and check its
   for (auto const &arg : name->GnArgGroup->Args) {
     if (arg->IsCompArg()) {
-      if (AnyCompPart(*arg->CompVal, comp_match, [&](TypeAst const &owner) { return AnyTypePart(owner, type_match, comp_match); })) {
-        return true;
-      }
+      const auto owner_match = [&](TypeAst const &owner) { return AnyTypePart(owner, type_match, comp_match); };
+      if (AnyCompPart(*arg->CompVal.Get(), comp_match, owner_match)) { return true; }
     }
     else if (arg->IsTypeArg() and AnyTypePart(*arg->TypeVal, type_match, comp_match)) { return true; }
   }
@@ -144,10 +140,8 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
   }
 
   // Move inside the left and right operands for the binary expression checking.
-  if (const auto bin = expr.To<BinaryExpressionAst>(); bin != nullptr) {
-    const auto [lhs, rhs] = bin->Operands();
-    return (lhs != nullptr and AnyCompPart(*lhs, comp_match, owner, value))
-      or (rhs != nullptr and AnyCompPart(*rhs, comp_match, owner, value));
+  if (const auto op = operator_desugaring::OperationOf(expr); op.has_value()) {
+    return AnyCompPart(op->Lhs, comp_match, owner, value) or AnyCompPart(op->Rhs, comp_match, owner, value);
   }
 
   // Move inside the operand of a unary expression ("~n").
@@ -169,26 +163,30 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
   if (const auto tup = expr.To<TupleLiteralAst>(); tup != nullptr) { return any_elem(tup->Elems); }
   if (const auto arr = expr.To<ArrayLiteralExplicitElementsAst>(); arr != nullptr) { return any_elem(arr->Elems); }
   if (const auto rep = expr.To<ArrayLiteralRepeatedElementAst>(); rep != nullptr) {
-    return any(rep->Elem.get()) or any(rep->Size.get());
+    return any(rep->Elem.get()) or any(rep->Size.Get().get());
   }
   if (const auto obj = expr.To<ObjectInitializerAst>(); obj != nullptr) {
-    return (owner != nullptr and obj->Type != nullptr and owner(*obj->Type)) or any_arg(obj->ArgGroup->Args);
+    auto const &type = obj->Type.Get();
+    return (owner != nullptr and type != nullptr and owner(*type)) or any_arg(obj->ArgGroup->Args);
   }
 
   // Postfix checks
   if (const auto postfix = expr.To<PostfixExpressionAst>(); postfix != nullptr) {
     if (asts::IsStaticMemberAccess(expr)) {
-      const auto type = postfix->Lhs->To<TypeAst>();
+      const auto type = postfix->Operand().To<TypeAst>();
       return owner != nullptr and type != nullptr and owner(*type);
     }
 
     // Check the left-hand-side of the postfix expression for matches, by moving
     // inwards.
-    if (any(postfix->Lhs.get())) { return true; }
+    if (any(&postfix->Operand())) { return true; }
 
-    // For function calls, check the function call arguments.
+    // For function calls, check the generic and function call arguments.
     if (const auto call = postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
-      return any_arg(call->FnArgGroup->Args);
+      const auto any_gn = genex::any_of(call->GnArgGroup->Args, [&](auto const &arg) {
+        return arg->IsCompArg() ? any(arg->CompVal.Get().get()) : owner != nullptr and owner(*arg->TypeVal);
+      });
+      return any_gn or any_arg(call->FnArgGroup->Args);
     }
 
     // For an index expression, check the element being accessed. Todo: This

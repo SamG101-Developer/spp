@@ -30,10 +30,6 @@ auto spp::asts::generate::common_types_precompiled::StampedLike(
 auto spp::asts::generate::common_types_precompiled::ClearTypes() -> void {
   GEN = nullptr;
   GEN_ONCE = nullptr;
-  INDEX_REF = nullptr;
-  INDEX_MUT = nullptr;
-  SLICE_REF = nullptr;
-  SLICE_MUT = nullptr;
   FUN_MOV = nullptr;
   FUN_MUT = nullptr;
   FUN_REF = nullptr;
@@ -89,10 +85,6 @@ auto spp::asts::generate::common_types_precompiled::InitTypes() -> void {
   TEMPLATE_SYMBOLS.clear();
   GEN = common_types::GenType(0, common_types::VoidType(0), common_types::VoidType(0))->WithoutGns();
   GEN_ONCE = common_types::GenOnceType(0, common_types::VoidType(0))->WithoutGns();
-  INDEX_MUT = common_types::IndexMutType(0, common_types::VoidType(0))->WithoutGns();
-  INDEX_REF = common_types::IndexRefType(0, common_types::VoidType(0))->WithoutGns();
-  SLICE_MUT = common_types::SliceMutType(0, common_types::VoidType(0))->WithoutGns();
-  SLICE_REF = common_types::SliceRefType(0, common_types::VoidType(0))->WithoutGns();
   FUN_MOV = common_types::FunMovType(0, common_types::TupleType(0, {}), common_types::VoidType(0))->WithoutGns();
   FUN_MUT = common_types::FunMutType(0, common_types::TupleType(0, {}), common_types::VoidType(0))->WithoutGns();
   FUN_REF = common_types::FunRefType(0, common_types::TupleType(0, {}), common_types::VoidType(0))->WithoutGns();

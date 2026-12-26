@@ -13,14 +13,9 @@ import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_compare;
-import spp.analyse.utils.type_predicates;
-import spp.asts.generic_argument_ast;
-import spp.asts.generic_argument_group_ast;
 import spp.asts.integer_literal_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
-import spp.asts.type_identifier_ast;
-import spp.asts.generate.common_types;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_aggregate;
@@ -36,6 +31,7 @@ use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
@@ -105,7 +101,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  ast->_InferredType = _InferredType;
+  ast->_Type = _Type;
   return ast;
 }
 
@@ -122,26 +118,21 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Analyse each element, and require it to be a value: not a token, and not a
-  // type unless it is a "!zero_type" ("[GlobalAlloc, GlobalAlloc]").
-  for (auto const &elem : Elems) {
-    elem->Stage7_AnalyseSemantics(sm, meta);
-    common_errors::RequirePrimary(*elem, sm);
-  }
-
-  // Determine the "correct type" that all elements will be compared against; a
-  // pre-defined array type could have been given, allowing a variant element
-  // type to be used; otherwise just use the 0th element. Do an array type check
-  // as the type->value check happens after value analysis.
+  // The type every element is compared against: the element type of the array the
+  // literal goes into, if that is known (so a variant's members can be mixed),
+  // else the 0th element's. Each element is analysed against it, and must be a
+  // value: not a token, and not a type unless it is a "!zero_type".
   const auto z_elem = Elems[0].get();
-  const auto from_target = meta.AssignmentTargetType != nullptr and
-    type_predicates::IsTypeArray(
-      TypeRef::ForKindCheck(*meta.AssignmentTargetType, *sm.CurrentScope),
-      *sm.CurrentScope);
-
-  const auto z_type = from_target
-    ? meta.AssignmentTargetType->LastTypePart()->GnArgGroup->At("T")->TypeVal
-    : z_elem->InferType(sm, meta);
+  const auto slot_type = _ArraySlotType(sm, meta);
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.AssignmentTargetType = slot_type;
+    for (auto const &elem : Elems) {
+      elem->Stage7_AnalyseSemantics(sm, meta);
+      common_errors::RequirePrimary(*elem, sm);
+    }
+  }
+  const auto z_type = slot_type != nullptr ? slot_type : z_elem->InferType(sm, meta);
 
   common_errors::RequireNotBorrowed(
     *z_type, *z_elem, "array element type", sm);
@@ -151,7 +142,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
   const auto z_ref = TypeRef::Of(*z_type, *sm.CurrentScope);
   for (
     auto const &c_elem :
-    Elems | genex::views::ptr | genex::views::drop(from_target ? 0uz : 1uz)) {
+    Elems | genex::views::ptr | genex::views::drop(slot_type != nullptr ? 0uz : 1uz)) {
     auto c_type = c_elem->InferType(sm, meta);
     const auto c_ref = TypeRef::Of(*c_type, *sm.CurrentScope);
 
@@ -165,10 +156,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
     fn_values::InstantiateFnValue(c_ref, z_ref, sm, meta);
   }
 
-  // Analyse the inferred array type to generate the generic implementation for
-  // future analysis; the first occurrence of "Arr[S32, 3_uz]" will not exist in
-  // the symbol table, so add it now.
-  _InferredType = _BuildType(sm, meta);
+  _Type = _BuildType(sm, meta);
 }
 
 /// [CHECKED]
@@ -215,51 +203,24 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::EvaluateCompTime(
   // The array of its elements' values. It keeps the type stage 7 settled on.
   auto result = MakeUnique<ArrayLiteralExplicitElementsAst>(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
-  result->_InferredType = _InferredType;
+  result->_Type = _Type;
   meta.CompTimeResult = std::move(result);
 }
 
-auto spp::asts::ArrayLiteralExplicitElementsAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // The type stage 7 settled on; an array not analysed yet has its type built
-  // as it is.
-  return _InferredType != nullptr ? _InferredType : _BuildType(sm, meta);
-}
-
-auto spp::asts::ArrayLiteralExplicitElementsAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  // The array type is built as syntax ("Arr[T, n]", "_BuildType"); resolved
-  // where it is read.
-  return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope);
+auto spp::asts::ArrayLiteralExplicitElementsAst::Elements() const -> Vec<ExpressionAst*> {
+  return Elems | genex::views::ptr | genex::to<Vec>();
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::_BuildType(
   ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {
-  IMPORT_UTILS;
-
-  // Create a "T" type and "n" size, for the array type. If a pre-defined array
-  // type has been given (ie the assignment target type), pull the element type
-  // from it so a variant element type is preserved; otherwise use the 0th
-  // element's inferred type.
   auto size_tok = MakeUnique<TokenAst>(
-    PosStart(), lex::SppTokenType::LX_NUMBER,
-    std::to_string(Elems.size()));
-  auto size_gen = MakeUnique<IntegerLiteralAst>(
+    PosStart(), lex::SppTokenType::LX_NUMBER, std::to_string(Elems.size()));
+  auto size = MakeUnique<IntegerLiteralAst>(
     nullptr, std::move(size_tok), "uz", nullptr);
 
-  auto elem_gen = meta.AssignmentTargetType != nullptr
-    and type_predicates::IsTypeArray(
-      TypeRef::ForKindCheck(*meta.AssignmentTargetType, *sm.CurrentScope),
-      *sm.CurrentScope)
-    ? AstCloneShared(
-      meta.AssignmentTargetType->LastTypePart()->GnArgGroup->At("T")->TypeVal)
-    : Elems[0]->InferType(sm, meta);
-
-  // Create an array type with the inferred element type and size.
-  auto array_type = generate::common_types::ArrayType(
-    PosStart(), std::move(elem_gen), std::move(size_gen));
-  array_type->Stage7_AnalyseSemantics(sm, meta);
-  return array_type;
+  auto elem_type = _ArraySlotType(sm, meta);
+  if (elem_type == nullptr) { elem_type = Elems[0]->InferType(sm, meta); }
+  return _BuildArrayType(*elem_type, std::move(size), sm, meta);
 }
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::ReadExpr(
@@ -272,14 +233,6 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::ReadExpr(
   }
   return MakeShared<ArrayLiteralExplicitElementsAst>(
     AstClone(TokL), std::move(elems), AstClone(TokR));
-}
-
-auto spp::asts::ArrayLiteralExplicitElementsAst::IsAllowedInDefault() const ->
-  bool {
-  // Check every element - one bad one prevents the entire
-  // ast from being allowed in this specific context.
-  return genex::all_of(
-    Elems, [](auto const &x) { return x->IsAllowedInDefault(); });
 }
 
 SPP_MOD_END

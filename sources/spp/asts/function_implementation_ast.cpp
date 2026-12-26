@@ -5,6 +5,7 @@ module spp.asts.function_implementation_ast;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.comp_generics;
 import spp.asts.ast;
 import spp.asts.expression_ast;
 import spp.asts.ret_statement_ast;
@@ -18,6 +19,7 @@ use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
+use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -49,19 +51,19 @@ auto spp::asts::FunctionImplementationAst::EvaluateCompTime(
   // put them back on the way out, or a recursive call returns having overwritten the parameters and locals its caller
   // was still working with - and the recursion never converges. Moving them out is also what leaves this call's
   // locals unassigned, which is what entering a call should do.
-  auto caller_values = Vec<Pair<VariableSymbol*, Shared<Ast>>>();
+  auto caller_values = Vec<Pair<VariableSymbol*, Shared<ExpressionAst>>>();
   const auto take_values = [&caller_values](auto const &self, Scope const &scope) -> void {
     for (auto *sym : scope.GetAllVarSymbols(true)) {
       caller_values.emplace_back(sym, std::move(sym->CompTimeValue));
     }
     for (auto const &child : scope.Children) { self(self, *child); }
   };
-  take_values(take_values, *sm.CurrentScope);
+  take_values(take_values, sm.ScopeOf(*this));
 
   // The body is walked as a call enters it, not as Stage 7 left its scope: the bindings written in it are hidden
   // until each is reached, so a name means what is written before it - the parameter "x", not the "x" an "is" further
-  // down narrows - and the argument goes to the parameter. Revealed again on the way out, as leaving a scope does.
-  sm.CurrentScope->HideLetBindings();
+  // down narrows - and the argument goes to the parameter.
+  const auto _scope_guard = sm.Enter(*this);
 
   // Inject the argument values. Todo: && & std::move?
   // A parameter resolves through the scope chain, so it can sit above the body's own scope and not be covered above.
@@ -79,6 +81,9 @@ auto spp::asts::FunctionImplementationAst::EvaluateCompTime(
     if (gn_sym == nullptr or gn_sym->Kind != VariableKind::GnCompParam) { continue; }
     caller_values.emplace_back(gn_sym, std::move(gn_sym->CompTimeValue));
     gn_sym->CompTimeValue = sm.CurrentScope->CompAstOf(gn_value);
+    if (gn_sym->CompTimeValue != nullptr) {
+      analyse::utils::comp_generics::SettleValueType(*gn_sym->CompTimeValue, *gn_sym, *sm.CurrentScope);
+    }
   }
 
   // Comptime resolve each member of the inner scope. The call is its own frame: the caller is mid-statement, so its
@@ -95,18 +100,11 @@ auto spp::asts::FunctionImplementationAst::EvaluateCompTime(
   // to the place a "&mut" argument came from.
   for (auto &[arg_name, arg_comp] : meta.CompTimeCall.FnArgs) {
     const auto arg_sym = sm.CurrentScope->FindVarSymbol(FromPtr(arg_name.get()));
-    const auto value = arg_sym->CompTimeValue != nullptr
-      ? arg_sym->CompTimeValue->To<ExpressionAst>()
-      : nullptr;
-
-    if (value != nullptr) {
-      arg_comp = AstClone(value);
-    }
+    if (arg_sym->CompTimeValue != nullptr) { arg_comp = AstClone(arg_sym->CompTimeValue); }
   }
 
   // Hand the scope back to the caller as it was. A semantic error thrown out of the body skips this, which is fine:
   // nothing catches a comp-time error, so the compile is over either way.
-  sm.CurrentScope->RevealLetBindings();
   for (auto &&[sym, value] : caller_values) { sym->CompTimeValue = std::move(value); }
 }
 

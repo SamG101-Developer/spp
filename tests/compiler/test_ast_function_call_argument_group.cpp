@@ -671,8 +671,8 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
-// Todo: the same through parentheses ("(v[0])") compiles: "RefuseReplacingCallLoans" reads the loan's site AST, which is
-//  the parenthesised expression. The place recording the owner ("borrow-loan-simplify.md" 4.1) fixes it.
+// The same through parentheses ("(v[0])"): the argument is rooted at the element's frame, whose loans on "v" the call
+// holds ("memory_state::Lend").
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   FunctionCallArgumentGroupAst,
   test_invalid_nested_argument_mutably_borrows_the_owner_of_a_parenthesised_element_borrow,

@@ -11,7 +11,6 @@ import llvm;
 import std;
 
 use_common(LoopConditionalExpressionAst);
-use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::memory_state, struct LoopEdge);
 use(spp::asts, struct TypeAst);
@@ -34,16 +33,6 @@ SPP_EXP_CLS struct spp::asts::LoopConditionalExpressionAst final : LoopExpressio
   /// about the loop as a whole points at (this one has no "loop"
   /// written); nullptr for a loop written as one.
   Ast const *LoweredFrom = nullptr;
-
-  /// A loop's condition is reached from 3 different points: the initial entry
-  /// from above; a re-iteration from the end of the loop ("BackEdge"); a
-  /// re-iteration from a "skip", whose drops the "skip" itself holds.
-  /// "BadCond" is when the condition goes false.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> Entry, BackEdge;
-    Vec<analyse::utils::drop_utils::OwnedValue> CondTemporaries;
-    Vec<analyse::utils::drop_utils::OwnedValue> BadCond;
-  } _Drops;
 
   LoopConditionalExpressionAst(
     decltype(TokLoop) &&tok_loop,
@@ -71,10 +60,11 @@ private:
   /// of every path out (the condition ending it, every "exit"), each
   /// path dropping what of a scope around the loop it holds and
   /// another does not; and the loop's own value ("EndsWithLoop")
-  /// dropped on every one.
+  /// dropped on every one. Returns what the path of the condition
+  /// ending it drops.
   auto _JoinExits(
     Vec<analyse::utils::memory_state::LoopEdge> const &exits,
     Vec<analyse::scopes::VariableSymbol*> const &outer_syms, bool cond_can_end,
     Vec<analyse::utils::drop_utils::OwnedValue> &&held_at_cond_end, ScopeManager &sm,
-    CompilerMetaData &meta) -> void;
+    CompilerMetaData &meta) const -> Vec<analyse::utils::drop_utils::OwnedValue>;
 };

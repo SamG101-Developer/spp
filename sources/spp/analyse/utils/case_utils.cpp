@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.mem_utils;
@@ -20,9 +21,11 @@ import spp.analyse.utils.type_predicates;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.ast;
 import spp.asts.boolean_literal_ast;
+import spp.asts.case_expression_ast;
 import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.case_pattern_variant_else_ast;
+import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.object_initializer_ast;
@@ -40,7 +43,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::analyse::utils::pattern_solver, CaseCoverage);
 use_alias(spp::analyse::utils::pattern_solver, MatchPlan);
@@ -50,11 +52,11 @@ use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstClone);
 use_alias(spp::asts, BooleanLiteralAst);
+use_alias(spp::asts, CaseExpressionAst);
 use_alias(spp::asts, CaseExpressionBranchAst);
-use_alias(spp::asts, CasePatternVariantElseAst);
+use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts, TupleLiteralAst);
-use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, SubjectOnMatch);
 
@@ -63,11 +65,11 @@ namespace spp::analyse::utils::case_utils {
 
   /// Join the two edges passing "branch" over after its guard ran:
   /// its patterns not matching ("before") and its guard answering
-  /// false ("after_guard"). Records each edge's drops on the branch,
+  /// false ("checked.AfterGuard"). Records each edge's drops on the branch,
   /// and returns the joined state the next branch starts from.
   static auto CarryGuardMoves(
-    CaseExpressionBranchAst &branch, memory_state::ScopeSnapshot const &before,
-    memory_state::ScopeSnapshot const &after_guard, Vec<VariableSymbol*> const &syms,
+    CaseExpressionBranchAst &branch, CaseExpressionBranchAst::Checked const &checked,
+    memory_state::ScopeSnapshot const &before, Vec<VariableSymbol*> const &syms,
     Map<VariableSymbol const*, Scope const*> const &owners, ScopeManager &sm,
     CompilerMetaData &meta) -> memory_state::ScopeSnapshot;
 
@@ -76,11 +78,11 @@ namespace spp::analyse::utils::case_utils {
   /// tuple, an array or an object. None when "value" does not have
   /// the field (it holds another member of a variant).
   static auto CompTimeValueAt(
-    Ast const &value, Vec<PathStep> const &path) -> Unique<Ast>;
+    ExpressionAst const &value, Vec<PathStep> const &path) -> Unique<ExpressionAst>;
 }
 
 auto spp::analyse::utils::case_utils::CompTimeValueAt(
-  Ast const &value, Vec<PathStep> const &path) -> Unique<Ast> {
+  ExpressionAst const &value, Vec<PathStep> const &path) -> Unique<ExpressionAst> {
   auto out = AstClone(&value);
   for (auto const &step : path) {
     if (step.K == PathStep::Kind::Payload) { continue; }
@@ -101,7 +103,7 @@ auto spp::analyse::utils::case_utils::CompTimeValueAt(
 }
 
 auto spp::analyse::utils::case_utils::BindSubjectCompTimeValue(
-  pattern_solver::MatchPlan const &plan, Ast const &value) -> void {
+  pattern_solver::MatchPlan const &plan, ExpressionAst const &value) -> void {
   // The subject's comptime value, and each test's value at its
   // path in it.
   SPP_ASSERT(plan.Subject != nullptr);
@@ -131,7 +133,7 @@ auto spp::analyse::utils::case_utils::ResolvePatternChecks(
       if (value == nullptr) { return false; }
       const auto obj = value->To<ObjectInitializerAst>();
       if (obj == nullptr) { continue; }
-      const auto held = TypeRef::Of(*obj->Type, *sm.CurrentScope);
+      const auto held = obj->Type.In(*sm.CurrentScope);
       const auto is_member = genex::any_of(check.MemberRefs, [&](auto const &member) {
         return type_compare::TypeEq(member, held, *sm.CurrentScope, *sm.CurrentScope);
       });
@@ -157,41 +159,44 @@ auto spp::analyse::utils::case_utils::JoinBranches(
     auto const *const final_member = branch->Body->FinalMember();
     join.Give(
       final_member != nullptr ? *static_cast<Ast const*>(final_member) : *static_cast<Ast const*>(branch.get()),
-      branch->InferType(sm, meta), *sm.CurrentScope, branch->Body->Diverges(sm, meta));
+      branch->InferType(sm, meta), *sm.CurrentScope, branch->Diverges(sm, meta));
   }
   return join;
 }
 
 auto spp::analyse::utils::case_utils::CarryGuardMoves(
-  CaseExpressionBranchAst &branch, memory_state::ScopeSnapshot const &before,
-  memory_state::ScopeSnapshot const &after_guard, Vec<VariableSymbol*> const &syms,
+  CaseExpressionBranchAst &branch, CaseExpressionBranchAst::Checked const &checked,
+  memory_state::ScopeSnapshot const &before, Vec<VariableSymbol*> const &syms,
   Map<VariableSymbol const*, Scope const*> const &owners, ScopeManager &sm,
   CompilerMetaData &meta) -> memory_state::ScopeSnapshot {
   // Two edges pass a guarded branch over: its patterns did not
   // match, so the guard never ran ("before"), or the guard ran and
-  // answered false ("after_guard"). They meet at the next branch,
+  // answered false ("AfterGuard"). They meet at the next branch,
   // where they are joined as any paths are: a value one holds and
   // the other does not is dropped on the edge still holding it, so
   // past the branch it is held on neither (E8 on a later use). Only
   // what the guard itself changed is carried: what checking the
   // patterns did stays in the branch.
-  auto const &before_guard = *branch.StateBeforeGuard();
+  auto const &before_guard = *checked.BeforeGuard;
+  auto const &after_guard = *checked.AfterGuard;
   const auto changed = syms | genex::views::filter([&](auto const *sym) {
     const auto guard_false = memory_state::StateIn(after_guard, *sym);
     return not memory_state::SameShape(memory_state::StateIn(before_guard, *sym), guard_false);
   }) | genex::to<Vec>();
   auto drops = drop_utils::JoinPaths(
     changed, {{&before, &branch, &branch}, {&after_guard, branch.Guard.get(), branch.Guard.get()}}, owners, sm, meta);
-  branch._Drops.BadMatch = std::move(drops[0]);
-  drop_utils::AddDrops(branch._Drops.BadGuard, std::move(drops[1]));
+  auto &on_branch = meta.Facts->Branches.Edit(branch);
+  on_branch.BadMatch = std::move(drops[0]);
+  drop_utils::AddDrops(on_branch.BadGuard, std::move(drops[1]));
   return memory_state::SnapshotSymbols(syms, *sm.CurrentScope);
 }
 
 auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
-  Ast &parent, const Span<Unique<CaseExpressionBranchAst> const> branches,
-  CaseCoverage const &coverage, Opt<SubjectEdges const&> subject_edges,
+  CaseExpressionAst &parent, CaseCoverage const &coverage, Opt<SubjectEdges const&> subject_edges,
   Vec<VariableSymbol*> const &condition_temporaries, Vec<VariableSymbol*> const &held_in_first_branch,
   ScopeManager &sm, CompilerMetaData &meta) -> Vec<drop_utils::OwnedValue> {
+  auto const &branches = parent.Branches;
+
   // The symbols whose states are joined, the condition's
   // temporaries among them.
   const auto var_syms = memory_state::JoinedSymbols(*sm.CurrentScope, condition_temporaries);
@@ -204,12 +209,16 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
   const auto owners = drop_utils::OwnersAround(*sm.CurrentScope, meta);
   auto pre_analysis = memory_state::SnapshotSymbols(var_syms, *sm.CurrentScope);
   auto paths = Vec<memory_state::ScopeSnapshot>();
+  auto diverges = Vec<bool>();
   for (auto const &[i, branch] : branches | genex::views::enumerate) {
     // The branch applies its match edge to the subject.
     meta.CaseSubjectOnMatch = subject_edges.has_value()
       ? subject_edges->OnMatch[i]
       : SubjectOnMatch::kKeep;
-    branch->Stage8_CheckMemory(sm, meta);
+    // An "is" hands its bindings, views of its subject, to the
+    // statement it is in, so its branches drop none.
+    const auto checked = branch->CheckMemory(not parent.LoweredFromIsExpr, sm, meta);
+    diverges.emplace_back(checked.Diverges);
     paths.emplace_back(memory_state::SnapshotSymbols(var_syms, *sm.CurrentScope));
     memory_state::RestoreSnapshot(pre_analysis);
 
@@ -219,8 +228,8 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
       for (auto *const sym : held_in_first_branch) { memory_state::StateOf(*sm.CurrentScope, *sym).MovedBy(parent); }
       pre_analysis = memory_state::SnapshotSymbols(var_syms, *sm.CurrentScope);
     }
-    if (auto const *const after_guard = branch->StateAfterGuard(); after_guard != nullptr) {
-      pre_analysis = CarryGuardMoves(*branch, pre_analysis, *after_guard, var_syms, owners, sm, meta);
+    if (checked.AfterGuard.has_value()) {
+      pre_analysis = CarryGuardMoves(*branch, checked, pre_analysis, var_syms, owners, sm, meta);
     }
   }
 
@@ -239,10 +248,9 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
   // carried on.
   auto leaves = Vec<bool>();
   auto first_finishing = Opt<std::size_t>();
-  for (auto const &[i, branch] : branches | genex::views::enumerate) {
-    const auto diverges = branch->BodyDiverges();
-    if (not diverges and not first_finishing.has_value()) { first_finishing = i; }
-    leaves.emplace_back(not diverges and coverage.Reachable[i]);
+  for (auto i = 0uz; i < branches.size(); ++i) {
+    if (not diverges[i] and not first_finishing.has_value()) { first_finishing = i; }
+    leaves.emplace_back(not diverges[i] and coverage.Reachable[i]);
   }
   leaves.emplace_back(coverage.FallsThrough);
 
@@ -288,11 +296,14 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
     drop_utils::SortNewestFirst(path_drops[k]);
     auto *const branch = branch_of(leaving[k]);
     if (branch == nullptr) { fall_through_drops = std::move(path_drops[k]); }
-    else { drop_utils::AddDrops(branch->_Drops.End, std::move(path_drops[k])); }
+    else { drop_utils::AddDrops(meta.Facts->Branches.Edit(*branch).End, std::move(path_drops[k])); }
   }
 
-  // The loans held after the "case", likewise.
-  drop_utils::JoinPathLoans(join_paths, *sm.CurrentScope, carried);
+  // The loans held after the "case", likewise; the condition's temporaries hold none past it.
+  memory_state::LoansOf(*sm.CurrentScope) =
+    drop_utils::JoinedPathLoans(join_paths, *sm.CurrentScope, first_path.Loans, FromPtr(first_branch));
+  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
+  for (auto const *const sym : condition_temporaries) { memory_state::ReleaseLoans(loans, *sym); }
   return fall_through_drops;
 }
 
@@ -308,12 +319,12 @@ auto spp::analyse::utils::case_utils::ApplySubjectOnMatch(
   // gone was E106). One that moved nothing ("is P(..)") only tested it.
   if (meta.CaseSubject == nullptr or meta.CaseCondition == nullptr) { return; }
   if (meta.CaseSubjectOnMatch != SubjectOnMatch::kTake) { return; }
-  const auto region = regions::PlaceOf(*meta.CaseCondition, *sm.CurrentScope);
+  const auto region = regions::PlaceOf(*meta.CaseCondition, *sm.CurrentScope, meta);
   auto const &owner = region.has_value() ? *region->Root : *meta.CaseSubject;
   const auto moved_a_part = region.has_value() and genex::any_of(
     memory_state::StateOf(*sm.CurrentScope, owner).PartialMoves, [&](auto const &part) {
       return part.Of.has_value() and part.Of->Steps.size() > region->Steps.size()
         and regions::Relate(*region, *part.Of) == regions::MemRegionRelation::Contains;
     });
-  mem_utils::TakeApart(*meta.CaseSubject, *meta.CaseCondition, *meta.CaseCondition, moved_a_part, sm);
+  mem_utils::TakeApart(*meta.CaseSubject, *meta.CaseCondition, *meta.CaseCondition, moved_a_part, sm, meta);
 }

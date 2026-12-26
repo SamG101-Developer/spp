@@ -1,5 +1,6 @@
 #include "test_macros.hpp"
 
+import spp.analyse.utils.operator_desugaring;
 import spp.asts._all;
 import spp.asts.utils.ast_utils;
 import spp.lex.lexer;
@@ -20,11 +21,11 @@ namespace {
 
   /// The constraint's top-level operator: what the whole expression is, "and" for a chain of atoms.
   auto TopOp(spp::asts::GenericParameterAst const &param) -> spp::lex::SppTokenType {
-    auto const *const bin = param.CompConstraint != nullptr
-      ? param.CompConstraint->To<spp::asts::BinaryExpressionAst>()
-      : nullptr;
-    EXPECT_NE(bin, nullptr) << "the constraint is not a binary expression";
-    return bin != nullptr ? bin->TokOp->TokenType : spp::lex::SppTokenType::SP_NO_TOK;
+    const auto op = param.CompConstraint != nullptr
+      ? spp::analyse::utils::operator_desugaring::OperationOf(*param.CompConstraint)
+      : spp::Nullopt;
+    EXPECT_TRUE(op.has_value()) << "the constraint is not a binary expression";
+    return op.has_value() ? op->Op : spp::lex::SppTokenType::SP_NO_TOK;
   }
 }
 
@@ -104,7 +105,8 @@ TEST(TestGenericParameterCompConstraint, test_clone_keeps_constraint) {
   ASSERT_NE(param, nullptr);
   const auto clone = spp::asts::AstClone(param);
   ASSERT_NE(clone->CompConstraint, nullptr);
-  EXPECT_NE(clone->CompConstraint.get(), param->CompConstraint.get());
+  // Never analysed, so shared.
+  EXPECT_EQ(clone->CompConstraint.get(), param->CompConstraint.get());
   EXPECT_EQ(clone->ToString(), param->ToString());
 }
 
@@ -226,6 +228,32 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   SppCompTimeConstantError, R"(
   fun g(n: U32) -> Bool { ret true }
   fun f[cmp n: U32 and g(n)]() -> Void { }
+)");
+
+// A runtime call is found wherever it is: behind an operator, in an operand of one, or passed to a "cmp fun".
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintAnalysis,
+  test_invalid_constraint_calling_a_runtime_function_on_the_right,
+  SppCompTimeConstantError, R"(
+  fun g() -> U32 { ret 1_u32 }
+  fun f[cmp n: U32 and n > g()]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintAnalysis,
+  test_invalid_constraint_calling_a_runtime_function_inside_an_operand,
+  SppCompTimeConstantError, R"(
+  fun g() -> U32 { ret 1_u32 }
+  fun f[cmp n: U32 and n > 1_u32 + g()]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintAnalysis,
+  test_invalid_constraint_calling_a_runtime_function_in_an_argument,
+  SppCompTimeConstantError, R"(
+  cmp fun id(a: U32) -> U32 { ret a }
+  fun g() -> U32 { ret 1_u32 }
+  fun f[cmp n: U32 and id(g()) < n]() -> Void { }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
@@ -1719,4 +1747,57 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 
   fun f() -> Void { let x = X[32_u32]::from(X[64_u32]()) }
+)");
+
+// A chain of comparisons is keyed as the "and" of its pairs, analysed or not ("ComparisonChainOf"). It was keyed as
+// "(a < b) < c", a "Bool" against a number.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_valid_value_within_a_chain, R"(
+  fun g[cmp n: USize and 0_uz < n < 4_uz](x: Arr[U8, n]) -> USize { ret n }
+  fun f() -> Void { let x = g([1_u8, 2_u8]) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_invalid_value_outside_a_chain,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun g[cmp n: USize and 0_uz < n < 2_uz](x: Arr[U8, n]) -> USize { ret n }
+  fun f() -> Void { let x = g([1_u8, 2_u8]) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_valid_chain_is_narrower_than_one_of_its_pairs, R"(
+  cls X[cmp w: U32] { }
+  sup [cmp a: U32, cmp b: U32 and 0_u32 < b < 100_u32] X[a] ext std::cast::From[X[b]] {
+    fun from(that: X[b]) -> Self { ret X[a]() }
+  }
+  sup [cmp a: U32, cmp b: U32 and b < 100_u32] X[a] ext std::cast::From[X[b]] {
+    fun from(that: X[b]) -> Self { ret X[a]() }
+  }
+
+  fun f() -> Void { let x = X[32_u32]::from(X[64_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_valid_chain_as_a_comp_argument, R"(
+  cls W[cmp b: Bool] { }
+  fun g[cmp n: USize](x: W[1_uz < n < 5_uz], y: Arr[U8, n]) -> Void { }
+  fun made() -> W[1_u32 < 2_u32 < 1_u32] { ret W[false]() }
+
+  fun f() -> Void {
+    g(W[true](), [1_u8, 2_u8])
+    let a: W[false] = made()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericParameterCompConstraintChain,
+  test_invalid_chain_as_a_comp_argument_of_another_value,
+  SppTypeMismatchError, R"(
+  cls W[cmp b: Bool] { }
+  fun made() -> W[1_u32 < 2_u32 < 1_u32] { ret W[false]() }
+  fun f() -> Void { let a: W[true] = made() }
 )");

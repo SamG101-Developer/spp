@@ -101,12 +101,6 @@ auto spp::asts::TypeAst::EvaluateCompTime(
   init->EvaluateCompTime(sm, meta);
 }
 
-auto spp::asts::TypeAst::IsAllowedInDefault() const -> bool {
-  // A type written as a value - "None", a zero-sized marker -
-  // is a value, so it may appear in a default.
-  return true;
-}
-
 auto spp::asts::TypeAst::WithSourceSpanOf(
   TypeAst const &written) const -> Shared<TypeAst> {
   return WithSourceSpanOf(AstCloneShared(this), written);

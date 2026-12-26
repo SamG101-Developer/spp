@@ -3,7 +3,7 @@ module;
 
 export module spp.asts.tuple_literal_ast;
 import spp.asts.ast_kind;
-import spp.asts.literal_ast;
+import spp.asts.elements_literal_ast;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
@@ -19,7 +19,7 @@ use(spp::asts, struct TypeAst);
 /// The tuple literal represents a fixed number of elements of possibly different
 /// types, such as "(1, true)". This maps to the "Tup[...]" type, and lowers to
 /// an LLVM struct of the element types.
-SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : LiteralAst {
+SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : ElementsLiteralAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(TupleLiteralAst);
 
@@ -73,52 +73,28 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : LiteralAst {
   auto EvaluateCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Create the "Tup[...]" type based off the elements' types (a spread's pack
-  /// giving several), and then analyse the type to trigger a generic
-  /// instantiation.
-  auto InferType(
-    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
-  /// The type ref version of the standard type inference, for internal type
-  /// logic which relies on TypeRef instantiations.
-  auto InferTypeRef(
-    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
   /// Move through the elements to substitute generics in as they might contain
   /// postfix ops that need to be checked. A spread of a comp pack becomes the
   /// elements of the tuple it is bound to.
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// Tuples can be used in a runtime default context, only if all of the
-  /// elements are allowed to be used in a runtime default context.
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
   /// The types one element adds to "out": a spread moved from adds
-  /// its pack's, anything else its own ("_ElementTypes" per element).
+  /// its pack's, anything else its own.
   static auto AppendElementTypes(
     Vec<Shared<TypeAst>> &out, ExpressionAst &elem, ScopeManager &sm, CompilerMetaData &meta,
     bool strip_conventions = false) -> void;
 
-private:
-  /// The type, built and analysed once in stage 7. Rebuilding it for every
-  /// "InferType" analysed it again each time, codegen included, and re-decided
-  /// it in whatever context the caller happened to be in.
-  Shared<TypeAst> _InferredType;
+  SPP_ATTR_NODISCARD auto Elements() const -> Vec<ExpressionAst*> override;
 
+private:
   /// A spread element that is no place ("(..g())") evaluated once, into a
   /// temporary its elements are read off (made before the elements).
   Vec<Unique<LetStatementInitializedAst>> _SpreadTemps;
 
-  /// Build and analyse the type from the elements. Stage 7 caches the result
-  /// into the "_InferredType" field.
+  /// "Tup[...]" of the elements' types, a spread's pack giving several.
   auto _BuildType(
-    ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst>;
-
-  /// The types of these elements, which is used by "_BuildType" when creating
-  /// the type to cache or return (like for the type inference methods).
-  static auto _ElementTypes(
-    Span<Unique<ExpressionAst> const> elems, ScopeManager &sm, CompilerMetaData &meta) -> Vec<Shared<TypeAst>>;
+    ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::TupleLiteralAst)

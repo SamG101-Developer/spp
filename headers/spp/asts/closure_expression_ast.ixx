@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.closure_expression_ast;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
 import spp.codegen.llvm_ctx;
@@ -12,7 +11,6 @@ import std;
 
 use_common(ClosureExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct ClosureExpressionParameterAndCaptureGroupAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -48,12 +46,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   /// that is the only one a "ret" can be written in.
   Unique<ExpressionAst> Body;
 
-  /// A closure is its own scope, so record owned values that need to be dropped
-  /// at the end of the closure.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> End;
-  } _Drops;
-
   /// Made by "async" for "Fut::spawn": its value is handed to the
   /// future, which holds what it borrows until it is awaited, so
   /// the value is not checked as returned.
@@ -80,7 +72,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-
   /// Release the class prototypes minted for closure types. They
   /// are held for the run because the scopes and symbols built
   /// against them outlive the expression that produced them, so
@@ -90,8 +81,6 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
   /// The function type the closure type named "mock_name" ("$closure$<n>") superimposes, which an error shows in place
   /// of the name; null for any other name.
   SPP_ATTR_NODISCARD static auto MockFnType(StrView mock_name) -> TypeAst const*;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
 private:
   /// The strongest convention the captures take ("ConvRank"), which decides the
@@ -129,16 +118,4 @@ private:
 
   /// Each minted closure type's function type, by the type's name ("MockFnType").
   inline static Map<Str, Shared<TypeAst>> _MockFnTypes = {};
-
-  /// The closure's own type, minted in stage 7. Null until then,
-  /// and null on a clone that is never re-analysed, which is why
-  /// "InferType" falls back to the functional type rather than
-  /// assuming it is there.
-  Shared<TypeAst> _MockType;
-
-  /// The inferred return type of the closure, determined during
-  /// semantic analysis and type inference. Must be consistent
-  /// with each returning value of the closure body.
-  Shared<TypeAst> _TrueRetType;
-
 };

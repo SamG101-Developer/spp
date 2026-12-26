@@ -4,9 +4,7 @@ module;
 export module spp.asts.inner_scope_ast;
 import spp.asts.ast;
 import spp.asts.ast_kind;
-import spp.codegen.llvm_ctx;
 import spp.utils.types;
-import llvm;
 import std;
 
 use_common_templated(InnerScopeAst);
@@ -41,10 +39,6 @@ struct spp::asts::InnerScopeAst : Ast {
     decltype(TokR) &&tok_r);
 
   ~InnerScopeAst() override;
-
-  MSVC_DEVCOM_11179620_TEMPLATE_USING_DECL
-  auto Stage11_CodeGen(analyse::scopes::ScopeManager &sm, meta::CompilerMetaData &meta, codegen::LlvmCtx &ctx)
-    -> llvm::Value* override;
 
   SPP_ATTR_NODISCARD auto FinalMember() const -> Ast*;
 

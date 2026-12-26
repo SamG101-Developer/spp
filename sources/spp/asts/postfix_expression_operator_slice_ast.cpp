@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
@@ -33,9 +34,7 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
-use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorSliceAst::PostfixExpressionOperatorSliceAst(
@@ -50,8 +49,7 @@ spp::asts::PostfixExpressionOperatorSliceAst::PostfixExpressionOperatorSliceAst(
   ExprLBound(std::move(expr_l_bound)),
   TokTo(std::move(tok_to)),
   ExprRBound(std::move(expr_r_bound)),
-  TokR(std::move(tok_r)),
-  _MappedFn(nullptr) {
+  TokR(std::move(tok_r)) {
 }
 
 spp::asts::PostfixExpressionOperatorSliceAst::~PostfixExpressionOperatorSliceAst() = default;
@@ -68,23 +66,17 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::PosEnd() const -> std::size_t
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<PostfixExpressionOperatorSliceAst>(
+  return MakeUnique<PostfixExpressionOperatorSliceAst>(
     AstClone(TokL),
     AstClone(TokMut),
     AstClone(ExprLBound),
     AstClone(TokTo),
     AstClone(ExprRBound),
     AstClone(TokR));
-  ast->_MappedFn = _MappedFn;
-  return ast;
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (_MappedFn != nullptr) {
-    SPP_STRING_APPEND(_MappedFn->Op);
-    SPP_STRING_END;
-  }
   SPP_STRING_APPEND_RAW("[");
   SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
   SPP_STRING_APPEND(ExprLBound).append(ExprLBound ? " " : "");
@@ -96,9 +88,7 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::ToString() const -> Str {
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Already analysed => return early.
   IMPORT_UTILS;
-  if (_MappedFn != nullptr) { return; }
 
   operator_desugaring::CheckIndexable(*this, *Lhs, sm, meta);
 
@@ -114,39 +104,12 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::Stage7_AnalyseSemantics(
   const auto mut = TokMut != nullptr ? "mut" : "ref";
   const auto func_name = Str("slice_") + mut + (std::strlen(prefix) == 0 ? "" : "_") + prefix;
 
-  // The bounds written, in order, are the method's arguments.
+  // Copies of the bounds written, in order, are the method's arguments.
   auto args = Vec<Unique<ExpressionAst>>();
-  if (ExprLBound != nullptr) { args.emplace_back(std::move(ExprLBound)); }
-  if (ExprRBound != nullptr) { args.emplace_back(std::move(ExprRBound)); }
-  _MappedFn = operator_desugaring::MapToMethodCall(*this, *Lhs, PosStart(), func_name, std::move(args), sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  _MappedFn->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Forward to the mapped function.
-  return _MappedFn->Stage11_CodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::EvaluateCompTime(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to the mapped function.
-  _MappedFn->EvaluateCompTime(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // Forward to the mapped function's return type.
-  return _MappedFn->InferType(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  return _MappedFn->InferTypeRef(sm, meta);
+  if (ExprLBound != nullptr) { args.emplace_back(AstClone(ExprLBound)); }
+  if (ExprRBound != nullptr) { args.emplace_back(AstClone(ExprRBound)); }
+  meta.Facts->Lowered.Set(*this, {operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), func_name, std::move(args), sm, meta)});
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::ReadExpr(
@@ -166,19 +129,6 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::ReadExpr(
     AstClone(TokTo),
     read(ExprRBound),
     AstClone(TokR));
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::IsAllowedInDefault() const -> bool {
-  // Check both the left and right bounds, which can be
-  // nullptr for the unbound slicing.
-  return
-    (ExprLBound == nullptr or ExprLBound->IsAllowedInDefault()) and
-    (ExprRBound == nullptr or ExprRBound->IsAllowedInDefault());
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::WalksOperand() const -> bool {
-  // Checked through "slice_ref"/"slice_mut", over the operand.
-  return true;
 }
 
 SPP_MOD_END

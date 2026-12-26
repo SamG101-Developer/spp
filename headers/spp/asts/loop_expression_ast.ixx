@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.loop_expression_ast;
-import spp.analyse.utils.type_join;
 import spp.asts.primary_expression_ast;
 import spp.utils.types;
 import std;
@@ -17,20 +16,6 @@ use(spp::analyse::scopes, struct TypeRef);
 
 SPP_EXP_CLS struct spp::asts::LoopExpressionAst : PrimaryExpressionAst {
   SPP_GCC_VTABLE_FIX
-protected:
-  /// The type the loop's "exit"s and its "else" agreed on, at stage 7
-  /// ("type_join::TypeJoin"); none for a loop with no "exit".
-  Opt<analyse::utils::type_join::JoinedValue> _LoopExitTypeInfo;
-
-  /// "_LoopExitTypeInfo"'s type resolved where it is read ("JoinedValue::TypeScope"), once, at stage 7.
-  Shared<TypeRef> _LoopExitRef;
-
-  /// Where the first value given to the loop was written (an
-  /// "exit"'s), for an error about the loop's value: the agreed
-  /// value may be what the loop is assigned to, which has none.
-  Ast const *_FirstExitSite = nullptr;
-
-public:
   /// The "loop" token starting the loop expression.
   Unique<TokenAst> TokLoop;
 
@@ -41,6 +26,10 @@ public:
   /// condition ends the loop (or the iterable is exhausted),
   /// rather than an "exit".
   Unique<LoopElseStatementAst> ElseBlock;
+
+  /// Set when nothing takes this loop's value, as a "case"'s
+  /// ("expr_utils::MarkValueDiscarded"): its "exit"s give none.
+  bool ValueDiscarded = false;
 
   LoopExpressionAst(
     decltype(TokLoop) &&tok_loop,

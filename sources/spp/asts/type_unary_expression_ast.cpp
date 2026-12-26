@@ -40,16 +40,6 @@ spp::asts::TypeUnaryExpressionAst::TypeUnaryExpressionAst(
 
 spp::asts::TypeUnaryExpressionAst::~TypeUnaryExpressionAst() = default;
 
-auto spp::asts::TypeUnaryExpressionAst::operator<=>(
-  TypeUnaryExpressionAst const &other) const -> Ordering {
-  return EqualsTypeUnaryExpression(other);
-}
-
-auto spp::asts::TypeUnaryExpressionAst::operator==(
-  TypeUnaryExpressionAst const &other) const -> bool {
-  return EqualsTypeUnaryExpression(other) == Ordering::equal;
-}
-
 auto spp::asts::TypeUnaryExpressionAst::EqualsTypeUnaryExpression(
   TypeUnaryExpressionAst const &other) const -> Ordering {
   // Equality is based on the operator and rhs.

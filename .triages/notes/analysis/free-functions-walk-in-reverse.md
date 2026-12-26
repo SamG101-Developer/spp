@@ -1,7 +1,7 @@
 ---
 name: free-functions-walk-in-reverse
 description: Free functions are walked last-written-first in every stage; Stage 7 folds analyse the callee ahead (AnalyseAhead)
-updated: 2026-10-26
+updated: 2026-12-24
 ---
 
 `FunctionPrototypeAst` Stage 1 replaces each free function with a mock `sup $f ext FunRef...` block inserted at the
@@ -18,9 +18,8 @@ then `fun main() -> Void { let a = [1; twice()] }`). Calling the method directly
 because the call's Stage 9 analyses an unanalysed call itself.
 
 Fixed 2026-10-25 (N7.9): the fold's call (`PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime`) calls
-`FunctionPrototypeAst::AnalyseAhead`. That walks the prototype from its mock `sup` scope with a fresh metadata, so its
-body scopes are built where the walk would build them. The Stage 7 walk then skips the prototype
-(`_SkipIfAnalysedAhead`). A body that folds a call to itself raises E3.
+`FunctionPrototypeAst::AnalyseAhead`, which runs the callee's Stage 7 there and then, with a fresh metadata. Stage 7
+finds it done on reaching it. A body that folds a call to itself raises E3.
 
 **Why:** a fold assumes the callee's body is analysed, and the walk order doesn't make that true.
 

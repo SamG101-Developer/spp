@@ -1,0 +1,18 @@
+---
+name: alias-params-read-on-demand
+description: "An alias taking its parameters from its target gets them at its stage 3; another alias reading it first calls ReadTargetEarly, else E73 by module or declaration order"
+updated: 2026-12-22
+---
+
+`type B = A` with `type A[T] = Vec[T]` takes `[T]` from `A`: `_ReadTarget` (the body of
+`TypeStatementAst::Stage3_GenTopLvlAliases`) attaches it (`Alias->Params`, `IsParamsFromTarget`). An alias whose stage 3
+reads `B` as its carrier (`type C = B`, in `aliases::StatementTarget`) used to see `B` without parameters when `C` came
+first, in an earlier module or earlier in the same file, so `C[S32]` was E73 (too many generic arguments).
+`StatementTarget` now calls `ReadTargetEarly` on the carrier first: once only, from a fresh manager at the statement's
+own scope, with the flag set first so an alias cycle finds it under way and the cycle check rejects it. This is
+the stage 3 twin of `ResolveTargetEarly` (stage 4).
+
+**How to apply:** anything a stage sets on a symbol that another declaration's same stage reads must be made on
+demand like this (or moved to an earlier stage); never rely on the walk reaching the declaration first. Tests:
+`TestTypeStatementAst.test_valid_alias_taking_parameters_from_an_alias_declared_after_it*`.
+Related: [[alias-stamping-rules]], [[module-order-failures]].

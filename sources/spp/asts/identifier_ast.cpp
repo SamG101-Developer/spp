@@ -23,6 +23,7 @@ import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_coerce;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_type;
@@ -70,6 +71,11 @@ auto spp::asts::IdentifierAst::OfNameId(
   return Unique<IdentifierAst>(new IdentifierAst(0uz, Str(spp::utils::InternedText(name_id)), name_id));
 }
 
+auto spp::asts::IdentifierAst::TakeSpanOf(Ast const &written) -> void {
+  _Pos = written.PosStart();
+  _ForTok = written.PosEnd() > _Pos ? written.PosEnd() - _Pos : 0;
+}
+
 auto spp::asts::IdentifierAst::MappedFromTok(
   TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst> {
   //
@@ -82,19 +88,9 @@ auto spp::asts::IdentifierAst::MappedFromTok(
 
 spp::asts::IdentifierAst::~IdentifierAst() = default;
 
-auto spp::asts::IdentifierAst::operator<=>(
-  IdentifierAst const &that) const -> Ordering {
-  return Val <=> that.Val;
-}
-
 auto spp::asts::IdentifierAst::operator==(
   IdentifierAst const &that) const -> bool {
   return EqualsIdentifier(that) == Ordering::equal;
-}
-
-auto spp::asts::IdentifierAst::operator==(
-  ExpressionAst const &that) const -> bool {
-  return Equals(that) == Ordering::equal;
 }
 
 auto spp::asts::IdentifierAst::EqualsIdentifier(
@@ -136,18 +132,6 @@ auto spp::asts::IdentifierAst::ToString() const -> Str {
   return Val;
 }
 
-auto spp::asts::IdentifierAst::operator+(
-  IdentifierAst const &that) const -> IdentifierAst {
-  // Append another identifier into this one.
-  return IdentifierAst(_Pos, Val + that.Val);
-}
-
-auto spp::asts::IdentifierAst::operator+(
-  Str const &that) const -> IdentifierAst {
-  // Append a raw string into this one.
-  return IdentifierAst(_Pos, Val + that);
-}
-
 auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
@@ -182,8 +166,8 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   // in scope, but it is copied into the calls, where this name
   // would mean whatever the caller has under it.
   RaiseIf<SppDefaultValueNamesParameterError>(
-    meta.ParameterDefaultScope != nullptr and sym != nullptr and sym->Kind == VariableKind::Local
-    and meta.ParameterDefaultScope->HasVarSymbol(*this, true),
+    meta.DefaultValueScope != nullptr and sym != nullptr and sym->Kind == VariableKind::Local
+    and meta.DefaultValueScope->HasVarSymbol(*this, true),
     ERR_ARGS(*this));
 
   // Enforce module-level visibility on the accessed symbol.
@@ -208,7 +192,7 @@ auto spp::asts::IdentifierAst::Stage8_CheckMemory(
 }
 
 auto spp::asts::IdentifierAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
+  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
   // Get the allocation for the variable from the current
@@ -230,6 +214,17 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   if (var_sym->Type != nullptr
     and type_predicates::IsTypeVoid(var_sym->TypeRefIn(*sm.CurrentScope), *sm.CurrentScope)) {
     return codegen::VoidStructValue(ctx);
+  }
+
+  // A comp generic's global is made with its function, but a
+  // default naming one is run by the caller, which may be
+  // generated first: its value is used as it is.
+  if (var_sym->LlvmInfo->Alloca == nullptr and var_sym->IsBound()) {
+    EvaluateCompTime(sm, meta);
+    const auto value = std::move(meta.CompTimeResult);
+    return codegen::CoerceToSlot(
+      value->Stage11_CodeGen(sm, meta, ctx), var_sym->TypeRefIn(*sm.CurrentScope),
+      value->To<ExpressionAst>()->InferTypeRef(sm, meta), sm, "comp.generic", ctx);
   }
 
   // A symbol with no address by this point is an internal
@@ -330,15 +325,6 @@ auto spp::asts::IdentifierAst::ReadExpr(
   // A comp parameter (or a binding of one) is read by its identity where it was written, with the bindings applied
   // ("type_resolution::ReadComp"). Any other name - a local, a constant, a function - is opaque, and kept.
   return type_resolution::ReadComp(*this, sub);
-}
-
-auto spp::asts::IdentifierAst::ToView() const noexcept -> StrView {
-  return Val;
-}
-
-auto spp::asts::IdentifierAst::IsAllowedInDefault() const -> bool {
-  // A name reads a value.
-  return true;
 }
 
 SPP_MOD_END

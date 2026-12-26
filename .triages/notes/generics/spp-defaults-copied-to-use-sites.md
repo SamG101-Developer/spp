@@ -1,28 +1,35 @@
 ---
 name: spp-defaults-copied-to-use-sites
-description: "Parameter/attribute defaults are copied into every use site - why they may not create scopes, and when/where they are analysed"
+description: "Parameter/attribute defaults are copied into every use site - what they may hold, how a scoped one is run as a closure, when they are analysed"
+updated: 2026-12-24
 ---
 
 A parameter default is cloned into every call that leaves the argument out (`arg_naming::NameFnArgs`), and an
 attribute default into every object initializer that leaves the attribute out
 (`ObjectInitializerArgumentGroupAst`). Everything below follows from that (settled 2026-09-10).
 
-**What a default may be:** `Ast::IsAllowedInDefault()` - a deny-by-default virtual (base returns false), overridden
-by leaves and composites; failures raise `SppInvalidDefaultValueError` (E108), checked on the *written* default.
-Refused: `ret`/`?` (would leave the caller), and **anything that creates a scope - blocks, closures, `case`, `loop`,
-`gen`**. Scopes are matched to asts by walk order (one pre-order iterator; `CreateAndMoveIntoNewScope` does `++_It`),
-so a copy analysed at a use site has no scope of its own in that walk. The maintainer chose refusing them over a
-wrap-and-re-parent redesign; no std/project code used them. `cmp` statements need no such check - their fold (Stage 7 since
-2026-10-26, Stage 9 before) is already a deny-by-default compile-time check.
+**What a default may be:** any expression that cannot leave the code running it. A `ret`, `gen` or `?` directly in one is
+E108 (`default_values::RequireNotInDefault`, through `CompilerMetaData::DefaultValueScope`); in a closure written there it
+is fine, as `EnterFn` clears that field. Until 2026-12-24 anything opening a scope was refused too.
+
+**A default that declares something is run as `(|| written)()`** (`default_values::AnalyseDefault`, the one place defaults
+are analysed). Its names mean what they mean in the callee or class, so its scopes hang from there, but it is checked and
+generated in the caller: walking up from them never reaches the caller's body, which holds the flow (`FlowOf`). A closure
+is a body of its own. Whether one is needed is read off the analysis: the copy is analysed in a scope of its own
+(`Scope::IsDefaultValue`), and wrapped if that then holds a scope or a `let` binding (a comparison chain's `$cmp` has no
+scope). `ScopeManager::Enter` lets a caller into what is written in such a scope.
+
+**A `cmp` generic in one has no global yet** when the caller is generated before the callee, so `IdentifierAst` uses the
+bound value itself.
 
 **When parameter defaults are analysed:** in `FunctionPrototypeAst::AnalysePendingDefaults`, drained by
 `CompilerBoot::Stage6` after every module's Stage 6. Not in Stage 7 (caller bodies can precede the callee, which handed
-out an unresolved call - the `_OInfo` abort). Not in each prototype's own Stage 6 (a default can instantiate a generic,
+out an unresolved call - an abort). Not in each prototype's own Stage 6 (a default can instantiate a generic,
 e.g. `n + 1` -> integer `add`, whose template substitutes `Self` only in *its* Stage 6 - E26 in std's `sadd`).
 Instantiations still analyse theirs in Stage 7 (`_DefaultAnalysed` guards the double visit).
 
-**Generic callees** substitute from `Source.OriginalDefaultVal` (analysis moves a binary operator's operands into its
-lowered call) and analyse the copy in the callee's scope by swapping `CurrentScope` on the existing manager, as
+**Generic callees** substitute from `DefaultVal`, which stays as written (`_Default` is the copy checked where it is
+declared; an instance's `DefaultVal` is already in the instance's terms), and analyse the copy in the callee's scope by swapping `CurrentScope` on the existing manager, as
 attribute defaults do - never a fresh `ScopeManager`.
 
 **`cmp` generic defaults** are folded via Stage 9 where the bound value is emitted (`CmpStatementAst::Stage11`,

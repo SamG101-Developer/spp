@@ -1,7 +1,7 @@
 ---
 name: gcc-module-forward-decl-chain
 description: "Every AST forward decl is SPP_EXP_CLS in the module purview (SPP_FWD_CLS was deleted) because GCC mishandles non-exported and GMF extern \\\"C++\\\" decls across modules; plus the redeclare-every-intermediate rule"
-updated: 2026-12-02
+updated: 2026-12-25
 ---
 
 **Current policy (2026-09-11):** every forward decl in the AST headers is `SPP_EXP_CLS` (`export extern "C++"`) inside the module purview. The per-file form is `SPP_AST_COMMON_FWD_DECL(Self) { SPP_EXP_CLS struct X; }`, placed after the imports; the macro also declares `ScopeManager`, `CompilerMetaData` and the exported self decl. `SPP_FWD_CLS` was deleted from `macros.hpp`. The global module fragment holds `#include`s only. Keep it this way until GCC is fixed. At that point the goal is non-exported (`extern "C++"`) purview decls - The maintainer doesn't want these names exported.
@@ -17,6 +17,10 @@ GCC 17 trunk gets `extern "C++"` forward decls across modules wrong in three way
 **Form since 2026-09-13:** the headers use `SPP_AST_COMMON_FWD_DECL(Self);` followed by one `use(ns, struct X);` per decl (the `use` macro emits the exported purview decl plus a `using namespace`). The conversion broke the build twice, both by dropping decls that only existed for these bugs: `ast.ixx` lost its own self decl (every importer then saw `Ast` as incomplete, "expected class-name" at `: Ast`), and `literal_ast.ixx` / `primary_expression_ast.ixx` lost `GenericArgumentAst` / `ExpressionAst` (bug 1: `TupleLiteralAst::ReadExpr` "does not override"). A decl that looks unused in a header may be a bug workaround - diff the decl set against HEAD before removing any.
 
 **How to apply:**
+- **A new class put between a base and its overriders needs the decls too** (2026-12-25): `ElementsLiteralAst`, added
+  between `LiteralAst` and the array and tuple literals, had to repeat `ExprSubst` and each literal its overriders take.
+  Only CI's GCC 16 said so: local GCC 17 dev and clang accept it without. A four-module copy of the chain (base, two
+  intermediates, overrider) built with GCC 15.2 shows the error, so test a new intermediate that way.
 - New forward decls go in the purview as `SPP_EXP_CLS`; never `extern "C++"` alone, and never in the GMF.
 - Don't flip them to non-exported to "tidy up" while GCC still has these bugs.
 - When testing a GCC fix, repro with the project's `-Wall -Wextra -Werror` and grep for `warning` as well as `error|note`. I missed the GMF warning at first by filtering it out.

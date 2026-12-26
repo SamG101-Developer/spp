@@ -65,6 +65,13 @@ repos:
         pass_filenames: false
         files: '^(headers/spp/asts/.*\.ixx|\.tools/generate-ast-kinds\.py)$'
 
+      - id: ast-state
+        name: check analysis state held by asts
+        entry: python3 .tools/ast-state.py --check
+        language: python
+        pass_filenames: false
+        files: '^(headers/spp/asts/.*\.ixx|\.tools/ast-state\.(py|txt))$'
+
       - id: benchmark-coverage
         name: check every codegen part has a benchmark
         entry: python3 benchmarks/coverage.py
@@ -207,7 +214,7 @@ repos:
     hooks:
       - id: mdformat
         additional_dependencies: [ mdformat-gfm, mdformat-toc ]
-        exclude: ^\.triages/notes/
+        exclude: ^(\.triages/notes|\.claude)/
 
   - repo: https://github.com/ComPWA/taplo-pre-commit
     rev: ade0f95ddcf661c697d4670d2cfcbe95d0048a0a  # v0.9.3

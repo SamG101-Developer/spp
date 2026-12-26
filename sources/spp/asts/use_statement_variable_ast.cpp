@@ -40,7 +40,6 @@ spp::asts::UseStatementVariableAst::UseStatementVariableAst(
   Annotations(std::move(annotations)),
   TokUse(std::move(tok_use)),
   OldVar(std::move(old_var)),
-  _Generated(false),
   _Conversion(nullptr) {
 }
 
@@ -63,7 +62,6 @@ auto spp::asts::UseStatementVariableAst::Clone() const -> Unique<Ast> {
     AstClone(TokUse),
     AstClone(OldVar));
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
@@ -86,10 +84,6 @@ auto spp::asts::UseStatementVariableAst::Stage1_PreProcess(
 
 auto spp::asts::UseStatementVariableAst::Stage2_GenTopLvlScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Run the steps for the annotations.
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
-
   // Create the conversion.
   // Todo: Error based on ordering. move this into stage 3?
   auto identifier = AstCloneShared(OldVar->ExprParts().back());
@@ -97,7 +91,6 @@ auto spp::asts::UseStatementVariableAst::Stage2_GenTopLvlScopes(
     std::move(Annotations), nullptr, std::move(identifier), nullptr, nullptr, nullptr, AstClone(OldVar));
   _Conversion->MarkFromUseStatement();
   _Conversion->Stage2_GenTopLvlScopes(sm, meta);
-  _Generated = true;
 }
 
 auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
@@ -122,7 +115,6 @@ auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
     auto *const target = old_var_sym->UseTarget();
     auto const *const target_scope = target != old_var_sym ? target->ScopeDefinedIn : scope;
     if (target->Kind != VariableKind::Import) { _TakeTarget(*target, *target_scope); }
-    _Conversion->Stage3_GenTopLvlAliases(sm, meta);
     return;
   }
 
@@ -147,9 +139,9 @@ auto spp::asts::UseStatementVariableAst::_TakeTarget(
   // The import takes the kind of what it names (a function's mock, or a constant).
   _Conversion->_AliasSymbol->Kind = target.Kind;
   if (target.Kind == VariableKind::Constant) { return; }
-  _Conversion->Type = target.TypeRefIn(target_scope).Symbol->FqName(false);
-  target.Type = _Conversion->Type;
-  _Conversion->_AliasSymbol->Type = _Conversion->Type;
+  _Conversion->Type.ResolveAs(target.TypeRefIn(target_scope).Symbol->FqName(false));
+  target.Type = _Conversion->Type.Get();
+  _Conversion->_AliasSymbol->Type = _Conversion->Type.Get();
 }
 
 auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
@@ -167,8 +159,8 @@ auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
   // whatever this module can spell; in stage 3 it could name an alias whose target is not resolved yet.
   if (target != nullptr and target->Kind == VariableKind::Constant) {
     auto tm = sm.NewManagerAt(FromPtr(target->ScopeDefinedIn));
-    _Conversion->Type = type_resolution::AnalyseWrittenType(*target->Type, tm, meta);
-    _Conversion->_AliasSymbol->Type = _Conversion->Type;
+    _Conversion->Type.ResolveAs(type_resolution::AnalyseWrittenType(*target->Type, tm, meta));
+    _Conversion->_AliasSymbol->Type = _Conversion->Type.Get();
   }
 
   // Qualify the types in the conversion AST.
@@ -179,12 +171,6 @@ auto spp::asts::UseStatementVariableAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Load the super scopes for the conversion AST.
   _Conversion->Stage5_LoadSupScopes(sm, meta);
-}
-
-auto spp::asts::UseStatementVariableAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Pre-analyse semantics for the conversion AST.
-  _Conversion->Stage6_PreAnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::UseStatementVariableAst::Stage7_AnalyseSemantics(
@@ -203,12 +189,6 @@ auto spp::asts::UseStatementVariableAst::Stage10_PreCodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Code gen for the conversion AST.
   return _Conversion->Stage10_PreCodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::UseStatementVariableAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Code gen for the conversion AST.
-  return _Conversion->Stage11_CodeGen(sm, meta, ctx);
 }
 
 SPP_MOD_END

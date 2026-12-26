@@ -97,8 +97,8 @@ namespace spp::analyse::utils::generic_inference {
   /// "NameTypeArgs" for comp arguments: a comp pack's elements stay positional, each analysed, one naming a bound
   /// comp pack spliced into the list where it is keyed. A literal or a name is analysed once types resolve; anything
   /// else waits until stage 5 ends, as a comp expression ("n + 1") resolves its operator through the sup scopes of
-  /// its operand's type, attached only then. An operator expression is never analysed here - analysing it consumes it
-  /// - but by the argument's own "AnalyseCompVal", which folds it or checks a copy.
+  /// its operand's type, attached only then. One that folds is never analysed: the argument's own "AnalyseCompVal"
+  /// checks the value it folds to.
   static auto NameCompArgs(
     Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
@@ -271,7 +271,7 @@ auto spp::analyse::utils::generic_inference::NameArgs(
       break;
     }
     named->TypeVal = positional->TypeVal != nullptr ? AstCloneShared(positional->TypeVal) : nullptr;
-    named->CompVal = positional->CompVal != nullptr ? AstCloneShared(positional->CompVal) : nullptr;
+    named->CompVal = positional->CompVal.Clone();
     named->ExpectedCompType = positional->ExpectedCompType;
     analyse(*named);
     args[i] = std::move(named);
@@ -293,11 +293,11 @@ auto spp::analyse::utils::generic_inference::NameCompArgs(
   Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &arg) {
-    auto &val = *arg.CompVal;
+    auto const &val = *arg.CompVal.Get();
     const auto stage = meta.CurrentStage;
     if (stage >= CompilerStage::kResolveDeclarations and (not comp_generics::NeedsSupScopesToType(val)
-      or (stage >= CompilerStage::kPreAnalyseSemantics and not comp_generics::IsCompOperator(val)))) {
-      arg.AnalyseCompExpr(val, sm, meta);
+      or stage >= CompilerStage::kPreAnalyseSemantics)) {
+      arg.AnalyseCompValInPlace(sm, meta);
     }
   };
   NameArgs(args, params, owner, meta, analyse);
@@ -398,7 +398,6 @@ struct spp::analyse::utils::generic_inference::GenericSolver::_Entry {
 
 /// What was given (the source) where something is declared (the target), under the name of that declaration.
 struct spp::analyse::utils::generic_inference::GenericSolver::_Equation {
-  Shared<IdentifierAst> Name;
   Shared<TypeAst> Source;
   Shared<TypeAst> Target;
 
@@ -485,7 +484,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Give(
   for (auto &arg : args) {
     if (arg->KeywordName() == nullptr and (arg->IsTypeArg() or arg->IsCompArg())) {
       if (arg->IsTypeArg()) { pack_elems.emplace_back(arg->TypeVal); }
-      else { comp_pack_elems.emplace_back(AstCloneShared(arg->CompVal)); }
+      else { comp_pack_elems.emplace_back(AstCloneShared(arg->CompVal.Get())); }
       _Given.emplace_back(std::move(arg));
       continue;
     }
@@ -520,7 +519,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Give(
       entry->IsGiven = true;
     }
     else {
-      entry->CompVals.emplace_back(_CompVal{.Val = arg->CompVal, .Site = nullptr});
+      entry->CompVals.emplace_back(_CompVal{.Val = arg->CompVal.Get(), .Site = nullptr});
       entry->IsGiven = true;
     }
     _Given.emplace_back(std::move(arg));
@@ -600,24 +599,21 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Give(
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::Unify(
-  Shared<IdentifierAst> const &name, Shared<TypeAst> source, Shared<TypeAst> target) -> void {
+  Shared<TypeAst> source, Shared<TypeAst> target) -> void {
   auto eq = MakeUnique<_Equation>();
-  eq->Name = name;
   eq->Source = std::move(source);
   eq->Target = std::move(target);
   _Equations.emplace_back(std::move(eq));
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::UnifyPack(
-  Shared<IdentifierAst> const &name, Vec<Shared<TypeAst>> const &source_elems, Shared<TypeAst> const &target,
-  Shared<TypeAst> site) -> void {
+  Vec<Shared<TypeAst>> const &source_elems, Shared<TypeAst> const &target, Shared<TypeAst> site) -> void {
   // Keyed now, as lists: the given elements where the call is (an element naming a bound pack spliced in), the
   // declared pack where the declaration is ("Ts" alone, or what the owner binds it to).
   const auto elems = source_elems
     | genex::views::transform([](auto const &e) -> TypeAst const* { return e.get(); })
     | genex::to<Vec>();
   auto eq = MakeUnique<_Equation>();
-  eq->Name = name;
   eq->Source = std::move(site);
   eq->GivenId = _Sm->CurrentScope->PackIdOfElements(elems);
   eq->DeclaredId = _OwnerScope->PackIdOfElements({target.get()});
@@ -793,7 +789,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
   // Comp-to-type inference: a comp argument's value has a type, which binds the type parameters its parameter's
   // declared type names ("A[n=1_uz]" for "[T, cmp n: T]" binds "T" to "USize"). Only fills what nothing else has
   // bound, so a comp value of the wrong type is still reported against its parameter ("_CheckCompArgTypes"), not as a
-  // conflict. An expression is read through its folded value, as its operator call is only analysed on a copy.
+  // conflict. An expression that folds is read through its folded value, as it is never analysed itself.
   // A literal's type is its suffix, so it can be read as soon as types resolve (a signature or attribute type is
   // written in stage 4). Anything else is only safe to ask once the sup scopes are attached, as "_CheckCompArgTypes"
   // does: resolving a name earlier caches its type without them.
@@ -810,7 +806,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
     // Only a parameter whose declared type names a type parameter has anything to infer from its value ("cmp n: T");
     // one of a closed type ("cmp n: USize") is not read, so a value that cannot be typed yet ("Self::n", before the
     // "sup" blocks are attached) is not asked to be.
-    if (const auto declared = _OwnerScope->TypeIdOf(*entry->Param->CompType);
+    if (const auto declared = _OwnerScope->TypeIdOf(*entry->Param->CompType.Get());
       declared != nullptr and scopes::ParamsNamedBy(declared).TypeParams.empty() and not declared->HasSelf) {
       entry->IsCompValueRead = true;
       continue;
@@ -822,9 +818,9 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
     entry->IsCompValueRead = true;
     for (auto *source : sources) {
       if (not sups_attached and source->To<LiteralAst>() == nullptr) { continue; }
-      const auto is_operator = comp_generics::IsCompOperator(*source);
-      const auto folded = is_operator ? sm.CurrentScope->FoldedCompAstOf(*source) : nullptr;
-      if (is_operator and folded == nullptr) { continue; }
+      const auto folded = comp_generics::NeedsSupScopesToType(*source)
+        ? sm.CurrentScope->FoldedCompAstOf(*source)
+        : nullptr;
       // A copy: a literal's type is its symbol's cached "FqName" node, shared by every use of the type, and the
       // binding is analysed where it is used - early, it would cache a resolution made before the sups exist on all
       // of them.
@@ -832,7 +828,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
         AstCloneShared(folded != nullptr ? folded->InferType(sm, meta) : CompElementType(*source, sm, meta)),
         val.Site != nullptr ? static_cast<Ast const&>(*val.Site) : *source);
       newly_bound = _OfferAll(
-        _Match(*site, *entry->Param->CompType), site,
+        _Match(*site, *entry->Param->CompType.Get()), site,
         [](auto const &e) { return not e.TypeVals.empty(); }) or newly_bound;
     }
   }
@@ -866,8 +862,10 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadConstraints() -
 
     for (auto const &constraint : entry->Param->TypeConstraints->Constraints) {
       // A constraint that does not key binds nothing and matches nothing; it is reported by "_CheckTypeArgConstraints".
-      const auto declared = _OwnerScope->TypeIdOf(*constraint);
-      if (declared == nullptr) { continue; }
+      // "Self" left in it is a default's ("Ret=Self" of "Add[T]"): the implementer, the type checked.
+      const auto written = _OwnerScope->TypeIdOf(*constraint);
+      if (written == nullptr) { continue; }
+      const auto declared = concrete_id != nullptr ? scopes::SubstituteSelfId(written, concrete_id) : written;
       auto inferred = scopes::GenericSubst();
       const auto matched = concrete_id != nullptr and type_members::UnifyInHierarchy(
         scopes::BareOf(concrete_id), scope, scopes::BareOf(declared), *_OwnerScope, inferred, true, false);
@@ -914,7 +912,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ApplyDefaults() -> 
   // written in the declaration's own terms: it is read in
   // the use site's, with everything bound, by "_CrossSubstitute". A type default is keyed where it is written ("Self"
   // as "_SelfForDefault" decides, in the use site's terms already); nothing is keyed before the aliases exist. A comp
-  // default is read from its written form ("GenericParameterAst::WrittenCompDefault").
+  // default is read from its written form ("GenericParameterAst::CompDefault").
   for (auto const &entry : _Entries) {
     if (entry->Param == nullptr or entry->IsBound()) { continue; }
     if (entry->IsTypeParam() and entry->Param->IsOptional()) {
@@ -1009,7 +1007,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
     const auto rewrites_type = entry->IsFromDefault and entry->IsTypeParam() and entry->TypeVals[0].Id != nullptr;
     const auto rewrites_comp = entry->IsFromDefault and entry->IsCompParam()
       and _Meta->CurrentStage >= CompilerStage::kGenTopLvlAliases
-      and entry->Param->WrittenCompDefault->To<LiteralAst>() == nullptr;
+      and entry->Param->CompDefault->To<LiteralAst>() == nullptr;
     if (not rewrites_type and not rewrites_comp) { continue; }
     auto bindings = _Bindings(FromPtr(entry.get()));
     if (rewrites_type) {
@@ -1082,7 +1080,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
     if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics and needs_sups) { continue; }
     // The parameter's type by identity, as "ReadType" reads it: spelled only to be shown, or where it does not key.
     auto const &scope = *sm.CurrentScope;
-    auto const &comp_type = *entry->Param->CompType;
+    auto const &comp_type = *entry->Param->CompType.Get();
     const auto p_type = [&] {
       return type_resolution::ReadType(comp_type, ExprSubst::Across(*_OwnerScope, bindings, scope));
     };
@@ -1337,8 +1335,8 @@ auto spp::analyse::utils::generic_inference::GiveEvidence(
   GenericSolver &solver, Evidence &&evidence, TypeSymbol const &type_sym, Ast const &site,
   ScopeManager const &sm) -> void {
   IMPORT_UTILS;
-  for (auto &&[name, source, target] : evidence.Equations) {
-    solver.Unify(name, std::move(source), std::move(target));
+  for (auto &&[source, target] : evidence.Equations) {
+    solver.Unify(std::move(source), std::move(target));
   }
   if (evidence.Subject == nullptr) { return; }
   auto const &subject = *evidence.Subject;

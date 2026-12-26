@@ -1465,3 +1465,78 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let c = V(items=(1_u32,))
   }
 )");
+
+// A comparison's fold over a pack reads all of it, not only the three elements it is checked on in the template.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_comparison_fold_over_a_pack_with_a_later_element_moved,
+  SppPartiallyInitializedMemoryUseError, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    std::mem::ops::drop(xs.3)
+    ret .. < xs
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_right_comparison_fold_over_a_pack_with_a_later_element_moved,
+  SppPartiallyInitializedMemoryUseError, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    std::mem::ops::drop(xs.3)
+    ret xs > ..
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_comparison_fold_over_an_open_tuple_with_a_later_element_moved,
+  SppPartiallyInitializedMemoryUseError, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    let ys = (..xs)
+    std::mem::ops::drop(ys.3)
+    ret .. < ys
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestVariadicPack,
+  test_invalid_comparison_fold_over_a_moved_pack,
+  SppUninitializedMemoryUseError, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    std::mem::ops::drop(xs)..
+    ret .. < xs
+  }
+)");
+
+// It borrows each element, so the pack is still whole after it.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_pack_used_after_a_comparison_fold, R"(
+  fun f[T: std::ops::ord::Ord](..xs: T) -> Bool {
+    let a = .. < xs
+    let b = xs >= ..
+    std::mem::ops::drop(xs)..
+    ret a
+  }
+
+  fun g() -> Void {
+    let a = f(1_s32, 2_s32, 3_s32, 4_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_comparison_fold_over_a_borrowed_pack, R"(
+  fun f[T: std::ops::ord::Ord](..xs: &T) -> Bool {
+    ret .. < xs
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestVariadicPack,
+  test_valid_and_fold_over_a_pack_with_a_later_element_used, R"(
+  fun f(..xs: Bool) -> Bool {
+    std::mem::ops::drop(xs.3)
+    ret .. and xs
+  }
+)");

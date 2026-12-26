@@ -1,7 +1,7 @@
 ---
 name: spp-self-type-resolution
 description: "Self is registered in stage 3 and substituted per written-type position; why it cannot be centralised in FqName"
-updated: 2026-11-19
+updated: 2026-12-25
 ---
 
 `Self` is a real `TypeSymbol` registered into the class or superimposition scope, linked to the scope of the type the
@@ -56,7 +56,7 @@ decides what `Self` stands for:
 - the resolved receiver of `Type::method(..)`, unless the candidate was reached by forwarding (`FnOverload::FwdType`);
 - otherwise, or with no receiver, the instance scope's enclosing `Self`.
 
-It is carried as an identity, `PassedOverload::SelfId`, then `_OInfo::SelfId` (an AST, `SelfType`, until the identity
+It is carried as an identity, `PassedOverload::SelfId`, then `ResolvedCall::SelfId` (an AST, `SelfType`, until the identity
 rewrite). `ValidateArgsMatchParams`, `NarrowByReturnType` and the call's `InferType` read it instead of re-deriving it. Two traps found on the way, each giving E83 in `socket.spp`
 (a `!package` field read as private):
 - **Unmarked value:** the decided type is cloned with `ClearPartsSourceWritten()`. A symbol's name is written
@@ -79,7 +79,7 @@ That removed the only load-bearing use of equality's one-sided "`Self` means the
 - **Per instance:** `instance_self` and `pinned_self` are read once in `PotentiallyGenerate…` and passed to `RetypeInheritedSymbols` and `ComputeIsConcrete`.
 - **Per default:** `GenericSolver::_SelfForDefault`. A value default gets the resolved owner; a type default keeps `Self` as spelled.
 
-**Kept on purpose:** the `Self` block in `SameType`/`AssignableCore` (`ReadSelfPair`). Removing it (with `TypeRef::Of` answering `Self` as its class) broke codegen: `Opt[Self]` and `Opt[Char]` are two instances under the spelling key, and the "no coercion" check needs them equal. `SameSignature` also binds a base parameter bound to `Self` (like `Ret` of `BitAnd`) to the implementer.
+**Kept on purpose:** the `Self` block in `TypeEq`/`AssignableCore` (`ReadSelfPair`). Removing it (with `TypeRef::Of` answering `Self` as its class) broke codegen: `Opt[Self]` and `Opt[Char]` are two instances under the spelling key, and the "no coercion" check needs them equal. `SameSignature` also binds a base parameter bound to `Self` (like `Ret` of `BitAnd`) to the implementer.
 
 **A symbol's `FqName()` has no convention (2026-11-04).** Anything that turns a written type into its symbol's name has
 to put the written convention back, as `FindWrittenTypeSymbol` does. `SubroutinePrototypeAst` set `EnclosingFnRetType`

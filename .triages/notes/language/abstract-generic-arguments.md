@@ -1,7 +1,7 @@
 ---
 name: abstract-generic-arguments
 description: "E45/E133 are judged at value positions (variable, attribute, parameter, return, object initializer, call return), never per type name; a type naming but not holding an abstract type is fine; &A stays E45"
-updated: 2026-12-03
+updated: 2026-12-24
 ---
 
 A value of an abstract type, or of a "dyn" one, cannot exist, so E45 (abstract) and E133 (unsized `dyn`) are checked
@@ -18,7 +18,7 @@ where a value is held, on the whole written type, by `common_errors::RequireNotA
 
 A type *written* with a generic parameter or `Self` is skipped at the first group of positions: the template's `T` and
 an instance's binding of it are spelled the same, and whoever binds it is judged instead. The helpers take the analysed
-type to resolve, and the written one (`Source.OriginalType`) to decide this: an unanalysed type may not resolve.
+type to resolve, and the written one (`DeclaredType::Written`) to decide this: an unanalysed type may not resolve.
 
 So `B[A]`, `Opt[B[A]]`, `B[A]::new()`, `Single[dyn A]`, `&dyn A`, an unused `g[A]()` and `cls B[T = A]` are fine (the
 last two decided 2026-12-01). `C[A]` with `t: T` held by value is E45 at the user's line. `&A` stays E45: only a value

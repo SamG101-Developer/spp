@@ -3,13 +3,14 @@ module;
 
 export module spp.asts.function_prototype_ast;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.analyse_ahead;
 import spp.analyse.utils.annotation_utils;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
+import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_fn;
 import spp.utils.types;
@@ -20,15 +21,12 @@ use_common(FunctionPrototypeAst);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct FunctionImplementationAst);
 use(spp::asts, struct FunctionParameterGroupAst);
-use(spp::asts, struct GenExpressionAst);
-use(spp::asts, struct GenericArgumentGroupAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
-use(spp::asts, struct SupPrototypeExtensionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::utils::body_facts, struct BodyFacts);
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::codegen, LlvmFnWrapper);
 use(spp::codegen, class Abi);
@@ -116,26 +114,11 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   /// The return type. This is required, and is never inferred
   /// from the expressions inside the function.
-  Shared<TypeAst> ReturnType;
-
-  /// In an instantiation, the return type by identity: the
-  /// template's, with the bindings substituted once, which is what
-  /// a call returns. Null in a template.
-  TypeId InstanceReturnTypeId = nullptr;
+  utils::DeclaredType ReturnType;
 
   /// The body of the function, containing the code executed
   /// when it is called.
   Unique<FunctionImplementationAst> Impl;
-
-  struct {
-    Unique<FunctionImplementationAst> OriginalImpl;
-  } Source;
-
-  /// A function is its own scope, so record owned values that need to be
-  /// dropped at the end of the closure.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> End;
-  } _Drops;
 
   FunctionPrototypeAst(
     decltype(Annotations) &&annotations,
@@ -145,7 +128,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
     decltype(GnParamGroup) &&generic_param_group,
     decltype(FnParamGroup) &&param_group,
     decltype(TokArrow) &&tok_arrow,
-    decltype(ReturnType) return_type,
+    Shared<TypeAst> return_type,
     decltype(Impl) &&impl);
 
   ~FunctionPrototypeAst() override;
@@ -153,8 +136,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -204,10 +185,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// not run yet.
   SPP_ATTR_NODISCARD auto OwnerCtx() const -> LlvmCtx*;
 
-  /// The scope this prototype's signature is read in: a substitution's own ("GenericSubstitution::ProtoScope", where
-  /// its bindings and "Self" are), else the prototype's. Where a declaration made outside the walk is positioned.
-  SPP_ATTR_NODISCARD auto GetDeclarationScope() const -> Scope*;
-
   auto DetachLlvmFnSlot() -> void;
 
   SPP_ATTR_NODISCARD SPP_ATTR_COLD auto PrintSignature(Str const &owner) const -> Str;
@@ -217,6 +194,8 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// call would mint a fresh, indistinguishable substitution, and the declaration generated for one would not be
   /// findable from another.
   struct GenericSubstitution {
+    /// A copy of the mock "sup" block's scope, which every symbol this
+    /// instantiation bound is in. "Proto"'s own scope is the one inside it.
     Unique<Scope> OwnedScope;
     Unique<FunctionPrototypeAst> Proto;
     bool IsConcrete = false;
@@ -239,26 +218,14 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
     /// no instantiation made.
     GenericSubstitution const *RequestedBy = nullptr;
 
-    /// Where the call that first required it is, and the scope it was written
-    /// in; null when it was required other than by a call.
+    /// Where the call that first required it is; null when it was required
+    /// other than by a call.
     Shared<Ast const> RequiredAt;
-    Scope *RequiredIn = nullptr;
 
     /// How many instantiations of its template its request passed
     /// through, itself included: "f[T]" asking for "f[Vec[T]]" is
     /// one deeper, however much else ran between them.
     std::size_t Depth = 1;
-
-    /// The scope to position a scope manager on before running
-    /// any stage over "Proto", and the scope every symbol this
-    /// instantiation bound was registered into.
-    SPP_ATTR_NODISCARD auto WalkScope() const -> Scope*;
-
-    /// The prototype's own scope, one below "WalkScope". The
-    /// mock block Stage1 builds superimposes a single function
-    /// over a mock type, so the block has exactly the one child
-    /// scope and it is this.
-    SPP_ATTR_NODISCARD auto ProtoScope() const -> Scope*;
 
     /// The outermost instantiation whose request reaches this one through calls
     /// ("RequestedBy" while it was "RequiredAt" a call): its call is the one
@@ -275,7 +242,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// Mark this prototype required when it is a substitution of a generic function ("GenericSubstitution::IsRequired"),
   /// and queue its template for the monomorphisation stage the first time. Called on whatever a call resolved to:
   /// nothing for a prototype that is no substitution.
-  auto RequireGnSubstitution(Opt<Ast const&> at = Nullopt, Opt<Scope&> in = Nullopt) const -> void;
+  auto RequireGnSubstitution(Opt<Ast const&> at = Nullopt) const -> void;
 
   /// Find the substitution of this prototype whose arguments have
   /// this identity ("GenericSubstitution::ArgsId"), required
@@ -293,12 +260,13 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// at its own scope.
   auto AnalysePendingGnSubstitutions(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Analyse this prototype ahead of the stage 7 walk, if the walk has not reached it yet: a comp-time fold run in
-  /// stage 7 ("[x; f()]", "A[f()]") resolves the callee's body, which only holds what stage 7 desugars ("1 + 2" as
-  /// "1.add(2)") once it has been analysed. The prototype is walked from its own position in the scope tree, with
-  /// metadata of its own, so its scopes are built where the walk would build them, and the walk skips it on reaching
-  /// it. One still being analysed (a body folding a call to itself) cannot be resolved, so "site" is raised as
-  /// non-constant.
+  /// Analyse this prototype now, if stage 7 has not reached it
+  /// yet: a comp-time fold run in stage 7 ("[x; f()]", "A[f()]")
+  /// resolves the callee's body, which only holds what stage 7
+  /// desugars ("1 + 2" as "1.add(2)") once it has been analysed.
+  /// Stage 7 finds it done on reaching it. One still being
+  /// analysed (a body folding a call to itself) cannot be
+  /// resolved, so "site" is raised as non-constant.
   auto AnalyseAhead(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
@@ -308,6 +276,10 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   auto SetNonGnImpl(FunctionPrototypeAst &impl) -> void;
 
   SPP_ATTR_NODISCARD auto GetNonGnImpl() const -> FunctionPrototypeAst*;
+
+  /// The facts of its body, once stage 7 has run
+  /// ("CompilerMetaData::Facts").
+  SPP_ATTR_NODISCARD auto Facts() const -> BodyFacts*;
 
   /// The instantiation whose body is being analysed
   /// ("AnalysePendingGnSubstitutions"), which is what requests
@@ -327,23 +299,18 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   virtual auto IsCoroutine() const -> bool = 0;
 
-  /// Whether code generation makes a coroutine (a frame, a generator handed back): a "GenOnce" coroutine is generated
-  /// as a subroutine returning what it yields, its one "gen" the return ("CoroutinePrototypeAst").
-  SPP_ATTR_NODISCARD virtual auto LowersToCoroutine() const -> bool;
-
-  /// The return type code generation declares and returns: "ReturnType", except a "GenOnce" coroutine's yield type.
-  SPP_ATTR_NODISCARD virtual auto LoweredReturnType() const -> Shared<TypeAst>;
+  /// What a "GenOnce" coroutine yields, generated as a "retcon.once" ramp returning it with its continuation
+  /// ("codegen::EmitOncePrologue"); null for any other function.
+  SPP_ATTR_NODISCARD virtual auto OnceYieldType() const -> Shared<TypeAst>;
 
   /// A copy of the prototype without its body (the empty one a
   /// prototype is made with), as an instantiation is made: it takes
-  /// the template's pristine body ("Source.OriginalImpl") when its
-  /// own body is analysed, so the analysed one is not copied only to
-  /// be thrown away.
+  /// the template's body as written ("_WrittenImpl") when its own
+  /// is analysed.
   SPP_ATTR_NODISCARD virtual auto CloneSignature() const -> Unique<FunctionPrototypeAst> = 0;
 
 protected:
-  /// Stage 7 of the signature: the parameters, return type and generic parameters, leaving the function's scope
-  /// open for the body.
+  /// Stage 7 of the signature, in the function's scope: the parameters, return type and generic parameters.
   auto _AnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// What a kind of function checks of its body, before and after it is analysed, in the body's context ("EnterFn").
@@ -360,25 +327,27 @@ protected:
   virtual auto _EmitEpilogue(
     llvm::BasicBlock &entry_bb, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
-  /// The return type a body is checked against and coerced into ("ret", the "ReturnType" or the "LoweredReturnType"):
-  /// the qualified name, as written.
-  SPP_ATTR_NODISCARD static auto _EnclosingRetType(ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst>;
+  /// Make this the function "meta" is in ("CompilerMetaData::EnterFn"), for its body in stages 7, 8 and 11. "sm" is in
+  /// its scope. The return type in it has "Self" read as the enclosing type, so nothing in the body does that again.
+  auto _EnterBody(ScopeManager &sm, CompilerMetaData &meta) const -> void;
 
-  /// Called by "Stage8_CheckMemory" once the parameters are checked and before the body is, in the function's scope:
-  /// what holds at the function's start. Nothing for a subroutine; a coroutine records what its frame owns there.
-  virtual auto Stage8_AfterParams(
-    ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// The memory check of the parameters, "Stage8_AfterParams", the body, and the body's end (unless nothing written in
+  /// The memory check of the parameters, the body, and the body's end (unless nothing written in
   /// S++ is there to consume the parameters, or the body diverges), in the function's scope. Shared by the prototype
   /// and each of its generic instantiations, so neither misses a step the other takes.
   auto _CheckBodyMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// What "Clone" copies besides the children it constructs the copy from: the analysed annotation state, the
-  /// original body, the context, scope and lowered function, and the variadic pack type. Re-parents the copy's
-  /// annotations onto it.
-  auto _CloneStateInto(FunctionPrototypeAst &ast, bool with_body = true) const -> void;
+  /// What "CloneSignature" copies besides the children it constructs the copy from: the analysed annotation state, the
+  /// context, scope and lowered function, and the variadic pack type. Re-parents the copy's annotations onto it.
+  auto _CloneStateInto(FunctionPrototypeAst &ast) const -> void;
+
+  /// Whether a call can need an instantiation of this: one with generic parameters or a variadic one, or any method,
+  /// which is compiled for each type it is called on ("overload_resolution::PinSelfToReceiver"). Asked in its scope.
+  SPP_ATTR_NODISCARD auto _CanHaveInstances(Scope const &scope) const -> bool;
+
+  /// The body as written, which each instantiation is a copy of: kept as stage 7 is about to analyse "Impl", where
+  /// there can be any ("_CanHaveInstances"). Null otherwise, and for a builtin, whose body is not written in S++.
+  Unique<FunctionImplementationAst> _WrittenImpl;
 
   /// Using a list because there are times that the collection
   /// is iterated whilst being appended to.
@@ -395,13 +364,13 @@ protected:
 
   FunctionPrototypeAst *_NonGnImpl;
 
-  /// How far stage 7 has got with this prototype; an instantiation is analysed on its own clone, so it is not copied.
-  enum class _Stage7Progress { kPending, kAnalysing, kAnalysedAhead, kDone } _Stage7 = _Stage7Progress::kPending;
+  /// What analysis worked out about the signature (its parameters,
+  /// from stage 5) and the body. A clone starts with none.
+  Unique<BodyFacts> _Facts;
 
-  /// Step the walk over this prototype's scopes when "AnalyseAhead" has already analysed it, returning whether it
-  /// did. The start of each subclass's stage 7.
-  auto _SkipIfAnalysedAhead(
-    ScopeManager &sm) -> bool;
+  /// How far stage 7 has got with this prototype ("AnalyseAhead"). An
+  /// instantiation is analysed on its own clone, so it is not copied.
+  analyse::utils::analyse_ahead::Progress _Stage7{};
 
   /// The LLVM generated function for this prototype. This is
   /// set during the first pass of code generation, and used
@@ -455,6 +424,11 @@ protected:
   /// the instantiations that do are registered.
   auto _CodeGenGnSubstitutions(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
+
+  /// The scope this declaration opened ("GetAstScope").
+  Scope *_Scope = nullptr;
+
+  auto _ScopeSlot() -> Scope** override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::FunctionPrototypeAst)

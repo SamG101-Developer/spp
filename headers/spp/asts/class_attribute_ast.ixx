@@ -2,10 +2,12 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.class_attribute_ast;
+import spp.analyse.utils.default_values;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.class_member_ast;
 import spp.asts.mixins.visibility_enabled_ast;
+import spp.asts.utils.declared_type;
 import spp.utils.types;
 import std;
 
@@ -33,23 +35,20 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   Unique<TokenAst> TokColon;
 
   /// The type the attribute holds, which must be specified.
-  Shared<TypeAst> Type;
+  utils::DeclaredType Type;
 
   /// An optional default value, assigned to the attribute if
   /// no value is provided when creating an instance of the
   /// class. Otherwise, standard "default initialization" is
-  /// used, which is the default value of the type.
+  /// used, which is the default value of the type. Stays as
+  /// written: each initializer leaving it out analyses a copy.
   Unique<ExpressionAst> DefaultVal;
-
-  struct {
-    Shared<TypeAst> OriginalType;
-  } Source;
 
   ClassAttributeAst(
     decltype(Annotations) &&annotations,
     decltype(Name) &&name,
     decltype(TokColon) &&tok_colon,
-    decltype(Type) &&type,
+    Shared<TypeAst> type,
     decltype(DefaultVal) &&default_val);
 
   ~ClassAttributeAst() override;
@@ -65,4 +64,8 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+
+private:
+  /// "DefaultVal", checked where it is declared.
+  analyse::utils::default_values::DeclaredDefault _Default;
 };

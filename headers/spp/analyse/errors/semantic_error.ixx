@@ -116,6 +116,8 @@ use(spp::analyse::errors, struct SppUnitTestInvalidSignatureError);
 use(spp::analyse::errors, struct SppUnitTestNotCallableError);
 use(spp::analyse::errors, struct SppFfiGenericParameterError);
 use(spp::analyse::errors, struct SppFfiAttributeTypeError);
+use(spp::analyse::errors, struct SppFfiSignatureTypeError);
+use(spp::analyse::errors, struct SppFfiTransparentError);
 use(spp::analyse::errors, struct SppEmptyBodyRequiredError);
 use(spp::analyse::errors, struct SppInvalidBinaryFoldExpressionError);
 use(spp::analyse::errors, struct SppAccessViolationError);
@@ -132,6 +134,7 @@ use(spp::analyse::errors, struct SppDefaultValueNamesParameterError);
 use(spp::analyse::errors, struct SppPatternGuardMovesValueError);
 use(spp::analyse::errors, struct SppDiscardedValueError);
 use(spp::analyse::errors, struct SppLoopMissingElseError);
+use(spp::analyse::errors, struct SppLoopUnusedValueError);
 use(spp::analyse::errors, struct SppCfgUnknownKeyError);
 use(spp::analyse::errors, struct SppCfgInvalidValueError);
 use(spp::analyse::errors, struct SppFfiPackageNotOwnedError);
@@ -673,7 +676,7 @@ SPP_EXP_CLS struct spp::analyse::errors::SppAwaitTargetNotFutureError final : Se
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidDefaultValueError final : SemanticError {
-  explicit SppInvalidDefaultValueError(Ast const &default_val, StrView owner, StrView use_site);
+  explicit SppInvalidDefaultValueError(Ast const &leaves);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppDereferenceNonBorrowedTypeError final : SemanticError {
@@ -779,6 +782,16 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFfiAttributeTypeError final : Semant
     Ast const &annotation, Ast const &attribute_type, StrView what);
 };
 
+SPP_EXP_CLS struct spp::analyse::errors::SppFfiSignatureTypeError final : SemanticError {
+  explicit SppFfiSignatureTypeError(
+    Ast const &function, Ast const &type, StrView what);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppFfiTransparentError final : SemanticError {
+  explicit SppFfiTransparentError(
+    Ast const &annotation, Ast const &marked, StrView what);
+};
+
 SPP_EXP_CLS struct spp::analyse::errors::SppEmptyBodyRequiredError final : SemanticError {
   explicit SppEmptyBodyRequiredError(
     Ast const &annotation, Ast const &member, StrView what, StrView reason);
@@ -859,6 +872,10 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFeatureNotYetSupportedError final : 
 
 SPP_EXP_CLS struct spp::analyse::errors::SppLoopMissingElseError final : SemanticError {
   explicit SppLoopMissingElseError(Ast const &loop, Ast const &exit_value);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppLoopUnusedValueError final : SemanticError {
+  explicit SppLoopUnusedValueError(Ast const &loop, Ast const &exit_value);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppCfgUnknownKeyError final : SemanticError {

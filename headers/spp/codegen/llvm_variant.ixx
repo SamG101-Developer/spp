@@ -76,14 +76,14 @@ namespace spp::codegen {
     llvm::Value *source_ptr, TypeRef const &source, TypeRef const &target,
     Scope const &scope, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value*;
 
-  /// Point "flow", the flow-typed symbol narrowing the variant "cond" to
-  /// "pattern_type" (a "case" pattern's, a narrowing "let"'s), at where it
+  /// Point "flow", the flow-typed symbol narrowing the variant "cond" to its
+  /// own type (a "case" pattern's, a narrowing "let"'s), at where it
   /// binds from: the payload that pattern names in "cond"'s storage,
   /// stepped into level by level. "flow" is given llvm info of its own,
   /// since it shares "cond"'s until now, and narrowing through that would
   /// move "cond" itself onto the payload for the rest of the function.
   /// Values are named "<label>.<what>".
   SPP_EXP_FUN auto NarrowFlowSymbol(
-    VariableSymbol &flow, VariableSymbol const &cond, Shared<TypeAst> pattern_type,
-    Scope const &scope, llvm::Twine const &label, LlvmCtx &ctx) -> void;
+    VariableSymbol &flow, VariableSymbol const &cond, Scope const &scope,
+    llvm::Twine const &label, LlvmCtx &ctx) -> void;
 }

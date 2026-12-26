@@ -11,11 +11,6 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::TypeUnaryExpressionOperatorAst::~TypeUnaryExpressionOperatorAst() = default;
 
-auto spp::asts::TypeUnaryExpressionOperatorAst::operator<=>(
-  TypeUnaryExpressionOperatorAst const &that) const -> Ordering {
-  return Equals(that);
-}
-
 auto spp::asts::TypeUnaryExpressionOperatorAst::operator==(
   TypeUnaryExpressionOperatorAst const &that) const -> bool {
   return Equals(that) == Ordering::equal;

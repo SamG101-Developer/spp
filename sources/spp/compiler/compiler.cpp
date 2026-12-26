@@ -175,8 +175,7 @@ auto spp::compiler::Compiler::Compile() -> bool {
     _ScopeManager = nullptr;
     _ScopeTree = MakeUnique<analyse::scopes::ScopeTree>(
       analyse::scopes::Scope::NewGlobal(*_Modules->ViewModules()[0]));
-    _ScopeManager = MakeUnique<analyse::scopes::ScopeManager>(
-      analyse::scopes::ScopeManager::ForTree(*_ScopeTree));
+    _ScopeManager = MakeUnique<analyse::scopes::ScopeManager>(*_ScopeTree);
     asts::generate::common_types_precompiled::InitTypes();
 
     /// Run the first three stages, which pre-process the asts, generate type
@@ -296,17 +295,17 @@ auto spp::compiler::Compiler::CollectCompTimeConstants() -> void {
     });
   if (main_module == modules.end()) { return; }
 
-  // Comp-time resolution replaces a "cmp" statement's value with the literal it
-  // resolved to, so the module's own ast is the record of what was computed.
+  // A "cmp" statement's value settles as the literal it folds to, so the
+  // module's own ast is the record of what was computed.
   for (const auto member : asts::AstBody(FromPtr((*main_module)->ModuleAst.get()))) {
     const auto cmp = member->To<asts::CmpStatementAst>();
-    if (cmp == nullptr or cmp->Value == nullptr) { continue; }
+    if (cmp == nullptr or cmp->Value.Get() == nullptr) { continue; }
 
     // Don't keep "use" aliased constants, or compiler-generated mock function
     // values like from "cmp func = $func()".
     if (cmp->IsFromUseStatement()) { continue; }
-    if (cmp->Type->IsCompilerGeneratedType()) { continue; }
-    _CompTimeConstants[cmp->Name->Val] = cmp->Value->ToString();
+    if (cmp->Type.Get()->IsCompilerGeneratedType()) { continue; }
+    _CompTimeConstants[cmp->Name->Val] = cmp->Value.Get()->ToString();
   }
 }
 

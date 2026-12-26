@@ -26,7 +26,8 @@ jobs:
   emit:
     name: Emit ${{ matrix.target.triple }}
     needs: [ build ]
-    runs-on: ${{ needs.build.outputs.os }}
+    # "os" is a row's own runner: Ubuntu packages no MIPS gcc after 24.04.
+    runs-on: ${{ matrix.target.os || needs.build.outputs.os }}
     timeout-minutes: 90
     permissions:
       contents: read
@@ -45,9 +46,9 @@ jobs:
           - { triple: "powerpc64le-unknown-linux-gnu", arch: "64-bit LSB.*PowerPC", layout: "e-m:e-Fn32-i64:64", off: "sls scrub cfi bti pac_ret memory.stack.split", qemu: "ppc64le", sysroot: "powerpc64le-linux-gnu" }
           - { triple: "powerpc64-unknown-linux-gnu", arch: "64-bit MSB.*PowerPC", layout: "E-m:e-Fi64", off: "sls scrub cfi bti pac_ret memory.stack.split", qemu: "ppc64", sysroot: "powerpc64-linux-gnu" }
           - { triple: "powerpc-unknown-linux-gnu", arch: "32-bit MSB.*PowerPC", layout: "E-m:e-p:32:32", off: "sls scrub cfi bti pac_ret memory.stack.split", qemu: "ppc", sysroot: "powerpc-linux-gnu" }
-          - { triple: "mips-unknown-linux-gnu", arch: "32-bit MSB.*MIPS", layout: "E-m:m-p:32:32", off: "sls scrub cfi bti", qemu: "mips", sysroot: "mips-linux-gnu" }
-          - { triple: "mipsel-unknown-linux-gnu", arch: "32-bit LSB.*MIPS", layout: "e-m:m-p:32:32", off: "sls scrub cfi bti", qemu: "mipsel", sysroot: "mipsel-linux-gnu" }
-          - { triple: "mips64el-unknown-linux-gnuabi64", arch: "64-bit LSB.*MIPS", layout: "e-m:e-i8:8:32", off: "sls scrub cfi bti", qemu: "mips64el", sysroot: "mips64el-linux-gnuabi64" }
+          - { triple: "mips-unknown-linux-gnu", arch: "32-bit MSB.*MIPS", layout: "E-m:m-p:32:32", off: "sls scrub cfi bti", qemu: "mips", sysroot: "mips-linux-gnu", os: "ubuntu-24.04" }
+          - { triple: "mipsel-unknown-linux-gnu", arch: "32-bit LSB.*MIPS", layout: "e-m:m-p:32:32", off: "sls scrub cfi bti", qemu: "mipsel", sysroot: "mipsel-linux-gnu", os: "ubuntu-24.04" }
+          - { triple: "mips64el-unknown-linux-gnuabi64", arch: "64-bit LSB.*MIPS", layout: "e-m:e-i8:8:32", off: "sls scrub cfi bti", qemu: "mips64el", sysroot: "mips64el-linux-gnuabi64", os: "ubuntu-24.04" }
           - { triple: "loongarch64-unknown-linux-gnu", arch: "64-bit LSB.*LoongArch", layout: "e-m:e-p:64:64", off: "sls scrub cfi bti", qemu: "loongarch64", sysroot: "loongarch64-linux-gnu", toolchain: "gcc-14-loongarch64-linux-gnu" }
           - { triple: "m68k-unknown-linux-gnu", arch: "32-bit MSB.*m68k", layout: "i32:16:32", off: "sls scrub cfi bti ffi_unwind_guard", qemu: "m68k", sysroot: "m68k-linux-gnu" }
     steps:
@@ -105,6 +106,17 @@ jobs:
       - name: Check the C ABI of ffi declarations
         if: matrix.target.triple == 'powerpc-unknown-linux-gnu'
         run: bash .github/scripts/test/codegen.sh c-abi
+
+      # Every shape of "!ffi" call, compared with the target's own
+      # C compiler. Not m68k: a program this size does not link
+      # there, and its C struct returns are refused.
+      - name: Check ffi calls on ${{ matrix.target.triple }}
+        if: matrix.target.qemu && matrix.target.triple != 'm68k-unknown-linux-gnu'
+        run: >-
+          bash .github/scripts/test/cross-ffi-abi.sh
+          '${{ matrix.target.triple }}'
+          '${{ matrix.target.qemu }}'
+          '${{ matrix.target.sysroot }}'
 
       # The standard library's unit tests, built for the target and
       # run under what ran its program above.

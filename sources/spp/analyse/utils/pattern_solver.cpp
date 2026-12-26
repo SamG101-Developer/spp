@@ -933,17 +933,6 @@ auto spp::analyse::utils::pattern_solver::DeclareSubjectValue(
   return DeclareHiddenBorrow(SubjectValueName(), subject.WithoutConvention(), pos, sm);
 }
 
-/// [CHECKED]
-auto spp::analyse::utils::pattern_solver::IsElseBranch(
-  CaseExpressionBranchAst const &branch) -> bool {
-  // Check if either of the two "else" variations of case
-  // patterns are being used.
-  auto const &patterns = branch.Patterns;
-  return not patterns.empty()
-    and (patterns[0]->To<CasePatternVariantElseAst>() != nullptr
-      or patterns[0]->To<CasePatternVariantElseCaseAst>() != nullptr);
-}
-
 auto spp::analyse::utils::pattern_solver::Solve(
   const Span<Unique<CaseExpressionBranchAst> const> branches, TypeRef const &subject,
   Shared<VariableSymbol> subject_value, ScopeManager &sm, CompilerMetaData &meta) -> MatchPlan {

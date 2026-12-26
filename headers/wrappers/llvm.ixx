@@ -294,8 +294,6 @@ export namespace llvm {
     using ::llvm::Intrinsic::atan;
     using ::llvm::Intrinsic::atan2;
     using ::llvm::Intrinsic::ceil;
-    using ::llvm::Intrinsic::convert_from_arbitrary_fp;
-    using ::llvm::Intrinsic::convert_to_arbitrary_fp;
     using ::llvm::Intrinsic::cos;
     using ::llvm::Intrinsic::exp;
     using ::llvm::Intrinsic::exp2;

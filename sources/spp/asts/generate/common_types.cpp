@@ -355,26 +355,6 @@ auto spp::asts::generate::common_types::ViewType(
   FINISH_TYPE()
 }
 
-auto spp::asts::generate::common_types::SomeType(
-  std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(inner_type)
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("Some")
-  ADD_NAMESPACE("option")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::None(
-  std::size_t pos) -> Shared<TypeAst> {
-  MAKE_TYPE("None")
-  ADD_NAMESPACE("option")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
 auto spp::asts::generate::common_types::GenDone(
   std::size_t pos) -> Shared<TypeAst> {
   MAKE_TYPE("GenDone")
@@ -405,58 +385,6 @@ auto spp::asts::generate::common_types::GenOnceType(
 
   MAKE_TYPE_WITH_GN("GenOnce")
   ADD_NAMESPACE("generator")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::IndexMutType(
-  std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(std::move(elem_type))
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("IndexMut")
-  ADD_NAMESPACE("idx")
-  ADD_NAMESPACE("ops")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::IndexRefType(
-  std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(std::move(elem_type))
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("IndexRef")
-  ADD_NAMESPACE("idx")
-  ADD_NAMESPACE("ops")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::SliceMutType(
-  std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(std::move(elem_type))
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("SliceMut")
-  ADD_NAMESPACE("idx")
-  ADD_NAMESPACE("ops")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
-auto spp::asts::generate::common_types::SliceRefType(
-  std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(std::move(elem_type))
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("SliceRef")
-  ADD_NAMESPACE("idx")
-  ADD_NAMESPACE("ops")
   ADD_NAMESPACE("std")
   FINISH_TYPE()
 }

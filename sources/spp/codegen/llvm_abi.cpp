@@ -2,14 +2,23 @@ module;
 #include <spp/macros.hpp>
 
 module spp.codegen.llvm_abi;
+import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.type_members;
+import spp.analyse.utils.type_predicates;
 import spp.asts.function_prototype_ast;
+import spp.codegen.llvm_abi_signature;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_target;
+import spp.codegen.llvm_type;
 import spp.utils.types;
 import genex;
 import std;
+
+MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, TypeRef);
 
 namespace spp::codegen {
   namespace {
@@ -30,44 +39,77 @@ namespace spp::codegen {
         info.FieldIndexMap = std::move(index_map);
       }
 
-      auto ParamsOf(
-        Vec<llvm::Type*> const &value_types, Vec<bool> const &,
-        llvm::Module const &) const -> Vec<AbiParam> override {
-        return value_types
-          | genex::views::transform([](auto *type) { return AbiParam{.Value = type, .Declared = type}; })
-          | genex::to<Vec>();
+      auto SignatureOf(
+        Vec<AbiValue> const &params, AbiValue const &ret,
+        llvm::Module const &) const -> AbiSignature override {
+        const auto direct = [](AbiValue const &value) { return AbiPass{.Value = value.Type, .Declared = value.Type}; };
+        return {.Ret = direct(ret), .Params = params | genex::views::transform(direct) | genex::to<Vec>()};
       }
-
-      auto ReturnOf(llvm::Type *type) const -> llvm::Type* override { return type; }
-      auto AddAttrs(llvm::Function &, Vec<AbiParam> const &, bool) const -> void override {
-        // Values pass as they are, so no ABI attributes are needed.
-      }
-      auto AdaptArgs(llvm::Function const &, Vec<llvm::Value*> &, LlvmCtx &) const -> void override {
-        // Arguments already have their declared types.
-      }
-      auto AdaptReturn(llvm::Value *result, llvm::Type *, LlvmCtx &) const -> llvm::Value* override { return result; }
     };
   }
 
   static constexpr auto kSppAbi = SppAbiImpl();
 
-  /// Whether @p type is a C struct, as a by-value parameter: a
-  /// struct of two or more fields. One of a single field is the
-  /// scalar inside it, however deeply wrapped.
-  static auto IsCStruct(llvm::Type const *type) -> bool;
+  /// A scalar in a C struct, however deeply nested, and where.
+  struct CLeaf {
+    llvm::Type *Type;
+    std::uint64_t Offset;
+  };
 
-  /// The C scalar a struct of one field stands for (the field,
-  /// however deeply wrapped), or null for anything else.
-  static auto CScalarOf(llvm::Type *type) -> llvm::Type*;
+  /// The argument (or return) registers a call has left.
+  struct CRegs {
+    unsigned Ints;
+    unsigned Floats;
+  };
 
-  /// The indices from a one-field struct chain of @p type down to
-  /// its scalar: the one field per level.
-  static auto CScalarPath(llvm::Type const *type) -> Vec<unsigned>;
+  /// A C struct to be passed or returned: its scalars, its size and alignment
+  /// in bytes.
+  struct CStruct {
+    llvm::Type *Type;
+    Vec<CLeaf> Leaves;
+    std::uint64_t Size;
+    std::uint64_t Align;
+  };
 
-  /// The indices of the fields of @p st that C sees: all but the
-  /// "Void" ones ("{}"), which take no storage and which C has no
-  /// member for, so "{S32, Void}" is passed as C's "struct {int}".
-  static auto CFieldsOf(llvm::StructType const *st) -> Vec<unsigned>;
+  /// Append the scalars of @p type, which starts at @p offset, to @p leaves.
+  static auto CollectLeaves(
+    llvm::Type *type, std::uint64_t offset, llvm::DataLayout const &dl, Vec<CLeaf> &leaves) -> void;
+
+  /// The float type all of @p st is made of, at most @p most of them ("a
+  /// homogeneous float aggregate"), or null.
+  static auto AlikeFloats(CStruct const &st, std::size_t most) -> llvm::Type*;
+
+  /// The type holding @p size bytes of @p st from @p begin in one integer
+  /// register: a pointer if that is what they are, so LLVM can read it as one.
+  static auto IntWord(CStruct const &st, std::uint64_t begin, std::uint64_t size) -> llvm::Type*;
+
+  /// @p st as whole integer registers of @p word bytes, the last the full width
+  /// too: one, or an array, which LLVM keeps together.
+  static auto IntWords(CStruct const &st, std::uint64_t word) -> llvm::Type*;
+
+  /// The passes a rule answers with.
+  static auto Coerced(CStruct const &st, llvm::Type *declared, bool in_reg = false) -> AbiPass;
+  static auto InMemory(CStruct const &st, AbiPass::Kind how) -> AbiPass;
+
+  /// Each target's rule for a C struct, as an argument with @p regs left, which
+  /// it takes from, or a return ("is_ret").
+  static auto PassX86SysV(CStruct const &st, bool is_ret, CRegs &regs, llvm::DataLayout const &dl) -> AbiPass;
+  static auto PassWin64(CStruct const &st) -> AbiPass;
+  static auto PassAArch64(CStruct const &st) -> AbiPass;
+  static auto PassArm(CStruct const &st, bool is_ret, bool hard_float) -> AbiPass;
+  static auto PassRiscV(CStruct const &st, CRegs &regs, llvm::DataLayout const &dl) -> AbiPass;
+  static auto PassPpc64(CStruct const &st, bool is_ret, bool elf_v2) -> AbiPass;
+  static auto PassS390x(CStruct const &st, bool is_ret) -> AbiPass;
+  static auto PassMips64(CStruct const &st, bool is_ret, llvm::DataLayout const &dl) -> AbiPass;
+
+  /// The rule of the target being compiled for.
+  static auto PassCStruct(CStruct const &st, bool is_ret, CRegs &regs, llvm::DataLayout const &dl) -> AbiPass;
+
+  /// Take the registers a scalar of @p type goes in from @p regs.
+  static auto TakeScalar(llvm::Type const *type, CRegs &regs) -> void;
+
+  /// A slot big and aligned enough for both @p type and @p other.
+  static auto SlotFor(llvm::Type *type, llvm::Type *other, LlvmCtx const &ctx) -> llvm::AllocaInst*;
 
   /// Whether the target's C convention extends an integer of
   /// @p type (signed if @p is_signed) to the register it is
@@ -88,13 +130,10 @@ namespace spp::codegen {
     LlvmTypeSymbolInfo &info, const bool packed) -> void;
 
   namespace {
-    /// The target's C convention, as clang lowers a C prototype for
-    /// it (checked against "clang --target=<t> -S -emit-llvm"):
-    /// fields in declaration order; a struct parameter "byval", as
-    /// an integer or through a copy where the target says; a
-    /// one-field struct as its scalar, in and out; and a small
-    /// integer extended to its register. Todo: a returned C struct
-    /// ("sret") is not lowered; sppc returns none.
+    /// The target's C convention: fields in declaration order; a struct
+    /// passed and returned by the target's rule ("PassCStruct", checked by
+    /// "check-ffi-abi.sh" against its C compiler); a small integer extended
+    /// to its register.
     class CAbiImpl final : public Abi {
     public:
       auto Name() const -> StrView override { return "C"; }
@@ -106,98 +145,42 @@ namespace spp::codegen {
         LayOutInOrder(type, fields, info, false);
       }
 
-      auto ParamsOf(
-        Vec<llvm::Type*> const &value_types, Vec<bool> const &is_signed,
-        llvm::Module const &llvm_mod) const -> Vec<AbiParam> override {
-        const auto &triple = TargetTriple();
-        const auto arch = triple.getArch();
-        const auto by_val = arch == llvm::Triple::ppc or arch == llvm::Triple::ppcle or arch == llvm::Triple::m68k;
-        // s390x and Windows x64 share a rule: a struct of 1, 2, 4 or 8
-        // bytes travels as an integer of that size, any other as a
-        // pointer to the caller's copy. (Windows arm64 passes up to 16
-        // bytes in registers, as other AArch64 targets do: direct.)
-        const auto s390x = arch == llvm::Triple::systemz;
-        const auto win64 = arch == llvm::Triple::x86_64 and triple.isOSWindows();
-        const auto int_or_ptr = s390x or win64;
-        const auto &layout = llvm_mod.getDataLayout();
+      auto SignatureOf(
+        Vec<AbiValue> const &params, AbiValue const &ret,
+        llvm::Module const &llvm_mod) const -> AbiSignature override {
+        const auto &dl = llvm_mod.getDataLayout();
+        const auto pass = [&](AbiValue const &value, const bool is_ret, CRegs &regs) -> AbiPass {
+          auto leaves = Vec<CLeaf>();
+          if (value.Type->isSized()) { CollectLeaves(value.Type, 0, dl, leaves); }
 
-        auto params = Vec<AbiParam>();
-        params.reserve(value_types.size());
-        for (auto i = 0uz; i < value_types.size(); ++i) {
-          const auto type = value_types[i];
-          const auto sign = i < is_signed.size() and is_signed[i];
-          auto param = AbiParam{.Value = type, .Declared = type, .Extend = CExtendOf(type, sign)};
-          if (const auto scalar = CScalarOf(type); scalar != nullptr) {
-            param.How = AbiParam::Kind::Unwrap;
-            param.Declared = scalar;
-            param.Extend = CExtendOf(scalar, sign);
+          // A scalar, or a class standing for the one inside it.
+          if (not value.Type->isAggregateType() or value.IsTransparent or leaves.empty()) {
+            const auto wrapped = value.Type->isAggregateType() and leaves.size() == 1;
+            const auto type = wrapped ? leaves.front().Type : value.Type;
+            TakeScalar(type, regs);
+            return {
+              .How = wrapped ? AbiPass::Kind::Unwrap : AbiPass::Kind::Direct, .Value = value.Type, .Declared = type,
+              .Extend = CExtendOf(type, value.IsSigned)};
           }
-          else if (IsCStruct(type) and (by_val or int_or_ptr)) {
-            const auto size = layout.getTypeAllocSize(type).getFixedValue();
-            if (int_or_ptr and (size == 1 or size == 2 or size == 4 or size == 8)) {
-              param.How = AbiParam::Kind::Coerce;
-              param.Declared = llvm::IntegerType::get(type->getContext(), static_cast<unsigned>(size * 8));
-            }
-            else {
-              param.How = by_val ? AbiParam::Kind::ByVal : AbiParam::Kind::Indirect;
-              param.Declared = llvm::PointerType::get(type->getContext(), 0);
-            }
-          }
-          params.emplace_back(param);
-        }
-        return params;
-      }
+          const auto st = CStruct{
+            .Type = value.Type, .Leaves = std::move(leaves), .Size = dl.getTypeAllocSize(value.Type).getFixedValue(),
+            .Align = dl.getABITypeAlign(value.Type).value()};
+          return PassCStruct(st, is_ret, regs, dl);
+        };
 
-      auto ReturnOf(llvm::Type *type) const -> llvm::Type* override {
-        const auto scalar = CScalarOf(type);
-        return scalar != nullptr ? scalar : type;
-      }
+        // The registers the two targets that count them have: six and eight
+        // on x86-64, eight and eight on RISC-V and LoongArch, and two of each
+        // for their returns.
+        const auto x86_64 = TargetTriple().getArch() == llvm::Triple::x86_64;
+        auto ret_regs = CRegs{.Ints = 2, .Floats = 2};
+        auto regs = CRegs{.Ints = x86_64 ? 6u : 8u, .Floats = 8};
 
-      auto AddAttrs(
-        llvm::Function &fn, Vec<AbiParam> const &params, const bool ret_signed) const -> void override {
-        const auto &layout = fn.getParent()->getDataLayout();
-        for (auto i = 0u; i < params.size(); ++i) {
-          if (params[i].Extend != llvm::Attribute::None) { fn.addParamAttr(i, params[i].Extend); }
-          if (params[i].How != AbiParam::Kind::ByVal) { continue; }
-          fn.addParamAttr(i, llvm::Attribute::getWithByValType(fn.getContext(), params[i].Value));
-          fn.addParamAttr(i, llvm::Attribute::getWithAlignment(fn.getContext(), layout.getABITypeAlign(params[i].Value)));
-        }
-        if (const auto ext = CExtendOf(fn.getReturnType(), ret_signed); ext != llvm::Attribute::None) {
-          fn.addRetAttr(ext);
-        }
-      }
-
-      auto AdaptArgs(
-        llvm::Function const &callee, Vec<llvm::Value*> &args, LlvmCtx &ctx) const -> void override {
-        const auto fn_type = callee.getFunctionType();
-        for (auto i = 0u; i < args.size() and i < fn_type->getNumParams(); ++i) {
-          const auto declared = fn_type->getParamType(i);
-          const auto value = args[i];
-          if (value->getType() == declared) { continue; }
-
-          // A one-field struct passes as its scalar.
-          if (CScalarOf(value->getType()) == declared) {
-            args[i] = ctx.Builder.CreateExtractValue(value, CScalarPath(value->getType()), "cabi.arg.scalar");
-            continue;
-          }
-          if (not IsCStruct(value->getType())) { continue; }
-
-          // The copy is the caller's, made for this call: "byval" lets
-          // the callee write it, and s390x's and Windows x64's pointer is
-          // to a copy the callee owns.
-          const auto slot = LlvmEntrySpill(value, "cabi.arg", ctx);
-          args[i] = declared->isPointerTy() ? static_cast<llvm::Value*>(slot)
-            : ctx.Builder.CreateLoad(declared, slot, "cabi.arg.int");
-        }
-      }
-
-      auto AdaptReturn(
-        llvm::Value *result, llvm::Type *expected, LlvmCtx &ctx) const -> llvm::Value* override {
-        // Its scalar, wrapped back up into the one-field struct the
-        // S++ type is.
-        if (expected == nullptr or result->getType() == expected) { return result; }
-        if (CScalarOf(expected) != result->getType()) { return result; }
-        return ctx.Builder.CreateInsertValue(llvm::PoisonValue::get(expected), result, CScalarPath(expected), "cabi.ret");
+        auto signature = AbiSignature{.Ret = pass(ret, true, ret_regs), .Params = {}};
+        if (signature.ReturnsThroughPointer()) { regs.Ints -= 1; }
+        signature.Params = params
+          | genex::views::transform([&](auto const &param) { return pass(param, false, regs); })
+          | genex::to<Vec>();
+        return signature;
       }
     };
   }
@@ -208,44 +191,263 @@ namespace spp::codegen {
   static constexpr auto kAbis = std::to_array<Abi const*>({&kSppAbi, &kCAbi});
 }
 
-auto spp::codegen::IsCStruct(llvm::Type const *type) -> bool {
-  while (const auto st = llvm::dyn_cast<llvm::StructType>(type)) {
-    const auto fields = CFieldsOf(st);
-    if (fields.size() != 1) { return fields.size() > 1; }
-    type = st->getElementType(fields.front());
+auto spp::codegen::CollectLeaves(
+  llvm::Type *const type, const std::uint64_t offset, llvm::DataLayout const &dl, Vec<CLeaf> &leaves) -> void {
+  // A "Void" field is an empty struct, so it gives none.
+  if (const auto st = llvm::dyn_cast<llvm::StructType>(type)) {
+    const auto layout = dl.getStructLayout(st);
+    for (auto i = 0u; i < st->getNumElements(); ++i) {
+      CollectLeaves(st->getElementType(i), offset + layout->getElementOffset(i).getFixedValue(), dl, leaves);
+    }
   }
-  return false;
+  else if (const auto arr = llvm::dyn_cast<llvm::ArrayType>(type)) {
+    const auto step = dl.getTypeAllocSize(arr->getElementType()).getFixedValue();
+    for (auto i = 0uz; i < arr->getNumElements(); ++i) {
+      CollectLeaves(arr->getElementType(), offset + i * step, dl, leaves);
+    }
+  }
+  else { leaves.emplace_back(type, offset); }
 }
 
-auto spp::codegen::CScalarOf(llvm::Type *type) -> llvm::Type* {
-  if (not llvm::isa<llvm::StructType>(type)) { return nullptr; }
-  while (const auto st = llvm::dyn_cast<llvm::StructType>(type)) {
-    const auto fields = CFieldsOf(st);
-    if (fields.size() != 1) { return nullptr; }
-    type = st->getElementType(fields.front());
-  }
-  return type;
+auto spp::codegen::AlikeFloats(CStruct const &st, const std::size_t most) -> llvm::Type* {
+  const auto type = st.Leaves.front().Type;
+  const auto alike = genex::all_of(st.Leaves, [&](auto const &leaf) { return leaf.Type == type; });
+  return type->isFloatingPointTy() and alike and st.Leaves.size() <= most ? type : nullptr;
 }
 
-auto spp::codegen::CScalarPath(llvm::Type const *type) -> Vec<unsigned> {
-  auto path = Vec<unsigned>();
-  while (const auto st = llvm::dyn_cast<llvm::StructType>(type)) {
-    const auto fields = CFieldsOf(st);
-    if (fields.empty()) { break; }
-    path.emplace_back(fields.front());
-    type = st->getElementType(fields.front());
-  }
-  return path;
+auto spp::codegen::IntWord(
+  CStruct const &st, const std::uint64_t begin, const std::uint64_t size) -> llvm::Type* {
+  const auto at = genex::find_if(st.Leaves, [&](auto const &leaf) { return leaf.Offset == begin; });
+  const auto is_ptr = at != st.Leaves.end() and at->Type->isPointerTy()
+    and (at + 1 == st.Leaves.end() or (at + 1)->Offset >= begin + size);
+  return is_ptr ? at->Type : llvm::IntegerType::get(st.Type->getContext(), static_cast<unsigned>(size * 8));
 }
 
-auto spp::codegen::CFieldsOf(llvm::StructType const *st) -> Vec<unsigned> {
-  const auto is_void = [](llvm::Type const *type) {
-    const auto field = llvm::dyn_cast<llvm::StructType>(type);
-    return field != nullptr and field->isLiteral() and field->getNumElements() == 0;
-  };
-  return genex::views::iota(0u, st->getNumElements())
-    | genex::views::filter([&](auto const i) { return not is_void(st->getElementType(i)); })
-    | genex::to<Vec>();
+auto spp::codegen::IntWords(CStruct const &st, const std::uint64_t word) -> llvm::Type* {
+  if (st.Size <= word) { return IntWord(st, 0, word); }
+  const auto type = llvm::IntegerType::get(st.Type->getContext(), static_cast<unsigned>(word * 8));
+  return llvm::ArrayType::get(type, (st.Size + word - 1) / word);
+}
+
+auto spp::codegen::Coerced(CStruct const &st, llvm::Type *const declared, const bool in_reg) -> AbiPass {
+  return {.How = AbiPass::Kind::Coerce, .Value = st.Type, .Declared = declared, .InReg = in_reg};
+}
+
+auto spp::codegen::InMemory(CStruct const &st, const AbiPass::Kind how) -> AbiPass {
+  return {.How = how, .Value = st.Type, .Declared = llvm::PointerType::get(st.Type->getContext(), 0)};
+}
+
+auto spp::codegen::PassX86SysV(
+  CStruct const &st, const bool is_ret, CRegs &regs, llvm::DataLayout const &dl) -> AbiPass {
+  // Two registers at most, each eight bytes of the struct: a float one if
+  // floats are all it holds. A 128-bit float fills one by itself.
+  const auto memory = is_ret ? AbiPass::Kind::Indirect : AbiPass::Kind::ByVal;
+  if (st.Size > 16) { return InMemory(st, memory); }
+  auto need = CRegs{.Ints = 0, .Floats = 0};
+  auto words = Vec<llvm::Type*>();
+  if (st.Leaves.front().Type->isFP128Ty()) {
+    need.Floats = 1;
+    words.emplace_back(st.Leaves.front().Type);
+  }
+  else {
+    for (auto begin = 0uz; begin < st.Size; begin += 8) {
+      const auto size = std::min<std::uint64_t>(8, st.Size - begin);
+      const auto floats = genex::all_of(st.Leaves, [&](auto const &leaf) {
+        const auto end = leaf.Offset + dl.getTypeStoreSize(leaf.Type).getFixedValue();
+        return leaf.Type->isFloatingPointTy() or end <= begin or leaf.Offset >= begin + size;
+      });
+      auto &llvm_ctx = st.Type->getContext();
+      if (not floats) { words.emplace_back(IntWord(st, begin, size)); }
+      else if (size <= 2) { words.emplace_back(llvm::Type::getHalfTy(llvm_ctx)); }
+      else { words.emplace_back(size <= 4 ? llvm::Type::getFloatTy(llvm_ctx) : llvm::Type::getDoubleTy(llvm_ctx)); }
+      (floats ? need.Floats : need.Ints) += 1;
+    }
+  }
+
+  // All of it in registers, or none.
+  if (need.Ints > regs.Ints or need.Floats > regs.Floats) { return InMemory(st, memory); }
+  regs.Ints -= need.Ints;
+  regs.Floats -= need.Floats;
+  return Coerced(st, words.size() == 1 ? words.front() : llvm::StructType::get(st.Type->getContext(), words));
+}
+
+auto spp::codegen::PassWin64(CStruct const &st) -> AbiPass {
+  if (not std::has_single_bit(st.Size) or st.Size > 8) { return InMemory(st, AbiPass::Kind::Indirect); }
+  return Coerced(st, IntWord(st, 0, st.Size));
+}
+
+auto spp::codegen::PassAArch64(CStruct const &st) -> AbiPass {
+  if (const auto type = AlikeFloats(st, 4); type != nullptr) {
+    return Coerced(st, llvm::ArrayType::get(type, st.Leaves.size()));
+  }
+  if (st.Size > 16) { return InMemory(st, AbiPass::Kind::Indirect); }
+  return Coerced(st, IntWords(st, st.Align == 16 ? 16 : 8));
+}
+
+auto spp::codegen::PassArm(CStruct const &st, const bool is_ret, const bool hard_float) -> AbiPass {
+  if (const auto type = AlikeFloats(st, 4); hard_float and type != nullptr) {
+    return Coerced(st, llvm::ArrayType::get(type, st.Leaves.size()));
+  }
+  if (is_ret and st.Size > 4) { return InMemory(st, AbiPass::Kind::Indirect); }
+  if (st.Size > 64) { return InMemory(st, AbiPass::Kind::ByVal); }
+  return Coerced(st, IntWords(st, st.Align > 4 ? 8 : 4));
+}
+
+auto spp::codegen::PassRiscV(CStruct const &st, CRegs &regs, llvm::DataLayout const &dl) -> AbiPass {
+  // One or two scalars with a float among them take a register each, of their
+  // own kind, if there are enough.
+  const auto bytes = [&](CLeaf const &leaf) { return dl.getTypeStoreSize(leaf.Type).getFixedValue(); };
+  if (st.Leaves.size() <= 2 and genex::all_of(st.Leaves, [&](auto const &leaf) { return bytes(leaf) <= 8; })) {
+    auto types = st.Leaves
+      | genex::views::transform([&](auto const &leaf) {
+        return leaf.Type->isFloatingPointTy() ? leaf.Type : IntWord(st, leaf.Offset, bytes(leaf));
+      })
+      | genex::to<Vec>();
+    const auto floats = static_cast<unsigned>(
+      genex::count_if(types, [](auto const *type) { return type->isFloatingPointTy(); }));
+    const auto ints = static_cast<unsigned>(types.size()) - floats;
+    if (floats > 0 and floats <= regs.Floats and ints <= regs.Ints) {
+      regs.Floats -= floats;
+      regs.Ints -= ints;
+      return Coerced(st, types.size() == 1 ? types.front() : llvm::StructType::get(st.Type->getContext(), types));
+    }
+  }
+
+  // The rest are integers, split between the last register and the stack if
+  // it comes to that, or a pointer.
+  if (st.Size > 16) {
+    regs.Ints -= std::min(regs.Ints, 1u);
+    return InMemory(st, AbiPass::Kind::Indirect);
+  }
+  regs.Ints -= std::min(regs.Ints, st.Size > 8 ? 2u : 1u);
+  return Coerced(st, IntWords(st, st.Align == 16 ? 16 : 8));
+}
+
+auto spp::codegen::PassPpc64(CStruct const &st, const bool is_ret, const bool elf_v2) -> AbiPass {
+  if (is_ret and not elf_v2) { return InMemory(st, AbiPass::Kind::Indirect); }
+  if (const auto type = AlikeFloats(st, elf_v2 ? 8 : 1); type != nullptr) {
+    return st.Leaves.size() == 1
+      ? Coerced(st, type, not is_ret)
+      : Coerced(st, llvm::ArrayType::get(type, st.Leaves.size()));
+  }
+  if (st.Size > (is_ret ? 16 : 64)) {
+    return InMemory(st, is_ret ? AbiPass::Kind::Indirect : AbiPass::Kind::ByVal);
+  }
+  // Big-endian C right-justifies a small one, as an integer of its own size.
+  if (st.Size <= 8) { return Coerced(st, IntWord(st, 0, st.Size)); }
+  const auto words = IntWords(st, st.Align == 16 ? 16 : 8);
+  if (not is_ret or st.Align == 16) { return Coerced(st, words); }
+  const auto word = words->getArrayElementType();
+  return Coerced(st, llvm::StructType::get(st.Type->getContext(), {word, word}));
+}
+
+auto spp::codegen::PassS390x(CStruct const &st, const bool is_ret) -> AbiPass {
+  if (is_ret or not std::has_single_bit(st.Size) or st.Size > 8) { return InMemory(st, AbiPass::Kind::Indirect); }
+  const auto type = AlikeFloats(st, 1);
+  const auto in_float = type != nullptr and (type->isFloatTy() or type->isDoubleTy());
+  return Coerced(st, in_float ? type : IntWord(st, 0, st.Size));
+}
+
+auto spp::codegen::PassMips64(
+  CStruct const &st, const bool is_ret, llvm::DataLayout const &dl) -> AbiPass {
+  if (genex::any_of(st.Leaves, [](auto const &leaf) { return leaf.Type->getPrimitiveSizeInBits() > 64; })) {
+    return InMemory(st, AbiPass::Kind::Unsupported);
+  }
+  if (is_ret and st.Size > 16) { return InMemory(st, AbiPass::Kind::Indirect); }
+
+  // Only the struct's own floats go in float registers, not those of a struct
+  // or an array it holds.
+  auto &llvm_ctx = st.Type->getContext();
+  const auto fields = llvm::cast<llvm::StructType>(st.Type)->elements();
+  const auto is_float = [](llvm::Type const *type) { return type->isFloatTy() or type->isDoubleTy(); };
+
+  // One or two floats are returned so.
+  if (is_ret and fields.size() <= 2 and genex::all_of(fields, is_float)) {
+    return Coerced(st, llvm::StructType::get(llvm_ctx, fields), true);
+  }
+
+  // Eight bytes at a time in integer registers, but for an argument's doubles.
+  auto doubles = Set<std::uint64_t>();
+  const auto layout = dl.getStructLayout(llvm::cast<llvm::StructType>(st.Type));
+  for (auto i = 0u; i < fields.size(); ++i) {
+    if (not is_ret and fields[i]->isDoubleTy()) { doubles.insert(layout->getElementOffset(i).getFixedValue()); }
+  }
+  auto words = Vec<llvm::Type*>();
+  for (auto begin = 0uz; begin < st.Size; begin += 8) {
+    words.emplace_back(
+      doubles.contains(begin)
+        ? llvm::Type::getDoubleTy(llvm_ctx)
+        : IntWord(st, begin, std::min<std::uint64_t>(8, st.Size - begin)));
+  }
+
+  // GCC reads a four byte argument as an "int", which it takes to be extended.
+  // clang does not extend it.
+  if (not is_ret and st.Size == 4) {
+    auto pass = Coerced(st, words.front(), true);
+    pass.Extend = llvm::Attribute::SExt;
+    return pass;
+  }
+  return Coerced(st, llvm::StructType::get(llvm_ctx, words), true);
+}
+
+auto spp::codegen::PassCStruct(
+  CStruct const &st, const bool is_ret, CRegs &regs, llvm::DataLayout const &dl) -> AbiPass {
+  const auto &triple = TargetTriple();
+  const auto memory = is_ret ? AbiPass::Kind::Indirect : AbiPass::Kind::ByVal;
+  switch (triple.getArch()) {
+    case llvm::Triple::x86_64: return triple.isOSWindows() ? PassWin64(st) : PassX86SysV(st, is_ret, regs, dl);
+    case llvm::Triple::aarch64:
+    case llvm::Triple::aarch64_be: return PassAArch64(st);
+    case llvm::Triple::arm: return PassArm(st, is_ret, triple.isHardFloatABI());
+    case llvm::Triple::riscv64:
+    case llvm::Triple::loongarch64: return PassRiscV(st, regs, dl);
+    case llvm::Triple::ppc64: return PassPpc64(st, is_ret, triple.isPPC64ELFv2ABI());
+    case llvm::Triple::ppc64le: return PassPpc64(st, is_ret, true);
+    case llvm::Triple::systemz: return PassS390x(st, is_ret);
+    case llvm::Triple::mips64el: return PassMips64(st, is_ret, dl);
+
+    // Every struct is in memory. MIPS splits a "byval" one between its
+    // registers and the stack, as its C convention does.
+    case llvm::Triple::x86:
+    case llvm::Triple::ppc:
+    case llvm::Triple::mips:
+    case llvm::Triple::mipsel: return InMemory(st, memory);
+
+    // GCC returns a small one in registers here, by a rule not checked.
+    case llvm::Triple::m68k: return InMemory(st, is_ret ? AbiPass::Kind::Unsupported : memory);
+
+    // No rule, but for what goes in a register a field on every target:
+    // two integers as wide as one ("CClosure").
+    default: {
+      const auto word = dl.getPointerSize();
+      const auto words = st.Size <= 2 * word and genex::all_of(st.Leaves, [&](auto const &leaf) {
+        return not leaf.Type->isFloatingPointTy() and dl.getTypeStoreSize(leaf.Type).getFixedValue() == word;
+      });
+      if (is_ret or not words) { return InMemory(st, AbiPass::Kind::Unsupported); }
+      return {.How = AbiPass::Kind::Direct, .Value = st.Type, .Declared = st.Type};
+    }
+  }
+}
+
+auto spp::codegen::TakeScalar(llvm::Type const *type, CRegs &regs) -> void {
+  if (type->isVoidTy()) { return; }
+  const auto x86_64 = TargetTriple().getArch() == llvm::Triple::x86_64;
+  const auto wide = type->isIntegerTy(128) or (type->isFP128Ty() and not x86_64);
+  if (type->isFloatingPointTy() and not wide and regs.Floats > 0) { regs.Floats -= 1; }
+  // A float finding no float register left goes on the stack on x86-64, in an
+  // integer one on RISC-V. A wide integer needs both of its on x86-64.
+  else if (type->isFloatingPointTy() and x86_64) { return; }
+  else if (wide and x86_64 and regs.Ints < 2) { return; }
+  else { regs.Ints -= std::min(regs.Ints, wide ? 2u : 1u); }
+}
+
+auto spp::codegen::SlotFor(
+  llvm::Type *const type, llvm::Type *const other, LlvmCtx const &ctx) -> llvm::AllocaInst* {
+  const auto &dl = ctx.Module->getDataLayout();
+  const auto bigger = dl.getTypeAllocSize(other).getFixedValue() > dl.getTypeAllocSize(type).getFixedValue();
+  const auto slot = LlvmEntryAlloca(bigger ? other : type, "cabi.slot", ctx);
+  slot->setAlignment(std::max(dl.getABITypeAlign(type), dl.getABITypeAlign(other)));
+  return slot;
 }
 
 auto spp::codegen::CExtendOf(llvm::Type const *type, const bool is_signed) -> llvm::Attribute::AttrKind {
@@ -274,6 +476,103 @@ auto spp::codegen::CExtendOf(llvm::Type const *type, const bool is_signed) -> ll
     default:
       return llvm::Attribute::None;
   }
+}
+
+auto spp::codegen::AddCExtends(
+  llvm::FunctionCallee callee, const bool is_signed) -> void {
+  const auto fn = llvm::dyn_cast<llvm::Function>(callee.getCallee());
+  if (fn == nullptr) { return; }
+  for (auto &arg : fn->args()) {
+    const auto ext = CExtendOf(arg.getType(), is_signed);
+    if (ext != llvm::Attribute::None and not arg.hasAttribute(ext)) { arg.addAttr(ext); }
+  }
+  if (const auto ext = CExtendOf(fn->getReturnType(), is_signed); ext != llvm::Attribute::None) {
+    fn->addRetAttr(ext);
+  }
+}
+
+namespace {
+  /// The attributes "signature" asks of "target", its declaration or a call of
+  /// it. LLVM reads some from the call alone: with "byval" missing there, it
+  /// takes a tail call not to read the copy, and deletes the copy's stores.
+  auto AddAttrsTo(
+    auto &target, spp::codegen::AbiSignature const &signature,
+    llvm::DataLayout const &dl, llvm::LLVMContext &llvm_ctx) -> void {
+    using spp::codegen::AbiPass;
+    const auto align_of = [&](llvm::Type *type) {
+      return llvm::Attribute::getWithAlignment(llvm_ctx, dl.getABITypeAlign(type));
+    };
+
+    if (signature.ReturnsThroughPointer()) {
+      target.addParamAttr(0, llvm::Attribute::getWithStructRetType(llvm_ctx, signature.Ret.Value));
+      target.addParamAttr(0, align_of(signature.Ret.Value));
+    }
+    else {
+      if (signature.Ret.Extend != llvm::Attribute::None) { target.addRetAttr(signature.Ret.Extend); }
+      if (signature.Ret.InReg) { target.addRetAttr(llvm::Attribute::InReg); }
+    }
+
+    const auto first = signature.ReturnsThroughPointer() ? 1u : 0u;
+    for (auto i = 0u; i < signature.Params.size(); ++i) {
+      auto const &param = signature.Params[i];
+      if (param.Extend != llvm::Attribute::None) { target.addParamAttr(first + i, param.Extend); }
+      if (param.InReg) { target.addParamAttr(first + i, llvm::Attribute::InReg); }
+      if (param.How != AbiPass::Kind::ByVal) { continue; }
+      target.addParamAttr(first + i, llvm::Attribute::getWithByValType(llvm_ctx, param.Value));
+      target.addParamAttr(first + i, align_of(param.Value));
+    }
+  }
+}
+
+auto spp::codegen::AddAbiAttrs(llvm::Function &fn, AbiSignature const &signature) -> void {
+  AddAttrsTo(fn, signature, fn.getParent()->getDataLayout(), fn.getContext());
+
+  // A struct read as integers brings its padding, which nothing wrote.
+  const auto first = signature.ReturnsThroughPointer() ? 1u : 0u;
+  for (auto i = 0u; i < signature.Params.size(); ++i) {
+    if (signature.Params[i].How == AbiPass::Kind::Coerce) { fn.removeParamAttr(first + i, llvm::Attribute::NoUndef); }
+  }
+  if (signature.Ret.How == AbiPass::Kind::Coerce) { fn.removeRetAttr(llvm::Attribute::NoUndef); }
+}
+
+auto spp::codegen::EmitAbiCall(
+  llvm::Value *const callee, AbiSignature const &signature,
+  Vec<llvm::Value*> const &args, Vec<llvm::OperandBundleDef> const &bundles, LlvmCtx &ctx) -> llvm::Value* {
+  using Kind = AbiPass::Kind;
+  auto const &ret = signature.Ret;
+  auto passed = Vec<llvm::Value*>();
+  auto result_slot = static_cast<llvm::Value*>(nullptr);
+  if (signature.ReturnsThroughPointer()) {
+    result_slot = SlotFor(ret.Value, ret.Value, ctx);
+    passed.emplace_back(result_slot);
+  }
+
+  // A value taking another form goes through a slot of this call's own: the
+  // callee may write a copy it is given.
+  for (auto const &[i, arg] : args | genex::views::enumerate) {
+    auto const &param = signature.Params[i];
+    if (param.How == Kind::Direct) {
+      passed.emplace_back(arg);
+      continue;
+    }
+    const auto slot = SlotFor(param.Value, param.Declared, ctx);
+    ctx.Builder.CreateStore(arg, slot);
+    const auto in_memory = param.How == Kind::ByVal or param.How == Kind::Indirect;
+    passed.emplace_back(in_memory ? static_cast<llvm::Value*>(slot)
+      : ctx.Builder.CreateLoad(param.Declared, slot, "cabi.arg"));
+  }
+
+  // A call returning "void" cannot be given a name (llvm forbids naming void values).
+  const auto type = llvm::FunctionType::get(signature.ReturnType(), signature.ParamTypes(), false);
+  const auto is_void = type->getReturnType()->isVoidTy();
+  const auto call = ctx.Builder.CreateCall(type, callee, passed, bundles, is_void ? Str() : "call");
+  AddAttrsTo(*call, signature, ctx.Module->getDataLayout(), *ctx.Context);
+  if (result_slot != nullptr) { return ctx.Builder.CreateLoad(ret.Value, result_slot, "cabi.ret"); }
+  if (is_void) { return nullptr; }
+  if (ret.How == Kind::Direct) { return call; }
+  const auto slot = SlotFor(ret.Value, ret.Declared, ctx);
+  ctx.Builder.CreateStore(call, slot);
+  return ctx.Builder.CreateLoad(ret.Value, slot, "cabi.ret");
 }
 
 auto spp::codegen::LayOutInOrder(
@@ -312,7 +611,12 @@ auto spp::codegen::GetCAbi()
 auto spp::codegen::AbiOf(
   analyse::scopes::TypeSymbol const &cls)
   -> Abi const& {
-  return cls.Markers.DeclaredAbi != nullptr ? *cls.Markers.DeclaredAbi : GetSppAbi();
+  // Read from the template, for an instance: one can be made before the
+  // template's annotations are read.
+  for (auto const *s = &cls; s != nullptr; s = s->DerivesFromSymbol.get()) {
+    if (s->Markers.DeclaredAbi != nullptr) { return *s->Markers.DeclaredAbi; }
+  }
+  return GetSppAbi();
 }
 
 auto spp::codegen::AbiOf(
@@ -321,13 +625,51 @@ auto spp::codegen::AbiOf(
   return fn.DeclaredAbi != nullptr ? *fn.DeclaredAbi : GetSppAbi();
 }
 
-auto spp::codegen::IsCScalar(
-  llvm::Type const *type)
-  -> bool {
-  if (type->isIntegerTy() or type->isFloatingPointTy() or type->isPointerTy()) { return true; }
-  if (const auto arr = llvm::dyn_cast<llvm::ArrayType>(type)) { return IsCScalar(arr->getElementType()); }
-  const auto st = llvm::dyn_cast<llvm::StructType>(type);
-  if (st == nullptr) { return false; }
-  const auto fields = CFieldsOf(st);
-  return fields.size() == 1 and IsCScalar(st->getElementType(fields.front()));
+auto spp::codegen::IsTransparent(analyse::scopes::TypeSymbol const &cls) -> bool {
+  // Read from the template, for an instance, as "AbiOf" does.
+  for (auto const *s = &cls; s != nullptr; s = s->DerivesFromSymbol.get()) {
+    if (s->Markers.Transparent) { return true; }
+  }
+  return false;
+}
+
+auto spp::codegen::IsTransparent(TypeRef const &ref) -> bool {
+  return not ref.IsBorrowed() and ref.KindSymbol() != nullptr and IsTransparent(*ref.Symbol->AsBound());
+}
+
+auto spp::codegen::CTypeProblem(
+  TypeRef const &ref, const bool is_field, ScopeManager const &sm, LlvmCtx const &ctx) -> Opt<StrView> {
+  namespace type_predicates = analyse::utils::type_predicates;
+  auto const &scope = *sm.CurrentScope;
+
+  // A borrow is a pointer, whatever to. A generator lowers to one, and a
+  // closure or variant to a struct, but C holds none of them.
+  if (ref.IsBorrowed()) { return Nullopt; }
+  if (type_predicates::IsTypeVoid(ref, scope) or ref.IsNever) { return Nullopt; }
+  if (type_predicates::IsTypeGenerator(ref, scope)) { return "a generator"; }
+  if (type_predicates::IsTypeFunction(ref, scope)) { return "a function"; }
+  if (type_predicates::IsTypeVariant(ref, scope)) { return "a variant"; }
+  if (type_predicates::IsTypeArray(ref, scope)) {
+    if (not is_field) { return "an array"; }
+    return CTypeProblem(ref.Symbol->AsBound()->TypeArgRefs().front(), true, sm, ctx);
+  }
+
+  const auto type = GetLlvmTypeOf(ref, ctx);
+  if (type == nullptr or not type->isAggregateType()) { return Nullopt; }
+
+  // A tuple is laid out the C way, and a class only if its convention
+  // is a foreign one. Either way its own fields have to be ones C can
+  // hold too.
+  auto const &sym = *ref.Symbol->AsBound();
+  const auto is_tuple = type_predicates::IsTypeTuple(ref, scope);
+  if (not is_tuple and not AbiOf(sym).IsForeign()) { return "a class laid out the s++ way"; }
+  const auto fields = is_tuple
+    ? sym.TypeArgRefs()
+    : analyse::utils::type_members::GetAllAttrs(sym)
+      | genex::views::transform([](auto const &attr) { return spp::get<1>(attr); })
+      | genex::to<Vec>();
+  for (auto const &field : fields) {
+    if (const auto what = CTypeProblem(field, true, sm, ctx); what.has_value()) { return what; }
+  }
+  return Nullopt;
 }

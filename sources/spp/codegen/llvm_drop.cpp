@@ -6,6 +6,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -14,7 +15,6 @@ import spp.asts.identifier_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.codegen.llvm_alloca;
-import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_coros;
 import spp.codegen.llvm_fn;
 import spp.codegen.llvm_layout;
@@ -76,22 +76,7 @@ auto spp::codegen::EmitDrop(
   // one abandoned part-way is parked mid-body, and both hold their frame until someone destroys them. The
   // values the frame still owns are dropped by its own destroy edge, at the "gen" it is parked on.
   if (moved.empty() and analyse::utils::type_predicates::IsTypeGenerator(type, *sm.CurrentScope)) {
-    const auto ptr_ty = ctx.Builder.getPtrTy();
-    const auto handle = ctx.Builder.CreateLoad(ptr_ty, ptr, "drop.gen.handle");
-
-    // A handle is null only if it was never assigned one; destroying that would fault.
-    const auto func = ctx.Builder.GetInsertBlock()->getParent();
-    const auto live_bb = llvm::BasicBlock::Create(*ctx.Context, "drop.gen.live", func);
-    const auto done_bb = llvm::BasicBlock::Create(*ctx.Context, "drop.gen.done", func);
-    ctx.Builder.CreateCondBr(ctx.Builder.CreateIsNotNull(handle, "drop.gen.ok"), live_bb, done_bb);
-
-    ctx.Builder.SetInsertPoint(live_bb);
-    const auto coro_destroy = llvm::Intrinsic::getOrInsertDeclaration(
-      ctx.Module.get(), llvm::Intrinsic::coro_destroy);
-    ctx.Builder.CreateCall(
-      coro_destroy, {handle}, CfiGenCallBundles(type, CoroEdge::Destroy, ctx));
-    ctx.Builder.CreateBr(done_bb);
-    ctx.Builder.SetInsertPoint(done_bb);
+    EmitGenDestroy(ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), ptr, "drop.gen.handle"), type, sm, ctx);
     return;
   }
 
@@ -102,6 +87,17 @@ auto spp::codegen::EmitDrop(
   if (const auto drop_proto = own_drop ? FindDropOverload(type_sym, sm, meta) : nullptr; drop_proto != nullptr) {
     if (not moved.empty()) {
       spp::Ice("a value of " + type_sym.FqName()->ToString() + ", with its own destructor, is destroyed with a part missing");
+    }
+
+    // A class superimposing a generator ("Indexed" over "GenOnce") carries its handle in its first field, and with
+    // no "drop" of its own is destroyed as that generator.
+    if (const auto gen = analyse::utils::marker_sups::GenSupOf(type, *sm.CurrentScope);
+      gen.Symbol != nullptr and type_sym.LlvmInfo->LlvmType != nullptr
+      and FindDropOverload(*gen.Symbol, sm, meta) == drop_proto) {
+      const auto slot = EmitPartPtr(
+        type_sym.LlvmInfo->LlvmType, *type_sym.LlvmInfo, ptr, 0, false, "drop.gen.slot", ctx);
+      EmitGenDestroy(ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), slot, "drop.gen.handle"), gen, sm, ctx);
+      return;
     }
 
     // A "drop" reached only through this path may not have been declared yet, because nothing in the source ever

@@ -11,26 +11,24 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::analyse::utils::body_facts, struct BodyFacts);
 use(spp::analyse::utils::type_join, class TypeJoin);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LoopExpressionAst);
-use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
-use(spp::asts, struct TypeIdentifierAst);
 use(spp::asts::meta, enum class CompilerStage);
 use(spp::asts::meta, enum class FnKind);
 use(spp::asts::meta, enum class SubjectOnMatch);
+use(spp::asts::meta, struct CleanContextGuard);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts::meta, struct CompilerMetaDataState);
 use(spp::asts::meta, struct CompTimeCallArgs);
 use(spp::asts::meta, struct LlvmLoopInfo);
 use(spp::asts::meta, struct MetaGuard);
-use(spp::codegen, struct LlvmCtx);
 
 SPP_EXP_CLS enum class spp::asts::meta::CompilerStage {
   kNone = 0,
@@ -156,10 +154,13 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// "mem_utils::AssignmentTargetSymbol".
   VariableSymbol *AssignmentTargetSymbol = nullptr;
 
-  /// There are some contexts where we allow ignoring a missing
-  /// else branch, such as some basic type analysis that just
-  /// needs to know the branch's returning type.
-  bool IgnoreMissingElseBranchForInference;
+  /// Where a "GenOnce" frame yielding a borrow, made for the value
+  /// assigned to a borrow binding, is declared: that binding's scope, so
+  /// the frame lives as long as the binding can borrow into it
+  /// ("a = v[mut i]" in a branch, "a" outside it). Set and cleared with
+  /// "AssignmentTarget"; else "Scope::TemporaryHome". A "let" sets none:
+  /// whether its binding is a borrow is known only after its value is.
+  analyse::scopes::Scope *FrameHome = nullptr;
 
   /// The condition on a "case" ast, being propagated into the
   /// pattern analysis, where it might get combined into a
@@ -179,16 +180,25 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   bool InCompTimeValue = false;
 
 
-  /// The scope holding a function's parameters while one of
-  /// their defaults is analysed. A default is copied into the
-  /// calls that leave it out, so it cannot name a parameter.
-  Scope const *ParameterDefaultScope = nullptr;
+  /// The scope a default value is written in, while one is
+  /// analysed: its function's or class's. It is copied into the
+  /// calls and object initializers that leave it out, so it
+  /// cannot name a parameter or leave the code it is run in
+  /// ("default_values"), and makes no "GenOnce" frame where it
+  /// is written: each copy makes its own. Not set in the body of
+  /// a closure in one ("EnterFn").
+  Scope const *DefaultValueScope = nullptr;
 
 
   /// The function scope containing the surrounding function. This
   /// is not reset on a restore, so persists throughout all save/
   /// restore operations on "meta" during analysis.
   Scope *EnclosingFnScope;
+
+  /// What is worked out about the body being analysed: a function's
+  /// (a closure's is its function's), a "cmp" value's or a default's.
+  /// Never null: what is in no body goes into a table of this one's own.
+  BodyFacts *Facts;
 
   /// The keyword of the surrounding function ("fun", "cor"), which
   /// errors about a "ret" or "gen" in the wrong kind point at.
@@ -319,7 +329,7 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// in the "tst" folder not "src". Used to prevent certain
   /// actions. Not context: it is set per module as each is booted
   /// (and when a module's pending defaults are analysed), so no
-  /// guard restores it and "ResetContext" leaves it alone.
+  /// guard restores it and "CleanContextGuard" leaves it alone.
   bool IsTestHarness = false;
 
   /// Set while a generator's or a function type's generic arguments
@@ -341,13 +351,9 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// is only a namespace is no value, so it is an unknown identifier.
   bool AllowNamespaceName = false;
 
-  /// The coroutine being generated into, for "gen" and ".res()"
+  /// The coroutine being generated into, for "gen" and "ret"
   /// to interact with in stage 11.
   Shared<codegen::LlvmGenerator> LlvmGenerator;
-
-  /// Additional coroutine information for the "gen" expression
-  /// to interact with.
-  llvm::AllocaInst *LlvmGeneratorState;
 
   /// How many temporaries were held ("codegen::TemporaryDepth") as
   /// the body being generated began: a "ret" drops those after it.
@@ -372,10 +378,12 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
 /// Hand-rolled pool system to prevent hot paths allocation
 /// churn on save/restore.
 /// The kind of function a body belongs to, for the checks that
-/// depend on it: a "ret" with a value, a "gen", a "?". A "GenOnce"
-/// coroutine lowered for code generation is a subroutine: its
-/// "gen" is its return.
-SPP_EXP_CLS enum class spp::asts::meta::FnKind { kSubroutine, kCoroutine };
+/// depend on it: a "ret" with a value, a "gen", a "?". "kOnce" is a
+/// "GenOnce" coroutine's body as it is generated and checked to
+/// yield: its "gen" leaves the body, which its caller finishes.
+/// Analysed, the body is a "kCoroutine", code after a "gen" still
+/// reachable ("GenExpressionAst::Diverges").
+SPP_EXP_CLS enum class spp::asts::meta::FnKind { kSubroutine, kCoroutine, kOnce };
 
 SPP_EXP_CLS struct spp::asts::meta::CompilerMetaData :
   CompilerMetaDataState {
@@ -388,15 +396,11 @@ private:
   /// history.
   std::size_t _Depth = 0;
 
+  /// The facts of what is in no body ("Facts").
+  Shared<BodyFacts> _OwnFacts;
+
 public:
   CompilerMetaData();
-
-  /// Put every context field back to its default, as though no
-  /// analysis were under way: for an analysis started from inside
-  /// another one that is not part of it (a lazy sup attach run by
-  /// a lookup). The stage, "CompTimeResult" and the LLVM generator are
-  /// kept. Pair it with a heavy "MetaGuard".
-  auto ResetContext() -> void;
 
   /// Clear the assignment target and its type: what is analysed
   /// next is not what the enclosing expression is assigned to.
@@ -414,10 +418,15 @@ public:
 
 private:
   friend struct MetaGuard;
+  friend struct CleanContextGuard;
+
+  /// Put every context field back to its default ("CleanContextGuard").
+  /// The stage, "CompTimeResult" and the LLVM generator are kept.
+  auto ResetContext() -> void;
 
   /// Snapshot the current values into the history, making them
   /// "restorable": the light ones, and with "heavy" the function
-  /// context too ("EnclosingFn*", "ClosureRetJoin"). Only through
+  /// context too ("EnclosingFn*", "Facts", "ClosureRetJoin"). Only through
   /// a "MetaGuard", so a raised error unwinds it, and the same
   /// "heavy" reaches both.
   SPP_ATTR_HOT auto Save(bool heavy) -> void;
@@ -450,4 +459,16 @@ private:
 
   /// Whether to restore the "heavy" fields too.
   bool _Heavy;
+};
+
+/// A context in which no analysis is under way, while this lives: for
+/// an analysis started from inside another that is not part of it (an
+/// alias's target, or an instance, first needed partway through a
+/// body). All of the outer context is put back after, the function's
+/// included, as the rest of its body is still to be analysed.
+SPP_EXP_CLS struct spp::asts::meta::CleanContextGuard {
+  explicit CleanContextGuard(CompilerMetaData &meta);
+
+private:
+  MetaGuard _Outer;
 };

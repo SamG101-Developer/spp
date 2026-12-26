@@ -7,7 +7,7 @@
 - [Boost multiprecision needs a GMF](boost-multiprecision-needs-gmf.md) — BigInt/BigDec arithmetic headers in GMF
 - [LLVM intrinsic overload arity](llvm-intrinsic-overload-arity.md) — multi-type intrinsics crash in the printer
 - [genex view gotchas](genex-view-gotchas.md) — zip/concat need to<Vec>; iota|transform breaks
-- [GCC 17 braced scalar constexpr ICE](gcc17-braced-scalar-constexpr-ice.md) — `constexpr auto c = T{x}` in a template ICEs trunk (PR 127395); write `constexpr T c{x}`
+- [GCC 17 braced scalar constexpr ICE](gcc17-braced-scalar-constexpr-ice.md) — `constexpr auto c = T{x}` in a template ICEs trunk before r17-7571 (PR 127395, fixed 2026-12-14); update GCC
 - [clang 23 implicit-dtor ICE](clang23-implicit-dtor-ice.md) — GetVTTParameter segfault; out-of-line special members
 - [cppcheck vs noreturn Raise/Ice](cppcheck-unreachable-missingreturn.md) — missingReturn: guard clause; null deref after Raise/Ice (nullPointer, nullPointerRedundantCheck): inline suppress
 - [ruff format targets 3.14](ruff-format-targets-python-314.md) — strips except-tuple parens (PEP 758); SyntaxError on local 3.13
@@ -17,5 +17,7 @@
 - [GCC modules: undefined vtable](gcc-modules-vtable-key-function.md) — "undefined symbol: vtable for X" after an unrelated edit; SPP_GCC_VTABLE_FIX(_IMPL) gives a key function
 - [MSVC needs the member type imported](msvc-needs-member-type-imported.md) — ->Op, meta->, annotation.Name-> need the type's module imported; MSVC C2027 (non-conforming); msvc-impl-units hook checks
 - [No defaulted Unique of a forward-declared type](no-default-unique-of-forward-declared.md) — `Unique<T>&& = nullptr`, or a template body calling its members, in an .ixx: GCC ok/warns, clang/MSVC fail
-- [GCC verify_unstripped_args ICE](gcc-verify-unstripped-args-ice.md) — ICE at cp/pt.cc: a TEMPLATE_SYMBOLS lambda lifted to a static fn; an inline static Set member in an .ixx (use a .cpp static)
+- [GCC verify_unstripped_args ICE](gcc-verify-unstripped-args-ice.md) — ICE at cp/pt.cc: lifted TEMPLATE_SYMBOLS lambda; inline static Set in an .ixx; struct or Vec<Str> const& in llvm_mangle; bisect forward
 - [Lambda default argument breaks the CMI](gcc-lambda-default-argument-bad-cmi.md) — `FuncRef<void()> f = [] {}` in an .ixx: importers fail "Bad file data"; pass the no-op at call sites
+- [GCC 17 accepts duplicate definitions](gcc17-accepts-duplicate-member-definitions.md) — a member function defined twice in a module builds locally, fails all of CI; build spp_lib with clang before pushing
+- [Undefined std::exchange at link](gcc-modules-inline-container-member.md) — an inline member inserting into a Set in an interface; define it in the .cpp

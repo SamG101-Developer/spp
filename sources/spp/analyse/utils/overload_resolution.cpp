@@ -10,6 +10,8 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.default_values;
+import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
@@ -75,12 +77,10 @@ use_alias(spp::analyse::scopes, GenericSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
-use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::asts, Ast);
-use_alias(spp::asts, AstBody);
 use_alias(spp::asts, AstClone);
 use_alias(spp::asts, AstCloneShared);
 use_alias(spp::asts, ClassPrototypeAst);
@@ -106,7 +106,6 @@ use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
 use_alias(spp::asts, SubroutinePrototypeAst);
-use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
@@ -163,7 +162,7 @@ namespace spp::analyse::utils::overload_resolution {
   /// translates into the call "View::index_ref(vector, 0_uz)"
   static auto InjectReceiver(
     PostfixExpressionOperatorFunctionCallAst const &fn_call,
-    CallSite const &site) -> void;
+    CallSite const &site, CompilerMetaData const &meta) -> void;
 
   /// Each indirect callee's prototype, by its function type's
   /// identity: built from the type alone, so shared by every call.
@@ -233,18 +232,6 @@ namespace spp::analyse::utils::overload_resolution {
     Scope const &fn_scope,
     Shared<TypeAst> const &call_self, generic_inference::GenericSolver &solver,
     ScopeManager const &sm, CompilerMetaData const &meta) -> void;
-
-  /**
-   * A parameter's default, analysed where its callee is declared, whose own bindings (an instantiated "sup" block's)
-   * are in view there: on a manager standing in that scope, so the call site's walk is left as it was, on an error
-   * too.
-   */
-  static auto AnalysedDefault(
-    Unique<ExpressionAst> val,
-    Scope const &scope,
-    ScopeManager const &sm,
-    CompilerMetaData &meta)
-    -> Unique<ExpressionAst>;
 
   /// The type every candidate expects at one place ("type_of(c,
   /// candidate)"), when each has a concrete one there and they all
@@ -476,7 +463,7 @@ auto spp::analyse::utils::overload_resolution::GetFnOwnerTypeAndFnName(
     : nullptr;
 
   // Specific casts.
-  const auto postfix_lhs_as_type = postfix_lhs ? postfix_lhs->Lhs->To<TypeAst>() : nullptr;
+  const auto postfix_lhs_as_type = postfix_lhs ? postfix_lhs->Operand().To<TypeAst>() : nullptr;
   const auto lhs_as_ident = lhs.To<IdentifierAst>();
 
   // Variables that will be set in each branch, and
@@ -489,7 +476,7 @@ auto spp::analyse::utils::overload_resolution::GetFnOwnerTypeAndFnName(
   // Runtime access into an object: "object.method()".
   // No namespacing involved.
   if (postfix_lhs != nullptr and runtime_field != nullptr) {
-    fn_owner_type = postfix_lhs->Lhs->InferType(sm, meta);
+    fn_owner_type = postfix_lhs->Operand().InferType(sm, meta);
     fn_name = runtime_field->Name;
 
     // A "dyn" value's methods are those of the type it is written over ("W" for "dyn W"), called with "Self" as that
@@ -592,9 +579,9 @@ auto spp::analyse::utils::overload_resolution::CallSiteOf(
     const auto member_access = postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
     if (member_access != nullptr and site.OwnerType != nullptr and site.FnName != nullptr) {
       site.MemberAccess = member_access;
-      site.Receiver = postfix->Lhs.get();
+      site.Receiver = &postfix->Operand();
     }
-    site.CalledOn = site.IsMethod() ? site.OwnerType.get() : postfix->Lhs->To<TypeAst>();
+    site.CalledOn = site.IsMethod() ? site.OwnerType.get() : postfix->Operand().To<TypeAst>();
   }
   return site;
 }
@@ -602,41 +589,24 @@ auto spp::analyse::utils::overload_resolution::CallSiteOf(
 /// [CHECKED]
 auto spp::analyse::utils::overload_resolution::InjectReceiver(
   PostfixExpressionOperatorFunctionCallAst const &fn_call,
-  CallSite const &site) -> void {
+  CallSite const &site, CompilerMetaData const &meta) -> void {
   // If a mapped forwarding method has been created, then
   // this is what becomes the "receiver", as the method is
   // on that target type (the View for example). Only
   // "IsMethod" calls reach here, so the site has both.
-  const auto fwd_receiver = site.MemberAccess->GetFwdReceiver();
+  const auto fwd_receiver = site.MemberAccess->GetFwdReceiver(meta);
   const auto self_expr = fwd_receiver != nullptr
     ? fwd_receiver
     : site.Receiver;
 
   // Wrap the "self" expression into a positional argument
   // and inject it into the 0th argument slot. This argument
-  // group now has an "injected receiver". A receiver that is
-  // itself a resolved method call ("a.b()" of "a.b().c()") keeps
-  // its own receiver twice: under its member access, as written,
-  // and as its "self" argument, the one every later reader takes
-  // ("regions::PlaceOf", the memory checks, code generation). In
-  // the copy given here, the written one is only a position, so
-  // it stands in as one: else each call of a chain held every
-  // receiver below it twice over, and the chain's tree doubled
-  // per call (22 calls: 11 GB). The copy's own "self" argument
-  // was thinned when it was injected, so one level suffices.
+  // group now has an "injected receiver", which is the one every
+  // later reader takes ("regions::PlaceOf", the memory checks,
+  // code generation).
   auto receiver = AstClone(self_expr);
-  if (auto *const postfix = receiver->To<PostfixExpressionAst>(); postfix != nullptr) {
-    auto const *const call = postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>();
-    auto *const access = postfix->Lhs->To<PostfixExpressionAst>();
-    const auto has_self = call != nullptr and genex::any_of(
-      call->FnArgGroup->GetKeywordArgs(), [](auto const *arg) { return arg->Name->Val == "self"; });
-    const auto by_member = access != nullptr and access->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() != nullptr;
-    if (has_self and by_member) {
-      access->Lhs = MakeUnique<IdentifierAst>(access->Lhs->PosStart(), "$receiver");
-    }
-  }
   auto self_arg = MakeUnique<FunctionCallArgumentPositionalAst>(nullptr, nullptr, std::move(receiver));
-  auto &args = fn_call.FnArgGroup->Args;
+  auto &args = fn_call.Passed().Args;
   args.insert(args.begin(), std::move(self_arg));
 }
 
@@ -742,23 +712,13 @@ auto spp::analyse::utils::overload_resolution::RetrieveAllOverloads(
 auto spp::analyse::utils::overload_resolution::BoundGnsOf(
   Scope const &scope)
   -> scopes::GenericSubst {
-  // A namespace is never generic, so nothing it or its ancestors hold binds a parameter: the walk stops there,
-  // rather than scanning every type, import and function mock of the module and the global scope.
+  // Innermost first for one parameter ("Scope::BoundGns"), so its first binding is the one kept; one binding a
+  // parameter to itself binds nothing.
   auto out = scopes::GenericSubst();
-  for (auto const *s : scope.GetAncestors()) {
-    if (s->LinkedNamespaceSymbol != nullptr) { break; }
-    for (auto const *t : s->GetAllTypeSymbols(true)) {
-      const auto pid = t->BindsParamId;
-      if (t->Kind != TypeKind::GnTypeArg or pid == 0) { continue; }
-      if (out.Has(pid)) { continue; }
-      if (const auto id = s->TypeIdOfSymbol(*t); id != scopes::ParamTypeId(pid)) { out.Bind(pid, id); }
-    }
-    for (auto const *v : s->GetAllVarSymbols(true)) {
-      const auto pid = v->BindsParamId;
-      if (v->Kind != VariableKind::GnCompArg or pid == 0) { continue; }
-      if (out.Has(pid)) { continue; }
-      if (const auto id = s->CompIdOfSymbol(*v); id != scopes::ParamCompId(pid)) { out.Bind(pid, id); }
-    }
+  for (auto const &gn : scope.BoundGns()) {
+    if (gn.ParamId == 0 or out.Has(gn.ParamId)) { continue; }
+    const auto self = gn.Value.IsType() ? scopes::GnId(scopes::ParamTypeId(gn.ParamId)) : scopes::ParamCompId(gn.ParamId);
+    if (gn.Value != self) { out.Bind(gn.ParamId, gn.Value); }
   }
   return out;
 }
@@ -850,22 +810,11 @@ auto spp::analyse::utils::overload_resolution::PinSelfToReceiver(
   solver.PinSelf(AstCloneShared(call_self), concrete);
 }
 
-auto spp::analyse::utils::overload_resolution::AnalysedDefault(
-  Unique<ExpressionAst> val,
-  Scope const &scope,
-  ScopeManager const &sm,
-  CompilerMetaData &meta)
-  -> Unique<ExpressionAst> {
-  auto tm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(&scope)));
-  val->Stage7_AnalyseSemantics(tm, meta);
-  return val;
-}
-
 auto spp::analyse::utils::overload_resolution::BindSlots(
   PostfixExpressionOperatorFunctionCallAst const &fn_call, FunctionPrototypeAst const &fn_proto,
   Opt<GenericSubst> const &bindings, Scope const &callee_scope,
   ScopeManager &sm, CompilerMetaData &meta) -> Vec<ParamSlot> {
-  auto const &fn_args = *fn_call.FnArgGroup;
+  auto const &fn_args = fn_call.Passed();
   auto const &fn_params = *fn_proto.FnParamGroup;
 
   // Get the argument names from the provided keyword arguments,
@@ -969,14 +918,13 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
 
     const auto optional_param = param->To<FunctionParameterOptionalAst>();
     if (optional_param == nullptr or optional_param->DefaultVal == nullptr) { continue; }
-    auto const &written = optional_param->Source.OriginalDefaultVal != nullptr
-      ? optional_param->Source.OriginalDefaultVal
-      : optional_param->DefaultVal;
-    // Read where it is declared ("AnalysedDefault").
-    auto default_val = not bindings.has_value()
-      ? AstClone(optional_param->DefaultVal)
-      : AnalysedDefault(
-        AstClone(written->ReadExpr(ExprSubst::In(callee_scope, *bindings))), callee_scope, sm, meta);
+    // Each call analyses its own copy of what was written: a clone of
+    // the declaration's analysed one shares what it maps to (a forwarded
+    // read, "x[i]"), so every caller would share one "GenOnce" frame.
+    auto const &written = optional_param->DefaultVal;
+    auto default_val = bindings.has_value()
+      ? default_values::AnalyseDefault(*written->ReadExpr(ExprSubst::In(callee_scope, *bindings)), callee_scope, sm, meta)
+      : default_values::AnalyseDefault(*written, callee_scope, sm, meta);
     slots.emplace_back(make_slot(param, param_name, {}, false));
     slots.back().Default = std::move(default_val);
   }
@@ -1048,7 +996,6 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
   ScopeManager &sm)
   -> void {
   for (auto const *param : fn_proto.FnParamGroup->GetNonSelfParams()) {
-    const auto name = param->ExtractName();
     const auto slot = genex::find_if(slots, [param](auto const &s) { return s.Param == param; });
     if (slot == slots.end()) { continue; }
 
@@ -1058,7 +1005,7 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
       continue;
     }
     if (not slot->IsPack) {
-      solver.Unify(name, slot->Type->WithSourceSpanAt(SlotSite(*slot, fn_args)), param->Type);
+      solver.Unify(slot->Type->WithSourceSpanAt(SlotSite(*slot, fn_args)), param->Type.Get());
       continue;
     }
 
@@ -1066,15 +1013,15 @@ auto spp::analyse::utils::overload_resolution::InferAllGns(
     // which it declares for all of them. Over a type pack ("..xs: Ts"), their list against "Ts", which binds it.
     // A pack of one element type ("..xs: T") offers each element to it; the open tail of a forwarded pack restates
     // the caller's pack, which binds nothing here.
-    const auto element = AstCloneShared(param->Type->WithoutConvention());
+    const auto element = AstCloneShared(param->Type.Get()->WithoutConvention());
     if (param->As<FunctionParameterVariadicAst>()->OverTypePack) {
       auto site = slot->Pack.Elems.empty() ? nullptr : slot->Pack.Elems[0]->WithSourceSpanAt(SlotSite(*slot, fn_args));
-      solver.UnifyPack(name, slot->Pack.Elems, element, std::move(site));
+      solver.UnifyPack(slot->Pack.Elems, element, std::move(site));
       continue;
     }
     for (auto const &elem : slot->Pack.Elems) {
       if (packs::DoesTypeNameAnUnboundPack(*elem, *sm.CurrentScope)) { continue; }
-      solver.Unify(name, elem->WithSourceSpanAt(SlotSite(*slot, fn_args)), element);
+      solver.Unify(elem->WithSourceSpanAt(SlotSite(*slot, fn_args)), element);
     }
   }
 
@@ -1162,7 +1109,7 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
   // rather than being held to it ("MatchRank::Bound").
   const auto chose_its_type = [&](ParamSlot const &slot) {
     if (slot.Param == nullptr or inferred.empty()) { return false; }
-    const auto declared = template_scope.TypeIdOf(*slot.Param->Type);
+    const auto declared = template_scope.TypeIdOf(*slot.Param->Type.Get());
     if (declared == nullptr) { return false; }
     return scopes::ParamsNamedBy(declared).Any([&](const std::uint64_t pid) { return genex::contains(inferred, pid); });
   };
@@ -1190,8 +1137,7 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
     // bug). One nothing pins, and a variadic parameter's tuple, are
     // read from the parameter as written.
     const auto is_variadic = param->To<FunctionParameterVariadicAst>() != nullptr;
-    auto p_sig = self_type::TypeIdWithSelf(
-      is_variadic ? nullptr : param->InstanceTypeId, *param->Type, is_variadic ? Opt<Scope const&>() : Opt<Scope const&>(fn_scope), self_id);
+    auto p_sig = is_variadic ? nullptr : self_type::TypeIdWithSelf(param->Type, fn_scope, self_id);
     if (p_sig != nullptr and p_sig->HasSelf) { p_sig = nullptr; }
 
     // The parameter's type as shown, built only where one is wanted: an error, and a variadic parameter's tuple. A
@@ -1201,13 +1147,13 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
         if (auto shown = sm.CurrentScope->TypeAstOf(p_sig); shown != nullptr) { return shown; }
       }
       else if (is_variadic) {
-        const auto element = self_type::TypeIdWithSelf(nullptr, *param->Type, fn_scope, self_id);
+        const auto element = self_type::TypeIdWithSelf(param->Type, fn_scope, self_id);
         if (auto shown = element != nullptr ? sm.CurrentScope->TypeAstOf(element) : nullptr; shown != nullptr) {
           return shown;
         }
       }
-      return fn_scope.FindTypeSymbol(FromPtr(param->Type.get()))->FqName()->WithConvention(
-        AstClone(param->Type->GetConvention()));
+      return fn_scope.FindTypeSymbol(FromPtr(param->Type.Get().get()))->FqName()->WithConvention(
+        AstClone(param->Type.Get()->GetConvention()));
     };
     // A pack still a parameter here is a template's own forwarded on, open ("SplitPackSlot" gave every closed one a
     // slot per element): used whole, it is the open tuple of its list.
@@ -1219,11 +1165,11 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
 
     // "..a: T" takes a tuple of "T"s, one per element the call passed; "..a: Ts" (a variadic generic) the tuple of
     // its list, "Tup[Ts]", keyed where "Ts" is bound. Anything else is matched as written.
-    auto p_written = Shared<TypeAst const>(param->Type);
+    auto p_written = Shared<TypeAst const>(param->Type.Get());
     if (const auto variadic_param = param->To<FunctionParameterVariadicAst>(); variadic_param != nullptr) {
       if (variadic_param->OverTypePack) {
         auto p_tuple = asts::generate::common_types::TupleType(
-          param->PosStart(), {AstCloneShared(param->Type->WithoutConvention())});
+          param->PosStart(), {AstCloneShared(param->Type.Get()->WithoutConvention())});
         p_sig = fn_scope.TypeIdOf(*p_tuple);
         p_written = std::move(p_tuple);
       }
@@ -1315,10 +1261,7 @@ auto spp::analyse::utils::overload_resolution::NarrowByReturnType(
     auto const &matched = pass_overloads[i];
     // Its return type by identity, "Self" what the call decided.
     auto const &proto = *matched.Proto;
-    const auto declared = proto.InstanceReturnTypeId != nullptr
-      ? proto.InstanceReturnTypeId
-      : matched.FnScope->TypeIdOf(*proto.ReturnType);
-    const auto ret_id = scopes::SubstituteSelfId(declared, matched.SelfId);
+    const auto ret_id = scopes::SubstituteSelfId(proto.ReturnType.IdIn(*matched.FnScope), matched.SelfId);
     const auto ret_ref = TypeRef::Of(ret_id, *matched.FnScope);
     if (type_compare::Assignable(
       ret_ref, *meta.ReturnTypeOverloadResolverType, *matched.FnScope, *sm.CurrentScope)) {
@@ -1340,7 +1283,7 @@ auto spp::analyse::utils::overload_resolution::ArityLooseness(
   auto const *const variadic = tmpl->FnParamGroup->GetVariadicParam();
   if (variadic == nullptr) { return 0; }
   auto const *const pack = tmpl->GnParamGroup->GetVariadicParam();
-  const auto element = shared_cast<TypeIdentifierAst>(variadic->Type);
+  const auto element = shared_cast<TypeIdentifierAst>(variadic->Type.Get());
   const auto pack_name = pack != nullptr ? shared_cast<TypeIdentifierAst>(pack->Name) : nullptr;
   return element != nullptr and pack_name != nullptr and *element == *pack_name ? 2 : 1;
 }
@@ -1457,7 +1400,7 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
   auto fn_proto = candidate.Proto;
   auto fn_scope = candidate.FnScope;
   const auto is_variadic_fn = fn_proto->FnParamGroup->GetVariadicParam() != nullptr;
-  auto const &fn_args = *fn_call.FnArgGroup;
+  auto const &fn_args = fn_call.Passed();
 
   // An open spread ("..b", a pack of unknown length) is only ever
   // taken whole by a variadic parameter, as the last positional
@@ -1564,7 +1507,8 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
       if (param == fn_proto->FnParamGroup->Params.end()) { continue; }
       auto const *const optional = (*param)->To<FunctionParameterOptionalAst>();
       if (optional == nullptr or optional->DefaultVal == nullptr) { continue; }
-      slot.Default = AnalysedDefault(AstClone(optional->DefaultVal), *fn_scope, sm, meta);
+      // Written in the instantiation's terms ("FindOrMakeFnInstance").
+      slot.Default = default_values::AnalyseDefault(*optional->DefaultVal, *fn_scope, sm, meta);
       slot.Type = slot.Default->InferType(sm, meta);
     }
   }
@@ -1588,7 +1532,7 @@ auto spp::analyse::utils::overload_resolution::FindMisfitSlot(
   const auto misfit = genex::find_if(slots, [&](ParamSlot const &slot) {
     if (slot.IsPack or slot.Default != nullptr or slot.Type == nullptr or slot.Param == nullptr) { return false; }
     if (slot.Param->To<FunctionParameterSelfAst>() != nullptr) { return false; }
-    const auto declared_id = entry.FnScope->TypeIdOf(*slot.Param->Type);
+    const auto declared_id = entry.FnScope->TypeIdOf(*slot.Param->Type.Get());
     if (declared_id == nullptr) { return false; }
 
     // A parameter naming generics takes what matches its shape, whatever
@@ -1600,7 +1544,7 @@ auto spp::analyse::utils::overload_resolution::FindMisfitSlot(
         and not generic_inference::MatchGiven(given_id, scope, declared_id, *entry.FnScope, false).first;
     }
     return not type_compare::Assignable(
-      TypeRef::Of(*slot.Param->Type, *entry.FnScope), TypeRef::Of(*slot.Type, scope), *entry.FnScope, scope);
+      slot.Param->Type.In(*entry.FnScope), TypeRef::Of(*slot.Type, scope), *entry.FnScope, scope);
   });
   return misfit != slots.end() ? &*misfit : nullptr;
 }
@@ -1652,11 +1596,11 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
           if (auto const *const self_param = proto.FnParamGroup->GetSelfParam(); self_param != nullptr) {
             const auto self_slot = genex::find_if(slots, [&](auto const &slot) { return slot.Param == self_param; });
             if (self_slot != slots.end() and not self_slot->Args.empty()) {
-              const auto self_type = fn_call.FnArgGroup->Args[self_slot->Args[0]]->Val->InferType(sm, meta);
+              const auto self_type = fn_call.Passed().Args[self_slot->Args[0]]->Val->InferType(sm, meta);
               solver.Give(ReceiverGns(FromPtr(entry.FnScope), FromPtr(self_type->WithoutConvention().get()), sm));
             }
           }
-          InferAllGns(proto, *fn_call.FnArgGroup, slots, *fn_call.Lhs, solver, sm);
+          InferAllGns(proto, fn_call.Passed(), slots, *fn_call.Lhs, solver, sm);
           const auto solved = solver.SolvedArgsId();
           if (solved == nullptr) { return nullptr; }
 
@@ -1686,7 +1630,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
         if (not genex::contains(fits, self)) { fits.emplace_back(self); }
       }
       else if (auto const *const slot = FindMisfitSlot(entry, slots, scope); slot != nullptr and not misfit) {
-        misfit.emplace(*slot->Param, *fn_call.FnArgGroup->Args[slot->Args[0]], slot->Type);
+        misfit.emplace(*slot->Param, *fn_call.Passed().Args[slot->Args[0]], slot->Type);
       }
     }
   }
@@ -1695,7 +1639,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
   // inferred: that mismatch is the error, as it is with the receiver written.
   if (fits.empty() and tried == 1 and misfit.has_value()) {
     auto const &[param, arg, arg_type] = *misfit;
-    Raise<errors::SppTypeMismatchError>(ERR_ARGS(param, *param.Type, arg, *arg_type));
+    Raise<errors::SppTypeMismatchError>(ERR_ARGS(param, *param.Type.Get(), arg, *arg_type));
   }
   if (fits.empty()) { return nullptr; }
   RaiseIf<errors::SppStaticCallReceiverAmbiguousError>(
@@ -1779,7 +1723,7 @@ spp::analyse::utils::overload_resolution::OverloadSolver::~OverloadSolver() = de
 
 auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedArgTypes() const -> Vec<Shared<TypeRef>> {
   // One type per argument, where every candidate agrees on it ("AgreedType"), else null.
-  auto const &args = _Call.FnArgGroup->Args;
+  auto const &args = _Call.Passed().Args;
   auto out = Vec<Shared<TypeRef>>(args.size());
 
   // An expansion ("..t") has not been unpacked yet, so argument
@@ -1789,12 +1733,11 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedArgTypes(
   if (expands or _Candidates.Overloads.empty()) { return out; }
 
   // Only an argument that is itself a call reads its expected type (to choose among overloads differing by return
-  // type, "SPP_RETURN_TYPE_OVERLOAD_HELPER").
-  const auto is_call = [](FunctionCallArgumentAst const &arg) {
-    auto const *const postfix = arg.Val->To<PostfixExpressionAst>();
-    return postfix != nullptr and postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() != nullptr;
+  // type, "SPP_RETURN_TYPE_OVERLOAD_HELPER"), or an array or tuple literal (to type its elements).
+  const auto reads_type = [](FunctionCallArgumentAst const &arg) {
+    return asts::IsFuncCall(*arg.Val) or expr_utils::HasSlottedElements(*arg.Val);
   };
-  if (genex::none_of(args, [&](auto const &arg) { return is_call(*arg); })) { return out; }
+  if (genex::none_of(args, [&](auto const &arg) { return reads_type(*arg); })) { return out; }
 
   // Each candidate's parameters the written arguments line up with
   // (a method's receiver is not among them).
@@ -1809,7 +1752,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedArgTypes(
   // "Self": what the argument must be is not known without the argument, so a multi-overload call as the argument
   // is ambiguous.
   for (auto const &[i, arg] : args | genex::views::enumerate) {
-    if (not is_call(*arg)) { continue; }
+    if (not reads_type(*arg)) { continue; }
     const auto kw_arg = arg->To<FunctionCallArgumentKeywordAst>();
     out[i] = AgreedType(_Candidates.Overloads, [&](const std::size_t c, FnOverload const &) -> TypeAst const* {
       auto const &ps = params[c];
@@ -1820,8 +1763,8 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedArgTypes(
           return nullptr;
         }();
       if (found == nullptr or found->To<FunctionParameterVariadicAst>() != nullptr
-        or type_predicates::DoesTypeNameSelf(*found->Type)) { return nullptr; }
-      return found->Type.get();
+        or type_predicates::DoesTypeNameSelf(*found->Type.Get())) { return nullptr; }
+      return found->Type.Get().get();
     });
   }
   return out;
@@ -1843,7 +1786,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedCompArgTy
     if (not args[i]->IsCompArg()) { continue; }
     out[i] = AgreedType(_Candidates.Overloads, [&](const std::size_t c, FnOverload const &) -> TypeAst const* {
       auto const *const param = bound[c][i];
-      return param == nullptr or param->IsVariadic() ? nullptr : param->CompType.get();
+      return param == nullptr or param->IsVariadic() ? nullptr : param->CompType.Get().get();
     });
   }
   return out;
@@ -1861,7 +1804,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   // access naming no method (a closure held in an field)
   // is called as the value it is, with no receiver.
   const auto has_receiver = site.IsMethod() and candidates.IndirectFnType == nullptr;
-  if (has_receiver) { InjectReceiver(fn_call, site); }
+  if (has_receiver) { InjectReceiver(fn_call, site, *meta); }
   auto pass_overloads = Vec<PassedOverload>{};
   auto fail_overloads = Vec<FailedOverload>{};
 
@@ -1875,16 +1818,16 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   }
 
   NarrowByReturnType(pass_overloads, *sm, *meta);
-  SelectBestRanked(pass_overloads, fn_call.FnArgGroup->Args.size());
+  SelectBestRanked(pass_overloads, fn_call.Passed().Args.size());
 
   ManageMatchedOverloads(
     fn_call, pass_overloads, fail_overloads,
-    *fn_call.FnArgGroup, has_receiver, *sm, *meta);
+    fn_call.Passed(), has_receiver, *sm, *meta);
 
   // Only now is it known which overload the call makes, so only
   // now is its instantiation required; the other candidates' were
   // built just to check the call against.
-  pass_overloads[0].Proto->RequireGnSubstitution(FromPtr(fn_call.Source.OriginalExpr), FromPtr(sm->CurrentScope));
+  pass_overloads[0].Proto->RequireGnSubstitution(FromPtr(fn_call.Source.OriginalExpr));
   pass_overloads[0].HasReceiver = has_receiver;
 
   return {std::move(pass_overloads[0]), candidates.IndirectFnType};
@@ -2105,32 +2048,15 @@ auto spp::analyse::utils::overload_resolution::GetAllFnScopes(
   // functions are being superimposed over a generic type.
   if (target_fn_name.Val.empty() or not target_scope.has_value()) { return {}; }
 
-  // Get the function-type name from the function: "func()"
-  // => "$func". Start with an empty set of function
-  // overloads.
-  const auto mapped_name = target_fn_name.ToFnIdentifier();
-  auto overload_scopes = Vec<FnOverload>();
-
-  // A discovered sup-ext scope is valid if the ast is the
-  // correct type, and its target type matches the mapped
-  // name ("$func"). Todo: no interning?
-  auto is_valid_ext_scope = [mapped_name=mapped_name.get()](auto const *scope) {
-    const auto ext = AstAs<SupPrototypeExtensionAst>(scope->AstNode);
-    if (ext == nullptr) { return false; }
-    const auto ext_name = ext->Name->template To<TypeIdentifierAst>();
-    return ext_name != nullptr and ext_name->Name == mapped_name->Val;
-  };
-
   // Check for namespaced (module-level) functions (they
   // will have no inheritable generics as they are free
-  // functions, not inside a "sup" block).
+  // functions, not inside a "sup" block): each "$func" mock
+  // block of the module and its ancestors.
+  auto overload_scopes = Vec<FnOverload>();
   if (target_scope->LinkedNamespaceSymbol != nullptr) {
-    for (const auto ancestor_scope : target_scope->GetAncestors()) {
-      for (const auto sup_scope : ancestor_scope->Children
-           | genex::views::ptr
-           | genex::views::filter(is_valid_ext_scope)) {
-        overload_scopes.emplace_back(
-          FnOverload{.FnScope = sup_scope, .Proto = fn_values::FnBlockOf(*sup_scope).second});
+    for (auto const *const ancestor : target_scope->GetAncestors()) {
+      for (auto const &entry : MethodsDeclaredIn(*ancestor, target_fn_name)) {
+        overload_scopes.emplace_back(FnOverload{.FnScope = entry.FnScope, .Proto = entry.Proto});
       }
     }
   }

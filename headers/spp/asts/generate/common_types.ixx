@@ -113,12 +113,6 @@ namespace spp::asts::generate::common_types {
   SPP_EXP_FUN auto ViewType(
     std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst>;
 
-  SPP_EXP_FUN auto SomeType(
-    std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst>;
-
-  SPP_EXP_FUN auto None(
-    std::size_t pos) -> Shared<TypeAst>;
-
   SPP_EXP_FUN auto GenDone(
     std::size_t pos) -> Shared<TypeAst>;
 
@@ -160,18 +154,6 @@ namespace spp::asts::generate::common_types {
 
   SPP_EXP_FUN auto GenOnceType(
     std::size_t pos, Shared<TypeAst> yield_type) -> Shared<TypeAst>;
-
-  SPP_EXP_FUN auto IndexMutType(
-    std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst>;
-
-  SPP_EXP_FUN auto IndexRefType(
-    std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst>;
-
-  SPP_EXP_FUN auto SliceMutType(
-    std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst>;
-
-  SPP_EXP_FUN auto SliceRefType(
-    std::size_t pos, Shared<TypeAst> elem_type) -> Shared<TypeAst>;
 
   SPP_EXP_FUN auto FunRefType(
     std::size_t pos, Shared<TypeAst> param_types,

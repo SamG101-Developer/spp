@@ -131,3 +131,97 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     }
   }
 )");
+
+// A subject that is no place is analysed once. A destructuring pattern read it through a clone of the analysed
+// expression: a resolved call's clone skips stage 7, so a closure argument opened no scopes there, and the clone's
+// stage 8 walked into the wrong one (open-bugs #62, a segfault); a moved argument was moved twice (E5).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_closure_call_subject_variant_destructure, R"(
+  fun f() -> Void {
+    case "abc".find_if(|c: Char| c == 'b') is Some[USize](val) {
+      let x = val
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_closure_call_subject_object_destructure, R"(
+  cls P { !public a: Bool }
+
+  fun mk(f: FunRef[(S32,), Bool]) -> P { ret P(a=f(1_s32)) }
+
+  fun f() -> Void {
+    case mk(|x: S32| x == 1_s32) is P(a) { }
+  }
+)");
+
+// A deref is read as a name only when its operand is one. A deref of a call was not hoisted, so its clone was analysed
+// again, as above (open-bugs #62, a segfault). The call is hoisted, and the deref kept over its name.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_closure_call_subject_deref_object_destructure, R"(
+  cls P { !public a: Bool }
+  sup P ext std::copy::Copy { }
+
+  cls H { !public p: P }
+
+  sup H {
+    !public cor find(&self, f: FunRef[(S32,), Bool]) -> std::generator::GenOnce[&P] {
+      gen &self.p
+    }
+  }
+
+  fun f() -> Void {
+    let h = H(p=P(a=true))
+    case h.find(|x: S32| x == 1_s32)@ of {
+      is P(a) { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_closure_call_subject_destructure_binding_nothing, R"(
+  fun f() -> Void {
+    case "abc".find_if(|c: Char| c == 'b') of {
+      is Some[USize](..) { }
+      else { }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCaseSubjectEvaluation,
+  test_valid_call_moving_its_argument_as_destructured_subject, R"(
+  cls K { !public v: S32 }
+
+  fun wrap(k: K) -> Opt[K] { ret Some[K](val=k) }
+
+  fun f() -> Void {
+    let k = K(v=1_s32)
+    case wrap(k) of {
+      is Some[K](val) { }
+      else { }
+    }
+  }
+)");
+
+// A hoisted subject is read through a name made for it ("$case.<uid>"), which underlined its own spelling's length
+// from the subject's start, past the code as written.
+SPP_TEST_SHOULD_FAIL_SEMANTIC_CONTEXT_AT(
+  TestCaseSubjectEvaluation,
+  test_invalid_hoisted_subject_underlines_the_subject_as_written,
+  SppTypeMismatchError, "mk()", R"(
+  cls Q { !public a: Bool }
+  cls R { !public a: Bool }
+
+  fun mk() -> R or Bool { ret true }
+
+  fun f() -> Void {
+    case mk() of {
+      is Q(a) { }
+    }
+  }
+)");

@@ -46,8 +46,6 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentGroupAst final : Ast {
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   /// The keyword argument named "key", of either kind.
   auto At(const char *key) const -> GenericArgumentAst const*;
 

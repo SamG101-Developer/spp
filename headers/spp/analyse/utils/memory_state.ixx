@@ -305,19 +305,28 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_FUN auto RootOf(
     Loan const &loan) -> VariableSymbol*;
 
+  /// Add "loan". A borrow rooted at a holder of loans (a generator, a closure,
+  /// a "GenOnce" frame, a borrow binding) reaches what that holder borrows, so
+  /// its holder holds those loans too, made as "loan" is (pending, yielded):
+  /// held through a chain of holders, each holds what all below it borrow.
+  SPP_EXP_FUN auto Lend(
+    LoanSet &loans, Loan loan) -> void;
+
   /// Give "to" a copy of every loan "from" holds, which keeps its own: "to"
   /// took a part of what "from" holds, which may carry any of the borrows.
-  /// "yielded" for a borrow a generator "from" yielded: the copies act only
-  /// when it is used, as its loan on the generator does.
+  /// A yield's part is still the yield's, ended by the next "res".
   SPP_EXP_FUN auto ShareLoans(
-    LoanSet &loans, VariableSymbol const &from, VariableSymbol &to, bool yielded = false) -> void;
+    LoanSet &loans, VariableSymbol const &from, VariableSymbol &to) -> void;
 
   /// Hand every loan "from" holds to "to" (a handle moved into
   /// another name, a yielded borrow moved into another binding, a
-  /// future's borrows to the generator "await" produces).
+  /// future's borrows to the generator "await" produces). A yield
+  /// rebound by name is still one, ended by the next "res"; with
+  /// "keeps_yields" false, "to" holds it as itself instead (a
+  /// closure or future capturing it, which acts when it does).
   SPP_EXP_FUN auto TransferLoans(
     LoanSet &loans, VariableSymbol const &from, VariableSymbol &to,
-    bool pending = false) -> void;
+    bool pending = false, bool keeps_yields = true) -> void;
 
   /// Join "other", the loans held on the path "other_path", into
   /// "into", those on "into_path": a loan held on either is held,

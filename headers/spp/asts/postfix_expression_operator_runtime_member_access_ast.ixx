@@ -2,10 +2,10 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.postfix_expression_operator_runtime_member_access_ast;
+import spp.analyse.utils.member_lookup;
 import spp.asts.ast_kind;
 import spp.asts.postfix_expression_operator_ast;
 import spp.codegen.llvm_ctx;
-import spp.utils.interner;
 import spp.utils.types;
 import llvm;
 import std;
@@ -15,9 +15,9 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct TypeAst);
+
+use_alias(spp::analyse::utils::member_lookup, ResolvedMember);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst final : PostfixExpressionOperatorAst {
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorRuntimeMemberAccessAst);
@@ -51,9 +51,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
   auto EvaluateCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto InferType(
-    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
@@ -66,60 +63,24 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
   /// forwarding needs it, because the forwarded-to value, not
   /// the forwarding object, is the "self" the method is
   /// invoked on.
-  SPP_ATTR_NODISCARD auto GetFwdReceiver() const -> PostfixExpressionAst*;
-
-  /// The whole access as rewritten through forwarding ("x.fwd_ref().n"),
-  /// if it was: what is generated in its place, so what is checked too.
-  SPP_ATTR_NODISCARD auto GetFwdAccess() const -> PostfixExpressionAst*;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
+  SPP_ATTR_NODISCARD auto GetFwdReceiver(CompilerMetaData const &meta) const -> PostfixExpressionAst*;
 
   /// The position a tuple's or an array's element is named by ("t.0"); none for a field's name. One past every
   /// "std::size_t" is the largest, out of bounds of anything.
   SPP_ATTR_NODISCARD auto ElementIndex() const -> Opt<std::size_t>;
 
-  /// Read off a temporary ("mk().a"), the rest of it is dropped as
-  /// its statement ends, less this member if it is moved out (the
-  /// path to it). Set by memory checking ("PostfixExpressionAst").
-  Opt<Vec<Vec<spp::utils::InternedId>>> DropsReceiverRest;
-
-  /// Another member is read off this one's value ("mk().a.b"), so
-  /// this access is no end of a chain: the access at the end checks
-  /// what the temporary is left missing ("PostfixExpressionAst").
-  bool ReadOnwards = false;
-
-  /// The value is only borrowed ("f(&mk().a)", or the receiver of a
-  /// "&self" method) or discarded ("mk().a" as a statement): read off
-  /// a temporary, nothing is moved out of it, so the temporary is
-  /// dropped whole. Set by the call's argument check and by
-  /// "expr_utils::DiscardValue".
-  bool ReadByBorrow = false;
-
 private:
-  /// The access rewritten against the forwarded-to value
-  /// ("x.fwd_ref().field"), built when the member is not found
-  /// on the left-hand-side's own type but is reachable through
-  /// a "FwdRef" / "FwdMut" superimposition. When set, inference
-  /// and code generation both defer to it.
-  Shared<PostfixExpressionAst> _MappedFwd;
-
-  /// For a named member (not a forwarded one, nor ".0"): the type
-  /// owning it, as the left-hand side's type, and the member as
-  /// "." reaches it ("_Resolve"). Not cloned: a copy resolves for
-  /// itself.
-  TypeSymbol *_Owner = nullptr;
-  VariableSymbol *_Member = nullptr;
-
-  /// The named member, looked up once: Stage 7 sets it in its own
-  /// scope, and anything asking before then resolves it here.
-  auto _Resolve(ScopeManager &sm, CompilerMetaData &meta) -> VariableSymbol*;
+  /// What stage 7 found a named access to name ("BodyFacts::Members");
+  /// asked before then, it is looked up from "sm".
+  SPP_ATTR_NODISCARD auto _Resolve(
+    ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember;
 
   /// Stage 7 for an element read ("t.0"): the lhs is a tuple or an
   /// array, and the index within its bounds.
   auto _CheckIndexAccess(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Stage 7 for a named member ("x.name"): found on the lhs's type,
-  /// or reached by forwarding (rewritten, "_MappedFwd"), visible, and
+  /// or reached by forwarding (lowered to "x.fwd_ref().name"), visible, and
   /// reached with "." (an attribute or a method, not a constant).
   auto _CheckNamedAccess(ScopeManager &sm, CompilerMetaData &meta) -> void;
 

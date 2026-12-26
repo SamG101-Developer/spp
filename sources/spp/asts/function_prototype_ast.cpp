@@ -11,17 +11,19 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.analyse_ahead;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.param_patterns;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
-import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_prototype_ast;
@@ -35,6 +37,7 @@ import spp.asts.function_implementation_ast;
 import spp.asts.function_implementation_lowered_ast;
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
+import spp.asts.function_parameter_optional_ast;
 import spp.asts.function_parameter_self_ast;
 import spp.asts.function_parameter_variadic_ast;
 import spp.asts.generic_argument_ast;
@@ -63,6 +66,8 @@ import spp.asts.utils.ast_utils;
 import spp.asts.utils.orderable;
 import spp.codegen.builtins;
 import spp.codegen.llvm_abi;
+import spp.codegen.llvm_abi_signature;
+import spp.codegen.llvm_coros;
 import spp.codegen.llvm_debug;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_fn;
@@ -83,6 +88,7 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableKind);
+use_alias(spp::analyse::utils::body_facts, BodyFacts);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, CompilerStage);
@@ -94,7 +100,6 @@ namespace spp::asts {
   /// The instantiation whose body is being analysed.
   static thread_local auto analysing_gn_substitution =
     static_cast<FunctionPrototypeAst::GenericSubstitution const*>(nullptr);
-
 }
 
 SPP_MOD_BEGIN
@@ -106,7 +111,7 @@ spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   decltype(GnParamGroup) &&generic_param_group,
   decltype(FnParamGroup) &&param_group,
   decltype(TokArrow) &&tok_arrow,
-  decltype(ReturnType) return_type,
+  Shared<TypeAst> return_type,
   decltype(Impl) &&impl) :
   AbstractAnnotation(nullptr),
   VirtualAnnotation(nullptr),
@@ -127,12 +132,12 @@ spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   ReturnType(std::move(return_type)),
   Impl(std::move(impl)),
   _NonGnImpl(nullptr),
+  _Facts(MakeUnique<analyse::utils::body_facts::BodyFacts>()),
   _LlvmFn(nullptr),
   _OwnerCtx(nullptr),
   _AnnotationInfo(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnParamGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Impl);
-  Source.OriginalImpl = AstClone(this->Impl);
   _NonGnImpl = this;
   _LlvmFn = MakeShared<Shared<codegen::LlvmFnWrapper>>(nullptr);
 }
@@ -146,12 +151,14 @@ auto spp::asts::FunctionPrototypeAst::PosStart() const -> std::size_t {
 
 auto spp::asts::FunctionPrototypeAst::PosEnd() const -> std::size_t {
   // Use the return type.
-  return ReturnType->PosEnd();
+  return ReturnType.Written->PosEnd();
 }
 
 auto spp::asts::FunctionPrototypeAst::Clone() const -> Unique<Ast> {
-  // FunctionPrototypeAst is abstract, so cloning it is not allowed.
-  Ice(*this, "FunctionPrototypeAst is abstract: clone the SubroutinePrototypeAst or CoroutinePrototypeAst");
+  auto ast = CloneSignature();
+  ast->Impl = AstClone(Impl);
+  ast->_WrittenImpl = AstClone(_WrittenImpl);
+  return ast;
 }
 
 auto spp::asts::FunctionPrototypeAst::ToString() const -> Str {
@@ -164,7 +171,7 @@ auto spp::asts::FunctionPrototypeAst::ToString() const -> Str {
   SPP_STRING_APPEND(GnParamGroup);
   SPP_STRING_APPEND(FnParamGroup).append(" ");
   SPP_STRING_APPEND_RAW("-> ");
-  SPP_STRING_APPEND(ReturnType).append(" ");
+  SPP_STRING_APPEND(ReturnType.Get()).append(" ");
   SPP_STRING_APPEND(Impl);
   SPP_STRING_END;
 }
@@ -184,16 +191,29 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // not always their LLVM values.
     const auto ffi_symbol = GetFfiSymbolName();
     auto const &abi = codegen::AbiOf(*this);
-    const auto is_signed = [&](TypeAst const &type) {
-      return type_predicates::IsTypeSignedInteger(type, *sm.CurrentScope);
+    const auto abi_value = [&](TypeAst const &type, llvm::Type *const llvm_type) {
+      if (not abi.IsForeign()) { return codegen::AbiValue{.Type = llvm_type}; }
+      const auto ref = TypeRef::Of(sm.CurrentScope->TypeIdOf(type), *sm.CurrentScope);
+      const auto what = codegen::CTypeProblem(ref, false, sm, ctx);
+      if (what.has_value()) { Raise<SppFfiSignatureTypeError>(ERR_ARGS(*Name, type, *what)); }
+      return codegen::AbiValue{
+        .Type = llvm_type, .IsSigned = type_predicates::IsTypeSignedInteger(type, *sm.CurrentScope),
+        .IsTransparent = codegen::IsTransparent(ref)};
     };
-    const auto params_signed = FnParamGroup->Params
-      | genex::views::transform([&](auto const &x) { return is_signed(*x->Type); })
-      | genex::to<Vec>();
-    const auto abi_params = abi.ParamsOf(llvm_param_types, params_signed, *ctx.Module);
-    const auto declared_param_types = abi_params
-      | genex::views::transform([](auto const &param) { return param.Declared; })
-      | genex::to<Vec>();
+    auto abi_params = Vec<codegen::AbiValue>();
+    for (auto const &[param, llvm_type] : genex::views::zip(FnParamGroup->Params, llvm_param_types)) {
+      abi_params.emplace_back(abi_value(*param->Type.Get(), llvm_type));
+    }
+    auto signature = abi.SignatureOf(
+      abi_params, abi_value(*ReturnType.Get(), codegen::DeclaredReturnType(llvm_ret_type, ctx)), *ctx.Module);
+    const auto check_supported = [&](codegen::AbiPass const &pass, TypeAst const &type) {
+      if (pass.How != codegen::AbiPass::Kind::Unsupported) { return; }
+      Raise<SppFfiSignatureTypeError>(ERR_ARGS(*Name, type, "a c struct, which this target has no rule for yet"));
+    };
+    check_supported(signature.Ret, *ReturnType.Get());
+    for (auto const &[param, pass] : genex::views::zip(FnParamGroup->Params, signature.Params)) {
+      check_supported(pass, *param->Type.Get());
+    }
 
     // Create the LLVM function type. A "..a: T" parameter is
     // never true C-ABI varargs - the call site ("BindSlots")
@@ -201,25 +221,35 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // tuple value ahead of time, so the callee is an ordinary
     // fixed-arity function whose last parameter happens to
     // have a tuple type.
-    const auto declared_ret_type = abi.ReturnOf(codegen::DeclaredReturnType(llvm_ret_type, ctx));
-    const auto llvm_fun_type = llvm::FunctionType::get(
-      declared_ret_type, declared_param_types, false);
+    // A "GenOnce" is a "retcon.once" ramp: it returns its continuation with
+    // what it yields, and takes the caller's buffer for its frame last
+    // ("codegen::OnceRampType").
+    const auto once_ramp = OnceYieldType() != nullptr;
+    if (once_ramp) {
+      const auto ramp_type = codegen::OnceRampType(llvm_ret_type, ctx);
+      const auto buffer_type = llvm::PointerType::get(*ctx.Context, 0);
+      signature.Ret = {.Value = ramp_type, .Declared = ramp_type};
+      signature.Params.emplace_back(codegen::AbiPass{.Value = buffer_type, .Declared = buffer_type});
+    }
+    const auto llvm_fun_type = llvm::FunctionType::get(signature.ReturnType(), signature.ParamTypes(), false);
 
     // Shortcut for ffi functions: only ever one symbol
     // because of the C ABI compatibility. Enforced by the
     // generics ban too.
     if (ffi_symbol.has_value()) {
       if (const auto existing = ctx.Module->getFunction(*ffi_symbol); existing != nullptr) {
-        *_LlvmFn = MakeShared<codegen::LlvmFnWrapper>(existing);
+        *_LlvmFn = MakeShared<codegen::LlvmFnWrapper>(existing, signature);
         return *_LlvmFn;
       }
     }
 
+    // LLVM renames a function given a name already taken (".1"), which would
+    // hide two functions mangling alike behind working calls.
+    const auto symbol = ffi_symbol.has_value() ? *ffi_symbol : codegen::mangle::MangleFnName(*sm.CurrentScope, *this);
+    if (ctx.Module->getFunction(symbol) != nullptr) { Ice(*this, "two functions mangle to \"" + symbol + "\""); }
     const auto created_llvm_func = llvm::Function::Create(
-      llvm_fun_type, llvm::Function::ExternalLinkage,
-      ffi_symbol.has_value() ? *ffi_symbol : codegen::mangle::MangleFnName(*sm.CurrentScope, *this),
-      ctx.Module.get());
-    const auto func = MakeShared<codegen::LlvmFnWrapper>(created_llvm_func);
+      llvm_fun_type, llvm::Function::ExternalLinkage, symbol, ctx.Module.get());
+    const auto func = MakeShared<codegen::LlvmFnWrapper>(created_llvm_func, signature);
 
     // Apply standard optimization flags for the function,
     // and read the inline annotation if its present. An s++
@@ -228,7 +258,6 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // to guard its calls rather than claimed not to.
     if (not ffi_symbol.has_value()) { func->Target->addFnAttr(llvm::Attribute::NoUnwind); }
     else { func->Target->addFnAttr(codegen::kFfiFnAttr); }
-    abi.AddAttrs(*func->Target, abi_params, is_signed(*LoweredReturnType()));
     // What the inlining and temperature annotations ask of the function.
     for (auto const *const annotation : {InlineAnnotation, TemperatureAnnotation}) {
       if (annotation == nullptr) { continue; }
@@ -246,7 +275,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     // The "willreturn" can't be auto added because of
     // functions that can crash (ie overflowing "+",
     // index/slice out of bounds, etc).
-    if (LoweredReturnType()->IsNeverType()) {
+    if (ReturnType.Get()->IsNeverType()) {
       func->Target->addFnAttr(llvm::Attribute::NoReturn);
     }
 
@@ -262,15 +291,16 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     const auto param_attrs = FnParamGroup->Params
       | genex::views::transform([&](auto const &param) {
         const auto self_param = param->template To<FunctionParameterSelfAst>();
-        auto const *const conv = self_param != nullptr ? self_param->Conv.get() : param->Type->GetConvention();
+        auto const *const conv = self_param != nullptr ? self_param->Conv.get() : param->Type.Get()->GetConvention();
         if (conv == nullptr) { return codegen::FnParamAttrs(); }
         const auto pointee_id = analyse::scopes::SubstituteSelfId(
-          scope.TypeIdOf(*param->Type->WithoutConvention()), self_id);
+          scope.TypeIdOf(*param->Type.Get()->WithoutConvention()), self_id);
         return codegen::BorrowParamAttrs(
           TypeRef::Of(pointee_id, scope), *conv == ConventionTag::MUT, self_param != nullptr, scope, ctx);
       })
       | genex::to<Vec>();
-    codegen::ApplyFnAttrs(*func->Target, param_attrs, 0);
+    codegen::ApplyFnAttrs(*func->Target, param_attrs, signature.ReturnsThroughPointer() ? 1 : 0);
+    codegen::AddAbiAttrs(*func->Target, signature);
 
     *_LlvmFn = func;
   }
@@ -287,12 +317,14 @@ auto spp::asts::FunctionPrototypeAst::Stage1_PreProcess(
   auto function_type = _DeduceMockClsType();
 
   // If this is the first overload being converted, then the class needs to be made for the mock type. Every member of
-  // the context is looked at per function, so by kind ("To"), not "dynamic_cast", and stopping at the first match.
+  // the context is looked at per function, so by kind ("To"), not "dynamic_cast", and stopping at the first match. By
+  // name: the mock's is one identifier, and the shared pointers "WithoutGns" gives are never equal, which made every
+  // overload its own mock class and constant (two constants of one name, which LLVM renamed apart).
   auto &ctx_members = AstMembers(*ctx);
-  const auto mock_name = mock_class_name->WithoutGns();
-  const auto needs_generation = genex::none_of(ctx_members, [&mock_name](auto const &x) {
+  const auto needs_generation = genex::none_of(ctx_members, [&mock_class_name](auto const &x) {
     auto const *const cls = x->template To<ClassPrototypeAst>();
-    return cls != nullptr and cls->Name->WithoutGns() == mock_name;
+    auto const *const last = cls != nullptr ? cls->Name->LastTypePart() : nullptr;
+    return last != nullptr and last->NameId() == mock_class_name->NameId();
   });
 
   if (needs_generation) {
@@ -343,6 +375,7 @@ auto spp::asts::FunctionPrototypeAst::Stage1_PreProcess(
   }
 
   for (auto const &a : owned->Annotations) { a->Stage1_PreProcess(FromPtr(owned.get())); }
+  analyse::utils::param_patterns::MoveIntoBody(*owned->FnParamGroup, owned->Impl->Members);
   sup_ext_impl_members.emplace_back(std::move(owned));
   auto mock_sup_ext_impl = MakeUnique<SupImplementationAst>(nullptr, std::move(sup_ext_impl_members), nullptr);
   auto mock_sup_ext = MakeUnique<SupPrototypeExtensionAst>(
@@ -363,12 +396,10 @@ auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
   IMPORT_UTILS;
   using analyse::scopes::ScopeBlockName;
 
-  // Create a new scope for the function prototype, and
-  // move into it.
+  // Create a new scope for the function prototype.
   auto scope_name = ScopeBlockName::FromParts(
     "function", {Name.get()}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   // If there is a self parameter in a free function, throw
   // as error.
@@ -376,32 +407,16 @@ auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
     _Ctx->To<ModulePrototypeAst>() and FnParamGroup->GetSelfParam() != nullptr,
     ERR_ARGS(*FnParamGroup->GetSelfParam()));
 
-  // Run steps for the annotations.
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
-
   // Generate the generic parameters and attributes of the
   // function.
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
-  sm.MoveOutOfCurrentScope();
-}
-
-auto spp::asts::FunctionPrototypeAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &) -> void {
-  // Skip the function scope, as it is already generated.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Skip the function scope, as it is already qualified.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
-  Impl->Stage4_ResolveDeclarations(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
@@ -409,14 +424,13 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
   IMPORT_UTILS;
 
   // Analyse the signature before sup scopes are attached.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // Ensure overloads have the same visibility: the mock reads
   // the latest overload's, which this one is checked against
   // where it was written.
-  if (Name and not Name->Val.starts_with("$")) {
+  if (Name and not Name->Val.starts_with('$')) {
     if (const auto *outer_scope = sm.CurrentScope->Parent != nullptr ? sm.CurrentScope->Parent->Parent : nullptr) {
       if (const auto mock_sym = outer_scope->FindVarSymbol(FromPtr(Name.get()), true)) {
         if (mock_sym->Kind == VariableKind::FnMock) {
@@ -432,15 +446,18 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
     }
   }
 
-  FnParamGroup->Stage7_AnalyseSemantics(sm, meta);
-  ReturnType = type_resolution::AnalyseWrittenType(
-    *ReturnType, sm, meta, type_resolution::SelfPolicy::kKeep);
+  // What the parameters settle is the function's, read with the
+  // rest of its body's facts when it is generated.
+  {
+    const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
+    FnParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  }
+  param_patterns::CheckNames(*FnParamGroup, Impl->Members);
+  ReturnType.ResolveKeepingSelf(sm, meta);
 
   // Ensure the function's return type does not have
   // a convention.
-  common_errors::RequireNotBorrowed(*ReturnType, *ReturnType, "function return type", sm);
-
-  sm.MoveOutOfCurrentScope();
+  common_errors::RequireNotBorrowed(*ReturnType.Get(), *ReturnType.Written, "function return type", sm);
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
@@ -450,12 +467,11 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
 
   // Perform conflict checking before standard semantic
   // analysis errors due to multiple possible prototypes.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &param : FnParamGroup->GetAllParams()) {
-    param->Type->Stage7_AnalyseSemantics(sm, meta);
+    param->Type.Analyse(sm, meta);
   }
-  ReturnType->Stage7_AnalyseSemantics(sm, meta);
+  ReturnType.Analyse(sm, meta);
 
   const auto mod_ctx = _Ctx->To<ModulePrototypeAst>();
   const auto type_scope = mod_ctx
@@ -508,7 +524,6 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
   // body is available to any comp-time call regardless of definition
   // order.
   _InstallLoweredImpl(sm);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
@@ -547,28 +562,32 @@ auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
 auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  if (_SkipIfAnalysedAhead(sm)) { return; }
+  // Done already, if a comp-time call needed it sooner ("AnalyseAhead").
+  if (_Stage7 == analyse_ahead::Progress::kDone) { return; }
+  _Stage7 = analyse_ahead::Progress::kRunning;
+  const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
+  const auto _scope_guard = sm.Enter(*this);
   _AnalyseSignature(sm, meta);
+  if (BuiltinAnnotation == nullptr and _CanHaveInstances(*sm.CurrentScope)) { _WrittenImpl = AstClone(Impl); }
 
-  // The body, in its function's context ("_EnclosingRetType" the return type it is checked against); what a kind of
+  // The body, in its function's context ("_EnterBody"); what a kind of
   // function checks before ("_BeforeBody") and after ("_AfterBody").
   // Put back (the heavy fields too) when the body is done.
   {
     const auto _fn_guard = MetaGuard(meta, true);
-    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ReturnType), ReturnType, *sm.CurrentScope);
+    _EnterBody(sm, meta);
     meta.EnclosingFnCmp = TokCmp.get();
     _BeforeBody(sm, meta);
     Impl->Stage7_AnalyseSemantics(sm, meta);
     _AfterBody(sm, meta);
-    sm.MoveOutOfCurrentScope();
   }
   meta.EnclosingLoops.clear();
-  _Stage7 = _Stage7Progress::kDone;
+  _Stage7 = analyse_ahead::Progress::kDone;
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   const auto llvm_func = GetLlvmFn();
   const auto llvm_func_target = llvm_func != nullptr ? llvm_func->Target : nullptr;
 
@@ -576,8 +595,6 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // emitted into it.
   if (FfiAnnotation != nullptr) {
     ctx.Builder.ClearInsertionPoint();
-    sm.SkipSubtree(*sm.CurrentScope);
-    sm.MoveOutOfCurrentScope();
     return nullptr;
   }
 
@@ -586,8 +603,6 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // enclosing function meta data, and not the return type lookup, which a template's return type need not even
   // satisfy. Only its instantiations have bodies, and those are emitted below.
   if (llvm_func_target == nullptr) {
-    sm.SkipSubtree(*sm.CurrentScope);
-    sm.MoveOutOfCurrentScope();
     _CodeGenGnSubstitutions(sm, meta, ctx);
     return nullptr;
   }
@@ -605,18 +620,17 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // its body ("_EmitBody") and end ("_EmitEpilogue") in the body's context. Put back when the body is done.
   {
     const auto _meta_guard = MetaGuard(meta, true);
+    meta.Facts = _Facts.get();
     _EmitPrologue(sm, meta, ctx);
     FnParamGroup->Stage11_CodeGen(sm, meta, ctx);
     GnParamGroup->Stage11_CodeGen(sm, meta, ctx);
-    const auto ret = LoweredReturnType();
-    meta.EnterFn(FromPtr(TokFun.get()), _EnclosingRetType(sm, *ret), ret, *sm.CurrentScope);
-    meta.EnclosingFnKind = LowersToCoroutine() ? meta::FnKind::kCoroutine : meta::FnKind::kSubroutine;
+    _EnterBody(sm, meta);
+    if (OnceYieldType() != nullptr) { meta.EnclosingFnKind = meta::FnKind::kOnce; }
     meta.TemporaryBase = codegen::TemporaryDepth(ctx);
     _EmitBody(sm, meta, ctx);
     _EmitEpilogue(*entry_bb, sm, meta, ctx);
     VALIDATE_LLVM;
   }
-  sm.MoveOutOfCurrentScope();
   _CodeGenGnSubstitutions(sm, meta, ctx);
   return nullptr;
 }
@@ -643,20 +657,29 @@ auto spp::asts::FunctionPrototypeAst::_EmitEpilogue(
     }
     return;
   }
-  codegen::EmitOwnedDrops(*sm.CurrentScope, _Drops.End, *this, sm, meta, ctx);
+  codegen::EmitOwnedDrops(*sm.CurrentScope, _Facts->End, *this, sm, meta, ctx);
   if (not ctx.Builder.GetInsertBlock()->hasTerminator()) { codegen::EmitFnReturn(nullptr, ctx); }
 }
 
-auto spp::asts::FunctionPrototypeAst::_EnclosingRetType(
-  ScopeManager const &sm, TypeAst const &ret) -> Shared<TypeAst> {
-  // The qualified name, keeping what was written: its text (errors point at it) and its convention (a symbol's name
-  // has none, and a "GenOnce" yielding a borrow returns one).
-  return sm.CurrentScope->FindTypeSymbol(ret)->FqName()
-    ->WithSourceSpanOf(ret)->WithConvention(AstClone(ret.GetConvention()));
+auto spp::asts::FunctionPrototypeAst::_EnterBody(
+  ScopeManager &sm, CompilerMetaData &meta) const -> void {
+  IMPORT_UTILS;
+  // The return type by its qualified name, keeping what was written: its text (errors point at it) and its convention
+  // (a symbol's name has none).
+  auto const &ret = ReturnType.Get();
+  const auto named = sm.CurrentScope->FindTypeSymbol(*ret)->FqName()
+    ->WithSourceSpanOf(*ret)->WithConvention(AstClone(ret->GetConvention()));
+  auto ret_type = self_type::SubstituteSelf(
+    *named, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope, sm, meta);
+  meta.EnterFn(FromPtr(TokFun.get()), std::move(ret_type), ret, *sm.CurrentScope);
 }
 
 auto spp::asts::FunctionPrototypeAst::_BeforeBody(
   ScopeManager &, CompilerMetaData &) -> void {
+}
+
+auto spp::asts::FunctionPrototypeAst::Facts() const -> BodyFacts* {
+  return _Facts.get();
 }
 
 auto spp::asts::FunctionPrototypeAst::_AfterBody(
@@ -666,23 +689,18 @@ auto spp::asts::FunctionPrototypeAst::_AfterBody(
 auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-
-  // Move into the function scope, as it is now ready for
-  // semantic analysis.
-  sm.MoveToNextScope();
-  _Stage7 = _Stage7Progress::kAnalysing;
-
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
   // Each parameter and the return hold a value of their types (a borrow, of what it borrows), judged as written; an
   // instance's substituted ones are judged where its arguments are chosen (the call).
-  if (InstanceReturnTypeId == nullptr) {
+  if (ReturnType.InstanceId() == nullptr) {
     for (auto const &param : FnParamGroup->GetAllParams()) {
-      auto const *const written = param->Source.OriginalType.get();
+      auto const &type = param->Type;
       common_errors::RequireHoldableByValue(
-        *param->Type, *param->Type, "parameter", *sm.CurrentScope, meta, false, FromPtr(written));
+        *type.Get(), *type.Written, "parameter", *sm.CurrentScope, meta, false, FromPtr(type.Written.get()));
     }
-    common_errors::RequireHoldableByValue(*ReturnType, *ReturnType, "return value", *sm.CurrentScope, meta);
+    common_errors::RequireHoldableByValue(
+      *ReturnType.Get(), *ReturnType.Written, "return value", *sm.CurrentScope, meta);
   }
 
   // A unit test is entered by the test harness, which has
@@ -697,7 +715,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
     if (TokCmp != nullptr) { bad("is a 'cmp' function"); }
     if (not FnParamGroup->Params.empty()) { bad("declares parameters"); }
     if (not GnParamGroup->Params.empty()) { bad("declares generic parameters"); }
-    if (not type_predicates::IsTypeVoid(TypeRef::Of(*ReturnType, *sm.CurrentScope), *sm.CurrentScope)) {
+    if (not type_predicates::IsTypeVoid(ReturnType.In(*sm.CurrentScope), *sm.CurrentScope)) {
       bad("does not return 'Void'");
     }
   }
@@ -715,22 +733,23 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
 
   // An ffi function body is in C, so there is no body
   // expressible in S++.
+  const auto body = param_patterns::FirstWritten(Impl->Members);
   RaiseIf<SppEmptyBodyRequiredError>(
-    FfiAnnotation != nullptr and not Impl->Members.empty(),
+    FfiAnnotation != nullptr and body.has_value(),
     ERR_ARGS(
-      *FfiAnnotation, *Impl->Members.front(), "an '!ffi' function", "the linker resolves the implementation from C"));
+      *FfiAnnotation, *body, "an '!ffi' function", "the linker resolves the implementation from C"));
 
   // An abstract function body is never ran (unreachable)
   // so must be empty.
   RaiseIf<SppEmptyBodyRequiredError>(
-    AbstractAnnotation != nullptr and not Impl->Members.empty(),
+    AbstractAnnotation != nullptr and body.has_value(),
     ERR_ARGS(
-      *AbstractAnnotation, *Impl->Members.front(), "an '!abstract_method' method", "abstract methods aren't callable"));
+      *AbstractAnnotation, *body, "an '!abstract_method' method", "abstract methods aren't callable"));
 
-  // Analyse the generic parameter group, and the parameter
-  // group.
-  for (auto const &p : FnParamGroup->GetNonSelfParams()) {
-    p->Stage6_PreAnalyseSemantics(sm, meta);
+  // An instance's defaults, against its own types; a declared
+  // function's are done ("AnalysePendingDefaults").
+  if (_NonGnImpl != this) {
+    for (auto *const param : FnParamGroup->GetOptionalParams()) { param->AnalyseDefault(sm, meta); }
   }
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
 
@@ -738,25 +757,16 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
   // now happens in Stage6_PreAnalyseSemantics, so that the
   // lowered comptime body is available to dependent comp-time
   // calls regardless of definition order.
-
-  // The scope is left open: the body is analysed in it ("Stage7_AnalyseSemantics").
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Move into the function scope, as it is now ready for
-  // memory checking.
   IMPORT_UTILS;
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
 
   // Check the memory for the parameter group and implementation.
-  // "EnclosingFnScope" is set here as well as in stage
-  // 7, because the early-exit drop collection needs to know
-  // where to stop walking outwards.
   {
     const auto _meta_guard = MetaGuard(meta, true);
-    meta.EnclosingFnScope = sm.CurrentScope;
     const auto _flow = memory_state::BodyFlow(*sm.CurrentScope);
     _CheckBodyMemory(sm, meta);
   }
@@ -767,21 +777,21 @@ auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
   if (lsp::resolution_index::IsEnabled()) {
     lsp::resolution_index::RecordScopeOf(*this, sm);
   }
-
-  // Move out of the function scope, as it is now complete.
-  sm.MoveOutOfCurrentScope();
-}
-
-auto spp::asts::FunctionPrototypeAst::Stage8_AfterParams(
-  ScopeManager &, CompilerMetaData &) -> void {
-  // A subroutine has nothing to record at its start.
 }
 
 auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
+  meta.Facts = _Facts.get();
+
+  // The body's context, as in stages 7 and 11: the early-exit drops
+  // stop at its scope, and a "ret" carries out what its type holds.
+  _EnterBody(sm, meta);
   FnParamGroup->Stage8_CheckMemory(sm, meta);
-  Stage8_AfterParams(sm, meta);
+
+  // Calling a coroutine stores its parameters and parks before the
+  // body runs, so one dropped unresumed is destroyed there.
+  if (IsCoroutine()) { _Facts->OwnedAtStart = drop_utils::OwnedAtSuspend(*this, sm, meta); }
   Impl->Stage8_CheckMemory(sm, meta);
 
   // A function whose body is not written in S++ is exempt: an
@@ -791,7 +801,7 @@ auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   // parameters, so there is nothing to hold to the rule.
   if (BuiltinAnnotation == nullptr and FfiAnnotation == nullptr and AbstractAnnotation == nullptr
     and not Impl->Diverges(sm, meta)) {
-    _Drops.End = drop_utils::EndRegion(*sm.CurrentScope, *Impl, sm, meta);
+    _Facts->End = drop_utils::EndRegion(*sm.CurrentScope, *Impl, sm, meta);
   }
 }
 
@@ -799,7 +809,7 @@ auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
   ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Create the declaration, but not the definition, of the
   // function. This allows for order-agnostic behaviour.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
 
   // This walk visits every module with that module's own context,
   // so it is where a prototype learns which module owns it. Read
@@ -814,12 +824,9 @@ auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
   for (auto const &sub : _GnSubstitutions) {
     if (not sub.IsRequired or not sub.IsConcrete) { continue; }
     sub.Proto->_OwnerCtx = &ctx;
-    auto tm = sm.NewManagerAt(FromPtr(sub.WalkScope()));
+    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
     sub.Proto->GenerateLlvmDeclaration(tm, ctx);
   }
-
-  // Manual scope skipping.
-  sm.SkipSubtree(*sm.CurrentScope);
   return nullptr;
 }
 
@@ -832,7 +839,7 @@ auto spp::asts::FunctionPrototypeAst::_CodeGenGnSubstitutions(
   // after the module owning its template had already been walked past.
   for (auto const &sub : _GnSubstitutions) {
     if (not sub.IsRequired or not sub.IsConcrete) { continue; }
-    auto tm = sm.NewManagerAt(FromPtr(sub.WalkScope()));
+    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
     GnParamGroup->Stage11_CodeGen(tm, meta, ctx);
     sub.Proto->Stage11_CodeGen(tm, meta, ctx);
   }
@@ -859,35 +866,28 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
     // (see "GenericSubstitution::IsRequired").
     if (sub.IsBodyAnalysed or not sub.IsRequired) { continue; }
     sub.IsBodyAnalysed = true;
-    auto tm = sm.NewManagerAt(FromPtr(sub.WalkScope()));
     if (not sub.IsConcrete) { continue; }
-
-    // Discard any scopes left under the instantiation's function
-    // scope before its body is analysed (a default argument analysed
-    // where the function is declared can leave one): the analysis
-    // below builds the body's scopes in their place, in walk order.
-    sub.ProtoScope()->Children.clear();
-    tm.RestartWalk(FromPtr(tm.CurrentScope));
+    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
 
     // The instantiation was built from the signature alone
     // ("CloneSignature"), so it takes a copy of the template's
-    // pristine body, made only for an instantiation analysed: with
+    // body as written, made only for an instantiation analysed: with
     // each element of a closed pack ("xs.0") as the name of its
-    // parameter ("xs#0", "PackElementCloneGuard").
-    SPP_ASSERT(Source.OriginalImpl != nullptr);
+    // parameter ("xs#0", "PackElementCloneGuard"). A builtin's is
+    // lowered instead.
     auto closed_packs = Map<spp::utils::InternedId, std::size_t>();
     if (auto const *const variadic = FnParamGroup->GetVariadicParam(); variadic != nullptr) {
-      auto const *const pack = sub.ProtoScope()->FindVarSymbol(FromPtr(variadic->ExtractName().get()), true);
+      auto const *const pack = tm.CurrentScope->FindVarSymbol(FromPtr(variadic->ExtractName().get()), true);
       if (pack != nullptr and pack->Pack.has_value() and not pack->Pack->Open) {
         closed_packs[variadic->ExtractName()->NameId()] = pack->Pack->Elements.size();
       }
     }
-    if (closed_packs.empty()) { sub.Proto->Impl = AstClone(Source.OriginalImpl); }
+    if (BuiltinAnnotation != nullptr) { sub.Proto->_InstallLoweredImpl(tm); }
     else {
+      SPP_ASSERT(_WrittenImpl != nullptr);
       const auto _elements = PackElementCloneGuard(std::move(closed_packs));
-      sub.Proto->Impl = AstClone(Source.OriginalImpl);
+      sub.Proto->Impl = AstClone(_WrittenImpl);
     }
-    sub.Proto->_InstallLoweredImpl(tm);
 
     const auto _meta_guard = MetaGuard(meta, true);
     const auto _analysing = spp::utils::functions::ScopedAssign(analysing_gn_substitution, &sub);
@@ -897,19 +897,15 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
 
     sub.Proto->Stage7_AnalyseSemantics(tm, meta);
 
-    tm.RestartWalk(FromPtr(sub.WalkScope()));
-    tm.MoveToNextScope();
-    meta.EnclosingFnScope = tm.CurrentScope;
+    const auto _scope_guard = tm.Enter(*sub.Proto);
     const auto _flow = memory_state::BodyFlow(*tm.CurrentScope);
 
     // A parameter stripped for being "Void" is still named by the
     // body, and still holds the template's own analysis, so every
     // template parameter's symbol starts initialized.
     for (auto const &param : FnParamGroup->Params) {
-      for (auto const &name : param->ExtractNames()) {
-        if (const auto sym = tm.CurrentScope->FindVarSymbol(FromPtr(name.get())); sym != nullptr) {
-          memory_state::StateOf(*tm.CurrentScope, *sym).InitializedBy(*param);
-        }
+      if (const auto sym = tm.CurrentScope->FindVarSymbol(FromPtr(param->ExtractName().get())); sym != nullptr) {
+        memory_state::StateOf(*tm.CurrentScope, *sym).InitializedBy(*param);
       }
     }
 
@@ -922,32 +918,9 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
 auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
-  // Analysed already, by the walk or ahead of it.
-  if (_Stage7 == _Stage7Progress::kAnalysedAhead or _Stage7 == _Stage7Progress::kDone) { return; }
-  RaiseIf<SppCompTimeConstantError>(
-    _Stage7 == _Stage7Progress::kAnalysing,
-    ERR_ARGS(site));
-
-  // The prototype's scope is the only child of its mock "sup" block's ("GenericSubstitution::ProtoScope"), so a walk
-  // started there steps straight into it, as the stage 7 walk does. Nothing of the caller's metadata applies here.
-  auto tm = sm.NewManagerAt(FromPtr(_Scope->Parent));
-  auto own_meta = CompilerMetaData();
-  own_meta.CurrentStage = CompilerStage::kAnalyseSemantics;
-  own_meta.IsTestHarness = meta.IsTestHarness;
-  Stage7_AnalyseSemantics(tm, own_meta);
-  _Stage7 = _Stage7Progress::kAnalysedAhead;
-}
-
-auto spp::asts::FunctionPrototypeAst::_SkipIfAnalysedAhead(
-  ScopeManager &sm) -> bool {
-  // The scopes "AnalyseAhead" built are where this walk would
-  // have built them, so it only has to step past them.
-  if (_Stage7 != _Stage7Progress::kAnalysedAhead) { return false; }
-  sm.MoveToNextScope();
-  sm.SkipSubtree(*sm.CurrentScope);
-  sm.MoveOutOfCurrentScope();
-  _Stage7 = _Stage7Progress::kDone;
-  return true;
+  analyse_ahead::AnalyseAhead(
+    _Stage7, site, FromPtr(_Scope), sm, meta,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { Stage7_AnalyseSemantics(own_sm, own_meta); });
 }
 
 auto spp::asts::FunctionPrototypeAst::_EnsureBuiltinRequirements(
@@ -985,23 +958,19 @@ auto spp::asts::FunctionPrototypeAst::GetFfiSymbolName() const -> Opt<Str> {
   // a non-empty string literal; otherwise the function's own name,
   // which "symbol" only overrides.
   if (FfiAnnotation == nullptr) { return Nullopt; }
-  const auto symbol_arg = FfiAnnotation->FnArgGroup->At("symbol");
+  const auto symbol_arg = FfiAnnotation->Arg("symbol");
   const auto symbol_literal = symbol_arg != nullptr ? symbol_arg->Val->To<StringLiteralAst>() : nullptr;
   auto symbol = symbol_literal != nullptr ? symbol_literal->CppVal() : Str();
   return symbol.empty() ? Name->Val : symbol;
 }
 
-auto spp::asts::FunctionPrototypeAst::LowersToCoroutine() const -> bool {
-  return false;
-}
-
-auto spp::asts::FunctionPrototypeAst::LoweredReturnType() const -> Shared<TypeAst> {
-  return ReturnType;
+auto spp::asts::FunctionPrototypeAst::OnceYieldType() const -> Shared<TypeAst> {
+  return nullptr;
 }
 
 auto spp::asts::FunctionPrototypeAst::GetIntrinsicName() const -> Opt<Str> {
   if (BuiltinAnnotation == nullptr) { return Nullopt; }
-  return BuiltinAnnotation->FnArgGroup->At("name")->Val->As<StringLiteralAst>()->CppVal();
+  return BuiltinAnnotation->Arg("name")->Val->As<StringLiteralAst>()->CppVal();
 }
 
 auto spp::asts::FunctionPrototypeAst::GetLlvmFn() const -> Shared<codegen::LlvmFnWrapper> {
@@ -1032,20 +1001,8 @@ auto spp::asts::FunctionPrototypeAst::PrintSignature(
   SPP_STRING_APPEND(GnParamGroup);
   SPP_STRING_APPEND(FnParamGroup).append(" ");
   SPP_STRING_APPEND(TokArrow).append(" ");
-  SPP_STRING_APPEND(ReturnType);
+  SPP_STRING_APPEND(ReturnType.Get());
   SPP_STRING_END;
-}
-
-auto spp::asts::FunctionPrototypeAst::GetDeclarationScope() const -> Scope* {
-  return _OwnGnSubstitution != nullptr ? _OwnGnSubstitution->ProtoScope() : GetAstScope();
-}
-
-auto spp::asts::FunctionPrototypeAst::GenericSubstitution::WalkScope() const -> Scope* {
-  return OwnedScope.get();
-}
-
-auto spp::asts::FunctionPrototypeAst::GenericSubstitution::ProtoScope() const -> Scope* {
-  return OwnedScope->Children[0].get();
 }
 
 auto spp::asts::FunctionPrototypeAst::GenericSubstitution::OutermostRequest() const
@@ -1057,15 +1014,21 @@ auto spp::asts::FunctionPrototypeAst::GenericSubstitution::OutermostRequest() co
   return sub;
 }
 
+auto spp::asts::FunctionPrototypeAst::_CanHaveInstances(
+  Scope const &scope) const -> bool {
+  // An instantiation is not a template of any more.
+  return _OwnGnSubstitution == nullptr
+    and (not GnParamGroup->Params.empty() or FnParamGroup->GetVariadicParam() != nullptr
+      or scope.FindEnclosingSelfType() != nullptr);
+}
+
 auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
-  FunctionPrototypeAst &ast, const bool with_body) const -> void {
+  FunctionPrototypeAst &ast) const -> void {
   IMPORT_UTILS;
   ast._AnnotationInfo = _AnnotationInfo
     ? MakeUnique<annotation_utils::AnnotationInfo>(*_AnnotationInfo)
     : nullptr;
-  // An instantiation built from the signature ("CloneSignature") takes the template's body only if it is analysed
-  // ("AnalysePendingGnSubstitutions"), so it is not given a copy here.
-  if (with_body) { ast.Source.OriginalImpl = AstClone(Source.OriginalImpl); }
+  ast.ReturnType = ReturnType.Clone();
   ast._Ctx = _Ctx;
   ast._Scope = _Scope;
   ast.AbstractAnnotation = AbstractAnnotation;
@@ -1079,7 +1042,6 @@ auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
   ast.InlineAnnotation = InlineAnnotation;
   ast.Visibility = Visibility;
   ast._LlvmFn = _LlvmFn;
-  ast._Drops = _Drops;
   for (auto const &a : ast.Annotations) { a->SetAstCtx(ast); }
 }
 
@@ -1095,7 +1057,7 @@ auto spp::asts::FunctionPrototypeAst::AddGnSubstitution(
 }
 
 auto spp::asts::FunctionPrototypeAst::RequireGnSubstitution(
-  Opt<Ast const&> at, Opt<Scope&> in) const -> void {
+  Opt<Ast const&> at) const -> void {
   IMPORT_UTILS;
   const auto tmpl = GetNonGnImpl();
   const auto sub = _OwnGnSubstitution;
@@ -1108,7 +1070,6 @@ auto spp::asts::FunctionPrototypeAst::RequireGnSubstitution(
   sub->RequiredAt = not at.has_value() ? nullptr
     : has_span ? Shared<Ast const>(stand_in->WithSourceSpanAt(*at))
     : Shared<Ast const>(AstClone(ToPtr(at)));
-  sub->RequiredIn = ToPtr(in);
 
   // The instantiation's body has not been analysed yet, and
   // nothing walks the ast to find it - a substitution is
@@ -1159,17 +1120,19 @@ auto spp::asts::FunctionPrototypeAst::_DeduceMockClsType() const -> Shared<TypeA
   auto param_types = FnParamGroup->Params
     | genex::views::transform([](auto &&x) -> Shared<TypeAst> {
       const auto self_param = x->template To<FunctionParameterSelfAst>();
-      return self_param != nullptr ? x->Type->WithConvention(AstClone(self_param->Conv)) : x->Type;
+      // Copies, as the mock's block analyses them in place.
+      return self_param != nullptr
+        ? x->Type.Written->WithConvention(AstClone(self_param->Conv))
+        : AstCloneShared(x->Type.Written);
     })
     | genex::to<Vec>();
-  const auto &return_type = ReturnType;
 
   // A method is called as its "self" is taken: by value FunMov, by "&mut self" FunMut. A module function, a static
   // method and a "&self" method are FunRef.
   auto const *const self_param = _Ctx->To<ModulePrototypeAst>() == nullptr ? FnParamGroup->GetSelfParam() : nullptr;
   return generate::common_types::FunTypeFor(
     PosStart(), self_param != nullptr ? ConvRank(FromPtr(self_param->Conv.get())) : 0,
-    TupleType(PosStart(), std::move(param_types)), return_type);
+    TupleType(PosStart(), std::move(param_types)), AstCloneShared(ReturnType.Written));
 }
 
 auto spp::asts::FunctionPrototypeAst::_IsPureGn(
@@ -1195,12 +1158,14 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
   };
 
   // Convert the return and parameter types to LLVM types.
-  const auto llvm_ret_type = codegen::GetLlvmTypeOf(read_type(*LoweredReturnType()), ctx);
+  const auto once_yield = OnceYieldType();
+  const auto llvm_ret_type = codegen::GetLlvmTypeOf(
+    read_type(once_yield != nullptr ? *once_yield : *ReturnType.Get()), ctx);
 
   // An instantiation has a parameter per element of its pack ("monomorphization::ExpandClosedPack"), so each
   // parameter lowers as its own type.
   auto llvm_param_types = FnParamGroup->GetNonSelfParams()
-    | genex::views::transform([&](auto const &x) { return codegen::GetLlvmTypeOf(read_type(*x->Type), ctx); })
+    | genex::views::transform([&](auto const &x) { return codegen::GetLlvmTypeOf(read_type(*x->Type.Get()), ctx); })
     | genex::to<Vec>();
 
   // For the self param, we add the pointer for "self", if "self"
@@ -1214,7 +1179,7 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
     }
     else {
       const auto self_val_type = codegen::GetLlvmTypeOf(
-        read_type(*self_param->Type).WithoutConvention(), ctx);
+        read_type(*self_param->Type.Get()).WithoutConvention(), ctx);
       llvm_param_types.insert(llvm_param_types.begin(), self_val_type);
     }
   }
@@ -1238,14 +1203,16 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingDefaults(
     auto meta = CompilerMetaData();
     meta.CurrentStage = CompilerStage::kAnalyseSemantics;
     meta.IsTestHarness = is_test_harness;
-    for (auto const &p : proto->FnParamGroup->GetNonSelfParams()) {
-      p->Stage6_PreAnalyseSemantics(tm, meta);
-    }
+    for (auto *const param : proto->FnParamGroup->GetOptionalParams()) { param->AnalyseDefault(tm, meta); }
   }
 }
 
 auto spp::asts::FunctionPrototypeAst::ClearPendingDefaults() -> void {
   _PendingDefaults.clear();
+}
+
+auto spp::asts::FunctionPrototypeAst::_ScopeSlot() -> Scope** {
+  return &_Scope;
 }
 
 SPP_MOD_END

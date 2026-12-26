@@ -8,11 +8,13 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.regions;
 import spp.asts.ast;
 import spp.asts.case_expression_ast;
+import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_ast;
@@ -40,43 +42,32 @@ spp::asts::IsExpressionAst::IsExpressionAst(
   decltype(Rhs) &&rhs) :
   Lhs(std::move(lhs)),
   TokOp(std::move(tok_op)),
-  Rhs(std::move(rhs)),
-  _MappedFn(nullptr) {
+  Rhs(std::move(rhs)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokOp, lex::SppTokenType::KW_IS, "is");
-  Source.OriginalPosStart = Lhs ? Lhs->PosStart() : 0;
-  Source.OriginalPosEnd = Rhs ? Rhs->PosEnd() : 0;
 }
 
 spp::asts::IsExpressionAst::~IsExpressionAst() = default;
 
 auto spp::asts::IsExpressionAst::PosStart() const -> std::size_t {
-  // Use the lhs, or the mapped function.
-  return Lhs ? Lhs->PosStart() : Source.OriginalPosStart;
+  // Use the lhs.
+  return Lhs->PosStart();
 }
 
 auto spp::asts::IsExpressionAst::PosEnd() const -> std::size_t {
-  // Use the rhs, or the mapped function.
-  return Rhs ? Rhs->PosEnd() : Source.OriginalPosEnd;
+  // Use the rhs.
+  return Rhs->PosEnd();
 }
 
 auto spp::asts::IsExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<IsExpressionAst>(
+  return MakeUnique<IsExpressionAst>(
     AstClone(Lhs),
     AstClone(TokOp),
     AstClone(Rhs));
-  ast->_MappedFn = _MappedFn;
-  ast->_SubjectLet = AstClone(_SubjectLet);
-  ast->_Bound = _Bound;
-  return ast;
 }
 
 auto spp::asts::IsExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (_MappedFn) {
-    SPP_STRING_APPEND(_MappedFn);
-    SPP_STRING_END;
-  }
   SPP_STRING_APPEND(Lhs).append(" ");
   SPP_STRING_APPEND(TokOp).append(" ");
   SPP_STRING_APPEND(Rhs);
@@ -94,25 +85,28 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
   // The operands are left as written, so a clone is analysed again
   // from them ("HoistOnce" of a fold argument).
   auto subject = Unique<ExpressionAst>();
+  auto first = Vec<Shared<LetStatementInitializedAst>>();
   if (auto hoisted = expr_utils::HoistOnce(*Lhs, "$is", sm, meta); hoisted.Let != nullptr) {
-    _SubjectLet = std::move(hoisted.Let);
+    first.emplace_back(std::move(hoisted.Let));
     subject = AstClone(hoisted.Name);
   }
   else { subject = AstClone(Lhs); }
   auto *const subject_root = sm.CurrentScope->FindVarSymbolOutermost(*subject).first;
 
   // Convert to a "case" destructure and analyse it.
-  const auto n = sm.CurrentScope->Children.size();
-  _MappedFn = operator_desugaring::ConvertIsExprToCase(*this, std::move(subject), sm, meta);
-  _MappedFn->Stage7_AnalyseSemantics(sm, meta);
+  const auto match = Shared<CaseExpressionAst>(
+    operator_desugaring::ConvertIsExprToCase(*this, std::move(subject), sm, meta));
+  meta.Facts->Lowered.Set(*this, {match, std::move(first)});
+  match->Stage7_AnalyseSemantics(sm, meta);
 
   // What the pattern binds, and the subject it narrows, hold where
-  // it matched: what this "is" leads into declares them ("Bound"),
+  // it matched: what this "is" leads into declares them ("BodyFacts::Bound"),
   // nothing else. Nothing is declared where the "is" stands.
-  _Bound.clear();
+  auto bound = Vec<Shared<VariableSymbol>>();
   if (AstAs<InnerScopeAst<Unique<Ast>>>(sm.CurrentScope->AstNode) == nullptr) {
-    const auto destructure_syms = sm.CurrentScope->Children[n]->Children[0]->GetAllVarSymbols(true, true);
-    for (auto const &x : destructure_syms) { _Bound.emplace_back(x->SharedFromThis<VariableSymbol>()); }
+    const auto destructure_syms =
+      sm.NewManagerIn(*match).ScopeOf(*match->Branches[0]).GetAllVarSymbols(true, true);
+    for (auto const &x : destructure_syms) { bound.emplace_back(x->SharedFromThis<VariableSymbol>()); }
 
     // What an "is" binds is a view of the part of the subject it names
     // ("regions::IsView"): the subject's owner keeps owning it, so
@@ -146,32 +140,7 @@ auto spp::asts::IsExpressionAst::Stage7_AnalyseSemantics(
       }
     }
   }
-}
-
-auto spp::asts::IsExpressionAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward the memory checking to the mapped function.
-  if (_SubjectLet != nullptr) { _SubjectLet->Stage8_CheckMemory(sm, meta); }
-  _MappedFn->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::IsExpressionAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Forward the code generation to the mapped function. The narrowed
-  // subject shares the subject's storage ("LlvmInfo").
-  if (_SubjectLet != nullptr) { _SubjectLet->Stage11_CodeGen(sm, meta, ctx); }
-  return _MappedFn->Stage11_CodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::IsExpressionAst::EvaluateCompTime(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward the resolution to the mapped function.
-  if (_SubjectLet != nullptr) { _SubjectLet->EvaluateCompTime(sm, meta); }
-  _MappedFn->EvaluateCompTime(sm, meta);
-}
-
-auto spp::asts::IsExpressionAst::Bound() const -> Vec<Shared<VariableSymbol>> const& {
-  return _Bound;
+  meta.Facts->Bound.Set(*this, std::move(bound));
 }
 
 auto spp::asts::IsExpressionAst::InferTypeRef(
@@ -180,14 +149,6 @@ auto spp::asts::IsExpressionAst::InferTypeRef(
   // match)
   using generate::common_types_precompiled::BOOL;
   return TypeRef::Of(*BOOL, *sm.CurrentScope);
-}
-
-auto spp::asts::IsExpressionAst::IsAllowedInDefault() const -> bool {
-  // Along with "case" expressions (which an "is" maps too),
-  // the "is" expression is banned in default statements. In
-  // the future, they might get enabled, even if in a restricted
-  // way. Also depends on "case" being enabled in defaults.
-  return false;
 }
 
 SPP_MOD_END

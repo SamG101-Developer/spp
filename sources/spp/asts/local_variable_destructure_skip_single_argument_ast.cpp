@@ -44,11 +44,6 @@ auto spp::asts::LocalVariableDestructureSkipSingleArgumentAst::ToString() const 
   SPP_STRING_END;
 }
 
-auto spp::asts::LocalVariableDestructureSkipSingleArgumentAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {
-  // There are no names for this "_" single skip.
-  return {};
-}
-
 auto spp::asts::LocalVariableDestructureSkipSingleArgumentAst::ExtractName() const -> Shared<IdentifierAst> {
   IMPORT_UTILS;
   // There is no single name for this "_" single skip.

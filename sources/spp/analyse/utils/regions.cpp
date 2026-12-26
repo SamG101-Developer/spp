@@ -42,6 +42,7 @@ use_alias(spp::asts, PostfixExpressionOperatorFunctionCallAst);
 use_alias(spp::asts, PostfixExpressionOperatorIndexAst);
 use_alias(spp::asts, PostfixExpressionOperatorRuntimeMemberAccessAst);
 use_alias(spp::asts, PostfixExpressionOperatorStaticMemberAccessAst);
+use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::regions {
   /// A place written out as its root's name and its steps ("a.b.c"). Runs
@@ -85,7 +86,7 @@ auto spp::analyse::utils::regions::PlaceText(Place const &place) -> Str {
 }
 
 auto spp::analyse::utils::regions::PlaceOf(
-  Ast const &ast, Scope const &scope) -> Opt<Place> {
+  Ast const &ast, Scope const &scope, CompilerMetaData const &meta) -> Opt<Place> {
   // Walk in from the outermost step. An attribute or a method called on a place
   // is a step; a dereference is none. A call of anything else (a function, a
   // value) hands back a temporary, which is no place.
@@ -93,6 +94,15 @@ auto spp::analyse::utils::regions::PlaceOf(
   auto cur = asts::Unparenthesised(ast);
   for (; cur->To<PostfixExpressionAst>() != nullptr; cur = asts::Unparenthesised(*cur)) {
     const auto postfix = cur->To<PostfixExpressionAst>();
+
+    // What a "GenOnce" yields is a place reached through its frame, named by
+    // the frame: the frame holds the call's borrows, and this reaches into them
+    // ("Reached"), as a resume of a named generator does.
+    if (auto const *const frame = postfix->Op->OnceFrame(meta); frame != nullptr) {
+      steps.push_back(ResStep());
+      cur = frame;
+      break;
+    }
     // For a runtime member access, get the interned id of the member being
     // accessed, and add it to the steps.
     const auto member = postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
@@ -122,7 +132,7 @@ auto spp::analyse::utils::regions::PlaceOf(
       // argument, or the variable. No "self" (namespaced free function or
       // static method) is also a free function.
       auto receiver = static_cast<Ast const*>(nullptr);
-      for (const auto arg : call->FnArgGroup->GetKeywordArgs()) {
+      for (const auto arg : call->Passed().GetKeywordArgs()) {
         if (arg->Name->Val == "self") { receiver = arg->Val.get(); }
       }
       if (receiver == nullptr and IsRuntimeMemberAccess(*callee)) {
@@ -145,7 +155,9 @@ auto spp::analyse::utils::regions::PlaceOf(
     // An index is the call it desugars to: "v[i]" is "v.index_ref(i)", "v[mut i]" "v.index_mut(i)", a step into what
     // "v" owns rather than into "v" itself (a "Vec" growing moves its buffer).
     else if (const auto index = postfix->Op->To<PostfixExpressionOperatorIndexAst>(); index != nullptr) {
-      steps.push_back({.Name = spp::utils::Intern(index->TokMut != nullptr ? "index_mut" : "index_ref"), .Opaque = true});
+      static const auto index_mut = spp::utils::Intern("index_mut");
+      static const auto index_ref = spp::utils::Intern("index_ref");
+      steps.push_back({.Name = index->TokMut != nullptr ? index_mut : index_ref, .Opaque = true});
       cur = postfix->Lhs.get();
     }
 
@@ -179,7 +191,9 @@ auto spp::analyse::utils::regions::PlaceOf(
 
 auto spp::analyse::utils::regions::IsView(
   VariableSymbol const &sym) -> bool {
-  return sym.Kind == scopes::VariableKind::FlowNarrowing and sym.ViewRoot != nullptr and sym.ViewRoot != &sym;
+  return sym.Kind == scopes::VariableKind::FlowNarrowing
+    and sym.ViewRoot != nullptr
+    and sym.ViewRoot != &sym;
 }
 
 auto spp::analyse::utils::regions::Relate(
@@ -216,10 +230,22 @@ auto spp::analyse::utils::regions::Relate(
 }
 
 auto spp::analyse::utils::regions::PlaceAtOf(
-  Ast const &ast, Scope const &scope) -> PlaceAt {
+  Ast const &ast, Scope const &scope, CompilerMetaData const &meta) -> PlaceAt {
   // Bind the ast into the place struct, and forward the ast
   // into the general place analysis function.
-  return PlaceAt(ast, PlaceOf(ast, scope));
+  return PlaceAt(ast, PlaceOf(ast, scope, meta));
+}
+
+auto spp::analyse::utils::regions::ResStep() -> PlaceStep {
+  static const auto res = spp::utils::Intern("res");
+  return {.Name = res, .Opaque = true};
+}
+
+auto spp::analyse::utils::regions::Reached(
+  PlaceAt const &held, Opt<Place> const &through) -> PlaceAt {
+  auto out = held;
+  if (out.Of.has_value() and through.has_value()) { out.Of->Steps.append_range(through->Steps); }
+  return out;
 }
 
 auto spp::analyse::utils::regions::Overlap(

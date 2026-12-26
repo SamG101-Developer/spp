@@ -227,15 +227,22 @@ auto spp::analyse::utils::member_lookup::MembersReachableBy(
   return out;
 }
 
-auto spp::analyse::utils::member_lookup::MemberOf(
-  Scope &type_scope, IdentifierAst const &name,
-  const MemberAccessForm form) -> VariableSymbol* {
+auto spp::analyse::utils::member_lookup::MemberOfType(
+  TypeSymbol &owner, IdentifierAst const &name,
+  const MemberAccessForm form) -> ResolvedMember {
   // The cheap lookup first, which answers most accesses; only a declaration of the other form there means walking the
   // super scopes for one this form reaches.
-  const auto found = type_scope.FindVarSymbol(name, true);
-  if (found == nullptr or MemberReachableBy(*found, form)) { return found; }
+  auto &type_scope = *owner.LinkedScope;
+  auto out = ResolvedMember{.Owner = &owner, .Member = type_scope.FindVarSymbol(name, true), .Where = &type_scope};
+  if (out.Member == nullptr or MemberReachableBy(*out.Member, form)) { return out; }
   const auto closest = ClosestMembers(type_scope, name, form);
-  return closest.empty() ? found : closest[0].Symbol;
+  if (not closest.empty()) { out.Member = closest[0].Symbol; }
+  return out;
+}
+
+auto spp::analyse::utils::member_lookup::MemberOfNs(
+  Scope const &ns_scope, IdentifierAst const &name) -> ResolvedMember {
+  return {.Member = ns_scope.FindVarSymbol(name, true), .Where = &ns_scope};
 }
 
 auto spp::analyse::utils::member_lookup::ClosestMembers(

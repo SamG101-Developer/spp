@@ -1,6 +1,6 @@
 - [analyse::utils module map](analyse-utils-module-map.md) — 2026-09-28 reorg + 2026-10-16 regrouping old→new homes
 - [IMPORT_UTILS convention](import-utils-macro-convention.md) — utils as module::F, errors unqualified
-- [Scope symbol family duplication](scope-symbol-family-duplication.md) — one member per kind (symmetric), shared bodies; FindTypeSymbol kept apart
+- [Scope symbol family duplication](scope-symbol-family-duplication.md) — a member per kind where used (unused dropped 2026-12-21), shared bodies; FindTypeSymbol kept apart
 - [ScopeDefinedIn can dangle](scope-defined-in-can-dangle.md) — resolve through LinkedScope
 - [Same-scope shadowing](spp-same-scope-shadowing.md) — lets declare at their position each walk (M2); hide on entry, reveal on exit; $_dst_ temps; is bindings declared only where their match holds
 - [Parameters declared through a mock let](parameters-declared-through-a-mock-let.md) — let-statement checks run for params too; skip DeclaresParameter, TokLet is never null
@@ -13,15 +13,19 @@
 - [Evaluators only read their AST](evaluators-only-read-their-ast.md) — EvaluateCompTime never writes back; a cmp fun body is shared by calls and codegen
 - [Folded template bodies read bindings](folded-template-body-reads-bindings.md) — cmp folds run the template; nested calls substitute Self/type args via the folded call's bindings
 - [Clone() carries cached analysis](ast-clone-carries-cached-analysis.md) — rewriting a clone's child does nothing
-- [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original opens scopes no stage walks; clone places, hoist, or NewOverAnalysedLhs
+- [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original is checked twice (moves, errors, scopes); clone places, hoist, or refer (OperandRefAst)
 - [Call args replaced after analysis](call-args-replaced-after-analysis.md) — args moved into the winner
-- [ExhaustScope leaves CurrentScope](exhaust-scope-current-scope.md) — now SkipSubtree; folded-expr scope pattern; comp arrays
-- [ScopeManager walk API](scope-manager-walk-api.md) — NewManagerAt (positioned), ScopePositionGuard, SkipSubtree, ScopeTree
+- [Array repeat size](array-repeat-size-folding.md) — [x; n]: size analysed once, in place, in its own scope; read it through Size.Get()
+- [Body facts beside the ast](body-facts-beside-the-ast.md) — analysis results go in `meta.Facts` by NodeId, not on nodes; AstClone keeps the id, AstDuplicate does not
+- [Param patterns are lets](param-patterns-are-lets.md) — `(a, b): T` is a hidden param and a `let` in the body; run such tests, not only compile
+- [Scopes recorded on asts](scopes-recorded-on-asts.md) — sm.Open/Enter(ast) + guard; no scope walk, no skipping; clones carry it; Enter checks the parent
 - [Diverges is the one definition](diverges-single-definition.md) — StatementAst::Diverges virtual (N4.1); Terminates() gone
 - [Ice for impossible states](ice-for-impossible-states.md) — spp::Ice, not SemanticError/unreachable; SPP_ASSERT live in release
 - [ERR_ARGS holds references](err-args-hold-references.md) — fresh ASTs inline in ERR_ARGS dangle; hold in a local
 - [Errors quote each AST from its own file](error-scope-per-block.md) — N8.7: positions name their file; Raise takes no scopes
 - [Error block at the user's code](error-block-at-the-users-code.md) — AddErr on the use to fix, declarations as context; harness checks; give the written AST, never FqName()
+- [CompValue](comp-value.md) — a cmp value, array size or comp argument: Written stays, Get() is what it comes to
+- [DeclaredType](declared-type.md) — a declaration's type: read Written, In, IdIn or Get; never analyse Written; Analyse, not Get()->Stage7
 - [Type source-span override](type-source-span-override.md) — WithSourceSpanOf(written) last; error locations
 - [InstantiatedFrom error site](instantiated-from-error-site.md) — outermost site an instantiation was asked for; "Instantiated here" block; field borrows reported there
 - [IDE recovery sectioning](ide-recovery-sectioning.md) — sink-mode recovery per member, stages 6-9
@@ -36,9 +40,10 @@
 - [Comp-time builtin needing meta](comp-time-builtin-needing-meta.md) — needs Sm, Meta or generic args: take CompTimeCtx first (MakeCompTimeFn tells); no subclass
 - [Memory state outside flows](memory-state-outside-flows.md) — Stage 8 bodies (a cmp value is one) use the flow; Stage 2/7 use MemInfo (state as declared); Stage 8 always has a flow
 - [Template instances include open ones](template-instances-include-open-ones.md) — Instances holds open instances, so says nothing about use; never gate analysis on use (AnyDynMade removed)
-- [Diverges depends on the stage](diverges-depends-on-stage.md) — a gen diverges once a GenOnce generates as a subroutine; never cache Diverges on the AST across stages
+- [Diverges depends on the stage](diverges-depends-on-stage.md) — a GenOnce's gen diverges under kOnce, at codegen only; never cache Diverges on the AST across stages
+- [A static access's owner stays as written](static-access-owner-as-written.md) — Lhs written, Operand() resolved; ToString prints the resolved one (opaque comp keys are spellings)
 - [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded at stage 7 as TypeAst + TypeRef; InferTypeRef returns the ref by identity; only where work repeats
-- [Injected receiver copy is thin](injected-receiver-copy-is-thin.md) — a call's self arg copies its receiver; a nested call's own receiver there is `$receiver`; read self, not the written one
+- [Analysed operands are shared](analysed-operand-is-shared.md) — OperandRefAst: Stage 7 no-op, clones share, To looks through; compare with ==, not Equals
 - [Errors render before leaving a compile](errors-render-before-leaving-compile.md) — lazy what() reads the compile's formatters; SPP_TEARDOWN frees the compile while the error unwinds
 - [Explicit array literal never empty](explicit-array-literal-never-empty.md) — Elems[0] safe: parser 1+, empty rest is E32, `[x; 0]` not expanded; new producers must keep it
 - [use annotations and privacy](use-statement-annotations-and-privacy.md) — a use's annotations keep it as _Ctx; only !cfg allowed (E141); imports module-private, checked at once (E140)

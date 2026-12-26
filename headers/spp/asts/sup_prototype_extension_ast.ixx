@@ -107,4 +107,10 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   /// type's block, generated once per overload.
   auto CheckExtensionHierarchy(
     Opt<Scope const&> super_scope, Scope &check_scope) const -> void;
+
+private:
+  /// The scope this declaration opened ("GetAstScope").
+  Scope *_Scope = nullptr;
+
+  auto _ScopeSlot() -> Scope** override;
 };

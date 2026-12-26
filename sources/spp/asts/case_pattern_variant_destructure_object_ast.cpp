@@ -8,6 +8,8 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
+import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
@@ -82,13 +84,11 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::PosEnd() const -> std::s
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto c = MakeUnique<CasePatternVariantDestructureObjectAst>(
+  return MakeUnique<CasePatternVariantDestructureObjectAst>(
     AstClone(Type),
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  _CloneInto(*c);
-  return c;
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::ToString() const -> Str {
@@ -110,36 +110,32 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
 
   // All factors type analysis. The arguments not written are the
   // subject's member of this class ("case o is Some(val)").
-  Type = type_resolution::AnalyseInferredType(
+  const auto type = type_resolution::AnalyseInferredType(
     *Type, {.Subject = meta.CaseCondition->InferType(sm, meta)}, sm, meta);
 
   // Flow-type the case condition (when it's a simple
   // identifier) so that the member-access bindings inside
-  // _MappedLet, and the branch's body, resolve against the
+  // its "let", and the branch's body, resolve against the
   // narrowed variant type (Pass[T] rather than the outer
   // declared type Res[T,E] for example).
   const auto cond_as_id = mapped_cond->To<IdentifierAst>();
   auto *const cond_sym = cond_as_id != nullptr ? sm.CurrentScope->FindVarSymbol(FromPtr(cond_as_id)) : nullptr;
-  _CondSymbol = cond_sym != nullptr ? cond_sym->SharedFromThis<VariableSymbol>() : nullptr;
-  const auto cond_ref = _CondSymbol != nullptr ? _CondSymbol->TypeRefIn(*sm.CurrentScope) : TypeRef();
-  if (_CondSymbol != nullptr and type_predicates::IsTypeVariant(cond_ref, *sm.CurrentScope)) {
-    const auto type_ref = TypeRef::Of(*Type, *sm.CurrentScope);
+  auto &flow = meta.Facts->Narrowed.Set(*this, {});
+  const auto cond_ref = cond_sym != nullptr ? cond_sym->TypeRefIn(*sm.CurrentScope) : TypeRef();
+  if (cond_sym != nullptr and type_predicates::IsTypeVariant(cond_ref, *sm.CurrentScope)) {
+    const auto type_ref = TypeRef::Of(*type, *sm.CurrentScope);
     RaiseIf<SppTypeMismatchError>(
       not type_compare::Assignable(cond_ref, type_ref, *sm.CurrentScope, *sm.CurrentScope),
-      ERR_ARGS(*meta.CaseCondition, *_CondSymbol->Type, *Type, *Type));
-    _FlowSymbol = MakeShared<VariableSymbol>(*_CondSymbol);
-    _FlowSymbol->LlvmInfo = _CondSymbol->LlvmInfo;
+      ERR_ARGS(*meta.CaseCondition, *cond_sym->Type, *type, *type));
+    flow = destructure_utils::NarrowSubject(cond_sym->SharedFromThis<VariableSymbol>(), type, *Type);
 
     // A view of the subject, held as the member it narrows to
     // ("regions::IsView", "o.<Some[T]>"): using the narrowed name
     // uses that part of the subject, which keeps owning it.
-    _FlowSymbol->Type = Type;
-    _FlowSymbol->Kind = VariableKind::FlowNarrowing;
-    _FlowSymbol->ViewRoot = _CondSymbol.get();
-    _FlowSymbol->ViewSteps = {type_members::VariantMemberStep(type_ref)};
-
-    if (Type->GetConvention() != nullptr) { _FlowSymbol->MemInfo->AstBorrowed = Type.get(); }
-    _DeclareFlowSymbol(sm);
+    flow.Narrowed->Kind = VariableKind::FlowNarrowing;
+    flow.Narrowed->ViewRoot = cond_sym;
+    flow.Narrowed->ViewSteps = {type_members::VariantMemberStep(type_ref)};
+    _DeclareFlowSymbol(sm, meta);
   }
 
   _AnalyseDestructure(*mapped_cond, sm, meta);
@@ -152,16 +148,17 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage8_CheckMemory(
   // The narrowed subject is declared here, before the
   // bindings (which may reuse its name: "is Some(val)"
   // on "val").
-  _DeclareFlowSymbol(sm);
-  CasePatternVariantDestructureAst::Stage8_CheckMemory(sm, meta);
+  _DeclareFlowSymbol(sm, meta);
+  Ast::Stage8_CheckMemory(sm, meta);
 }
 
-auto spp::asts::CasePatternVariantDestructureObjectAst::_LiveCondSymbol() const -> VariableSymbol const* {
+auto spp::asts::CasePatternVariantDestructureObjectAst::_LiveCondSymbol(
+  VariableSymbol const &subject) -> VariableSymbol const* {
   // Looked up in the scope the subject was declared in, not the
   // current one: this branch's own scope holds the narrowed symbol
   // under that same name.
-  auto const *const declared_in = _CondSymbol->ScopeDefinedIn;
-  return declared_in != nullptr ? declared_in->FindVarSymbol(FromPtr(_CondSymbol->Name.get())) : nullptr;
+  auto const *const declared_in = subject.ScopeDefinedIn;
+  return declared_in != nullptr ? declared_in->FindVarSymbol(FromPtr(subject.Name.get())) : nullptr;
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
@@ -176,7 +173,9 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
   // members live behind the discriminant, so the narrowed
   // bindings index from the payload buffer rather than from
   // the variant's base address.
-  if (_FlowSymbol and _CondSymbol) {
+  auto const &flow = meta.Facts->Narrowed.Of(*this);
+  if (flow.Narrowed != nullptr) {
+    auto &subject = *flow.Subject;
     // The subject's storage is read through the symbol the
     // scope holds now, not the one captured during analysis.
     // A second binding of the same name in the same scope
@@ -185,14 +184,14 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
     // names - so the captured one can be superseded and left
     // with none, which is what two "case" blocks over two
     // values both called "ip" used to crash on.
-    if (const auto live_sym = _LiveCondSymbol();
-      _CondSymbol->LlvmInfo->Alloca == nullptr and live_sym != nullptr and live_sym->LlvmInfo->Alloca != nullptr) {
-      _CondSymbol->LlvmInfo = live_sym->LlvmInfo;
+    if (const auto live_sym = _LiveCondSymbol(subject);
+      subject.LlvmInfo->Alloca == nullptr and live_sym != nullptr and live_sym->LlvmInfo->Alloca != nullptr) {
+      subject.LlvmInfo = live_sym->LlvmInfo;
     }
-    SPP_ASSERT(_CondSymbol->LlvmInfo->Alloca != nullptr);
+    SPP_ASSERT(subject.LlvmInfo->Alloca != nullptr);
 
-    codegen::NarrowFlowSymbol(*_FlowSymbol, *_CondSymbol, Type, *sm.CurrentScope, "case.pattern", ctx);
-    _DeclareFlowSymbol(sm);
+    codegen::NarrowFlowSymbol(*flow.Narrowed, subject, *sm.CurrentScope, "case.pattern", ctx);
+    _DeclareFlowSymbol(sm, meta);
   }
 
   return CasePatternVariantDestructureAst::Stage11_CodeGen(sm, meta, ctx);
@@ -203,15 +202,16 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::EvaluateCompTime(
   // The narrowed subject holds the subject's comptime value: it
   // was copied at stage 7, before the subject had one, and the
   // bindings read through it.
-  if (_FlowSymbol != nullptr and _CondSymbol != nullptr and _CondSymbol->ScopeDefinedIn != nullptr) {
-    const auto live_sym = _LiveCondSymbol();
-    const auto &value = live_sym != nullptr ? live_sym->CompTimeValue : _CondSymbol->CompTimeValue;
-    _FlowSymbol->CompTimeValue = AstClone(value);
+  auto const &flow = meta.Facts->Narrowed.Of(*this);
+  if (flow.Narrowed != nullptr and flow.Subject->ScopeDefinedIn != nullptr) {
+    const auto live_sym = _LiveCondSymbol(*flow.Subject);
+    const auto &value = live_sym != nullptr ? live_sym->CompTimeValue : flow.Subject->CompTimeValue;
+    flow.Narrowed->CompTimeValue = AstClone(value);
   }
 
   // Resolve the mapped "let"; the "case"'s plan checks the tags
   // and the literals.
-  _DeclareFlowSymbol(sm);
+  _DeclareFlowSymbol(sm, meta);
   CasePatternVariantDestructureAst::EvaluateCompTime(sm, meta);
 }
 
@@ -225,13 +225,14 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::ConvToVar(
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::_DeclareFlowSymbol(
-  ScopeManager &sm) const -> void {
+  ScopeManager &sm, CompilerMetaData const &meta) const -> void {
   // Every walk declares the narrowed subject where the pattern
   // is, as Stage 7 did: a binding of the same name after it
   // replaced it in the table, and the bindings' own values read
   // it (cleaned by scope endings).
-  if (_FlowSymbol != nullptr) {
-    sm.CurrentScope->AddVarSymbol(_FlowSymbol);
+  auto const &flow = meta.Facts->Narrowed.Of(*this);
+  if (flow.Narrowed != nullptr) {
+    sm.CurrentScope->AddVarSymbol(flow.Narrowed);
   }
 }
 

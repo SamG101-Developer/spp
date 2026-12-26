@@ -38,7 +38,6 @@ import spp.codegen.llvm_mangle;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
-import spp.utils.ice;
 import spp.utils.strings;
 import genex;
 import llvm;
@@ -134,7 +133,6 @@ auto spp::asts::ClassPrototypeAst::Clone() const -> Unique<Ast> {
   ast->FfiAnnotation = FfiAnnotation;
   ast->ConvAnnotation = ConvAnnotation;
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   ast->_ClsSymbol = _ClsSymbol;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
@@ -180,21 +178,13 @@ auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(
   // Create the class scope, which is the scope for the class
   // prototype.
   auto scope_name = ScopeTypeIdentifierName(Name);
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
-
-  // Run the generation steps for the annotations.
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   // Generate the symbols for the class prototype, and handle
   // generic parameters.
   _GenerateSymbols(sm);
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
   Impl->Stage2_GenTopLvlScopes(sm, meta);
-
-  // Move out of the class scope, as the class scope is now
-  // complete.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage3_GenTopLvlAliases(
@@ -202,24 +192,20 @@ auto spp::asts::ClassPrototypeAst::Stage3_GenTopLvlAliases(
   IMPORT_UTILS;
   // Register "Self" before any alias in the body is resolved,
   // so that one naming it has something to resolve to. A class's
-  // "Self" is its own scope, which is the scope just moved into.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  // "Self" is its own scope.
+  const auto _scope_guard = sm.Enter(*this);
   if (not Name->IsCompilerGeneratedType()) {
     self_type::AddSelfTypeSymbol(*sm.CurrentScope, FromPtr(sm.CurrentScope), Name->PosStart());
   }
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Qualify the types in the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
   Impl->Stage4_ResolveDeclarations(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
@@ -228,8 +214,7 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   using generate::common_types_precompiled::COPY;
 
   // Load the super scopes for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
 
@@ -257,15 +242,13 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   self_type::RegisterSelf(*Name, sm);
 
   Impl->Stage5_LoadSupScopes(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Pre-analyse semantics for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage6_PreAnalyseSemantics(sm, meta);
 
   // Check the type isn't recursive.
@@ -273,16 +256,13 @@ auto spp::asts::ClassPrototypeAst::Stage6_PreAnalyseSemantics(
   RaiseIf<SppRecursiveTypeError>(
     recursion != nullptr,
     ERR_ARGS(*this, *recursion));
-
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Analyse semantics for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
 
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
@@ -308,7 +288,6 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
     ERR_ARGS(*ConvAnnotation, "convention for an '!ffi' class", spp::utils::strings::ClosestMatch(ConvAnnotation->ConvName(), codegen::AbiNames(true))));
 
   Impl->Stage7_AnalyseSemantics(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
@@ -329,15 +308,17 @@ auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
   auto const *holder = static_cast<ClassAttributeAst const*>(nullptr);
   for (auto const &member : Impl->Members) {
     auto const *const attr = member->To<ClassAttributeAst>();
-    if (attr == nullptr or not type_predicates::DoesTypeNameAGnParam(*attr->Type, pointee_param, *sm.CurrentScope)) {
+    if (attr == nullptr
+      or not type_predicates::DoesTypeNameAGnParam(*attr->Type.Get(), pointee_param, *sm.CurrentScope)) {
       continue;
     }
-    if (holder != nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *attr->Type, "a second attribute holding the pointee")); }
+    RaiseIf<SppSmartPointerLayoutError>(
+      holder != nullptr, ERR_ARGS(annotation, *attr->Type.Written, "a second attribute holding the pointee"));
     holder = attr;
   }
   if (holder == nullptr) { Raise<SppSmartPointerLayoutError>(ERR_ARGS(annotation, *Name, "no attribute holding the pointee")); }
   // cppcheck-suppress nullPointerRedundantCheck
-  auto const &held = *holder->Type;
+  auto const &held = *holder->Type.Get();
   auto const *const part = held.LastTypePart();
   const auto args = part->GnArgGroup->GetTypeArgs();
   const auto is_non_null = held.GetConvention() == nullptr
@@ -352,24 +333,18 @@ auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
 auto spp::asts::ClassPrototypeAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check memory for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage8_CheckMemory(sm, meta);
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::ClassPrototypeAst::Stage10_PreCodeGen(
   ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate code for the class body.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   const auto cls_sym = sm.CurrentScope->LinkedTypeSymbol;
 
   // $ types are pre-set with a packed empty body.
-  if (Name->IsCompilerGeneratedType()) {
-    sm.MoveOutOfCurrentScope();
-    return nullptr;
-  }
+  if (Name->IsCompilerGeneratedType()) { return nullptr; }
 
   // If this is a raw generic class like Vec[T], then generate
   // the generic implementations.
@@ -380,18 +355,13 @@ auto spp::asts::ClassPrototypeAst::Stage10_PreCodeGen(
   }
 
   FillLlvmLayout(sm, *cls_sym, ctx);
-
-  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 
 auto spp::asts::ClassPrototypeAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Get the class symbol.
-  sm.MoveToNextScope();
-  // SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   Impl->Stage11_CodeGen(sm, meta, ctx);
-  sm.MoveOutOfCurrentScope();
   return nullptr;
 }
 
@@ -454,43 +424,6 @@ auto spp::asts::ClassPrototypeAst::_GenerateSymbols(
   symbol_1->IsConcrete = GnParamGroup->Params.empty();
 
   return _ClsSymbol.get();
-}
-
-/// Why a C struct cannot hold a value of "ref" as a field, or none if it can:
-/// a number, a pointer, a fixed array of those, or a class (or tuple) laid out
-/// the C way whose own fields it can hold. A generator lowers to a pointer, and
-/// a closure or variant to a struct, but C holds none of them.
-static auto FfiAttrProblem(
-  TypeRef const &ref, ScopeManager const &sm, spp::codegen::LlvmCtx const &ctx)
-  -> spp::Opt<spp::StrView> {
-  using namespace spp::analyse::utils;
-  auto const &scope = *sm.CurrentScope;
-  if (type_predicates::IsTypeVoid(ref, scope)) { return spp::Nullopt; }
-  if (type_predicates::IsTypeGenerator(ref, scope)) { return "a generator"; }
-  if (type_predicates::IsTypeFunction(ref, scope)) { return "a function"; }
-  if (type_predicates::IsTypeVariant(ref, scope)) { return "a variant"; }
-
-  const auto type = spp::codegen::GetLlvmTypeOf(ref.WithoutConvention(), ctx);
-  if (type_predicates::IsTypeArray(ref, scope)) {
-    return FfiAttrProblem(ref.Symbol->AsBound()->TypeArgRefs().front(), sm, ctx);
-  }
-  if (spp::codegen::IsCScalar(type)) { return spp::Nullopt; }
-
-  // A struct of two or more fields: a tuple is laid out the C way, and
-  // a class only if its convention is a foreign one. Either way its own
-  // fields have to be ones C can hold too.
-  auto const &sym = *ref.Symbol->AsBound();
-  const auto is_tuple = type_predicates::IsTypeTuple(ref, scope);
-  if (not is_tuple and not spp::codegen::AbiOf(sym).IsForeign()) { return "a class laid out the s++ way"; }
-  const auto fields = is_tuple
-    ? sym.TypeArgRefs()
-    : type_members::GetAllAttrs(sym)
-      | genex::views::transform([](auto const &attr) { return spp::get<1>(attr); })
-      | genex::to<spp::Vec>();
-  for (auto const &field : fields) {
-    if (const auto what = FfiAttrProblem(field, sm, ctx); what.has_value()) { return what; }
-  }
-  return spp::Nullopt;
 }
 
 auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
@@ -567,12 +500,25 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
   // a generic one's attributes are only known there.
   if (not is_tuple and FfiAnnotation != nullptr and genex::all_of(types, [](auto const &x) { return x != nullptr; })) {
     for (auto const &[name, attr_ref, attr_scope] : type_members::GetAllAttrs(type_sym)) {
-      if (const auto what = FfiAttrProblem(attr_ref, sm, ctx); what.has_value()) {
+      if (const auto what = codegen::CTypeProblem(attr_ref, true, sm, ctx); what.has_value()) {
         const auto attr = type_members::AttrAstOf(*attr_scope, *name);
         Raise<SppFfiAttributeTypeError>(
-          ERR_ARGS(*FfiAnnotation, attr != nullptr ? static_cast<Ast const&>(*attr->Type) : *Name, *what));
+          ERR_ARGS(*FfiAnnotation, attr != nullptr ? static_cast<Ast const&>(*attr->Type.Written) : *Name, *what));
       }
     }
+  }
+
+  // A transparent one stands for its one field, which C has to pass as a scalar:
+  // a number, a pointer, or another transparent class.
+  if (not is_tuple and codegen::IsTransparent(type_sym)) {
+    const auto attrs = type_members::GetAllAttrs(type_sym);
+    RaiseIf<SppFfiTransparentError>(
+      attrs.size() != 1, ERR_ARGS(*FfiAnnotation, *Name, "a class without exactly one attribute"));
+    auto const &attr_ref = spp::get<1>(attrs.front());
+    const auto is_scalar = types.front() == nullptr or not types.front()->isAggregateType()
+      or codegen::IsTransparent(attr_ref);
+    RaiseIf<SppFfiTransparentError>(
+      not is_scalar, ERR_ARGS(*FfiAnnotation, *Name, "a class whose attribute is not a c scalar"));
   }
 
   // If there are any generic types present (llvm_type is nullptr),
@@ -583,6 +529,10 @@ auto spp::asts::ClassPrototypeAst::FillLlvmLayout(
     auto const &abi = is_tuple ? codegen::GetCAbi() : codegen::AbiOf(*type_sym.AsBound());
     abi.LayOutStruct(*llvm::cast<llvm::StructType>(lt), types, *type_sym.LlvmInfo, ctx);
   }
+}
+
+auto spp::asts::ClassPrototypeAst::_ScopeSlot() -> Scope** {
+  return &_Scope;
 }
 
 SPP_MOD_END

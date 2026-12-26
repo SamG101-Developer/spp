@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
@@ -21,6 +22,7 @@ import spp.asts.function_call_argument_keyword_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
+import spp.asts.operand_ref_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_deref_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
@@ -50,7 +52,6 @@ namespace spp::asts {
   static thread_local auto pack_elements = spp::Map<spp::utils::InternedId, std::size_t>();
 }
 
-
 SPP_MOD_BEGIN
 spp::asts::PackElementCloneGuard::PackElementCloneGuard(
   Map<spp::utils::InternedId, std::size_t> packs) :
@@ -62,20 +63,15 @@ spp::asts::PostfixExpressionAst::PostfixExpressionAst(
   decltype(Op) &&op) :
   Lhs(std::move(lhs)),
   Op(std::move(op)) {
-  //
-  Source.CachedInference = nullptr;
-  if (Op != nullptr) { Op->Lhs = Lhs.get(); }
+  if (Op != nullptr) { Op->Lhs = &Operand(); }
 }
 
 spp::asts::PostfixExpressionAst::~PostfixExpressionAst() = default;
 
 auto spp::asts::PostfixExpressionAst::NewOverAnalysedLhs(
   decltype(Lhs) &&lhs, decltype(Op) &&op) -> Unique<PostfixExpressionAst> {
-  // The lhs is a clone of an analysed operand, so it carries its
-  // analysis; analysing it again would open its scopes twice.
-  auto out = MakeUnique<PostfixExpressionAst>(std::move(lhs), std::move(op));
-  out->_LhsAnalysed = true;
-  return out;
+  OperandRefAst::Share(lhs);
+  return MakeUnique<PostfixExpressionAst>(std::move(lhs), std::move(op));
 }
 
 auto spp::asts::PostfixExpressionAst::PosStart() const -> std::size_t {
@@ -105,15 +101,30 @@ auto spp::asts::PostfixExpressionAst::Clone() const -> Unique<Ast> {
   auto ast = MakeUnique<PostfixExpressionAst>(
     AstClone(Lhs),
     AstClone(Op));
-  ast->_LhsAnalysed = _LhsAnalysed;
+  ast->_LhsType = AstCloneShared(_LhsType);
   return ast;
 }
 
 auto spp::asts::PostfixExpressionAst::ToString() const -> Str {
+  // A type as it resolved, not as written: a comp value no identity
+  // names is told apart by this ("RecordedOpaque"), and two modules
+  // can each have an "A".
   SPP_STRING_START;
-  SPP_STRING_APPEND(Lhs);
+  SPP_STRING_APPEND((&Operand()));
   SPP_STRING_APPEND(Op);
   SPP_STRING_END;
+}
+
+auto spp::asts::PostfixExpressionAst::Operand() const -> ExpressionAst& {
+  return _LhsType != nullptr ? static_cast<ExpressionAst&>(*_LhsType) : *Lhs;
+}
+
+auto spp::asts::PostfixExpressionAst::IsReceiverLeftToCall() const -> bool {
+  return _LhsType == nullptr and Lhs->To<TypeAst>() != nullptr;
+}
+
+auto spp::asts::PostfixExpressionAst::InferReceiverAs(Shared<TypeAst> type) -> void {
+  _LhsType = std::move(type);
 }
 
 auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
@@ -122,39 +133,36 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
 
   // An operator that rebuilds its operand ("?" into a "case")
-  // get a copy of it as written, and owns every analysis of
-  // it.
+  // reads it as written, and owns every analysis of it.
   if (Op->RebuildsOperand()) {
     const auto _meta_guard = MetaGuard(meta);
-    Op->Lhs = Lhs.get();
-    Op->WrittenOperand = AstClone(Lhs);
+    Op->Lhs = &Operand();
     Op->Stage7_AnalyseSemantics(sm, meta);
     return;
   }
 
-  // A type left-hand side is moved into a shared pointer: a "TypeAst" needs "shared_from_this".
+  // A type is resolved from a copy, so it stays as written; one analysed again goes on from what it resolved to.
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.ReturnTypeOverloadResolverType = nullptr;
-    if (Lhs->To<TypeAst>() != nullptr) {
-      auto temp_lhs = Shared<TypeAst>(Lhs.release()->As<TypeAst>());
+    if (auto const *const written = Lhs->To<TypeAst>(); written != nullptr) {
+      const auto from = _LhsType != nullptr ? _LhsType : AstCloneShared(written);
 
       // A call's static receiver written without the arguments it needs ("Vec" in "Vec::from(&[1, 2])") is left for
       // the call, which has the arguments to infer it from ("InferTemplateReceiver"), and analyses this again.
       auto *const access = Op->To<PostfixExpressionOperatorStaticMemberAccessAst>();
+      if (access != nullptr and written->IsSelfType()) { access->MarkWrittenOnSelf(); }
       try {
-        temp_lhs = type_resolution::AnalyseWrittenType(*temp_lhs, sm, meta);
+        _LhsType = type_resolution::AnalyseWrittenType(*from, sm, meta);
       }
       catch (SppGenericParameterNotInferredError const &) {
-        if (access == nullptr or not access->IsCalleeOfCall() or not temp_lhs->LastTypePart()->GnArgGroup->Args.empty()) {
+        if (access == nullptr or not access->IsCalleeOfCall() or access->IsCalleeOfFold()
+          or not from->LastTypePart()->GnArgGroup->Args.empty()) {
           throw;
         }
-        access->LeaveReceiverToCall(true);
-        Lhs = AstClone(temp_lhs);
+        _LhsType = nullptr;
         return;
       }
-      if (access != nullptr) { access->LeaveReceiverToCall(false); }
-      Lhs = AstClone(temp_lhs); // Todo: std::move here once shared pointers are removed
     }
     else {
       // A deref under a member access is not a use of the whole
@@ -167,12 +175,12 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
       // Standard analysis of the lhs (which is not a type), and
       // checking that the lhs is a valid form of primary expression.
       // An element of a pack ("xs.0") names the pack whole, as a spread does.
-      if (not _LhsAnalysed) {
+      if (Lhs->To<OperandRefAst>() == nullptr) {
         // A static access called ("Vec::from(..)") may leave its receiver for the call (see above).
-        if (auto const *const call = Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr and call->Fold == nullptr) {
+        if (auto const *const call = Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
           if (auto *const callee = Lhs->To<PostfixExpressionAst>(); callee != nullptr) {
             if (auto *const callee_access = callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>()) {
-              callee_access->MarkCalleeOfCall();
+              callee_access->MarkCalleeOfCall(true, call->Fold != nullptr);
             }
           }
         }
@@ -188,13 +196,14 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
             and Lhs->To<IdentifierAst>() != nullptr);
         Lhs->Stage7_AnalyseSemantics(sm, meta);
         common_errors::RequirePrimary(*Lhs, sm, {.AllowTypeAst = true});
+        OperandRefAst::Share(Lhs);
       }
     }
   }
 
   // Re-attach the meta info, as it is targeting the lhs.
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = Lhs.get();
+  Op->Lhs = &Operand();
   Op->Stage7_AnalyseSemantics(sm, meta);
 
   // Use the hook to record information for the resolution and
@@ -220,9 +229,9 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   // method call (or "x[i]", "x.await", "x.res()", which map to
   // one) as its "self" argument, rather than as a use of its own
   // here, and a "?" through the "case" it was rebuilt into.
-  if (Op->WalksOperand()) {
+  if (Op->WalksOperand(meta)) {
     const auto _meta_guard = MetaGuard(meta);
-    Op->Lhs = Lhs.get();
+    Op->Lhs = &Operand();
     Op->Stage8_CheckMemory(sm, meta);
     return;
   }
@@ -230,7 +239,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   // A member read off another member's value ("mk().a.b") leaves the inner read no end of a chain.
   auto const *const field = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
   if (auto *const inner = field != nullptr ? _InnerFieldRead() : nullptr; inner != nullptr) {
-    inner->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->ReadOnwards = true;
+    meta.Facts->ReadOnwards.Mark(*inner->Op);
   }
 
   // A dereference copies out of the borrow its lhs produced, so the value this expression is being assigned to holds
@@ -244,10 +253,10 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
     if (Lhs != nullptr) { Lhs->Stage8_CheckMemory(sm, meta); }
   }
 
-  if (field != nullptr and not field->ReadOnwards) { _TakeFieldsOffTemporary(sm, meta); }
+  if (field != nullptr and not meta.Facts->ReadOnwards.Has(*field)) { _TakeFieldsOffTemporary(sm, meta); }
 
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = Lhs.get();
+  Op->Lhs = &Operand();
   if (Lhs->To<IdentifierAst>() != nullptr) {
     // Validate the receiver is usable (not moved-out / inconsistent) before applying the operator, but do not treat
     // it as a move: accessing a member/deref/etc reads or borrows the receiver, it never consumes it.
@@ -274,8 +283,7 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
   auto path = Vec<regions::PlaceStep>();
   auto *first = this;
   for (auto *at = this; at != nullptr; at = at->_InnerFieldRead()) {
-    auto *const read = at->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
-    read->DropsReceiverRest = Nullopt;
+    auto const *const read = at->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
     path.insert(path.begin(), regions::PlaceStep{.Name = read->Name->NameId()});
     first = at;
   }
@@ -284,37 +292,36 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
   // statement ends: less the path if the value read here is moved out, all of
   // it if it is a copy or only borrowed ("ReadByBorrow"). The path leaves a hole in every value it runs through,
   // which is E106 for one with its own "drop", as for a named value.
-  if (not drop_utils::IsTemporary(*first->Lhs, sm, meta)) { return; }
+  if (not drop_utils::IsTemporary(first->Operand(), sm, meta)) { return; }
 
   // Reached by forwarding ("mk().n", "n" a field of what "mk()" forwards to), the read is through the borrow the
   // forwarding call hands back: nothing is taken off the temporary, which that call borrows as its "self", and drops
   // as any temporary argument it borrows.
   auto const *const first_read = first->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>();
-  if (auto *const fwd_call = first_read->GetFwdReceiver(); fwd_call != nullptr) {
+  if (auto *const fwd_call = first_read->GetFwdReceiver(meta); fwd_call != nullptr) {
     if (auto const *const call = fwd_call->Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
-      for (auto *const arg : call->FnArgGroup->GetKeywordArgs()) {
-        if (arg->Name->Val == "self") { arg->DropsTemporary = true; }
+      for (auto *const arg : call->Passed().GetKeywordArgs()) {
+        if (arg->Name->Val == "self") { meta.Facts->BorrowedTemporaries.Mark(*arg); }
       }
     }
     return;
   }
-  auto &rest = first->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->DropsReceiverRest;
-  const auto read_by_borrow = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->ReadByBorrow;
-  if (read_by_borrow or not InferTypeRef(sm, meta).IsMoveOnly()) {
-    rest = Vec<Vec<spp::utils::InternedId>>();
+  auto &rests = meta.Facts->ReceiverRests;
+  if (meta.Facts->ReadByBorrow.Has(*Op) or not InferTypeRef(sm, meta).IsMoveOnly()) {
+    rests.Set(*first->Op, {});
     return;
   }
-  rest = Vec<Vec<spp::utils::InternedId>>{path | genex::views::transform(&regions::PlaceStep::Name) | genex::to<Vec>()};
+  rests.Set(*first->Op, {path | genex::views::transform(&regions::PlaceStep::Name) | genex::to<Vec>()});
   const auto field_name = Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>()->Name;
   drop_utils::RaiseIfPathStrandsDestructor(
-    first->Lhs->InferTypeRef(sm, meta).WithoutConvention(), path, *field_name, *this, sm, meta);
+    first->Operand().InferTypeRef(sm, meta).WithoutConvention(), path, *field_name, *this, sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = Lhs.get();
+  Op->Lhs = &Operand();
   const auto ret_val = Op->Stage11_CodeGen(sm, meta, ctx);
   return ret_val;
 }
@@ -323,33 +330,29 @@ auto spp::asts::PostfixExpressionAst::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = Lhs.get();
+  Op->Lhs = &Operand();
   Op->EvaluateCompTime(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // Check cache.
-  // if (Source.CachedInference != nullptr) { return Source.CachedInference; }
-
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = Lhs.get();
-  auto x = Op->InferType(sm, meta);
-  return x;
+  Op->Lhs = &Operand();
+  return Op->InferType(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = Lhs.get();
+  Op->Lhs = &Operand();
   return Op->InferTypeRef(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::ExprParts() const -> Vec<IdentifierAst*> {
   // Recursively search the lhs, and add the rhs if it
   // exists.
-  auto lhs_parts = Lhs->ExprParts();
+  auto lhs_parts = Operand().ExprParts();
   auto rhs_parts = Op->ExprParts();
   if (not rhs_parts.empty()) {
     lhs_parts.append_range(genex::views::move(rhs_parts));
@@ -364,17 +367,8 @@ auto spp::asts::PostfixExpressionAst::ReadExpr(
   // and the operator carries whatever a call, an index or
   // a slice was given.
   return MakeShared<PostfixExpressionAst>(
-    AstClone(Lhs->ReadExpr(sub)),
+    AstClone(Operand().ReadExpr(sub)),
     Op->ReadExpr(sub));
-}
-
-auto spp::asts::PostfixExpressionAst::IsAllowedInDefault() const -> bool {
-  // Check both the lhs and the postfix op on this ast.
-  // Leaving the nullptr guards in because there is some
-  // std::move(ast) for postfix iirc.
-  return
-    (Lhs == nullptr or Lhs->IsAllowedInDefault()) and
-    (Op == nullptr or Op->IsAllowedInDefault());
 }
 
 SPP_MOD_END

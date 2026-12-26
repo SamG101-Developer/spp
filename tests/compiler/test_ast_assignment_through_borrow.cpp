@@ -114,3 +114,114 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     g(&mut n)
   }
 )");
+
+// What a write goes through is checked as it is anywhere else: it was not, so each of these compiled, and the moves
+// were double frees.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_invalid_write_through_an_index_of_an_immutable,
+  SppInvalidMutationError, R"(
+  fun f() -> Void {
+    let v = Vec[S32]::from(&[1, 2])
+    v[mut 0_uz]@ = 3
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_invalid_write_through_a_call_on_an_immutable,
+  SppInvalidMutationError, R"(
+  fun f() -> Void {
+    let v = Vec[S32]::from(&[1, 2])
+    v.index_mut(0_uz)@ = 3
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_invalid_write_through_an_index_of_a_moved_value,
+  SppUninitializedMemoryUseError, R"(
+  fun f() -> Void {
+    let mut v = Vec[S32]::from(&[1, 2])
+    std::mem::ops::drop(v)
+    v[mut 0_uz]@ = 3
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_invalid_use_of_what_a_written_index_moved,
+  SppUninitializedMemoryUseError, R"(
+  fun take(v: Vec[S32]) -> USize { ret 0_uz }
+
+  fun f() -> Void {
+    let mut v = Vec[S32]::from(&[1, 2])
+    let w = Vec[S32]::from(&[1])
+    v[mut take(w)]@ = 3
+    let n = w.len()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_invalid_attribute_write_through_an_index_of_an_immutable,
+  SppInvalidMutationError, R"(
+  cls P { !public a: S32 }
+
+  fun f() -> Void {
+    let v = Vec[P]::new()
+    v[mut 0_uz].a = 3
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_invalid_attribute_write_through_an_immutable_index,
+  SppInvalidMutationError, R"(
+  cls P { !public a: S32 }
+
+  fun f() -> Void {
+    let mut v = Vec[P]::new()
+    v[0_uz].a = 3
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_invalid_attribute_write_through_an_index_of_a_moved_value,
+  SppUninitializedMemoryUseError, R"(
+  cls P { !public a: S32 }
+
+  fun f() -> Void {
+    let mut v = Vec[P]::new()
+    std::mem::ops::drop(v)
+    v[mut 0_uz].a = 3
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_invalid_move_in_a_loop_by_a_written_index,
+  SppInconsistentlyInitializedMemoryUseError, R"(
+  fun take(v: Vec[S32]) -> USize { ret 0_uz }
+
+  fun f(a: Bool) -> Void {
+    let mut v = Vec[S32]::from(&[1, 2])
+    let w = Vec[S32]::from(&[1])
+    loop a { v[mut take(w)]@ = 3 }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AssignmentThroughBorrowAst,
+  test_valid_writes_through_computed_borrows, R"(
+  cls P { !public a: S32 }
+
+  fun f(v: &mut Vec[P], n: &mut Vec[S32], i: &Vec[USize]) -> Void {
+    v[mut 0_uz].a = 3
+    v[mut 0_uz]@ = P(a=4)
+    n[mut i[0_uz]@]@ = n[0_uz]@ + 4
+    n[mut 0_uz]@, n[mut 1_uz]@ = n[1_uz]@, n[0_uz]@
+    n.index_mut(0_uz)@ += 1
+  }
+)");

@@ -168,10 +168,9 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestExpressionGenericSubstitution,
-  test_invalid_async_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_async_default, R"(
   cls Wrap[T] { }
 
   fun make[T]() -> Wrap[T] {

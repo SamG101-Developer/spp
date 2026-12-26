@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.codegen.llvm_fn;
+import spp.codegen.llvm_abi_signature;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
@@ -30,6 +31,9 @@ SPP_EXP_CLS struct spp::codegen::FnParamAttrs {
 /// one-place update mechanism too.
 SPP_EXP_CLS struct spp::codegen::LlvmFnWrapper {
   llvm::Function *Target;
+
+  /// How its convention passes and returns its values ("EmitAbiCall").
+  AbiSignature Signature;
 };
 
 namespace spp::codegen {
@@ -44,7 +48,7 @@ namespace spp::codegen {
 
   /// The llvm function of "proto" (a call's target, a "drop", a function used as a value), in the module being
   /// emitted. One nothing has declared yet (an instance only codegen reaches) is declared first, into the module that
-  /// owns its definition, from the scope its signature is read in ("GetDeclarationScope"). Ices if it cannot be.
+  /// owns its definition, from its own scope. Ices if it cannot be.
   SPP_EXP_FUN auto FnOf(
     asts::FunctionPrototypeAst &proto, ScopeManager const &sm, LlvmCtx &ctx) -> llvm::Function*;
 
@@ -66,11 +70,12 @@ namespace spp::codegen {
   /// "{ fn_ptr, env_ptr }" that a closure is for the unified functional type.
   /// The pointer is to a thunk rather than to "target", as a call through the
   /// pair passes the environment first, and a plain function doesn't have a
-  /// parameter for it. The thunk is emitted once per module and function type,
-  /// and reused after that.
+  /// parameter for it. It takes and returns the S++ values, whatever "target"'s
+  /// own convention, as the call through the pair does. The thunk is emitted
+  /// once per module and function type, and reused after that.
   SPP_EXP_FUN auto BuildFnValue(
-    llvm::Function const &target, TypeRef const &fn_sup,
-    LlvmCtx const &ctx) -> llvm::Constant*;
+    LlvmFnWrapper const &target, TypeRef const &fn_sup,
+    LlvmCtx &ctx) -> llvm::Constant*;
 
   /// The runtime's "sppc_malloc" ("ptr(usize)") and "sppc_free" ("void(ptr)"), declared into the module being emitted:
   /// what a closure's heap environment and a coroutine's frame are allocated and freed with.

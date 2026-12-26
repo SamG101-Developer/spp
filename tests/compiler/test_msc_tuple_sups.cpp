@@ -425,3 +425,35 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let t = (1, T())
   }
 )");
+
+// A pack named in its own constraint ("..Ts: Add[Ts]") on a sup block: every
+// pair adds. The default "Ret=Self" is each element, not the block's "Tup[Ts]"
+// (which left the block unattached, E26 on "total").
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTupleSuperimpositions,
+  test_tuple_superimposition_pairwise_pack_constraint_satisfied, R"(
+  sup [..Ts: std::ops::add::Add[Ts]] Tup[Ts] {
+    !public fun total(&self) -> Void { }
+  }
+
+  fun f() -> Void {
+    let t = (1_s32, 2_s32)
+    t.total()
+  }
+)");
+
+// "S32" adds an "S32" and "U8" a "U8", but neither the other: the pair breaks it
+// ("TypeBindingsMeetConstraints" checks every pair, as a call does).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTupleSuperimpositions,
+  test_tuple_superimposition_pairwise_pack_constraint_unsatisfied_by_a_pair,
+  SppIdentifierUnknownError, R"(
+  sup [..Ts: std::ops::add::Add[Ts]] Tup[Ts] {
+    !public fun total(&self) -> Void { }
+  }
+
+  fun f() -> Void {
+    let t = (1_s32, 2_u8)
+    t.total()
+  }
+)");

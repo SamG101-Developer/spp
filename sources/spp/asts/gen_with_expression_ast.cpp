@@ -6,6 +6,8 @@ module spp.asts.gen_with_expression_ast;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.utils.body_facts;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_resolution;
@@ -49,7 +51,6 @@ spp::asts::GenWithExpressionAst::GenWithExpressionAst(
     this->TokGen, SppTokenType::KW_GEN, "gen");
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
     this->TokWith, SppTokenType::KW_WITH, "with");
-  Source.OriginalPosEnd = Expr ? Expr->PosEnd() : TokWith->PosEnd();
 }
 
 spp::asts::GenWithExpressionAst::~GenWithExpressionAst() = default;
@@ -60,8 +61,8 @@ auto spp::asts::GenWithExpressionAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::GenWithExpressionAst::PosEnd() const -> std::size_t {
-  // Use the expression, or where it ended once it was moved.
-  return Expr ? Expr->PosEnd() : Source.OriginalPosEnd;
+  // Use the expression.
+  return Expr->PosEnd();
 }
 
 auto spp::asts::GenWithExpressionAst::Clone() const -> Unique<Ast> {
@@ -74,10 +75,6 @@ auto spp::asts::GenWithExpressionAst::Clone() const -> Unique<Ast> {
 
 auto spp::asts::GenWithExpressionAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (_MappedLoop != nullptr) {
-    SPP_STRING_APPEND(_MappedLoop);
-    SPP_STRING_END;
-  }
   SPP_STRING_APPEND(TokGen).append(" ");
   SPP_STRING_APPEND(TokWith).append(" ");
   SPP_STRING_APPEND(Expr);
@@ -87,6 +84,8 @@ auto spp::asts::GenWithExpressionAst::ToString() const -> Str {
 auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
+
+  default_values::RequireNotInDefault(*this, sm, meta);
 
   // Check the enclosing function is a coroutine and not a
   // subroutine (kept explicit so the error points at this
@@ -109,31 +108,15 @@ auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
 
   auto loop_body = InnerScopeExpressionAst::NewEmpty();
   loop_body->Members.emplace_back(std::move(gen_expression));
-  _MappedLoop = MakeUnique<LoopIterableExpressionAst>(
-    nullptr, std::move(temp_var), nullptr, std::move(Expr), std::move(loop_body), nullptr);
+  const auto loop = MakeShared<LoopIterableExpressionAst>(
+    nullptr, std::move(temp_var), nullptr, AstClone(Expr), std::move(loop_body), nullptr);
 
   // Analyse the desugared loop. The inner "gen" populates the
   // enclosing coroutine's return type (for closures) and
   // type-checks the sub-generator's "Yield" against the enclosing
   // coroutine's "Yield".
-  _MappedLoop->Stage7_AnalyseSemantics(sm, meta);
-}
-
-auto spp::asts::GenWithExpressionAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward the memory check to the desugared loop (which
-  // checks the sub-generator expression and the inner "gen").
-  _MappedLoop->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::GenWithExpressionAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Generate the desugared loop, already built and analysed
-  // in Stage7 (its scope aligns with the walk here). As the
-  // "gen with" is parsed as a statement rather than a "gen"
-  // expression, there is never a return value. Use nullptr.
-  _MappedLoop->Stage11_CodeGen(sm, meta, ctx);
-  return nullptr;
+  meta.Facts->Lowered.Set(*this, {loop});
+  loop->Stage7_AnalyseSemantics(sm, meta);
 }
 
 SPP_MOD_END

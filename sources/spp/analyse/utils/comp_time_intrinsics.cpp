@@ -7,6 +7,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.type_members;
+import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.expression_ast;
@@ -23,6 +24,7 @@ import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_runtime_member_access_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
+import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_size;
 import spp.codegen.llvm_target;
@@ -286,7 +288,7 @@ auto spp::analyse::utils::comp_time_intrinsics::SetCompTimeAttrValue(
   // ("..old") so the rest of it is kept. The last attribute's
   // value is replaced, or added if it is missing.
   auto const *current = object;
-  auto current_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(object->Type.get()));
+  auto current_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(object->Type.Get().get()));
 
   // An argument added for "name" of "current_sym" fills that attribute ("AttrIndex"): a path names a field, so the name
   // is unique.
@@ -883,6 +885,20 @@ auto spp::analyse::utils::comp_time_intrinsics::ValueKeyOf(
   }
   if (const auto b = lit.To<BooleanLiteralAst>(); b != nullptr) { return CompKey::OfBool(b->CppVal()); }
   return Nullopt;
+}
+
+auto spp::analyse::utils::comp_time_intrinsics::ZeroKeyOf(
+  scopes::TypeRef const &type, scopes::Scope const &scope) -> Opt<scopes::CompKey> {
+  using scopes::CompKey;
+  using asts::generate::common_types_precompiled::SIZED_FLOAT;
+  using asts::generate::common_types_precompiled::SIZED_INTEGER;
+  if (type_predicates::IsTypeBool(type, scope)) { return CompKey::OfBool(false); }
+  if (not type.IsA(*SIZED_INTEGER, scope) and not type.IsA(*SIZED_FLOAT, scope)) { return Nullopt; }
+  const auto suffix = SizedNumericLiteralTypeName(FromPtr(type.Symbol));
+  if (suffix.empty()) { return Nullopt; }
+  return suffix.starts_with('f')
+    ? CompKey::OfFloat(spp::utils::numbers::IntToApFloat(0, suffix), suffix)
+    : CompKey::OfInt(*spp::utils::numbers::IntToApInt(0, suffix), suffix);
 }
 
 auto spp::analyse::utils::comp_time_intrinsics::LiteralOf(

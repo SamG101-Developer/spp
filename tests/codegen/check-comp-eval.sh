@@ -4,8 +4,9 @@
 # function is evaluated once through a "cmp" constant, then called at run time with another argument. Evaluating a
 # tuple, array or repeated array literal used to write its folded elements back into the body, so the run-time call
 # returned the compile-time call's values. A "cmp" object with a variant field ("Opt[S32]" given "Some(val=5)") is read
-# at run time too: its constant held the bare "Some" where the variant belongs, so the field read back as "None". The
-# unit tests only build, so that is only seen by running it.
+# at run time too: its constant held the bare "Some" where the variant belongs, so the field read back as "None". So
+# did a constant of a variant type held by a tuple constant ("(n, 1)", open bug 81). The unit tests only build, so that
+# is only seen by running it.
 #
 #   tests/codegen/check-comp-eval.sh [path/to/spp]
 
@@ -28,10 +29,21 @@ cls Holder {
 
 cmp h: Holder = Holder(o=Some(val=5), n=7)
 
+cmp o: Opt[S32] = Some(val=8)
+cmp in_tuple: (Opt[S32], S32) = (o, 1)
+cmp in_repeat: [Opt[S32]; 2_uz] = [o; 2_uz]
+
 fun show(v: S32) -> Void {
     let s = Str::from(v)
     std::console::println(&s)
     std::mem::ops::drop(s)
+}
+
+fun show_opt(v: Opt[S32]) -> Void {
+    case v of {
+        is Some(val) { show(val) }
+        else { show(-1) }
+    }
 }
 
 fun main() -> Void {
@@ -49,6 +61,12 @@ fun main() -> Void {
         else { show(-1) }
     }
     show(h.n)
+    let held = in_tuple
+    show_opt(held.0)
+    show(held.1)
+    let copies = in_repeat
+    show_opt(copies.0)
+    show_opt(copies.1)
 }
 SPP
 
@@ -61,6 +79,10 @@ read -r -d '' WANT <<'OUT'
 9
 5
 7
+8
+1
+8
+8
 OUT
 
 for mode in dev rel; do

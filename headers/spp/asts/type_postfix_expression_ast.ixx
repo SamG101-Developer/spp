@@ -40,9 +40,6 @@ SPP_EXP_CLS struct spp::asts::TypePostfixExpressionAst final : TypeAst {
 
   ~TypePostfixExpressionAst() override;
 
-  auto operator<=>(TypePostfixExpressionAst const &other) const -> Ordering;
-  auto operator==(TypePostfixExpressionAst const &other) const -> bool;
-
   SPP_ATTR_NODISCARD auto EqualsTypePostfixExpression(TypePostfixExpressionAst const &) const -> Ordering override;
 
   SPP_ATTR_NODISCARD auto Equals(const ExpressionAst &) const -> Ordering override;
@@ -63,11 +60,7 @@ SPP_EXP_CLS struct spp::asts::TypePostfixExpressionAst final : TypeAst {
 
   SPP_ATTR_NODISCARD auto LastTypePart() -> TypeIdentifierAst* override;
 
-
-
-
   SPP_ATTR_NODISCARD auto WithoutGns() const -> Shared<TypeAst> override;
-
 
 private:
   /// The nested type's symbol ("B" of "A::B"), found in the left-hand side's scope.

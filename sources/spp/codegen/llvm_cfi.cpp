@@ -36,6 +36,10 @@ namespace spp::codegen {
   /// destructor ("void(ptr env)"), which every closure shares.
   static auto CfiClosureEnvDropType() -> std::uint32_t;
 
+  /// The control-flow-integrity type of a "GenOnce" continuation ("void(ptr
+  /// buffer, i1 unwind)"), which every one shares.
+  static auto CfiOnceType() -> std::uint32_t;
+
   /// The control-flow-integrity type of a vtable slot's function, by the
   /// receiver-erased signature of the method it holds.
   static auto CfiDynSlotType(StrView signature) -> std::uint32_t;
@@ -78,6 +82,10 @@ auto spp::codegen::CfiClosureEnvDropType() -> std::uint32_t {
   return utils::strings::Fnv1a32("closure env drop");
 }
 
+auto spp::codegen::CfiOnceType() -> std::uint32_t {
+  return utils::strings::Fnv1a32("once continuation");
+}
+
 auto spp::codegen::CfiDynSlotType(const StrView signature) -> std::uint32_t {
   // Prefixed apart from any function type ("fn ...").
   return utils::strings::Fnv1a32("dyn " + Str(signature));
@@ -105,10 +113,22 @@ auto spp::codegen::TypeCfiFunctions(llvm::Module &llvm_mod) -> void {
     // "dyn" slot or a function type has "kCfiMd", which is the ramp's type, not its parts'. So a part is typed by its
     // edge first.
     auto type = static_cast<llvm::ConstantInt*>(nullptr);
+    // The edge is read off the name's end only, past its hash ("$h" and 16
+    // hex digits): the readable part before it spells comp values as
+    // written ('f["a.resume.b"]'). A "GenOnce" continuation is
+    // "<ramp>.resume.0".
     const auto name = fn.getName();
+    const auto hash_at = name.rfind("$h");
+    auto edge = hash_at == llvm::StringRef::npos ? name : name.substr(hash_at);
+    if (const auto dot = edge.rfind('.'); dot != llvm::StringRef::npos and dot + 1 < edge.size()
+      and edge.substr(dot + 1).find_first_not_of("0123456789") == llvm::StringRef::npos) {
+      edge = edge.take_front(dot);
+    }
     const auto coro = fn.getMetadata(kCfiCoroMd);
-    if (coro != nullptr and name.ends_with(".resume")) { type = CfiTypeAt(*coro, 0); }
-    else if (coro != nullptr and (name.ends_with(".destroy") or name.ends_with(".cleanup"))) { type = CfiTypeAt(*coro, 1); }
+    if (coro != nullptr and edge.ends_with(".resume")) { type = CfiTypeAt(*coro, 0); }
+    else if (coro != nullptr and (edge.ends_with(".destroy") or edge.ends_with(".cleanup"))) {
+      type = CfiTypeAt(*coro, 1);
+    }
     else if (const auto md = fn.getMetadata(kCfiMd)) { type = CfiTypeAt(*md, 0); }
     if (type != nullptr) {
       fn.setMetadata(llvm::LLVMContext::MD_kcfi_type, llvm::MDNode::get(ctx, llvm::ConstantAsMetadata::get(type)));
@@ -167,6 +187,17 @@ auto spp::codegen::StampCfiDynSlot(
 auto spp::codegen::CfiDynCallBundles(
   const StrView signature, LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
   return KcfiBundles(CfiDynSlotType(signature), ctx);
+}
+
+auto spp::codegen::StampCfiOnce(
+  llvm::Function &ramp) -> void {
+  // A ramp has no destroy part: both edges are the continuation.
+  ramp.setMetadata(kCfiCoroMd, CfiMd(ramp.getContext(), {CfiOnceType(), CfiOnceType()}));
+}
+
+auto spp::codegen::CfiOnceCallBundles(
+  LlvmCtx const &ctx) -> Vec<llvm::OperandBundleDef> {
+  return KcfiBundles(CfiOnceType(), ctx);
 }
 
 auto spp::codegen::StampCfiClosureEnvDrop(

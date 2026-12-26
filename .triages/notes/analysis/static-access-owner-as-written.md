@@ -1,0 +1,18 @@
+---
+name: static-access-owner-as-written
+description: "PostfixExpressionAst::Lhs keeps the A of A::f as written; read Operand() for what it resolved to; ToString prints the resolved one, as opaque comp keys are spellings"
+updated: 2026-12-24
+---
+
+A type on the left of a postfix expression (`A::f`, `Self::n`, a zero type's `None.m()`) stays as written in
+`PostfixExpressionAst::Lhs`. What it resolved to is `Operand()`, which is `Lhs` itself for a value or before analysis.
+
+- Code asking what the owner *is* reads `Operand()`; `Lhs->To<TypeAst>()` only says a type was written there.
+- `ToString` prints `Operand()`, not `Lhs`.
+
+**Why:** `Scope::RecordedOpaque` keys a comp value no identity names (`A::f()`) by its `ToString`. Printed as written,
+two modules' different `A`s would be one value, and so one type.
+
+**How to apply:** before making any expression print as written, check whether it can be part of a comp key.
+
+Related: [[declared-type]], [[static-call-receiver-inference]].

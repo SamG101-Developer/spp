@@ -13,7 +13,6 @@ import std;
 
 use_common(PostfixExpressionAst);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionOperatorAst);
 use(spp::asts, struct PackElementCloneGuard);
@@ -24,16 +23,13 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionAst);
 
-  /// The base expression the postfix operation is applied to.
+  /// The base expression the postfix operation is applied to. A type
+  /// ("A" in "A::f") stays as written: read "Operand".
   Unique<ExpressionAst> Lhs;
 
   /// The postfix operator, indicating the type of operation
   /// being performed.
   Unique<PostfixExpressionOperatorAst> Op;
-
-  struct {
-    mutable Shared<TypeAst> CachedInference;
-  } Source;
 
   PostfixExpressionAst(
     decltype(Lhs) &&lhs,
@@ -41,12 +37,23 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
 
   ~PostfixExpressionAst() override;
 
-  /// A postfix expression over @c lhs that is analysed already:
-  /// an operator mapped to a call over its operand
-  /// ("x.await", "x[i]") builds the call over a clone of it,
-  /// which a second analysis would open the scopes of again.
+  /// A postfix expression over "lhs" that is analysed already, so
+  /// held by reference ("OperandRefAst"): an operator mapped to a
+  /// call over its operand ("x.await", "x[i]") builds one.
   static auto NewOverAnalysedLhs(
     decltype(Lhs) &&lhs, decltype(Op) &&op) -> Unique<PostfixExpressionAst>;
+
+  /// What the operator applies to: the type a type "Lhs" names, once
+  /// it is resolved, and "Lhs" itself for anything else.
+  SPP_ATTR_NODISCARD auto Operand() const -> ExpressionAst&;
+
+  /// Whether "Lhs" is a generic class analysed without the arguments it
+  /// needs ("Vec" in "Vec::from(..)"), left for the call to infer.
+  SPP_ATTR_NODISCARD auto IsReceiverLeftToCall() const -> bool;
+
+  /// Take the type the call inferred for it, to be analysed again as if
+  /// it had been written.
+  auto InferReceiverAs(Shared<TypeAst> type) -> void;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -68,18 +75,16 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
 private:
-  /// Set by "NewOverAnalysedLhs": stage 7 does not analyse "Lhs".
-  bool _LhsAnalysed = false;
+  /// The type a type "Lhs" resolved to ("Operand").
+  Shared<TypeAst> _LhsType;
 
   /// "Lhs", when it is itself a field read ("x.a" in "x.a.b").
   SPP_ATTR_NODISCARD auto _InnerFieldRead() const -> PostfixExpressionAst*;
 
   /// Stage 8 for the field read ending a chain ("mk().a.b"): a chain
   /// starting at a temporary drops the rest of it as the statement ends,
-  /// less what is moved out ("DropsReceiverRest" on the first read).
+  /// less what is moved out ("BodyFacts::ReceiverRests", on the first).
   auto _TakeFieldsOffTemporary(ScopeManager &sm, CompilerMetaData &meta) -> void;
 };
 

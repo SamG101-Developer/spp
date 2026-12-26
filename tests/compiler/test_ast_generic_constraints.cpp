@@ -695,3 +695,150 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let k: Opt[S32] = g(&Mk())
   }
 )");
+
+// A variant pattern's member that breaks a constraint is not the one taken: the next member is tried. Constraints
+// moved to the end of the match (2026-12-21), so the first member of the right shape won, and "T" bound to
+// "Vec[S32]" failed "Copy" (E78), or the wrong "T" was inferred (E71).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_variant_member_breaking_a_constraint_is_skipped, R"(
+  fun f[T: std::copy::Copy](x: T or Vec[T]) -> Void { }
+
+  fun test_fn() -> Void {
+    f(Vec[S32]::new())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_variant_member_breaking_a_constraint_is_skipped_for_inference, R"(
+  fun g[T: std::copy::Copy](x: T or Vec[T], y: T) -> Void { }
+
+  fun test_fn() -> Void {
+    g(Vec[S32]::new(), 1_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_variant_member_breaking_a_constraint_is_skipped_beside_a_pack, R"(
+  fun f[T: std::copy::Copy, ..Rest](x: T or Rest) -> Void { }
+
+  fun test_fn() -> Void {
+    let v: Str or U8 = 1_u8
+    f(v)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_variant_member_meeting_a_constraint_directly, R"(
+  fun f[T: std::copy::Copy](x: T or Vec[T]) -> Void { }
+
+  fun test_fn() -> Void {
+    f(1_s32)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstGenericConstraints,
+  test_invalid_no_variant_member_meets_a_constraint,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun f[T: std::copy::Copy](x: T or Vec[T]) -> Void { }
+
+  fun test_fn() -> Void {
+    f(Vec[Str]::new())
+  }
+)");
+
+// A default "Self" in a constraint ("Ret=Self" of "Add[T]") is the type that
+// implements it, "T": not the enclosing sup block's type, which "Self" is
+// there ("S32: Add[Rhs=S32, Ret=Box[S32]]" failed, E51/E78 on the call).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_sup_constraint_with_a_default_self_is_the_implementer, R"(
+  cls Box[T] {
+    val: T
+  }
+
+  sup [T: std::ops::add::Add[T]] Box[T] {
+    !public fun total(&self) -> Void { }
+  }
+
+  fun f(b: Box[S32]) -> Void {
+    b.total()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestAstGenericConstraints,
+  test_invalid_sup_constraint_with_a_default_self_unmet,
+  SppIdentifierUnknownError, R"(
+  cls Box[T] {
+    val: T
+  }
+
+  sup [T: std::ops::add::Add[T]] Box[T] {
+    !public fun total(&self) -> Void { }
+  }
+
+  fun f(b: Box[Bool]) -> Void {
+    b.total()
+  }
+)");
+
+// Outside a sup block there is no enclosing "Self": the default's is the
+// implementer here too.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_free_function_constraint_with_a_default_self_is_the_implementer, R"(
+  fun total[T: std::ops::add::Add[T]](a: T) -> Void { }
+
+  fun f() -> Void {
+    total(1_s32)
+  }
+)");
+
+// Both defaults "Self" ("T: Add" is "Add[Rhs=Self, Ret=Self]"), as std's
+// "Complex" is constrained.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  test_valid_sup_constraint_with_only_default_selves, R"(
+  cls Box[T] {
+    val: T
+  }
+
+  sup [T: std::ops::add::Add] Box[T] {
+    !public fun total(&self) -> Void { }
+  }
+
+  fun f(b: Box[S32]) -> Void {
+    b.total()
+  }
+)");
+
+// Todo (red): a "Self" written in a sup block's constraint is the block's type
+// ("Box[S32]" here), but it is keyed open, as a default's is, so it is read as
+// the implementer ("S32: Like[S32]") and the block never attaches (E26). It
+// needs resolving to the enclosing type where the constraint is analysed
+// ("GenericParameterTypeConstraintsAst"); doing that with "SubstituteSelf"
+// there made std E109 on "Ord[Rhs=Self]".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestAstGenericConstraints,
+  DISABLED_test_valid_sup_constraint_with_a_written_self_is_the_enclosing_type, R"(
+  cls Box[T] {
+    val: T
+  }
+
+  cls Like[U] { }
+
+  sup S32 ext Like[Box[S32]] { }
+
+  sup [T: Like[Self]] Box[T] {
+    !public fun like(&self) -> Void { }
+  }
+
+  fun f(b: Box[S32]) -> Void {
+    b.like()
+  }
+)");

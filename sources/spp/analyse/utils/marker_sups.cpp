@@ -243,6 +243,15 @@ auto spp::analyse::utils::marker_sups::FindGenSup(
   return generator_candidates[0];
 }
 
+auto spp::analyse::utils::marker_sups::GenSupOf(
+  TypeRef const &ref, Scope const &scope) -> TypeRef {
+  if (ref.Symbol == nullptr) { return TypeRef(); }
+  const auto candidates = FindMarkerSups(
+    ref.WithoutConvention(), scope,
+    [&](TypeRef const &t) { return type_predicates::IsTypeGenerator(t, scope); });
+  return candidates.size() == 1 ? candidates[0] : TypeRef();
+}
+
 auto spp::analyse::utils::marker_sups::GenYieldOf(
   TypeRef const &gen)
   -> TypeRef {
@@ -378,8 +387,7 @@ auto spp::analyse::utils::marker_sups::BuildFwdCall(
   CompilerMetaData &meta,
   Opt<IdentifierAst const&> member)
   -> Unique<PostfixExpressionAst> {
-  // The built call is over a clone of the analysed receiver, which
-  // carries its analysis.
+  // The built call shares the analysed receiver ("OperandRefAst").
   if (not CanForward(receiver_ref, *sm.CurrentScope)) { return nullptr; }
   return BuildFwdCall(AstClone(&receiver), receiver_ref, sm, meta, member);
 }

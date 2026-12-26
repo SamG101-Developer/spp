@@ -37,6 +37,23 @@ namespace spp::analyse::utils::member_lookup {
     VariableSymbol *Symbol;
   };
 
+  /// What a member access names, however it is written ("x.f",
+  /// "T::f", "ns::k").
+  SPP_EXP_CLS struct ResolvedMember {
+    /// The type the member was found on: the left-hand side's, what a
+    /// "dyn" one is written over, or the one it forwards to. Null for
+    /// a namespace's member.
+    TypeSymbol *Owner = nullptr;
+
+    /// The member. Null for a name that is none, or that is a
+    /// namespace's own namespace.
+    VariableSymbol *Member = nullptr;
+
+    /// The scope the member's type is read in: the owner's, which
+    /// binds the parameters it names, or the namespace's.
+    Scope const *Where = nullptr;
+  };
+
   /// Raise an error for a missing identifier, and provide the
   /// closest options; a singular place to uniformly handle
   /// these errors.
@@ -77,15 +94,22 @@ namespace spp::analyse::utils::member_lookup {
     MemberAccessForm form)
     -> Vec<DeclaringVarScope>;
 
-  /// The member "name" of the type whose scope is "type_scope", as "form" reaches it: the type's own or its super
+  /// The member "name" of the type "owner", as "form" reaches it: the type's own or its super
   /// scopes', never a lexical parent's (the lookup is exclusive). The nearest declaration "form" can reach; else, where
-  /// only one it cannot reach exists, that one (for the caller to report as the wrong form). Null for no such member.
+  /// only one it cannot reach exists, that one (for the caller to report as the wrong form).
   /// Prior analysis has made the nearest one unique ("RaiseIfAmbiguous").
-  SPP_EXP_FUN auto MemberOf(
-    Scope &type_scope,
+  SPP_EXP_FUN auto MemberOfType(
+    TypeSymbol &owner,
     IdentifierAst const &name,
     MemberAccessForm form)
-    -> VariableSymbol*;
+    -> ResolvedMember;
+
+  /// The member "name" the namespace whose scope is "ns_scope"
+  /// declares itself: "ns::x" reaches nothing its parents declare.
+  SPP_EXP_FUN auto MemberOfNs(
+    Scope const &ns_scope,
+    IdentifierAst const &name)
+    -> ResolvedMember;
 
   /// The nearest declarations of the member "name" that "form" can reach ("ScopesDeclaringVar", "MembersReachableBy",
   /// "ClosestScopes"): one, or several at the same depth, which is an ambiguity.

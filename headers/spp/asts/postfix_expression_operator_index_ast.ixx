@@ -13,6 +13,7 @@ use_common(PostfixExpressionOperatorIndexAst);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
+use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -46,31 +47,8 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorIndexAst final : PostfixE
   /// "iterable". Either "IterRef" or "IterMut" must be
   /// superimposed over the left-hand-side, depending on the
   /// presence of the "mut" keyword.
-  SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto EvaluateCompTime(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  /// Infer the type from the mapped "index" function on the
-  /// left-hand-side type. For example, "hello"[5] becomes
-  /// "hello".index_ref(5), and its return type is used.
-  auto InferType(
-    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
-  auto InferTypeRef(
-    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
-private:
-  Shared<PostfixExpressionAst> _MappedFn;
 };

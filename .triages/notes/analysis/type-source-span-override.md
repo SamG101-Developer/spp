@@ -1,7 +1,7 @@
 ---
 name: type-source-span-override
 description: "A type rebuilt from its symbol must be stamped with WithSourceSpanOf(written), or errors point at the declaration/generated code; the SHOULD_FAIL macros now check error locations"
-updated: 2026-09-14
+updated: 2026-12-25
 ---
 
 Since 2026-09-14, any code that replaces a written type with a rebuilt one (`FqName()`, `SubstituteSelfType*`, a bound generic, an alias target) must end the expression with `->WithSourceSpanOf(*written)`. The rebuilt type then reports the written span (`TypeAst::_HasSourceSpan`) and keeps the written text for "Written (aka Qualified)" messages (`TypeForMessage` in semantic_error.cpp). `FqName()` is cached and shared, so `WithSourceSpanOf` clones - never stamp in place.
@@ -18,4 +18,4 @@ Where a bad block comes from, found fixing those 61:
 - A block in std for user code = comp-time evaluation; nested calls report at `meta->CompTimeCallSite`, the outermost call.
 - Scope order matters: `RaiseIf` pairs scopes with the source-quoting blocks (errors and contexts) in order, cycling when fewer. Until 2026-09-14 `SemanticErrorBuilder::Raise` cycled formatters over *every* entry, header and footer included, so every two-scope error had its scopes swapped - invisible when both are in one file, "<end of file>" plus a primary block in std when they are not. Pass the declaring scope for a node declared elsewhere (`decl_scope` on `EnforceGenericConstraintsAllArgs`); a generic instance's scope already renders in the template's file (its parent is the template's). Fixing the builder exposed sites written against the swap (E81 annotation sites, E83 visibility, abstract type use, double extension, ext type statement, the sup-conflict duplicates in `scope_manager.cpp`); every raise with 2+ distinct scopes was audited against its ctor's `AddCtxForErr`/`AddErr` order on 2026-09-14 - a new raise lists its scopes in that same order.
 - Error locations are deterministic since `IdentifierAst::Clone` copies `_ForTok` (uninitialised before, so `PosEnd` was garbage and 66 tests pointed differently run-to-run). If they drift again, suspect an uncopied position field first.
-- Remaining `Source.Original*` fields are semantic (FunctionParameter/ClassAttribute/ObjectInitializer `OriginalType`, `OriginalOldType`, `OriginalImpl`, ...) - don't remove them for position reasons.
+- Remaining `Source.Original*` fields are semantic (`OriginalExpr`) - don't remove them for position reasons.

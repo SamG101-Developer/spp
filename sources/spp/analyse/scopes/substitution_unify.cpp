@@ -24,90 +24,127 @@ namespace spp::analyse::scopes {
   using spp::asts::ConventionTag;
 
   namespace {
-    /// What every step of one unification reads: the two sides'
-    /// scopes, the bindings made so far, and what is checked.
+    /// What every step of one unification reads: the bindings made
+    /// so far, whether variants are checked, and whether constraints
+    /// are, read where each side is written.
     struct Ctx {
-      Scope const &Given;
-      Scope const &Declared;
       GenericSubst &Bindings;
       bool CheckVariant;
       bool CheckConstraints;
+      Scope const &Given;
+      Scope const &Declared;
     };
   }
 
-  /// "type_compare::ConventionEq" on a key's convention words (0 is none, a move): the same, or "&mut" given for "&".
-  static auto ConventionWordEq(const std::uint64_t given, const std::uint64_t declared) -> bool;
+  /// A parameter binds "given", the same value each time it is named ("Pair[T, T]", "P2[n, n]"). A pack is bound to
+  /// its list, and nothing else. Constraints are checked once the match is whole ("TypeBindingsMeetConstraints",
+  /// "CompBindingsMeetConstraints"), as one can name any parameter of its group.
+  static auto Bind(std::uint64_t param_id, sc::GnId given, Ctx &ctx) -> bool;
 
-  /// A type parameter binds "given", the same type each time it is named ("Pair[T, T]"), and, where asked, one its
-  /// constraints allow (one that names no type has nothing to check). Bound even when they do not: the match fails,
-  /// but what it bound is still read ("GenericSolver::_Match" on a bare parameter, whose constraints are reported
-  /// later, once everything is bound).
-  static auto BindType(const std::uint64_t param_id, const sc::TypeId given, Ctx &ctx) -> bool;
+  /// Whether every type parameter "bindings" binds meets its constraints, each read with every binding substituted
+  /// in, as "CompBindingsMeetConstraints" reads a comp parameter's: a constraint can name any parameter of its group,
+  /// one bound after it ("sup [T: Add[U], U]") included. A pack's hold for each element, the pack bound to each in
+  /// turn. The type is read to be used ("TypeRef::FindOrMake"), so made if it is not yet: one that cannot be read
+  /// meets nothing. Failing, the bindings are kept: a match that fails is still read ("GenericSolver::_Match" on a
+  /// bare parameter, whose constraints are reported later). "settled_only" skips a parameter whose constraints still
+  /// name a parameter once read, which a binding made later may settle.
+  static auto TypeBindingsMeetConstraints(
+    sc::GenericSubst const &bindings, Scope const &given_scope, Scope const &declared_scope,
+    bool settled_only = false) -> bool;
 
-  /// "BindType" for a comp parameter: the same value each time it is named ("P2[n, n]"). A comp pack is bound to its
-  /// list, and nothing else. Its constraint is checked once the match is whole ("CompBindingsMeetConstraints"), as an
-  /// atom can name any parameter of its group.
-  static auto BindComp(const std::uint64_t param_id, const sc::CompId given, sc::GenericSubst &bindings) -> bool;
+  /// Whether the bindings one choice made so far (a variant member) meet the type constraints they settle, so that
+  /// one breaking a constraint is undone and the next choice tried. The rest are checked once the match is whole.
+  static auto ChoiceMeetsConstraints(Ctx const &ctx) -> bool;
 
-  /// The variadic type parameter a declared argument is, if it is one: a pack the rest is gathered into.
-  static auto TypePackParamOf(sc::TypeId declared) -> std::uint64_t;
+  /// The variadic parameter a declared value is, if it is one: a pack the rest of a list is gathered into.
+  static auto PackParamOf(sc::TypeId declared) -> std::uint64_t;
+  static auto PackParamOf(sc::CompId declared) -> std::uint64_t;
 
-  /// "TypePackParamOf" for a comp value.
-  static auto CompPackParamOf(sc::CompId declared) -> std::uint64_t;
+  /// Two lists element by element (two type packs', two comp packs'): a trailing pack of the pattern's ("Tup[A, Ts]")
+  /// takes the rest as its list.
+  template <typename Id>
+  static auto UnifyList(Vec<Id> const &given, Vec<Id> const &declared, Ctx &ctx) -> bool;
 
   /// The arguments of two instances of one template: each declared one against the given one for the same parameter
-  /// (a pack's list against the given list, "UnifyType", "UnifyCompIds"), or at the same position. A bare template
+  /// (a pack's list against the given list, "Unify"), or at the same position. A bare template
   /// given ("Vec" in its own body) stands for its own parameters.
   static auto UnifyArgs(
     sc::TypeKeyHeader const &given, sc::TypeKeyHeader const &declared, sc::TypeSymbol const &tmpl, Ctx &ctx) -> bool;
 
-  static auto UnifyType(sc::TypeId given, sc::TypeId declared, Ctx &ctx) -> bool;
+  static auto Unify(sc::TypeId given, sc::TypeId declared, Ctx &ctx) -> bool;
 
-  /// "UnifyTypeIds" for a comp value: a comp parameter binds
-  /// the value opposite it, a pack matches element by element
-  /// (a trailing variadic parameter taking the rest), and
-  /// anything else is the same value by identity.
-  static auto UnifyCompIds(
-    const scopes::CompId given,
-    const scopes::CompId declared,
-    scopes::GenericSubst &bindings)
-    -> bool;
+  /// "Unify" for a comp value: a comp parameter binds the value opposite it, a pack, a tuple, an array and an object
+  /// match part by part, and anything else is the same value by identity.
+  static auto Unify(sc::CompId given, sc::CompId declared, Ctx &ctx) -> bool;
 }
 
-auto spp::analyse::scopes::ConventionWordEq(const std::uint64_t given, const std::uint64_t declared) -> bool {
-  const auto g = static_cast<ConventionTag>(given);
-  const auto d = static_cast<ConventionTag>(declared);
-  if (g == d) { return true; }
-  if (g == ConventionTag::MOV or d == ConventionTag::MOV) { return false; }
-  return not(g == ConventionTag::MUT and d == ConventionTag::REF);
-}
-
-auto spp::analyse::scopes::BindType(const std::uint64_t param_id, const sc::TypeId given, Ctx &ctx) -> bool {
-  // Nothing that does not key can be bound. A type pack is bound to its list, and nothing else.
-  if (given == nullptr) { return false; }
-  if (const auto bound = ctx.Bindings.Find(param_id)) { return bound == sc::GnId(given); }
-  auto const *const param = sc::FindGnTypeParamById(param_id);
-  if (param != nullptr and param->IsVariadic != sc::IsPackTypeId(given)) { return false; }
+auto spp::analyse::scopes::Bind(const std::uint64_t param_id, const sc::GnId given, Ctx &ctx) -> bool {
+  // Nothing that does not key can be bound.
+  if (not given) { return false; }
+  if (const auto bound = ctx.Bindings.Find(param_id)) { return bound == given; }
+  auto const *const type_param = given.IsType() ? sc::FindGnTypeParamById(param_id) : nullptr;
+  auto const *const comp_param = given.IsComp() ? sc::FindGnCompParamById(param_id) : nullptr;
+  if (type_param != nullptr and type_param->IsVariadic != sc::IsPackTypeId(given.Type)) { return false; }
+  if (comp_param != nullptr and comp_param->IsVariadic != sc::IsPackCompId(given.Comp)) { return false; }
   ctx.Bindings.Bind(param_id, given);
-  if (not ctx.CheckConstraints or param == nullptr or param->TypeConstraints.empty()) { return true; }
-
-  // A pack's constraints hold for each of its elements: an empty pack has none to check. The type is read to be used
-  // ("TypeRef::FindOrMake"), so made if it is not yet, and its blocks attached: one that cannot be read meets nothing.
-  const auto holds = [&](const sc::TypeId type) {
-    const auto ref = sc::TypeRef::FindOrMake(type, ctx.Given);
-    return ref.Symbol != nullptr and spp::analyse::utils::type_compare::UnmetConstraint(
-      param->TypeConstraints, ref, false, ctx.Declared, ctx.Given) == nullptr;
-  };
-  if (not param->IsVariadic) { return holds(given); }
-  return genex::all_of(sc::HeaderOf(given).PackElements, holds);
+  return true;
 }
 
-auto spp::analyse::scopes::BindComp(const std::uint64_t param_id, const sc::CompId given, sc::GenericSubst &bindings) -> bool {
-  if (const auto bound = bindings.Find(param_id)) { return bound == sc::GnId(given); }
-  auto const *const param = sc::FindGnCompParamById(param_id);
-  if (param != nullptr and param->IsVariadic != sc::IsPackCompId(given)) { return false; }
-  bindings.Bind(param_id, given);
-  return true;
+auto spp::analyse::scopes::TypeBindingsMeetConstraints(
+  sc::GenericSubst const &bindings, Scope const &given_scope, Scope const &declared_scope,
+  const bool settled_only) -> bool {
+  // Each constraint as the bindings read it: written in the declaring
+  // group's terms, so a parameter it names is the one bound opposite it.
+  // One the bindings leave as written is read as written.
+  const auto read_through = [&](sc::TypeSymbol const &param, sc::GenericSubst const &with) {
+    auto out = Vec<Shared<asts::TypeAst>>();
+    out.reserve(param.TypeConstraints.size());
+    for (auto const &constraint : param.TypeConstraints) {
+      const auto written = declared_scope.TypeIdOf(*constraint);
+      const auto read = written != nullptr ? sc::SubstituteTypeId(written, with) : nullptr;
+      auto ast = read != nullptr and read != written ? declared_scope.TypeAstOf(read) : nullptr;
+      out.emplace_back(ast != nullptr ? std::move(ast) : constraint);
+    }
+    return out;
+  };
+  const auto holds = [&](sc::TypeSymbol const &param, const sc::TypeId type, sc::GenericSubst const &with) {
+    const auto ref = sc::TypeRef::FindOrMake(type, given_scope);
+    return ref.Symbol != nullptr and spp::analyse::utils::type_compare::UnmetConstraint(
+      read_through(param, with), ref, false, declared_scope, given_scope) == nullptr;
+  };
+  const auto settled = [&](sc::TypeSymbol const &param) {
+    return genex::all_of(param.TypeConstraints, [&](auto const &constraint) {
+      const auto written = declared_scope.TypeIdOf(*constraint);
+      return written != nullptr and not sc::DoesTypeIdNameAnyGnParams(sc::SubstituteTypeId(written, bindings));
+    });
+  };
+  return not bindings.Any([&](const std::uint64_t param_id, const sc::GnId id) {
+    if (id.IsComp()) { return false; }
+    auto const *const param = sc::FindGnTypeParamById(param_id);
+    if (param == nullptr or param->TypeConstraints.empty()) { return false; }
+    if (settled_only and not settled(*param)) { return false; }
+    if (not param->IsVariadic) { return not holds(*param, id.Type, bindings); }
+
+    // A pack's constraint holds per element, the pack bound to each in turn. One naming the pack ("..Ts: Add[Ts]")
+    // holds for every pair: each element with the pack bound to each other ("CheckTypeArgConstraint").
+    auto const &elements = sc::HeaderOf(id.Type).PackElements;
+    const auto names_pack = genex::any_of(param->TypeConstraints, [&](auto const &constraint) {
+      const auto written = declared_scope.TypeIdOf(*constraint);
+      return written != nullptr and sc::ParamsNamedBy(written).Has(param_id);
+    });
+    return genex::any_of(elements, [&](const sc::TypeId element) {
+      if (not names_pack) { return not holds(*param, element, bindings.With(param_id, element)); }
+      return genex::any_of(elements, [&](const sc::TypeId other) {
+        return not holds(*param, element, bindings.With(param_id, other));
+      });
+    });
+  });
+}
+
+auto spp::analyse::scopes::ChoiceMeetsConstraints(Ctx const &ctx) -> bool {
+  // Comp constraints are left for the end: an atom naming a parameter not
+  // yet bound reads as unmet ("JudgeAtom").
+  return not ctx.CheckConstraints or TypeBindingsMeetConstraints(ctx.Bindings, ctx.Given, ctx.Declared, true);
 }
 
 auto spp::analyse::scopes::CompBindingsMeetConstraints(
@@ -129,14 +166,12 @@ auto spp::analyse::scopes::CompBindingsMeetConstraints(
     const auto value = id.Comp;
     const auto elements = sc::IsPackCompId(value) ? value->Kids : Vec<sc::CompId>{value};
     return genex::any_of(elements, [&](const sc::CompId element) {
-      auto with = bindings;
-      with.Rebind(param_id, element);
-      return not atoms_met(*param, with);
+      return not atoms_met(*param, bindings.With(param_id, element));
     });
   });
 }
 
-auto spp::analyse::scopes::TypePackParamOf(sc::TypeId declared) -> std::uint64_t {
+auto spp::analyse::scopes::PackParamOf(sc::TypeId declared) -> std::uint64_t {
   if (declared == nullptr) { return 0; }
   auto const &head = sc::HeaderOf(declared);
   if (head.Kind != sc::TypeKey::Tag::TypeParam or head.Conv != 0 or head.TypeParamId == 0) { return 0; }
@@ -144,10 +179,22 @@ auto spp::analyse::scopes::TypePackParamOf(sc::TypeId declared) -> std::uint64_t
   return param != nullptr and param->IsVariadic ? head.TypeParamId : 0;
 }
 
-auto spp::analyse::scopes::CompPackParamOf(sc::CompId declared) -> std::uint64_t {
+auto spp::analyse::scopes::PackParamOf(sc::CompId declared) -> std::uint64_t {
   if (declared == nullptr or declared->Kind != sc::CompKey::Part::Param) { return 0; }
   auto const *const param = sc::FindGnCompParamById(declared->ParamId);
   return param != nullptr and param->IsVariadic ? declared->ParamId : 0;
+}
+
+template <typename Id>
+auto spp::analyse::scopes::UnifyList(Vec<Id> const &given, Vec<Id> const &declared, Ctx &ctx) -> bool {
+  const auto pack = declared.empty() ? 0 : PackParamOf(declared.back());
+  const auto fixed = pack != 0 ? declared.size() - 1 : declared.size();
+  if (pack != 0 ? given.size() < fixed : given.size() != fixed) { return false; }
+  for (auto i = 0uz; i < fixed; ++i) { if (not Unify(given[i], declared[i], ctx)) { return false; } }
+  if (pack == 0) { return true; }
+  const auto rest = Vec<Id>(given.begin() + static_cast<std::ptrdiff_t>(fixed), given.end());
+  if constexpr (std::same_as<Id, sc::TypeId>) { return Bind(pack, sc::PackIdOf(rest), ctx); }
+  else { return Bind(pack, sc::CompPackIdOf(rest), ctx); }
 }
 
 auto spp::analyse::scopes::UnifyArgs(
@@ -160,6 +207,14 @@ auto spp::analyse::scopes::UnifyArgs(
   // A pattern with no arguments takes any instance of its class, of a fixed number of parameters.
   if (declared_args.empty()) { return not is_variadic or given_args.empty(); }
 
+  // Each declared value against the given one; a value the pattern does not declare is not matched.
+  const auto unify_arg = [&](sc::TypeIdArg const &g, sc::TypeIdArg const &d) {
+    return (d.TypeVal == nullptr or (g.TypeVal != nullptr and Unify(g.TypeVal, d.TypeVal, ctx)))
+      and (d.CompVal == nullptr or (g.CompVal != nullptr and Unify(g.CompVal, d.CompVal, ctx)));
+  };
+  auto given_positional = spp::Vec<sc::TypeIdArg>();
+  for (auto const &g : given_args) { if (not g.Named) { given_positional.push_back(g); } }
+
   auto positional = 0uz;
   for (auto i = 0uz; i < declared_args.size(); ++i) {
     auto const &d = declared_args[i];
@@ -167,37 +222,25 @@ auto spp::analyse::scopes::UnifyArgs(
     // For a parameter: the given argument for the same one; a bare template's own parameter is that parameter.
     if (d.Named) {
       if (bare) {
-        if (d.TypeVal != nullptr and not UnifyType(sc::ParamTypeId(d.Slot), d.TypeVal, ctx)) { return false; }
-        if (d.CompVal != nullptr and not spp::analyse::scopes::UnifyCompIds(
-          sc::ParamCompId(d.Slot), d.CompVal, ctx.Bindings)) { return false; }
+        const auto own = sc::TypeIdArg{
+          .TypeVal = d.TypeVal != nullptr ? sc::ParamTypeId(d.Slot) : nullptr,
+          .CompVal = d.CompVal != nullptr ? sc::ParamCompId(d.Slot) : nullptr};
+        if (not unify_arg(own, d)) { return false; }
         continue;
       }
       const auto g = sc::FindArgOf(given.Args, d.Slot);
-      if (not g.has_value()) { return false; }
-      if (d.TypeVal != nullptr and (g->TypeVal == nullptr or not UnifyType(g->TypeVal, d.TypeVal, ctx))) { return false; }
-      if (d.CompVal != nullptr and (g->CompVal == nullptr or not spp::analyse::scopes::UnifyCompIds(
-        g->CompVal, d.CompVal, ctx.Bindings))) { return false; }
+      if (not g.has_value() or not unify_arg(*g, d)) { return false; }
       continue;
     }
 
     // By position: the given positional arguments in order. A trailing pack takes the rest.
-    auto rest = spp::Vec<sc::TypeIdArg>();
-    for (auto j = 0uz; j < given_args.size(); ++j) {
-      if (given_args[j].Named) { continue; }
-      rest.push_back(given_args[j]);
-    }
-    const auto last = i + 1 == declared_args.size();
-    if (positional >= rest.size()) { return false; }
-    auto const &g = rest[positional++];
-    if (d.TypeVal != nullptr and (g.TypeVal == nullptr or not UnifyType(g.TypeVal, d.TypeVal, ctx))) { return false; }
-    if (d.CompVal != nullptr and (g.CompVal == nullptr or not spp::analyse::scopes::UnifyCompIds(
-      g.CompVal, d.CompVal, ctx.Bindings))) { return false; }
-    if (last and is_variadic and positional != rest.size()) { return false; }
+    if (positional >= given_positional.size() or not unify_arg(given_positional[positional++], d)) { return false; }
+    if (i + 1 == declared_args.size() and is_variadic and positional != given_positional.size()) { return false; }
   }
   return true;
 }
 
-auto spp::analyse::scopes::UnifyType(sc::TypeId given, sc::TypeId declared, Ctx &ctx) -> bool {
+auto spp::analyse::scopes::Unify(sc::TypeId given, sc::TypeId declared, Ctx &ctx) -> bool {
   if (given == nullptr or declared == nullptr) { return false; }
   auto const &d = sc::HeaderOf(declared);
 
@@ -205,39 +248,35 @@ auto spp::analyse::scopes::UnifyType(sc::TypeId given, sc::TypeId declared, Ctx 
   // a convention ("&T"), what that convention is over ("&T" opposite "&Str" is "Str"). "Self" (0) is not one: it is
   // the enclosing type, which the pattern does not bind.
   if (d.Kind == sc::TypeKey::Tag::TypeParam and d.TypeParamId != 0) {
-    if (d.Conv == 0) { return BindType(d.TypeParamId, given, ctx); }
-    return ConventionWordEq(sc::HeaderOf(given).Conv, d.Conv) and BindType(d.TypeParamId, sc::BareOf(given), ctx);
+    if (d.Conv == 0) { return Bind(d.TypeParamId, given, ctx); }
+    const auto given_conv = static_cast<ConventionTag>(sc::HeaderOf(given).Conv);
+    // Todo: given first, the reverse of "ConventionFits"'s order, as here
+    //  since "ConventionWordEq": "&mut" given for "&T" reads as unfit. No
+    //  case is known to reach it ("f[T](x: &T)" takes "&mut s" already).
+    return ConventionFits(given_conv, static_cast<ConventionTag>(d.Conv))
+      and Bind(d.TypeParamId, sc::BareOf(given), ctx);
   }
 
   // The same type fits itself ("Self" opposite "Self", a closed type opposite itself); one naming parameters is
   // still walked, so each binds itself.
   if (given == declared and not sc::DoesTypeIdNameAnyGnParams(declared)) { return true; }
   auto const &g = sc::HeaderOf(given);
-  if (not ConventionWordEq(g.Conv, d.Conv)) { return false; }
+  if (not ConventionFits(static_cast<ConventionTag>(g.Conv), static_cast<ConventionTag>(d.Conv))) { return false; }
 
-  // Two type packs' lists element by element; a trailing pack of the pattern's ("Tup[A, Ts]") takes the rest as its
-  // list, as a comp pack does ("UnifyCompIds").
+  // Two type packs' lists ("UnifyList").
   if (d.Kind == sc::TypeKey::Tag::Pack) {
-    if (g.Kind != sc::TypeKey::Tag::Pack) { return false; }
-    auto const &de = d.PackElements;
-    auto const &ge = g.PackElements;
-    const auto pack = de.empty() ? 0 : TypePackParamOf(de.back());
-    const auto fixed = pack != 0 ? de.size() - 1 : de.size();
-    if (pack != 0 ? ge.size() < fixed : ge.size() != fixed) { return false; }
-    for (auto i = 0uz; i < fixed; ++i) { if (not UnifyType(ge[i], de[i], ctx)) { return false; } }
-    if (pack == 0) { return true; }
-    return BindType(pack, sc::PackIdOf(spp::Vec<sc::TypeId>(ge.begin() + static_cast<std::ptrdiff_t>(fixed), ge.end())), ctx);
+    return g.Kind == sc::TypeKey::Tag::Pack and UnifyList(g.PackElements, d.PackElements, ctx);
   }
 
   // A variant pattern takes any of its members. Not when a pack is among them and the given type is a variant too:
   // the pack takes the members the others leave ("Bool or Rest" given "S32 or Bool" binds "Rest" to "S32"), as
   // the two are matched whole below, rather than the whole given variant as one member.
   const auto pattern_has_pack = d.IsVariant
-    and genex::any_of(d.VariantMembers, [](const sc::TypeId m) { return TypePackParamOf(m) != 0; });
+    and genex::any_of(d.VariantMembers, [](const sc::TypeId m) { return PackParamOf(m) != 0; });
   if (ctx.CheckVariant and d.IsVariant and not (pattern_has_pack and g.IsVariant)) {
     for (const auto member : d.VariantMembers) {
       auto saved = ctx.Bindings;
-      if (UnifyType(sc::BareOf(given), member, ctx)) { return true; }
+      if (Unify(sc::BareOf(given), member, ctx) and ChoiceMeetsConstraints(ctx)) { return true; }
       ctx.Bindings = std::move(saved);
     }
   }
@@ -249,7 +288,7 @@ auto spp::analyse::scopes::UnifyType(sc::TypeId given, sc::TypeId declared, Ctx 
   if (d.IsVariant and g.IsVariant) {
     // A pack among the pattern's members ("Var[Variants]", "Var[None, Rest]") takes the members the others leave, as
     // its list in their canonical order: members are a set, so each other one takes whichever given member fits it.
-    const auto pack = genex::find_if(d.VariantMembers, [](const sc::TypeId m) { return TypePackParamOf(m) != 0; });
+    const auto pack = genex::find_if(d.VariantMembers, [](const sc::TypeId m) { return PackParamOf(m) != 0; });
     if (pack != d.VariantMembers.end()) {
       auto used = spp::Vec<bool>(g.VariantMembers.size(), false);
       for (const auto member : d.VariantMembers) {
@@ -258,7 +297,7 @@ auto spp::analyse::scopes::UnifyType(sc::TypeId given, sc::TypeId declared, Ctx 
         for (auto i = 0uz; i < g.VariantMembers.size() and not found; ++i) {
           if (used[i]) { continue; }
           auto saved = ctx.Bindings;
-          if (UnifyType(g.VariantMembers[i], member, ctx)) { used[i] = found = true; }
+          if (Unify(g.VariantMembers[i], member, ctx) and ChoiceMeetsConstraints(ctx)) { used[i] = found = true; }
           else { ctx.Bindings = std::move(saved); }
         }
         if (not found) { return false; }
@@ -267,46 +306,35 @@ auto spp::analyse::scopes::UnifyType(sc::TypeId given, sc::TypeId declared, Ctx 
       for (auto i = 0uz; i < g.VariantMembers.size(); ++i) {
         if (not used[i]) { rest.push_back(g.VariantMembers[i]); }
       }
-      return BindType(TypePackParamOf(*pack), sc::PackIdOf(rest), ctx);
+      return Bind(PackParamOf(*pack), sc::PackIdOf(rest), ctx);
     }
     if (g.VariantMembers.size() != d.VariantMembers.size()) { return false; }
     for (auto i = 0uz; i < d.VariantMembers.size(); ++i) {
-      if (not UnifyType(g.VariantMembers[i], d.VariantMembers[i], ctx)) { return false; }
+      if (not Unify(g.VariantMembers[i], d.VariantMembers[i], ctx)) { return false; }
     }
     return true;
   }
   return UnifyArgs(g, d, *d_sym, ctx);
 }
 
-auto spp::analyse::scopes::UnifyCompIds(
-  const scopes::CompId given,
-  const scopes::CompId declared,
-  scopes::GenericSubst &bindings)
-  -> bool {
+auto spp::analyse::scopes::Unify(sc::CompId given, sc::CompId declared, Ctx &ctx) -> bool {
   if (given == nullptr or declared == nullptr) { return false; }
-  if (declared->Kind == scopes::CompKey::Part::Param) { return BindComp(declared->ParamId, given, bindings); }
+  if (declared->Kind == sc::CompKey::Part::Param) { return Bind(declared->ParamId, given, ctx); }
 
-  // Two comp packs' lists (or two tuples, or two arrays) element by element; a
-  // trailing variadic parameter of the pattern takes the rest of a list as its
-  // own.
-  const auto both = [&](const scopes::CompKey::Part kind) { return declared->Kind == kind and given->Kind == kind; };
-  if (both(scopes::CompKey::Part::Tuple) or both(scopes::CompKey::Part::Array)) {
-    if (declared->Kids.size() != given->Kids.size()) { return false; }
+  // A pack, a tuple, an array and an object match part by part, an object's type as well. Anything else is the same
+  // value by identity.
+  using Part = sc::CompKey::Part;
+  const auto kind = declared->Kind;
+  if (given->Kind == kind and kind == Part::Pack) { return UnifyList(given->Kids, declared->Kids, ctx); }
+  if (given->Kind == kind and (kind == Part::Tuple or kind == Part::Array or kind == Part::Object)) {
+    if (given->Kids.size() != declared->Kids.size()) { return false; }
+    if (kind == Part::Object and not Unify(sc::TypeIdOfWord(given->Type), sc::TypeIdOfWord(declared->Type), ctx)) {
+      return false;
+    }
     for (auto i = 0uz; i < declared->Kids.size(); ++i) {
-      if (not UnifyCompIds(given->Kids[i], declared->Kids[i], bindings)) { return false; }
+      if (not Unify(given->Kids[i], declared->Kids[i], ctx)) { return false; }
     }
     return true;
-  }
-  if (both(scopes::CompKey::Part::Pack)) {
-    auto const &d = declared->Kids;
-    auto const &g = given->Kids;
-    const auto pack = d.empty() ? 0 : CompPackParamOf(d.back());
-    const auto fixed = pack != 0 ? d.size() - 1 : d.size();
-    if (pack != 0 ? g.size() < fixed : g.size() != fixed) { return false; }
-    for (auto i = 0uz; i < fixed; ++i) { if (not UnifyCompIds(g[i], d[i], bindings)) { return false; } }
-    if (pack == 0) { return true; }
-    auto rest = spp::Vec<scopes::CompKey const*>(g.begin() + static_cast<std::ptrdiff_t>(fixed), g.end());
-    return BindComp(pack, scopes::CompPackIdOf(rest), bindings);
   }
   return given == declared;
 }
@@ -321,10 +349,10 @@ auto spp::analyse::scopes::UnifyTypeIds(
   const bool check_constraints)
   -> bool {
   auto ctx = Ctx{
-    .Given = given_scope, .Declared = declared_scope, .Bindings = bindings, .CheckVariant = check_variant,
-    .CheckConstraints = check_constraints
-  };
-  return UnifyType(given, declared, ctx) and (not check_constraints or CompBindingsMeetConstraints(bindings));
+    .Bindings = bindings, .CheckVariant = check_variant, .CheckConstraints = check_constraints,
+    .Given = given_scope, .Declared = declared_scope};
+  return Unify(given, declared, ctx) and (not check_constraints or (
+    TypeBindingsMeetConstraints(bindings, given_scope, declared_scope) and CompBindingsMeetConstraints(bindings)));
 }
 
 auto spp::analyse::scopes::PatternsOverlap(

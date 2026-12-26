@@ -14,7 +14,9 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantExpressionAst final : CasePatter
   SPP_AST_KEY_FUNCTIONS(CasePatternVariantExpressionAst);
 
   /// The expression matched against the condition from the
-  /// "case" statement.
+  /// "case" statement: "true", for a "case" without "of", or what
+  /// the subject is compared with ("== x"), where the branch lowers
+  /// this to the comparison.
   Unique<ExpressionAst> Expr;
 
   explicit CasePatternVariantExpressionAst(
@@ -23,6 +25,4 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantExpressionAst final : CasePatter
   ~CasePatternVariantExpressionAst() override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 };

@@ -18,11 +18,6 @@ use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorAst : Ast, mixins::TypeInferrableAst {
-  /// The operand as written, taken before it is analysed; only
-  /// set for an operator that rebuilds its operand
-  /// ("RebuildsOperand").
-  Unique<ExpressionAst> WrittenOperand;
-
   /// The left-hand side the operator applies to: its expression's
   /// "Lhs", not owned, set by the expression before each stage
   /// and query it runs the operator for.
@@ -35,15 +30,19 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorAst : Ast, mixins::TypeIn
   /// Whether the operator builds its own form from its operand as
   /// written ("?" into a "case"), which is what the later
   /// stages walk. The expression does not analyse the operand
-  /// then: it hands the written copy over in "WrittenOperand",
-  /// and the operator owns every analysis of it.
+  /// then, so "Lhs" stays as written, and the operator analyses
+  /// copies of it.
   SPP_ATTR_NODISCARD virtual auto RebuildsOperand() const -> bool;
 
   /// Whether the operator walks its operand's later stages itself
   /// (through the call it maps to, or its own form), rather than
   /// the expression walking it first. An operator that rebuilds its
   /// operand always does.
-  SPP_ATTR_NODISCARD virtual auto WalksOperand() const -> bool;
+  SPP_ATTR_NODISCARD virtual auto WalksOperand(CompilerMetaData const &meta) const -> bool;
+
+  /// The name of the frame of the "GenOnce" the operator calls, if it calls
+  /// one: what it yields is a place in that frame, not in the receiver.
+  SPP_ATTR_NODISCARD virtual auto OnceFrame(CompilerMetaData const &meta) const -> IdentifierAst const*;
 
   SPP_ATTR_NODISCARD virtual auto ExprParts() const -> Vec<IdentifierAst*>;
 

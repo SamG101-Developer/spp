@@ -330,9 +330,9 @@ auto spp::codegen::NarrowedLevel(
 }
 
 auto spp::codegen::NarrowFlowSymbol(
-  analyse::scopes::VariableSymbol &flow, analyse::scopes::VariableSymbol const &cond, Shared<TypeAst> pattern_type,
-  Scope const &scope, llvm::Twine const &label, LlvmCtx &ctx) -> void {
-  const auto payload = NarrowedPayloadPtr(cond.LlvmInfo->Alloca, cond.Type, std::move(pattern_type), scope, label, ctx);
+  analyse::scopes::VariableSymbol &flow, analyse::scopes::VariableSymbol const &cond, Scope const &scope,
+  llvm::Twine const &label, LlvmCtx &ctx) -> void {
+  const auto payload = NarrowedPayloadPtr(cond.LlvmInfo->Alloca, cond.Type, flow.Type, scope, label, ctx);
   flow.LlvmInfo = MakeShared<LlvmVarSymbolInfo>();
   flow.LlvmInfo->Alloca = payload;
 }

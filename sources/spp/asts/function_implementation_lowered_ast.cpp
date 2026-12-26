@@ -99,17 +99,12 @@ auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Use the builtin to build the llvm custom lowered code. The
-  // lowering reads the prototype's own scope, so it runs before
-  // the scope walk below moves the cursor off it.
+  // lowering reads the prototype's own scope.
   const auto ret_type = self_type::SubstituteSelf(
-    *_ProtoPtr->ReturnType, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()),
+    *_ProtoPtr->ReturnType.Get(), FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()),
     *sm.CurrentScope, sm, meta);
 
   _Builtin->LlvmImpl(sm, *_ProtoPtr, meta, ctx, codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm.CurrentScope), ctx));
-
-  // Skip scopes to get back to the parent scope (skipping inner
-  // scopes on the lowered function - `!intrinsic` etc).
-  sm.SkipSubtree(*sm.CurrentScope);
   return nullptr;
 }
 

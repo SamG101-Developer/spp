@@ -1,7 +1,7 @@
 ---
 name: call-args-replaced-after-analysis
 description: "Since the call-check rewrite (2026-09-28) the analysed arg values are MOVED into the elaborated args (ElaborateCall), never copied/freed; the old swap freed them and scopes dangled - the intermittent CheckLiveUpToLoop segfault"
-updated: 2026-11-23
+updated: 2026-12-24
 ---
 
 Until the call-check rewrite (2026-09-28), `PostfixExpressionOperatorFunctionCallAst::Stage7` swapped its arguments
@@ -23,6 +23,14 @@ the args. `CheckCandidate` records `ParamSlot`s; `overload_resolution::Elaborate
 winner's keyword args, so the scopes' `AstNode`s stay valid and `_AnalysedArgs` is gone. The one place a value is still
 replaced is forwarding, and `BuildFwdCall(Unique&&, ...)` moves the value into the forwarding call rather than cloning
 it. If this crash class reappears, check that nothing in elaboration drops a `Val`.
+
+**Since 2026-12-24 a call has two lists.** `FnArgGroup` is what was written, never analysed or changed; `Passed()` is a
+copy made as stage 7 starts, which spreads, the receiver and `ElaborateCall` rewrite. Read `Passed()` for what the call
+does (memory, codegen, folding, `self`), `FnArgGroup` for what it says (`ToString`, `ReadExpr`). A
+call's position is read off `Passed()` too: one the compiler makes (an index's) has no brackets and maybe no written
+argument, so is where its receiver is, and its `$once` temporaries are ordered for dropping by that. The copy is
+made once: a call analysed again goes on with the one it has, as remaking it would free what the scopes name. An
+annotation's arguments are the same, read by `AnnotationAst::Arg`.
 
 **Original fix:**
 - The call keeps the originals in `_AnalysedArgs`, purely to keep them alive.

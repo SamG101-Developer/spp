@@ -44,20 +44,17 @@ private:
 public:
   static auto MappedFromTok(TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst>;
 
+  /// Span "written": a name made to stand for an expression as written
+  /// ("expr_utils::HoistOnce") underlines that expression, not its own
+  /// spelling.
+  auto TakeSpanOf(Ast const &written) -> void;
+
   /// A name made from its interned id, at no position, without interning its text again.
   static auto OfNameId(utils::InternedId name_id) -> Unique<IdentifierAst>;
 
   ~IdentifierAst() override;
 
-  auto operator<=>(IdentifierAst const &that) const -> Ordering;
-
   auto operator==(IdentifierAst const &that) const -> bool;
-
-  auto operator==(ExpressionAst const &that) const -> bool;
-
-  auto operator+(IdentifierAst const &that) const -> IdentifierAst;
-
-  auto operator+(Str const &that) const -> IdentifierAst;
 
   SPP_ATTR_NODISCARD auto EqualsIdentifier(IdentifierAst const &) const -> Ordering override;
 
@@ -87,16 +84,12 @@ public:
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  SPP_ATTR_NODISCARD auto ToView() const noexcept -> StrView;
-
   /// The identifier's name as an interned id. "Val" never
   /// changes once the node is built, so the id is assigned in
   /// the constructor and stands for the node's lifetime.
   /// Symbol tables key on this rather than on the string.
   SPP_ATTR_NODISCARD SPP_ATTR_ALWAYS_INLINE auto NameId() const noexcept
     -> utils::InternedId { return _NameId; }
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
   /// The comp generic parameter this name resolved to where it was
   /// written, by its identity (a "Param" comp id, "ParamCompId"),
@@ -119,7 +112,7 @@ private:
   std::size_t _Pos;
 
   /// The raw tokens the token a mapped name came from covers
-  /// ("MappedFromTok"), which "PosEnd" spans instead of the
+  /// ("MappedFromTok", "TakeSpanOf"), which "PosEnd" spans instead of the
   /// name's own length (a keyword is one raw token, whatever
   /// its length); 0 for a name spelt as written.
   std::size_t _ForTok = 0;

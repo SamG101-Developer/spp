@@ -44,12 +44,10 @@ auto spp::asts::CasePatternVariantDestructureTupleAst::PosEnd() const -> std::si
 
 auto spp::asts::CasePatternVariantDestructureTupleAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto c = MakeUnique<CasePatternVariantDestructureTupleAst>(
+  return MakeUnique<CasePatternVariantDestructureTupleAst>(
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  _CloneInto(*c);
-  return c;
 }
 
 auto spp::asts::CasePatternVariantDestructureTupleAst::ToString() const -> Str {

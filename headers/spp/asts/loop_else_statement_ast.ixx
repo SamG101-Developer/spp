@@ -44,4 +44,7 @@ SPP_EXP_CLS struct spp::asts::LoopElseStatementAst final : Ast, mixins::TypeInfe
   auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
+
+  /// Whether its body never reaches its end.
+  SPP_ATTR_NODISCARD auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool;
 };

@@ -36,6 +36,12 @@ SPP_EXP_CLS struct spp::analyse::scopes::ScopeTree {
   /// here for as long as the compile.
   Vec<Unique<Scope>> TempScopes;
 
+  /// The scopes opened directly in a default value's own scope
+  /// ("Scope::IsDefaultValue"), by the node that opened each: it is
+  /// run by whoever leaves the value out, from where its scopes
+  /// cannot be seen.
+  Map<std::uint32_t, Scope*> DefaultValueScopes;
+
   explicit ScopeTree(Shared<Scope> global);
   ~ScopeTree();
 

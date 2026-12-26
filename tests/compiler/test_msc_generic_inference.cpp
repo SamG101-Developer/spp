@@ -531,7 +531,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 // instantiation is refused (E109) past 64 levels of its own template, or once its arguments spelled out pass 256 nodes
 // (doubling reaches that in a handful of levels; real code peaks around 20).
 // A function calling itself with arguments naming its own parameter ("f[(T, T)]((x, x))" in "f[T]") is checked
-// against its signature by identity ("FunctionParameterAst::InstanceTypeId"), so the template is fine, and the
+// against its signature by identity ("DeclaredType::InstanceId"), so the template is fine, and the
 // recursion is caught by the depth limit once instantiated.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestGenericInference_Recursion,
@@ -544,7 +544,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun g() -> Void { f(1) }
 )");
 
-// Its result too ("FunctionPrototypeAst::InstanceReturnTypeId"): a template uninstantiated is not rejected.
+// Its result too ("DeclaredType::InstanceId"): a template uninstantiated is not rejected.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestGenericInference_Recursion,
   test_valid_self_call_naming_its_own_parameter_in_the_template, R"(
@@ -1001,5 +1001,59 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   fun g() -> Void {
     let b = Box::from_fn(|| 1_s32)
+  }
+)");
+
+// Binding "U" makes the first "Vec[Box[U16]]" partway through "g", in a context
+// of its own. The rest of "g" is still analysed as the body of "g": a "ret" and
+// a "gen" are held to its type.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_InstanceMadeInBody,
+  test_invalid_ret_after_it,
+  SppTypeMismatchError, R"(
+  cls Box[T] { !public v: T }
+  fun f[T, U = Vec[Box[T]]](a: T) -> U { ret U() }
+
+  fun g() -> Str {
+    let x = f(123_u16)
+    ret true
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_InstanceMadeInBody,
+  test_invalid_ret_of_a_value_from_void_after_it,
+  SppTypeMismatchError, R"(
+  cls Box[T] { !public v: T }
+  fun f[T, U = Vec[Box[T]]](a: T) -> U { ret U() }
+
+  fun g() -> Void {
+    let x = f(123_u16)
+    ret true
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericInference_InstanceMadeInBody,
+  test_invalid_gen_after_it,
+  SppYieldedTypeMismatchError, R"(
+  cls Box[T] { !public v: T }
+  fun f[T, U = Vec[Box[T]]](a: T) -> U { ret U() }
+
+  cor g() -> Gen[Str] {
+    let x = f(123_u16)
+    gen true
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericInference_InstanceMadeInBody,
+  test_valid_ret_after_it, R"(
+  cls Box[T] { !public v: T }
+  fun f[T, U = Vec[Box[T]]](a: T) -> U { ret U() }
+
+  fun g() -> Opt[S32] {
+    let x = f(123_u16)
+    ret None
   }
 )");

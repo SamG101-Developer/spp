@@ -14,7 +14,6 @@ import std;
 use_common(FunctionCallArgumentAst);
 use(spp::asts, struct ConventionAst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -30,11 +29,6 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentAst : Ast, mixins::OrderableAs
   /// The expression being passed as the argument. Both
   /// positional and keyword arguments have a value.
   Unique<ExpressionAst> Val;
-
-  /// A temporary borrowed here ("f(&mk())"): nothing holds it past
-  /// the call, so its statement drops it at its end. Set by memory
-  /// checking ("borrows").
-  mutable bool DropsTemporary = false;
 
   FunctionCallArgumentAst(
     decltype(Conv) &&conv,
@@ -64,5 +58,4 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentAst : Ast, mixins::OrderableAs
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };

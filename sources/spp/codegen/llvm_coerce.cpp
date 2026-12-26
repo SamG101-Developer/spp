@@ -241,7 +241,8 @@ auto spp::codegen::CoerceToFnValue(
     Ice("no overload of a function value was found for its function type into " + target.Symbol->FqName()->ToString());
   }
   const auto fn_sup = analyse::utils::marker_sups::FindFnSup(*target.Symbol->FqName(), *sm.CurrentScope);
-  return BuildFnValue(*FnOf(*fn, sm, ctx), fn_sup, ctx);
+  FnOf(*fn, sm, ctx);
+  return BuildFnValue(*fn->GetLlvmFn(), fn_sup, ctx);
 }
 
 auto spp::codegen::CoerceToVariant(

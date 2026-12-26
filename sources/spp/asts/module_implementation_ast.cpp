@@ -16,7 +16,6 @@ import spp.lsp.resolution_index;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
@@ -31,23 +30,6 @@ namespace spp::asts {
   /// Answers whether the member ran without an error.
   template <typename F>
   static auto CheckMember(Ast &member, F &&check) -> bool;
-
-  /// Whether a member has scopes of its own for the walk to skip.
-  /// A member's scope is where it was declared unless it makes
-  /// one, and skipping past the scope the walk is already in (or
-  /// one above it) would throw away the rest of the module.
-  static auto OwnsScope(Ast const &member, Scope const &walk_scope) -> bool;
-
-  /// "CheckMember" for a stage that walks the scopes: a member
-  /// that did not run to the end is skipped past, so the walk
-  /// continues at the next member. The walk only moves forwards,
-  /// and an error can be raised after the member has walked past
-  /// its own scopes (a value left partly moved, E106, is found as
-  /// the function's scope is left), so it is first put back where it
-  /// stood before the member, from where the member's scopes are
-  /// all still ahead.
-  template <typename F>
-  static auto RunMember(Ast &member, ScopeManager &sm, F &&stage) -> void;
 }
 
 template <typename F>
@@ -74,20 +56,6 @@ auto spp::asts::CheckMember(Ast &member, F &&check) -> bool {
   catch (SemanticError const &e) {
     sink::Report(e, member);
     return false;
-  }
-}
-
-auto spp::asts::OwnsScope(Ast const &member, Scope const &walk_scope) -> bool {
-  auto const *const own = member.GetAstScope();
-  return own != nullptr and not walk_scope.IsWithin(*own);
-}
-
-template <typename F>
-auto spp::asts::RunMember(Ast &member, ScopeManager &sm, F &&stage) -> void {
-  const auto start = sm.Position();
-  if (not CheckMember(member, std::forward<F>(stage))) {
-    sm.ReturnTo(start);
-    if (OwnsScope(member, *start.At)) { sm.SkipSubtree(*member.GetAstScope()); }
   }
 }
 
@@ -157,7 +125,7 @@ auto spp::asts::ModuleImplementationAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
   for (auto const &member : Members) {
-    RunMember(*member, sm, [&](auto *m) { m->Stage6_PreAnalyseSemantics(sm, meta); });
+    CheckMember(*member, [&](auto *m) { m->Stage6_PreAnalyseSemantics(sm, meta); });
   }
 }
 
@@ -165,7 +133,7 @@ auto spp::asts::ModuleImplementationAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
   for (auto const &member : Members) {
-    RunMember(*member, sm, [&](auto *m) { m->Stage7_AnalyseSemantics(sm, meta); });
+    CheckMember(*member, [&](auto *m) { m->Stage7_AnalyseSemantics(sm, meta); });
   }
 
   // What the module itself holds - its own declarations,
@@ -180,7 +148,7 @@ auto spp::asts::ModuleImplementationAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
   for (auto const &member : Members) {
-    RunMember(*member, sm, [&](auto *m) { m->Stage8_CheckMemory(sm, meta); });
+    CheckMember(*member, [&](auto *m) { m->Stage8_CheckMemory(sm, meta); });
   }
 }
 
@@ -201,8 +169,7 @@ auto spp::asts::ModuleImplementationAst::Stage11_CodeGen(
 auto spp::asts::ModuleImplementationAst::CheckExtensionMembers(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the members of each extension block against its super
-  // class. Nothing walks the scopes here, so there is nothing to
-  // skip past for a block that fails.
+  // class.
   for (auto const &member : Members) {
     if (const auto ext = member->To<SupPrototypeExtensionAst>()) {
       CheckMember(*member, [&](auto *) { ext->CheckExtensionMembers(sm, meta); });

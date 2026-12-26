@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
@@ -36,7 +37,6 @@ import spp.codegen.llvm_drop;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.lsp.resolution_index;
-import spp.utils.ice;
 import spp.utils.ptr;
 import genex;
 
@@ -54,7 +54,6 @@ namespace spp::asts {
   /// lowering's "let $x = .." is read by the members after it, so
   /// its own statement does not end it.
   static auto OwnLetName(StatementAst const &member) -> IdentifierAst const*;
-
 }
 
 auto spp::asts::OwnLetName(
@@ -101,11 +100,9 @@ auto spp::asts::InnerScopeExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstCloneVec(Members),
     AstClone(TokR));
-  i->_Scope = _Scope;
   i->_BoundOnEntry = _BoundOnEntry;
-  i->_DropsDiscarded = _DropsDiscarded;
-  i->_Drops = _Drops;
   i->ValueDiscarded = ValueDiscarded;
+  i->IsOperand = IsOperand;
   return i;
 }
 
@@ -132,8 +129,8 @@ auto spp::asts::InnerScopeExpressionAst::Stage7_AnalyseSemantics(
   // Create a scope for the InnerScopeAst node.
   auto scope_name = ScopeBlockName::FromParts(
     "inner-scope-expression", {}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  _Scope = sm.CurrentScope;
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
+  sm.CurrentScope->IsOperandScope = IsOperand;
   sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
 
   // Analyse the members of the inner scope. Only the final one
@@ -170,25 +167,22 @@ auto spp::asts::InnerScopeExpressionAst::Stage7_AnalyseSemantics(
   if (lsp::resolution_index::IsEnabled()) {
     lsp::resolution_index::RecordScopeOf(*this, sm);
   }
-
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::InnerScopeExpressionAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  //
   IMPORT_UTILS;
-
-  // Move into the next scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
 
   // Check the memory of each member. The hidden temporaries a
   // statement made end with it.
-  _Drops.StatementTemporaries.assign(Members.size(), {});
+  auto drops = body_facts::BlockDrops();
   for (auto const &[i, m] : Members | genex::views::enumerate) {
     const auto statement = drop_utils::TemporaryRegion(*sm.CurrentScope);
+    const auto discarded = i + 1 < Members.size() or DiscardsFinalMember() or ValueDiscarded;
+    drops.Discarded.emplace_back(discarded and expr_utils::DropsDiscarded(*m, sm, meta));
+
     // Only the final member is the block's value, so only it sees what the block is assigned to, as in stages 7
     // and 11: a statement before it is not moved into the target ("ret", a "let").
     {
@@ -196,7 +190,7 @@ auto spp::asts::InnerScopeExpressionAst::Stage8_CheckMemory(
       if (i + 1 < Members.size()) { meta.ClearAssignmentTarget(); }
       m->Stage8_CheckMemory(sm, meta);
     }
-    _Drops.StatementTemporaries[i] = statement.End(*m, sm, meta, FromPtr(OwnLetName(*m)));
+    drops.Statements.emplace_back(statement.End(*m, sm, meta, FromPtr(OwnLetName(*m))));
   }
 
   // The final statement is the scope's value, so unless nothing
@@ -219,31 +213,24 @@ auto spp::asts::InnerScopeExpressionAst::Stage8_CheckMemory(
   // What this scope still owns at its end is dropped there. Read
   // after the members, so a value the last statement took is gone.
   if (not Diverges(sm, meta)) {
-    _Drops.End = drop_utils::EndRegion(
+    drops.End = drop_utils::EndRegion(
       *sm.CurrentScope, TokR != nullptr ? *static_cast<Ast const*>(TokR.get()) : *this, sm, meta);
   }
+
+  meta.Facts->Blocks.Set(*this, std::move(drops));
 
   // At the end of a scope, every symbol declared *in* this
   // scope dies, so the loans it holds end with it ("let h:
   // Gen[..]" further out, then "{ h = c(&p) }", carries its
   // borrow on).
   drop_utils::ReleaseOwnedLoans(*sm.CurrentScope);
-
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Add all the expressions/statements into the current scope.
-  sm.MoveToNextScope();
-  // SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
   sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
-
-  // Nothing has been reached in this scope yet. Reset on entry
-  // rather than left from a previous walk, because a generic
-  // base and its instantiations share this scope object across
-  // separate codegen passes, and a deferred block is generated
-  // once for each exit that runs it.
 
   // The block's own lexical block, so its variables show only
   // inside it, and one shadowing an outer one in its place.
@@ -256,18 +243,17 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
   // Only the final member is the scope's value, so only it is
   // generated towards what the scope is assigned to (as in
   // stage 7).
+  auto const &drops = meta.Facts->Blocks.Of(*this);
   auto ret_val = Members.empty() ? codegen::VoidStructValue(ctx) : static_cast<llvm::Value*>(nullptr);
   for (auto const &[i, m] : this->Members | genex::views::enumerate) {
     // Each member at its own line, for the debug info.
     codegen::SetDebugLocation(ctx, m->PosStart());
-    static const auto no_drops = Vec<analyse::utils::drop_utils::OwnedValue>();
-    auto const &statement_drops = i < _Drops.StatementTemporaries.size() ? _Drops.StatementTemporaries[i] : no_drops;
     const auto temporaries = codegen::TemporaryDepth(ctx);
     const auto end_statement = [&] {
-      codegen::EndTemporaryRegion(temporaries, *sm.CurrentScope, statement_drops, *m, sm, meta, ctx);
+      codegen::EndTemporaryRegion(temporaries, *sm.CurrentScope, drops.Statements[i], *m, sm, meta, ctx);
     };
     const auto drop_discarded = [&](llvm::Value *val) {
-      if (val == nullptr or i >= _DropsDiscarded.size() or not _DropsDiscarded[i]) { return val; }
+      if (val == nullptr or not drops.Discarded[i]) { return val; }
       const auto ref = m->To<ExpressionAst>()->InferTypeRef(sm, meta).WithoutConvention();
       const auto slot = codegen::LlvmEntrySpill(val, "discarded", ctx);
       codegen::EmitDrop(ref, slot, sm, meta, ctx);
@@ -292,29 +278,21 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
     end_statement();
 
     // Nothing after a member that never finishes is reachable,
-    // so none of it is generated, and the walk steps over the
-    // scopes it holds. Stage 7 rejects such code as written
-    // (E28), so this is only met where codegen reads a member
-    // differently: a "gen" in a lowered "GenOnce" is its return.
-    if (m->Diverges(sm, meta)) {
-      sm.SkipSubtree(*sm.CurrentScope);
-      break;
-    }
+    // so none of it is generated. Stage 7 rejects such code as
+    // written (E28), so this is only met where codegen reads a
+    // member differently: a "gen" in a lowered "GenOnce" is its
+    // return.
+    if (m->Diverges(sm, meta)) { break; }
   }
 
   // Whatever this scope deferred runs as it is left, after
   // the value it hands out has been produced.
   codegen::EmitScopeExit(*sm.CurrentScope->Parent, sm, meta, ctx);
-  codegen::EmitOwnedDrops(*sm.CurrentScope, _Drops.End, *this, sm, meta, ctx);
+  codegen::EmitOwnedDrops(*sm.CurrentScope, drops.End, *this, sm, meta, ctx);
 
-  // Exit the scope.
   codegen::LeaveDebugBlock(ctx);
-  sm.MoveOutOfCurrentScope();
 
-  if (ret_val and meta.LlvmAssignmentTarget) {
-    ctx.Builder.CreateStore(ret_val, meta.LlvmAssignmentTarget);
-    return ret_val;
-  }
+  if (ret_val and meta.LlvmAssignmentTarget) { ctx.Builder.CreateStore(ret_val, meta.LlvmAssignmentTarget); }
   return ret_val;
 }
 
@@ -326,7 +304,7 @@ auto spp::asts::InnerScopeExpressionAst::SetBoundOnEntry(
 auto spp::asts::InnerScopeExpressionAst::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Comptime resolve each member of the inner scope.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
   sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
   for (auto const &m : this->Members) {
     m->EvaluateCompTime(sm, meta);
@@ -340,9 +318,6 @@ auto spp::asts::InnerScopeExpressionAst::EvaluateCompTime(
     meta.CompTimeResult = MakeUnique<ObjectInitializerAst>(
       InferType(sm, meta), ObjectInitializerArgumentGroupAst::NewEmpty());
   }
-
-  // Exit the scope.
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::InnerScopeExpressionAst::InferType(
@@ -350,7 +325,7 @@ auto spp::asts::InnerScopeExpressionAst::InferType(
   // If there are any members, return the last member's
   // inferred type.
   if (not this->Members.empty()) {
-    auto tm = sm.NewManagerAt(FromPtr(GetAstScope()));
+    auto tm = sm.NewManagerIn(*this);
     return this->Members.back()->InferType(tm, meta);
   }
 
@@ -361,7 +336,7 @@ auto spp::asts::InnerScopeExpressionAst::InferType(
 auto spp::asts::InnerScopeExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   if (not this->Members.empty()) {
-    auto tm = sm.NewManagerAt(FromPtr(GetAstScope()));
+    auto tm = sm.NewManagerIn(*this);
     return this->Members.back()->InferTypeRef(tm, meta);
   }
   return TypeRef::Of(*generate::common_types_precompiled::VOID, *sm.CurrentScope);
@@ -374,24 +349,12 @@ auto spp::asts::InnerScopeExpressionAst::Diverges(
   // Any member, not only the last: elsewhere nothing may follow
   // one that diverges (E28), but in a "GenOnce" statements may
   // follow its "gen", which is the return once it is lowered.
-  auto tm = sm.NewManagerAt(FromPtr(GetAstScope()));
+  auto tm = sm.NewManagerIn(*this);
   return genex::any_of(Members, [&](auto const &m) { return m->Diverges(tm, meta); });
 }
 
 auto spp::asts::InnerScopeExpressionAst::FinalMember() const -> Ast* {
   return Members.empty() ? TokR->To<Ast>() : Members.back()->template To<Ast>();
-}
-
-auto spp::asts::InnerScopeExpressionAst::IsAllowedInDefault() const -> bool {
-  // A block creates a scope, which a default cannot.
-  // Banned for now.
-  return false;
-}
-
-auto spp::asts::InnerScopeExpressionAst::SetDropsDiscarded(
-  const std::size_t i) -> void {
-  if (_DropsDiscarded.size() < Members.size()) { _DropsDiscarded.resize(Members.size(), false); }
-  _DropsDiscarded[i] = true;
 }
 
 SPP_MOD_END

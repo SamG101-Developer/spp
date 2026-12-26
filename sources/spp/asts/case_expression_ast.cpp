@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.case_utils;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
@@ -20,15 +21,17 @@ import spp.analyse.utils.pattern_solver;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
-import spp.asts.binary_expression_ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.case_expression_branch_ast;
 import spp.asts.case_pattern_variant_ast;
+import spp.asts.case_pattern_variant_destructure_ast;
 import spp.asts.case_pattern_variant_else_ast;
 import spp.asts.case_pattern_variant_expression_ast;
+import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.is_expression_ast;
 import spp.asts.let_statement_initialized_ast;
+import spp.asts.logical_expression_ast;
 import spp.asts.pattern_guard_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
@@ -50,7 +53,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::analyse::utils::pattern_solver, MatchPlan);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
@@ -109,14 +111,6 @@ auto spp::asts::CaseExpressionAst::NewNonPatternMatch(
   return out;
 }
 
-auto spp::asts::CaseExpressionAst::_FallsThrough() const -> bool {
-  // Before Stage 7 has worked out what the branches cover, only an
-  // "else" says nothing falls through.
-  if (Branches.empty()) { return true; }
-  if (_Plan != nullptr) { return _Plan->Coverage.FallsThrough; }
-  return not analyse::utils::pattern_solver::IsElseBranch(*Branches.back());
-}
-
 auto spp::asts::CaseExpressionAst::PosStart() const -> std::size_t {
   // Use the "case" token.
   return TokCase->PosStart();
@@ -135,10 +129,9 @@ auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokOf),
     AstCloneVec(Branches));
   c->LoweredFromIsExpr = LoweredFromIsExpr;
-  c->LoweredFromTryOperator = LoweredFromTryOperator;
   c->ValueDiscarded = ValueDiscarded;
-  c->_KeepsTemporaryOnFallThrough = _KeepsTemporaryOnFallThrough;
-  c->_Drops = _Drops;
+  c->_Subject = AstClone(_Subject);
+  c->_SubjectLet = AstClone(_SubjectLet);
   return c;
 }
 
@@ -159,10 +152,9 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   using namespace spp::analyse::utils;
   auto scope_name = ScopeBlockName::FromParts(
     "case-expr", {}, PosStart());
-  _AgreedType = nullptr;
-  _AgreedRef = nullptr;
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), Nullopt);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
+  auto &resolved = meta.Facts->Matches.Set(*this, {});
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
+  _HoistSubject(sm, meta);
 
   // The condition is never what the "case" is assigned to, so it
   // does not see that target: a lowered "is" as the condition has
@@ -170,19 +162,19 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   // may look like a move.
   {
     const auto _meta_guard = MetaGuard(meta);
-    if (IsDeref(*Cond)) { meta.AllowMoveDeref = true; }
+    if (IsDeref(*_Subject)) { meta.AllowMoveDeref = true; }
     meta.ClearAssignmentTarget();
-    Cond->Stage7_AnalyseSemantics(sm, meta);
+    _Subject->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Analyse the condition expression.
-  common_errors::RequirePrimary(*Cond, sm);
+  common_errors::RequirePrimary(*_Subject, sm);
 
   // The subject as the branches' tests read it, so that they
   // never evaluate the condition again.
-  _SubjectType = Cond->InferType(sm, meta);
-  const auto subject = TypeRef::Of(*_SubjectType, *sm.CurrentScope);
-  _SubjectValue = pattern_solver::DeclareSubjectValue(subject, Cond->PosStart(), sm);
+  const auto subject_type = _Subject->InferType(sm, meta);
+  const auto subject = TypeRef::Of(*subject_type, *sm.CurrentScope);
+  auto subject_value = pattern_solver::DeclareSubjectValue(subject, _Subject->PosStart(), sm);
 
   // Without "of", the condition is tested directly, so it has to be
   // a boolean.
@@ -191,18 +183,17 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   RaiseIf<SppExpressionNotBooleanError>(
     tests_condition_directly and not LoweredFromIsExpr
     and not type_predicates::IsTypeBool(subject, *sm.CurrentScope),
-    ERR_ARGS(*Cond, *_SubjectType, "case"));
+    ERR_ARGS(*Cond, *subject_type, "case"));
 
   // What a condition tested directly binds where it is true holds in
   // the branch taken then: the first.
-  if (tests_condition_directly) { Branches[0]->Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*Cond)); }
+  if (tests_condition_directly) { Branches[0]->Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*_Subject, meta)); }
 
   // Analyse each branch. Each drops its bindings at its end,
   // except in a lowered "is", which hands them on to the statement
   // it is in. Nothing takes a branch's value when nothing takes
   // the "case"'s.
   for (auto const &branch : Branches) {
-    branch->SetDropsBindings(not LoweredFromIsExpr);
     if (ValueDiscarded) { expr_utils::MarkValueDiscarded(*branch->Body); }
 
     // Check the "else" branch is the last branch (also checks
@@ -214,7 +205,7 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
     // Analyse the branch.
     {
       const auto _meta_guard = MetaGuard(meta);
-      meta.CaseCondition = Cond.get();
+      meta.CaseCondition = _Subject.get();
       branch->Stage7_AnalyseSemantics(sm, meta);
     }
   }
@@ -225,79 +216,94 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
   // on: a branch's value is reported as discarded, where it is.
   if (not ValueDiscarded) {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CaseCondition = Cond.get();
-    meta.IgnoreMissingElseBranchForInference = true;
+    meta.CaseCondition = _Subject.get();
     const auto join = case_utils::JoinBranches(Branches, sm, meta);
-    const auto agreed = join.Solve();
+    resolved.Agreed = join.Solve();
 
     // A function named as a branch's value stands for the
     // overload the case's type asks for.
-    join.InstantiateFnValues(agreed, sm, meta);
-    _AgreedType = agreed.Type;
-    _AgreedRef = agreed.Type != nullptr ? MakeShared<TypeRef>(TypeRef::Of(*agreed.Type, *sm.CurrentScope)) : nullptr;
+    join.InstantiateFnValues(resolved.Agreed, sm, meta);
   }
 
-  // What the branches match, worked out fresh for each analysis.
+  // What the branches match, solved once against the subject's type
+  // as it was before any branch narrowed it.
   // A branch that can never match (after an "else", after every
   // value is matched) is an error: it has no use. One the
   // compiler wrote itself (the "else" of a lowered "is") is not
   // the author's to remove.
-  _Plan = nullptr;
-  auto const &coverage = Plan(sm, meta).Coverage;
+  resolved.Plan = MakeShared<MatchPlan>(
+    pattern_solver::Solve(Branches, subject, std::move(subject_value), sm, meta));
+  auto const &coverage = resolved.Plan->Coverage;
   for (auto const &[i, branch] : Branches | genex::views::enumerate) {
     if (coverage.Reachable[i] or branch->PosStart() == 0) { continue; }
     Raise<SppCaseBranchUnreachableError>(ERR_ARGS(*branch, *Branches[coverage.ShadowedBy[i].value_or(i)]));
   }
 
-  // Move out of the case expression scope.
-  sm.MoveOutOfCurrentScope();
+  // A "case" that can fall through every branch has no value on
+  // that path, so one whose branches give a value that is used
+  // needs an "else", or branches matching every value.
+  RaiseIf<SppCaseBranchMissingElseError>(
+    coverage.FallsThrough and not ValueDiscarded and resolved.Agreed.GivesValue(*sm.CurrentScope),
+    ERR_ARGS(*this, *Branches.back()));
 }
 
-auto spp::asts::CaseExpressionAst::Plan(
-  ScopeManager &sm, CompilerMetaData &meta) -> MatchPlan const& {
-  // Use the cached plan that has already been computed, if it
-  // exists.
+auto spp::asts::CaseExpressionAst::_HoistSubject(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  if (_Plan != nullptr) { return *_Plan; }
+  // Hoisted before, it is hoisted again from what was written.
+  if (_Subject == nullptr or _SubjectLet != nullptr) { _Subject = AstClone(Cond); }
+  _SubjectLet = nullptr;
 
-  // The subject type is the condition's type, as it was before
-  // any branch narrowed it. This isn't always boolean, for
-  // example if we are doing a pattern matching operation: array,
-  // tuple, class etc.
-  const auto subject_type = _SubjectType != nullptr
-    ? _SubjectType
-    : Cond->InferType(sm, meta);
+  // A destructuring pattern reads the subject through a clone of it
+  // ("CasePatternVariantDestructureAst::_AnalyseDestructure"). A clone
+  // of an analysed expression is analysed and checked again: a call's
+  // arguments twice, its closures' scopes opened by one walk and not
+  // the other. A place clones as a name. A deref is read as a name
+  // when its operand is one, so a deref of anything else hoists the
+  // operand and keeps the deref over the name ("$case@").
+  const auto clones_subject = genex::any_of(Branches, [](Unique<CaseExpressionBranchAst> const &branch) {
+    return genex::any_of(branch->Patterns, [](Unique<CasePatternVariantAst> const &pattern) {
+      return pattern->To<CasePatternVariantDestructureAst>() != nullptr;
+    });
+  });
+  if (not clones_subject) { return; }
 
-  const auto subject = TypeRef::Of(*subject_type, *sm.CurrentScope);
-
-  // Solve the patterns once, against the subject's type, and
-  // hand each branch its part of the plan.
-  _Plan = MakeShared<pattern_solver::MatchPlan>(pattern_solver::Solve(Branches, subject, _SubjectValue, sm, meta));
-  for (auto const &[i, branch] : Branches | genex::views::enumerate) {
-    branch->UsePlan(*_Plan, i);
+  auto &value = IsDeref(*_Subject) ? _Subject->To<PostfixExpressionAst>()->Lhs : _Subject;
+  auto hoisted = expr_utils::HoistOnce(*value, "$case", sm, meta, false);
+  if (hoisted.Let == nullptr) { return; }
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    hoisted.Let->Stage7_AnalyseSemantics(sm, meta);
   }
-  return *_Plan;
+  _SubjectLet = std::move(hoisted.Let);
+  value = AstClone(hoisted.Name);
 }
 
 auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Move into the "case" scope and check the memory status
-  // of the symbols in the branches.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
 
   // Check the memory state of the condition. Tested directly, its
   // true edge is the first branch.
   const auto condition = drop_utils::TemporaryRegion(*sm.CurrentScope);
-  if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) { BinaryExpressionAst::MarkCondition(*Cond); }
-  Cond->Stage8_CheckMemory(sm, meta);
+  if (_SubjectLet != nullptr) {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    _SubjectLet->Stage8_CheckMemory(sm, meta);
+  }
+  if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) {
+    LogicalExpressionAst::MarkCondition(*_Subject, meta);
+  }
+  _Subject->Stage8_CheckMemory(sm, meta);
   // A subject a branch takes stays in the frame: the branch's
   // bindings read it, and what it holds loans of stays locked.
   // Matching it moves nothing (a branch that takes it is checked
   // as it takes it), so a "cmp" subject is not a move of one.
   mem_utils::ValidateSymbolMemory(
-    *Cond, *Cond, sm, meta,
+    *_Subject, *_Subject, sm, meta,
     {.CheckMove = false, .CheckMoveFromBorrowedCtx = false, .MarkMoves = false,
      .Dest = mem_utils::MoveDest::kStaysInFrame});
 
@@ -305,101 +311,75 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   // one it owns (not a borrow, which is someone else's to
   // give away) and that is not "Copy" (copying leaves the
   // original in place).
-  auto const &plan = Plan(sm, meta);
+  auto const &plan = *meta.Facts->Matches.Of(*this).Plan;
   const auto cond_sym = plan.SubjectHeld.IsMoveOnly()
-    ? sm.CurrentScope->FindVarSymbolOutermost(*Cond).first
+    ? sm.CurrentScope->FindVarSymbolOutermost(*_Subject).first
     : nullptr;
 
   const auto subject = cond_sym != nullptr and not cond_sym->IsBorrow() ? cond_sym : nullptr;
 
   auto const &branches = Branches;
   auto const &coverage = plan.Coverage;
-  // A temporary the "case" is over ("case mk() of") is held by
-  // nothing once a path out of it does not take it: a branch that
-  // keeps it drops it at its end (or where it is left early), and
-  // so does falling through every branch.
-  const auto temporary = subject == nullptr and drop_utils::IsTemporary(*Cond, sm, meta);
-  for (auto const &[i, branch] : branches | genex::views::enumerate) {
-    branch->SetKeepsTemporary(temporary and coverage.Reachable[i] and plan.Edges.OnMatch[i] == SubjectOnMatch::kKeep);
-  }
-  _KeepsTemporaryOnFallThrough = temporary and coverage.FallsThrough;
+  const auto temporary = subject == nullptr and drop_utils::IsTemporary(*_Subject, sm, meta);
+  auto drops = body_facts::CaseDrops{.KeepsTemporary = temporary and coverage.FallsThrough};
 
   // Validate the memory state across all branches (also calls
   // stage 8 from within).
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CaseCondition = Cond.get();
+    meta.CaseCondition = _Subject.get();
     meta.CaseSubject = subject;
     // An "is" never takes its subject on a match: its bindings are
     // views of it, which the subject's owner keeps owning.
-    _Drops.FallThrough = case_utils::ValidateInconsistentMemory(
-      *this, branches, coverage, FromPtr(subject != nullptr and not LoweredFromIsExpr ? &plan.Edges : nullptr),
-      condition.Declared(), BinaryExpressionAst::HeldWhenTrue(*Cond), sm, meta);
+    drops.FallThrough = case_utils::ValidateInconsistentMemory(
+      *this, coverage, FromPtr(subject != nullptr and not LoweredFromIsExpr ? &plan.Edges : nullptr),
+      condition.Declared(), LogicalExpressionAst::HeldWhenTrue(*_Subject, meta), sm, meta);
   }
 
-  // Move out of the case expression scope.
-  sm.MoveOutOfCurrentScope();
+  // A temporary the "case" is over ("case mk() of") is held by
+  // nothing once a path out of it does not take it: a branch that
+  // keeps it drops it at its end (or where it is left early), and
+  // so does falling through every branch.
+  for (auto const &[i, branch] : branches | genex::views::enumerate) {
+    meta.Facts->Branches.Edit(*branch).KeepsTemporary =
+      temporary and coverage.Reachable[i] and plan.Edges.OnMatch[i] == SubjectOnMatch::kKeep;
+  }
+  meta.Facts->Cases.Set(*this, std::move(drops));
 }
 
 auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
-  // Scope shift.
-  sm.MoveToNextScope();
-
-  // Determine if this "case" will be yielding an expression,
-  // and generate the condition. The expression flag is needed
-  // when considering PHI node handling.
+  const auto _scope_guard = sm.Enter(*this);
+  if (_SubjectLet != nullptr) {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    meta.LlvmAssignmentTarget = nullptr;
+    _SubjectLet->Stage11_CodeGen(sm, meta, ctx);
+  }
 
   // The condition first: an "is" in it declares the names it binds (and the subject it narrows), which the branches
-  // read, and so does inferring what this "case" yields.
+  // read.
   const auto llvm_cond = [&] {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.LlvmAssignmentTarget = nullptr;
-    return Cond->Stage11_CodeGen(sm, meta, ctx);
+    return _Subject->Stage11_CodeGen(sm, meta, ctx);
   }();
 
   // The subject as the branches' tests read it. A temporary one the
   // branches or the fall-through may keep needs a slot to drop it from.
-  auto subject_ptr = static_cast<llvm::Value*>(nullptr);
-  if (auto const &plan = Plan(sm, meta); plan.ReadsSubject) {
-    subject_ptr = codegen::BindSubjectValue(plan, llvm_cond, ctx);
-  }
-  const auto keeps_temporary = _KeepsTemporaryOnFallThrough or genex::any_of(
-    Branches, [](auto const &branch) { return branch->KeepsTemporary(); });
+  auto const &plan = *meta.Facts->Matches.Of(*this).Plan;
+  auto *subject_ptr = plan.ReadsSubject ? codegen::BindSubjectValue(plan, llvm_cond, ctx) : nullptr;
+  auto const &drops = meta.Facts->Cases.Of(*this);
+  const auto keeps_temporary = drops.KeepsTemporary or genex::any_of(
+    Branches, [&](auto const &branch) { return meta.Facts->Branches.Of(*branch).KeepsTemporary; });
   if (keeps_temporary and subject_ptr == nullptr and llvm_cond != nullptr) {
     subject_ptr = codegen::LlvmEntrySpill(llvm_cond, "case.temporary", ctx);
   }
   const auto subject_ref = keeps_temporary
-    ? MakeShared<TypeRef>(Plan(sm, meta).SubjectHeld.WithoutConvention())
+    ? MakeShared<TypeRef>(plan.SubjectHeld.WithoutConvention())
     : nullptr;
-
-  // A "case" yields a value when something is catching it, or
-  // when it is the desugaring of an "is", which is a boolean
-  // expression wherever it appears, including the condition
-  // positions that assign nothing, or being passed straight to
-  // a call ("f(case b { x } else { y })")
-  const auto falls_through = Plan(sm, meta).Coverage.FallsThrough;
-  // A "case" written as a statement ("ValueDiscarded") yields nothing: its branches' values are dropped where each
-  // ends, and need not agree on a type.
-  const auto yields_value = not falls_through and not LoweredFromIsExpr and not ValueDiscarded and [&] {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.IgnoreMissingElseBranchForInference = true;
-
-    // A target type with no target is one an enclosing loop or
-    // "case" left for its own values ("exit x", a branch's final
-    // expression), not one this "case" is being assigned to. It
-    // would be checked against this case's branches as if it were.
-    if (meta.AssignmentTarget == nullptr) { meta.AssignmentTargetType = nullptr; }
-    return not codegen::IsValuelessType(
-      codegen::GetLlvmTypeOf(InferTypeRef(sm, meta), ctx));
-  }();
-
-  const auto is_expr = meta.AssignmentTarget != nullptr
-    or LoweredFromIsExpr
-    or LoweredFromTryOperator
-    or yields_value;
 
   // Create the end basic block. The branches start in the block
   // the condition ended in, with no block between: a branch hint
@@ -413,7 +393,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
 
   auto phi = static_cast<llvm::PHINode*>(nullptr);
   auto ret_ref = Shared<TypeRef>(nullptr);
-  if (is_expr) {
+  if (not ValueDiscarded) {
     // The phi merges the value yielded by each branch, so it
     // belongs in the end block (where every branch body branches
     // to at the end of the branch's body), not the entry block.
@@ -423,21 +403,8 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     // branch that might get entered for this "case" expression.
     const auto n = static_cast<unsigned>(Branches.size());
 
-    // An "is" desugars into branches yielding "true" and "false",
-    // so the merged value is a boolean by construction. Inferring
-    // it instead would re-walk the branches with the scope
-    // manager standing where codegen left it rather than where
-    // analysis did, and a disagreement there surfaces as a type
-    // mismatch raised from the middle of code generation.
-    // "ret_ref" stays null with it, which is what stops the
-    // branches trying to widen a bool into a variant on the way
-    // into the phi.
-    const auto llvm_phi_ty = [&] {
-      if (LoweredFromIsExpr) { return static_cast<llvm::Type*>(llvm::Type::getInt1Ty(*ctx.Context)); }
-      ret_ref = MakeShared<TypeRef>(InferTypeRef(sm, meta));
-      return codegen::GetLlvmTypeOf(*ret_ref, ctx);
-    }();
-
+    ret_ref = MakeShared<TypeRef>(InferTypeRef(sm, meta));
+    const auto llvm_phi_ty = codegen::GetLlvmTypeOf(*ret_ref, ctx);
     if (not codegen::IsValuelessType(llvm_phi_ty)) {
       phi = ctx.Builder.CreatePHI(
         llvm_phi_ty, n, "case.phi");
@@ -448,7 +415,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   // patterns to use.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CaseCondition = Cond.get();
+    meta.CaseCondition = _Subject.get();
     meta.LlvmCaseCondition = llvm_cond;
     meta.LlvmEndBB = case_end_bb;
     meta.LlvmPhi = phi;
@@ -464,65 +431,63 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     ctx.Builder.SetInsertPoint(case_entry_bb);
     meta.LlvmCaseTemporary = keeps_temporary ? subject_ptr : nullptr;
     meta.LlvmCaseTemporaryType = subject_ref;
-    for (auto const &branch : Branches) {
-      branch->Stage11_CodeGen(sm, meta, ctx);
+    for (auto const &[i, branch] : Branches | genex::views::enumerate) {
+      branch->CodeGen(plan, plan.Branches[i], sm, meta, ctx);
     }
 
     // After the last branch, the insert point is the fall-through
     // block reached when no pattern matched (the end block), so it
-    // needs a terminator. Semantic analysis guarantees that for expr
-    // assignments, one branch will be taken (every value is matched),
-    // and a "case" matching every value never reaches it either.
+    // needs a terminator. A "case" matching every value never
+    // reaches it.
     if (not ctx.Builder.GetInsertBlock()->hasTerminator()) {
-      if (is_expr or not falls_through) { ctx.Builder.CreateUnreachable(); }
+      if (not plan.Coverage.FallsThrough) { ctx.Builder.CreateUnreachable(); }
       else {
-        if (_KeepsTemporaryOnFallThrough and subject_ptr != nullptr) {
+        if (drops.KeepsTemporary and subject_ptr != nullptr) {
           codegen::EmitDrop(*subject_ref, subject_ptr, sm, meta, ctx);
         }
-        codegen::EmitOuterDrops(_Drops.FallThrough, *this, sm, meta, ctx);
+        codegen::EmitOuterDrops(drops.FallThrough, *this, sm, meta, ctx);
+
+        // Used, one that falls through is "Void" (stage 7).
+        if (phi != nullptr) { phi->addIncoming(codegen::VoidStructValue(ctx), ctx.Builder.GetInsertBlock()); }
         ctx.Builder.CreateBr(case_end_bb);
       }
     }
-
-    // Clean up by setting the new insertion point as the end of the
-    // case block (for new code to generate at following this "case"
-    // expr), and exit the scope.
   }
+
+  // New code following this "case" is generated in its end block.
   ctx.Builder.SetInsertPoint(case_end_bb);
-  sm.MoveOutOfCurrentScope();
   return phi;
 }
 
 auto spp::asts::CaseExpressionAst::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Scopes.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
+  if (_SubjectLet != nullptr) { _SubjectLet->EvaluateCompTime(sm, meta); }
 
   // Load meta information for compile-time resolution.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CaseCondition = Cond.get();
+    meta.CaseCondition = _Subject.get();
 
     // The subject's comptime value, for the tests to read.
     IMPORT_UTILS;
-    auto const &plan = Plan(sm, meta);
+    auto const &plan = *meta.Facts->Matches.Of(*this).Plan;
     if (plan.ReadsSubject) {
-      Cond->EvaluateCompTime(sm, meta);
+      _Subject->EvaluateCompTime(sm, meta);
       if (meta.CompTimeResult != nullptr) { case_utils::BindSubjectCompTimeValue(plan, *meta.CompTimeResult); }
     }
 
     // Delegate to the branches' compile-time resolution (break
     // at first match).
     meta.CompTimeResult = nullptr;
-    for (auto const &branch : Branches) {
-      branch->EvaluateCompTime(sm, meta);
+    for (auto const &[i, branch] : Branches | genex::views::enumerate) {
+      branch->EvaluateMatch(plan, plan.Branches[i], sm, meta);
       if (meta.CompTimeResult != nullptr) { break; }
     }
 
     // Otherwise, if no branches matched, this is non-returning,
     // so nullptr is fine.
   }
-  sm.MoveOutOfCurrentScope();
 }
 
 auto spp::asts::CaseExpressionAst::InferType(
@@ -530,46 +495,17 @@ auto spp::asts::CaseExpressionAst::InferType(
   IMPORT_UTILS;
   using generate::common_types_precompiled::VoidAt;
 
-  // Ensure consistency across branches. Also done in "Stage7_AnalyseSemantics", which is what covers a case in
-  // statement position - nothing asks one of those for its type, so this would never run for it.
-  //
-  // Todo: the other half of the rule is not enforced. Branches must agree with each other, and where the case is not
-  //  used as an expression that agreed type should be "Void" - "case x of { == 1 { 1 } else { 2 } }" discards an
-  //  "S32" that nothing asked for. A case carries no signal for which of the two positions it is in, which is what
-  //  the missing half needs; see the red test in "test_ast_case_expression.cpp".
-  const auto agreed_type = _AgreedType != nullptr
-    ? _AgreedType
-    : case_utils::JoinBranches(Branches, sm, meta).Solve().Type;
+  // No path leaves the "case": nothing falls through, and every
+  // branch that can match diverges, whatever its own type.
+  if (Diverges(sm, meta)) { return generate::common_types_precompiled::NeverAt(PosStart()); }
 
-  // A "case" that can fall through every branch has no value on that path, so it needs an "else" to be one: either
-  // written, or every value matched by the branches ("pattern_solver::Solve").
-  const auto falls_through = _FallsThrough();
-  RaiseIf<SppCaseBranchMissingElseError>(
-    falls_through and not meta.IgnoreMissingElseBranchForInference,
-    ERR_ARGS(*this, *Branches.back()));
-
-  // A "case" with no "else" can finish without running any branch at all, so whatever its branches are, it is not
-  // "Never": the fall-through path is reachable, and the value it produces on that path is no value. Handing back the
-  // branches' type here instead is what made "case a { case b { abort() } }" crash - the inner case reads as "Never",
-  // so the outer branch believes its body cannot complete and terminates the block the inner case falls through to
-  // with "unreachable", which is exactly the path taken whenever "b" is false.
-  //
-  // @n
-  // This is also half of the Todo above: a case that is not an expression yields nothing, and falling through is the
-  // one case of that which can be told apart here, because covering every value is mandatory in expression position.
-  if (falls_through) { return VoidAt(PosStart()); }
-
-  // Nothing falls through, and every branch that can match diverges: no path leaves the "case" at all, so it is "!",
-  // whatever its "ret" branches' own types. An "else { unreachable() }" used to supply the "!" this needs.
-  if (_Plan != nullptr and Diverges(sm, meta)) {
-    return generate::common_types_precompiled::NeverAt(PosStart());
-  }
-
-  // Return the branches' agreed type. If there are any
-  // branches, otherwise Void.
-  return agreed_type == nullptr
+  // Otherwise what its branches agreed on at stage 7: nothing, for
+  // one whose value is discarded. One that can fall through has no
+  // value either, whatever its branches do.
+  auto const &resolved = meta.Facts->Matches.Of(*this);
+  return resolved.Plan->Coverage.FallsThrough or resolved.Agreed.Type == nullptr
     ? VoidAt(PosStart())
-    : agreed_type;
+    : resolved.Agreed.Type;
 }
 
 auto spp::asts::CaseExpressionAst::InferTypeRef(
@@ -577,22 +513,23 @@ auto spp::asts::CaseExpressionAst::InferTypeRef(
   // The type "InferType" settles on where it is asked ("Void" when the "case" falls through, "!" when no path leaves
   // it); when that is the branches' agreed type, it is the one resolved at stage 7.
   const auto type = InferType(sm, meta);
-  if (_AgreedRef != nullptr and type == _AgreedType) { return *_AgreedRef; }
+  const auto resolved = meta.Facts->Matches.Find(*this);
+  if (type != nullptr and resolved.has_value() and type == resolved->Agreed.Type) { return *resolved->Agreed.Ref; }
   return type != nullptr ? TypeRef::Of(*type, *sm.CurrentScope) : TypeRef();
 }
 
 auto spp::asts::CaseExpressionAst::Diverges(
   ScopeManager &sm, CompilerMetaData &meta) -> bool {
   IMPORT_UTILS;
-  // Before Stage 7 has worked out what it covers, only an
-  // "else" says nothing falls through, and every branch counts.
   // Not cached: what a branch's body does can depend on where it is asked from - a "gen" diverges once a "GenOnce"
   // is lowered to a subroutine for code generation ("GenExpressionAst::Diverges"), not while it is analysed.
-  auto diverges = not _FallsThrough();
-  for (auto i = 0uz; diverges and i < Branches.size(); ++i) {
-    diverges = (_Plan != nullptr and not _Plan->Coverage.Reachable[i]) or Branches[i]->Body->Diverges(sm, meta);
+  auto const &coverage = meta.Facts->Matches.Of(*this).Plan->Coverage;
+  if (coverage.FallsThrough) { return false; }
+  auto tm = sm.NewManagerIn(*this);
+  for (auto const &[i, branch] : Branches | genex::views::enumerate) {
+    if (coverage.Reachable[i] and not branch->Diverges(tm, meta)) { return false; }
   }
-  return diverges;
+  return true;
 }
 
 SPP_MOD_END

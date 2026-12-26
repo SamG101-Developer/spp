@@ -7,7 +7,9 @@
 #     "make" returns;
 #   - "make" runs once per fold, not once per element read off its tuple;
 #   - a call fold's receiver and its unfolded arguments ("make().m(xs, arg())..")
-#     run once per fold, not once per element (open-bugs.md #59).
+#     run once per fold, not once per element (open-bugs.md #59);
+#   - an "and"/"or" fold, from either side, over a tuple, a call or a pack, gives
+#     the operator between each element, evaluating its operand once.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-fold-operand.sh [path/to/spp]
 
@@ -103,6 +105,77 @@ if build_project "fold-receiver" "${dir}" dev; then
         fail "a call fold ran its receiver ${makes} times and its unfolded argument ${args} times over 3 elements (exit ${RC})" "${dir}/run.log"
     else
         ok "a call fold evaluates its receiver and unfolded arguments once"
+    fi
+else
+    failures=$((failures + 1))
+fi
+
+# "and" and "or" have no method to map to, so a fold of one stopped the compiler.
+dir="${WORK}/fold-logical"
+new_project "${dir}"
+cat > "${dir}/src/main.spp" <<'EOF'
+fun make(a: Bool, b: Bool, c: Bool) -> (Bool, Bool, Bool) {
+    std::console::println("make")
+    ret (a, b, c)
+}
+
+fun all(..xs: Bool) -> Bool {
+    ret .. and xs
+}
+
+fun some(..xs: Bool) -> Bool {
+    ret xs or ..
+}
+
+fun check(got: Bool, want: Bool, what: &StrView) -> Void {
+    case got != want {
+        std::console::println(what)
+        std::process::exit_checked(1)
+    }
+}
+
+fun main() -> Void {
+    let t = (true, true, true)
+    let m = (true, true, false)
+    let n = (false, false, true)
+    let f = (false, false, false)
+    let r1 = .. and t
+    check(r1, true, "and left, all true")
+    let r2 = t and ..
+    check(r2, true, "and right, all true")
+    let r3 = .. and m
+    check(r3, false, "and left, last false")
+    let r4 = m and ..
+    check(r4, false, "and right, last false")
+    let r5 = .. or n
+    check(r5, true, "or left, last true")
+    let r6 = n or ..
+    check(r6, true, "or right, last true")
+    let r7 = .. or f
+    check(r7, false, "or left, all false")
+    let r8 = f or ..
+    check(r8, false, "or right, all false")
+    let r9 = .. and make(true, false, true)
+    check(r9, false, "and over a call")
+    let r10 = make(false, true, false) or ..
+    check(r10, true, "or over a call")
+    check(all(true, true), true, "and over a pack of two")
+    check(all(true, true, true, false), false, "and over a pack of four")
+    check(some(false, false), false, "or over a pack of two")
+    check(some(false, false, false, true), true, "or over a pack of four")
+    std::console::println("ok")
+}
+EOF
+
+if build_project "fold-logical" "${dir}" dev; then
+    run_exe "${EXE}" "${dir}/run.log"
+    makes="$(grep -cx "make" "${dir}/run.log")"
+    if (( RC != 0 )) || ! grep -qx "ok" "${dir}/run.log"; then
+        fail "fold-logical: an \"and\"/\"or\" fold gave the wrong value (exit ${RC})" "${dir}/run.log"
+    elif (( makes != 2 )); then
+        fail "fold-logical: \"make\" ran ${makes} times for 2 folds" "${dir}/run.log"
+    else
+        ok "an \"and\"/\"or\" fold gives the operator between each element, its operand run once"
     fi
 else
     failures=$((failures + 1))

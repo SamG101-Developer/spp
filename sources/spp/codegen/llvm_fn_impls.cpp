@@ -7,6 +7,7 @@ import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.type_predicates;
@@ -30,10 +31,10 @@ import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.codegen.llvm_abi;
 import spp.codegen.llvm_aggregate;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
-import spp.codegen.llvm_coros;
 import spp.codegen.llvm_ctx;
 import spp.codegen.llvm_drop;
 import spp.codegen.llvm_dyn;
@@ -58,13 +59,11 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, U64Of);
 use_alias(spp::analyse::scopes, VariableSymbol);
-use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, FunctionParameterAst);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts, GenExpressionAst);
 use_alias(spp::asts, IdentifierAst);
-use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
@@ -175,14 +174,12 @@ namespace spp::codegen::fn_impls {
 
   }
 
-  /// A mock "gen" yielding what "make" lowers when it is emitted. Analysis
-  /// never sees it: a builtin coroutine's body is written as its yields.
-  static auto LazyGen(
-    Func<llvm::Value*()> make) -> Unique<GenExpressionAst>;
-
-  /// Yield what "make" lowers, once ("LazyGen").
+  /// Yield what "make" lowers, through a mock "gen": a builtin coroutine's
+  /// body is written as its yields. Analysis never sees it, so what the frame
+  /// still owns there, for its destruction to drop, is "owned".
   static auto YieldWith(
-    Func<llvm::Value*()> make, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
+    Func<llvm::Value*()> make, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx,
+    analyse::utils::drop_utils::OwnedScopes owned = {}) -> void;
 
   /// The buffer a "RawBuf[T]" at "raw_buf" holds: its first field, loaded as
   /// "<name>.buf" (through "<name>.buf_ptr").
@@ -314,19 +311,18 @@ namespace spp::codegen::fn_impls {
     LlvmCtx &ctx, const BinOp op,
     llvm::Value *a, llvm::Value *b) -> llvm::Value*;
 
-  /// The format an "F8" is stored in, FP8 E4M3, as llvm's
-  /// arbitrary float conversions name it.
-  static auto F8Format(LlvmCtx &ctx) -> llvm::Value*;
-
-  /// An "F8" (its bits, an "i8") as the float "dest_ty". llvm
-  /// decodes one to an "f32" on every target, and every "F8" is
-  /// exact in every wider format, so the rest is an exact cast.
+  /// An "F8" (its bits, an "i8") as the float "dest_ty". It is
+  /// decoded to an "f32", and every "F8" is exact in every wider
+  /// format, so the rest is an exact cast. Built from integer
+  /// operations, as llvm 23's "llvm.convert.*.arbitrary.fp" crash
+  /// on RISC-V, LoongArch and soft-float targets (upstream-watch
+  /// U34); so is "EmitF8Encode".
   static auto EmitF8Decode(
     LlvmCtx &ctx, llvm::Value *bits, llvm::Type *dest_ty) -> llvm::Value*;
 
   /// The float "value" as an "F8": rounded to nearest, ties to
   /// even, saturating (E4M3 has no infinity: past 448 is 448).
-  /// llvm encodes one from an "f32" on every target. A wider
+  /// It is encoded from an "f32", a NaN as the positive one. A wider
   /// float is narrowed to an "f32" rounding to odd first (toward
   /// zero, the lowest bit set if inexact): rounding to nearest
   /// there would round twice, and a value just short of an E4M3
@@ -423,6 +419,7 @@ auto spp::codegen::fn_impls::CheckFailedCallee(
     llvm::FunctionType::get(
       llvm::Type::getVoidTy(llvm_ctx),
       {llvm::Type::getInt32Ty(llvm_ctx), llvm::Type::getInt64Ty(llvm_ctx), llvm::Type::getInt64Ty(llvm_ctx)}, false));
+  AddCExtends(callee, false);
   if (const auto fn = llvm::dyn_cast<llvm::Function>(callee.getCallee()); fn != nullptr) {
     fn->setDoesNotReturn();
     fn->setDoesNotThrow();
@@ -744,16 +741,30 @@ auto spp::codegen::fn_impls::EmitCheckedDivRem(
   }
 }
 
-auto spp::codegen::fn_impls::F8Format(LlvmCtx &ctx) -> llvm::Value* {
-  return llvm::MetadataAsValue::get(*ctx.Context, llvm::MDString::get(*ctx.Context, "Float8E4M3FN"));
-}
-
 auto spp::codegen::fn_impls::EmitF8Decode(
   LlvmCtx &ctx, llvm::Value *bits, llvm::Type *dest_ty) -> llvm::Value* {
-  const auto f32_ty = ctx.Builder.getFloatTy();
-  const auto value = ctx.Builder.CreateIntrinsic(
-    llvm::Intrinsic::convert_from_arbitrary_fp, {f32_ty, bits->getType()}, {bits, F8Format(ctx)}, {}, "f8.decode.f32");
-  return ctx.Builder.CreateFPCast(value, dest_ty, "f8.decode");
+  auto &builder = ctx.Builder;
+  const auto f32_ty = builder.getFloatTy();
+  const auto i32_ty = builder.getInt32Ty();
+  const auto wide = builder.CreateZExt(bits, i32_ty, "f8.decode.bits");
+  const auto magnitude = builder.CreateAnd(wide, 0x7F, "f8.decode.magnitude");
+  const auto sign = builder.CreateShl(builder.CreateAnd(wide, 0x80), 24, "f8.decode.sign");
+
+  // A normal's fields move up to an "f32"'s, the exponent re-biased from 7
+  // to 127. A subnormal is a count of 2^-9s.
+  const auto normal = builder.CreateAdd(
+    builder.CreateShl(magnitude, 20), builder.getInt32(120u << 23), "f8.decode.normal");
+  const auto subnormal = builder.CreateBitCast(
+    builder.CreateFMul(builder.CreateUIToFP(magnitude, f32_ty), llvm::ConstantFP::get(f32_ty, 0x1p-9)),
+    i32_ty, "f8.decode.subnormal");
+  const auto finite = builder.CreateSelect(
+    builder.CreateICmpULT(magnitude, builder.getInt32(0x08)), subnormal, normal, "f8.decode.finite");
+
+  // All ones is the NaN: E4M3 has no infinity.
+  const auto value = builder.CreateSelect(
+    builder.CreateICmpEQ(magnitude, builder.getInt32(0x7F)),
+    builder.getInt32(0x7FC00000), builder.CreateOr(finite, sign), "f8.decode.f32.bits");
+  return builder.CreateFPCast(builder.CreateBitCast(value, f32_ty, "f8.decode.f32"), dest_ty, "f8.decode");
 }
 
 auto spp::codegen::fn_impls::EmitF8Encode(
@@ -780,11 +791,36 @@ auto spp::codegen::fn_impls::EmitF8Encode(
       builder.CreateOr(toward_zero, builder.getInt32(1), "f8.encode.sticky"), toward_zero, "f8.encode.odd");
     narrowed = builder.CreateBitCast(odd, f32_ty, "f8.encode.narrowed");
   }
-  const auto to_nearest = llvm::MDString::get(*ctx.Context, "round.tonearest");
-  const auto rounding = llvm::MetadataAsValue::get(*ctx.Context, to_nearest);
-  return builder.CreateIntrinsic(
-    llvm::Intrinsic::convert_to_arbitrary_fp, {builder.getInt8Ty(), f32_ty},
-    {narrowed, F8Format(ctx), rounding, builder.getTrue()}, {}, "f8.encode");
+  const auto i32_ty = builder.getInt32Ty();
+  const auto bits = builder.CreateBitCast(narrowed, i32_ty, "f8.encode.f32.bits");
+  const auto magnitude = builder.CreateAnd(bits, 0x7FFFFFFF, "f8.encode.magnitude");
+  const auto sign = builder.CreateAnd(builder.CreateLShr(bits, 24), 0x80, "f8.encode.sign");
+
+  // A normal drops 20 mantissa bits, rounded to nearest: just under half is
+  // added, and the last bit kept, so a tie goes up only from an odd one. Its
+  // exponent is re-biased from 127 to 7.
+  const auto last_bit = builder.CreateAnd(builder.CreateLShr(magnitude, 20), 1, "f8.encode.last_bit");
+  const auto rounded = builder.CreateAdd(
+    builder.CreateAdd(magnitude, builder.getInt32(0x7FFFF)), last_bit, "f8.encode.rounded");
+  const auto normal = builder.CreateSub(
+    builder.CreateLShr(rounded, 20), builder.getInt32(120u << 3), "f8.encode.normal");
+
+  // Below 2^-6 it is a count of 2^-9s: the last mantissa bit of 2^14, so
+  // adding that rounds to one, ties to even, and leaves it in the low bits.
+  const auto two_14 = llvm::ConstantFP::get(f32_ty, 0x1p14);
+  const auto counted = builder.CreateFAdd(builder.CreateBitCast(magnitude, f32_ty), two_14, "f8.encode.counted");
+  const auto subnormal = builder.CreateSub(
+    builder.CreateBitCast(counted, i32_ty), builder.CreateBitCast(two_14, i32_ty), "f8.encode.subnormal");
+  const auto finite = builder.CreateSelect(
+    builder.CreateICmpULT(magnitude, builder.getInt32((127u - 6u) << 23)), subnormal, normal, "f8.encode.finite");
+
+  // Saturated at 448, 0x7E, as 0x7F is the NaN.
+  const auto saturated = builder.CreateSelect(
+    builder.CreateICmpUGT(finite, builder.getInt32(0x7E)), builder.getInt32(0x7E), finite, "f8.encode.saturated");
+  const auto value_bits = builder.CreateSelect(
+    builder.CreateICmpUGT(magnitude, builder.getInt32(0x7F800000)),
+    builder.getInt32(0x7F), builder.CreateOr(saturated, sign), "f8.encode.value_bits");
+  return builder.CreateTrunc(value_bits, builder.getInt8Ty(), "f8.encode");
 }
 
 auto spp::codegen::fn_impls::ConvOpIsDefined(
@@ -863,7 +899,7 @@ auto spp::codegen::fn_impls::SelfField0(
 
 auto spp::codegen::fn_impls::ParamType(
   ScopeManager &sm, FunctionParameterAst const &param, LlvmCtx &ctx) -> llvm::Type* {
-  return GetLlvmTypeOf(TypeRef::Of(*param.Type, *sm.CurrentScope).WithoutConvention(), ctx);
+  return GetLlvmTypeOf(param.Type.In(*sm.CurrentScope).WithoutConvention(), ctx);
 }
 
 auto spp::codegen::fn_impls::MemOpsValue(
@@ -1013,7 +1049,7 @@ auto spp::codegen::fn_impls::SimpleIntrinsicBinop(
   // folds to a constant.
   const auto params = proto.FnParamGroup->GetDeclaredParams();
   const auto operand_of = [&](llvm::Value *arg, FunctionParameterAst const &param) {
-    if (param.Type->GetConvention() == nullptr) { return arg; }
+    if (param.Type.Get()->GetConvention() == nullptr) { return arg; }
     const auto value_ty = ParamType(sm, param, ctx);
     return llvm::cast<llvm::Value>(ctx.Builder.CreateLoad(value_ty, arg, "intrinsic.operand"));
   };
@@ -1396,23 +1432,19 @@ auto spp::codegen::fn_impls::SimpleCoroIter(
     GetLlvmTypeOf(self_sym->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx));
   const auto elem_ty = arr_ty->getElementType();
   const auto n = arr_ty->getNumElements();
-  auto i = 0uz;
 
-  const auto mock_gen = LazyGen([&] {
-    const auto idx_0 = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*ctx.Context), 0uz);
-    const auto idx_i = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*ctx.Context), i);
-    const auto shift = ctx.Builder.CreateInBoundsGEP(arr_ty, self_ptr, {idx_0, idx_i}, "array.iter.elem_ptr");
-    return static_cast<llvm::Value*>(ctx.Builder.CreateLoad(elem_ty, shift, "array.iter.elem"));
-  });
-
-  // Analysis never sees this "gen", so what the frame still owns at each suspension is given here: "self", less the
-  // elements yielded so far, named as an array's parts are ("0", "1", ...). Destroyed there, the frame drops the rest.
+  // What the frame still owns at each suspension is "self", less the elements yielded so far, named as an array's parts
+  // are ("0", "1", ...). Destroyed there, the frame drops the rest.
   auto moved = Vec<Vec<spp::utils::InternedId>>();
   for (auto j = 0uz; j < n; ++j) {
-    i = reverse ? n - 1 - j : j;
+    const auto i = reverse ? n - 1 - j : j;
     moved.push_back({spp::utils::Intern(std::to_string(i))});
-    mock_gen->SetOwnedAtSuspend({{OwnedValue{.Name = SELF_VAR, .Moved = moved}}});
-    mock_gen->Stage11_CodeGen(sm, meta, ctx);
+    YieldWith([&] {
+      const auto idx_0 = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*ctx.Context), 0uz);
+      const auto idx_i = llvm::ConstantInt::get(llvm::Type::getInt64Ty(*ctx.Context), i);
+      const auto shift = ctx.Builder.CreateInBoundsGEP(arr_ty, self_ptr, {idx_0, idx_i}, "array.iter.elem_ptr");
+      return static_cast<llvm::Value*>(ctx.Builder.CreateLoad(elem_ty, shift, "array.iter.elem"));
+    }, sm, meta, ctx, {{OwnedValue{.Name = SELF_VAR, .Moved = moved}}});
   }
 }
 
@@ -1421,14 +1453,12 @@ auto spp::codegen::fn_impls::YieldRaw(
   YieldWith([value] { return value; }, sm, meta, ctx);
 }
 
-auto spp::codegen::fn_impls::LazyGen(
-  Func<llvm::Value*()> make) -> Unique<GenExpressionAst> {
-  return MakeUnique<GenExpressionAst>(nullptr, nullptr, MakeUnique<LazyExpr>(std::move(make)));
-}
-
 auto spp::codegen::fn_impls::YieldWith(
-  Func<llvm::Value*()> make, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void {
-  LazyGen(std::move(make))->Stage11_CodeGen(sm, meta, ctx);
+  Func<llvm::Value*()> make, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx,
+  analyse::utils::drop_utils::OwnedScopes owned) -> void {
+  const auto gen = MakeUnique<GenExpressionAst>(nullptr, nullptr, MakeUnique<LazyExpr>(std::move(make)));
+  meta.Facts->Leaving.Set(*gen, std::move(owned));
+  gen->Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::codegen::fn_impls::RawBufData(
@@ -1572,7 +1602,7 @@ auto spp::codegen::fn_impls::SimpleCoroContiguousFwd(
   -> void {
   // The view type is taken from what the coroutine yields rather than rebuilt from the element type, because what is
   // written here has to be the same "View[T]" the caller resolved - a freshly built one has no symbol in this scope.
-  auto view_type_ref = TypeRef::Of(*proto.ReturnType, *sm.CurrentScope).WithoutConvention();
+  auto view_type_ref = proto.ReturnType.In(*sm.CurrentScope).WithoutConvention();
   if (const auto yield = view_type_ref.Symbol->TypeArgRef("Yield"); yield.Symbol != nullptr) {
     view_type_ref = yield.WithoutConvention();
   }
@@ -1661,7 +1691,8 @@ auto spp::codegen::fn_impls::SimpleLimit(
     EmitFnReturn(llvm::ConstantFP::get(*ctx.Context, largest), ctx);
     return;
   }
-  const auto is_signed = analyse::utils::type_predicates::IsTypeSignedInteger(*proto.ReturnType, *sm.CurrentScope);
+  const auto is_signed = analyse::utils::type_predicates::IsTypeSignedInteger(
+    *proto.ReturnType.Get(), *sm.CurrentScope);
   const auto bits = ty->getIntegerBitWidth();
   const auto limit = max
     ? (is_signed ? llvm::APInt::getSignedMaxValue(bits) : llvm::APInt::getMaxValue(bits))

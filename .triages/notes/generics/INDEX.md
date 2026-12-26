@@ -7,11 +7,11 @@
 - [Generic alias constraints](generic-alias-constraints.md) — aliases::TargetOf; checks from arg scope
 - [Generic param syms link a dummy scope](generic-param-sym-links-dummy-scope.md) — use Kind==GenericParam
 - [Comp generic defaults](spp-comp-generic-default-crash.md) — fixed; Stage11 fold still load-bearing
-- [Defaults copied to use sites](spp-defaults-copied-to-use-sites.md) — no scopes in defaults (E108)
+- [Defaults copied to use sites](spp-defaults-copied-to-use-sites.md) — one that opens a scope is run as `(|| ..)()`; E108 is only for `ret`, `gen`, `?`
 - [Generic sup cmp + Void params](spp-generic-sup-cmp-and-void-params.md) — `cmp n: T` folded at the use
 - [Sup attach is lazy + memoised](sup-attach-fixed-point.md) — attach once on first read
 - [Module-order failures](module-order-failures.md) — 5-10% of shuffled orders crash or fail; a use-after-free holding a reference into NormalSupBlocks; GlobSpp's sort hides it
-- [Lazy attach needs a clean context](lazy-attach-clean-context.md) — ResetContext under a heavy MetaGuard
+- [Lazy attach needs a clean context](lazy-attach-clean-context.md) — `CleanContextGuard` for any analysis started inside another
 - [Instance ScopeDefinedIn](instance-declared-in.md) — concrete: the template's; over the asker's generics: the asker's (sup matching reads it)
 - [GetSupScopes is a snapshot](getsupscopes-snapshot.md) — SupScopeList (const& was a UAF); edit versions + Token; keep identical rewalks; unattached = stale
 - [Sup generics from the receiver](spp-sup-generics-from-receiver.md) — blanket/pack sups unbound at attach; ReceiverGns then BoundGnsOf bind them
@@ -21,13 +21,14 @@
 - [Overload arg matching order](overload-arg-matching-order.md) — exact, relaxed, forwarding; don't reorder
 - [Return-type overloading contexts](return-type-overloading-contexts.md) — where an overload gets its target
 - [Abstract types by value](abstract-types-by-value.md) — E45 only if held by value (FindHeldByValue)
-- [Method as a value](spp-method-as-value-gap.md) — `Type::method` via `Owner::$M`; kinds follow self; generic owners: seed bindings, mocks deferred, ICE
+- [Method as a value](spp-method-as-value-gap.md) — `Type::method` via `Owner::$M`; kinds follow self; generic owners: seed bindings, mocks deferred, ICE; bound to a generic: E26
 - [Comp args target their param type](comp-args-target-their-param-type.md) — ExpectedCompType, set in NamedGnArgs + ExpectedCompArgTypes; AnalyseCompExpr
 - [Pack constraints pairwise](pack-constraints-pairwise.md) — ..Ts: C per element; ..Ts: Add[Ts] every pair (Self = element); constraint inference skips packs
 - [Cmp generic constraints design](cmp-generic-constraints-design.md) — `cmp n: U32 and n > m`; symbolic args implied by caller's predicates, not deferred; ordered like type constraints (narrower wins)
 - [Narrower overload wins](narrower-overload-wins.md) — IsWithin orders overloads and members reached through several blocks (ext, type, cmp, method): narrowest wins; none is an error at the instance
 - [Method inherited params not positional](method-inherited-params-not-positional.md) — a method's copy of its sup block's params sits before its own optional/variadic ones; positionals and GetVariadicParam skip them
 - [Constraint checks make on read](constraint-checks-read-for-constraints.md) — TypeRef::FindOrMake: a checked type is made (blocks attached); "no type" once counted as met (false E60)
+- [Default Self in constraints](default-self-in-constraints.md) — `Ret=Self` of `Add[T]` is the implementer; compare constraints keyed, Self open; written Self still open (red)
 - [Call-bound packs attach as written](call-bound-packs-attach-as-written.md) — a pack only a call binds (type or cmp) is no "block over a pack"; no instance at attach (was E26 on $method)
 - [Call-bound param growing output was E109](call-bound-param-growing-output-e109.md) — a block skips types naming its own call-bound params (`Box[n + m]`); fixed 2026-12-06
 - [Detach a sup block by position](detach-sup-block-by-position.md) — twins share a class scope entry; erasing by value lost `Ser` on `Box[Num]` (E26 on `Vec[Vec[U8]]::save`); TakeWithClsScope

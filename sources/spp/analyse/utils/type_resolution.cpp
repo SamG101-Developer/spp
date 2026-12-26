@@ -201,14 +201,21 @@ auto spp::analyse::utils::type_resolution::ReadType(
 auto spp::analyse::utils::type_resolution::ReadCompDefault(
   GenericParameterAst const &param, GenericSubst bindings,
   Scope const &written_in, Scope const &read_in) -> Shared<ExpressionAst> {
-  if (param.WrittenCompDefault == nullptr) { Ice(param, "optional comp parameter has no written default"); }
-  return ReadComp(*param.WrittenCompDefault, ExprSubst::Across(written_in, std::move(bindings), read_in));
+  if (param.CompDefault == nullptr) { Ice(param, "optional comp parameter has no written default"); }
+  return ReadComp(*param.CompDefault, ExprSubst::Across(written_in, std::move(bindings), read_in));
 }
 
 auto spp::analyse::utils::type_resolution::ReadComp(
   ExpressionAst const &written, ExprSubst const &sub) -> Shared<ExpressionAst> {
   if (auto value = ReadCompId(written, sub); value != nullptr) { return value; }
-  if (written.To<IdentifierAst>() != nullptr) { return AstCloneShared(&written); }
+  if (auto const *const name = written.To<IdentifierAst>(); name != nullptr) {
+    // A function's name means what it does where it was written, so is qualified where it would not be found.
+    auto const *const sym = sub.Written->FindVarSymbol(*name);
+    if (sym != nullptr and sym->Kind == scopes::VariableKind::FnMock and sub.Reading->FindVarSymbol(*name) != sym) {
+      return AstCloneShared(sym->FqName());
+    }
+    return AstCloneShared(&written);
+  }
   return written.ReadExpr(sub);
 }
 
@@ -259,7 +266,7 @@ auto spp::analyse::utils::type_resolution::StampTypeParts(
   // through.
   for (auto const &arg : part->GnArgGroup->Args) {
     if (arg->IsTypeArg()) { StampTypeParts(*arg->TypeVal, scope); }
-    else { StampCompParts(*arg->CompVal, scope); }
+    else { StampCompParts(*arg->CompVal.Get(), scope); }
   }
 }
 
@@ -322,7 +329,7 @@ auto spp::analyse::utils::type_resolution::RecordedArgsFor(
         if (targets[i] != pack) { continue; }
         out.emplace_back(all_args[i]->IsTypeArg()
           ? GenericArgumentAst::NewType(nullptr, all_args[i]->TypeVal)
-          : GenericArgumentAst::NewComp(nullptr, AstCloneShared(all_args[i]->CompVal)));
+          : GenericArgumentAst::NewComp(nullptr, AstCloneShared(all_args[i]->CompVal.Get())));
       }
       continue;
     }
@@ -333,7 +340,7 @@ auto spp::analyse::utils::type_resolution::RecordedArgsFor(
       continue;
     }
     if (given != nullptr and given->IsCompArg()) {
-      out.emplace_back(GenericArgumentAst::NewComp(param->Name, AstCloneShared(given->CompVal)));
+      out.emplace_back(GenericArgumentAst::NewComp(param->Name, AstCloneShared(given->CompVal.Get())));
       continue;
     }
 

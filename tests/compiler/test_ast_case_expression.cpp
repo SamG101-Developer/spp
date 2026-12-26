@@ -1415,3 +1415,71 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     }
   }
 )");
+
+// Whether a "case" is used is known where it is analysed (N14.15): a used one that can fall through needs an "else",
+// however deep it is, and a discarded one's branches need not agree.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CaseExpressionAst,
+  test_invalid_nested_used_case_missing_else,
+  SppCaseBranchMissingElseError, R"(
+  fun f(a: Bool, b: Bool) -> Void {
+    let x = case a { case b { 1 } } else { 2 }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CaseExpressionAst,
+  test_invalid_operand_case_missing_else,
+  SppCaseBranchMissingElseError, R"(
+  fun f(a: Bool) -> Void {
+    let x = 1 + case a { 2 }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CaseExpressionAst,
+  test_valid_discarded_case_branches_disagree, R"(
+  fun f(a: Bool) -> Void {
+    case a { 1 } else { "s" }
+    { case a { "s" } else { 2 } }
+    case a { case a { 1 } } else { "s" }
+  }
+)");
+
+// As a loop's, a "case"'s missing "else" matters only if its branches give a value: one of statements is "Void"
+// whichever way it goes, wherever it stands.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CaseExpressionAst,
+  test_valid_void_case_without_else_as_a_final_statement, R"(
+  fun run[F: FunRef[(Bool,), Void]](f: F) -> Void { f(true) }
+
+  fun f(a: Bool) -> Void {
+    let mut b = a
+    run(|c: Bool| { case c { let y = 1 } })
+    loop b { b = false } else { case a { let y = 1 } }
+    loop b {
+      b = false
+      exit
+    } else { case a { let y = 1 } }
+    case a { case b { let y = 1 } } else { let z = 2 }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CaseExpressionAst,
+  test_invalid_closure_value_case_missing_else,
+  SppCaseBranchMissingElseError, R"(
+  fun f() -> Void {
+    let g = |a: Bool| { case a { 1 } }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CaseExpressionAst,
+  test_invalid_returning_case_without_else_has_no_value,
+  SppTypeMismatchError, R"(
+  fun f(a: Bool) -> S32 {
+    let x: S32 = case a { ret 1 }
+    ret x
+  }
+)");

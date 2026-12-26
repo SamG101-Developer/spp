@@ -1420,6 +1420,374 @@ dropped 400
 end
 OUT
 
+# A "GenOnce" whose body holds a "Drop" value across its "gen" (N14.16): one yielding by value finishes when its value
+# is read, dropping what it owns there; one yielding a borrow keeps its frame while the borrow is used, and drops what
+# it owns when the scope holding the borrow ends.
+read -r -d '' GEN_ONCE <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public cor get(&self) -> std::generator::GenOnce[&U64] {
+        let guard = Noisy(n=1_u64)
+        gen &self.v
+    }
+
+    !public cor take(&self) -> std::generator::GenOnce[U64] {
+        let guard = Noisy(n=2_u64)
+        gen self.v.clone()
+    }
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    {
+        let r = h.get()
+        let c = r.clone()
+        std::console::println("read borrowed {}", c)
+    }
+    std::console::println("after borrowed")
+    {
+        let x = h.take()
+        std::console::println("read value {}", x)
+    }
+    std::console::println("after value")
+}
+SPP
+
+read -r -d '' GEN_ONCE_WANT <<'OUT'
+read borrowed 5
+dropped 1
+after borrowed
+dropped 2
+read value 5
+after value
+OUT
+
+# The same frames at their edges: a borrow into what the body built, from a ramp kept out of line
+# ("!std::llvm::no_inline", so the frame is the caller's buffer, not inlined away); a "ret" and an "exit" between
+# the read and the end of the scope, which finish the frame on the way out; a loop body reading both kinds each
+# iteration, each frame finished before the next.
+read -r -d '' GEN_ONCE_EDGES <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public cor get(&self) -> std::generator::GenOnce[&U64] {
+        let guard = Noisy(n=1_u64)
+        gen &self.v
+    }
+
+    !public cor take(&self) -> std::generator::GenOnce[U64] {
+        let guard = Noisy(n=2_u64)
+        gen self.v.clone()
+    }
+
+    !public
+    !std::llvm::no_inline
+    cor view(&self) -> std::generator::GenOnce[&Noisy] {
+        let local = Noisy(n=self.v + 5_u64)
+        gen &local
+    }
+}
+
+fun from_frame(h: &Holder) -> Void {
+    let r = h.view()
+    std::console::println("read frame {}", r.n.clone())
+}
+
+fun early_ret(h: &Holder, flag: Bool) -> Void {
+    let r = h.get()
+    std::console::println("early read {}", r.clone())
+    case flag { ret }
+    std::console::println("not taken")
+}
+
+fun early_exit(h: &Holder) -> Void {
+    loop true {
+        let r = h.get()
+        std::console::println("loop read {}", r.clone())
+        exit
+    }
+    std::console::println("after exit")
+}
+
+fun each_iteration(h: &Holder) -> Void {
+    let mut i = 0_u64
+    loop i < 3_u64 {
+        let x = h.take()
+        let r = h.get()
+        std::console::println("iteration {} {}", x, r.clone())
+        i = i + 1_u64
+    }
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    from_frame(&h)
+    std::console::println("after frame")
+    early_ret(&h, true)
+    std::console::println("after ret")
+    early_ret(&h, false)
+    std::console::println("after fallthrough")
+    early_exit(&h)
+    each_iteration(&h)
+    std::console::println("end")
+}
+SPP
+
+read -r -d '' GEN_ONCE_EDGES_WANT <<'OUT'
+read frame 10
+dropped 10
+after frame
+early read 5
+dropped 1
+after ret
+early read 5
+not taken
+dropped 1
+after fallthrough
+loop read 5
+dropped 1
+after exit
+dropped 2
+iteration 5 5
+dropped 1
+dropped 2
+iteration 5 5
+dropped 1
+dropped 2
+iteration 5 5
+dropped 1
+end
+OUT
+
+# A "GenOnce" frame given to a binding declared outside a loop and reassigned in it: each iteration's frame is
+# finished when the next replaces it, the last with the binding's scope; a loop running no times finishes none.
+read -r -d '' GEN_ONCE_REASSIGNED <<'SPP'
+cls Noisy {
+    !public n: U64
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        let s = Str::from(self.n)
+        std::console::print("dropped ")
+        std::console::println(&s)
+        std::mem::ops::drop(s)
+        let Noisy(..) = self
+    }
+}
+
+cls Holder {
+    !public v: U64
+}
+
+sup Holder {
+    !public
+    !std::llvm::no_inline
+    cor view(&self, n: U64) -> std::generator::GenOnce[&Noisy] {
+        let local = Noisy(n=n)
+        gen &local
+    }
+}
+
+fun reassigned(h: &Holder, count: U64) -> Void {
+    let mut a = h.view(9_u64)
+    let mut i = 0_u64
+    loop i < count {
+        a = h.view(i)
+        std::console::println("read {}", a.n.clone())
+        i = i + 1_u64
+    }
+    std::console::println("after loop")
+}
+
+fun main() -> Void {
+    let h = Holder(v=5_u64)
+    reassigned(&h, 3_u64)
+    reassigned(&h, 0_u64)
+    std::console::println("end")
+}
+SPP
+
+read -r -d '' GEN_ONCE_REASSIGNED_WANT <<'OUT'
+read 0
+dropped 0
+read 1
+dropped 1
+read 2
+after loop
+dropped 2
+dropped 9
+after loop
+dropped 9
+end
+OUT
+
+# A write through a value worked out ("v[mut i]", a call) drops what it writes over, as one through a name does, and what
+# working it out moved is not dropped again.
+read -r -d '' WRITES <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+cls Holder {
+    !public x: Noisy
+}
+
+fun index_of(x: Noisy) -> USize {
+    ret 0_uz
+}
+
+fun main() -> Void {
+    let mut v = Vec[Holder]::new()
+    v.append(Holder(x=Noisy(n=1)))
+    v[mut 0_uz].x = Noisy(n=2)
+    println("field written")
+    v[mut 0_uz]@ = Holder(x=Noisy(n=3))
+    println("element written")
+    let i = Noisy(n=9)
+    v[mut index_of(i)].x = Noisy(n=4)
+    println("done")
+}
+SPP
+
+read -r -d '' WRITES_WANT <<'OUT'
+dropped 1
+field written
+dropped 2
+element written
+dropped 9
+dropped 3
+done
+dropped 4
+OUT
+
+# A parameter written as a pattern takes its argument apart: each name has its part's value, in an instance, a closure, a
+# method and a coroutine too, and what the pattern skips is dropped by the function. It read zeroes, and dropped nothing.
+read -r -d '' PATTERNS <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+cls Pair {
+    !public x: S32
+    !public y: Noisy
+}
+
+cls Scale {
+    !public k: S32
+}
+
+sup Scale {
+    !public
+    fun apply(&self, (a, b): (S32, S32), c: S32) -> S32 { ret self.k * a + b + c }
+}
+
+fun taken((v, i): (Vec[S32], USize)) -> S32 { ret v[i]@ }
+
+fun swap[T]((a, b): (T, T)) -> (T, T) { ret (b, a) }
+
+fun object(Pair(x, y): Pair) -> S32 { ret x + y.n }
+
+fun skipped((a, _): (S32, Noisy)) -> S32 { ret a }
+
+fun rest((a, ..others): (S32, S32, S32)) -> S32 { ret a + others.0 * others.1 }
+
+fun changed((mut a, b): (S32, S32)) -> S32 {
+    a += b
+    ret a
+}
+
+fun array([a, _, c]: Arr[S32, 3_uz]) -> S32 { ret a * 10 + c }
+
+fun optional(z: S32, (a, b): (S32, S32) = (3, 4)) -> S32 { ret z + a * b }
+
+cor yields((a, y): (S32, Noisy)) -> Gen[S32] {
+    gen a
+    gen y.n
+}
+
+fun main() -> Void {
+    println("{}", taken((Vec[S32]::from(&[1, 2, 3]), 1_uz)))
+    let (p, q) = swap((1, 2))
+    let (r, s) = swap((true, false))
+    println("{} {} {} {}", p, q, r, s)
+    println("{}", object(Pair(x=5, y=Noisy(n=7))))
+    println("{}", skipped((1, Noisy(n=2))))
+    println("{} {} {}", rest((1, 2, 3)), changed((1, 2)), array([1, 2, 3]))
+    println("{} {}", optional(1), optional(1, (5, 6)))
+    println("{}", Scale(k=2).apply((3, 4), 5))
+    let closure = |(a, b): (S32, S32)| a * 10 + b
+    println("{}", closure((1, 2)))
+    loop x in yields((8, Noisy(n=9))) { println("{}", x) }
+    let unused = yields((1, Noisy(n=3)))
+    std::mem::ops::drop(unused)
+    println("done")
+}
+SPP
+
+read -r -d '' PATTERNS_WANT <<'OUT'
+2
+2 1 false true
+dropped 7
+12
+dropped 2
+1
+7 3 13
+13 31
+15
+12
+8
+9
+dropped 9
+dropped 3
+done
+OUT
+
 # Build "program" in both modes and run it, its output against "want".
 check_program() {
     local name="$1" program="$2" want="$3" mode dir same
@@ -1445,5 +1813,10 @@ check_program() {
 
 check_program drops "${PROGRAM}" "${WANT}"
 check_program affine-drops "${AFFINE}" "${AFFINE_WANT}"
+check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
+check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
+check_program computed-writes "${WRITES}" "${WRITES_WANT}"
+check_program param-patterns "${PATTERNS}" "${PATTERNS_WANT}"
+check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
 
 finish

@@ -198,3 +198,191 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   !ffi
   fun labs(x: S64) -> S64 { }
 )");
+
+// Every value an "!ffi" function takes or returns is one C has a type for.
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_ffi_function_taking_a_class_laid_out_the_spp_way,
+  SppFfiSignatureTypeError, R"(
+  cls A {
+    !public a: U8
+    !public b: U64
+  }
+
+  !ffi(symbol="zz_absent")
+  fun g(a: A) -> S32 { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_ffi_function_returning_a_class_laid_out_the_spp_way,
+  SppFfiSignatureTypeError, R"(
+  cls A {
+    !public a: U8
+    !public b: U64
+  }
+
+  !ffi(symbol="zz_absent")
+  fun g() -> A { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_ffi_function_taking_an_array,
+  SppFfiSignatureTypeError, R"(
+  !ffi(symbol="zz_absent")
+  fun g(a: [S32; 2_uz]) -> S32 { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_ffi_function_taking_a_variant,
+  SppFfiSignatureTypeError, R"(
+  !ffi(symbol="zz_absent")
+  fun g(a: S32 or Bool) -> S32 { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FfiConventions,
+  test_valid_ffi_function_borrowing_a_class_laid_out_the_spp_way,
+  R"(
+
+  cls A {
+    !public a: U8
+    !public b: U64
+  }
+
+  !ffi(symbol="zz_absent")
+  fun g(a: &A, b: &mut A) -> S32 { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FfiConventions,
+  test_valid_ffi_function_taking_and_returning_c_classes,
+  R"(
+
+  !ffi
+  cls Small {
+    !public a: F32
+    !public b: S32
+  }
+
+  !ffi
+  cls Large { !public many: [S64; 9_uz] }
+
+  !ffi(symbol="zz_absent")
+  fun g(a: Small, b: Large, c: (S32, F64)) -> Large { }
+
+  fun f(a: Small, b: Large) -> Large { ret g(a, b, (1, 2.0_f64)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FfiConventions,
+  test_valid_ffi_function_that_never_returns,
+  R"(
+
+  !ffi(symbol="zz_absent")
+  fun g(a: S32) -> ! { }
+)");
+
+// "!ffi(transparent=true)": a class that stands for its one attribute in C.
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_transparent_ffi_function,
+  SppFfiTransparentError, R"(
+  !ffi(symbol="zz_absent", transparent=true)
+  fun g(a: S32) -> S32 { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_transparent_class_of_two_attributes,
+  SppFfiTransparentError, R"(
+  !ffi(transparent=true)
+  cls A {
+    !public a: S32
+    !public b: S32
+  }
+
+  fun f(a: A) -> A { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_transparent_class_of_no_attributes,
+  SppFfiTransparentError, R"(
+  !ffi(transparent=true)
+  cls A { }
+
+  fun f(a: A) -> A { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_transparent_class_of_an_array,
+  SppFfiTransparentError, R"(
+  !ffi(transparent=true)
+  cls A { !public a: [S32; 1_uz] }
+
+  fun f(a: A) -> A { ret a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_transparent_class_of_a_c_struct,
+  SppFfiTransparentError, R"(
+  !ffi
+  cls Inner { !public a: S32 }
+
+  !ffi(transparent=true)
+  cls A { !public a: Inner }
+
+  fun f(a: A) -> A { ret a }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FfiConventions,
+  test_valid_transparent_class_of_a_scalar_or_another_transparent_class,
+  R"(
+
+  !ffi(transparent=true)
+  cls Inner { !public a: S32 }
+
+  !ffi(transparent=true)
+  cls A { !public a: Inner }
+
+  !ffi(transparent=false)
+  cls B { !public a: S32 }
+
+  !ffi(symbol="zz_absent")
+  fun g(a: A, b: B) -> A { }
+
+  fun f(a: A, b: B) -> A { ret g(a, b) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FfiConventions,
+  test_invalid_generic_transparent_class_instantiated_with_an_array,
+  SppFfiTransparentError, R"(
+  !ffi(transparent=true)
+  cls A[T] { !public a: T }
+
+  !ffi(symbol="zz_absent")
+  fun g(a: A[[S32; 2_uz]]) -> S32 { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FfiConventions,
+  test_valid_generic_transparent_class_instantiated_with_a_number,
+  R"(
+
+  !ffi(transparent=true)
+  cls A[T] { !public a: T }
+
+  !ffi(symbol="zz_absent")
+  fun g(a: A[S32]) -> A[F64] { }
+
+  fun f(a: A[S32]) -> A[F64] { ret g(a) }
+)");

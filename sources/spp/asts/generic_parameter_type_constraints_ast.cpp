@@ -72,7 +72,9 @@ auto spp::asts::GenericParameterTypeConstraintsAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Analyse each constraint type.
+  // Analyse each constraint type. Todo: a "Self" written here is the enclosing
+  // type, but it is keyed open, like a default's, which the checks read as the
+  // implementer (red test in the generic constraints suite).
   for (auto const &constraint : Constraints) {
     RaiseIf<SppSecondClassBorrowViolationError>(
       constraint->GetConvention() != nullptr,

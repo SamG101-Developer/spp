@@ -15,7 +15,6 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::UseStatementAst::UseStatementAst(
@@ -25,7 +24,6 @@ spp::asts::UseStatementAst::UseStatementAst(
   Annotations(std::move(annotations)),
   TokUse(std::move(tok_use)),
   OldType(std::move(old_type)),
-  _Generated(false),
   _Conversion(nullptr) {
 }
 
@@ -48,7 +46,6 @@ auto spp::asts::UseStatementAst::Clone() const -> Unique<Ast> {
     AstClone(TokUse),
     AstCloneShared(OldType));
   ast->_Ctx = _Ctx;
-  ast->_Scope = _Scope;
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
@@ -71,10 +68,6 @@ auto spp::asts::UseStatementAst::Stage1_PreProcess(
 
 auto spp::asts::UseStatementAst::Stage2_GenTopLvlScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Run the steps for the annotations.
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
-  for (auto const &a : Annotations) { a->Stage2_GenTopLvlScopes(sm, meta); }
-
   // Create the type statement AST conversion.
   const auto new_type = shared_cast<TypeIdentifierAst>(
     OldType->LastTypePart()->WithoutGns());
@@ -83,8 +76,6 @@ auto spp::asts::UseStatementAst::Stage2_GenTopLvlScopes(
     std::move(Annotations), nullptr, new_type, nullptr, nullptr, AstCloneShared(OldType));
   _Conversion->MarkFromUseStatement();
   _Conversion->Stage2_GenTopLvlScopes(sm, meta);
-  _Generated = true;
-  _Scope = _Conversion->GetAstScope();
 }
 
 auto spp::asts::UseStatementAst::Stage3_GenTopLvlAliases(
@@ -105,34 +96,10 @@ auto spp::asts::UseStatementAst::Stage5_LoadSupScopes(
   _Conversion->Stage5_LoadSupScopes(sm, meta);
 }
 
-auto spp::asts::UseStatementAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Skip all scopes, as this is a pre-generated AST.
-  _Conversion->Stage6_PreAnalyseSemantics(sm, meta);
-}
-
 auto spp::asts::UseStatementAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the conversion AST.
   _Conversion->Stage7_AnalyseSemantics(sm, meta);
-}
-
-auto spp::asts::UseStatementAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Check memory for the conversion AST.
-  _Conversion->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::UseStatementAst::Stage10_PreCodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Code gen for the conversion AST.
-  return _Conversion->Stage10_PreCodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::UseStatementAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Code gen for the conversion AST.
-  return _Conversion->Stage11_CodeGen(sm, meta, ctx);
 }
 
 SPP_MOD_END

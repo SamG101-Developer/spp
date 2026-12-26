@@ -33,7 +33,8 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
   /// Per argument, the type the callee expects there when every
   /// overload agrees on it (see "ExpectedArgTypes"), set by the
   /// call before this group is analysed. An argument that is an
-  /// overloaded call resolves its return type against it.
+  /// overloaded call resolves its return type against it, and an array or tuple
+  /// literal types its elements by it.
   Vec<Shared<analyse::scopes::TypeRef>> ExpectedTypes;
 
   /// The ")" token that closes the argument group.
@@ -75,7 +76,7 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
   /// argument is its receiver decide the memory rules. Without a call
   /// (the override), the arguments are checked as plain values.
   auto CheckMemoryFor(
-    Opt<PostfixExpressionOperatorFunctionCallAst const&> call, ScopeManager &sm, CompilerMetaData &meta) -> void;
+    Opt<PostfixExpressionOperatorFunctionCallAst&> call, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Generate "SpreadTemps", which the arguments read: before the call
   /// evaluates anything else.
@@ -85,7 +86,6 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
 
   auto At(const char *key) const -> FunctionCallArgumentAst const*;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::FunctionCallArgumentGroupAst)

@@ -9,6 +9,8 @@
 #   - an assignment runs its value before its place, "=" and "op=" alike ("op=" ran the place first, as the method
 #     call "place.add_assign(value)" it is); so a value that grows the "Vec" whose element it is added to leaves the
 #     element written, not the freed buffer.
+#   - a call's fold ("f(t(), x())..") runs its receiver and arguments once, in order, before its calls; so does what an
+#     array argument holds, which ran once per call.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-evaluation-order.sh [path/to/spp]
 
@@ -29,6 +31,8 @@ fun val(log: &mut U32, id: U32, v: U32) -> U32 {
     log@ = log@ * 10_u32 + id
     ret v
 }
+fun first(a: S32, b: S32) -> S32 { ret a + b }
+fun first_of(a: S32, b: [S32; 2_uz]) -> S32 { ret a + b[1_uz]@ }
 fun main() -> Void {
     let mut log = 0_u32
     let r = n(&mut log, 1_u32, 1_s32) < n(&mut log, 2_u32, 2_s32) < n(&mut log, 3_u32, 3_s32)
@@ -53,6 +57,15 @@ fun main() -> Void {
     log = 0_u32
     arr[mut idx(&mut log, 1_u32, 2_uz)]@ += val(&mut log, 2_u32, 1_u32)
     println("{} {}", log, arr[2_uz]@)
+    log = 0_u32
+    let f1 = first((n(&mut log, 1_u32, 7_s32), 8_s32, 9_s32), n(&mut log, 2_u32, 1_s32))..
+    println("{} {} {} {}", f1.0, f1.1, f1.2, log)
+    log = 0_u32
+    let f2 = first_of((7_s32, 8_s32), [n(&mut log, 1_u32, 1_s32), n(&mut log, 2_u32, 2_s32)])..
+    println("{} {} {}", f2.0, f2.1, log)
+    log = 0_u32
+    let f3 = first_of((7_s32, 8_s32), [n(&mut log, 1_u32, 3_s32); 2_uz])..
+    println("{} {} {}", f3.0, f3.1, log)
     let mut v = Vec[U64]()
     v.append(40_u64)
     v[mut 0_uz]@ += {
@@ -75,6 +88,9 @@ true false
 true false
 21
 21 10
+8 9 10 12
+9 10 12
+10 11 1
 42 1001
 OUT
 

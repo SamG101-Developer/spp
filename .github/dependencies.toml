@@ -72,9 +72,9 @@ developer-dir-macos-26 = "/Applications/Xcode_26.6.app/Contents/Developer"
 # than rustup's. Its LLVM major should match [pin.llvm-lib], as the
 # comparison is of the IR each frontend hands the same LLVM.
 [pin.rust]
-version = "1.100.1"
-sha256-rustc = "e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e"
-sha256-rust-std = "27c6ff8ce7d6a968dc98c74e0c214a92a1e7b61d7c2b027189040bc649a4bdc1"
+version = "1.101.0"
+sha256-rustc = "e4b015cbd2cc8abd44ab79e97f813e9f6053069ef1cb3093829d2f25e1a6baed"
+sha256-rust-std = "6114df92459b012144a6cdefd7779549344a115cb145d55541a51cba7719b3b4"
 
 [pin.doxygen]
 version = "1.17.0"
@@ -94,8 +94,8 @@ version = "18.1"
 sha256 = "cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f"
 
 [pin.qemu-user]
-tag = "spp-2026.12.21"
-sha256 = "e991e9e5d015bea030648e4e9ab5ef892c96994484a9aea8dbd4cfbe78fd9160"
+tag = "spp-2026.12.26"
+sha256 = "0a87257b62a5d561026affd6ffa4687391acc720c5e15bc032256a77e8ea95f1"
 
 [pin.arm-gnu]
 version = "16.2.rel1"
@@ -119,13 +119,13 @@ sha256-linux-aarch64 = "9d0232495e07dc10ba498b33a3650db339b8970ed022f254af6d8270
 sha256-darwin = "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
 
 [pin.sccache]
-version = "0.22.0"
-sha256-x86-64 = "f3e893fc0fda950e02e2537fb4b9d2437d1cd5885bdf663daa0632c4d2e3bc76"
-sha256-aarch64 = "f4809bf5a84f12a8f786eea423dd74e841f628df6a962436a489e4adfea6ee66"
+version = "0.23.0"
+sha256-x86-64 = "46af930d69ee37e5a2153813d726b77597517c77a01d0744c56e2d19a4e7bc9d"
+sha256-aarch64 = "bfba650b3f37e1df900818c7f6e719fca3e5c53bd53a175f6dd2eaf4b0b12bf2"
 
 [pin.osv-scanner]
-version = "2.8.0"
-sha256 = "8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494"
+version = "2.8.1"
+sha256 = "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
 
 # Keep the version in step with the gitleaks rev in
 # .pre-commit-config.yaml.
@@ -142,6 +142,7 @@ commit = "b2fa303dfc82a80cb8a019a04165c41e0c3a72c1"
 
 [runner]
 linux = "ubuntu-26.04"
+linux-mips = "ubuntu-24.04"
 linux-arm = "ubuntu-26.04-arm"
 macos = "macos-26"
 windows = "windows-2025"
@@ -175,30 +176,30 @@ generation = "v3"
 [[library]]
 name = "unordered_dense"
 repo = "https://github.com/martinus/unordered_dense.git"
-commit = "0184211f637d089415d7f9d00cdf40a01b95a0e2"
+commit = "4913e0276e113cd98673f854bc286d53277d4fb2"
 
 [[library]]
 name = "mimalloc"
 repo = "https://github.com/microsoft/mimalloc.git"
-commit = "a959ed113802407dfc01bc6a53a5a60fc6ec6f54"
+commit = "2ee7ccfd8929cb22178d678b9855fdf1b10327b0"
 cmake-flags = ["-DMI_SECURE=OFF", "-DMI_BUILD_TESTS=OFF"]
 cmake-flags-windows = ["-DMI_OVERRIDE=OFF"]
 
 [[library]]
 name = "json"
 repo = "https://github.com/nlohmann/json.git"
-commit = "7c4236557e831964dcac573dab98effe7a90796c"
+commit = "f19ae72ba9be6d51f0c360915228bfd52077f114"
 cmake-flags = ["-DJSON_BuildTests=OFF"]
 
 [[library]]
 name = "tomlplusplus"
 repo = "https://github.com/marzer/tomlplusplus.git"
-commit = "e36909284ef9154ee7d18b4de9dbe3689ae98ba9"
+commit = "a83e36dcb7efcd5490f4e4382a37c3417a07db41"
 
 [[library]]
 name = "magic_enum"
 repo = "https://github.com/Neargye/magic_enum.git"
-commit = "da999272696ebc093225ccd0bbf1e961b27a0388"
+commit = "7a60f52b98ce934520630a6612b2ae64f256d0eb"
 cmake-flags = [
   "-DMAGIC_ENUM_OPT_BUILD_TESTS=OFF",
   "-DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF",
@@ -235,7 +236,7 @@ cmake-flags = [
 [[library]]
 name = "beman.expected"
 repo = "https://github.com/bemanproject/expected.git"
-commit = "be30ec77b4f22d1f1fa321c52fec4829bc148ef4"
+commit = "a07bc0675b5c298ec4444a72797ea2cffcc6d9eb"
 cmake-flags = [
   "-DBEMAN_EXPECTED_BUILD_TESTS=OFF",
   "-DBEMAN_EXPECTED_BUILD_EXAMPLES=OFF",
@@ -251,7 +252,7 @@ cmake-flags = ["-DCLI11_BUILD_TESTS=OFF", "-DCLI11_BUILD_EXAMPLES=OFF"]
 [[library]]
 name = "range-v3"
 repo = "https://github.com/ericniebler/range-v3.git"
-commit = "f71a631d271f3d00fef9553567583e2292c63eb7"
+commit = "fe8e14a2ff16693575dfe2b24cbe1312c8592191"
 cmake-flags = [
   "-DRANGE_V3_TESTS=OFF",
   "-DRANGE_V3_EXAMPLES=OFF",

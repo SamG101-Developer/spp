@@ -128,7 +128,7 @@ auto spp::asts::GenericParameterGroupAst::OptionalToRequired() const -> Unique<G
     if (p->IsOptional()) {
       auto required = MakeUnique<GenericParameterAst>(
         nullptr, nullptr, AstClone(p->Name), AstClone(p->TypeConstraints),
-        nullptr, AstClone(p->CompType), nullptr, AstClone(p->CompConstraint),
+        nullptr, p->CompType.Written, nullptr, AstClone(p->CompConstraint),
         nullptr, nullptr, nullptr);
       required->ShareParamId(*p);
       new_params.emplace_back(std::move(required));

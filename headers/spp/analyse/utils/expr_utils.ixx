@@ -15,7 +15,6 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct InnerScopeExpressionAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct PostfixExpressionAst);
-use(spp::asts, struct StatementAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::expr_utils {
@@ -46,12 +45,21 @@ namespace spp::analyse::utils::expr_utils {
   /// of an "and", through parentheses. Nothing else's: an "or" is true where
   /// either side may have failed to match, a "not" where it did not match.
   SPP_EXP_FUN auto BoundWhenTrue(
-    ExpressionAst const &cond) -> Vec<Shared<VariableSymbol>>;
+    ExpressionAst const &cond, CompilerMetaData const &meta) -> Vec<Shared<VariableSymbol>>;
 
   /// Whether an expression names existing storage: a variable, or a field path
   /// off one ("t", "t.items"). Anything else ("g()", "x?") makes a new value.
   SPP_EXP_FUN auto IsPlace(
     ExpressionAst const &value, Scope const &scope) -> bool;
+
+  /// Whether "value" is a literal that names nothing, so reads the same wherever
+  /// it is: a tuple or an array may name locals, or hold a call.
+  SPP_EXP_FUN SPP_ATTR_NODISCARD auto IsPlainLiteral(ExpressionAst const &value) -> bool;
+
+  /// Whether "value" is a literal with elements (an array or a tuple), which are
+  /// typed by the slot it goes into where that is known: "[None, Some(val=1)]" is
+  /// an array of "Opt[S32]" in a slot of one, and of "None" on its own.
+  SPP_EXP_FUN SPP_ATTR_NODISCARD auto HasSlottedElements(ExpressionAst const &value) -> bool;
 
   /// Hoisting takes what would be a temporary, and materializes it, allowing
   /// multiple analysis passes to use the same named storage (a "place"). Needed
@@ -91,16 +99,23 @@ namespace spp::analyse::utils::expr_utils {
   /// it is analysed: a "case" (through a block's final member)
   /// then lets its branches disagree on type, so a value in one is
   /// reported as discarded ("DiscardValue"), not as a
-  /// type mismatch with the others.
+  /// type mismatch with the others, and a loop takes no value from
+  /// its "exit"s (E142).
   SPP_EXP_FUN auto MarkValueDiscarded(
     Ast &member) -> void;
 
-  /// The value of "owner"'s member "i" goes nowhere: a temporary is
-  /// dropped once it is made ("SetDropsDiscarded"), unless its type
-  /// is "!must_use" (E95). A "case" or a block written as the member
-  /// discards each value it ends on, in the block that ends on it.
+  /// The value of "owner"'s member "i" goes nowhere: its type may
+  /// not be "!must_use" (E95). A "case" or a block written as the
+  /// member discards each value it ends on, in the block that ends
+  /// on it.
   SPP_EXP_FUN auto DiscardValue(
     InnerScopeExpressionAst &owner, std::size_t i,
     ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
+  /// Whether "member", whose value goes nowhere, makes a temporary, to
+  /// be dropped once made. Asked before "member" is checked: a field
+  /// read off a temporary is told it is only read
+  /// ("BodyFacts::ReadByBorrow").
+  SPP_EXP_FUN auto DropsDiscarded(
+    Ast &member, ScopeManager &sm, CompilerMetaData &meta) -> bool;
 }

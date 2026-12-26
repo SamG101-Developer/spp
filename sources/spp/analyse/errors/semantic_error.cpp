@@ -171,7 +171,7 @@ auto spp::analyse::errors::ShortTypeText(TypeAst const &type) -> Str {
   auto args = Vec<Str>();
   if (auto const *last = parts.empty() ? nullptr : parts.back(); last != nullptr and last->GnArgGroup != nullptr) {
     for (auto const &arg : last->GnArgGroup->Args) {
-      args.push_back(arg->IsTypeArg() ? ShortTypeText(*arg->TypeVal) : arg->CompVal->ToString());
+      args.push_back(arg->IsTypeArg() ? ShortTypeText(*arg->TypeVal) : arg->CompVal.Get()->ToString());
     }
   }
   const auto join = [&](StrView sep) {
@@ -249,7 +249,7 @@ auto spp::analyse::errors::SugaredTypeText(TypeAst const &type) -> Str {
     for (auto const &[j, arg] : part->GnArgGroup->Args | genex::views::enumerate) {
       if (j > 0) { text += ", "; }
       if (arg->KeywordName() != nullptr) { text += arg->KeywordName()->ToString() + "="; }
-      text += arg->IsTypeArg() ? SugaredTypeText(*arg->TypeVal) : arg->CompVal->ToString();
+      text += arg->IsTypeArg() ? SugaredTypeText(*arg->TypeVal) : arg->CompVal.Get()->ToString();
     }
     text += "]";
   }
@@ -604,7 +604,7 @@ spp::analyse::errors::SppCaseBranchMissingElseError::SppCaseBranchMissingElseErr
   AddCtxForErr(case_expr, "Case expression introduced here");
   AddErr(last_branch, "Last branch introduced here");
   AddFooter(
-    "A case expression must have an " + INLINE_NOTE("else") + " branch to handle all possible cases.",
+    "A case whose value is used must have an " + INLINE_NOTE("else") + " branch, or branches matching every value.",
     "Add an " + INLINE_HELP("else") + " branch to the case expression.");
 }
 
@@ -1373,15 +1373,13 @@ spp::analyse::errors::SppAwaitTargetNotFutureError::SppAwaitTargetNotFutureError
 }
 
 spp::analyse::errors::SppInvalidDefaultValueError::SppInvalidDefaultValueError(
-  Ast const &default_val, const StrView owner, const StrView use_site) {
+  Ast const &leaves) {
   AddHeader(108, "Invalid Default Value Error");
-  AddErr(default_val, "Default value defined here");
+  AddErr(leaves, "This would leave the default value");
   AddFooter(
-    "A default " + Str(owner) + " value is copied into every " + Str(use_site) + " that leaves it out, so it can only "
-    "be an expression that creates no scope and cannot leave the code it is copied into: no " + INLINE_NOTE("{ }")
-    + " block, closure, " + INLINE_NOTE("async") + ", " + INLINE_NOTE("case") + ", " + INLINE_NOTE("loop") + ", "
-    + INLINE_NOTE("gen") + ", " + INLINE_NOTE("ret") + " or " + INLINE_NOTE("?") + ".",
-    "Compute the value in a function, and call that from the default.");
+    "A default value is run by every call or object initializer that leaves it out, so it cannot leave the code that "
+    "runs it: no " + INLINE_NOTE("ret") + ", " + INLINE_NOTE("gen") + " or " + INLINE_NOTE("?") + " outside a closure.",
+    "Make the value the last expression of the default, or compute it in a function that the default calls.");
 }
 
 spp::analyse::errors::SppDereferenceNonBorrowedTypeError::SppDereferenceNonBorrowedTypeError(
@@ -1766,6 +1764,18 @@ spp::analyse::errors::SppLoopMissingElseError::SppLoopMissingElseError(
     INLINE_HELP("exit") + ".");
 }
 
+spp::analyse::errors::SppLoopUnusedValueError::SppLoopUnusedValueError(
+  Ast const &loop, Ast const &exit_value) {
+  AddHeader(142, "Loop Unused Value Error");
+  AddCtxForErr(loop, "Nothing takes this loop's value");
+  AddErr(exit_value, "Loop value given here");
+  AddFooter(
+    "The value after an " + INLINE_NOTE("exit") + " is the value of the loop, which is written here as a statement, "
+    "so the value goes nowhere.",
+    "Write " + INLINE_HELP("exit") + " with no value, or take the loop's value with a " +
+    INLINE_HELP("let") + ".");
+}
+
 spp::analyse::errors::SppCfgUnknownKeyError::SppCfgUnknownKeyError(
   Ast const &arg, const StrView key) {
   AddHeader(118, "Cfg Unknown Key Error");
@@ -1881,6 +1891,29 @@ spp::analyse::errors::SppFfiAttributeTypeError::SppFfiAttributeTypeError(
     "the c way.",
     "Mark the attribute's class " + INLINE_NOTE("!ffi") + " (or " + INLINE_NOTE("!conv(\"C\")") + "), or hold it "
     "behind a pointer.");
+}
+
+spp::analyse::errors::SppFfiSignatureTypeError::SppFfiSignatureTypeError(
+  Ast const &function, Ast const &type, const StrView what) {
+  AddHeader(143, "Ffi Signature Type Error");
+  AddCtxForErr(function, "Ffi function here");
+  AddErr(type, "Passed or returned by value, but is " + Str(what));
+  AddFooter(
+    "An " + INLINE_NOTE("!ffi") + " function is called as c calls it, so every value it takes or returns has to be one "
+    "c has a type for: a number, a pointer, a tuple, or a class laid out the c way.",
+    "Mark the class " + INLINE_NOTE("!ffi") + " (with " + INLINE_NOTE("transparent=true") + " if it stands for its one "
+    "attribute), or pass a borrow of the value.");
+}
+
+spp::analyse::errors::SppFfiTransparentError::SppFfiTransparentError(
+  Ast const &annotation, Ast const &marked, const StrView what) {
+  AddHeader(144, "Ffi Transparent Error");
+  AddCtxForErr(annotation, "Marked transparent here");
+  AddErr(marked, "This is " + Str(what));
+  AddFooter(
+    "A transparent class stands for its one attribute in c, so it has to have exactly one, which c passes as a scalar: "
+    "a number, a pointer, or another transparent class.",
+    "Remove " + INLINE_NOTE("transparent") + ", so that c sees a struct.");
 }
 
 spp::analyse::errors::SppFoldWithoutSequenceError::SppFoldWithoutSequenceError(

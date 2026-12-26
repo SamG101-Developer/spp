@@ -43,13 +43,9 @@ SPP_EXP_CLS struct spp::asts::LocalVariableAst : Ast {
   /// made only of skips is a shape test and takes nothing.
   SPP_ATTR_NODISCARD virtual auto BindsByMove() const -> bool;
 
-  /// Whether this element binds the rest of what is being
-  /// destructured into a name of its own - the "other" of
-  /// "let (f, ..other) = a" - which takes everything the named
-  /// elements did not, leaving nothing unaccounted for.
-  SPP_ATTR_NODISCARD virtual auto TakesRest() const -> bool;
-
   auto MarkFromCasePattern() -> void;
+
+  SPP_ATTR_NODISCARD auto IsFromCasePattern() const -> bool;
 
   /// Generate the binding from "init": its storage, its value, and the names it declares. A name and a destructure
   /// bind; any other element (a skip, a literal part) binds nothing. The generic stage is not used for a binding,

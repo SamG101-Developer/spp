@@ -912,3 +912,26 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let k = g[Bool]()
   }
 )");
+
+// Todo (red): a generic owner's method mock keeps its bare name ("$get"),
+// which the generic function it is bound into can't find (E26): see
+// "TypeSymbol::FqName". Both instances' "pick" also mangle "[F=$get]", so
+// once found, they may clash in "MangleFnName".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorStaticMemberAccessAst,
+  DISABLED_test_valid_method_as_value_on_two_instances_of_a_generic_owner_bound_to_a_generic, R"(
+  cls W[T] {
+    val: T
+  }
+
+  sup [T] W[T] {
+    !public fun get(&self) -> S32 { ret 1_s32 }
+  }
+
+  fun pick[F](f: F) -> USize { ret 0_uz }
+
+  fun f() -> Void {
+    let a = pick(W[S32]::get)
+    let b = pick(W[Bool]::get)
+  }
+)");

@@ -10,6 +10,8 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.default_values;
+import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.type_compare;
@@ -85,10 +87,11 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::PosEnd() const -> std::size_t
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  return MakeUnique<ObjectInitializerArgumentGroupAst>(
+  auto ast = MakeUnique<ObjectInitializerArgumentGroupAst>(
     AstClone(TokL),
     AstCloneVec(Args),
     AstClone(TokR));
+  return ast;
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::ToString() const -> Str {
@@ -175,12 +178,14 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
     bindings = BindArgs(*own_params, written_args->Args, *sm.CurrentScope);
   }
 
-  // Analyse the arguments in the group.
+  // Analyse the arguments in the group. An overloaded call is resolved against its attribute's type, and an array or
+  // tuple literal types its elements by it. What the object goes into is no target of theirs.
   for (auto const &arg : Args) {
-    // Return type overload helper.
     const auto _meta_guard = MetaGuard(meta);
+    meta.AssignmentTargetType = nullptr;
     if (const auto kw_arg = arg->To<ObjectInitializerArgumentKeywordAst>(); kw_arg != nullptr) {
-      SPP_RETURN_TYPE_OVERLOAD_HELPER(arg->Val.get()) {
+      const auto is_call = IsFuncCall(*arg->Val);
+      if (is_call or expr_utils::HasSlottedElements(*arg->Val)) {
         // Multiple attributes with same name (via base classes)
         // -> can't infer the one to use.
         auto attrs = all_attrs
@@ -191,20 +196,24 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
         // Use the type off the single matching attribute, with the
         // written generic arguments bound ("Opt[T]" is "Opt[Str]").
         // What is still generic after that depends on the argument
-        // itself, so is no help.
+        // itself, so is no help to a call. A literal can take one
+        // written in the terms of the function around it ("G[T=T]
+        // (a=[None, Some(val=t)])").
         auto const &attr_ref = spp::get<1>(attrs[0]);
         const auto attr_type_sym = attr_ref.Symbol;
         auto expected = Shared<TypeRef>(nullptr);
         if (bindings.has_value() and attr_type_sym != nullptr and attr_ref.Id != nullptr) {
           if (const auto read = attr_ref.Substitute(*bindings, *sm.CurrentScope, TypeRef::OnMissing::Make);
-            read.Symbol != nullptr and IsClosedTypeId(read.Id)) {
+            read.Symbol != nullptr and (not is_call or IsClosedTypeId(read.Id))) {
             expected = MakeShared<TypeRef>(read);
           }
         }
-        if (expected == nullptr and attr_type_sym != nullptr and not attr_type_sym->IsGn()) {
+        if (expected == nullptr and attr_type_sym != nullptr and not attr_type_sym->IsGn()
+          and (is_call or IsClosedTypeId(attr_ref.Id))) {
           expected = MakeShared<TypeRef>(attr_ref);
         }
-        meta.ReturnTypeOverloadResolverType = expected;
+        if (is_call) { meta.ReturnTypeOverloadResolverType = expected; }
+        else if (expected != nullptr) { meta.AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
       }
     }
 
@@ -227,8 +236,11 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
   for (auto const &arg : GetNonAutoFillArgs()) {
     // The attribute the argument names, by its position in "all_attrs", which codegen places it by ("AttrIndex"); stage
     // 6 has rejected a name that is no attribute. Each attribute is shown from the class that declares it, which can
-    // be in another file than the initializer.
-    const auto matching = type_members::AttrIndicesOf(all_attrs, *arg->Name);
+    // be in another file than the initializer. One read back from an identity has its position already, as the name may
+    // be shared there.
+    const auto matching = not IsWritten and arg->AttrIndex.has_value()
+      ? Vec<std::size_t>{*arg->AttrIndex}
+      : type_members::AttrIndicesOf(all_attrs, *arg->Name);
     RaiseIf<SppAmbiguousMemberAccessError>(
       matching.size() > 1,
       ERR_ARGS(*spp::get<0>(all_attrs[matching[0]]), *spp::get<0>(all_attrs[matching[1]]), *this));
@@ -236,7 +248,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     auto const &[attr, attr_ref, attr_scope] = all_attrs[matching[0]];
 
     // Enforce visibility on the field being initialized.
-    {
+    if (IsWritten) {
       const auto scope = cls_sym->LinkedScope->NonGnScope;
       const auto sym = scope->FindVarSymbol(FromPtr(arg->Name.get()), true);
       visibility_utils::CheckTypeMemberVisibility(*sym, *arg->Name, *scope, sm, meta);
@@ -301,15 +313,13 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     else if (attr_ast->DefaultVal != nullptr) {
       // If the attribute provides a default value, use it there.
       // This then loads to codegen later.
-      val = AstClone(attr_ast->DefaultVal);
-      val_scope = cls_sym->LinkedScope;
+      val = default_values::AnalyseDefault(*attr_ast->DefaultVal, *cls_sym->LinkedScope, sm, meta);
     }
     else {
       // Otherwise default initialize the attribute with an empty
       // object initializer over its type.
-      auto obj_init = MakeUnique<ObjectInitializerAst>(attr_ref.AstIn(*attr_parent_scope), nullptr);
-      obj_init->Source.OriginalType = attr_ast->Source.OriginalType;
-      val = std::move(obj_init);
+      val = MakeUnique<ObjectInitializerAst>(
+        attr_ref.AstIn(*attr_parent_scope)->WithSourceSpanOf(*attr_ast->Type.Written), nullptr);
       val_scope = attr_parent_scope;
       // Whilst this seems like it should be current scope, the
       // type is FQ and we need error reporting
@@ -317,8 +327,10 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
 
     // Analysed where it is read, on a manager of its own there,
     // so a raised error leaves this one where it was.
-    auto tm = sm.NewManagerAt(FromPtr(val_scope));
-    WRAP_ERROR(val->Stage7_AnalyseSemantics(tm, meta));
+    if (val_scope != nullptr) {
+      auto tm = sm.NewManagerAt(FromPtr(val_scope));
+      WRAP_ERROR(val->Stage7_AnalyseSemantics(tm, meta));
+    }
 
     // Add the compiler generated argument.
     auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(attr_name, nullptr, std::move(val));
@@ -372,13 +384,6 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::GetKeywordArgs() -> Vec<Objec
     | genex::views::ptr
     | genex::views::cast_dynamic<ObjectInitializerArgumentKeywordAst*>
     | genex::to<Vec>();
-}
-
-auto spp::asts::ObjectInitializerArgumentGroupAst::IsAllowedInDefault() const -> bool {
-  // Check every argument - one bad one prevents the entire
-  // group from being allowed in this specific context.
-  return not genex::any_of(
-    Args, [](auto const &x) { return not x->IsAllowedInDefault(); });
 }
 
 SPP_MOD_END

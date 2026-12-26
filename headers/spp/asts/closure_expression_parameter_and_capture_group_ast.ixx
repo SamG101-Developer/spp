@@ -44,10 +44,14 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionParameterAndCaptureGroupAst final
 
   ~ClosureExpressionParameterAndCaptureGroupAst() override;
 
+  /// Analyse the captures as the arguments they are, in the enclosing body.
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Check what the captures take from the enclosing body, then move into the
-  /// closure's outer scope. The closure's own copies of its parameters and
+  /// Declare the closure's own parameters and captures, in its outer scope (this
+  /// ast's).
+  auto AnalyseOwnSymbols(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// Check what the captures take from the enclosing body. The closure's own copies of its parameters and
   /// captures are set up by "CheckOwnSymbolsMemory", once the closure's flow
   /// exists.
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -57,8 +61,8 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionParameterAndCaptureGroupAst final
   /// after "Stage8_CheckMemory", inside the closure's "BodyFlow".
   auto CheckOwnSymbolsMemory(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Move into the closure's outer scope and bind its parameters (from llvm argument 1) and captures (from its env,
-  /// "env_ty" at argument 0).
+  /// Bind the closure's parameters (from llvm argument 1) and captures (from its env, "env_ty" at argument 0), in its
+  /// outer scope.
   auto CodeGenInClosure(
     llvm::StructType *env_ty, ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void;
 };

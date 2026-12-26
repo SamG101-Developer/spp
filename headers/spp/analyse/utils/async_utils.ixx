@@ -6,51 +6,72 @@ import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::utils::async_utils, struct AsyncSpawn);
 use(spp::asts, struct ClosureExpressionCaptureAst);
 use(spp::asts, struct ConventionAst);
 use(spp::asts, struct ExpressionAst);
+use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionAst);
+use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
 use(spp::asts, struct StatementAst);
+use(spp::asts, struct TypeAst);
+use(spp::asts::meta, struct CompilerMetaData);
 
-namespace spp::analyse::utils::async_utils {
-  /// Add a capture to the closure lowered from the async call
-  /// mapper, unless the variable is already captured. This is
-  /// so that using "&a.b" and "&a.c" as the args to an async
-  /// call, only captures "&a" once into the closure, and
-  /// satisfies memory rules. Internal convention ranking handles
-  /// different capture conventions.
-  SPP_EXP_FUN auto CaptureOnce(
-    Vec<Unique<ClosureExpressionCaptureAst>> &captures,
-    Unique<IdentifierAst> &&name, Unique<ConventionAst> &&conv) -> void;
+/// What "async <call>" becomes, as it is put together: the call runs in a
+/// closure, on a task, so whatever it uses of the frame it is written in is
+/// captured, and its temporaries are bound to locals the closure owns.
+SPP_EXP_CLS struct spp::analyse::utils::async_utils::AsyncSpawn {
+  /// The "let"s run before the closure is made, in order.
+  Vec<Unique<StatementAst>> Locals;
 
-  /// Determine what is being borrowed, and therefore what needs
-  /// to happen for the closure. Borrowing a field needs to
-  /// being in the outermost symbol, borrowing a temporary needs
-  /// to materialize it etc.
-  SPP_EXP_FUN auto CaptureBorrow(
-    Unique<ExpressionAst> &place, ConventionAst const &conv, Scope const &scope,
-    Vec<Unique<StatementAst>> &prelude,
-    Vec<Unique<ClosureExpressionCaptureAst>> &captures,
-    std::size_t pos) -> void;
+  /// What the closure captures: a variable once, however many parts of the
+  /// call use it.
+  Vec<Unique<ClosureExpressionCaptureAst>> Captures;
 
-  /// Capture a method calls receiver; for example in the expr
-  /// "async a.b.c()" it'd be "a.b" ie what is "self"? The
-  /// convention is handled too. This is needed to "capture" it
-  /// as "self" - temporaries are materialized by binding to a
-  /// closure-owned local.
-  SPP_EXP_FUN auto CaptureReceiver(
-    PostfixExpressionAst &path, Opt<FunctionPrototypeAst const&> target,
-    Scope const &scope, Vec<Unique<StatementAst>> &prelude,
-    Vec<Unique<ClosureExpressionCaptureAst>> &captures,
-    std::size_t pos) -> void;
+  /// Where the "async" is, given to everything made for it.
+  std::size_t Pos;
 
-  /// Capture "value" by move: a bare name as itself, so the body
-  /// reads the caller's own symbol (a move reports against the
-  /// right variable), anything else bound to a local the closure
-  /// owns ("BindLocal").
-  SPP_EXP_FUN auto CaptureMoved(
-    Unique<ExpressionAst> &value, Vec<Unique<StatementAst>> &prelude,
-    Vec<Unique<ClosureExpressionCaptureAst>> &captures, std::size_t pos) -> void;
-}
+  explicit AsyncSpawn(std::size_t pos);
+
+  ~AsyncSpawn();
+
+  /// Bind what "call" is made through where it is a temporary: a method's
+  /// receiver ("make().read()"), or the callable itself ("(pick())(1)"). The
+  /// closure owns it however the call uses it, so this needs no types.
+  auto BindTemporaryCallee(PostfixExpressionAst &call, Scope const &scope) -> void;
+
+  /// Capture an argument: by its borrow, or moved in. A plain literal is left
+  /// in the call.
+  auto CaptureArg(FunctionCallArgumentAst &arg, Scope const &scope) -> void;
+
+  /// Capture the variable "call" is made through, the way the call uses it,
+  /// as "typed" (the same call, analysed) resolved it. A function of a module,
+  /// or a static path ("Type::f"), is resolved by the closure's body.
+  auto CaptureCallee(
+    PostfixExpressionAst &call, PostfixExpressionOperatorFunctionCallAst const &typed,
+    Scope const &scope, CompilerMetaData const &meta) -> void;
+
+  /// Whether anything is, or may yet be, bound to a local: a receiver within a
+  /// variable ("a.b" of "a.b.eat()") is, if "CaptureCallee" finds it moved.
+  SPP_ATTR_NODISCARD auto MayBind(PostfixExpressionAst const &call) const -> bool;
+
+  /// "Fut[T]::spawn(|caps ..| call)", not analysed. Takes the captures.
+  auto Build(
+    Shared<TypeAst> const &fut_type, Unique<ExpressionAst> &&call) -> Unique<PostfixExpressionAst>;
+
+private:
+  /// Add a capture, or strengthen the variable's existing one, so "&a.b" and
+  /// "&mut a.c" as arguments capture "&mut a".
+  auto _Capture(Unique<IdentifierAst> &&name, Unique<ConventionAst> &&conv) -> void;
+
+  /// Capture the outermost variable of "place" by "conv"; a temporary is bound
+  /// to a local, which the closure owns and borrows from.
+  auto _CaptureBorrow(Unique<ExpressionAst> &place, ConventionAst const &conv, Scope const &scope) -> void;
+
+  /// Capture "value" by move: a bare name as itself, so the body reads the
+  /// caller's own symbol (a move reports against the right variable), anything
+  /// else bound to a local.
+  auto _CaptureMoved(Unique<ExpressionAst> &value) -> void;
+};

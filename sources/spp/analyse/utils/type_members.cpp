@@ -363,7 +363,7 @@ auto spp::analyse::utils::type_members::CheckShadowedCmpAgreesInType(
 
   // Skip this for $Types which are mock types over functions
   // and have unique function overload covering types.
-  if (cmp_member.Type->IsCompilerGeneratedType()) { return; }
+  if (cmp_member.Type.Get()->IsCompilerGeneratedType()) { return; }
 
   // Iterate over every scope that declares the name directly:
   // the type's scope and each of its superimpositions, which
@@ -381,7 +381,7 @@ auto spp::analyse::utils::type_members::CheckShadowedCmpAgreesInType(
     // checked then raise an error here.
     RaiseIf<SppSuperimpositionExtensionCmpStatementInvalidError>(
       not type_compare::TypeEq(
-        sym->TypeRefIn(*declared.Where), TypeRef::Of(*cmp_member.Type, own_scope),
+        sym->TypeRefIn(*declared.Where), cmp_member.Type.In(own_scope),
         *declared.Where, own_scope),
       ERR_ARGS(cmp_member, *sym->Name));
   }
@@ -666,8 +666,8 @@ auto spp::analyse::utils::type_members::FindRecursiveAttrType(
   for (auto const *attr : type.Impl->Members
        | genex::views::ptr
        | genex::views::cast_dynamic<ClassAttributeAst*>) {
-    if (FindHeldByValue(TypeRef::Of(*attr->Type, scope), scope, is_self).Symbol != nullptr) {
-      return attr->Source.OriginalType;
+    if (FindHeldByValue(attr->Type.In(scope), scope, is_self).Symbol != nullptr) {
+      return attr->Type.Written;
     }
   }
   return nullptr;

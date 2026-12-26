@@ -13,6 +13,7 @@ use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentGroupAst);
+use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct TokenAst);
@@ -34,11 +35,12 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   /// likely be nullptr for the builtin asts. Currently not used by any.
   Unique<GenericArgumentGroupAst> GnArgGroup;
 
-  /// The function arguments into annotation: !ffi(symbol="CRYPTO_memcmp")
+  /// The function arguments into annotation: !ffi(symbol="CRYPTO_memcmp"), as
+  /// written. Read one by its parameter with "Arg".
   Unique<FunctionCallArgumentGroupAst> FnArgGroup;
 
   /// Which builtin annotation this is ("kNone" for a custom one), resolved from
-  /// the function it names, once ("_ResolveBuiltin").
+  /// the function it names in stage 4.
   analyse::utils::annotation_utils::BuiltinAnnotation Builtin{};
 
   AnnotationAst(
@@ -48,17 +50,6 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
     decltype(FnArgGroup) &&fn_arg_group);
 
   ~AnnotationAst() override;
-
-  /// Do an expression ast equality against another annotation, by name, which
-  /// will move through postfix identifiers and regular identifiers.
-  auto operator==(AnnotationAst const &that) const -> bool;
-
-  /// Run the default stage 1 steps to store the enclosing context on this ast.
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
-
-  /// Run the default stage 2 steps to store the enclosing scope on this ast.
-  auto Stage2_GenTopLvlScopes(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Ensure the target annotation definition is actually: a function, a "cmp"
   /// function, and !annotation bound. This is done in stage 4 because we rely
@@ -78,6 +69,10 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   auto Stage7_AnalyseSemantics(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
+  /// The argument for the parameter "name", null if there is none. Until this
+  /// is analysed, only one written by keyword is found.
+  SPP_ATTR_NODISCARD auto Arg(const char *name) const -> FunctionCallArgumentAst const*;
+
   /// The convention name a "!conv" is written with, empty if it is not a string
   /// literal. Needed for class and function prototype analysis.
   SPP_ATTR_NODISCARD auto ConvName() const -> Str;
@@ -88,29 +83,23 @@ private:
   /// function in annotations.spp.
   FunctionPrototypeAst *_Target;
 
-  /// Whether "Builtin" has been resolved: stage 4 does, once the annotation's
-  /// function is found; stage 5 tries again if not.
-  bool _BuiltinResolved = false;
+  /// The arguments as they are passed to the target
+  /// ("PostfixExpressionOperatorFunctionCallAst::Passed"), null until stage 7.
+  Unique<FunctionCallArgumentGroupAst> _Passed;
 
   /// Evaluate the annotation definition's "target" bitmask and check the ast
   /// this is applied to is one of its kinds. Safe to do it like this, because
   /// properties for builtins silently fail (fine) for non-matched asts.
   auto _CheckTarget(ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
-  /// Resolve "Builtin" from the annotation function's fully qualified name,
-  /// which bypasses a "use" import of it. False if the function is not found
-  /// yet.
-  auto _ResolveBuiltin(ScopeManager const &sm) -> bool;
-
-  /// Set the visibility this annotation gives its ast ("_VisibilityOf"), if the
-  /// ast has one. Stage 4 applies it early; stage 5 again, once resolved.
-  auto _ApplyVisibility() -> void;
-
   /// Mark the function this builtin annotation is applied to.
   auto _MarkFun(FunctionPrototypeAst &fun) -> void;
 
   /// Mark the class this builtin annotation is applied to, and its symbol.
   auto _MarkCls(ClassPrototypeAst &cls, TypeSymbol &cls_sym) -> void;
+
+  /// Whether an "!ffi" is written with "transparent=true".
+  SPP_ATTR_NODISCARD auto _IsTransparent() const -> bool;
 
   /// The convention a "!conv" names, raising an unknown identifier for a name
   /// no convention has. Null if it names none at all.

@@ -54,6 +54,11 @@ namespace spp::analyse::utils::marker_sups {
     ExpressionAst const &expr, FuncRef<Shared<TypeAst>()> spell,
     StrView what, bool raise = true) -> TypeRef;
 
+  /// The generator "FindGenSup" finds, looked up without an expression to
+  /// raise on: none for no generator, or more than one.
+  SPP_EXP_FUN auto GenSupOf(
+    TypeRef const &ref, Scope const &scope) -> TypeRef;
+
   /// What a generator found by "FindGenSup" yields: its "Yield"
   /// argument, off its identity ("TypeArgRef"). No type for no
   /// generator; name it with "AstIn" where syntax or a message

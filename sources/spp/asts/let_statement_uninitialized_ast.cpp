@@ -79,17 +79,17 @@ auto spp::asts::LetStatementUninitializedAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
 
   // Analyse the type, and create a mock value for analysis. The variable holds a value of it.
-  Type = type_resolution::AnalyseWrittenType(*Type, sm, meta);
+  const auto type = type_resolution::AnalyseWrittenType(*Type, sm, meta);
   if (not DeclaresParameter) {
-    common_errors::RequireHoldableByValue(*Type, *Type, "variable", *sm.CurrentScope, meta);
+    common_errors::RequireHoldableByValue(*type, *type, "variable", *sm.CurrentScope, meta);
   }
   const auto mock_init = MakeUnique<ObjectInitializerAst>(
-    Type, nullptr);
+    type, nullptr);
 
   // Update the meta arguments.
   const auto _meta_guard = MetaGuard(meta);
   meta.LetStatementValue = mock_init.get();
-  meta.LetStatementExplicitType = Type;
+  meta.LetStatementExplicitType = type;
   meta.LetStatementFromUninitialized = true;
   Var->Stage7_AnalyseSemantics(sm, meta);
 }

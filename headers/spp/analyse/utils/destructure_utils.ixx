@@ -8,6 +8,8 @@ import std;
 
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::analyse::utils::destructure_utils, struct ExpandedDestructure);
+use(spp::analyse::utils::destructure_utils, struct NarrowedSubject);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct IdentifierAst);
@@ -20,6 +22,35 @@ use(spp::asts::meta, struct CompilerMetaData);
 namespace spp::analyse::utils::destructure_utils {
   constexpr auto kUnmatchableTag = "_UNMATCHABLE";
 
+  /// The value an object pattern matches, and it seen as the type the
+  /// pattern names: over the same storage until code generation points
+  /// it at the variant's member ("NarrowFlowSymbol"). Both null where
+  /// nothing is narrowed.
+  SPP_EXP_CLS struct NarrowedSubject {
+    Shared<VariableSymbol> Subject, Narrowed;
+  };
+
+  /// What stage 7 makes of a destructure, which the later stages walk in
+  /// this order.
+  SPP_EXP_CLS struct ExpandedDestructure {
+    /// The hidden temporary the value is bound to. Null when it is a place.
+    Shared<VariableSymbol> Temp = nullptr;
+
+    /// The "let" binding a view of the value, narrowed to the type an
+    /// object pattern in a "case" names ("BodyFacts::Narrowed"). Null
+    /// where nothing is narrowed.
+    Shared<LetStatementInitializedAst> Narrowing = nullptr;
+
+    /// The "let" per element that binds something.
+    Vec<Shared<LetStatementInitializedAst>> Lets = {};
+  };
+
+  /// "subject" narrowed to "type", which was written as "written": a
+  /// borrow when that is one. The caller says what it is a view of.
+  SPP_EXP_FUN auto NarrowSubject(
+    Shared<VariableSymbol> subject, Shared<TypeAst> type,
+    TypeAst const &written) -> NarrowedSubject;
+
   /// Extract the names of the bindings at any depth, using a transform mapping
   /// to the "ExtractNames" function.
   SPP_EXP_FUN auto GetNestedBindingIdentifiers(
@@ -30,30 +61,23 @@ namespace spp::analyse::utils::destructure_utils {
   SPP_EXP_FUN auto UnmatchableSingleIdentifier(
     std::size_t pos) -> Shared<IdentifierAst>;
 
-  /// When the value being destructured doesn't name any storage, then
-  /// materialize it and take parts of the materialization, otherwise we end up
-  /// cloning the temporary and breaking lots of analysis.
-  SPP_EXP_FUN auto BindDestructureTemporary(
-    ExpressionAst &val, Shared<TypeAst> const &val_type,
-    ScopeManager &sm) -> Shared<IdentifierAst>;
-
   /// The one ".." in "elems", or null; a second is an error.
   SPP_EXP_FUN auto SingleRest(
     LocalVariableAst const &self, Vec<Unique<LocalVariableAst>> const &elems)
     -> LocalVariableDestructureSkipMultipleArgumentsAst const*;
 
   /// What a destructure's elements index: "val" when it names a place (or
-  /// the "let" is uninitialized), else a hidden temporary bound to it
-  /// ("tmp_name", cleared otherwise, as a clone may carry one).
+  /// the "let" is uninitialized), else a hidden temporary bound to it, kept
+  /// in "expanded".
   SPP_EXP_FUN auto MaterializeDestructureValue(
-    ExpressionAst &val, Shared<TypeAst> const &val_type, Shared<IdentifierAst> &tmp_name,
+    ExpressionAst &val, Shared<TypeAst> const &val_type, ExpandedDestructure &expanded,
     ScopeManager &sm, CompilerMetaData const &meta) -> ExpressionAst const*;
 
-  /// One element's "let" ("let <var> = <value>"), marked as from a case
-  /// pattern if the destructure is, analysed and kept in "new_asts".
+  /// One element's "let" ("let <var> = <value>"), analysed and kept in
+  /// "expanded".
   SPP_EXP_FUN auto AddElementLet(
-    Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value, bool from_case_pattern,
-    Vec<Unique<LetStatementInitializedAst>> &new_asts, ScopeManager &sm, CompilerMetaData &meta) -> void;
+    Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value, ExpandedDestructure &expanded,
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// What an array or tuple destructure ("let [a, b] = x", "let (a, ..r) = t")
   /// supplies to "DestructureSequenceStage7": the only parts the two kinds do
@@ -72,37 +96,20 @@ namespace spp::analyse::utils::destructure_utils {
   };
 
   /// Stage 7 of an array or tuple destructure: at most one "..", the value of
-  /// the destructure's kind and size, bound to a hidden temporary unless it
-  /// names a place ("tmp_name"), then one "let" per element over its index of
-  /// it (a bound ".." taking the elements it skips, a skip taking none),
-  /// analysed and kept in "new_asts".
+  /// the destructure's kind and size, then one "let" per element over its index
+  /// of it (a bound ".." taking the elements it skips, a skip taking none).
   SPP_EXP_FUN auto DestructureSequenceStage7(
     LocalVariableAst const &self, Vec<Unique<LocalVariableAst>> const &elems,
-    SequenceShape const &shape, Shared<IdentifierAst> &tmp_name,
-    Vec<Unique<LetStatementInitializedAst>> &new_asts, bool from_case_pattern,
-    ScopeManager &sm, CompilerMetaData &meta) -> void;
+    SequenceShape const &shape, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Stage 8 for a destructure: check the hidden temporary, the flow-typing
   /// "let" if there is one, and each expanded binding, then take apart the
   /// temporary if there is one, otherwise the source value.
   SPP_EXP_FUN auto DestructureStage8(
-    LocalVariableAst const &destructure,
-    Vec<Unique<LetStatementInitializedAst>> const &new_asts,
-    Shared<IdentifierAst> const &tmp_name, Opt<LetStatementInitializedAst&> cond_let,
-    bool from_case_pattern, ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// Put the hidden temporary back under its name in the
-  /// current scope. Like a "let" binding, every walk after
-  /// stage 7 enters the scope with it hidden, so it holds
-  /// nothing until the destructure is reached. Its binding was
-  /// recorded at stage 7, so a later stage without it is an ICE.
-  SPP_EXP_FUN auto DeclareDestructureTemp(
-    IdentifierAst const &tmp_name, ScopeManager const &sm) -> VariableSymbol&;
+    LocalVariableAst const &destructure, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Comp-time evaluation of a destructure: resolve the hidden temporary, the
   /// flow-typing "let" if there is one, and each expanded binding.
   SPP_EXP_FUN auto DestructureEvaluateCompTime(
-    Vec<Unique<LetStatementInitializedAst>> const &new_asts,
-    Shared<IdentifierAst> const &tmp_name, Opt<LetStatementInitializedAst&> cond_let,
-    ScopeManager &sm, CompilerMetaData &meta) -> void;
+    LocalVariableAst const &destructure, ScopeManager &sm, CompilerMetaData &meta) -> void;
 }

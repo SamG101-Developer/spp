@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
@@ -54,11 +55,10 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
+use_alias(spp::analyse::utils::member_lookup, ResolvedMember);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
@@ -85,8 +85,7 @@ spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::PostfixExpressionOpe
   decltype(TokDot) &&tok_dot,
   decltype(Name) name) :
   TokDot(std::move(tok_dot)),
-  Name(std::move(name)),
-  _MappedFwd(nullptr) {
+  Name(std::move(name)) {
   Source.OriginalExpr = nullptr;
   Source.Lowered = false;
 
@@ -110,18 +109,12 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::PosEnd() const 
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, sharing the mapped
-  // forwarding access so a clone taken after analysis
-  // keeps it.
+  // Clone all the members of the ast.
   auto ast = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(
     AstClone(TokDot),
     AstClone(Name));
-  ast->_MappedFwd = _MappedFwd;
   ast->Source.OriginalExpr = Source.OriginalExpr;
   ast->Source.Lowered = Source.Lowered;
-  ast->DropsReceiverRest = DropsReceiverRest;
-  ast->ReadOnwards = ReadOnwards;
-  ast->ReadByBorrow = ReadByBorrow;
   return ast;
 }
 
@@ -135,11 +128,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ToString() cons
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-
-  // Already rewritten against a forwarded-to value by an
-  // earlier pass, which analysed the rewrite as it built
-  // it.
-  if (_MappedFwd != nullptr) { return; }
 
   // A type is reached with "::", except a zero type, whose name
   // is its one value ("GlobalAlloc.allocate(..)", "None").
@@ -199,7 +187,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
 
   // A "dyn" value is known only as the type it is written over ("W" for "dyn W"), so its members are that type's own:
   // nothing the real type adds, and nothing forwarded, which would reach it as a plain "W".
-  auto const *const owner = type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope);
+  auto *const owner = type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope);
   const auto via_dyn = owner != lhs_ref.Symbol;
 
   // Declared nowhere on the type (supers included): reached by
@@ -210,9 +198,10 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   if (declaring.empty()) {
     auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, FromPtr(Name.get())) : nullptr;
     if (fwd_call != nullptr) {
-      _MappedFwd = MakeShared<PostfixExpressionAst>(
-        std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name));
-      _MappedFwd->Stage7_AnalyseSemantics(sm, meta);
+      auto access = Shared<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(
+        std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name)));
+      access->Stage7_AnalyseSemantics(sm, meta);
+      meta.Facts->Lowered.Set(*this, {std::move(access)});
       return;
     }
     if (const auto try_op = AstAs<PostfixExpressionOperatorEarlyReturnAst>(Source.OriginalExpr); try_op != nullptr) {
@@ -223,8 +212,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   }
 
   // The member, as "." reaches it, for every later read.
-  _Owner = nullptr;
-  ignore = _Resolve(sm, meta);
+  meta.Facts->Members.Set(*this, member_lookup::MemberOfType(*owner, *Name, MemberAccessForm::Runtime));
 
   // A method, visible through any block declaring it (not checked
   // for a lowering's own access).
@@ -261,10 +249,10 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen
   IMPORT_UTILS;
 
   // A member reached by forwarding lives on the forwarded-to
-  // value, so the mapped ast generates it: the forwarding call
+  // value, so the lowered ast generates it: the forwarding call
   // it is applied to produces the borrow that is then indexed
   // into.
-  if (_MappedFwd != nullptr) { return _MappedFwd->Stage11_CodeGen(sm, meta, ctx); }
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return lowered->Node->Stage11_CodeGen(sm, meta, ctx); }
 
   // The value held in the field. Fields are never borrows (the second class borrow rules forbid storing one), so the
   // field's own lowered type is always the type held in the slot.
@@ -277,7 +265,9 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::FieldPtr(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
-  if (_MappedFwd != nullptr) { return codegen::LlvmPlaceAddr(*_MappedFwd, sm, meta, ctx); }
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
+    return codegen::LlvmPlaceAddr(*lowered->Node, sm, meta, ctx);
+  }
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
   const auto base_ptr = _EmitBasePtr(lhs_ref, sm, meta, ctx);
 
@@ -303,8 +293,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   SPP_ASSERT(llvm_type != nullptr);
   const auto temp = codegen::LlvmEntryAlloca(llvm_type, "temp.member_access.lhs", ctx);
   ctx.Builder.CreateStore(Lhs->Stage11_CodeGen(sm, meta, ctx), temp);
-  if (DropsReceiverRest.has_value()) {
-    codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *DropsReceiverRest, ctx);
+  if (const auto rest = meta.Facts->ReceiverRests.Find(*this); rest.has_value()) {
+    codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *rest, ctx);
   }
   return temp;
 }
@@ -344,8 +334,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTim
 
   // A member reached by forwarding is resolved against the
   // forwarded-to value, which the rewritten access names.
-  if (_MappedFwd != nullptr) {
-    _MappedFwd->EvaluateCompTime(sm, meta);
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
+    lowered->Node->EvaluateCompTime(sm, meta);
     return;
   }
 
@@ -368,29 +358,14 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTim
   meta.CompTimeResult = comp_time_intrinsics::GetCompTimeAttrValue(*cmp_obj, *Name);
 }
 
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  //
-  IMPORT_UTILS;
-
-  // A member reached by forwarding belongs to the forwarded-to
-  // type, so the rewritten access knows its type.
-  if (_MappedFwd != nullptr) { return _MappedFwd->InferType(sm, meta); }
-
-  // Named from its identity ("InferTypeRef"), which means
-  // the same in any scope; the field's written type names
-  // the owner's parameters.
-  return InferTypeRef(sm, meta).AstIn(*sm.CurrentScope);
-}
-
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  // As "InferType": forwarded to the rewritten access, and
+  // Reached by forwarding, it is the rewritten access's; and
   // an element of a tuple or an array read off the left-hand
   // side's arguments; a named field is its type's symbol,
   // where the field's type resolves.
   IMPORT_UTILS;
-  if (_MappedFwd != nullptr) { return _MappedFwd->InferTypeRef(sm, meta); }
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return lowered->Node->InferTypeRef(sm, meta); }
 
   // Numeric index access (for tuples), or an element of a
   // pack not yet bound to its tuple, which is typed as its
@@ -415,28 +390,27 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
 
   // Read where the field is declared for this instance: its
   // owner's scope, which binds the parameters its type names.
-  return _Resolve(sm, meta)->TypeRefIn(*_Owner->LinkedScope);
+  const auto resolved = _Resolve(sm, meta);
+  return resolved.Member->TypeRefIn(*resolved.Where);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_Resolve(
-  ScopeManager &sm, CompilerMetaData &meta) -> VariableSymbol* {
+  ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember {
   //
   IMPORT_UTILS;
-  if (_Owner != nullptr) { return _Member; }
+  const auto found = meta.Facts->Members.Find(*this);
+  if (found.has_value()) { return *found; }
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-  _Owner = type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope);
-  _Member = member_lookup::MemberOf(*_Owner->LinkedScope, *Name, member_lookup::MemberAccessForm::Runtime);
-  return _Member;
+  return member_lookup::MemberOfType(
+    *type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope), *Name, member_lookup::MemberAccessForm::Runtime);
 }
 
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdAccess() const -> PostfixExpressionAst* {
-  return _MappedFwd.get();
-}
-
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdReceiver() const -> PostfixExpressionAst* {
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdReceiver(
+  CompilerMetaData const &meta) const -> PostfixExpressionAst* {
   // The lhs of the rewritten access is the forwarding call
   // ("x.fwd_ref()") applied to the original lhs.
-  return _MappedFwd != nullptr ? _MappedFwd->Lhs->To<PostfixExpressionAst>() : nullptr;
+  const auto lowered = meta.Facts->Lowered.Find(*this);
+  return lowered ? lowered->Node->As<PostfixExpressionAst>()->Lhs->To<PostfixExpressionAst>() : nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ExprParts() const -> Vec<IdentifierAst*> {
@@ -449,11 +423,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ElementIndex() 
   const auto [end, err] = std::from_chars(text.data(), text.data() + text.size(), index);
   if (end != text.data() + text.size() or text.empty()) { return Nullopt; }
   return err == std::errc::result_out_of_range ? std::numeric_limits<std::size_t>::max() : index;
-}
-
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::IsAllowedInDefault() const -> bool {
-  // Reads what it is applied to, and holds nothing of its own.
-  return true;
 }
 
 SPP_MOD_END

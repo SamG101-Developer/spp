@@ -54,15 +54,11 @@ SPP_EXP_CLS struct spp::asts::UseStatementVariableAst final : StatementAst, Modu
 
   auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
 private:
   /// Whether this use statement has been generated yet. Use
@@ -70,7 +66,6 @@ private:
   /// or inside function bodies; inside a function body all
   /// analysis steps must run together, otherwise they run in
   /// their correct stage.
-  bool _Generated;
 
   /// The cmp statement generated from this use statement, so
   /// it is analysed uniformly with "type Str = std::Str".

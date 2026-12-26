@@ -3,7 +3,8 @@ module;
 
 export module spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast_kind;
-import spp.asts.literal_ast;
+import spp.asts.elements_literal_ast;
+import spp.asts.utils.comp_value;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
@@ -12,7 +13,7 @@ import std;
 use_common(ArrayLiteralRepeatedElementAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::analyse::scopes, class Scope);
+use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -20,7 +21,7 @@ use(spp::asts, struct TypeAst);
 /// bits, the provided element (so it must superimpose Copy), n times into the
 /// "Arr[T, n]" type.
 SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
-  LiteralAst {
+  ElementsLiteralAst {
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(ArrayLiteralRepeatedElementAst);
 
@@ -33,8 +34,10 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   /// The ";" separator token.
   Unique<TokenAst> TokSemicolon;
 
-  /// The size of the array (comptime evaluatable).
-  Unique<ExpressionAst> Size;
+  /// The size of the array (comptime evaluatable). It settles as the array's
+  /// type has it: the literal it folds to, or, in a template, the size as
+  /// written, for each instantiation to fold.
+  utils::CompValue Size;
 
   /// The closing "]" token.
   Unique<TokenAst> TokR;
@@ -43,7 +46,7 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
     decltype(TokL) &&tok_l,
     decltype(Elem) &&elem,
     decltype(TokSemicolon) &&tok_semicolon,
-    decltype(Size) &&size,
+    Shared<ExpressionAst> size,
     decltype(TokR) &&tok_r);
 
   ~ArrayLiteralRepeatedElementAst() override;
@@ -62,8 +65,8 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   auto Stage7_AnalyseSemantics(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Check the memory integrity of the element, and of the analysed size in its
-  /// own scope (a comp-time value, so only read, never moved).
+  /// Check the memory integrity of the element, and of the size in its own scope
+  /// (a comp-time value, so only read, never moved).
   auto Stage8_CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -79,44 +82,22 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   auto EvaluateCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Create the "Arr[T, n]" type based off the element's type, and the provided
-  /// size; and then analyse the type to trigger a generic instantiation.
-  auto InferType(
-    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
-  /// The type ref version of the standard type inference, for internal type
-  /// logic which relies on TypeRef instantiations.
-  auto InferTypeRef(
-    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
   /// Move through the element and size to substitute generics in as they might
   /// contain postfix ops that need to be checked.
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  /// Arrays can be used in a runtime default context, only if both the element
-  /// and size are allowed to be used in a runtime default context.
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
+  SPP_ATTR_NODISCARD auto Elements() const -> Vec<ExpressionAst*> override;
 
 private:
-  /// The scope a size that was not already a literal was analysed in. "Size"
-  /// itself is never analysed: it is either folded to a literal in stage 7, or,
-  /// in a template, kept as written for each instantiation's clone to fold.
-  Scope *_SizeScope = nullptr;
+  /// "Arr[T, n]", of the element's type and the size as it stands.
+  auto _BuildType(
+    ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> override;
 
-  /// The analysed copy of a size that was not a literal, kept so that stage 8
-  /// can memory check it like any other analysed expression.
-  Unique<ExpressionAst> _AnalysedSize;
-
-  /// The "Arr[T, n]" type, built and analysed once in stage 7. Rebuilding it
-  /// for every "InferType" would analyse its size argument again each time, and
-  /// a "case" there opens its scopes again each time.
-  Shared<TypeAst> _ArrayType;
-
-  /// Step the walk past "_SizeScope", after the element's own scopes (it was
-  /// created after them), running "in_scope" once inside it first.
-  auto _SkipSizeScope(
-    ScopeManager &sm, FuncRef<void()> in_scope) const -> void;
+  /// Settle the type, of "size" elements, and "Size" as the type has it.
+  auto _SettleSize(
+    TypeAst const &elem_type, Unique<ExpressionAst> size,
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Store "llvm_elem" into each of the "n" slots of "llvm_arr" (of type
   /// "llvm_arr_ty") one by one: a few slots, cheaper than a loop.

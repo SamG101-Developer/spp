@@ -77,17 +77,13 @@ public:
   auto Give(
     GenericSubst const &bindings) -> void;
 
-  /// Record that "source" was given where "target" is declared,
-  /// under the name "name" (a parameter or an attribute).
-  auto Unify(
-    Shared<IdentifierAst> const &name, Shared<TypeAst> source, Shared<TypeAst> target) -> void;
+  /// Record that "source" was given where "target" is declared.
+  auto Unify(Shared<TypeAst> source, Shared<TypeAst> target) -> void;
 
   /// "Unify" for a function pack over a type pack ("..xs: Ts"): the
   /// list of its elements' types against "Ts", which binds the list.
   /// "site" is what an error points at.
-  auto UnifyPack(
-    Shared<IdentifierAst> const &name, Vec<Shared<TypeAst>> const &source_elems, Shared<TypeAst> const &target,
-    Shared<TypeAst> site) -> void;
+  auto UnifyPack(Vec<Shared<TypeAst>> const &source_elems, Shared<TypeAst> const &target, Shared<TypeAst> site) -> void;
 
   /// Read every declared type the equations name through "reading"
   /// first: the parameters of a class whose attributes are matched,
@@ -249,9 +245,8 @@ namespace spp::analyse::utils::generic_inference {
 /// for its next analysis ("TypeIdentifierAst::InferFrom").
 SPP_EXP_CLS struct spp::analyse::utils::generic_inference::Evidence {
   /// An object initializer's: each attribute's given type against
-  /// the type it is declared with, under the attribute's name
-  /// ("Box(val=1)" is a "Box[S32]").
-  Vec<Tup<Shared<IdentifierAst>, Shared<TypeAst>, Shared<TypeAst>>> Equations;
+  /// the type it is declared with ("Box(val=1)" is a "Box[S32]").
+  Vec<Pair<Shared<TypeAst>, Shared<TypeAst>>> Equations;
 
   /// A destructure's: the type of the value taken apart, whose
   /// members of the class are the candidates ("let Box(v) = b").

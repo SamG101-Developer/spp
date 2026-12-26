@@ -8,9 +8,8 @@ import spp.asts.statement_ast;
 import spp.asts.sup_member_ast;
 import spp.asts.type_ast;
 import spp.asts.mixins.visibility_enabled_ast;
-import spp.codegen.llvm_ctx;
+import spp.asts.utils.declared_type;
 import spp.utils.types;
-import llvm;
 import std;
 
 use_common(TypeStatementAst);
@@ -53,17 +52,11 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
   /// The "=" token separating the new type from the old type.
   Unique<TokenAst> TokAssign;
 
-  /// The type this statement aliases, as it was written: the
-  /// "std::Str" of "type Str = std::Str". What it resolves to
-  /// once the chain of aliases behind it has been followed is
-  /// kept on the symbol instead, as "AliasInfo::Resolved": one
-  /// piece of syntax, one meaning, and neither rewritten to
-  /// hold the other at some point in the walk.
-  Shared<TypeAst> OldType;
-
-  struct {
-    Shared<TypeAst> OriginalOldType;
-  } Source;
+  /// The type this statement aliases: the "std::Str" of "type
+  /// Str = std::Str". It resolves only as far as "Self"; what it
+  /// is once the chain of aliases behind it has been followed is
+  /// kept on the symbol ("AliasInfo::Resolved").
+  utils::DeclaredType OldType;
 
   TypeStatementAst(
     decltype(Annotations) &&annotations,
@@ -71,7 +64,7 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
     decltype(NewType) new_type,
     decltype(GnParamGroup) &&generic_param_group,
     decltype(TokAssign) &&tok_assign,
-    decltype(OldType) old_type);
+    Shared<TypeAst> old_type);
 
   ~TypeStatementAst() override;
 
@@ -85,18 +78,9 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
 
   auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto EvaluateCompTime(
-      ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto MarkFromUseStatement() -> void;
 
@@ -109,14 +93,27 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
   auto ResolveTargetEarly(
     TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
+  /// Read this alias's target now, ahead of its own stage 3: for
+  /// an alias read before it that takes its parameters from it
+  /// ("type C = B" walked before "type B = A"). Only for this
+  /// statement's own alias symbol, and only once.
+  auto ReadTargetEarly(
+    TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void;
+
 private:
-  bool _Generated;
   bool _FromUseStatement;
   Shared<TypeSymbol> _AliasSymbol;
 
-  /// Whether the target has been resolved ("_ResolveTarget"), at
-  /// stage 4 or earlier.
-  bool _IsTargetResolved = false;
+  /// The last step taken with the target: read at stage 3
+  /// ("_ReadTarget") and resolved at stage 4 ("_ResolveTarget"),
+  /// or either sooner on demand. Set as the step starts.
+  enum class _TargetStep { kWritten, kRead, kResolved } _Target = _TargetStep::kWritten;
+
+  /// The target's reading: followed to the class it ends at, and
+  /// the parameters it gives this alias attached. "sm" stands in
+  /// this statement's scope.
+  auto _ReadTarget(
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The target's resolution: its parameters, its analysis where
   /// it is written, flattened by identity, and the alias linked
@@ -129,6 +126,11 @@ private:
   /// else needs it.
   auto _IndexWrittenTarget(
     ScopeManager &sm, CompilerMetaData &meta) const -> void;
+
+  /// The scope this declaration opened ("GetAstScope").
+  Scope *_Scope = nullptr;
+
+  auto _ScopeSlot() -> Scope** override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::TypeStatementAst)

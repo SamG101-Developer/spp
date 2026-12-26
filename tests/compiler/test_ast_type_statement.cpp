@@ -277,3 +277,91 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type B = C
   type C = A
 )");
+
+// A cycle through another alias's generic argument (feature-freeze-bug-hunt #6, #7): only the alias's own arguments
+// were searched for itself, and only the head chain followed, so these segfaulted or were an ICE in stage 4.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementAst,
+  test_invalid_type_statement_mutually_recursive_through_generics,
+  SppTypeAliasCyclicError, R"(
+  type A = Vec[B]
+  type B = Opt[A]
+)");
+
+// A namespaced name is not the alias of its last part's name: "std::time::clock::Monotonic" is std's class, not this
+// module's "Monotonic". Each part was looked up without its namespace, so these were false cycles.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_type_statement_naming_a_namespaced_class_of_its_own_name, R"(
+  type Monotonic = Vec[std::time::clock::Monotonic]
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_type_statement_naming_a_namespaced_class_of_its_own_name_through_an_alias, R"(
+  type Monotonic = Vec[Wrapper]
+  type Wrapper = std::option::Opt[std::time::clock::Monotonic]
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementAst,
+  test_invalid_type_statement_mutually_recursive_through_a_namespaced_name,
+  SppTypeAliasCyclicError, R"(
+  type A = Vec[B]
+  type B = Opt[main::A]
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementAst,
+  test_invalid_generic_type_statements_mutually_recursive_through_generics,
+  SppTypeAliasCyclicError, R"(
+  type A[T] = Vec[B[T]]
+  type B[T] = Opt[A[T]]
+
+  fun f() -> Void {
+    let x = A[S32]::new()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementAst,
+  test_invalid_type_statement_cycle_through_a_head_and_a_generic,
+  SppTypeAliasCyclicError, R"(
+  type A = Vec[B]
+  type B = C
+  type C = Opt[A]
+)");
+
+// Naming another alias twice, or one that names a class holding this alias's target, is no cycle.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_type_statement_naming_an_alias_in_two_arguments, R"(
+  type Inner = Opt[S32]
+  type Both = (Inner, Vec[Inner])
+
+  fun f() -> Void {
+    let x: Both = (Some[S32](val=1), Vec[Inner]::new())
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_alias_taking_parameters_from_an_alias_declared_after_it, R"(
+  type MyVec3 = MyVec2
+  type MyVec2 = MyVec
+  type MyVec[T] = std::vector::Vec[T]
+
+  fun f() -> Void {
+    let v = MyVec3[std::number::S32]::from(&[1, 2, 3])
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_alias_taking_parameters_from_an_alias_declared_after_it_used_as_a_type, R"(
+  type Ints = MyVec2[std::number::S32]
+  type MyVec2 = MyVec
+  type MyVec[T] = std::vector::Vec[T]
+
+  fun f(v: Ints) -> Void { }
+)");

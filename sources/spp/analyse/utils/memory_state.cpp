@@ -44,23 +44,29 @@ namespace spp::analyse::utils::memory_state {
   static auto KeyOf(
     Loan const &loan) -> Tup<VariableSymbol const*, BorrowKey, bool, bool>;
 
+  /// Give "as"'s holder a copy of each loan "from" holds, reached through
+  /// "as"'s place and made as "as" is (pending, yielded): "Lend",
+  /// "ShareLoans". With "keeps_yields", a yielded loan's copy is
+  /// one too (a part of the yield).
+  static auto CopyLoansOf(
+    LoanSet &loans, VariableSymbol const &from, Loan const &as, bool keeps_yields = false) -> void;
+
   /// The loan in "loans" that is "loan", if any.
   static auto FindLoan(
     LoanSet const &loans, Loan const &loan) -> Loan const*;
 
-  /// Whether two partial moves took the same part: the same
-  /// place ("PartMovedBy" records none without one).
-  static auto SamePart(
-    regions::PlaceAt const &lhs, regions::PlaceAt const &rhs) -> bool;
-
-  /// Whether "parts" holds "part". A "contains" function with
-  /// a custom equality test ("SamePart").
+  /// Whether "parts" holds "part": the same place ("PartMovedBy"
+  /// records none without one).
   static auto HoldsPart(
     Vec<regions::PlaceAt> const &parts, regions::PlaceAt const &part) -> bool;
 
+  /// Forget what was taken out of "state", or apart, on any path: it holds
+  /// a fresh value, or none.
+  static auto ClearParts(
+    MemoryState &state) -> void;
+
   /// Record "part" as maybe moved, between "paths", unless
-  /// it already is. An "add element if unique", with a custom
-  /// equality test ("SamePart").
+  /// it already is.
   static auto AddMaybePart(
     Vec<MaybeMovedPart> &maybe, regions::PlaceAt const &part,
     PathsDisagree const &paths) -> void;
@@ -87,23 +93,26 @@ auto spp::analyse::utils::memory_state::FindLoan(
   return nullptr;
 }
 
-auto spp::analyse::utils::memory_state::SamePart(
-  regions::PlaceAt const &lhs, regions::PlaceAt const &rhs) -> bool {
-  return *lhs.Of == *rhs.Of;
-}
-
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::HoldsPart(
   Vec<regions::PlaceAt> const &parts, regions::PlaceAt const &part) -> bool {
-  return genex::any_of(parts, [&](auto const &x) { return SamePart(x, part); });
+  return genex::any_of(parts, [&](auto const &x) { return *x.Of == *part.Of; });
 }
 
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::AddMaybePart(
   Vec<MaybeMovedPart> &maybe, regions::PlaceAt const &part,
   PathsDisagree const &paths) -> void {
-  if (genex::any_of(maybe, [&](auto const &x) { return SamePart(x.Part, part); })) { return; }
+  if (genex::any_of(maybe, [&](auto const &x) { return *x.Part.Of == *part.Of; })) { return; }
   maybe.emplace_back(MaybeMovedPart{.Part = part, .Paths = paths});
+}
+
+auto spp::analyse::utils::memory_state::ClearParts(
+  MemoryState &state) -> void {
+  state.MaybeInit = Nullopt;
+  state.PartialMoves.clear();
+  state.MaybePartialMoves.clear();
+  state.TakenApart.clear();
 }
 
 SPP_MOD_BEGIN
@@ -116,12 +125,7 @@ auto spp::analyse::utils::memory_state::MemoryState::InitializedBy(
   AstLastInitialization = &ast;
   AstMoved = nullptr;
   Given = true;
-
-  // A fresh value: nothing is taken out of it, or apart, on any path.
-  MaybeInit = Nullopt;
-  PartialMoves.clear();
-  MaybePartialMoves.clear();
-  TakenApart.clear();
+  ClearParts(*this);
 }
 
 auto spp::analyse::utils::memory_state::MemoryState::MovedBy(
@@ -130,13 +134,7 @@ auto spp::analyse::utils::memory_state::MemoryState::MovedBy(
   // ast too.
   AstMoved = &ast;
   AstInitialization = nullptr;
-
-  // Clear the partial moves, the "maybe init", the "maybe
-  // partial moves" and what was taken apart too.
-  PartialMoves.clear();
-  MaybeInit = Nullopt;
-  MaybePartialMoves.clear();
-  TakenApart.clear();
+  ClearParts(*this);
 }
 
 auto spp::analyse::utils::memory_state::MemoryState::PartMovedBy(
@@ -353,8 +351,8 @@ auto spp::analyse::utils::memory_state::StateOf(
     return found->second;
   }
 
-  // Otherwise, emplace a copy of the symbols state into the
-  // "flow", and return the copied state as a reference.
+  // Otherwise, emplace a copy of the symbols state into the "flow", and return
+  // the copied state as a reference.
   return flow->States.emplace(
     &sym, static_cast<MemoryState const&>(*sym.MemInfo)).first->second;
 }
@@ -429,29 +427,46 @@ auto spp::analyse::utils::memory_state::RootOf(
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::TransferLoans(
   LoanSet &loans, VariableSymbol const &from, VariableSymbol &to,
-  const bool pending) -> void {
-  // For each load, if the holder is the "from" symbol, remap
+  const bool pending, const bool keeps_yields) -> void {
+  // For each loan, if the holder is the "from" symbol, remap
   // the holder to the "to" symbol, and set the "pending" and
-  // "escaped" flag.
+  // "escaped" flag. A yield rebound by name ("let y = r") is
+  // still the yield. One moved into a closure or a future
+  // ("$0 = g.res()" captured by a future) is held by what took
+  // it: it acts as "to" does, not only when used.
   for (auto &loan : loans) {
     if (loan.Holder != &from) { continue; }
     loan.Holder = &to;
     loan.Pending = pending;
     loan.Escaped = false;
+    loan.Yielded = loan.Yielded and keeps_yields;
   }
 }
 
-auto spp::analyse::utils::memory_state::ShareLoans(
-  LoanSet &loans, VariableSymbol const &from, VariableSymbol &to, const bool yielded) -> void {
-  // The loans "LoansHeldBy" gives, copied by index: appending would move the ones a pointer to them was taken of.
+auto spp::analyse::utils::memory_state::CopyLoansOf(
+  LoanSet &loans, VariableSymbol const &from, Loan const &as, const bool keeps_yields) -> void {
+  // Copied by index: appending would move the ones a pointer to them was taken of.
   for (auto i = 0uz, n = loans.size(); i < n; ++i) {
     if (loans[i].Holder != &from or loans[i].Pending) { continue; }
     auto copy = loans[i];
-    copy.Holder = &to;
+    copy.Borrowed = regions::Reached(copy.Borrowed, as.Borrowed.Of);
+    copy.Holder = as.Holder;
     copy.Escaped = false;
-    copy.Yielded = copy.Yielded or yielded;
+    copy.Pending = as.Pending;
+    copy.Yielded = as.Yielded or (keeps_yields and copy.Yielded);
     loans.push_back(std::move(copy));
   }
+}
+
+auto spp::analyse::utils::memory_state::Lend(
+  LoanSet &loans, Loan loan) -> void {
+  if (auto const *const root = RootOf(loan); root != nullptr) { CopyLoansOf(loans, *root, loan); }
+  loans.push_back(std::move(loan));
+}
+
+auto spp::analyse::utils::memory_state::ShareLoans(
+  LoanSet &loans, VariableSymbol const &from, VariableSymbol &to) -> void {
+  CopyLoansOf(loans, from, Loan{.Holder = &to}, true);
 }
 
 /// [CHECKED]

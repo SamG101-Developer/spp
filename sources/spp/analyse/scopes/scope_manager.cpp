@@ -6,7 +6,9 @@ module spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
+import spp.asts.ast;
 import spp.utils.ice;
+import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -20,12 +22,7 @@ spp::analyse::scopes::ScopeManager::ScopeManager(
   CurrentScope(tree.Global.get()) {
 }
 
-auto spp::analyse::scopes::ScopeManager::ForTree(
-  ScopeTree &tree) -> ScopeManager {
-  auto out = ScopeManager(tree);
-  out.RestartWalk();
-  return out;
-}
+spp::analyse::scopes::ScopeManager::~ScopeManager() = default;
 
 auto spp::analyse::scopes::ScopeManager::Tree() const -> ScopeTree& {
   return *_Tree;
@@ -35,94 +32,73 @@ auto spp::analyse::scopes::ScopeManager::GlobalScope() const -> Scope* {
   return _Tree->Global.get();
 }
 
-spp::analyse::scopes::ScopeManager::~ScopeManager() = default;
-
 auto spp::analyse::scopes::ScopeManager::NewManagerAt(
   Opt<Scope&> scope) const -> ScopeManager {
   auto out = ScopeManager(*_Tree);
-  out.RestartWalk(scope);
+  if (scope.has_value()) { out.CurrentScope = ToPtr(scope); }
   return out;
 }
 
-auto spp::analyse::scopes::ScopeManager::NewManagerAt(
-  ScopePosition const &pos) const -> ScopeManager {
-  auto out = ScopeManager(*_Tree);
-  out.ReturnTo(pos);
-  return out;
+auto spp::analyse::scopes::ScopeManager::AddScope(
+  ScopeName name, Opt<Ast&> ast, Opt<ErrorFormatter&> error_formatter) -> Scope& {
+  return *CurrentScope->Children.emplace_back(
+    MakeUnique<Scope>(std::move(name), *CurrentScope, ast, error_formatter));
 }
 
-auto spp::analyse::scopes::ScopeManager::Position() const -> ScopePosition {
-  return ScopePosition{.At = CurrentScope, .It = _It};
+auto spp::analyse::scopes::ScopeManager::Open(
+  ScopeName name, Ast &opener) -> ScopeGuard {
+  auto &scope = AddScope(std::move(name), opener);
+  scope.OpenedBy = opener.GetNodeId();
+  if (CurrentScope->IsDefaultValue) { _Tree->DefaultValueScopes.insert_or_assign(scope.OpenedBy, &scope); }
+  opener.SetAstScope(scope);
+  return ScopeGuard(*this, scope);
 }
 
-auto spp::analyse::scopes::ScopeManager::ReturnTo(
-  ScopePosition const &pos) -> void {
-  CurrentScope = pos.At;
-  _It = pos.It;
-}
+auto spp::analyse::scopes::ScopeManager::ScopeOf(
+  Ast const &opener) const -> Scope& {
+  if (auto *const own = opener.GetAstScope(); own != nullptr) { return *own; }
 
-auto spp::analyse::scopes::ScopeManager::RestartWalk(
-  Opt<Scope&> scope) -> void {
-  // From the provided scope, or the global scope.
-  CurrentScope = scope.has_value() ? ToPtr(scope) : GlobalScope();
-  _It = ScopeIterator{*CurrentScope};
-}
-
-auto spp::analyse::scopes::ScopeManager::CreateAndMoveIntoNewScope(
-  ScopeName const &name, Opt<Ast&> ast, Opt<ErrorFormatter&> error_formatter)
-  -> Scope* {
-  // Create a new scope, using the current scope as the parent
-  // scope.
-  auto scope = MakeUnique<Scope>(name, *CurrentScope, ast, error_formatter);
-  CurrentScope->Children.emplace_back(std::move(scope));
-  ++_It;
-
-  // Set the new scope as the current scope, and advance the
-  // iterator to match.
-  CurrentScope = CurrentScope->Children.back().get();
-  return CurrentScope;
-}
-
-auto spp::analyse::scopes::ScopeManager::MoveOutOfCurrentScope() -> Scope* {
-  // Exit the current scope into the parent scope, which reads
-  // as it did before the walk entered it.
-  CurrentScope->RevealLetBindings();
-  CurrentScope = CurrentScope->Parent;
-  return CurrentScope;
-}
-
-auto spp::analyse::scopes::ScopeManager::MoveToNextScope() -> Scope* {
-  // Move to the next scope by advancing the iterator, past any
-  // alias class scope (an alias's scope is walked by nothing).
-  CurrentScope = *++_It;
-  while (CurrentScope->LinkedTypeSymbol != nullptr and CurrentScope->LinkedTypeSymbol->Alias != nullptr) {
-    CurrentScope = *++_It;
+  // Usually it is in the current scope. An "and" in a "case"'s condition is
+  // evaluated again from inside a branch, so the scopes around it are looked in
+  // too, as written: a closure's outer scope is re-parented to the module.
+  const auto id = opener.GetNodeId();
+  for (auto const *at = CurrentScope; at != nullptr;
+    at = at->LexicalParent != nullptr ? at->LexicalParent : at->Parent) {
+    for (auto const &child : at->Children | genex::views::reverse) {
+      if (child->OpenedBy == id) { return *child; }
+    }
   }
-
-  // A walk into a scope starts with none of its "let"s declared yet.
-  CurrentScope->HideLetBindings();
-  return CurrentScope;
+  const auto it = _Tree->DefaultValueScopes.find(id);
+  if (it == _Tree->DefaultValueScopes.end()) {
+    Ice(opener, *CurrentScope, "a scope is asked for before it is opened, or from outside where it is written");
+  }
+  return *it->second;
 }
 
-auto spp::analyse::scopes::ScopeManager::SkipSubtree(
-  Scope &scope) -> void {
-  // Advance from wherever in the subtree the walk has got to,
-  // onto its final descendant, and stand on the scope skipped.
-  const auto final_scope = scope.GetFinalChildScope();
-  const auto end = ScopeIterator();
-  while (_It != end and *_It != final_scope) { ++_It; }
-  scope.RevealNestedLetBindings();
-  CurrentScope = &scope;
+auto spp::analyse::scopes::ScopeManager::NewManagerIn(
+  Ast const &opener) const -> ScopeManager {
+  return NewManagerAt(ScopeOf(opener));
 }
 
-spp::analyse::scopes::ScopePositionGuard::ScopePositionGuard(
-  ScopeManager &sm) :
+auto spp::analyse::scopes::ScopeManager::Enter(
+  Ast const &opener) -> ScopeGuard {
+  return ScopeGuard(*this, ScopeOf(opener));
+}
+
+spp::analyse::scopes::ScopeGuard::ScopeGuard(
+  ScopeManager &sm, Scope &scope) :
   _Sm(sm),
-  _Was(sm.Position()) {
+  _Entered(scope),
+  _Outer(sm.CurrentScope) {
+  _Sm.CurrentScope = &_Entered;
+  _Entered.HideLetBindings();
 }
 
-spp::analyse::scopes::ScopePositionGuard::~ScopePositionGuard() {
-  _Sm.ReturnTo(_Was);
+spp::analyse::scopes::ScopeGuard::~ScopeGuard() {
+  // Back to where the manager stood, not to the parent, which is the module
+  // for a closure's outer scope.
+  _Entered.RevealLetBindings();
+  _Sm.CurrentScope = _Outer;
 }
 
 SPP_MOD_END

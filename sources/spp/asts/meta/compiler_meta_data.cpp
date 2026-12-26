@@ -2,6 +2,8 @@ module;
 #include <spp/macros.hpp>
 
 module spp.asts.meta.compiler_meta_data;
+import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.token_ast;
@@ -10,19 +12,15 @@ import spp.lex.tokens;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, TypeSymbol);
-use_alias(spp::analyse::scopes, VariableSymbol);
-use_alias(spp::analyse::utils::type_join, TypeJoin);
-use_alias(spp::codegen, LlvmCtx);
+use_alias(spp::analyse::utils::body_facts, BodyFacts);
 
 SPP_MOD_BEGIN
-spp::asts::meta::CompilerMetaData::CompilerMetaData() {
+spp::asts::meta::CompilerMetaData::CompilerMetaData() :
+  _OwnFacts(MakeShared<BodyFacts>()) {
   CurrentStage = CompilerStage::kNone;
   ResetContext();
   CompTimeResult = nullptr;
   LlvmGenerator = nullptr;
-  LlvmGeneratorState = nullptr;
   TemporaryBase = 0;
   LlvmCaseTemporary = nullptr;
   LlvmCaseTemporaryType = nullptr;
@@ -34,12 +32,13 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   AssignmentTarget = nullptr;
   AssignmentTargetType = nullptr;
   AssignmentTargetSymbol = nullptr;
-  IgnoreMissingElseBranchForInference = false;
+  FrameHome = nullptr;
   CaseCondition = nullptr;
   CaseSubject = nullptr;
   CaseSubjectOnMatch = SubjectOnMatch::kKeep;
   InCompTimeValue = false;
   EnclosingFnScope = nullptr;
+  Facts = _OwnFacts.get();
   EnclosingFnFlavour = nullptr;
   EnclosingFnKind = FnKind::kSubroutine;
   EnclosingFnRetType = nullptr;
@@ -65,7 +64,7 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   AllowPackWhole = false;
   AllowNamespaceName = false;
   CompTimeCallSite = nullptr;
-  ParameterDefaultScope = nullptr;
+  DefaultValueScope = nullptr;
 }
 
 auto spp::asts::meta::CompTimeCallArgs::Swap(
@@ -87,6 +86,7 @@ auto spp::asts::meta::CompTimeCallArgs::Clear() -> void {
 auto spp::asts::meta::CompilerMetaData::ClearAssignmentTarget() -> void {
   AssignmentTarget = nullptr;
   AssignmentTargetType = nullptr;
+  FrameHome = nullptr;
 }
 
 auto spp::asts::meta::CompilerMetaData::EnterFn(
@@ -99,6 +99,7 @@ auto spp::asts::meta::CompilerMetaData::EnterFn(
   EnclosingFnSourceRetType = std::move(source_ret_type);
   ClosureRetJoin = nullptr;
   EnclosingFnScope = &scope;
+  DefaultValueScope = nullptr;
 }
 
 auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
@@ -115,13 +116,14 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.AssignmentTarget = AssignmentTarget;
   s.AssignmentTargetType = AssignmentTargetType;
   s.AssignmentTargetSymbol = AssignmentTargetSymbol;
-  s.IgnoreMissingElseBranchForInference = IgnoreMissingElseBranchForInference;
+  s.FrameHome = FrameHome;
   s.CaseCondition = CaseCondition;
   s.CaseSubject = CaseSubject;
   s.CaseSubjectOnMatch = CaseSubjectOnMatch;
   s.InCompTimeValue = InCompTimeValue;
   if (heavy) {
     s.EnclosingFnScope = EnclosingFnScope;
+    s.Facts = Facts;
     s.EnclosingFnFlavour = EnclosingFnFlavour;
     s.EnclosingFnKind = EnclosingFnKind;
     s.EnclosingFnRetType = EnclosingFnRetType;
@@ -154,9 +156,8 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.AllowPackWhole = AllowPackWhole;
   s.AllowNamespaceName = AllowNamespaceName;
   s.CompTimeCallSite = CompTimeCallSite;
-  s.ParameterDefaultScope = ParameterDefaultScope;
+  s.DefaultValueScope = DefaultValueScope;
   s.LlvmGenerator = LlvmGenerator;
-  s.LlvmGeneratorState = LlvmGeneratorState;
   s.TemporaryBase = TemporaryBase;
   s.LlvmCaseTemporary = LlvmCaseTemporary;
   s.LlvmCaseTemporaryType = LlvmCaseTemporaryType;
@@ -174,13 +175,14 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   AssignmentTarget = std::move(state.AssignmentTarget);
   AssignmentTargetType = std::move(state.AssignmentTargetType);
   AssignmentTargetSymbol = state.AssignmentTargetSymbol;
-  IgnoreMissingElseBranchForInference = state.IgnoreMissingElseBranchForInference;
+  FrameHome = state.FrameHome;
   CaseCondition = state.CaseCondition;
   CaseSubject = state.CaseSubject;
   CaseSubjectOnMatch = state.CaseSubjectOnMatch;
   InCompTimeValue = state.InCompTimeValue;
   if (heavy) {
     EnclosingFnScope = state.EnclosingFnScope;
+    Facts = state.Facts;
     EnclosingFnFlavour = state.EnclosingFnFlavour;
     EnclosingFnKind = state.EnclosingFnKind;
     EnclosingFnRetType = std::move(state.EnclosingFnRetType);
@@ -210,9 +212,8 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   AllowPackWhole = state.AllowPackWhole;
   AllowNamespaceName = state.AllowNamespaceName;
   CompTimeCallSite = state.CompTimeCallSite;
-  ParameterDefaultScope = state.ParameterDefaultScope;
+  DefaultValueScope = state.DefaultValueScope;
   LlvmGenerator = state.LlvmGenerator;
-  LlvmGeneratorState = state.LlvmGeneratorState;
   TemporaryBase = state.TemporaryBase;
   LlvmCaseTemporary = state.LlvmCaseTemporary;
   LlvmCaseTemporaryType = std::move(state.LlvmCaseTemporaryType);
@@ -229,6 +230,12 @@ spp::asts::meta::MetaGuard::MetaGuard(
 
 spp::asts::meta::MetaGuard::~MetaGuard() {
   _Meta->Restore(_Heavy);
+}
+
+spp::asts::meta::CleanContextGuard::CleanContextGuard(
+  CompilerMetaData &meta) :
+  _Outer(meta, true) {
+  meta.ResetContext();
 }
 
 SPP_MOD_END

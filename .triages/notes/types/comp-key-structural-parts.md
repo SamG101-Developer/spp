@@ -1,33 +1,46 @@
 ---
 name: comp-key-structural-parts
-description: A comp value without a structural CompKey part is Opaque, keyed by its spelling: unifies only with the same spelling, never rewritten; arrays got Part::Array 2026-11-22, objects still opaque
-updated: 2026-12-12
+description: A comp value without a structural CompKey part is Opaque, keyed by its spelling plus what that names; substituted by reading its recorded ast, and a closed call is its value from stage 7 on, an object its type and every attribute
+updated: 2026-12-25
 ---
 
-`RawCompKey` (`sources/spp/analyse/scopes/scope.cpp`) gives a comp value a structural key only for the shapes it knows:
+`RawCompKey` (`sources/spp/analyse/scopes/scope_comp_keys.cpp`) gives a comp value a structural key only for the shapes it knows:
 a literal (`Part::Value`), a parameter (`Param`), a pack's list (`Pack`), an operation (`Op`), a constant named through
-a type (`Member`), a tuple (`Tuple`) and an array (`Array`). A repeated array whose count is a value is keyed as its
-copies, so `[1_u64; 2_uz]` and `[1_u64, 1_u64]` are one value. Anything else falls through to `RecordedOpaque`, so it
-is `Part::Opaque` keyed by its spelling. That is objects (`Some(val=n)`), calls in a template (`f(n)`, folded only where
-concrete) and a repeated array whose count is a parameter.
+a type (`Member`), a tuple (`Tuple`), an array (`Array`) and an object
+(`Object`). A repeated array whose count is a value is keyed as its copies, so `[1_u64; 2_uz]` and `[1_u64, 1_u64]`
+are one value. Anything else falls through to `RecordedOpaque`, so it
+is `Part::Opaque`. That is calls in a template (`f(n)`), a repeated array whose count is a parameter, and an object of a
+type still open (`T()`).
+
+An object (since 2026-12-25) is its type and **every** attribute's value in declared order, so `Foo(a=1)` and
+`Foo(a=1, b=<its default>)` are one value (the maintainer's decision), whatever the order written:
+- its type arguments, order and defaults are only known once it is analysed, so `ObjectCompKey` analyses a copy
+  (`comp_generics::AnalyseKeyed`), from stage 6 on. One keyed sooner is `Opaque` with `IsUnread`, as a closed call is;
+- `U32()` and `Bool()` key as the literal zero (`comp_time_intrinsics::ZeroKeyOf`), which zero filling makes them;
+- `k.b` on one is that attribute's value, which also covers what an `..k` supplies;
+- one whose class names it (`cls A { w: W[A()] }`) has no end, so is its spelling inside itself; that gives E109;
+- one read back by `CompAstOf` is not `IsWritten`, so its attributes are placed by `AttrIndex` and their visibility is
+  not checked: a private default must not raise E83 where the value is only passed on.
 
 An `Opaque` key:
-- unifies only with an identical spelling, so a `sup [cmp n] A[Some(val=n)]` never matches (E26 on its methods);
-- is never rewritten under a substitution (`RewriteCompId` returns it as is), so `cls B[cmp n] { a: A[Some(val=n)] }`
-  keeps the `n` (E1);
-- doesn't normalise literals, so `Some(val=1_u64)` and `Some(val=0x1_u64)` are two types.
+- is its spelling **and what that names** (2026-12-25): each comp parameter (`Kids`), type (`Types`) and function (its
+  full name, in `Text`). By spelling alone, `own(k)` was one value for every `k`, so a wrong argument type compiled;
+  it counted as closed, so was folded while open; and it was never substituted (open-bugs #73-#76, one cause);
+- is substituted by reading its recorded ast with the bindings and keying that again (`Scope::SubstituteOpaque`);
+- that is a call naming nothing open is its value (`comp_generics::EvaluateKeyed`), but only from stage 7 on, as a call
+  resolves through attached sups and analysed bodies. One keyed sooner has `TypeKey::HasUnevaluated`, and is settled
+  where it is read (`SettledTypeId`, in `Scope::TypeIdOf`), not by each holder;
+- never binds a pattern's parameter, and doesn't normalise the literals in its spelling.
 
-A literal that is opaque itself (a char or string, or a float its type cannot hold) is the exception: `RecordedOpaque`
-keys it to the first recorded literal its AST `Equals`, so `'A'` and `'\x41'` are one identity (`OpaqueIdentities`).
-A literal's comp identity is therefore its `Equals`: changing one changes the other. Literals nested in an opaque
-object are still compared by the object's spelling.
-
-Before 2026-11-22 arrays were `Opaque` too, which is how all three were found. Objects are written up in
-`../../docs_open/comp-object-keys.md`, with the design questions still open.
+A literal with no numeric value (a char or string, or a float its type cannot hold) is `Part::Literal`: a value, by its
+spelling, so a constant holding one keys as it (`Own::aa` is `'p'`). As `Opaque` it stayed a constant of its class, whose
+type was a false E109 (open-bugs #78). `RecordedLiteral` keys it to the first recorded literal its AST `Equals`, so `'A'`
+and `'\x41'` are one identity (`OpaqueIdentities`): changing a literal's `Equals` changes its comp identity.
 
 **Why:** a spelling is not a value, and the type system compares comp arguments by key.
 
 **How to apply:** a new comp-value shape that must unify, substitute or compare by value needs a part in all of
-`CompKey::Part` plus an `Of*` constructor, `RawCompKey`, `UnifyCompIds`, `RewriteCompId`, `CompAstOf` and
-`IsValueCompId`. Copy `Part::Array`, which shares the tuple's case labels. A shape `type_predicates::AnyCompPart` doesn't walk
-is also invisible to `DoesTypeNameAGnParam` (E65 on the `sup`) and to stamping.
+`CompKey::Part` plus an `Of*` constructor, `RawCompKey`, the comp `Unify` (`substitution_unify.cpp`), `RewriteCompId`,
+`CompAstOf` and `IsValueCompId`. Copy `Part::Array`, which shares the tuple's case labels. A shape
+`type_predicates::AnyCompPart` doesn't walk is also invisible to `DoesTypeNameAGnParam` (E65 on the `sup`) and to
+stamping.

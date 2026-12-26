@@ -12,11 +12,7 @@ import std;
 use_common(PostfixExpressionOperatorSliceAst);
 use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ExpressionAst);
-use(spp::asts, struct GenericArgumentAst);
-use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct TokenAst);
-use(spp::asts, struct TypeAst);
-use(spp::analyse::scopes, struct TypeRef);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorSliceAst final : PostfixExpressionOperatorAst {
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorSliceAst);
@@ -49,36 +45,11 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorSliceAst final : PostfixE
 
   ~PostfixExpressionOperatorSliceAst() override;
 
-  /// The left-hand-side must be "sliceable", in the same way
-  /// that an iterator-based loop's condition must be
-  /// "iterable". Either "SliceRef" or "SliceMut" must be
-  /// superimposed over the left-hand-side, depending on the
-  /// presence of the "mut" keyword.
-  SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
-
+  /// Lower the slice to the method for the bounds it has: "s[5 to 7]"
+  /// is "s.slice_ref(5, 7)", and "s[mut 5 to]" is
+  /// "s.slice_mut_from(5)".
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto EvaluateCompTime(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  /// Infer the type from the mapped slice function on the
-  /// left-hand-side type. For example, "hello"[5 to 7] becomes
-  /// "hello".slice_ref(5, 6), and its return type is used.
-  auto InferType(
-    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
-  auto InferTypeRef(
-    ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
-private:
-  Shared<PostfixExpressionAst> _MappedFn;
 };

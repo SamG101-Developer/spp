@@ -100,10 +100,4 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::InferTypeRef(
   return TypeRef::Of(*generate::common_types_precompiled::BOOL, *sm.CurrentScope);
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordNotAst::IsAllowedInDefault() const -> bool {
-  // Reads what it is applied to, and holds nothing of
-  // its own.
-  return true;
-}
-
 SPP_MOD_END

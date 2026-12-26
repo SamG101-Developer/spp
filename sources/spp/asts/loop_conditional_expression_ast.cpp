@@ -9,17 +9,19 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
-import spp.asts.binary_expression_ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
+import spp.asts.logical_expression_ast;
 import spp.asts.loop_control_flow_statement_ast;
 import spp.asts.loop_else_statement_ast;
 import spp.asts.token_ast;
@@ -75,11 +77,7 @@ auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(ElseBlock));
   cloned->EndsWithLoop = EndsWithLoop;
   cloned->LoweredFrom = LoweredFrom;
-  cloned->_LoopExitTypeInfo = _LoopExitTypeInfo;
-  cloned->_LoopExitRef = _LoopExitRef;
-  cloned->_FirstExitSite = _FirstExitSite;
-  cloned->_Scope = _Scope;
-  cloned->_Drops = _Drops;
+  cloned->ValueDiscarded = ValueDiscarded;
   return cloned;
 }
 
@@ -99,8 +97,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   // Create the loop scope.
   auto scope_name = ScopeBlockName::FromParts(
     "loop-cond-expr", {}, PosStart());
-  sm.CreateAndMoveIntoNewScope(std::move(scope_name), *this);
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
+  const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   // Analyse the condition expression.
   Cond->Stage7_AnalyseSemantics(sm, meta);
@@ -126,7 +123,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
 
     // What the condition bound where it is true holds in the body.
     expr_utils::MarkValueDiscarded(*Body);
-    Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*Cond));
+    Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*Cond, meta));
     Body->Stage7_AnalyseSemantics(sm, meta);
   }
 
@@ -144,25 +141,35 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
       auto const *const final_member = ElseBlock->Body->FinalMember();
       join.Give(
         final_member != nullptr ? *static_cast<Ast const*>(final_member) : *static_cast<Ast const*>(ElseBlock.get()),
-        ElseBlock->InferType(sm, meta), *sm.CurrentScope, ElseBlock->Body->Diverges(sm, meta));
+        ElseBlock->InferType(sm, meta), *sm.CurrentScope, ElseBlock->Diverges(sm, meta));
     }
   }
-  _LoopExitTypeInfo = Nullopt;
-  _LoopExitRef = nullptr;
-  _FirstExitSite = nullptr;
-  if (not join.Empty()) {
-    _LoopExitTypeInfo = join.Solve();
-    join.InstantiateFnValues(*_LoopExitTypeInfo, sm, meta);
-    if (auto const &agreed = *_LoopExitTypeInfo; agreed.Type != nullptr) {
-      _LoopExitRef = MakeShared<TypeRef>(
-        TypeRef::Of(*agreed.Type, agreed.TypeScope != nullptr ? *agreed.TypeScope : *sm.CurrentScope));
-    }
-    const auto first = genex::find_if(join.Values(), [](auto const &v) { return not v.Diverges; });
-    _FirstExitSite = first != join.Values().end() ? first->Site : join.Values().front().Site;
-  }
+  auto const &agreed = meta.Facts->Exits.Set(*this, join.Solve());
+  join.InstantiateFnValues(agreed, sm, meta);
 
-  // Exit the loop scope.
-  sm.MoveOutOfCurrentScope();
+  // An "exit" is only given a value to hand it to whatever takes the
+  // loop's, so one in a loop nothing takes the value of is a mistake.
+  auto const &written = LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this);
+  const auto gives_value = agreed.GivesValue(*sm.CurrentScope);
+  RaiseIf<SppLoopUnusedValueError>(ValueDiscarded and gives_value, ERR_ARGS(written, *agreed.FirstSite));
+
+  // A condition other than "true" can end the loop without an
+  // "exit", and then the "else" is its value: one with a value from
+  // its "exit"s needs one (as a "case" does), and one with none is
+  // "Void", which its "else" must be too.
+  if (_CondIsTrue()) { return; }
+  if (ElseBlock == nullptr) {
+    RaiseIf<SppLoopMissingElseError>(gives_value, ERR_ARGS(written, *agreed.FirstSite));
+  }
+  else if (agreed.Type == nullptr) {
+    const auto void_type = generate::common_types_precompiled::VoidAt(PosStart());
+    const auto else_type = ElseBlock->InferType(sm, meta);
+    RaiseIf<SppTypeMismatchError>(
+      not type_compare::Assignable(
+        TypeRef::Of(*void_type, *sm.CurrentScope), TypeRef::Of(*else_type, *sm.CurrentScope),
+        *sm.CurrentScope, *sm.CurrentScope),
+      ERR_ARGS(*this, *void_type, *ElseBlock->Body->FinalMember(), *else_type));
+  }
 }
 
 auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
@@ -171,17 +178,12 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   using memory_state::MemoryState;
   using memory_state::ScopeSnapshot;
 
-  // Move into the loop scope.
-  sm.MoveToNextScope();
-  SPP_ASSERT(sm.CurrentScope == _Scope);
+  const auto _scope_guard = sm.Enter(*this);
 
   // What the condition binds is the iteration's own, never an
   // outer symbol the loop's head is over: an enclosing loop's
   // earlier pass may have left a state for it.
   drop_utils::ForgetIterationBindings(*sm.CurrentScope);
-
-  // Where the body's walk starts, for each pass after the first.
-  const auto body_start = sm.Position();
 
   mem_utils::ValidateSymbolMemory(*Cond, *TokLoop, sm, meta);
 
@@ -217,21 +219,22 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   auto marks = Vec<Pair<std::size_t, std::size_t>>();
   for (auto const &frame : flow.Loops) { marks.emplace_back(frame.Skips.size(), frame.Exits.size()); }
   auto held_at_cond_end = Vec<drop_utils::OwnedValue>();
+  auto drops = body_facts::LoopDrops();
   const auto body_diverges = Body->Diverges(sm, meta);
-  const auto run_iteration = [&](ScopeManager &walk) {
+  const auto run_iteration = [&] {
     for (auto i = 0uz; i <= frame_at; ++i) {
       flow.Loops[i].Skips.resize(marks[i].first);
       flow.Loops[i].Exits.resize(marks[i].second);
     }
-    drop_utils::ForgetIterationBindings(*walk.CurrentScope);
-    const auto iteration = drop_utils::TemporaryRegion(*walk.CurrentScope);
-    BinaryExpressionAst::MarkCondition(*Cond);
-    Cond->Stage8_CheckMemory(walk, meta);
-    held_at_cond_end = iteration.Held(*TokLoop, walk, meta, BinaryExpressionAst::HeldWhenTrue(*Cond));
-    Body->Stage8_CheckMemory(walk, meta);
+    drop_utils::ForgetIterationBindings(*sm.CurrentScope);
+    const auto iteration = drop_utils::TemporaryRegion(*sm.CurrentScope);
+    LogicalExpressionAst::MarkCondition(*Cond, meta);
+    Cond->Stage8_CheckMemory(sm, meta);
+    held_at_cond_end = iteration.Held(*TokLoop, sm, meta, LogicalExpressionAst::HeldWhenTrue(*Cond, meta));
+    Body->Stage8_CheckMemory(sm, meta);
     if (not body_diverges) {
       auto const &end = Body->TokR != nullptr ? static_cast<Ast const&>(*Body->TokR) : static_cast<Ast const&>(*Body);
-      _Drops.CondTemporaries = iteration.End(end, walk, meta);
+      drops.CondTemporaries = iteration.End(end, sm, meta);
     }
   };
 
@@ -254,7 +257,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
     }
     return out;
   };
-  run_iteration(sm);
+  run_iteration();
 
   // Every later iteration begins from one of the ways back round, as
   // a pass over the body leaves them: the body's end (unless it never
@@ -317,25 +320,22 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
       back_loans = std::move(next_loans);
       for (auto const &[sym, state] : *back) { memory_state::StateOf(*sm.CurrentScope, *sym) = state; }
       memory_state::LoansOf(*sm.CurrentScope) = back_loans;
-      auto tm = sm.NewManagerAt(body_start);
-      run_iteration(tm);
+      run_iteration();
     }
   }
 
   // The head's join: what the entry, the body's end and each "skip"
   // hold that another way in does not is dropped on that way.
-  _Drops.Entry = {};
-  _Drops.BackEdge = {};
   if (back.has_value()) {
     auto head_paths = Vec<drop_utils::JoinPath>{{&entry_snapshot, TokLoop.get(), TokLoop.get()}};
     head_paths.append_range(ways_back());
     auto head_drops = drop_utils::JoinPaths(
       outer_syms, head_paths, drop_utils::OwnersAround(*sm.CurrentScope, meta), sm, meta);
-    _Drops.Entry = std::move(head_drops[0]);
+    drops.Entry = std::move(head_drops[0]);
     auto next_drops = 1uz;
-    if (not body_diverges) { _Drops.BackEdge = std::move(head_drops[next_drops++]); }
+    if (not body_diverges) { drops.BackEdge = std::move(head_drops[next_drops++]); }
     for (auto const &skip : flow.Loops[frame_at].Skips) {
-      drop_utils::AddDrops(skip.Stmt->_Drops.AfterJump, std::move(head_drops[next_drops++]));
+      drop_utils::AddDrops(meta.Facts->Jumps.Edit(*skip.Stmt).AfterJump, std::move(head_drops[next_drops++]));
     }
   }
 
@@ -363,7 +363,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   // What the condition held only where it was true is not held on the
   // path where it ended the loop.
   if (cond_can_end) {
-    for (auto *const sym : BinaryExpressionAst::HeldWhenTrue(*Cond)) {
+    for (auto *const sym : LogicalExpressionAst::HeldWhenTrue(*Cond, meta)) {
       memory_state::StateOf(*sm.CurrentScope, *sym).MovedBy(*TokLoop);
     }
   }
@@ -373,16 +373,14 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
     ElseBlock->Stage8_CheckMemory(sm, meta);
   }
 
-  _JoinExits(frame.Exits, outer_syms, cond_can_end, std::move(held_at_cond_end), sm, meta);
-
-  // Exit the loop scope.
-  sm.MoveOutOfCurrentScope();
+  drops.BadCond = _JoinExits(frame.Exits, outer_syms, cond_can_end, std::move(held_at_cond_end), sm, meta);
+  meta.Facts->Loops.Set(*this, std::move(drops));
 }
 
 auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
   Vec<analyse::utils::memory_state::LoopEdge> const &exits, Vec<VariableSymbol*> const &outer_syms,
   const bool cond_can_end, Vec<analyse::utils::drop_utils::OwnedValue> &&held_at_cond_end, ScopeManager &sm,
-  CompilerMetaData &meta) -> void {
+  CompilerMetaData &meta) const -> Vec<analyse::utils::drop_utils::OwnedValue> {
   IMPORT_UTILS;
   // The state after the loop is the merge of every path out of
   // it, as for the branches of a "case": the head, where the
@@ -401,10 +399,10 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
   }
 
   // A loop nothing leaves ("loop true { }") has no state after it.
-  if (paths.empty()) { return; }
+  if (paths.empty()) { return {}; }
   const auto owners = drop_utils::OwnersAround(*sm.CurrentScope, meta);
   auto path_drops = drop_utils::JoinPaths(outer_syms, paths, owners, sm, meta);
-  drop_utils::JoinPathLoans(paths, *sm.CurrentScope);
+  memory_state::LoansOf(*sm.CurrentScope) = drop_utils::JoinedPathLoans(paths, *sm.CurrentScope);
 
   // The value that ends with the loop is dropped on every way out,
   // whatever else each path holds, and is gone after it: the loans it
@@ -423,19 +421,19 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
   // temporaries (not its bindings) still hold what it left them, a
   // failed match's value included. Each "exit" drops its own.
   const auto first_exit = cond_can_end ? 1uz : 0uz;
-  _Drops.BadCond = cond_can_end ? std::move(path_drops[0]) : Vec<drop_utils::OwnedValue>();
-  if (cond_can_end) { drop_utils::AddDrops(_Drops.BadCond, std::move(held_at_cond_end)); }
+  auto bad_cond = cond_can_end ? std::move(path_drops[0]) : Vec<drop_utils::OwnedValue>();
+  if (cond_can_end) { drop_utils::AddDrops(bad_cond, std::move(held_at_cond_end)); }
   for (auto const &[i, exit_edge] : exits | genex::views::enumerate) {
-    drop_utils::AddDrops(exit_edge.Stmt->_Drops.AfterJump, std::move(path_drops[first_exit + i]));
+    drop_utils::AddDrops(meta.Facts->Jumps.Edit(*exit_edge.Stmt).AfterJump, std::move(path_drops[first_exit + i]));
   }
+  return bad_cond;
 }
 
 auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
-  // Move into the loop scope.
-  sm.MoveToNextScope();
+  const auto _scope_guard = sm.Enter(*this);
 
   // Determine if this loop will be yielding an expression.
   // A "Void" loop (used as a statement) and a "Never" loop
@@ -460,12 +458,13 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
   // The "else" block runs whenever the condition ends the loop,
   // however many iterations it took first: it is the loop's value
   // when no "exit" gives one. Without one (or drops to run on
-  // that path first, "_Drops.BadCond"), the condition ends the
+  // that path first, "BadCond"), the condition ends the
   // loop at its end block.
-  const auto loop_else_bb = ElseBlock != nullptr or not _Drops.BadCond.empty()
+  auto const &drops = meta.Facts->Loops.Of(*this);
+  const auto loop_else_bb = ElseBlock != nullptr or not drops.BadCond.empty()
     ? llvm::BasicBlock::Create(*ctx.Context, "loop.else", func)
     : loop_end_bb;
-  codegen::EmitOuterDrops(_Drops.Entry, *this, sm, meta, ctx);
+  codegen::EmitOuterDrops(drops.Entry, *this, sm, meta, ctx);
   ctx.Builder.CreateBr(loop_cond_bb);
 
   // The phi merges the value yielded by the "else" block
@@ -512,8 +511,8 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
       meta.LlvmAssignmentTarget = nullptr;
       Body->Stage11_CodeGen(sm, meta, ctx);
     }
-    codegen::EmitOwnedDrops(*sm.CurrentScope, _Drops.CondTemporaries, *this, sm, meta, ctx);
-    codegen::EmitOuterDrops(_Drops.BackEdge, *this, sm, meta, ctx);
+    codegen::EmitOwnedDrops(*sm.CurrentScope, drops.CondTemporaries, *this, sm, meta, ctx);
+    codegen::EmitOuterDrops(drops.BackEdge, *this, sm, meta, ctx);
     if (not ctx.Builder.GetInsertBlock()->hasTerminator()) {
       ctx.Builder.CreateBr(loop_cond_bb);
     }
@@ -529,7 +528,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
           else_val, ret_ref, ElseBlock->InferTypeRef(sm, meta), sm, "loop.else.coerce", ctx);
       }
       codegen::EmitScopeExit(*sm.CurrentScope->Parent, sm, meta, ctx);
-      codegen::EmitOuterDrops(_Drops.BadCond, *this, sm, meta, ctx);
+      codegen::EmitOuterDrops(drops.BadCond, *this, sm, meta, ctx);
       const auto else_end_bb = ctx.Builder.GetInsertBlock();
       if (not else_end_bb->hasTerminator()) {
         if (phi != nullptr) {
@@ -544,7 +543,6 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
       if (phi != nullptr) { phi->addIncoming(llvm::UndefValue::get(phi->getType()), cond_end_bb); }
     }
   }
-  sm.MoveOutOfCurrentScope();
   ctx.Builder.SetInsertPoint(loop_end_bb);
   return phi;
 }
@@ -559,23 +557,16 @@ auto spp::asts::LoopConditionalExpressionAst::InferType(
   IMPORT_UTILS;
   using generate::common_types_precompiled::NeverAt;
 
-  // A "loop true" with no exit statements returns "Never".
-  const auto cond_is_true = _CondIsTrue();
-  if (cond_is_true and not _LoopExitTypeInfo.has_value()) { return NeverAt(PosStart()); }
-
-  // A condition other than "true" can end the loop without an
-  // "exit", and then the "else" block is its value: one with a
-  // value from its "exit"s needs one (as a "case" does).
-  auto type = LoopExpressionAst::InferType(sm, meta);
-  if (not cond_is_true and ElseBlock == nullptr and _LoopExitTypeInfo.has_value()
-    and not meta.IgnoreMissingElseBranchForInference) {
-    auto const &agreed = *_LoopExitTypeInfo;
-    const auto exit_ref = TypeRef::Of(*agreed.Type, *agreed.TypeScope);
-    RaiseIf<SppLoopMissingElseError>(
-      not agreed.Diverges and not exit_ref.IsNever and not type_predicates::IsTypeVoid(exit_ref, *sm.CurrentScope),
-      ERR_ARGS(LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this), *_FirstExitSite));
+  // The condition can end the loop with no "else" to give a value,
+  // so it has none (stage 7), whatever its "exit"s do.
+  if (not _CondIsTrue() and ElseBlock == nullptr) {
+    return generate::common_types_precompiled::VoidAt(PosStart());
   }
-  return type;
+
+  // A "loop true" with no exit statements returns "Never".
+  const auto agreed = meta.Facts->Exits.Find(*this);
+  const auto has_exits = agreed.has_value() and agreed->Type != nullptr;
+  return _CondIsTrue() and not has_exits ? NeverAt(PosStart()) : LoopExpressionAst::InferType(sm, meta);
 }
 
 SPP_MOD_END

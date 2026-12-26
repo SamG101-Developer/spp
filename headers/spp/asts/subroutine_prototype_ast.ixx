@@ -22,12 +22,10 @@ SPP_EXP_CLS struct spp::asts::SubroutinePrototypeAst final : FunctionPrototypeAs
     decltype(GnParamGroup) &&generic_param_group,
     decltype(FnParamGroup) &&param_group,
     decltype(TokArrow) &&tok_arrow,
-    decltype(ReturnType) return_type,
+    Shared<TypeAst> return_type,
     decltype(Impl) &&impl);
 
   ~SubroutinePrototypeAst() override;
-
-  SPP_ATTR_NODISCARD auto Clone() const -> Unique<Ast> override;
 
   SPP_ATTR_NODISCARD auto CloneSignature() const -> Unique<FunctionPrototypeAst> override;
 
@@ -35,8 +33,4 @@ SPP_EXP_CLS struct spp::asts::SubroutinePrototypeAst final : FunctionPrototypeAs
 
 protected:
   auto _AfterBody(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-private:
-  SPP_ATTR_NODISCARD auto _CloneWithImpl(
-    decltype(Impl) &&impl) const -> Unique<SubroutinePrototypeAst>;
 };

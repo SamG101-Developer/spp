@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
@@ -64,9 +65,6 @@ auto spp::asts::LoopControlFlowStatementAst::Clone() const -> Unique<Ast> {
     AstCloneVec(TokSeqExit),
     AstClone(TokSkip),
     AstClone(Expr));
-  p->_ExprIsNever = _ExprIsNever;
-  p->_OwnedAtExit = _OwnedAtExit;
-  p->_Drops = _Drops;
   return p;
 }
 
@@ -114,7 +112,6 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
       common_errors::RequirePrimary(*Expr, sm);
 
       expr_type = Expr->InferType(sm, meta);
-      _ExprIsNever = expr_type->IsNeverType();
     }
 
     // The value goes to the loop it exits, whose "exit"s and "else"
@@ -179,9 +176,10 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // Like a "ret", this leaves several scopes at once, so their
   // closing braces are never reached on this path and their own
   // checks never see it.
-  _Drops.AfterJump = {};
-  _OwnedAtExit = drop_utils::OwnedUpToLoop(
-    *at, TokSeqExit.size(), TokSkip != nullptr, sm, meta, _Drops.AfterJump);
+  auto drops = body_facts::JumpDrops();
+  drops.Owned = drop_utils::OwnedUpToLoop(
+    *at, TokSeqExit.size(), TokSkip != nullptr, sm, meta, drops.AfterJump);
+  meta.Facts->Jumps.Set(*this, std::move(drops));
 }
 
 auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
@@ -206,8 +204,9 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // The value goes into the loop's phi, so it is coerced into the
   // loop's type as any slot is ("exit Some(val=1)" into an
   // "Opt[S32]" loop).
+  const auto expr_ref = Expr != nullptr and not has_skip ? Expr->InferTypeRef(sm, meta) : TypeRef();
   const auto coerced_val = Expr != nullptr and target.Type != nullptr and not has_skip
-    ? codegen::CoerceToSlot(llvm_val, *target.Type, Expr->InferTypeRef(sm, meta), sm, "loop.exit.coerce", ctx)
+    ? codegen::CoerceToSlot(llvm_val, *target.Type, expr_ref, sm, "loop.exit.coerce", ctx)
     : llvm_val;
 
   // The jump skips every scope end inside the loop, so what
@@ -215,11 +214,12 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // loop's own scope, and an "exit" leaves it too. This happens
   // before the phi edge is recorded, so the incoming block is
   // whatever it left the builder inserting into.
+  auto const &drops = meta.Facts->Jumps.Of(*this);
   codegen::EmitTemporaryDrops(target.TemporaryDepth, sm, meta, ctx);
   codegen::EmitScopeExit(
-      has_skip ? *target.LoopScope : *target.LoopScope->Parent, sm, meta, ctx, _OwnedAtExit);
+      has_skip ? *target.LoopScope : *target.LoopScope->Parent, sm, meta, ctx, drops.Owned);
 
-  codegen::EmitOuterDrops(_Drops.AfterJump, *this, sm, meta, ctx);
+  codegen::EmitOuterDrops(drops.AfterJump, *this, sm, meta, ctx);
 
   // A "skip" starts the next iteration at the condition check.
   // It never has a value, so no phi node is involved.
@@ -235,7 +235,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
     // an operand of the phi's type; so does an "exit" with no value.
     auto *const phi_type = target.Phi->getType();
     const auto incoming_val = coerced_val == nullptr ? llvm::UndefValue::get(phi_type)
-      : _ExprIsNever ? llvm::PoisonValue::get(phi_type)
+      : expr_ref.IsNever ? llvm::PoisonValue::get(phi_type)
       : coerced_val;
     target.Phi->addIncoming(incoming_val, ctx.Builder.GetInsertBlock());
   }

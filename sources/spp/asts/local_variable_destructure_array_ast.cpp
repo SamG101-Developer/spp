@@ -61,7 +61,7 @@ auto spp::asts::LocalVariableDestructureArrayAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  _CloneInto(*c);
+  c->_FromCasePattern = _FromCasePattern;
   return c;
 }
 
@@ -89,7 +89,7 @@ auto spp::asts::LocalVariableDestructureArrayAst::Stage7_AnalyseSemantics(
       return MakeUnique<ArrayLiteralExplicitElementsAst>(nullptr, std::move(elems), nullptr);
     }};
   destructure_utils::DestructureSequenceStage7(
-    *this, Elems, shape, _TmpName, _NewAsts, _FromCasePattern, sm, meta);
+    *this, Elems, shape, sm, meta);
 }
 
 SPP_MOD_END

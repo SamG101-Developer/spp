@@ -120,28 +120,25 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_case_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_case_default, R"(
   fun f(a: S32 = case true { 1_s32 } else { 2_s32 }) -> Void { }
 )");
 
-// An "is" pattern names types ("Point[T](x, y)") a default carried to the call would read where they mean something else,
-// and the pattern is not rewritten for it ("ReadExpr"), so it is banned, as "case" is.
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_is_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_is_default, R"(
   fun g() -> Str or Bool { ret false }
   fun f(a: Bool = g() is Str(..)) -> Void { }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+// It never finishes, so it is a value of any type.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_loop_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_endless_loop_default, R"(
   fun f(a: S32 = loop true { }) -> Void { }
+  fun g() -> Void { f() }
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
@@ -159,35 +156,31 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun f(a: S32 = g()?) -> Void { }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_case_nested_in_an_argument_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_case_nested_in_an_argument_default, R"(
   fun g(x: S32) -> S32 { ret x }
   fun f(a: S32 = g(case true { 1_s32 } else { 2_s32 })) -> Void { }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_scope_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_scope_default, R"(
   fun f(a: S32 = {
     let x = 1_s32
     x
   }) -> Void { }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_closure_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_closure_default, R"(
   fun f(a: FunRef[(S32,), S32] = |x: S32| { ret x }) -> Void { }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_block_nested_in_an_argument_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_block_nested_in_an_argument_default, R"(
   fun g(x: S32) -> S32 { ret x }
   fun f(a: S32 = g({ 1_s32 })) -> Void { }
 )");
@@ -198,12 +191,71 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun f(a: (S32, Bool) = (1_s32, true)) -> Void { }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_async_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_async_default, R"(
   fun g() -> S32 { ret 1_s32 }
   fun f(a: Fut[S32] = async g()) -> Void { std::mem::ops::drop(a) }
+)");
+
+// What a default opens a scope or makes a temporary for is run in each call taking it.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_scoped_defaults_taken_by_two_callers, R"(
+  fun one() -> S32 { ret 1_s32 }
+  fun f(
+    a: S32 = {
+      let x = one()
+      x + 1_s32
+    },
+    b: S32 = case one() == 1_s32 { 1_s32 } else { 2_s32 },
+    c: Bool = 0_s32 < one() < 3_s32,
+    d: Bool = 0_s32 < one() < one() < 9_s32) -> S32 { ret a + b }
+  fun g() -> S32 { ret f() + f() }
+  fun h() -> S32 { ret f(a=1) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_closure_default_with_a_local_taken_by_two_callers, R"(
+  fun f(a: FunRef[(S32,), S32] = |x: S32| {
+    let y = x + 1_s32
+    ret y
+  }) -> S32 { ret a(1_s32) }
+  fun g() -> S32 { ret f() }
+  fun h() -> S32 { ret f() + f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_scoped_default_naming_generics, R"(
+  fun f[T, cmp n: S32](x: T, a: S32 = {
+    let y = n
+    y + 1_s32
+  }, b: Vec[T] = {
+    let v = Vec[T]::new()
+    v
+  }) -> S32 { ret a }
+  fun g() -> S32 { ret f[S32, 1](1_s32) + f[Bool, 2](true) }
+)");
+
+// A "ret" in a closure leaves the closure, not the call the default is run in.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_early_return_in_a_closure_default, R"(
+  fun one() -> Opt[S32] { ret Some(val=1_s32) }
+  fun f(a: FunRef[(), Opt[S32]] = || -> Opt[S32] {
+    let x = one()?
+    ret Some(val=x)
+  }) -> Void { }
+  fun g() -> Void { f() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_scoped_default_naming_another_parameter,
+  SppDefaultValueNamesParameterError, R"(
+  fun g(a: S32, b: S32 = { a }) -> S32 { ret b }
 )");
 
 // A default is analysed in the callee's scope but copied into each call, so a default naming another parameter is
@@ -305,17 +357,15 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_array_holding_a_case_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_array_holding_a_case_default, R"(
   fun f(a: Arr[S32, 2_uz] = [1_s32, case true { 1_s32 } else { 2_s32 }]) -> Void { }
 )");
 
-SPP_TEST_SHOULD_FAIL_SEMANTIC(
+SPP_TEST_SHOULD_PASS_SEMANTIC(
   FunctionParameterOptionalAst,
-  test_invalid_function_parameter_optional_tuple_holding_a_case_default,
-  SppInvalidDefaultValueError, R"(
+  test_valid_function_parameter_optional_tuple_holding_a_case_default, R"(
   fun f(a: (S32, S32) = (1_s32, case true { 1_s32 } else { 2_s32 })) -> Void { }
 )");
 
@@ -331,4 +381,43 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void {
     let b = f(true)
   }
+)");
+
+// Each call leaving out a default reading through a "GenOnce" (a forwarded
+// read, "x[i]") makes that default's frame in itself: the frame of the first
+// caller was shared with the rest, its symbol and slot another function's.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_function_default_through_a_forwarded_read_taken_by_two_callers, R"(
+  cls Inner { !public n: U64 }
+  cls Holder { !public inner: Inner }
+  sup Holder ext std::ops::fwd::FwdRef[Inner] {
+    cor fwd_ref(&self) -> std::generator::GenOnce[&Inner] { gen &self.inner }
+  }
+  fun f(a: U64 = Holder(inner=Inner(n=1_u64)).n) -> U64 { ret a }
+  fun g() -> U64 { ret f() }
+  fun h() -> U64 { ret f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_function_default_through_an_index_taken_by_two_callers, R"(
+  cmp arr: Arr[S32, 2_uz] = [1_s32, 2_s32]
+  fun f(c: S32 = arr[0_uz]@) -> S32 { ret c }
+  fun g() -> S32 { ret f() }
+  fun h() -> S32 { ret f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_generic_function_default_through_a_forwarded_read_taken_by_two_callers, R"(
+  cls Inner { !public n: U64 }
+  cls Holder { !public inner: Inner }
+  sup Holder ext std::ops::fwd::FwdRef[Inner] {
+    cor fwd_ref(&self) -> std::generator::GenOnce[&Inner] { gen &self.inner }
+  }
+  fun f[T](x: T, a: U64 = Holder(inner=Inner(n=1_u64)).n) -> T { ret x }
+  fun g() -> Bool { ret f(true) }
+  fun h() -> S32 { ret f(1_s32) }
+  fun k() -> Bool { ret f(false) }
 )");

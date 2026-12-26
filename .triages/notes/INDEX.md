@@ -55,7 +55,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [s++ test writing idioms](build/spp-test-writing-idioms.md) — destructure-only patterns, literal-only unary minus; benchmark idioms (Arr type, closures, black_box, formatted println)
 - [Syntax rewrites from a parser dump](build/syntax-rewrites-from-a-parser-dump.md) — temp registry + dtor erase, gtest dumps offsets; lexer's leading \n; snippets in raw strings, heredocs, sh quotes
 - [Parser error differential](build/parser-error-differential.md) — gtests check only that a syntax error throws; diff two binaries' errors over mutated gtest snippets
-- [Stale module objects](build/cmake-stale-module-objects.md) — a changed .cpp may not rebuild; touch it; a deleted .ixx needs a reconfigure
+- [Stale module objects](build/cmake-stale-module-objects.md) — a changed .cpp may not rebuild; touch it; a deleted .ixx needs a reconfigure; ninja dyndep assertion fix
 - [Split macro headers](build/split-macro-headers.md) — macros.hpp edit = 11 min rebuild; use narrow headers
 - [Genex on one line](build/cmake-genex-no-line-breaks.md) — a wrapped generator expression splits into args; ninja "bad $-escape"; use a variable
 - [Local fuzz build](build/fuzz-build-local.md) — SPP_FUZZ tree = coverage tree flags + -DSPP_FUZZ=ON; tests/fuzz/run.sh; no ulimit -v; targets.cpp + regressions/ replayed by SppFuzzRegressions
@@ -68,13 +68,14 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Every codegen part has a benchmark](build/every-codegen-part-has-a-benchmark.md) — new AST with codegen or codegen module: a `covers` entry or exempt.txt reason; pre-commit checks
 - [long-function instructions vary](build/compile-bench-long-function-instructions-vary.md) — cachegrind count swings 5-9% per run (LLVM trimLocationRanges); judge by counters or cg_diff
 - [std tests can't see unreachable](build/std-tests-cannot-see-unreachable.md) — spp test defaults to rel+LTO (`-m dev` keeps it); virtual base, no prior call
+- [Local review before push](build/local-review-before-push.md) — pr-review-local skill: CI's review prompt on the local diff; run before a branch's first push
 
 ## Areas (open the area's INDEX.md when the work touches it)
-- [Toolchain](toolchain/INDEX.md) — GCC/clang C++20 module bugs and workarounds, LLVM wrapper module, linters (21)
-- [CI and platforms](ci/INDEX.md) — workflow quirks, compiler caches, macOS libc++, MSVC bugs, cross-target blockers (53)
-- [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (16)
-- [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (34)
-- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (40)
-- [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (39)
-- [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (50)
+- [Toolchain](toolchain/INDEX.md) — GCC/clang C++20 module bugs and workarounds, LLVM wrapper module, linters (23)
+- [CI and platforms](ci/INDEX.md) — workflow quirks, compiler caches, macOS libc++, MSVC bugs, cross-target blockers (55)
+- [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (17)
+- [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (35)
+- [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (49)
+- [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (42)
+- [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (52)
 - [Std and sibling repos](repos/INDEX.md) — SPP-STL and sppc: what lives where, prelude, link-time library checks (8)

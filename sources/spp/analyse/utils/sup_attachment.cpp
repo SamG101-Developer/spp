@@ -6,7 +6,6 @@ module spp.analyse.utils.sup_attachment;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
-import spp.analyse.scopes.scope_iterator;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
@@ -24,6 +23,7 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
 import spp.asts.identifier_ast;
+import spp.asts.module_prototype_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
@@ -55,20 +55,11 @@ namespace spp::analyse::utils::sup_attachment {
     };
   }
 
-  /// Types in sup-matches are already constrained to the same
-  /// base-type, to save on massive amounts of type-matching;
-  /// that's the "coarse" check. The refined check includes
-  /// generics and constraints, by identity: "pattern" is keyed
-  /// where its parameters are parameters (the template block),
-  /// and its constraints are read in "pattern_scope" (the block
-  /// instantiated with what the first match bound). No generic
-  /// type reaches here ("AttachSpecificSuperScopes" skips a
-  /// parameter, and a binding is no scope's own symbol).
-  static auto SupPatternApplies(
-    const TypeId type, Scope const &type_scope,
-    const TypeId pattern, Scope const &pattern_scope,
-    GenericSubst &bindings,
-    const bool check_constraints) -> bool;
+  /// Whether "a" is written before "b": by module path, then position. A choice made in this order (which block an
+  /// error blames) is the same in any module order.
+  static auto WrittenBefore(
+    Scope const *a, Scope const *b)
+    -> bool;
 
   /// Whether a sup block is over a pack: its head names its variadic
   /// parameter ("sup [..Items] Tup[Items]"). A pack only a call binds
@@ -124,11 +115,6 @@ namespace spp::analyse::utils::sup_attachment {
   static auto OrderOf(
     std::size_t count, FuncRef<bool(std::size_t, std::size_t)> within, bool call_bound) -> MemberOrder;
 
-  /// Whether "block" has a parameter only a call binds
-  /// ("sup_blocks::CallBoundParamsOf").
-  static auto IsCallBound(
-    Scope const &block) -> bool;
-
   /// Whether "type" names one of "block"'s call-bound parameters: a
   /// type made inside the block itself ("Box[n + m]" in "sup [cmp n,
   /// cmp m] Box[n] ext Add[Box[m], Box[n + m]]"). The block does not
@@ -138,10 +124,10 @@ namespace spp::analyse::utils::sup_attachment {
   static auto NamesOwnCallBoundParam(
     TypeId type, Scope const &block) -> bool;
 
-  /// "OrderOf"'s relation for a group of blocks: block "i" within
-  /// block "j" ("sup_blocks::IsWithin").
-  static auto BlocksWithin(
-    Vec<Scope*> const &group) -> Func<bool(std::size_t, std::size_t)>;
+  /// "OrderOf" for a group of blocks: block "i" within block "j"
+  /// ("sup_blocks::IsWithin"), call-bound if any block is.
+  static auto OrderBlocks(
+    Vec<Scope*> const &group) -> MemberOrder;
 
   /// Settle the members an instance reaches through more than one
   /// of the blocks attached to it at one level, by one rule for
@@ -209,14 +195,6 @@ namespace spp::analyse::utils::sup_attachment {
   /// reading a scope's super scopes attaches them first, and no
   /// check reads a half-built graph.
   static auto SweepSuperScopes(ScopeManager &sm, CompilerMetaData &meta) -> void;
-}
-
-auto spp::analyse::utils::sup_attachment::SupPatternApplies(
-  const TypeId type, Scope const &type_scope,
-  const TypeId pattern, Scope const &pattern_scope,
-  GenericSubst &bindings,
-  const bool check_constraints) -> bool {
-  return UnifyTypeIds(type, pattern, type_scope, pattern_scope, bindings, false, check_constraints);
 }
 
 auto spp::analyse::utils::sup_attachment::DoesSupHeadNameAPack(
@@ -357,11 +335,6 @@ auto spp::analyse::utils::sup_attachment::OrderOf(
   return order;
 }
 
-auto spp::analyse::utils::sup_attachment::IsCallBound(
-  Scope const &block) -> bool {
-  return not sup_blocks::CallBoundParamsOf(block).empty();
-}
-
 auto spp::analyse::utils::sup_attachment::NamesOwnCallBoundParam(
   const TypeId type, Scope const &block) -> bool {
   if (type == nullptr) { return false; }
@@ -370,26 +343,46 @@ auto spp::analyse::utils::sup_attachment::NamesOwnCallBoundParam(
     and scopes::ParamsNamedBy(type).Any([&](const std::uint64_t pid) { return genex::contains(call_bound, pid); });
 }
 
-auto spp::analyse::utils::sup_attachment::BlocksWithin(
-  Vec<Scope*> const &group) -> Func<bool(std::size_t, std::size_t)> {
-  return [&group](const std::size_t i, const std::size_t j) {
+auto spp::analyse::utils::sup_attachment::OrderBlocks(
+  Vec<Scope*> const &group) -> MemberOrder {
+  const auto within = [&group](const std::size_t i, const std::size_t j) {
     auto bindings = GenericSubst();
     return sup_blocks::IsWithin(*group[i], *group[j], bindings);
   };
+  const auto call_bound = genex::any_of(
+    group, [](Scope const *b) { return not sup_blocks::CallBoundParamsOf(*b).empty(); });
+  return OrderOf(group.size(), within, call_bound);
 }
 
 auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
   Scope &scope) -> void {
-  // The blocks attached at this level, as written ("$" mocks' own are none of them).
+  // The blocks attached at this level, as written ("$" mocks' own are none of them), in the order they are written: the
+  // order they were attached in follows the modules', which a clash's report and choice must not.
   const auto blocks_of = [&] {
-    return scope.DirectSupScopesAsIs()
+    auto blocks = scope.DirectSupScopesAsIs()
       | genex::views::filter([](auto const *s) { return sup_blocks::IsWrittenSupBlock(FromPtr(s->AstNode)); })
       | genex::to<Vec>();
+    // Todo: no test pins this order; the harness can't set module order (see
+    // the red "..._blames_the_later_block_in_any_module_order").
+    genex::actions::sort(blocks, WrittenBefore);
+    return blocks;
   };
   SettleExtClashes(scope, blocks_of());
   const auto blocks = blocks_of();
   SettleStatementClashes(scope, blocks);
   SettleMethodClashes(scope, blocks);
+}
+
+auto spp::analyse::utils::sup_attachment::WrittenBefore(
+  Scope const *a, Scope const *b) -> bool {
+  const auto path_of = [](Scope const &block) {
+    auto const *const mod = block.GetParentModule();
+    auto const *const ast = mod != nullptr ? asts::AstAs<asts::ModulePrototypeAst>(mod->AstNode) : nullptr;
+    return ast != nullptr ? ast->FilePath : Path();
+  };
+  const auto path_a = path_of(*a);
+  const auto path_b = path_of(*b);
+  return path_a != path_b ? path_a < path_b : a->AstNode->PosStart() < b->AstNode->PosStart();
 }
 
 auto spp::analyse::utils::sup_attachment::SettleExtClashes(
@@ -427,7 +420,7 @@ auto spp::analyse::utils::sup_attachment::SettleExtClashes(
   };
   for (auto const &group : groups) {
     if (group.size() < 2) { continue; }
-    const auto order = OrderOf(group.size(), BlocksWithin(group), genex::any_of(group, [](Scope const *block) { return IsCallBound(*block); }));
+    const auto order = OrderBlocks(group);
     if (const auto clash = order.Clash; clash.has_value()) {
       Raise<errors::SppSuperimpositionDoubleExtensionError>(ERR_ARGS(
         super_of(group[clash->first]), super_of(group[clash->second])));
@@ -458,7 +451,7 @@ auto spp::analyse::utils::sup_attachment::SettleStatementClashes(
         declare(true, type_stmt->NewType->NameId(), block, type_stmt->NewType.get());
       }
       else if (auto const *const cmp_stmt = member->To<CmpStatementAst>();
-        cmp_stmt != nullptr and not cmp_stmt->Type->IsCompilerGeneratedType()) {
+        cmp_stmt != nullptr and not cmp_stmt->Type.Get()->IsCompilerGeneratedType()) {
         declare(false, cmp_stmt->Name->NameId(), block, cmp_stmt->Name.get());
       }
     }
@@ -469,7 +462,7 @@ auto spp::analyse::utils::sup_attachment::SettleStatementClashes(
   for (auto const &[is_type, _, declared] : by_name) {
     if (declared.size() < 2) { continue; }
     const auto group = declared | genex::views::transform([](auto const &d) { return d.first; }) | genex::to<Vec>();
-    const auto order = OrderOf(group.size(), BlocksWithin(group), genex::any_of(group, [](Scope const *block) { return IsCallBound(*block); }));
+    const auto order = OrderBlocks(group);
     if (const auto clash = order.Clash; clash.has_value()) {
       Raise<errors::SppIdentifierDuplicateError>(ERR_ARGS(
         *declared[clash->first].second, *declared[clash->second].second,
@@ -519,7 +512,8 @@ auto spp::analyse::utils::sup_attachment::SettleMethodClashes(
         const auto alike = fn_signatures::CallsAlike(*a.Proto, *a.FnScope, *b.Proto, *b.ReachedThrough);
         return alike.has_value() and fn_signatures::IsWithin(*a.Proto, alike->first, *b.Proto, alike->second);
       };
-      const auto call_bound = genex::any_of(clash, [](auto const &e) { return IsCallBound(*e.ReachedThrough); });
+      const auto call_bound = genex::any_of(
+        clash, [](auto const &e) { return not sup_blocks::CallBoundParamsOf(*e.ReachedThrough).empty(); });
       if (const auto pair = OrderOf(clash.size(), within, call_bound).Clash; pair.has_value()) {
         Raise<errors::SppFunctionPrototypeConflictError>(
           ERR_ARGS(*clash[pair->first].Proto, *clash[pair->second].Proto));
@@ -596,8 +590,8 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     // Bind the block's generics whilst checking that the
     // types match. Constraint checking is disabled here. A
     // side that does not key matches nothing.
-    if (not own_mock_block and (type_id == nullptr or pattern_id == nullptr or not SupPatternApplies(
-      type_id, type_scope, pattern_id, *sup_scope, bindings, false))) { continue; }
+    if (not own_mock_block and (type_id == nullptr or pattern_id == nullptr or not UnifyTypeIds(
+      type_id, pattern_id, type_scope, *sup_scope, bindings, false, false))) { continue; }
 
     bindings = OwnBindings(*sup_scope, bindings);
     const auto scope_args_id = ArgsIdOfBindings(bindings, type_scope);
@@ -620,7 +614,7 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
     // while "sup [..T: Copy] Tup[T]" constrains every element it swallowed. An instance is only made from a match, so
     // both ids are there.
     if (auto _ = GenericSubst(); (made or SupConstrainsItsParams(*sup_scope)) and type_id != nullptr
-      and pattern_id != nullptr and not SupPatternApplies(type_id, type_scope, pattern_id, *new_sup_scope, _, true)) {
+      and pattern_id != nullptr and not UnifyTypeIds(type_id, pattern_id, type_scope, *new_sup_scope, _)) {
       continue;
     }
 
@@ -656,7 +650,7 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
   Scope::OnSupScopesRead = [tree = &sm.Tree()](Scope const &read) {
     auto const *const sym = read.LinkedTypeSymbol.get();
     if (sym == nullptr or sym->Kind == TypeKind::GnTypeParam) { return; }
-    auto attach_sm = ScopeManager::ForTree(*tree);
+    auto attach_sm = ScopeManager(*tree);
     auto attach_meta = CompilerMetaData();
     attach_meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
     ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, attach_meta);
@@ -677,19 +671,20 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
 
   // The sweep creates scopes as it runs - attaching a
   // constrained sup instantiates the substituted type - so
-  // it repeats until a pass attaches nothing new.
-  for (auto found_new = true; found_new;) {
+  // it repeats until a pass attaches nothing new. By index, for
+  // the same reason.
+  auto found_new = false;
+  const auto sweep = [&](auto const &self, Scope &swept) -> void {
+    // A "$" mock's blocks make nothing and are not matched, and
+    // almost no mock is ever read, so it waits until one is.
+    auto const *const sym = swept.LinkedTypeSymbol.get();
+    if (sym == nullptr or not sym->IsMock()) { found_new |= AttachSpecificSuperScopes(swept, sm, meta); }
+    for (auto i = 0uz; i < swept.Children.size(); ++i) { self(self, *swept.Children[i]); }
+  };
+  do {
     found_new = false;
-    sm.RestartWalk();
-    for (auto it = ScopeIterator(*sm.CurrentScope); it != ScopeIterator(); ++it) {
-      // A "$" mock's blocks make nothing and are not matched, and
-      // almost no mock is ever read, so it waits until one is.
-      auto &swept = **it;
-      if (swept.LinkedTypeSymbol != nullptr and swept.LinkedTypeSymbol->IsMock()) { continue; }
-      if (AttachSpecificSuperScopes(swept, sm, meta)) { found_new = true; }
-    }
-  }
-  sm.RestartWalk();
+    sweep(sweep, *sm.GlobalScope());
+  } while (found_new);
 }
 
 auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(

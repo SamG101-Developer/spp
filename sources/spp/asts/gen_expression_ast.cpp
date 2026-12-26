@@ -8,13 +8,14 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.default_values;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
-import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_resolution;
@@ -58,11 +59,8 @@ spp::asts::GenExpressionAst::GenExpressionAst(
   decltype(Expr) &&expr) :
   TokGen(std::move(tok_gen)),
   Conv(std::move(conv)),
-  Expr(std::move(expr)),
-  _GenType(nullptr),
-  _IsOnce(false) {
+  Expr(std::move(expr)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokGen, lex::SppTokenType::KW_GEN, "gen");
-  Source.OriginalPosEnd = Expr ? Expr->PosEnd() : Conv ? Conv->PosEnd() : TokGen->PosEnd();
 }
 
 spp::asts::GenExpressionAst::~GenExpressionAst() = default;
@@ -73,8 +71,9 @@ auto spp::asts::GenExpressionAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::GenExpressionAst::PosEnd() const -> std::size_t {
-  // Use the expression, or where it ended once it was moved.
-  return Expr ? Expr->PosEnd() : Source.OriginalPosEnd;
+  // Use the expression, then the convention, then the "gen" token.
+  if (Expr != nullptr) { return Expr->PosEnd(); }
+  return Conv != nullptr ? Conv->PosEnd() : TokGen->PosEnd();
 }
 
 auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {
@@ -83,10 +82,6 @@ auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokGen),
     AstClone(Conv),
     AstClone(Expr));
-  g->_GenType = AstClone(_GenType);
-  g->_IsOnce = _IsOnce;
-  g->_YieldRef = _YieldRef;
-  g->_OwnedAtSuspend = _OwnedAtSuspend;
   return g;
 }
 
@@ -103,6 +98,8 @@ auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
   using generate::common_types::GenType;
   using generate::common_types_precompiled::VoidAt;
+
+  default_values::RequireNotInDefault(*this, sm, meta);
 
   // Check the enclosing function is a coroutine and not
   // a subroutine.
@@ -123,8 +120,6 @@ auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
         [&] { return ret_type; }, "coroutine")).AstIn(*sm.CurrentScope);
 
       meta.AssignmentTargetType = yield_type;
-      meta.AssignmentTargetType = self_type::SubstituteSelf(
-        *meta.AssignmentTargetType, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope, sm, meta);
       meta.AssignmentTarget = IdentifierAst::FromType(*meta.AssignmentTargetType);
       SPP_RETURN_TYPE_OVERLOAD_HELPER(Expr.get()) {
         meta.ReturnTypeOverloadResolverType = yield_type != nullptr
@@ -162,16 +157,13 @@ auto spp::asts::GenExpressionAst::ResolveYield(
   Shared<TypeAst> gen_type, Shared<TypeAst> expr_type, ScopeManager &sm, CompilerMetaData &meta)
   -> void {
   IMPORT_UTILS;
-  _GenType = std::move(gen_type);
 
   // Determine the "Yield" type of the enclosing function
   // (to type check the expression against).
-  const auto gen_ref = TypeRef::Of(*_GenType, *sm.CurrentScope);
   const auto gen = marker_sups::FindGenSup(
-    gen_ref, *sm.CurrentScope, *_GenType, [&] { return _GenType; }, "coroutine");
-  const auto gen_sym = gen.Symbol;
+    TypeRef::Of(*gen_type, *sm.CurrentScope), *sm.CurrentScope, *gen_type, [&] { return gen_type; }, "coroutine");
   const auto yield_ref = marker_sups::GenYieldOf(gen);
-  _YieldRef = MakeShared<TypeRef>(yield_ref);
+  meta.Facts->Generators.Set(*this, gen);
 
   // When we are yielding a value that *forwards* to the return
   // type, we need to call the forwarding function and inject
@@ -190,11 +182,6 @@ auto spp::asts::GenExpressionAst::ResolveYield(
 
   const auto direct_match = type_compare::Assignable(
     yield_ref, TypeRef::Of(*expr_type, *sm.CurrentScope), *meta.EnclosingFnScope, *sm.CurrentScope);
-
-  // The enclosing return type, unless it only reaches a generator
-  // through a super class, which is then named.
-  if (gen_sym != gen_ref.Symbol) { _GenType = gen_sym->FqName(); }
-  _IsOnce = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
 
   // The yield type is read off the generator's identity, shared
   // by every spelling of it, so the error points at the return
@@ -222,7 +209,7 @@ auto spp::asts::GenExpressionAst::Stage8_CheckMemory(
 
   // Once the yielded value has gone, what is still owned is the
   // frame's to drop should the coroutine be destroyed here.
-  const auto record_owned = [&] { _OwnedAtSuspend = drop_utils::OwnedAtSuspend(*this, sm, meta); };
+  const auto record_owned = [&] { meta.Facts->Leaving.Set(*this, drop_utils::OwnedAtSuspend(*this, sm, meta)); };
 
   // If there is no expression, then now ork needs to be
   // done.
@@ -261,52 +248,14 @@ auto spp::asts::GenExpressionAst::Stage8_CheckMemory(
 
 auto spp::asts::GenExpressionAst::Diverges(
   ScopeManager &, CompilerMetaData &meta) -> bool {
-  return meta.EnclosingFnFlavour != nullptr and meta.EnclosingFnKind == meta::FnKind::kSubroutine;
-}
-
-auto spp::asts::GenExpressionAst::SetOwnedAtSuspend(
-  analyse::utils::drop_utils::OwnedScopes owned) -> void {
-  _OwnedAtSuspend = std::move(owned);
+  return meta.EnclosingFnFlavour != nullptr and meta.EnclosingFnKind == meta::FnKind::kOnce;
 }
 
 auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
-  // In a lowered "GenOnce", the "gen" is the return.
-  if (Diverges(sm, meta)) {
-    // A borrow yielded is its address, coerced into the yield type as any
-    // yielded value is: a variant holding the borrow as a member ("&S32 or
-    // None") wraps it, tagged (open-bugs #49). Nothing the body owns is
-    // dropped here: the borrow may point into it, and is read after this
-    // returns (see the "GenOnce frame ends on read" note).
-    if (Conv != nullptr) {
-      auto llvm_addr = codegen::LlvmAddrOf(*Expr, sm, meta, ctx);
-      if (_YieldRef != nullptr and _YieldRef->Symbol != nullptr) {
-        const auto borrow_ref = TypeRef::Of(
-          *Expr->InferType(sm, meta)->WithoutConvention()->WithConvention(AstClone(Conv)), *sm.CurrentScope);
-        llvm_addr = codegen::CoerceToSlot(llvm_addr, *_YieldRef, borrow_ref, sm, "gen.yield.coerce", ctx);
-      }
-      ctx.Builder.CreateRet(llvm_addr);
-      return nullptr;
-    }
-
-    // A "gen" in a lowered "GenOnce" reads as the return. "Expr"
-    // stays where it is, so the node can be generated again. What the
-    // body still owns here is dropped as the return leaves each scope:
-    // the same values a frame destroyed at this "gen" would drop.
-    return RetStatementAst::EmitReturn(FromPtr(Expr.get()), nullptr, *this, sm, meta, ctx, _OwnedAtSuspend);
-  }
-
-  // The three-step operation for the "gen" expression is
-  // to store the expression into the yield slot of the env,
-  // suspend the coroutine, then receive the sent value.
-
-  // Step 1: Generate the expression into an llvm value, and
-  // store it in the generator state object. The slot layout
-  // is taken from the promise's own allocation rather than
-  // rebuilt here, so the store cannot be wider than the
-  // storage the frame reserved for it.
-  const auto llvm_gen_state_ty = meta.LlvmGeneratorState->getAllocatedType();
+  // Store the yielded value into the generator's yield slot, suspend, and
+  // give back what the resumer sends.
   // A borrow ("gen &x") yields the address of what it borrows.
   auto llvm_yield_val = Expr == nullptr ? nullptr
     : Conv != nullptr ? codegen::LlvmAddrOf(*Expr, sm, meta, ctx)
@@ -318,63 +267,43 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   // type. Otherwise the slot holds the bare member, untagged. A
   // borrow ("gen &x") is coerced as the borrow it is, so a variant
   // holding it ("&S32 or None") wraps it (open-bugs #49).
-  if (llvm_yield_val != nullptr and _YieldRef != nullptr and _YieldRef->Symbol != nullptr) {
+  // One a generated body makes for itself ("fn_impls::YieldWith")
+  // was never analysed: its value is the slot's already.
+  const auto gen = meta.Facts->Generators.Find(*this);
+  if (llvm_yield_val != nullptr and gen.has_value()) {
+    const auto yield_ref = marker_sups::GenYieldOf(*gen);
     const auto expr_ref = Conv == nullptr
       ? Expr->InferTypeRef(sm, meta)
       : TypeRef::Of(*Expr->InferType(sm, meta)->WithoutConvention()->WithConvention(AstClone(Conv)), *sm.CurrentScope);
-    llvm_yield_val = codegen::CoerceToSlot(llvm_yield_val, *_YieldRef, expr_ref, sm, "gen.yield.coerce", ctx);
+    llvm_yield_val = codegen::CoerceToSlot(llvm_yield_val, yield_ref, expr_ref, sm, "gen.yield.coerce", ctx);
   }
 
-  // A bare "gen" yields Void, so there is nothing to store.
-  if (llvm_yield_val != nullptr) {
-    const auto llvm_yield_slot = codegen::GetLlvmGeneratorSlotPtr(
-      meta.LlvmGeneratorState, llvm_gen_state_ty,
-      codegen::LlvmGeneratorStateStructFields::YIELD_SLOT,
-      "gen.yield.slot", ctx);
-    ctx.Builder.CreateStore(llvm_yield_val, llvm_yield_slot);
-  }
+  auto const &owned = meta.Facts->Leaving.Of(*this);
 
-  // Step 2: Invoke the coroutine suspension intrinsic,
-  // allowing the caller to use the yielded value. Control
-  // comes back into the block this leaves the builder in.
-  const auto parked_bb = ctx.Builder.GetInsertBlock();
-  const auto destroy_bb = llvm::BasicBlock::Create(
-    *ctx.Context, "gen.coro.destroy", parked_bb->getParent());
+  // A "GenOnce" hands the value back, and carries on when its caller is done
+  // with it: what it still owns is dropped as a return would drop it, leaving
+  // each scope out to the coroutine's ("ret" in a coroutine ends its body).
+  if (Diverges(sm, meta)) {
+    codegen::EmitOnceYield(*meta.LlvmGenerator, llvm_yield_val, ctx);
+    return RetStatementAst::EmitReturn(Nullopt, *this, sm, meta, ctx, owned);
+  }
 
   // Destroying the frame here leaves every scope out to the
   // coroutine's, running and dropping what each still holds.
-  ctx.Builder.SetInsertPoint(destroy_bb);
-  codegen::EmitSuspendDestroy(_OwnedAtSuspend, *this, sm, meta, ctx);
-
-  ctx.Builder.SetInsertPoint(parked_bb);
-  codegen::EmitLlvmGeneratorSuspend(
-    false, meta.LlvmGenerator->SuspendBlock, destroy_bb,
-    "gen.coro.suspend", "gen.resume", ctx);
-
-  // Step 3: Read the value from the send slot on the generator
-  // state, and as this is an expression, return the value out
-  // of this function.
-  const auto llvm_send_slot = codegen::GetLlvmGeneratorSlotPtr(
-    meta.LlvmGeneratorState, llvm_gen_state_ty,
-    codegen::LlvmGeneratorStateStructFields::SEND_SLOT,
-    "gen.send.slot", ctx);
-
-  const auto llvm_recv_val = ctx.Builder.CreateLoad(
-    llvm::cast<llvm::StructType>(llvm_gen_state_ty)->getElementType(
-      static_cast<unsigned>(std::to_underlying(
-        codegen::LlvmGeneratorStateStructFields::SEND_SLOT))),
-    llvm_send_slot, "gen.send.value");
-  return llvm_recv_val;
+  return codegen::EmitGenYield(
+    *meta.LlvmGenerator, llvm_yield_val,
+    [&] { codegen::EmitSuspendDestroy(owned, *this, sm, meta, ctx); }, ctx);
 }
 
 auto spp::asts::GenExpressionAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The generator's "Send" argument, off its identity; "Void" for a "GenOnce", which has none.
   using generate::common_types_precompiled::VOID;
   // Before an inferred coroutine closure resolves it, its generator
   // takes nothing sent ("Gen[Yield]"), as it will once it does.
-  return _GenType != nullptr
-    ? analyse::utils::marker_sups::GenSendOf(TypeRef::Of(*_GenType, *sm.CurrentScope), *sm.CurrentScope)
+  const auto gen = meta.Facts->Generators.Find(*this);
+  return gen.has_value()
+    ? analyse::utils::marker_sups::GenSendOf(*gen, *sm.CurrentScope)
     : TypeRef::Of(*VOID, *sm.CurrentScope);
 }
 

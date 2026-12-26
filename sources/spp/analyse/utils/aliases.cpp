@@ -19,6 +19,7 @@ import spp.asts.generic_parameter_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.type_postfix_expression_ast;
 import spp.asts.type_statement_ast;
 import spp.asts.utils.ast_utils;
 import genex;
@@ -34,6 +35,15 @@ use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeStatementAst);
 use_alias(spp::asts::meta, CompilerMetaData);
+
+namespace spp::analyse::utils::aliases {
+  /// Whether "type", read in "scope", names the alias "self" through
+  /// the aliases its parts name, anywhere in their targets as written
+  /// (read where each is written), each alias followed once.
+  static auto NamesAliasThrough(
+    TypeAst const &type, Scope const &scope, TypeSymbol const &self,
+    Vec<TypeSymbol const*> &followed) -> bool;
+}
 
 /// [CHECKED]
 auto spp::analyse::utils::aliases::StatementTarget(
@@ -60,19 +70,17 @@ auto spp::analyse::utils::aliases::StatementTarget(
   };
 
   // If any of the direct target's generic arguments name the new type itself,
-  // then there is a cycle. This prevents "type X = Vec[X]" or "type X = X" from
-  // infinitely expanding.
+  // directly or through other aliases, then there is a cycle. This prevents
+  // "type X = Vec[X]", "type X = X", and "type A = Vec[B]" with
+  // "type B = Opt[A]", from infinitely expanding.
   if (not from_use_stmt) {
     const auto self_sym = sm.CurrentScope->FindHeadSymbol(*alias_stmt.NewType);
-    const auto names_self = [&](auto const &part) {
-      if (self_sym == nullptr) { return false; }
-      return sm.CurrentScope->FindHeadSymbol(part) == self_sym;
-    };
-
-    auto const &args = alias_stmt.OldType->LastTypePart()->GnArgGroup->Args;
+    auto const &args = alias_stmt.OldType.Get()->LastTypePart()->GnArgGroup->Args;
     for (auto const &arg : args) {
+      auto followed = Vec<TypeSymbol const*>();
       RaiseIf<errors::SppTypeAliasCyclicError>(
-        arg->IsTypeArg() and type_predicates::AnyTypePart(*arg->TypeVal, names_self),
+        self_sym != nullptr and arg->IsTypeArg()
+        and NamesAliasThrough(*arg->TypeVal, *sm.CurrentScope, *self_sym, followed),
         ERR_ARGS(alias_stmt, *arg));
     }
   }
@@ -80,7 +88,7 @@ auto spp::analyse::utils::aliases::StatementTarget(
   // The immediate target, and its symbol, read in the statement's own scope,
   // where its parameters are declared, so a target that is one of them
   // ("type Id[T] = T") is found as it is in any other position.
-  auto old_type = alias_stmt.OldType;
+  auto old_type = alias_stmt.OldType.Get();
   const auto old_sym = member_lookup::FindTypeSymbolOrError(
     *sm.CurrentScope, *old_type->WithoutGns());
 
@@ -98,6 +106,11 @@ auto spp::analyse::utils::aliases::StatementTarget(
   // statement, the generics to attach are from the "type" statement. Add the
   // "attach" to "named" and stick them onto the old type.
   const auto carrier = old_sym->UseTarget();
+  // Its parameters are what its own reading gives it, whichever module was walked first ("type C = B" before
+  // "type B = A", which takes "A"'s).
+  if (carrier->Alias != nullptr and carrier->Alias->Stmt != nullptr) {
+    carrier->Alias->Stmt->ReadTargetEarly(*carrier, sm, meta);
+  }
   auto named = generic_inference::NamedGnArgs(
     *old_type->LastTypePart()->GnArgGroup,
     carrier->GnParams() != nullptr ? *carrier->GnParams() : *GenericParameterGroupAst::NewEmpty(),
@@ -132,6 +145,36 @@ auto spp::analyse::utils::aliases::StatementTarget(
     .TrackingScope = final_sym->ScopeDefinedIn,
     .ResolvedSym = final_sym
   };
+}
+
+auto spp::analyse::utils::aliases::NamesAliasThrough(
+  TypeAst const &type, Scope const &scope, TypeSymbol const &self,
+  Vec<TypeSymbol const*> &followed) -> bool {
+  // A nested type ("X::Inner") names the type it is nested in.
+  if (const auto postfix = type.To<asts::TypePostfixExpressionAst>(); postfix != nullptr) {
+    return NamesAliasThrough(*postfix->Lhs, scope, self, followed);
+  }
+
+  // The type is looked up whole, so its namespace stays on it: "b::Node"
+  // is not this module's "Node". A borrow names what it borrows.
+  if (auto const *const sym = scope.FindHeadSymbol(type); sym != nullptr and sym->Alias != nullptr) {
+    if (sym == &self) { return true; }
+    if (not genex::contains(followed, sym)) {
+      followed.emplace_back(sym);
+      auto const &alias = *sym->Alias;
+      if (alias.Written != nullptr and alias.WrittenIn != nullptr
+        and NamesAliasThrough(*alias.Written, *alias.WrittenIn, self, followed)) { return true; }
+    }
+  }
+
+  // Then its generic arguments, and the types a comp argument names.
+  auto const *const last = type.LastTypePart();
+  if (last == nullptr) { return false; }
+  const auto names = [&](TypeAst const &part) { return NamesAliasThrough(part, scope, self, followed); };
+  return genex::any_of(last->GnArgGroup->Args, [&](auto const &arg) {
+    if (arg->IsTypeArg()) { return names(*arg->TypeVal); }
+    return arg->IsCompArg() and type_predicates::AnyCompPart(*arg->CompVal.Get(), nullptr, names);
+  });
 }
 
 auto spp::analyse::utils::aliases::InstanceTargetIdOf(

@@ -407,7 +407,8 @@ auto spp::codegen::AttachSubprogram(
   // The S++ name is the mangled one without its hash ("main::bump$h..."), as
   // the crash report prints it. No linkage name: line tables only carry none,
   // and a name index listing one would disagree with the entry it indexes.
-  const auto name = fn.getName().substr(0, fn.getName().find("$h"));
+  // The hash is the last "$h": a comp value in the readable part may hold one.
+  const auto name = fn.getName().substr(0, fn.getName().rfind("$h"));
   const auto type = ctx.DiBuilder->createSubroutineType(
     ctx.DiBuilder->getOrCreateTypeArray({}));
 

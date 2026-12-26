@@ -4,6 +4,7 @@ module;
 export module spp.asts.object_initializer_ast;
 import spp.asts.ast_kind;
 import spp.asts.primary_expression_ast;
+import spp.asts.utils.declared_type;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
 import llvm;
@@ -19,24 +20,21 @@ use(spp::asts, struct TypeAst);
 SPP_EXP_CLS struct spp::asts::ObjectInitializerAst final : PrimaryExpressionAst {
   SPP_AST_KEY_FUNCTIONS(ObjectInitializerAst);
 
-  /// The type of the object being created.
-  Shared<TypeAst> Type;
+  /// The type of the object being created. What it resolves to
+  /// has the arguments that were not written inferred.
+  utils::DeclaredType Type;
 
   /// The argument group, whose arguments are passed into the
   /// attributes of the object being created.
   Unique<ObjectInitializerArgumentGroupAst> ArgGroup;
 
-  struct {
-    Shared<TypeAst> OriginalType;
-
-    /// Whether the author wrote this initializer, rather than the
-    /// compiler building it for its own analysis. Needed for the
-    /// zero-type initialisation check.
-    bool IsWritten = false;
-  } Source;
+  /// Whether the author wrote this initializer, rather than the
+  /// compiler building it for its own analysis. Needed for the
+  /// zero-type initialisation check.
+  bool IsWritten = false;
 
   ObjectInitializerAst(
-    decltype(Type) type,
+    Shared<TypeAst> type,
     decltype(ArgGroup) &&arg_group);
 
   ~ObjectInitializerAst() override;
@@ -56,5 +54,4 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerAst final : PrimaryExpressionAst 
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };

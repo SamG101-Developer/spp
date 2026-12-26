@@ -153,18 +153,13 @@ public:
   auto ParseModuleImplementation() -> Unique<ModuleImplementationAst>;
   auto ParseModuleMember() -> Unique<Ast>;
 
-  auto ParseClassPrototype() -> Unique<ClassPrototypeAst>;
   auto ParseClassImplementation() -> Unique<ClassImplementationAst>;
   auto ParseClassMember() -> Unique<Ast>;
   auto ParseClassAttribute() -> Unique<ClassAttributeAst>;
   auto ParseClassAttributeDefaultValue() -> Unique<ExpressionAst>;
 
-  auto ParseSupPrototypeFunctions() -> Unique<SupPrototypeFunctionsAst>;
-  auto ParseSupPrototypeExtension() -> Unique<SupPrototypeExtensionAst>;
   auto ParseSupImplementation() -> Unique<SupImplementationAst>;
   auto ParseSupMember() -> Unique<Ast>;
-  auto ParseSupTypeStatement() -> Unique<TypeStatementAst>;
-
   auto ParseSubroutinePrototype() -> Unique<SubroutinePrototypeAst>;
   auto ParseCoroutinePrototype() -> Unique<CoroutinePrototypeAst>;
   auto ParseFunctionImplementation() -> Unique<FunctionImplementationAst>;
@@ -310,8 +305,6 @@ public:
   auto ParseLetStatementInitializedExplicitType() -> Unique<TypeAst>;
   auto ParseLetStatementUninitialized() -> Unique<LetStatementAst>;
 
-  auto ParseGlobalTypeStatement() -> Unique<TypeStatementAst>;
-
   auto ParseLocalVariable() -> Unique<LocalVariableAst>;
   auto ParseLocalVariableDestructureArray() -> Unique<LocalVariableDestructureArrayAst>;
   auto ParseLocalVariableDestructureObject() -> Unique<LocalVariableDestructureObjectAst>;
@@ -422,7 +415,6 @@ public:
   auto ParseLexemeCharacter() -> Unique<TokenAst>;
   auto ParseLexemeDigit() -> Unique<TokenAst>;
   auto ParseLexemeCharacterOrDigit() -> Unique<TokenAst>;
-  auto ParseLexemeCharacterOrDigitOrUnderscore() -> Unique<TokenAst>;
   auto ParseLexemeBinInteger() -> Unique<TokenAst>;
   auto ParseLexemeOctInteger() -> Unique<TokenAst>;
   auto ParseLexemeDecInteger() -> Unique<TokenAst>;
@@ -465,8 +457,6 @@ public:
   auto ParseTokenDeref() -> Unique<TokenAst>;
   auto ParseTokenBorrow() -> Unique<TokenAst>;
   auto ParseTokenSemicolon() -> Unique<TokenAst>;
-  auto ParseTokenSingleQuote() -> Unique<TokenAst>;
-  auto ParseTokenDoubleQuote() -> Unique<TokenAst>;
   auto ParseTokenArrowRight() -> Unique<TokenAst>;
   auto ParseTokenDoubleDot() -> Unique<TokenAst>;
   auto ParseTokenDoubleColon() -> Unique<TokenAst>;

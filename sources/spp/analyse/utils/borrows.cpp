@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_predicates;
@@ -77,11 +78,12 @@ auto spp::analyse::utils::borrows::ConflictWith(
 
     if (holder->IsBorrow() or loan.Yielded) { return true; }
 
-    // Check for a generator or closure type. Todo: what about
-    // normal functions, could they trip this?
+    // Check for a generator or closure type: a class superimposing a
+    // generator ("Indexed[T]", "!extends[GenOnce[T]]") is one too.
+    // Todo: what about normal functions, could they trip this?
     const auto type = holder->TypeRefIn(*sm.CurrentScope);
     return type.Symbol != nullptr and (
-      type_predicates::IsTypeGenerator(type, *sm.CurrentScope)
+      marker_sups::GenSupOf(type, *sm.CurrentScope).Symbol != nullptr
       or type_predicates::IsTypeFunction(type, *sm.CurrentScope));
   };
 

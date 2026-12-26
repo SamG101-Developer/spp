@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
@@ -46,8 +47,7 @@ spp::asts::PostfixExpressionOperatorIndexAst::PostfixExpressionOperatorIndexAst(
   TokL(std::move(tok_l)),
   TokMut(std::move(tok_mut)),
   Expr(std::move(expr)),
-  TokR(std::move(tok_r)),
-  _MappedFn(nullptr) {
+  TokR(std::move(tok_r)) {
 }
 
 spp::asts::PostfixExpressionOperatorIndexAst::~PostfixExpressionOperatorIndexAst() = default;
@@ -64,21 +64,15 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::PosEnd() const -> std::size_t
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<PostfixExpressionOperatorIndexAst>(
+  return MakeUnique<PostfixExpressionOperatorIndexAst>(
     AstClone(TokL),
     AstClone(TokMut),
     AstClone(Expr),
     AstClone(TokR));
-  ast->_MappedFn = _MappedFn;
-  return ast;
 }
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (_MappedFn != nullptr) {
-    SPP_STRING_APPEND(_MappedFn->Op);
-    SPP_STRING_END;
-  }
   SPP_STRING_APPEND_RAW("[");
   SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
   SPP_STRING_APPEND(Expr);
@@ -88,44 +82,14 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::ToString() const -> Str {
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Already analysed => return early.
   IMPORT_UTILS;
-  if (_MappedFn != nullptr) { return; }
 
-  // "a[i]" is "a.index_ref(i)", or "a.index_mut(i)" for "a[mut i]".
+  // "a[i]" is "a.index_ref(i)", or "a.index_mut(i)" for "a[mut i]", over a copy: this stays as written.
   operator_desugaring::CheckIndexable(*this, *Lhs, sm, meta);
   auto args = Vec<Unique<ExpressionAst>>();
-  args.emplace_back(std::move(Expr));
-  _MappedFn = operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), TokMut != nullptr ? "index_mut" : "index_ref", std::move(args), sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorIndexAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  _MappedFn->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorIndexAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Forward to the mapped function.
-  return _MappedFn->Stage11_CodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::PostfixExpressionOperatorIndexAst::EvaluateCompTime(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to the mapped function.
-  _MappedFn->EvaluateCompTime(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorIndexAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // Forward to the mapped function's return type.
-  return _MappedFn->InferType(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorIndexAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  return _MappedFn->InferTypeRef(sm, meta);
+  args.emplace_back(AstClone(Expr));
+  meta.Facts->Lowered.Set(*this, {operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), TokMut != nullptr ? "index_mut" : "index_ref", std::move(args), sm, meta)});
 }
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::ReadExpr(
@@ -137,16 +101,6 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::ReadExpr(
     AstClone(TokMut),
     AstClone(Expr->ReadExpr(sub)),
     AstClone(TokR));
-}
-
-auto spp::asts::PostfixExpressionOperatorIndexAst::IsAllowedInDefault() const -> bool {
-  // Check the inner expression.
-  return Expr->IsAllowedInDefault();
-}
-
-auto spp::asts::PostfixExpressionOperatorIndexAst::WalksOperand() const -> bool {
-  // Checked through "index_ref"/"index_mut", over the operand.
-  return true;
 }
 
 SPP_MOD_END

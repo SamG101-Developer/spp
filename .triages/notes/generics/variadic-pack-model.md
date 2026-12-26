@@ -1,7 +1,7 @@
 ---
 name: variadic-pack-model
 description: "Packs after the 2026-11 redesign: every pack (type, comp, function) is a list, never a tuple and never named; a function or comp pack is no value (E123), a type pack no type (E124); tuples and variants are classes over a pack; helpers"
-updated: 2026-12-01
+updated: 2026-12-25
 ---
 
 Three kinds of pack: a type pack (`..Ts`), a comp pack (`cmp ..n`) and a function pack (`..xs: Ts`, `..xs: T`,
@@ -18,29 +18,29 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   `f(a=1, ..xs)`); one landing on a fixed parameter is E18 (`NameArgs`, `BindSlots`; `DoOrderArgs` leaves the
   tail). In the AST a pack's elements stay positional after the named arguments, and are written back that way
   (`TypeAstOf`, the solver's `TakeArgs`, `FromParams`, mangling).
-- **Binding.** A type pack's binding symbol holds its list (`TypeSymbol::BoundPack`, no scope; `KeyBinding` keys it as
-  the list); a comp pack's keeps its list identity (`BoundCompId`) while an instance binds its value to its tuple.
-  `GenericSubst` is only `TypeParams` and `CompParams`: a binding that is a list is a pack. `BindType`/`BindComp`
-  bind a pack to a list and nothing else.
+- **Binding.** A type pack's binding symbol holds its list as a pack identity (`TypeSymbol::BoundTypeId`, no scope;
+  `KeyBinding` keys it as the list); a comp pack's keeps its list identity (`BoundCompId`) while an instance binds its
+  value to its tuple. `GenericSubst` is only `TypeParams` and `CompParams`: a binding that is a list is a pack.
+  `Bind` binds a pack to a list and nothing else.
 - **Splicing.** An element naming a bound pack is spliced into the list it is in, wherever a list is keyed or
-  substituted (`Scope::ArgsIdOf`, `PackIdOfElements`, `RewriteTypeId`/`RewriteCompId` on a `Pack`), so `Tup[A, Ts]`
-  with `Ts` bound to `B, C` is `Tup[A, B, C]`. Reading an instance's arguments (`IdArgs`, `TypeArgRefs`) splices its
+  substituted (`Scope::ArgsIdOf`, `PackIdOfElements`, `RewriteTypeId`/`RewriteCompId` on a `Pack`), so `Tup[A, Ts]` with
+  `Ts` bound to `B, C` is `Tup[A, B, C]`. Reading an instance's arguments (`SplicedArgsOf`, `TypeArgRefs`) splices its
   lists into elements, which is what tuple layout, destructuring and assignability see.
 - **Unification.** Two lists match element by element, a trailing pack in the pattern taking the rest
-  (`UnifyType`'s `Pack` case, `UnifyCompIds`). A variant pattern's pack takes the members the others leave.
+  (the type `Unify`'s `Pack` case, the comp `Unify`). A variant pattern's pack takes the members the others leave.
 - **A function pack is no value (E123)**, only spread, indexed, collected (`(..xs)`) or folded (`AllowPackWhole`).
   **A type pack is no type (E124)** outside the positions the parser marks (`MarkPackPosition`; checked once with
   the symbol the main path found, kept as `_TypePack` for the early-return paths).
-- **In a template** a function pack is reasoned about as an open tuple: `..b: Ts` is `Tup[Ts]`; one of a single
-  element type gets a hidden pack (`VariadicPackOf<xs>`, `packs::DeclareHiddenPack`), deriving from the element.
-  An open tuple is a `Tup` whose list ends in an unbound pack (`IsOpenTuple`, reading `IdArgs`). A comp pack there
-  (`cmp ..ns: Bool`) is declared the same way, at the parameter's stage 7 (`GenericParameterAst`): typed
-  `Tup[CompPackOfns]` with `PackInfo{Element}`, so spreads, `ns.0`, forwards and folds take the function pack's path,
-  and used whole it is E123 as a function pack is (D5 superseded 2026-11-05; `(..ns)` is its tuple). Named alone as a
-  comp generic argument it is forwarded (`AnalyseCompExpr` allows the pack whole there). A forward as a comp argument
-  (`A[ns]`) is checked by the element type (`_CheckCompArgTypes`), and an instance reads the declared element off
-  `PackInfo` (`CreateGnCompSymbol`). An open spread stands for every length (`_ResolveOpenSpread`), so only a variadic
-  callee takes it: fixed parameters alone are E51 (#51, N14.1, 2026-11-04).
+- **In a template** a function pack is reasoned about as an open tuple: `..b: Ts` is `Tup[Ts]`; one of a single element
+  type gets a hidden pack (`VariadicPackOf<xs>`, `packs::DeclareHiddenPack`), deriving from the element. An open tuple
+  is a `Tup` whose list ends in an unbound pack (`IsOpenTuple`, reading `SplicedArgsOf`). A comp pack there (`cmp ..ns:
+  Bool`) is declared the same way, at the parameter's stage 7 (`GenericParameterAst`): typed `Tup[CompPackOfns]` with
+  `PackInfo{Element}`, so spreads, `ns.0`, forwards and folds take the function pack's path, and used whole it is E123
+  as a function pack is (D5 superseded 2026-11-05; `(..ns)` is its tuple). Named alone as a comp generic argument it is
+  forwarded (`AnalyseCompExpr` allows the pack whole there). A forward as a comp argument (`A[ns]`) is checked by the
+  element type (`_CheckCompArgTypes`), and an instance reads the declared element off `PackInfo` (`CreateGnCompSymbol`).
+  An open spread stands for every length (`_ResolveOpenSpread`), so only a variadic callee takes it: fixed parameters
+  alone are E51 (#51, N14.1, 2026-11-04).
 - **Calls.** A pack slot holds a list, not a tuple (`ParamSlot::Pack`, a `packs::GivenPack`: its elements' types,
   conventions stripped, then an open spread's own list, which leaves it `Open`). `InferAllGns` unifies the list
   against `Ts` by identity (`GenericSolver::UnifyPack`), element by element for a pack of one type. The list keys the
@@ -54,7 +54,7 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   and made its `T` look like members (a refined pattern then bound the inner tag, 2026-11-04).
 - **Spreads and folds**: `expr_utils::ExpandTupleSpread` (a temporary hoisted once, #52); binary and call folds over a
   function pack (E125 spread in a fold, E126 lengths differ, E137 nothing to fold over). A call fold is the tuple of its
-  calls' results, or `Void` when the callee returns `Void` (`_FoldIsVoid`), so `drop(xs)..` is a statement; over `()`
+  calls' results, or `Void` when the callee returns `Void` (`ResolvedCall::Type`), so `drop(xs)..` is a statement; over `()`
   it makes no calls and is `()` (the callee is then never checked). An open tuple (`t: Tup[Ts]`) folds as an open pack
   does: one call checked on `t.0`, typed as an open tuple, memory checked whole (`_OpenFolded`). Until 2026-12-01 a
   fold of no calls segfaulted in `InferType`.
@@ -74,6 +74,6 @@ tuple value. As lists, every class over a pack is handled alike.
 
 **How to apply:** ask the identity whether something is a pack (`IsPackTypeId`, `Part::Pack`), never a side list or a
 `Tup`. A new list-like type syntax needs `MarkPackPosition` in its parser rule. Anything that reads an instance's
-arguments as a flat list should go through `IdArgs`/`TypeArgRefs` (lists spliced).
+arguments as a flat list should go through `SplicedArgsOf`/`TypeArgRefs` (lists spliced).
 
 Related: [[generic-inference-engine-shape]], [[pack-constraints-pairwise]], [[borrow-not-a-generic-argument]].

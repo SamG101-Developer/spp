@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
+import spp.asts.operand_ref_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.unary_expression_operator_ast;
@@ -63,11 +64,9 @@ auto spp::asts::UnaryExpressionAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
 
   // An operator that rebuilds its operand ("async" into a closure)
-  // is handed a copy of it as written, and owns every analysis of
-  // it.
+  // reads it as written, and owns every analysis of it.
   if (Op->RebuildsOperand()) {
     const auto _meta_guard = MetaGuard(meta);
-    Op->WrittenOperand = AstClone(Expr);
     Op->Stage7_AnalyseSemantics(sm, meta);
     return;
   }
@@ -75,6 +74,8 @@ auto spp::asts::UnaryExpressionAst::Stage7_AnalyseSemantics(
   // Analyse the operator and right-hand-side expression.
   Expr->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequirePrimary(*Expr, sm);
+  OperandRefAst::Share(Expr);
+  Op->Operand = Expr.get();
 
   const auto _meta_guard = MetaGuard(meta);
   Op->Stage7_AnalyseSemantics(sm, meta);
@@ -85,7 +86,7 @@ auto spp::asts::UnaryExpressionAst::Stage8_CheckMemory(
   // Check the memory of the right-hand-side, unless the operator
   // walks it itself, and update the meta context to track the rhs
   // part of this unary expression.
-  if (not Op->WalksOperand()) { Expr->Stage8_CheckMemory(sm, meta); }
+  if (not Op->WalksOperand(meta)) { Expr->Stage8_CheckMemory(sm, meta); }
   const auto _meta_guard = MetaGuard(meta);
   Op->Stage8_CheckMemory(sm, meta);
 }
@@ -127,15 +128,6 @@ auto spp::asts::UnaryExpressionAst::ReadExpr(
   // The operator is read afresh, so one mapped to a call
   // ("~n") maps the substituted operand again.
   return MakeShared<UnaryExpressionAst>(Op->ReadExpr(sub), AstClone(Expr->ReadExpr(sub)));
-}
-
-auto spp::asts::UnaryExpressionAst::IsAllowedInDefault() const -> bool {
-  // Check the op and the rhs expression. Nullptr guard in
-  // case of std::move(ast) being used (not 100% sure if
-  // needed or not).
-  return
-    (Op == nullptr or Op->IsAllowedInDefault()) and
-    (Expr == nullptr or Expr->IsAllowedInDefault());
 }
 
 SPP_MOD_END

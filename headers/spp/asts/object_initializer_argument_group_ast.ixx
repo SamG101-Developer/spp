@@ -29,10 +29,14 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
   /// The ")" token closing the argument group.
   Unique<TokenAst> TokR;
 
-  /// The type being initialised, as written, generics and all:
-  /// set by the object initializer before each stage it runs the
-  /// group for.
+  /// The type being initialised, generics and all: given by the
+  /// object initializer, as written for stage 6, and as it
+  /// resolved for stage 7.
   Shared<TypeAst> InitType;
+
+  /// The object initializer's own ("ObjectInitializerAst::IsWritten"): one the compiler built, as from an identity,
+  /// may name attributes that cannot be named where it is.
+  bool IsWritten = false;
 
   static auto NewEmpty() -> Unique<ObjectInitializerArgumentGroupAst>;
 
@@ -57,5 +61,4 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
 
   auto GetKeywordArgs() -> Vec<ObjectInitializerArgumentKeywordAst*>;
 
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 };

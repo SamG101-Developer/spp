@@ -10,6 +10,8 @@ import spp.asts.function_prototype_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
+import spp.codegen.llvm_abi;
+import spp.codegen.llvm_abi_signature;
 import spp.codegen.llvm_alloca;
 import spp.codegen.llvm_cfi;
 import spp.codegen.llvm_size;
@@ -79,7 +81,7 @@ auto spp::codegen::GetOrAddTargetIntoCurrentModule(
 auto spp::codegen::FnOf(
   asts::FunctionPrototypeAst &proto, analyse::scopes::ScopeManager const &sm, LlvmCtx &ctx) -> llvm::Function* {
   if (proto.GetLlvmFn() == nullptr) {
-    auto tm = sm.NewManagerAt(FromPtr(proto.GetDeclarationScope()));
+    auto tm = sm.NewManagerAt(FromPtr(proto.GetAstScope()));
     const auto owner_ctx = proto.OwnerCtx();
     proto.GenerateLlvmDeclaration(tm, owner_ctx != nullptr ? *owner_ctx : ctx);
   }
@@ -122,37 +124,38 @@ auto spp::codegen::LoadGlobalConstant(
 }
 
 auto spp::codegen::BuildFnValue(
-  llvm::Function const &target, TypeRef const &fn_sup,
-  LlvmCtx const &ctx) -> llvm::Constant* {
+  LlvmFnWrapper const &target, TypeRef const &fn_sup,
+  LlvmCtx &ctx) -> llvm::Constant* {
   // The thunk takes the environment pointer and drops it, then
-  // forwards everything else to the function unchanged. One
+  // forwards everything else to the function, each value in the
+  // form the function's convention takes ("EmitAbiCall"). One
   // function can be the value of two function types, which are
   // two types to call it as, so the thunk is per type.
   const auto llvm_mod = ctx.Module.get();
-  const auto callee = GetOrAddTargetIntoCurrentModule(target, *llvm_mod);
+  const auto callee = GetOrAddTargetIntoCurrentModule(*target.Target, *llvm_mod);
   const auto ptr_ty = llvm::PointerType::get(*ctx.Context, 0);
   const auto thunk_name = callee->getName().str() + std::format(".as_value.{:08x}", CfiFnType(fn_sup));
 
   auto thunk = llvm_mod->getFunction(thunk_name);
   if (thunk == nullptr) {
     auto thunk_param_tys = spp::Vec<llvm::Type*>{ptr_ty};
-    for (const auto param_ty : callee->getFunctionType()->params()) { thunk_param_tys.push_back(param_ty); }
+    for (auto const &param : target.Signature.Params) { thunk_param_tys.push_back(param.Value); }
 
     thunk = llvm::Function::Create(
-      llvm::FunctionType::get(callee->getReturnType(), thunk_param_tys, false),
+      llvm::FunctionType::get(target.Signature.Ret.Value, thunk_param_tys, false),
       llvm::GlobalValue::InternalLinkage, thunk_name, llvm_mod);
     StampCfiFn(*thunk, fn_sup);
-    auto builder = llvm::IRBuilder(llvm::BasicBlock::Create(*ctx.Context, "entry", thunk));
+    const auto guard = llvm::IRBuilderBase::InsertPointGuard(ctx.Builder);
+    ctx.Builder.SetInsertPoint(llvm::BasicBlock::Create(*ctx.Context, "entry", thunk));
+    ctx.Builder.SetCurrentDebugLocation(llvm::DebugLoc());
     auto forwarded = spp::Vec<llvm::Value*>();
     for (auto &arg : thunk->args()) {
       if (arg.getArgNo() > 0) { forwarded.push_back(&arg); }
     }
 
-    if (callee->getReturnType()->isVoidTy()) {
-      builder.CreateCall(callee, forwarded);
-      builder.CreateRetVoid();
-    }
-    else { builder.CreateRet(builder.CreateCall(callee, forwarded, "thunk.result")); }
+    const auto result = EmitAbiCall(callee, target.Signature, forwarded, {}, ctx);
+    if (result == nullptr) { ctx.Builder.CreateRetVoid(); }
+    else { ctx.Builder.CreateRet(result); }
   }
 
   llvm::Constant *const fields[] = {thunk, llvm::ConstantPointerNull::get(ptr_ty)};

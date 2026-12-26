@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.loop_control_flow_statement_ast;
-import spp.analyse.utils.drop_utils;
 import spp.asts.ast_kind;
 import spp.asts.statement_ast;
 import spp.codegen.llvm_ctx;
@@ -17,6 +16,7 @@ use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
 
 SPP_EXP_CLS struct spp::asts::LoopControlFlowStatementAst final : StatementAst {
+  SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(LoopControlFlowStatementAst);
 
   /// The "exit" tokens, allowing a statement to exit an
@@ -35,12 +35,6 @@ SPP_EXP_CLS struct spp::asts::LoopControlFlowStatementAst final : StatementAst {
   /// variable. For "let x = loop { ... }", "x" can be assigned
   /// a value with the "exit value" statement.
   Unique<ExpressionAst> Expr;
-
-  /// Handle the drops that the "exit" triggers, anything needing handling by
-  /// the "skip" join.
-  struct {
-    Vec<analyse::utils::drop_utils::OwnedValue> AfterJump;
-  } _Drops;
 
   LoopControlFlowStatementAst(
     decltype(TokSeqExit) &&tok_seq_exit,
@@ -70,14 +64,7 @@ private:
   /// "skip" (which continues the loop after those the "exit"s leave).
   SPP_ATTR_NODISCARD auto _Jumps() const -> std::size_t;
 
-  /// Whether the exited value is "!", found when it is analysed.
-  /// Kept rather than asked for again during code generation,
-  /// where a re-inference was intermittently crashing.
-  bool _ExprIsNever = false;
-
-  /// What each scope the jump leaves still owns there, innermost
-  /// first ("drop_utils::OwnedUpToLoop").
-  analyse::utils::drop_utils::OwnedScopes _OwnedAtExit;
-
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::LoopControlFlowStatementAst)

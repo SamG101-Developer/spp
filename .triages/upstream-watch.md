@@ -17,36 +17,36 @@ Each entry gives:
 
 | #   | Library          | Want                                                            | Last checked |
 | --- | ---------------- | --------------------------------------------------------------- | ------------ |
-| U1  | LLVM             | New pass manager codegen pipeline on every target               | 2026-11-25   |
-| U2  | GCC              | `extern "C++"` forward declarations across modules              | 2026-11-25   |
-| U3  | GCC              | `lookup_mark` ICE on unqualified calls and cross-module friends | 2026-11-25   |
-| U4  | GCC              | "Bad file data" reading a compiled module cluster               | 2026-11-25   |
-| U5  | clang            | Implicit destructor ICE in an importer (`GetVTTParameter`)      | 2026-11-25   |
-| U6  | MSVC STL         | `std::string + std::string_view` (P2591)                        | 2026-11-25   |
-| U7  | MSVC             | Inline bodies from a GMF instantiated in importers              | 2026-11-25   |
-| U8  | CMake            | `vs_link_exe` treating a leading `@` as a response file         | 2026-11-25   |
-| U9  | ccache-action    | `append-timestamp: false`                                       | 2026-11-25   |
-| U11 | ccache, sccache  | Caching C++20 module compiles from GCC                          | 2026-11-25   |
-| U12 | sccache          | Caching C++20 module compiles from cl.exe                       | 2026-11-25   |
-| U13 | LLVM             | PC-relative EH pointers on m68k under PIC                       | 2026-11-25   |
-| U15 | LLVM             | SafeStack checking a canary through the target's own route      | 2026-11-25   |
-| U16 | LLVM             | AArch64 SLS indirect-call thunks named for Mach-O               | 2026-11-25   |
-| U17 | qemu             | `getsockopt` of `SO_RCVTIMEO`/`SO_SNDTIMEO` under linux-user    | 2026-11-25   |
-| U18 | qemu             | ppc32 rt sigreturn CFA missing `RT_SIGFRAME_ADJUST` (vDSO)      | 2026-11-25   |
-| U19 | qemu             | loongarch64 sigreturn CFA register and return column (vDSO)     | 2026-11-25   |
-| U20 | LLVM             | ARMv5 sub-word `__sync_*` results sign- vs zero-extended        | 2026-11-25   |
-| U21 | LLVM             | m68k 16-bit PC-relative and PLT relocations in large programs   | 2026-11-25   |
-| U22 | MSVC             | Implementation units see the interface's using-declarations     | 2026-11-25   |
-| U23 | MSVC             | Templates keep using-declared names when instantiated elsewhere | 2026-11-25   |
-| U24 | LLVM             | `Module::renumberMetadataForAssembly()` (LLVM 24)               | 2026-11-25   |
-| U25 | LLVM             | `HasRunOnLoopT` out of an anonymous namespace (#233326)         | 2026-11-25   |
-| U26 | LLVM             | KCFI type id kept in the function's atom on Mach-O (#241037)    | 2026-11-25   |
-| U27 | LLVM             | SafeStack pointer accessor on Windows (DLLs cannot export TLS)  | 2026-11-25   |
-| U28 | GCC, clang, MSVC | P2243R0: C language linkage for templates (C++29, as a DR)      | 2026-11-25   |
-| U29 | LLVM             | SafeStack keeps a moved variable's debug location a frame slot  | 2026-11-25   |
-| U31 | GCC              | Braced scalar `constexpr` local in a template ICE (PR 127395)   | 2026-12-13   |
-| U32 | MSVC STL         | `std::optional<T&>` (P2988)                                     | 2026-12-18   |
-| U33 | LLVM             | ConstraintElimination facts from post-increment latch exits     | 2026-12-20   |
+| U1  | LLVM             | New pass manager codegen pipeline on every target               | 2026-12-26   |
+| U2  | GCC              | `extern "C++"` forward declarations across modules              | 2026-12-26   |
+| U3  | GCC              | `lookup_mark` ICE on unqualified calls and cross-module friends | 2026-12-26   |
+| U4  | GCC              | "Bad file data" reading a compiled module cluster               | 2026-12-26   |
+| U5  | clang            | Implicit destructor ICE in an importer (`GetVTTParameter`)      | 2026-12-26   |
+| U6  | MSVC STL         | `std::string + std::string_view` (P2591)                        | 2026-12-26   |
+| U7  | MSVC             | Inline bodies from a GMF instantiated in importers              | 2026-12-26   |
+| U8  | CMake            | `vs_link_exe` treating a leading `@` as a response file         | 2026-12-26   |
+| U11 | ccache, sccache  | Caching C++20 module compiles from GCC                          | 2026-12-26   |
+| U12 | sccache          | Caching C++20 module compiles from cl.exe                       | 2026-12-26   |
+| U13 | LLVM             | PC-relative EH pointers on m68k under PIC                       | 2026-12-26   |
+| U15 | LLVM             | SafeStack checking a canary through the target's own route      | 2026-12-26   |
+| U16 | LLVM             | AArch64 SLS indirect-call thunks named for Mach-O               | 2026-12-26   |
+| U17 | qemu             | `getsockopt` of `SO_RCVTIMEO`/`SO_SNDTIMEO` under linux-user    | 2026-12-26   |
+| U18 | qemu             | ppc32 rt sigreturn CFA missing `RT_SIGFRAME_ADJUST` (vDSO)      | 2026-12-26   |
+| U19 | qemu             | loongarch64 sigreturn CFA register and return column (vDSO)     | 2026-12-26   |
+| U20 | LLVM             | ARMv5 sub-word `__sync_*` results sign- vs zero-extended        | 2026-12-26   |
+| U21 | LLVM             | m68k 16-bit PC-relative and PLT relocations in large programs   | 2026-12-26   |
+| U22 | MSVC             | Implementation units see the interface's using-declarations     | 2026-12-26   |
+| U23 | MSVC             | Templates keep using-declared names when instantiated elsewhere | 2026-12-26   |
+| U24 | LLVM             | `Module::renumberMetadataForAssembly()` (LLVM 24)               | 2026-12-26   |
+| U25 | LLVM             | `HasRunOnLoopT` out of an anonymous namespace (#233326)         | 2026-12-26   |
+| U26 | LLVM             | KCFI type id kept in the function's atom on Mach-O (#241037)    | 2026-12-26   |
+| U27 | LLVM             | SafeStack pointer accessor on Windows (DLLs cannot export TLS)  | 2026-12-26   |
+| U28 | GCC, clang, MSVC | P2243R0: C language linkage for templates (C++29, as a DR)      | 2026-12-26   |
+| U29 | LLVM             | SafeStack keeps a moved variable's debug location a frame slot  | 2026-12-26   |
+| U32 | MSVC STL         | `std::optional<T&>` (P2988)                                     | 2026-12-26   |
+| U33 | LLVM             | ConstraintElimination facts from post-increment latch exits     | 2026-12-26   |
+| U34 | LLVM             | `llvm.convert.*.arbitrary.fp` on RISC-V, LoongArch, soft float  | 2026-12-26   |
+| U35 | LLVM             | `llvm/ABI` C calling convention rules for more targets          | 2026-12-26   |
 
 ## U1. LLVM: the new pass manager's codegen pipeline on every target
 
@@ -101,8 +101,10 @@ Each entry gives:
   call: each target moves to the new pass manager as LLVM flips its `shouldDefaultToNewPM`. Do not keep our own
   split by target. Once every target the compiler builds for is flipped, nothing is left to do.
 
-- **Last checked:** 2026-11-25 (trunk target directories, `shouldDefaultToNewPM` overrides, `MachinePassRegistry.def`
-  and `NewPassManager.md`; archives as of 2026-10-24).
+- **Last checked:** 2026-12-26 (trunk target directories, `shouldDefaultToNewPM` overrides, `MachinePassRegistry.def`
+  and `NewPassManager.md`, which still says codegen uses the legacy pass manager. New since 2026-11-25: LoongArch
+  (2026-11-30), DirectX (2026-12-02), PowerPC (2026-12-08) and M68k (2026-12-23) have a pipeline, so AArch64, ARM and
+  Hexagon are the ones left; SPIRV joins MSP430 and Lanai in defaulting to it; 4 passes are still `DUMMY`).
 
 - **Sources:** [NewPassManager docs](https://llvm.org/docs/NewPassManager.html),
   [pipeline construction RFC (2025)](https://discourse.llvm.org/t/rfc-codegen-new-pass-manager-pipeline-construction-design/84659),
@@ -132,7 +134,8 @@ Each entry gives:
   `warning` as well as `error`. A standalone repro would need writing again.
 - **When it lands:** turn the AST forward declarations into non-exported `extern "C++"` purview declarations, and drop
   the redeclarations that exist only for bug 1. For bug 1 alone: once CI's GCC has the fix (trunk does, 16.2 untested).
-- **Last checked:** 2026-11-25 (PR 127346, no change; no build run. Bug 1 last built 2026-11-10, trunk 20261018).
+- **Last checked:** 2026-12-26 (PR 127346 unchanged, milestone 16.3; no GCC 16.3 yet. No build run; bug 1 last built
+  2026-11-10, trunk 20261018).
 
 ## U3. GCC: `lookup_mark` ICE
 
@@ -151,8 +154,8 @@ Each entry gives:
   `lookup_arg_dependent` -> `name_lookup::search_adl` -> `dedup`. Not tried with GCC 16.2 (CI's).
 - **Check:** unqualify one of the calls above and build.
 - **When it lands:** calls can drop their qualification where a style choice wants it.
-- **Last checked:** 2026-11-25 (Bugzilla: no `lookup_mark` report; no trunk commit touches ADL or `dedup`. Build last
-  run 2026-11-10, trunk 20261018).
+- **Last checked:** 2026-12-26 (Bugzilla: still no report of this one. `name-lookup.cc` changed on trunk in 2026-12 for
+  using-declarators and reflection only, going by the subjects. Build last run 2026-11-10, trunk 20261018).
 
 ## U4. GCC: "Bad file data" reading a compiled module cluster
 
@@ -168,8 +171,8 @@ Each entry gives:
   `spp` links, with no "Bad file data". Not tried with GCC 16.2 (CI's), so the workarounds stay for now.
 - **Check:** add `import spp.analyse.scopes.comp_key;` back to `type_key.ixx` and build.
 - **When it lands:** the workarounds above can go back to plain imports, once CI's GCC is past it.
-- **Last checked:** 2026-11-25 (possibly one of the open reports 125144, 125595, 127598, none resolved or changed
-  since 2026-09-25; `releases/gcc-16` has three module backports since 16.2, no 16.3 yet. Build last run 2026-11-10).
+- **Last checked:** 2026-12-26 (125144, 125595 and 127598 all open and unchanged; no GCC 16.3 yet. Build last run
+  2026-11-10).
 
 ## U5. clang: implicit destructor ICE in an importer
 
@@ -184,12 +187,15 @@ Each entry gives:
   (2026-11-10): with the copy, move, assignment and destructor left implicit (both constructors still out-of-line),
   four importers segfault on `PlaceAt::~PlaceAt` with the same stack: `symbols.cpp`, `defer_statement_ast.cpp`,
   `loop_control_flow_statement_ast.cpp`, `pattern_guard_ast.cpp`.
+- **Likely fix (2026-12-26):** [#248767](https://github.com/llvm/llvm-project/pull/248767), "Touch members for dtor",
+  merged to `main` (LLVM 24) on 2026-12-04; it closed #235320 and #246162, which have the same `GetVTTParameter` stack.
+  The backport to `release/23.x`, [#254032](https://github.com/llvm/llvm-project/pull/254032), is open. Not tried on
+  `PlaceAt`: do so with the first clang that has it.
 - **Check:** with the clang tree (see the local clang coverage build), drop `PlaceAt`'s out-of-line special members and
   build `spp` with `ninja -k 0` (more than one importer crashes).
 - **When it lands:** remove the out-of-line special members.
-- **Last checked:** 2026-11-25 (possibly [llvm #235320](https://github.com/llvm/llvm-project/issues/235320): the same
-  implicit-destructor `castFromDecl` stack, for a class defined with a qualified-id; open, no fix, last updated
-  2026-10-30. clang 23.1.6, out 2026-11-17, has no modules fix and was not tried; build last run 2026-11-10, 23.1.5).
+- **Last checked:** 2026-12-26 (PRs and issues only, no build: clang 23.1.8 does not have the fix. A similar crash
+  through an array member, #253880, is still open).
 
 ## U6. MSVC STL: `std::string + std::string_view`
 
@@ -203,8 +209,7 @@ Each entry gives:
   on 2026-02-12, no upstream PR) (2026-11-25).
 - **Check:** the MSVC STL changelog or status page for P2591, or a one-line test on the Windows runner.
 - **When it lands:** `AsStr` at those splices can go (keep the macro parentheses).
-- **Last checked:** 2026-11-25 (STL `main` `yvals_core.h`, issue #4515; a search for "P2591" misses it, "P2591R5"
-  finds it).
+- **Last checked:** 2026-12-26 (STL `main` still has `201803L`; on #4515 the contributor stepped down on 2026-12-05).
 
 ## U7. MSVC: inline bodies from a global module fragment, in importers
 
@@ -221,7 +226,8 @@ Each entry gives:
   possibly this bug. Not yet tried (2026-11-25).
 - **Check:** drop `CLI11_COMPILE` and the plain TU, and build on the Windows runner.
 - **When it lands:** CLI11 can be included header-only again.
-- **Last checked:** 2026-11-25 (VS 18.12 release notes, runner-images win25-vs2026 20261116 and 20261123).
+- **Last checked:** 2026-12-26 (not tried. The VS 2026 image is now on VS 18.13, but the MSVC lane still runs on
+  `windows-2025`).
 
 ## U8. CMake: `vs_link_exe` and a leading `@`
 
@@ -237,22 +243,8 @@ Each entry gives:
   with recent toolchains, open since 2025-08-04), which alone would not fix it.
 - **Check:** `cmcmd::VisualStudioLink` in the current CMake source, or the Windows build with the override removed.
 - **When it lands:** remove the archive directory override (both places).
-- **Last checked:** 2026-11-25 (CMake v4.5.1 and `master` source).
-
-## U9. ccache-action: `append-timestamp: false`
-
-- **Library:** `hendrikmuhs/ccache-action` (`restore.ts`).
-- **Want:** `append-timestamp: false` honoured. In v1.2.24 the input is tested as a string, so `"false"` is truthy and a
-  trailing `-` is appended to the key anyway.
-- **Why:** cache keys without a timestamp.
-- **Meanwhile:** the default (timestamped keys) and no sha in the key; `prune-caches.sh` groups `ccache-`/`sccache-`
-  keys with `:3`, as the ISO date splits into three dash segments.
-- **Status:** broken in v1.2.24 to v1.2.26 (2026-11-21), the latest release, and on `main` (`core.getInput`,
-  `restore.ts` untouched since 2026-04-21); fix PR #450 open, idle since 2026-06-06.
-- **Check:** on each ccache-action bump, read `restore.ts` for the string test.
-- **When it lands:** switching to `append-timestamp: false` is possible; keep the prune segment count in step with the
-  key shape.
-- **Last checked:** 2026-11-25 (v1.2.25 2026-11-11 and v1.2.26 2026-11-21: dependency and release-tag changes only).
+- **Last checked:** 2026-12-26 (CMake `master` source: still exempts only `@CMakeFiles` and `@.o`; 4.5.2, 2026-12-18, is
+  the newest release).
 
 ## U11. ccache, sccache: caching GCC's C++20 module compiles
 
@@ -270,8 +262,8 @@ Each entry gives:
   (clang only since 2026-12-08). Before trusting it, check that a change to a module interface
   alone makes its importers miss: export `f(int)`, compile an importer through the cache, change it to
   `f(int, int = 0)`, rebuild the module and the importer, and `nm` must show the new mangling (`_ZW1m1fii`).
-- **Last checked:** 2026-11-25 (ccache 4.14.3 still latest; sccache 0.20.0 2026-11-23 and 0.20.1 2026-11-24 have
-  nothing on modules; #1523 untouched since 2026-02-18, sccache#2630 since 2026-03-24).
+- **Last checked:** 2026-12-26 (ccache 4.14.4 and sccache 0.21.0 to 0.23.0 add nothing for GCC modules; #1523 and
+  sccache#2630 untouched).
 
 ## U12. sccache: caching cl.exe's C++20 module compiles
 
@@ -280,16 +272,17 @@ Each entry gives:
   imported IFCs hashed.
 - **Why:** the Windows MSVC jobs (x64 and, since 2026-11-08, arm64) get a 0% hit rate. The clang-cl job is already cached (sccache #2876, in 0.19.0).
 - **Meanwhile:** none needed for correctness. sccache 0.20.1 refuses every cl.exe module flag, so these compile fresh.
-  Do not move Windows to ccache: releases up to 4.14.3 cache MSVC module compiles and can return stale objects (fixed by
-  ccache PR #1837, merged 2026-11-15, not yet released).
+  Do not move Windows to ccache: releases up to 4.14.3 cache MSVC module compiles and can return stale objects. 4.14.4
+  (2026-11-30, ccache PR #1837) stops caching them, so it is safe but gains nothing.
 - **Status:** PR #2934 opened 2026-10-23, still open, with no reviews (its only comment is Codecov's), last touched
   2026-11-09 (2026-11-25); not in 0.20.0 or 0.20.1, whose MSVC changes (a Windows preprocessor cache, `/showIncludes`
   on hits, clang-cl profiles) touch no module flag. `/headerUnit` would stay uncacheable. ccache#1837 (stop ccache
-  caching MSVC module compiles) merged 2026-11-15, after 4.14.3, the latest release.
+  caching MSVC module compiles) merged 2026-11-15 and is in 4.14.4.
 - **Check:** the sccache release notes for #2934, then the MSVC job's sccache stats on a second build.
 - **When it lands:** bump `[pin.sccache]`, add `msvc` to setup-toolchain's compiler-cache condition (clang only since
   2026-12-08), and confirm that a module-interface-only change makes importers miss.
-- **Last checked:** 2026-11-25 (sccache 0.20.1, 2026-11-24, latest; its notes and 0.20.0's have nothing on modules).
+- **Last checked:** 2026-12-26 (sccache 0.23.0, 2026-12-23, is the newest and does not have it. #2934 got its first
+  review on 2026-12-19: changes asked for, clippy red on Windows).
 
 ## U13. LLVM: PC-relative EH pointers on m68k under PIC
 
@@ -313,7 +306,7 @@ Each entry gives:
 - **When it lands:** once spp builds against an LLVM with the fix, delete `TargetHasPcRelEhPointers` and its refusal,
   drop `ffi_unwind_guard` from the m68k entry's `off` in `_cross_codegen.yaml`, and decide whether the key stays (S20.1
   had it keyless: it protects a language guarantee).
-- **Last checked:** 2026-11-25.
+- **Last checked:** 2026-12-26 (on `main` only: not in the 23.1.8 source).
 
 ## U15. LLVM: SafeStack's canary check on MSVC
 
@@ -336,7 +329,7 @@ Each entry gives:
 - **When it lands:** delete `HasSafeStackCanary`/`TargetHasSafeStackCanary`, the refusal and its Todo, the two
   `TestTargetSupport` canary tests, and `memory.stack.split` from the Windows lanes' `off` in `pr.yaml` and
   `post_merge.yaml`.
-- **Last checked:** 2026-11-25.
+- **Last checked:** 2026-12-26 (`checkStackGuard` on `main` still errors).
 
 ## U16. LLVM: AArch64 SLS thunks on Mach-O
 
@@ -366,8 +359,8 @@ Each entry gives:
   `U` thunk.
 - **When it lands:** restore the AArch64 Mach-O case in `TargetHasSlsHardening`, with `+harden-sls-nocomdat` added to
   its features on Mach-O again (Mach-O has no COMDATs), and drop `off: sls` from the macOS test calls.
-- **Last checked:** 2026-11-25 (#240915 open, with no reviews, review comments or requested reviewers: only the bot
-  summary, 2026-11-10. It needs a ping or a named reviewer to make the `release/24.x` cut).
+- **Last checked:** 2026-12-26 (#240915 still open with no reviews or reviewers, and `main` unchanged. It needs a ping
+  or a named reviewer to make the `release/24.x` cut).
 
 ## U17. qemu: `getsockopt` of `SO_RCVTIMEO`/`SO_SNDTIMEO` under linux-user
 
@@ -390,14 +383,18 @@ Each entry gives:
   issue text in `.triages/tickets/qemu-getsockopt-timeout.md`. Carried in the fork; its Release build's check
   (`.github/spp/check-fixes.sh`) reads back `len=16` under the patched qemu-aarch64 (2026-10-26). Upstream
   issue not yet filed.
+- **Fixed in master (2026-12-20):** `c49e2aa44a0e` drops the whole `if (optval_addr)` block, `Cc: qemu-stable`. No
+  upstream issue is needed now. It is not the same change as our patch, which **no longer applies** (checked
+  2026-12-26), so the fork's next weekly Sync fails at it until the patch is dropped from `spp-patches` by hand. The
+  `spp-2026.12.21` release was built before the fix and still carries ours.
 - **Check:** a guest program that sets `SO_RCVTIMEO` to 250 ms and reads it back gets optlen 16 and about 250000 us
   (not optlen 0) under qemu-user built from qemu master; or the four tests pass on every qemu target in the
   cross-codegen job.
-- **When it lands:** nothing in the fork: once qemu master has it, the weekly Sync drops the patch by itself. Once
+- **When it lands:** drop the patch from the fork (see above). Once
   U17-U19 are all in a qemu release, retire the fork: move `[pin.qemu-user]` and sppc's `_build.yaml` back to Debian's
   newest `qemu-user` deb (restoring the Debian section of `refresh-pins.sh` and `install-qemu-linux.sh` from git
   history), and delete the notes.
-- **Last checked:** 2026-11-25.
+- **Last checked:** 2026-12-26 (fixed in qemu master, not in a release: 11.1.4 and 11.2.0 still have the inverted test).
 
 ## U18. qemu: the ppc32 rt sigreturn CFA in the linux-user vDSO
 
@@ -422,7 +419,8 @@ Each entry gives:
   `__kernel_sigtramp_rt32` under qemu-ppc built from qemu master, instead of dying with SIGSEGV.
 - **When it lands:** as U17. Then the sppc fallback can stay (it is right on any unwinder that stops short), but drop
   the sppc note.
-- **Last checked:** 2026-11-25.
+- **Last checked:** 2026-12-26 (`ppc/vdso.S` and `signal.c` unchanged in qemu master and so in 11.2.0; upstream issue
+  not yet filed).
 
 ## U19. qemu: the loongarch64 sigreturn CFA and return column in the linux-user vDSO
 
@@ -448,7 +446,8 @@ Each entry gives:
 - **Check:** the issue's reproducer prints `backtrace: 7 frames` under qemu-loongarch64 built from qemu master; or
   the issue is closed by a commit.
 - **When it lands:** as U17; then consider making sppc's loongarch64 build required again.
-- **Last checked:** 2026-11-25.
+- **Last checked:** 2026-12-26 (issue 4743 still open, no activity since 2026-10-28; master still has `.cfi_def_cfa 2`
+  and `.cfi_return_column 64`).
 
 ## U20. LLVM: ARMv5's sub-word `__sync_*` results are taken as zero-extended
 
@@ -470,9 +469,7 @@ Each entry gives:
   tried on trunk.
 - **Check:** that reproducer reads 200 with the newest clang; or the test passes on arm-linux-gnueabi.
 - **When it lands:** nothing to undo; the test goes green on the LLVM bump.
-- **Last checked:** 2026-11-25 (still reads 4294967240 with clang 23.1.6. On trunk, #241617 (2026-11-19) keeps
-  `SYNC_*_1/2` typed `UInt8`/`UInt16` in `RuntimeLibcalls.td`, and #243135 (2026-11-19) moves ARM's
-  no-native-atomics load/store expansion into AtomicExpand; neither tried, and no upstream report found).
+- **Last checked:** 2026-12-26 (still reads 4294967240 with clang 23.1.8; trunk not tried).
 
 ## U21. LLVM: m68k reaches data and calls through 16-bit relocations
 
@@ -492,7 +489,8 @@ Each entry gives:
   warning fix (#245009).
 - **Check:** `spp test --all-libs --target m68k-unknown-linux-gnu` links.
 - **When it lands:** nothing to undo; the m68k unit-test step goes green on the LLVM bump.
-- **Last checked:** 2026-11-25 (trunk commits and #181481 only; the link was last tried 2026-10-27).
+- **Last checked:** 2026-12-26 (#181481 and #119803 unchanged; the M68k commits since are the new pass manager port.
+  Link last tried 2026-10-27).
 
 ## U22. MSVC: a module implementation unit misses the interface's using-declarations
 
@@ -507,8 +505,8 @@ Each entry gives:
   tried (2026-11-25).
 - **Check:** `build.bat` in the repro folder prints `ok` with the runner's toolset.
 - **When it lands:** the marked `use_alias` lines a `.cpp` only needs for its interface's names can go.
-- **Last checked:** 2026-11-25 (VS 18.12 release notes, runner-images; the ticket renders client-side, so its state
-  was not readable).
+- **Last checked:** 2026-12-26 (not tried. The VS 2026 image is now on VS 18.13; the tickets render client-side, and the
+  release notes do not name them).
 
 ## U23. MSVC: a template loses using-declared names when another module instantiates it
 
@@ -523,8 +521,8 @@ Each entry gives:
   nor 11164692 is in the VS 18.12.0/18.12.1 fixed lists. Not yet tried on MSVC 14.52 (image 20261116) (2026-11-25).
 - **Check:** `build.bat` in the repro folder prints `ok` with the runner's toolset.
 - **When it lands:** the marked qualifications can be shortened again.
-- **Last checked:** 2026-11-25 (VS 18.12 release notes, runner-images; the tickets render client-side, so their state
-  was not readable).
+- **Last checked:** 2026-12-26 (not tried. The VS 2026 image is now on VS 18.13; the tickets render client-side, and the
+  release notes do not name them).
 
 ## U24. LLVM: `Module::renumberMetadataForAssembly()` before printing IR
 
@@ -539,7 +537,7 @@ Each entry gives:
 - **Check:** `grep renumberMetadataForAssembly $(llvm-config --includedir)/llvm/IR/Module.h`.
 - **When it lands:** on the LLVM 24 bump, call it on the module just before `print()` at both sites in
   `compiler_boot.cpp` (each module's `.ll`, and `lto.ll`).
-- **Last checked:** 2026-11-25.
+- **Last checked:** 2026-12-26 (not in the installed 23.1.8; no `release/24.x` branch yet).
 
 ## U25. LLVM: `HasRunOnLoopT` out of an anonymous namespace
 
@@ -560,7 +558,7 @@ Each entry gives:
   `headers/wrappers/llvm.ixx`. Then type `llvm_passes.hpp`'s four `void*` functions (`llvm::Module &`,
   `llvm::TargetMachine *`) and drop the `ApplyCfiCoroTypes` lambda in `compiler_link.cpp`, which clears the last
   Sonar S5008 issues. Fold `llvm_pass_large_aggregates.cpp`'s `EntryAlloca` into an `LlvmEntryAlloca(llvm::Function&, ..)` overload in `llvm_alloca`, used by it and the AIR pass's `DeferChecks` (its Todo).
-- **Last checked:** 2026-11-25 (follow-ups updated 2026-12-03).
+- **Last checked:** 2026-12-26 (not in the 23.1.8 source; no `release/24.x` branch yet).
 
 ## U26. LLVM: the KCFI type id on Mach-O
 
@@ -585,9 +583,8 @@ Each entry gives:
 - **Check:** whether #241037 has merged and into which release; then the reproduction above shows an `ltmpN` label, the hash, and `.alt_entry`.
 - **When it lands:** on the bump to the first LLVM that has it (Homebrew's, on macOS), drop the `anchor_types` prefix
   data from `FinishCfi`.
-- **Last checked:** 2026-11-25 (no reviewers requested and no reviews: only the bot summary; mergeable, head
-  `ed05c134caf3`; `emitKCFITypeId` on `main` `c74ad751117c` unchanged. It needs a ping or a named AsmPrinter or
-  AArch64 reviewer to make the mid-January cutoff).
+- **Last checked:** 2026-12-26 (#241037 still open with no reviews or reviewers, and `emitKCFITypeId` on `main`
+  unchanged. It needs a ping or a named reviewer to make the mid-January cutoff).
 
 ## U27. LLVM: a SafeStack pointer accessor on Windows
 
@@ -621,8 +618,7 @@ Each entry gives:
   the Windows early return from `DoesTargetSupportSafeStack`, and check whether the accessor or the thread-local is
   chosen (the accessor wins in `getSafeStackPointerLocation` once available). Then run the Windows STL conformance lane
   with the default `split`. Alternative without LLVM: link sppc statically on Windows.
-- **Last checked:** 2026-11-25 (`isSafeStackPointerAddress` unchanged on `main` `c74ad751117c`: the RuntimeLibcalls
-  commits since are attribute and signature work; Developer Community 11181499 renders client-side, so its status was
+- **Last checked:** 2026-12-26 (`isSafeStackPointerAddress` on `main` still Android only; Developer Community 11181499
   not readable without a browser).
 
 ## U28. GCC, clang, MSVC: language linkage for templates (P2243R0) (long term)
@@ -654,8 +650,8 @@ Each entry gives:
   C++ conformance table on Microsoft Learn. Quick test: `extern "C" template<class T> void del(void *p);` compiles.
 - **When it lands:** once GCC, clang and MSVC at the versions CI uses all accept it, decide whether the FFI design wants
   it (the C++-library binding or generic callbacks above), and write that up as a next-steps item first.
-- **Last checked:** 2026-11-25 (Bugzilla, clang `cxx_status`/`cxx_dr_status` on `main`, cplusplus/papers #2533,
-  Microsoft Learn).
+- **Last checked:** 2026-12-26 (PR 125823 still NEW; clang's `cxx_status` still says "No"; MSVC's conformance page does
+  not mention it).
 
 ## U29. LLVM: SafeStack keeps a moved variable's debug location a frame slot
 
@@ -690,26 +686,7 @@ Each entry gives:
   program at dev with full debug info and compare `emit-object` (`--emit-stats`) with and without `split`.
 - **When it lands:** drop `info = "lines"` from `check-intrinsics.sh`, and `--for-debugger` with
   `LeaveOutForDebugger` (and spp-idea's use of it), once the LLVM release spp builds against has it.
-- **Last checked:** 2026-11-25 (still a draft, with no reviewers or reviews: only the bot summary. It needs taking
-  out of draft to be reviewed. Mergeable over `main` `c74ad751117c`; `SafeStack.cpp` since: #228169, #244099, #245007,
-  none touching debug locations).
-
-## U31. GCC: a braced scalar `constexpr` local in a template ICEs
-
-- **Library:** GCC 17 (`gcc/cp/constexpr.cc`, `verify_ctor_sanity`; regression from r17-4199, `dad7275f7cc`, the first
-  PR126811 fix).
-- **Want:** https://gcc.gnu.org/bugzilla/show_bug.cgi?id=127395 fixed.
-- **Why:** `static constexpr auto c = std::size_t{1};` in any template ICEs at parse time; any third-party header
-  with it stops a GCC trunk build (see \[[gcc17-braced-scalar-constexpr-ice]\]). GCC 16 (CI's pin) is unaffected.
-- **Meanwhile:** spell the type (`static constexpr std::size_t c{1};`); upstream patches where a dependency
-  has it (semver: merged, see Resolved).
-- **Status (2026-12-13):** ASSIGNED (Iain Sandoe), six duplicates (protobuf, abseil, folly, ...); a draft fix was
-  withdrawn for a rework of PR126811, posted for review on 2026-10-05, not landed. `/usr/local/gcc-dev` (2026-11-25)
-  still ICEs.
-- **Check:** compile the one-liner above with the newest GCC trunk, or the PR's status via Bugzilla's REST API
-  (`/bugzilla/rest/bug/127395`; the HTML pages block automated fetches).
-- **When it lands:** nothing to change in spp; semver already carries the workaround upstream (Resolved).
-- **Last checked:** 2026-12-13.
+- **Last checked:** 2026-12-26 (#242016 still a draft with no reviews. It needs taking out of draft to be reviewed).
 
 ## U32. MSVC STL: `std::optional<T&>`
 
@@ -731,7 +708,7 @@ Each entry gives:
   `beman.ixx` (its deduction guide with it) and the `beman.optional` pin; `NulloptT`'s `Opt<T>` conversion and
   `FromStd`/`ToStd` become redundant. `Expected` stays on beman while `expected<T&, E>` is in use: the standard
   has no reference `expected`.
-- **Last checked:** 2026-12-18.
+- **Last checked:** 2026-12-26 (STL `main` still has `202110L`; #5607 open).
 
 ### U33. LLVM: ConstraintElimination facts from post-increment latch exits
 
@@ -751,10 +728,51 @@ Each entry gives:
 - **When it lands:** rebuild the variant repro (`sum_opt` in the O13 work) and check the bounds check is gone. This
   needs the variant phi split per field first (\[[variant-phis-hide-pointer-payloads]\]): through a whole-variant phi
   the checked index is an `extractvalue`, not the induction variable, so no induction fact reaches it.
-- **Last checked:** 2026-12-20.
+- **Last checked:** 2026-12-26 (both tests still fail with 23.1.8).
+
+## U34. LLVM: `llvm.convert.{to,from}.arbitrary.fp` crash on RISC-V, LoongArch and soft-float targets
+
+- **Library:** LLVM's SelectionDAG (`LegalizeFloatTypes.cpp`) and the RISC-V and LoongArch backends.
+- **Want:** both intrinsics lowered for scalars on every target.
+- **Why:** they are the direct form of an `F8` conversion.
+- **Meanwhile:** `EmitF8Decode` and `EmitF8Encode` (`../sources/spp/codegen/llvm_fn_impls.cpp`) build the conversion
+  from integer operations on every target. The same IR matched llvm's x86-64 lowering on all 2^32 `f32` encodes and
+  all 256 decodes (2026-12-25).
+- **Status (2026-12-25):** not reported. With stock `llc` 23.1.8, `float` to and from `Float8E4M3FN` divides by zero in
+  `RISCVTargetLowering::lowerToScalableOp` (riscv64), segfaults in `BuildVectorSDNode::getSplatValue` (loongarch64),
+  and stops with "Do not know how to soften this operator's operand!" (arm-linux-gnueabi, m68k). A TODO in
+  `LegalizeFloatTypes.cpp` names the softening gap.
+- **Check:** `llc -mtriple=<t>` on a function that only calls
+  `@llvm.convert.to.arbitrary.fp.i8.f32(float %x, metadata !"Float8E4M3FN", metadata !"round.tonearest", i1 true)`.
+- **When it lands:** nothing has to change; the intrinsics could replace the integer form.
+- **Last checked:** 2026-12-26 (`llc` 23.1.8 still fails on riscv64, loongarch64, arm-linux-gnueabi and m68k; the
+  softening TODO is still on `main`).
+
+## U35. LLVM: the C ABI library (`llvm/ABI`) on more targets
+
+- **Library:** LLVM (`llvm/include/llvm/ABI/TargetInfo.h`, `llvm/lib/ABI/Targets/`).
+- **Want:** how C passes and returns each struct, worked out by LLVM for every target the compiler builds for.
+- **Why:** it would replace our own rules, one function per target family, with the ones clang is moving to.
+- **Meanwhile:** `PassCStruct` and the `Pass*` functions it picks from (`../sources/spp/codegen/llvm_abi.cpp`), checked
+  against each target's C compiler by `../tests/codegen/check-ffi-abi.sh`.
+- **Status (2026-12-26):** the installed 23 has x86-64 and BPF. `main` at `12957a71fd70` (2026-11-12) adds AArch64
+  (`a3689eda09bb`, 2026-10-19; Windows' float rule `5dc0eccc8173`, 2026-11-09), AMDGPU and SPIR-V. Its x86-64 marks
+  Darwin as not supported. Nothing for the other CPU targets. Read only: we have not built against it.
+- **Check:** `ls llvm/lib/ABI/Targets`, and the `create*TargetInfo` functions in `TargetInfo.h`.
+- **When it lands:** look again on the LLVM 24 bump. It can go in behind `PassCStruct` a target at a time, judged by
+  `check-ffi-abi.sh`, but takes its own type descriptions, so weigh that translation against the rules it removes.
+- **Last checked:** 2026-12-26 (`main` still has the same five targets: AArch64, AMDGPU, BPF, SPIR-V and x86-64).
 
 ## Resolved
 
+- **ccache-action `append-timestamp: false`** (was U9: `restore.ts` read the input as a string, so `"false"` was truthy
+  and a trailing `-` was still appended to the key). Fixed by PR #450, merged 2026-12-04, released in v1.2.27 the same
+  day. CI still pins v1.2.26 and uses the default timestamped keys. Turning timestamps off is possible from v1.2.27;
+  `prune-caches.sh`'s segment count (`:3`) must change with the key shape (see \[[ccache-action-key-quirks]\]).
+- **GCC PR 127395** (was U31: a braced scalar `constexpr` local in a template, `static constexpr auto c = std::size_t{1};`, ICEd in `verify_ctor_sanity` on GCC 17 trunk since r17-4199). Fixed on trunk by r17-7571
+  (`75ba55dfc03`, 2026-12-14), the PR126811 rework; closed FIXED 2026-12-16. GCC 16 never had it. A trunk build older
+  than that still ICEs, including `/usr/local/gcc-dev` (2026-11-25) until it is rebuilt (see
+  \[[gcc17-braced-scalar-constexpr-ice]\]).
 - **Neargye/semver `std::hash<version>` under GCC 17** (was U30: the braced scalar `constexpr` local hit U31, so no TU
   including `semver.hpp` compiled on GCC 17 trunk). PR #65 merged 2026-12-13 as `ec739f95`, the same tree as the fork's
   `9b17c8c4`; `.github/dependencies.toml` pins upstream at `ec739f95` since 2026-12-15. The fork is gone, which broke

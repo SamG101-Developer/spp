@@ -20,21 +20,14 @@ spp::asts::ExpressionAst::~ExpressionAst() = default;
 
 auto spp::asts::ExpressionAst::Diverges(
   ScopeManager &sm, CompilerMetaData &meta) -> bool {
-  // A "case" in a branch is asked for its type as if it were in
-  // expression position, where a missing "else" is an error.
-  const auto _meta_guard = MetaGuard(meta);
-  meta.IgnoreMissingElseBranchForInference = true;
   return InferTypeRef(sm, meta).IsNever;
-}
-
-auto spp::asts::ExpressionAst::operator<=>(
-  const ExpressionAst &rhs_expr) const -> Ordering {
-  return Equals(rhs_expr);
 }
 
 auto spp::asts::ExpressionAst::operator==(
   const ExpressionAst &rhs_expr) const -> bool {
-  return Equals(rhs_expr) == Ordering::equal;
+  // Each is compared as what it is, not as a reference to it.
+  auto const *const referred = rhs_expr.Referred();
+  return Equals(referred != nullptr ? *referred->As<ExpressionAst>() : rhs_expr) == Ordering::equal;
 }
 
 auto spp::asts::ExpressionAst::EqualsArrayLiteralExplicitElements(

@@ -67,10 +67,4 @@ auto spp::asts::ObjectInitializerArgumentAst::InferTypeRef(
   return Val->InferTypeRef(sm, meta);
 }
 
-auto spp::asts::ObjectInitializerArgumentAst::IsAllowedInDefault() const -> bool {
-  // Check the internal value of the argument.
-  // Todo: Remove the nullptr guard?
-  return Val == nullptr or Val->IsAllowedInDefault();
-}
-
 SPP_MOD_END

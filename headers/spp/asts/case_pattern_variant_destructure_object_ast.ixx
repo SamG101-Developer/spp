@@ -48,15 +48,13 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureObjectAst final : Cas
   auto ConvToVar(CompilerMetaData &meta) -> Unique<LocalVariableAst> override;
 
 private:
-  Shared<VariableSymbol> _CondSymbol;
-  Shared<VariableSymbol> _FlowSymbol;
-
   /// Put the narrowed subject under its name in the current scope.
   /// Adds the "Some" version of the "Opt" symbol.
-  auto _DeclareFlowSymbol(ScopeManager &sm) const -> void;
+  auto _DeclareFlowSymbol(ScopeManager &sm, CompilerMetaData const &meta) const -> void;
 
   /// The subject's symbol as the scope it was declared in holds it now:
   /// a second binding of the same name in that scope supersedes the one
   /// captured at analysis.
-  SPP_ATTR_NODISCARD auto _LiveCondSymbol() const -> VariableSymbol const*;
+  SPP_ATTR_NODISCARD static auto _LiveCondSymbol(
+    VariableSymbol const &subject) -> VariableSymbol const*;
 };

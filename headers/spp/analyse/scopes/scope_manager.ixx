@@ -3,46 +3,32 @@ module;
 
 export module spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope;
-import spp.analyse.scopes.scope_iterator;
 import spp.analyse.scopes.scope_tree;
 import spp.utils.types;
 import std;
 
+use(spp::analyse::scopes, class ScopeGuard);
 use(spp::analyse::scopes, class ScopeManager);
-use(spp::analyse::scopes, struct ScopePositionGuard);
 use(spp::asts, struct Ast);
 use(spp::utils::errors, class ErrorFormatter);
 
-/// The scope manager type is the most critical structure of
-/// the entire analysis engine. It contains the entire scope
-/// tree of the code, providing the overarching structure,
-/// and the symbols within those scopes. It also provides
-/// scope iteration capability (depth-first).
+/// Where an analysis stands in a compile's scope tree. An ast that has a scope
+/// opens it once ("Open", which records it on the ast), and every later stage
+/// enters it by that ast ("Enter"), in any order and any number of times: a
+/// stage with nothing to do in a scope does not enter it.
 SPP_EXP_CLS class spp::analyse::scopes::ScopeManager {
-  /// The current iterator state. This is a customised
-  /// iterator for depth-first searching, always positioned at
-  /// the current scope when a manager is made.
-  ScopeIterator _It;
-
-  /// The tree this manager walks: one compile's scopes, shared by
-  /// every manager over it.
+  /// The tree this manager stands in: one compile's scopes, shared by every
+  /// manager over it.
   ScopeTree *_Tree;
 
-  /// Over "tree", at its global scope until the factory places it ("RestartWalk", "ReturnTo"). Managers come from
-  /// "ForTree" or another manager's "NewManagerAt".
+public:
+  /// The scope this stands in, which names are looked up from.
+  Scope *CurrentScope;
+
+  /// A manager standing at the global scope of "tree".
   explicit ScopeManager(ScopeTree &tree);
 
-public:
-  /// The current scope is the scope that has been iterated
-  /// to, and stays consistent with the ast it is being used
-  /// for between stages of the compiler.
-  Scope *CurrentScope = nullptr;
-
-  /// The root manager of a compile, walking "tree" from its
-  /// global scope.
-  SPP_ATTR_NODISCARD static auto ForTree(ScopeTree &tree) -> ScopeManager;
-
-  /// The tree this manager walks.
+  /// The tree this manager stands in.
   SPP_ATTR_NODISCARD auto Tree() const -> ScopeTree&;
 
   /// The root of that tree.
@@ -51,70 +37,46 @@ public:
   /// Default destructor logic.
   ~ScopeManager();
 
-  /// A new manager standing at "scope", to read there or to walk
-  /// its subtree: the first "MoveToNextScope" enters its first
-  /// child. Positioning allocates nothing ("ScopeIterator").
+  /// A new manager standing at "scope" (the global scope by default), to read
+  /// or analyse there. This does not enter the scope: its "let"s stay as they
+  /// are ("Scope::HideLetBindings").
   SPP_ATTR_NODISCARD auto NewManagerAt(Opt<Scope&> scope) const -> ScopeManager;
 
-  /// A new manager resuming a walk where "pos" stood (walking a
-  /// loop body again).
-  SPP_ATTR_NODISCARD auto NewManagerAt(ScopePosition const &pos) const -> ScopeManager;
+  /// Add a scope to the current one, without standing in it or recording it on
+  /// an ast: a namespace's, which no one ast opens.
+  auto AddScope(
+    ScopeName name, Opt<Ast&> ast = Nullopt, Opt<ErrorFormatter&> error_formatter = Nullopt) -> Scope&;
 
-  /// Where this manager's walk stands: its scope and iterator.
-  SPP_ATTR_NODISCARD auto Position() const -> ScopePosition;
+  /// Open "opener"'s scope inside the current one, and stand in it for as long
+  /// as the guard lives.
+  SPP_ATTR_NODISCARD auto Open(ScopeName name, Ast &opener) -> ScopeGuard;
 
-  /// Put this manager's walk back where "pos" stood. For a detour
-  /// that has to come back, "ScopePositionGuard" does this on
-  /// leaving; this is for a return made explicitly, from a catch.
-  auto ReturnTo(ScopePosition const &pos) -> void;
+  /// The scope "opener" opened. A declaration keeps its own; any other node's
+  /// is the last it opened in the scope this manager stands in, or in the
+  /// nearest one around it. One that is not there is an internal error.
+  SPP_ATTR_NODISCARD auto ScopeOf(Ast const &opener) const -> Scope&;
 
-  /// Start a whole walk again from "scope" (the global scope by
-  /// default): each compiler stage begins with one.
-  auto RestartWalk(Opt<Scope&> scope = Nullopt) -> void;
+  /// A new manager standing at the scope "opener" opened ("ScopeOf"), to ask
+  /// about what is written in it. This does not enter it ("NewManagerAt").
+  SPP_ATTR_NODISCARD auto NewManagerIn(Ast const &opener) const -> ScopeManager;
 
-  /// Create a new scope and move into it. It will be the child
-  /// of the current scope, and the internal iterator will
-  /// update to point into it on iteration. Because of how the
-  /// iterator works, "live updates" are fine and the next
-  /// scope is this new one. The name of the scope is provided
-  /// here, alongside an optional error formatter.
-  auto CreateAndMoveIntoNewScope(
-    ScopeName const &name,
-    Opt<Ast&> ast = Nullopt,
-    Opt<ErrorFormatter&> error_formatter = Nullopt)
-    -> Scope*;
-
-  /// Move out of the current scope and into the parent scope.
-  /// This is used after a scope has been moved into for a
-  /// function or class. Returns the parent scope too.
-  auto MoveOutOfCurrentScope() -> Scope*;
-
-  /// Iterate into the next scope without creating a new scope.
-  /// This just increments the iterator, and skips alias class
-  /// scopes so that each ast sync properly.
-  auto MoveToNextScope() -> Scope*;
-
-  /// Skip "scope"'s subtree: advance the walk to its final
-  /// descendant ("GetFinalChildScope"), from wherever in the
-  /// subtree it has got to, leaving the current scope on "scope"
-  /// itself - so a following "MoveOutOfCurrentScope" reaches its
-  /// parent, and one more "MoveToNextScope" its next sibling.
-  /// "scope" must not be null (an internal error).
-  auto SkipSubtree(Scope &scope) -> void;
+  /// Stand in the scope "opener" opened ("ScopeOf") for as long as the guard
+  /// lives.
+  SPP_ATTR_NODISCARD auto Enter(Ast const &opener) -> ScopeGuard;
 };
 
-/// A detour on a manager: stand anywhere, walk anywhere, and on
-/// leaving - an error included - the manager is back where it
-/// was. For analysing an expression built on the fly, or reading
-/// from another scope on the same manager.
-SPP_EXP_CLS struct spp::analyse::scopes::ScopePositionGuard {
-  explicit ScopePositionGuard(ScopeManager &sm);
-  ~ScopePositionGuard();
-
-  ScopePositionGuard(ScopePositionGuard const &) = delete;
-  auto operator=(ScopePositionGuard const &) -> ScopePositionGuard& = delete;
-
-private:
+/// Standing in a scope. Entering hides its "let" bindings, each declared again
+/// where it is written; leaving, an error included, puts them back, and the
+/// manager where it stood.
+SPP_EXP_CLS class spp::analyse::scopes::ScopeGuard {
   ScopeManager &_Sm;
-  ScopePosition _Was;
+  Scope &_Entered;
+  Scope *_Outer;
+
+public:
+  ScopeGuard(ScopeManager &sm, Scope &scope);
+  ~ScopeGuard();
+
+  ScopeGuard(ScopeGuard const &) = delete;
+  auto operator=(ScopeGuard const &) -> ScopeGuard& = delete;
 };

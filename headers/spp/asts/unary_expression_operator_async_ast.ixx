@@ -12,6 +12,7 @@ import std;
 use_common(UnaryExpressionOperatorAsyncAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::utils::async_utils, struct AsyncSpawn);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -28,38 +29,17 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAsyncAst final : UnaryExpre
 
   ~UnaryExpressionOperatorAsyncAst() override;
 
+  /// Lower "async f(a, b())" to
+  /// "{ let $b = b(); Fut[T]::spawn(|caps a, $b| f(a, $b)) }", or the
+  /// spawn alone with nothing to bind.
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
-  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
 
   SPP_ATTR_NODISCARD auto RebuildsOperand() const -> bool override;
 
 private:
-  Unique<ExpressionAst> _TransformedFn;
-
-  /// A copy of the operand as written, analysed only to type the
-  /// future: the closure is built from the operand as written, and
-  /// that is what the later stages walk.
-  Unique<ExpressionAst> _TypedOperand;
-
-  /// The future type, "Fut[T]", built and analysed once from
-  /// "_TypedOperand", and what "InferType" answers.
-  Shared<TypeAst> _FutType;
-
-  /// The scope "_TypedOperand" is analysed in. Its scopes ("?", a
-  /// block in an argument) are kept in this one, which the later
-  /// stages skip as one, so they are not mistaken for the closure's.
-  Scope *_OperandScope = nullptr;
-
-  /// Step the walk past "_OperandScope", before the closure's
-  /// scopes (it was created before them).
-  auto _SkipOperandScope(ScopeManager &sm) const -> void;
+  /// Bind the locals, type "call" over them, and build and analyse the spawn
+  /// ("AsyncSpawn::Build").
+  auto _AnalyseSpawn(
+    analyse::utils::async_utils::AsyncSpawn &spawn, Unique<ExpressionAst> &&call,
+    ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
 };

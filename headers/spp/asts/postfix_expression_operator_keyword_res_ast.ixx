@@ -12,7 +12,6 @@ import std;
 use_common(PostfixExpressionOperatorKeywordResAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct TokenAst);
@@ -39,8 +38,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordResAst final : Pos
 
   ~PostfixExpressionOperatorKeywordResAst() override;
 
-  SPP_ATTR_NODISCARD auto WalksOperand() const -> bool override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -51,13 +48,4 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordResAst final : Pos
 
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
-
-  SPP_ATTR_NODISCARD auto IsAllowedInDefault() const -> bool override;
-
-private:
-  Shared<PostfixExpressionAst> _MappedFn;
-
-  /// The generator the resumed value is or superimposes ("FindGenSup"),
-  /// resolved at stage 7: its "Yield" and "Send" are read off it later.
-  Shared<TypeRef> _GenRef;
 };

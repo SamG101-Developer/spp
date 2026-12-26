@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.asts.convention_ast;
@@ -78,7 +79,6 @@ auto spp::asts::FunctionCallArgumentAst::Stage7_AnalyseSemantics(
 
   // Analyse the semantics of the value expression. A spread ("..xs"), or an argument of a fold (the call allows it),
   // may name a pack whole; nothing under it may.
-  const auto _target_guard = WithoutCallersTarget(meta);
   const auto spreads = IsSpread();
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
     meta.AllowPackWhole, (spreads or meta.AllowPackWhole) and Val->To<IdentifierAst>() != nullptr);
@@ -98,7 +98,9 @@ auto spp::asts::FunctionCallArgumentAst::Stage11_CodeGen(
   const auto _target_guard = WithoutCallersTarget(meta);
   if (Conv == nullptr) { return Val->Stage11_CodeGen(sm, meta, ctx); }
   const auto addr = codegen::LlvmAddrOf(*Val, sm, meta, ctx);
-  if (DropsTemporary) { codegen::PushTemporary(addr, Val->InferTypeRef(sm, meta).WithoutConvention(), {}, ctx); }
+  if (meta.Facts->BorrowedTemporaries.Has(*this)) {
+    codegen::PushTemporary(addr, Val->InferTypeRef(sm, meta).WithoutConvention(), {}, ctx);
+  }
   return addr;
 }
 
@@ -127,12 +129,6 @@ auto spp::asts::FunctionCallArgumentAst::InferTypeRef(
     ref.IsNever = false;
   }
   return ref;
-}
-
-auto spp::asts::FunctionCallArgumentAst::IsAllowedInDefault() const -> bool {
-  // Check the internal value of the argument.
-  // Todo: Remove the nullptr guard?
-  return Val == nullptr or Val->IsAllowedInDefault();
 }
 
 SPP_MOD_END

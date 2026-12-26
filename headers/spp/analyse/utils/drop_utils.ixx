@@ -39,7 +39,7 @@ namespace spp::analyse::utils::drop_utils {
   };
 
   /// Add "drops" to a construct's drops at one of its edges ("into", one
-  /// of the lists in its "_Drops": a join's, after the construct's own
+  /// of the lists in its facts: a join's, after the construct's own
   /// Stage 8 recorded its), newest first.
   SPP_EXP_FUN auto AddDrops(
     Vec<OwnedValue> &into, Vec<OwnedValue> drops) -> void;
@@ -129,10 +129,6 @@ namespace spp::analyse::utils::drop_utils {
     Vec<JoinPath> const &paths, Scope const &scope, Opt<Vec<memory_state::Loan> const&> carried = Nullopt,
     Opt<Ast&> carried_at = Nullopt) -> Vec<memory_state::Loan>;
 
-  /// "JoinedPathLoans" into the body's loans, "carried" a path.
-  SPP_EXP_FUN auto JoinPathLoans(
-    Vec<JoinPath> const &paths, Scope const &scope, Opt<JoinPath> const &carried = Nullopt) -> void;
-
   /// A value nothing after the join names ("sym", owned by
   /// "owner_scope"), dropped at the end of every path still holding
   /// it, whatever the others hold: added to "drops", by path.
@@ -168,7 +164,7 @@ namespace spp::analyse::utils::drop_utils {
     /// What they still own, without ending them: for a way out of
     /// the stretch part way through (a loop's condition ending it).
     /// Those in "except" are passed over: held only where a
-    /// condition is true ("BinaryExpressionAst::HeldWhenTrue"), they
+    /// condition is true ("LogicalExpressionAst::HeldWhenTrue"), they
     /// are not held on its false edge.
     SPP_ATTR_NODISCARD auto Held(
       Ast const &end, ScopeManager &sm, CompilerMetaData &meta,
@@ -265,7 +261,7 @@ namespace spp::analyse::utils::drop_utils {
   /// The field read ending "expr" when "expr" is a chain of field reads
   /// that starts at a temporary ("mk().a", "mk().a.b"), or none. The
   /// temporary owns what the chain reads: the first read makes it and
-  /// drops what is left of it as the statement ends ("DropsReceiverRest"),
+  /// drops what is left of it as the statement ends ("BodyFacts::ReceiverRests"),
   /// so a value only borrowed or discarded there is no temporary of its
   /// own ("ReadByBorrow").
   SPP_EXP_FUN auto FieldReadOffTemporary(
