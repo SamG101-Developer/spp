@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
@@ -112,7 +113,6 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Clone() const ->
   auto p = MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
     AstClone(TokDblColon),
     AstClone(Name));
-  if (_Resolved.has_value() and _Resolved->Owner == nullptr) { p->_Resolved = _Resolved; }
   p->_IsWrittenOnSelf = _IsWrittenOnSelf;
   return p;
 }
@@ -128,10 +128,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage7_AnalyseSe
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The member is looked up here, in the scope the access is
   // analysed in, and reused from now on ("_Resolve").
-  if (Lhs->To<TypeAst>() != nullptr) {
-    _Resolved = Nullopt;
-    _AnalyseTypeMember(sm, meta);
-  }
+  if (Lhs->To<TypeAst>() != nullptr) { _AnalyseTypeMember(sm, meta); }
   else { _AnalyseNsMember(sm, meta); }
 }
 
@@ -141,7 +138,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
   using member_lookup::MemberAccessForm;
 
   // The member exists on the type, or on the type it forwards to.
-  const auto [owner, member, _] = _Resolve(sm);
+  const auto [owner, member, _] = meta.Facts->Members.Set(*this, _LookUp(sm));
   if (member == nullptr) {
     member_lookup::RaiseMemberNotFound(
       *owner, TypeRef::Of(*Lhs->As<TypeAst>(), *sm.CurrentScope), *Name, MemberAccessForm::Static,
@@ -197,7 +194,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember
   // A constant or a namespace of the namespace's own: "ns::x"
   // reaches nothing its parents declare, so neither does a
   // suggestion.
-  const auto [_, member, ns_scope] = _Resolve(sm);
+  const auto [_, member, ns_scope] = meta.Facts->Members.Set(*this, _LookUp(sm));
   if (member == nullptr and not ns_scope->HasNsSymbol(FromPtr(Name.get()), true)) {
     member_lookup::RaiseMissingIdentifierAndClosestOptions(
       *Name, ns_scope->GetAllVarSymbols(true), ns_scope->GetAllNsSymbols(true));
@@ -232,7 +229,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   // namespaced function) named as a value is its "$" mock's
   // constant, the "{fn, env}" pair, and without one there is
   // nothing to load.
-  const auto [owner, var_sym, _] = _Resolve(sm);
+  const auto [owner, var_sym, _] = _Resolve(sm, meta);
   if (var_sym->LlvmInfo->Alloca != nullptr) {
     return codegen::LoadGlobalConstant(
       *var_sym->LlvmInfo, owner != nullptr ? "load.static_type_member" : "load.static_ns_member",
@@ -266,7 +263,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::EvaluateCompTime
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Handle accessing a symbol on a type.
-  const auto [owner, sym, _] = _Resolve(sm);
+  const auto [owner, sym, _] = _Resolve(sm, meta);
   if (owner != nullptr) {
     if (const auto owner_id = NameTypeIdOf(*owner); IsClosedTypeId(owner_id)) {
       if (const auto read = comp_generics::FindCompMemberId(owner_id, Name->NameId()); read != nullptr) {
@@ -287,10 +284,10 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::EvaluateCompTime
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferType(
-  ScopeManager &sm, CompilerMetaData &) -> Shared<TypeAst> {
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   //
   IMPORT_UTILS;
-  const auto [owner, sym, where] = _Resolve(sm);
+  const auto [owner, sym, where] = _Resolve(sm, meta);
 
   // A method's "$" mock is declared in its "sup" block, so it is
   // named as a nested type of the owner: "main::A::$Method". There
@@ -319,7 +316,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferTypeRef(
   // names; a method's "$" mock is named as a nested type of the owner ("InferType"). A namespace member is read in
   // its namespace.
   IMPORT_UTILS;
-  const auto [owner, sym, where] = _Resolve(sm);
+  const auto [owner, sym, where] = _Resolve(sm, meta);
   if (owner != nullptr and sym->Kind == VariableKind::FnMock and sym->Type->IsTypeIdentifier()) {
     return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope);
   }
@@ -327,30 +324,35 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferTypeRef(
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_Resolve(
-  ScopeManager const &sm) -> ResolvedMember const& {
+  ScopeManager const &sm, CompilerMetaData const &meta) -> ResolvedMember {
+  const auto found = meta.Facts->Members.Find(*this);
+  return found.has_value() ? *found : _LookUp(sm);
+}
+
+auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_LookUp(
+  ScopeManager const &sm) const -> ResolvedMember {
   //
   IMPORT_UTILS;
   using member_lookup::MemberAccessForm;
-  if (_Resolved.has_value()) { return *_Resolved; }
 
   // A namespace's own constant.
   auto const *const lhs_as_type = Lhs->To<TypeAst>();
   if (lhs_as_type == nullptr) {
-    return _Resolved.emplace(member_lookup::MemberOfNs(*sm.CurrentScope->FindNsScope(*Lhs), *Name));
+    return member_lookup::MemberOfNs(*sm.CurrentScope->FindNsScope(*Lhs), *Name);
   }
 
   // A type's member as "::" reaches it, else the forwarded-to type's.
   auto &owner = *sm.CurrentScope->FindTypeSymbol(FromPtr(lhs_as_type));
-  _Resolved = member_lookup::MemberOfType(owner, *Name, MemberAccessForm::Static);
-  if (_Resolved->Member == nullptr) {
+  const auto own = member_lookup::MemberOfType(owner, *Name, MemberAccessForm::Static);
+  if (own.Member == nullptr) {
     const auto lhs_ref = TypeRef::Of(*lhs_as_type, *sm.CurrentScope);
     auto *const fwd = marker_sups::FwdTargetOf(marker_sups::FindFwdSups(lhs_ref, *sm.CurrentScope).first).Symbol;
     if (fwd != nullptr and fwd->LinkedScope != nullptr) {
       const auto via_fwd = member_lookup::MemberOfType(*fwd, *Name, MemberAccessForm::Static);
-      if (via_fwd.Member != nullptr) { _Resolved = via_fwd; }
+      if (via_fwd.Member != nullptr) { return via_fwd; }
     }
   }
-  return *_Resolved;
+  return own;
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::ExprParts() const -> Vec<IdentifierAst*> {

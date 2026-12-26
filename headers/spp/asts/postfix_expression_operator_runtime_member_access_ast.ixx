@@ -84,13 +84,10 @@ private:
   /// and code generation both defer to it.
   Shared<PostfixExpressionAst> _MappedFwd;
 
-  /// What a named access names ("_Resolve"): not set for a forwarded
-  /// one, nor for ".0". Not cloned: a copy resolves for itself.
-  Opt<ResolvedMember> _Resolved;
-
-  /// The named member, looked up once: Stage 7 sets it in its own
-  /// scope, and anything asking before then resolves it here.
-  auto _Resolve(ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember const&;
+  /// What stage 7 found a named access to name ("BodyFacts::Members");
+  /// asked before then, it is looked up from "sm".
+  SPP_ATTR_NODISCARD auto _Resolve(
+    ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember;
 
   /// Stage 7 for an element read ("t.0"): the lhs is a tuple or an
   /// array, and the index within its bounds.

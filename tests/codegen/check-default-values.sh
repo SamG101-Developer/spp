@@ -8,7 +8,8 @@
 #     make a temporary (a comparison chain), taken by more than one caller;
 #   - is run by each call taking it, which drops its locals once, before the
 #     callee's body, and a value written over where it is;
-#   - reads its names where it is written, not in the caller;
+#   - reads its names where it is written, not in the caller, in another module
+#     too, where a name relative to its own ("consts::seven") means nothing;
 #   - names the callee's own generics, in a scope or a closure too.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-default-values.sh [path/to/spp]
@@ -18,6 +19,21 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" "$@"
 
 dir="${WORK}/defaults"
 new_project "${dir}"
+mkdir "${dir}/src/other"
+cat > "${dir}/src/other/consts.spp" <<'EOF'
+!public cmp seven: S32 = 7
+!public cls P { }
+sup P {
+    !public cmp nine: S32 = 9
+    !public fun two() -> S32 { ret 2 }
+}
+EOF
+cat > "${dir}/src/other/user.spp" <<'EOF'
+!public fun constant(a: S32 = consts::seven) -> S32 { ret a }
+!public fun generic[T](x: T, a: S32 = consts::seven, b: S32 = consts::P::nine) -> S32 { ret a + b }
+!public fun method(a: S32 = consts::seven + consts::P::two()) -> S32 { ret a }
+!public cls Q { !public a: S32 = consts::seven }
+EOF
 cat > "${dir}/src/main.spp" <<'EOF'
 fun show(n: S32) -> Void {
     let s = Str::from(n)
@@ -116,10 +132,15 @@ fun main() -> Void {
     loop i in std::range::Range[S32]::between(0_s32, 2_s32) { block() }
     show(x)
     show(y)
+    show(other::user::constant())
+    show(other::user::generic(true))
+    show(other::user::method())
+    let r = other::user::Q()
+    show(r.a)
 }
 EOF
 
-want="10 10 11 12 13 14 15 15 16 10 15 20 21 22 20 21 22 25 26 27 28 29 30 27 28 29 30 30 32 33 33 33 41 41 10 10 99 98"
+want="10 10 11 12 13 14 15 15 16 10 15 20 21 22 20 21 22 25 26 27 28 29 30 27 28 29 30 30 32 33 33 33 41 41 10 10 99 98 7 16 9 7"
 if build_project "defaults" "${dir}" dev; then
     run_exe "${EXE}" "${dir}/run.log"
     got="$(tr -d '\r' < "${dir}/run.log" | xargs)"

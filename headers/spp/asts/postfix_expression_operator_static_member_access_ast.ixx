@@ -71,17 +71,14 @@ private:
   bool _IsCalleeOfFold = false;
   bool _IsWrittenOnSelf = false;
 
-  /// What the access names ("_Resolve"). A copy keeps a namespace's
-  /// member, as the left-hand side may be relative to where it was
-  /// written (a parameter default, copied to a call site); a type's
-  /// is looked up again, where the copy is.
-  Opt<ResolvedMember> _Resolved;
+  /// Look the name up from "sm": a type's member as "::" reaches
+  /// it, or failing that, the forwarded-to type's; a namespace's own.
+  SPP_ATTR_NODISCARD auto _LookUp(ScopeManager const &sm) const -> ResolvedMember;
 
-  /// Look the name up once, from "sm": a type's member as "::"
-  /// reaches it, or failing that, the forwarded-to type's; a
-  /// namespace's own. Stage 7 resolves a type's again in its own
-  /// scope; every later read reuses it.
-  auto _Resolve(ScopeManager const &sm) -> ResolvedMember const&;
+  /// What stage 7 found the access to name ("BodyFacts::Members");
+  /// asked before then, it is looked up from "sm".
+  SPP_ATTR_NODISCARD auto _Resolve(
+    ScopeManager const &sm, CompilerMetaData const &meta) -> ResolvedMember;
 
   /// Stage 7 with a type on the left ("T::x"): a method or a
   /// constant of it, or of the type it forwards to, visible here.

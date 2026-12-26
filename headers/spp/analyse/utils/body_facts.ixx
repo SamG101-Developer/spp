@@ -4,6 +4,7 @@ module;
 export module spp.analyse.utils.body_facts;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.type_join;
 import spp.asts.ast;
 import spp.asts.convention_ast;
@@ -232,6 +233,10 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   FactTable<LogicalDrops> Logicals;
   FactTable<LoopDrops> Loops;
   FactTable<ResolvedCase> Matches;
+
+  /// What a member access names, "." or "::": none for a forwarded one,
+  /// whose rewritten access has its own, nor for ".0".
+  FactTable<member_lookup::ResolvedMember> Members;
 
   /// What a closure drops at its end, and a fold after its calls.
   FactTable<Vec<drop_utils::OwnedValue>> Ends;

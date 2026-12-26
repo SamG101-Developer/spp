@@ -215,7 +215,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   }
 
   // The member, as "." reaches it, for every later read.
-  _Resolved = member_lookup::MemberOfType(*owner, *Name, MemberAccessForm::Runtime);
+  meta.Facts->Members.Set(*this, member_lookup::MemberOfType(*owner, *Name, MemberAccessForm::Runtime));
 
   // A method, visible through any block declaring it (not checked
   // for a lowering's own access).
@@ -418,18 +418,19 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
 
   // Read where the field is declared for this instance: its
   // owner's scope, which binds the parameters its type names.
-  auto const &resolved = _Resolve(sm, meta);
+  const auto resolved = _Resolve(sm, meta);
   return resolved.Member->TypeRefIn(*resolved.Where);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_Resolve(
-  ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember const& {
+  ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember {
   //
   IMPORT_UTILS;
-  if (_Resolved.has_value()) { return *_Resolved; }
+  const auto found = meta.Facts->Members.Find(*this);
+  if (found.has_value()) { return *found; }
   const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-  return _Resolved.emplace(member_lookup::MemberOfType(
-    *type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope), *Name, member_lookup::MemberAccessForm::Runtime));
+  return member_lookup::MemberOfType(
+    *type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope), *Name, member_lookup::MemberAccessForm::Runtime);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::GetFwdReceiver() const -> PostfixExpressionAst* {
