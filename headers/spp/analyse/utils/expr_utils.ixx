@@ -99,7 +99,8 @@ namespace spp::analyse::utils::expr_utils {
   /// it is analysed: a "case" (through a block's final member)
   /// then lets its branches disagree on type, so a value in one is
   /// reported as discarded ("DiscardValue"), not as a
-  /// type mismatch with the others.
+  /// type mismatch with the others, and a loop takes no value from
+  /// its "exit"s (E142).
   SPP_EXP_FUN auto MarkValueDiscarded(
     Ast &member) -> void;
 

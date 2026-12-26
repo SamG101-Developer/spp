@@ -77,6 +77,7 @@ auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(ElseBlock));
   cloned->EndsWithLoop = EndsWithLoop;
   cloned->LoweredFrom = LoweredFrom;
+  cloned->ValueDiscarded = ValueDiscarded;
   return cloned;
 }
 
@@ -146,15 +147,19 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   auto const &agreed = meta.Facts->Exits.Set(*this, join.Solve());
   join.InstantiateFnValues(agreed, sm, meta);
 
+  // An "exit" is only given a value to hand it to whatever takes the
+  // loop's, so one in a loop nothing takes the value of is a mistake.
+  auto const &written = LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this);
+  const auto gives_value = agreed.GivesValue(*sm.CurrentScope);
+  RaiseIf<SppLoopUnusedValueError>(ValueDiscarded and gives_value, ERR_ARGS(written, *agreed.FirstSite));
+
   // A condition other than "true" can end the loop without an
   // "exit", and then the "else" is its value: one with a value from
   // its "exit"s needs one (as a "case" does), and one with none is
   // "Void", which its "else" must be too.
   if (_CondIsTrue()) { return; }
   if (ElseBlock == nullptr) {
-    RaiseIf<SppLoopMissingElseError>(
-      agreed.GivesValue(*sm.CurrentScope),
-      ERR_ARGS(LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this), *agreed.FirstSite));
+    RaiseIf<SppLoopMissingElseError>(gives_value, ERR_ARGS(written, *agreed.FirstSite));
   }
   else if (agreed.Type == nullptr) {
     const auto void_type = generate::common_types_precompiled::VoidAt(PosStart());

@@ -99,6 +99,7 @@ auto spp::asts::LoopIterableExpressionAst::Clone() const -> Unique<Ast> {
   ast->_TransformedFlagLet = AstClone(_TransformedFlagLet);
   ast->_TransformedLoop = AstClone(_TransformedLoop);
   ast->_IterablePosEnd = _IterablePosEnd;
+  ast->ValueDiscarded = ValueDiscarded;
   return ast;
 }
 
@@ -216,6 +217,7 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   loop_new->Body->Members.emplace_back(std::move(resume_let));
   loop_new->Body->Members.emplace_back(std::move(case_expr));
   loop_new->LoweredFrom = this;
+  loop_new->ValueDiscarded = ValueDiscarded;
   _TransformedLoop = std::move(loop_new);
 
   // The iterator is dropped on every way out of the loop, and

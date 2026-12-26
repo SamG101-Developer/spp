@@ -32,6 +32,7 @@ import spp.asts.let_statement_initialized_ast;
 import spp.asts.literal_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
+import spp.asts.loop_expression_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
@@ -60,6 +61,7 @@ use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, InnerScopeExpressionAst);
 use_alias(spp::asts, LetStatementInitializedAst);
+use_alias(spp::asts, LoopExpressionAst);
 use_alias(spp::asts, PostfixExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
@@ -180,6 +182,10 @@ auto spp::analyse::utils::expr_utils::MarkValueDiscarded(
   // its final statement.
   if (auto *const case_expr = member.To<CaseExpressionAst>()) {
     case_expr->ValueDiscarded = true;
+    return;
+  }
+  if (auto *const loop = member.To<LoopExpressionAst>()) {
+    loop->ValueDiscarded = true;
     return;
   }
   if (auto *const block = member.To<InnerScopeExpressionAst>(); block != nullptr) {

@@ -107,6 +107,7 @@ LocalVariableSingleIdentifierAst._Symbol S
 LogicalExpressionAst._FoldTemps L
 LoopConditionalExpressionAst.EndsWithLoop L
 LoopConditionalExpressionAst.LoweredFrom L
+LoopExpressionAst.ValueDiscarded U
 LoopIterableExpressionAst._IterablePosEnd O
 LoopIterableExpressionAst._TransformedFlagLet L
 LoopIterableExpressionAst._TransformedLet L

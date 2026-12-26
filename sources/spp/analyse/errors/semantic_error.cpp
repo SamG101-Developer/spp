@@ -1764,6 +1764,18 @@ spp::analyse::errors::SppLoopMissingElseError::SppLoopMissingElseError(
     INLINE_HELP("exit") + ".");
 }
 
+spp::analyse::errors::SppLoopUnusedValueError::SppLoopUnusedValueError(
+  Ast const &loop, Ast const &exit_value) {
+  AddHeader(142, "Loop Unused Value Error");
+  AddCtxForErr(loop, "Nothing takes this loop's value");
+  AddErr(exit_value, "Loop value given here");
+  AddFooter(
+    "The value after an " + INLINE_NOTE("exit") + " is the value of the loop, which is written here as a statement, "
+    "so the value goes nowhere.",
+    "Write " + INLINE_HELP("exit") + " with no value, or take the loop's value with a " +
+    INLINE_HELP("let") + ".");
+}
+
 spp::analyse::errors::SppCfgUnknownKeyError::SppCfgUnknownKeyError(
   Ast const &arg, const StrView key) {
   AddHeader(118, "Cfg Unknown Key Error");

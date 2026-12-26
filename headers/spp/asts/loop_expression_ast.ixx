@@ -27,6 +27,10 @@ SPP_EXP_CLS struct spp::asts::LoopExpressionAst : PrimaryExpressionAst {
   /// rather than an "exit".
   Unique<LoopElseStatementAst> ElseBlock;
 
+  /// Set when nothing takes this loop's value, as a "case"'s
+  /// ("expr_utils::MarkValueDiscarded"): its "exit"s give none.
+  bool ValueDiscarded = false;
+
   LoopExpressionAst(
     decltype(TokLoop) &&tok_loop,
     decltype(Body) &&body,

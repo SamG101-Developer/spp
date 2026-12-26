@@ -101,7 +101,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   LoopConditionBooleanAst,
   test_invalid_value_loop_statement_without_else,
-  SppLoopMissingElseError, R"(
+  SppLoopUnusedValueError, R"(
   fun f() -> Void {
     let mut i = 0_u32
     loop i < 10_u32 {
@@ -131,11 +131,11 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// A loop giving values needs an "else" wherever it stands (N14.15), so one in a discarded "case" does.
+// A value given to a loop nothing takes the value of is a mistake (E142), whether or not the loop could give one.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   LoopConditionBooleanAst,
   test_invalid_value_loop_in_a_discarded_case_without_else,
-  SppLoopMissingElseError, R"(
+  SppLoopUnusedValueError, R"(
   fun f(a: Bool) -> Void {
     let mut i = 0_u32
     case a {
@@ -155,5 +155,69 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let mut a = true
     loop a { a = false } else { 5 }
     let z = 1
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopConditionBooleanAst,
+  test_invalid_unused_loop_value_with_else,
+  SppLoopUnusedValueError, R"(
+  fun f() -> Void {
+    let mut a = true
+    loop a {
+      a = false
+      exit 1
+    } else { 2 }
+    let z = 1
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopConditionBooleanAst,
+  test_invalid_unused_loop_true_value,
+  SppLoopUnusedValueError, R"(
+  fun f() -> Void {
+    loop true { exit 5 }
+    let z = 1
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopConditionBooleanAst,
+  test_invalid_unused_loop_value_as_a_final_statement,
+  SppLoopUnusedValueError, R"(
+  fun f() -> Void {
+    loop true { exit 5 }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopConditionBooleanAst,
+  test_invalid_unused_outer_loop_value,
+  SppLoopUnusedValueError, R"(
+  fun f() -> Void {
+    loop true {
+      loop true { exit exit 5 }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  LoopConditionBooleanAst,
+  test_valid_used_loop_values_and_bare_exits, R"(
+  fun g() -> S32 {
+    let x = loop true {
+      loop true { exit exit 5 }
+    }
+    ret x
+  }
+
+  fun f(a: Bool) -> Void {
+    let y = { loop true { exit 5 } }
+    let z = case a { loop true { exit 1 } } else { 2 }
+    let c = || { loop true { exit 3 } }
+    loop true { exit }
+    loop a { exit } else { }
+    loop true { exit }
   }
 )");

@@ -132,6 +132,7 @@ use(spp::analyse::errors, struct SppDefaultValueNamesParameterError);
 use(spp::analyse::errors, struct SppPatternGuardMovesValueError);
 use(spp::analyse::errors, struct SppDiscardedValueError);
 use(spp::analyse::errors, struct SppLoopMissingElseError);
+use(spp::analyse::errors, struct SppLoopUnusedValueError);
 use(spp::analyse::errors, struct SppCfgUnknownKeyError);
 use(spp::analyse::errors, struct SppCfgInvalidValueError);
 use(spp::analyse::errors, struct SppFfiPackageNotOwnedError);
@@ -859,6 +860,10 @@ SPP_EXP_CLS struct spp::analyse::errors::SppFeatureNotYetSupportedError final : 
 
 SPP_EXP_CLS struct spp::analyse::errors::SppLoopMissingElseError final : SemanticError {
   explicit SppLoopMissingElseError(Ast const &loop, Ast const &exit_value);
+};
+
+SPP_EXP_CLS struct spp::analyse::errors::SppLoopUnusedValueError final : SemanticError {
+  explicit SppLoopUnusedValueError(Ast const &loop, Ast const &exit_value);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppCfgUnknownKeyError final : SemanticError {
