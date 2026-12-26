@@ -82,7 +82,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Clone() const -> Unique<Ast> 
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  _CloneInto(*c);
+  c->_FromCasePattern = _FromCasePattern;
   return c;
 }
 
@@ -158,10 +158,8 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
       : same_type) and not conv_only_mismatch,
     ERR_ARGS(*val, *val_type, *type, *type));
 
-  // Only 1 "multi-skip" allowed in a destructure, and it cannot be bound. A clone being analysed again starts its
-  // "let"s afresh.
+  // Only 1 "multi-skip" allowed in a destructure, and it cannot be bound.
   const auto rest = destructure_utils::SingleRest(*this, Elems);
-  _NewAsts.clear();
   RaiseIf<SppVariableObjectDestructureWithBoundRestPatternError>(
     rest != nullptr and rest->Binding != nullptr,
     ERR_ARGS(*this, *rest));
@@ -174,14 +172,15 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
 
   // Bind the value to a hidden temporary, and index that from every element, so the value is analysed and evaluated
   // once for the whole pattern.
-  auto effective_val = destructure_utils::MaterializeDestructureValue(*val, val_type, _TmpName, sm, meta);
+  auto &expanded = meta.Facts->Destructures.Set(*this, {});
+  auto effective_val = destructure_utils::MaterializeDestructureValue(*val, val_type, expanded, sm, meta);
 
   // Handle nested flow typing, like seen in the case pattern handler for object destructure. This narrows whatever the
   // elements index, so it is layered on top of the temporary rather than on the value.
   if (_FromCasePattern and not conv_only_mismatch and not same_type) {
     const auto uid_name = MakeShared<IdentifierAst>(PosStart(), Uid());
-    _CondLet = MakeLet(uid_name, AstClone(effective_val));
-    _CondLet->Stage7_AnalyseSemantics(sm, meta);
+    expanded.Narrowing = MakeLet(uid_name, AstClone(effective_val));
+    expanded.Narrowing->Stage7_AnalyseSemantics(sm, meta);
     auto subject = sm.CurrentScope->FindVarSymbol(FromPtr(uid_name.get()))->SharedFromThis<VariableSymbol>();
 
     // The copy names the value it narrows, which keeps owning it: a view of that value ("regions::IsView"), and the
@@ -200,7 +199,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
     if (addressable and type_predicates::IsTypeVariant(val_ref, *sm.CurrentScope)) {
       flow.Narrowed->ViewSteps.emplace_back(type_members::VariantMemberStep(type_ref));
     }
-    _CondLet->Var->As<LocalVariableSingleIdentifierAst>()->Narrow(flow.Narrowed, *sm.CurrentScope);
+    expanded.Narrowing->Var->As<LocalVariableSingleIdentifierAst>()->Narrow(flow.Narrowed, *sm.CurrentScope);
     effective_val = uid_name.get();
   }
 
@@ -218,8 +217,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
     if (var == nullptr) { continue; }
     auto field = MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, AstClone(name));
     destructure_utils::AddElementLet(
-      std::move(var), MakeUnique<PostfixExpressionAst>(AstClone(effective_val), std::move(field)), _FromCasePattern,
-      _NewAsts, sm, meta);
+      std::move(var), MakeUnique<PostfixExpressionAst>(AstClone(effective_val), std::move(field)), expanded, sm, meta);
   }
 }
 

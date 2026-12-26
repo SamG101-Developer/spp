@@ -45,6 +45,8 @@ SPP_EXP_CLS struct spp::asts::LocalVariableAst : Ast {
 
   auto MarkFromCasePattern() -> void;
 
+  SPP_ATTR_NODISCARD auto IsFromCasePattern() const -> bool;
+
   /// Generate the binding from "init": its storage, its value, and the names it declares. A name and a destructure
   /// bind; any other element (a skip, a literal part) binds nothing. The generic stage is not used for a binding,
   /// which has nothing to generate without its "init".

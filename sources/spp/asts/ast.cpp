@@ -118,7 +118,7 @@ auto spp::asts::Ast::Stage8_CheckMemory(
   const auto lowered = meta.Facts->Lowered.Find(*this);
   if (not lowered) { return; }
   for (auto const &let : lowered->First) { let->Stage8_CheckMemory(sm, meta); }
-  lowered->Node->Stage8_CheckMemory(sm, meta);
+  if (lowered->Node != nullptr) { lowered->Node->Stage8_CheckMemory(sm, meta); }
 }
 
 auto spp::asts::Ast::Stage11_CodeGen(
@@ -126,14 +126,14 @@ auto spp::asts::Ast::Stage11_CodeGen(
   const auto lowered = meta.Facts->Lowered.Find(*this);
   if (not lowered) { return nullptr; }
   for (auto const &let : lowered->First) { let->Stage11_CodeGen(sm, meta, ctx); }
-  return lowered->Node->Stage11_CodeGen(sm, meta, ctx);
+  return lowered->Node != nullptr ? lowered->Node->Stage11_CodeGen(sm, meta, ctx) : nullptr;
 }
 
 auto spp::asts::Ast::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
     for (auto const &let : lowered->First) { let->EvaluateCompTime(sm, meta); }
-    lowered->Node->EvaluateCompTime(sm, meta);
+    if (lowered->Node != nullptr) { lowered->Node->EvaluateCompTime(sm, meta); }
     return;
   }
 

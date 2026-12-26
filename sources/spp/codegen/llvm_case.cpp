@@ -5,7 +5,6 @@ module spp.codegen.llvm_case;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.pattern_solver;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -145,23 +144,23 @@ auto spp::codegen::EmitPatternChecks(
 }
 
 auto spp::codegen::EmitDestructureTemp(
-  Shared<asts::IdentifierAst> const &tmp_name, llvm::Value *llvm_subject, Opt<asts::ExpressionAst&> value,
+  Shared<analyse::scopes::VariableSymbol> const &temp, llvm::Value *llvm_subject, Opt<asts::ExpressionAst&> value,
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void {
   // Give the temporary its own stack slot.
-  const auto sym = &analyse::utils::destructure_utils::DeclareDestructureTemp(*tmp_name, sm);
+  sm.CurrentScope->DeclareLetBinding(temp);
 
   const auto llvm_type = GetLlvmTypeOf(
-    sym->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx);
+    temp->TypeRefIn(*sm.CurrentScope).WithoutConvention(), ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
   const auto alloca = LlvmEntryAlloca(
     llvm_type, "destructure.alloca", ctx);
-  sym->LlvmInfo->Alloca = alloca;
+  temp->LlvmInfo->Alloca = alloca;
 
   // Generate the value exactly once, into the temporary. The
   // expanded "let" statements then index the temporary.
   const auto _meta_guard = MetaGuard(meta);
-  meta.AssignmentTarget = tmp_name;
+  meta.AssignmentTarget = temp->Name;
   const auto llvm_val = llvm_subject != nullptr
     ? llvm_subject
     : value->Stage11_CodeGen(sm, meta, ctx);

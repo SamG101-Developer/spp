@@ -29,11 +29,14 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
   a new expression that forgets it compiles, and is an ICE when asked its type.
   One that needs its own part of a stage overrides that stage alone (`.res` its type, `~` its type before stage 7) and
   calls the default for the rest. A clone keeps its node's id, so an operand as written finds its lowered copy's facts.
+- **A `case` pattern** is lowered to its `let` with no node (`LoweredNode::Node` null), or for `== x` to the comparison.
+  A destructure is not in `Lowered`: the later stages work between and after its `let`s, so it has `Destructures`.
 - **A node made at codegen** has no fact unless it is given one (`fn_impls::YieldWith`).
 
 **Why:** a fact on the node has to be copied by hand in `Clone()`, and which ones are has drifted
 ([[ast-clone-carries-cached-analysis]]). The plan is `ast-analysis-separation` (local, phases C on move the rest).
 
-**How to apply:** a new result is a struct and a table in `body_facts.ixx`, not a member. Build the value whole,
-then `Set` it: a nested node's `Set` in between moves the table's entries. Do not keep an `Of` reference across a `Set`.
+**How to apply:** a new result is a struct and a table in `body_facts.ixx`, not a member. A
+reference from `Set` or `Of` outlives other nodes' `Set`s, as each fact is held on its own, so a fact can be filled in
+while nested nodes are analysed (`Destructures`). A second `Set` for the same node overwrites it in place.
 `.tools/ast-state.txt` fails a commit that adds a member to a node instead.

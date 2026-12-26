@@ -53,20 +53,6 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureAst : LocalVariableAst {
   SPP_ATTR_NODISCARD auto ExtractName() const -> Shared<IdentifierAst> override;
 
 protected:
-  /// The "let" per element, made at stage 7.
-  Vec<Unique<LetStatementInitializedAst>> _NewAsts;
-
-  /// The hidden temporary the value is bound to, unless it is a place.
-  Shared<IdentifierAst> _TmpName;
-
-  /// An object pattern from a "case" narrowing the value to the type
-  /// it names: the "let" binding a view of the value, which is
-  /// narrowed ("BodyFacts::Narrowed"). Null otherwise.
-  Unique<LetStatementInitializedAst> _CondLet;
-
-  /// Copy what stage 7 made, and the case-pattern mark, onto a clone.
-  auto _CloneInto(LocalVariableDestructureAst &clone) const -> void;
-
   /// Text of the pattern: its tokens around its elements.
   SPP_ATTR_NODISCARD auto _PatternString() const -> Str;
 };

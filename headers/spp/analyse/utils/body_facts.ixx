@@ -233,7 +233,8 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedClosure {
 
 /// What a node written as another was lowered to in stage 7.
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::LoweredNode {
-  /// The other node, analysed ("a.index_ref(i)" for "a[i]").
+  /// The other node, analysed ("a.index_ref(i)" for "a[i]"). Null for a
+  /// destructuring "case" pattern, which is its "let" alone.
   Shared<asts::ExpressionAst> Node;
 
   /// The hidden "let"s run before it, in order: each holds an operand it
@@ -297,6 +298,9 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// into to declare: an "and"'s right operand, a body
   /// ("expr_utils::BoundWhenTrue").
   FactTable<Vec<Shared<scopes::VariableSymbol>>> Bound;
+
+  /// What a destructure expands to.
+  FactTable<destructure_utils::ExpandedDestructure> Destructures;
 
   /// The subject an object pattern narrows, and it narrowed.
   FactTable<destructure_utils::NarrowedSubject> Narrowed;

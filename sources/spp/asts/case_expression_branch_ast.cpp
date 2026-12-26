@@ -82,17 +82,12 @@ auto spp::asts::CaseExpressionBranchAst::PosEnd() const -> std::size_t {
 }
 
 auto spp::asts::CaseExpressionBranchAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, carrying over the
-  // comparisons stage 7 built: a clone taken after it (a
-  // "case" as a method's receiver, passed on as "self") is
-  // generated without being analysed again.
-  auto cloned = MakeUnique<CaseExpressionBranchAst>(
+  // Clone all the members of the ast.
+  return MakeUnique<CaseExpressionBranchAst>(
     AstClone(Op),
     AstCloneVec(Patterns),
     AstClone(Guard),
     AstClone(Body));
-  cloned->_MappedPatFns = AstCloneVec(_MappedPatFns);
-  return cloned;
 }
 
 auto spp::asts::CaseExpressionBranchAst::ToString() const -> Str {
@@ -119,8 +114,7 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
   // the condition is not evaluated again) and the operand, which it
   // borrows as any comparison does ("Eq::eq(&self, that: &Rhs)"): that
   // is what is analysed, checked and generated, not the operand alone.
-  _MappedPatFns = Vec<Unique<BinaryExpressionAst>>(Patterns.size());
-  for (auto const &[i, p] : Patterns | genex::views::enumerate) {
+  for (auto const &p : Patterns) {
     const auto pe = ComparesSubject() ? p->To<CasePatternVariantExpressionAst>() : nullptr;
     if (pe == nullptr) {
       p->Stage7_AnalyseSemantics(sm, meta);
@@ -128,8 +122,9 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
     }
     common_errors::RequirePrimary(*pe->Expr, sm);
     auto subject = MakeUnique<IdentifierAst>(meta.CaseCondition->PosStart(), pattern_solver::SubjectValueName());
-    _MappedPatFns[i] = MakeUnique<BinaryExpressionAst>(std::move(subject), AstClone(Op), AstClone(pe->Expr));
-    _MappedPatFns[i]->Stage7_AnalyseSemantics(sm, meta);
+    const auto comparison = MakeShared<BinaryExpressionAst>(std::move(subject), AstClone(Op), AstClone(pe->Expr));
+    meta.Facts->Lowered.Set(*pe, {comparison});
+    comparison->Stage7_AnalyseSemantics(sm, meta);
   }
 
   // Analyse the guard and body: what the guard bound where it is true
@@ -149,10 +144,7 @@ auto spp::asts::CaseExpressionBranchAst::CheckMemory(
   // lead to (what the branch does with the "case" subject),
   // then the body.
   IMPORT_UTILS;
-  for (auto const &[i, p] : Patterns | genex::views::enumerate) {
-    if (_MappedPatFns[i] != nullptr) { _MappedPatFns[i]->Stage8_CheckMemory(sm, meta); }
-    else { p->Stage8_CheckMemory(sm, meta); }
-  }
+  for (auto const &p : Patterns) { p->Stage8_CheckMemory(sm, meta); }
   auto checked = Checked();
   auto drops = body_facts::BranchDrops();
   if (Guard) {
@@ -319,19 +311,16 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateMatch(
   // if this branch should be taken, at compile-time.
   const auto _scope_guard = sm.Enter(*this);
   const auto tests_condition_directly = TestsConditionDirectly();
-  SPP_ASSERT(_MappedPatFns.size() == Patterns.size());
   for (auto const &[i, pattern] : Patterns | genex::views::enumerate) {
     auto *tested = tests_condition_directly
       ? static_cast<Ast*>(meta.CaseCondition)
-      : _MappedPatFns[i] != nullptr
-      ? static_cast<Ast*>(_MappedPatFns[i].get())
       : static_cast<Ast*>(pattern.get());
 
     // Determine if this branch is not a match (false): the checks
     // the plan says the pattern makes, before the pattern binds
     // anything (a binding reads a payload only its tag says is
     // there), and then the pattern itself.
-    const auto checks_hold = tested != pattern.get()
+    const auto checks_hold = tests_condition_directly
       or case_utils::ResolvePatternChecks(plan, tests.Checks[i], sm, meta);
     if (checks_hold) { tested->EvaluateCompTime(sm, meta); }
     const auto cmp_pat_bool = checks_hold and meta.CompTimeResult != nullptr
@@ -385,7 +374,7 @@ auto spp::asts::CaseExpressionBranchAst::Diverges(
 auto spp::asts::CaseExpressionBranchAst::_LazyBindingPattern(
   BranchPlan const &tests) const -> CasePatternVariantAst* {
   // One destructure of a borrowed member, which this branch tests alone: anything else binds eagerly.
-  if (Patterns.size() != 1 or _MappedPatFns[0] != nullptr or tests.Checks[0].empty()) { return nullptr; }
+  if (Patterns.size() != 1 or tests.Checks[0].empty()) { return nullptr; }
   auto const *const object = Patterns[0]->To<CasePatternVariantDestructureObjectAst>();
   return object != nullptr and object->Type->GetConvention() != nullptr ? Patterns[0].get() : nullptr;
 }
@@ -401,11 +390,7 @@ auto spp::asts::CaseExpressionBranchAst::_CodegenCombinePatterns(
   // pattern codegen (its bindings) and then the checks the plan says
   // it makes (tags, literals).
   IMPORT_UTILS;
-  SPP_ASSERT(_MappedPatFns.size() == Patterns.size());
   const auto codegen_pattern = [&](const std::size_t i) -> llvm::Value* {
-    if (_MappedPatFns[i] != nullptr) {
-      return _MappedPatFns[i]->Stage11_CodeGen(sm, meta, ctx);
-    }
     const auto shape = Patterns[i]->Stage11_CodeGen(sm, meta, ctx);
     if (tests.Checks[i].empty()) { return shape; }
     const auto checks = codegen::EmitPatternChecks(plan, tests.Checks[i], sm, meta, ctx);

@@ -8,8 +8,6 @@ CaseExpressionAst.LoweredFromIsExpr L
 CaseExpressionAst.ValueDiscarded U
 CaseExpressionAst._Subject L
 CaseExpressionAst._SubjectLet L
-CaseExpressionBranchAst._MappedPatFns L
-CasePatternVariantDestructureAst._MappedLet L
 ClassAttributeAst.Type D
 ClassAttributeAst._Default L
 ClassPrototypeAst.ConvAnnotation D
@@ -90,9 +88,6 @@ IntegerLiteralAst.Type K
 IntegerLiteralAst._ApVal K
 LetStatementUninitializedAst.DeclaresParameter L
 LocalVariableAst._FromCasePattern L
-LocalVariableDestructureAst._CondLet L
-LocalVariableDestructureAst._NewAsts L
-LocalVariableDestructureAst._TmpName L
 LocalVariableSingleIdentifierAst.DeclareIn S
 LocalVariableSingleIdentifierAst._Symbol S
 LoopConditionalExpressionAst.EndsWithLoop L

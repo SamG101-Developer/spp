@@ -45,4 +45,8 @@ auto spp::asts::LocalVariableAst::MarkFromCasePattern() -> void {
   _FromCasePattern = true;
 }
 
+auto spp::asts::LocalVariableAst::IsFromCasePattern() const -> bool {
+  return _FromCasePattern;
+}
+
 SPP_MOD_END

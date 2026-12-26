@@ -115,11 +115,6 @@ private:
     llvm::BasicBlock *next_bb, ScopeManager &sm, CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::BasicBlock*;
 
-  /// Save the generated combined pattern expressions for
-  /// codegen, without re-walking asts and scopes, which messes
-  /// up the scope manager's alignment.
-  Vec<Unique<BinaryExpressionAst>> _MappedPatFns;
-
   /// The pattern this branch binds only once its tags are checked: a
   /// single destructure of a borrowed member ("is &T(..)"), whose
   /// payload is a pointer that is null in another member. None when

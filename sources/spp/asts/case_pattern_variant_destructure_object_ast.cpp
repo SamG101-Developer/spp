@@ -84,13 +84,11 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::PosEnd() const -> std::s
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto c = MakeUnique<CasePatternVariantDestructureObjectAst>(
+  return MakeUnique<CasePatternVariantDestructureObjectAst>(
     AstClone(Type),
     AstClone(TokL),
     AstCloneVec(Elems),
     AstClone(TokR));
-  _CloneInto(*c);
-  return c;
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::ToString() const -> Str {
@@ -117,7 +115,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
 
   // Flow-type the case condition (when it's a simple
   // identifier) so that the member-access bindings inside
-  // _MappedLet, and the branch's body, resolve against the
+  // its "let", and the branch's body, resolve against the
   // narrowed variant type (Pass[T] rather than the outer
   // declared type Res[T,E] for example).
   const auto cond_as_id = mapped_cond->To<IdentifierAst>();
@@ -151,7 +149,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage8_CheckMemory(
   // bindings (which may reuse its name: "is Some(val)"
   // on "val").
   _DeclareFlowSymbol(sm, meta);
-  CasePatternVariantDestructureAst::Stage8_CheckMemory(sm, meta);
+  Ast::Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::_LiveCondSymbol(
