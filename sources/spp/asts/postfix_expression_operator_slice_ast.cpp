@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
@@ -33,9 +34,7 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
-use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorSliceAst::PostfixExpressionOperatorSliceAst(
@@ -50,8 +49,7 @@ spp::asts::PostfixExpressionOperatorSliceAst::PostfixExpressionOperatorSliceAst(
   ExprLBound(std::move(expr_l_bound)),
   TokTo(std::move(tok_to)),
   ExprRBound(std::move(expr_r_bound)),
-  TokR(std::move(tok_r)),
-  _MappedFn(nullptr) {
+  TokR(std::move(tok_r)) {
 }
 
 spp::asts::PostfixExpressionOperatorSliceAst::~PostfixExpressionOperatorSliceAst() = default;
@@ -68,23 +66,17 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::PosEnd() const -> std::size_t
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<PostfixExpressionOperatorSliceAst>(
+  return MakeUnique<PostfixExpressionOperatorSliceAst>(
     AstClone(TokL),
     AstClone(TokMut),
     AstClone(ExprLBound),
     AstClone(TokTo),
     AstClone(ExprRBound),
     AstClone(TokR));
-  ast->_MappedFn = _MappedFn;
-  return ast;
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (_MappedFn != nullptr) {
-    SPP_STRING_APPEND(_MappedFn->Op);
-    SPP_STRING_END;
-  }
   SPP_STRING_APPEND_RAW("[");
   SPP_STRING_APPEND(TokMut).append(TokMut ? " " : "");
   SPP_STRING_APPEND(ExprLBound).append(ExprLBound ? " " : "");
@@ -116,35 +108,8 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::Stage7_AnalyseSemantics(
   auto args = Vec<Unique<ExpressionAst>>();
   if (ExprLBound != nullptr) { args.emplace_back(AstClone(ExprLBound)); }
   if (ExprRBound != nullptr) { args.emplace_back(AstClone(ExprRBound)); }
-  _MappedFn = operator_desugaring::MapToMethodCall(*this, *Lhs, PosStart(), func_name, std::move(args), sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  _MappedFn->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Forward to the mapped function.
-  return _MappedFn->Stage11_CodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::EvaluateCompTime(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to the mapped function.
-  _MappedFn->EvaluateCompTime(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // Forward to the mapped function's return type.
-  return _MappedFn->InferType(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  return _MappedFn->InferTypeRef(sm, meta);
+  meta.Facts->Lowered.Set(*this, operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), func_name, std::move(args), sm, meta));
 }
 
 auto spp::asts::PostfixExpressionOperatorSliceAst::ReadExpr(
@@ -164,18 +129,6 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::ReadExpr(
     AstClone(TokTo),
     read(ExprRBound),
     AstClone(TokR));
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::OnceFrame(
-  CompilerMetaData const &meta) const -> IdentifierAst const* {
-  // The frame of the call it maps to.
-  return _MappedFn != nullptr ? _MappedFn->Op->OnceFrame(meta) : nullptr;
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::WalksOperand(
-  CompilerMetaData const &) const -> bool {
-  // Checked through "slice_ref"/"slice_mut", over the operand.
-  return true;
 }
 
 SPP_MOD_END

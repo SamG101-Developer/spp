@@ -86,7 +86,7 @@ auto spp::asts::UnaryExpressionAst::Stage8_CheckMemory(
   // Check the memory of the right-hand-side, unless the operator
   // walks it itself, and update the meta context to track the rhs
   // part of this unary expression.
-  if (not Op->WalksOperand()) { Expr->Stage8_CheckMemory(sm, meta); }
+  if (not Op->WalksOperand(meta)) { Expr->Stage8_CheckMemory(sm, meta); }
   const auto _meta_guard = MetaGuard(meta);
   Op->Stage8_CheckMemory(sm, meta);
 }

@@ -15,7 +15,6 @@ use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct LogicalExpressionAst);
-use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
@@ -42,11 +41,6 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   /// Null for anything else.
   SPP_ATTR_NODISCARD auto LoweredChain() const -> LogicalExpressionAst*;
 
-  /// The two operands as analysed: those of the call this was lowered to, or
-  /// "Lhs" and "Rhs" (which stay as written) before it is.
-  SPP_ATTR_NODISCARD auto Operands() const
-    -> Pair<ExpressionAst const*, ExpressionAst const*>;
-
   BinaryExpressionAst(
     decltype(Lhs) &&lhs,
     decltype(TokOp) &&tok_op,
@@ -68,11 +62,7 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   /// to (a mapped function must be "cmp").
   auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Infer the type from what this was lowered to.
-  auto InferType(
-    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
-  /// The type-ref equivalent.
+  /// The type of what this was lowered to; before then, what it will be.
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
@@ -81,12 +71,9 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
-  /// The compiler-generated function call representing the operation. Shared
-  /// with clones. Null for a chain.
-  Shared<PostfixExpressionAst> _MappedFn;
-
-  /// See "LoweredChain". A clone has its own.
-  Unique<LogicalExpressionAst> _MappedChain;
+  /// See "LoweredChain". What "BodyFacts::Lowered" holds, kept here as a comp
+  /// key reads it without them.
+  Shared<LogicalExpressionAst> _MappedChain;
 
   /// Temporaries run before the expression, in order, holding an operand that
   /// is read more than once or has to run first, like a chain's first pair
@@ -110,7 +97,4 @@ private:
   /// same step again.
   auto _CheckOpenPackFold(
     bool from_left, ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// What this was lowered to: the chain or the call.
-  SPP_ATTR_NODISCARD auto _Lowered() const -> ExpressionAst&;
 };

@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.operator_desugaring;
@@ -36,17 +37,14 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
-use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorKeywordAwaitAst::PostfixExpressionOperatorKeywordAwaitAst(
   decltype(TokDot) &&tok_dot,
   decltype(TokAwait) &&tok_await) :
   TokDot(std::move(tok_dot)),
-  TokAwait(std::move(tok_await)),
-  _MappedFn(nullptr) {
+  TokAwait(std::move(tok_await)) {
 }
 
 spp::asts::PostfixExpressionOperatorKeywordAwaitAst::~PostfixExpressionOperatorKeywordAwaitAst() = default;
@@ -67,11 +65,9 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::PosEnd() const -> std:
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<PostfixExpressionOperatorKeywordAwaitAst>(
+  return MakeUnique<PostfixExpressionOperatorKeywordAwaitAst>(
     AstClone(TokDot),
     AstClone(TokAwait));
-  ast->_MappedFn = _MappedFn;
-  return ast;
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ToString() const -> Str {
@@ -100,8 +96,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantic
   // Map to the private "await_" method, so the wait
   // itself stays written in s++ rather than being built
   // here.
-  _MappedFn = analyse::utils::operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), "await_", Vec<Unique<ExpressionAst>>(), sm, meta, true);
+  meta.Facts->Lowered.Set(*this, operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), "await_", Vec<Unique<ExpressionAst>>(), sm, meta, true));
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
@@ -129,26 +125,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
   // Call the memory check on the mapped function. The borrows
   // are managed beforehand to stay uniform with standard mem
   // analysis rules.
-  _MappedFn->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Nothing of its own to emit: the wait is whatever "await_"
-  // compiled to.
-  return _MappedFn->Stage11_CodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // The type wrapped inside the "Fut[T]" object being awaited
-  // on: "T".
-  return _MappedFn->InferType(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  return _MappedFn->InferTypeRef(sm, meta);
+  Ast::Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ReadExpr(
@@ -157,12 +134,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ReadExpr(
   // nothing to substitute into.
   return MakeUnique<PostfixExpressionOperatorKeywordAwaitAst>(
     AstClone(TokDot), AstClone(TokAwait));
-}
-
-auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::WalksOperand(
-  CompilerMetaData const &) const -> bool {
-  // Checked through "await_", over the operand.
-  return true;
 }
 
 SPP_MOD_END

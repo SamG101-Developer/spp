@@ -428,10 +428,10 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
   // for the two operands and keeping the token, folded into
   // one value when both operands are values.
   if (const auto op = utils::operator_desugaring::OperationOf(expr);
-    op.has_value() and op->Lhs != nullptr and op->Rhs != nullptr) {
+    op.has_value()) {
     // The operands keyed in order, left then right (as arguments, their order would be unspecified).
-    const auto lhs_id = InternCompKey(RawCompKey(*op->Lhs, scope));
-    const auto rhs_id = InternCompKey(RawCompKey(*op->Rhs, scope));
+    const auto lhs_id = InternCompKey(RawCompKey(op->Lhs, scope));
+    const auto rhs_id = InternCompKey(RawCompKey(op->Rhs, scope));
     return FoldOrOp(spp::lex::TokToString(op->Op), lhs_id, rhs_id);
   }
 

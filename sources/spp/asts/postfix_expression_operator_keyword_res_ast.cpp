@@ -58,8 +58,7 @@ spp::asts::PostfixExpressionOperatorKeywordResAst::PostfixExpressionOperatorKeyw
   decltype(FnArgGroup) &&arg_group) :
   TokDot(std::move(tok_dot)),
   TokRes(std::move(tok_res)),
-  FnArgGroup(std::move(arg_group)),
-  _MappedFn(nullptr) {
+  FnArgGroup(std::move(arg_group)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->FnArgGroup);
 }
 
@@ -77,12 +76,10 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::PosEnd() const -> std::s
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<PostfixExpressionOperatorKeywordResAst>(
+  return MakeUnique<PostfixExpressionOperatorKeywordResAst>(
     AstClone(TokDot),
     AstClone(TokRes),
     AstClone(FnArgGroup));
-  ast->_MappedFn = _MappedFn;
-  return ast;
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::ToString() const -> Str {
@@ -106,8 +103,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
   meta.Facts->Generators.Set(*this, gen);
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
-  _MappedFn = analyse::utils::operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), "send", AstClone(FnArgGroup), sm, meta, true);
+  meta.Facts->Lowered.Set(*this, operator_desugaring::MapToMethodCall(
+    *this, *Lhs, PosStart(), "send", AstClone(FnArgGroup), sm, meta, true));
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
@@ -142,7 +139,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   }
 
   // Forward the memory check to the mapped function, which will check the arguments, and the function call.
-  _MappedFn->Stage8_CheckMemory(sm, meta);
+  Ast::Stage8_CheckMemory(sm, meta);
 
   // A borrow this resume yields, bound to a name, is a loan on the
   // generator until its next resume, drop or move: it may point
@@ -200,7 +197,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
 
   // The argument (if any) is sent. The receiver is an argument of the mapped
   // ".send()" call too, and is not one of these.
-  const auto mapped_call = _MappedFn->Op->As<PostfixExpressionOperatorFunctionCallAst>();
+  const auto mapped_call = meta.Facts->Lowered.Of(*this)->As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>();
   auto const &args = mapped_call->Passed().Args;
   const auto send_arg = genex::find_if(
     args, [&](auto const &x) { return not mapped_call->IsReceiverArg(*x, meta); });
@@ -218,11 +215,17 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
     send_arg != args.end() ? Opt<FuncRef<llvm::Value*()>>(send_value) : Nullopt, *this, sm, ctx);
 }
 
+auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferType(
+  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
+  // Not the ".send()" call's own type, which holds the yield.
+  return TypeAst::WithSourceSpanAt(InferTypeRef(sm, meta).AstIn(*sm.CurrentScope), *this);
+}
+
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The "Yield" argument of what the mapped ".send()"
   // returns ("InferType").
-  return _MappedFn->InferTypeRef(sm, meta).Symbol->TypeArgRef("Yield");
+  return TypeInferrableAst::InferTypeRef(sm, meta).Symbol->TypeArgRef("Yield");
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::ReadExpr(
@@ -235,12 +238,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::ReadExpr(
 
   return MakeUnique<PostfixExpressionOperatorKeywordResAst>(
     AstClone(TokDot), AstClone(TokRes), std::move(fn_arg_group));
-}
-
-auto spp::asts::PostfixExpressionOperatorKeywordResAst::WalksOperand(
-  CompilerMetaData const &) const -> bool {
-  // Checked through "send", over the operand.
-  return true;
 }
 
 SPP_MOD_END

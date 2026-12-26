@@ -74,12 +74,11 @@ namespace spp::analyse::utils::operator_desugaring {
     Unique<ExpressionAst> &&rhs)
     -> Unique<ExpressionAst>;
 
-  /// An operator between two operands, whichever ast holds it. The operands are
-  /// null when analysis moved them somewhere they cannot be read from.
+  /// An operator between two operands, whichever ast holds it.
   SPP_EXP_CLS struct Operation {
     lex::SppTokenType Op;
-    ExpressionAst const *Lhs;
-    ExpressionAst const *Rhs;
+    ExpressionAst const &Lhs;
+    ExpressionAst const &Rhs;
   };
 
   /// "expr" as an operator between two operands: an "and", an "or" or a binary

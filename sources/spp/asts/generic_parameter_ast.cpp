@@ -97,9 +97,9 @@ auto spp::asts::AtomsOf(
     return;
   }
   if (const auto op = analyse::utils::operator_desugaring::OperationOf(expr);
-    op.has_value() and op->Op == lex::SppTokenType::KW_AND and op->Lhs != nullptr and op->Rhs != nullptr) {
-    AtomsOf(*op->Lhs, out);
-    AtomsOf(*op->Rhs, out);
+    op.has_value() and op->Op == lex::SppTokenType::KW_AND) {
+    AtomsOf(op->Lhs, out);
+    AtomsOf(op->Rhs, out);
     return;
   }
   out.emplace_back(&expr);

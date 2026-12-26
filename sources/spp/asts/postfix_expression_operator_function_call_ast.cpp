@@ -488,7 +488,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DynReceiver(
   auto const *const postfix = Lhs->To<PostfixExpressionAst>();
   auto const *const member = postfix != nullptr ? postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() : nullptr;
   if (member == nullptr) { return TypeRef(); }
-  auto *const fwd_receiver = member->GetFwdReceiver();
+  auto *const fwd_receiver = member->GetFwdReceiver(meta);
   auto &receiver_expr = fwd_receiver != nullptr ? static_cast<ExpressionAst&>(*fwd_receiver) : *postfix->Lhs;
   const auto receiver = receiver_expr.InferTypeRef(sm, meta).WithoutConvention();
   return type_predicates::IsTypeDyn(receiver, *sm.CurrentScope) ? receiver : TypeRef();

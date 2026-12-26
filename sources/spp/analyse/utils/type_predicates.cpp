@@ -141,8 +141,7 @@ auto spp::analyse::utils::type_predicates::AnyCompPart(
 
   // Move inside the left and right operands for the binary expression checking.
   if (const auto op = operator_desugaring::OperationOf(expr); op.has_value()) {
-    return (op->Lhs != nullptr and AnyCompPart(*op->Lhs, comp_match, owner, value))
-      or (op->Rhs != nullptr and AnyCompPart(*op->Rhs, comp_match, owner, value));
+    return AnyCompPart(op->Lhs, comp_match, owner, value) or AnyCompPart(op->Rhs, comp_match, owner, value);
   }
 
   // Move inside the operand of a unary expression ("~n").

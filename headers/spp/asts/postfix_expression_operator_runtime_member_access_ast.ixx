@@ -42,11 +42,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  SPP_ATTR_NODISCARD auto WalksOperand(CompilerMetaData const &meta) const -> bool override;
 
   /// The address of the field this names: what an assignment to it writes, and what a borrow of it is
   /// ("codegen::LlvmPlaceAddr"). Null for a field carrying no value, which has no storage.
@@ -54,9 +50,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
 
   auto EvaluateCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto InferType(
-    ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
@@ -70,20 +63,13 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
   /// forwarding needs it, because the forwarded-to value, not
   /// the forwarding object, is the "self" the method is
   /// invoked on.
-  SPP_ATTR_NODISCARD auto GetFwdReceiver() const -> PostfixExpressionAst*;
+  SPP_ATTR_NODISCARD auto GetFwdReceiver(CompilerMetaData const &meta) const -> PostfixExpressionAst*;
 
   /// The position a tuple's or an array's element is named by ("t.0"); none for a field's name. One past every
   /// "std::size_t" is the largest, out of bounds of anything.
   SPP_ATTR_NODISCARD auto ElementIndex() const -> Opt<std::size_t>;
 
 private:
-  /// The access rewritten against the forwarded-to value
-  /// ("x.fwd_ref().field"), built when the member is not found
-  /// on the left-hand-side's own type but is reachable through
-  /// a "FwdRef" / "FwdMut" superimposition. When set, inference
-  /// and code generation both defer to it.
-  Shared<PostfixExpressionAst> _MappedFwd;
-
   /// What stage 7 found a named access to name ("BodyFacts::Members");
   /// asked before then, it is looked up from "sm".
   SPP_ATTR_NODISCARD auto _Resolve(
@@ -94,7 +80,7 @@ private:
   auto _CheckIndexAccess(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Stage 7 for a named member ("x.name"): found on the lhs's type,
-  /// or reached by forwarding (rewritten, "_MappedFwd"), visible, and
+  /// or reached by forwarding (lowered to "x.fwd_ref().name"), visible, and
   /// reached with "." (an attribute or a method, not a constant).
   auto _CheckNamedAccess(ScopeManager &sm, CompilerMetaData &meta) -> void;
 

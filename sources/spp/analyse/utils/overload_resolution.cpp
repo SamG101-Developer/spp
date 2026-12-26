@@ -162,7 +162,7 @@ namespace spp::analyse::utils::overload_resolution {
   /// translates into the call "View::index_ref(vector, 0_uz)"
   static auto InjectReceiver(
     PostfixExpressionOperatorFunctionCallAst const &fn_call,
-    CallSite const &site) -> void;
+    CallSite const &site, CompilerMetaData const &meta) -> void;
 
   /// Each indirect callee's prototype, by its function type's
   /// identity: built from the type alone, so shared by every call.
@@ -589,12 +589,12 @@ auto spp::analyse::utils::overload_resolution::CallSiteOf(
 /// [CHECKED]
 auto spp::analyse::utils::overload_resolution::InjectReceiver(
   PostfixExpressionOperatorFunctionCallAst const &fn_call,
-  CallSite const &site) -> void {
+  CallSite const &site, CompilerMetaData const &meta) -> void {
   // If a mapped forwarding method has been created, then
   // this is what becomes the "receiver", as the method is
   // on that target type (the View for example). Only
   // "IsMethod" calls reach here, so the site has both.
-  const auto fwd_receiver = site.MemberAccess->GetFwdReceiver();
+  const auto fwd_receiver = site.MemberAccess->GetFwdReceiver(meta);
   const auto self_expr = fwd_receiver != nullptr
     ? fwd_receiver
     : site.Receiver;
@@ -1804,7 +1804,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   // access naming no method (a closure held in an field)
   // is called as the value it is, with no receiver.
   const auto has_receiver = site.IsMethod() and candidates.IndirectFnType == nullptr;
-  if (has_receiver) { InjectReceiver(fn_call, site); }
+  if (has_receiver) { InjectReceiver(fn_call, site, *meta); }
   auto pass_overloads = Vec<PassedOverload>{};
   auto fail_overloads = Vec<FailedOverload>{};
 

@@ -11,11 +11,7 @@ import std;
 
 use_common(PostfixExpressionOperatorKeywordAwaitAst);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::asts, struct PostfixExpressionAst);
-use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct TokenAst);
-use(spp::asts, struct TypeAst);
-use(spp::analyse::scopes, struct TypeRef);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordAwaitAst final : PostfixExpressionOperatorAst {
   SPP_AST_KEY_FUNCTIONS(PostfixExpressionOperatorKeywordAwaitAst);
@@ -32,21 +28,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordAwaitAst final : P
 
   ~PostfixExpressionOperatorKeywordAwaitAst() override;
 
-  SPP_ATTR_NODISCARD auto WalksOperand(CompilerMetaData const &meta) const -> bool override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-  auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
-
-  auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
-
-private:
-  Shared<PostfixExpressionAst> _MappedFn;
 };

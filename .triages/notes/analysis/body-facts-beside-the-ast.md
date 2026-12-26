@@ -26,6 +26,8 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
   and overrides none of the later stages or type queries: the defaults on `Ast`, `TypeInferrableAst` and
   `PostfixExpressionOperatorAst` (`WalksOperand`, `OnceFrame`) go to it. `InferTypeRef` is no longer pure for this, so
   a new expression that forgets it compiles, and is an ICE when asked its type.
+  One that needs its own part of a stage overrides that stage alone (`.res` its type, `~` its type before stage 7) and
+  calls the default for the rest. A clone keeps its node's id, so an operand as written finds its lowered copy's facts.
 - **A node made at codegen** has no fact unless it is given one (`fn_impls::YieldWith`).
 
 **Why:** a fact on the node has to be copied by hand in `Clone()`, and which ones are has drifted

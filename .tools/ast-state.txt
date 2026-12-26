@@ -6,7 +6,6 @@ Ast._Ctx D
 Ast._NodeId K
 BinaryExpressionAst._ChainTemps L
 BinaryExpressionAst._MappedChain L
-BinaryExpressionAst._MappedFn L
 BinaryExpressionAst._OpenPack L
 BinaryExpressionAst._OpenPackMoves T
 CaseExpressionAst.LoweredFromIsExpr L
@@ -140,11 +139,7 @@ PostfixExpressionOperatorFunctionCallAst._OnceRes L
 PostfixExpressionOperatorFunctionCallAst._OpenFolded L
 PostfixExpressionOperatorFunctionCallAst._OpenSpreadAsts L
 PostfixExpressionOperatorFunctionCallAst._Passed T
-PostfixExpressionOperatorKeywordAwaitAst._MappedFn L
-PostfixExpressionOperatorKeywordResAst._MappedFn L
 PostfixExpressionOperatorRuntimeMemberAccessAst.Source O
-PostfixExpressionOperatorRuntimeMemberAccessAst._MappedFwd L
-PostfixExpressionOperatorSliceAst._MappedFn L
 PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfCall U
 PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfFold U
 PostfixExpressionOperatorStaticMemberAccessAst._IsWrittenOnSelf U
@@ -184,7 +179,6 @@ TypeStatementAst._Target G
 UnaryExpressionOperatorAst.Operand U
 UnaryExpressionOperatorAsyncAst._TransformedFn L
 UnaryExpressionOperatorAsyncAst._TypedCall L
-UnaryExpressionOperatorBitNotAst._MappedFn L
 UseStatementAst._Conversion L
 UseStatementVariableAst._Conversion L
 mixins::OrderableAst._OrderTag K

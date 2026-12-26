@@ -184,13 +184,12 @@ auto spp::analyse::utils::operator_desugaring::MakeOperator(
 auto spp::analyse::utils::operator_desugaring::OperationOf(
   ExpressionAst const &expr) -> Opt<Operation> {
   if (auto const *const logical = expr.To<LogicalExpressionAst>(); logical != nullptr) {
-    return Operation{.Op = logical->TokOp->TokenType, .Lhs = logical->Lhs.get(), .Rhs = logical->Rhs.get()};
+    return Operation{.Op = logical->TokOp->TokenType, .Lhs = *logical->Lhs, .Rhs = *logical->Rhs};
   }
   auto const *const binary = expr.To<BinaryExpressionAst>();
   if (binary == nullptr) { return Nullopt; }
   if (auto const *const chain = binary->LoweredChain(); chain != nullptr) { return OperationOf(*chain); }
-  const auto [lhs, rhs] = binary->Operands();
-  return Operation{.Op = binary->TokOp->TokenType, .Lhs = lhs, .Rhs = rhs};
+  return Operation{.Op = binary->TokOp->TokenType, .Lhs = *binary->Lhs, .Rhs = *binary->Rhs};
 }
 
 auto spp::analyse::utils::operator_desugaring::ExpandFold(

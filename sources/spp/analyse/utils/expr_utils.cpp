@@ -115,8 +115,8 @@ auto spp::analyse::utils::expr_utils::BoundWhenTrue(
   }
   const auto op = operator_desugaring::OperationOf(cond);
   if (not op.has_value() or op->Op != lex::SppTokenType::KW_AND) { return {}; }
-  auto bound = BoundWhenTrue(*op->Lhs, meta);
-  bound.append_range(BoundWhenTrue(*op->Rhs, meta));
+  auto bound = BoundWhenTrue(op->Lhs, meta);
+  bound.append_range(BoundWhenTrue(op->Rhs, meta));
   return bound;
 }
 
