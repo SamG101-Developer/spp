@@ -11,8 +11,6 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.mem_utils;
-import spp.analyse.utils.memory_state;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_compare;
 import spp.asts.expression_ast;
@@ -41,6 +39,7 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::analyse::utils::body_facts, WholePack);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -87,8 +86,9 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   auto first = Vec<Shared<LetStatementInitializedAst>>();
+  auto whole = Vec<WholePack>();
   const auto lower_to = [&](Shared<ExpressionAst> node) {
-    meta.Facts->Lower(*this, {node, std::move(first)});
+    meta.Facts->Lower(*this, {node, std::move(first), std::move(whole)});
     node->Stage7_AnalyseSemantics(sm, meta);
   };
 
@@ -98,16 +98,15 @@ auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
 
   // Write a fold (".. + t") out as the operator between each element.
   auto fold = operator_desugaring::ExpandFold(lhs, *TokOp, rhs, first, sm, meta);
-  if (fold.has_value() and fold->OpenPack != nullptr) {
-    meta.Facts->OpenFolds.Set(*this, {std::move(fold->OpenPack), fold->OpenPackMoves});
-  }
-
   // A fold of an arithmetic operator is a call per pair; one of a comparison is
   // a chain ("t.0 < t.1 < t.2"), below.
+  // A chain only borrows its operands.
   const auto is_comparison = genex::contains(operator_desugaring::kBinComparisonOps, TokOp->TokenType);
+  const auto open_pack = fold.has_value() ? fold->OpenPack : nullptr;
+  if (open_pack != nullptr) { whole.emplace_back(operator_desugaring::UseWhole(open_pack, is_comparison, sm)); }
   if (fold.has_value() and not is_comparison) {
     lower_to(operator_desugaring::ConvertBinExprToFnCall(*this, std::move(lhs), std::move(rhs)));
-    if (const auto open = meta.Facts->OpenFolds.Find(*this)) { _CheckOpenPackFold(*open->Pack, fold->FromLeft, sm, meta); }
+    if (open_pack != nullptr) { _CheckOpenPackFold(*open_pack, fold->FromLeft, sm, meta); }
     return;
   }
 
@@ -150,32 +149,6 @@ auto spp::asts::BinaryExpressionAst::_CheckOpenPackFold(
     TypeRef::Of(*two_type, *sm.CurrentScope), TypeRef::Of(*all_type, *sm.CurrentScope),
     *sm.CurrentScope, *sm.CurrentScope)) {
     Raise<SppTypeMismatchError>(ERR_ARGS(*two, *two_type, *this, *all_type));
-  }
-}
-
-auto spp::asts::BinaryExpressionAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-  const auto open = meta.Facts->OpenFolds.Find(*this);
-  if (not open) {
-    Ast::Stage8_CheckMemory(sm, meta);
-    return;
-  }
-
-  // A fold over a template's open pack uses the whole pack, of whatever length,
-  // not just the three elements it is checked on: it must hold every element
-  // first, and has moved them all after, unless each is copied or (a chain of
-  // comparisons) borrowed.
-  auto const &lowered = meta.Facts->Lowered.Of(*this);
-  for (auto const &let : lowered.First) { let->Stage8_CheckMemory(sm, meta); }
-  const auto borrows = lowered.Node->To<LogicalExpressionAst>() != nullptr;
-  const auto dest = borrows ? mem_utils::MoveDest::kStaysInFrame : mem_utils::MoveDest::kEscapes;
-  mem_utils::ValidateSymbolMemory(
-    *open->Pack, *this, sm, meta, {.CheckMoveFromBorrowedCtx = not borrows, .MarkMoves = false, .Dest = dest});
-  lowered.Node->Stage8_CheckMemory(sm, meta);
-  if (open->Moves and not borrows) {
-    auto *const held = sm.CurrentScope->FindVarSymbol(FromPtr(open->Pack.get()));
-    memory_state::StateOf(*sm.CurrentScope, *held).MovedBy(*this);
   }
 }
 

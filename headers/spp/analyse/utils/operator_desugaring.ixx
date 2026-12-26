@@ -7,6 +7,7 @@ import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::utils::body_facts, struct WholePack);
 use(spp::asts, struct Ast);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct BinaryExpressionAst);
@@ -95,12 +96,14 @@ namespace spp::analyse::utils::operator_desugaring {
 
     /// A template's open pack, or value of an open tuple, the fold is over:
     /// three elements stand for any length. Null for any other operand.
-    Unique<IdentifierAst> OpenPack;
-
-    /// Whether folding "OpenPack" moves its elements: each is neither copied
-    /// nor a borrow.
-    bool OpenPackMoves = false;
+    Shared<IdentifierAst> OpenPack;
   };
+
+  /// How a fold over "name", an open pack or a value of an open tuple, uses all
+  /// of it, whose elements it "borrows" or takes.
+  SPP_EXP_FUN auto UseWhole(
+    Shared<IdentifierAst> name, bool borrows, ScopeManager const &sm)
+    -> WholePack;
 
   /// Write a fold out in place: its elements read off the tuple or pack and
   /// combined, for "t = (0, 1, 2, 3)" as "(((t.0 + t.1) + t.2) + t.3)" for

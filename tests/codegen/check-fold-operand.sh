@@ -8,6 +8,8 @@
 #   - "make" runs once per fold, not once per element read off its tuple;
 #   - a call fold's receiver and its unfolded arguments ("make().m(xs, arg())..")
 #     run once per fold, not once per element (open-bugs.md #59);
+#   - what a call fold only borrows is dropped at the end of the statement, as an
+#     ordinary call's temporaries are, not after the fold's calls;
 #   - an "and"/"or" fold, from either side, over a tuple, a call or a pack, gives
 #     the operator between each element, evaluating its operand once.
 #
@@ -105,6 +107,63 @@ if build_project "fold-receiver" "${dir}" dev; then
         fail "a call fold ran its receiver ${makes} times and its unfolded argument ${args} times over 3 elements (exit ${RC})" "${dir}/run.log"
     else
         ok "a call fold evaluates its receiver and unfolded arguments once"
+    fi
+else
+    failures=$((failures + 1))
+fi
+
+# A fold's temporaries were dropped after its calls, before the rest of the statement ran.
+dir="${WORK}/fold-drops"
+new_project "${dir}"
+cat > "${dir}/src/main.spp" <<'EOF'
+cls D {
+    !public n: S32
+}
+
+sup D ext std::ops::drop::Drop {
+    fun drop(self) -> Void {
+        std::console::println("drop {}", self.n)
+    }
+}
+
+sup D {
+    !public
+    fun m(&self, x: S32) -> S32 {
+        std::console::println("m {}", x)
+        ret x
+    }
+}
+
+fun see(d: &D, x: S32) -> S32 {
+    std::console::println("see {}", x)
+    ret x
+}
+
+fun say(x: S32) -> S32 {
+    std::console::println("say {}", x)
+    ret x
+}
+
+fun sum(t: (S32, S32), a: S32) -> S32 {
+    ret t.0 + t.1 + a
+}
+
+fun main() -> Void {
+    let a = sum(see(&D(n=1), (3, 4)).., say(5))
+    let b = sum(D(n=2).m((6, 7)).., say(8))
+    see(&D(n=3), ())..
+    std::console::println("end {} {}", a, b)
+}
+EOF
+
+if build_project "fold-drops" "${dir}" dev; then
+    run_exe "${EXE}" "${dir}/run.log"
+    got="$(tr '\n' ',' < "${dir}/run.log")"
+    want="see 3,see 4,say 5,drop 1,m 6,m 7,say 8,drop 2,drop 3,end 12 21,"
+    if (( RC != 0 )) || [[ "${got}" != "${want}" ]]; then
+        fail "a call fold's temporaries were not dropped at the end of its statement (exit ${RC}): ${got}" "${dir}/run.log"
+    else
+        ok "a call fold's temporaries last to the end of its statement"
     fi
 else
     failures=$((failures + 1))

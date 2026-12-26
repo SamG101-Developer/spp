@@ -363,6 +363,25 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A fold is the tuple of its calls, which holds no borrow, as one written out does not.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_postfix_function_folding_yielding_borrows,
+  SppSecondClassBorrowViolationError, R"(
+  cls B { !public n: S32 }
+
+  sup B {
+    !public
+    cor look(&self, x: S32) -> GenOnce[&S32] {
+      gen &self.n
+    }
+  }
+
+  fun f(b: &B) -> Void {
+    let r = b.look((1, 2))..
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorFunctionCallAst,
   test_invalid_postfix_function_folding_moving_objects,

@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.type_compare;
@@ -49,6 +50,8 @@ import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::analyse::utils::body_facts, WholePack);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, BinaryExpressionAst);
 use_alias(spp::asts, BooleanLiteralAst);
@@ -151,9 +154,6 @@ auto spp::analyse::utils::operator_desugaring::FoldElements(
       elem->Stage7_AnalyseSemantics(sm, meta);
       elems.emplace_back(std::move(elem));
     }
-    const auto element = elems.front()->InferTypeRef(sm, meta);
-    fold.OpenPackMoves = not element.IsBorrowed() and not open_ref.IsBorrowed()
-      and (element.Symbol == nullptr or not element.Symbol->IsCopyable());
     return elems;
   }
 
@@ -170,6 +170,19 @@ auto spp::analyse::utils::operator_desugaring::FoldElements(
     Raise<SppInvalidBinaryFoldExpressionError>(ERR_ARGS(*tuple, *tuple_type, num_elems));
   }
   return elements_of();
+}
+
+auto spp::analyse::utils::operator_desugaring::UseWhole(
+  Shared<IdentifierAst> name, const bool borrows, ScopeManager const &sm) -> WholePack {
+  // A borrowed tuple's elements are read through the borrow, as a pack of borrows' are.
+  auto const &sym = *sm.CurrentScope->FindVarSymbol(FromPtr(name.get()));
+  const auto whole = sym.TypeRefIn(*sm.CurrentScope);
+  const auto element = sym.Pack.has_value()
+    ? TypeRef::Of(*sym.Pack->Element, *sm.CurrentScope)
+    : type_compare::OpenTupleElement(whole.WithoutConvention(), 0, *sm.CurrentScope);
+  const auto moves = not borrows and not whole.IsBorrowed() and not element.IsBorrowed()
+    and (element.Symbol == nullptr or not element.Symbol->IsCopyable());
+  return {.Name = std::move(name), .Borrows = borrows, .Moves = moves};
 }
 
 auto spp::analyse::utils::operator_desugaring::MakeOperator(

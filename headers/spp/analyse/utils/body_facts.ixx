@@ -34,7 +34,7 @@ use(spp::analyse::utils::body_facts, struct LogicalDrops);
 use(spp::analyse::utils::body_facts, struct LoopDrops);
 use(spp::analyse::utils::body_facts, struct LoweredNode);
 use(spp::analyse::utils::body_facts, class NodeSet);
-use(spp::analyse::utils::body_facts, struct OpenFold);
+use(spp::analyse::utils::body_facts, struct WholePack);
 use(spp::analyse::utils::body_facts, struct ResolvedCall);
 use(spp::analyse::utils::body_facts, struct ResolvedCase);
 use(spp::analyse::utils::body_facts, struct ResolvedClosure);
@@ -235,6 +235,18 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedClosure {
   Shared<TypeAst> Type = nullptr;
 };
 
+/// A template's open pack, or a value of an open tuple, that a lowering uses
+/// whole: a fold (".. + xs", "f(xs)..") is checked on its first elements, and
+/// takes every one.
+SPP_EXP_CLS struct spp::analyse::utils::body_facts::WholePack {
+  Shared<asts::IdentifierAst> Name;
+
+  /// Whether its elements are only borrowed; and if not, whether they are
+  /// moved: each is neither copied nor itself a borrow.
+  bool Borrows = false;
+  bool Moves = false;
+};
+
 /// What a node written as another was lowered to in stage 7.
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::LoweredNode {
   /// The other node, analysed ("a.index_ref(i)" for "a[i]"). Null for a
@@ -245,16 +257,9 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::LoweredNode {
   /// reads more than once, or that runs first, or that has to outlive it
   /// ("$is"). They are where the node stands, not in a block of its own.
   Vec<Shared<asts::LetStatementInitializedAst>> First = {};
-};
 
-/// A fold over a template's open pack, or a value of an open tuple
-/// (".. + xs"). It is checked on three elements, and uses the whole.
-SPP_EXP_CLS struct spp::analyse::utils::body_facts::OpenFold {
-  Shared<asts::IdentifierAst> Pack;
-
-  /// Whether folding it moves its elements: each is neither copied nor a
-  /// borrow.
-  bool Moves = false;
+  /// The open packs it uses more of than "Node" names.
+  Vec<WholePack> Whole = {};
 };
 
 /// The facts of one body: a function's (each instantiation has its
@@ -300,8 +305,6 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// off it what it does differently from a written one of its kind.
   FactTable<asts::Ast const*> MadeFrom;
 
-  FactTable<OpenFold> OpenFolds;
-
   /// What an "is" binds where it matched (its pattern's names, and the
   /// subject narrowed by it), as views of the subject, for what it leads
   /// into to declare: an "and"'s right operand, a body
@@ -323,7 +326,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// whose rewritten access has its own, nor for ".0".
   FactTable<member_lookup::ResolvedMember> Members;
 
-  /// What a closure drops at its end, and a fold after its calls.
+  /// What a closure drops at its end.
   FactTable<Vec<drop_utils::OwnedValue>> Ends;
 
   /// What each scope out to the function's still owns where a "ret"

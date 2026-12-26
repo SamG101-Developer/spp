@@ -7,8 +7,12 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
+import spp.analyse.utils.mem_utils;
+import spp.analyse.utils.memory_state;
 import spp.asts.expression_ast;
+import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.codegen.llvm_ctx;
@@ -115,10 +119,24 @@ auto spp::asts::Ast::_ScopeSlot() -> Scope** {
 
 auto spp::asts::Ast::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  using namespace spp::analyse::utils;
   const auto lowered = meta.Facts->Lowered.Find(*this);
   if (not lowered) { return; }
   for (auto const &let : lowered->First) { let->Stage8_CheckMemory(sm, meta); }
+
+  // An open pack used whole must hold every element first, of whatever length
+  // it is, not just those the node names; and has moved them all after.
+  for (auto const &pack : lowered->Whole) {
+    mem_utils::ValidateSymbolMemory(*pack.Name, *this, sm, meta, {
+      .CheckMoveFromBorrowedCtx = not pack.Borrows, .MarkMoves = false,
+      .Dest = pack.Borrows ? mem_utils::MoveDest::kStaysInFrame : mem_utils::MoveDest::kEscapes});
+  }
   if (lowered->Node != nullptr) { lowered->Node->Stage8_CheckMemory(sm, meta); }
+  for (auto const &pack : lowered->Whole) {
+    if (not pack.Moves) { continue; }
+    auto *const held = sm.CurrentScope->FindVarSymbol(FromPtr(pack.Name.get()));
+    memory_state::StateOf(*sm.CurrentScope, *held).MovedBy(*this);
+  }
 }
 
 auto spp::asts::Ast::Stage11_CodeGen(

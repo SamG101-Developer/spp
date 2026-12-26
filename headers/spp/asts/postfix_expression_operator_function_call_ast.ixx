@@ -23,6 +23,7 @@ use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct PostfixExpressionAst);
 use(spp::asts, struct PostfixExpressionOperatorStaticMemberAccessAst);
 use(spp::analyse::scopes, struct TypeRef);
+use(spp::analyse::utils::body_facts, struct WholePack);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : PostfixExpressionOperatorAst {
@@ -108,15 +109,21 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   SPP_ATTR_NODISCARD auto MakesHolder(CompilerMetaData const &meta) const -> bool;
 
 private:
-  /// Evaluate each of a fold's arguments that is no place into a temporary ("_FoldTemps"), which it then names. Gives
-  /// the names, by argument: null for one left as it is.
-  auto _HoistFoldArgs(ScopeManager &sm, CompilerMetaData &meta) -> Vec<Shared<IdentifierAst>>;
+  /// Evaluate each of a fold's arguments that is no place into a temporary ("expr_utils::HoistOnce"), which it then
+  /// names, as each call reads it. Gives the temporaries, in order. They last as long as an ordinary call's.
+  auto _HoistFoldArgs(ScopeManager &sm, CompilerMetaData &meta) -> Vec<Shared<LetStatementInitializedAst>>;
 
-  /// Stage 7 of a fold ("f(xs).."): one call per element over one callee, a method's receiver evaluated once. "args"
-  /// is what each call copies, not analysed, and "temps" the temporaries in it ("_HoistFoldArgs").
+  /// Stage 7 of a fold ("f(xs).."): lowered to the tuple of one call per element, over one callee, a method's receiver
+  /// evaluated once, before "temps" ("_HoistFoldArgs"). "args" is what each call copies, not analysed.
   auto _AnalyseFold(
-    FunctionCallArgumentGroupAst const &args, Vec<Shared<IdentifierAst>> const &temps, ScopeManager &sm,
+    FunctionCallArgumentGroupAst const &args, Vec<Shared<LetStatementInitializedAst>> &&temps, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
+
+  /// A fold's calls of "callee". Over anything open (a template's pack, or an open tuple), whose length is not known,
+  /// it is the one call on the first elements, "open" is set, and what is named whole is added to "whole".
+  auto _FoldCalls(
+    FunctionCallArgumentGroupAst const &args, ExpressionAst const &callee, ScopeManager &sm, CompilerMetaData &meta,
+    Vec<WholePack> &whole, bool &open) -> Vec<Unique<ExpressionAst>>;
 
   /// Stage 7 for an indirect callee (a closure or function value), called through its function type "indirect":
   /// how the call holds it ("ResolvedCall::Indirect"), and that a "FunMov" is not taken out of a borrow.
@@ -131,32 +138,6 @@ private:
 
   /// "Passed", null until stage 7.
   Unique<FunctionCallArgumentGroupAst> _Passed;
-
-  /// A fold's calls, one per element, each a whole call over
-  /// "_FoldCallee" ("PostfixExpressionAst::NewOverAnalysedLhs").
-  Vec<Unique<PostfixExpressionAst>> _FoldedAsts;
-
-  /// What a fold's calls call: the left-hand side, or for a method
-  /// on a receiver that is no place ("make().m(xs)..") the method on
-  /// the temporary the receiver was evaluated into, once.
-  Shared<ExpressionAst> _FoldCallee;
-
-  /// What a fold evaluates once, in order, before its calls
-  /// ("expr_utils::HoistOnce"): a receiver, then each argument that
-  /// is no place, folded or not. Each call reads the temporaries.
-  Vec<Unique<LetStatementInitializedAst>> _FoldTemps;
-
-  /// The temporaries in "_FoldTemps" its calls do not take (a
-  /// receiver or argument only borrowed, or any, when no call reads
-  /// it), and what of them is still owned after the calls: dropped
-  /// there ("BodyFacts::Ends"), so each lasts as long as
-  /// the fold.
-  Vec<Shared<IdentifierAst>> _FoldUnconsumed;
-
-  /// The variables of unknown length this fold is over, a template's open packs and open tuples ("j(xs)..", "j(t)..",
-  /// "t: Tup[Ts]"): one call is checked, on their first element, and the memory checks take each whole (pack-design.md
-  /// phase 7).
-  Vec<Unique<IdentifierAst>> _OpenFolded;
 
   /// Generate every argument, in order, for what it does, and give back the
   /// ones that are values, each with its value: a "Void" one is no argument
@@ -193,15 +174,6 @@ private:
   /// ("drop_utils::TemporaryRegion::End"), and its drop runs the rest of the
   /// body.
   auto _MakeOnceFrame(ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  auto _HandleFnFolding(
-    FunctionCallArgumentGroupAst const &args,
-    Vec<Shared<IdentifierAst>> const &temps,
-    ScopeManager &sm,
-    CompilerMetaData &meta,
-    Vec<Shared<IdentifierAst>> &unconsumed,
-    bool &open)
-    -> Vec<Unique<PostfixExpressionAst>>;
 
   /// This call again with other arguments ("group"): a fold's call
   /// per element, a spread's call per length. Fresh, so nothing this
