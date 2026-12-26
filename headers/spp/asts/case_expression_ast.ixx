@@ -49,11 +49,6 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   /// "false".
   bool LoweredFromIsExpr = false;
 
-  /// Set when this "case" is the lowering of the "?" operator,
-  /// whose value branch yields the operand's value and whose
-  /// "else" branch returns.
-  bool LoweredFromTryOperator = false;
-
   /// Set when nothing takes this "case"'s value (a statement, a
   /// loop body's final one: "expr_utils::MarkValueDiscarded"). Its
   /// branches need not agree on a type: each one's value is
@@ -108,8 +103,4 @@ private:
 
   /// Make "_Subject", hoisted into "_SubjectLet" if a pattern needs it.
   auto _HoistSubject(ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// Whether control can fall through every branch: from the plan once
-  /// there is one, else unless the last branch is an "else".
-  SPP_ATTR_NODISCARD auto _FallsThrough(CompilerMetaData const &meta) const -> bool;
 };

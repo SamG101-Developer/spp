@@ -10,7 +10,6 @@ BinaryExpressionAst._MappedFn L
 BinaryExpressionAst._OpenPack L
 BinaryExpressionAst._OpenPackMoves T
 CaseExpressionAst.LoweredFromIsExpr L
-CaseExpressionAst.LoweredFromTryOperator L
 CaseExpressionAst.ValueDiscarded U
 CaseExpressionAst._Subject L
 CaseExpressionAst._SubjectLet L

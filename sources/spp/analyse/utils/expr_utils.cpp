@@ -216,11 +216,7 @@ auto spp::analyse::utils::expr_utils::DiscardValue(
   // statement was written in.
   const auto expr = member.To<ExpressionAst>();
   if (expr == nullptr) { return; }
-  const auto type = [&] {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.IgnoreMissingElseBranchForInference = true;
-    return expr->InferType(tm, meta);
-  }();
+  const auto type = expr->InferType(tm, meta);
   if (type == nullptr) { Ice(member, scope, "discarded expression has no inferred type"); }
   if (type->IsNeverType()) { return; }
 
@@ -242,8 +238,6 @@ auto spp::analyse::utils::expr_utils::DropsDiscarded(
   auto *const expr = member.To<ExpressionAst>();
   if (expr == nullptr or member.To<CaseExpressionAst>() != nullptr
     or member.To<InnerScopeExpressionAst>() != nullptr) { return false; }
-  const auto _meta_guard = MetaGuard(meta);
-  meta.IgnoreMissingElseBranchForInference = true;
   if (expr->InferType(sm, meta)->IsNeverType()) { return false; }
 
   // A temporary nothing takes is dropped once made. A place

@@ -130,6 +130,7 @@ spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   ReturnType(std::move(return_type)),
   Impl(std::move(impl)),
   _NonGnImpl(nullptr),
+  _Facts(MakeUnique<analyse::utils::body_facts::BodyFacts>()),
   _LlvmFn(nullptr),
   _OwnerCtx(nullptr),
   _AnnotationInfo(nullptr) {
@@ -429,7 +430,12 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
     }
   }
 
-  FnParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  // What the parameters settle is the function's, read with the
+  // rest of its body's facts when it is generated.
+  {
+    const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
+    FnParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  }
   ReturnType.ResolveKeepingSelf(sm, meta);
 
   // Ensure the function's return type does not have
@@ -542,7 +548,6 @@ auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   // Done already, if a comp-time call needed it sooner ("AnalyseAhead").
   if (_Stage7 == analyse_ahead::Progress::kDone) { return; }
   _Stage7 = analyse_ahead::Progress::kRunning;
-  _Facts = MakeUnique<body_facts::BodyFacts>();
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
   const auto _scope_guard = sm.Enter(*this);
   _AnalyseSignature(sm, meta);
@@ -759,7 +764,6 @@ auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
 auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  SPP_ASSERT(_Facts != nullptr);
   meta.Facts = _Facts.get();
 
   // The body's context, as in stages 7 and 11: the early-exit drops

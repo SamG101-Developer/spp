@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 module spp.asts.meta.compiler_meta_data;
+import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
@@ -32,7 +33,6 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   AssignmentTargetType = nullptr;
   AssignmentTargetSymbol = nullptr;
   FrameHome = nullptr;
-  IgnoreMissingElseBranchForInference = false;
   CaseCondition = nullptr;
   CaseSubject = nullptr;
   CaseSubjectOnMatch = SubjectOnMatch::kKeep;
@@ -117,7 +117,6 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.AssignmentTargetType = AssignmentTargetType;
   s.AssignmentTargetSymbol = AssignmentTargetSymbol;
   s.FrameHome = FrameHome;
-  s.IgnoreMissingElseBranchForInference = IgnoreMissingElseBranchForInference;
   s.CaseCondition = CaseCondition;
   s.CaseSubject = CaseSubject;
   s.CaseSubjectOnMatch = CaseSubjectOnMatch;
@@ -177,7 +176,6 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   AssignmentTargetType = std::move(state.AssignmentTargetType);
   AssignmentTargetSymbol = state.AssignmentTargetSymbol;
   FrameHome = state.FrameHome;
-  IgnoreMissingElseBranchForInference = state.IgnoreMissingElseBranchForInference;
   CaseCondition = state.CaseCondition;
   CaseSubject = state.CaseSubject;
   CaseSubjectOnMatch = state.CaseSubjectOnMatch;

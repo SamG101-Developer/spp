@@ -213,13 +213,15 @@ auto spp::asts::LetStatementInitializedAst::Stage11_CodeGen(
 
 auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, llvm::Value *subject) -> llvm::Value* {
-  // The variable binds the value, into storage of the type stage 7 settled on ("BodyFacts::Slots").
-  auto const &slot = meta.Facts->Slots.Of(*this);
+  // The variable binds the value, into storage of the type stage 7 settled on ("BodyFacts::Slots"). A part of an
+  // instance's destructured parameter has none: it is copied from the template, not analysed again, and its storage is
+  // its variable's type.
+  const auto slot = meta.Facts->Slots.Find(*this);
   const auto _meta_guard = MetaGuard(meta);
   meta.AssignmentTarget = Var->ExtractName();
-  meta.AssignmentTargetType = Type != nullptr ? slot.AstIn(*sm.CurrentScope) : Val->InferType(sm, meta);
+  meta.AssignmentTargetType = Type != nullptr and slot.has_value() ? slot->AstIn(*sm.CurrentScope) : Val->InferType(sm, meta);
   Var->Stage11_CodeGen(
-    sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = &slot});
+    sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = ToPtr(slot)});
   return nullptr;
 }
 

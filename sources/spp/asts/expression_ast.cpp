@@ -20,10 +20,6 @@ spp::asts::ExpressionAst::~ExpressionAst() = default;
 
 auto spp::asts::ExpressionAst::Diverges(
   ScopeManager &sm, CompilerMetaData &meta) -> bool {
-  // A "case" in a branch is asked for its type as if it were in
-  // expression position, where a missing "else" is an error.
-  const auto _meta_guard = MetaGuard(meta);
-  meta.IgnoreMissingElseBranchForInference = true;
   return InferTypeRef(sm, meta).IsNever;
 }
 

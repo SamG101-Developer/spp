@@ -40,6 +40,12 @@ namespace spp::analyse::utils::type_join {
 
     /// Every value diverges.
     bool Diverges = false;
+
+    /// Whether a value comes out of the join, other than "Void": a
+    /// path that ends without one (a "case" no branch matches, a
+    /// loop its condition ends) then needs an "else" to give it.
+    SPP_ATTR_NODISCARD auto GivesValue(
+      Scope const &scope) const -> bool;
   };
 }
 

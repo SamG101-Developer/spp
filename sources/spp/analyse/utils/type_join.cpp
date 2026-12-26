@@ -29,6 +29,11 @@ spp::analyse::utils::type_join::TypeJoin::TypeJoin(
   _Target{.Site = ToPtr(target_site), .Type = std::move(target), .TypeScope = ToPtr(target_scope)} {
 }
 
+auto spp::analyse::utils::type_join::AgreedType::GivesValue(
+  Scope const &scope) const -> bool {
+  return Type != nullptr and not Diverges and not Ref->IsNever and not type_predicates::IsTypeVoid(*Ref, scope);
+}
+
 auto spp::analyse::utils::type_join::TypeJoin::Give(
   Ast const &site, Shared<TypeAst> type, Scope const &type_scope, const bool diverges)
   -> void {

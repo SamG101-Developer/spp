@@ -364,8 +364,8 @@ protected:
 
   FunctionPrototypeAst *_NonGnImpl;
 
-  /// What stages 7 and 8 worked out about the signature and the
-  /// body: null until stage 7 runs.
+  /// What analysis worked out about the signature (its parameters,
+  /// from stage 5) and the body. A clone starts with none.
   Unique<BodyFacts> _Facts;
 
   /// How far stage 7 has got with this prototype ("AnalyseAhead"). An

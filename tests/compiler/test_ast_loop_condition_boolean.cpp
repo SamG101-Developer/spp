@@ -130,3 +130,30 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret (loop i < n { exit i } else { 9_u8 }) == 9_u8
   }
 )");
+
+// A loop giving values needs an "else" wherever it stands (N14.15), so one in a discarded "case" does.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopConditionBooleanAst,
+  test_invalid_value_loop_in_a_discarded_case_without_else,
+  SppLoopMissingElseError, R"(
+  fun f(a: Bool) -> Void {
+    let mut i = 0_u32
+    case a {
+      loop i < 10_u32 {
+        case i == 5_u32 { exit i }
+        i += 1_u32
+      }
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopConditionBooleanAst,
+  test_invalid_loop_statement_else_with_a_value,
+  SppTypeMismatchError, R"(
+  fun f() -> Void {
+    let mut a = true
+    loop a { a = false } else { 5 }
+    let z = 1
+  }
+)");

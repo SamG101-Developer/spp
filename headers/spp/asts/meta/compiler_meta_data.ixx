@@ -162,11 +162,6 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// whether its binding is a borrow is known only after its value is.
   analyse::scopes::Scope *FrameHome = nullptr;
 
-  /// There are some contexts where we allow ignoring a missing
-  /// else branch, such as some basic type analysis that just
-  /// needs to know the branch's returning type.
-  bool IgnoreMissingElseBranchForInference;
-
   /// The condition on a "case" ast, being propagated into the
   /// pattern analysis, where it might get combined into a
   /// method from the operator, like "==" creating ".eq()" on the

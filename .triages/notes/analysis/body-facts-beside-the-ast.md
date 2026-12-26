@@ -1,7 +1,7 @@
 ---
 name: body-facts-beside-the-ast
 description: "What analysis works out about a node goes in its body's BodyFacts, by NodeId, not on the node; AstClone keeps the id, AstDuplicate makes a new node"
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 `BodyFacts` (`analyse/utils/body_facts.ixx`) holds what a stage works out about the nodes of one body, a `FactTable` per
@@ -9,7 +9,7 @@ kind of fact. A `FunctionPrototypeAst` owns its body's (`_Facts`); an instantiat
 facts. Stages reach it through `meta.Facts`. All that Stage 8 decides is there (phase C): what each construct drops,
 and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `BorrowedTemporaries`, `Conditions`).
 
-- **Set in** `_CheckBodyMemory` (Stage 8) and the prototype's `Stage11_CodeGen`. A closure uses its function's. A `cmp`'s
+- **Set in** the prototype's stages 5 (its parameters only), 7, 8 (`_CheckBodyMemory`) and 11. A closure uses its function's. A `cmp`'s
   value and an attribute's default are checked with throwaway facts: neither is generated from the node checked.
 - **By `NodeId`, not address:** throwaway nodes are freed during analysis, and a new one at the same address would find
   the old one's facts. The counter is never reset, as some nodes (the common types) outlive a compile.
@@ -19,12 +19,15 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
   checked in, or was never checked.
 - **A second `Set` replaces:** a loop's body is checked twice. `Edit` adds to a fact already set: a join gives each path
   its drops after the path's own check. A mark is only ever added, and an unmarked node reads as "no", with no ICE.
-- **Nothing is there in Stage 7** (`meta.Facts` is null): the facts are made as Stage 8 starts.
+- **The prototype has its facts from the start**, and `meta.Facts` is never null. A parameter is analysed at stage 5, so
+  facts made at stage 7 lost what its destructure's hidden `let`s recorded (an ICE in codegen, run on `f8980cd1`).
+- **An instance's parameters have none:** they are copied from the template, not analysed again, and the template's
+  facts are in its own terms (`T`). A reader that can meet one uses `Find` (`Slots`).
 - **A node made at codegen** has no fact unless it is given one (`fn_impls::YieldWith`).
 
 **Why:** a fact on the node has to be copied by hand in `Clone()`, and which ones are has drifted
 ([[ast-clone-carries-cached-analysis]]). The plan is `ast-analysis-separation` (local, phases C on move the rest).
 
-**How to apply:** a new Stage 8 result is a struct and a table in `body_facts.ixx`, not a member. Build the value whole,
+**How to apply:** a new result is a struct and a table in `body_facts.ixx`, not a member. Build the value whole,
 then `Set` it: a nested node's `Set` in between moves the table's entries. Do not keep an `Of` reference across a `Set`.
 `.tools/ast-state.txt` fails a commit that adds a member to a node instead.

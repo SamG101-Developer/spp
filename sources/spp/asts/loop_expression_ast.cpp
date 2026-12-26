@@ -10,7 +10,6 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
-import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.asts.boolean_literal_ast;
 import spp.asts.function_call_argument_group_ast;
@@ -53,35 +52,23 @@ spp::asts::LoopExpressionAst::~LoopExpressionAst() = default;
 
 auto spp::asts::LoopExpressionAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  //
-  IMPORT_UTILS;
   using generate::common_types_precompiled::VoidAt;
 
   // The type the loop's "exit"s and "else" agreed on ("TypeJoin", at stage 7): "!" when every one diverges. A loop
-  // with no "exit" is "Void", and its "else" must be too.
+  // with no "exit" is "Void".
   const auto agreed = meta.Facts->Exits.Find(*this);
   if (agreed.has_value() and agreed->Type != nullptr) {
     return agreed->Diverges
       ? generate::common_types_precompiled::NeverAt(PosStart())
       : agreed->Type;
   }
-  if (ElseBlock != nullptr and not meta.IgnoreMissingElseBranchForInference) {
-    const auto void_type = VoidAt(PosStart());
-    auto tm = sm.NewManagerIn(*this);
-    const auto else_type = ElseBlock->InferType(tm, meta);
-    RaiseIf<SppTypeMismatchError>(
-      not type_compare::Assignable(
-        TypeRef::Of(*void_type, *sm.CurrentScope), TypeRef::Of(*else_type, *sm.CurrentScope),
-        *sm.CurrentScope, *sm.CurrentScope),
-      ERR_ARGS(*this, *void_type, *ElseBlock->Body->FinalMember(), *else_type));
-  }
   return VoidAt(PosStart());
 }
 
 auto spp::asts::LoopExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  // The exit type, checked against the else block as written ("InferType"); when that is the type the exits agreed
-  // on at stage 7, it is the one resolved then.
+  // When the type is the one the exits agreed on at stage 7, it is
+  // the one resolved then.
   const auto type = InferType(sm, meta);
   const auto agreed = meta.Facts->Exits.Find(*this);
   if (type != nullptr and agreed.has_value() and type == agreed->Type) { return *agreed->Ref; }

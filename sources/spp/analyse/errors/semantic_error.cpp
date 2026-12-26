@@ -604,7 +604,7 @@ spp::analyse::errors::SppCaseBranchMissingElseError::SppCaseBranchMissingElseErr
   AddCtxForErr(case_expr, "Case expression introduced here");
   AddErr(last_branch, "Last branch introduced here");
   AddFooter(
-    "A case expression must have an " + INLINE_NOTE("else") + " branch to handle all possible cases.",
+    "A case whose value is used must have an " + INLINE_NOTE("else") + " branch, or branches matching every value.",
     "Add an " + INLINE_HELP("else") + " branch to the case expression.");
 }
 

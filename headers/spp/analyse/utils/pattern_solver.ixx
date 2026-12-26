@@ -132,11 +132,6 @@ namespace spp::analyse::utils::pattern_solver {
     TypeRef const &subject, std::size_t pos,
     ScopeManager &sm) -> Shared<VariableSymbol>;
 
-  /// Whether a branch's patterns are an "else" ("else" or "else
-  /// case"), which matches whatever reaches it.
-  SPP_EXP_FUN auto IsElseBranch(
-    CaseExpressionBranchAst const &branch) -> bool;
-
   /// Solves the patterns of one "case" against its subject's type: each
   /// pattern is read once into nodes, each at the position it tests, and
   /// what the branches cover is worked out from them. An unguarded branch

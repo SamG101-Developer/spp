@@ -15,6 +15,7 @@ import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
 import spp.asts.boolean_literal_ast;
@@ -144,6 +145,26 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   }
   auto const &agreed = meta.Facts->Exits.Set(*this, join.Solve());
   join.InstantiateFnValues(agreed, sm, meta);
+
+  // A condition other than "true" can end the loop without an
+  // "exit", and then the "else" is its value: one with a value from
+  // its "exit"s needs one (as a "case" does), and one with none is
+  // "Void", which its "else" must be too.
+  if (_CondIsTrue()) { return; }
+  if (ElseBlock == nullptr) {
+    RaiseIf<SppLoopMissingElseError>(
+      agreed.GivesValue(*sm.CurrentScope),
+      ERR_ARGS(LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this), *agreed.FirstSite));
+  }
+  else if (agreed.Type == nullptr) {
+    const auto void_type = generate::common_types_precompiled::VoidAt(PosStart());
+    const auto else_type = ElseBlock->InferType(sm, meta);
+    RaiseIf<SppTypeMismatchError>(
+      not type_compare::Assignable(
+        TypeRef::Of(*void_type, *sm.CurrentScope), TypeRef::Of(*else_type, *sm.CurrentScope),
+        *sm.CurrentScope, *sm.CurrentScope),
+      ERR_ARGS(*this, *void_type, *ElseBlock->Body->FinalMember(), *else_type));
+  }
 }
 
 auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
@@ -531,24 +552,16 @@ auto spp::asts::LoopConditionalExpressionAst::InferType(
   IMPORT_UTILS;
   using generate::common_types_precompiled::NeverAt;
 
+  // The condition can end the loop with no "else" to give a value,
+  // so it has none (stage 7), whatever its "exit"s do.
+  if (not _CondIsTrue() and ElseBlock == nullptr) {
+    return generate::common_types_precompiled::VoidAt(PosStart());
+  }
+
   // A "loop true" with no exit statements returns "Never".
-  const auto cond_is_true = _CondIsTrue();
   const auto agreed = meta.Facts->Exits.Find(*this);
   const auto has_exits = agreed.has_value() and agreed->Type != nullptr;
-  if (cond_is_true and not has_exits) { return NeverAt(PosStart()); }
-
-  // A condition other than "true" can end the loop without an
-  // "exit", and then the "else" block is its value: one with a
-  // value from its "exit"s needs one (as a "case" does).
-  auto type = LoopExpressionAst::InferType(sm, meta);
-  if (not cond_is_true and ElseBlock == nullptr and has_exits
-    and not meta.IgnoreMissingElseBranchForInference) {
-    RaiseIf<SppLoopMissingElseError>(
-      not agreed->Diverges and not agreed->Ref->IsNever
-        and not type_predicates::IsTypeVoid(*agreed->Ref, *sm.CurrentScope),
-      ERR_ARGS(LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this), *agreed->FirstSite));
-  }
-  return type;
+  return _CondIsTrue() and not has_exits ? NeverAt(PosStart()) : LoopExpressionAst::InferType(sm, meta);
 }
 
 SPP_MOD_END
