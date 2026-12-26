@@ -194,7 +194,7 @@ cmake-flags = ["-DJSON_BuildTests=OFF"]
 [[library]]
 name = "tomlplusplus"
 repo = "https://github.com/marzer/tomlplusplus.git"
-commit = "9a9993380b01a15039342e3fa2fd177ef708b13a"
+commit = "a83e36dcb7efcd5490f4e4382a37c3417a07db41"
 
 [[library]]
 name = "magic_enum"
@@ -236,7 +236,7 @@ cmake-flags = [
 [[library]]
 name = "beman.expected"
 repo = "https://github.com/bemanproject/expected.git"
-commit = "be30ec77b4f22d1f1fa321c52fec4829bc148ef4"
+commit = "a07bc0675b5c298ec4444a72797ea2cffcc6d9eb"
 cmake-flags = [
   "-DBEMAN_EXPECTED_BUILD_TESTS=OFF",
   "-DBEMAN_EXPECTED_BUILD_EXAMPLES=OFF",
