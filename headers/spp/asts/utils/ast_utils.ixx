@@ -12,6 +12,7 @@ namespace spp::asts {
   SPP_EXP_CLS struct ExpressionAst;
   SPP_EXP_CLS struct IdentifierAst;
   SPP_EXP_CLS struct LetStatementInitializedAst;
+  SPP_EXP_CLS struct LocalVariableAst;
   SPP_EXP_CLS struct StatementAst;
   SPP_EXP_CLS struct TypeAst;
 
@@ -188,5 +189,11 @@ namespace spp::asts {
   /// "mut" token placed at the name.
   SPP_EXP_FUN auto MakeLet(
     Shared<IdentifierAst> name, Unique<ExpressionAst> &&value, bool is_mut = false)
+    -> Unique<LetStatementInitializedAst>;
+
+  /// "let <var> = <value>", for a variable made already: a pattern, or
+  /// a name with a "mut" of its own.
+  SPP_EXP_FUN auto MakeLet(
+    Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value)
     -> Unique<LetStatementInitializedAst>;
 }

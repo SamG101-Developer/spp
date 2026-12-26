@@ -169,8 +169,7 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
 
     // Destructure the "$_res" variable into parts defined in
     // "loop (v1, v2) in ..."
-    auto let_stmt = MakeUnique<LetStatementInitializedAst>(
-      nullptr, std::move(Var), nullptr, nullptr, AstClone(resume_name));
+    auto let_stmt = MakeLet(std::move(Var), AstClone(resume_name));
     Body->Members.insert(Body->Members.begin(), std::move(let_stmt));
     return MakeUnique<CaseExpressionBranchAst>(
       std::move(is_tok), std::move(patterns), nullptr, std::move(Body));

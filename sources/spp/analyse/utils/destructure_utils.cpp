@@ -302,7 +302,7 @@ auto spp::analyse::utils::destructure_utils::MaterializeDestructureValue(
 auto spp::analyse::utils::destructure_utils::AddElementLet(
   Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value, const bool from_case_pattern,
   Vec<Unique<LetStatementInitializedAst>> &new_asts, ScopeManager &sm, CompilerMetaData &meta) -> void {
-  auto new_ast = MakeUnique<LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, std::move(value));
+  auto new_ast = asts::MakeLet(std::move(var), std::move(value));
   if (from_case_pattern) { new_ast->Var->MarkFromCasePattern(); }
   new_ast->Stage7_AnalyseSemantics(sm, meta);
   new_asts.emplace_back(std::move(new_ast));

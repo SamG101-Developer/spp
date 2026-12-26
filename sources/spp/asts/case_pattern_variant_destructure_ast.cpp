@@ -67,8 +67,7 @@ auto spp::asts::CasePatternVariantDestructureAst::_AnalyseDestructure(
   // Create the new variable from the pattern, in the pattern's scope. A
   // nested object pattern's type is resolved by the "let" it maps to, against
   // the value it takes apart, and by the "case"'s plan for its tests.
-  _MappedLet = MakeUnique<LetStatementInitializedAst>(
-    nullptr, ConvToVar(meta), nullptr, nullptr, AstClone(&cond));
+  _MappedLet = MakeLet(ConvToVar(meta), AstClone(&cond));
   _MappedLet->Stage7_AnalyseSemantics(sm, meta);
 }
 

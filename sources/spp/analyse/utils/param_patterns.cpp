@@ -17,6 +17,7 @@ import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.statement_ast;
 import spp.asts.token_ast;
+import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
 import spp.utils.ptr;
 import genex;
@@ -65,8 +66,7 @@ auto spp::analyse::utils::param_patterns::MoveIntoBody(
     const auto pos = var->PosStart();
     auto name = "$" + std::to_string(i);
     for (auto const &bound : var->ExtractNames()) { name += "," + bound->Val; }
-    lets.emplace_back(MakeUnique<LetStatementInitializedAst>(
-      nullptr, std::move(var), nullptr, nullptr, MakeUnique<IdentifierAst>(pos, Str(name))));
+    lets.emplace_back(asts::MakeLet(std::move(var), MakeUnique<IdentifierAst>(pos, Str(name))));
     var = MakeUnique<LocalVariableSingleIdentifierAst>(
       nullptr, MakeShared<IdentifierAst>(pos, Str(name)), nullptr);
   }
