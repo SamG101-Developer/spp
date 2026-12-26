@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
@@ -151,7 +152,8 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
   // Check the value is a valid expression type.
   Val->Stage7_AnalyseSemantics(sm, meta);
   common_errors::RequirePrimary(*Val, sm);
-  _SlotRef = MakeShared<TypeRef>(TypeRef::Of(*(type != nullptr ? type : Val->InferType(sm, meta)), *sm.CurrentScope));
+  meta.Facts->Slots.Set(
+    *this, TypeRef::Of(*(type != nullptr ? type : Val->InferType(sm, meta)), *sm.CurrentScope));
 
   meta.AssignmentTarget = Var->ExtractName();
 
@@ -211,12 +213,13 @@ auto spp::asts::LetStatementInitializedAst::Stage11_CodeGen(
 
 auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, llvm::Value *subject) -> llvm::Value* {
-  // The variable binds the value, into storage of the type stage 7 settled on ("_SlotRef").
+  // The variable binds the value, into storage of the type stage 7 settled on ("BodyFacts::Slots").
+  auto const &slot = meta.Facts->Slots.Of(*this);
   const auto _meta_guard = MetaGuard(meta);
   meta.AssignmentTarget = Var->ExtractName();
-  meta.AssignmentTargetType = Type != nullptr ? _SlotRef->AstIn(*sm.CurrentScope) : Val->InferType(sm, meta);
+  meta.AssignmentTargetType = Type != nullptr ? slot.AstIn(*sm.CurrentScope) : Val->InferType(sm, meta);
   Var->Stage11_CodeGen(
-    sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = _SlotRef.get()});
+    sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = &slot});
   return nullptr;
 }
 

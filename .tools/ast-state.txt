@@ -16,7 +16,6 @@ CaseExpressionAst._Subject L
 CaseExpressionAst._SubjectLet L
 CaseExpressionBranchAst._MappedPatFns L
 CasePatternVariantDestructureAst._MappedLet L
-CasePatternVariantDestructureObjectAst._Flow S
 ClassAttributeAst.Type D
 ClassAttributeAst._Default L
 ClassPrototypeAst.ConvAnnotation D
@@ -29,8 +28,6 @@ ClassPrototypeAst._Scope X
 ClosureExpressionAst.ForFuture L
 ClosureExpressionAst._MockAsts D
 ClosureExpressionAst._MockFnTypes D
-ClosureExpressionAst._MockType T
-ClosureExpressionAst._TrueRetType T
 CmpStatementAst.Type D
 CmpStatementAst.Value T
 CmpStatementAst._AliasSymbol D
@@ -77,7 +74,6 @@ FunctionPrototypeAst._PendingDefaults D
 FunctionPrototypeAst._Scope X
 FunctionPrototypeAst._Stage7 G
 FunctionPrototypeAst._WrittenImpl O
-GenExpressionAst._GenRef T
 GenWithExpressionAst._MappedLoop L
 GenericArgumentAst.CompVal T
 GenericArgumentAst.ExpectedCompType T
@@ -102,11 +98,9 @@ IntegerLiteralAst._ApVal K
 IsExpressionAst._Bound S
 IsExpressionAst._MappedFn L
 IsExpressionAst._SubjectLet L
-LetStatementInitializedAst._SlotRef T
 LetStatementUninitializedAst.DeclaresParameter L
 LocalVariableAst._FromCasePattern L
 LocalVariableDestructureAst._CondLet L
-LocalVariableDestructureAst._Flow S
 LocalVariableDestructureAst._NewAsts L
 LocalVariableDestructureAst._TmpName L
 LocalVariableSingleIdentifierAst.DeclareIn S
@@ -114,7 +108,6 @@ LocalVariableSingleIdentifierAst._Symbol S
 LogicalExpressionAst._FoldTemps L
 LoopConditionalExpressionAst.EndsWithLoop L
 LoopConditionalExpressionAst.LoweredFrom L
-LoopExpressionAst._Agreed T
 LoopIterableExpressionAst._IterablePosEnd O
 LoopIterableExpressionAst._TransformedFlagLet L
 LoopIterableExpressionAst._TransformedLet L
@@ -149,7 +142,6 @@ PostfixExpressionOperatorFunctionCallAst._OpenSpreadAsts L
 PostfixExpressionOperatorFunctionCallAst._Passed T
 PostfixExpressionOperatorIndexAst._MappedFn L
 PostfixExpressionOperatorKeywordAwaitAst._MappedFn L
-PostfixExpressionOperatorKeywordResAst._GenRef T
 PostfixExpressionOperatorKeywordResAst._MappedFn L
 PostfixExpressionOperatorRuntimeMemberAccessAst.Source O
 PostfixExpressionOperatorRuntimeMemberAccessAst._MappedFwd L
@@ -191,7 +183,6 @@ TypeStatementAst._FromUseStatement L
 TypeStatementAst._Scope X
 TypeStatementAst._Target G
 UnaryExpressionOperatorAst.Operand U
-UnaryExpressionOperatorAsyncAst._FutType T
 UnaryExpressionOperatorAsyncAst._TransformedFn L
 UnaryExpressionOperatorAsyncAst._TypedCall L
 UnaryExpressionOperatorBitNotAst._MappedFn L

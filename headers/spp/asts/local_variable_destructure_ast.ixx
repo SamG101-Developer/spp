@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.local_variable_destructure_ast;
-import spp.analyse.utils.destructure_utils;
 import spp.asts.local_variable_ast;
 import spp.codegen.llvm_ctx;
 import spp.utils.types;
@@ -61,10 +60,9 @@ protected:
   Shared<IdentifierAst> _TmpName;
 
   /// An object pattern from a "case" narrowing the value to the type
-  /// it names: the "let" binding a view of the value, and that view
-  /// narrowed. Null otherwise.
+  /// it names: the "let" binding a view of the value, which is
+  /// narrowed ("BodyFacts::Narrowed"). Null otherwise.
   Unique<LetStatementInitializedAst> _CondLet;
-  analyse::utils::destructure_utils::NarrowedSubject _Flow;
 
   /// Copy what stage 7 made, and the case-pattern mark, onto a clone.
   auto _CloneInto(LocalVariableDestructureAst &clone) const -> void;

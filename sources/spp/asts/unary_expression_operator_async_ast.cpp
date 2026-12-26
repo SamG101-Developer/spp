@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.async_utils;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.asts.closure_expression_capture_ast;
 import spp.asts.expression_ast;
@@ -63,7 +64,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Clone() const -> Unique<Ast> {
   auto ast = MakeUnique<UnaryExpressionOperatorAsyncAst>(
     AstClone(TokAsync));
   ast->_TransformedFn = AstClone(_TransformedFn);
-  ast->_FutType = _FutType;
   return ast;
 }
 
@@ -151,8 +151,9 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
     _TypedCall->Stage7_AnalyseSemantics(sm, meta);
     common_errors::RequirePrimary(*_TypedCall, sm);
   }
-  _FutType = generate::common_types::FutureType(spawn.Pos, _TypedCall->InferType(sm, meta));
-  _FutType->Stage7_AnalyseSemantics(sm, meta);
+  const auto fut_type = meta.Facts->Futures.Set(
+    *this, generate::common_types::FutureType(spawn.Pos, _TypedCall->InferType(sm, meta)));
+  fut_type->Stage7_AnalyseSemantics(sm, meta);
 
   // The callee is captured the way the call uses it. A receiver that
   // moves out of a variable joins the locals, as the first of them.
@@ -168,7 +169,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
   written.Op->As<PostfixExpressionOperatorFunctionCallAst>()->MarkAsAsync(*this);
 
   // Analysed here so that codegen has a fully resolved call to emit.
-  auto future = spawn.Build(_FutType, std::move(call));
+  auto future = spawn.Build(fut_type, std::move(call));
   future->Stage7_AnalyseSemantics(sm, meta);
   return future;
 }
@@ -194,12 +195,9 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage11_CodeGen(
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::InferType(
-  ScopeManager &sm, CompilerMetaData &) -> Shared<TypeAst> {
+  ScopeManager &, CompilerMetaData &meta) -> Shared<TypeAst> {
   // The future type is built at stage 7, which every query follows.
-  if (_FutType == nullptr) {
-    Ice(*this, *sm.CurrentScope, "async expression typed before it was analysed");
-  }
-  return _FutType;
+  return meta.Facts->Futures.Of(*this);
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::InferTypeRef(

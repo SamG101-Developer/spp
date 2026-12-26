@@ -118,16 +118,4 @@ private:
 
   /// Each minted closure type's function type, by the type's name ("MockFnType").
   inline static Map<Str, Shared<TypeAst>> _MockFnTypes = {};
-
-  /// The closure's own type, minted in stage 7. Null until then,
-  /// and null on a clone that is never re-analysed, which is why
-  /// "InferType" falls back to the functional type rather than
-  /// assuming it is there.
-  Shared<TypeAst> _MockType;
-
-  /// The inferred return type of the closure, determined during
-  /// semantic analysis and type inference. Must be consistent
-  /// with each returning value of the closure body.
-  Shared<TypeAst> _TrueRetType;
-
 };

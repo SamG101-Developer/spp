@@ -76,7 +76,6 @@ auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(ElseBlock));
   cloned->EndsWithLoop = EndsWithLoop;
   cloned->LoweredFrom = LoweredFrom;
-  cloned->_Agreed = _Agreed;
   return cloned;
 }
 
@@ -143,8 +142,8 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
         ElseBlock->InferType(sm, meta), *sm.CurrentScope, ElseBlock->Diverges(sm, meta));
     }
   }
-  _Agreed = join.Solve();
-  join.InstantiateFnValues(_Agreed, sm, meta);
+  auto const &agreed = meta.Facts->Exits.Set(*this, join.Solve());
+  join.InstantiateFnValues(agreed, sm, meta);
 }
 
 auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
@@ -534,17 +533,20 @@ auto spp::asts::LoopConditionalExpressionAst::InferType(
 
   // A "loop true" with no exit statements returns "Never".
   const auto cond_is_true = _CondIsTrue();
-  if (cond_is_true and _Agreed.Type == nullptr) { return NeverAt(PosStart()); }
+  const auto agreed = meta.Facts->Exits.Find(*this);
+  const auto has_exits = agreed.has_value() and agreed->Type != nullptr;
+  if (cond_is_true and not has_exits) { return NeverAt(PosStart()); }
 
   // A condition other than "true" can end the loop without an
   // "exit", and then the "else" block is its value: one with a
   // value from its "exit"s needs one (as a "case" does).
   auto type = LoopExpressionAst::InferType(sm, meta);
-  if (not cond_is_true and ElseBlock == nullptr and _Agreed.Type != nullptr
+  if (not cond_is_true and ElseBlock == nullptr and has_exits
     and not meta.IgnoreMissingElseBranchForInference) {
     RaiseIf<SppLoopMissingElseError>(
-      not _Agreed.Diverges and not _Agreed.Ref->IsNever and not type_predicates::IsTypeVoid(*_Agreed.Ref, *sm.CurrentScope),
-      ERR_ARGS(LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this), *_Agreed.FirstSite));
+      not agreed->Diverges and not agreed->Ref->IsNever
+        and not type_predicates::IsTypeVoid(*agreed->Ref, *sm.CurrentScope),
+      ERR_ARGS(LoweredFrom != nullptr ? *LoweredFrom : *static_cast<Ast const*>(this), *agreed->FirstSite));
   }
   return type;
 }

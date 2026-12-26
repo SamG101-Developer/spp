@@ -82,7 +82,6 @@ auto spp::asts::GenExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokGen),
     AstClone(Conv),
     AstClone(Expr));
-  g->_GenRef = _GenRef;
   return g;
 }
 
@@ -164,7 +163,7 @@ auto spp::asts::GenExpressionAst::ResolveYield(
   const auto gen = marker_sups::FindGenSup(
     TypeRef::Of(*gen_type, *sm.CurrentScope), *sm.CurrentScope, *gen_type, [&] { return gen_type; }, "coroutine");
   const auto yield_ref = marker_sups::GenYieldOf(gen);
-  _GenRef = MakeShared<TypeRef>(gen);
+  meta.Facts->Generators.Set(*this, gen);
 
   // When we are yielding a value that *forwards* to the return
   // type, we need to call the forwarding function and inject
@@ -268,8 +267,11 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   // type. Otherwise the slot holds the bare member, untagged. A
   // borrow ("gen &x") is coerced as the borrow it is, so a variant
   // holding it ("&S32 or None") wraps it (open-bugs #49).
-  if (llvm_yield_val != nullptr and _GenRef != nullptr) {
-    const auto yield_ref = marker_sups::GenYieldOf(*_GenRef);
+  // One a generated body makes for itself ("fn_impls::YieldWith")
+  // was never analysed: its value is the slot's already.
+  const auto gen = meta.Facts->Generators.Find(*this);
+  if (llvm_yield_val != nullptr and gen.has_value()) {
+    const auto yield_ref = marker_sups::GenYieldOf(*gen);
     const auto expr_ref = Conv == nullptr
       ? Expr->InferTypeRef(sm, meta)
       : TypeRef::Of(*Expr->InferType(sm, meta)->WithoutConvention()->WithConvention(AstClone(Conv)), *sm.CurrentScope);
@@ -294,13 +296,14 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
 }
 
 auto spp::asts::GenExpressionAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &) -> TypeRef {
+  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The generator's "Send" argument, off its identity; "Void" for a "GenOnce", which has none.
   using generate::common_types_precompiled::VOID;
   // Before an inferred coroutine closure resolves it, its generator
   // takes nothing sent ("Gen[Yield]"), as it will once it does.
-  return _GenRef != nullptr
-    ? analyse::utils::marker_sups::GenSendOf(*_GenRef, *sm.CurrentScope)
+  const auto gen = meta.Facts->Generators.Find(*this);
+  return gen.has_value()
+    ? analyse::utils::marker_sups::GenSendOf(*gen, *sm.CurrentScope)
     : TypeRef::Of(*VOID, *sm.CurrentScope);
 }
 

@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.generic_inference;
@@ -194,11 +195,12 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
       subject->ViewRoot = viewed->Root;
       subject->ViewSteps = viewed->Steps | genex::views::transform(&regions::PlaceStep::Name) | genex::to<Vec>();
     }
-    _Flow = destructure_utils::NarrowSubject(std::move(subject), type, *Type);
+    auto const &flow = meta.Facts->Narrowed.Set(
+      *this, destructure_utils::NarrowSubject(std::move(subject), type, *Type));
     if (addressable and type_predicates::IsTypeVariant(val_ref, *sm.CurrentScope)) {
-      _Flow.Narrowed->ViewSteps.emplace_back(type_members::VariantMemberStep(type_ref));
+      flow.Narrowed->ViewSteps.emplace_back(type_members::VariantMemberStep(type_ref));
     }
-    _CondLet->Var->As<LocalVariableSingleIdentifierAst>()->Narrow(_Flow.Narrowed, *sm.CurrentScope);
+    _CondLet->Var->As<LocalVariableSingleIdentifierAst>()->Narrow(flow.Narrowed, *sm.CurrentScope);
     effective_val = uid_name.get();
   }
 

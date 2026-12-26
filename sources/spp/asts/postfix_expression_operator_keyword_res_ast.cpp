@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
@@ -81,7 +82,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Clone() const -> Unique<
     AstClone(TokRes),
     AstClone(FnArgGroup));
   ast->_MappedFn = _MappedFn;
-  ast->_GenRef = _GenRef;
   return ast;
 }
 
@@ -103,7 +103,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
     lhs->InferTypeRef(sm, meta), *sm.CurrentScope, *lhs, [&] { return lhs->InferType(sm, meta); },
     "resume expression");
   marker_sups::EnforceYieldTypeWithoutGenDone(gen, *sm.CurrentScope, *lhs, "resume expression");
-  _GenRef = MakeShared<TypeRef>(gen);
+  meta.Facts->Generators.Set(*this, gen);
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
   _MappedFn = analyse::utils::operator_desugaring::MapToMethodCall(
@@ -160,7 +160,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
       holder->TypeRefIn(*sm.CurrentScope).WithoutConvention(), result, *sm.CurrentScope, *sm.CurrentScope);
   };
   if (holder != nullptr and (holder->IsBorrow() or takes_result())) {
-    if (const auto yield_ref = marker_sups::GenYieldOf(*_GenRef); yield_ref.IsBorrowed()) {
+    if (const auto yield_ref = marker_sups::GenYieldOf(meta.Facts->Generators.Of(*this)); yield_ref.IsBorrowed()) {
       // The yield is reached through the generator, an opaque step into it.
       auto yielded = regions::PlaceAtOf(*Lhs, *sm.CurrentScope, meta);
       if (yielded.Of.has_value()) { yielded.Of->Steps.push_back(regions::ResStep()); }
@@ -196,6 +196,8 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
       ctx);
   const auto llvm_handle = ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
 
+  auto const &gen_ref = meta.Facts->Generators.Of(*this);
+
   // The argument (if any) is sent. The receiver is an argument of the mapped
   // ".send()" call too, and is not one of these.
   const auto mapped_call = _MappedFn->Op->As<PostfixExpressionOperatorFunctionCallAst>();
@@ -204,15 +206,15 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
     args, [&](auto const &x) { return not mapped_call->IsReceiverArg(*x, meta); });
   const auto send_value = [&] {
     return codegen::CoerceToSlot(
-      (*send_arg)->Stage11_CodeGen(sm, meta, ctx), marker_sups::GenSendOf(*_GenRef, *sm.CurrentScope),
+      (*send_arg)->Stage11_CodeGen(sm, meta, ctx), marker_sups::GenSendOf(gen_ref, *sm.CurrentScope),
       (*send_arg)->InferTypeRef(sm, meta), sm, "gen.send.coerce", ctx);
   };
   // A "GenOnce" has no finished case, so what it resumes to is its yield.
-  const auto res_ref = marker_sups::IsGenOnce(*_GenRef, *sm.CurrentScope)
-    ? marker_sups::GenYieldOf(*_GenRef)
+  const auto res_ref = marker_sups::IsGenOnce(gen_ref, *sm.CurrentScope)
+    ? marker_sups::GenYieldOf(gen_ref)
     : InferTypeRef(sm, meta);
   return codegen::EmitGenResume(
-    llvm_handle, *_GenRef, res_ref,
+    llvm_handle, gen_ref, res_ref,
     send_arg != args.end() ? Opt<FuncRef<llvm::Value*()>>(send_value) : Nullopt, *this, sm, ctx);
 }
 

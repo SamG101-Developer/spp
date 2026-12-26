@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.type_predicates;
 import spp.asts.identifier_ast;
@@ -84,10 +85,11 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
     // Narrowing the type is not enough on its own when the value is a variant: its members live behind the
     // discriminant, so a member read against the variant's own address lands on the discriminant rather than on the
     // field. The flow symbol is pointed at the payload as a case pattern's is ("codegen::NarrowFlowSymbol").
-    if (_Flow.Narrowed != nullptr and _Flow.Subject->LlvmInfo->Alloca != nullptr
+    auto const &flow = meta.Facts->Narrowed.Of(*this);
+    if (flow.Subject->LlvmInfo->Alloca != nullptr
       and type_predicates::IsTypeVariant(
-        TypeRef::ForKindCheck(*_Flow.Subject->Type->WithoutConvention(), *sm.CurrentScope), *sm.CurrentScope)) {
-      codegen::NarrowFlowSymbol(*_Flow.Narrowed, *_Flow.Subject, *sm.CurrentScope, "destructure", ctx);
+        TypeRef::ForKindCheck(*flow.Subject->Type->WithoutConvention(), *sm.CurrentScope), *sm.CurrentScope)) {
+      codegen::NarrowFlowSymbol(*flow.Narrowed, *flow.Subject, *sm.CurrentScope, "destructure", ctx);
     }
   }
 

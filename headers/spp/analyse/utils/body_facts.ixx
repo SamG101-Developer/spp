@@ -2,7 +2,9 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.body_facts;
+import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.destructure_utils;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.type_join;
@@ -30,6 +32,7 @@ use(spp::analyse::utils::body_facts, struct LoopDrops);
 use(spp::analyse::utils::body_facts, class NodeSet);
 use(spp::analyse::utils::body_facts, struct ResolvedCall);
 use(spp::analyse::utils::body_facts, struct ResolvedCase);
+use(spp::analyse::utils::body_facts, struct ResolvedClosure);
 use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 
 /// What stages 7 and 8 work out about the nodes of a body, kept beside
@@ -214,6 +217,15 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCase {
   type_join::AgreedType Agreed = {};
 };
 
+/// What stage 7 decided about a closure.
+SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedClosure {
+  /// What it returns, written or agreed on by its "ret"s.
+  Shared<TypeAst> RetType = nullptr;
+
+  /// Its own type, minted once "RetType" is known.
+  Shared<TypeAst> Type = nullptr;
+};
+
 /// The facts of one body: a function's (each instantiation has its
 /// own), closures in it included. Reached through
 /// "CompilerMetaData::Facts".
@@ -233,6 +245,26 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   FactTable<LogicalDrops> Logicals;
   FactTable<LoopDrops> Loops;
   FactTable<ResolvedCase> Matches;
+  FactTable<ResolvedClosure> Closures;
+
+  /// The type a loop's "exit"s and its "else" agreed on
+  /// ("type_join::TypeJoin"): no type for a loop with no "exit".
+  FactTable<type_join::AgreedType> Exits;
+
+  /// The type of the future an "async" makes, "Fut[T]".
+  FactTable<Shared<TypeAst>> Futures;
+
+  /// The generator ("Gen[Yield, Send]") a "gen" is in, or a ".res"
+  /// resumes.
+  FactTable<scopes::TypeRef> Generators;
+
+  /// The subject an object pattern narrows, and it narrowed.
+  FactTable<destructure_utils::NarrowedSubject> Narrowed;
+
+  /// The type a "let"'s storage holds: the declared type, else the
+  /// value's. Not the binding symbol's, which a narrowing "let" narrows
+  /// while its storage holds the whole, wider subject.
+  FactTable<scopes::TypeRef> Slots;
 
   /// What a member access names, "." or "::": none for a forwarded one,
   /// whose rewritten access has its own, nor for ".0".

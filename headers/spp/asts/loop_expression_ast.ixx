@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.loop_expression_ast;
-import spp.analyse.utils.type_join;
 import spp.asts.primary_expression_ast;
 import spp.utils.types;
 import std;
@@ -17,12 +16,6 @@ use(spp::analyse::scopes, struct TypeRef);
 
 SPP_EXP_CLS struct spp::asts::LoopExpressionAst : PrimaryExpressionAst {
   SPP_GCC_VTABLE_FIX
-protected:
-  /// The type the loop's "exit"s and its "else" agreed on, at stage 7
-  /// ("type_join::TypeJoin"); no type for a loop with no "exit".
-  analyse::utils::type_join::AgreedType _Agreed;
-
-public:
   /// The "loop" token starting the loop expression.
   Unique<TokenAst> TokLoop;
 

@@ -67,10 +67,4 @@ SPP_EXP_CLS struct spp::asts::GenExpressionAst final : PrimaryExpressionAst {
   /// suspends, and control comes back to it.
   SPP_ATTR_NODISCARD auto Diverges(
     ScopeManager &sm, CompilerMetaData &meta) -> bool override;
-
-private:
-  /// The enclosing generator ("Gen[Yield, Send]"), found at stage 7,
-  /// as ".res" keeps the one it resumes: what is yielded is coerced
-  /// into its "Yield", and this is typed as its "Send".
-  Shared<TypeRef> _GenRef;
 };

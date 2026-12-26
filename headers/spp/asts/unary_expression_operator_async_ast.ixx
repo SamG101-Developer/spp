@@ -52,10 +52,6 @@ private:
   /// argument's) points at its ast.
   Unique<ExpressionAst> _TypedCall;
 
-  /// The future type, "Fut[T]", built and analysed once, and what
-  /// "InferType" answers.
-  Shared<TypeAst> _FutType;
-
   /// Bind the locals, type "call" over them, and build and analyse the spawn
   /// ("AsyncSpawn::Build").
   auto _AnalyseSpawn(

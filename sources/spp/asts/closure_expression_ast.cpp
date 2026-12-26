@@ -84,7 +84,6 @@ spp::asts::ClosureExpressionAst::ClosureExpressionAst(
   using lex::SppTokenType;
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(
     this->Tok, SppTokenType::KW_FUN, "fun", this->PcGroup != nullptr ? this->PcGroup->PosStart() : 0);
-  _TrueRetType = nullptr;
 }
 
 spp::asts::ClosureExpressionAst::~ClosureExpressionAst() = default;
@@ -107,8 +106,6 @@ auto spp::asts::ClosureExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokArrow),
     AstCloneShared(ReturnType),
     AstClone(Body));
-  c->_TrueRetType = _TrueRetType;
-  c->_MockType = _MockType;
   c->ForFuture = ForFuture;
   return c;
 }
@@ -252,10 +249,11 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
         ? generate::common_types_precompiled::NeverAt(PosStart())
         : agreed.Type;
     }
-    _TrueRetType = meta.EnclosingFnRetType != nullptr
+    const auto ret_type = meta.EnclosingFnRetType != nullptr
       ? meta.EnclosingFnRetType
       : Body->InferType(sm, meta);
-    _TrueRetType->Stage7_AnalyseSemantics(sm, meta);
+    ret_type->Stage7_AnalyseSemantics(sm, meta);
+    meta.Facts->Closures.Set(*this, {.RetType = ret_type});
 
     // A function named as the body's value stands for the
     // overload the declared return type asks for.
@@ -268,13 +266,13 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     // never passes through the function prototype's return type
     // borrow check.
     if (Tok->TokenType == lex::SppTokenType::KW_FUN) {
-      common_errors::RequireNotBorrowed(*_TrueRetType, *this, "function return type", sm);
+      common_errors::RequireNotBorrowed(*ret_type, *this, "function return type", sm);
     }
   }
 
   // Minted last, because the functional type it superimposes is
   // not known until the body has given up its return type.
-  _MockType = _MakeMockType(sm, meta);
+  meta.Facts->Closures.Edit(*this).Type = _MakeMockType(sm, meta);
 }
 
 auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
@@ -315,7 +313,7 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
       const auto _body_guard = MetaGuard(meta);
       if (not ForFuture) {
         meta.AssignmentTarget = mem_utils::ReturnTarget(Body->PosStart());
-        meta.EnclosingFnRetType = _TrueRetType;
+        meta.EnclosingFnRetType = meta.Facts->Closures.Of(*this).RetType;
       }
       Body->Stage8_CheckMemory(sm, meta);
     }
@@ -402,8 +400,9 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     })
     | genex::to<Vec>();
   llvm_param_types.insert(llvm_param_types.begin(), ctx.Builder.getPtrTy());
+  auto const &ret_type = meta.Facts->Closures.Of(*this).RetType;
   const auto llvm_ret_ty = codegen::DeclaredReturnType(
-    codegen::GetLlvmTypeOf(TypeRef::Of(*_TrueRetType, *sm.CurrentScope), ctx), ctx);
+    codegen::GetLlvmTypeOf(TypeRef::Of(*ret_type, *sm.CurrentScope), ctx), ctx);
 
   // A "..a: T" parameter is never C varargs, as for a function: the call passes the trailing arguments as one tuple,
   // through a fixed-arity type.
@@ -461,7 +460,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     const auto guard = llvm::IRBuilderBase::InsertPointGuard(ctx.Builder);
     const auto _fn_guard = MetaGuard(meta, true);
     codegen::BeginFnBody(ctx, *llvm_fn, PosStart());
-    meta.EnterFn(FromPtr(Tok.get()), _TrueRetType, _TrueRetType, *sm.CurrentScope);
+    meta.EnterFn(FromPtr(Tok.get()), ret_type, ret_type, *sm.CurrentScope);
     // Not the enclosing coroutine's: a "ret" here returns from the closure,
     // rather than joining that coroutine's final block.
     meta.LlvmGenerator = nullptr;
@@ -501,8 +500,8 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
 
         // Coerced as a "ret" coerces: a member into a variant return
         // type, and a named function into a function type.
-        if (body_val != nullptr and not llvm_ret_ty->isVoidTy() and _TrueRetType != nullptr) {
-          const auto ret_ref = TypeRef::Of(*_TrueRetType, *sm.CurrentScope);
+        if (body_val != nullptr and not llvm_ret_ty->isVoidTy()) {
+          const auto ret_ref = TypeRef::Of(*ret_type, *sm.CurrentScope);
           body_val = codegen::CoerceToSlot(body_val, ret_ref, body_ref, sm, "closure.ret.variant", ctx);
         }
         codegen::EmitTemporaryDrops(closure_temporaries, sm, meta, ctx);
@@ -559,7 +558,8 @@ auto spp::asts::ClosureExpressionAst::InferType(
   // functional one. Before stage 7 has minted it there is nothing
   // to give but the functional type itself, which is what every
   // reader saw before closures had a type of their own.
-  return _MockType != nullptr ? _MockType : _FnType(sm, meta);
+  const auto resolved = meta.Facts->Closures.Find(*this);
+  return resolved.has_value() and resolved->Type != nullptr ? resolved->Type : _FnType(sm, meta);
 }
 
 auto spp::asts::ClosureExpressionAst::InferTypeRef(
@@ -585,9 +585,10 @@ auto spp::asts::ClosureExpressionAst::_FnType(
 
   // The most constraining capture decides the kind ("_StrongestCapture"). A copied capture still makes a FunMov: its
   // env is on the heap, and a FunRef is Copy and never dropped, so the env would leak; the consuming call frees it.
+  const auto resolved = meta.Facts->Closures.Find(*this);
   const auto ty = generate::common_types::FunTypeFor(
     PosStart(), _StrongestCapture(), generate::common_types::TupleType(PosStart(), std::move(param_types)),
-    _TrueRetType);
+    resolved.has_value() ? resolved->RetType : nullptr);
 
   // Analyse the type and return it.
   ty->Stage7_AnalyseSemantics(sm, meta);
