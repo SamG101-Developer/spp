@@ -161,15 +161,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   }
   ast->_Passed = AstClone(_Passed);
   ast->_IsAsync = _IsAsync;
-  ast->IsForwarding = IsForwarding;
   ast->_FoldedAsts = AstCloneVec(_FoldedAsts);
   ast->_FoldCallee = _FoldCallee;
   ast->_FoldTemps = AstCloneVec(_FoldTemps);
   ast->_FoldUnconsumed = _FoldUnconsumed;
   ast->_OpenFolded = AstCloneVec(_OpenFolded);
-  ast->_OnceLet = AstClone(_OnceLet);
-  ast->_OnceRes = AstClone(_OnceRes);
-  ast->_IsFrameCall = _IsFrameCall;
   ast->_OpenSpreadAsts = AstCloneVec(_OpenSpreadAsts);
   ast->_IsOpenSpreadRemainder = _IsOpenSpreadRemainder;
   return ast;
@@ -442,7 +438,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     const auto gen = marker_sups::FindGenSup(
       TypeRef::Of(*proto_ret_type, *sm.CurrentScope), *sm.CurrentScope,
       *Lhs, [&] { return proto_ret_type; }, "GenOnce collapse");
-    resolved.AutoResumes = not _IsFrameCall and marker_sups::IsGenOnce(gen, *sm.CurrentScope);
+    resolved.AutoResumes = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
     resolved.YieldsBorrow = resolved.AutoResumes and marker_sups::GenYieldOf(gen).IsBorrowed();
   }
   // A default makes its frames in the call taking it ("CompilerMetaData::DefaultValueScope").
@@ -463,22 +459,24 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   frame_resolved.AutoResumes = false;
   frame_resolved.YieldsBorrow = false;
   frame_resolved.Spelled = nullptr;
-  frame_call->_IsFrameCall = true;
+  frame_resolved.MakesFrame = true;
+  if (meta.Facts->Forwarding.Has(*this)) { meta.Facts->Forwarding.Mark(*frame_call); }
   auto name = MakeShared<IdentifierAst>(PosStart(), "$once." + spp::utils::Uid());
   name->TakeSpanOf(*this);
   auto frame = Unique<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(AstClone(Lhs), std::move(frame_call)));
   OperandRefAst::Share(frame);
-  _OnceLet = MakeLet(name, std::move(frame), true);
+  const auto let = Shared<LetStatementInitializedAst>(MakeLet(name, std::move(frame), true));
   const auto with_binding = resolved.YieldsBorrow and meta.FrameHome != nullptr;
-  _OnceLet->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = with_binding
+  let->Var->As<LocalVariableSingleIdentifierAst>()->DeclareIn = with_binding
     ? meta.FrameHome
     : sm.CurrentScope->TemporaryHome();
-  _OnceRes = MakeUnique<PostfixExpressionAst>(
+  const auto res = MakeShared<PostfixExpressionAst>(
     AstClone(name), MakeUnique<PostfixExpressionOperatorKeywordResAst>(nullptr, nullptr, nullptr));
+  meta.Facts->Lower(*this, {res, {let}});
   const auto _meta_guard = MetaGuard(meta);
   meta.ClearAssignmentTarget();
-  _OnceLet->Stage7_AnalyseSemantics(sm, meta);
-  _OnceRes->Stage7_AnalyseSemantics(sm, meta);
+  let->Stage7_AnalyseSemantics(sm, meta);
+  res->Stage7_AnalyseSemantics(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DynReceiver(
@@ -529,18 +527,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   auto const &resolved = meta.Facts->Calls.Of(*this);
   // A "GenOnce" is its frame's "let", then its "res": what it yields is held as a resumed generator's is. A default,
   // analysed where it is written with no frame, makes it in the call taking it.
-  if (resolved.AutoResumes and _OnceLet == nullptr and meta.DefaultValueScope == nullptr) {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.CurrentStage = meta::CompilerStage::kAnalyseSemantics;
-    _MakeOnceFrame(sm, meta);
-  }
-  if (_OnceLet != nullptr) {
-    {
+  if (resolved.AutoResumes and meta.DefaultValueScope == nullptr) {
+    if (not meta.Facts->Lowered.Find(*this).has_value()) {
       const auto _meta_guard = MetaGuard(meta);
-      meta.ClearAssignmentTarget();
-      _OnceLet->Stage8_CheckMemory(sm, meta);
+      meta.CurrentStage = meta::CompilerStage::kAnalyseSemantics;
+      _MakeOnceFrame(sm, meta);
     }
-    _OnceRes->Stage8_CheckMemory(sm, meta);
+    Ast::Stage8_CheckMemory(sm, meta);
     return;
   }
 
@@ -619,10 +612,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   }
 
   // A "GenOnce" makes its frame, then reads what it yielded.
-  if (_OnceLet != nullptr) {
-    _OnceLet->Stage11_CodeGen(sm, meta, ctx);
-    return _OnceRes->Stage11_CodeGen(sm, meta, ctx);
-  }
+  if (meta.Facts->Lowered.Find(*this).has_value()) { return Ast::Stage11_CodeGen(sm, meta, ctx); }
 
   // A spread argument that is no place is evaluated once, before anything else the call evaluates.
   _Passed->GenerateSpreadTemps(sm, meta, ctx);
@@ -774,7 +764,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   }
 
   // A "GenOnce" ramp runs to its "gen", filling a frame record this function holds: the generator's value.
-  if (_IsFrameCall) {
+  if (resolved.MakesFrame) {
     return codegen::EmitOnceCall(callee_ty, callee, std::move(llvm_func_args), bundles, ctx);
   }
 
@@ -1355,8 +1345,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ReadExpr(
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::OnceFrame(
-  CompilerMetaData const &) const -> IdentifierAst const* {
-  return _OnceRes != nullptr ? _OnceRes->Lhs->To<IdentifierAst>() : nullptr;
+  CompilerMetaData const &meta) const -> IdentifierAst const* {
+  // What it is resumed off, in "$once.N.res()".
+  const auto lowered = meta.Facts->Lowered.Find(*this);
+  return lowered.has_value() ? lowered->Node->As<PostfixExpressionAst>()->Lhs->To<IdentifierAst>() : nullptr;
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::WalksOperand(

@@ -195,6 +195,10 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
   bool AutoResumes = false;
   bool YieldsBorrow = false;
 
+  /// Whether this is the call a resumed one makes its frame with: not
+  /// resumed, its value the "GenOnce" ("$once").
+  bool MakesFrame = false;
+
   /// The call's type, where no overload's return type gives it:
   /// - a fold whose callee returns "Void" is "Void", not a tuple of
   ///   them, and can stand as a statement ("drop(xs)..");
@@ -343,6 +347,12 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// The logical operators whose true edge leads into a body
   /// ("LogicalExpressionAst::MarkCondition").
   NodeSet Conditions;
+
+  /// The calls made to forward a receiver through its "FwdRef"/"FwdMut" sup
+  /// ("marker_sups::BuildFwdCall"): each projects the receiver, and is no use
+  /// of it. The method called on what it yields judges the borrow
+  /// ("borrows::RefuseReplacingCallLoans").
+  NodeSet Forwarding;
 
   /// Record that "node" is lowered to "lowered", whose node is made from it.
   /// Before "lowered" is analysed, which may ask.

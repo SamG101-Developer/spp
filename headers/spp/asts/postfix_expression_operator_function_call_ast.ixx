@@ -91,11 +91,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// Whether "arg" is that receiver: this call's first argument.
   SPP_ATTR_NODISCARD auto IsReceiverArg(FunctionCallArgumentAst const &arg, CompilerMetaData const &meta) const -> bool;
 
-  /// A call the compiler inserted to forward a receiver through its "FwdRef"/"FwdMut" sup
-  /// ("marker_sups::BuildFwdCall"): a projection of the receiver, not a use of it. The method
-  /// called on what it yields judges the borrow ("borrows::RefuseReplacingCallLoans").
-  bool IsForwarding = false;
-
   /// A value called through its function type ("c(x)", "(|| 1)()"): the
   /// callee, held by the call beside its arguments, and how it is held (a
   /// "FunRef" borrowed, a "FunMut" borrowed mutably, a "FunMov" taken).
@@ -192,16 +187,11 @@ private:
   Ast *_IsAsync;
 
   /// A "GenOnce" called is a frame its caller holds: "let mut $once.N = <the
-  /// call, unresumed>" ("_IsFrameCall"), its value "$once.N.res()". The frame
-  /// is a temporary, so it ends with the statement, unless what it yielded is
-  /// still borrowed ("drop_utils::TemporaryRegion::End"), and its drop runs
-  /// the rest of the body.
-  Unique<LetStatementInitializedAst> _OnceLet;
-  Unique<PostfixExpressionAst> _OnceRes;
-
-  /// The call "_OnceLet" makes the frame with: typed as the "GenOnce".
-  bool _IsFrameCall = false;
-
+  /// call, unresumed>" ("ResolvedCall::MakesFrame"), its value "$once.N.res()"
+  /// ("BodyFacts::Lowered"). The frame is a temporary, so it ends with the
+  /// statement, unless what it yielded is still borrowed
+  /// ("drop_utils::TemporaryRegion::End"), and its drop runs the rest of the
+  /// body.
   auto _MakeOnceFrame(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto _HandleFnFolding(

@@ -557,7 +557,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       auto const &borrowed = arg_at;
       // A receiver is borrowed as its "self" parameter takes it: "self.len()" through a "&mut self" only reads. A
       // forwarding call's receiver is projected, not written: the method called on what it yields decides.
-      const auto writes = is_mut and (not is_receiver or (not call->IsForwarding and receiver_self != nullptr
+      const auto writes = is_mut and (not is_receiver or (not meta.Facts->Forwarding.Has(*call) and receiver_self != nullptr
         and receiver_self->Conv != nullptr and receiver_self->Conv->Tag() == ConventionTag::MUT));
       if (writes) { borrows::RefuseReplacingCallLoans(borrowed, loans, *arg->Val); }
       borrows::HoldBorrow(borrowed, is_mut, loans, call_loans, *arg->Val, sm);

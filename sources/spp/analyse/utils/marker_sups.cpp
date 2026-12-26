@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.aliases;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
@@ -31,6 +32,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ptr;
 import genex;
@@ -426,7 +428,7 @@ auto spp::analyse::utils::marker_sups::BuildFwdCall(
     std::move(receiver), std::move(field));
   auto func_call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
     nullptr, nullptr, nullptr);
-  func_call->IsForwarding = true;
+  meta.Facts->Forwarding.Mark(*func_call);
   auto fwd_call = MakeUnique<PostfixExpressionAst>(
     std::move(member_access), std::move(func_call));
 
