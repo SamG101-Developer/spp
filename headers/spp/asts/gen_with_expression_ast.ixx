@@ -36,11 +36,4 @@ SPP_EXP_CLS struct spp::asts::GenWithExpressionAst final : PrimaryExpressionAst 
   ~GenWithExpressionAst() override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
-
-private:
-  Unique<ExpressionAst> _MappedLoop;
 };

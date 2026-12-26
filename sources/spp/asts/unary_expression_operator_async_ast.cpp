@@ -43,8 +43,7 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::UnaryExpressionOperatorAsyncAst::UnaryExpressionOperatorAsyncAst(
   decltype(TokAsync) &&tok_async) :
-  TokAsync(std::move(tok_async)),
-  _TransformedFn(nullptr) {
+  TokAsync(std::move(tok_async)) {
 }
 
 spp::asts::UnaryExpressionOperatorAsyncAst::~UnaryExpressionOperatorAsyncAst() = default;
@@ -61,18 +60,12 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<UnaryExpressionOperatorAsyncAst>(
+  return MakeUnique<UnaryExpressionOperatorAsyncAst>(
     AstClone(TokAsync));
-  ast->_TransformedFn = AstClone(_TransformedFn);
-  return ast;
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::ToString() const -> Str {
   SPP_STRING_START;
-  if (_TransformedFn != nullptr) {
-    SPP_STRING_APPEND(_TransformedFn);
-    SPP_STRING_END;
-  }
   SPP_STRING_APPEND(TokAsync).append(" ");
   SPP_STRING_END;
 }
@@ -104,7 +97,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   }
 
   if (not spawn.MayBind(call)) {
-    _TransformedFn = _AnalyseSpawn(spawn, std::move(inner_call), sm, meta);
+    meta.Facts->Lowered.Set(*this, {_AnalyseSpawn(spawn, std::move(inner_call), sm, meta)});
     return;
   }
 
@@ -125,7 +118,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
     block->Members = std::move(spawn.Locals);
     block->Members.emplace_back(std::move(future));
   }
-  _TransformedFn = std::move(block);
+  meta.Facts->Lowered.Set(*this, {std::move(block)});
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
@@ -144,15 +137,14 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
 
   // A copy of the call is analysed, in a scope of its own, for the
   // callee it resolves to and the type the future is of.
-  _TypedCall = AstClone(call);
+  auto &typed_call = *meta.Facts->AsyncCalls.Set(*this, AstClone(call));
   {
-    auto scope_name = ScopeBlockName::FromParts("async-operand", {}, _TypedCall->PosStart());
+    auto scope_name = ScopeBlockName::FromParts("async-operand", {}, typed_call.PosStart());
     const auto _scope_guard = sm.Open(std::move(scope_name), *this);
-    _TypedCall->Stage7_AnalyseSemantics(sm, meta);
-    common_errors::RequirePrimary(*_TypedCall, sm);
+    typed_call.Stage7_AnalyseSemantics(sm, meta);
+    common_errors::RequirePrimary(typed_call, sm);
   }
-  const auto fut_type = meta.Facts->Futures.Set(
-    *this, generate::common_types::FutureType(spawn.Pos, _TypedCall->InferType(sm, meta)));
+  const auto fut_type = generate::common_types::FutureType(spawn.Pos, typed_call.InferType(sm, meta));
   fut_type->Stage7_AnalyseSemantics(sm, meta);
 
   // The callee is captured the way the call uses it. A receiver that
@@ -160,7 +152,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
   auto &written = *call->As<PostfixExpressionAst>();
   const auto bound = spawn.Locals.size();
   spawn.CaptureCallee(
-    written, *_TypedCall->As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>(),
+    written, *typed_call.As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>(),
     *sm.CurrentScope, meta);
   if (spawn.Locals.size() > bound) { bind(*spawn.Locals.front()); }
 
@@ -172,39 +164,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
   auto future = spawn.Build(fut_type, std::move(call));
   future->Stage7_AnalyseSemantics(sm, meta);
   return future;
-}
-
-auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Stage 7 always builds the transformation, or raises; a
-  // member that raised is not checked again.
-  if (_TransformedFn == nullptr) {
-    Ice(*this, *sm.CurrentScope, "async expression checked before it was lowered");
-  }
-
-  // Map the analysis to the inner transformation ast - the
-  // mapped closure.
-  _TransformedFn->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage11_CodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Generate the mapped object initialization, which handles
-  // the sppc lowering.
-  return _TransformedFn->Stage11_CodeGen(sm, meta, ctx);
-}
-
-auto spp::asts::UnaryExpressionOperatorAsyncAst::InferType(
-  ScopeManager &, CompilerMetaData &meta) -> Shared<TypeAst> {
-  // The future type is built at stage 7, which every query follows.
-  return meta.Facts->Futures.Of(*this);
-}
-
-auto spp::asts::UnaryExpressionOperatorAsyncAst::InferTypeRef(
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  // The future type is built as syntax ("Fut[T]"); resolved where it is read.
-  const auto type = InferType(sm, meta);
-  return type != nullptr ? TypeRef::Of(*type, *sm.CurrentScope) : TypeRef();
 }
 
 auto spp::asts::UnaryExpressionOperatorAsyncAst::RebuildsOperand() const -> bool {

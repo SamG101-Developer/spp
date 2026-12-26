@@ -277,8 +277,10 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// ("type_join::TypeJoin"): no type for a loop with no "exit".
   FactTable<type_join::AgreedType> Exits;
 
-  /// The type of the future an "async" makes, "Fut[T]".
-  FactTable<Shared<TypeAst>> Futures;
+  /// The call an "async" makes, over its locals, analysed to type its
+  /// future. Read only in stage 7, and kept as a scope opened under it (a
+  /// generic argument's) points at its node.
+  FactTable<Shared<asts::ExpressionAst>> AsyncCalls;
 
   /// The generator ("Gen[Yield, Send]") a "gen" is in, or a ".res"
   /// resumes.

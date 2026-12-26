@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.default_values;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.marker_sups;
@@ -49,8 +50,7 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::PostfixExpressionOperatorEarlyReturnAst::PostfixExpressionOperatorEarlyReturnAst(
   decltype(TokQst) &&tok_qst) :
-  TokQst(std::move(tok_qst)),
-  _TransformedExpr(nullptr) {
+  TokQst(std::move(tok_qst)) {
 }
 
 spp::asts::PostfixExpressionOperatorEarlyReturnAst::~PostfixExpressionOperatorEarlyReturnAst() = default;
@@ -66,10 +66,8 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::PosEnd() const -> std::
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Clone() const -> Unique<Ast> {
-  auto ast = MakeUnique<PostfixExpressionOperatorEarlyReturnAst>(
+  return MakeUnique<PostfixExpressionOperatorEarlyReturnAst>(
     AstClone(TokQst));
-  ast->_TransformedExpr = _TransformedExpr;
-  return ast;
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::ToString() const -> Str {
@@ -166,67 +164,36 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
   if (hoisted.Let != nullptr) { members.emplace_back(std::move(hoisted.Let)); }
   members.emplace_back(std::move(case_expr));
 
-  _TransformedExpr = MakeUnique<InnerScopeExpressionAst>(
+  const auto lowered = MakeShared<InnerScopeExpressionAst>(
     nullptr, std::move(members), nullptr);
+  meta.Facts->Lowered.Set(*this, {lowered});
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.ReturnTypeOverloadResolverType = nullptr;
-    _TransformedExpr->Stage7_AnalyseSemantics(sm, meta);
+    lowered->Stage7_AnalyseSemantics(sm, meta);
   }
-}
-
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to the lowered form.
-  _TransformedExpr->Stage8_CheckMemory(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _meta_guard = MetaGuard(meta);
   meta.AssignmentTargetType = nullptr;
-  const auto llvm_val = _TransformedExpr->Stage11_CodeGen(sm, meta, ctx);
-  return llvm_val;
-}
-
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::EvaluateCompTime(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to the lowered form.
-  _TransformedExpr->EvaluateCompTime(sm, meta);
-}
-
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
-  //
-  IMPORT_UTILS;
-  if (_TransformedExpr != nullptr) {
-    // Infer from the transformed ast.
-    const auto _meta_guard = MetaGuard(meta);
-    meta.ClearAssignmentTarget();
-    auto transformed_type = _TransformedExpr->InferType(sm, meta);
-    return transformed_type;
-  }
-
-  // Before stage 7 there is no lowering yet, so it is read
-  // off the left-hand-side ("InferTypeRef"). This only works
-  // for an operand that some other path has already analysed.
-  return TypeInferrableAst::InferType(sm, meta);
+  return Ast::Stage11_CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  // The try type's "Value" is read off the type's arguments,
-  // so only the transformed expression is forwarded.
   IMPORT_UTILS;
-  if (_TransformedExpr != nullptr) {
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    return _TransformedExpr->InferTypeRef(sm, meta);
+    return lowered->Node->InferTypeRef(sm, meta);
   }
 
   // Before stage 7 there is no lowering yet: the "Value" the
-  // left-hand side's "Try" sup gives, as "InferType".
+  // left-hand side's "Try" sup gives. This only works for an
+  // operand that some other path has already analysed.
   const auto lhs = Lhs;
   return marker_sups::FindTrySup(
     lhs->InferTypeRef(sm, meta), *lhs, [&] { return lhs->InferType(sm, meta); }, sm,

@@ -68,7 +68,6 @@ FunctionPrototypeAst._PendingDefaults D
 FunctionPrototypeAst._Scope X
 FunctionPrototypeAst._Stage7 G
 FunctionPrototypeAst._WrittenImpl O
-GenWithExpressionAst._MappedLoop L
 GenericArgumentAst.CompVal T
 GenericArgumentAst.ExpectedCompType T
 GenericArgumentAst._KeywordName K
@@ -99,10 +98,6 @@ LocalVariableSingleIdentifierAst._Symbol S
 LoopConditionalExpressionAst.EndsWithLoop L
 LoopConditionalExpressionAst.LoweredFrom L
 LoopExpressionAst.ValueDiscarded U
-LoopIterableExpressionAst._IterablePosEnd O
-LoopIterableExpressionAst._TransformedFlagLet L
-LoopIterableExpressionAst._TransformedLet L
-LoopIterableExpressionAst._TransformedLoop L
 ModuleImplementationAst.Members K
 ModulePrototypeAst.FilePath K
 ModulePrototypeAst.Owner K
@@ -116,7 +111,6 @@ OperandRefAst.AnalysedIn X
 OperandRefAst.Facts D
 PostfixExpressionAst._LhsType T
 PostfixExpressionOperatorAst.Lhs U
-PostfixExpressionOperatorEarlyReturnAst._TransformedExpr L
 PostfixExpressionOperatorFunctionCallAst.IsForwarding L
 PostfixExpressionOperatorFunctionCallAst.Source O
 PostfixExpressionOperatorFunctionCallAst._FoldCallee L
@@ -169,8 +163,6 @@ TypeStatementAst._FromUseStatement L
 TypeStatementAst._Scope X
 TypeStatementAst._Target G
 UnaryExpressionOperatorAst.Operand U
-UnaryExpressionOperatorAsyncAst._TransformedFn L
-UnaryExpressionOperatorAsyncAst._TypedCall L
 UseStatementAst._Conversion L
 UseStatementVariableAst._Conversion L
 mixins::OrderableAst._OrderTag K
