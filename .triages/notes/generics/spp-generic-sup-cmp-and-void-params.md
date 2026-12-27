@@ -15,7 +15,7 @@ Fixed 2026-09-12, found once the gtests ran codegen (see [[spp-test-suite-stage-
 
 **`Void`-stripped parameters** (`take[T](t: T) -> T { ret t }` at `T=Void`): `StripVoidParams` removes `t`, so its
 Stage 8 never re-initialises the symbol, which still holds the template's "moved by `ret t`" → E5.
-`AnalysePendingInstances` now initialises every template parameter's symbol first.
+`AnalyseInstance` now initialises every template parameter's symbol first.
 
 **Variadic forwarding:** `A[T]` inside `g[..T]` forwards the pack in `NameGnArgsImpl` instead of wrapping it as
 `Tup[T]`. The bound symbol keeps `IsVariadic` (RegisterGnSymbols), and `type_compare`'s pack rule is limited to

@@ -11,7 +11,6 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
-import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.type_resolution;
 import spp.asts.ast;
 import spp.asts.cmp_statement_ast;
@@ -320,9 +319,8 @@ auto spp::compiler::Compiler::CompTimeConstants() const
 /// [CHECKED]
 auto spp::compiler::Compiler::Cleanup() -> void {
   // The compiler's cleanup steps clears the common precompiled type's static
-  // list, and the monomorphization's instantiation cache.
+  // list.
   asts::generate::common_types_precompiled::ClearTypes();
-  analyse::utils::monomorphization::ClearInstantiations();
 }
 
 SPP_MOD_END

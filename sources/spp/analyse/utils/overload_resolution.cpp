@@ -5,8 +5,10 @@ module;
 module spp.analyse.utils.overload_resolution;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
@@ -1827,7 +1829,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   // Only now is it known which overload the call makes, so only
   // now is its instantiation required; the other candidates' were
   // built just to check the call against.
-  pass_overloads[0].Proto->RequireInstance(FromPtr(fn_call.Source.OriginalExpr));
+  pass_overloads[0].Proto->RequireInstance(sm->Tree().Instances, FromPtr(fn_call.Source.OriginalExpr));
   pass_overloads[0].HasReceiver = has_receiver;
 
   return {std::move(pass_overloads[0]), candidates.IndirectFnType};

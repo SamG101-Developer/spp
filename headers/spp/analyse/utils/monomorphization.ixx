@@ -116,21 +116,8 @@ namespace spp::analyse::utils::monomorphization {
 
   // The drain.
 
-  /// Record that a "fn_template" has a substitution needing
-  /// processing. This is a new generically-instantiated
-  /// version of a function prototype. A template already
-  /// waiting is not queued again; one already drained is.
-  SPP_EXP_FUN auto EnqueueInstantiation(
-    FunctionPrototypeAst &fn_template) -> void;
-
-  /// Drain the instantiation queue's pending list, taking
-  /// each element from the list and analysing all the pending
-  /// generic instantiations of it.
+  /// Analyse the body of every function instance required, and of
+  /// those analysing them requires, until there are none left.
   SPP_EXP_FUN auto MonomorphiseToFixedPoint(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// Drop everything waiting. Called between compilations,
-  /// because the record outlives any one of them; prevents
-  /// sharing state or memory leaks.
-  SPP_EXP_FUN auto ClearInstantiations() -> void;
 }

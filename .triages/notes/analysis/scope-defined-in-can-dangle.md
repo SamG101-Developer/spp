@@ -4,7 +4,7 @@ description: "TypeSymbol::ScopeDefinedIn is the use site and can be a freed scop
 updated: 2026-09-13
 ---
 
-An instantiated class symbol gets `ScopeDefinedIn = sm->CurrentScope` (monomorphization `FindOrMakeClsInstance`), and `CreateGenericSym` does the same for generic-arg symbols. That use site can be a body scope of a generic function instantiation, which `AnalysePendingInstances` frees in Stage 9.5 (`ProtoScope()->Children.Clear()`). The symbol outlives it.
+An instantiated class symbol gets `ScopeDefinedIn = sm->CurrentScope` (monomorphization `FindOrMakeClsInstance`), and `CreateGenericSym` does the same for generic-arg symbols. That use site can be a body scope of a generic function instantiation, which `AnalyseInstance` frees in Stage 9.5 (`ProtoScope()->Children.Clear()`). The symbol outlives it.
 
 This was the intermittent `spp test --all-libs` segfault in `IndividualSymbolTable<.., NamespaceSymbol>::Get` (2026-09-13): `IsThreadSafeRec` resolved `Tup`/`Var`/`Arr`/... generic args through `ScopeDefinedIn`. It crashed only when the freed block was reused, so only under some layouts: never under gdb, 2 of ~16 plain runs. Fixed by resolving through `LinkedScope`.
 

@@ -10,7 +10,7 @@ site resolves gets no `FnInstance`. For a `drop` declared in a generic `sup` blo
 the only prototype that exists is then the template's, which is pure generic, never gets an `llvm::Function`, and
 `EmitDrop` silently emits nothing. That was the Vec/Str buffer leak, fixed 2026-08-31 by
 `drop_utils::EnsureDropInstantiated` + `monomorphization::RequireFnInstance`, hooked off the drop intrinsics in
-`FunctionPrototypeAst::AnalysePendingInstances`.
+`FunctionPrototypeAst::AnalyseInstance`.
 
 **Every site that synthesises a drop has to do this itself**, during analysis, with `EnsureDropInstantiated`:
 the drop intrinsics (`_EnsureDropsForBuiltin`, for each builtin registered with a `DropsGn` in `codegen/builtins.cpp`:

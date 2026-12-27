@@ -42,7 +42,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::FnInstance {
   /// What it is an instance of.
   FunctionPrototypeAst *Template = nullptr;
   bool IsConcrete = false;
-  bool IsBodyAnalysed = false;
 
   /// Whether a call has been resolved to it. One is built to check a call
   /// against one overload before it is known which overload the call makes; one
@@ -111,10 +110,23 @@ SPP_EXP_CLS class spp::analyse::scopes::InstanceStore {
   std::list<InstanceList<ClsInstance>> _Classes;
   std::list<InstanceList<FnInstance>> _Functions;
 
+  /// The required functions whose bodies have not been analysed, from "_Next"
+  /// on.
+  Vec<FnInstance*> _Queue;
+  std::size_t _Next = 0;
+
 public:
   /// The template's instances, made empty if it has none yet.
   auto Of(TypeSymbol &tmpl) -> InstanceList<ClsInstance>&;
   auto Of(FunctionPrototypeAst &tmpl) -> InstanceList<FnInstance>&;
+
+  /// Queue a function's body to be analysed. Once each, as it is required.
+  auto Enqueue(FnInstance &made) -> void;
+
+  /// Take the next one queued, in the order they were required, so an error in
+  /// one is reported against its own call before those of later ones. Null when
+  /// none is left.
+  auto TakeNext() -> FnInstance*;
 
   InstanceStore();
   ~InstanceStore();

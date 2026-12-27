@@ -198,16 +198,16 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   auto SetInstance(analyse::scopes::FnInstance &made) -> void;
 
   /// Mark this prototype required when it is an instance of a generic function ("FnInstance::IsRequired"),
-  /// and queue its template for the monomorphisation stage the first time. Called on whatever a call resolved to:
+  /// and queue it in "store" for the monomorphisation stage the first time. Called on whatever a call resolved to:
   /// nothing for a prototype that is no instance.
-  auto RequireInstance(Opt<Ast const&> at = Nullopt) const -> void;
+  auto RequireInstance(analyse::scopes::InstanceStore &store, Opt<Ast const&> at = Nullopt) const -> void;
 
-  /// Analyse the bodies of every instantiation registered
-  /// against this prototype that has not been analysed yet.
-  /// The scope manager is used for its global scope only -
-  /// each instantiation is analysed through a manager rooted
-  /// at its own scope.
-  auto AnalysePendingInstances(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// Analyse the body of "made", a concrete instance of this
+  /// prototype. The scope manager is used for its global scope
+  /// only: the body is analysed through one rooted at the
+  /// instance's own scope.
+  auto AnalyseInstance(
+    analyse::scopes::FnInstance &made, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
   /// Analyse this prototype now, if stage 7 has not reached it
   /// yet: a comp-time fold run in stage 7 ("[x; f()]", "A[f()]")
@@ -230,7 +230,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   SPP_ATTR_NODISCARD auto Facts() const -> BodyFacts*;
 
   /// The instantiation whose body is being analysed
-  /// ("AnalysePendingInstances"), which is what requests
+  /// ("AnalyseInstance"), which is what requests
   /// any instantiation made meanwhile; null for none. Instances
   /// are drained from a queue, not nested on the stack, so this
   /// is how a chain of them is followed ("RequestedBy").

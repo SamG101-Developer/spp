@@ -42,4 +42,12 @@ auto spp::analyse::scopes::InstanceStore::Of(FunctionPrototypeAst &tmpl) -> Inst
   return *tmpl.Instances;
 }
 
+auto spp::analyse::scopes::InstanceStore::Enqueue(FnInstance &made) -> void {
+  _Queue.emplace_back(&made);
+}
+
+auto spp::analyse::scopes::InstanceStore::TakeNext() -> FnInstance* {
+  return _Next < _Queue.size() ? _Queue[_Next++] : nullptr;
+}
+
 SPP_MOD_END

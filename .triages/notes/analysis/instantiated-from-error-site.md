@@ -8,7 +8,7 @@ updated: 2026-11-23
 was asked for. It is set by an `InstantiatedFromGuard`, which marks a site only when none is marked yet, so the
 outermost wins:
 - `FindOrMakeClsInstance` marks the type naming the instance (`type_part`);
-- `AnalysePendingInstances` marks `sub.OutermostRequest()->RequiredAt`, the outermost call, for a function body.
+- `AnalyseInstance` marks `sub.OutermostRequest()->RequiredAt`, the outermost call, for a function body.
 
 `SemanticErrorBuilder::Raise` adds an "Instantiated here" context block before the footer when the site is in a file
 (`ErrorFormatter::Owning`, one formatter per file) and none of the error's blocks is in that file. The field borrow

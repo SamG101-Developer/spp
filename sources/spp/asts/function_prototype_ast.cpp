@@ -19,7 +19,6 @@ import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.memory_state;
-import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.param_patterns;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_members;
@@ -852,69 +851,54 @@ auto spp::asts::FunctionPrototypeAst::AnalysingInstance()
   return analysing_instance;
 }
 
-auto spp::asts::FunctionPrototypeAst::AnalysePendingInstances(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+auto spp::asts::FunctionPrototypeAst::AnalyseInstance(
+  FnInstance &made, ScopeManager const &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Iterating while appending is deliberate, and is why the
-  // substitutions are held in a list: analysing one instantiation
-  // can instantiate this very prototype again (a generic function
-  // that calls itself with different arguments), and a list's end
-  // iterator stays valid across the append, so the new entry is
-  // picked up by this same loop rather than waiting for the
-  // template to come back around the queue.
-  if (Instances == nullptr) { return; }
-  for (auto &made : *Instances) {
-    // Left unmarked when no call has chosen it yet: one may still
-    // (see "FnInstance::IsRequired").
-    if (made.IsBodyAnalysed or not made.IsRequired) { continue; }
-    made.IsBodyAnalysed = true;
-    if (not made.IsConcrete) { continue; }
-    auto tm = sm.NewManagerAt(FromPtr(made.Proto->_Scope));
+  auto tm = sm.NewManagerAt(FromPtr(made.Proto->_Scope));
 
-    // The instantiation was built from the signature alone
-    // ("CloneSignature"), so it takes a copy of the template's
-    // body as written, made only for an instantiation analysed: with
-    // each element of a closed pack ("xs.0") as the name of its
-    // parameter ("xs#0", "PackElementCloneGuard"). A builtin's is
-    // lowered instead.
-    auto closed_packs = Map<spp::utils::InternedId, std::size_t>();
-    if (auto const *const variadic = FnParamGroup->GetVariadicParam(); variadic != nullptr) {
-      auto const *const pack = tm.CurrentScope->FindVarSymbol(FromPtr(variadic->ExtractName().get()), true);
-      if (pack != nullptr and pack->Pack.has_value() and not pack->Pack->Open) {
-        closed_packs[variadic->ExtractName()->NameId()] = pack->Pack->Elements.size();
-      }
+  // The instantiation was built from the signature alone
+  // ("CloneSignature"), so it takes a copy of the template's
+  // body as written, made only for an instantiation analysed: with
+  // each element of a closed pack ("xs.0") as the name of its
+  // parameter ("xs#0", "PackElementCloneGuard"). A builtin's is
+  // lowered instead.
+  auto closed_packs = Map<spp::utils::InternedId, std::size_t>();
+  if (auto const *const variadic = FnParamGroup->GetVariadicParam(); variadic != nullptr) {
+    auto const *const pack = tm.CurrentScope->FindVarSymbol(FromPtr(variadic->ExtractName().get()), true);
+    if (pack != nullptr and pack->Pack.has_value() and not pack->Pack->Open) {
+      closed_packs[variadic->ExtractName()->NameId()] = pack->Pack->Elements.size();
     }
-    if (BuiltinAnnotation != nullptr) { made.Proto->_InstallLoweredImpl(tm); }
-    else {
-      SPP_ASSERT(_WrittenImpl != nullptr);
-      const auto _elements = PackElementCloneGuard(std::move(closed_packs));
-      made.Proto->Impl = AstClone(_WrittenImpl);
-    }
-
-    const auto _meta_guard = MetaGuard(meta, true);
-    const auto _analysing = spp::utils::functions::ScopedAssign(analysing_instance, &made);
-    const auto _instantiated_from = analyse::errors::InstantiatedFromGuard(
-      FromPtr(made.OutermostRequest()->RequiredAt.get()));
-    meta.ClearAssignmentTarget();
-
-    made.Proto->Stage7_AnalyseSemantics(tm, meta);
-
-    const auto _scope_guard = tm.Enter(*made.Proto);
-    const auto _flow = memory_state::BodyFlow(*tm.CurrentScope);
-
-    // A parameter stripped for being "Void" is still named by the
-    // body, and still holds the template's own analysis, so every
-    // template parameter's symbol starts initialized.
-    for (auto const &param : FnParamGroup->Params) {
-      if (const auto sym = tm.CurrentScope->FindVarSymbol(FromPtr(param->ExtractName().get())); sym != nullptr) {
-        memory_state::StateOf(*tm.CurrentScope, *sym).InitializedBy(*param);
-      }
-    }
-
-    made.Proto->_CheckBodyMemory(tm, meta);
-
-    _EnsureBuiltinRequirements(*made.Proto, tm, meta, FromPtr(made.OutermostRequest()->RequiredAt.get()));
   }
+  if (BuiltinAnnotation != nullptr) { made.Proto->_InstallLoweredImpl(tm); }
+  else {
+    SPP_ASSERT(_WrittenImpl != nullptr);
+    const auto _elements = PackElementCloneGuard(std::move(closed_packs));
+    made.Proto->Impl = AstClone(_WrittenImpl);
+  }
+
+  const auto _meta_guard = MetaGuard(meta, true);
+  const auto _analysing = spp::utils::functions::ScopedAssign(analysing_instance, &made);
+  const auto _instantiated_from = analyse::errors::InstantiatedFromGuard(
+    FromPtr(made.OutermostRequest()->RequiredAt.get()));
+  meta.ClearAssignmentTarget();
+
+  made.Proto->Stage7_AnalyseSemantics(tm, meta);
+
+  const auto _scope_guard = tm.Enter(*made.Proto);
+  const auto _flow = memory_state::BodyFlow(*tm.CurrentScope);
+
+  // A parameter stripped for being "Void" is still named by the
+  // body, and still holds the template's own analysis, so every
+  // template parameter's symbol starts initialized.
+  for (auto const &param : FnParamGroup->Params) {
+    if (const auto sym = tm.CurrentScope->FindVarSymbol(FromPtr(param->ExtractName().get())); sym != nullptr) {
+      memory_state::StateOf(*tm.CurrentScope, *sym).InitializedBy(*param);
+    }
+  }
+
+  made.Proto->_CheckBodyMemory(tm, meta);
+
+  _EnsureBuiltinRequirements(*made.Proto, tm, meta, FromPtr(made.OutermostRequest()->RequiredAt.get()));
 }
 
 auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
@@ -1041,7 +1025,7 @@ auto spp::asts::FunctionPrototypeAst::SetInstance(
 }
 
 auto spp::asts::FunctionPrototypeAst::RequireInstance(
-  Opt<Ast const&> at) const -> void {
+  analyse::scopes::InstanceStore &store, Opt<Ast const&> at) const -> void {
   IMPORT_UTILS;
   const auto made = _Instance;
   if (made == nullptr or made->IsRequired) { return; }
@@ -1054,13 +1038,10 @@ auto spp::asts::FunctionPrototypeAst::RequireInstance(
     : has_span ? Shared<Ast const>(stand_in->WithSourceSpanAt(*at))
     : Shared<Ast const>(AstClone(ToPtr(at)));
 
-  // The instantiation's body has not been analysed yet, and
-  // nothing walks the ast to find it - a substitution is
-  // registered against the template, wherever the template
-  // happens to live, from wherever the call that produced it was
-  // written. Record the template so the monomorphisation stage
-  // comes back for it.
-  monomorphization::EnqueueInstantiation(*made->Template);
+  // Nothing walks the ast to find its body, so it is queued for
+  // the monomorphisation stage. One that is not concrete is still
+  // a template, with no body to analyse.
+  if (made->IsConcrete) { store.Enqueue(*made); }
 }
 
 auto spp::asts::FunctionPrototypeAst::Template() const -> FunctionPrototypeAst* {

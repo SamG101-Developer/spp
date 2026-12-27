@@ -1,7 +1,7 @@
 ---
 name: analyse-utils-module-map
 description: "Where analyse::utils functions live: the 2026-09-28 reorg (old module → new module), the 2026-10-16 regrouping (fn_signatures, control_flow folded, twins moved), common_errors (2026-10-25)"
-updated: 2026-11-24
+updated: 2026-12-27
 ---
 
 On 2026-09-28, Phase 1 of `.triages/docs_closed/analyse-utils-reorg.md` moved and renamed modules with no logic change. The doc's
@@ -14,7 +14,7 @@ cmp_utils→comp_time_intrinsics, mem_info_utils→memory_state, bin_utils→ope
 **New modules:** packs, marker_sups, self_type, member_lookup, control_flow, comp_generics, regions, borrows. (arg_naming was added then deleted the same day: generic naming is `generic_inference::NamedGnArgs`, fn naming is `overload_resolution`'s `BindSlots`.)
 
 **Deleted modules:**
-- instantiation_queue went into monomorphization, as `EnqueueInstantiation`/`PopInstantiation`/`ClearInstantiations`.
+- The queue of function instances to analyse is in `scopes::InstanceStore` (`Enqueue`, `TakeNext`), drained by `MonomorphiseToFixedPoint`.
 - assignment_utils went into regions (IsIdentifier/IsAttr/IsDeref).
 
 **Promoted from anon to exported:** `monomorphization::PotentiallyGenerateGnSubstitutedPrototype` and

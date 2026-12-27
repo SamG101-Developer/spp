@@ -106,15 +106,6 @@ namespace spp::analyse::utils::monomorphization {
     };
   }
 
-  /// The templates waiting, in the order they were recorded.
-  static auto _Pending = Vec<FunctionPrototypeAst*>();
-
-  /// The index of the next template to be drained.
-  static auto _Cursor = 0uz;
-
-  /// Membership of the unconsumed part of the pending templates.
-  static auto _Queued = Set<FunctionPrototypeAst*>();
-
   static thread_local auto instantiation_depth = 0uz;
 
   /// [CHECKED]
@@ -1224,23 +1215,11 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
 /// [CHECKED]
 auto spp::analyse::utils::monomorphization::MonomorphiseToFixedPoint(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Drain the list of functions who own monomorphised versions,
-  // and generate them, allowing LLVM IR to be created in the
-  // following stages. This is a fixed point drain so all comp-
-  // folding is handled beforehand.
-  // Taken in the order they were recorded, so an error in one
-  // instantiation is reported against the call for it rather
-  // than an unrelated later one. Membership is dropped as the
-  // entry is taken, not when it was recorded, so a template
-  // instantiated again while it is being drained is recorded
-  // afresh rather than skipped. Released once drained, so a
-  // later compilation in the same process starts empty.
-  while (_Cursor < _Pending.size()) {
-    const auto fn_template = _Pending[_Cursor++];
-    _Queued.erase(fn_template);
-    fn_template->AnalysePendingInstances(sm, meta);
-  }
-  ClearInstantiations();
+  // Everything is instantiated, and its bodies analysed, before
+  // LLVM IR is created in the following stages. Analysing one can
+  // require more, which join the end of the queue.
+  auto &store = sm.Tree().Instances;
+  while (auto *const made = store.TakeNext()) { made->Template->AnalyseInstance(*made, sm, meta); }
 }
 
 auto spp::analyse::utils::monomorphization::AliasTargetOf(
@@ -1723,7 +1702,7 @@ auto spp::analyse::utils::monomorphization::RequireFnInstance(
   // whole of what a call site would reach.
   const auto instance = get<0>(FindOrMakeFnInstance(
     fn_proto, fn_scope, args_id, Nullopt, sm, meta));
-  instance->RequireInstance(at);
+  instance->RequireInstance(sm.Tree().Instances, at);
   return instance;
 }
 
@@ -1737,20 +1716,4 @@ auto spp::analyse::utils::monomorphization::FindRequiredFnInstance(
   if (id == nullptr) { return &fn_proto; }
   auto const *const made = fn_proto.Instances != nullptr ? fn_proto.Instances->Find(id) : nullptr;
   return made != nullptr and made->IsRequired ? made->Proto.get() : nullptr;
-}
-
-auto spp::analyse::utils::monomorphization::EnqueueInstantiation(
-  FunctionPrototypeAst &fn_template) -> void {
-  // A template already waiting is left where it is: draining
-  // one re-reads its substitution list from scratch, so a
-  // single entry covers however many instantiations were
-  // registered against it in the meantime.
-  if (not _Queued.insert(&fn_template).second) { return; }
-  _Pending.emplace_back(&fn_template);
-}
-
-auto spp::analyse::utils::monomorphization::ClearInstantiations() -> void {
-  _Pending.clear();
-  _Queued.clear();
-  _Cursor = 0uz;
 }
