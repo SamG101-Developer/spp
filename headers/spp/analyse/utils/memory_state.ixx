@@ -7,10 +7,8 @@ import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class Scope);
-use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
-use(spp::analyse::utils::memory_state, struct AbandonedBuilds);
 use(spp::analyse::utils::memory_state, struct BodyFlow);
 use(spp::analyse::utils::memory_state, struct BuildPart);
 use(spp::analyse::utils::memory_state, struct FlowState);
@@ -23,7 +21,6 @@ use(spp::analyse::utils::memory_state, struct ValueBuild);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LoopControlFlowStatementAst);
-use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::memory_state {
   /// Where paths that met disagreed about one aspect of a symbol, containing
@@ -215,17 +212,10 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopFrame {
   std::size_t FirstBuild = 0;
 };
 
-/// A part moved into a value being built: a variable's value or a part of one
-/// ("Sym"), or a temporary.
+/// A part moved into a value being built, by the ast that names or makes it,
+/// and its type: that value holds it, as it would a temporary.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::BuildPart {
-  /// What names or makes it: the site of the move, in the symbol's state.
   Ast const *Value = nullptr;
-
-  /// The symbol moved, and, moved whole, its state before.
-  VariableSymbol const *Sym = nullptr;
-  Opt<MemoryState> Before = Nullopt;
-
-  /// A temporary's type.
   Shared<TypeRef const> Type;
 };
 
@@ -255,22 +245,6 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::ValueBuild {
 private:
   FlowState *_Flow;
   std::size_t _First = 0;
-};
-
-/// The values still being built inside the innermost "loops" loops (all of the
-/// body's, for more than it has), given up for as long as this lives: on an
-/// edge that leaves them unmade, a variable moved into one is where it was, to
-/// be dropped there, and a temporary is dropped by the edge
-/// ("BodyFacts::HeldParts").
-SPP_EXP_CLS struct spp::analyse::utils::memory_state::AbandonedBuilds {
-  AbandonedBuilds(std::size_t loops, ScopeManager &sm, CompilerMetaData &meta);
-  ~AbandonedBuilds();
-  AbandonedBuilds(AbandonedBuilds const &) = delete;
-  auto operator=(AbandonedBuilds const &) -> AbandonedBuilds& = delete;
-
-private:
-  FlowState *_Flow;
-  Vec<Pair<VariableSymbol const*, MemoryState>> _Moved;
 };
 
 /// An RAII guard that sets the flow in a scope to a new flow

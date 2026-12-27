@@ -6,14 +6,10 @@ module spp.analyse.utils.memory_state;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
-import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.body_facts;
-import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.regions;
 import spp.asts.ast;
 import spp.asts.identifier_ast;
-import spp.asts.meta.compiler_meta_data;
 import spp.utils.ice;
 import spp.utils.ptr;
 import genex;
@@ -21,12 +17,10 @@ import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
-use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ExpressionAst);
-use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::memory_state {
   /// "state" of "sym" with every owned part taken off it, settled
@@ -210,41 +204,6 @@ spp::analyse::utils::memory_state::ValueBuild::~ValueBuild() {
   // Built: its parts are its own. If it is a part of another value,
   // it is a temporary moved into that, whole.
   if (_Flow != nullptr) { _Flow->InBuilds.erase(_Flow->InBuilds.begin() + static_cast<std::ptrdiff_t>(_First), _Flow->InBuilds.end()); }
-}
-
-spp::analyse::utils::memory_state::AbandonedBuilds::AbandonedBuilds(
-  const std::size_t loops, ScopeManager &sm, CompilerMetaData &meta) :
-  _Flow(FlowOf(*sm.CurrentScope)) {
-  if (_Flow == nullptr) { return; }
-  const auto first = loops > _Flow->Loops.size() ? 0uz : _Flow->Loops[_Flow->Loops.size() - loops].FirstBuild;
-
-  // Undone newest first. A move that is no longer how its symbol
-  // stands (written over since, or made on one path of two) has
-  // nothing to undo.
-  for (auto i = _Flow->InBuilds.size(); i > first; --i) {
-    auto const &part = _Flow->InBuilds[i - 1];
-    if (part.Sym == nullptr) {
-      drop_utils::EnsureDropInstantiated(*part.Type, sm, meta, {}, *part.Value);
-      meta.Facts->HeldParts.Set(*part.Value, *part.Type);
-      continue;
-    }
-
-    auto &state = StateOf(*sm.CurrentScope, *part.Sym);
-    auto undone = state;
-    if (part.Before.has_value()) {
-      if (state.AstMoved != part.Value or state.MaybeInit.has_value()) { continue; }
-      undone = *part.Before;
-    }
-    else {
-      undone.PartialMoves |= genex::actions::remove_if([&](auto const &move) { return move.Site == part.Value; });
-      if (undone.PartialMoves.size() == state.PartialMoves.size()) { continue; }
-    }
-    _Moved.emplace_back(part.Sym, std::exchange(state, std::move(undone)));
-  }
-}
-
-spp::analyse::utils::memory_state::AbandonedBuilds::~AbandonedBuilds() {
-  for (auto &[sym, state] : _Moved | genex::views::reverse) { _Flow->States.find(sym)->second = std::move(state); }
 }
 
 SPP_MOD_END

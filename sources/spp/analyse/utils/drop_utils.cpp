@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
@@ -816,8 +817,15 @@ auto spp::analyse::utils::drop_utils::OwnedUpToLoop(
   Ast const &exit_point, const std::size_t num_exits,
   const bool has_skip, ScopeManager &sm, CompilerMetaData &meta,
   Vec<OwnedValue> &iteration) -> OwnedScopes {
-  // A value still being built is not made on this path, so what was moved into it is dropped where it was.
-  const auto _abandoned = memory_state::AbandonedBuilds(has_skip ? num_exits + 1 : num_exits, sm, meta);
+  // A value still being built inside the loops left is not made on this path:
+  // what it holds is dropped by the edge.
+  auto const &flow = *memory_state::FlowOf(*sm.CurrentScope);
+  const auto left = has_skip ? num_exits + 1 : num_exits;
+  const auto first = left > flow.Loops.size() ? 0uz : flow.Loops[flow.Loops.size() - left].FirstBuild;
+  for (auto const &part : flow.InBuilds | genex::views::drop(first)) {
+    EnsureDropInstantiated(*part.Type, sm, meta, {}, *part.Value);
+    meta.Facts->HeldParts.Set(*part.Value, *part.Type);
+  }
 
   // Read only: stage 8 walks statements in order rather than
   // following branches, so the walk on past this statement must
@@ -921,31 +929,23 @@ auto spp::analyse::utils::drop_utils::FieldReadOffTemporary(
   return IsTemporary(*first->Lhs, sm, meta) ? field : nullptr;
 }
 
-auto spp::analyse::utils::drop_utils::TemporaryType(
+auto spp::analyse::utils::drop_utils::IsTemporary(
   ExpressionAst &expr, ScopeManager &sm,
-  CompilerMetaData &meta) -> Opt<TypeRef> {
+  CompilerMetaData &meta) -> bool {
   // A value naming a place belongs to that place; a borrow
   // belongs to whatever it borrows; a value made at compile
   // time never exists at run time.
   // A call is never a place for this: "PlaceOf" derives a method call on a place from its receiver ("v.clone()" is
   // "v", one opaque step in), which is what a borrow the call hands back is reached through. An owned result is a
   // new value all the same, and only the borrow test below lets the call's result go.
-  if (meta.InCompTimeValue) { return Nullopt; }
+  if (meta.InCompTimeValue) { return false; }
   const auto is_call = asts::IsFuncCall(expr);
-  if (not is_call and regions::PlaceOf(expr, *sm.CurrentScope, meta).has_value()) { return Nullopt; }
-  auto ref = expr.InferTypeRef(sm, meta);
-  if (not ref.IsMoveOnly()) { return Nullopt; }
-  return ref;
-}
-
-auto spp::analyse::utils::drop_utils::IsTemporary(
-  ExpressionAst &expr, ScopeManager &sm,
-  CompilerMetaData &meta) -> bool {
-  const auto ref = TemporaryType(expr, sm, meta);
-  if (not ref.has_value()) { return false; }
+  if (not is_call and regions::PlaceOf(expr, *sm.CurrentScope, meta).has_value()) { return false; }
+  const auto ref = expr.InferTypeRef(sm, meta);
+  if (not ref.IsMoveOnly()) { return false; }
 
   // Dropped where nothing written calls its "drop", so it is instantiated here.
-  EnsureDropInstantiated(*ref, sm, meta, {}, expr);
+  EnsureDropInstantiated(ref, sm, meta, {}, expr);
   return true;
 }
 

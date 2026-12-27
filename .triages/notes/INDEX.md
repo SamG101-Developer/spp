@@ -51,6 +51,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Test harness std refresh](build/spp-test-harness-stale-std.md) — SppBootstrap.Fixture pulls once per run; run spp_tests from <build>/tests or it uses ~/tests/test_outputs
 - [Intrinsic removal order](build/std-intrinsic-removal-order.md) — keep a removed intrinsic registered until SPP-STL stops declaring it; else every gtest compile ICEs
 - [Codegen checks suite](build/codegen-checks-suite.md) — tests/codegen/run.sh, ~6 min with check-intrinsics (KNOWN list in intrinsics.py); new checks on lib.sh
+- [Generated ownership tests](build/generated-ownership-tests.md) — check-ownership.sh: shapes x parts x early exits, each value dropped once; new owning asts get a `shape_*`
 - [Test group bugs](build/spp-test-group-filter-bugs.md) — novel !test group segfaults; --group filter misbehaves
 - [s++ test writing idioms](build/spp-test-writing-idioms.md) — destructure-only patterns, literal-only unary minus; benchmark idioms (Arr type, closures, black_box, formatted println)
 - [Syntax rewrites from a parser dump](build/syntax-rewrites-from-a-parser-dump.md) — temp registry + dtor erase, gtest dumps offsets; lexer's leading \n; snippets in raw strings, heredocs, sh quotes

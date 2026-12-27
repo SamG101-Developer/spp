@@ -1800,8 +1800,8 @@ dropped 4
 dropped 5
 dropped 60
 dropped 6
-dropped 70
 dropped 7
+dropped 70
 loops
 dropped 20
 dropped 21

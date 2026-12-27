@@ -294,3 +294,46 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let y = 1
   }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopControlFlowStatementAst,
+  test_invalid_use_after_an_exit_left_the_call_it_was_moved_into, SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun two(d: D, k: S32) -> S32 { ret d.n + k }
+  fun f(d: D, stop: Bool) -> S32 {
+    loop true {
+      let r = two(d, case stop { exit } else { 1 })
+      ret r
+    }
+    ret d.n
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  LoopControlFlowStatementAst,
+  test_invalid_use_again_after_a_skip_left_the_call_it_was_moved_into, SppInconsistentlyInitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun two(d: D, k: S32) -> S32 { ret d.n + k }
+  fun f(d: D, stop: Bool) -> Void {
+    loop true {
+      let r = two(d, case stop { skip } else { 1 })
+      exit
+    }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  LoopControlFlowStatementAst,
+  test_valid_given_again_after_an_exit_left_the_call_it_was_moved_into, R"(
+  cls D { !public n: S32 }
+  fun two(d: D, k: S32) -> S32 { ret d.n + k }
+  fun f(stop: Bool) -> S32 {
+    let mut d = D(n=1)
+    loop true {
+      let r = two(d, case stop { exit } else { 1 })
+      ret r
+    }
+    d = D(n=2)
+    ret d.n
+  }
+)");

@@ -364,7 +364,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// it past the call, so its statement drops it.
   NodeSet BorrowedTemporaries;
 
-  /// The temporaries moved into a value that a later part of it may leave
+  /// The parts moved into a value that a later part of it may leave
   /// unmade ("f(mk(), o?)"), by type: held for that edge to drop.
   FactTable<TypeRef> HeldParts;
 

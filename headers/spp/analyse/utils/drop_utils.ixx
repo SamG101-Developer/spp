@@ -268,17 +268,11 @@ namespace spp::analyse::utils::drop_utils {
     ExpressionAst &expr, ScopeManager &sm, CompilerMetaData &meta)
     -> asts::PostfixExpressionOperatorRuntimeMemberAccessAst*;
 
-  /// The type of the temporary "expr" makes, if it makes one: a value that names no place
+  /// Whether "expr" makes a temporary: a value that names no place
   /// ("mk()", "Str::from(..)", "(a, b)"), owned rather than borrowed,
   /// and not "Copy". Nothing holds it past the full expression making
   /// it, so one that expression does not move on is dropped as its
   /// statement ends.
-  SPP_EXP_FUN auto TemporaryType(
-    ExpressionAst &expr, ScopeManager &sm,
-    CompilerMetaData &meta) -> Opt<TypeRef>;
-
-  /// Whether "expr" makes a temporary ("TemporaryType") that is dropped here
-  /// or later: its "drop" is instantiated.
   SPP_EXP_FUN auto IsTemporary(
     ExpressionAst &expr, ScopeManager &sm,
     CompilerMetaData &meta) -> bool;

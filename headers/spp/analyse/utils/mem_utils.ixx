@@ -35,9 +35,6 @@ namespace spp::analyse::utils::mem_utils {
     /// Record the use as a move.
     bool MarkMoves = true;
 
-    /// Whether the move is into a value still being built (set by "MoveIntoBuild").
-    bool IntoBuild = false;
-
     /// Where a move goes: a holder of loans may only be moved where they follow it.
     MoveDest Dest = MoveDest::kEscapes;
 
@@ -59,7 +56,7 @@ namespace spp::analyse::utils::mem_utils {
   /// element of a tuple or array. "by" is what moves it.
   SPP_EXP_FUN auto MoveIntoBuild(
     ExpressionAst &value, Ast const &by, ScopeManager &sm,
-    CompilerMetaData &meta, SymbolMemoryOptions options = {}) -> void;
+    CompilerMetaData &meta, SymbolMemoryOptions const &options = {}) -> void;
 
   /// "place" (a place of "sym": the whole of it, or one part) taken
   /// apart by the bindings of a destructure or a pattern written at

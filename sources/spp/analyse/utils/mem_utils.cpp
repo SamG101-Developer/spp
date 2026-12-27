@@ -9,7 +9,6 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.borrows;
-import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_members;
@@ -302,10 +301,6 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // (a view's owner, at the place the view resolves to, above).
   if (not options.MarkMoves or not moves_value) { return; }
   auto &taken = memory_state::StateOf(*sm.CurrentScope, *var_sym);
-  auto *const flow = options.IntoBuild ? memory_state::FlowOf(*sm.CurrentScope) : nullptr;
-  if (flow != nullptr) {
-    flow->InBuilds.push_back({.Value = &value_ast, .Sym = var_sym, .Before = names_whole ? Opt(taken) : Nullopt});
-  }
   if (names_whole) { taken.MovedBy(value_ast); }
   else {
     taken.PartMovedBy(view_place.has_value()
@@ -316,13 +311,12 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
 
 auto spp::analyse::utils::mem_utils::MoveIntoBuild(
   ExpressionAst &value, Ast const &by, ScopeManager &sm, CompilerMetaData &meta,
-  SymbolMemoryOptions options) -> void {
-  options.IntoBuild = true;
+  SymbolMemoryOptions const &options) -> void {
   ValidateSymbolMemory(value, by, sm, meta, options);
   auto *const flow = memory_state::FlowOf(*sm.CurrentScope);
-  if (flow == nullptr) { return; }
-  if (const auto type = drop_utils::TemporaryType(value, sm, meta); type.has_value()) {
-    flow->InBuilds.push_back({.Value = &value, .Type = MakeShared<analyse::scopes::TypeRef>(*type)});
+  if (flow == nullptr or meta.InCompTimeValue) { return; }
+  if (const auto type = value.InferTypeRef(sm, meta); type.IsMoveOnly()) {
+    flow->InBuilds.push_back({.Value = &value, .Type = MakeShared<analyse::scopes::TypeRef>(type)});
   }
 }
 

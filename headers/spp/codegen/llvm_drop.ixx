@@ -34,7 +34,7 @@ SPP_EXP_CLS struct spp::codegen::PendingTemporaries {
   Vec<PendingTemporary> Held;
 };
 
-/// The temporaries moved into a value being built, held while the parts after
+/// The parts moved into a value being built, held while the parts after
 /// them are generated, for an exit there to drop ("BodyFacts::HeldParts").
 /// Released once the value takes them, dropping nothing.
 SPP_EXP_CLS class spp::codegen::HeldParts {
