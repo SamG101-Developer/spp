@@ -104,6 +104,11 @@ auto spp::analyse::utils::expr_utils::ExpandTupleSpread(
   // "t.0", "t.1", ...: each element read through its own access.
   const auto count = ref.Symbol->TypeArgRefs().size();
   for (auto i = 0uz; i < count; ++i) { spread.Elems.emplace_back(ElementAccess(*read, i)); }
+
+  // The first element makes the temporary, so it is made where the spread is written: after what is before it.
+  if (spread.Temp != nullptr and count > 0) {
+    meta.Facts->Lower(*spread.Elems.front(), {nullptr, {std::move(spread.Temp)}});
+  }
   return spread;
 }
 

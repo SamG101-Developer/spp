@@ -29,6 +29,11 @@ use_alias(spp::asts::meta, CompilerMetaData);
 auto spp::codegen::LlvmAddrOf(
   ExpressionAst &ast, ScopeManager &sm, CompilerMetaData &meta,
   LlvmCtx &ctx) -> llvm::Value* {
+  // A spread's first element ("&..g()") makes what it is read
+  // off, before its type is: the name is declared by its "let".
+  // It is no borrow, as a tuple holds none, so is made once.
+  if (IsRuntimeMemberAccess(ast)) { ast.Ast::Stage11_CodeGen(sm, meta, ctx); }
+
   // An expression that is already a borrow evaluates to the
   // address of what it borrows, so it is its own address:
   // this covers re-borrowing a borrowed variable, and the

@@ -266,8 +266,8 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::WholePack {
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::LoweredNode {
   /// The other node, analysed ("a.index_ref(i)" for "a[i]"). Null for one
   /// that only has "let"s run before it: a destructuring "case" pattern,
-  /// which is its "let" alone, and a tuple literal or a call's arguments,
-  /// which read the elements of a spread that is no place ("..g()") off one.
+  /// which is its "let" alone, and the first element of a spread that is no
+  /// place ("..g()"), which are read off one ("ExpandTupleSpread").
   Shared<asts::ExpressionAst> Node;
 
   /// The hidden "let"s run before it, in order: each holds an operand it

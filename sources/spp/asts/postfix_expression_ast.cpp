@@ -225,6 +225,9 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   //
   IMPORT_UTILS;
 
+  // The first element of a spread ("..g()") makes what it is read off.
+  Ast::Stage8_CheckMemory(sm, meta);
+
   // An operator that walks its operand itself checks it there: a
   // method call (or "x[i]", "x.await", "x.res()", which map to
   // one) as its "self" argument, rather than as a use of its own
@@ -319,6 +322,9 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
 
 auto spp::asts::PostfixExpressionAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
+  // What it is read off comes first, for a spread's first element.
+  Ast::Stage11_CodeGen(sm, meta, ctx);
+
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = &Operand();
@@ -328,6 +334,9 @@ auto spp::asts::PostfixExpressionAst::Stage11_CodeGen(
 
 auto spp::asts::PostfixExpressionAst::EvaluateCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // What it is read off comes first, for a spread's first element.
+  if (meta.Facts->Lowered.Find(*this)) { Ast::EvaluateCompTime(sm, meta); }
+
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = &Operand();

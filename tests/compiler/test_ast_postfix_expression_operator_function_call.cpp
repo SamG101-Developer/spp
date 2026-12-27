@@ -364,6 +364,71 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 )");
 
 // A fold is the tuple of its calls, which holds no borrow, as one written out does not.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_spread_moves_what_an_earlier_argument_read, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
+  fun k(a: S32, b: S32, c: S32) -> S32 { ret a + b + c }
+  fun f(d: D) -> S32 { ret k(d.n, ..eat(d)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_spread_reads_what_an_earlier_argument_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
+  fun two(n: S32) -> (S32, S32) { ret (n, 2) }
+  fun k(d: D, a: S32, b: S32) -> S32 { ret d.n + a + b }
+  fun f(d: D) -> S32 { ret k(d, ..two(d.n)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_spread_moves_what_an_earlier_element_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
+  fun f(d: D) -> (D, S32, S32) { ret (d, ..eat(d)) }
+)");
+
+// Todo: Bug 93. A tuple marks its elements moved after all of them, not as each
+//  is reached, with or without a spread.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  DISABLED_test_valid_tuple_element_moves_what_an_earlier_one_read, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
+  fun f(d: D) -> (S32, S32, S32) { ret (d.n, ..eat(d)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  DISABLED_test_invalid_tuple_element_reads_what_an_earlier_one_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun two(n: S32) -> (S32, S32) { ret (n, 2) }
+  fun f(d: D) -> (D, S32, S32) { ret (d, ..two(d.n)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_spread_of_a_temporary_by_borrow, R"(
+  fun two() -> (S32, S32) { ret (1, 2) }
+  fun k(a: S32, b: &S32, c: &S32) -> S32 { ret a + b@ + c@ }
+  fun f() -> S32 { ret k(3, &..two()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_spread_of_a_temporary_at_comp_time, R"(
+  cmp fun two() -> (S32, S32) { ret (1, 2) }
+  cmp fun k(a: S32, b: S32) -> S32 { ret a + b }
+  cmp x: S32 = k(..two())
+  cmp y: (S32, S32, S32) = (5, ..two())
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorFunctionCallAst,
   test_invalid_postfix_function_folding_yielding_borrows,

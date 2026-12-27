@@ -75,12 +75,13 @@ namespace spp::analyse::utils::expr_utils {
     ExpressionAst const &tuple,
     std::size_t index) -> Unique<PostfixExpressionAst>;
 
-  /// A spread of a tuple expanded ("ExpandTupleSpread"): its elements, and the
-  /// temporary they are read off when the tuple is no place ("HoistOnce").
+  /// A spread of a tuple expanded ("ExpandTupleSpread"): its elements, read off
+  /// it where it is a place ("t", "self.items"), else off a temporary it is
+  /// evaluated into once ("HoistOnce").
   SPP_EXP_CLS struct TupleSpread {
-    /// "let $spread.<uid> = <tuple>", analysed: a tuple that is no place
-    /// ("..g()") is evaluated once, into it, by whoever holds the elements,
-    /// before them. None for a place ("t", "self.items"), read where it is.
+    /// "let $spread.<uid> = <tuple>", analysed, for an empty tuple that is no
+    /// place ("..g()"): it has no elements, so whoever expands it runs this.
+    /// Otherwise the first element does, before it is read ("BodyFacts::Lowered").
     Unique<LetStatementInitializedAst> Temp;
 
     /// "t.0", "t.1", ...: each element, read off the place or the temporary.

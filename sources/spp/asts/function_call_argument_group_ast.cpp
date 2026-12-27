@@ -352,7 +352,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   Opt<PostfixExpressionOperatorFunctionCallAst&> call, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // The temporaries spread arguments are read off are made first.
+  // An empty tuple spread has no argument to be evaluated by.
   Ast::Stage8_CheckMemory(sm, meta);
 
   // If the target is a coroutine, or the target is called

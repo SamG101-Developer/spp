@@ -1,7 +1,7 @@
 ---
 name: body-facts-beside-the-ast
 description: "What analysis works out about a node goes in its body's BodyFacts, by NodeId, not on the node; AstClone keeps the id, AstDuplicate makes a new node"
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 `BodyFacts` (`analyse/utils/body_facts.ixx`) holds what a stage works out about the nodes of one body, a `FactTable` per
@@ -35,8 +35,10 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
   was made from (`SourceOf`), which a generated node reads to differ from a written one: an iterable loop's iterator
   ends with its loop, an `is`'s `case` keeps its bindings. A node deeper in a lowering sets `MadeFrom` itself (the
   closure of an `async`). No flag on the generated node.
-- **A spread that is no place** (`f(..g())`, `(..g(), 1)`) gives its argument group or tuple literal `let`s to run first,
-  with no node. A tuple literal expands its spreads in place: memory checks and comp keys read its elements after
+- **A spread that is no place** (`f(..g())`, `(..g(), 1)`) gives its first element a `let` to run first, with no node,
+  so it runs where it is written. An empty tuple has no element, so its argument group or tuple literal runs it, before
+  everything. The `let` declares its name in codegen too: run it before asking the element's type (`LlvmAddrOf`).
+  A tuple literal expands its spreads in place: memory checks and comp keys read its elements after
   stage 7, some with no facts to look a lowering up in.
 - **A `case` pattern** is lowered to its `let` with no node (`LoweredNode::Node` null), or for `== x` to the comparison.
   A destructure is not in `Lowered`: the later stages work between and after its `let`s, so it has `Destructures`.

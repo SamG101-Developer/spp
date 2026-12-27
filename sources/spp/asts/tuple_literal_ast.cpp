@@ -189,8 +189,8 @@ auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Check the memory of each element in the tuple literal, after the
-  // temporaries spread elements are read off.
+  // Check the memory of each element in the tuple literal, after what
+  // an empty tuple is spread from, which has no element to be checked by.
   Ast::Stage8_CheckMemory(sm, meta);
   for (auto const &elem : Elems) {
     elem->Stage8_CheckMemory(sm, meta);
