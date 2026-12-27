@@ -13,6 +13,7 @@ import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
@@ -277,7 +278,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   // state or the loans more uncertain, and each can become so only a
   // few times, so the bound is a compiler bug's, not a program's.
   auto back = Opt<HeadStates>();
-  auto back_loans = memory_state::LoanSet();
+  auto back_loans = loan_utils::LoanSet();
   if (not body_diverges or not flow.Loops[frame_at].Skips.empty()) {
     const auto max_passes = 8 * (outer_syms.size() + 1);
     for (auto pass = 1uz;; ++pass) {
@@ -308,7 +309,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
 
       auto const &prior = back.has_value() ? *back : entry;
       auto const &prior_loans = back.has_value() ? back_loans : entry_snapshot.Loans;
-      const auto settled = memory_state::SameLoans(next_loans, prior_loans) and genex::all_of(
+      const auto settled = loan_utils::SameLoans(next_loans, prior_loans) and genex::all_of(
         genex::views::zip(prior, next), [](auto const &x) {
           return memory_state::SameShape(get<0>(x).second, get<1>(x).second);
         });
@@ -361,7 +362,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
       memory_state::StateOf(*sm.CurrentScope, *sym) = memory_state::JoinAll(std::move(states), *sym, *sm.CurrentScope);
     }
     auto loans = entry_snapshot.Loans;
-    if (back.has_value()) { memory_state::JoinLoans(loans, back_loans, *TokLoop, *Body); }
+    if (back.has_value()) { loan_utils::JoinLoans(loans, back_loans, *TokLoop, *Body); }
     memory_state::LoansOf(*sm.CurrentScope) = std::move(loans);
   }
 
@@ -430,7 +431,7 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
       for (auto &drops : path_drops) { drop_utils::SortNewestFirst(drops); }
     }
     memory_state::StateOf(*sm.CurrentScope, *ends_with_loop).MovedBy(*TokLoop);
-    memory_state::ReleaseLoans(memory_state::LoansOf(*sm.CurrentScope), *ends_with_loop);
+    loan_utils::ReleaseLoans(memory_state::LoansOf(*sm.CurrentScope), *ends_with_loop);
   }
 
   // The condition that ended the loop matched no "is": its

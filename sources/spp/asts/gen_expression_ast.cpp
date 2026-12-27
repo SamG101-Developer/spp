@@ -222,7 +222,7 @@ auto spp::asts::GenExpressionAst::Stage8_CheckMemory(
   // (for all conventions)
   Expr->Stage8_CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
-    *Expr, *TokGen, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+    *Expr, *TokGen, sm, meta, mem_utils::kRead);
 
   // A value yielded by move is moved out, whatever names it: a
   // symbol, or the symbols a tuple or object literal is built

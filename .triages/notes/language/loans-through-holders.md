@@ -1,6 +1,6 @@
 ---
 name: loans-through-holders
-description: "A borrow rooted at a holder of loans (GenOnce frame, closure, generator, borrow binding) also holds what the holder borrows: memory_state::Lend, regions::Reached"
+description: "A borrow rooted at a holder of loans (GenOnce frame, closure, generator, borrow binding) also holds what the holder borrows: loan_utils::Lend, regions::Reached"
 updated: 2026-12-27
 ---
 
@@ -8,7 +8,7 @@ A place can be rooted at a holder of loans and not at the variable it reaches: a
 place in its hidden frame (`regions::PlaceOf`, an opaque `res` step under the frame), and a `res` of a named generator
 is one in the generator. Three rules make every borrow check see through a holder:
 
-- **A loan made on a holder also holds the holder's loans.** `memory_state::Lend` adds the loan and gives its holder
+- **A loan made on a holder also holds the holder's loans.** `loan_utils::Lend` adds the loan and gives its holder
   a copy of each loan the root holds. Each copy is reached through the same steps (`regions::Reached`), so
   `self.slots[mut i].val` borrows into its slot, not all of `slots`. Copies are made as the new loan is
   (`Yielded`): a copy describes its new holder. Borrow bindings, closure captures, `res` holders and

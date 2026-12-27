@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.operator_desugaring;
@@ -114,9 +115,9 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
     if (const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*lhs).first; sym != nullptr) {
       auto &loans = memory_state::LoansOf(*sm.CurrentScope);
       if (handle_sym != nullptr) {
-        memory_state::TransferLoans(loans, *sym, *handle_sym, false);
+        loan_utils::TransferLoans(loans, *sym, *handle_sym, false);
       }
-      else { memory_state::ReleaseLoans(loans, *sym); }
+      else { loan_utils::ReleaseLoans(loans, *sym); }
     }
   }
 

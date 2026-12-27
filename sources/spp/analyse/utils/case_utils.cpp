@@ -11,6 +11,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.pattern_solver;
@@ -303,7 +304,7 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
   memory_state::LoansOf(*sm.CurrentScope) =
     drop_utils::JoinedPathLoans(join_paths, *sm.CurrentScope, first_path.Loans, FromPtr(first_branch));
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
-  for (auto const *const sym : condition_temporaries) { memory_state::ReleaseLoans(loans, *sym); }
+  for (auto const *const sym : condition_temporaries) { loan_utils::ReleaseLoans(loans, *sym); }
   return fall_through_drops;
 }
 

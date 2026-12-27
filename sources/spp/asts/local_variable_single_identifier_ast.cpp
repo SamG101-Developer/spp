@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.borrows;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
@@ -196,7 +197,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   // it holds those loans too ("Lend").
   if (Conv != nullptr) {
     sym->MemInfo->AstBorrowed = Conv.get();
-    memory_state::Lend(loans, memory_state::Loan{
+    loan_utils::Lend(loans, loan_utils::Loan{
       .Borrowed = regions::PlaceAtOf(*meta.LetStatementValue, *sm.CurrentScope, meta),
       .IsMut = *Conv == ConventionTag::MUT, .Holder = sym});
   }

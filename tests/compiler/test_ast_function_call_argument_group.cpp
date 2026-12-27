@@ -672,7 +672,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 )");
 
 // The same through parentheses ("(v[0])"): the argument is rooted at the element's frame, whose loans on "v" the call
-// holds ("memory_state::Lend").
+// holds ("loan_utils::Lend").
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   FunctionCallArgumentGroupAst,
   test_invalid_nested_argument_mutably_borrows_the_owner_of_a_parenthesised_element_borrow,

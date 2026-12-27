@@ -12,6 +12,7 @@ import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
@@ -148,10 +149,10 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
     // loop is finished on this path, and no call is made.
     if (loop_value != nullptr and loop_value->Holder != nullptr) { held.PassTo(*loop_value->Holder); }
     for (auto const *const value : flow.Values | genex::views::drop(target.FirstValue)) {
-      if (value->Holder != nullptr) { memory_state::ReleaseLoans(loans, *value->Holder); }
+      if (value->Holder != nullptr) { loan_utils::ReleaseLoans(loans, *value->Holder); }
     }
     for (auto const *const call : flow.Calls | genex::views::drop(target.FirstCall)) {
-      memory_state::ReleaseCallLoans(loans, *call);
+      loan_utils::ReleaseCallLoans(loans, *call);
     }
     auto loops_seen = 0uz;
     for (auto scope = sm.CurrentScope; scope != nullptr; scope = scope->Parent) {

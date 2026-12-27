@@ -90,7 +90,7 @@ auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
   // of its own. A borrow binding takes nothing.
   const auto before = memory_state::SnapshotFlow(*sm.CurrentScope);
   Expr->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(*Expr, *this, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+  mem_utils::ValidateSymbolMemory(*Expr, *this, sm, meta, mem_utils::kRead);
   auto bindings = sm.CurrentScope->GetOwners();
   if (sm.CurrentScope->Parent != nullptr) { bindings.append_range(sm.CurrentScope->Parent->GetOwners()); }
   if (meta.CaseSubject != nullptr) { bindings.emplace_back(meta.CaseSubject); }

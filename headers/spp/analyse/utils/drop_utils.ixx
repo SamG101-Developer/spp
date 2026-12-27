@@ -11,7 +11,7 @@ use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct VariableSymbol);
-use(spp::analyse::utils::memory_state, struct Loan);
+use(spp::analyse::utils::loan_utils, struct Loan);
 use(spp::analyse::utils::memory_state, struct MemoryState);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
 use(spp::analyse::utils::regions, struct PlaceStep);
@@ -126,8 +126,8 @@ namespace spp::analyse::utils::drop_utils {
   /// "carried_at"; else the first path's), joined with every path's,
   /// as "JoinPaths" joins states. A path with no state is the state now.
   SPP_EXP_FUN auto JoinedPathLoans(
-    Vec<JoinPath> const &paths, Scope const &scope, Opt<Vec<memory_state::Loan> const&> carried = Nullopt,
-    Opt<Ast&> carried_at = Nullopt) -> Vec<memory_state::Loan>;
+    Vec<JoinPath> const &paths, Scope const &scope, Opt<Vec<loan_utils::Loan> const&> carried = Nullopt,
+    Opt<Ast&> carried_at = Nullopt) -> Vec<loan_utils::Loan>;
 
   /// A value nothing after the join names ("sym", owned by
   /// "owner_scope"), dropped at the end of every path still holding

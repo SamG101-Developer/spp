@@ -214,7 +214,7 @@ auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
   // right operand runs only when the left does not decide the
   // answer, so the two paths are joined after it.
   Lhs->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(*Lhs, *this, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+  mem_utils::ValidateSymbolMemory(*Lhs, *this, sm, meta, mem_utils::kRead);
   // An "and" held where it is true is so through its right
   // operand: in "a and (b and c)", "b and c" is true just where
   // the whole is (given "a").
@@ -226,7 +226,7 @@ auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
   _InRhsScope(sm, meta, [&] {
     Rhs->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
-      *Rhs, *this, sm, meta, {.CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
+      *Rhs, *this, sm, meta, mem_utils::kRead);
   });
 
   // A temporary the right operand declared was never made on the

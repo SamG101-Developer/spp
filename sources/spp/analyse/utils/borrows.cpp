@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
@@ -35,16 +36,16 @@ namespace spp::analyse::utils::borrows {
   static auto StrictlyInside(Opt<Scope const&> scope, Opt<Scope const&> outer) -> bool;
 
   /// Raise a conflict: moving or writing over what a loan holds is E85 ("Moved"), any other overlapping use E20.
-  [[noreturn]] static auto RaiseConflict(memory_state::LoanConflict const &conflict) -> void;
+  [[noreturn]] static auto RaiseConflict(loan_utils::LoanConflict const &conflict) -> void;
 
   /// Raise if "place", used by "use" ("exclusive" as in "CheckAgainstLoans"), overlaps a borrow the call being checked
   /// holds: they are all live while it runs.
   static auto CheckCallLoans(
-    regions::PlaceAt const &place, bool exclusive, memory_state::LoanSet const &call_loans, Ast const &use) -> void;
+    regions::PlaceAt const &place, bool exclusive, loan_utils::LoanSet const &call_loans, Ast const &use) -> void;
 }
 
 auto spp::analyse::utils::borrows::CheckCallLoans(
-  regions::PlaceAt const &place, const bool exclusive, memory_state::LoanSet const &call_loans, Ast const &use)
+  regions::PlaceAt const &place, const bool exclusive, loan_utils::LoanSet const &call_loans, Ast const &use)
   -> void {
   for (auto const &loan : call_loans) {
     spp::RaiseIf<errors::SppMemoryOverlapUsageError>(
@@ -54,7 +55,7 @@ auto spp::analyse::utils::borrows::CheckCallLoans(
 }
 
 auto spp::analyse::utils::borrows::RaiseConflict(
-  memory_state::LoanConflict const &conflict) -> void {
+  loan_utils::LoanConflict const &conflict) -> void {
   RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(conflict.Moved, ERR_ARGS(*conflict.First, *conflict.Second));
   Raise<errors::SppMemoryOverlapUsageError>(ERR_ARGS(*conflict.First, *conflict.Second));
 }
@@ -66,7 +67,7 @@ auto spp::analyse::utils::borrows::StrictlyInside(
 
 /// [CHECKED]
 auto spp::analyse::utils::borrows::ConflictWith(
-  memory_state::Loan &loan, memory_state::LoanConflict const &conflict,
+  loan_utils::Loan &loan, loan_utils::LoanConflict const &conflict,
   ScopeManager const &sm) -> void {
   // A loan "acts only when used" when it is borrowed or yielded,
   // or the symbol's type is a generator or closure. That is, it
@@ -111,7 +112,7 @@ auto spp::analyse::utils::borrows::RaiseIfConflictedUse(
   VariableSymbol const &holder, Scope const &scope) -> void {
   // Get the loans in the scope, and then filter them to the
   // loans held by the "holder".
-  for (const auto loan : memory_state::LoansHeldBy(memory_state::LoansOf(scope), holder)) {
+  for (const auto loan : loan_utils::LoansHeldBy(memory_state::LoansOf(scope), holder)) {
     if (loan->Conflict.has_value()) { RaiseConflict(*loan->Conflict); }
   }
 }
@@ -119,7 +120,7 @@ auto spp::analyse::utils::borrows::RaiseIfConflictedUse(
 /// [CHECKED]
 auto spp::analyse::utils::borrows::CheckAgainstLoans(
   regions::PlaceAt const &place, const bool exclusive,
-  memory_state::LoanSet &loans, memory_state::LoanSet const &call_loans,
+  loan_utils::LoanSet &loans, loan_utils::LoanSet const &call_loans,
   Ast const &use, ScopeManager const &sm) -> void {
   CheckCallLoans(place, exclusive, call_loans, use);
 
@@ -130,17 +131,17 @@ auto spp::analyse::utils::borrows::CheckAgainstLoans(
   for (auto &loan : loans) {
     if (loan.InCall != nullptr) { continue; }
     if (not((exclusive or loan.IsMut) and regions::Overlap(loan.Borrowed, place))) { continue; }
-    ConflictWith(loan, memory_state::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = &use}, sm);
+    ConflictWith(loan, loan_utils::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = &use}, sm);
   }
 }
 
 auto spp::analyse::utils::borrows::RefuseReplacingCallLoans(
-  regions::PlaceAt const &place, memory_state::LoanSet const &loans, Ast const &use) -> void {
+  regions::PlaceAt const &place, loan_utils::LoanSet const &loans, Ast const &use) -> void {
   if (not place.Of.has_value() or place.Of->Root == nullptr) { return; }
   // A loan reached through an owner has an opaque step (an index or a method's result, "v[0]" a borrow into "v"'s
   // buffer) below the place written; a borrow of a name or a field ("&s", "&s.a") is the place itself.
   const auto depth = place.Of->Steps.size();
-  const auto through_owner = [depth](memory_state::Loan const &loan) {
+  const auto through_owner = [depth](loan_utils::Loan const &loan) {
     auto const &steps = loan.Borrowed.Of->Steps;
     return steps.size() > depth and genex::any_of(steps | genex::views::drop(depth), [](auto const &s) { return s.Opaque; });
   };
@@ -152,24 +153,24 @@ auto spp::analyse::utils::borrows::RefuseReplacingCallLoans(
 }
 
 auto spp::analyse::utils::borrows::ConflictWithLoansOn(
-  memory_state::LoanSet &loans, VariableSymbol const &root, Ast const &use, ScopeManager const &sm) -> void {
+  loan_utils::LoanSet &loans, VariableSymbol const &root, Ast const &use, ScopeManager const &sm) -> void {
   for (auto &loan : loans) {
-    if (memory_state::RootOf(loan) != &root) { continue; }
-    ConflictWith(loan, memory_state::LoanConflict{.Moved = true, .First = memory_state::HeldAt(loan), .Second = &use}, sm);
+    if (loan_utils::RootOf(loan) != &root) { continue; }
+    ConflictWith(loan, loan_utils::LoanConflict{.Moved = true, .First = loan_utils::HeldAt(loan), .Second = &use}, sm);
   }
 }
 
 auto spp::analyse::utils::borrows::HoldBorrow(
-  regions::PlaceAt const &place, const bool exclusive, memory_state::LoanSet &loans,
-  memory_state::LoanSet &call_loans, Ast const &use, ScopeManager const &sm) -> void {
+  regions::PlaceAt const &place, const bool exclusive, loan_utils::LoanSet &loans,
+  loan_utils::LoanSet &call_loans, Ast const &use, ScopeManager const &sm) -> void {
   CheckAgainstLoans(place, exclusive, loans, call_loans, use, sm);
-  call_loans.emplace_back(memory_state::Loan{.Borrowed = place, .IsMut = exclusive});
+  call_loans.emplace_back(loan_utils::Loan{.Borrowed = place, .IsMut = exclusive});
 }
 
 auto spp::analyse::utils::borrows::HoldCallBorrow(
-  regions::PlaceAt const &place, const bool exclusive, memory_state::LoanSet &call_loans, Ast const &use) -> void {
+  regions::PlaceAt const &place, const bool exclusive, loan_utils::LoanSet &call_loans, Ast const &use) -> void {
   CheckCallLoans(place, exclusive, call_loans, use);
-  call_loans.emplace_back(memory_state::Loan{.Borrowed = place, .IsMut = exclusive});
+  call_loans.emplace_back(loan_utils::Loan{.Borrowed = place, .IsMut = exclusive});
 }
 
 auto spp::analyse::utils::borrows::EnforceBorrowsOutliveHolder(
@@ -179,15 +180,15 @@ auto spp::analyse::utils::borrows::EnforceBorrowsOutliveHolder(
   // Create a combined list of loans held by the provided
   // "holder" symbol and the "from" symbol (combined).
   auto const &loans = memory_state::LoansOf(*sm.CurrentScope);
-  auto carried = memory_state::LoansHeldBy(loans, holder);
-  const auto from_loans = from.has_value() ? memory_state::LoansHeldBy(loans, *from) : decltype(carried)();
+  auto carried = loan_utils::LoansHeldBy(loans, holder);
+  const auto from_loans = from.has_value() ? loan_utils::LoansHeldBy(loans, *from) : decltype(carried)();
   carried.append_range(from_loans);
 
   // For each loan in the carried list, check that the
   // borrow definition scope is strictly inside the scope
   // of the holder symbol.
   for (const auto loan : carried) {
-    const auto root = memory_state::RootOf(*loan);
+    const auto root = loan_utils::RootOf(*loan);
     RaiseIf<errors::SppBorrowLifetimeIncreaseError>(
       root != nullptr and StrictlyInside(FromPtr(root->ScopeDefinedIn), FromPtr(holder.ScopeDefinedIn)),
       ERR_ARGS(owner, *holder.Name, *loan->Borrowed.Site));

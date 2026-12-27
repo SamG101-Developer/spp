@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
@@ -155,7 +156,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       if (holder_keeps and outer_cap_sym != nullptr) {
         // A borrow of a holder of loans reaches what it borrows ("|caps &c|" of a closure over "&s", which "async
         // c()" makes): the closure's holder holds those loans too ("Lend").
-        memory_state::Lend(outer_loans, memory_state::Loan{
+        loan_utils::Lend(outer_loans, loan_utils::Loan{
           .Borrowed = regions::PlaceAtOf(*cap->Val, *meta.CurrentLambdaOuterScope, meta),
           .IsMut = *cap->Conv == ConventionTag::MUT, .Holder = ass_sym});
       }
@@ -173,8 +174,8 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // A holder of loans captured ("$0" an "async" call binds "v[0]" to) takes them into the closure, as a "let" it is
       // moved into does: the closure's holder holds them from here (a copy shares them).
       if (holder_keeps) {
-        if (consumes) { memory_state::TransferLoans(outer_loans, *outer_cap_sym, *ass_sym, false); }
-        else { memory_state::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym); }
+        if (consumes) { loan_utils::TransferLoans(outer_loans, *outer_cap_sym, *ass_sym, false); }
+        else { loan_utils::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym); }
       }
 
       // A closure dropped uncalled drops what it captured by value, which

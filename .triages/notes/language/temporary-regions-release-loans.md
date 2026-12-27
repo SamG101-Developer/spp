@@ -5,7 +5,7 @@ updated: 2026-12-22
 ---
 
 `drop_utils::TemporaryRegion::End` drops each temporary its statement declared and releases its loans
-(`memory_state::ReleaseLoans`), as `ReleaseOwnedLoans` does for a scope's locals at its end. A `case` releases its
+(`loan_utils::ReleaseLoans`), as `ReleaseOwnedLoans` does for a scope's locals at its end. A `case` releases its
 condition's temporaries' loans after the branches join (`case_utils::ValidateInconsistentMemory`). The exception is a
 temporary still borrowed from past the region, found as a fixpoint: a loan rooted at it (`RootOf(loan) == sym`) held
 by something outside the region, or by another kept temporary. So a `GenOnce` frame whose borrowed yield is kept in a

@@ -17,7 +17,7 @@ use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::mem_utils {
   /// Where a moved value goes. Staying in the frame, it is a name, a binding or a "case" here, which takes over the
-  /// loans a holder of them has ("memory_state::TransferLoans"); escaping, it goes where they cannot be followed (a
+  /// loans a holder of them has ("loan_utils::TransferLoans"); escaping, it goes where they cannot be followed (a
   /// call's argument, "ret", "gen", a field of a new object, a capture).
   SPP_EXP_CLS enum class MoveDest : std::uint8_t { kEscapes, kStaysInFrame };
 
@@ -42,10 +42,13 @@ namespace spp::analyse::utils::mem_utils {
     bool IsPlaceWritten = false;
   };
 
-  /// Gigantic analysis set on the memory status of a value,
-  /// based on how we are using it ("options"), and the current
-  /// state of the symbol's memory information too. A range of
-  /// memory-related errors can be raised.
+  /// A use that reads the value where it is.
+  SPP_EXP_CON inline constexpr auto kRead = SymbolMemoryOptions{
+    .CheckMoveFromBorrowedCtx = false, .MarkMoves = false};
+
+  /// Check a use of "value_ast" against the memory of what it names, and record
+  /// the move if it is one. "options" says what kind of use it is, and
+  /// "move_ast" is what makes it.
   SPP_EXP_FUN auto ValidateSymbolMemory(
     ExpressionAst &value_ast, Ast const &move_ast,
     ScopeManager &sm, CompilerMetaData &meta,

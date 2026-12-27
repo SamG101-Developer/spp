@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
@@ -128,13 +129,13 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   if (gen_sym != nullptr) {
     auto ended = Vec<analyse::scopes::VariableSymbol*>();
     for (auto const &loan : loans) {
-      if (loan.Yielded and memory_state::RootOf(loan) == gen_sym and not genex::contains(ended, loan.Holder)) {
+      if (loan.Yielded and loan_utils::RootOf(loan) == gen_sym and not genex::contains(ended, loan.Holder)) {
         ended.emplace_back(loan.Holder);
       }
     }
     for (auto *const holder : ended) {
       memory_state::StateOf(*sm.CurrentScope, *holder).MovedBy(*this);
-      memory_state::ReleaseLoans(loans, *holder);
+      loan_utils::ReleaseLoans(loans, *holder);
     }
   }
 
@@ -161,7 +162,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
       // The yield is reached through the generator, an opaque step into it.
       auto yielded = regions::PlaceAtOf(*Lhs, *sm.CurrentScope, meta);
       if (yielded.Of.has_value()) { yielded.Of->Steps.push_back(regions::ResStep()); }
-      memory_state::Lend(loans, memory_state::Loan{
+      loan_utils::Lend(loans, loan_utils::Loan{
         .Borrowed = std::move(yielded), .IsMut = yield_ref.Conv == ConventionTag::MUT,
         .Holder = holder, .Yielded = true});
     }

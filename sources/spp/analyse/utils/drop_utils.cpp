@@ -11,6 +11,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.body_facts;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
@@ -636,7 +637,7 @@ auto spp::analyse::utils::drop_utils::ReleaseOwnedLoans(
   // the borrow was made: a handle declared further out carries
   // its borrow on past this scope.
   auto &loans = memory_state::LoansOf(scope);
-  for (auto const *const sym : scope.GetOwners()) { memory_state::ReleaseLoans(loans, *sym); }
+  for (auto const *const sym : scope.GetOwners()) { loan_utils::ReleaseLoans(loans, *sym); }
 }
 
 auto spp::analyse::utils::drop_utils::AddDrops(
@@ -675,16 +676,16 @@ auto spp::analyse::utils::drop_utils::StateOnPath(
 }
 
 auto spp::analyse::utils::drop_utils::JoinedPathLoans(
-  Vec<JoinPath> const &paths, Scope const &scope, Opt<memory_state::LoanSet const&> carried, Opt<Ast&> carried_at)
-  -> memory_state::LoanSet {
+  Vec<JoinPath> const &paths, Scope const &scope, Opt<loan_utils::LoanSet const&> carried, Opt<Ast&> carried_at)
+  -> loan_utils::LoanSet {
   auto const &now = memory_state::LoansOf(scope);
-  const auto loans_on = [&](JoinPath const &path) -> memory_state::LoanSet const& {
+  const auto loans_on = [&](JoinPath const &path) -> loan_utils::LoanSet const& {
     return path.State == nullptr ? now : path.State->Loans;
   };
   auto joined = carried.has_value() ? *carried : loans_on(paths.front());
   auto *const first_at = carried.has_value() ? ToPtr(carried_at) : paths.front().At;
   for (auto i = carried.has_value() ? 0uz : 1uz; i < paths.size(); ++i) {
-    memory_state::JoinLoans(joined, loans_on(paths[i]), FromPtr(first_at), FromPtr(paths[i].At));
+    loan_utils::JoinLoans(joined, loans_on(paths[i]), FromPtr(first_at), FromPtr(paths[i].At));
   }
   return joined;
 }
@@ -736,7 +737,7 @@ auto spp::analyse::utils::drop_utils::TemporaryRegion::End(
     for (auto *const sym : declared) {
       if (genex::contains(kept, sym)) { continue; }
       const auto borrowed_on = genex::any_of(loans, [&](auto const &loan) {
-        return memory_state::RootOf(loan) == sym
+        return loan_utils::RootOf(loan) == sym
           and (genex::contains(kept, loan.Holder) or not genex::contains(declared, loan.Holder));
       });
       if (borrowed_on) { kept.emplace_back(sym); grew = true; }
@@ -748,7 +749,7 @@ auto spp::analyse::utils::drop_utils::TemporaryRegion::End(
     if (genex::contains(kept, sym)) { continue; }
 
     // Ended here, it holds nothing on ("ReleaseOwnedLoans", at a scope's end).
-    memory_state::ReleaseLoans(loans, *sym);
+    loan_utils::ReleaseLoans(loans, *sym);
 
     // Dropped here, the temporary is gone: the scope's end does not
     // drop it again (one a destructure took apart is still owned).

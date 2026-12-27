@@ -14,6 +14,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_time_intrinsics;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.fn_values;
+import spp.analyse.utils.loan_utils;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
@@ -297,7 +298,7 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
   // The target takes the value, and what it borrows. A replacement value ends
   // every loan the old one held, a yield's included (and the loans it reached
   // through its generator).
-  if (is_id) { memory_state::ReleaseLoans(loans, *lhs_sym); }
+  if (is_id) { loan_utils::ReleaseLoans(loans, *lhs_sym); }
   if (is_id or is_attr) { value.PassTo(*lhs_sym); }
 
   // Writing over a value that a live coroutine, future or iterator borrows

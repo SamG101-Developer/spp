@@ -8,7 +8,7 @@ updated: 2026-12-27
 replaced `AstYieldedMutBorrowHolders`/`HoldsMutBorrow`):
 - **Recording:** a resume of a named generator whose yield type is a borrow, bound to a name
   (the value's holder, [[values-hold-their-loans]]), adds a `Loan` on the generator with `Yielded = true`, held by that name, and
-  the name gets copies of the generator's own loans (`memory_state::Lend`, also `Yielded`): a yield may point into
+  the name gets copies of the generator's own loans (`loan_utils::Lend`, also `Yielded`): a yield may point into
   what the generator borrows (`gen &self.s`), so moving that owner is refused while the yield is used. The copies are
   rooted at that owner, not at the generator.
 - **Invalidating:** the next resume finds each holder of a `Yielded` loan rooted at the generator, calls
