@@ -12,6 +12,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.generic_inference;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.monomorphization;
@@ -211,6 +212,9 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
     return;
   }
 
+  // What it was recorded as while it could not be made.
+  if (_StampedTypeId != nullptr and _StampedTypeId->HasUnevaluated) { _StampedTypeId = nullptr; }
+
   // An instantiation that keeps nesting is reported, rather
   // than left to overflow the stack. One growing wider instead
   // ("f[(T, T)]" inside "f[T]") is refused where the function
@@ -319,7 +323,9 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   }
 
   // Its instantiation, found or made by identity ("_FindOrMakeInstance").
-  _FindOrMakeInstance(*type_sym, solved_instance, sm, meta);
+  // One whose value cannot be worked out yet is not made: this name is
+  // analysed again, from the start, once it can.
+  if (not _FindOrMakeInstance(*type_sym, solved_instance, sm, meta)) { return; }
 
   // The stringification is dropped rather than kept, because this pass is what settles the value it was built from;
   // the next reader rebuilds it once and every reader after that shares it, for as long as the value stands.
@@ -441,7 +447,7 @@ auto spp::asts::TypeIdentifierAst::_SolveArgs(
 }
 
 auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
-  TypeSymbol &type_sym, const analyse::scopes::TypeId solved, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  TypeSymbol &type_sym, const analyse::scopes::TypeId solved, ScopeManager &sm, CompilerMetaData &meta) -> bool {
   IMPORT_UTILS;
   // An instantiation is identified by its template and what
   // its arguments resolve to where they are written - not by
@@ -457,6 +463,12 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
   const auto solved_is_instance = solved != nullptr and analyse::scopes::HeaderOf(solved).Kind == analyse::scopes::TypeKey::Tag::Inst;
   if (solved_is_instance or not GnArgGroup->Args.empty()) {
     const auto id = solved_is_instance ? solved : sm.CurrentScope->InstanceIdOf(type_sym, GnArgGroup->Args);
+    if (held_back::IsPending(id)) {
+      // Recorded by what it is: an alias is its target.
+      const auto target = type_sym.InstanceTemplate()->AliasTargetId(analyse::scopes::HeaderOf(id).Args);
+      _StampedTypeId = target != nullptr ? target : id;
+      return false;
+    }
     auto const *const instance = monomorphization::FindOrMakeClsInstance(
       *this, type_sym.InstanceTemplate()->SharedFromThis<TypeSymbol>(), id, sm, meta);
 
@@ -464,6 +476,7 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
     // the scope asking ("Scope::FindBoundTypeSymbolById") rather than by spelling.
     if (_StampedTypeId == nullptr) { _StampedTypeId = NameTypeIdOf(*instance); }
   }
+  return true;
 }
 
 auto spp::asts::TypeIdentifierAst::_ResolvedProvisionally(

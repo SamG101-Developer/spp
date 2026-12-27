@@ -17,6 +17,7 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.aliases;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_attachment;
@@ -1163,6 +1164,8 @@ auto spp::analyse::utils::monomorphization::MakeConstantOwners(
 
 auto spp::analyse::utils::monomorphization::MakeFromId(
   const TypeId id, Scope const &scope, ScopeManager &tm, CompilerMetaData &meta) -> TypeSymbol* {
+  if (held_back::IsPending(id)) { return nullptr; }
+
   // The name the identity stands for.
   const auto type = scope.TypeAstOf(id);
   if (type == nullptr) { return nullptr; }
@@ -1532,6 +1535,8 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   // Create the scope for the new super class type. This will handle recursive sup-scope creation.
   auto super_cls_scope = static_cast<Scope*>(nullptr);
   if (const auto ext_ast = AstAs<SupPrototypeExtensionAst>(old_sup_scope.AstNode); ext_ast != nullptr) {
+    const auto _header_guard = held_back::MakeInHeader();
+
     // By identity when the super class is closed under the bindings and already made: "Iterable[Str]" for "sup [T]
     // Vec[T] ext Iterable[T]" is found, not spelled and analysed again.
     const auto declared = old_sup_scope.TypeIdOf(*ext_ast->SuperCls);

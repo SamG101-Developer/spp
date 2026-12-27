@@ -183,9 +183,12 @@ auto spp::analyse::scopes::KeyStamped(
   // instance not made yet finds nothing, so it is looked up by name, then keyed from its arguments ("KeyUnmade").
   if (named == nullptr or named->Alias == nullptr) {
     auto const *const sym = scope.FindBoundTypeSymbolById(written);
-    return sym != nullptr
-      ? StampedKey{.How = StampKeying::Symbol, .Sym = sym}
-      : StampedKey{.How = StampKeying::ByName};
+    if (sym != nullptr) { return {.How = StampKeying::Symbol, .Sym = sym}; }
+    if (const auto held = scope.HeldBackIdOf(t); held != nullptr) {
+      out.PushSpliced(*held);
+      return {.How = StampKeying::Keyed};
+    }
+    return {.How = StampKeying::ByName};
   }
   if (not DoesTypeIdNameAnyGnParams(written)) {
     KeyAliasTarget(out, *named, Nullopt);

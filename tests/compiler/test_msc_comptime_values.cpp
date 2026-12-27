@@ -1308,10 +1308,9 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void { let r = f([true, false]) }
 )");
 
-// Todo: open-bugs #105: an ICE, "no fact was recorded for this in its body".
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCompTimeValues,
-  DISABLED_test_valid_method_call_on_a_type_holding_a_closed_call, R"(
+  test_valid_method_call_on_a_type_holding_a_closed_call, R"(
   cls Box[T, cmp n: U32] { !public a: T }
   cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
   sup [T, cmp n: U32] Box[T, n] { !public fun m(&self) -> Bool { ret true } }
@@ -1398,4 +1397,46 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cmp fun inc(k: U8) -> U8 { ret k + 1_u8 }
   fun f[cmp k: U8]() -> Void { let b = Tiny[n=inc(k)]() }
   fun g() -> Void { f[255_u8]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_in_a_signature_of_a_function_whose_own_signature_holds_one, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  sup [T, cmp n: U32] Box[T, n] { !public fun value(&self) -> U32 { ret n } }
+  fun f(b: Box[U32, third(2_u32)]) -> U32 { ret b.value() }
+  cmp fun third(k: U32) -> U32 { ret second(Box[U32, 3_u32](a=k)) }
+  cmp fun second(b: Box[U32, own(2_u32)]) -> U32 { ret own(b.a) }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun g() -> U32 { ret f(Box[U32, 3_u32](a=7_u32)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_call_in_a_generic_alias_and_an_alias_of_it, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  sup [T, cmp n: U32] Box[T, n] { !public fun value(&self) -> U32 { ret n } }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  type Al[T] = Box[T, own(3_u32)]
+  type Al2 = Al[U32]
+  cls H[T] { !public b: Al[T] }
+  sup [T] H[T] { !public fun get(&self, o: &Al[T]) -> U32 { ret self.b.value() + o.value() } }
+  fun g(h: &H[U32], o: &Al2) -> U32 { ret h.get(o) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_call_in_its_own_signature,
+  SppCompTimeConstantError, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(b: Box[U32, own(Box[U32, 3_u32](a=1_u32))]) -> U32 { ret b.a }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompTimeValues,
+  test_invalid_unknown_class_constant_in_a_signature,
+  SppIdentifierUnknownError, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls W { }
+  fun f(b: Box[U32, W::nope]) -> U32 { ret b.a }
 )");

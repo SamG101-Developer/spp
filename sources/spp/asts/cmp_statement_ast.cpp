@@ -224,6 +224,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
 
   // Analyse the type and value.
+  Type.Analyse(sm, meta);
   {
     const auto _meta_guard = MetaGuard(meta);
     // Todo: Add this to unit tests.

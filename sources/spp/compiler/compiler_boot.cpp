@@ -13,6 +13,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.sup_attachment;
 import spp.asts.annotation_ast;
@@ -140,6 +141,7 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   // classes, function scopes, superimposition scopes, etc. Works with the scope
   // manager and scope tree extensively.
   asts::TypeIdentifierAst::ClearCompileState();
+  analyse::utils::held_back::Clear();
   _EachModule(
     tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, bar,
     [&](const auto i, auto &meta) {
@@ -239,6 +241,11 @@ auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage6_PreAnalyseSemantics(sm, meta);
     });
+
+  // Every function can be called now, so any value can be read: what was held
+  // back for one is settled.
+  analyse::utils::comp_generics::SetKeyingStage(asts::meta::CompilerStage::kAnalyseSemantics);
+  analyse::utils::held_back::SettleAll(sm);
 
   // Fixed point queue-drain for optional parameters that have to be checked
   // before stage 7, but need all of stage 6 to have been finished too.

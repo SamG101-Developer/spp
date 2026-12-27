@@ -280,10 +280,10 @@ private:
   /// Find or make the instantiation this name's solution names
   /// ("solved"), else the one its written arguments key, and stamp
   /// it: a name is an instance when its solution is one, whatever it
-  /// writes.
+  /// writes. False when it cannot be made yet ("held_back::IsPending").
   auto _FindOrMakeInstance(
     TypeSymbol &type_sym, analyse::scopes::TypeId solved, ScopeManager &sm,
-    CompilerMetaData &meta) -> void;
+    CompilerMetaData &meta) -> bool;
 
   /// The unbound type pack this name, written as a type on its own, resolved to: E124 wherever it is analysed again
   /// ("Stage7_AnalyseSemantics"). Not cloned, as an instance binds the pack.

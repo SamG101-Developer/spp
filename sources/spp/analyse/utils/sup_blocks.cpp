@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
@@ -176,7 +177,10 @@ auto spp::analyse::utils::sup_blocks::CheckGnParams(
 auto spp::analyse::utils::sup_blocks::LoadTarget(
   Ast const &block, Shared<TypeAst> &name, const bool files_nested_mock,
   ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
-  name->Stage7_AnalyseSemantics(sm, meta);
+  {
+    const auto _header_guard = held_back::MakeInHeader();
+    name->Stage7_AnalyseSemantics(sm, meta);
+  }
   RaiseIf<errors::SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(*name, *sm.CurrentScope),
     ERR_ARGS(block, *name, "superimposition type"));

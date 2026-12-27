@@ -12,6 +12,7 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_members;
@@ -150,7 +151,11 @@ auto spp::analyse::utils::comp_generics::SetKeyingStage(
 }
 
 auto spp::analyse::utils::comp_generics::IsEvaluatingKeys() -> bool {
-  return is_evaluating and current_stage >= CompilerStage::kAnalyseSemantics;
+  return is_evaluating and IsEvaluatingStage();
+}
+
+auto spp::analyse::utils::comp_generics::IsEvaluatingStage() -> bool {
+  return current_stage >= CompilerStage::kAnalyseSemantics;
 }
 
 auto spp::analyse::utils::comp_generics::CanAnalyseKeys() -> bool {
@@ -305,7 +310,14 @@ auto spp::analyse::utils::comp_generics::ExpectCompParamTypes(
 auto spp::analyse::utils::comp_generics::MemberCompId(
   const TypeId owner, const spp::utils::InternedId name, Opt<Scope const&> declared_in) -> CompId {
   if (scopes::IsClosedTypeId(owner)) {
-    if (const auto read = FindCompMemberId(owner, name, declared_in); read != nullptr) { return read; }
+    const auto read = FindCompMemberId(owner, name, declared_in);
+    if (scopes::IsValueCompId(read)) { return read; }
+
+    // Not a value yet: its block is not attached, or it is set from a call.
+    if (held_back::CanHoldBack()) {
+      return scopes::InternCompKey(CompKey::OfMember(scopes::TypeIdWord(owner), name, true));
+    }
+    if (read != nullptr) { return read; }
   }
   return scopes::InternCompKey(CompKey::OfMember(scopes::TypeIdWord(owner), name));
 }

@@ -13,6 +13,7 @@ import spp.analyse.utils.aliases;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_predicates;
@@ -270,25 +271,38 @@ auto spp::asts::TypeStatementAst::_ResolveTarget(
     // Recorded and analysed where its names were written - this statement's scope, not where the target class was
     // found, whose own parameters its spelling could name ("type Mine = Vec[A]" read in "Vec").
     type_resolution::StampTypeParts(*alias.Resolved, *sm.CurrentScope);
-    alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
-
-    // Then flattened by identity: an alias of an alias ("B[X]") keys as the class it ends at ("Vec[T=X]"), which is
-    // what every reader of the target expects - the class's own arguments, by its own parameters' names.
-    if (const auto target = sm.CurrentScope->TypeIdOf(*alias.Resolved); target != nullptr) {
-      if (auto flat = sm.CurrentScope->TypeAstOf(target); flat != nullptr) {
-        // As its class's own name is: no written spelling of its own, which errors would show beside it ("aka").
-        _AliasSymbol->Alias->Resolved = std::move(flat);
-        alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
-      }
-    }
-
-    const auto old_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(alias.Resolved.get()));
-
-    // The target means what it resolved to here from wherever the alias is read, as a class's own name does
-    // ("TypeSymbol::FqName"), rather than whatever its spelling names there.
-    type_resolution::StampType(*alias.Resolved, *old_sym);
-    _AliasSymbol->LinkTo(*old_sym);
+    _LinkTarget(sm, meta);
   }
+}
+
+auto spp::asts::TypeStatementAst::_LinkTarget(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+  auto const &alias = *_AliasSymbol->Alias;
+  alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
+  if (held_back::IsPending(sm.CurrentScope->TypeIdOf(*alias.Resolved))) {
+    held_back::HoldBack(*this, *sm.CurrentScope, meta, [this](ScopeManager &own_sm, CompilerMetaData &own_meta) {
+      _LinkTarget(own_sm, own_meta);
+    });
+    return;
+  }
+
+  // Then flattened by identity: an alias of an alias ("B[X]") keys as the class it ends at ("Vec[T=X]"), which is
+  // what every reader of the target expects - the class's own arguments, by its own parameters' names.
+  if (const auto target = sm.CurrentScope->TypeIdOf(*alias.Resolved); target != nullptr) {
+    if (auto flat = sm.CurrentScope->TypeAstOf(target); flat != nullptr) {
+      // As its class's own name is: no written spelling of its own, which errors would show beside it ("aka").
+      _AliasSymbol->Alias->Resolved = std::move(flat);
+      alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
+    }
+  }
+
+  const auto old_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(alias.Resolved.get()));
+
+  // The target means what it resolved to here from wherever the alias is read, as a class's own name does
+  // ("TypeSymbol::FqName"), rather than whatever its spelling names there.
+  type_resolution::StampType(*alias.Resolved, *old_sym);
+  _AliasSymbol->LinkTo(*old_sym);
 }
 
 auto spp::asts::TypeStatementAst::Stage5_LoadSupScopes(

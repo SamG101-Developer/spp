@@ -86,6 +86,9 @@ namespace spp::analyse::utils::comp_generics {
   /// Whether calls are evaluated as they are keyed yet.
   SPP_EXP_FUN auto IsEvaluatingKeys() -> bool;
 
+  /// Whether the compile has reached the stage calls are evaluated from.
+  SPP_EXP_FUN auto IsEvaluatingStage() -> bool;
+
   /// Whether an object can be analysed as it is keyed yet
   /// ("AnalyseKeyed"): once the "sup" blocks are attached.
   SPP_EXP_FUN auto CanAnalyseKeys() -> bool;

@@ -757,6 +757,10 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
       spp::utils::stats::Bump(spp::utils::stats::Counter::TypeSymbolLookupsByStamp);
       return found;
     }
+
+    // One held back is what it was recorded as, or not made yet: its
+    // arguments mean nothing where a qualified name is looked in.
+    if (const auto held = HeldBackIdOf(*sym_name); held != nullptr) { return FindTypeSymbolById(held); }
   }
 
   // Adjust the scope for the namespace of the type identifier
@@ -857,6 +861,11 @@ auto spp::analyse::scopes::Scope::ReadIn(const TypeId written) const -> TypeId {
   // binds the parameters it names to, call the internal
   // substitution function.
   return SubstituteTypeId(written, _BindingsOf(ParamsNamedBy(written)));
+}
+
+auto spp::analyse::scopes::Scope::HeldBackIdOf(TypeAst const &type) const -> TypeId {
+  const auto stamp = type.LastTypePart()->StampedTypeId();
+  return stamp != nullptr and stamp->HasUnevaluated ? SettledTypeId(ReadIn(stamp)) : nullptr;
 }
 
 auto spp::analyse::scopes::Scope::ReadCompIn(const CompId written) const -> CompId {

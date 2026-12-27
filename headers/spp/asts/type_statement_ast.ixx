@@ -121,6 +121,11 @@ private:
   auto _ResolveTarget(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
+  /// The last of "_ResolveTarget": the target analysed, flattened and linked
+  /// to. Held back while the target names a value that cannot be read yet.
+  auto _LinkTarget(
+    ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// Record the target as written for the resolution index, which
   /// is what the editor navigates from. Only while indexing; nothing
   /// else needs it.

@@ -13,6 +13,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.generic_inference;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_blocks;
@@ -239,9 +240,19 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
 
   // Analyse the supertype after Self has been added
   // (allows use in generic arguments to the superclass).
-  SuperCls->Stage7_AnalyseSemantics(sm, meta);
+  {
+    const auto _header_guard = held_back::MakeInHeader(not Name->IsCompilerGeneratedType());
+    SuperCls->Stage7_AnalyseSemantics(sm, meta);
+  }
   common_errors::RequireNotBorrowed(
     *SuperCls, *this, "superimposition supertype", sm);
+
+  // A function type naming a type held back is not made yet; stage 6 settles
+  // it with the function.
+  if (Name->IsCompilerGeneratedType() and held_back::IsPending(sm.CurrentScope->TypeIdOf(*SuperCls))) {
+    Impl->Stage5_LoadSupScopes(sm, meta);
+    return;
+  }
 
   // Check the supertype is not generic.
   const auto sup_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(SuperCls.get()));
@@ -284,8 +295,15 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
 
 auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  //
+  // A function whose signature names a type held back waits for every other
+  // declaration: its value can call any of them.
   IMPORT_UTILS;
+  if (Name->IsCompilerGeneratedType() and held_back::IsPending(_Scope->TypeIdOf(*SuperCls))) {
+    held_back::HoldBack(*Impl->FinalMember(), *sm.CurrentScope, meta, [this](ScopeManager &own_sm, CompilerMetaData &own_meta) {
+      Stage6_PreAnalyseSemantics(own_sm, own_meta);
+    });
+    return;
+  }
 
   const auto _scope_guard = sm.Enter(*this);
 
@@ -294,7 +312,10 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   // they are done in stage 7, then we get misleading errors
   // because when something else correctly fails, a missing
   // constraint enforcement spews some inference error..
-  SuperCls->Stage7_AnalyseSemantics(sm, meta);
+  {
+    const auto _header_guard = held_back::MakeInHeader(not Name->IsCompilerGeneratedType());
+    SuperCls->Stage7_AnalyseSemantics(sm, meta);
+  }
 
   // Get the symbols.
   const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));

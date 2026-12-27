@@ -52,6 +52,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Intrinsic removal order](build/std-intrinsic-removal-order.md) — keep a removed intrinsic registered until SPP-STL stops declaring it; else every gtest compile ICEs
 - [Codegen checks suite](build/codegen-checks-suite.md) — tests/codegen/run.sh, ~6 min with check-intrinsics (KNOWN list in intrinsics.py); new checks on lib.sh
 - [Generated ownership tests](build/generated-ownership-tests.md) — check-ownership.sh: shapes x parts x early exits, each value dropped once; new owning asts get a `shape_*`
+- [Generated value-in-type tests](build/generated-value-type-tests.md) — check-value-types.sh: each way to write a comp value x place x use does what the literal does; open bugs in KNOWN
 - [Test group bugs](build/spp-test-group-filter-bugs.md) — novel !test group segfaults; --group filter misbehaves
 - [s++ test writing idioms](build/spp-test-writing-idioms.md) — destructure-only patterns, literal-only unary minus; benchmark idioms (Arr type, closures, black_box, formatted println)
 - [Syntax rewrites from a parser dump](build/syntax-rewrites-from-a-parser-dump.md) — temp registry + dtor erase, gtest dumps offsets; lexer's leading \n; snippets in raw strings, heredocs, sh quotes
@@ -74,7 +75,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 ## Areas (open the area's INDEX.md when the work touches it)
 - [Toolchain](toolchain/INDEX.md) — GCC/clang C++20 module bugs and workarounds, LLVM wrapper module, linters (23)
 - [CI and platforms](ci/INDEX.md) — workflow quirks, compiler caches, macOS libc++, MSVC bugs, cross-target blockers (55)
-- [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (17)
+- [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (18)
 - [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (35)
 - [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (50)
 - [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (42)

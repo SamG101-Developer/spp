@@ -13,6 +13,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_compare;
@@ -352,6 +353,13 @@ struct spp::analyse::utils::generic_inference::GenericSolver::_CompVal {
   mutable scopes::CompId Id = nullptr;
   mutable bool IsKeyed = false;
   Vec<Shared<ExpressionAst>> Elems;
+
+  /// Read back from an identity holding a call that is still open ("own(k)"): this copy is analysed in no body, so has
+  /// no type to ask for. The value was checked where it was written, and is again in each instantiation, as its value.
+  bool IsUntyped = false;
+
+  /// As it was written, for an error to point at; null for one that was not.
+  Shared<ExpressionAst> Written;
 };
 
 /// Everything one generic parameter (or a name given alongside
@@ -519,7 +527,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Give(
       entry->IsGiven = true;
     }
     else {
-      entry->CompVals.emplace_back(_CompVal{.Val = arg->CompVal.Get(), .Site = nullptr});
+      entry->CompVals.emplace_back(_CompVal{.Val = arg->CompVal.Get(), .Site = nullptr, .Written = arg->CompVal.Written});
       entry->IsGiven = true;
     }
     _Given.emplace_back(std::move(arg));
@@ -697,6 +705,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CompValOf(
   // that is no list (a template's pack forwarded whole) is its one element.
   auto const &scope = *_Sm->CurrentScope;
   auto out = _CompVal{.Site = std::move(site)};
+  out.IsUntyped = id->Any([](scopes::CompKey const &part) { return part.Kind == scopes::CompKey::Part::Opaque; });
   if (entry.Param == nullptr or not entry.Param->IsVariadic()) {
     out.Val = scope.CompAstOf(id);
     if (scopes::IsClosedCompId(id)) { out.Id = id; }
@@ -801,7 +810,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
   for (auto const &entry : _Entries) {
     if (not entry->IsCompParam() or entry->CompVals.empty() or entry->IsCompValueRead) { continue; }
     auto const &val = entry->CompVals[0];
-    if (not val.IsPack and val.Val->To<TypeAst>() != nullptr) { continue; }
+    if (val.IsUntyped or (not val.IsPack and val.Val->To<TypeAst>() != nullptr)) { continue; }
 
     // Only a parameter whose declared type names a type parameter has anything to infer from its value ("cmp n: T");
     // one of a closed type ("cmp n: USize") is not read, so a value that cannot be typed yet ("Self::n", before the
@@ -1003,11 +1012,12 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
   auto &sm = *_Sm;
   auto self_type = Shared<TypeAst>(nullptr);
   auto self_looked_up = false;
+  const auto is_no_literal = [](ExpressionAst const &part) { return part.To<LiteralAst>() == nullptr; };
   for (auto const &entry : _Entries) {
     const auto rewrites_type = entry->IsFromDefault and entry->IsTypeParam() and entry->TypeVals[0].Id != nullptr;
     const auto rewrites_comp = entry->IsFromDefault and entry->IsCompParam()
       and _Meta->CurrentStage >= CompilerStage::kGenTopLvlAliases
-      and entry->Param->CompDefault->To<LiteralAst>() == nullptr;
+      and type_predicates::AnyCompPart(*entry->Param->CompDefault, nullptr, nullptr, is_no_literal);
     if (not rewrites_type and not rewrites_comp) { continue; }
     auto bindings = _Bindings(FromPtr(entry.get()));
     if (rewrites_type) {
@@ -1026,7 +1036,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
     if (auto folded = sm.CurrentScope->FoldedCompAstOf(*comp); folded != nullptr) {
       comp = std::move(folded);
     }
-    else {
+    else if (not held_back::IsPending(sm.CurrentScope->CompIdOf(*comp))) {
       comp->Stage7_AnalyseSemantics(*_Sm, *_Meta);
       if (auto folded = comp_generics::FoldCompCall(*comp, *_Sm, *_Meta); folded != nullptr) { comp = std::move(folded); }
     }
@@ -1072,6 +1082,8 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
   for (auto const &entry : _Entries) {
     if (not entry->IsCompParam() or entry->CompVals.empty()) { continue; }
     auto const &val = entry->CompVals[0];
+    if (val.IsUntyped) { continue; }
+
     // A comp expression is typed once the sweep has attached every "sup" scope, as it is analysed then
     // ("GenericArgumentAst::AnalyseCompVal"); a type made during the sweep is checked where it is written.
     const auto needs_sups = val.IsPack
@@ -1096,7 +1108,8 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
       // Held here: the error reads them once it is raised.
       const auto shown_p_type = p_type();
       const auto a_type = pack_type != nullptr ? pack_type : elem->InferType(sm, meta);
-      Raise<SppTypeMismatchError>(ERR_ARGS(*entry->Param, *shown_p_type, *elem, *a_type));
+      auto const &shown_val = val.Written != nullptr ? *val.Written : *elem;
+      Raise<SppTypeMismatchError>(ERR_ARGS(*entry->Param, *shown_p_type, shown_val, *a_type));
     }
   }
 }

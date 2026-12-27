@@ -1142,6 +1142,11 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
     auto p_sig = is_variadic ? nullptr : self_type::TypeIdWithSelf(param->Type, fn_scope, self_id);
     if (p_sig != nullptr and p_sig->HasSelf) { p_sig = nullptr; }
 
+    // One with no identity can hold a value this very call is working out:
+    // that value depends on itself.
+    RaiseIf<errors::SppCompTimeConstantError>(
+      p_sig == nullptr and fn_scope.PartialTypeIdOf(*param->Type.Get())->HasUnevaluated, ERR_ARGS(fn_call));
+
     // The parameter's type as shown, built only where one is wanted: an error, and a variadic parameter's tuple. A
     // variadic parameter's element type is read as written, with "Self" what the call decided.
     const auto spelled = [&]() -> Shared<TypeAst> {

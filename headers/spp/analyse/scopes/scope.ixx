@@ -427,6 +427,11 @@ public:
   SPP_ATTR_NODISCARD auto ReadIn(
     TypeId written) const -> TypeId;
 
+  /// What a written type held back is, read here: the identity it was
+  /// recorded as ("held_back::IsPending"), its values worked out once they
+  /// can be. Null for any other type.
+  SPP_ATTR_NODISCARD auto HeldBackIdOf(TypeAst const &type) const -> TypeId;
+
   /// "ReadIn" for a comp value's identity: each comp parameter it
   /// names replaced by its bound value's identity here.
   SPP_ATTR_NODISCARD auto ReadCompIn(

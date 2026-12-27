@@ -70,7 +70,8 @@ namespace spp::analyse::scopes {
     /// "Opaque": whether it was keyed before it could be read: a call
     /// naming nothing open, which is what it evaluates to
     /// ("comp_generics::EvaluateKeyed"), or an object, which is its
-    /// attributes ("comp_generics::AnalyseKeyed").
+    /// attributes ("comp_generics::AnalyseKeyed"). "Member": a constant
+    /// with no value yet ("comp_generics::MemberCompId").
     bool IsUnread = false;
 
     /// "Member": the constant's name, by its interned id.
@@ -115,8 +116,9 @@ namespace spp::analyse::scopes {
 
     /// A constant named through a type ("Box[S32]::N"): the type by its
     /// "TypeId"'s word, and the constant's name.
-    static auto OfMember(const std::uint64_t type, const spp::utils::InternedId name) -> CompKey {
-      return {.Kind = Part::Member, .Type = type, .Name = name};
+    static auto OfMember(
+      const std::uint64_t type, const spp::utils::InternedId name, const bool is_unread = false) -> CompKey {
+      return {.Kind = Part::Member, .Type = type, .IsUnread = is_unread, .Name = name};
     }
 
     /// A literal that "Val" cannot hold (a char, a string): a value all the

@@ -15,3 +15,4 @@
 - [Comp key structural parts](comp-key-structural-parts.md) — no part = Opaque (spelling + what it names); a closed call is its value from stage 7; an object is its type + every attribute
 - [Aliased constraint scopes after the sweep](aliased-constraint-scope-after-sweep.md) — at stage 4 an alias links its target's template; generic constraint scopes read via TypeRef::Of in SweepSuperScopes
 - [Alias params read on demand](alias-params-read-on-demand.md) — an alias inheriting params is read early (ReadTargetEarly) by an alias reading it first; was E73 by order
+- [Types held back until read](types-held-back-until-read.md) — a type holding a call is stamped, not made, before stage 7; `held_back` settles its declaration

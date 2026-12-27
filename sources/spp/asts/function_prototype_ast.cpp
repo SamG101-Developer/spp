@@ -18,6 +18,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.fn_signatures;
+import spp.analyse.utils.held_back;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.param_patterns;
 import spp.analyse.utils.self_type;
@@ -904,6 +905,7 @@ auto spp::asts::FunctionPrototypeAst::AnalyseInstance(
 auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
+  held_back::Settle(*this, sm);
   analyse_ahead::AnalyseAhead(
     _Stage7, site, FromPtr(_Scope), sm, meta,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { Stage7_AnalyseSemantics(own_sm, own_meta); });
