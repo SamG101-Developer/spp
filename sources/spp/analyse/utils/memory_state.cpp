@@ -45,11 +45,16 @@ namespace spp::analyse::utils::memory_state {
     Loan const &loan) -> Tup<VariableSymbol const*, BorrowKey, bool, bool>;
 
   /// Give "as"'s holder a copy of each loan "from" holds, reached through
-  /// "as"'s place and made as "as" is (pending, yielded): "Lend",
+  /// "as"'s place and made as "as" is (yielded): "Lend",
   /// "ShareLoans". With "keeps_yields", a yielded loan's copy is
   /// one too (a part of the yield).
   static auto CopyLoansOf(
     LoanSet &loans, VariableSymbol const &from, Loan const &as, bool keeps_yields = false) -> void;
+
+  /// A symbol no lookup finds, to hold what a value given to "like" borrows:
+  /// of its name (for errors) and type. None without a "like".
+  static auto HiddenHolder(
+    Scope const &scope, VariableSymbol const *like) -> VariableSymbol*;
 
   /// The loan in "loans" that is "loan", if any.
   static auto FindLoan(
@@ -91,6 +96,15 @@ auto spp::analyse::utils::memory_state::FindLoan(
     if (KeyOf(x) == key) { return &x; }
   }
   return nullptr;
+}
+
+auto spp::analyse::utils::memory_state::HiddenHolder(
+  Scope const &scope, VariableSymbol const *const like) -> VariableSymbol* {
+  auto *const flow = FlowOf(scope);
+  if (flow == nullptr or like == nullptr) { return nullptr; }
+  auto const &holder = flow->Holders.emplace_back(MakeShared<VariableSymbol>(*like));
+  holder->Kind = scopes::VariableKind::Temporary;
+  return holder.get();
 }
 
 /// [CHECKED]
@@ -204,6 +218,52 @@ spp::analyse::utils::memory_state::ValueBuild::~ValueBuild() {
   // Built: its parts are its own. If it is a part of another value,
   // it is a temporary moved into that, whole.
   if (_Flow != nullptr) { _Flow->InBuilds.erase(_Flow->InBuilds.begin() + static_cast<std::ptrdiff_t>(_First), _Flow->InBuilds.end()); }
+}
+
+spp::analyse::utils::memory_state::HeldValue::HeldValue(
+  Scope const &scope, VariableSymbol *const holder, const bool hidden, Ast const &into,
+  VariableSymbol const *const replaces, const bool leaves) :
+  Holder(holder),
+  Into(&into),
+  Replaces(replaces),
+  Leaves(leaves),
+  _Flow(FlowOf(scope)),
+  _Hidden(hidden) {
+  if (_Flow != nullptr) { _Flow->Values.emplace_back(this); }
+}
+
+spp::analyse::utils::memory_state::HeldValue::~HeldValue() {
+  if (_Flow == nullptr) { return; }
+  _Flow->Values.pop_back();
+
+  // Nothing took what a hidden holder still holds.
+  if (_Hidden and Holder != nullptr) { ReleaseLoans(_Flow->Loans, *Holder); }
+}
+
+auto spp::analyse::utils::memory_state::HeldValue::Of(
+  Scope const &scope, VariableSymbol *const binding, Ast const &into) -> HeldValue {
+  return HeldValue(scope, binding, false, into, nullptr, false);
+}
+
+auto spp::analyse::utils::memory_state::HeldValue::For(
+  Scope const &scope, VariableSymbol const *const target, const bool whole, Ast const &into) -> HeldValue {
+  return HeldValue(scope, HiddenHolder(scope, target), true, into, whole ? target : nullptr, false);
+}
+
+auto spp::analyse::utils::memory_state::HeldValue::Inside(
+  Scope const &scope, HeldValue const *const outer, Ast const &at) -> HeldValue {
+  if (outer == nullptr) { return HeldValue(scope, nullptr, true, at, nullptr, false); }
+  return HeldValue(scope, HiddenHolder(scope, outer->Holder), true, *outer->Into, nullptr, outer->Leaves);
+}
+
+auto spp::analyse::utils::memory_state::HeldValue::Leaving(
+  Scope const &scope, Ast const &into) -> HeldValue {
+  return HeldValue(scope, nullptr, true, into, nullptr, true);
+}
+
+auto spp::analyse::utils::memory_state::HeldValue::PassTo(
+  VariableSymbol &to) const -> void {
+  if (_Flow != nullptr and Holder != nullptr) { TransferLoans(_Flow->Loans, *Holder, to); }
 }
 
 SPP_MOD_END
@@ -392,23 +452,13 @@ auto spp::analyse::utils::memory_state::LoansOf(
 }
 
 /// [CHECKED]
-auto spp::analyse::utils::memory_state::ActivateLoans(
-  LoanSet &loans, VariableSymbol const &holder) -> void {
-  // Move all the defined escaping borrows out of their pending
-  // state.
-  for (auto &loan : loans) {
-    if (loan.Holder == &holder) { loan.Pending = false; }
-  }
-}
-
-/// [CHECKED]
 auto spp::analyse::utils::memory_state::LoansHeldBy(
   LoanSet const &loans, VariableSymbol const &holder) -> Vec<Loan const*> {
   // Get all the escaping borrows whose holder matches the
-  // "holder", and are not pending.
+  // "holder".
   auto out = Vec<Loan const*>();
   for (auto const &loan : loans) {
-    if (loan.Holder == &holder and not loan.Pending) { out.emplace_back(&loan); }
+    if (loan.Holder == &holder) { out.emplace_back(&loan); }
   }
   return out;
 }
@@ -439,17 +489,16 @@ auto spp::analyse::utils::memory_state::RootOf(
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::TransferLoans(
   LoanSet &loans, VariableSymbol const &from, VariableSymbol &to,
-  const bool pending, const bool keeps_yields) -> void {
+  const bool keeps_yields) -> void {
   // For each loan, if the holder is the "from" symbol, remap
-  // the holder to the "to" symbol, and set the "pending" and
-  // "escaped" flag. A yield rebound by name ("let y = r") is
+  // the holder to the "to" symbol, and clear the "escaped"
+  // flag. A yield rebound by name ("let y = r") is
   // still the yield. One moved into a closure or a future
   // ("$0 = g.res()" captured by a future) is held by what took
   // it: it acts as "to" does, not only when used.
   for (auto &loan : loans) {
     if (loan.Holder != &from) { continue; }
     loan.Holder = &to;
-    loan.Pending = pending;
     loan.Escaped = false;
     loan.Yielded = loan.Yielded and keeps_yields;
   }
@@ -459,12 +508,11 @@ auto spp::analyse::utils::memory_state::CopyLoansOf(
   LoanSet &loans, VariableSymbol const &from, Loan const &as, const bool keeps_yields) -> void {
   // Copied by index: appending would move the ones a pointer to them was taken of.
   for (auto i = 0uz, n = loans.size(); i < n; ++i) {
-    if (loans[i].Holder != &from or loans[i].Pending) { continue; }
+    if (loans[i].Holder != &from) { continue; }
     auto copy = loans[i];
     copy.Borrowed = regions::Reached(copy.Borrowed, as.Borrowed.Of);
     copy.Holder = as.Holder;
     copy.Escaped = false;
-    copy.Pending = as.Pending;
     copy.Yielded = as.Yielded or (keeps_yields and copy.Yielded);
     loans.push_back(std::move(copy));
   }

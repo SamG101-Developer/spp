@@ -150,7 +150,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   // result ("&Str or GenDone" from a "Gen", or a wider variant of it). A target
   // still set around this "res" that cannot ("f(&mut g.res().a, x)", whose
   // result is "x") holds nothing of it.
-  const auto holder = gen_sym != nullptr ? mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta) : nullptr;
+  auto *const holder = gen_sym != nullptr and meta.Value != nullptr ? meta.Value->Holder : nullptr;
   const auto takes_result = [&] {
     const auto result = InferTypeRef(sm, meta).WithoutConvention();
     return result.Id != nullptr and type_compare::Assignable(
@@ -163,7 +163,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
       if (yielded.Of.has_value()) { yielded.Of->Steps.push_back(regions::ResStep()); }
       memory_state::Lend(loans, memory_state::Loan{
         .Borrowed = std::move(yielded), .IsMut = yield_ref.Conv == ConventionTag::MUT,
-        .Holder = holder, .Yielded = true, .Pending = mem_utils::IsBeingDeclared(FromPtr(holder), meta)});
+        .Holder = holder, .Yielded = true});
     }
   }
 }

@@ -12,6 +12,7 @@ use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::memory_state, struct BodyFlow);
 use(spp::analyse::utils::memory_state, struct BuildPart);
 use(spp::analyse::utils::memory_state, struct FlowState);
+use(spp::analyse::utils::memory_state, struct HeldValue);
 use(spp::analyse::utils::memory_state, struct LoopEdge);
 use(spp::analyse::utils::memory_state, struct LoopFrame);
 use(spp::analyse::utils::memory_state, struct MemoryInfo);
@@ -69,11 +70,6 @@ namespace spp::analyse::utils::memory_state {
     /// creates the escaping borrow and another doesn't, leaving an inconsistent
     /// state, followed by using the owned value underpinning the loan.
     Opt<PathsDisagree> Maybe;
-
-    /// Made for a binding still being declared ("let h = c(&x)"): until it is
-    /// ("ActivateLoans"), the expression making it is what holds the borrow, so
-    /// no check sees it.
-    bool Pending = false;
 
     /// A conflict that has been triggered but not raised, because it gets
     /// raised on the next use, because of the trigger (that was valid on its
@@ -210,6 +206,13 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopFrame {
   /// How many parts "FlowState::InBuilds" held as the pass began: a way out
   /// of the loop gives up the values being built since, not those around it.
   std::size_t FirstBuild = 0;
+
+  /// As "FirstBuild", for "FlowState::Values" and "FlowState::Calls".
+  std::size_t FirstValue = 0;
+  std::size_t FirstCall = 0;
+
+  /// What the loop's own value goes into, which an "exit" gives its value to.
+  HeldValue const *Value = nullptr;
 };
 
 /// A part moved into a value being built, by the ast that names or makes it,
@@ -230,6 +233,64 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::FlowState {
 
   /// Every part of the values being built so far, in order ("ValueBuild").
   Vec<BuildPart> InBuilds;
+
+  /// Every value being worked out, outermost first ("HeldValue").
+  Vec<HeldValue const*> Values;
+
+  /// Every call an argument of is being checked, outermost first: what it holds
+  /// ("Loan::InCall") ends with it, or with a way out that never makes it.
+  Vec<Ast const*> Calls;
+
+  /// The hidden holders made in this body: a saved state may name one after its
+  /// value is done.
+  Vec<Shared<VariableSymbol>> Holders;
+};
+
+/// The value of a "let", an assignment, a "ret" or an "exit", while it is
+/// worked out ("CompilerMetaData::Value"). What it borrows is lent to its
+/// holder, and passes to what takes it once it is done; a way out before then
+/// ends those loans, and leaves what it was for as it was.
+SPP_EXP_CLS struct spp::analyse::utils::memory_state::HeldValue {
+  /// What a "let" declares: the binding itself holds the value's loans, as
+  /// nothing can name it yet.
+  static auto Of(Scope const &scope, VariableSymbol *binding, Ast const &into) -> HeldValue;
+
+  /// What an assignment gives "target": the "whole" of it, which holds its old
+  /// loans until then, or a part.
+  static auto For(Scope const &scope, VariableSymbol const *target, bool whole, Ast const &into) -> HeldValue;
+
+  /// What an "exit" gives its loop, whose value goes into "outer".
+  static auto Inside(Scope const &scope, HeldValue const *outer, Ast const &at) -> HeldValue;
+
+  /// What a "ret" returns: it may not hold a loan of the frame it leaves.
+  static auto Leaving(Scope const &scope, Ast const &into) -> HeldValue;
+
+  ~HeldValue();
+  HeldValue(HeldValue const &) = delete;
+  auto operator=(HeldValue const &) -> HeldValue& = delete;
+
+  /// Hand what the value holds to "to", which takes it.
+  auto PassTo(VariableSymbol &to) const -> void;
+
+  /// What holds the value's loans, if anything can.
+  VariableSymbol *Holder;
+
+  /// Where the value goes, for errors.
+  Ast const *Into;
+
+  /// What it is given to in place of another value, whose loans end then.
+  VariableSymbol const *Replaces = nullptr;
+
+  /// Whether it leaves the function.
+  bool Leaves = false;
+
+private:
+  HeldValue(
+    Scope const &scope, VariableSymbol *holder, bool hidden, Ast const &into, VariableSymbol const *replaces,
+    bool leaves);
+
+  FlowState *_Flow;
+  bool _Hidden;
 };
 
 /// A value being built from others, while its parts are checked: a call's
@@ -311,12 +372,7 @@ namespace spp::analyse::utils::memory_state {
   SPP_EXP_FUN auto LoansOf(
     Scope const &scope) -> LoanSet&;
 
-  /// The loans "holder" holds, now that it is declared: no check
-  /// saw them while its "let" was still being checked.
-  SPP_EXP_FUN auto ActivateLoans(
-    LoanSet &loans, VariableSymbol const &holder) -> void;
-
-  /// The loans "holder" holds (none still pending).
+  /// The loans "holder" holds.
   SPP_EXP_FUN auto LoansHeldBy(
     LoanSet const &loans, VariableSymbol const &holder) -> Vec<Loan const*>;
 
@@ -339,7 +395,7 @@ namespace spp::analyse::utils::memory_state {
 
   /// Add "loan". A borrow rooted at a holder of loans (a generator, a closure,
   /// a "GenOnce" frame, a borrow binding) reaches what that holder borrows, so
-  /// its holder holds those loans too, made as "loan" is (pending, yielded):
+  /// its holder holds those loans too, made as "loan" is (yielded):
   /// held through a chain of holders, each holds what all below it borrow.
   SPP_EXP_FUN auto Lend(
     LoanSet &loans, Loan loan) -> void;
@@ -358,7 +414,7 @@ namespace spp::analyse::utils::memory_state {
   /// closure or future capturing it, which acts when it does).
   SPP_EXP_FUN auto TransferLoans(
     LoanSet &loans, VariableSymbol const &from, VariableSymbol &to,
-    bool pending = false, bool keeps_yields = true) -> void;
+    bool keeps_yields = true) -> void;
 
   /// Join "other", the loans held on the path "other_path", into
   /// "into", those on "into_path": a loan held on either is held,

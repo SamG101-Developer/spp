@@ -62,23 +62,27 @@ namespace spp::asts {
     /// The call's loans so far put in the body, shared ("Loan::InCall"), while one argument's own parts are checked,
     /// and taken out again when this ends, a throw included. The argument itself is checked against the call's loans.
     struct CallLoansInBody {
-      analyse::utils::memory_state::LoanSet &Body;
+      analyse::utils::memory_state::FlowState &Body;
       Ast const &Owner;
 
       CallLoansInBody(
-        analyse::utils::memory_state::LoanSet &body, analyse::utils::memory_state::LoanSet const &call,
+        analyse::utils::memory_state::FlowState &body, analyse::utils::memory_state::LoanSet const &call,
         Ast const &owner) :
         Body(body), Owner(owner) {
+        Body.Calls.emplace_back(&owner);
         for (auto loan : call) {
           loan.IsMut = false;
           loan.InCall = &owner;
-          Body.emplace_back(std::move(loan));
+          Body.Loans.emplace_back(std::move(loan));
         }
       }
 
       CallLoansInBody(CallLoansInBody const &) = delete;
       auto operator=(CallLoansInBody const &) -> CallLoansInBody& = delete;
-      ~CallLoansInBody() { analyse::utils::memory_state::ReleaseCallLoans(Body, Owner); }
+      ~CallLoansInBody() {
+        Body.Calls.pop_back();
+        analyse::utils::memory_state::ReleaseCallLoans(Body.Loans, Owner);
+      }
     };
   }
 
@@ -367,14 +371,15 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   // are checked against each other and against every loan already held in the body.
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   auto call_loans = memory_state::LoanSet();
+
+  // What the value the call makes holds from then on, which is only once every argument is worked out.
+  auto lent = memory_state::LoanSet();
   if (const auto callee = call.has_value() ? call->IndirectCallee(meta) : Nullopt; callee.has_value()) {
     HoldCallee(*callee->first, callee->second, loans, call_loans, sm, meta);
   }
 
   // Get potential handle to bind escaping borrows to.
-  const auto handle = meta.AssignmentTarget;
-  const auto handle_sym = mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta);
-  const auto handle_pending = mem_utils::IsBeingDeclared(FromPtr(handle_sym), meta);
+  auto *const handle_sym = meta.Value != nullptr ? meta.Value->Holder : nullptr;
 
   // A coroutine or future created straight into a "ret" leaves
   // the function with every borrow it was given, and nothing
@@ -384,7 +389,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     const auto result = call.has_value() and handle_sym != nullptr ? call->InferTypeRef(sm, meta) : TypeRef();
     return result.Symbol != nullptr and not result.IsBorrowed() and result.Symbol->CanHoldBorrows();
   };
-  const auto into_return = mem_utils::IntoReturn(meta);
+  const auto into_return = meta.Value != nullptr and meta.Value->Leaves;
   const auto raise_if_returned = [&](FunctionCallArgumentAst const &arg) {
     if (not into_return or not pins_required) { return; }
     const auto arg_type = arg.Val->InferType(sm, meta);
@@ -421,11 +426,11 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     {
       const auto _meta_guard = MetaGuard(meta);
       if ((arg->Conv == nullptr or not pins_required) and not arg_carries_borrows) {
-        meta.AssignmentTarget = nullptr;
+        meta.Value = nullptr;
       }
       // What the arguments before it borrow stays borrowed while it is evaluated: a move or overwrite nested in it
       // ("f(&x, g(x))") is refused against them.
-      const auto _in_call = CallLoansInBody(loans, call_loans, *this);
+      const auto _in_call = CallLoansInBody(*memory_state::FlowOf(*sm.CurrentScope), call_loans, *this);
       arg->Stage8_CheckMemory(sm, meta);
     }
 
@@ -438,11 +443,11 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     const auto arg_ref = arg->Val->InferTypeRef(sm, meta);
     const auto arg_conv = arg->Conv != nullptr ? arg->Conv->Tag() : arg_ref.Conv;
 
-    // A coroutine or future holds a borrow it is given past the call (the call holds it while it runs).
+    // A coroutine or future holds a borrow it is given past the call (the call holds it until it runs).
     const auto pin = [&](regions::PlaceAt const &place, const bool is_mut) {
       raise_if_returned(*arg);
       if (handle_sym != nullptr and pins_required) {
-        memory_state::Lend(loans, memory_state::Loan{.Borrowed = place, .IsMut = is_mut, .Holder = handle_sym, .Pending = handle_pending});
+        lent.push_back({.Borrowed = place, .IsMut = is_mut, .Holder = handle_sym});
       }
     };
 
@@ -483,8 +488,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       else { borrows::HoldCallBorrow(loan.Borrowed, loan.IsMut, call_loans, *arg->Val); }
       if (arg->Conv != nullptr or not carries()) { continue; }
       loan.Holder = handle_sym;
-      loan.Pending = handle_pending;
-      loans.emplace_back(std::move(loan));
+      lent.emplace_back(std::move(loan));
     }
 
     // An argument with no outermost symbol ("v[mut i]", "&v.m()", a temporary) has none for the bookkeeping below to
@@ -533,14 +537,14 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
         *arg->Val, *arg, sm, meta,
         {.CheckMoveFromBorrowedCtx = not copies_through_borrow, .MarkMoves = not copies_through_borrow});
 
-      // A borrow passed on as it is - a borrow parameter - is held
-      // by a coroutine or future just as one written "&x" is.
-      if (arg_ref.IsBorrowed()) { pin(arg_at, arg_ref.Conv == ConventionTag::MUT); }
-
       // Check the move doesn't overlap with any borrows. This is to ensure that "f(&x, x)" can never happen,
       // because the first argument requires the owned object to outlive the function call, and moving it as the
       // second argument breaks this. Doesn't apply to copyable types.
       if (not arg_ref.IsCopy()) { borrows::CheckAgainstLoans(arg_at, true, loans, call_loans, *arg->Val, sm); }
+
+      // A borrow passed on as it is - a borrow parameter - is held
+      // by a coroutine or future just as one written "&x" is.
+      if (arg_ref.IsBorrowed()) { pin(arg_at, arg_ref.Conv == ConventionTag::MUT); }
     }
 
     else {
@@ -561,6 +565,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       pin(borrowed, is_mut);
     }
   }
+  for (auto &loan : lent) { memory_state::Lend(loans, std::move(loan)); }
 }
 
 auto spp::asts::FunctionCallArgumentGroupAst::At(

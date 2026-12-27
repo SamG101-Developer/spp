@@ -123,23 +123,22 @@ auto spp::analyse::utils::destructure_utils::DestructureTempStage8(
   // per expanded "let". This traversal is also what walks
   // the scopes the value created in stage 7. What the value
   // lends ("v[0]", a borrow into "v") is held by the temporary,
-  // as by a "let" binding ("AssignmentTargetSymbol").
+  // as by a "let" binding ("HeldValue").
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTarget = temp->Name;
-    meta.AssignmentTargetSymbol = temp.get();
+    const auto held = memory_state::HeldValue::Of(*sm.CurrentScope, temp.get(), *temp->Name);
+    meta.Value = &held;
     meta.LetStatementValue->Stage8_CheckMemory(sm, meta);
+    ValidateSymbolMemory(
+      *meta.LetStatementValue, owner, sm, meta);
+    mem_utils::PassLoans(*meta.LetStatementValue, sm, meta);
   }
-  ValidateSymbolMemory(
-    *meta.LetStatementValue, owner, sm, meta);
 
   // Declare the temporary only now the value is checked, so
   // a "ret" before this statement, or out of a "?" in the
-  // value, finds nothing held. Then mark it initialized, and
-  // holding what the value lent it.
+  // value, finds nothing held. Then mark it initialized.
   sm.CurrentScope->DeclareLetBinding(temp);
   memory_state::StateOf(*sm.CurrentScope, *temp).InitializedBy(*temp->Name);
-  memory_state::ActivateLoans(memory_state::LoansOf(*sm.CurrentScope), *temp);
 }
 
 auto spp::analyse::utils::destructure_utils::GetNestedBindingIdentifiers(

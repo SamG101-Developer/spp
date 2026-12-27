@@ -316,8 +316,9 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     const auto _inner_guard = sm.Enter(*this);
     {
       const auto _body_guard = MetaGuard(meta);
+      const auto held = memory_state::HeldValue::Leaving(*sm.CurrentScope, *Body);
       if (not meta.Facts->SourceOf(*this).has_value()) {
-        meta.AssignmentTarget = mem_utils::ReturnTarget(Body->PosStart());
+        meta.Value = &held;
         meta.EnclosingFnRetType = meta.Facts->Closures.Of(*this).RetType;
       }
       Body->Stage8_CheckMemory(sm, meta);

@@ -13,6 +13,7 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::body_facts, struct BodyFacts);
+use(spp::analyse::utils::memory_state, struct HeldValue);
 use(spp::analyse::utils::type_join, class TypeJoin);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
@@ -146,13 +147,9 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaDataState {
   /// sometimes has its type.
   Shared<TypeAst> AssignmentTargetType;
 
-  /// The name a "let" declares, or an assignment gives a value,
-  /// while that value is checked: the "let" declares it only once
-  /// the value is done, so it cannot be found by "AssignmentTarget"'s
-  /// name yet, and what the value lends it is pending until then
-  /// ("memory_state::Loan::Pending"). Read through
-  /// "mem_utils::AssignmentTargetSymbol".
-  VariableSymbol *AssignmentTargetSymbol = nullptr;
+  /// In stage 8, the value being worked out that the expression being checked is
+  /// (or is made into): what it borrows is lent to that value's holder.
+  analyse::utils::memory_state::HeldValue const *Value = nullptr;
 
   /// Where a "GenOnce" frame yielding a borrow, made for the value
   /// assigned to a borrow binding, is declared: that binding's scope, so

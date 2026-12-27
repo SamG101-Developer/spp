@@ -40,3 +40,4 @@
 - [User callables extend closure types](user-callables-extend-closure-types.md) — user `ext FunMut` inherits closure Drop/Copy; call_mut tuple cannot hold borrows; avoid until Call* split
 - [async of a Gen is lazy](async-of-generator-is-lazy.md) — `async g()` is Fut[Gen[..]]: the body runs at each res on the awaiting thread; GenOnce runs on the task
 - [Trait impl method rules](trait-impl-method-rules.md) — impl params named as the trait's (E62), no !public (E81), same-signature inherent method is E23
+- [Values hold their loans](values-hold-their-loans.md) — `meta.Value` holds what a let/assignment/exit value borrows until it is taken; edges end it

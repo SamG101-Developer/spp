@@ -3,6 +3,7 @@ module;
 
 export module spp.asts.assignment_statement_ast;
 import spp.analyse.utils.drop_utils;
+import spp.analyse.utils.memory_state;
 import spp.asts.ast_kind;
 import spp.asts.statement_ast;
 import spp.codegen.llvm_ctx;
@@ -71,13 +72,15 @@ private:
   auto _CheckTargetWritable(
     std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void;
 
-  /// Check the memory of value "i", moving it and handling the loans its
-  /// target holds. Run for every value before any target is checked.
+  /// Check the memory of value "i", moving it. Returns it, holding what it
+  /// borrows, for its target to take. Run for every value before any target is checked.
   auto _CheckValueMemory(
-    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void;
+    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const
+    -> Unique<analyse::utils::memory_state::HeldValue>;
 
-  /// Check that target "i" can be written over, and mark it initialised.
+  /// Check that target "i" can be written over, and give it "value".
   /// Returns what it held, to be dropped: none if nothing owned.
   auto _CheckTargetMemory(
-    std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> Opt<analyse::utils::drop_utils::OwnedValue>;
+    std::size_t i, analyse::utils::memory_state::HeldValue const &value, ScopeManager &sm,
+    CompilerMetaData &meta) const -> Opt<analyse::utils::drop_utils::OwnedValue>;
 };

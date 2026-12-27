@@ -87,10 +87,18 @@ auto spp::analyse::utils::borrows::ConflictWith(
       or type_predicates::IsTypeFunction(type, *sm.CurrentScope));
   };
 
+  // A holder being given another value lets go of this loan
+  // then ("g = items(&mut w)", "g" borrowing "w" already): only
+  // a way out before that leaves it to be used.
+  const auto being_replaced = [&] {
+    return loan.Holder != nullptr and genex::any_of(
+      memory_state::FlowOf(*sm.CurrentScope)->Values, [&](auto const *value) { return value->Replaces == loan.Holder; });
+  };
+
   // If the loan is not escaped, and only acts when it's used,
   // set the conflict value on it to the conflict that was
   // passed into this function.
-  if (not loan.Escaped and acts_only_when_used()) {
+  if (being_replaced() or (not loan.Escaped and acts_only_when_used())) {
     if (not loan.Conflict.has_value()) { loan.Conflict = conflict; }
     return;
   }
@@ -120,7 +128,7 @@ auto spp::analyse::utils::borrows::CheckAgainstLoans(
   // refuses moves and overwrites here, and a written "&mut" that
   // can replace what it reaches ("RefuseReplacingCallLoans").
   for (auto &loan : loans) {
-    if (loan.Pending or loan.InCall != nullptr) { continue; }
+    if (loan.InCall != nullptr) { continue; }
     if (not((exclusive or loan.IsMut) and regions::Overlap(loan.Borrowed, place))) { continue; }
     ConflictWith(loan, memory_state::LoanConflict{.Moved = false, .First = loan.Borrowed.Site, .Second = &use}, sm);
   }
@@ -137,7 +145,7 @@ auto spp::analyse::utils::borrows::RefuseReplacingCallLoans(
     return steps.size() > depth and genex::any_of(steps | genex::views::drop(depth), [](auto const &s) { return s.Opaque; });
   };
   for (auto const &loan : loans) {
-    if (loan.Pending or loan.InCall == nullptr or not loan.Borrowed.Of.has_value()) { continue; }
+    if (loan.InCall == nullptr or not loan.Borrowed.Of.has_value()) { continue; }
     spp::RaiseIf<errors::SppMemoryOverlapUsageError>(
       regions::Overlap(loan.Borrowed, place) and through_owner(loan), ERR_ARGS(*loan.Borrowed.Site, use));
   }
@@ -146,7 +154,7 @@ auto spp::analyse::utils::borrows::RefuseReplacingCallLoans(
 auto spp::analyse::utils::borrows::ConflictWithLoansOn(
   memory_state::LoanSet &loans, VariableSymbol const &root, Ast const &use, ScopeManager const &sm) -> void {
   for (auto &loan : loans) {
-    if (loan.Pending or memory_state::RootOf(loan) != &root) { continue; }
+    if (memory_state::RootOf(loan) != &root) { continue; }
     ConflictWith(loan, memory_state::LoanConflict{.Moved = true, .First = memory_state::HeldAt(loan), .Second = &use}, sm);
   }
 }

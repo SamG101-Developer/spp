@@ -38,6 +38,7 @@ auto spp::asts::ElementsLiteralAst::Stage8_CheckMemory(
   for (auto *const elem : Elements()) {
     elem->Stage8_CheckMemory(sm, meta);
     mem_utils::MoveIntoBuild(*elem, *elem, sm, meta);
+    mem_utils::PassLoans(*elem, sm, meta);
   }
 }
 

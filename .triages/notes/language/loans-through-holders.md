@@ -1,7 +1,7 @@
 ---
 name: loans-through-holders
 description: "A borrow rooted at a holder of loans (GenOnce frame, closure, generator, borrow binding) also holds what the holder borrows: memory_state::Lend, regions::Reached"
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 A place can be rooted at a holder of loans and not at the variable it reaches: a `GenOnce` read (`v[mut i]`) is a
@@ -11,7 +11,7 @@ is one in the generator. Three rules make every borrow check see through a holde
 - **A loan made on a holder also holds the holder's loans.** `memory_state::Lend` adds the loan and gives its holder
   a copy of each loan the root holds. Each copy is reached through the same steps (`regions::Reached`), so
   `self.slots[mut i].val` borrows into its slot, not all of `slots`. Copies are made as the new loan is
-  (`Pending`, `Yielded`): a copy describes its new holder. Borrow bindings, closure captures, `res` holders and
+  (`Yielded`): a copy describes its new holder. Borrow bindings, closure captures, `res` holders and
   coroutine pins all go through it. `TransferLoans` clears `Yielded` for the same reason: a yield moved into a closure
   or a future (`async k(&v[0])`, whose prelude `$2 = &v[0]` is captured) is held by that holder, and acts as it does.
   A future acts at once, and a closure when it is called.

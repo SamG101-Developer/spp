@@ -107,16 +107,14 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
   // any escaping borrows. A generator that comes out of the
   // future still holds them, so they pass to its new owner
   // instead. Todo: Maybe move into mem_utils?
-  const auto handle = meta.AssignmentTarget;
-  const auto handle_sym =
-    handle != nullptr and type_predicates::IsTypeGenerator(InferTypeRef(sm, meta), *sm.CurrentScope)
-    ? mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta) : nullptr;
+  auto *const handle_sym =
+    meta.Value != nullptr and type_predicates::IsTypeGenerator(InferTypeRef(sm, meta), *sm.CurrentScope)
+    ? meta.Value->Holder : nullptr;
   if (const auto lhs = Lhs->To<IdentifierAst>(); lhs != nullptr) {
     if (const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*lhs).first; sym != nullptr) {
       auto &loans = memory_state::LoansOf(*sm.CurrentScope);
       if (handle_sym != nullptr) {
-        memory_state::TransferLoans(
-          loans, *sym, *handle_sym, mem_utils::IsBeingDeclared(FromPtr(handle_sym), meta), false);
+        memory_state::TransferLoans(loans, *sym, *handle_sym, false);
       }
       else { memory_state::ReleaseLoans(loans, *sym); }
     }

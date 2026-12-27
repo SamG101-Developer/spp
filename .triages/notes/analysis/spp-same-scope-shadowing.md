@@ -1,7 +1,7 @@
 ---
 name: spp-same-scope-shadowing
 description: "How a name means the right binding after Stage 7: lets declare at their position in every walk (M2, 2026-10-10)"
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 A scope's symbol table holds one symbol per name (`Add` replaces), so after Stage 7 a name belongs to the *last*
@@ -34,8 +34,8 @@ binding declared in the scope. Until 2026-10-10 that was patched per-ast (`_Prev
   owner by name and declaration position (`OwnedValue::DeclaredAt`), as two of one name can be owned.
 - A shadowed binding keeps its value to its scope's end (affine since 2026-11-23, [[affine-ownership]]); the old
   `_CheckShadowed` (the hidden binding must be consumed) is gone. Its drop is found through `GetOwners()`.
-- Code that needs the `let`'s target symbol while its value is checked uses `mem_utils::AssignmentTargetSymbol`
-  (`meta->AssignmentTargetSymbol`), since the binding is not declared yet.
+- Code that needs the `let`'s target symbol while its value is checked reads `meta.Value->Holder`
+  ([[values-hold-their-loans]]), since the binding is not declared yet.
 
 Failure signatures when a case is missed: segfault in `VariableSymbol::TypeRefIn` from a member access (`$tmp.field`,
 `val.val`) - the name read a wrong or missing symbol; or a drop at an exit *before* the binding's line, as the

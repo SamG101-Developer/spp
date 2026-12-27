@@ -252,7 +252,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   // it.
   {
     const auto _meta_guard = MetaGuard(meta);
-    if (Op->To<PostfixExpressionOperatorDerefAst>() != nullptr) { meta.AssignmentTarget = nullptr; }
+    if (Op->To<PostfixExpressionOperatorDerefAst>() != nullptr) { meta.Value = nullptr; }
     if (Lhs != nullptr) { Lhs->Stage8_CheckMemory(sm, meta); }
   }
 

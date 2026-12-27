@@ -35,6 +35,7 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
@@ -126,7 +127,8 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
 auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  auto &loops = memory_state::FlowOf(*sm.CurrentScope)->Loops;
+  auto &flow = *memory_state::FlowOf(*sm.CurrentScope);
+  auto &loops = flow.Loops;
 
   // What memory looks like on the edge to the "n"th loop out (1 is
   // the innermost): the state here, with what the scopes inside
@@ -134,9 +136,23 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // would; the loop's own scope outlives the edge. The walk carries
   // on past this statement, so its loans (all a release touches)
   // are put back.
-  const auto state_leaving_to = [&](const std::size_t n) {
+  const auto n = _Jumps();
+  auto const *const loop_value = n <= loops.size() ? loops[loops.size() - n].Value : nullptr;
+  const auto _meta_guard = MetaGuard(meta);
+  const auto held = memory_state::HeldValue::Inside(*sm.CurrentScope, loop_value, *this);
+  const auto state_leaving_to = [&](memory_state::LoopFrame const &target) {
     auto &loans = memory_state::LoansOf(*sm.CurrentScope);
     auto saved_loans = loans;
+
+    // The loop's value takes this one; no other being worked out inside the
+    // loop is finished on this path, and no call is made.
+    if (loop_value != nullptr and loop_value->Holder != nullptr) { held.PassTo(*loop_value->Holder); }
+    for (auto const *const value : flow.Values | genex::views::drop(target.FirstValue)) {
+      if (value->Holder != nullptr) { memory_state::ReleaseLoans(loans, *value->Holder); }
+    }
+    for (auto const *const call : flow.Calls | genex::views::drop(target.FirstCall)) {
+      memory_state::ReleaseCallLoans(loans, *call);
+    }
     auto loops_seen = 0uz;
     for (auto scope = sm.CurrentScope; scope != nullptr; scope = scope->Parent) {
       const auto is_loop = AstAs<LoopConditionalExpressionAst>(scope->AstNode) != nullptr;
@@ -152,9 +168,11 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // Expression is being moved into outer context, so strict
   // memory checks.
   if (Expr != nullptr) {
+    meta.Value = loop_value != nullptr ? &held : nullptr;
     Expr->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
       *Expr, *TokSeqExit.back(), sm, meta);
+    mem_utils::PassLoans(*Expr, sm, meta);
   }
 
   // Where the jump is: its "skip", or its last "exit".
@@ -168,9 +186,9 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // the body's end is. An "exit" is a path out of the loop it
   // targets ("exit exit" the loop two back): its state, after its
   // value is checked, is what that loop leaves behind on it.
-  if (const auto n = _Jumps(); n <= loops.size()) {
+  if (n <= loops.size()) {
     auto &target = loops[loops.size() - n];
-    (TokSkip != nullptr ? target.Skips : target.Exits).push_back({this, at, state_leaving_to(n)});
+    (TokSkip != nullptr ? target.Skips : target.Exits).push_back({this, at, state_leaving_to(target)});
   }
 
   // Like a "ret", this leaves several scopes at once, so their

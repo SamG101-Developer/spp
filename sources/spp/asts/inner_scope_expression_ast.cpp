@@ -195,18 +195,17 @@ auto spp::asts::InnerScopeExpressionAst::Stage8_CheckMemory(
 
   // The final statement is the scope's value, so unless nothing
   // receives it, it leaves the scope here - and leaving is a
-  // move out of whatever named it. "AssignmentTarget" is only
-  // set for an assignment, so gating on it missed every other
+  // move out of whatever named it. "Value" is only
+  // set for some uses, so gating on it missed every other
   // way a scope's value gets used: a "ret case ... { .. x }"
   // never recorded the move of "x", which then read as a value
   // still owned at the closing brace even though it had just
   // been returned.
   if (not Members.empty() and not DiscardsFinalMember() and not ValueDiscarded) {
     if (const auto expr_member = FinalMember()->template To<ExpressionAst>(); expr_member != nullptr) {
-      const auto move = meta.AssignmentTarget != nullptr
-        ? static_cast<Ast const*>(meta.AssignmentTarget.get())
-        : static_cast<Ast const*>(TokR.get());
+      const auto move = meta.Value != nullptr ? meta.Value->Into : static_cast<Ast const*>(TokR.get());
       mem_utils::ValidateSymbolMemory(*expr_member, *move, sm, meta);
+      mem_utils::PassLoans(*expr_member, sm, meta);
     }
   }
 

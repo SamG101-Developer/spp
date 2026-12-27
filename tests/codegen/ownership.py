@@ -405,8 +405,8 @@ class Case:
         return f"{self.number}: {self.shape}({', '.join(parts)}) in {self.place}"
 
 
-# Todo: valid programs the compiler refuses, left out until it takes them (bug 97: a "skip" inside an index).
-KNOWN = {("assign_target", "skip")}
+# Valid programs the compiler refuses, by shape and stop, left out until it takes them.
+KNOWN: set[tuple[str, str]] = set()
 STATEMENTS = {"assign", "assign_over", "assign_target", "destructure", "discarded_tuple"}
 
 

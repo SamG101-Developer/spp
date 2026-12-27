@@ -37,6 +37,7 @@ import spp.lex.tokens;
 import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::utils::memory_state, HeldValue);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -184,7 +185,8 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
   // Because we support "a, b = b, a", every right-hand-side value is verified
   // before any left-hand-side target is.
   const auto _build = analyse::utils::memory_state::ValueBuild(*sm.CurrentScope);
-  for (auto i = 0uz; i < Rhs.size(); ++i) { _CheckValueMemory(i, sm, meta); }
+  auto values = Vec<Unique<HeldValue>>();
+  for (auto i = 0uz; i < Rhs.size(); ++i) { values.emplace_back(_CheckValueMemory(i, sm, meta)); }
 
   // A value worked out to reach a place ("v[mut f(x)]@", "f(x).a") is used as
   // it is anywhere else: it moves and borrows what it is given. Only the write
@@ -194,12 +196,12 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     const auto root = ComputedRoot(*target);
     if (not root.has_value()) { continue; }
     const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTarget = nullptr;
+    meta.Value = nullptr;
     root->Stage8_CheckMemory(sm, meta);
   }
 
   auto drops = analyse::utils::body_facts::AssignmentDrops();
-  for (auto i = 0uz; i < Lhs.size(); ++i) { drops.Overwrite.emplace_back(_CheckTargetMemory(i, sm, meta)); }
+  for (auto i = 0uz; i < Lhs.size(); ++i) { drops.Overwrite.emplace_back(_CheckTargetMemory(i, *values[i], sm, meta)); }
   meta.Facts->Assignments.Set(*this, std::move(drops));
 }
 
@@ -213,7 +215,8 @@ auto spp::asts::AssignmentStatementAst::_BindTarget(
 
   // A borrow binding given a borrow through a "GenOnce" frame ("a = v[mut i]")
   // keeps the frame as long as itself.
-  auto const *const target = analyse::utils::mem_utils::AssignmentTargetSymbol(*sm.CurrentScope, meta);
+  auto const *const target = meta.AssignmentTarget != nullptr
+    ? sm.CurrentScope->FindVarSymbolOutermost(*meta.AssignmentTarget).first : nullptr;
   meta.FrameHome = target != nullptr and target->IsBorrow() ? target->ScopeDefinedIn : nullptr;
 }
 
@@ -252,14 +255,15 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetWritable(
 }
 
 auto spp::asts::AssignmentStatementAst::_CheckValueMemory(
-  const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void {
+  const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> Unique<HeldValue> {
   IMPORT_UTILS;
-  auto &loans = memory_state::LoansOf(*sm.CurrentScope);
   auto &rhs_expr = *Rhs[i];
 
-  // The variable, when the whole of one is the target (Stage 7 has found it).
-  auto *const target_sym = Lhs[i]->To<IdentifierAst>() != nullptr
-    ? sm.CurrentScope->FindVarSymbolOutermost(*Lhs[i]).first : nullptr;
+  // The variable, when the whole of one, or a part of it, is the target
+  // (Stage 7 has found it).
+  const auto is_id = Lhs[i]->To<IdentifierAst>() != nullptr;
+  const auto is_place = is_id or regions::IsAttr(*Lhs[i], sm);
+  auto const *const target_sym = is_place ? sm.CurrentScope->FindVarSymbolOutermost(*Lhs[i]).first : nullptr;
 
   // Partially validate the memory of the right-hand-side expression, if it is
   // an attribute being set.
@@ -267,30 +271,20 @@ auto spp::asts::AssignmentStatementAst::_CheckValueMemory(
     rhs_expr, *TokAssign, sm, meta,
     {.CheckMove = regions::IsAttr(*Lhs[i], sm), .CheckPartialMove = false, .MarkMoves = false});
 
-  // A replacement value ends every loan the old one held, a yield's included
-  // (and the loans it reached through its generator).
-  if (target_sym != nullptr) { memory_state::ReleaseLoans(loans, *target_sym); }
-
-  // Next run the standard memory analysis on the rhs expression, providing it
-  // with the assignment info from this AST.
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    _BindTarget(i, sm, meta);
-    meta.AssignmentTargetSymbol = target_sym;
-    rhs_expr.Stage8_CheckMemory(sm, meta);
-  }
-
-  // For a left-hand-side identifier (symbolic), activate any loans (escaping
-  // borrows) on it, before fully validating the memory of the right-hand-side
-  // expression, marking the move.
-  if (target_sym != nullptr) { memory_state::ActivateLoans(loans, *target_sym); }
+  // The value holds what it borrows until the target takes it.
+  const auto _meta_guard = MetaGuard(meta);
+  auto held = Unique<HeldValue>(new HeldValue(HeldValue::For(*sm.CurrentScope, target_sym, is_id, *Lhs[i])));
+  meta.Value = held.get();
+  rhs_expr.Stage8_CheckMemory(sm, meta);
   mem_utils::MoveIntoBuild(
     rhs_expr, *TokAssign, sm, meta,
     {.Dest = mem_utils::MoveDest::kStaysInFrame});
+  mem_utils::PassLoans(rhs_expr, sm, meta);
+  return held;
 }
 
 auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
-  const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const
+  const std::size_t i, HeldValue const &value, ScopeManager &sm, CompilerMetaData &meta) const
   -> Opt<analyse::utils::drop_utils::OwnedValue> {
   IMPORT_UTILS;
   auto old = Opt<drop_utils::OwnedValue>();
@@ -299,6 +293,12 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
   auto *const lhs_sym = sm.CurrentScope->FindVarSymbolOutermost(lhs_expr).first;
   const auto is_id = lhs_expr.To<IdentifierAst>() != nullptr;
   const auto is_attr = regions::IsAttr(lhs_expr, sm);
+
+  // The target takes the value, and what it borrows. A replacement value ends
+  // every loan the old one held, a yield's included (and the loans it reached
+  // through its generator).
+  if (is_id) { memory_state::ReleaseLoans(loans, *lhs_sym); }
+  if (is_id or is_attr) { value.PassTo(*lhs_sym); }
 
   // Writing over a value that a live coroutine, future or iterator borrows
   // changes what that borrow points at, just as moving it out would, and is
@@ -353,12 +353,6 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
 
     old = drop_utils::OwnedOnPath(*lhs_sym, state, *sm.CurrentScope, *this, sm, meta);
     state.InitializedBy(*this);
-
-    // A holder moved in whole ("x = c", "x = (c, 1)") hands its loans to the
-    // name it is moved into.
-    for (auto const *from : mem_utils::HoldersMovedIn(*Rhs[i], *sm.CurrentScope)) {
-      if (from != lhs_sym) { memory_state::TransferLoans(loans, *from, *lhs_sym); }
-    }
   }
 
   // What the value borrows has to outlive what now holds it.

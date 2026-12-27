@@ -15,6 +15,7 @@ import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.mem_utils;
+import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_resolution;
@@ -164,18 +165,13 @@ auto spp::asts::RetStatementAst::Stage8_CheckMemory(
 
   // Ensure the argument isn't moved or partially moved (for all conventions)
   if (Expr != nullptr) {
-    // Named as the target, as code generation names it, so that a
-    // coroutine created straight into the return is known to be
-    // leaving the function with whatever it borrows.
-    {
-      const auto _meta_guard = MetaGuard(meta);
-      if (meta.AssignmentTarget == nullptr) {
-        meta.AssignmentTarget = mem_utils::ReturnTarget(TokRet->PosStart());
-      }
-      Expr->Stage8_CheckMemory(sm, meta);
-    }
+    // The value leaves the function, with whatever it borrows.
+    const auto _meta_guard = MetaGuard(meta);
+    const auto held = memory_state::HeldValue::Leaving(*sm.CurrentScope, *TokRet);
+    meta.Value = &held;
+    Expr->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(*Expr, *TokRet, sm, meta);
-    mem_utils::RequireNoLoansLeave(*Expr, *TokRet, sm);
+    mem_utils::PassLoans(*Expr, sm, meta);
   }
 
   // A "ret" leaves every scope up to the function at once, so no
@@ -225,7 +221,7 @@ auto spp::asts::RetStatementAst::EmitReturn(
   if (expr.has_value()) {
     meta.AssignmentTargetType = ret_type;
     if (meta.AssignmentTarget == nullptr) {
-      meta.AssignmentTarget = mem_utils::ReturnTarget(site.PosStart());
+      meta.AssignmentTarget = MakeShared<IdentifierAst>(site.PosStart(), "$ret");
     }
     llvm_ret_val = expr->Stage11_CodeGen(sm, meta, ctx);
   }

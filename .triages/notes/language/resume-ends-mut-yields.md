@@ -1,13 +1,13 @@
 ---
 name: resume-ends-mut-yields
 description: "A second g.res() ends every borrow the generator yielded before, & and &mut (E5/E8 on later use): a Yielded loan on the generator, ended by the next resume"
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 `PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory` tracks a borrowed yield as a loan (since M6.1, which
 replaced `AstYieldedMutBorrowHolders`/`HoldsMutBorrow`):
 - **Recording:** a resume of a named generator whose yield type is a borrow, bound to a name
-  (`mem_utils::AssignmentTargetSymbol`), adds a `Loan` on the generator with `Yielded = true`, held by that name, and
+  (the value's holder, [[values-hold-their-loans]]), adds a `Loan` on the generator with `Yielded = true`, held by that name, and
   the name gets copies of the generator's own loans (`memory_state::Lend`, also `Yielded`): a yield may point into
   what the generator borrows (`gen &self.s`), so moving that owner is refused while the yield is used. The copies are
   rooted at that owner, not at the generator.

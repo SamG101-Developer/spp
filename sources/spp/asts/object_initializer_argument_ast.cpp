@@ -48,6 +48,7 @@ auto spp::asts::ObjectInitializerArgumentAst::Stage8_CheckMemory(
   IMPORT_UTILS;
   Val->Stage8_CheckMemory(sm, meta);
   mem_utils::MoveIntoBuild(*Val, *this, sm, meta);
+  mem_utils::PassLoans(*Val, sm, meta);
 }
 
 auto spp::asts::ObjectInitializerArgumentAst::EvaluateCompTime(

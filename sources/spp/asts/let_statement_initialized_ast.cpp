@@ -201,7 +201,6 @@ auto spp::asts::LetStatementInitializedAst::Stage8_CheckMemory(
   // Check the variable's memory (which in turn checks the
   // value's memory - must be done this way for destructuring).
   const auto _meta_guard = MetaGuard(meta);
-  meta.AssignmentTarget = Var->ExtractName();
   meta.LetStatementValue = Val.get();
   Var->Stage8_CheckMemory(sm, meta);
 }

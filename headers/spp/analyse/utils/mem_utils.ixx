@@ -76,35 +76,10 @@ namespace spp::analyse::utils::mem_utils {
   SPP_EXP_FUN auto RaiseIfMoved(
     VariableSymbol const &sym, Ast const &use, Scope const &scope) -> void;
 
-  /// The symbol "meta.AssignmentTarget" names, read in "scope": the
-  /// binding a "let" is declaring while its value is checked (not
-  /// declared yet, so not found by name), else what the name finds.
-  SPP_EXP_FUN auto AssignmentTargetSymbol(
-    Scope const &scope, CompilerMetaData const &meta) -> VariableSymbol*;
-
-  /// Whether "holder" is the binding a "let" is declaring: a loan it is given waits until it is declared
-  /// ("Loan::Pending", "memory_state::ActivateLoans").
-  SPP_EXP_FUN auto IsBeingDeclared(
-    Opt<VariableSymbol const&> holder, CompilerMetaData const &meta) -> bool;
-
-  /// The assignment target a "ret" analyses its value with ("$ret", a name no source can write): what the value
-  /// lends leaves the function, which "IntoReturn" tells its checks.
-  SPP_EXP_FUN auto ReturnTarget(std::size_t pos) -> Shared<IdentifierAst>;
-
-  /// Whether the value being checked is made into a "ret" ("ReturnTarget").
-  SPP_EXP_FUN auto IntoReturn(CompilerMetaData const &meta) -> bool;
-
-  /// The holders of loans taken whole into "value": it, or what a literal or an
-  /// object in it is built of ("(c, 1)", "W(f=c)"), whose loans go to what the value is put in ("TransferLoans"). Found
-  /// before a binding is declared, which may shadow one ("let c = c").
-  SPP_EXP_FUN auto HoldersMovedIn(
-    asts::ExpressionAst const &value, Scope const &scope) -> Vec<VariableSymbol*>;
-
-  /// A value leaving its function ("ret") carries no borrow of the frame it
-  /// leaves: no part of it is a holder of loans whose type can
-  /// hold them (a "FunRef" is copied out, so the move check does not see it).
-  /// A closure made in the value itself is refused where it captures
-  /// ("ClosureExpressionCaptureGroupAst").
-  SPP_EXP_FUN auto RequireNoLoansLeave(
-    asts::ExpressionAst const &value, asts::Ast const &site, ScopeManager const &sm) -> void;
+  /// "value", just moved or copied into the value being worked out
+  /// ("CompilerMetaData::Value"), gives that value's holder the loans it holds:
+  /// all of them if it was moved, a copy if it was copied, or is a part of a
+  /// holder. Of a value leaving the function, none may be held: refused.
+  SPP_EXP_FUN auto PassLoans(
+    ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> void;
 }

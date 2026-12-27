@@ -31,7 +31,7 @@ auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
   ReturnTypeOverloadResolverType = nullptr;
   AssignmentTarget = nullptr;
   AssignmentTargetType = nullptr;
-  AssignmentTargetSymbol = nullptr;
+  Value = nullptr;
   FrameHome = nullptr;
   CaseCondition = nullptr;
   CaseSubject = nullptr;
@@ -85,6 +85,7 @@ auto spp::asts::meta::CompTimeCallArgs::Clear() -> void {
 
 auto spp::asts::meta::CompilerMetaData::ClearAssignmentTarget() -> void {
   AssignmentTarget = nullptr;
+  Value = nullptr;
   AssignmentTargetType = nullptr;
   FrameHome = nullptr;
 }
@@ -115,7 +116,7 @@ auto spp::asts::meta::CompilerMetaData::Save(const bool heavy) -> void {
   s.ReturnTypeOverloadResolverType = ReturnTypeOverloadResolverType;
   s.AssignmentTarget = AssignmentTarget;
   s.AssignmentTargetType = AssignmentTargetType;
-  s.AssignmentTargetSymbol = AssignmentTargetSymbol;
+  s.Value = Value;
   s.FrameHome = FrameHome;
   s.CaseCondition = CaseCondition;
   s.CaseSubject = CaseSubject;
@@ -174,7 +175,7 @@ auto spp::asts::meta::CompilerMetaData::Restore(const bool heavy) -> void {
   ReturnTypeOverloadResolverType = std::move(state.ReturnTypeOverloadResolverType);
   AssignmentTarget = std::move(state.AssignmentTarget);
   AssignmentTargetType = std::move(state.AssignmentTargetType);
-  AssignmentTargetSymbol = state.AssignmentTargetSymbol;
+  Value = state.Value;
   FrameHome = state.FrameHome;
   CaseCondition = state.CaseCondition;
   CaseSubject = state.CaseSubject;

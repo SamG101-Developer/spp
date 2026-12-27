@@ -44,14 +44,6 @@ use_alias(spp::asts, SpreadExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::mem_utils {
-  /// The parts a value is built of whole, each taken into it: the value
-  /// itself, or, in turn, the elements of a tuple or array literal (a repeated
-  /// one's element), the arguments of an object initializer, what is
-  /// parenthesised or spread. A holder of loans among them ("(c, 1)",
-  /// "W(f=c)") hands its loans to the value.
-  static auto WholeParts(
-    asts::ExpressionAst const &value) -> Vec<asts::ExpressionAst const*>;
-
   /// Whether "sym" holds a loan of its own, not one a generator's yield
   /// gave it (which stays with the generator's frame).
   static auto HoldsOwnLoans(
@@ -155,7 +147,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
   // A loan of it, or one it holds, on only some of the paths that met.
   for (auto const &loan : memory_state::LoansOf(scope)) {
     const auto involved = loan.Holder == &sym or memory_state::RootOf(loan) == &sym;
-    if (involved and loan.Maybe.has_value() and not loan.Pending) {
+    if (involved and loan.Maybe.has_value()) {
       Raise<errors::SppInconsistentlyEscapingBorrows>(ERR_ARGS(usage, *loan.Maybe->First, *loan.Maybe->Other));
     }
   }
@@ -164,7 +156,7 @@ auto spp::analyse::utils::mem_utils::RaiseIfInconsistent(
 auto spp::analyse::utils::mem_utils::HoldsOwnLoans(
   memory_state::LoanSet const &loans, VariableSymbol const &sym) -> bool {
   return genex::any_of(loans, [&](auto const &loan) {
-    return loan.Holder == &sym and not loan.Pending and not loan.Yielded;
+    return loan.Holder == &sym and not loan.Yielded;
   });
 }
 
@@ -359,82 +351,40 @@ auto spp::analyse::utils::mem_utils::RaiseIfMoved(
     ERR_ARGS(use, *where_init, *where_moved));
 }
 
-auto spp::analyse::utils::mem_utils::AssignmentTargetSymbol(
-  Scope const &scope, CompilerMetaData const &meta) -> VariableSymbol* {
-  // Get the assignment target symbol off of the meta
-  // context.
-  if (meta.AssignmentTarget == nullptr) { return nullptr; }
-  const auto declaring = meta.AssignmentTargetSymbol;
-
-  // If not present, and an assignment target is, try
-  // and query it off the scope.
-  return declaring != nullptr and declaring->Name->NameId() == meta.AssignmentTarget->NameId()
-    ? declaring
-    : scope.FindVarSymbolOutermost(*meta.AssignmentTarget).first;
-}
-
-auto spp::analyse::utils::mem_utils::IsBeingDeclared(
-  Opt<VariableSymbol const&> holder, CompilerMetaData const &meta) -> bool {
-  return holder.has_value() and ToPtr(holder) == meta.AssignmentTargetSymbol;
-}
-
-auto spp::analyse::utils::mem_utils::ReturnTarget(
-  const std::size_t pos) -> Shared<IdentifierAst> {
-  return MakeShared<IdentifierAst>(pos, "$ret");
-}
-
-auto spp::analyse::utils::mem_utils::IntoReturn(
-  CompilerMetaData const &meta) -> bool {
-  return meta.AssignmentTarget != nullptr and meta.AssignmentTarget->Val == "$ret";
-}
-
-auto spp::analyse::utils::mem_utils::WholeParts(
-  asts::ExpressionAst const &value) -> Vec<asts::ExpressionAst const*> {
-  auto parts = Vec<asts::ExpressionAst const*>();
-  const auto add = [&](this auto const &self, asts::ExpressionAst const &part) -> void {
-    if (auto const *const paren = part.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
-      self(*paren->Expr);
-      return;
-    }
-    if (auto const *const literal = part.To<asts::ElementsLiteralAst>(); literal != nullptr) {
-      for (auto const *const elem : literal->Elements()) { self(*elem); }
-      return;
-    }
-    if (auto const *const spread = part.To<asts::SpreadExpressionAst>(); spread != nullptr) {
-      self(*spread->Expr);
-      return;
-    }
-    if (auto const *const obj = part.To<asts::ObjectInitializerAst>(); obj != nullptr) {
-      for (auto const &arg : obj->ArgGroup->Args) { self(*arg->Val); }
-      return;
-    }
-    parts.emplace_back(&part);
-  };
-  add(value);
-  return parts;
-}
-
-auto spp::analyse::utils::mem_utils::HoldersMovedIn(
-  asts::ExpressionAst const &value, Scope const &scope) -> Vec<VariableSymbol*> {
-  auto holders = Vec<VariableSymbol*>();
-  if (memory_state::LoansOf(scope).empty()) { return holders; }
-  for (auto const *part : WholeParts(value)) {
-    if (part->To<asts::IdentifierAst>() == nullptr) { continue; }
-    if (const auto [from, _] = scope.FindVarSymbolOutermost(*part); from != nullptr) { holders.emplace_back(from); }
+auto spp::analyse::utils::mem_utils::PassLoans(
+  ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  if (const auto paren = value.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
+    PassLoans(*paren->Expr, sm, meta);
+    return;
   }
-  return holders;
-}
+  if (const auto spread = value.To<SpreadExpressionAst>(); spread != nullptr) {
+    PassLoans(*spread->Expr, sm, meta);
+    return;
+  }
 
-auto spp::analyse::utils::mem_utils::RequireNoLoansLeave(
-  asts::ExpressionAst const &value, asts::Ast const &site, ScopeManager const &sm) -> void {
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
-  if (loans.empty()) { return; }
-  for (auto const *part : WholeParts(value)) {
-    const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(*part);
-    if (sym == nullptr or sym->IsBorrow()) { continue; }
-    if (not HoldsOwnLoans(loans, *sym)) { continue; }
+  if (meta.Value == nullptr or loans.empty()) { return; }
+  const auto [sym, _] = sm.CurrentScope->FindVarSymbolOutermost(value);
+  if (sym == nullptr) { return; }
+
+  if (meta.Value->Leaves) {
+    if (sym->IsBorrow() or not HoldsOwnLoans(loans, *sym)) { return; }
     auto const *const type = sym->TypeRefIn(*sm.CurrentScope).Symbol;
     RaiseIf<errors::SppMovingEscapingBorrowedMemoryError>(
-      type == nullptr or type->CanHoldBorrows(), ERR_ARGS(*sym->Name, site));
+      type == nullptr or type->CanHoldBorrows(), ERR_ARGS(*sym->Name, *meta.Value->Into));
+    return;
+  }
+
+  auto *const holder = meta.Value->Holder;
+  if (holder == nullptr or holder == sym) { return; }
+  const auto ref = value.InferTypeRef(sm, meta);
+  if (value.To<IdentifierAst>() != nullptr) {
+    if (sym->IsBorrow() or not ref.IsCopy()) { memory_state::TransferLoans(loans, *sym, *holder); }
+    else { memory_state::ShareLoans(loans, *sym, *holder); }
+  }
+  else if (regions::IsAttr(value, sm)) {
+    if (not ref.IsBorrowed() and ref.Symbol != nullptr and not ref.Symbol->CanHoldBorrows()) { return; }
+    const auto place = regions::PlaceOf(value, *sm.CurrentScope, meta);
+    if (place.has_value()) { memory_state::ShareLoans(loans, *place->Root, *holder); }
   }
 }

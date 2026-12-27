@@ -160,40 +160,33 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   // The value is checked before this binding is declared, so the name means whatever it did before ("let x = f(x)"),
   // and anything the value does on the way - an early "ret" out of a "?" - happens with this binding not yet holding
   // anything. What the value hands a borrow to (a coroutine handle, a closure) finds this binding through
-  // "AssignmentTargetSymbol". A binding written with a borrow convention borrows its value rather than taking it:
+  // "CompilerMetaData::Value". A binding written with a borrow convention borrows its value rather than taking it:
   // "is Some[T](&val)" looks at the payload, it does not move it off the subject. A clone walked over its original's
   // scope has no symbol of its own ("_Binding"): a "GenOnce" frame's "let" in a call's injected receiver, whose
   // frame call would otherwise hold nothing of what it borrows ("v.fwd_mut().m()").
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTargetSymbol = _Binding(sm);
-    meta.LetStatementValue->Stage8_CheckMemory(sm, meta);
-  }
+  auto *const binding = _Binding(sm);
+  const auto _meta_guard = MetaGuard(meta);
+  const auto held = memory_state::HeldValue::Of(*sm.CurrentScope, binding, *Name);
+  meta.Value = &held;
+  meta.LetStatementValue->Stage8_CheckMemory(sm, meta);
 
   // An "is" binding is a view of the part it is read off (its owner keeps it, "regions::IsView"): binding it takes
   // nothing, so the part only has to be there to read.
-  auto const *const binding = _Binding(sm);
   const auto takes = Conv == nullptr and (binding == nullptr or not regions::IsView(*binding));
   mem_utils::ValidateSymbolMemory(
     *meta.LetStatementValue, *this, sm, meta,
     {.CheckMove = takes, .CheckMoveFromBorrowedCtx = takes, .MarkMoves = takes,
       .Dest = mem_utils::MoveDest::kStaysInFrame});
 
-  // A holder moved in whole ("let d = c", "let t = (c, 1)", "let w = W(f=c)") hands its loans to this binding. A part
-  // taken off a holder ("let (g, ..) = pair", which binds "pair.0") may carry any of the loans the whole holds, so it
-  // shares them; the rest stays with the whole. Both found before this binding is declared, which may shadow them.
-  const auto moved_in = takes ? mem_utils::HoldersMovedIn(*meta.LetStatementValue, *sm.CurrentScope) : Vec<VariableSymbol*>();
-  auto const *const part_of = takes and regions::IsAttr(*meta.LetStatementValue, sm)
-    ? regions::PlaceOf(*meta.LetStatementValue, *sm.CurrentScope, meta)->Root
-    : nullptr;
+  // A holder moved in whole ("let d = c") hands its loans to this binding. A part taken off a holder ("let (g, ..) =
+  // pair", which binds "pair.0") may carry any of the loans the whole holds, so it shares them; the rest stays with the
+  // whole. Before this binding is declared, which may shadow the holder.
+  if (takes) { mem_utils::PassLoans(*meta.LetStatementValue, sm, meta); }
 
-  // Declare the binding, holding its value; what the value lent to it is held by it from here.
+  // Declare the binding, holding its value and what the value lent to it.
   const auto sym = _Declare(sm);
   memory_state::StateOf(*sm.CurrentScope, *sym).InitializedBy(*Name);
   auto &loans = memory_state::LoansOf(*sm.CurrentScope);
-  memory_state::ActivateLoans(loans, *sym);
-  for (auto const *from : moved_in) { memory_state::TransferLoans(loans, *from, *sym); }
-  if (part_of != nullptr) { memory_state::ShareLoans(loans, *part_of, *sym); }
 
   // What the value borrows has to outlive this binding: a block value can borrow what it declares itself.
   borrows::EnforceBorrowsOutliveHolder(*sym, Nullopt, *this, sm);

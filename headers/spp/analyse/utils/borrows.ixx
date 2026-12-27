@@ -52,7 +52,7 @@ namespace spp::analyse::utils::borrows {
   SPP_EXP_FUN auto RefuseReplacingCallLoans(
     regions::PlaceAt const &place, memory_state::LoanSet const &loans, Ast const &use) -> void;
 
-  /// Record a conflict on every loan of "root" (not still pending): "root", or a part of it, is moved or written over
+  /// Record a conflict on every loan of "root": "root", or a part of it, is moved or written over
   /// by "use", which leaves what the holder borrows gone ("ConflictWith").
   SPP_EXP_FUN auto ConflictWithLoansOn(
     memory_state::LoanSet &loans, VariableSymbol const &root, Ast const &use, ScopeManager const &sm) -> void;

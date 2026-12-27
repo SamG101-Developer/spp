@@ -112,12 +112,11 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
   IMPORT_UTILS;
   // Any borrowed captures need pinning and marking as extended
   // borrows.
-  const auto ass_sym = mem_utils::AssignmentTargetSymbol(
-    *meta.CurrentLambdaOuterScope, meta);
+  auto *const ass_sym = meta.Value != nullptr ? meta.Value->Holder : nullptr;
 
   // A closure made into a "ret" ("ret |caps &k| ..", or one an "async" call or a returned call keeps) leaves the
   // function with what it borrows: refused when the return type can keep it.
-  auto const *const ret_target = mem_utils::IntoReturn(meta) ? meta.AssignmentTarget.get() : nullptr;
+  auto const *const ret_target = meta.Value != nullptr and meta.Value->Leaves ? meta.Value->Into : nullptr;
   auto const *const ret_type = ret_target != nullptr and meta.EnclosingFnRetType != nullptr
     ? TypeRef::Of(*meta.EnclosingFnRetType, *meta.CurrentLambdaOuterScope).Symbol
     : nullptr;
@@ -158,8 +157,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
         // c()" makes): the closure's holder holds those loans too ("Lend").
         memory_state::Lend(outer_loans, memory_state::Loan{
           .Borrowed = regions::PlaceAtOf(*cap->Val, *meta.CurrentLambdaOuterScope, meta),
-          .IsMut = *cap->Conv == ConventionTag::MUT, .Holder = ass_sym,
-          .Pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta)});
+          .IsMut = *cap->Conv == ConventionTag::MUT, .Holder = ass_sym});
       }
     }
     else {
@@ -175,8 +173,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // A holder of loans captured ("$0" an "async" call binds "v[0]" to) takes them into the closure, as a "let" it is
       // moved into does: the closure's holder holds them from here (a copy shares them).
       if (holder_keeps) {
-        const auto pending = mem_utils::IsBeingDeclared(FromPtr(ass_sym), meta);
-        if (consumes) { memory_state::TransferLoans(outer_loans, *outer_cap_sym, *ass_sym, pending, false); }
+        if (consumes) { memory_state::TransferLoans(outer_loans, *outer_cap_sym, *ass_sym, false); }
         else { memory_state::ShareLoans(outer_loans, *outer_cap_sym, *ass_sym); }
       }
 
