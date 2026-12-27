@@ -19,6 +19,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_aggregate;
 import spp.codegen.llvm_coerce;
+import spp.codegen.llvm_drop;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
 import spp.utils.ice;
@@ -171,9 +172,10 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
   const auto llvm_arr_ty = llvm::ArrayType::get(llvm_elem_ty, Elems.size());
   auto llvm_elems = Vec<Pair<unsigned, llvm::Value*>>{};
   llvm_elems.reserve(Elems.size());
+  auto held = codegen::HeldParts(ctx);
   for (auto i = 0uz; i < Elems.size(); ++i) {
     const auto llvm_elem = codegen::CoerceToSlot(
-      Elems[i]->Stage11_CodeGen(sm, meta, ctx), elem_ref,
+      held.Hold(*Elems[i], Elems[i]->Stage11_CodeGen(sm, meta, ctx), meta), elem_ref,
       Elems[i]->InferTypeRef(sm, meta), sm, "array.explicit.elem", ctx);
     SPP_ASSERT(llvm_elem != nullptr);
     llvm_elems.emplace_back(static_cast<unsigned>(i), llvm_elem);

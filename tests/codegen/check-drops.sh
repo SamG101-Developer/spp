@@ -1811,6 +1811,163 @@ done
 dropped 14
 OUT
 
+# A temporary moved into a value that a later part leaves unmade is dropped by that exit, once: nothing held it, so it
+# was leaked. A value finished inside another is a temporary of it, dropped whole, its own "drop" run.
+read -r -d '' HELD <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+sup Noisy {
+    !public
+    fun plus(self, n: S32) -> S32 { ret self.n + n }
+}
+
+cls Holds {
+    !public d: Noisy
+    !public n: S32
+}
+
+cls Loud {
+    !public d: Noisy
+}
+
+sup Loud ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped loud") }
+}
+
+fun make(n: S32) -> Noisy { ret Noisy(n=n) }
+fun pair(n: S32) -> (Noisy, Noisy) { ret (make(n), make(n + 1)) }
+fun take(a: Noisy, n: S32) -> S32 { ret a.n + n }
+fun two(a: Noisy, b: Noisy, n: S32) -> S32 { ret a.n + b.n + n }
+fun lent(a: Noisy, b: &Noisy, n: S32) -> S32 { ret a.n + b.n + n }
+fun wide(a: Noisy or Bool, n: S32) -> S32 { ret n }
+fun at(n: S32) -> USize { ret 0_uz }
+
+fun leaves(o: Opt[S32], how: S32) -> Opt[S32] {
+    case how == 1 { let r = two(make(10), make(11), o?) }
+    else case how == 2 { let r = Holds(d=make(20), n=o?) }
+    else case how == 3 { let r = ((make(30), 1), o?) }
+    else case how == 4 { let r = [make(40), make(o?)] }
+    else case how == 5 { let r = make(50).plus(o?) }
+    else case how == 6 { let r = lent(make(60), &make(61), o?) }
+    else case how == 7 { let r = wide(make(70), o?) }
+    else case how == 8 { let r = two(pair(80).0, make(82), o?) }
+    else case how == 9 { let r = (Loud(d=make(90)), o?) }
+    else case how == 10 {
+        let mut p = make(100)
+        let mut q = 0
+        p, q = make(101), o?
+    }
+    else case how == 11 {
+        let d = make(110)
+        let c = |n: S32 caps d| take(d, n)
+        let r = c(o?)
+    }
+    else case how == 12 {
+        let mut v = Vec[S32]::from(&[1, 2])
+        let mut p: Noisy
+        p, v[mut at(o?)]@ = make(120), 5
+    }
+    ret None
+}
+
+fun main() -> Void {
+    let mut how = 1
+    loop how < 13 {
+        println("none {}", how)
+        leaves(None, how)
+        println("some {}", how)
+        leaves(Some(val=1), how)
+        how += 1
+    }
+    println("loops")
+    let mut n = 0
+    loop n < 3 {
+        n += 1
+        let r = take(make(n), case n == 1 { skip } else case n == 2 { exit } else { 4 })
+    }
+    println("{}", take(make(30), loop true { exit 3 }))
+    println("done")
+}
+SPP
+
+read -r -d '' HELD_WANT <<'OUT'
+none 1
+dropped 11
+dropped 10
+some 1
+dropped 11
+dropped 10
+none 2
+dropped 20
+some 2
+dropped 20
+none 3
+dropped 30
+some 3
+dropped 30
+none 4
+dropped 40
+some 4
+dropped 1
+dropped 40
+none 5
+dropped 50
+some 5
+dropped 50
+none 6
+dropped 61
+dropped 60
+some 6
+dropped 60
+dropped 61
+none 7
+dropped 70
+some 7
+dropped 70
+none 8
+dropped 82
+dropped 80
+dropped 81
+some 8
+dropped 82
+dropped 80
+dropped 81
+none 9
+dropped loud
+dropped 90
+some 9
+dropped loud
+dropped 90
+none 10
+dropped 101
+dropped 100
+some 10
+dropped 100
+dropped 101
+none 11
+dropped 110
+some 11
+dropped 110
+none 12
+dropped 120
+some 12
+dropped 120
+loops
+dropped 1
+dropped 2
+dropped 30
+33
+done
+OUT
+
 read -r -d '' PATTERNS <<'SPP'
 use std::console::println
 
@@ -1927,6 +2084,7 @@ check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
 check_program computed-writes "${WRITES}" "${WRITES_WANT}"
 check_program param-patterns "${PATTERNS}" "${PATTERNS_WANT}"
 check_program built-values "${BUILT}" "${BUILT_WANT}"
+check_program held-temporaries "${HELD}" "${HELD_WANT}"
 check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
 
 finish

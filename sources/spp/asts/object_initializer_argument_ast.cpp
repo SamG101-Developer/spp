@@ -46,6 +46,7 @@ auto spp::asts::ObjectInitializerArgumentAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the value expression.
   IMPORT_UTILS;
+  Val->Stage8_CheckMemory(sm, meta);
   mem_utils::MoveIntoBuild(*Val, *this, sm, meta);
 }
 

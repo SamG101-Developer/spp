@@ -31,6 +31,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_aggregate;
 import spp.codegen.llvm_coerce;
+import spp.codegen.llvm_drop;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
@@ -198,7 +199,7 @@ auto spp::asts::ObjectInitializerAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the object argument group, each argument
   // moved into the object in order.
-  const auto _build = analyse::utils::memory_state::ValueBuild(*sm.CurrentScope, *this);
+  const auto _build = analyse::utils::memory_state::ValueBuild(*sm.CurrentScope);
   ArgGroup->Stage8_CheckMemory(sm, meta);
 }
 
@@ -254,8 +255,9 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
   // field it fills.
   auto fields = Vec<Pair<unsigned, llvm::Value*>>();
   fields.reserve(ArgGroup->Args.size());
+  auto held = codegen::HeldParts(ctx);
   for (auto const &arg : ArgGroup->Args) {
-    auto val = arg->Val->Stage11_CodeGen(sm, meta, ctx);
+    auto val = held.Hold(*arg->Val, arg->Val->Stage11_CodeGen(sm, meta, ctx), meta);
     const auto attr_index = spp_attr_index_of(*arg);
     if (val == nullptr) { continue; }
 

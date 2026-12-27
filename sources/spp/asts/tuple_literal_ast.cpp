@@ -28,6 +28,7 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_aggregate;
 import spp.codegen.llvm_coerce;
+import spp.codegen.llvm_drop;
 import spp.codegen.llvm_layout;
 import spp.codegen.llvm_type;
 import spp.lex.tokens;
@@ -203,8 +204,9 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
   SPP_ASSERT(elem_refs.size() == Elems.size());
   auto fields = Vec<Pair<unsigned, llvm::Value*>>();
   fields.reserve(Elems.size());
+  auto held = codegen::HeldParts(ctx);
   for (auto i = 0uz; i < Elems.size(); ++i) {
-    const auto elem_value = Elems[i]->Stage11_CodeGen(sm, meta, ctx);
+    const auto elem_value = held.Hold(*Elems[i], Elems[i]->Stage11_CodeGen(sm, meta, ctx), meta);
     if (elem_value == nullptr or codegen::IsValuelessType(elem_value->getType())) { continue; }
     fields.emplace_back(
       codegen::GetPhysicalFieldIndex(*tuple_ref.Symbol->LlvmInfo, i), codegen::CoerceToSlot(

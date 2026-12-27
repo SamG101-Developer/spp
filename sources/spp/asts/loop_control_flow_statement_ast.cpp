@@ -144,8 +144,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
       drop_utils::ReleaseOwnedLoans(*scope);
     }
     // A value still being built in that loop is not made on this edge.
-    const auto _abandoned = memory_state::AbandonedBuilds(
-      *sm.CurrentScope, loops[loops.size() - n].FirstBuild);
+    const auto _abandoned = memory_state::AbandonedBuilds(n, sm, meta);
     auto state = memory_state::SnapshotFlow(*sm.CurrentScope);
     loans = std::move(saved_loans);
     return state;

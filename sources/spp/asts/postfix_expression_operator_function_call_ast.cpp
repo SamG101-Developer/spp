@@ -19,6 +19,7 @@ import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
+import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.overload_resolution;
@@ -527,13 +528,16 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
     return;
   }
 
+  // Taken, it is held while the arguments are worked out.
+  const auto _build = analyse::utils::memory_state::ValueBuild(*sm.CurrentScope);
+
   // An indirect callee is used by the call: taken by a "FunMov" call, borrowed by the others.
   if (resolved.Indirect.has_value() and resolved.Indirect->Conv == ConventionTag::MOV) {
     // Calling a "FunMov" consumes it where it stands, so what it
     // borrows is used up with it rather than carried anywhere -
     // unlike moving the closure away, which the rule against
     // moving a holder of escaping borrows is there for.
-    mem_utils::ValidateSymbolMemory(
+    mem_utils::MoveIntoBuild(
       *Lhs, *this, sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
   }
 
@@ -576,7 +580,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // is compiled as "(env*, ...params) -> ret").
   if (resolved.Indirect.has_value()) {
     const auto ptr_ty = ctx.Builder.getPtrTy();
-    const auto closure_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
+    auto held = codegen::HeldParts(ctx);
+    const auto closure_val = held.Hold(*Lhs, Lhs->Stage11_CodeGen(sm, meta, ctx), meta);
 
     // The lhs' static type determines the physical field indices
     // of "{ fn_ptr, env_ptr }": a plain "FunXXX" has no extra
@@ -1066,7 +1071,10 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(
   auto out = Vec<Pair<FunctionCallArgumentAst*, llvm::Value*>>();
   auto const &args = Passed(meta).Args;
   auto values = Map<FunctionCallArgumentAst const*, llvm::Value*>();
-  for (auto *const arg : ArgsAsRun(meta)) { values[arg] = arg->Stage11_CodeGen(sm, meta, ctx); }
+  auto held = codegen::HeldParts(ctx);
+  for (auto *const arg : ArgsAsRun(meta)) {
+    values[arg] = held.Hold(*arg->Val, arg->Stage11_CodeGen(sm, meta, ctx), meta);
+  }
   out.reserve(args.size());
   for (auto const &arg : args) {
     if (FunctionCallArgumentGroupAst::IsVoidArg(*arg, sm, meta)) { continue; }

@@ -35,7 +35,7 @@ namespace spp::analyse::utils::mem_utils {
     /// Record the use as a move.
     bool MarkMoves = true;
 
-    /// Whether the move is into a value still being built ("memory_state::ValueBuild").
+    /// Whether the move is into a value still being built (set by "MoveIntoBuild").
     bool IntoBuild = false;
 
     /// Where a move goes: a holder of loans may only be moved where they follow it.
@@ -54,12 +54,12 @@ namespace spp::analyse::utils::mem_utils {
     ScopeManager &sm, CompilerMetaData &meta,
     SymbolMemoryOptions const &options = {}) -> void;
 
-  /// Check "value", a part of a value being built ("memory_state::ValueBuild"),
-  /// and move it in: an attribute of an object, an element of a tuple or array.
-  /// "by" is what moves it.
+  /// Move "value", checked as an expression already, into the value being built
+  /// ("memory_state::ValueBuild"): an argument, an attribute of an object, an
+  /// element of a tuple or array. "by" is what moves it.
   SPP_EXP_FUN auto MoveIntoBuild(
     ExpressionAst &value, Ast const &by, ScopeManager &sm,
-    CompilerMetaData &meta) -> void;
+    CompilerMetaData &meta, SymbolMemoryOptions options = {}) -> void;
 
   /// "place" (a place of "sym": the whole of it, or one part) taken
   /// apart by the bindings of a destructure or a pattern written at

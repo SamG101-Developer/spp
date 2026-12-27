@@ -34,7 +34,7 @@ Each entry gives:
 | U18 | qemu             | ppc32 rt sigreturn CFA missing `RT_SIGFRAME_ADJUST` (vDSO)      | 2026-12-26   |
 | U19 | qemu             | loongarch64 sigreturn CFA register and return column (vDSO)     | 2026-12-26   |
 | U20 | LLVM             | ARMv5 sub-word `__sync_*` results sign- vs zero-extended        | 2026-12-26   |
-| U21 | LLVM             | m68k 16-bit PC-relative and PLT relocations in large programs   | 2026-12-26   |
+| U21 | LLVM             | m68k 16-bit PC-relative and PLT relocations in large programs   | 2026-12-27   |
 | U22 | MSVC             | Implementation units see the interface's using-declarations     | 2026-12-26   |
 | U23 | MSVC             | Templates keep using-declared names when instantiated elsewhere | 2026-12-26   |
 | U24 | LLVM             | `Module::renumberMetadataForAssembly()` (LLVM 24)               | 2026-12-26   |
@@ -480,7 +480,12 @@ Each entry gives:
   is larger than they reach does not link ("relocation truncated to fit"). Hello world links; the standard library's
   unit-test binary does not (11 relocations, with `-latomic` linked). Tried on the test binary's IR with `llc-23`:
   `-mcpu=M68020`, `-code-model=large` and `medium`, and `-relocation-model=static`; all leave the same 11.
-- **Meanwhile:** the cross-codegen job's m68k unit-test step fails at link; its hello-world run still links and runs.
+- **Meanwhile:** the cross-codegen job's m68k unit-test step fails; its hello-world run still links and runs.
+  Since our own jump tables (`b062ec24`, 2026-11-11), it stops before the link, on "could not allocate output register
+  for constraint 'r'" (228 times, CI 2026-12-27). That one is ours to fix: `LowerToTable`
+  (`../sources/spp/codegen/llvm_jump_tables.cpp`) passes its mask through an empty asm as an `i64` on every target, and
+  LLVM's m68k takes `r` only up to 32 bits (`getRegForInlineAsmConstraint`). A pointer-sized mask would do. With
+  `jump_table_bounds = false` the object is written, and the link fails as above.
   The missing `__atomic_*` functions it also hit are fixed in spp: the link adds `-latomic` when the object imports
   them (`ImportsAtomicLibcalls`, `../sources/spp/compiler/compiler_boot.cpp`).
 - **Status (2026-11-25):** reported upstream as llvm/llvm-project#181481 (open since 2026-02-14, last comment
@@ -488,9 +493,11 @@ Each entry gives:
   23), no codegen; `-mxgot` PR #119803 open, idle since 2026-03-26. M68k trunk commits since 2026-11-10: one NFC
   warning fix (#245009).
 - **Check:** `spp test --all-libs --target m68k-unknown-linux-gnu` links.
-- **When it lands:** nothing to undo; the m68k unit-test step goes green on the LLVM bump.
-- **Last checked:** 2026-12-26 (#181481 and #119803 unchanged; the M68k commits since are the new pass manager port.
-  Link last tried 2026-10-27).
+- **When it lands:** nothing to undo; the m68k unit-test step gets past the link on the LLVM bump, once the jump
+  tables' mask is fixed too.
+- **Last checked:** 2026-12-27 (link tried with LLVM 23 and `jump_table_bounds = false`: still "truncated to fit",
+  `R_68K_GOT16`). Upstream last looked at 2026-12-26: #181481 and #119803 unchanged; the M68k commits since are the new
+  pass manager port.
 
 ## U22. MSVC: a module implementation unit misses the interface's using-declarations
 

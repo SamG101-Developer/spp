@@ -473,3 +473,29 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     o = None
   }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AssignmentStatementAst,
+  test_invalid_target_reached_through_an_earlier_unset_target, SppUninitializedMemoryUseError, R"(
+  cls D { !public n: USize }
+  fun at(d: &D) -> USize { ret d.n }
+
+  fun f() -> Void {
+    let mut v = Vec[S32]::from(&[1, 2])
+    let mut d: D
+    d, v[mut at(&d)]@ = D(n=1_uz), 5
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AssignmentStatementAst,
+  test_valid_target_reached_through_an_earlier_target, R"(
+  cls D { !public n: USize }
+  fun at(d: &D) -> USize { ret d.n }
+
+  fun f() -> Void {
+    let mut v = Vec[S32]::from(&[1, 2])
+    let mut d = D(n=0_uz)
+    d, v[mut at(&d)]@ = D(n=1_uz), 5
+  }
+)");

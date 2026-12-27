@@ -15,6 +15,7 @@ use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts::meta, struct CompilerMetaData);
+use(spp::codegen, class HeldParts);
 use(spp::codegen, struct PendingTemporaries);
 use(spp::codegen, struct PendingTemporary);
 
@@ -31,6 +32,25 @@ SPP_EXP_CLS struct spp::codegen::PendingTemporary {
 /// ("PushTemporary").
 SPP_EXP_CLS struct spp::codegen::PendingTemporaries {
   Vec<PendingTemporary> Held;
+};
+
+/// The temporaries moved into a value being built, held while the parts after
+/// them are generated, for an exit there to drop ("BodyFacts::HeldParts").
+/// Released once the value takes them, dropping nothing.
+SPP_EXP_CLS class spp::codegen::HeldParts {
+  LlvmCtx &_Ctx;
+  Vec<llvm::Value*> _Slots;
+
+public:
+  explicit HeldParts(LlvmCtx &ctx);
+  ~HeldParts();
+  HeldParts(HeldParts const &) = delete;
+  auto operator=(HeldParts const &) -> HeldParts& = delete;
+
+  /// Hold "value", generated for "part", if a later part may leave without it.
+  auto Hold(asts::Ast const &part, llvm::Value *value, CompilerMetaData const &meta) -> llvm::Value*;
+
+  auto Release() -> void;
 };
 
 namespace spp::codegen {

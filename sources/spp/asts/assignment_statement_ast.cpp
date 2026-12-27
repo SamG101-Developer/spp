@@ -183,7 +183,21 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Because we support "a, b = b, a", every right-hand-side value is verified
   // before any left-hand-side target is.
+  const auto _build = analyse::utils::memory_state::ValueBuild(*sm.CurrentScope);
   for (auto i = 0uz; i < Rhs.size(); ++i) { _CheckValueMemory(i, sm, meta); }
+
+  // A value worked out to reach a place ("v[mut f(x)]@", "f(x).a") is used as
+  // it is anywhere else: it moves and borrows what it is given. Only the write
+  // is through it, so nothing it borrows is held by the target. Every place is
+  // reached before any is written, as generated.
+  for (auto const &target : Lhs) {
+    const auto root = ComputedRoot(*target);
+    if (not root.has_value()) { continue; }
+    const auto _meta_guard = MetaGuard(meta);
+    meta.AssignmentTarget = nullptr;
+    root->Stage8_CheckMemory(sm, meta);
+  }
+
   auto drops = analyse::utils::body_facts::AssignmentDrops();
   for (auto i = 0uz; i < Lhs.size(); ++i) { drops.Overwrite.emplace_back(_CheckTargetMemory(i, sm, meta)); }
   meta.Facts->Assignments.Set(*this, std::move(drops));
@@ -270,7 +284,7 @@ auto spp::asts::AssignmentStatementAst::_CheckValueMemory(
   // borrows) on it, before fully validating the memory of the right-hand-side
   // expression, marking the move.
   if (target_sym != nullptr) { memory_state::ActivateLoans(loans, *target_sym); }
-  mem_utils::ValidateSymbolMemory(
+  mem_utils::MoveIntoBuild(
     rhs_expr, *TokAssign, sm, meta,
     {.Dest = mem_utils::MoveDest::kStaysInFrame});
 }
@@ -285,16 +299,6 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
   auto *const lhs_sym = sm.CurrentScope->FindVarSymbolOutermost(lhs_expr).first;
   const auto is_id = lhs_expr.To<IdentifierAst>() != nullptr;
   const auto is_attr = regions::IsAttr(lhs_expr, sm);
-
-  // A value worked out to reach the place ("v[mut f(x)]@", "f(x).a") is
-  // used as it is anywhere else: it moves and borrows what it is given. Only
-  // the write is through it, so nothing it borrows is held by the target.
-  const auto root = ComputedRoot(lhs_expr);
-  if (root.has_value()) {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTarget = nullptr;
-    root->Stage8_CheckMemory(sm, meta);
-  }
 
   // Writing over a value that a live coroutine, future or iterator borrows
   // changes what that borrow points at, just as moving it out would, and is
@@ -321,7 +325,7 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
 
   // Writing through a borrow ("x@ = ..", "v[mut i].a = ..") writes over
   // whatever it points at, and uses the borrow.
-  else if (IsDeref(lhs_expr) or root.has_value()) {
+  else if (IsDeref(lhs_expr) or ComputedRoot(lhs_expr).has_value()) {
     if (const auto borrow = lhs_expr.To<PostfixExpressionAst>()->Lhs->To<IdentifierAst>()) {
       if (const auto borrow_sym = sm.CurrentScope->FindVarSymbol(FromPtr(borrow))) {
         borrows::RaiseIfConflictedUse(*borrow_sym, *sm.CurrentScope);
@@ -378,6 +382,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
   // values into llvm ir.
   auto llvm_rhs_vals = Vec<llvm::Value*>{};
   llvm_rhs_vals.reserve(Rhs.size());
+  auto held = codegen::HeldParts(ctx);
   for (auto i = 0uz; i < Rhs.size(); ++i) {
     const auto _meta_guard = MetaGuard(meta);
     _BindTarget(i, sm, meta);
@@ -389,7 +394,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
       meta.LlvmAssignmentTarget = sm.CurrentScope->FindVarSymbol(FromPtr(id))->LlvmInfo->Alloca;
     }
 
-    auto value = Rhs[i]->Stage11_CodeGen(sm, meta, ctx);
+    auto value = held.Hold(*Rhs[i], Rhs[i]->Stage11_CodeGen(sm, meta, ctx), meta);
 
     // Standard slot coercions for variants/function-values. Todo: Can we skip
     // the "if" check here?
@@ -410,6 +415,8 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
   for (auto i = 0uz; i < Lhs.size(); ++i) {
     llvm_lhs_locs.emplace_back(codegen::LlvmPlaceAddr(*Lhs[i], sm, meta, ctx));
   }
+
+  held.Release();
 
   // Now that every value and location has been computed off the
   // (pre-assignment) state, commit the stores.

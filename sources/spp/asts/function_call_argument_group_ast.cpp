@@ -352,7 +352,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   Opt<PostfixExpressionOperatorFunctionCallAst&> call, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  const auto _build = memory_state::ValueBuild(*sm.CurrentScope, *this);
+  const auto _build = memory_state::ValueBuild(*sm.CurrentScope);
 
   // An empty tuple spread has no argument to be evaluated by.
   Ast::Stage8_CheckMemory(sm, meta);
@@ -426,7 +426,6 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       // What the arguments before it borrow stays borrowed while it is evaluated: a move or overwrite nested in it
       // ("f(&x, g(x))") is refused against them.
       const auto _in_call = CallLoansInBody(loans, call_loans, *this);
-      memory_state::ValueBuild::EnterPart(*sm.CurrentScope, *arg->Val);
       arg->Stage8_CheckMemory(sm, meta);
     }
 
@@ -507,7 +506,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
           pin(borrowed, is_mut);
         }
       }
-      if (arg->Conv == nullptr) { mem_utils::ValidateSymbolMemory(*arg->Val, *arg, sm, meta, {.IntoBuild = true}); }
+      if (arg->Conv == nullptr) { mem_utils::MoveIntoBuild(*arg->Val, *arg, sm, meta); }
       continue;
     }
 
@@ -530,9 +529,9 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       // Ensure that attributes aren't being moved off of a borrowed value. Mark the move or partial move of the
       // argument. Function calls can only imply an inner scope, so it is guaranteed that lifetimes aren't being
       // extended.
-      mem_utils::ValidateSymbolMemory(
+      mem_utils::MoveIntoBuild(
         *arg->Val, *arg, sm, meta,
-        {.CheckMoveFromBorrowedCtx = not copies_through_borrow, .MarkMoves = not copies_through_borrow, .IntoBuild = true});
+        {.CheckMoveFromBorrowedCtx = not copies_through_borrow, .MarkMoves = not copies_through_borrow});
 
       // A borrow passed on as it is - a borrow parameter - is held
       // by a coroutine or future just as one written "&x" is.

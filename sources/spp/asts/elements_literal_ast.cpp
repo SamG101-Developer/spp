@@ -31,11 +31,14 @@ spp::asts::ElementsLiteralAst::~ElementsLiteralAst() = default;
 auto spp::asts::ElementsLiteralAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::utils;
-  const auto _build = memory_state::ValueBuild(*sm.CurrentScope, *this);
+  const auto _build = memory_state::ValueBuild(*sm.CurrentScope);
 
   // An empty tuple spread has no element to be evaluated by.
   Ast::Stage8_CheckMemory(sm, meta);
-  for (auto *const elem : Elements()) { mem_utils::MoveIntoBuild(*elem, *elem, sm, meta); }
+  for (auto *const elem : Elements()) {
+    elem->Stage8_CheckMemory(sm, meta);
+    mem_utils::MoveIntoBuild(*elem, *elem, sm, meta);
+  }
 }
 
 auto spp::asts::ElementsLiteralAst::InferType(

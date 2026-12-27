@@ -7,9 +7,12 @@ import spp.utils.types;
 import std;
 
 use(spp::analyse::scopes, class Scope);
+use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::analyse::utils::memory_state, struct AbandonedBuilds);
 use(spp::analyse::utils::memory_state, struct BodyFlow);
+use(spp::analyse::utils::memory_state, struct BuildPart);
 use(spp::analyse::utils::memory_state, struct FlowState);
 use(spp::analyse::utils::memory_state, struct LoopEdge);
 use(spp::analyse::utils::memory_state, struct LoopFrame);
@@ -20,6 +23,7 @@ use(spp::analyse::utils::memory_state, struct ValueBuild);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LoopControlFlowStatementAst);
+use(spp::asts::meta, struct CompilerMetaData);
 
 namespace spp::analyse::utils::memory_state {
   /// Where paths that met disagreed about one aspect of a symbol, containing
@@ -141,12 +145,6 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryState {
   /// declaration without a value sets it to the name.
   Ast const *AstLastInitialization = nullptr;
 
-  /// The state before the move that made this one, while what it was moved into
-  /// is still being built ("a" in "f(a, o?)", at the "?"): left there, that
-  /// value is never made, and this symbol still holds its own ("ValueBuild").
-  /// Null once it is made, or the symbol is given or gives up anything else.
-  Shared<MemoryState const> BeforeBuild;
-
   /// Set the initialisation marker, reset the moved marker, clear the partial
   /// move list, and mark the value given.
   auto InitializedBy(Ast const &ast) -> void;
@@ -212,9 +210,23 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopFrame {
   Vec<LoopEdge> Skips;
   Vec<LoopEdge> Exits;
 
-  /// How many moves "FlowState::InBuilds" held as the pass began: a way out
+  /// How many parts "FlowState::InBuilds" held as the pass began: a way out
   /// of the loop gives up the values being built since, not those around it.
   std::size_t FirstBuild = 0;
+};
+
+/// A part moved into a value being built: a variable's value or a part of one
+/// ("Sym"), or a temporary.
+SPP_EXP_CLS struct spp::analyse::utils::memory_state::BuildPart {
+  /// What names or makes it: the site of the move, in the symbol's state.
+  Ast const *Value = nullptr;
+
+  /// The symbol moved, and, moved whole, its state before.
+  VariableSymbol const *Sym = nullptr;
+  Opt<MemoryState> Before = Nullopt;
+
+  /// A temporary's type.
+  Shared<TypeRef const> Type;
 };
 
 /// The memory state of one function (or closure) body. This includes each
@@ -226,41 +238,32 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::FlowState {
   LoanSet Loans;
   Vec<LoopFrame> Loops;
 
-  /// The symbol of each move, whole or in part, into the values being built,
-  /// in order ("ValueBuild").
-  Vec<VariableSymbol const*> InBuilds;
-
-  /// The part being checked of the innermost value being built: what is moved
-  /// into it, if it is a value built too ("f((a, 1), o?)"), is the outer one's.
-  Ast const *BuildPart = nullptr;
+  /// Every part of the values being built so far, in order ("ValueBuild").
+  Vec<BuildPart> InBuilds;
 };
 
 /// A value being built from others, while its parts are checked: a call's
-/// arguments, an object, a tuple or an array. What each part moves is moved as
-/// it is reached, and kept in "MemoryState::BeforeBuild" until all are.
+/// arguments, an object, a tuple or an array, the values of an assignment. Each
+/// part is moved in as it is reached ("mem_utils::MoveIntoBuild"), and held in
+/// "FlowState::InBuilds" until all are.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::ValueBuild {
-  ValueBuild(Scope const &scope, Ast const &value);
+  explicit ValueBuild(Scope const &scope);
   ~ValueBuild();
   ValueBuild(ValueBuild const &) = delete;
   auto operator=(ValueBuild const &) -> ValueBuild& = delete;
 
-  /// Name "part" as what is checked next, of the innermost value being built.
-  static auto EnterPart(Scope const &scope, Ast const &part) -> void;
-
-  /// Keep "before", what "sym" was until it was moved into that value.
-  static auto Keep(Scope const &scope, VariableSymbol const &sym, MemoryState before) -> void;
-
 private:
   FlowState *_Flow;
   std::size_t _First = 0;
-  bool _IsPart = false;
 };
 
-/// The moves into values being built, from the "first" one on, undone for as
-/// long as this lives: on an edge that leaves those values unmade, what was
-/// moved into them is where it was, to be dropped there.
+/// The values still being built inside the innermost "loops" loops (all of the
+/// body's, for more than it has), given up for as long as this lives: on an
+/// edge that leaves them unmade, a variable moved into one is where it was, to
+/// be dropped there, and a temporary is dropped by the edge
+/// ("BodyFacts::HeldParts").
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::AbandonedBuilds {
-  AbandonedBuilds(Scope const &scope, std::size_t first);
+  AbandonedBuilds(std::size_t loops, ScopeManager &sm, CompilerMetaData &meta);
   ~AbandonedBuilds();
   AbandonedBuilds(AbandonedBuilds const &) = delete;
   auto operator=(AbandonedBuilds const &) -> AbandonedBuilds& = delete;

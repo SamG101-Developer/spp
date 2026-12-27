@@ -5,6 +5,7 @@ module spp.codegen.llvm_drop;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
@@ -328,3 +329,31 @@ auto spp::codegen::EndTemporaryRegion(
   PopTemporaries(from, ctx);
   EmitOwnedDrops(scope, named, at, sm, meta, ctx);
 }
+
+SPP_MOD_BEGIN
+spp::codegen::HeldParts::HeldParts(LlvmCtx &ctx) :
+  _Ctx(ctx) {
+}
+
+spp::codegen::HeldParts::~HeldParts() {
+  Release();
+}
+
+auto spp::codegen::HeldParts::Hold(
+  asts::Ast const &part, llvm::Value *const value,
+  asts::meta::CompilerMetaData const &meta)
+  -> llvm::Value* {
+  const auto type = meta.Facts->HeldParts.Find(part);
+  if (value == nullptr or not type.has_value()) { return value; }
+  _Slots.emplace_back(LlvmEntrySpill(value, "held.part", _Ctx));
+  PushTemporary(_Slots.back(), *type, {}, _Ctx);
+  return value;
+}
+
+auto spp::codegen::HeldParts::Release() -> void {
+  // By slot: a temporary a part borrows is held among them, and stays.
+  _Ctx.Pending->Held |= genex::actions::remove_if(
+    [&](auto const &held) { return genex::contains(_Slots, held.Ptr); });
+  _Slots.clear();
+}
+SPP_MOD_END

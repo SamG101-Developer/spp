@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.borrows;
+import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_members;
@@ -301,21 +302,28 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   // (a view's owner, at the place the view resolves to, above).
   if (not options.MarkMoves or not moves_value) { return; }
   auto &taken = memory_state::StateOf(*sm.CurrentScope, *var_sym);
-  auto before = options.IntoBuild ? Opt(taken) : Nullopt;
+  auto *const flow = options.IntoBuild ? memory_state::FlowOf(*sm.CurrentScope) : nullptr;
+  if (flow != nullptr) {
+    flow->InBuilds.push_back({.Value = &value_ast, .Sym = var_sym, .Before = names_whole ? Opt(taken) : Nullopt});
+  }
   if (names_whole) { taken.MovedBy(value_ast); }
   else {
     taken.PartMovedBy(view_place.has_value()
       ? regions::PlaceAt(value_ast, view_place)
       : regions::PlaceAtOf(value_ast, *sm.CurrentScope, meta));
   }
-  if (before.has_value()) { memory_state::ValueBuild::Keep(*sm.CurrentScope, *var_sym, std::move(*before)); }
 }
 
 auto spp::analyse::utils::mem_utils::MoveIntoBuild(
-  ExpressionAst &value, Ast const &by, ScopeManager &sm, CompilerMetaData &meta) -> void {
-  memory_state::ValueBuild::EnterPart(*sm.CurrentScope, value);
-  value.Stage8_CheckMemory(sm, meta);
-  ValidateSymbolMemory(value, by, sm, meta, {.IntoBuild = true});
+  ExpressionAst &value, Ast const &by, ScopeManager &sm, CompilerMetaData &meta,
+  SymbolMemoryOptions options) -> void {
+  options.IntoBuild = true;
+  ValidateSymbolMemory(value, by, sm, meta, options);
+  auto *const flow = memory_state::FlowOf(*sm.CurrentScope);
+  if (flow == nullptr) { return; }
+  if (const auto type = drop_utils::TemporaryType(value, sm, meta); type.has_value()) {
+    flow->InBuilds.push_back({.Value = &value, .Type = MakeShared<analyse::scopes::TypeRef>(*type)});
+  }
 }
 
 auto spp::analyse::utils::mem_utils::TakeApart(
