@@ -352,6 +352,8 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   Opt<PostfixExpressionOperatorFunctionCallAst&> call, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
+  const auto _build = memory_state::ValueBuild(*sm.CurrentScope, *this);
+
   // An empty tuple spread has no argument to be evaluated by.
   Ast::Stage8_CheckMemory(sm, meta);
 
@@ -389,7 +391,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
     Raise<SppSecondClassBorrowViolationError>(ERR_ARGS(*arg.Val, *arg_type, "returned coroutine argument"));
   };
 
-  for (auto const &arg : Args) {
+  for (auto *const arg : call.has_value() ? call->ArgsAsRun(meta) : GetAllArgs()) {
     const auto is_receiver = call.has_value() and call->IsReceiverArg(*arg, meta);
 
     // A drop ends the value it is given, and with it every loan the value holds ("drop_utils::EndsArgument"). They end
@@ -424,6 +426,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       // What the arguments before it borrow stays borrowed while it is evaluated: a move or overwrite nested in it
       // ("f(&x, g(x))") is refused against them.
       const auto _in_call = CallLoansInBody(loans, call_loans, *this);
+      memory_state::ValueBuild::EnterPart(*sm.CurrentScope, *arg->Val);
       arg->Stage8_CheckMemory(sm, meta);
     }
 
@@ -487,7 +490,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
 
     // An argument with no outermost symbol ("v[mut i]", "&v.m()", a temporary) has none for the bookkeeping below to
     // key on. A borrow it makes, spelled or inferred, is still kept apart from the call's other borrows. A tuple or
-    // array value has its elements checked.
+    // array value checked its own elements.
     if (sym == nullptr) {
       if (arg_conv != ConventionTag::MOV) {
         // A borrowed temporary is held by nothing once the call is done, so its statement drops it. A field borrowed
@@ -504,7 +507,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
           pin(borrowed, is_mut);
         }
       }
-      if (arg->Conv == nullptr) { mem_utils::ValidateSymbolMemory(*arg->Val, *arg, sm, meta); }
+      if (arg->Conv == nullptr) { mem_utils::ValidateSymbolMemory(*arg->Val, *arg, sm, meta, {.IntoBuild = true}); }
       continue;
     }
 
@@ -529,7 +532,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       // extended.
       mem_utils::ValidateSymbolMemory(
         *arg->Val, *arg, sm, meta,
-        {.CheckMoveFromBorrowedCtx = not copies_through_borrow, .MarkMoves = not copies_through_borrow});
+        {.CheckMoveFromBorrowedCtx = not copies_through_borrow, .MarkMoves = not copies_through_borrow, .IntoBuild = true});
 
       // A borrow passed on as it is - a borrow parameter - is held
       // by a coroutine or future just as one written "&x" is.

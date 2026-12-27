@@ -8,6 +8,7 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::analyse::utils::memory_state, struct AbandonedBuilds);
 use(spp::analyse::utils::memory_state, struct BodyFlow);
 use(spp::analyse::utils::memory_state, struct FlowState);
 use(spp::analyse::utils::memory_state, struct LoopEdge);
@@ -15,6 +16,7 @@ use(spp::analyse::utils::memory_state, struct LoopFrame);
 use(spp::analyse::utils::memory_state, struct MemoryInfo);
 use(spp::analyse::utils::memory_state, struct MemoryState);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
+use(spp::analyse::utils::memory_state, struct ValueBuild);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct LoopControlFlowStatementAst);
@@ -139,6 +141,12 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::MemoryState {
   /// declaration without a value sets it to the name.
   Ast const *AstLastInitialization = nullptr;
 
+  /// The state before the move that made this one, while what it was moved into
+  /// is still being built ("a" in "f(a, o?)", at the "?"): left there, that
+  /// value is never made, and this symbol still holds its own ("ValueBuild").
+  /// Null once it is made, or the symbol is given or gives up anything else.
+  Shared<MemoryState const> BeforeBuild;
+
   /// Set the initialisation marker, reset the moved marker, clear the partial
   /// move list, and mark the value given.
   auto InitializedBy(Ast const &ast) -> void;
@@ -203,6 +211,10 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopEdge {
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::LoopFrame {
   Vec<LoopEdge> Skips;
   Vec<LoopEdge> Exits;
+
+  /// How many moves "FlowState::InBuilds" held as the pass began: a way out
+  /// of the loop gives up the values being built since, not those around it.
+  std::size_t FirstBuild = 0;
 };
 
 /// The memory state of one function (or closure) body. This includes each
@@ -213,6 +225,49 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::FlowState {
   StableMap<VariableSymbol const*, MemoryState> States;
   LoanSet Loans;
   Vec<LoopFrame> Loops;
+
+  /// The symbol of each move, whole or in part, into the values being built,
+  /// in order ("ValueBuild").
+  Vec<VariableSymbol const*> InBuilds;
+
+  /// The part being checked of the innermost value being built: what is moved
+  /// into it, if it is a value built too ("f((a, 1), o?)"), is the outer one's.
+  Ast const *BuildPart = nullptr;
+};
+
+/// A value being built from others, while its parts are checked: a call's
+/// arguments, an object, a tuple or an array. What each part moves is moved as
+/// it is reached, and kept in "MemoryState::BeforeBuild" until all are.
+SPP_EXP_CLS struct spp::analyse::utils::memory_state::ValueBuild {
+  ValueBuild(Scope const &scope, Ast const &value);
+  ~ValueBuild();
+  ValueBuild(ValueBuild const &) = delete;
+  auto operator=(ValueBuild const &) -> ValueBuild& = delete;
+
+  /// Name "part" as what is checked next, of the innermost value being built.
+  static auto EnterPart(Scope const &scope, Ast const &part) -> void;
+
+  /// Keep "before", what "sym" was until it was moved into that value.
+  static auto Keep(Scope const &scope, VariableSymbol const &sym, MemoryState before) -> void;
+
+private:
+  FlowState *_Flow;
+  std::size_t _First = 0;
+  bool _IsPart = false;
+};
+
+/// The moves into values being built, from the "first" one on, undone for as
+/// long as this lives: on an edge that leaves those values unmade, what was
+/// moved into them is where it was, to be dropped there.
+SPP_EXP_CLS struct spp::analyse::utils::memory_state::AbandonedBuilds {
+  AbandonedBuilds(Scope const &scope, std::size_t first);
+  ~AbandonedBuilds();
+  AbandonedBuilds(AbandonedBuilds const &) = delete;
+  auto operator=(AbandonedBuilds const &) -> AbandonedBuilds& = delete;
+
+private:
+  FlowState *_Flow;
+  Vec<Pair<VariableSymbol const*, MemoryState>> _Moved;
 };
 
 /// An RAII guard that sets the flow in a scope to a new flow

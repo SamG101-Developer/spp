@@ -199,7 +199,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
   // nested in the body pushes its own after it.
   auto &flow = *memory_state::FlowOf(*sm.CurrentScope);
   const auto frame_at = flow.Loops.size();
-  flow.Loops.emplace_back();
+  flow.Loops.push_back({.FirstBuild = flow.InBuilds.size()});
 
   // One pass over the condition and body: one iteration, from the
   // state the symbols are in now. The "skip"s and "exit"s it meets

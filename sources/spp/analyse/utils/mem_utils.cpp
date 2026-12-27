@@ -44,6 +44,14 @@ use_alias(spp::asts, SpreadExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::mem_utils {
+  /// The parts a value is built of whole, each taken into it: the value
+  /// itself, or, in turn, the elements of a tuple or array literal (a repeated
+  /// one's element), the arguments of an object initializer, what is
+  /// parenthesised or spread. A holder of loans among them ("(c, 1)",
+  /// "W(f=c)") hands its loans to the value.
+  static auto WholeParts(
+    asts::ExpressionAst const &value) -> Vec<asts::ExpressionAst const*>;
+
   /// Whether "sym" holds a loan of its own, not one a generator's yield
   /// gave it (which stays with the generator's frame).
   static auto HoldsOwnLoans(
@@ -163,16 +171,6 @@ auto spp::analyse::utils::mem_utils::HoldsOwnLoans(
 auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
   ExpressionAst &value_ast, Ast const &move_ast, ScopeManager &sm,
   CompilerMetaData &meta, SymbolMemoryOptions const &options) -> void {
-  // For tuple and array literals, recursively analyse each
-  // element, with all checks enabled, except the pass-through
-  // "MarkMoves".
-  if (const auto literal = value_ast.To<asts::ElementsLiteralAst>(); literal != nullptr) {
-    for (auto *const x : literal->Elements()) {
-      ValidateSymbolMemory(*x, move_ast, sm, meta, {.MarkMoves = options.MarkMoves, .Dest = options.Dest});
-    }
-    return;
-  }
-
   // "(x)" is "x" ("asts::Unparenthesised"): moving it moves "x".
   if (const auto paren = value_ast.To<asts::ParenthesisedExpressionAst>(); paren != nullptr) {
     ValidateSymbolMemory(*paren->Expr, move_ast, sm, meta, options);
@@ -301,15 +299,23 @@ auto spp::analyse::utils::mem_utils::ValidateSymbolMemory(
 
   // Mark what was taken: the whole symbol, or the part of it named
   // (a view's owner, at the place the view resolves to, above).
-  if (options.MarkMoves and moves_value and names_whole) {
-    memory_state::StateOf(*sm.CurrentScope, *var_sym).MovedBy(value_ast);
-  }
-  else if (options.MarkMoves and moves_value) {
-    const auto place = view_place.has_value()
+  if (not options.MarkMoves or not moves_value) { return; }
+  auto &taken = memory_state::StateOf(*sm.CurrentScope, *var_sym);
+  auto before = options.IntoBuild ? Opt(taken) : Nullopt;
+  if (names_whole) { taken.MovedBy(value_ast); }
+  else {
+    taken.PartMovedBy(view_place.has_value()
       ? regions::PlaceAt(value_ast, view_place)
-      : regions::PlaceAtOf(value_ast, *sm.CurrentScope, meta);
-    memory_state::StateOf(*sm.CurrentScope, *var_sym).PartMovedBy(place);
+      : regions::PlaceAtOf(value_ast, *sm.CurrentScope, meta));
   }
+  if (before.has_value()) { memory_state::ValueBuild::Keep(*sm.CurrentScope, *var_sym, std::move(*before)); }
+}
+
+auto spp::analyse::utils::mem_utils::MoveIntoBuild(
+  ExpressionAst &value, Ast const &by, ScopeManager &sm, CompilerMetaData &meta) -> void {
+  memory_state::ValueBuild::EnterPart(*sm.CurrentScope, value);
+  value.Stage8_CheckMemory(sm, meta);
+  ValidateSymbolMemory(value, by, sm, meta, {.IntoBuild = true});
 }
 
 auto spp::analyse::utils::mem_utils::TakeApart(

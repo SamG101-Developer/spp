@@ -35,6 +35,9 @@ namespace spp::analyse::utils::mem_utils {
     /// Record the use as a move.
     bool MarkMoves = true;
 
+    /// Whether the move is into a value still being built ("memory_state::ValueBuild").
+    bool IntoBuild = false;
+
     /// Where a move goes: a holder of loans may only be moved where they follow it.
     MoveDest Dest = MoveDest::kEscapes;
 
@@ -50,6 +53,13 @@ namespace spp::analyse::utils::mem_utils {
     ExpressionAst &value_ast, Ast const &move_ast,
     ScopeManager &sm, CompilerMetaData &meta,
     SymbolMemoryOptions const &options = {}) -> void;
+
+  /// Check "value", a part of a value being built ("memory_state::ValueBuild"),
+  /// and move it in: an attribute of an object, an element of a tuple or array.
+  /// "by" is what moves it.
+  SPP_EXP_FUN auto MoveIntoBuild(
+    ExpressionAst &value, Ast const &by, ScopeManager &sm,
+    CompilerMetaData &meta) -> void;
 
   /// "place" (a place of "sym": the whole of it, or one part) taken
   /// apart by the bindings of a destructure or a pattern written at
@@ -87,22 +97,14 @@ namespace spp::analyse::utils::mem_utils {
   /// Whether the value being checked is made into a "ret" ("ReturnTarget").
   SPP_EXP_FUN auto IntoReturn(CompilerMetaData const &meta) -> bool;
 
-  /// The parts a value is built of whole, each taken into it: the value
-  /// itself, or, in turn, the elements of a tuple or array literal (a repeated
-  /// one's element), the arguments of an object initializer, what is
-  /// parenthesised or spread. A holder of loans among them ("(c, 1)",
-  /// "W(f=c)") hands its loans to the value.
-  SPP_EXP_FUN auto WholeParts(
-    asts::ExpressionAst const &value) -> Vec<asts::ExpressionAst const*>;
-
-  /// The holders of loans taken whole into "value" ("WholeParts" naming one),
-  /// whose loans go to what the value is put in ("TransferLoans"). Found
+  /// The holders of loans taken whole into "value": it, or what a literal or an
+  /// object in it is built of ("(c, 1)", "W(f=c)"), whose loans go to what the value is put in ("TransferLoans"). Found
   /// before a binding is declared, which may shadow one ("let c = c").
   SPP_EXP_FUN auto HoldersMovedIn(
     asts::ExpressionAst const &value, Scope const &scope) -> Vec<VariableSymbol*>;
 
   /// A value leaving its function ("ret") carries no borrow of the frame it
-  /// leaves: no part of it ("WholeParts") is a holder of loans whose type can
+  /// leaves: no part of it is a holder of loans whose type can
   /// hold them (a "FunRef" is copied out, so the move check does not see it).
   /// A closure made in the value itself is refused where it captures
   /// ("ClosureExpressionCaptureGroupAst").

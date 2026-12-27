@@ -393,11 +393,9 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun f(d: D) -> (D, S32, S32) { ret (d, ..eat(d)) }
 )");
 
-// Todo: Bug 93. A tuple marks its elements moved after all of them, not as each
-//  is reached, with or without a spread.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstPostfixExpressionOperatorFunctionCallAst,
-  DISABLED_test_valid_tuple_element_moves_what_an_earlier_one_read, R"(
+  test_valid_tuple_element_moves_what_an_earlier_one_read, R"(
   cls D { !public n: S32 }
   fun eat(d: D) -> (S32, S32) { ret (d.n, 2) }
   fun f(d: D) -> (S32, S32, S32) { ret (d.n, ..eat(d)) }
@@ -405,7 +403,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorFunctionCallAst,
-  DISABLED_test_invalid_tuple_element_reads_what_an_earlier_one_moved,
+  test_invalid_tuple_element_reads_what_an_earlier_one_moved,
   SppUninitializedMemoryUseError, R"(
   cls D { !public n: S32 }
   fun two(n: S32) -> (S32, S32) { ret (n, 2) }
@@ -953,4 +951,23 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let x = 1_u64
     ret x.add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64).add(1_u64)
   }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_valid_named_argument_moves_what_an_earlier_one_read, R"(
+  cls D { !public n: S32 }
+  fun k(a: D, b: S32) -> S32 { ret a.n + b }
+  fun q(a: S32, b: D) -> S32 { ret a + b.n }
+  fun f(d: D) -> S32 { ret k(b=d.n, a=d) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorFunctionCallAst,
+  test_invalid_named_argument_reads_what_an_earlier_one_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun k(a: D, b: S32) -> S32 { ret a.n + b }
+  fun q(a: S32, b: D) -> S32 { ret a + b.n }
+  fun f(d: D) -> S32 { ret q(b=d, a=d.n) }
 )");

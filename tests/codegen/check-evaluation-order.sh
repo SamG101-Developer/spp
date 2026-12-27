@@ -12,6 +12,7 @@
 #   - a call's fold ("f(t(), x())..") runs its receiver and arguments once, in order, before its calls; so does what an
 #     array argument holds, which ran once per call.
 #   - a spread of a temporary ("f(x(), ..t())", "(x(), ..t())") runs where it is written. It ran before everything else.
+#   - named arguments run as written ("f(c=x(), a=y())"), defaults after them. They ran in parameter order.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-evaluation-order.sh [path/to/spp]
 
@@ -101,6 +102,12 @@ fun main() -> Void {
     log = 0_u32
     let s4 = (n(&mut log, 1_u32, 1_s32), ..two(&mut log, 2_u32, 2_s32), n(&mut log, 3_u32, 4_s32))
     println("{} {} {} {} {}", s4.0, s4.1, s4.2, s4.3, log)
+    log = 0_u32
+    let k1 = add3(c=n(&mut log, 1_u32, 3_s32), b=n(&mut log, 2_u32, 2_s32), a=n(&mut log, 3_u32, 1_s32))
+    println("{} {}", k1, log)
+    log = 0_u32
+    let k2 = add3(n(&mut log, 1_u32, 1_s32), c=n(&mut log, 2_u32, 3_s32), b=n(&mut log, 3_u32, 2_s32))
+    println("{} {}", k2, log)
 }
 SPP
 
@@ -122,6 +129,8 @@ true false
 123 12
 6 12
 1 2 3 4 123
+123 123
+123 123
 OUT
 
 for mode in dev rel; do

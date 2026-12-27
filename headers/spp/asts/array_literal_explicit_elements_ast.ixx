@@ -56,9 +56,6 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralExplicitElementsAst final :
 
   /// Check the memory status of every symbol going into the array, to check
   /// that they're initialised etc, and able to be "moved" or copied.
-  auto Stage8_CheckMemory(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   /// Use the internal LLVM array type, which is what the standard library's
   /// "Arr" type lowers to, and create the array of values: a constant array if
   /// every element is constant, else built in a stack slot.

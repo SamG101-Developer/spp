@@ -1867,12 +1867,16 @@ auto spp::analyse::utils::overload_resolution::ElaborateCall(
   PassedOverload &overload,
   ScopeManager &sm,
   CompilerMetaData &meta)
-  -> void {
+  -> Vec<std::size_t> {
   // The values are moved out of the written arguments into one keyword argument per slot. Nothing analysed is
   // dropped: the scopes an argument's analysis created (a loop's, a closure's) name its value as their "AstNode".
   auto written = std::move(args.Args);
   args.Args.clear();
+
+  // Where each was written, by the first argument it takes; a default, written nowhere, is after them all.
+  auto written_at = Vec<std::size_t>();
   for (auto &slot : overload.Slots) {
+    written_at.emplace_back(slot.Args.empty() ? written.size() : slot.Args[0]);
     auto conv = Unique<ConventionAst>(nullptr);
     auto val = Unique<ExpressionAst>(nullptr);
     if (slot.Default != nullptr) { val = std::move(slot.Default); }
@@ -1918,12 +1922,18 @@ auto spp::analyse::utils::overload_resolution::ElaborateCall(
   }
 
   // An argument no slot took is "Void", no argument ("BindSlots"): kept after the slots, as it is still evaluated.
-  for (auto &arg : written) {
+  for (auto const &[i, arg] : written | genex::views::enumerate) {
     if (arg != nullptr and arg->Val != nullptr) {
+      written_at.emplace_back(i);
       args.Args.emplace_back(
         MakeUnique<FunctionCallArgumentPositionalAst>(std::move(arg->Conv), nullptr, std::move(arg->Val)));
     }
   }
+
+  auto run_order = Vec<std::size_t>();
+  for (auto i = 0uz; i < args.Args.size(); ++i) { run_order.emplace_back(i); }
+  genex::actions::sort(run_order, {}, [&](const auto i) { return MakePair(written_at[i], i); });
+  return run_order;
 }
 
 /// [CHECKED]

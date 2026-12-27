@@ -82,6 +82,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// this is analysed.
   SPP_ATTR_NODISCARD auto Passed(CompilerMetaData const &meta) const -> FunctionCallArgumentGroupAst&;
 
+  /// "Passed"'s arguments in the order they are evaluated: as written, where
+  /// the group itself is in parameter order ("ResolvedCall::RunOrder").
+  SPP_ATTR_NODISCARD auto ArgsAsRun(CompilerMetaData const &meta) const -> Vec<FunctionCallArgumentAst*>;
+
   /// Whether this is a method called on a value ("obj.m(a)"): its
   /// receiver is the "self" argument, first, and the left-hand side
   /// ("obj.m") names the method rather than being a use of "obj".

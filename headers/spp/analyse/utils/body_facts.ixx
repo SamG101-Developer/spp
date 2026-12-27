@@ -178,6 +178,11 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
   /// of the overload chosen ("ElaborateCall").
   Shared<asts::FunctionCallArgumentGroupAst> Passed = nullptr;
 
+  /// The order "Passed", which is in parameter order, is evaluated in: as
+  /// written, then the defaults. Positions in it; empty where no overload took
+  /// the arguments (a fold, a call per pack length), so they are as written.
+  Vec<std::size_t> RunOrder = {};
+
   /// The overload chosen, and the scope it is in.
   Scope const *FnScope = nullptr;
   FunctionPrototypeAst *Proto = nullptr;

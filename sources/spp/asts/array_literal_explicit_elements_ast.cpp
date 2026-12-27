@@ -11,7 +11,6 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
-import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_compare;
 import spp.asts.integer_literal_ast;
 import spp.asts.token_ast;
@@ -160,18 +159,6 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
 }
 
 /// [CHECKED]
-auto spp::asts::ArrayLiteralExplicitElementsAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-
-  // Check the memory of each element in the array literal.
-  for (auto const &elem : Elems) {
-    elem->Stage8_CheckMemory(sm, meta);
-    mem_utils::ValidateSymbolMemory(
-      *elem, *elem, sm, meta, {.MarkMoves = false});
-  }
-}
-
 auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;

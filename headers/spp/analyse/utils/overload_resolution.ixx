@@ -174,13 +174,14 @@ namespace spp::analyse::utils::overload_resolution {
   /// takes: one keyword argument per parameter, in parameter
   /// order, with the defaults, packs, "self" convention and
   /// forwarding calls its check decided. The analysed values are
-  /// moved, not copied.
+  /// moved, not copied. Gives the order they are evaluated in, as
+  /// positions in "args" ("ResolvedCall::RunOrder").
   SPP_EXP_FUN auto ElaborateCall(
     FunctionCallArgumentGroupAst &args,
     PassedOverload &overload,
     ScopeManager &sm,
     CompilerMetaData &meta)
-    -> void;
+    -> Vec<std::size_t>;
 
   /// One method a scope has under a name, once overrides are
   /// applied: the block declaring it ("sup $m ext FunXxx"), its

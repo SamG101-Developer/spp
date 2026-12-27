@@ -11,7 +11,6 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_predicates;
 import spp.asts.convention_ast;
@@ -183,19 +182,6 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
   }
 
   _Type = _BuildType(sm, meta);
-}
-
-auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-
-  // Check the memory of each element in the tuple literal, after what
-  // an empty tuple is spread from, which has no element to be checked by.
-  Ast::Stage8_CheckMemory(sm, meta);
-  for (auto const &elem : Elems) {
-    elem->Stage8_CheckMemory(sm, meta);
-    mem_utils::ValidateSymbolMemory(*elem, *elem, sm, meta, {.MarkMoves = false});
-  }
 }
 
 auto spp::asts::TupleLiteralAst::Stage11_CodeGen(

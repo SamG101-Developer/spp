@@ -134,3 +134,36 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let a = (case c { false } else { 1_u8 }, 1_u8)
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTupleLiteralAst,
+  test_valid_element_moves_what_an_earlier_one_read, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> S32 { ret d.n }
+  fun id(n: S32) -> S32 { ret n }
+  fun f(d: D) -> (S32, S32) { ret (d.n, eat(d)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTupleLiteralAst,
+  test_invalid_element_reads_what_an_earlier_one_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> S32 { ret d.n }
+  fun id(n: S32) -> S32 { ret n }
+  fun f(d: D) -> (D, S32) { ret (d, id(d.n)) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTupleLiteralAst,
+  test_invalid_use_of_what_a_borrowed_literal_moved,
+  SppUninitializedMemoryUseError, R"(
+  cls D { !public n: S32 }
+  fun eat(d: D) -> S32 { ret d.n }
+  fun id(n: S32) -> S32 { ret n }
+  fun look(t: &Tup[D, S32]) -> Void { }
+  fun f(d: D) -> S32 {
+    look(&(d, 1))
+    ret d.n
+  }
+)");

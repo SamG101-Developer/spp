@@ -56,9 +56,6 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : ElementsLiteralAst {
   /// Check the memory status of the temporaries spread elements are read off,
   /// and of every symbol going into the tuple, to check that they're
   /// initialised etc, and able to be "moved" or copied.
-  auto Stage8_CheckMemory(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   /// Use the LLVM struct of the element types, which is what the "Tup" type
   /// lowers to, and create the tuple of values: a constant struct if every
   /// element is constant, else built in a stack slot. An element carrying no

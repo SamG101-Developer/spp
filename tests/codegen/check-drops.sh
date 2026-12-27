@@ -16,7 +16,8 @@
 # scope ends, early returns, overwrites of a local and of a field, a borrowed temporary, the rest of a temporary a part
 # was read off, a part a destructure skipped, a discarded temporary, an "is" binding, the paths of a join (a "case" and
 # a loop's exit and condition), a loop condition's temporary per evaluation, a "case" over a temporary it keeps, and
-# "self" left whole at the end of its own "drop". The unit tests only build these, so a destructor that never runs is
+# "self" left whole at the end of its own "drop". What is moved into a tuple, an array, an object or a call is dropped
+# once: by it, or where it was if a later part leaves before it is made. The unit tests only build these, so a destructor that never runs is
 # only seen by running it.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-drops.sh [path/to/spp]
@@ -1702,6 +1703,114 @@ OUT
 
 # A parameter written as a pattern takes its argument apart: each name has its part's value, in an instance, a closure, a
 # method and a coroutine too, and what the pattern skips is dropped by the function. It read zeroes, and dropped nothing.
+read -r -d '' BUILT <<'SPP'
+use std::console::println
+
+cls Noisy {
+    !public n: S32
+}
+
+sup Noisy ext std::ops::drop::Drop {
+    fun drop(self) -> Void { println("dropped {}", self.n) }
+}
+
+sup Noisy {
+    !public
+    fun plus(self, n: S32) -> S32 { ret self.n + n }
+}
+
+cls Holds {
+    !public d: Noisy
+    !public n: S32
+}
+
+fun make(n: S32) -> Noisy { ret Noisy(n=n) }
+fun take(a: Noisy, n: S32) -> S32 { ret a.n + n }
+fun eat(a: Noisy) -> S32 { ret a.n }
+fun look(a: &Arr[Noisy, 2_uz]) -> S32 { ret 1 }
+fun look2(a: &Tup[Noisy, Noisy]) -> S32 { ret 2 }
+
+fun leaves(o: Opt[S32], how: S32) -> Opt[S32] {
+    let a = make(how)
+    case how == 1 { let r = take(a, o?) }
+    else case how == 2 { let r = Holds(d=a, n=o?) }
+    else case how == 3 { let r = (a, o?) }
+    else case how == 4 { let r = [a, make(o?)] }
+    else case how == 5 { let r = a.plus(o?) }
+    else case how == 6 {
+        let b = make(60)
+        let r = (((a, 1), [b]), o?)
+    }
+    else case how == 7 {
+        let b = make(70)
+        let r = take(a, {
+            let t = (b, 1)
+            o?
+        })
+    }
+    ret None
+}
+
+fun main() -> Void {
+    let a = make(10)
+    let b = make(11)
+    println("{}", look(&[a, b]))
+    let c = make(12)
+    let d = make(13)
+    println("{}", look2(&(c, d)))
+    let e = make(14)
+    let f = (e, 1).0
+    let g = make(15)
+    let h = (g.n, eat(g))
+    let i = make(16)
+    let j = [i.n, eat(i)]
+    println("exits")
+    let mut how = 1
+    loop how < 8 {
+        leaves(None, how)
+        how += 1
+    }
+    println("loops")
+    let mut n = 0
+    loop n < 2 {
+        let k = make(20 + n)
+        n += 1
+        let r = take(k, case n == 1 { skip } else { 4 })
+    }
+    let l = make(30)
+    println("{}", take(l, loop true { exit 3 }))
+    println("done")
+}
+SPP
+
+read -r -d '' BUILT_WANT <<'OUT'
+1
+dropped 11
+dropped 10
+2
+dropped 13
+dropped 12
+dropped 15
+dropped 16
+exits
+dropped 1
+dropped 2
+dropped 3
+dropped 4
+dropped 5
+dropped 60
+dropped 6
+dropped 70
+dropped 7
+loops
+dropped 20
+dropped 21
+dropped 30
+33
+done
+dropped 14
+OUT
+
 read -r -d '' PATTERNS <<'SPP'
 use std::console::println
 
@@ -1817,6 +1926,7 @@ check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
 check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
 check_program computed-writes "${WRITES}" "${WRITES_WANT}"
 check_program param-patterns "${PATTERNS}" "${PATTERNS_WANT}"
+check_program built-values "${BUILT}" "${BUILT_WANT}"
 check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
 
 finish

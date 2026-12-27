@@ -11,6 +11,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.marker_sups;
+import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -195,7 +196,9 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
 
 auto spp::asts::ObjectInitializerAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Check the memory of the object argument group.
+  // Check the memory of the object argument group, each argument
+  // moved into the object in order.
+  const auto _build = analyse::utils::memory_state::ValueBuild(*sm.CurrentScope, *this);
   ArgGroup->Stage8_CheckMemory(sm, meta);
 }
 

@@ -10,6 +10,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.regions;
 import spp.asts.ast;
 import spp.asts.identifier_ast;
+import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.ptr;
 import genex;
@@ -113,6 +114,7 @@ auto spp::analyse::utils::memory_state::ClearParts(
   state.PartialMoves.clear();
   state.MaybePartialMoves.clear();
   state.TakenApart.clear();
+  state.BeforeBuild = nullptr;
 }
 
 SPP_MOD_BEGIN
@@ -145,6 +147,7 @@ auto spp::analyse::utils::memory_state::MemoryState::PartMovedBy(
 
   // Taken on every path from here, so whatever the paths
   // before took inside it no longer matters.
+  BeforeBuild = nullptr;
   MaybePartialMoves |= genex::actions::remove_if([&](auto const &maybe) {
     return regions::Relate(*part.Of, *maybe.Part.Of) == regions::MemRegionRelation::Contains;
   });
@@ -154,6 +157,7 @@ auto spp::analyse::utils::memory_state::MemoryState::PartMovedBy(
 auto spp::analyse::utils::memory_state::MemoryState::TakenApartAt(
   regions::PlaceAt const &place) -> void {
   if (not place.Of.has_value()) { Ice(*place.Site, "a destructure took apart no place"); }
+  BeforeBuild = nullptr;
   if (not HoldsPart(TakenApart, place)) { TakenApart.emplace_back(place); }
 }
 
@@ -168,6 +172,7 @@ auto spp::analyse::utils::memory_state::MemoryState::RemovePartialMoves(
 
   // Filter off the partial moves that are written. Do the
   // same for the "maybe partially moved" values too.
+  BeforeBuild = nullptr;
   PartialMoves |= genex::actions::remove_if(is_written);
   MaybePartialMoves |= genex::actions::remove_if(
     [&](auto const &maybe) { return is_written(maybe.Part); });
@@ -192,6 +197,58 @@ spp::analyse::utils::memory_state::BodyFlow::~BodyFlow() {
 auto spp::analyse::utils::memory_state::MemoryInfo::Clone() const
   -> Unique<MemoryInfo> {
   return MakeUnique<MemoryInfo>(*this);
+}
+
+spp::analyse::utils::memory_state::ValueBuild::ValueBuild(
+  Scope const &scope, Ast const &value) :
+  _Flow(FlowOf(scope)) {
+  if (_Flow == nullptr) { return; }
+  _First = _Flow->InBuilds.size();
+  _IsPart = _Flow->BuildPart == &value;
+}
+
+spp::analyse::utils::memory_state::ValueBuild::~ValueBuild() {
+  // Built: what was moved into it is its own, unless it is itself
+  // a part of a value still being built.
+  if (_Flow == nullptr or _IsPart) { return; }
+  for (auto const *const sym : _Flow->InBuilds | genex::views::drop(_First)) {
+    if (const auto state = _Flow->States.find(sym); state != _Flow->States.end()) {
+      state->second.BeforeBuild = nullptr;
+    }
+  }
+  _Flow->InBuilds.resize(_First);
+}
+
+auto spp::analyse::utils::memory_state::ValueBuild::EnterPart(
+  Scope const &scope, Ast const &part) -> void {
+  if (auto *const flow = FlowOf(scope); flow != nullptr) { flow->BuildPart = asts::Unparenthesised(part); }
+}
+
+auto spp::analyse::utils::memory_state::ValueBuild::Keep(
+  Scope const &scope, VariableSymbol const &sym, MemoryState before) -> void {
+  auto *const flow = FlowOf(scope);
+  if (flow == nullptr) { return; }
+  StateOf(scope, sym).BeforeBuild = MakeShared<MemoryState>(std::move(before));
+  flow->InBuilds.emplace_back(&sym);
+}
+
+spp::analyse::utils::memory_state::AbandonedBuilds::AbandonedBuilds(
+  Scope const &scope, const std::size_t first) :
+  _Flow(FlowOf(scope)) {
+  // Undone newest first. A move whose symbol was written or moved
+  // again since has nothing to go back to.
+  if (_Flow == nullptr) { return; }
+  for (auto i = _Flow->InBuilds.size(); i > first; --i) {
+    auto const *const sym = _Flow->InBuilds[i - 1];
+    const auto state = _Flow->States.find(sym);
+    if (state == _Flow->States.end() or state->second.BeforeBuild == nullptr) { continue; }
+    auto before = MemoryState(*state->second.BeforeBuild);
+    _Moved.emplace_back(sym, std::exchange(state->second, std::move(before)));
+  }
+}
+
+spp::analyse::utils::memory_state::AbandonedBuilds::~AbandonedBuilds() {
+  for (auto &[sym, state] : _Moved | genex::views::reverse) { _Flow->States.find(sym)->second = std::move(state); }
 }
 
 SPP_MOD_END
@@ -299,6 +356,10 @@ auto spp::analyse::utils::memory_state::Join(
   // another. The "given" is the initial initialisation so
   // from one path at least.
   into.Given = into.Given or other.Given;
+
+  // Moved into a value being built before the paths parted, and
+  // not touched on either.
+  if (into.BeforeBuild != other.BeforeBuild) { into.BeforeBuild = nullptr; }
 }
 
 /// [CHECKED]

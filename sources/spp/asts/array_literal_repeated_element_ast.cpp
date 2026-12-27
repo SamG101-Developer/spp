@@ -197,10 +197,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Check the memory of the repeated element (is it initialized etc).
-  Elem->Stage8_CheckMemory(sm, meta);
-  mem_utils::ValidateSymbolMemory(
-    *Elem, *TokSemicolon, sm, meta, {.MarkMoves = false});
+  ElementsLiteralAst::Stage8_CheckMemory(sm, meta);
 
   // The size is checked in its own scope, like any analysed
   // expression; it is a comp-time value, so it is only read, never

@@ -5,7 +5,10 @@ module spp.asts.elements_literal_ast;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.mem_utils;
+import spp.analyse.utils.memory_state;
 import spp.analyse.utils.type_predicates;
+import spp.asts.ast;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
@@ -24,6 +27,16 @@ use_alias(spp::asts::meta, CompilerMetaData);
 SPP_MOD_BEGIN
 spp::asts::ElementsLiteralAst::ElementsLiteralAst() = default;
 spp::asts::ElementsLiteralAst::~ElementsLiteralAst() = default;
+
+auto spp::asts::ElementsLiteralAst::Stage8_CheckMemory(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  using namespace spp::analyse::utils;
+  const auto _build = memory_state::ValueBuild(*sm.CurrentScope, *this);
+
+  // An empty tuple spread has no element to be evaluated by.
+  Ast::Stage8_CheckMemory(sm, meta);
+  for (auto *const elem : Elements()) { mem_utils::MoveIntoBuild(*elem, *elem, sm, meta); }
+}
 
 auto spp::asts::ElementsLiteralAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {

@@ -28,6 +28,10 @@ SPP_EXP_CLS struct spp::asts::ElementsLiteralAst : LiteralAst {
   /// The elements as written, in order ("[x; n]" has the one).
   SPP_ATTR_NODISCARD virtual auto Elements() const -> Vec<ExpressionAst*> = 0;
 
+  /// Each element is moved into the literal, in order.
+  auto Stage8_CheckMemory(
+    ScopeManager &sm, CompilerMetaData &meta) -> void override;
+
   /// The type stage 7 settled on; for a literal not analysed yet, its type
   /// built as it is.
   auto InferType(

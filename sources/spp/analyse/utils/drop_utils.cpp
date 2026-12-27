@@ -816,6 +816,9 @@ auto spp::analyse::utils::drop_utils::OwnedUpToLoop(
   Ast const &exit_point, const std::size_t num_exits,
   const bool has_skip, ScopeManager &sm, CompilerMetaData &meta,
   Vec<OwnedValue> &iteration) -> OwnedScopes {
+  // A value still being built is not made on this path, so what was moved into it is dropped where it was.
+  const auto _abandoned = memory_state::AbandonedBuilds(*sm.CurrentScope, 0);
+
   // Read only: stage 8 walks statements in order rather than
   // following branches, so the walk on past this statement must
   // find the state as it was.

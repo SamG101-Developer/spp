@@ -352,7 +352,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   }
 
   // Only now are the arguments rewritten into what the chosen overload takes.
-  overload_resolution::ElaborateCall(passed, overload, sm, meta);
+  resolved.RunOrder = overload_resolution::ElaborateCall(passed, overload, sm, meta);
 
   // An argument naming a function, passed as a function type, is
   // the overload that type picks; a generic one is minted here.
@@ -566,7 +566,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
     return resolved.Type != nullptr ? codegen::VoidStructValue(ctx) : value;
   }
 
-  // A spread argument that is no place is evaluated once, before anything else the call evaluates.
+  // An empty tuple spread has no argument to be evaluated by.
   resolved.Passed->Stage11_CodeGen(sm, meta, ctx);
 
   // Closure calls: the left-hand side is a closure value, a
@@ -765,7 +765,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
   auto args = Vec<Pair<Shared<IdentifierAst>, Unique<ExpressionAst>>>();
   auto mut_places = Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>>();
   const auto params = fn_proto->FnParamGroup->GetAllParams();
-  for (auto *arg : resolved.Passed->GetAllArgs()) {
+  for (auto *const arg : ArgsAsRun(meta)) {
     // The one positional argument left is a "Void" one no parameter took ("ElaborateCall" keeps it for what it does at
     // run time): no argument, and a comp-time call has nothing for it to do.
     auto const *const kw_arg = arg->To<FunctionCallArgumentKeywordAst>();
@@ -1028,6 +1028,14 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IndirectCallee(
   return Pair<ExpressionAst*, ConventionTag>{Lhs, resolved->Indirect->Conv};
 }
 
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ArgsAsRun(
+  CompilerMetaData const &meta) const -> Vec<FunctionCallArgumentAst*> {
+  auto const &order = meta.Facts->Calls.Of(*this).RunOrder;
+  auto args = Passed(meta).GetAllArgs();
+  if (order.empty()) { return args; }
+  return order | genex::views::transform([&](const auto i) { return args[i]; }) | genex::to<Vec>();
+}
+
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsReceiverArg(
   FunctionCallArgumentAst const &arg, CompilerMetaData const &meta) const -> bool {
   auto const &args = Passed(meta).Args;
@@ -1053,15 +1061,16 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MakesHolder(
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) const
   -> Vec<Pair<FunctionCallArgumentAst*, llvm::Value*>> {
-  // Every argument is generated where it is written, a "Void" one included, so
-  // what it does happens; only the values are passed.
+  // Every argument is generated in the order written, a "Void" one included, so
+  // what it does happens; only the values are passed, in parameter order.
   auto out = Vec<Pair<FunctionCallArgumentAst*, llvm::Value*>>();
   auto const &args = Passed(meta).Args;
+  auto values = Map<FunctionCallArgumentAst const*, llvm::Value*>();
+  for (auto *const arg : ArgsAsRun(meta)) { values[arg] = arg->Stage11_CodeGen(sm, meta, ctx); }
   out.reserve(args.size());
   for (auto const &arg : args) {
-    const auto value = arg->Stage11_CodeGen(sm, meta, ctx);
     if (FunctionCallArgumentGroupAst::IsVoidArg(*arg, sm, meta)) { continue; }
-    out.emplace_back(arg.get(), value);
+    out.emplace_back(arg.get(), values[arg.get()]);
   }
   return out;
 }
