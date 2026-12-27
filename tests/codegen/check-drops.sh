@@ -16,9 +16,9 @@
 # scope ends, early returns, overwrites of a local and of a field, a borrowed temporary, the rest of a temporary a part
 # was read off, a part a destructure skipped, a discarded temporary, an "is" binding, the paths of a join (a "case" and
 # a loop's exit and condition), a loop condition's temporary per evaluation, a "case" over a temporary it keeps, and
-# "self" left whole at the end of its own "drop". What is moved into a tuple, an array, an object or a call is dropped
-# once: by it, or where it was if a later part leaves before it is made. The unit tests only build these, so a destructor that never runs is
-# only seen by running it.
+# "self" left whole at the end of its own "drop". What an unfinished value holds is dropped by an exit, newest
+# first (check-ownership checks that it is dropped once). The unit tests only build these, so a destructor that never
+# runs is only seen by running it.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-drops.sh [path/to/spp]
 
@@ -1701,118 +1701,8 @@ done
 dropped 4
 OUT
 
-# A parameter written as a pattern takes its argument apart: each name has its part's value, in an instance, a closure, a
-# method and a coroutine too, and what the pattern skips is dropped by the function. It read zeroes, and dropped nothing.
-read -r -d '' BUILT <<'SPP'
-use std::console::println
-
-cls Noisy {
-    !public n: S32
-}
-
-sup Noisy ext std::ops::drop::Drop {
-    fun drop(self) -> Void { println("dropped {}", self.n) }
-}
-
-sup Noisy {
-    !public
-    fun plus(self, n: S32) -> S32 { ret self.n + n }
-}
-
-cls Holds {
-    !public d: Noisy
-    !public n: S32
-}
-
-fun make(n: S32) -> Noisy { ret Noisy(n=n) }
-fun take(a: Noisy, n: S32) -> S32 { ret a.n + n }
-fun eat(a: Noisy) -> S32 { ret a.n }
-fun look(a: &Arr[Noisy, 2_uz]) -> S32 { ret 1 }
-fun look2(a: &Tup[Noisy, Noisy]) -> S32 { ret 2 }
-
-fun leaves(o: Opt[S32], how: S32) -> Opt[S32] {
-    let a = make(how)
-    case how == 1 { let r = take(a, o?) }
-    else case how == 2 { let r = Holds(d=a, n=o?) }
-    else case how == 3 { let r = (a, o?) }
-    else case how == 4 { let r = [a, make(o?)] }
-    else case how == 5 { let r = a.plus(o?) }
-    else case how == 6 {
-        let b = make(60)
-        let r = (((a, 1), [b]), o?)
-    }
-    else case how == 7 {
-        let b = make(70)
-        let r = take(a, {
-            let t = (b, 1)
-            o?
-        })
-    }
-    ret None
-}
-
-fun main() -> Void {
-    let a = make(10)
-    let b = make(11)
-    println("{}", look(&[a, b]))
-    let c = make(12)
-    let d = make(13)
-    println("{}", look2(&(c, d)))
-    let e = make(14)
-    let f = (e, 1).0
-    let g = make(15)
-    let h = (g.n, eat(g))
-    let i = make(16)
-    let j = [i.n, eat(i)]
-    println("exits")
-    let mut how = 1
-    loop how < 8 {
-        leaves(None, how)
-        how += 1
-    }
-    println("loops")
-    let mut n = 0
-    loop n < 2 {
-        let k = make(20 + n)
-        n += 1
-        let r = take(k, case n == 1 { skip } else { 4 })
-    }
-    let l = make(30)
-    println("{}", take(l, loop true { exit 3 }))
-    println("done")
-}
-SPP
-
-read -r -d '' BUILT_WANT <<'OUT'
-1
-dropped 11
-dropped 10
-2
-dropped 13
-dropped 12
-dropped 15
-dropped 16
-exits
-dropped 1
-dropped 2
-dropped 3
-dropped 4
-dropped 5
-dropped 60
-dropped 6
-dropped 7
-dropped 70
-loops
-dropped 20
-dropped 21
-dropped 30
-33
-done
-dropped 14
-OUT
-
-# A temporary moved into a value that a later part leaves unmade is dropped by that exit, once: nothing held it, so it
-# was leaked. A value finished inside another is a temporary of it, dropped whole, its own "drop" run.
+# An exit drops what an unfinished value holds, newest first, before the scopes it leaves. That each part is dropped once
+# is check-ownership's.
 read -r -d '' HELD <<'SPP'
 use std::console::println
 
@@ -1824,150 +1714,32 @@ sup Noisy ext std::ops::drop::Drop {
     fun drop(self) -> Void { println("dropped {}", self.n) }
 }
 
-sup Noisy {
-    !public
-    fun plus(self, n: S32) -> S32 { ret self.n + n }
-}
-
-cls Holds {
-    !public d: Noisy
-    !public n: S32
-}
-
-cls Loud {
-    !public d: Noisy
-}
-
-sup Loud ext std::ops::drop::Drop {
-    fun drop(self) -> Void { println("dropped loud") }
-}
-
 fun make(n: S32) -> Noisy { ret Noisy(n=n) }
-fun pair(n: S32) -> (Noisy, Noisy) { ret (make(n), make(n + 1)) }
-fun take(a: Noisy, n: S32) -> S32 { ret a.n + n }
-fun two(a: Noisy, b: Noisy, n: S32) -> S32 { ret a.n + b.n + n }
-fun lent(a: Noisy, b: &Noisy, n: S32) -> S32 { ret a.n + b.n + n }
-fun wide(a: Noisy or Bool, n: S32) -> S32 { ret n }
-fun at(n: S32) -> USize { ret 0_uz }
+fun two(a: Noisy, b: Noisy, n: S32) -> S32 { ret n }
 
-fun leaves(o: Opt[S32], how: S32) -> Opt[S32] {
-    case how == 1 { let r = two(make(10), make(11), o?) }
-    else case how == 2 { let r = Holds(d=make(20), n=o?) }
-    else case how == 3 { let r = ((make(30), 1), o?) }
-    else case how == 4 { let r = [make(40), make(o?)] }
-    else case how == 5 { let r = make(50).plus(o?) }
-    else case how == 6 { let r = lent(make(60), &make(61), o?) }
-    else case how == 7 { let r = wide(make(70), o?) }
-    else case how == 8 { let r = two(pair(80).0, make(82), o?) }
-    else case how == 9 { let r = (Loud(d=make(90)), o?) }
-    else case how == 10 {
-        let mut p = make(100)
-        let mut q = 0
-        p, q = make(101), o?
-    }
-    else case how == 11 {
-        let d = make(110)
-        let c = |n: S32 caps d| take(d, n)
-        let r = c(o?)
-    }
-    else case how == 12 {
-        let mut v = Vec[S32]::from(&[1, 2])
-        let mut p: Noisy
-        p, v[mut at(o?)]@ = make(120), 5
-    }
+fun leaves(o: Opt[S32]) -> Opt[S32] {
+    let a = make(1)
+    let b = make(2)
+    let r = two(make(3), b, {
+        let t = make(4)
+        two(a, make(5), o?)
+    })
     ret None
 }
 
-fun main() -> Void {
-    let mut how = 1
-    loop how < 13 {
-        println("none {}", how)
-        leaves(None, how)
-        println("some {}", how)
-        leaves(Some(val=1), how)
-        how += 1
-    }
-    println("loops")
-    let mut n = 0
-    loop n < 3 {
-        n += 1
-        let r = take(make(n), case n == 1 { skip } else case n == 2 { exit } else { 4 })
-    }
-    println("{}", take(make(30), loop true { exit 3 }))
-    println("done")
-}
+fun main() -> Void { leaves(None) }
 SPP
 
 read -r -d '' HELD_WANT <<'OUT'
-none 1
-dropped 11
-dropped 10
-some 1
-dropped 11
-dropped 10
-none 2
-dropped 20
-some 2
-dropped 20
-none 3
-dropped 30
-some 3
-dropped 30
-none 4
-dropped 40
-some 4
-dropped 1
-dropped 40
-none 5
-dropped 50
-some 5
-dropped 50
-none 6
-dropped 61
-dropped 60
-some 6
-dropped 60
-dropped 61
-none 7
-dropped 70
-some 7
-dropped 70
-none 8
-dropped 82
-dropped 80
-dropped 81
-some 8
-dropped 82
-dropped 80
-dropped 81
-none 9
-dropped loud
-dropped 90
-some 9
-dropped loud
-dropped 90
-none 10
-dropped 101
-dropped 100
-some 10
-dropped 100
-dropped 101
-none 11
-dropped 110
-some 11
-dropped 110
-none 12
-dropped 120
-some 12
-dropped 120
-loops
+dropped 5
 dropped 1
 dropped 2
-dropped 30
-33
-done
+dropped 3
+dropped 4
 OUT
 
+# A parameter written as a pattern takes its argument apart: each name has its part's value, in an instance, a closure, a
+# method and a coroutine too, and what the pattern skips is dropped by the function. It read zeroes, and dropped nothing.
 read -r -d '' PATTERNS <<'SPP'
 use std::console::println
 
@@ -2083,8 +1855,7 @@ check_program gen-once-drops "${GEN_ONCE}" "${GEN_ONCE_WANT}"
 check_program gen-once-edges "${GEN_ONCE_EDGES}" "${GEN_ONCE_EDGES_WANT}"
 check_program computed-writes "${WRITES}" "${WRITES_WANT}"
 check_program param-patterns "${PATTERNS}" "${PATTERNS_WANT}"
-check_program built-values "${BUILT}" "${BUILT_WANT}"
-check_program held-temporaries "${HELD}" "${HELD_WANT}"
+check_program held-order "${HELD}" "${HELD_WANT}"
 check_program gen-once-reassigned "${GEN_ONCE_REASSIGNED}" "${GEN_ONCE_REASSIGNED_WANT}"
 
 finish

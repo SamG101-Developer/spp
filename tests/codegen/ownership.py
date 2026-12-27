@@ -40,6 +40,14 @@ cls Holds {
     !public n: S32
 }
 
+cls Owns {
+    !public d: Noisy
+}
+
+sup Owns ext std::ops::drop::Drop {
+    fun drop(self) -> Void { let n = self.d.n }
+}
+
 fun make(n: S32) -> Noisy {
     println("make {}", n)
     ret Noisy(n=n)
@@ -68,6 +76,8 @@ class Code:
 
     expr: str = ""
     type: str = "Noisy"
+    # Another value of the type, around the "Noisy" it owns.
+    other: str = "{}"
     setup: list[str] = field(default_factory=list)
     top: list[str] = field(default_factory=list)
     # Events of the setup, then of the expression, in order.
@@ -114,8 +124,10 @@ def part_temporary(ids: Ids) -> Code:
 
 
 def part_temporary_element(ids: Ids) -> Code:
+    """Taken off a literal no one keeps, which moved a variable in; its other element is dropped."""
     i, j = ids(), ids()
-    return Code(f"(make({i}), make({j})).0", events=[f"make {i}", f"make {j}"], alive=[i])
+    before, events = [f"make {i}"], [f"make {j}"]
+    return Code(f"(a{i}, make({j})).0", setup=[f"let a{i} = make({i})"], before=before, events=events, alive=[i])
 
 
 def part_passed(ids: Ids) -> Code:
@@ -137,19 +149,34 @@ def part_branch(ids: Ids) -> Code:
 
 def part_literal(ids: Ids) -> Code:
     code = part_variable(ids)
-    code.expr, code.type = f"({code.expr}, 7)", "(Noisy, S32)"
+    code.expr, code.type, code.other = f"({code.expr}, 7)", "(Noisy, S32)", "({}, 0)"
+    return code
+
+
+def part_literal_reads_first(ids: Ids) -> Code:
+    """An element reads what a later one moves: in the order written, it is still there."""
+    code = part_variable(ids)
+    code.expr, code.type, code.other = f"({code.expr}.n, same({code.expr}))", "(S32, Noisy)", "(0, {})"
     return code
 
 
 def part_literal_temporary(ids: Ids) -> Code:
     code = part_temporary(ids)
-    code.expr, code.type = f"({code.expr}, 7)", "(Noisy, S32)"
+    code.expr, code.type, code.other = f"({code.expr}, 7)", "(Noisy, S32)", "({}, 0)"
     return code
 
 
 def part_object(ids: Ids) -> Code:
+    """One with a "drop" of its own, which has to be run whole."""
     code = part_variable(ids)
-    code.expr, code.type = f"Holds(d={code.expr}, n=7)", "Holds"
+    code.expr, code.type, code.other = f"Owns(d={code.expr})", "Owns", "Owns(d={})"
+    return code
+
+
+def part_widened(ids: Ids) -> Code:
+    """Given to a variant: held as itself, then as the variant's member."""
+    code = part_temporary(ids)
+    code.type = "Noisy or Bool"
     return code
 
 
@@ -169,16 +196,17 @@ PARTS: dict[str, Callable[[Ids], Code]] = {
     name.removeprefix("part_"): make for name, make in list(globals().items()) if name.startswith("part_")
 }
 BORROWS = {"borrow", "borrow_temporary"}
-OWNED_NOISY = set(PARTS) - BORROWS - {"literal", "literal_temporary", "object"}
+OWNED_NOISY = set(PARTS) - BORROWS - {"literal", "literal_reads_first", "literal_temporary", "object", "widened"}
 RECEIVERS = {"variable", "element", "attribute", "temporary", "temporary_element", "passed"}
 
 # -- Stops ------------------------------------------------------------------------------------------------------------
 
-# How a part leaves, given what it is worth if it does not. "{when}" is the condition it leaves on.
+# How a part leaves, given what it is worth if it does not. "{when}" is the condition it leaves on. A "ret" leaves a
+# block with a value of its own ("{own}") too.
 STOPS = {
     "never": "step({n})",
     "early_return": "o?",
-    "ret": "case {when} {{ ret None }} else {{ {n} }}",
+    "ret": "{{\nlet t = (make({own}), 1)\ncase {when} {{ ret None }} else {{ {n} }}\n}}",
     "skip": "case {when} {{ skip }} else {{ {n} }}",
     "exit": "case {when} {{ exit }} else {{ {n} }}",
     "exit_exit": "case {when} {{ exit exit }} else {{ {n} }}",
@@ -289,10 +317,8 @@ def shape_assign_over(_case: int, parts: list[Code], ids: Ids) -> Code:
     out = joined(parts)
     for i, part in enumerate(parts):
         old = ids()
-        value = {"S32": "0", "Noisy": f"make({old})", "Holds": f"Holds(d=make({old}), n=0)"}.get(
-            part.type, f"(make({old}), 0)"
-        )
-        out.setup.append(f"let mut t{i} = {value}")
+        value = "0" if part.type == "S32" else part.other.format(f"make({old})")
+        out.setup.append(f"let mut t{i}: {part.type} = {value}")
         out.before += [] if part.type == "S32" else [f"make {old}"]
     out.expr = f"{', '.join(f't{i}' for i in range(len(parts)))} = {', '.join(part.expr for part in parts)}"
     out.statement, out.used = True, "after"
@@ -417,6 +443,9 @@ def allowed(shape: str, part: str, index: int) -> bool:
         return False
     if shape == "object_with_drop" and index == 0 and part not in OWNED_NOISY:
         return False
+    # A literal borrowed as it is built keeps its elements' own types.
+    if shape == "borrowed_tuple" and part == "widened":
+        return False
     return not (shape == "method" and index == 0 and part not in RECEIVERS)
 
 
@@ -461,10 +490,12 @@ def write_case(case: Case) -> tuple[str, list[str], dict[str, dict]]:
     parts = [PARTS[name](ids) for name in case.parts]
 
     # The part that may leave: an "S32", or in an array a value made from one.
-    worth = ids()
+    worth, own = ids(), ids()
     # Left on the second time round a loop, but for a "skip", which goes on to it.
     when = "stop" if not looped else f"stop and i == {1 if case.stop == 'skip' else 2}"
-    stop = Code(STOPS[case.stop].format(n=worth, when=when), "S32")
+    stop = Code(STOPS[case.stop].format(n=worth, own=own, when=when), "S32")
+    begun = [f"make {own}"] if case.stop == "ret" else []
+    stop.events += begun
     if case.stop == "never":
         stop.events.append(f"step {worth}")
     if case.shape in ALL_NOISY:
@@ -472,7 +503,7 @@ def write_case(case: Case) -> tuple[str, list[str], dict[str, dict]]:
         stop.events.append(f"make {worth}")
         stop.alive.append(worth)
     parts.insert(case.stop_at, stop)
-    reached = [event for part in parts[: case.stop_at] for event in part.events]
+    reached = [event for part in parts[: case.stop_at] for event in part.events] + begun
 
     built = SHAPES[case.shape](case.number, parts, ids)
     if case.place == "inside":

@@ -17,3 +17,5 @@ checks only that a program compiles.
 - To look at one case: `ownership.py emit <dir> <case number>`. The numbers change when a shape or part is added.
 - A change to the generator is checked against an older compiler with a known bug: a shape that never fails proves nothing.
 - A shape the compiler wrongly refuses goes in `KNOWN` with its bug number, and comes out with the fix.
+- It does not check the order values are dropped in (`held-order` in `check-drops.sh` does), which parameter a value
+  reaches (`check-evaluation-order.sh`), or that a program is refused (gtests).
