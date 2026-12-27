@@ -1,9 +1,9 @@
 # One platform's lane: its _build.yaml build, then the
-# _test.yaml gtest cells against it, then its other suites,
-# drawn as one row in the job graph. The other suites wait for
-# the gtest cells so they never hold a runner a shard needs. A failed build fails the lane, so a caller gating on
-# the lane cannot mistake its skipped tests for a pass. The
-# inputs are those two workflows', passed through.
+# _test.yaml gtest cells and its other suites against it, side
+# by side, drawn as one row in the job graph. A failed build
+# fails the lane, so a caller gating on the lane cannot mistake
+# its skipped tests for a pass. The inputs are those two
+# workflows', passed through.
 
 name: lane
 
@@ -123,11 +123,11 @@ jobs:
       asan-options: ${{ inputs.asan-options }}
       off: ${{ inputs.off }}
 
-  # After the gtest cells, pass or fail.
+  # Alongside the gtest cells.
   extras:
     name: Extras
-    needs: [ build, test ]
-    if: ${{ !cancelled() && needs.build.outputs.artifact != '' && needs.build.outputs.extras != '' }}
+    needs: [ build ]
+    if: needs.build.outputs.artifact != '' && needs.build.outputs.extras != ''
     permissions:
       contents: read
     uses: ./.github/workflows/_test.yaml

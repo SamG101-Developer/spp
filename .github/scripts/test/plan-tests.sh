@@ -3,9 +3,8 @@
 # and per shard where the lane shards (each carrying the shard
 # count); and "extras", one cell for the rest - STL conformance,
 # the codegen checks, and on Linux valgrind and the differential
-# suite - which _lane.yaml runs after the gtest cells, so it never
-# holds a runner a gtest shard is waiting for. "extras" is empty
-# when the lane has none.
+# suite - which _lane.yaml runs alongside the gtest cells. "extras"
+# is empty when the lane has none.
 set -euo pipefail
 
 # These land in GITHUB_OUTPUT as JSON, so they are
