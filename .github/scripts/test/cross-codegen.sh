@@ -9,7 +9,8 @@
 # given "alpine" (musl), it must link and run in Alpine.
 #
 # The corpus is a fresh `spp init` project - the STL, which its
-# [vcs] section clones, plus the entry point an object needs.
+# [vcs] section clones, plus an entry point that jumps through
+# one of spp's own jump tables.
 set -euo pipefail
 source .github/scripts/lib/scratch-project.sh
 source .github/scripts/lib/target-runner.sh
@@ -31,6 +32,38 @@ fi
 # One name for every target: the triple's dashes are not a usable
 # module folder, and each target is its own job anyway.
 scratch_project "$SPP" cross
+
+# "pick" becomes a masked jump table (codegen's llvm_jump_tables).
+# The last value is 3 in its low half: were a 32-bit target to
+# check only that half, it would take the "== 3" arm. Nothing is
+# formatted, to keep the program small enough to link on m68k.
+cat > src/main.spp <<'EOF'
+use std::hints::black_box
+use std::llvm::no_inline
+
+!no_inline
+fun pick(n: U64, x: U64) -> U64 {
+  ret case n of {
+    == 0_u64 { x + 1_u64 }
+    == 1_u64 { x * 3_u64 }
+    == 2_u64 { x + 7_u64 }
+    == 3_u64 { x * 5_u64 }
+    == 4_u64 { x + 11_u64 }
+    == 5_u64 { x * 7_u64 }
+    else { 1000_u64 }
+  }
+}
+
+fun main() -> Void {
+  let mut sum = pick(black_box(0_u64), black_box(10_u64))
+  sum = sum + pick(black_box(3_u64), black_box(10_u64))
+  sum = sum + pick(black_box(5_u64), black_box(10_u64))
+  sum = sum + pick(black_box(6_u64), black_box(10_u64))
+  sum = sum + pick(black_box(4294967299_u64), black_box(10_u64))
+  case sum == 2131_u64 { std::console::println("Hello world!") }
+  else { std::console::println("wrong jump") }
+}
+EOF
 
 # Hardening the target's backend cannot emit fails the build, so
 # those keys are switched off rather than skipped.
@@ -101,7 +134,14 @@ else
   echo "not linked (no cross linker or shipped sppc for ${FOLDER})"
 fi
 
-# Run: the scratch project's entry point prints one line.
+# The IR is written before the tables are made, so it still has the
+# switch that becomes one; without it the run proves nothing.
+if ! awk '/^define /{p = /pick/} p && /switch i64/{n++} END{exit !n}' "$IR"; then
+  echo "::error::pick has no switch to make a jump table from in ${IR}"
+  exit 1
+fi
+
+# Run: the entry point prints one line, if every jump was right.
 read -ra RUN <<< "$(target_runner "$QEMU" "$SYSROOT" "$RUN_IN")"
 if [ "${#RUN[@]}" -gt 0 ]; then
   RUN+=("${PWD}/${EXE}")

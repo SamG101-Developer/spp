@@ -14,7 +14,6 @@ ClassPrototypeAst.FfiAnnotation D
 ClassPrototypeAst.SmartPointerAnnotation D
 ClassPrototypeAst.ZeroTypeAnnotation D
 ClassPrototypeAst._ClsSymbol D
-ClassPrototypeAst._GnSubstitutions D
 ClassPrototypeAst._Scope X
 ClosureExpressionAst._MockAsts D
 ClosureExpressionAst._MockFnTypes D
@@ -47,17 +46,15 @@ FunctionPrototypeAst.ConvAnnotation D
 FunctionPrototypeAst.DeclaredAbi D
 FunctionPrototypeAst.FfiAnnotation D
 FunctionPrototypeAst.InlineAnnotation D
+FunctionPrototypeAst.Instances D
 FunctionPrototypeAst.ReturnType D
 FunctionPrototypeAst.TemperatureAnnotation D
 FunctionPrototypeAst.TestAnnotation D
 FunctionPrototypeAst.VirtualAnnotation D
 FunctionPrototypeAst._AnnotationInfo D
 FunctionPrototypeAst._Facts D
-FunctionPrototypeAst._GnSubstitutions D
-FunctionPrototypeAst._GnSubstitutionsById D
+FunctionPrototypeAst._Instance D
 FunctionPrototypeAst._LlvmFn D
-FunctionPrototypeAst._NonGnImpl D
-FunctionPrototypeAst._OwnGnSubstitution D
 FunctionPrototypeAst._OwnerCtx D
 FunctionPrototypeAst._PendingDefaults D
 FunctionPrototypeAst._Scope X

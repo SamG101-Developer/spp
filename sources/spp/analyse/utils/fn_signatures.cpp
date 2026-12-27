@@ -268,8 +268,8 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
   FunctionPrototypeAst const &fn_a, Vec<FunctionParameterAst const*> const &params_a,
   FunctionPrototypeAst const &fn_b, Vec<FunctionParameterAst const*> const &params_b) -> bool {
   // Each read in its template, whose generics are parameters with their constraints.
-  auto const &scope_a = *fn_a.GetNonGnImpl()->GetAstScope();
-  auto const &scope_b = *fn_b.GetNonGnImpl()->GetAstScope();
+  auto const &scope_a = *fn_a.Template()->GetAstScope();
+  auto const &scope_b = *fn_b.Template()->GetAstScope();
 
   // A method's block first: what it binds of "fn_b"'s block's generics, its parameters' types must agree with.
   auto bindings = GenericSubst();
@@ -290,8 +290,8 @@ auto spp::analyse::utils::fn_signatures::IsWithin(
   // Their own generics by position, as "SigTermsOf" renames them, so one no parameter binds ("g[cmp n: U32 and n > 0]
   // ()", "f[T: A]()") is compared too: a type parameter meeting the other's constraints, a comp one the other's
   // constraint, checked once every binding is in. A pack's are not compared.
-  const auto own_a = OwnGnParams(*fn_a.GetNonGnImpl(), false);
-  const auto own_b = OwnGnParams(*fn_b.GetNonGnImpl(), false);
+  const auto own_a = OwnGnParams(*fn_a.Template(), false);
+  const auto own_b = OwnGnParams(*fn_b.Template(), false);
   for (auto i = 0uz; i < own_a.size() and i < own_b.size(); ++i) {
     if (own_a[i]->IsTypeParam() != own_b[i]->IsTypeParam()) { return false; }
     if (own_a[i]->IsTypeParam()) {

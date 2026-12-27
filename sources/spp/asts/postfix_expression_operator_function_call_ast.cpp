@@ -759,7 +759,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
     ERR_ARGS(*this));
 
   // Get the function prototype and resolve it.
-  auto *const fn_proto = resolved.Proto->GetNonGnImpl();
+  auto *const fn_proto = resolved.Proto->Template();
   RaiseIf<SppCompTimeConstantError>(
     fn_proto->TokCmp == nullptr,
     ERR_ARGS(*this));

@@ -66,7 +66,7 @@ namespace spp::analyse::utils::monomorphization {
   /// itself when they pin nothing, otherwise its substitution,
   /// built the first time it is reached. A call is checked against
   /// it before the call knows which overload it makes, so it is
-  /// not required ("FunctionPrototypeAst::RequireGnSubstitution") -
+  /// not required ("FunctionPrototypeAst::RequireInstance") -
   /// nothing analyses or emits it until a call chooses it.
   /// "pack" is what the call gives a variadic parameter, or null.
   SPP_EXP_FUN auto FindOrMakeFnInstance(

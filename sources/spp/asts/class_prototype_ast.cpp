@@ -5,6 +5,7 @@ module;
 module spp.asts.class_prototype_ast;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
@@ -346,11 +347,11 @@ auto spp::asts::ClassPrototypeAst::Stage10_PreCodeGen(
   // $ types are pre-set with a packed empty body.
   if (Name->IsCompilerGeneratedType()) { return nullptr; }
 
-  // If this is a raw generic class like Vec[T], then generate
-  // the generic implementations.
-  if (genex::any_of(sm.CurrentScope->GetAllTypeSymbols(), [](auto const &sym) { return sym->IsGn(); })) {
-    for (auto const &sub : _GnSubstitutions) {
-      sub.Proto->FillLlvmLayout(sm, *sub.InstanceScope->LinkedTypeSymbol, ctx);
+  // Lay out the instances of a generic class like "Vec[T]". One whose making
+  // an error cut short has no prototype.
+  if (cls_sym->Instances != nullptr) {
+    for (auto const &made : *cls_sym->Instances) {
+      if (made.Proto != nullptr) { made.Proto->FillLlvmLayout(sm, *made.Symbol, ctx); }
     }
   }
 
@@ -363,12 +364,6 @@ auto spp::asts::ClassPrototypeAst::Stage11_CodeGen(
   const auto _scope_guard = sm.Enter(*this);
   Impl->Stage11_CodeGen(sm, meta, ctx);
   return nullptr;
-}
-
-auto spp::asts::ClassPrototypeAst::AddGnSubstitution(
-  GenericSubstitution &&sub) -> GenericSubstitution& {
-  // Kept alive here: the instantiation's scope points into it.
-  return _GnSubstitutions.emplace_back(std::move(sub));
 }
 
 auto spp::asts::ClassPrototypeAst::GetClsSymbol() const -> Shared<TypeSymbol> {

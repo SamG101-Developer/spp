@@ -6,6 +6,7 @@ module spp.analyse.scopes.scope;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbol_table;
@@ -293,7 +294,7 @@ auto spp::analyse::scopes::NamedInstance(
   // its arguments); with no instances registered for it,
   // return it with no type id.
   const auto tmpl = scope.FindHeadSymbol(name);
-  if (tmpl == nullptr or tmpl->Instances.empty()) { return {tmpl, nullptr}; }
+  if (tmpl == nullptr or tmpl->Instances == nullptr) { return {tmpl, nullptr}; }
 
   // Otherwise, return the template and the identity the
   // name's generic args give its instance here.
@@ -784,8 +785,8 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
   if (not sym_name_extracted->GnArgGroup->Args.empty()) {
     const auto [tmpl, id] = NamedInstance(*scope, *sym_name_extracted);
     if (id == nullptr) { return nullptr; }
-    const auto hit = tmpl->Instances.find(id);
-    return hit != tmpl->Instances.end() ? hit->second : nullptr;
+    auto const *const made = tmpl->Instances->Find(id);
+    return made != nullptr ? made->Symbol : nullptr;
   }
 
   // Get the symbol from the symbol table if it exists, then
@@ -943,8 +944,8 @@ auto spp::analyse::scopes::Scope::FindTypeSymbolById(const TypeId id) const -> T
     // For a generic instantiation (a variant included), find the
     // actual instantiation based on the type id.
     case TypeKey::Tag::Inst: {
-      const auto hit = ptr->Instances.find(BareOf(id));
-      return hit != ptr->Instances.end() ? hit->second : nullptr;
+      auto const *const made = ptr->Instances != nullptr ? ptr->Instances->Find(BareOf(id)) : nullptr;
+      return made != nullptr ? made->Symbol : nullptr;
     }
 
     // Unreachable state.

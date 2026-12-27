@@ -65,6 +65,10 @@ namespace spp::codegen {
   /// condition cannot be out of range ("IsAlwaysInRange", or cases
   /// covering every value of its type). The backend folds the "+ 1"
   /// into the table's address.
+  ///
+  /// The range is checked in 64 bits, so no wide condition can be cut
+  /// down into it, but the index and mask are pointer sized: m68k
+  /// takes nothing wider in an asm's register.
   static auto LowerToTable(llvm::SwitchInst &sw, TableRange const &range, std::size_t const index) -> void;
 }
 
@@ -110,6 +114,7 @@ auto spp::codegen::LowerToTable(llvm::SwitchInst &sw, TableRange const &range, s
   auto &ctx = fn.getContext();
   const auto bb = sw.getParent();
   const auto i64 = llvm::Type::getInt64Ty(ctx);
+  const auto word = fn.getDataLayout().getIntPtrType(ctx);
   const auto ptr_ty = llvm::PointerType::get(ctx, 0);
   const auto dflt = DefaultTargetOf(sw);
 
@@ -132,17 +137,18 @@ auto spp::codegen::LowerToTable(llvm::SwitchInst &sw, TableRange const &range, s
   auto b = llvm::IRBuilder<>(&sw);
   const auto cond = sw.getCondition();
   const auto rel = b.CreateSub(cond, llvm::ConstantInt::get(cond->getType(), range.Min), "jt.rel");
-  auto idx = b.CreateAdd(
+  const auto wide = b.CreateAdd(
     b.CreateZExtOrTrunc(rel, i64, "jt.rel.wide"),
-    llvm::ConstantInt::get(i64, 1), "jt.idx");
+    llvm::ConstantInt::get(i64, 1), "jt.idx.wide");
+  auto idx = b.CreateZExtOrTrunc(wide, word, "jt.idx");
   if (not IsAlwaysInRange(sw, range)) {
     const auto bound = llvm::ConstantInt::get(i64, range.Entries + 1);
-    const auto in_range = b.CreateSExt(b.CreateICmpULT(idx, bound, "jt.in_range"), i64, "jt.mask.raw");
-    const auto launder = llvm::InlineAsm::get(llvm::FunctionType::get(i64, {i64}, false), "", "=r,0", false);
+    const auto in_range = b.CreateSExt(b.CreateICmpULT(wide, bound, "jt.in_range"), word, "jt.mask.raw");
+    const auto launder = llvm::InlineAsm::get(llvm::FunctionType::get(word, {word}, false), "", "=r,0", false);
     const auto mask = b.CreateCall(launder, {in_range}, "jt.mask");
     idx = b.CreateAnd(idx, mask, "jt.index");
   }
-  const auto slot = b.CreateInBoundsGEP(table_ty, table, {llvm::ConstantInt::get(i64, 0), idx}, "jt.slot");
+  const auto slot = b.CreateInBoundsGEP(table_ty, table, {llvm::ConstantInt::get(word, 0), idx}, "jt.slot");
   const auto target = b.CreateLoad(ptr_ty, slot, "jt.target");
 
   // Each target once. A phi had one entry per edge from "bb" (a

@@ -6,7 +6,7 @@ updated: 2026-11-05
 
 Settled by the maintainer on 2026-10-02 (.triages/analyse-cleanup-review.md 4.2) and applied tree-wide:
 
-- **Gn**: class names (asts, `GenericSubstitution`, `GenericSolver`, errors) and grammar `Parse*` / `k*Ast` keep
+- **Gn**: class names (asts, `GenericSolver`, errors) and grammar `Parse*` / `k*Ast` keep
   "Generic"; everything else is "Gn" ("Generics" → "Gns"). Enum values are short: `TypeKind::GnTypeParam`,
   `VariableKind::GnCompParam`.
 - **Fn**: ast and error names keep "Function"; everything else is "Fn", never "Fun"/"Func". Exceptions:

@@ -83,6 +83,7 @@ import spp.utils.strings;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, FnInstance);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
@@ -98,8 +99,8 @@ use_alias(spp::codegen, LlvmFnWrapper);
 
 namespace spp::asts {
   /// The instantiation whose body is being analysed.
-  static thread_local auto analysing_gn_substitution =
-    static_cast<FunctionPrototypeAst::GenericSubstitution const*>(nullptr);
+  static thread_local auto analysing_instance =
+    static_cast<FnInstance const*>(nullptr);
 }
 
 SPP_MOD_BEGIN
@@ -131,14 +132,12 @@ spp::asts::FunctionPrototypeAst::FunctionPrototypeAst(
   TokArrow(std::move(tok_arrow)),
   ReturnType(std::move(return_type)),
   Impl(std::move(impl)),
-  _NonGnImpl(nullptr),
   _Facts(MakeUnique<analyse::utils::body_facts::BodyFacts>()),
   _LlvmFn(nullptr),
   _OwnerCtx(nullptr),
   _AnnotationInfo(nullptr) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnParamGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Impl);
-  _NonGnImpl = this;
   _LlvmFn = MakeShared<Shared<codegen::LlvmFnWrapper>>(nullptr);
 }
 
@@ -603,12 +602,12 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
   // enclosing function meta data, and not the return type lookup, which a template's return type need not even
   // satisfy. Only its instantiations have bodies, and those are emitted below.
   if (llvm_func_target == nullptr) {
-    _CodeGenGnSubstitutions(sm, meta, ctx);
+    _CodeGenInstances(sm, meta, ctx);
     return nullptr;
   }
 
   // A body is only ever emitted from its own module's walk (an instantiation's from its template's:
-  // "_CodeGenGnSubstitutions"), so whatever it declares in "ctx.Module" lands beside it.
+  // "_CodeGenInstances"), so whatever it declares in "ctx.Module" lands beside it.
   if (llvm_func_target->getParent() != ctx.Module.get()) {
     Ice(*this, "a function body emitted from another module's walk");
   }
@@ -631,7 +630,7 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
     _EmitEpilogue(*entry_bb, sm, meta, ctx);
     VALIDATE_LLVM;
   }
-  _CodeGenGnSubstitutions(sm, meta, ctx);
+  _CodeGenInstances(sm, meta, ctx);
   return nullptr;
 }
 
@@ -748,7 +747,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
 
   // An instance's defaults, against its own types; a declared
   // function's are done ("AnalysePendingDefaults").
-  if (_NonGnImpl != this) {
+  if (_Instance != nullptr) {
     for (auto *const param : FnParamGroup->GetOptionalParams()) { param->AnalyseDefault(sm, meta); }
   }
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
@@ -820,38 +819,40 @@ auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
   // Handle the main function prototype.
   GenerateLlvmDeclaration(sm, ctx);
 
-  // Handle generic substitutions of a function.
-  for (auto const &sub : _GnSubstitutions) {
-    if (not sub.IsRequired or not sub.IsConcrete) { continue; }
-    sub.Proto->_OwnerCtx = &ctx;
-    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
-    sub.Proto->GenerateLlvmDeclaration(tm, ctx);
+  // Handle the generic instances of a function.
+  if (Instances == nullptr) { return nullptr; }
+  for (auto const &made : *Instances) {
+    if (not made.IsRequired or not made.IsConcrete) { continue; }
+    made.Proto->_OwnerCtx = &ctx;
+    auto tm = sm.NewManagerAt(FromPtr(made.Proto->_Scope));
+    made.Proto->GenerateLlvmDeclaration(tm, ctx);
   }
   return nullptr;
 }
 
-auto spp::asts::FunctionPrototypeAst::_CodeGenGnSubstitutions(
+auto spp::asts::FunctionPrototypeAst::_CodeGenInstances(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void {
   // Emit the bodies of this prototype's instantiations. Their own bodies
   // were analysed by the monomorphisation stage, which ran to a fixed
   // point before any code generation: an instantiation reached only from
   // inside another generic body would otherwise be discovered here,
   // after the module owning its template had already been walked past.
-  for (auto const &sub : _GnSubstitutions) {
-    if (not sub.IsRequired or not sub.IsConcrete) { continue; }
-    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
+  if (Instances == nullptr) { return; }
+  for (auto const &made : *Instances) {
+    if (not made.IsRequired or not made.IsConcrete) { continue; }
+    auto tm = sm.NewManagerAt(FromPtr(made.Proto->_Scope));
     GnParamGroup->Stage11_CodeGen(tm, meta, ctx);
-    sub.Proto->Stage11_CodeGen(tm, meta, ctx);
+    made.Proto->Stage11_CodeGen(tm, meta, ctx);
   }
 }
 
 /// [CHECKED]
-auto spp::asts::FunctionPrototypeAst::AnalysingGnSubstitution()
-  -> GenericSubstitution const* {
-  return analysing_gn_substitution;
+auto spp::asts::FunctionPrototypeAst::AnalysingInstance()
+  -> FnInstance const* {
+  return analysing_instance;
 }
 
-auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
+auto spp::asts::FunctionPrototypeAst::AnalysePendingInstances(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Iterating while appending is deliberate, and is why the
@@ -861,13 +862,14 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
   // iterator stays valid across the append, so the new entry is
   // picked up by this same loop rather than waiting for the
   // template to come back around the queue.
-  for (auto &sub : _GnSubstitutions) {
+  if (Instances == nullptr) { return; }
+  for (auto &made : *Instances) {
     // Left unmarked when no call has chosen it yet: one may still
-    // (see "GenericSubstitution::IsRequired").
-    if (sub.IsBodyAnalysed or not sub.IsRequired) { continue; }
-    sub.IsBodyAnalysed = true;
-    if (not sub.IsConcrete) { continue; }
-    auto tm = sm.NewManagerAt(FromPtr(sub.Proto->_Scope));
+    // (see "FnInstance::IsRequired").
+    if (made.IsBodyAnalysed or not made.IsRequired) { continue; }
+    made.IsBodyAnalysed = true;
+    if (not made.IsConcrete) { continue; }
+    auto tm = sm.NewManagerAt(FromPtr(made.Proto->_Scope));
 
     // The instantiation was built from the signature alone
     // ("CloneSignature"), so it takes a copy of the template's
@@ -882,22 +884,22 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
         closed_packs[variadic->ExtractName()->NameId()] = pack->Pack->Elements.size();
       }
     }
-    if (BuiltinAnnotation != nullptr) { sub.Proto->_InstallLoweredImpl(tm); }
+    if (BuiltinAnnotation != nullptr) { made.Proto->_InstallLoweredImpl(tm); }
     else {
       SPP_ASSERT(_WrittenImpl != nullptr);
       const auto _elements = PackElementCloneGuard(std::move(closed_packs));
-      sub.Proto->Impl = AstClone(_WrittenImpl);
+      made.Proto->Impl = AstClone(_WrittenImpl);
     }
 
     const auto _meta_guard = MetaGuard(meta, true);
-    const auto _analysing = spp::utils::functions::ScopedAssign(analysing_gn_substitution, &sub);
+    const auto _analysing = spp::utils::functions::ScopedAssign(analysing_instance, &made);
     const auto _instantiated_from = analyse::errors::InstantiatedFromGuard(
-      FromPtr(sub.OutermostRequest()->RequiredAt.get()));
+      FromPtr(made.OutermostRequest()->RequiredAt.get()));
     meta.ClearAssignmentTarget();
 
-    sub.Proto->Stage7_AnalyseSemantics(tm, meta);
+    made.Proto->Stage7_AnalyseSemantics(tm, meta);
 
-    const auto _scope_guard = tm.Enter(*sub.Proto);
+    const auto _scope_guard = tm.Enter(*made.Proto);
     const auto _flow = memory_state::BodyFlow(*tm.CurrentScope);
 
     // A parameter stripped for being "Void" is still named by the
@@ -909,9 +911,9 @@ auto spp::asts::FunctionPrototypeAst::AnalysePendingGnSubstitutions(
       }
     }
 
-    sub.Proto->_CheckBodyMemory(tm, meta);
+    made.Proto->_CheckBodyMemory(tm, meta);
 
-    _EnsureBuiltinRequirements(*sub.Proto, tm, meta, FromPtr(sub.OutermostRequest()->RequiredAt.get()));
+    _EnsureBuiltinRequirements(*made.Proto, tm, meta, FromPtr(made.OutermostRequest()->RequiredAt.get()));
   }
 }
 
@@ -980,13 +982,10 @@ auto spp::asts::FunctionPrototypeAst::GetLlvmFn() const -> Shared<codegen::LlvmF
 auto spp::asts::FunctionPrototypeAst::OwnerCtx() const -> codegen::LlvmCtx* {
   // Walk to the template this was substituted from, which is
   // what carries the stamp when this is an instantiation minted
-  // after Stage10. "_NonGnImpl" is self-referential on a
-  // prototype that is not one, which ends the walk.
-  for (auto const *proto = this; proto != nullptr; proto = proto->_NonGnImpl) {
-    if (proto->_OwnerCtx != nullptr) { return proto->_OwnerCtx; }
-    if (proto->_NonGnImpl == proto) { break; }
-  }
-  return nullptr;
+  // after Stage10.
+  auto const *proto = this;
+  while (proto->_OwnerCtx == nullptr and proto->_Instance != nullptr) { proto = proto->_Instance->Template; }
+  return proto->_OwnerCtx;
 }
 
 auto spp::asts::FunctionPrototypeAst::DetachLlvmFnSlot() -> void {
@@ -1005,19 +1004,10 @@ auto spp::asts::FunctionPrototypeAst::PrintSignature(
   SPP_STRING_END;
 }
 
-auto spp::asts::FunctionPrototypeAst::GenericSubstitution::OutermostRequest() const
-  -> GenericSubstitution const* {
-  auto const *sub = this;
-  while (sub->RequestedBy != nullptr and sub->RequestedBy->RequiredAt != nullptr) {
-    sub = sub->RequestedBy;
-  }
-  return sub;
-}
-
 auto spp::asts::FunctionPrototypeAst::_CanHaveInstances(
   Scope const &scope) const -> bool {
   // An instantiation is not a template of any more.
-  return _OwnGnSubstitution == nullptr
+  return _Instance == nullptr
     and (not GnParamGroup->Params.empty() or FnParamGroup->GetVariadicParam() != nullptr
       or scope.FindEnclosingSelfType() != nullptr);
 }
@@ -1045,29 +1035,22 @@ auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
   for (auto const &a : ast.Annotations) { a->SetAstCtx(ast); }
 }
 
-auto spp::asts::FunctionPrototypeAst::AddGnSubstitution(
-  GenericSubstitution &&sub) -> GenericSubstitution& {
-  // Store the scope for object persistence (and codegen), keyed
-  // by the arguments that produced it, and point the instantiation
-  // back at its own record.
-  auto &filed = _GnSubstitutions.emplace_back(std::move(sub));
-  _GnSubstitutionsById[filed.ArgsId] = &filed;
-  filed.Proto->_OwnGnSubstitution = &filed;
-  return filed;
+auto spp::asts::FunctionPrototypeAst::SetInstance(
+  analyse::scopes::FnInstance &made) -> void {
+  _Instance = &made;
 }
 
-auto spp::asts::FunctionPrototypeAst::RequireGnSubstitution(
+auto spp::asts::FunctionPrototypeAst::RequireInstance(
   Opt<Ast const&> at) const -> void {
   IMPORT_UTILS;
-  const auto tmpl = GetNonGnImpl();
-  const auto sub = _OwnGnSubstitution;
-  if (tmpl == nullptr or sub == nullptr or sub->IsRequired) { return; }
-  sub->IsRequired = true;
+  const auto made = _Instance;
+  if (made == nullptr or made->IsRequired) { return; }
+  made->IsRequired = true;
   // A call with no place in the source (generated) is shown as its text, so
   // that one is copied whole.
   static const auto stand_in = TypeIdentifierAst::FromString("$instantiated_here");
   const auto has_span = at.has_value() and at->PosStart() != 0 and at->PosEnd() > at->PosStart();
-  sub->RequiredAt = not at.has_value() ? nullptr
+  made->RequiredAt = not at.has_value() ? nullptr
     : has_span ? Shared<Ast const>(stand_in->WithSourceSpanAt(*at))
     : Shared<Ast const>(AstClone(ToPtr(at)));
 
@@ -1077,23 +1060,11 @@ auto spp::asts::FunctionPrototypeAst::RequireGnSubstitution(
   // happens to live, from wherever the call that produced it was
   // written. Record the template so the monomorphisation stage
   // comes back for it.
-  monomorphization::EnqueueInstantiation(*tmpl);
+  monomorphization::EnqueueInstantiation(*made->Template);
 }
 
-auto spp::asts::FunctionPrototypeAst::FindGnSubstitution(
-  analyse::scopes::TypeId const args_id) -> GenericSubstitution* {
-  // Get the generic implementation for arguments of this identity.
-  const auto it = _GnSubstitutionsById.find(args_id);
-  return it != _GnSubstitutionsById.end() ? it->second : nullptr;
-}
-
-auto spp::asts::FunctionPrototypeAst::SetNonGnImpl(
-  FunctionPrototypeAst &impl) -> void {
-  _NonGnImpl = &impl;
-}
-
-auto spp::asts::FunctionPrototypeAst::GetNonGnImpl() const -> FunctionPrototypeAst* {
-  return _NonGnImpl;
+auto spp::asts::FunctionPrototypeAst::Template() const -> FunctionPrototypeAst* {
+  return _Instance != nullptr ? _Instance->Template : const_cast<FunctionPrototypeAst*>(this);
 }
 
 auto spp::asts::FunctionPrototypeAst::MarkAsAnnotation(

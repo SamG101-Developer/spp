@@ -1,7 +1,7 @@
 ---
 name: hardened-jump-tables
 description: spp builds its own jump tables (llvm_jump_tables): default in slot 0, index masked branch-free, asm barrier; LLVM never builds one
-updated: 2026-12-20
+updated: 2026-12-27
 ---
 
 With `[binary.codegen] jump_table_bounds` on (the default), `ApplyHardenedJumpTables`
@@ -14,6 +14,8 @@ defaults, constants at the top of the file) to a table of block addresses and an
 - **The mask goes through an empty inline asm** (`"=r,0"`). Without it the backend can see `idx & sext(cmp)` as a
   select, make it a `cmov`, and turn that into a branch (x86's cmov conversion), which brings the speculative
   out-of-bounds jump back.
+- **The range check is 64-bit, the index and mask pointer sized.** LLVM's m68k takes nothing wider than 32 bits in an
+  asm's `r` ("could not allocate output register"), and a check on a truncated index would take 2^32 + 3 for 3.
 - **No mask when the value cannot be out of range:** `computeConstantRange` proves it within the cases, or the cases
   cover the whole type.
 - An `unreachable` default gets a trap block in slot 0, so a speculative path through it lands nowhere harmful.
@@ -25,7 +27,8 @@ tables are as fast as LLVM's unprotected ones or faster (case_expression 521 ms,
 and run everywhere (2026-11-10).
 **How to apply:** a change to switch lowering, block layout or the hardening order must keep the table pass after the
 optimiser (nothing may fold the table or the mask away). `tests/codegen/check-jump-table-bounds.sh` checks x86's
-object for no LLVM tables and a masked table jump; the cross-codegen lane runs it on the other targets under qemu.
+object for no LLVM tables and a masked table jump; the cross-codegen lane's program (`cross-codegen.sh`) jumps through
+one on every other target, run under qemu where it can be, with a value only a 64-bit check refuses.
 Todo in the file: relative (4-byte) entries instead of absolute ones.
 
 `check-jump-table-bounds.sh` counts our tables in `pick` alone, allowing up to 6 instructions between the `sbb` and

@@ -13,7 +13,7 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   `SomeType::constant.field` from another module was invalid ir. Any new path that reads `sym->LlvmInfo->Alloca` needs
   the same `dyn_cast<GlobalVariable>` check.
 - **A function body is emitted from its own module's walk**, an instantiation's from its template's
-  (`_CodeGenGnSubstitutions`, with the owner's context), so "the current module" is always `ctx->Module`. Declare
+  (`_CodeGenInstances`, with the owner's context), so "the current module" is always `ctx->Module`. Declare
   helpers, intrinsics and mirrored globals there. `GetEmissionModule` (the insert point's module) covered the time
   when it was not, and was removed 2026-11-10; subroutine and coroutine `Stage11_CodeGen` raise an Ice if a body's
   function is in another module.

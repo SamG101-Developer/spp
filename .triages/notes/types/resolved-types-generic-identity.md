@@ -16,7 +16,7 @@ param was also `T` meant the callee's (a hygiene bug), and instances were keyed 
   `FindTypeSymbol`/`FindVarSymbol` honour a stamp via `Scope::Canon`/`CanonVar`: a param maps to this scope's binding
   with the matching id, a closed class to itself, an open instance is re-keyed from this scope.
 - **Instance identity:** `Scope::InstanceIdentityKey(args)` -> `template->Instances[key]`, with `InstanceOf` and
-  `ArgsId` on the instance. Function instances use `GenericSubstitution::ArgsId`.
+  `ArgsId` on the instance. Function instances are filed the same way (`InstanceList`).
 - **A binding's `FqName` is what it is bound to** (else its `GenericVal`); `BoundName` was folded into it.
 - `TypeEq`'s spelling match (unbound `T` == bound `T`) is **gone**; `drop(buffer)` in iterator.spp is the canary.
 

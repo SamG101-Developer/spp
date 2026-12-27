@@ -6,6 +6,7 @@ module spp.analyse.utils.monomorphization;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
@@ -405,7 +406,7 @@ namespace spp::analyse::utils::monomorphization {
   /// get too large.
   static auto EnforceFnInstantiationBounded(
     FunctionPrototypeAst const &tmpl,
-    Opt<FunctionPrototypeAst::GenericSubstitution const&> requested_by,
+    Opt<scopes::FnInstance const&> requested_by,
     const TypeId args_id) -> std::size_t;
 
   /// A generic alias's target under "args_id", spelled and
@@ -1084,7 +1085,7 @@ auto spp::analyse::utils::monomorphization::SpelledSizeOf(
 /// [CHECKED]
 auto spp::analyse::utils::monomorphization::EnforceFnInstantiationBounded(
   FunctionPrototypeAst const &tmpl,
-  Opt<FunctionPrototypeAst::GenericSubstitution const&> requested_by,
+  Opt<scopes::FnInstance const&> requested_by,
   const TypeId args_id) -> std::size_t {
   // Walk up the request chain until we reach an instance of
   // the same template, and take its depth (+1 for this
@@ -1093,7 +1094,7 @@ auto spp::analyse::utils::monomorphization::EnforceFnInstantiationBounded(
   // "f" now has a depth of 2 (moved through entire chain).
   auto depth = 1uz;
   for (auto r = ToPtr(requested_by); r != nullptr; r = r->RequestedBy) {
-    if (r->Proto->GetNonGnImpl() == &tmpl) {
+    if (r->Template == &tmpl) {
       depth = r->Depth + 1;
       break;
     }
@@ -1237,7 +1238,7 @@ auto spp::analyse::utils::monomorphization::MonomorphiseToFixedPoint(
   while (_Cursor < _Pending.size()) {
     const auto fn_template = _Pending[_Cursor++];
     _Queued.erase(fn_template);
-    fn_template->AnalysePendingGnSubstitutions(sm, meta);
+    fn_template->AnalysePendingInstances(sm, meta);
   }
   ClearInstantiations();
 }
@@ -1407,9 +1408,8 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   new_cls_sym->InstanceOf = old_cls_sym.get();
   new_cls_sym->Id = args_id;
   new_cls_sym->IsConcrete = scopes::IsConcreteTypeId(args_id);
-  if (const auto tmpl = scopes::HeaderOf(args_id).Symbol(); tmpl != nullptr) {
-    tmpl->Instances[scopes::BareOf(args_id)] = new_cls_sym.get();
-  }
+  auto &made = sm.Tree().Instances.Of(*old_cls_sym).Add(scopes::BareOf(args_id));
+  made.Symbol = new_cls_sym.get();
   new_cls_scope_ptr->LinkedTypeSymbol = new_cls_sym;
 
   /** ALIAS LOGIC **/
@@ -1425,6 +1425,11 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // 2. Attach the instantiation to the scope tree.
   AttachInstanceScope(std::move(new_cls_scope), new_cls_sym, std::move(new_alias));
 
+  // An alias has no layout but its target's, so it shares the record of it, as one that is no template does ("LinkTo").
+  if (new_cls_sym->Alias != nullptr) {
+    new_cls_sym->LlvmInfo = new_cls_sym->AliasTarget(*sm.CurrentScope, false)->LlvmInfo;
+  }
+
   // Run the sup scope attachment logic if we are at the stage
   // where that is applicable.
   if (meta.CurrentStage >= CompilerStage::kAttachSupScopes) {
@@ -1433,15 +1438,13 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
 
   /** AST LOGIC **/
 
-  // Register the instantiation's own ast against the template.
+  // Give the instantiation its own ast.
   // Its parameter list is emptied, which is what marks it as
   // an instantiation rather than the template it was cloned from.
   auto new_ast = AstClone(AstAs<ClassPrototypeAst>(old_cls_scope->AstNode));
   new_ast->SetAstScope(*new_cls_scope_ptr);
   new_ast->GnParamGroup->Params.clear();
-  const auto new_ast_ptr = new_ast.get();
-  old_cls_sym->Type->AddGnSubstitution(
-    {.InstanceScope = new_cls_scope_ptr, .Proto = std::move(new_ast)});
+  made.Proto = std::move(new_ast);
 
   /** GENERIC INJECTION LOGIC **/
 
@@ -1460,7 +1463,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   ReadVarSymbolTypes(*new_cls_scope_ptr, tm, meta, Nullopt, true);
 
   if (meta.CurrentStage >= CompilerStage::kResolveDeclarations) {
-    for (const auto attr : new_ast_ptr->Impl->Members
+    for (const auto attr : made.Proto->Impl->Members
          | genex::views::ptr
          | genex::views::cast_dynamic<ClassAttributeAst*>) {
       attr->Stage7_AnalyseSemantics(tm, meta);
@@ -1589,25 +1592,24 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
 
   // If we have already filed a substitution for the parsed
   // args id, return/reuse that cached prototype/scope.
-  if (const auto existing = fn_proto.FindGnSubstitution(id); existing != nullptr) {
+  auto &instances = sm.Tree().Instances.Of(fn_proto);
+  if (auto const *const existing = instances.Find(id); existing != nullptr) {
     return {existing->Proto.get(), existing->OwnedScope.get()};
   }
 
   // Run the recursion checks to ensure we aren't heading
   // towards an infinite depth or generic expansion in
   // analysis (compiler OOM).
-  const auto requested_by = FunctionPrototypeAst::AnalysingGnSubstitution();
+  const auto requested_by = FunctionPrototypeAst::AnalysingInstance();
   const auto depth = EnforceFnInstantiationBounded(
     fn_proto, FromPtr(requested_by), id);
 
   // Clone the function prototype's signature (not body),
-  // set the non generic pointer, and detach the llvm
-  // slot (sets it to nullptr).
+  // and detach the llvm slot (sets it to nullptr).
   spp::utils::stats::Bump(spp::utils::stats::Counter::FnInstancesMade);
   const auto _borrow_guard = MetaGuard(meta);
   meta.AllowBorrowedTypeArgs = true;
   auto new_fn_proto = fn_proto.CloneSignature();
-  new_fn_proto->SetNonGnImpl(fn_proto);
   new_fn_proto->DetachLlvmFnSlot();
 
   // Create the new function scope for the generic implementation.
@@ -1696,17 +1698,15 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   // File the substitution against the base function, built but
   // not required: nothing is filed until the whole signature has
   // been substituted, so a failure part way leaves no trace.
-  auto &sub = fn_proto.AddGnSubstitution(FunctionPrototypeAst::GenericSubstitution{
-    .OwnedScope = std::move(new_fn_scope_owned),
-    .Proto = std::move(new_fn_proto),
-    .IsConcrete = is_concrete,
-    .IsBodyAnalysed = false,
-    .ArgsId = id,
-    .IsRequired = false,
-    .RequestedBy = requested_by,
-    .Depth = depth
-  });
-  return {sub.Proto.get(), new_fn_scope};
+  auto &made = instances.Add(id);
+  made.OwnedScope = std::move(new_fn_scope_owned);
+  made.Proto = std::move(new_fn_proto);
+  made.Template = &fn_proto;
+  made.IsConcrete = is_concrete;
+  made.RequestedBy = requested_by;
+  made.Depth = depth;
+  made.Proto->SetInstance(made);
+  return {made.Proto.get(), new_fn_scope};
 }
 
 auto spp::analyse::utils::monomorphization::RequireFnInstance(
@@ -1723,7 +1723,7 @@ auto spp::analyse::utils::monomorphization::RequireFnInstance(
   // whole of what a call site would reach.
   const auto instance = get<0>(FindOrMakeFnInstance(
     fn_proto, fn_scope, args_id, Nullopt, sm, meta));
-  instance->RequireGnSubstitution(at);
+  instance->RequireInstance(at);
   return instance;
 }
 
@@ -1735,8 +1735,8 @@ auto spp::analyse::utils::monomorphization::FindRequiredFnInstance(
   // "FindOrMakeFnInstance" decides it.
   const auto id = CallArgsId(fn_proto, args_id, Nullopt, Nullopt);
   if (id == nullptr) { return &fn_proto; }
-  auto const *const sub = fn_proto.FindGnSubstitution(id);
-  return sub != nullptr and sub->IsRequired ? sub->Proto.get() : nullptr;
+  auto const *const made = fn_proto.Instances != nullptr ? fn_proto.Instances->Find(id) : nullptr;
+  return made != nullptr and made->IsRequired ? made->Proto.get() : nullptr;
 }
 
 auto spp::analyse::utils::monomorphization::EnqueueInstantiation(

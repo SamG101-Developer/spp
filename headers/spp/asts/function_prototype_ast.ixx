@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.function_prototype_ast;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.analyse_ahead;
 import spp.analyse.utils.annotation_utils;
@@ -175,7 +176,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   ///
   /// An instantiation minted after that walk carries no stamp
   /// of its own, so the answer is taken from the template it
-  /// substitutes (see "GetNonGnImpl") - the template is
+  /// substitutes (see "Template") - the template is
   /// what a substitution is registered against, and its
   /// module owns the pair. Without this, an instantiation
   /// first needed halfway through some other module's code
@@ -189,76 +190,24 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   SPP_ATTR_NODISCARD SPP_ATTR_COLD auto PrintSignature(Str const &owner) const -> Str;
 
-  /// One generic instantiation of this prototype: the scope it lives in and the substituted prototype itself, found
-  /// again by the identity of the arguments it was built from ("ArgsId") - without which every resolution of the same
-  /// call would mint a fresh, indistinguishable substitution, and the declaration generated for one would not be
-  /// findable from another.
-  struct GenericSubstitution {
-    /// A copy of the mock "sup" block's scope, which every symbol this
-    /// instantiation bound is in. "Proto"'s own scope is the one inside it.
-    Unique<Scope> OwnedScope;
-    Unique<FunctionPrototypeAst> Proto;
-    bool IsConcrete = false;
-    bool IsBodyAnalysed = false;
+  /// For a template, its instantiations by the identity of their arguments, in
+  /// the compile's store ("InstanceStore::Of"). A clone has none.
+  analyse::scopes::InstanceList<analyse::scopes::FnInstance> *Instances = nullptr;
 
-    /// The identity of the arguments ("Scope::ArgsIdOf"),
-    /// which is what finds this instantiation again: "f[T=T]" called
-    /// from two generic contexts is two instantiations, one per "T".
-    TypeId ArgsId;
+  /// Make this the prototype of "made".
+  auto SetInstance(analyse::scopes::FnInstance &made) -> void;
 
-    /// Whether a call has been resolved to it. A substitution is
-    /// built to check a call against one overload before it is
-    /// known which overload the call makes; one no call chose is
-    /// kept (it is found again for the same arguments, and what
-    /// its analysis registered may point into its scope) but is
-    /// never analysed, declared or emitted.
-    bool IsRequired = false;
-
-    /// The instantiation whose body asked for it; null for code
-    /// no instantiation made.
-    GenericSubstitution const *RequestedBy = nullptr;
-
-    /// Where the call that first required it is; null when it was required
-    /// other than by a call.
-    Shared<Ast const> RequiredAt;
-
-    /// How many instantiations of its template its request passed
-    /// through, itself included: "f[T]" asking for "f[Vec[T]]" is
-    /// one deeper, however much else ran between them.
-    std::size_t Depth = 1;
-
-    /// The outermost instantiation whose request reaches this one through calls
-    /// ("RequestedBy" while it was "RequiredAt" a call): its call is the one
-    /// written by whoever asked for it all.
-    SPP_ATTR_NODISCARD auto OutermostRequest() const -> GenericSubstitution const*;
-  };
-
-  /// File a built substitution against this prototype, not yet
-  /// required ("GenericSubstitution::IsRequired").
-  auto AddGnSubstitution(
-    GenericSubstitution &&sub)
-    -> GenericSubstitution&;
-
-  /// Mark this prototype required when it is a substitution of a generic function ("GenericSubstitution::IsRequired"),
+  /// Mark this prototype required when it is an instance of a generic function ("FnInstance::IsRequired"),
   /// and queue its template for the monomorphisation stage the first time. Called on whatever a call resolved to:
-  /// nothing for a prototype that is no substitution.
-  auto RequireGnSubstitution(Opt<Ast const&> at = Nullopt) const -> void;
-
-  /// Find the substitution of this prototype whose arguments have
-  /// this identity ("GenericSubstitution::ArgsId"), required
-  /// or not, or nullptr if there is not one yet. Reusing the match
-  /// keeps a call site and the Stage10 declaration walk pointing at
-  /// a single prototype object for a given instantiation.
-  SPP_ATTR_NODISCARD auto FindGnSubstitution(
-    TypeId args_id)
-    -> GenericSubstitution*;
+  /// nothing for a prototype that is no instance.
+  auto RequireInstance(Opt<Ast const&> at = Nullopt) const -> void;
 
   /// Analyse the bodies of every instantiation registered
   /// against this prototype that has not been analysed yet.
   /// The scope manager is used for its global scope only -
   /// each instantiation is analysed through a manager rooted
   /// at its own scope.
-  auto AnalysePendingGnSubstitutions(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  auto AnalysePendingInstances(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Analyse this prototype now, if stage 7 has not reached it
   /// yet: a comp-time fold run in stage 7 ("[x; f()]", "A[f()]")
@@ -273,20 +222,19 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   static auto AnalysePendingDefaults(ScopeManager &sm) -> void;
   static auto ClearPendingDefaults() -> void;
 
-  auto SetNonGnImpl(FunctionPrototypeAst &impl) -> void;
-
-  SPP_ATTR_NODISCARD auto GetNonGnImpl() const -> FunctionPrototypeAst*;
+  /// The prototype this is an instance of, or itself.
+  SPP_ATTR_NODISCARD auto Template() const -> FunctionPrototypeAst*;
 
   /// The facts of its body, once stage 7 has run
   /// ("CompilerMetaData::Facts").
   SPP_ATTR_NODISCARD auto Facts() const -> BodyFacts*;
 
   /// The instantiation whose body is being analysed
-  /// ("AnalysePendingGnSubstitutions"), which is what requests
+  /// ("AnalysePendingInstances"), which is what requests
   /// any instantiation made meanwhile; null for none. Instances
   /// are drained from a queue, not nested on the stack, so this
   /// is how a chain of them is followed ("RequestedBy").
-  SPP_ATTR_NODISCARD static auto AnalysingGnSubstitution() -> GenericSubstitution const*;
+  SPP_ATTR_NODISCARD static auto AnalysingInstance() -> analyse::scopes::FnInstance const*;
 
   auto MarkAsAnnotation(AnnotationAst &definition) -> void;
 
@@ -349,20 +297,8 @@ protected:
   /// there can be any ("_CanHaveInstances"). Null otherwise, and for a builtin, whose body is not written in S++.
   Unique<FunctionImplementationAst> _WrittenImpl;
 
-  /// Using a list because there are times that the collection
-  /// is iterated whilst being appended to.
-  std::list<GenericSubstitution> _GnSubstitutions;
-
-  /// The substitutions by the identity of their arguments
-  /// ("GenericSubstitution::ArgsId"), into "_GnSubstitutions",
-  /// whose elements a list never moves.
-  Map<TypeId, GenericSubstitution*> _GnSubstitutionsById;
-
-  /// On an instantiation, its own record in its template's
-  /// "_GnSubstitutions"; null on anything else.
-  GenericSubstitution *_OwnGnSubstitution = nullptr;
-
-  FunctionPrototypeAst *_NonGnImpl;
+  /// On an instantiation, its own record; null on anything else.
+  analyse::scopes::FnInstance *_Instance = nullptr;
 
   /// What analysis worked out about the signature (its parameters,
   /// from stage 5) and the body. A clone starts with none.
@@ -422,7 +358,7 @@ protected:
   /// Both exits from "Stage11_CodeGen" run this, because a
   /// template emits nothing of its own but is exactly where
   /// the instantiations that do are registered.
-  auto _CodeGenGnSubstitutions(
+  auto _CodeGenInstances(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   /// The scope this declaration opened ("GetAstScope").

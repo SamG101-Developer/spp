@@ -71,7 +71,7 @@ namespace spp::analyse::utils::dyn_dispatch {
 
 auto spp::analyse::utils::dyn_dispatch::TemplateOf(FunctionPrototypeAst const &proto) -> FunctionPrototypeAst const* {
   auto const *tmpl = &proto;
-  while (tmpl->GetNonGnImpl() != nullptr and tmpl->GetNonGnImpl() != tmpl) { tmpl = tmpl->GetNonGnImpl(); }
+  while (tmpl->Template() != tmpl) { tmpl = tmpl->Template(); }
   return tmpl;
 }
 

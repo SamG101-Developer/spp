@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.scopes.scope_tree;
+import spp.analyse.scopes.instances;
 import spp.utils.types;
 import std;
 
@@ -16,6 +17,10 @@ use(spp::analyse::scopes, struct TypeSymbol);
 /// caches elsewhere that are keyed by its scopes are cleared, and
 /// then its scopes are freed.
 SPP_EXP_CLS struct spp::analyse::scopes::ScopeTree {
+  /// Every generic instance made. First, so it is freed last: scopes in the
+  /// tree point into the instances' prototypes.
+  InstanceStore Instances;
+
   /// The root of the tree, which records this tree as its own
   /// ("Scope::Tree").
   Shared<Scope> Global;

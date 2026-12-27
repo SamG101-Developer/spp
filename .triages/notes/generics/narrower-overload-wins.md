@@ -8,7 +8,7 @@ Since 2026-11-27 overloads and `sup` blocks that differ only by their constraint
 one relation, "within": A is within B when A's pattern binds B's and B's constraints hold for what they are bound to.
 A generic meets the constraints it declares (`UnmetConstraint`), so `[T: A and B]` is within `[T: A]`, and
 `sup Foo[S32]` is within `sup [T] Foo[T]`. The relation is `scopes::UnifyTypeIds(..., check_constraints=true)`, read
-on the templates (`Scope::NonGnScope`, `GetNonGnImpl`):
+on the templates (`Scope::NonGnScope`, `Template`):
 
 - `sup_blocks::IsWithin(a, b, bindings)`: block patterns, a block's head plus its super class when both are `ext`
   blocks, unified in one pass (a pack of the two). `sup_blocks::BlockBinding(a, b)` is the same unification without

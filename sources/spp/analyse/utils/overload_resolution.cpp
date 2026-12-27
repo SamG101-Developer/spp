@@ -1279,7 +1279,7 @@ auto spp::analyse::utils::overload_resolution::NarrowByReturnType(
 auto spp::analyse::utils::overload_resolution::ArityLooseness(
   FunctionPrototypeAst const &proto)
   -> std::uint8_t {
-  auto const *const tmpl = proto.GetNonGnImpl();
+  auto const *const tmpl = proto.Template();
   auto const *const variadic = tmpl->FnParamGroup->GetVariadicParam();
   if (variadic == nullptr) { return 0; }
   auto const *const pack = tmpl->GnParamGroup->GetVariadicParam();
@@ -1827,7 +1827,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   // Only now is it known which overload the call makes, so only
   // now is its instantiation required; the other candidates' were
   // built just to check the call against.
-  pass_overloads[0].Proto->RequireGnSubstitution(FromPtr(fn_call.Source.OriginalExpr));
+  pass_overloads[0].Proto->RequireInstance(FromPtr(fn_call.Source.OriginalExpr));
   pass_overloads[0].HasReceiver = has_receiver;
 
   return {std::move(pass_overloads[0]), candidates.IndirectFnType};

@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.scopes.symbols;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.memory_state;
@@ -739,8 +740,9 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   TypeSymbol *InstanceOf = nullptr;
   TypeId Id = nullptr;
 
-  /// For a template, its instantiations by identity.
-  Map<TypeId, TypeSymbol*> Instances;
+  /// For a template, its instantiations by identity, in the compile's store
+  /// ("InstanceStore::Of"). Not copied with the symbol.
+  InstanceList<ClsInstance> *Instances = nullptr;
 
   /// For a generic symbol, the constraints that are used on that
   /// generic, so they can be re-pulled for inference validation.

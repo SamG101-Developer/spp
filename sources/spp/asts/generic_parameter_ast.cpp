@@ -116,7 +116,7 @@ auto spp::asts::FindRuntimePart(
     if (not IsFuncCall(part)) { return false; }
     auto const *const call = part.As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>();
     auto const *const proto = call->ResolvedProto(meta);
-    if (proto != nullptr and proto->GetNonGnImpl()->TokCmp == nullptr) { found = &part; }
+    if (proto != nullptr and proto->Template()->TokCmp == nullptr) { found = &part; }
 
     // The walk reads a call's arguments as written, which hold no
     // results: what it passes is asked here ("id(rt())").

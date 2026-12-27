@@ -50,3 +50,4 @@
 - [LLVM large aggregate values crash](llvm-large-aggregate-values-crash.md) — >= 65536-element first-class load/store/arg segfaults llc; spp emits arrays as SSA values
 - [Comp args kept](comp-time-intrinsic-comp-args-kept.md) — CompTimeCtx::GnCompArgs unused but kept for future builtins; not dead code
 - [IR value names](ir-value-names.md) — name every Name-taking LLVM call, plain literal, no uid; void results excepted; locals discarded unless --emit-ir
+- [Alias instances share the layout record](alias-instances-share-the-layout-record.md) — alias symbols hold the target's LlvmInfo; direct LlvmType reads ICE on an unfilled one

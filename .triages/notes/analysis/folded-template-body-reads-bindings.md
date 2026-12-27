@@ -5,7 +5,7 @@ updated: 2026-11-17
 ---
 
 `PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime` runs `fn_proto->Impl` where `fn_proto` is
-`GetNonGnImpl()`, the template. A call inside that body was analysed in the template's scope, so its `SelfId` and type
+`Template()`, the template. A call inside that body was analysed in the template's scope, so its `SelfId` and type
 arguments are in the template's terms: `Self::zero()` in `sup [cmp w: U32] SizedFloatingPoint[w]` names
 `SizedFloatingPoint[w]`, whose `w` has no value, and a builtin reading the width (`SizedNumericLiteralTypeName`) ICEd
 ("no numeric bounds for this type", open-bugs #64). Since 2026-11-17 the folding call unifies the template's `Self`
