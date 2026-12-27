@@ -1,7 +1,7 @@
 ---
 name: memory-state-outside-flows
 description: "Where a symbol's memory state lives: the body's flow in Stage 8 (a cmp statement's value is a body of its own), the symbol's own MemInfo (its state as declared) everywhere else"
-updated: 2026-11-29
+updated: 2026-12-27
 ---
 
 A symbol's memory state lives in one of two places. While Stage 8 walks a function or closure body, a `cmp`
@@ -27,8 +27,8 @@ set `LoansOf` used to hand back hid them, and is gone. A new expression checked 
 Closure parameters and captures used to be initialised with no flow: `closure-outer`'s parent is the module, not the
 enclosing function, and the parameter/capture group was checked before the closure's `BodyFlow` existed. The group's
 Stage 8 now stops after entering `closure-outer`; `CheckOwnSymbolsMemory` runs inside the closure's flow. The captures'
-effects on the enclosing body go through `CurrentLambdaOuterScope`, so they reach the enclosing function's flow either
-way.
+effects on the enclosing body go through the outer scope it is handed (`CaptureGroup::CheckMemory`), so they reach the
+enclosing function's flow either way.
 
 **Why:** two storage modes meant every state operation had two implementations; most of them only ever ran one way.
 

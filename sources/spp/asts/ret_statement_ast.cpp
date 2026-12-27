@@ -20,7 +20,6 @@ import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_resolution;
 import spp.asts.expression_ast;
-import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;
 import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
@@ -113,9 +112,6 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
 
     // For case conditions, we need an assignment target in case of variants.
     meta.AssignmentTargetType = ret_target;
-    meta.AssignmentTarget = meta.AssignmentTargetType
-      ? IdentifierAst::FromType(*meta.AssignmentTargetType)
-      : nullptr;
     SPP_RETURN_TYPE_OVERLOAD_HELPER(Expr.get()) {
       meta.ReturnTypeOverloadResolverType = meta.AssignmentTargetType != nullptr
         ? MakeShared<TypeRef>(
@@ -220,9 +216,6 @@ auto spp::asts::RetStatementAst::EmitReturn(
   auto llvm_ret_val = static_cast<llvm::Value*>(nullptr);
   if (expr.has_value()) {
     meta.AssignmentTargetType = ret_type;
-    if (meta.AssignmentTarget == nullptr) {
-      meta.AssignmentTarget = MakeShared<IdentifierAst>(site.PosStart(), "$ret");
-    }
     llvm_ret_val = expr->Stage11_CodeGen(sm, meta, ctx);
   }
 

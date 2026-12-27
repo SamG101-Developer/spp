@@ -77,10 +77,31 @@ SPP_EXP_CLS struct
   auto CheckMemory(
     bool drops_bindings, ScopeManager &sm, CompilerMetaData &meta) -> Checked;
 
+  /// What the "case" gives each of its branches to generate into.
+  struct Target {
+    /// The end of the "case", which each branch reaching its own end
+    /// jumps to.
+    llvm::BasicBlock *End = nullptr;
+
+    /// Where each branch puts its value. Null when there is none.
+    llvm::PHINode *Phi = nullptr;
+
+    /// The type the "case" yields, which a branch's value is coerced
+    /// into (a member into its variant, a named function into its
+    /// function value). None when it yields nothing.
+    Opt<TypeRef const&> Type;
+
+    /// The slot of the temporary the "case" is over and its type, when
+    /// a branch or the fall-through keeps it: one keeping it, not
+    /// taking it, drops it at its end.
+    llvm::Value *Temporary = nullptr;
+    Opt<TypeRef const&> TemporaryType;
+  };
+
   /// Code generation, called by the "case" alone: "plan" is its plan,
   /// and "tests" what this branch's patterns test.
   auto CodeGen(
-    MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm,
+    MatchPlan const &plan, BranchPlan const &tests, Target const &target, ScopeManager &sm,
     CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   /// Compile-time evaluation, called by the "case" alone: the body's

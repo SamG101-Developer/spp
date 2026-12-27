@@ -155,7 +155,7 @@ auto spp::analyse::utils::case_utils::JoinBranches(
   // A branch that diverges ("ret" from a branch) passes no value
   // back to the binding, so it is no value for the others to agree
   // with. An error points at a branch's final member.
-  auto join = type_join::TypeJoin(meta.AssignmentTargetType, FromPtr(sm.CurrentScope), FromPtr(meta.AssignmentTarget.get()));
+  auto join = type_join::TypeJoin(meta.AssignmentTargetType, FromPtr(sm.CurrentScope));
   for (auto const &branch : branches) {
     auto const *const final_member = branch->Body->FinalMember();
     join.Give(

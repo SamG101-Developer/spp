@@ -209,15 +209,14 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
 /// [CHECKED]
 auto spp::asts::AssignmentStatementAst::_BindTarget(
   const std::size_t i, ScopeManager &sm, CompilerMetaData &meta) const -> void {
-  // Set the assignment target and its type onto the meta context, allowing the
-  // asts to look back into what target it's being set into.
-  meta.AssignmentTarget = AstCloneShared(Lhs[i]->To<IdentifierAst>());
+  // The type assigned into goes onto the meta context, for the value to be
+  // analysed against.
   meta.AssignmentTargetType = Lhs[i]->InferType(sm, meta);
 
   // A borrow binding given a borrow through a "GenOnce" frame ("a = v[mut i]")
   // keeps the frame as long as itself.
-  auto const *const target = meta.AssignmentTarget != nullptr
-    ? sm.CurrentScope->FindVarSymbolOutermost(*meta.AssignmentTarget).first : nullptr;
+  auto const *const name = Lhs[i]->To<IdentifierAst>();
+  auto const *const target = name != nullptr ? sm.CurrentScope->FindVarSymbolOutermost(*name).first : nullptr;
   meta.FrameHome = target != nullptr and target->IsBorrow() ? target->ScopeDefinedIn : nullptr;
 }
 

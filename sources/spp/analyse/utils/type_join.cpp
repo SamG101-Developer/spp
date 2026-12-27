@@ -25,8 +25,8 @@ use_alias(spp::asts::meta, CompilerMetaData);
 
 SPP_MOD_BEGIN
 spp::analyse::utils::type_join::TypeJoin::TypeJoin(
-  Shared<TypeAst> target, Opt<Scope const&> target_scope, Opt<Ast const&> target_site) :
-  _Target{.Site = ToPtr(target_site), .Type = std::move(target), .TypeScope = ToPtr(target_scope)} {
+  Shared<TypeAst> target, Opt<Scope const&> target_scope) :
+  _Target{.Type = std::move(target), .TypeScope = ToPtr(target_scope)} {
 }
 
 auto spp::analyse::utils::type_join::AgreedType::GivesValue(
@@ -96,13 +96,13 @@ auto spp::analyse::utils::type_join::TypeJoin::Solve() const
       .Diverges = every_value_diverges};
   };
 
-  // Every other value goes into it. A "!" value fits any type.
-  if (every_value_diverges) { return settle(); }
+  // Every other value goes into it. A "!" value fits any type,
+  // and the target is only agreed on when they all do.
+  if (every_value_diverges or fits_target) { return settle(); }
   for (auto const &v : valued) {
     if (v.Site == agreed.Site and v.Type == agreed.Type) { continue; }
     if (type_compare::Assignable(ref_of(agreed), ref_of(v), *agreed.TypeScope, *v.TypeScope)) { continue; }
-    auto const &expected_at = agreed.Site != nullptr ? *agreed.Site : *v.Site;
-    Raise<SppTypeMismatchError>(ERR_ARGS(expected_at, *agreed.Type, *v.Site, *v.Type));
+    Raise<SppTypeMismatchError>(ERR_ARGS(*agreed.Site, *agreed.Type, *v.Site, *v.Type));
   }
   return settle();
 }

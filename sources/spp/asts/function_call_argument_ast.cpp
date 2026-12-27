@@ -43,9 +43,7 @@ namespace spp::asts {
     /// nothing is saved when no target is set.
     struct WithoutCallersTarget {
       explicit WithoutCallersTarget(CompilerMetaData &meta) {
-        if (meta.AssignmentTarget == nullptr
-          and meta.AssignmentTargetType == nullptr
-          and meta.LlvmAssignmentTarget == nullptr) { return; }
+        if (meta.AssignmentTargetType == nullptr and meta.LlvmAssignmentTarget == nullptr) { return; }
         _Guard.emplace(meta);
         meta.ClearAssignmentTarget();
         meta.LlvmAssignmentTarget = nullptr;

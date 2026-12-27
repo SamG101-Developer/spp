@@ -110,8 +110,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   // The loop's "exit"s, and its "else" once there is one, agree on
   // one type as a "case"'s branches do: onto what the loop is
   // assigned to, if anything ("type_join::TypeJoin").
-  auto join = type_join::TypeJoin(
-    meta.AssignmentTargetType, FromPtr(sm.CurrentScope), FromPtr(meta.AssignmentTarget.get()));
+  auto join = type_join::TypeJoin(meta.AssignmentTargetType, FromPtr(sm.CurrentScope));
 
   // Set the loop level information into the "meta" object.
   {
@@ -524,7 +523,6 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
     ctx.Builder.SetInsertPoint(loop_body_bb);
     {
       const auto _meta_guard = MetaGuard(meta);
-      meta.AssignmentTarget = nullptr;
       meta.LlvmAssignmentTarget = nullptr;
       Body->Stage11_CodeGen(sm, meta, ctx);
     }

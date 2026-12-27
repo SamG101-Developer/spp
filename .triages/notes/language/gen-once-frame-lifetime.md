@@ -1,7 +1,7 @@
 ---
 name: gen-once-frame-lifetime
 description: "A GenOnce frame lives in the caller: a by-value yield finishes it at the statement's end, a borrowed one at the end of the scope holding the borrow; scoped-resource coroutines work"
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 A `GenOnce` is a `retcon.once` coroutine whose frame is in the caller's stack (N14.16, done 2026-12-22). An
@@ -18,7 +18,7 @@ finishes:
 
 Where the frame is declared (`_MakeOnceFrame`): with the statement's temporaries (`Scope::TemporaryHome`), except a
 frame yielding a borrow made for the value assigned to a borrow binding, which is declared in that binding's scope
-(`CompilerMetaData::FrameHome`, set with `AssignmentTarget` and cleared with it). So `a = v[mut i]` in a branch, with
+(`CompilerMetaData::FrameHome`, set with `AssignmentTargetType`, cleared with it). So `a = v[mut i]` in a branch, with
 `a` outside it, keeps the frame (and the forward frame under it) to `a`'s scope's end. A `let` sets no home: whether
 its binding is a borrow is known only after its value is, and lifting a receiver's frame past a pattern binding
 (`let n = case r of { is Fail(e) { e.id() } }`) outlives what it borrows (E76). So `let r = case c { v[mut 0] } ...`

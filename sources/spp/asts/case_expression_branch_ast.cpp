@@ -179,7 +179,7 @@ auto spp::asts::CaseExpressionBranchAst::CheckMemory(
 }
 
 auto spp::asts::CaseExpressionBranchAst::CodeGen(
-  MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm,
+  MatchPlan const &plan, BranchPlan const &tests, Target const &target, ScopeManager &sm,
   CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void {
   IMPORT_UTILS;
   // Generate the branch architecture. Start by defining blocks
@@ -217,8 +217,8 @@ auto spp::asts::CaseExpressionBranchAst::CodeGen(
   // A temporary subject this branch keeps is held from where its patterns matched: a way out of its guard ("?")
   // drops it with the other temporaries, as a way out of its body does.
   const auto temporaries = codegen::TemporaryDepth(ctx);
-  const auto keeps_temporary = drops.KeepsTemporary and meta.LlvmCaseTemporary != nullptr;
-  if (keeps_temporary) { codegen::PushTemporary(meta.LlvmCaseTemporary, *meta.LlvmCaseTemporaryType, {}, ctx); }
+  const auto keeps_temporary = drops.KeepsTemporary and target.Temporary != nullptr;
+  if (keeps_temporary) { codegen::PushTemporary(target.Temporary, *target.TemporaryType, {}, ctx); }
 
   if (Guard) {
     // The guard is user-written and may assume the pattern
@@ -267,19 +267,18 @@ auto spp::asts::CaseExpressionBranchAst::CodeGen(
   // the target's type asks for, one branch at a time, as each
   // branch may name a different one. The "case" sets the type
   // only when it yields a value, assigned or not ("f(case ..)").
-  if (meta.LlvmCaseResultType != nullptr and llvm_val != nullptr) {
+  if (target.Type.has_value() and llvm_val != nullptr) {
     const auto body_ref = Body->InferTypeRef(sm, meta);
     llvm_val = codegen::CoerceToSlot(
-      llvm_val, *meta.LlvmCaseResultType, body_ref, sm, "case.branch.variant", ctx);
+      llvm_val, *target.Type, body_ref, sm, "case.branch.variant", ctx);
   }
 
   // A body that never finishes has no value to hand on, and
   // no edge back to the "case"'s end.
   const auto body_is_never = Body->Diverges(sm, meta);
 
-  // Add the value generated from the branch's body into the PHI
-  // node of the "meta" context. This will then be pulled by the
-  // parent "case" AST. Given the branch doesn't terminate (return),
+  // Add the value generated from the branch's body into the
+  // "case"'s PHI node. Given the branch doesn't terminate (return),
   // we branch back to the "end" block of the "case" expression.
   if (not incoming_bb->hasTerminator() and body_is_never) {
     ctx.Builder.CreateUnreachable();
@@ -291,11 +290,11 @@ auto spp::asts::CaseExpressionBranchAst::CodeGen(
     codegen::EmitOuterDrops(drops.End, *this, sm, meta, ctx);
 
     // A body ending in a statement is "Void": its edge carries the one "Void" value.
-    if (meta.LlvmPhi != nullptr) {
-      meta.LlvmPhi->addIncoming(
+    if (target.Phi != nullptr) {
+      target.Phi->addIncoming(
         llvm_val != nullptr ? llvm_val : codegen::VoidStructValue(ctx), ctx.Builder.GetInsertBlock());
     }
-    ctx.Builder.CreateBr(meta.LlvmEndBB);
+    ctx.Builder.CreateBr(target.End);
   }
 
   // Set the current point to the "next" zone, so that the next

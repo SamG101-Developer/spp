@@ -29,6 +29,7 @@ import spp.lex.tokens;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableKind);
@@ -108,8 +109,8 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+auto spp::asts::ClosureExpressionCaptureGroupAst::CheckMemory(
+  Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Any borrowed captures need pinning and marking as extended
   // borrows.
@@ -119,16 +120,16 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
   // function with what it borrows: refused when the return type can keep it.
   auto const *const ret_target = meta.Value != nullptr and meta.Value->Leaves ? meta.Value->Into : nullptr;
   auto const *const ret_type = ret_target != nullptr and meta.EnclosingFnRetType != nullptr
-    ? TypeRef::Of(*meta.EnclosingFnRetType, *meta.CurrentLambdaOuterScope).Symbol
+    ? TypeRef::Of(*meta.EnclosingFnRetType, outer).Symbol
     : nullptr;
   const auto leaves_fn = ret_type != nullptr and ret_type->CanHoldBorrows();
 
   // What holds the closure: whatever its value is assigned into, the closure itself or the result of a call it is
   // passed to. A result whose type cannot hold a borrow ("Str", "Res[S32, E]") is not keeping the closure; only the
   // call held it, while it ran ("call_loans").
-  const auto holder_type = ass_sym != nullptr ? ass_sym->TypeRefIn(*meta.CurrentLambdaOuterScope).Symbol : nullptr;
+  const auto holder_type = ass_sym != nullptr ? ass_sym->TypeRefIn(outer).Symbol : nullptr;
   const auto holder_keeps = ass_sym != nullptr and (holder_type == nullptr or holder_type->CanHoldBorrows());
-  auto &outer_loans = memory_state::LoansOf(*meta.CurrentLambdaOuterScope);
+  auto &outer_loans = memory_state::LoansOf(outer);
   for (auto const &cap : Captures) {
     // The closure's own copy of the capture is initialised here,
     // as a parameter is. A loop body is checked twice against the
@@ -136,7 +137,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
     // whatever the body did to the copy on the first.
     const auto cap_val = cap->Val->To<IdentifierAst>();
     const auto inner_sym = sm.CurrentScope->FindVarSymbol(FromPtr(cap_val));
-    const auto outer_cap_sym = meta.CurrentLambdaOuterScope->FindVarSymbol(FromPtr(cap_val));
+    const auto outer_cap_sym = outer.FindVarSymbol(FromPtr(cap_val));
     if (inner_sym != nullptr) {
       memory_state::StateOf(*sm.CurrentScope, *inner_sym).InitializedBy(*cap);
     }
@@ -157,7 +158,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
         // A borrow of a holder of loans reaches what it borrows ("|caps &c|" of a closure over "&s", which "async
         // c()" makes): the closure's holder holds those loans too ("Lend").
         loan_utils::Lend(outer_loans, loan_utils::Loan{
-          .Borrowed = regions::PlaceAtOf(*cap->Val, *meta.CurrentLambdaOuterScope, meta),
+          .Borrowed = regions::PlaceAtOf(*cap->Val, outer, meta),
           .IsMut = *cap->Conv == ConventionTag::MUT, .Holder = ass_sym});
       }
     }
@@ -165,10 +166,10 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage8_CheckMemory(
       // Mark the symbol from the outer context as moved, unless
       // the capture copies it, in which case no action needs to
       // be taken.
-      const auto cap_type = outer_cap_sym->TypeRefIn(*meta.CurrentLambdaOuterScope);
-      const auto consumes = cap->ConsumesCapture(*meta.CurrentLambdaOuterScope);
+      const auto cap_type = outer_cap_sym->TypeRefIn(outer);
+      const auto consumes = cap->ConsumesCapture(outer);
       if (consumes) {
-        memory_state::StateOf(*meta.CurrentLambdaOuterScope, *outer_cap_sym).MovedBy(*cap);
+        memory_state::StateOf(outer, *outer_cap_sym).MovedBy(*cap);
       }
 
       // A holder of loans captured ("$0" an "async" call binds "v[0]" to) takes them into the closure, as a "let" it is

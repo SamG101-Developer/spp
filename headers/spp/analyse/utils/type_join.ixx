@@ -61,10 +61,9 @@ namespace spp::analyse::utils::type_join {
 SPP_EXP_CLS class spp::analyse::utils::type_join::TypeJoin {
 public:
   /// A join that the values agree on among themselves, or on
-  /// "target" (read in "target_scope", written at "target_site")
-  /// when the whole is assigned to it.
-  explicit TypeJoin(
-    Shared<TypeAst> target = nullptr, Opt<Scope const&> target_scope = Nullopt, Opt<Ast const&> target_site = Nullopt);
+  /// "target" (read in "target_scope") when the whole is assigned
+  /// to it.
+  explicit TypeJoin(Shared<TypeAst> target = nullptr, Opt<Scope const&> target_scope = Nullopt);
 
   /// Give the join a value, in the order the values are written.
   auto Give(

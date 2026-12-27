@@ -27,7 +27,6 @@ use_alias(spp::analyse::utils::pattern_solver, MatchPlan);
 use_alias(spp::analyse::utils::pattern_solver, PathStep);
 use_alias(spp::analyse::utils::pattern_solver, PatternCheck);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, MetaGuard);
 
 namespace spp::codegen {
   /// The address of the value at "path" in the subject at
@@ -159,8 +158,6 @@ auto spp::codegen::EmitDestructureTemp(
 
   // Generate the value exactly once, into the temporary. The
   // expanded "let" statements then index the temporary.
-  const auto _meta_guard = MetaGuard(meta);
-  meta.AssignmentTarget = temp->Name;
   const auto llvm_val = llvm_subject != nullptr
     ? llvm_subject
     : value->Stage11_CodeGen(sm, meta, ctx);

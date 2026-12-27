@@ -10,6 +10,7 @@ import llvm;
 import std;
 
 use_common(ClosureExpressionParameterAndCaptureGroupAst);
+use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct FunctionParameterAst);
 use(spp::asts, struct FunctionParameterGroupAst);
 use(spp::asts, struct ClosureExpressionCaptureGroupAst);
@@ -57,9 +58,10 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionParameterAndCaptureGroupAst final
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Initialise the closure's own parameters and captures in its flow, and
-  /// record the loans its borrowed captures hold in the enclosing body. Called
-  /// after "Stage8_CheckMemory", inside the closure's "BodyFlow".
-  auto CheckOwnSymbolsMemory(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// record the loans its borrowed captures hold in the enclosing body, in
+  /// "outer", the scope it is written in. Called after "Stage8_CheckMemory",
+  /// inside the closure's "BodyFlow".
+  auto CheckOwnSymbolsMemory(Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Bind the closure's parameters (from llvm argument 1) and captures (from its env, "env_ty" at argument 0), in its
   /// outer scope.

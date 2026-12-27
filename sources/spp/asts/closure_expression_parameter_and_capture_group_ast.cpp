@@ -22,6 +22,7 @@ import spp.utils.ptr;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
@@ -134,7 +135,6 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the arguments against the outer scope's symbols
   // (temp move asts).
-  meta.CurrentLambdaOuterScope = sm.CurrentScope;
   auto caps = CapturesAsArgs(CaptureGroup->Captures);
 
   const auto cap_group = MakeUnique<FunctionCallArgumentGroupAst>(
@@ -144,10 +144,10 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckOwnSymbolsMemory(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the parameters and captures.
   ParamGroup->Stage8_CheckMemory(sm, meta);
-  CaptureGroup->Stage8_CheckMemory(sm, meta);
+  CaptureGroup->CheckMemory(outer, sm, meta);
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CodeGenInClosure(

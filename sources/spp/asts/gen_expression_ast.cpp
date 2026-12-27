@@ -24,7 +24,6 @@ import spp.asts.coroutine_prototype_ast;
 import spp.asts.function_prototype_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
-import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
@@ -120,7 +119,6 @@ auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
         [&] { return ret_type; }, "coroutine")).AstIn(*sm.CurrentScope);
 
       meta.AssignmentTargetType = yield_type;
-      meta.AssignmentTarget = IdentifierAst::FromType(*meta.AssignmentTargetType);
       SPP_RETURN_TYPE_OVERLOAD_HELPER(Expr.get()) {
         meta.ReturnTypeOverloadResolverType = yield_type != nullptr
           ? MakeShared<TypeRef>(TypeRef::Of(*yield_type, *sm.CurrentScope))

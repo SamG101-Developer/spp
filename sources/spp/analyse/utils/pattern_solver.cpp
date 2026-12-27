@@ -878,7 +878,6 @@ auto spp::analyse::utils::pattern_solver::LiteralCheckOf(PatternNode const &node
   // being assigned to.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.AssignmentTarget = nullptr;
     meta.AssignmentTargetType = nullptr;
     call->Stage7_AnalyseSemantics(sm, meta);
   }

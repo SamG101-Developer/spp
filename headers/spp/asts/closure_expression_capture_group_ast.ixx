@@ -10,6 +10,7 @@ import llvm;
 import std;
 
 use_common(ClosureExpressionCaptureGroupAst);
+use(spp::analyse::scopes, class Scope);
 use(spp::asts, struct ClosureExpressionCaptureAst);
 use(spp::asts, struct TokenAst);
 
@@ -35,7 +36,10 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionCaptureGroupAst final : Ast {
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Initialise the closure's own copies of the captures, and take the
+  /// captured values, or lend them, from "outer", the scope the closure
+  /// is written in.
+  auto CheckMemory(Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Bind each capture to a slot loaded from the closure's env ("env_ty", the function's argument 0) in the current
   /// scope: what the body reads in place of the captured variable.

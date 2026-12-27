@@ -1,7 +1,7 @@
 ---
 name: case-loop-record-agreed-type
 description: "case and loop record their branches'/exits' agreed type at stage 7, as TypeAst and TypeRef; InferTypeRef returns the TypeRef by identity"
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 A `case`'s type is its branches' join (`case_utils::JoinBranches`), a loop's its `exit`s' and `else`'s
@@ -16,8 +16,9 @@ not `!`); one ending without is `Void`. `InferTypeRef` calls `InferType` and ret
 what came back is the recorded `TypeAst` object itself (pointer identity), so no other answer is replaced.
 
 **Why:** before 2026-12-05 a `case` re-ran `JoinBranches` over every branch on each type query, including twice in its
-own codegen and once per branch (codegen-simplify 4.1), with codegen's scope position and meta, which its comment
-warned could disagree with analysis. The branch's coercion target is now `meta->LlvmCaseResultType`, a `TypeRef`.
+own codegen and once per branch (codegen-simplify 4.1), with codegen's scope position and meta, which its comment warned
+could disagree with analysis. The branch's coercion target is now `CaseExpressionBranchAst::Target::Type`, which the
+`case` hands each branch.
 
 **How to apply:** a type worked out by joining values is recorded where the join runs, with its `TypeRef`; return it
 from `InferTypeRef` by identity with the `InferType` result rather than duplicating `InferType`'s conditions. Only

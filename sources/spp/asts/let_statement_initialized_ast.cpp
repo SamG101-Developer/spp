@@ -155,8 +155,6 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
   meta.Facts->Slots.Set(
     *this, TypeRef::Of(*(type != nullptr ? type : Val->InferType(sm, meta)), *sm.CurrentScope));
 
-  meta.AssignmentTarget = Var->ExtractName();
-
   // Ensure the value's type matches the type (if given),
   // including variant matching.
   if (type != nullptr) {
@@ -215,7 +213,6 @@ auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
   // The variable binds the value, into storage of the type stage 7 settled on ("BodyFacts::Slots").
   auto const &slot = meta.Facts->Slots.Of(*this);
   const auto _meta_guard = MetaGuard(meta);
-  meta.AssignmentTarget = Var->ExtractName();
   meta.AssignmentTargetType = Type != nullptr ? slot.AstIn(*sm.CurrentScope) : Val->InferType(sm, meta);
   Var->Stage11_CodeGen(
     sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = &slot});
@@ -230,7 +227,6 @@ auto spp::asts::LetStatementInitializedAst::EvaluateCompTime(
 
   // Assign the comptime value to the variable.
   const auto _meta_guard = MetaGuard(meta);
-  meta.AssignmentTarget = Var->ExtractName();
   meta.LetStatementValue = Val.get();
   Var->EvaluateCompTime(sm, meta);
 }

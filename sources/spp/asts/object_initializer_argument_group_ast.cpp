@@ -258,7 +258,6 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     auto arg_type = [&] {
       const auto _meta_guard = MetaGuard(meta);
       meta.AssignmentTargetType = attr_type;
-      meta.AssignmentTarget = IdentifierAst::FromType(*meta.AssignmentTargetType);
       return arg->InferType(sm, meta);
     }();
 

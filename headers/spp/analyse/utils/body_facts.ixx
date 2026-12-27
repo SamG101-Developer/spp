@@ -118,7 +118,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BranchDrops {
 
   /// The "case" is over a temporary this branch does not take: it is
   /// dropped at the branch's end, or where the branch is left early
-  /// ("meta->LlvmCaseTemporary").
+  /// ("CaseExpressionBranchAst::Target").
   bool KeepsTemporary = false;
 };
 

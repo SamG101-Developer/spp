@@ -283,6 +283,7 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
   IMPORT_UTILS;
   {
     const auto _meta_guard = MetaGuard(meta, true);
+    auto &written_in = *sm.CurrentScope;
     PcGroup->Stage8_CheckMemory(sm, meta);
 
     // The parameters and captures are in "closure-outer", and
@@ -297,7 +298,7 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
     // other symbol in a body. "closure-outer"'s parent is the
     // module, so without it they had no flow to go to.
     const auto _flow = memory_state::BodyFlow(*outer_scope);
-    PcGroup->CheckOwnSymbolsMemory(sm, meta);
+    PcGroup->CheckOwnSymbolsMemory(written_in, sm, meta);
     meta.EnclosingFnScope = outer_scope;
     meta.DefaultValueScope = nullptr;
 
