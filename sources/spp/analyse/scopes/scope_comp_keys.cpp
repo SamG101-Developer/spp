@@ -58,6 +58,7 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, AstCloneShared);
+use_alias(spp::asts, AstDuplicate);
 use_alias(spp::asts, BinaryExpressionAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, IdentifierAst);
@@ -89,6 +90,15 @@ namespace spp::analyse::scopes {
   };
 
   static auto OpaqueValues() -> spp::Map<spp::analyse::scopes::CompId, OpaqueValue>&;
+
+  /// The identity of each opaque value naming nothing open, by the node recorded for it, which is its own and which
+  /// every clone of it ("Scope::CompAstOf") stands for. Such a value is the same one wherever it is read.
+  static auto OpaqueNodes() -> spp::Map<spp::asts::NodeId, spp::analyse::scopes::CompId>&;
+
+  /// The key of a value read back from its identity, without looking up what it names in "scope", which may not see it
+  /// ("own(3)" of "main", carried into a block of "std::function"). One that could not be evaluated yet is keyed again
+  /// where it is written. None for any other value.
+  static auto ReadBackKey(ExpressionAst const &expr, Scope const &scope) -> Opt<CompKey>;
 
   /// The identity each opaque spelling keys to ("RecordedOpaque"): its own, or that of the literal recorded first that
   /// its ast equals ("Equals"), so a literal's identity is the literal's own equality ("\x41" and "A" are one).
@@ -142,6 +152,20 @@ namespace spp::analyse::scopes {
 auto spp::analyse::scopes::OpaqueValues() -> spp::Map<spp::analyse::scopes::CompId, OpaqueValue>& {
   static auto values = spp::Map<spp::analyse::scopes::CompId, OpaqueValue>();
   return values;
+}
+
+auto spp::analyse::scopes::OpaqueNodes() -> spp::Map<spp::asts::NodeId, spp::analyse::scopes::CompId>& {
+  static auto nodes = spp::Map<spp::asts::NodeId, spp::analyse::scopes::CompId>();
+  return nodes;
+}
+
+auto spp::analyse::scopes::ReadBackKey(ExpressionAst const &expr, Scope const &scope) -> Opt<CompKey> {
+  const auto hit = OpaqueNodes().find(expr.GetNodeId());
+  if (hit == OpaqueNodes().end()) { return Nullopt; }
+  const auto id = hit->second;
+  if (IsReadableCompId(id)) { return *id; }
+  auto const *const where = OpaqueValues().at(id).Where;
+  return where != &scope ? Opt<CompKey>(RawCompKey(expr, *where)) : Nullopt;
 }
 
 auto spp::analyse::scopes::OpaqueIdentities() -> spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>& {
@@ -230,7 +254,9 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
     // Kept where its functions are found: a scope of its own may be gone before the key is.
     auto const *where = &scope;
     while (where->Parent != nullptr and where->LinkedNamespaceSymbol == nullptr) { where = where->Parent; }
-    OpaqueValues().emplace(id, OpaqueValue{read, where});
+    const auto value = Shared<ExpressionAst>(AstDuplicate(*read));
+    if (IsConcreteCompId(id)) { OpaqueNodes().emplace(value->GetNodeId(), id); }
+    OpaqueValues().emplace(id, OpaqueValue{value, where});
   }
   return key;
 }
@@ -366,6 +392,7 @@ auto spp::analyse::scopes::RawCompKey(ExpressionAst const &expr, Scope const &sc
     return std::move(*key);
   }
   if (expr.To<FloatLiteralAst>() != nullptr) { return RecordedOpaque(expr, scope); }
+  if (auto key = ReadBackKey(expr, scope); key.has_value()) { return std::move(*key); }
 
   // A "cmp" constant ("k", "ns::k") is its value, keyed where
   // it is declared, as a literal is: "f[k]" and "f[5]" with
@@ -604,8 +631,9 @@ auto spp::analyse::scopes::Scope::CompIdOfSymbol(VariableSymbol const &sym) cons
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::ClearOpaqueCompValues() -> void {
-  // Clear the opaque values and the spellings keyed to them.
+  // Clear the opaque values, and the nodes and spellings keyed to them.
   OpaqueValues().clear();
+  OpaqueNodes().clear();
   OpaqueIdentities().clear();
 }
 

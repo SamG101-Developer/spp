@@ -1,7 +1,7 @@
 ---
 name: comp-key-structural-parts
 description: A comp value without a structural CompKey part is Opaque, keyed by its spelling plus what that names; substituted by reading its recorded ast, and a closed call is its value from stage 7 on, an object its type and every attribute
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 `RawCompKey` (`sources/spp/analyse/scopes/scope_comp_keys.cpp`) gives a comp value a structural key only for the shapes it knows:
@@ -30,6 +30,10 @@ An `Opaque` key:
 - that is a call naming nothing open is its value (`comp_generics::EvaluateKeyed`), but only from stage 7 on, as a call
   resolves through attached sups and analysed bodies. One keyed sooner has `TypeKey::HasUnevaluated`, and is settled
   where it is read (`SettledTypeId`, in `Scope::TypeIdOf`), not by each holder;
+- naming nothing open, is the same value wherever its ast goes: `CompAstOf` gives clones of a node of its own
+  (`OpaqueNodes`), and a clone keys as the identity it was read back from, evaluated where it was written
+  (`ReadBackKey`). Looked up again in a block of `std` a type was carried into, its functions are not there (E26,
+  open-bugs #104);
 - never binds a pattern's parameter, and doesn't normalise the literals in its spelling.
 
 A literal with no numeric value (a char or string, or a float its type cannot hold) is `Part::Literal`: a value, by its

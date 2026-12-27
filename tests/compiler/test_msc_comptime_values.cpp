@@ -1242,6 +1242,83 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void { f(Box[n=4_u32]()) }
 )");
 
+// The type is carried into the blocks of "std" (a function's "FunRef", an "Opt"), which cannot see "own": the call is
+// keyed as what it is where it is written, not looked up again there (open-bugs #104).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_closed_call_carried_into_a_function_type, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f(b: Box[T=Bool, n=own(3_u32)]) -> Bool { ret b.a }
+  fun g() -> Void { let r = f(Box[T=Bool, n=4_u32](a=true)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_closed_call_carried_into_a_return_type, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f() -> Box[T=Bool, n=own(own(3_u32))] { ret Box[T=Bool, n=5_u32](a=true) }
+  fun g() -> Void { let r: Box[T=Bool, n=5_u32] = f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_closed_call_carried_into_a_method, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls M { }
+  sup M { !public fun m(&self, b: Box[T=Bool, n=own(3_u32)]) -> Bool { ret b.a } }
+  fun g() -> Void { let r = M().m(Box[T=Bool, n=4_u32](a=true)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_closed_call_carried_into_an_opt, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  fun f(b: std::option::Opt[Box[T=Bool, n=own(3_u32)]]) -> Bool { ret b.is_some() }
+  fun g() -> Void { let r = f(std::option::Some(val=Box[T=Bool, n=4_u32](a=true))) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_closed_call_carried_into_a_yield_type, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cor f() -> std::generator::Gen[Box[T=Bool, n=own(3_u32)]] { gen Box[T=Bool, n=4_u32](a=true) }
+  fun g() -> Void { loop x in f() { } }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_closed_call_in_a_tuple_carried_into_a_function_type, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Two[T, cmp c: (U32, U32)] { !public a: T }
+  fun f(b: Two[T=Bool, c=(own(1_u32), 7_u32)]) -> Bool { ret b.a }
+  fun g() -> Void { let r = f(Two[T=Bool, c=(2_u32, 7_u32)](a=true)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_valid_closed_call_as_an_array_length_in_a_parameter_type, R"(
+  cmp fun len(k: USize) -> USize { ret k + 1_uz }
+  fun f(b: [Bool; len(1_uz)]) -> Bool { ret true }
+  fun g() -> Void { let r = f([true, false]) }
+)");
+
+// Todo: open-bugs #105: an ICE, "no fact was recorded for this in its body".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  DISABLED_test_valid_method_call_on_a_type_holding_a_closed_call, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  sup [T, cmp n: U32] Box[T, n] { !public fun m(&self) -> Bool { ret true } }
+  fun f(b: Box[T=Bool, n=own(3_u32)]) -> Bool { ret b.m() }
+  fun g() -> Void { }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCompTimeValues,
   test_valid_call_substituted_in_a_parameter_type, R"(
