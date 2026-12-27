@@ -128,7 +128,7 @@ auto spp::asts::PinnedBy(
   auto const *const call = postfix != nullptr ? postfix->Op->To<PostfixExpressionOperatorFunctionCallAst>() : nullptr;
   if (call == nullptr) { return held; }
   const auto pins = is_async or call->MakesHolder(meta);
-  for (auto const &arg : call->Passed().Args) {
+  for (auto const &arg : call->Passed(meta).Args) {
     if (arg->Conv == nullptr and not is_async) { held.append_range(PinnedBy(*arg->Val, sm, meta)); }
     if (arg->Conv == nullptr or not pins) { continue; }
     const auto place = regions::PlaceAtOf(*arg->Val, *sm.CurrentScope, meta);
@@ -229,12 +229,10 @@ auto spp::asts::FunctionCallArgumentGroupAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::FunctionCallArgumentGroupAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<FunctionCallArgumentGroupAst>(
+  return MakeUnique<FunctionCallArgumentGroupAst>(
     AstClone(TokL),
     AstCloneVec(Args),
     AstClone(TokR));
-  ast->SpreadTemps = AstCloneVec(SpreadTemps);
-  return ast;
 }
 
 auto spp::asts::FunctionCallArgumentGroupAst::ToString() const -> Str {
@@ -309,6 +307,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage7_AnalyseSemantics(
   // spread: the call resolves it per pack length ("PostfixExpressionOperatorFunctionCallAst::_ResolveOpenSpread"), and each
   // instance, where it is a tuple, expands it here.
   auto expanded_args = Vec<Unique<FunctionCallArgumentAst>>();
+  auto temps = Vec<Shared<LetStatementInitializedAst>>();
   expanded_args.reserve(Args.size());
   for (auto &arg : Args) {
     const auto pos_arg = arg->To<FunctionCallArgumentPositionalAst>();
@@ -319,13 +318,14 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage7_AnalyseSemantics(
       expanded_args.emplace_back(std::move(arg));
       continue;
     }
-    if (spread->Temp != nullptr) { SpreadTemps.emplace_back(std::move(spread->Temp)); }
+    if (spread->Temp != nullptr) { temps.emplace_back(std::move(spread->Temp)); }
     for (auto &elem : spread->Elems) {
       expanded_args.emplace_back(MakeUnique<FunctionCallArgumentPositionalAst>(
         AstClone(arg->Conv), nullptr, std::move(elem)));
     }
   }
   Args = std::move(expanded_args);
+  if (not temps.empty()) { meta.Facts->Lower(*this, {nullptr, std::move(temps)}); }
 
   // Analyse the arguments. The immutability/borrow mutation
   // checks are deferred to Stage8, because the "self" argument's
@@ -343,11 +343,6 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::FunctionCallArgumentGroupAst::GenerateSpreadTemps(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) const -> void {
-  for (auto const &temp : SpreadTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
-}
-
 auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   CheckMemoryFor(Nullopt, sm, meta);
@@ -358,7 +353,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   IMPORT_UTILS;
 
   // The temporaries spread arguments are read off are made first.
-  for (auto const &temp : SpreadTemps) { temp->Stage8_CheckMemory(sm, meta); }
+  Ast::Stage8_CheckMemory(sm, meta);
 
   // If the target is a coroutine, or the target is called
   // as "async", then pins are required.

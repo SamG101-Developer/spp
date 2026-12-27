@@ -198,7 +198,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
   // The argument (if any) is sent. The receiver is an argument of the mapped
   // ".send()" call too, and is not one of these.
   const auto mapped_call = meta.Facts->Lowered.Of(*this).Node->As<PostfixExpressionAst>()->Op->As<PostfixExpressionOperatorFunctionCallAst>();
-  auto const &args = mapped_call->Passed().Args;
+  auto const &args = mapped_call->Passed(meta).Args;
   const auto send_arg = genex::find_if(
     args, [&](auto const &x) { return not mapped_call->IsReceiverArg(*x, meta); });
   const auto send_value = [&] {

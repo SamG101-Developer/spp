@@ -8,6 +8,7 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.mem_utils;
@@ -112,7 +113,6 @@ auto spp::asts::TupleLiteralAst::Clone() const -> Unique<Ast> {
     AstCloneVec(Elems),
     AstClone(TokR));
   ast->_Type = _Type;
-  ast->_SpreadTemps = AstCloneVec(_SpreadTemps);
   return ast;
 }
 
@@ -133,6 +133,7 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
   // "(a, t.0, t.1)"). An open one's (a template's pack) stays, giving the type
   // its elements ("AppendElementTypes"); each instance expands it.
   auto elems = Vec<Unique<ExpressionAst>>();
+  auto temps = Vec<Shared<LetStatementInitializedAst>>();
   elems.reserve(Elems.size());
   for (auto &elem : Elems) {
     const auto spr = elem->To<SpreadExpressionAst>();
@@ -154,10 +155,11 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
       elems.emplace_back(std::move(elem));
       continue;
     }
-    if (exp->Temp != nullptr) { _SpreadTemps.emplace_back(std::move(exp->Temp)); }
+    if (exp->Temp != nullptr) { temps.emplace_back(std::move(exp->Temp)); }
     for (auto &part : exp->Elems) { elems.emplace_back(std::move(part)); }
   }
   Elems = std::move(elems);
+  if (not temps.empty()) { meta.Facts->Lower(*this, {nullptr, std::move(temps)}); }
 
   // The type of each element's slot, in the tuple the literal goes into, where
   // that is known.
@@ -189,7 +191,7 @@ auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
 
   // Check the memory of each element in the tuple literal, after the
   // temporaries spread elements are read off.
-  for (auto const &temp : _SpreadTemps) { temp->Stage8_CheckMemory(sm, meta); }
+  Ast::Stage8_CheckMemory(sm, meta);
   for (auto const &elem : Elems) {
     elem->Stage8_CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(*elem, *elem, sm, meta, {.MarkMoves = false});
@@ -199,7 +201,7 @@ auto spp::asts::TupleLiteralAst::Stage8_CheckMemory(
 auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
-  for (auto const &temp : _SpreadTemps) { temp->Stage11_CodeGen(sm, meta, ctx); }
+  Ast::Stage11_CodeGen(sm, meta, ctx);
 
   // The tuple lowers to a struct of its element types, kept in declaration
   // order, less any element carrying no value ("(Void, S32)"): it takes no

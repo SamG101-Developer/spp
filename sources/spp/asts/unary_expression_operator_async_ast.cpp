@@ -136,8 +136,9 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
   for (auto const &let : spawn.Locals) { bind(*let); }
 
   // A copy of the call is analysed, in a scope of its own, for the
-  // callee it resolves to and the type the future is of.
-  auto &typed_call = *meta.Facts->AsyncCalls.Set(*this, AstClone(call));
+  // callee it resolves to and the type the future is of. The call is
+  // analysed again in the closure, so the two are nodes of their own.
+  auto &typed_call = *meta.Facts->AsyncCalls.Set(*this, AstDuplicate(*call));
   {
     auto scope_name = ScopeBlockName::FromParts("async-operand", {}, typed_call.PosStart());
     const auto _scope_guard = sm.Open(std::move(scope_name), *this);

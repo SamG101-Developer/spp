@@ -78,11 +78,9 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
   auto MarkAsAsync(Ast &async_token) -> void;
 
-  /// The arguments the call passes, analysed: spreads expanded, the
-  /// receiver first, and then one keyword argument per parameter of
-  /// the overload chosen ("ElaborateCall"). As written until this is
-  /// analysed.
-  SPP_ATTR_NODISCARD auto Passed() const -> FunctionCallArgumentGroupAst&;
+  /// The arguments the call passes ("ResolvedCall::Passed"); as written until
+  /// this is analysed.
+  SPP_ATTR_NODISCARD auto Passed(CompilerMetaData const &meta) const -> FunctionCallArgumentGroupAst&;
 
   /// Whether this is a method called on a value ("obj.m(a)"): its
   /// receiver is the "self" argument, first, and the left-hand side
@@ -136,9 +134,6 @@ private:
     Vec<Pair<Shared<IdentifierAst>, ExpressionAst*>> const &mut_places, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
 
-  /// "Passed", null until stage 7.
-  Unique<FunctionCallArgumentGroupAst> _Passed;
-
   /// Generate every argument, in order, for what it does, and give back the
   /// ones that are values, each with its value: a "Void" one is no argument
   /// ("FunctionCallArgumentGroupAst::IsVoidArg"), so the call is not given it.
@@ -182,21 +177,7 @@ private:
     Unique<FunctionCallArgumentGroupAst> group) const
     -> Unique<PostfixExpressionOperatorFunctionCallAst>;
 
-  /// A call spreading an open tuple ("f(..b)" in a template, "b" a
-  /// variadic parameter) is not resolved itself: one call per pack
-  /// length is, each with that many of the pack's elements ("b.0",
-  /// ...), and one more with the pack's remainder still open, which
-  /// only a variadic parameter takes. Every one must resolve, to one
-  /// return type, which is this call's. Each instance, where the pack
-  /// is a tuple, resolves the call as written.
-  Vec<Unique<PostfixExpressionOperatorFunctionCallAst>> _OpenSpreadAsts;
-
-  /// Set on the last call "_ResolveOpenSpread" builds, whose open
-  /// remainder must reach a variadic parameter rather than being
-  /// split per length again.
-  bool _IsOpenSpreadRemainder = false;
-
-  /// Resolve a call spreading an open tuple, as "_OpenSpreadAsts"
+  /// Resolve a call spreading an open tuple, as "ResolvedCall::PerLength"
   /// describes. "max_params" is the most parameters (not "self", not
   /// variadic) any candidate has, which bounds the lengths tried.
   auto _ResolveOpenSpread(

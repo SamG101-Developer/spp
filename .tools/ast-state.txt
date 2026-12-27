@@ -34,7 +34,6 @@ FloatLiteralAst.NonFinite K
 FloatLiteralAst.Type K
 FloatLiteralAst._ApVal K
 FunctionCallArgumentGroupAst.ExpectedTypes T
-FunctionCallArgumentGroupAst.SpreadTemps L
 FunctionImplementationLoweredAst._Builtin D
 FunctionImplementationLoweredAst._ProtoPtr D
 FunctionParameterAst.Type D
@@ -104,9 +103,6 @@ PostfixExpressionAst._LhsType T
 PostfixExpressionOperatorAst.Lhs U
 PostfixExpressionOperatorFunctionCallAst.Source O
 PostfixExpressionOperatorFunctionCallAst._IsAsync U
-PostfixExpressionOperatorFunctionCallAst._IsOpenSpreadRemainder L
-PostfixExpressionOperatorFunctionCallAst._OpenSpreadAsts L
-PostfixExpressionOperatorFunctionCallAst._Passed T
 PostfixExpressionOperatorRuntimeMemberAccessAst.Source O
 PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfCall U
 PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfFold U
@@ -117,7 +113,6 @@ SupPrototypeFunctionsAst._Scope X
 TokenAst.TokenData K
 TokenAst.TokenType K
 TokenAst._Pos K
-TupleLiteralAst._SpreadTemps L
 TypeAst._CachedWithoutGns K
 TypeAst._SpanEnd K
 TypeAst._SpanStart K

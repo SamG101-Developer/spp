@@ -120,7 +120,7 @@ auto spp::asts::FindRuntimePart(
 
     // The walk reads a call's arguments as written, which hold no
     // results: what it passes is asked here ("id(rt())").
-    for (auto const &arg : call->Passed().Args) {
+    for (auto const &arg : call->Passed(meta).Args) {
       if (found == nullptr) { found = FindRuntimePart(*arg->Val, scope, meta); }
     }
     return found != nullptr;

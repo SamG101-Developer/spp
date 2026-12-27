@@ -215,7 +215,7 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
     AstClone(Name), std::move(op));
   pf->Stage7_AnalyseSemantics(sm, meta);
 
-  _Passed = AstClone(&op_ptr->Passed());
+  _Passed = AstClone(&op_ptr->Passed(meta));
 
   // Check the target function is an annotation (via the "!annotation"
   // annotation). The target function is shown from its own scope, which can be

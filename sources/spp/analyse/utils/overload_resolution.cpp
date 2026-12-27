@@ -606,7 +606,7 @@ auto spp::analyse::utils::overload_resolution::InjectReceiver(
   // code generation).
   auto receiver = AstClone(self_expr);
   auto self_arg = MakeUnique<FunctionCallArgumentPositionalAst>(nullptr, nullptr, std::move(receiver));
-  auto &args = fn_call.Passed().Args;
+  auto &args = fn_call.Passed(meta).Args;
   args.insert(args.begin(), std::move(self_arg));
 }
 
@@ -814,7 +814,7 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
   PostfixExpressionOperatorFunctionCallAst const &fn_call, FunctionPrototypeAst const &fn_proto,
   Opt<GenericSubst> const &bindings, Scope const &callee_scope,
   ScopeManager &sm, CompilerMetaData &meta) -> Vec<ParamSlot> {
-  auto const &fn_args = fn_call.Passed();
+  auto const &fn_args = fn_call.Passed(meta);
   auto const &fn_params = *fn_proto.FnParamGroup;
 
   // Get the argument names from the provided keyword arguments,
@@ -1400,7 +1400,7 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
   auto fn_proto = candidate.Proto;
   auto fn_scope = candidate.FnScope;
   const auto is_variadic_fn = fn_proto->FnParamGroup->GetVariadicParam() != nullptr;
-  auto const &fn_args = fn_call.Passed();
+  auto const &fn_args = fn_call.Passed(meta);
 
   // An open spread ("..b", a pack of unknown length) is only ever
   // taken whole by a variadic parameter, as the last positional
@@ -1596,11 +1596,11 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
           if (auto const *const self_param = proto.FnParamGroup->GetSelfParam(); self_param != nullptr) {
             const auto self_slot = genex::find_if(slots, [&](auto const &slot) { return slot.Param == self_param; });
             if (self_slot != slots.end() and not self_slot->Args.empty()) {
-              const auto self_type = fn_call.Passed().Args[self_slot->Args[0]]->Val->InferType(sm, meta);
+              const auto self_type = fn_call.Passed(meta).Args[self_slot->Args[0]]->Val->InferType(sm, meta);
               solver.Give(ReceiverGns(FromPtr(entry.FnScope), FromPtr(self_type->WithoutConvention().get()), sm));
             }
           }
-          InferAllGns(proto, fn_call.Passed(), slots, *fn_call.Lhs, solver, sm);
+          InferAllGns(proto, fn_call.Passed(meta), slots, *fn_call.Lhs, solver, sm);
           const auto solved = solver.SolvedArgsId();
           if (solved == nullptr) { return nullptr; }
 
@@ -1630,7 +1630,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
         if (not genex::contains(fits, self)) { fits.emplace_back(self); }
       }
       else if (auto const *const slot = FindMisfitSlot(entry, slots, scope); slot != nullptr and not misfit) {
-        misfit.emplace(*slot->Param, *fn_call.Passed().Args[slot->Args[0]], slot->Type);
+        misfit.emplace(*slot->Param, *fn_call.Passed(meta).Args[slot->Args[0]], slot->Type);
       }
     }
   }
@@ -1723,7 +1723,7 @@ spp::analyse::utils::overload_resolution::OverloadSolver::~OverloadSolver() = de
 
 auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedArgTypes() const -> Vec<Shared<TypeRef>> {
   // One type per argument, where every candidate agrees on it ("AgreedType"), else null.
-  auto const &args = _Call.Passed().Args;
+  auto const &args = _Call.Passed(*_Meta).Args;
   auto out = Vec<Shared<TypeRef>>(args.size());
 
   // An expansion ("..t") has not been unpacked yet, so argument
@@ -1818,11 +1818,11 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   }
 
   NarrowByReturnType(pass_overloads, *sm, *meta);
-  SelectBestRanked(pass_overloads, fn_call.Passed().Args.size());
+  SelectBestRanked(pass_overloads, fn_call.Passed(*meta).Args.size());
 
   ManageMatchedOverloads(
     fn_call, pass_overloads, fail_overloads,
-    fn_call.Passed(), has_receiver, *sm, *meta);
+    fn_call.Passed(*meta), has_receiver, *sm, *meta);
 
   // Only now is it known which overload the call makes, so only
   // now is its instantiation required; the other candidates' were

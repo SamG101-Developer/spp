@@ -19,9 +19,11 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct ExpressionAst);
+use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct FunctionPrototypeAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LetStatementInitializedAst);
+use(spp::asts, struct PostfixExpressionOperatorFunctionCallAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::utils::body_facts, struct AssignmentDrops);
 use(spp::analyse::utils::body_facts, struct BlockDrops);
@@ -171,6 +173,11 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::IndirectCall {
 /// open tuple, choose no overload themselves (their calls do), so they
 /// have no "Proto".
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
+  /// The arguments the call passes: a copy of those written, analysed, spreads
+  /// expanded, the receiver first, and then one keyword argument per parameter
+  /// of the overload chosen ("ElaborateCall").
+  Shared<asts::FunctionCallArgumentGroupAst> Passed = nullptr;
+
   /// The overload chosen, and the scope it is in.
   Scope const *FnScope = nullptr;
   FunctionPrototypeAst *Proto = nullptr;
@@ -205,8 +212,16 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
   /// - a fold over an open pack is the open tuple of a hidden result
   ///   pack ("packs::DeclareHiddenPack"), as long as the pack;
   /// - a call spreading an open tuple has the type its calls agree on
-  ///   ("_OpenSpreadAsts").
+  ///   ("PerLength").
   Shared<TypeAst> Type = nullptr;
+
+  /// A call spreading an open tuple ("f(..b)" in a template, "b" a variadic
+  /// parameter) is not resolved itself: one call per pack length is, each with
+  /// that many of the pack's elements ("b.0", ...), and one more with the
+  /// pack's remainder still open, which only a variadic parameter takes. Every
+  /// one must resolve, to one return type, which is this call's. Each
+  /// instance, where the pack is a tuple, resolves the call as written.
+  Vec<Shared<asts::PostfixExpressionOperatorFunctionCallAst>> PerLength = {};
 
   /// The return type as last spelled, and the scope it was spelled in,
   /// kept so it is built once there.
@@ -249,8 +264,10 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::WholePack {
 
 /// What a node written as another was lowered to in stage 7.
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::LoweredNode {
-  /// The other node, analysed ("a.index_ref(i)" for "a[i]"). Null for a
-  /// destructuring "case" pattern, which is its "let" alone.
+  /// The other node, analysed ("a.index_ref(i)" for "a[i]"). Null for one
+  /// that only has "let"s run before it: a destructuring "case" pattern,
+  /// which is its "let" alone, and a tuple literal or a call's arguments,
+  /// which read the elements of a spread that is no place ("..g()") off one.
   Shared<asts::ExpressionAst> Node;
 
   /// The hidden "let"s run before it, in order: each holds an operand it
@@ -356,6 +373,10 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// of it. The method called on what it yields judges the borrow
   /// ("borrows::RefuseReplacingCallLoans").
   NodeSet Forwarding;
+
+  /// The last call of "ResolvedCall::PerLength", whose open remainder must
+  /// reach a variadic parameter rather than being split per length again.
+  NodeSet OpenRemainders;
 
   /// Record that "node" is lowered to "lowered", whose node is made from it.
   /// Before "lowered" is analysed, which may ask.

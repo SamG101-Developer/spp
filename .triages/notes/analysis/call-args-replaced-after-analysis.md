@@ -1,7 +1,7 @@
 ---
 name: call-args-replaced-after-analysis
 description: "Since the call-check rewrite (2026-09-28) the analysed arg values are MOVED into the elaborated args (ElaborateCall), never copied/freed; the old swap freed them and scopes dangled - the intermittent CheckLiveUpToLoop segfault"
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 Until the call-check rewrite (2026-09-28), `PostfixExpressionOperatorFunctionCallAst::Stage7` swapped its arguments
@@ -28,9 +28,10 @@ it. If this crash class reappears, check that nothing in elaboration drops a `Va
 copy made as stage 7 starts, which spreads, the receiver and `ElaborateCall` rewrite. Read `Passed()` for what the call
 does (memory, codegen, folding, `self`), `FnArgGroup` for what it says (`ToString`, `ReadExpr`). A
 call's position is read off `Passed()` too: one the compiler makes (an index's) has no brackets and maybe no written
-argument, so is where its receiver is, and its `$once` temporaries are ordered for dropping by that. The copy is
-made once: a call analysed again goes on with the one it has, as remaking it would free what the scopes name. An
-annotation's arguments are the same, read by `AnnotationAst::Arg`.
+argument, so is where its receiver is, and its `$once` temporaries are ordered for dropping by that. The copy
+is a fact of the call since 2026-12-26 (`ResolvedCall::Passed`), so clones that share an id share it: a call analysed
+twice needs `AstDuplicate`, as remaking the copy frees what the scopes name. An annotation's arguments are the same,
+read by `AnnotationAst::Arg`.
 
 **Original fix:**
 - The call keeps the originals in `_AnalysedArgs`, purely to keep them alive.

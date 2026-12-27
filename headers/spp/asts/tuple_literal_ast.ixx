@@ -12,7 +12,6 @@ import std;
 use_common(TupleLiteralAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct ExprSubst);
-use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -88,10 +87,6 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : ElementsLiteralAst {
   SPP_ATTR_NODISCARD auto Elements() const -> Vec<ExpressionAst*> override;
 
 private:
-  /// A spread element that is no place ("(..g())") evaluated once, into a
-  /// temporary its elements are read off (made before the elements).
-  Vec<Unique<LetStatementInitializedAst>> _SpreadTemps;
-
   /// "Tup[...]" of the elements' types, a spread's pack giving several.
   auto _BuildType(
     ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> override;

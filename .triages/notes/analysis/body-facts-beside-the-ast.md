@@ -14,7 +14,9 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
 - **By `NodeId`, not address:** throwaway nodes are freed during analysis, and a new one at the same address would find
   the old one's facts. The counter is never reset, as some nodes (the common types) outlive a compile.
 - **`AstClone` keeps the id:** the copy stands for its original, so finds its facts. **`AstDuplicate`** gives new ids at
-  every depth: a second occurrence, analysed for itself. Only a default taken by a call or initializer uses it so far.
+  every depth: a second occurrence, analysed for itself. A default taken by a call or initializer uses it, and
+  the copy an `async` types its call by. Analysing two clones that share an id overwrites the first's facts, and frees
+  what they held: a call's arguments (`ResolvedCall::Passed`), which scopes point into.
 - **A missing fact is an ICE** ("no fact was recorded for this in its body"): the node was generated in a body it was not
   checked in, or was never checked.
 - **A second `Set` replaces:** a loop's body is checked twice. `Edit` adds to a fact already set: a join gives each path
@@ -33,6 +35,9 @@ and the marks (`NodeSet`) one node's check puts on another (`ReadByBorrow`, `Bor
   was made from (`SourceOf`), which a generated node reads to differ from a written one: an iterable loop's iterator
   ends with its loop, an `is`'s `case` keeps its bindings. A node deeper in a lowering sets `MadeFrom` itself (the
   closure of an `async`). No flag on the generated node.
+- **A spread that is no place** (`f(..g())`, `(..g(), 1)`) gives its argument group or tuple literal `let`s to run first,
+  with no node. A tuple literal expands its spreads in place: memory checks and comp keys read its elements after
+  stage 7, some with no facts to look a lowering up in.
 - **A `case` pattern** is lowered to its `let` with no node (`LoweredNode::Node` null), or for `== x` to the comparison.
   A destructure is not in `Lowered`: the later stages work between and after its `let`s, so it has `Destructures`.
 - **A node made at codegen** has no fact unless it is given one (`fn_impls::YieldWith`).
