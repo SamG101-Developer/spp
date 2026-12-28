@@ -12,13 +12,16 @@ use(spp::asts, struct AnnotationAst);
 /// The AnnotationInfo holds a small set of metadata about an annotation, used
 /// to enforce the validity of an annotation application like "!virtual_method".
 SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
+  /// The kinds of ast an annotation can be on, each the value of its constant in
+  /// "std::annotations::Annotation".
   constexpr static auto kFunctionCtx = 1;
   constexpr static auto kMethodCtx = 2;
-  constexpr static auto kExtensionContext = 4;
-  constexpr static auto kClassContext = 8;
+  constexpr static auto kExtMethodCtx = 4;
+  constexpr static auto kClassCtx = 8;
   constexpr static auto kTypeStmtCtx = 16;
   constexpr static auto kCmpStmtCtx = 32;
   constexpr static auto kSupCtx = 64;
+  constexpr static auto kAttributeCtx = 128;
 
   /// For functions that themselves are annotations, like "fun public" is, bind
   /// the "!annotation" annotation onto it. This is the function's

@@ -12,6 +12,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
 import spp.analyse.utils.sup_blocks;
 import spp.asts.boolean_literal_ast;
+import spp.asts.class_attribute_ast;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
@@ -65,6 +66,11 @@ namespace spp::asts {
   /// function or class, or a unit test, is public.
   static auto _VisibilityOf(
     annotation_utils::BuiltinAnnotation builtin) -> Opt<Visibility>;
+
+  /// The "Annotation" flag of the kind of ast an annotation is on, or 0, which
+  /// no target allows. A function's is by what it is written in.
+  static auto _KindOf(
+    Ast const &ctx) -> std::uint64_t;
 }
 
 /// [CHECKED]
@@ -78,6 +84,23 @@ auto spp::asts::_VisibilityOf(
   // The visibility builtins share Visibility's values.
   if (builtin < A::kPublic or builtin > A::kPrivate) { return Nullopt; }
   return static_cast<Visibility>(std::to_underlying(builtin));
+}
+
+auto spp::asts::_KindOf(
+  Ast const &ctx) -> std::uint64_t {
+  using annotation_utils::AnnotationInfo;
+  if (ctx.To<ClassPrototypeAst>()) { return AnnotationInfo::kClassCtx; }
+  if (ctx.To<ClassAttributeAst>()) { return AnnotationInfo::kAttributeCtx; }
+  if (ctx.To<TypeStatementAst>()) { return AnnotationInfo::kTypeStmtCtx; }
+  if (ctx.To<CmpStatementAst>()) { return AnnotationInfo::kCmpStmtCtx; }
+  if (sup_blocks::IsSupBlock(ctx)) { return AnnotationInfo::kSupCtx; }
+  if (ctx.To<FunctionPrototypeAst>()) {
+    auto const &outer = *ctx.GetAstCtx();
+    if (outer.To<ModulePrototypeAst>()) { return AnnotationInfo::kFunctionCtx; }
+    if (outer.To<SupPrototypeFunctionsAst>()) { return AnnotationInfo::kMethodCtx; }
+    if (outer.To<SupPrototypeExtensionAst>()) { return AnnotationInfo::kExtMethodCtx; }
+  }
+  return 0;
 }
 
 SPP_MOD_BEGIN
@@ -198,10 +221,9 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   // compiled at all. They are moved onto the "type" or "cmp" statement it is
   // converted to, but keep the "use" as their context, so the statement they
   // were written on is the one checked, not the conversion.
+  const auto on_use = _Ctx->To<UseStatementAst>() != nullptr or _Ctx->To<UseStatementVariableAst>() != nullptr;
   RaiseIf<SppAnnotationOnUseStatementError>(
-    Builtin != annotation_utils::BuiltinAnnotation::kCfg and
-    (_Ctx->To<UseStatementAst>() != nullptr or _Ctx->To<UseStatementVariableAst>() != nullptr),
-    ERR_ARGS(*this, *_Ctx));
+    on_use and Builtin != annotation_utils::BuiltinAnnotation::kCfg, ERR_ARGS(*this, *_Ctx));
 
   // Convert the target into a function call to ensure it exists a function
   // (previous checks were just for the identifier part).
@@ -224,9 +246,10 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
     ERR_ARGS(*this, *overload));
 
   // Stamp the overload as the "target" of this annotation. Run the checks on
-  // the target of the annotation vs the allowlist for it.
+  // the target of the annotation vs the allowlist for it. A "use" is not one of
+  // its kinds, and was checked above.
   _Target = overload;
-  _CheckTarget(sm, meta);
+  if (not on_use) { _CheckTarget(sm, meta); }
 }
 
 /// [CHECKED]
@@ -245,12 +268,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   IMPORT_UTILS;
   using annotation_utils::AnnotationInfo;
 
-  // Load up different asts casts that an annotation may apply to. These can
-  // receive the property fine-tune updates based on the annotation.
   const auto annotation_info = _Target->GetAnnotationInfo();
-  const auto outer_mod_ctx = _Ctx->GetAstCtx()->To<ModulePrototypeAst>();
-  const auto outer_sup_ctx = _Ctx->GetAstCtx()->To<SupPrototypeFunctionsAst>();
-  const auto outer_ext_ctx = _Ctx->GetAstCtx()->To<SupPrototypeExtensionAst>();
 
   // The mask is a constant of the definition, so it is worked out once and
   // stamped onto this ast.
@@ -276,42 +294,9 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   }();
   annotation_info->AllowedMask = allowed_ctx;
 
-  const auto target = annotation_info->Definition->Arg("target");
-
-  // Error for incompatible asts when classes are not valid targets.
   RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<ClassPrototypeAst>() and not(allowed_ctx & AnnotationInfo::kClassContext),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when free functions are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<FunctionPrototypeAst>() and outer_mod_ctx and not(allowed_ctx & AnnotationInfo::kFunctionCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when methods are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<FunctionPrototypeAst>() and outer_sup_ctx and not(allowed_ctx & AnnotationInfo::kMethodCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when overriding methods are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<FunctionPrototypeAst>() and outer_ext_ctx and not(allowed_ctx & AnnotationInfo::kExtensionContext),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when type statements are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<TypeStatementAst>() and not(allowed_ctx & AnnotationInfo::kTypeStmtCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when cmp statements are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    _Ctx->To<CmpStatementAst>() and not(allowed_ctx & AnnotationInfo::kCmpStmtCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
-
-  // Error for incompatible asts when sup blocks are not valid targets.
-  RaiseIf<SppCalledAnnotationAppliedToInvalidAstError>(
-    sup_blocks::IsSupBlock(FromPtr(_Ctx)) and not(allowed_ctx & AnnotationInfo::kSupCtx),
-    ERR_ARGS(*_Ctx, *this, *target));
+    not(allowed_ctx & _KindOf(*_Ctx)),
+    ERR_ARGS(*_Ctx, *this, *annotation_info->Definition->Arg("target")));
 }
 
 /// [CHECKED]

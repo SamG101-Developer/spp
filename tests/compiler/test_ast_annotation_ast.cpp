@@ -491,6 +491,56 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type Marker = Plain
 )");
 
+// Nor to one of a class's attributes.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinZeroType,
+  test_invalid_zero_type_on_attribute,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A {
+    !zero_type
+    a: S32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinVirtualMethod,
+  test_invalid_usage_on_attribute,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A {
+    !virtual_method
+    a: S32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinPublic,
+  test_valid_usage_on_attribute, R"(
+  cls A {
+    !public a: S32
+    !package b: S32
+    !protected c: S32
+    !private d: S32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinCfg,
+  test_valid_usage_on_attribute, R"(
+  cls A {
+    !cfg(pointer_width="64|32")
+    a: S32
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AnnotationAst_BuiltinCfg,
+  test_valid_usage_on_use_statement, R"(
+  !cfg(pointer_width="64|32")
+  use std::time::duration::Duration
+
+  fun f(d: Duration) -> Void { }
+)");
+
 // A marker on an alias leaves the aliased class unmarked, so
 // constructing it is fine, and the misplaced marker is reported.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
