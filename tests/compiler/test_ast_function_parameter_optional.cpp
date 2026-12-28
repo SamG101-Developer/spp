@@ -421,3 +421,43 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun h() -> S32 { ret f(1_s32) }
   fun k() -> Bool { ret f(false) }
 )");
+
+// A bad default is an error where it is written, whichever comes first: not a
+// reason the call leaving it out fits no overload.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_default_of_an_overload_called_before_it,
+  SppTypeMismatchError, R"(
+  fun g() -> Void {
+    let a = f(true)
+  }
+  fun f(y: Bool, x: S32 = "a") -> S32 { ret x }
+  fun f(y: Str) -> S32 { ret 1 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_default_of_a_method_whose_receiver_is_inferred,
+  SppTypeMismatchError, R"(
+  cls W[T] { !public a: T }
+  sup [T] W[T] { !public fun make(a: T, x: S32 = "a") -> W[T] { ret W[T](a=a) } }
+  fun g() -> Void {
+    let a = W::make(1_u32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_default_that_runs_its_own_function, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  sup [T, cmp n: U32] Box[T, n] { !public fun value(&self) -> U32 { ret n } }
+  cmp fun f(k: U32, x: U32 = Box[U32, f(1_u32, 2_u32)](a=1_u32).value()) -> U32 { ret k + 3_u32 }
+)");
+
+// Todo: crashes, the default calling itself without end (open bug 115).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  DISABLED_test_invalid_default_that_leaves_itself_out,
+  SppCompTimeConstantError, R"(
+  fun f(x: U32 = f()) -> U32 { ret x }
+)");

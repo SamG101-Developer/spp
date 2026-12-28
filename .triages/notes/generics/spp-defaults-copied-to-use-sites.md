@@ -1,7 +1,7 @@
 ---
 name: spp-defaults-copied-to-use-sites
 description: "Parameter/attribute defaults are copied into every use site - what they may hold, how a scoped one is run as a closure, when they are analysed"
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 A parameter default is cloned into every call that leaves the argument out (`arg_naming::NameFnArgs`), and an
@@ -22,11 +22,10 @@ scope). `ScopeManager::Enter` lets a caller into what is written in such a scope
 **A `cmp` generic in one has no global yet** when the caller is generated before the callee, so `IdentifierAst` uses the
 bound value itself.
 
-**When parameter defaults are analysed:** in `FunctionPrototypeAst::AnalysePendingDefaults`, drained by
-`CompilerBoot::Stage6` after every module's Stage 6. Not in Stage 7 (caller bodies can precede the callee, which handed
-out an unresolved call - an abort). Not in each prototype's own Stage 6 (a default can instantiate a generic,
-e.g. `n + 1` -> integer `add`, whose template substitutes `Self` only in *its* Stage 6 - E26 in std's `sadd`).
-Instantiations still analyse theirs in Stage 7 (`_DefaultAnalysed` guards the double visit).
+**When parameter defaults are checked:** in the function's own stage 7, declared or an instance, or sooner when a call
+could leave one out (`FunctionPrototypeAst::AskDefaults`, a `DeclPart`; since M.5a, no queue). The call asks before it
+judges its candidates, as a candidate's type mismatch is caught and listed as why it does not fit: asked later, a bad
+default would be an error of the call. Never in stage 6 (`n + 1` instantiates `add`, whose own stage 6 may not have run).
 
 **Generic callees** substitute from `DefaultVal`, which stays as written (`_Default` is the copy checked where it is
 declared; an instance's `DefaultVal` is already in the instance's terms), and analyse the copy in the callee's scope by swapping `CurrentScope` on the existing manager, as

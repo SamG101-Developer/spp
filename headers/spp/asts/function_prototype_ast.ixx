@@ -219,8 +219,12 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   auto AnalyseAhead(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
-  static auto AnalysePendingDefaults(ScopeManager &sm) -> void;
-  static auto ClearPendingDefaults() -> void;
+  /// Check the parameters' defaults now, if this function's stage 7 has not
+  /// reached them: a call that can leave one out ("site") analyses a copy, and
+  /// a bad one is an error where it is written, not of the call. Nothing for
+  /// ones being checked now, or before values can be read.
+  auto AskDefaults(
+    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// The prototype this is an instance of, or itself.
   SPP_ATTR_NODISCARD auto Template() const -> FunctionPrototypeAst*;
@@ -308,6 +312,11 @@ protected:
   /// clone, so it is not copied.
   analyse::utils::on_demand::DeclPart _BodyPart;
 
+  /// The parameters' defaults, each checked against its parameter.
+  analyse::utils::on_demand::DeclPart _DefaultsPart;
+
+  auto _AnalyseDefaults(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// The signature's last checks, then the body.
   auto _AnalyseBody(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
@@ -325,8 +334,6 @@ protected:
   LlvmCtx *_OwnerCtx;
 
   Unique<analyse::utils::annotation_utils::AnnotationInfo> _AnnotationInfo;
-
-  inline static Vec<Pair<FunctionPrototypeAst*, bool>> _PendingDefaults = {};
 
   SPP_ATTR_NODISCARD auto _DeduceMockClsType() const -> Shared<TypeAst>;
 

@@ -53,11 +53,11 @@ FunctionPrototypeAst.TestAnnotation D
 FunctionPrototypeAst.VirtualAnnotation D
 FunctionPrototypeAst._AnnotationInfo D
 FunctionPrototypeAst._BodyPart G
+FunctionPrototypeAst._DefaultsPart G
 FunctionPrototypeAst._Facts D
 FunctionPrototypeAst._Instance D
 FunctionPrototypeAst._LlvmFn D
 FunctionPrototypeAst._OwnerCtx D
-FunctionPrototypeAst._PendingDefaults D
 FunctionPrototypeAst._Scope X
 FunctionPrototypeAst._WrittenImpl O
 GenericArgumentAst.CompVal T

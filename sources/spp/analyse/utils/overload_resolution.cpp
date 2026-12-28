@@ -1589,6 +1589,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
     //  its own, so is not reached (docs_open/generic-inference-sites.md I2.8).
     for (auto const &entry : MethodsOf(*block, fn_name)) {
       ++tried;
+      entry.Proto->AskDefaults(fn_call, sm, meta);
       auto slots = Vec<ParamSlot>();
       const auto self = [&]() -> TypeId {
         try {
@@ -1814,6 +1815,10 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   if (has_receiver) { InjectReceiver(fn_call, site, *meta); }
   auto pass_overloads = Vec<PassedOverload>{};
   auto fail_overloads = Vec<FailedOverload>{};
+
+  // Before any is judged: a bad default is not the call's error, to be
+  // listed as why a candidate does not fit.
+  for (auto const &candidate : candidates.Overloads) { candidate.Proto->AskDefaults(fn_call, *sm, *meta); }
 
   // Check each provided overload for a complete match.
   // Save the "passed" overloads, and reject the failed

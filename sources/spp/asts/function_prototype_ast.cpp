@@ -14,6 +14,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.annotation_utils;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.fn_signatures;
@@ -510,13 +511,6 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
     }
   }
 
-  // The parameters' defaults are analysed once every prototype's
-  // stage 6 has run, rather than here. Only a prototype that has
-  // one is queued.
-  if (not FnParamGroup->GetOptionalParams().empty()) {
-    _PendingDefaults.emplace_back(this, meta.IsTestHarness);
-  }
-
   // A parameter whose type is "Void" is no parameter. Removed
   // once its type is known, so every call is checked against, and
   // the declaration is generated with, the same parameters. An
@@ -565,6 +559,11 @@ auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
 
 auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // Before the body, not in it: a default can run this function.
+  _DefaultsPart.Reach(sm, [&] {
+    const auto _scope_guard = sm.Enter(*this);
+    _AnalyseDefaults(sm, meta);
+  });
   _BodyPart.Reach(sm, [&] { _AnalyseBody(sm, meta); });
 }
 
@@ -751,11 +750,6 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
     ERR_ARGS(
       *AbstractAnnotation, *body, "an '!abstract_method' method", "abstract methods aren't callable"));
 
-  // An instance's defaults, against its own types; a declared
-  // function's are done ("AnalysePendingDefaults").
-  if (_Instance != nullptr) {
-    for (auto *const param : FnParamGroup->GetOptionalParams()) { param->AnalyseDefault(sm, meta); }
-  }
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
 
   // Note: the !compiler_builtin lowered-implementation swap
@@ -915,6 +909,22 @@ auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
   _BodyPart.Ask(
     site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseBody(own_sm, own_meta); });
+}
+
+auto spp::asts::FunctionPrototypeAst::AskDefaults(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  IMPORT_UTILS;
+  if (_DefaultsPart.HasBegun() or not comp_generics::IsEvaluatingStage()) { return; }
+  if (FnParamGroup->GetOptionalParams().empty()) { return; }
+  held_back::Settle(*this, sm);
+  _DefaultsPart.Ask(
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefaults(own_sm, own_meta); });
+}
+
+auto spp::asts::FunctionPrototypeAst::_AnalyseDefaults(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  for (auto *const param : FnParamGroup->GetOptionalParams()) { param->AnalyseDefault(sm, meta); }
 }
 
 auto spp::asts::FunctionPrototypeAst::_EnsureBuiltinRequirements(
@@ -1150,25 +1160,6 @@ auto spp::asts::FunctionPrototypeAst::_IsPureGn(
     Ice(*Name, *sm.CurrentScope, "a type in a non-generic signature did not lower");
   }
   return {false, llvm_ret_type, llvm_param_types};
-}
-
-auto spp::asts::FunctionPrototypeAst::AnalysePendingDefaults(
-  ScopeManager &sm) -> void {
-  // Parameter defaults are analysed here: after every module's
-  // stage 6, and before any body.
-  auto pending = std::move(_PendingDefaults);
-  _PendingDefaults.clear();
-  for (auto const &[proto, is_test_harness] : pending) {
-    auto tm = sm.NewManagerAt(FromPtr(proto->GetAstScope()));
-    auto meta = CompilerMetaData();
-    meta.CurrentStage = CompilerStage::kAnalyseSemantics;
-    meta.IsTestHarness = is_test_harness;
-    for (auto *const param : proto->FnParamGroup->GetOptionalParams()) { param->AnalyseDefault(tm, meta); }
-  }
-}
-
-auto spp::asts::FunctionPrototypeAst::ClearPendingDefaults() -> void {
-  _PendingDefaults.clear();
 }
 
 auto spp::asts::FunctionPrototypeAst::_ScopeSlot() -> Scope** {

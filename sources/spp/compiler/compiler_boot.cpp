@@ -221,10 +221,6 @@ auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
   ModuleTree &tree,
   analyse::scopes::ScopeManager &sm)
   -> void {
-  // Empty a static list for any previous compiled in the same process. No work
-  // is done here.
-  asts::FunctionPrototypeAst::ClearPendingDefaults();
-
   // Every extension block's members are checked against its super class before
   // anything is pre-analysed, so a bad override is reported where it is
   // written, rather than as an abstract type use wherever the type is first
@@ -249,10 +245,6 @@ auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
   // back for one is settled.
   analyse::utils::comp_generics::SetKeyingStage(asts::meta::CompilerStage::kAnalyseSemantics);
   analyse::utils::held_back::SettleAll(sm);
-
-  // Fixed point queue-drain for optional parameters that have to be checked
-  // before stage 7, but need all of stage 6 to have been finished too.
-  asts::FunctionPrototypeAst::AnalysePendingDefaults(sm);
   bar.Finish();
 }
 
