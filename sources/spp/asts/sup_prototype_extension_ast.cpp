@@ -221,15 +221,39 @@ auto spp::asts::SupPrototypeExtensionAst::Stage4_ResolveDeclarations(
 
 auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  //
-  IMPORT_UTILS;
+  {
+    const auto _scope_guard = sm.Enter(*this);
+    for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
+  }
+  _HeaderPart.Reach(sm, [&] { _LoadHeader(sm, meta); });
 
+  // A method's own annotations and parameters are read now, whether or not its
+  // function type waits for a value: its visibility is asked for before then.
+  if (Name->IsCompilerGeneratedType()) {
+    const auto _scope_guard = sm.Enter(*this);
+    Impl->Stage5_LoadSupScopes(sm, meta);
+  }
+}
+
+auto spp::asts::SupPrototypeExtensionAst::AskHeader(
+  ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  _HeaderPart.Ask(
+    *Name, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _LoadHeader(own_sm, own_meta); });
+}
+
+auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // The type superimposed over: analysed, qualified, the block filed against it (a method's "$" mock block too), and
   // "Self" made precise.
   const auto base_cls_sym = sup_blocks::LoadTarget(*this, Name, true, sm, meta);
+  if (base_cls_sym == nullptr) {
+    _HeaderPart.PutOff();
+    return;
+  }
 
   // A method's "$" mock block sits in its "sup" block and has no
   // "Self" of its own, so the function type's "Self" is that
@@ -241,19 +265,13 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
 
   // Analyse the supertype after Self has been added
   // (allows use in generic arguments to the superclass).
-  {
-    const auto _header_guard = held_back::MakeInHeader(not Name->IsCompilerGeneratedType());
-    SuperCls->Stage7_AnalyseSemantics(sm, meta);
+  SuperCls->Stage7_AnalyseSemantics(sm, meta);
+  if (held_back::IsPending(sm.CurrentScope->TypeIdOf(*SuperCls))) {
+    _HeaderPart.PutOff();
+    return;
   }
   common_errors::RequireNotBorrowed(
     *SuperCls, *this, "superimposition supertype", sm);
-
-  // A function type naming a type held back is not made yet: it is analysed
-  // again with the function's signature ("_SignaturePart").
-  if (Name->IsCompilerGeneratedType() and held_back::IsPending(sm.CurrentScope->TypeIdOf(*SuperCls))) {
-    Impl->Stage5_LoadSupScopes(sm, meta);
-    return;
-  }
 
   // Check the supertype is not generic.
   const auto sup_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(SuperCls.get()));
@@ -290,37 +308,31 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
       ERR_ARGS(*Name, *SuperCls));
   }
 
-  // Load the implementation.
-  Impl->Stage5_LoadSupScopes(sm, meta);
+  // Load the implementation. A "$" mock block's is loaded in stage 5.
+  if (not Name->IsCompilerGeneratedType()) { Impl->Stage5_LoadSupScopes(sm, meta); }
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   if (not Name->IsCompilerGeneratedType()) { _PreAnalyse(sm, meta); }
-  else { _SignaturePart.Reach(sm, [&] { _PreAnalyseSignature(sm, meta); }); }
+  else { _SignaturePart.Reach(sm, [&] { _PreAnalyse(sm, meta); }); }
 }
 
 auto spp::asts::SupPrototypeExtensionAst::AskSignature(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
-  if (_SignaturePart.HasBegun() or not Name->IsCompilerGeneratedType()) { return; }
+  if (_SignaturePart.HasBegun() or _HeaderPart.IsRunning() or not Name->IsCompilerGeneratedType()) { return; }
   if (not comp_generics::IsEvaluatingStage()) { return; }
   _SignaturePart.Ask(
     site, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kPreAnalyseSemantics,
-    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _PreAnalyseSignature(own_sm, own_meta); });
-}
-
-auto spp::asts::SupPrototypeExtensionAst::_PreAnalyseSignature(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Its value can call any function, so waits for every other declaration.
-  IMPORT_UTILS;
-  if (held_back::IsPending(_Scope->TypeIdOf(*SuperCls))) { _SignaturePart.PutOff(); }
-  else { _PreAnalyse(sm, meta); }
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _PreAnalyse(own_sm, own_meta); });
 }
 
 auto spp::asts::SupPrototypeExtensionAst::_PreAnalyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
+  // A "$" mock block's may not have been matched yet.
+  if (not _HeaderPart.IsDone()) { AskHeader(sm, meta); }
   const auto _scope_guard = sm.Enter(*this);
 
   // Analyse the superclass type again, which checks its generic
@@ -328,10 +340,7 @@ auto spp::asts::SupPrototypeExtensionAst::_PreAnalyse(
   // they are done in stage 7, then we get misleading errors
   // because when something else correctly fails, a missing
   // constraint enforcement spews some inference error..
-  {
-    const auto _header_guard = held_back::MakeInHeader(not Name->IsCompilerGeneratedType());
-    SuperCls->Stage7_AnalyseSemantics(sm, meta);
-  }
+  SuperCls->Stage7_AnalyseSemantics(sm, meta);
 
   // Get the symbols.
   const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));
@@ -366,15 +375,6 @@ auto spp::asts::SupPrototypeExtensionAst::_PreAnalyse(
 auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Its signature, if that was put off and nothing asked for it since.
-  if (Name->IsCompilerGeneratedType()) {
-    _SignaturePart.Reach(sm, [&] {
-      const auto _meta_guard = MetaGuard(meta);
-      meta.CurrentStage = CompilerStage::kPreAnalyseSemantics;
-      _PreAnalyseSignature(sm, meta);
-    });
-  }
-
   const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 

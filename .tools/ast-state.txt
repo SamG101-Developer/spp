@@ -105,8 +105,10 @@ PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfCall U
 PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfFold U
 PostfixExpressionOperatorStaticMemberAccessAst._IsWrittenOnSelf U
 StringLiteralAst._Type T
+SupPrototypeExtensionAst._HeaderPart G
 SupPrototypeExtensionAst._Scope X
 SupPrototypeExtensionAst._SignaturePart G
+SupPrototypeFunctionsAst._HeaderPart G
 SupPrototypeFunctionsAst._Scope X
 TokenAst.TokenData K
 TokenAst.TokenType K

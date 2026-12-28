@@ -15,6 +15,7 @@ import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -194,6 +195,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   // forwarding, analysed as the rewritten access in its place,
   // else an error - a "Try" member the "?" lowering reached for
   // means the operand is no "Try" type.
+  sup_attachment::AskWaitingFor(*owner->LinkedScope, *Name, sm, meta);
   const auto declaring = member_lookup::ScopesDeclaringVar(*owner->LinkedScope, *Name);
   if (declaring.empty()) {
     auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, FromPtr(Name.get())) : nullptr;

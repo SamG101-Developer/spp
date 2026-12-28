@@ -1535,8 +1535,6 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   // Create the scope for the new super class type. This will handle recursive sup-scope creation.
   auto super_cls_scope = static_cast<Scope*>(nullptr);
   if (const auto ext_ast = AstAs<SupPrototypeExtensionAst>(old_sup_scope.AstNode); ext_ast != nullptr) {
-    const auto _header_guard = held_back::MakeInHeader();
-
     // By identity when the super class is closed under the bindings and already made: "Iterable[Str]" for "sup [T]
     // Vec[T] ext Iterable[T]" is found, not spelled and analysed again.
     const auto declared = old_sup_scope.TypeIdOf(*ext_ast->SuperCls);

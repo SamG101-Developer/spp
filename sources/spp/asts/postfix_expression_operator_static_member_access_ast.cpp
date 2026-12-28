@@ -16,6 +16,7 @@ import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
+import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.cmp_statement_ast;
@@ -138,6 +139,10 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
   using member_lookup::MemberAccessForm;
 
   // The member exists on the type, or on the type it forwards to.
+  const auto lhs_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Lhs->As<TypeAst>()));
+  if (lhs_sym != nullptr and lhs_sym->LinkedScope != nullptr) {
+    sup_attachment::AskWaitingFor(*lhs_sym->LinkedScope, *Name, sm, meta);
+  }
   const auto [owner, member, _] = meta.Facts->Members.Set(*this, _LookUp(sm));
   if (member == nullptr) {
     member_lookup::RaiseMemberNotFound(

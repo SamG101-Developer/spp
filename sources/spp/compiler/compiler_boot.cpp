@@ -209,6 +209,10 @@ auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
   meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
   analyse::utils::monomorphization::StartInstantiatingOnRead(
     sm.Tree(), asts::meta::CompilerStage::kAttachSupScopes);
+
+  // Every declaration has been found, and the rest is asked for, so values can
+  // be read from here on: a block's header can name one.
+  analyse::utils::comp_generics::SetKeyingStage(asts::meta::CompilerStage::kAnalyseSemantics);
   analyse::utils::sup_attachment::AttachAllSuperScopes(sm, meta);
   bar.Finish();
 }
@@ -601,7 +605,7 @@ auto spp::compiler::CompilerBoot::_EachModule(
   // An analysis stage reads an instantiation as a lookup needs one, made for
   // that stage.
   using asts::meta::CompilerStage;
-  analyse::utils::comp_generics::SetKeyingStage(stage);
+  if (stage <= CompilerStage::kLoadSupScopes) { analyse::utils::comp_generics::SetKeyingStage(stage); }
   if (
     stage >= CompilerStage::kPreAnalyseSemantics and
     stage <= CompilerStage::kCheckMemory) {

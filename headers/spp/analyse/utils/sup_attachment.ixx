@@ -10,6 +10,7 @@ use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::utils::sup_attachment, struct BlockMatch);
 use(spp::analyse::utils::sup_attachment, struct HalfRead);
 use(spp::analyse::utils::sup_attachment, struct Matching);
+use(spp::asts, struct IdentifierAst);
 use(spp::asts::meta, struct CompilerMetaData);
 
 /// A read of "Of"'s super scopes while they were still being matched, and which
@@ -39,6 +40,15 @@ SPP_EXP_CLS struct spp::analyse::utils::sup_attachment::Matching {
   Vec<scopes::Scope*> Open;
   Vec<HalfRead> Read;
   Vec<BlockMatch> Refused;
+
+  /// Those whose header is not worked out yet, as it names a value: left until
+  /// the rest are matched, as running it can need these same types.
+  Vec<BlockMatch> Waiting;
+
+  /// Whether a header's value is being run now ("AskHeaderApart"). What it needs
+  /// is matched without the blocks waiting, whose own values can need what is
+  /// running, until a name one declares is looked up ("AskWaitingFor").
+  bool IsApart = false;
 };
 
 /// Attaching each type's super scopes - the "sup" blocks over it,
@@ -56,6 +66,12 @@ namespace spp::analyse::utils::sup_attachment {
   /// tree goes), as almost none are.
   SPP_EXP_FUN auto AttachAllSuperScopes(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// Before a member "name" is looked up on "scope": work out the header of any
+  /// block still waiting on it, or on a super class, that would give it one. One
+  /// being worked out now needs itself, which is an error (E3).
+  SPP_EXP_FUN auto AskWaitingFor(
+    Scope const &scope, IdentifierAst const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
   /// Stop attaching super scopes on their first read
   /// ("Scope::OnSupScopesRead"), as the scope tree they belong to is

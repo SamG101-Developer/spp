@@ -13,6 +13,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.fn_signatures;
+import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_blocks;
@@ -197,6 +198,26 @@ namespace spp::analyse::utils::sup_attachment {
   /// Match those kept again, until none of what they read has changed.
   static auto MatchRefusedAgain(
     ScopeManager const &sm, CompilerMetaData &meta) -> void;
+
+  /// Work out a block's header. The value it names is run apart from what is
+  /// being matched now, so the types it needs settle for themselves; what they
+  /// could not answer yet is left to be matched again here.
+  static auto AskHeaderApart(
+    Scope const &block, ScopeManager const &sm, CompilerMetaData &meta) -> void;
+
+  /// Work out the headers of the blocks left until last, and match them. While
+  /// a header's value is run, only a "$" mock's: the others are asked for by name.
+  static auto MatchWaiting(
+    ScopeManager const &sm, CompilerMetaData &meta) -> void;
+
+  /// Match those waiting whose header is worked out now.
+  static auto MatchReady(
+    ScopeManager const &sm, CompilerMetaData &meta) -> void;
+
+  /// Whether "block" would give the type it is over a member "name": its own, or
+  /// its super class's, which is known without the value it is given.
+  static auto GivesMember(
+    Scope const &block, IdentifierAst const &name) -> bool;
 
   /// Attach every type's super scopes but the "$" mocks', checking
   /// each generic constraint as it is attached. A constraint is
@@ -649,6 +670,10 @@ auto spp::analyse::utils::sup_attachment::MatchBlockOrWait(
   // What it reads is what is noted while it is matched. A type attached on the
   // way has its own blocks' reads kept with them.
   auto &matching = sm.Tree().SupMatching;
+  if (not sup_blocks::HeaderPartOf(*match.Block).IsDone()) {
+    matching.Waiting.emplace_back(std::move(match));
+    return false;
+  }
   const auto before = matching.Read.size();
   const auto attached = MatchBlock(match, sm, meta);
   const auto read = matching.Read.begin() + static_cast<std::ptrdiff_t>(before);
@@ -676,6 +701,78 @@ auto spp::analyse::utils::sup_attachment::MatchRefusedAgain(
       if (not over.LinkedTypeSymbol->IsMock()) { SettleMemberClashes(over); }
       again = true;
     }
+  }
+}
+
+auto spp::analyse::utils::sup_attachment::AskHeaderApart(
+  Scope const &block, ScopeManager const &sm, CompilerMetaData &meta) -> void {
+  auto &matching = sm.Tree().SupMatching;
+  struct Guard {
+    Matching &Now;
+    Matching Before;
+    ~Guard() {
+      Before.Refused.append_range(Now.Refused | genex::views::move);
+      Before.Waiting = std::move(Now.Waiting);
+      Now = std::move(Before);
+    }
+  };
+  const auto guard = Guard{matching, std::exchange(matching, {})};
+  matching.Waiting = guard.Before.Waiting;
+  matching.IsApart = true;
+  sup_blocks::AskHeader(block, sm, meta);
+}
+
+auto spp::analyse::utils::sup_attachment::MatchReady(
+  ScopeManager const &sm, CompilerMetaData &meta) -> void {
+  auto &waiting = sm.Tree().SupMatching.Waiting;
+  const auto is_ready = [](BlockMatch const &m) { return sup_blocks::HeaderPartOf(*m.Block).IsDone(); };
+  for (auto it = genex::find_if(waiting, is_ready); it != waiting.end(); it = genex::find_if(waiting, is_ready)) {
+    auto match = std::move(*it);
+    waiting.erase(it);
+    auto &over = *match.Over;
+    if (MatchBlockOrWait(std::move(match), sm, meta) and not over.LinkedTypeSymbol->IsMock()) { SettleMemberClashes(over); }
+  }
+  MatchRefusedAgain(sm, meta);
+}
+
+auto spp::analyse::utils::sup_attachment::MatchWaiting(
+  ScopeManager const &sm, CompilerMetaData &meta) -> void {
+  auto &matching = sm.Tree().SupMatching;
+  if (matching.Waiting.empty()) { return; }
+  MatchReady(sm, meta);
+  const auto can_ask = [&](BlockMatch const &m) {
+    return not sup_blocks::HeaderPartOf(*m.Block).IsRunning()
+      and (not matching.IsApart or m.Over->LinkedTypeSymbol->IsMock());
+  };
+  while (true) {
+    const auto next = genex::find_if(matching.Waiting, can_ask);
+    if (next == matching.Waiting.end()) { return; }
+    AskHeaderApart(*next->Block, sm, meta);
+    MatchReady(sm, meta);
+  }
+}
+
+auto spp::analyse::utils::sup_attachment::GivesMember(
+  Scope const &block, IdentifierAst const &name) -> bool {
+  if (block.HasVarSymbol(name, true)) { return true; }
+  auto const *const ext = AstAs<SupPrototypeExtensionAst>(block.AstNode);
+  auto const *const super = ext != nullptr ? block.FindHeadSymbol(*ext->SuperCls) : nullptr;
+  return super != nullptr and super->LinkedScope != nullptr
+    and not member_lookup::ScopesDeclaringVar(*super->LinkedScope, name).empty();
+}
+
+auto spp::analyse::utils::sup_attachment::AskWaitingFor(
+  Scope const &scope, IdentifierAst const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void {
+  auto &matching = sm.Tree().SupMatching;
+  if (matching.Waiting.empty()) { return; }
+  const auto gives = [&](BlockMatch const &m) {
+    return (m.Over == &scope or genex::contains(scope.GetSupScopes(), m.Over)) and GivesMember(*m.Block, name);
+  };
+  while (true) {
+    const auto next = genex::find_if(matching.Waiting, gives);
+    if (next == matching.Waiting.end()) { return; }
+    AskHeaderApart(*next->Block, sm, meta);
+    MatchReady(sm, meta);
   }
 }
 
@@ -728,6 +825,16 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
   do {
     found_new = false;
     sweep(sweep, *sm.GlobalScope());
+
+    // A header no type was matched against, for its errors.
+    auto blocks = sm.Tree().GnSupBlocks;
+    for (auto const &[_, over] : sm.Tree().NormalSupBlocks) { blocks.append_range(over); }
+    for (auto const *const scope : blocks) {
+      if (not sup_blocks::IsWrittenSupBlock(FromPtr(scope->AstNode)) or sup_blocks::HeaderPartOf(*scope).IsDone()) { continue; }
+      AskHeaderApart(*scope, sm, meta);
+      MatchWaiting(sm, meta);
+      found_new = true;
+    }
   } while (found_new);
 }
 
@@ -747,7 +854,9 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
     ~Guard() {
       if (not IsFirst) { return; }
       for (auto *const s : All.Open) { s->Sups = Scope::SupsState::kSettled; }
-      All = {};
+      All.Open.clear();
+      All.Read.clear();
+      if (not All.IsApart) { All.Refused.clear(); }
     }
   };
   const auto guard = Guard{matching, matching.Open.empty()};
@@ -772,7 +881,10 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
   // Merge the overloads that appear in different sup-blocks
   // into one (shared) $MockType.
   CoalesceMethodMock(scope, sm);
-  if (guard.IsFirst) { MatchRefusedAgain(sm, meta); }
+  if (guard.IsFirst) {
+    MatchRefusedAgain(sm, meta);
+    MatchWaiting(sm, meta);
+  }
   return true;
 }
 

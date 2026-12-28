@@ -14,7 +14,8 @@ sups the first time anything reads them, unless they are being matched already.
 (`sup_attachment::HalfRead`). A block refused after such a read is kept (`Matching::Refused`), and matched again once what
 it read has changed, until nothing new attaches; every type being matched settles together, when the first is done. So
 block order makes no difference, and blocks that only justify each other do not apply (the maintainer's rule). A
-`GetSupScopes` answer that met a matching scope is not reused, or the next reader would not be noted.
+`GetSupScopes` answer that met a matching scope is not reused, or the next reader would not be noted. A block whose header names a value waits until the rest are matched:
+[[types-held-back-until-read]].
 
 `DeferredSupConstraint` and `PruneUnsatisfiedSupConstraints` are gone. The sweep still repeats to a fixed point:
 attaching a constrained sup instantiates the substituted type, creating scopes the sweep must visit.

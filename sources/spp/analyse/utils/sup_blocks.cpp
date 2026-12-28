@@ -12,6 +12,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.held_back;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
@@ -177,9 +178,15 @@ auto spp::analyse::utils::sup_blocks::CheckGnParams(
 auto spp::analyse::utils::sup_blocks::LoadTarget(
   Ast const &block, Shared<TypeAst> &name, const bool files_nested_mock,
   ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
-  {
-    const auto _header_guard = held_back::MakeInHeader();
-    name->Stage7_AnalyseSemantics(sm, meta);
+  const auto file = [&](TypeSymbol &base) {
+    // Once: a block put off is filed when it is.
+    auto &blocks = base.IsGn() ? sm.Tree().GnSupBlocks : sm.Tree().NormalSupBlocks[&base];
+    if (not genex::contains(blocks, sm.CurrentScope)) { blocks.emplace_back(sm.CurrentScope); }
+  };
+  name->Stage7_AnalyseSemantics(sm, meta);
+  if (const auto id = sm.CurrentScope->TypeIdOf(*name); held_back::IsPending(id)) {
+    file(*scopes::HeaderOf(id).Symbol());
+    return nullptr;
   }
   RaiseIf<errors::SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(*name, *sm.CurrentScope),
@@ -194,10 +201,21 @@ auto spp::analyse::utils::sup_blocks::LoadTarget(
   const auto base_sym = sm.CurrentScope->FindHeadSymbol(*name);
   if (sm.CurrentScope->Parent == sm.CurrentScope->GetParentModule()
     or (files_nested_mock and name->IsCompilerGeneratedType())) {
-    if (not base_sym->IsGn()) { sm.Tree().NormalSupBlocks[base_sym].emplace_back(sm.CurrentScope); }
-    else { sm.Tree().GnSupBlocks.emplace_back(sm.CurrentScope); }
+    file(*base_sym);
   }
 
   self_type::RegisterSelf(*name, sm);
   return base_sym;
+}
+
+auto spp::analyse::utils::sup_blocks::HeaderPartOf(
+  Scope const &block) -> on_demand::DeclPart const& {
+  auto const *const ext = AstAs<SupPrototypeExtensionAst>(block.AstNode);
+  return ext != nullptr ? ext->HeaderPart() : AstAs<SupPrototypeFunctionsAst>(block.AstNode)->HeaderPart();
+}
+
+auto spp::analyse::utils::sup_blocks::AskHeader(
+  Scope const &block, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (const auto ext = AstAs<SupPrototypeExtensionAst>(block.AstNode); ext != nullptr) { ext->AskHeader(sm, meta); }
+  else { AstAs<SupPrototypeFunctionsAst>(block.AstNode)->AskHeader(sm, meta); }
 }

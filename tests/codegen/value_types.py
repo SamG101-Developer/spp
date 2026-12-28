@@ -418,8 +418,6 @@ class Known:
 # The first that covers a case is its bug. A program of known failures that now does what it should fails the check, so
 # an entry goes with the fix.
 KNOWN = [
-    Known(107, ["sup-header"], [*CALLS, "member-call", "object", "object-of-call"]),
-    Known(107, ["super-class"], [*CALLS, "member-call", "object-of-call"]),
     Known(116, ["generic-function-value"], ["array", "array-of-call"]),
 ]
 

@@ -260,3 +260,112 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   sup [T: B and A] T ext C { }
   fun f(x: &Foo) -> U32 { ret x.b() }
 )");
+
+// A header naming a value a call gives is worked out when its block is matched.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_sup_over_a_type_naming_a_call, R"(
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Fr[cmp n: U32] { }
+  sup [cmp n: U32] Fr[n] { !public fun fr(&self) -> U32 { ret n } }
+  cls Foo { }
+  sup Box[Bool, own(3_u32)] { !public fun hi(&self) -> U32 { ret 7_u32 } }
+  fun f(x: &Box[Bool, 4_u32]) -> U32 { ret x.hi() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_sup_over_an_alias_naming_a_call, R"(
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Fr[cmp n: U32] { }
+  sup [cmp n: U32] Fr[n] { !public fun fr(&self) -> U32 { ret n } }
+  cls Foo { }
+  type A = Box[Bool, own(3_u32)]
+  sup A { !public fun me(self) -> Self { ret self } }
+  fun f(x: Box[Bool, 4_u32]) -> Box[Bool, 4_u32] { ret x.me() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_super_class_naming_a_call_that_meets_a_constraint, R"(
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Fr[cmp n: U32] { }
+  sup [cmp n: U32] Fr[n] { !public fun fr(&self) -> U32 { ret n } }
+  cls Foo { }
+  cls Tag { }
+  sup Tag { !public fun tag(&self) -> U32 { ret 6_u32 } }
+  sup [T: Fr[4_u32]] T ext Tag { }
+  cls Holder[T: Fr[4_u32]] { !public t: T }
+  fun f(h: &Holder[Foo]) -> U32 { ret h.t.fr() + h.t.tag() }
+  sup Foo ext Fr[own(3_u32)] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_super_class_whose_value_needs_the_type_itself, R"(
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Fr[cmp n: U32] { }
+  sup [cmp n: U32] Fr[n] { !public fun fr(&self) -> U32 { ret n } }
+  cls Foo { }
+  sup U32 ext Fr[own(3_u32)] { }
+  fun f(x: U32) -> U32 { ret x.fr() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_headers_whose_values_share_a_function, R"(
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Fr[cmp n: U32] { }
+  sup [cmp n: U32] Fr[n] { !public fun fr(&self) -> U32 { ret n } }
+  cls Foo { }
+  cmp fun up(k: U32) -> U32 {
+    let b = Box[U32, 1_u32](a=k)
+    ret b.a + 1_u32
+  }
+  sup Box[Bool, up(3_u32)] { !public fun hi(&self) -> U32 { ret 7_u32 } }
+  sup Box[U32, up(0_u32)] { !public fun late(&self) -> U32 { ret 8_u32 } }
+  fun f(x: &Box[Bool, 4_u32], y: &Box[U32, 1_u32]) -> U32 { ret x.hi() + y.late() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_header_whose_value_needs_another_header, R"(
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Fr[cmp n: U32] { }
+  sup [cmp n: U32] Fr[n] { !public fun fr(&self) -> U32 { ret n } }
+  cls Foo { }
+  sup Foo ext Fr[Box[Bool, 4_u32](a=true).hi()] { }
+  sup Box[Bool, own(3_u32)] { !public cmp fun hi(&self) -> U32 { ret 7_u32 } }
+  fun f(x: &Foo) -> U32 { ret x.fr() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_invalid_super_class_whose_value_needs_itself,
+  SppCompTimeConstantError, R"(
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Fr[cmp n: U32] { }
+  sup [cmp n: U32] Fr[n] { !public fun fr(&self) -> U32 { ret n } }
+  cls Foo { }
+  sup Foo ext Fr[Foo().fr()] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_invalid_header_whose_value_is_another,
+  SppIdentifierUnknownError, R"(
+  cmp fun own(k: U32) -> U32 { ret k + 1_u32 }
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Fr[cmp n: U32] { }
+  sup [cmp n: U32] Fr[n] { !public fun fr(&self) -> U32 { ret n } }
+  cls Foo { }
+  sup Box[Bool, own(3_u32)] { !public fun hi(&self) -> U32 { ret 7_u32 } }
+  fun f(x: &Box[Bool, 5_u32]) -> U32 { ret x.hi() }
+)");

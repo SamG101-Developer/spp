@@ -41,6 +41,10 @@ public:
   /// so far, does not ask for one still running.
   SPP_ATTR_NODISCARD auto HasBegun() const -> bool;
 
+  /// Whether it is being analysed now, and whether it has been.
+  SPP_ATTR_NODISCARD auto IsRunning() const -> bool;
+  SPP_ATTR_NODISCARD auto IsDone() const -> bool;
+
   /// Said by "analyse": this cannot be worked out yet, so is still to be done.
   auto PutOff() -> void;
 

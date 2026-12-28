@@ -109,24 +109,30 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   auto CheckExtensionHierarchy(
     Opt<Scope const&> super_scope, Scope &check_scope) const -> void;
 
+  /// The block's header, asked for by what matches it ("sup_blocks::AskHeader").
+  auto AskHeader(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  SPP_ATTR_NODISCARD auto HeaderPart() const -> analyse::utils::on_demand::DeclPart const& { return _HeaderPart; }
+
   /// Work out the signature of the function a "$" mock block holds, asked for
-  /// at "site", if one that names a value was put off until values can be
-  /// read. Nothing for a written block, for one being worked out now, or
-  /// before then.
+  /// at "site". Nothing for a written block, for one being worked out now, or
+  /// before values can be read.
   auto AskSignature(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
 private:
-  /// A "$" mock block's stage 6: its function type, and its function's
-  /// signature. Put off while that names a value that cannot be read yet:
-  /// asked for once one can, or reached by stage 7.
+  /// Stage 5: the type the block is over and its super class, and its members' types. Put off
+  /// while either names a value that cannot be read yet, and asked for when the
+  /// block is matched ("sup_blocks::AskHeader").
+  analyse::utils::on_demand::DeclPart _HeaderPart;
+
+  auto _LoadHeader(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// A "$" mock block's stage 6: its function's signature.
   analyse::utils::on_demand::DeclPart _SignaturePart;
 
   /// Stage 6: the super class, the markers it gives, and the members.
   auto _PreAnalyse(ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// "_SignaturePart", put off or done.
-  auto _PreAnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The scope this declaration opened ("GetAstScope").
   Scope *_Scope = nullptr;

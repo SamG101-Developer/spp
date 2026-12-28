@@ -41,6 +41,7 @@ use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -140,14 +141,30 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage4_ResolveDeclarations(
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  //
-  IMPORT_UTILS;
+  {
+    const auto _scope_guard = sm.Enter(*this);
+    for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
+  }
+  _HeaderPart.Reach(sm, [&] { _LoadHeader(sm, meta); });
+}
 
+auto spp::asts::SupPrototypeFunctionsAst::AskHeader(
+  ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  _HeaderPart.Ask(
+    *Name, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _LoadHeader(own_sm, own_meta); });
+}
+
+auto spp::asts::SupPrototypeFunctionsAst::_LoadHeader(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // The type superimposed over: analysed, qualified, the block filed against it, and "Self" made precise.
-  sup_blocks::LoadTarget(*this, Name, false, sm, meta);
+  if (sup_blocks::LoadTarget(*this, Name, false, sm, meta) == nullptr) {
+    _HeaderPart.PutOff();
+    return;
+  }
 
   // Load the implementation.
   Impl->Stage5_LoadSupScopes(sm, meta);

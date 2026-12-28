@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.sup_prototype_functions_ast;
+import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
@@ -77,7 +78,19 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeFunctionsAst final : Ast, ModuleMember
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
+  /// The block's header, asked for by what matches it ("sup_blocks::AskHeader").
+  auto AskHeader(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  SPP_ATTR_NODISCARD auto HeaderPart() const -> analyse::utils::on_demand::DeclPart const& { return _HeaderPart; }
+
 private:
+  /// Stage 5: the type the block is over, and its members' types. Put off
+  /// while either names a value that cannot be read yet, and asked for when the
+  /// block is matched ("sup_blocks::AskHeader").
+  analyse::utils::on_demand::DeclPart _HeaderPart;
+
+  auto _LoadHeader(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// The scope this declaration opened ("GetAstScope").
   Scope *_Scope = nullptr;
 
