@@ -62,6 +62,7 @@ import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, ClsInstance);
 use_alias(spp::analyse::scopes, AliasInfo);
 use_alias(spp::analyse::scopes, CompId);
 use_alias(spp::analyse::scopes, ExprSubst);
@@ -412,6 +413,11 @@ namespace spp::analyse::utils::monomorphization {
     TypeIdentifierAst &type_part,
     const TypeId args_id,
     Scope const &scope) -> Shared<TypeIdentifierAst>;
+
+  /// Read a class instance's attributes through its bindings, from its
+  /// template's, which are worked out. "tm" stands in its scope.
+  static auto ReadFields(
+    ClsInstance &made, ScopeManager &tm, CompilerMetaData &meta) -> void;
 
   /// Attach a class instance's scope to the scope tree: where the
   /// alias was written for an alias's instance, else beside its
@@ -1121,6 +1127,10 @@ auto spp::analyse::utils::monomorphization::StopInstantiatingOnRead() -> void {
   _OnRead = InstantiatingOnRead();
 }
 
+auto spp::analyse::utils::monomorphization::TreeOnRead() -> Opt<ScopeTree&> {
+  return FromPtr(_OnRead.Tree);
+}
+
 auto spp::analyse::utils::monomorphization::InstantiateForScope(
   const TypeId id, Scope const &scope)
   -> TypeSymbol* {
@@ -1380,16 +1390,6 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
     sup_attachment::AttachSpecificSuperScopes(*new_cls_scope_ptr, sm, meta);
   }
 
-  /** AST LOGIC **/
-
-  // Give the instantiation its own ast.
-  // Its parameter list is emptied, which is what marks it as
-  // an instantiation rather than the template it was cloned from.
-  auto new_ast = AstClone(AstAs<ClassPrototypeAst>(old_cls_scope->AstNode));
-  new_ast->SetAstScope(*new_cls_scope_ptr);
-  new_ast->GnParamGroup->Params.clear();
-  made.Proto = std::move(new_ast);
-
   /** GENERIC INJECTION LOGIC **/
 
   // Bind all the args into the type and its scope.
@@ -1400,19 +1400,60 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   //  rather than its own. The branch that did that was dead (it tested a unique_ptr that had already been moved into
   //  the symbol), so it is left out here rather than silently switched on.
 
-  // 4. Read what the clone inherited through the bindings
-  // the attribute symbols, and the attribute asts they came
-  // from.
+  // 4. Read what the clone inherited through the bindings.
   auto tm = sm.NewManagerAt(FromPtr(new_cls_scope_ptr));
   ReadVarSymbolTypes(*new_cls_scope_ptr, tm, meta, Nullopt, true);
 
+  // Its attributes are the template's, with its arguments for the parameters
+  // they name, so wait for those: in a type as written, the "m" of "Matrix[T,
+  // m, n]" could be either's.
+  auto &tmpl = *AstAs<ClassPrototypeAst>(old_cls_scope->AstNode);
+  if (TreeOnRead().has_value()) { tmpl.AskFields(sm, meta); }
+  if (tmpl.FieldsPart().IsDone()) { ReadFields(made, tm, meta); }
+  else {
+    auto const *const asked_at = errors::InstantiatedFrom()->To<TypeAst>();
+    sm.Tree().Instances.AwaitingFields.emplace_back(
+      &made, AstCloneShared(asked_at != nullptr ? asked_at : static_cast<TypeAst const*>(&type_part)));
+  }
+  return new_cls_sym.get();
+}
+
+auto spp::analyse::utils::monomorphization::ReadFields(
+  ClsInstance &made, ScopeManager &tm, CompilerMetaData &meta) -> void {
+  // Give the instantiation its own ast. Its parameter list is emptied, which is
+  // what marks it as an instantiation rather than the template it was cloned
+  // from.
+  auto &scope = *tm.CurrentScope;
+  made.Proto = AstClone(AstAs<ClassPrototypeAst>(scope.AstNode));
+  made.Proto->SetAstScope(scope);
+  made.Proto->GnParamGroup->Params.clear();
   for (const auto attr : made.Proto->Impl->Members
        | genex::views::ptr
        | genex::views::cast_dynamic<ClassAttributeAst*>) {
     attr->Stage7_AnalyseSemantics(tm, meta);
   }
+}
 
-  return new_cls_sym.get();
+auto spp::analyse::utils::monomorphization::ReadAwaitingFields(
+  ScopeManager const &sm, const FuncRef<bool(Scope const &)> of) -> void {
+  // Found afresh each time: reading one can read another, or make more.
+  auto &awaiting = sm.Tree().Instances.AwaitingFields;
+  while (true) {
+    const auto next = genex::find_if(awaiting, [&](auto const &a) {
+      auto const &scope = *a.Made->Symbol->LinkedScope;
+      return AstAs<ClassPrototypeAst>(scope.AstNode)->FieldsPart().IsDone() and of(scope);
+    });
+    if (next == awaiting.end()) { return; }
+    const auto [made, asked_at] = *next;
+    awaiting.erase(next);
+
+    const auto _instantiated_from = errors::InstantiatedFromGuard(FromPtr(asked_at.get()));
+    auto tm = sm.NewManagerAt(FromPtr(made->Symbol->LinkedScope));
+    auto meta = CompilerMetaData();
+    meta.CurrentStage = CompilerStage::kLoadSupScopes;
+    meta.AllowBorrowedTypeArgs = true;
+    ReadFields(*made, tm, meta);
+  }
 }
 
 auto spp::analyse::utils::monomorphization::MakeSupInstance(

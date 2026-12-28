@@ -140,10 +140,11 @@ auto spp::asts::ClassAttributeAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::ClassAttributeAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
+}
 
-  // Check the type is valid before scopes are attached.
+auto spp::asts::ClassAttributeAst::ResolveType(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   if (Type.Get()->IsSelfType()) { Type.ResolveKeepingSelf(sm, meta); }
   else { Type.Resolve(sm, meta); }
   sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->Type = Type.Get();

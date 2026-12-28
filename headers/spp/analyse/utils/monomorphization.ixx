@@ -105,6 +105,16 @@ namespace spp::analyse::utils::monomorphization {
   /// not-existing instantiations.
   SPP_EXP_FUN auto StopInstantiatingOnRead() -> void;
 
+  /// Give each class instance waiting for its template's attributes that "of"
+  /// accepts its own ("InstanceStore::AwaitingFields"), once the template's are
+  /// worked out.
+  SPP_EXP_FUN auto ReadAwaitingFields(
+    ScopeManager const &sm, FuncRef<bool(Scope const &)> of) -> void;
+
+  /// The tree a read analyses what it needs through, while it can
+  /// ("StartInstantiatingOnRead"); none before and after.
+  SPP_EXP_FUN auto TreeOnRead() -> Opt<ScopeTree&>;
+
   /// Make the instantiation "id" names where "scope" reads it (already
   /// read there). A class's is made from the identity itself, its
   /// arguments already named and solved; an alias's or a variant's

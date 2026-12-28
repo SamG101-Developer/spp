@@ -22,6 +22,7 @@ use(spp::asts, struct TypeAst);
 
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
+use_alias(spp::analyse::scopes, VariableSymbol);
 
 /// A uniform way to handle "parts" of types, making attribute
 /// vs indexing a lot easier / cleaner. Provides one way to
@@ -58,6 +59,16 @@ namespace spp::analyse::utils::type_members {
   /// what this instance's bindings make it.
   SPP_EXP_FUN auto GetAllAttrs(
     TypeSymbol const &cls_sym) -> Vec<Tup<Shared<IdentifierAst>, TypeRef, Scope*>>;
+
+  /// Have the class "attr" is an attribute of (a template, for an instance's)
+  /// work its attributes out, if it has not and can now, and the instance read
+  /// its own from them: what reads one's type asks first
+  /// ("VariableSymbol::TypeRefIn").
+  SPP_EXP_FUN auto AskFields(VariableSymbol const &attr) -> void;
+
+  /// Have the class "cls_sym" is checked not to hold itself by value, as what
+  /// measures it needs (E15).
+  SPP_EXP_FUN auto AskHoldsNoSelf(TypeSymbol const &cls_sym, ScopeManager const &sm) -> void;
 
   /// The attribute "name" as written in the class "attr_scope"
   /// is ("GetAllAttrs" gives each attribute's), or nullptr for a

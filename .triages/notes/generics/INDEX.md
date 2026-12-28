@@ -36,3 +36,4 @@
 - [Instance made under an unresolved id](instance-made-under-unresolved-id.md) — unfindable, so a blanket sup re-asking while attaching looped to E109; reading the constant makes its owner first
 - [UnifyInHierarchy read super Self](unify-in-hierarchy-ignores-super-self.md) — `ext Tag` read as Tag[Self]: false E78 in _ReadConstraints, K inferred as $f; fixed
 - [Super-class-only sup generics are free](super-class-only-sup-generics-are-free.md) — `sup [T] Mk ext Tag[T]` meets Tag[U64]: FreeGnsOf + UnifySuperClsFreeGns
+- [Instances wait for template fields](instances-wait-for-template-fields.md) — never read a template's attributes as written; AwaitingFields, RequireFields; was a false E1 on swapped params

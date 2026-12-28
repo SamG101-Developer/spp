@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
@@ -50,6 +51,7 @@ use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
@@ -226,16 +228,62 @@ auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
 
 auto spp::asts::ClassPrototypeAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-  // Pre-analyse semantics for the class body.
-  const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage6_PreAnalyseSemantics(sm, meta);
+  AskFields(sm, meta);
+  if (not _HoldsNoSelfPart.HasBegun()) { AskHoldsNoSelf(sm, meta); }
+}
 
-  // Check the type isn't recursive.
-  const auto recursion = type_members::FindRecursiveAttrType(*this, sm);
-  RaiseIf<SppRecursiveTypeError>(
-    recursion != nullptr,
-    ERR_ARGS(*this, *recursion));
+auto spp::asts::ClassPrototypeAst::AskFields(
+  ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (not _FieldsPart.HasBegun()) { RequireFields(*Name, sm, meta); }
+}
+
+auto spp::asts::ClassPrototypeAst::RequireFields(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  IMPORT_UTILS;
+  if (_FieldsPart.IsDone()) { return; }
+  _FieldsPart.Ask(
+    site, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseFields(own_sm, own_meta); });
+
+  // The instances made before now have theirs to read from these.
+  monomorphization::ReadAwaitingFields(sm, [this](Scope const &scope) { return scope.AstNode == this; });
+}
+
+auto spp::asts::ClassPrototypeAst::AskHoldsNoSelf(
+  ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  IMPORT_UTILS;
+  RequireFields(*Name, sm, meta);
+  _HoldsNoSelfPart.Ask(
+    *Name, FromPtr(_Scope), sm, meta, CompilerStage::kPreAnalyseSemantics,
+    [this](ScopeManager const &own_sm, CompilerMetaData const &) {
+      const auto recursion = type_members::FindRecursiveAttrType(*this, own_sm);
+      RaiseIf<SppRecursiveTypeError>(
+        recursion != nullptr,
+        ERR_ARGS(*this, *recursion));
+    });
+}
+
+auto spp::asts::ClassPrototypeAst::_AnalyseFields(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+  const auto _scope_guard = sm.Enter(*this);
+  const auto attrs = Impl->Members
+    | genex::views::ptr
+    | genex::views::cast_dynamic<ClassAttributeAst*>
+    | genex::to<Vec>();
+
+  // Ensure there are no duplicate member names.
+  const auto duplicates = attrs
+    | genex::views::transform([](auto const *x) { return x->Name.get(); })
+    | genex::to<Vec>()
+    | genex::views::duplicates({}, genex::meta::deref)
+    | genex::to<Vec>();
+
+  RaiseIf<SppIdentifierDuplicateError>(
+    not duplicates.empty(),
+    ERR_ARGS(*duplicates[0], *duplicates[1], "attribute"));
+
+  for (auto *const attr : attrs) { attr->ResolveType(sm, meta); }
 }
 
 auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(

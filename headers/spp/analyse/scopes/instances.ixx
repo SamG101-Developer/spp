@@ -21,7 +21,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::ClsInstance {
   /// Filed with it, before it is made: what is analysed to make it can name it.
   TypeSymbol *Symbol = nullptr;
 
-  /// The substituted prototype, which its scope points into.
+  /// The substituted prototype, which its scope points into. Null while its
+  /// attributes wait for the template's ("InstanceStore::AwaitingFields").
   Unique<ClassPrototypeAst> Proto;
 
   ClsInstance();
@@ -116,6 +117,14 @@ SPP_EXP_CLS class spp::analyse::scopes::InstanceStore {
   std::size_t _Next = 0;
 
 public:
+  /// A class's instance made before its template's attributes were worked out,
+  /// which its own are read from, and the name that asked for it.
+  struct Awaiting {
+    ClsInstance *Made;
+    Shared<asts::Ast const> AskedAt;
+  };
+  Vec<Awaiting> AwaitingFields;
+
   /// The template's instances, made empty if it has none yet.
   auto Of(TypeSymbol &tmpl) -> InstanceList<ClsInstance>&;
   auto Of(FunctionPrototypeAst &tmpl) -> InstanceList<FnInstance>&;

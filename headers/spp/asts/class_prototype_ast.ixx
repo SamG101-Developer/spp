@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.class_prototype_ast;
+import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
@@ -97,12 +98,33 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
+  /// Work out the attributes, unless that has begun: their types, and that no
+  /// two share a name. One read while that runs is read as it is written.
+  auto AskFields(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// "AskFields", for what cannot do without them (a value of the class, its
+  /// size): asked for at "site" while that runs, they depend on themselves (E3).
+  auto RequireFields(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  SPP_ATTR_NODISCARD auto FieldsPart() const -> analyse::utils::on_demand::DeclPart const& { return _FieldsPart; }
+
+  /// Check that the class does not hold itself by value, directly or through
+  /// what it holds, unless that is done (E15). Apart from "AskFields", as it
+  /// reads other classes' attributes.
+  auto AskHoldsNoSelf(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
   SPP_ATTR_NODISCARD auto GetClsSymbol() const -> Shared<TypeSymbol>;
 
   auto FillLlvmLayout(ScopeManager const &sm, TypeSymbol const &type_sym, codegen::LlvmCtx const &ctx) const -> void;
 
 private:
   Shared<TypeSymbol> _ClsSymbol;
+
+  analyse::utils::on_demand::DeclPart _FieldsPart;
+
+  analyse::utils::on_demand::DeclPart _HoldsNoSelfPart;
+
+  auto _AnalyseFields(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto _GenerateSymbols(ScopeManager &sm) -> TypeSymbol*;
 

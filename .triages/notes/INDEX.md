@@ -76,7 +76,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Toolchain](toolchain/INDEX.md) — GCC/clang C++20 module bugs and workarounds, LLVM wrapper module, linters (23)
 - [CI and platforms](ci/INDEX.md) — workflow quirks, compiler caches, macOS libc++, MSVC bugs, cross-target blockers (55)
 - [Type identity](types/INDEX.md) — TypeKey/stamps, aliases, variant order, TypeEq vs Assignable, Self, comp key folding (18)
-- [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (35)
+- [Generics](generics/INDEX.md) — inference, variadic packs, sups and attach, overload resolution (39)
 - [Analysis internals](analysis/INDEX.md) — scopes and the walk API, stages, cloning, errors, perf (50)
 - [Language semantics](language/INDEX.md) — affine ownership, drops, borrows, case/patterns, closures, generators (43)
 - [Codegen and runtime](codegen/INDEX.md) — coercion, layout, mangling, hardening keys, abort path, source lines (53)

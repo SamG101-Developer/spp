@@ -1368,7 +1368,9 @@ auto spp::analyse::scopes::TypeRef::ViewIn(
 auto spp::analyse::scopes::VariableSymbol::TypeRefIn(
   Scope const &scope) const -> TypeRef {
   // Take the current type and re-create it in the provided
-  // scope. Null guard (should never be hit).
+  // scope. Null guard (should never be hit). An attribute's
+  // is worked out when it is first read.
+  if (Kind == VariableKind::Attribute) { utils::type_members::AskFields(*this); }
   return Type != nullptr ? TypeRef::Of(*Type, scope) : TypeRef{};
 }
 

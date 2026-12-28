@@ -12,9 +12,11 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
+import spp.asts.ast;
 import spp.asts.class_attribute_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_prototype_ast;
@@ -42,9 +44,26 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
+
+namespace spp::asts {
+  /// Have the attributes of the class "cls_sym" is worked out, to build a value
+  /// of it at "site": it can't be while they are being worked out (E3).
+  static auto RequireFieldsOf(
+    TypeSymbol const &cls_sym, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+}
+
+auto spp::asts::RequireFieldsOf(
+  TypeSymbol const &cls_sym, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // A parameter's stand-in class has none.
+  if (cls_sym.IsGn() or cls_sym.LinkedScope == nullptr) { return; }
+  if (not analyse::utils::monomorphization::TreeOnRead().has_value()) { return; }
+  const auto cls = AstAs<ClassPrototypeAst>(cls_sym.LinkedScope->AstNode);
+  if (cls != nullptr) { cls->RequireFields(site, sm, meta); }
+}
 
 SPP_MOD_BEGIN
 spp::asts::ObjectInitializerAst::ObjectInitializerAst(
@@ -136,6 +155,8 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
       written != nullptr and not written->IsGn() and resolved != nullptr and resolved->IsZeroType(),
       ERR_ARGS(*this, written_type));
   }
+
+  RequireFieldsOf(*base_cls_sym, *this, sm, meta);
 
   // Prepare the object initializer arguments. The type is passed
   // as written, generics and all: the class is found without

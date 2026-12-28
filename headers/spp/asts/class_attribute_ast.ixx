@@ -59,6 +59,10 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
 
   auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
+  /// Resolve the type where it is written, as part of the class's fields
+  /// ("ClassPrototypeAst::AskFields").
+  auto ResolveType(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;

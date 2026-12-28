@@ -891,7 +891,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestGenericArgumentComp,
   test_invalid_object_comp_arg_of_the_class_holding_it,
-  SppGenericInstantiationDepthError, R"(
+  SppCompTimeConstantError, R"(
   cls W[cmp p: Rec] { }
   cls Rec { !public w: W[Rec()] }
 

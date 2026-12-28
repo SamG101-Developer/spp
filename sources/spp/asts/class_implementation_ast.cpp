@@ -3,15 +3,10 @@ module;
 #include <spp/analyse/macros.hpp>
 
 module spp.asts.class_implementation_ast;
-import spp.analyse.errors.semantic_error;
-import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope_manager;
-import spp.asts.class_attribute_ast;
-import spp.asts.identifier_ast;
 import spp.asts.token_ast;
 import spp.asts.utils.ast_utils;
 import genex;
-
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
@@ -62,28 +57,6 @@ auto spp::asts::ClassImplementationAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Load super scopes for each member.
   for (auto const &m : Members) { m->Stage5_LoadSupScopes(sm, meta); }
-}
-
-auto spp::asts::ClassImplementationAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  using namespace spp::analyse::errors;
-
-  // Pre-analyse semantics for each member.
-  for (auto const &m : Members) { m->Stage6_PreAnalyseSemantics(sm, meta); }
-
-  // Ensure there are no duplicate member names. This needs
-  // to be done before semantic analysis as other ASTs might
-  // try reading a duplicate attribute before an error is
-  // raised.
-  const auto duplicates = Members
-    | genex::views::transform([](auto const &x) { return x->template To<ClassAttributeAst>()->Name.get(); })
-    | genex::to<Vec>()
-    | genex::views::duplicates({}, genex::meta::deref)
-    | genex::to<Vec>();
-
-  RaiseIf<SppIdentifierDuplicateError>(
-    not duplicates.empty(),
-    ERR_ARGS(*duplicates[0], *duplicates[1], "attribute"));
 }
 
 auto spp::asts::ClassImplementationAst::Stage7_AnalyseSemantics(

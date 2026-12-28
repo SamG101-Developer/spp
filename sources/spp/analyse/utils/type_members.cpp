@@ -6,12 +6,15 @@ import spp.analyse.errors.diagnostic_sink;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
+import spp.analyse.scopes.instances;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.member_lookup;
+import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_compare;
@@ -34,6 +37,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.interner;
@@ -53,6 +57,7 @@ use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, ClassAttributeAst);
+use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts, ClassPrototypeAst);
 use_alias(spp::asts, CmpStatementAst);
 use_alias(spp::asts, ConventionTag);
@@ -473,6 +478,28 @@ auto spp::analyse::utils::type_members::AttrIndicesOf(
     if (*spp::get<0>(attrs[i]) == name) { out.emplace_back(i); }
   }
   return out;
+}
+
+auto spp::analyse::utils::type_members::AskFields(
+  VariableSymbol const &attr) -> void {
+  // An instance's copy of an attribute keeps the scope it was declared in: its
+  // template's.
+  const auto tree = monomorphization::TreeOnRead();
+  const auto cls = tree.has_value() ? AstAs<ClassPrototypeAst>(attr.ScopeDefinedIn->AstNode) : nullptr;
+  if (cls == nullptr) { return; }
+  if (not cls->FieldsPart().HasBegun()) { cls->AskFields(ScopeManager(*tree), CompilerMetaData()); }
+  else if (not tree->Instances.AwaitingFields.empty()) {
+    monomorphization::ReadAwaitingFields(ScopeManager(*tree), [&attr](Scope const &scope) {
+      return scope.FindVarSymbol(FromPtr(attr.Name.get()), true, false) == &attr;
+    });
+  }
+}
+
+auto spp::analyse::utils::type_members::AskHoldsNoSelf(
+  TypeSymbol const &cls_sym, ScopeManager const &sm) -> void {
+  if (cls_sym.LinkedScope == nullptr) { return; }
+  const auto cls = AstAs<ClassPrototypeAst>(cls_sym.LinkedScope->AstNode);
+  if (cls != nullptr) { cls->AskHoldsNoSelf(sm, CompilerMetaData()); }
 }
 
 auto spp::analyse::utils::type_members::AttrAstOf(
