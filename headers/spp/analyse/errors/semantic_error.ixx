@@ -289,6 +289,10 @@ SPP_EXP_CLS struct spp::analyse::errors::SppSecondClassBorrowViolationError fina
 
 SPP_EXP_CLS struct spp::analyse::errors::SppCompTimeConstantError final : SemanticError {
   explicit SppCompTimeConstantError(Ast const &expr);
+
+  /// "expr" reads a declaration that is still being worked out, through what
+  /// was read at each of "asked_at", in order.
+  explicit SppCompTimeConstantError(Ast const &expr, Vec<Ast const*> const &asked_at);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidMutationError final : SemanticError {

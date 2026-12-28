@@ -4,8 +4,8 @@ module;
 export module spp.asts.function_prototype_ast;
 import spp.analyse.scopes.instances;
 import spp.analyse.scopes.type_key;
-import spp.analyse.utils.analyse_ahead;
 import spp.analyse.utils.annotation_utils;
+import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
@@ -304,9 +304,12 @@ protected:
   /// from stage 5) and the body. A clone starts with none.
   Unique<BodyFacts> _Facts;
 
-  /// How far stage 7 has got with this prototype ("AnalyseAhead"). An
-  /// instantiation is analysed on its own clone, so it is not copied.
-  analyse::utils::analyse_ahead::Progress _Stage7{};
+  /// Stage 7's part, "_AnalyseBody". An instantiation is analysed on its own
+  /// clone, so it is not copied.
+  analyse::utils::on_demand::DeclPart _BodyPart;
+
+  /// The signature's last checks, then the body.
+  auto _AnalyseBody(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The LLVM generated function for this prototype. This is
   /// set during the first pass of code generation, and used

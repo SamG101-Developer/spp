@@ -504,6 +504,16 @@ spp::analyse::errors::SppCompTimeConstantError::SppCompTimeConstantError(
     "Ensure the expression can be evaluated at compile time.");
 }
 
+spp::analyse::errors::SppCompTimeConstantError::SppCompTimeConstantError(
+  Ast const &expr, Vec<Ast const*> const &asked_at) {
+  AddHeader(3, "SPP Compile-Time Constant Error");
+  for (auto const *const site : asked_at) { AddCtxForErr(*site, "This is needed first"); }
+  AddErr(expr, "This needs its own value to be worked out");
+  AddFooter(
+    "A compile-time constant cannot depend on itself.",
+    "Give one of the constants or functions here a value that does not need the others.");
+}
+
 spp::analyse::errors::SppInvalidMutationError::SppInvalidMutationError(
   Ast const &sym, Ast const &mutator, Ast const &initialization_location, const StrView extra) {
   AddHeader(4, "Invalid Mutation Error");

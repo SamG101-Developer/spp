@@ -11,7 +11,6 @@ import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
-import spp.analyse.utils.analyse_ahead;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.mem_utils;
@@ -190,10 +189,10 @@ auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
   //
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
-  // Done already, if a fold read the constant sooner ("AnalyseAhead").
-  if (_Stage7 == analyse_ahead::Progress::kDone) { return; }
-  const auto _scope_guard = sm.Enter(*this);
-  _AnalyseValue(sm, meta);
+  _ValuePart.Reach(sm, [&] {
+    const auto _scope_guard = sm.Enter(*this);
+    _AnalyseValue(sm, meta);
+  });
 }
 
 auto spp::asts::CmpStatementAst::AnalyseAhead(
@@ -201,8 +200,8 @@ auto spp::asts::CmpStatementAst::AnalyseAhead(
   IMPORT_UTILS;
   // Before stage 6 ends, a value's types cannot be analysed yet.
   if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
-  analyse_ahead::AnalyseAhead(
-    _Stage7, site, FromPtr(_Scope), sm, meta,
+  _ValuePart.Ask(
+    site, FromPtr(_Scope), sm, meta,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseValue(own_sm, own_meta); });
 }
 
@@ -213,7 +212,6 @@ auto spp::asts::CmpStatementAst::Facts() const -> BodyFacts* {
 auto spp::asts::CmpStatementAst::_AnalyseValue(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  _Stage7 = analyse_ahead::Progress::kRunning;
   _Facts = MakeUnique<body_facts::BodyFacts>();
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
 
@@ -258,7 +256,6 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   if (not is_mock or not _FromUseStatement) {
     sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->CompTimeValue = AstClone(Value.Get());
   }
-  _Stage7 = analyse_ahead::Progress::kDone;
 }
 
 auto spp::asts::CmpStatementAst::Stage8_CheckMemory(

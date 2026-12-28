@@ -3,6 +3,7 @@ module;
 
 export module spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.instances;
+import spp.analyse.utils.on_demand;
 import spp.utils.types;
 import std;
 
@@ -46,6 +47,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::ScopeTree {
   /// run by whoever leaves the value out, from where its scopes
   /// cannot be seen.
   Map<std::uint32_t, Scope*> DefaultValueScopes;
+
+  /// The parts of declarations being analysed now, each asked for by the one
+  /// before it.
+  Vec<utils::on_demand::Running> RunningParts;
 
   explicit ScopeTree(Shared<Scope> global);
   ~ScopeTree();

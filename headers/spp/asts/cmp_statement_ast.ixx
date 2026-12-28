@@ -2,7 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.cmp_statement_ast;
-import spp.analyse.utils.analyse_ahead;
+import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
@@ -116,8 +116,8 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
 private:
   bool _FromUseStatement;
 
-  /// How far stage 7 has got with this statement ("AnalyseAhead").
-  analyse::utils::analyse_ahead::Progress _Stage7{};
+  /// The value: analysed, checked against the type, and folded.
+  analyse::utils::on_demand::DeclPart _ValuePart;
 
   /// "Facts".
   Unique<BodyFacts> _Facts;

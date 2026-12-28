@@ -1,0 +1,43 @@
+module;
+#include <spp/macros.hpp>
+
+export module spp.analyse.utils.on_demand;
+import spp.utils.types;
+import std;
+
+use(spp::analyse::scopes, class Scope);
+use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::utils::on_demand, class DeclPart);
+use(spp::analyse::utils::on_demand, struct Running);
+use(spp::asts, struct Ast);
+use(spp::asts::meta, struct CompilerMetaData);
+
+/// A part of a declaration (a constant's value, a function's body) being
+/// analysed now, and where it was asked for: null when a stage's own walk
+/// reached it. The compile keeps them in order ("ScopeTree::RunningParts").
+SPP_EXP_CLS struct spp::analyse::utils::on_demand::Running {
+  DeclPart const *Part;
+  asts::Ast const *Site;
+};
+
+/// One part of a declaration, analysed once: when it is first asked for, as it
+/// may be written below its use or in another module, or else when a stage's
+/// walk reaches it.
+SPP_EXP_CLS class spp::analyse::utils::on_demand::DeclPart {
+public:
+  /// Reached by a walk: run "analyse", unless it is done.
+  auto Reach(ScopeManager const &sm, FuncRef<void()> analyse) -> void;
+
+  /// Asked for at "site": run "analyse", unless it is done, in the
+  /// declaration's own scope ("in") with none of the reader's metadata. One
+  /// still running depends on itself, and one that failed has nothing to read:
+  /// either is raised at "site" as non-constant.
+  auto Ask(
+    asts::Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta,
+    FuncRef<void(ScopeManager &, CompilerMetaData &)> analyse) -> void;
+
+private:
+  enum class Progress { kPending, kRunning, kFailed, kDone } _Progress = Progress::kPending;
+
+  auto _Run(asts::Ast const *site, ScopeManager const &sm, FuncRef<void()> analyse) -> void;
+};
