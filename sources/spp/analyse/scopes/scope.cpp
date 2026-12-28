@@ -1084,13 +1084,15 @@ auto spp::analyse::scopes::Scope::GetSupScopes() const -> SupScopeList {
   const auto edits = SupEditCount();
   if (_SupScopesCache != nullptr) {
     // Valid while nothing on it (this scope included) was edited after the walk began: a scope newly reachable is
-    // reached only through one that was. With no edit anywhere since, that needs no check. A scope on it not attached
-    // yet, once attaching on read is on ("OnSupScopesRead"), is stale too: the walk is what attaches it.
+    // reached only through one that was. With no edit anywhere since, that needs no check. A scope on it not settled
+    // yet, once attaching on read is on ("OnSupScopesRead"), is stale too: the walk is what attaches it, or notes it
+    // read half matched.
     const auto unedited = [this](Scope const *s) {
-      return s->_SupsVersion <= _SupScopesGen and (s->SupsAttached or not OnSupScopesRead);
+      return s->_SupsVersion <= _SupScopesGen and (s->Sups == SupsState::kSettled or not OnSupScopesRead);
     };
-    if (_SupScopesGen == edits or (unedited(this) and genex::all_of(*_SupScopesCache, unedited))) {
+    if ((_SupScopesGen == edits and not _SupScopesHalf) or (unedited(this) and genex::all_of(*_SupScopesCache, unedited))) {
       _SupScopesGen = edits;
+      _SupScopesHalf = false;
       spp::utils::stats::Bump(spp::utils::stats::Counter::SupScopeWalksCached);
       return SupScopeList(_SupScopesCache);
     }
@@ -1120,6 +1122,8 @@ auto spp::analyse::scopes::Scope::GetSupScopes() const -> SupScopeList {
     _SupScopesCache = MakeShared<Vec<Scope*> const>(std::move(scopes));
   }
   _SupScopesGen = edits;
+  const auto half = [](Scope const *s) { return s->Sups == SupsState::kMatching; };
+  _SupScopesHalf = half(this) or genex::any_of(*_SupScopesCache, half);
   return SupScopeList(_SupScopesCache);
 }
 

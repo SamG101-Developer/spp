@@ -9,7 +9,7 @@
 - [Comp generic defaults](spp-comp-generic-default-crash.md) — fixed; Stage11 fold still load-bearing
 - [Defaults copied to use sites](spp-defaults-copied-to-use-sites.md) — one that opens a scope is run as `(|| ..)()`; E108 is only for `ret`, `gen`, `?`
 - [Generic sup cmp + Void params](spp-generic-sup-cmp-and-void-params.md) — `cmp n: T` folded at the use
-- [Sup attach is lazy + memoised](sup-attach-fixed-point.md) — attach once on first read
+- [Sup attach is lazy + memoised](sup-attach-fixed-point.md) — attach once on first read; a constraint that read a type half matched is asked again
 - [Module-order failures](module-order-failures.md) — 5-10% of shuffled orders crash or fail; a use-after-free holding a reference into NormalSupBlocks; GlobSpp's sort hides it
 - [Lazy attach needs a clean context](lazy-attach-clean-context.md) — `CleanContextGuard` for any analysis started inside another
 - [Instance ScopeDefinedIn](instance-declared-in.md) — concrete: the template's; over the asker's generics: the asker's (sup matching reads it)

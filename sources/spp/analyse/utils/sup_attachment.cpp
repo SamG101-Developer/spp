@@ -185,15 +185,24 @@ namespace spp::analyse::utils::sup_attachment {
   static auto OwnBindings(
     Scope const &block, GenericSubst const &bindings) -> GenericSubst;
 
-  static auto AttachSpecificSuperScopesImpl(
-    Scope &scope, Vec<Scope*> const &sup_scopes, ScopeManager const &sm, CompilerMetaData &meta) -> void;
+  /// Attach a block to the type it is matched against, if it applies to it.
+  static auto MatchBlock(
+    BlockMatch &match, ScopeManager const &sm, CompilerMetaData &meta) -> bool;
+
+  /// "MatchBlock", keeping one refused by what it read half matched, to be
+  /// matched again ("Matching::Refused").
+  static auto MatchBlockOrWait(
+    BlockMatch match, ScopeManager const &sm, CompilerMetaData &meta) -> bool;
+
+  /// Match those kept again, until none of what they read has changed.
+  static auto MatchRefusedAgain(
+    ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
   /// Attach every type's super scopes but the "$" mocks', checking
   /// each generic constraint as it is attached. A constraint is
   /// checked against the constrained type's own super scopes, which
   /// critically may not be attached yet - so while this runs,
-  /// reading a scope's super scopes attaches them first, and no
-  /// check reads a half-built graph.
+  /// reading a scope's super scopes attaches them first.
   static auto SweepSuperScopes(ScopeManager &sm, CompilerMetaData &meta) -> void;
 }
 
@@ -561,99 +570,134 @@ auto spp::analyse::utils::sup_attachment::OwnBindings(
   return out;
 }
 
-auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopesImpl(
-  Scope &scope, Vec<Scope*> const &sup_scopes, ScopeManager const &sm, CompilerMetaData &meta) -> void {
+auto spp::analyse::utils::sup_attachment::MatchBlock(
+  BlockMatch &match, ScopeManager const &sm, CompilerMetaData &meta) -> bool {
   using utils::monomorphization::MakeSupInstance;
-  if (sup_scopes.empty()) { return; }
-
-  // Clear the sup scopes list.
-  scope.EditSups([](Vec<Scope*> &sups) { sups.clear(); });
 
   // Matched as a pattern: a template as itself over its own
   // parameters ("GnSelfId"). For example, from Vec, get
-  // Vec[T=T]. Grab other metadata.
+  // Vec[T=T].
+  auto &scope = *match.Over;
+  auto *const sup_scope = match.Block;
   const auto is_mock = scope.LinkedTypeSymbol->IsMock();
   auto const &type_scope = *scope.LinkedTypeSymbol->ScopeDefinedIn;
   const auto type_id = scope.LinkedTypeSymbol->GnSelfId();
 
-  // Iterate through all the super scopes and check if the
-  // name matches.
-  for (const auto sup_scope : sup_scopes) {
-    // Perform a relaxed comparison between the two types
-    // (allows for specializations to match bases).
-    auto bindings = GenericSubst();
-    const auto is_blanket = genex::contains(sm.Tree().GnSupBlocks, sup_scope);
-    const auto own_mock_block = is_mock and not is_blanket;
-    const auto pattern_id = sup_scope->HeadTypeId();
-    if (NamesOwnCallBoundParam(type_id, *sup_scope)) { continue; }
+  // Perform a relaxed comparison between the two types
+  // (allows for specializations to match bases).
+  auto bindings = GenericSubst();
+  const auto is_blanket = genex::contains(sm.Tree().GnSupBlocks, sup_scope);
+  const auto own_mock_block = is_mock and not is_blanket;
+  const auto pattern_id = sup_scope->HeadTypeId();
+  if (NamesOwnCallBoundParam(type_id, *sup_scope)) { return false; }
 
-    // Bind the block's generics whilst checking that the
-    // types match. Constraint checking is disabled here. A
-    // side that does not key matches nothing.
-    if (not own_mock_block and (type_id == nullptr or pattern_id == nullptr or not UnifyTypeIds(
-      type_id, pattern_id, type_scope, *sup_scope, bindings, false, false))) { continue; }
+  // Bind the block's generics whilst checking that the
+  // types match. Constraint checking is disabled here. A
+  // side that does not key matches nothing.
+  if (not own_mock_block and (type_id == nullptr or pattern_id == nullptr or not UnifyTypeIds(
+    type_id, pattern_id, type_scope, *sup_scope, bindings, false, false))) { return false; }
 
-    bindings = OwnBindings(*sup_scope, bindings);
-    const auto scope_args_id = ArgsIdOfBindings(bindings, type_scope);
+  bindings = OwnBindings(*sup_scope, bindings);
+  const auto scope_args_id = ArgsIdOfBindings(bindings, type_scope);
 
-    // An instance of the block where its match bound its generics (or it is over a pack), else the block as written.
-    const auto over_a_pack = DoesSupHeadNameAPack(*sup_scope) and sup_blocks::IsWrittenSupBlock(FromPtr(sup_scope->AstNode));
-    const auto made = not is_blanket and (scope_args_id != nullptr or over_a_pack);
+  // An instance of the block where its match bound its generics (or it is over a pack), else the block as written.
+  const auto over_a_pack = DoesSupHeadNameAPack(*sup_scope) and sup_blocks::IsWrittenSupBlock(FromPtr(sup_scope->AstNode));
+  const auto made = not is_blanket and (scope_args_id != nullptr or over_a_pack);
 
-    // A comp parameter's constraints read the template and what the match bound, so are checked before anything is
-    // made: an instance failing them would be left in the tree.
-    if (made and not SupMeetsCompConstraints(*sup_scope, bindings, type_scope, sm, meta)) { continue; }
-    const auto [new_sup_scope, new_cls_scope] = made
+  // A comp parameter's constraints read the template and what the match bound, so are checked before anything is
+  // made: an instance failing them would be left in the tree.
+  if (made and not SupMeetsCompConstraints(*sup_scope, bindings, type_scope, sm, meta)) { return false; }
+  if (match.Made == nullptr) {
+    tie(match.Made, match.MadeSuper) = made
       ? MakeSupInstance(*sup_scope, scope, scope_args_id, sm, meta)
       : Tup<Scope*, Scope*>{sup_scope, sup_blocks::SuperClsScopeOf(*sup_scope)};
+  }
+  auto *const new_sup_scope = match.Made;
+  auto *const new_cls_scope = match.MadeSuper;
 
-    // The type constraints, against the constrained type's super scopes (attached first if they are not yet), read in
-    // the instance, where every parameter is bound (read on the template, one naming a parameter bound later in the
-    // match would be read unbound: feature-freeze-bug-hunt 37). A block as written has nothing bound, but a constraint
-    // declared there is still checked: a variadic parameter is what reaches it, which the match binds to nothing,
-    // while "sup [..T: Copy] Tup[T]" constrains every element it swallowed. An instance is only made from a match, so
-    // both ids are there.
-    if (auto _ = GenericSubst(); (made or SupConstrainsItsParams(*sup_scope)) and type_id != nullptr
-      and pattern_id != nullptr and not UnifyTypeIds(type_id, pattern_id, type_scope, *new_sup_scope, _)) {
-      continue;
-    }
-
-    // Prevent cyclic inheritance and self extension.
-    if (const auto ext_ast = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
-      ext_ast != nullptr and not ext_ast->Name->IsCompilerGeneratedType()) {
-      ext_ast->CheckExtensionHierarchy(FromPtr(new_cls_scope), *sup_scope);
-    }
-
-    // Register the super scope against the current scope, then
-    // its class scope, if it is different. This "difference" check
-    // ensures that "sup [T] T ext A" doesn't create a "sup A ext A"
-    // link. One structure change, as nothing reads between them.
-    const auto cls_scope_attached = new_cls_scope and scope.LinkedTypeSymbol != new_cls_scope->LinkedTypeSymbol;
-    scope.EditSups([&](Vec<Scope*> &sups) {
-      sups.emplace_back(new_sup_scope);
-      if (cls_scope_attached) { sups.emplace_back(new_cls_scope); }
-    });
+  // The type constraints, against the constrained type's super scopes (attached first if they are not yet), read in
+  // the instance, where every parameter is bound (read on the template, one naming a parameter bound later in the
+  // match would be read unbound: feature-freeze-bug-hunt 37). A block as written has nothing bound, but a constraint
+  // declared there is still checked: a variadic parameter is what reaches it, which the match binds to nothing,
+  // while "sup [..T: Copy] Tup[T]" constrains every element it swallowed. An instance is only made from a match, so
+  // both ids are there.
+  if (auto _ = GenericSubst(); (made or SupConstrainsItsParams(*sup_scope)) and type_id != nullptr
+    and pattern_id != nullptr and not UnifyTypeIds(type_id, pattern_id, type_scope, *new_sup_scope, _)) {
+    return false;
   }
 
-  // With every block attached, what more than one of them declares
-  // is settled at once, whatever order they were attached in.
-  if (not is_mock) { SettleMemberClashes(scope); }
+  // Prevent cyclic inheritance and self extension.
+  if (const auto ext_ast = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
+    ext_ast != nullptr and not ext_ast->Name->IsCompilerGeneratedType()) {
+    ext_ast->CheckExtensionHierarchy(FromPtr(new_cls_scope), *sup_scope);
+  }
+
+  // Register the super scope against the current scope, then
+  // its class scope, if it is different. This "difference" check
+  // ensures that "sup [T] T ext A" doesn't create a "sup A ext A"
+  // link. One structure change, as nothing reads between them.
+  const auto cls_scope_attached = new_cls_scope and scope.LinkedTypeSymbol != new_cls_scope->LinkedTypeSymbol;
+  scope.EditSups([&](Vec<Scope*> &sups) {
+    sups.emplace_back(new_sup_scope);
+    if (cls_scope_attached) { sups.emplace_back(new_cls_scope); }
+  });
+  return true;
+}
+
+auto spp::analyse::utils::sup_attachment::MatchBlockOrWait(
+  BlockMatch match, ScopeManager const &sm, CompilerMetaData &meta) -> bool {
+  // What it reads is what is noted while it is matched. A type attached on the
+  // way has its own blocks' reads kept with them.
+  auto &matching = sm.Tree().SupMatching;
+  const auto before = matching.Read.size();
+  const auto attached = MatchBlock(match, sm, meta);
+  const auto read = matching.Read.begin() + static_cast<std::ptrdiff_t>(before);
+  if (not attached and read != matching.Read.end()) {
+    match.Read.assign(read, matching.Read.end());
+    matching.Refused.emplace_back(std::move(match));
+  }
+  matching.Read.erase(read, matching.Read.end());
+  return attached;
+}
+
+auto spp::analyse::utils::sup_attachment::MatchRefusedAgain(
+  ScopeManager const &sm, CompilerMetaData &meta) -> void {
+  // By index: matching one can attach other types, which keeps more. One
+  // refused again is kept again, with what it read this time.
+  auto &refused = sm.Tree().SupMatching.Refused;
+  const auto changed = [](HalfRead const &read) { return read.Of->SupsVersion() != read.Version; };
+  for (auto again = true; again;) {
+    again = false;
+    for (auto i = 0uz; i < refused.size(); ++i) {
+      if (not genex::any_of(refused[i].Read, changed)) { continue; }
+      auto match = std::exchange(refused[i], {});
+      auto &over = *match.Over;
+      if (not MatchBlockOrWait(std::move(match), sm, meta)) { continue; }
+      if (not over.LinkedTypeSymbol->IsMock()) { SettleMemberClashes(over); }
+      again = true;
+    }
+  }
 }
 
 auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Attached on first read, from now until the tree goes: a scope whose super scopes are read mid-sweep is attached
-  // then, so a constraint never reads a half-built graph, and what the sweep leaves is attached when it is read. A read
-  // can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach is not
-  // part of it: it has a manager and a clean context of its own, as the stage it belongs to.
+  // then (one being matched already is noted, "Matching"), and what the sweep leaves is attached when it is read. A
+  // read can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach is
+  // not part of it: it has a manager and a clean context of its own, as the stage it belongs to.
   // A scope that can never attach (no type symbol: a block, function or module scope; a generic parameter) is asked
   // here on every read, so it answers before any manager or context is made: "AttachSpecificSuperScopes"' own guard.
   Scope::OnSupScopesRead = [tree = &sm.Tree()](Scope const &read) {
     auto const *const sym = read.LinkedTypeSymbol.get();
     if (sym == nullptr or sym->Kind == TypeKind::GnTypeParam) { return; }
-    auto attach_sm = ScopeManager(*tree);
-    auto attach_meta = CompilerMetaData();
-    attach_meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
-    ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, attach_meta);
+    if (read.Sups == Scope::SupsState::kPending) {
+      auto attach_sm = ScopeManager(*tree);
+      auto attach_meta = CompilerMetaData();
+      attach_meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
+      ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, attach_meta);
+    }
+    if (read.Sups == Scope::SupsState::kMatching) {
+      tree->SupMatching.Read.emplace_back(HalfRead{&read, read.SupsVersion()});
+    }
   };
 
   // Each generic type parameter's super scopes first, now that
@@ -693,8 +737,22 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
   // reached again while its own attachment runs (a cycle) is
   // not attached twice.
   auto const *const sym = scope.LinkedTypeSymbol.get();
-  if (sym == nullptr or scope.SupsAttached or sym->Kind == TypeKind::GnTypeParam) { return false; }
-  scope.SupsAttached = true;
+  if (sym == nullptr or scope.Sups != Scope::SupsState::kPending or sym->Kind == TypeKind::GnTypeParam) { return false; }
+
+  // Settled with the first of those being matched, or if an error leaves it.
+  auto &matching = sm.Tree().SupMatching;
+  struct Guard {
+    Matching &All;
+    bool IsFirst;
+    ~Guard() {
+      if (not IsFirst) { return; }
+      for (auto *const s : All.Open) { s->Sups = Scope::SupsState::kSettled; }
+      All = {};
+    }
+  };
+  const auto guard = Guard{matching, matching.Open.empty()};
+  scope.Sups = Scope::SupsState::kMatching;
+  matching.Open.emplace_back(&scope);
   const auto non_generic_sym = TypeRef::ForKindCheck(scope).Template();
 
   // Get the sup blocks for the type if there are any. A copy, as
@@ -704,11 +762,17 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
   // and has to be merged in.
   auto scopes = sm.Tree().SupBlocksOf(*non_generic_sym);
   scopes.append_range(sm.Tree().GnSupBlocks);
-  AttachSpecificSuperScopesImpl(scope, scopes, sm, meta);
+  scope.EditSups([](Vec<Scope*> &sups) { sups.clear(); });
+  for (auto *const block : scopes) { ignore = MatchBlockOrWait({.Over = &scope, .Block = block}, sm, meta); }
+
+  // With every block attached, what more than one of them declares
+  // is settled at once, whatever order they were attached in.
+  if (not scopes.empty() and not sym->IsMock()) { SettleMemberClashes(scope); }
 
   // Merge the overloads that appear in different sup-blocks
   // into one (shared) $MockType.
   CoalesceMethodMock(scope, sm);
+  if (guard.IsFirst) { MatchRefusedAgain(sm, meta); }
   return true;
 }
 

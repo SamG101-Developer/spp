@@ -153,3 +153,110 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let x = Type1[S32]()
   }
 )");
+
+// A constraint asking what the type being matched extends is answered by what is
+// attached so far, and asked again once more is: the order the blocks are
+// written in makes no difference.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_blanket_sup_that_needs_a_later_one, R"(
+  cls A { }
+  cls D { }
+  cls B { }
+  sup B { !public fun b(&self) -> U32 { ret 2_u32 } }
+  cls C { }
+  sup C { !public fun c(&self) -> U32 { ret 3_u32 } }
+  cls Foo { }
+  sup Foo ext A { }
+  sup Foo ext D { }
+  sup [T: B and D] T ext C { }
+  sup [T: A and D] T ext B { }
+  fun f(x: &Foo) -> U32 { ret x.b() + x.c() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_blanket_sup_that_needs_an_earlier_one, R"(
+  cls A { }
+  cls D { }
+  cls B { }
+  sup B { !public fun b(&self) -> U32 { ret 2_u32 } }
+  cls C { }
+  sup C { !public fun c(&self) -> U32 { ret 3_u32 } }
+  cls Foo { }
+  sup Foo ext A { }
+  sup Foo ext D { }
+  sup [T: A and D] T ext B { }
+  sup [T: B and D] T ext C { }
+  fun f(x: &Foo) -> U32 { ret x.b() + x.c() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_blanket_sups_above_what_they_need, R"(
+  cls A { }
+  cls D { }
+  cls B { }
+  sup B { !public fun b(&self) -> U32 { ret 2_u32 } }
+  cls C { }
+  sup C { !public fun c(&self) -> U32 { ret 3_u32 } }
+  cls Foo { }
+  sup [T: B and D] T ext C { }
+  sup [T: A and D] T ext B { }
+  sup Foo ext A { }
+  sup Foo ext D { }
+  fun f(x: &Foo) -> U32 { ret x.b() + x.c() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_valid_blanket_sup_that_needs_one_through_another_type, R"(
+  cls A { }
+  cls D { }
+  cls B { }
+  sup B { !public fun b(&self) -> U32 { ret 2_u32 } }
+  cls C { }
+  sup C { !public fun c(&self) -> U32 { ret 3_u32 } }
+  cls Foo { }
+  cls W[T] { !public t: T }
+  sup [T: C and D] W[T] ext B { }
+  sup [T: B and D] T ext C { }
+  sup [T: A and D] T ext B { }
+  sup Foo ext A { }
+  sup Foo ext D { }
+  fun f(x: &W[Foo]) -> U32 { ret x.b() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_invalid_blanket_sup_whose_constraint_is_never_met,
+  SppIdentifierUnknownError, R"(
+  cls A { }
+  cls D { }
+  cls B { }
+  sup B { !public fun b(&self) -> U32 { ret 2_u32 } }
+  cls C { }
+  sup C { !public fun c(&self) -> U32 { ret 3_u32 } }
+  cls Foo { }
+  sup Foo ext A { }
+  sup [T: B and D] T ext C { }
+  sup [T: A and D] T ext B { }
+  fun f(x: &Foo) -> U32 { ret x.c() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNicheSuperimpositions,
+  test_invalid_blanket_sups_that_only_justify_each_other,
+  SppIdentifierUnknownError, R"(
+  cls A { }
+  cls D { }
+  cls B { }
+  sup B { !public fun b(&self) -> U32 { ret 2_u32 } }
+  cls C { }
+  sup C { !public fun c(&self) -> U32 { ret 3_u32 } }
+  cls Foo { }
+  sup Foo ext A { }
+  sup [T: C and A] T ext B { }
+  sup [T: B and A] T ext C { }
+  fun f(x: &Foo) -> U32 { ret x.b() }
+)");

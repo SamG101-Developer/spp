@@ -5,6 +5,7 @@ export module spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.instances;
 import spp.analyse.utils.default_values;
 import spp.analyse.utils.on_demand;
+import spp.analyse.utils.sup_attachment;
 import spp.utils.types;
 import std;
 
@@ -52,6 +53,9 @@ SPP_EXP_CLS struct spp::analyse::scopes::ScopeTree {
   /// The parts of declarations being analysed now, each asked for by the one
   /// before it.
   Vec<utils::on_demand::Running> RunningParts;
+
+  /// The types whose super scopes are being attached now.
+  utils::sup_attachment::Matching SupMatching;
 
   /// The default values being analysed now, each taken by the one before it.
   Vec<utils::default_values::RunningDefault> RunningDefaults;

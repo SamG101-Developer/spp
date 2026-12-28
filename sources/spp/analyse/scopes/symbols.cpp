@@ -562,7 +562,7 @@ auto spp::analyse::scopes::TypeSymbol::_IsCopyable(bool &settled) const -> bool 
     if (CopyableCache.has_value() and CopyableCache->Over == LinkedScope and CopyableCache->Sups == sups.Token()) {
       return CopyableCache->Copyable;
     }
-    auto own_settled = LinkedScope->SupsAttached;
+    auto own_settled = LinkedScope->Sups == Scope::SupsState::kSettled;
     const auto copyable = [&] {
       for (auto const *sup_scope : sups) {
         if (sup_scope->LinkedTypeSymbol == nullptr) { continue; }

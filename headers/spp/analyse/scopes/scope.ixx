@@ -165,10 +165,11 @@ public:
   /// its own ("TemporaryHome").
   bool IsOperandScope = false;
 
-  /// Whether this scope's super scopes have been attached: they
-  /// are attached once. Not carried by a copy, as a clone is a
-  /// scope of its own.
-  bool SupsAttached = false;
+  /// How far this scope's super scopes are attached, which is done once. While
+  /// matching, a read has what is attached so far ("sup_attachment::Matching").
+  /// Not carried by a copy, as a clone is a scope of its own.
+  enum class SupsState { kPending, kMatching, kSettled };
+  SupsState Sups = SupsState::kPending;
 
   /// The last "GetSupScopes()" answer and the "SupEditCount" its walk started at. The walk is the transitive
   /// super-scope graph - 29 nodes per call, measured, 4.9M node visits over a std build - and the answer stands while
@@ -177,6 +178,10 @@ public:
   /// Shared, so a rebuild leaves the answers already handed out intact.
   mutable Shared<Vec<Scope*> const> _SupScopesCache;
   mutable std::uint64_t _SupScopesGen = 0;
+
+  /// Whether that walk met a scope still being matched, so has to be made again
+  /// for each reader to be noted.
+  mutable bool _SupScopesHalf = false;
 
   /// "HeadTypeId", once it keys resolved. Not copied: a copy (a "sup" block's instance) keys its head under its
   /// own bindings.
@@ -196,12 +201,12 @@ public:
   /// copied: an instantiation's body opens its own.
   std::uint32_t OpenedBy = 0;
 
-  /// Called with a scope whose super scopes are not attached yet,
+  /// Called with a scope whose super scopes are not settled yet,
   /// before they are read ("GetDirectSupScopes", the one door the
   /// reads go through), from the start of the sweep
   /// ("sup_attachment::AttachAllSuperScopes") until the scope tree is
-  /// destroyed: it attaches them first, so a constraint checked
-  /// mid-sweep never reads a half-built graph, and what the sweep
+  /// destroyed: it attaches them first, or notes that they were read
+  /// half matched. What the sweep
   /// leaves (a "$" mock, as almost none are read; a copy made later)
   /// is attached when it is first read. It can run from the middle of
   /// any analysis (keying a type, a lookup inside a qualified name),
@@ -212,12 +217,15 @@ public:
   /// ("OnSupScopesRead"): what every read of the super-scope graph
   /// reaches them through.
   SPP_ATTR_NODISCARD auto GetDirectSupScopes() const -> Vec<Scope*> const& {
-    if (not SupsAttached and OnSupScopesRead) { OnSupScopesRead(*this); }
+    if (Sups != SupsState::kSettled and OnSupScopesRead) { OnSupScopesRead(*this); }
     return _DirectSupScopes;
   }
 
   /// "DirectSupScopes" as they stand, not attached first: for the attachment itself.
   SPP_ATTR_NODISCARD auto DirectSupScopesAsIs() const -> Vec<Scope*> const& { return _DirectSupScopes; }
+
+  /// Changes with each edit of the direct super scopes ("EditSups").
+  SPP_ATTR_NODISCARD auto SupsVersion() const -> std::uint64_t { return _SupsVersion; }
 
   /// The one way the direct super scopes change: "edit" is given the list, and the edit is recorded (this scope's
   /// version, and "TypeStructureGeneration"), so every "GetSupScopes" answer reaching this scope is rebuilt.

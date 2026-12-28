@@ -641,7 +641,7 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
   // of functions / methods.
   // Attached here, so nothing attaches it again on read (which would start the list afresh).
   mock_scope->EditSups([&](Vec<Scope*> &sups) { sups.emplace_back(fun_sym->LinkedScope); });
-  mock_scope->SupsAttached = true;
+  mock_scope->Sups = Scope::SupsState::kSettled;
   mock_scope->LinkedTypeSymbol = mock_sym;
 
   // Use the captures to determine if the closure can be copied
