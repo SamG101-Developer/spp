@@ -1,7 +1,7 @@
 ---
 name: ci-gcc-from-ppa
 description: "Linux CI takes GCC 16.2 from ppa:ubuntu-toolchain-r/ppa (stable, not /test); the Clang lanes use its libstdc++ with no config; it keeps only its newest build"
-updated: 2026-12-08
+updated: 2026-12-28
 ---
 
 `.github/scripts/setup/install-gcc-linux.sh` adds `ppa:ubuntu-toolchain-r/ppa` and installs `gcc-N`/`g++-N` for the
@@ -22,6 +22,13 @@ leaks; keep it.
 **How to apply:** the PPA keeps only its newest build, so never pin a Debian version (`g++-16=16.2.0-8...`); a GCC bump is
 `[pin.gcc]` alone once the PPA has it. If the PPA ever lags a needed release again, check its Launchpad API
 (`getPublishedSources`, `source_name=gcc-N`) before reaching for another source.
+
+**"has GCC 16.0.1, not the pinned 16.2" can mean the PPA was down, not that the pin is stale.** apt only warns when an
+index cannot be fetched, so `add-apt-repository` exits 0, `retry` does not fire, and `apt-get install` takes Ubuntu's
+own `g++-16` (`16-20260322`, which says 16.0.1). Launchpad's 503s did this to three Linux lanes on 2026-12-28 (run
+52330698830). The script now runs `retry sudo apt-get update --error-on=any` after adding the PPA, so an outage is
+retried and then fails as a download error; an outage of any other apt source on the runner fails it too. Look for
+`Err:` lines on `ppa.launchpadcontent.net` in the log, and re-run the failed jobs, before touching `[pin.gcc]`.
 
 **A PPA rebuild costs one full GCC build:** the build-tree cache key fingerprints `g++ --version`'s first line, which
 from the PPA carries the package revision (`g++-16 (Ubuntu 16.2.0-8ubuntu1~26.04) 16.2.0`). A new `-9ubuntu1` of the
