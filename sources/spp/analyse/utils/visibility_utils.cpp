@@ -31,11 +31,6 @@ use_alias(spp::asts, SupPrototypeFunctionsAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 namespace spp::analyse::utils::visibility_utils {
-  /// Internal helper to extract an error-printing name from
-  /// the visibility enum.
-  static auto VisibilityName(
-    const asts::utils::Visibility vis) -> Str;
-
   /// Whether a symbol is something a package declares, rather
   /// than a generic standing in one of its declarations (an
   /// alias's parameter), read wherever the compiler resolves it.
@@ -111,7 +106,7 @@ namespace spp::analyse::utils::visibility_utils {
 
 /// [CHECKED]
 auto spp::analyse::utils::visibility_utils::VisibilityName(
-  const asts::utils::Visibility vis) -> Str {
+  const asts::utils::Visibility vis) -> StrView {
   using V = asts::utils::Visibility;
   switch (vis) {
     case V::kPublic: return "public";

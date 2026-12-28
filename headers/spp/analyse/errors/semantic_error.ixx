@@ -826,8 +826,8 @@ SPP_EXP_CLS struct spp::analyse::errors::SppAnnotationOnUseStatementError final 
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppFunctionOverloadVisibilityMismatchError final : SemanticError {
-  explicit SppFunctionOverloadVisibilityMismatchError(Ast const &first_annotation,
-    Ast const &conflicting_overload, Ast const &conflicting_annotation);
+  explicit SppFunctionOverloadVisibilityMismatchError(
+    Ast const &first, StrView first_visibility, Ast const &second, StrView second_visibility);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppMovingEscapingBorrowedMemoryError final : SemanticError {

@@ -112,10 +112,7 @@ namespace spp::lsp::resolution_index {
 
   /// The stringification of the symbol's representation; is
   /// this a "function" or an "attribute" etc, for the IDEA
-  /// plugin to specify. A visibility as the editor names it.
-  static auto VisibilityName(
-    const asts::utils::Visibility visibility) -> Str;
-
+  /// plugin to specify.
   static auto KindOf(
     VariableSymbol const &sym) -> Str;
 
@@ -266,16 +263,6 @@ auto spp::lsp::resolution_index::SignaturesOf(
   return signatures;
 }
 
-auto spp::lsp::resolution_index::VisibilityName(
-  const asts::utils::Visibility visibility) -> Str {
-  switch (visibility) {
-    case asts::utils::Visibility::kPublic: return "public";
-    case asts::utils::Visibility::kPackage: return "package";
-    case asts::utils::Visibility::kProtected: return "protected";
-    default: return "private";
-  }
-}
-
 auto spp::lsp::resolution_index::KindOf(
   VariableSymbol const &sym) -> Str {
   switch (sym.Kind) {
@@ -419,7 +406,7 @@ auto spp::lsp::resolution_index::MembersOfTypeScope(
       .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
       .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan(),
       .Signatures = SignaturesOf(*sym, type_scope),
-      .Visibility = VisibilityName(sym->GetVisibility())
+      .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
 
@@ -439,7 +426,7 @@ auto spp::lsp::resolution_index::MembersOfTypeScope(
       .Kind = "type",
       .Type = Str(),
       .Definition = DefinitionOfType(*sym),
-      .Visibility = VisibilityName(sym->GetVisibility())
+      .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
   return members;
@@ -471,7 +458,7 @@ auto spp::lsp::resolution_index::MembersOfNamespaceScope(
       .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
       .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan(),
       .Signatures = SignaturesOf(*sym, ns_scope),
-      .Visibility = VisibilityName(sym->GetVisibility())
+      .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
 
@@ -491,7 +478,7 @@ auto spp::lsp::resolution_index::MembersOfNamespaceScope(
       .Kind = "type",
       .Type = Str(),
       .Definition = DefinitionOfType(*sym),
-      .Visibility = VisibilityName(sym->GetVisibility())
+      .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
 

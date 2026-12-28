@@ -24,6 +24,7 @@ import spp.analyse.utils.param_patterns;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
+import spp.analyse.utils.visibility_utils;
 import spp.asts.annotation_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_prototype_ast;
@@ -432,12 +433,18 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
     if (const auto *outer_scope = sm.CurrentScope->Parent != nullptr ? sm.CurrentScope->Parent->Parent : nullptr) {
       if (const auto mock_sym = outer_scope->FindVarSymbol(FromPtr(Name.get()), true)) {
         if (mock_sym->Kind == VariableKind::FnMock) {
-          // Enforce that all overloads have the same
-          // visibility.
-          auto const *const prev = mock_sym->VisibilityFrom;
+          // Enforce that all overloads have the same visibility,
+          // private where none is written: then the error points
+          // at the name.
+          auto const *const prev = static_cast<FunctionPrototypeAst const*>(mock_sym->VisibilityFrom);
+          const auto shown = [](FunctionPrototypeAst const &fun) -> Ast const& {
+            return fun.Visibility.second != nullptr ? static_cast<Ast const&>(*fun.Visibility.second) : *fun.Name;
+          };
           RaiseIf<SppFunctionOverloadVisibilityMismatchError>(
-            prev != nullptr and prev->Visibility.second != nullptr and prev->Visibility.first != Visibility.first,
-            ERR_ARGS(*prev->Visibility.second, *this, *Visibility.second));
+            prev != nullptr and prev->Visibility.first != Visibility.first,
+            ERR_ARGS(
+              shown(*prev), visibility_utils::VisibilityName(prev->Visibility.first),
+              shown(*this), visibility_utils::VisibilityName(Visibility.first)));
           mock_sym->VisibilityFrom = this;
         }
       }

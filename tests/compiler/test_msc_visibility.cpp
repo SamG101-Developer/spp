@@ -89,6 +89,40 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   !private fun function(a: U16) -> Void { }
 )");
 
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_visibility_unannotated_overload_before_a_public_one,
+  SppFunctionOverloadVisibilityMismatchError, R"(
+  fun function(a: U32) -> Void { }
+  !public fun function(a: U16) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_visibility_unannotated_overload_after_a_public_one,
+  SppFunctionOverloadVisibilityMismatchError, R"(
+  !public fun function(a: U32) -> Void { }
+  fun function(a: U16) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_visibility_unannotated_method_overload,
+  SppFunctionOverloadVisibilityMismatchError, R"(
+  cls A { }
+  sup A {
+    !public fun function(&self, a: U32) -> Void { }
+    fun function(&self, a: U16) -> Void { }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_visibility_unannotated_overload_beside_a_private_one, R"(
+  fun function(a: U32) -> Void { }
+  !private fun function(a: U16) -> Void { }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestMscVisibility,
   test_valid_visibility_access_public_type_member_diff_ctx_same_mod, R"(

@@ -1646,17 +1646,12 @@ spp::analyse::errors::SppAnnotationOnUseStatementError::SppAnnotationOnUseStatem
 }
 
 spp::analyse::errors::SppFunctionOverloadVisibilityMismatchError::SppFunctionOverloadVisibilityMismatchError(
-  Ast const &first_annotation, Ast const &conflicting_overload, Ast const &conflicting_annotation) {
+  Ast const &first, const StrView first_visibility, Ast const &second, const StrView second_visibility) {
   AddHeader(84, "Function Overload Visibility Mismatch Error");
-  AddCtxForErr(
-    first_annotation,
-    "First visibility annotation defined here" + INLINE_INFO(first_annotation.ToString()));
-  AddCtxForErr(
-    conflicting_annotation,
-    "Second visibility annotation defined here as " + INLINE_INFO(conflicting_annotation.ToString()));
-  AddErr(conflicting_overload, "Conflicting overload with second visibility defined here");
+  AddCtxForErr(first, "This overload is " + INLINE_INFO(first_visibility));
+  AddErr(second, "This overload of the same function is " + INLINE_INFO(second_visibility));
   AddFooter(
-    "All overloads of a function must have the same visibility annotation.",
+    "All overloads of a function must have the same visibility: private, where none is written.",
     "Ensure every overload of this function uses the same visibility modifier.");
 }
 
