@@ -95,6 +95,100 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
+// Chained indices are one access each: "p.1.2.3" is "((p.1).2).3", never an
+// access by the decimal "1.2".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_valid_nested_tuple_index, R"(
+  fun f(p: (Bool, (S32, Bool))) -> Void {
+    let mut x = p.1.0
+    x = 123
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_valid_nested_tuple_index_three_levels, R"(
+  fun f(p: (Bool, (Bool, Bool, (Bool, Bool, Bool, S32)))) -> Void {
+    let mut x = p.1.2.3
+    x = 123
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_invalid_nested_tuple_index_type_mismatch,
+  SppTypeMismatchError, R"(
+  fun f(p: (Bool, (Bool, Bool, (Bool, Bool, Bool, S32)))) -> Void {
+    let mut x = p.1.2.3
+    x = false
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_invalid_nested_tuple_inner_index_out_of_bounds,
+  SppMemberAccessOutOfBoundsError, R"(
+  fun f(p: (S32, S32, (S32, S32))) -> Void {
+    p.2.2
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_valid_nested_array_index, R"(
+  fun f(p: [[Bool; 2_uz]; 3_uz]) -> Void {
+    let mut x = p.2.1
+    x = false
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_valid_nested_array_index_three_levels, R"(
+  fun f(p: [[[Bool; 4_uz]; 3_uz]; 2_uz]) -> Void {
+    let mut x = p.1.2.3
+    x = false
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_invalid_nested_array_index_type_mismatch,
+  SppTypeMismatchError, R"(
+  fun f(p: [[[Bool; 4_uz]; 3_uz]; 2_uz]) -> Void {
+    let mut x = p.1.2.3
+    x = 123
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_invalid_nested_array_inner_index_out_of_bounds,
+  SppMemberAccessOutOfBoundsError, R"(
+  fun f(p: [[Bool; 2_uz]; 3_uz]) -> Void {
+    p.2.2
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_valid_index_of_array_in_tuple, R"(
+  fun f(p: (S32, [Bool; 3_uz])) -> Void {
+    let mut x = p.1.2
+    x = false
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstPostfixExpressionOperatorRuntimeMemberAccessAst,
+  test_valid_index_of_tuple_in_array, R"(
+  fun f(p: [(Bool, S32); 3_uz]) -> Void {
+    let mut x = p.2.1
+    x = 123
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   AstPostfixExpressionOperatorRuntimeMemberAccessAst,
   test_invalid_generic_type_indexing,
