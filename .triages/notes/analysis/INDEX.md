@@ -4,7 +4,7 @@
 - [ScopeDefinedIn can dangle](scope-defined-in-can-dangle.md) — resolve through LinkedScope
 - [Same-scope shadowing](spp-same-scope-shadowing.md) — lets declare at their position each walk (M2); hide on entry, reveal on exit; $_dst_ temps; is bindings declared only where their match holds
 - [Parameters declared through a mock let](parameters-declared-through-a-mock-let.md) — let-statement checks run for params too; skip DeclaresParameter, TokLet is never null
-- [Visibility stage ordering](spp-visibility-stage-ordering.md) — found in one walk after stage 2 (`NameAllIn`); checked wherever read; generics never checked
+- [Visibility stage ordering](spp-visibility-stage-ordering.md) — found in one walk after stage 2 (`ApplyAllIn`); checked wherever read; generics never checked
 - [Meta flags are per-stage](spp-meta-flags-are-per-stage.md) — stage 7 flags don't reach 8; new keywords
 - [Heavy guards, symmetric](meta-guard-heavy-symmetric.md) — Save/Restore only via MetaGuard; set an Enclosing* field = heavy guard, every stage
 - [_HasAnalysed conflation](spp-hasanalysed-conflation.md) — _Resolved not carried by Clone; 4 dead ends

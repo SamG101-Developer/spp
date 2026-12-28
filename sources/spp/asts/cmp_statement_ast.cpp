@@ -177,11 +177,6 @@ auto spp::asts::CmpStatementAst::Stage4_ResolveDeclarations(
   }
 }
 
-auto spp::asts::CmpStatementAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-}
-
 auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;

@@ -141,10 +141,6 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage4_ResolveDeclarations(
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  {
-    const auto _scope_guard = sm.Enter(*this);
-    for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-  }
   _HeaderPart.Reach(sm, [&] { _LoadHeader(sm, meta); });
 }
 

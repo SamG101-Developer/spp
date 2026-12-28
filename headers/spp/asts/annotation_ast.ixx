@@ -41,7 +41,7 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   Unique<FunctionCallArgumentGroupAst> FnArgGroup;
 
   /// Which builtin annotation this is ("kNone" for a custom one), resolved from
-  /// the function it names after stage 2 ("NameBuiltin").
+  /// the function it names after stage 2 ("ApplyBuiltin").
   analyse::utils::annotation_utils::BuiltinAnnotation Builtin{};
 
   AnnotationAst(
@@ -52,21 +52,16 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
 
   ~AnnotationAst() override;
 
-  /// Name every annotation in a module's (or a class's, or "sup" block's) body
-  /// ("NameBuiltin"), looked for from the module's scope. Run once stage 2 has
-  /// declared every module's names, and before anything reads a visibility.
-  static auto NameAllIn(Ast &body, Scope const &scope) -> void;
+  /// Apply every annotation in a module's (or a class's, or "sup" block's) body
+  /// ("ApplyBuiltin"), looked for from the module's scope. Run once stage 2 has
+  /// declared every module's names, and before anything reads a declaration.
+  static auto ApplyAllIn(Ast &body, Scope const &scope) -> void;
 
-  /// Find which builtin this is ("Builtin"), and give what it is on the
-  /// visibility it stands for. A "!annotation" is checked to be on a "cmp"
-  /// function, as stage 5 relies on it.
-  auto NameBuiltin(Scope const &scope) -> void;
-
-  /// For builtin annotations, set fields on context asts based on the
-  /// annotations, like virtual/abstract, the visibility etc, which are all
-  /// checked in stage6+, maintaining the order agnostic behaviour.
-  auto Stage5_LoadSupScopes(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Find which builtin this is ("Builtin"), and set what it stands for on the
+  /// ast it is on: a visibility, a function's fields (virtual, abstract, ..), a
+  /// class's markers. Whether it can be on that ast is checked in stage 7, but
+  /// for "!annotation", which is checked to be on a "cmp" function here.
+  auto ApplyBuiltin(Scope const &scope) -> void;
 
   /// Analyse the generic arguments and function arguments (if provided), and do
   /// overload resolution on the target, checking it exists (particularly for

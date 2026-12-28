@@ -78,8 +78,6 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
 
   auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;

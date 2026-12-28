@@ -295,12 +295,6 @@ auto spp::asts::TypeStatementAst::_LinkTarget(
   _AliasSymbol->LinkTo(*old_sym);
 }
 
-auto spp::asts::TypeStatementAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-}
-
 auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
@@ -339,7 +333,7 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
 
   meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlScopes;
   Stage2_GenTopLvlScopes(sm, meta);
-  for (auto const &a : Annotations) { a->NameBuiltin(*sm.CurrentScope); }
+  for (auto const &a : Annotations) { a->ApplyBuiltin(*sm.CurrentScope); }
 
   meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlAliases;
   Stage3_GenTopLvlAliases(sm, meta);

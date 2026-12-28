@@ -138,11 +138,6 @@ auto spp::asts::ClassAttributeAst::Stage2_GenTopLvlScopes(
   sm.CurrentScope->AddVarSymbol(std::move(sym));
 }
 
-auto spp::asts::ClassAttributeAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-}
-
 auto spp::asts::ClassAttributeAst::ResolveType(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   if (Type.Get()->IsSelfType()) { Type.ResolveKeepingSelf(sm, meta); }

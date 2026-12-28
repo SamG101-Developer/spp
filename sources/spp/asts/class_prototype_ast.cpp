@@ -209,23 +209,6 @@ auto spp::asts::ClassPrototypeAst::Stage4_ResolveDeclarations(
   Impl->Stage4_ResolveDeclarations(sm, meta);
 }
 
-auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-
-  // Load the super scopes for the class body.
-  const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-
-  // Re-register "Self" now that the name resolves precisely.
-  // Stage 3 registered a provisional one so that the body's
-  // aliases could name it; this replaces it with the scope
-  // the fully-resolved name links to.
-  self_type::RegisterSelf(*Name, sm);
-
-  Impl->Stage5_LoadSupScopes(sm, meta);
-}
-
 auto spp::asts::ClassPrototypeAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   AskFields(sm, meta);

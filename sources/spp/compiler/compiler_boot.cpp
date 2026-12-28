@@ -147,12 +147,12 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
       _Modules[i]->Stage2_GenTopLvlScopes(sm, meta);
     });
 
-  // Every name an annotation can use is declared now, so each is found, and
-  // with it every declaration's visibility.
+  // Every name an annotation can use is declared now, so each is found and
+  // applied: visibility, virtual and abstract methods, a class's markers.
   _EachModule(
     tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, Nullopt,
     [&](const auto i, auto &) {
-      asts::AnnotationAst::NameAllIn(*_Modules[i], *sm.CurrentScope);
+      asts::AnnotationAst::ApplyAllIn(*_Modules[i], *sm.CurrentScope);
     });
   bar.Finish();
 }

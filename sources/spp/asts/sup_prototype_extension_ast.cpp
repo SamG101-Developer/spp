@@ -220,14 +220,10 @@ auto spp::asts::SupPrototypeExtensionAst::Stage4_ResolveDeclarations(
 
 auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  {
-    const auto _scope_guard = sm.Enter(*this);
-    for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-  }
   _HeaderPart.Reach(sm, [&] { _LoadHeader(sm, meta); });
 
-  // A method's own annotations and parameters are read now, whether or not its
-  // function type waits for a value: its visibility is asked for before then.
+  // A method's own parameters are read now, whether or not its function type
+  // waits for a value: its overloads' visibilities are compared here.
   if (Name->IsCompilerGeneratedType()) {
     const auto _scope_guard = sm.Enter(*this);
     Impl->Stage5_LoadSupScopes(sm, meta);

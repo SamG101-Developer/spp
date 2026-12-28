@@ -15,11 +15,15 @@ built. `ClassAttributeAst::Stage5_LoadSupScopes` was where the symbol's `Visibil
 symbol is created in Stage2 with the *default*, private). Both in Stage5, so whether `!public` had landed came down
 to which definition the walk reached first.
 
-**The fix, since 2026-12-28 (M.2):** `AnnotationAst::NameAllIn` walks every module once stage 2 has declared every name, and
-finds what each annotation names (`NameBuiltin`) and the visibility it gives. A `use` of an annotation is followed by the
+**The fix, since 2026-12-28 (M.2):** `AnnotationAst::ApplyAllIn` walks every module once stage 2 has declared every name, and
+finds what each annotation names (`ApplyBuiltin`) and the visibility it gives. A `use` of an annotation is followed by the
 path it wrote, as imports are only linked in stage 3. A symbol gets `VisibilityFrom`, its declaration, when it is made, but
 for a function's mock, which reads its overloads' (stage 5). So a type's visibility is checked wherever it is read, from
 stage 3 on. The deferred check (`_PendingVisibility`, bug 45) is gone.
+
+**The other builtins too (M.8a.3, 2026-12-28):** the same pass sets a function's fields (virtual, abstract, ffi, ..) and a
+class's markers (`!zero_type`, `!ffi`, ..), which stage 5 did before. An annotation's name and target are only checked in
+stage 7.
 
 A generic parameter is never checked: bound in an instance it is its argument, which would be judged from the template's
 module.

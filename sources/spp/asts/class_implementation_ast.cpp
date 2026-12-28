@@ -53,12 +53,6 @@ auto spp::asts::ClassImplementationAst::Stage4_ResolveDeclarations(
   for (auto const &m : Members) { m->Stage4_ResolveDeclarations(sm, meta); }
 }
 
-auto spp::asts::ClassImplementationAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Load super scopes for each member.
-  for (auto const &m : Members) { m->Stage5_LoadSupScopes(sm, meta); }
-}
-
 auto spp::asts::ClassImplementationAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse semantics for each member.

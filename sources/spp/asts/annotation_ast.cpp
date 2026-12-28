@@ -137,22 +137,22 @@ auto spp::asts::AnnotationAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::AnnotationAst::NameAllIn(
+auto spp::asts::AnnotationAst::ApplyAllIn(
   Ast &body, Scope const &scope) -> void {
   for (auto *const member : AstBody(body)) {
     if (auto const *const annotations = AstAnnotations(*member); annotations != nullptr) {
-      for (auto const &a : *annotations) { a->NameBuiltin(scope); }
+      for (auto const &a : *annotations) { a->ApplyBuiltin(scope); }
     }
-    if (AstNameOrNull(*member) != nullptr) { NameAllIn(*member, scope); }
+    if (AstNameOrNull(*member) != nullptr) { ApplyAllIn(*member, scope); }
   }
 }
 
-auto spp::asts::AnnotationAst::NameBuiltin(
+auto spp::asts::AnnotationAst::ApplyBuiltin(
   Scope const &scope) -> void {
   IMPORT_UTILS;
   // Find the function the annotation names ("std::annotations::public" is found
   // in "std" -> "annotations"). A "use" of it is followed by what it wrote, as
-  // its target is only found in stage 3. An unknown one is raised in stage 5.
+  // its target is only found in stage 3. An unknown one is raised in stage 7.
   auto const *sym = scope.FindVarSymbolOutermost(*Name).first;
   for (auto seen = Set<VariableSymbol const*>(); sym != nullptr and sym->Kind == VariableKind::Import;) {
     if (not seen.insert(sym).second or sym->CompTimeValue == nullptr) { return; }
@@ -179,30 +179,13 @@ auto spp::asts::AnnotationAst::NameBuiltin(
       ERR_ARGS(*this, *_Ctx));
     func_ctx->MarkAsAnnotation(*this);
   }
-}
 
-/// [CHECKED]
-auto spp::asts::AnnotationAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-
-  // Analyse the target identifier to ensure that it is valid (the "()" call is
-  // held apart, in "FnArgGroup").
-  {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.IgnoreAccessModifierViolations = true;
-    Name->Stage7_AnalyseSemantics(sm, meta);
-  }
-
-  // For the known builtin annotations, they will attempt to modify their
-  // contextual objects if possible, for required behaviour like virtual and
-  // abstract tags on function prototypes. If the context is incorrect, nothing
-  // happens, and a later stage will pick up the error.
-  if (const auto fun_ctx = _Ctx->To<FunctionPrototypeAst>()) {
-    _MarkFun(*fun_ctx);
-  }
+  // What the other builtins set on the function or class they are on, like
+  // virtual and abstract. On anything else nothing happens, and stage 7 raises
+  // the error.
+  if (const auto fun_ctx = _Ctx->To<FunctionPrototypeAst>()) { _MarkFun(*fun_ctx); }
   if (const auto cls_ctx = _Ctx->To<ClassPrototypeAst>()) {
-    _MarkCls(*cls_ctx, *sm.CurrentScope->FindHeadSymbol(*cls_ctx->Name));
+    _MarkCls(*cls_ctx, *cls_ctx->GetAstScope()->LinkedTypeSymbol);
   }
 }
 

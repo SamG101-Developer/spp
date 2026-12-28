@@ -423,7 +423,6 @@ auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
 
   // Analyse the signature before sup scopes are attached.
   const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
 
   // Ensure overloads have the same visibility: the mock reads
   // the latest overload's, which this one is checked against
