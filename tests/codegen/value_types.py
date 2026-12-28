@@ -198,6 +198,17 @@ def place_alias(c: Case) -> Written:
     return decls, f"ret f{c.number}({c.made})"
 
 
+def place_alias_attribute(c: Case) -> Written:
+    """An alias of an alias, written before it, that no function names: only the attribute does."""
+    decls = (
+        f"type Outer{c.number} = Inner{c.number}\n"
+        f"cls Has{c.number} {{ !public h: Outer{c.number} }}\n"
+        f"type Inner{c.number} = {c.type}\n"
+        f"fun f{c.number}(o: Has{c.number}) -> U32 {{ ret {c.used('o.h')} }}"
+    )
+    return decls, f"ret f{c.number}(Has{c.number}(h={c.made}))"
+
+
 def place_optional(c: Case) -> Written:
     decls = (
         f"fun f{c.number}(o: Opt[{c.type}]) -> U32 {{\n"
@@ -308,6 +319,7 @@ USED_PLACES = [
     place_return,
     place_attribute,
     place_alias,
+    place_alias_attribute,
     place_optional,
     place_array_element,
     place_constant_type,

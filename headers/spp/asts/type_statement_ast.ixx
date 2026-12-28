@@ -2,6 +2,8 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.type_statement_ast;
+import spp.analyse.utils.on_demand;
+import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
 import spp.asts.statement_ast;
@@ -84,47 +86,47 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
 
   auto MarkFromUseStatement() -> void;
 
-  /// Resolve this alias's target now, ahead of its own stage 4:
-  /// for an instantiation in an earlier declaration's stage 4
-  /// that binds a generic to this alias, so the binding is made
-  /// to the target itself. Only for this statement's own alias
-  /// symbol (a copy made per instantiation of a generic block
-  /// is resolved where it is made), and only once.
-  auto ResolveTargetEarly(
-    TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void;
+  /// The parameters "alias" has, asked for at "site": one taking them from its
+  /// target ("type B = A") has none until that is read. Nothing for a copy made
+  /// per instantiation of a generic block, which is worked out where it is
+  /// made, or for one being worked out now.
+  auto AskParams(
+    TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
-  /// Read this alias's target now, ahead of its own stage 3: for
-  /// an alias read before it that takes its parameters from it
-  /// ("type C = B" walked before "type B = A"). Only for this
-  /// statement's own alias symbol, and only once.
-  auto ReadTargetEarly(
-    TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void;
+  /// The type "alias" is, asked for at "site": linked, unless its target names
+  /// a value that cannot be read yet. Nothing for what "AskParams" skips.
+  auto AskTarget(
+    TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
 private:
   bool _FromUseStatement;
   Shared<TypeSymbol> _AliasSymbol;
 
-  /// The last step taken with the target: read at stage 3
-  /// ("_ReadTarget") and resolved at stage 4 ("_ResolveTarget"),
-  /// or either sooner on demand. Set as the step starts.
-  enum class _TargetStep { kWritten, kRead, kResolved } _Target = _TargetStep::kWritten;
+  /// What is worked out about the target, each once and in this order: at
+  /// stages 3 and 4, or sooner when asked for.
+  analyse::utils::on_demand::DeclPart _ReadPart;
+  analyse::utils::on_demand::DeclPart _ParamsPart;
+  analyse::utils::on_demand::DeclPart _LinkPart;
 
-  /// The target's reading: followed to the class it ends at, and
-  /// the parameters it gives this alias attached. "sm" stands in
-  /// this statement's scope.
+  /// The target followed to the class it ends at, and the parameters it gives
+  /// this alias attached. "sm" stands in this statement's scope, as below.
   auto _ReadTarget(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// The target's resolution: its parameters, its analysis where
-  /// it is written, flattened by identity, and the alias linked
-  /// to it. "sm" stands in this statement's scope.
-  auto _ResolveTarget(
+  /// "Self", and this alias's parameters, resolved.
+  auto _ResolveParams(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// The last of "_ResolveTarget": the target analysed, flattened and linked
-  /// to. Held back while the target names a value that cannot be read yet.
+  /// The target analysed where it is written, flattened by identity, and linked
+  /// to. Put off while it names a value that cannot be read yet: asked for
+  /// again by what names this alias once one can, or by stage 7.
   auto _LinkTarget(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// Ask for "part", unless it has begun.
+  auto _Ask(
+    analyse::utils::on_demand::DeclPart &part, auto (TypeStatementAst::*work)(ScopeManager &, CompilerMetaData &) -> void,
+    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Record the target as written for the resolution index, which
   /// is what the editor navigates from. Only while indexing; nothing

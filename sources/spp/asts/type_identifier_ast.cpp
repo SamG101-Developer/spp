@@ -263,6 +263,12 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
     *scope, *WithoutGns()->As<TypeIdentifierAst>());
   _ResolvedSym = type_sym;
   _RecheckedAt = meta.CurrentStage;
+
+  // An alias whose target named a value that could not be read yet is linked
+  // now one can.
+  if (comp_generics::IsEvaluatingStage() and type_sym->Alias != nullptr and type_sym->Alias->Stmt != nullptr) {
+    type_sym->Alias->Stmt->AskTarget(*type_sym, *this, sm, meta);
+  }
   _FindTypePack(*type_sym);
   _CheckTypePack(meta);
 
@@ -467,6 +473,14 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
     // Stamped with it, so a lookup of this name from anywhere finds this instantiation, re-read through the bindings of
     // the scope asking ("Scope::FindBoundTypeSymbolById") rather than by spelling.
     if (_StampedTypeId == nullptr) { _StampedTypeId = NameTypeIdOf(*instance); }
+  }
+
+  // An alias named bare waits with its target.
+  else if (type_sym.Alias != nullptr and held_back::CanHoldBack()) {
+    if (const auto target = type_sym.AliasTargetId(); held_back::IsPending(target)) {
+      _StampedTypeId = target;
+      return false;
+    }
   }
   return true;
 }

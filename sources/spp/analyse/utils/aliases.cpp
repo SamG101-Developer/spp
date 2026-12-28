@@ -109,7 +109,7 @@ auto spp::analyse::utils::aliases::StatementTarget(
   // Its parameters are what its own reading gives it, whichever module was walked first ("type C = B" before
   // "type B = A", which takes "A"'s).
   if (carrier->Alias != nullptr and carrier->Alias->Stmt != nullptr) {
-    carrier->Alias->Stmt->ReadTargetEarly(*carrier, sm, meta);
+    carrier->Alias->Stmt->AskParams(*carrier, *old_type, sm, meta);
   }
   auto named = generic_inference::NamedGnArgs(
     *old_type->LastTypePart()->GnArgGroup,

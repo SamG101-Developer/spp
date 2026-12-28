@@ -35,7 +35,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
 import spp.lsp.resolution_index;
-import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
@@ -157,25 +156,36 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
 auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _scope_guard = sm.Enter(*this);
-  _ReadTarget(sm, meta);
+  _ReadPart.Reach(sm, [&] { _ReadTarget(sm, meta); });
 }
 
-auto spp::asts::TypeStatementAst::ReadTargetEarly(
-  TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void {
-  // Read from a clean context, where this statement is written, as "ResolveTargetEarly" resolves it.
-  if (_Target >= _TargetStep::kRead or &alias != _AliasSymbol.get()) { return; }
-  auto tm = sm.NewManagerAt(FromPtr(_Scope));
-  const auto _clean_guard = meta::CleanContextGuard(meta);
-  _ReadTarget(tm, meta);
+auto spp::asts::TypeStatementAst::_Ask(
+  analyse::utils::on_demand::DeclPart &part, auto (TypeStatementAst::*const work)(ScopeManager &, CompilerMetaData &) -> void,
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // One still running is read as it is so far: a cycle of aliases is rejected
+  // where one is declared ("aliases::StatementTarget").
+  if (part.HasBegun()) { return; }
+  part.Ask(
+    site, FromPtr(_Scope), sm, meta, meta.CurrentStage,
+    [&](ScopeManager &own_sm, CompilerMetaData &own_meta) { (this->*work)(own_sm, own_meta); });
+}
+
+auto spp::asts::TypeStatementAst::AskParams(
+  TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (&alias == _AliasSymbol.get()) { _Ask(_ReadPart, &TypeStatementAst::_ReadTarget, site, sm, meta); }
+}
+
+auto spp::asts::TypeStatementAst::AskTarget(
+  TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (&alias != _AliasSymbol.get()) { return; }
+  _Ask(_ReadPart, &TypeStatementAst::_ReadTarget, site, sm, meta);
+  _Ask(_ParamsPart, &TypeStatementAst::_ResolveParams, site, sm, meta);
+  _Ask(_LinkPart, &TypeStatementAst::_LinkTarget, site, sm, meta);
 }
 
 auto spp::asts::TypeStatementAst::_ReadTarget(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Once, at stage 3 or earlier on demand ("ReadTargetEarly"); marked first, so an alias cycle reaching it again finds
-  // it under way, and is rejected by the cycle check.
   IMPORT_UTILS;
-  if (_Target >= _TargetStep::kRead) { return; }
-  _Target = _TargetStep::kRead;
 
   // "Self" is the enclosing sup's type. This stage comes before that name is qualified, so the "Self" symbol is only a
   // provisional one naming the template ("Box"), and an alias of that is of a generic missing its arguments - "T" is
@@ -231,59 +241,39 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
 
 auto spp::asts::TypeStatementAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
-  _ResolveTarget(sm, meta);
+  _ParamsPart.Reach(sm, [&] { _ResolveParams(sm, meta); });
+  _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
 }
 
-auto spp::asts::TypeStatementAst::ResolveTargetEarly(
-  TypeSymbol const &alias, ScopeManager const &sm, CompilerMetaData &meta) -> void {
-  // Read from a clean context, where this statement is written: whatever was being analysed when the binding was made
-  // is not what the target is read in.
-  if (_Target == _TargetStep::kResolved or &alias != _AliasSymbol.get()) { return; }
-  auto tm = sm.NewManagerAt(FromPtr(_Scope));
-  const auto _clean_guard = meta::CleanContextGuard(meta);
-  _ResolveTarget(tm, meta);
-}
-
-auto spp::asts::TypeStatementAst::_ResolveTarget(
+auto spp::asts::TypeStatementAst::_ResolveParams(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Once, at stage 4 or earlier on demand ("ResolveTargetEarly"); marked first, so a request for it during its own
-  // resolution finds it under way and binds as it would have before (to the alias, waiting).
   IMPORT_UTILS;
-  if (_Target == _TargetStep::kResolved) { return; }
-  if (_Target == _TargetStep::kWritten) { Ice(*this, *sm.CurrentScope, "alias target resolved before it was read"); }
-  _Target = _TargetStep::kResolved;
-
-  // The resolved target is what every reader of this alias means by it, so it is what gets qualified and analysed
-  // here. What the source wrote stays in "OldType", untouched.
-  auto const &alias = *_AliasSymbol->Alias;
-
   // Add the "Self" symbol into the scope, mirroring class/sup prototype logic.
   self_type::AddSelfTypeSymbol(
     *sm.CurrentScope, FromPtr(_AliasSymbol->LinkedScope), NewType->PosStart());
 
-  // Get the resolved type's symbol, without generics.
-  const auto stripped_old_sym = sm.CurrentScope->FindHeadSymbol(*alias.Resolved);
-  if (not stripped_old_sym->IsGn()) {
-    auto tm = sm.NewManagerAt(FromPtr(alias.TrackingScope));
-    GnParamGroup->Stage4_ResolveDeclarations(alias.IsParamsFromTarget ? tm : sm, meta);
-    // Recorded and analysed where its names were written - this statement's scope, not where the target class was
-    // found, whose own parameters its spelling could name ("type Mine = Vec[A]" read in "Vec").
-    type_resolution::StampTypeParts(*alias.Resolved, *sm.CurrentScope);
-    _LinkTarget(sm, meta);
-  }
+  // An alias of a parameter has none of its own to resolve.
+  auto const &alias = *_AliasSymbol->Alias;
+  if (sm.CurrentScope->FindHeadSymbol(*alias.Resolved)->IsGn()) { return; }
+  auto tm = sm.NewManagerAt(FromPtr(alias.TrackingScope));
+  GnParamGroup->Stage4_ResolveDeclarations(alias.IsParamsFromTarget ? tm : sm, meta);
 }
 
 auto spp::asts::TypeStatementAst::_LinkTarget(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
+  // The resolved target is what every reader of this alias means by it, so it is what gets qualified and analysed
+  // here. What the source wrote stays in "OldType", untouched.
   auto const &alias = *_AliasSymbol->Alias;
+  if (sm.CurrentScope->FindHeadSymbol(*alias.Resolved)->IsGn()) { return; }
+
+  // Recorded and analysed where its names were written - this statement's scope, not where the target class was
+  // found, whose own parameters its spelling could name ("type Mine = Vec[A]" read in "Vec").
+  type_resolution::StampTypeParts(*alias.Resolved, *sm.CurrentScope);
   alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
   if (held_back::IsPending(sm.CurrentScope->TypeIdOf(*alias.Resolved))) {
-    held_back::HoldBack(*this, *sm.CurrentScope, meta, [this](ScopeManager &own_sm, CompilerMetaData &own_meta) {
-      _LinkTarget(own_sm, own_meta);
-    });
+    _LinkPart.PutOff();
     return;
   }
 
@@ -320,6 +310,7 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
   // If this is a pre-generated AST (mod/sup context), skip any generation steps.
   if (_AliasSymbol != nullptr) {
     const auto _scope_guard = sm.Enter(*this);
+    _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
 
     // Its own parameters are analysed here, as a class's are: their
     // defaults and constraints are checked where they are declared.

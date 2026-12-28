@@ -721,7 +721,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   // What is filed under the identity. Only where nothing usable is (an instantiation not made yet, or an alias whose
   // target is not resolved yet) is its spelling read, which makes what is missing: an alias whose own stage 4 has
   // not run ("U8" bound in "Str" before the number module's aliases are resolved) is resolved now
-  // ("TypeStatementAst::ResolveTargetEarly"), so a binding is always made to the target itself.
+  // ("TypeStatementAst::AskTarget"), so a binding is always made to the target itself.
   auto const &scope = *sm.CurrentScope;
   auto written = Shared<TypeAst>(nullptr);
   const auto spelled = [&]() -> Shared<TypeAst> const& {
@@ -734,7 +734,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
     auto ref = TypeRef::Of(*written, scope);
     if ((ref.Symbol == nullptr or not ref.Symbol->IsBindTarget()) and true_val_sym != nullptr
       and true_val_sym->Alias != nullptr and true_val_sym->Alias->Stmt != nullptr) {
-      true_val_sym->Alias->Stmt->ResolveTargetEarly(*true_val_sym, sm, meta);
+      true_val_sym->Alias->Stmt->AskTarget(*true_val_sym, *written, sm, meta);
       ref = TypeRef::Of(*written, scope);
     }
     if (ref.Symbol != nullptr and ref.Symbol->IsBindTarget()) { true_val_sym = ref.Symbol; }

@@ -913,7 +913,7 @@ auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
   IMPORT_UTILS;
   held_back::Settle(*this, sm);
   _BodyPart.Ask(
-    site, FromPtr(_Scope), sm, meta,
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseBody(own_sm, own_meta); });
 }
 

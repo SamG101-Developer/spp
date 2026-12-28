@@ -11,6 +11,7 @@ use(spp::analyse::utils::on_demand, class DeclPart);
 use(spp::analyse::utils::on_demand, struct Running);
 use(spp::asts, struct Ast);
 use(spp::asts::meta, struct CompilerMetaData);
+use(spp::asts::meta, enum class CompilerStage);
 
 /// A part of a declaration (a constant's value, a function's body) being
 /// analysed now, and where it was asked for: null when a stage's own walk
@@ -29,12 +30,19 @@ public:
   auto Reach(ScopeManager const &sm, FuncRef<void()> analyse) -> void;
 
   /// Asked for at "site": run "analyse", unless it is done, in the
-  /// declaration's own scope ("in") with none of the reader's metadata. One
-  /// still running depends on itself, and one that failed has nothing to read:
-  /// either is raised at "site" as non-constant.
+  /// declaration's own scope ("in") and at "stage", with none of the reader's
+  /// metadata. One still running depends on itself, and one that failed has
+  /// nothing to read: either is raised at "site" as non-constant.
   auto Ask(
-    asts::Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta,
+    asts::Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta, CompilerStage stage,
     FuncRef<void(ScopeManager &, CompilerMetaData &)> analyse) -> void;
+
+  /// Whether this has been started: a reader that can do without it, as it is
+  /// so far, does not ask for one still running.
+  SPP_ATTR_NODISCARD auto HasBegun() const -> bool;
+
+  /// Said by "analyse": this cannot be worked out yet, so is still to be done.
+  auto PutOff() -> void;
 
 private:
   enum class Progress { kPending, kRunning, kFailed, kDone } _Progress = Progress::kPending;

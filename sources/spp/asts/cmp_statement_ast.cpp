@@ -201,7 +201,7 @@ auto spp::asts::CmpStatementAst::AnalyseAhead(
   // Before stage 6 ends, a value's types cannot be analysed yet.
   if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
   _ValuePart.Ask(
-    site, FromPtr(_Scope), sm, meta,
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseValue(own_sm, own_meta); });
 }
 

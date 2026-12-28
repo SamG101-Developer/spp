@@ -30,7 +30,7 @@ auto spp::analyse::utils::on_demand::DeclPart::Reach(
 }
 
 auto spp::analyse::utils::on_demand::DeclPart::Ask(
-  Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta,
+  Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta, const CompilerStage stage,
   FuncRef<void(ScopeManager &, CompilerMetaData &)> analyse) -> void {
   IMPORT_UTILS;
   if (_Progress == Progress::kDone) { return; }
@@ -48,9 +48,17 @@ auto spp::analyse::utils::on_demand::DeclPart::Ask(
 
   auto tm = sm.NewManagerAt(in);
   auto own_meta = CompilerMetaData();
-  own_meta.CurrentStage = CompilerStage::kAnalyseSemantics;
+  own_meta.CurrentStage = stage;
   own_meta.IsTestHarness = meta.IsTestHarness;
   _Run(&site, sm, [&] { analyse(tm, own_meta); });
+}
+
+auto spp::analyse::utils::on_demand::DeclPart::HasBegun() const -> bool {
+  return _Progress != Progress::kPending;
+}
+
+auto spp::analyse::utils::on_demand::DeclPart::PutOff() -> void {
+  _Progress = Progress::kPending;
 }
 
 auto spp::analyse::utils::on_demand::DeclPart::_Run(
@@ -70,7 +78,7 @@ auto spp::analyse::utils::on_demand::DeclPart::_Run(
   _Progress = Progress::kRunning;
   auto guard = Guard{*this, chain};
   analyse();
-  guard.Ended = Progress::kDone;
+  guard.Ended = _Progress == Progress::kRunning ? Progress::kDone : _Progress;
 }
 
 SPP_MOD_END
