@@ -923,10 +923,7 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
     // Each call analyses its own copy of what was written: a clone of
     // the declaration's analysed one shares what it maps to (a forwarded
     // read, "x[i]"), so every caller would share one "GenOnce" frame.
-    auto const &written = optional_param->DefaultVal;
-    auto default_val = bindings.has_value()
-      ? default_values::AnalyseDefault(*written->ReadExpr(ExprSubst::In(callee_scope, *bindings)), callee_scope, sm, meta)
-      : default_values::AnalyseDefault(*written, callee_scope, sm, meta);
+    auto default_val = default_values::AnalyseDefault(*optional_param->DefaultVal, callee_scope, sm, meta, bindings);
     slots.emplace_back(make_slot(param, param_name, {}, false));
     slots.back().Default = std::move(default_val);
   }

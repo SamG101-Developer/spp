@@ -27,6 +27,10 @@ could leave one out (`FunctionPrototypeAst::AskDefaults`, a `DeclPart`; since M.
 judges its candidates, as a candidate's type mismatch is caught and listed as why it does not fit: asked later, a bad
 default would be an error of the call. Never in stage 6 (`n + 1` instantiates `add`, whose own stage 6 may not have run).
 
+**A default that takes itself is E145** (`AnalyseDefault`, `ScopeTree::RunningDefaults`): the same one being analysed
+already, in the same scope with the same bindings, comes round every time. With others it can end: `Q[Q[M]]`'s
+`k: U32 = T().m()` takes `Q[M]`'s, then `M`'s. Types that grow without end are E109 already.
+
 **Generic callees** substitute from `DefaultVal`, which stays as written (`_Default` is the copy checked where it is
 declared; an instance's `DefaultVal` is already in the instance's terms), and analyse the copy in the callee's scope by swapping `CurrentScope` on the existing manager, as
 attribute defaults do - never a fresh `ScopeManager`.

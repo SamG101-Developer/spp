@@ -9,6 +9,7 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.mem_utils;
@@ -32,9 +33,12 @@ import spp.asts.utils.ast_utils;
 import spp.asts.utils.declared_type;
 import spp.lex.tokens;
 import spp.utils.functions;
+import genex;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, ExprSubst);
+
 namespace spp::analyse::utils::default_values {
   /// "(|| body)()".
   static auto CallOfClosure(
@@ -58,7 +62,24 @@ auto spp::analyse::utils::default_values::CallOfClosure(
 
 auto spp::analyse::utils::default_values::AnalyseDefault(
   asts::ExpressionAst const &written, scopes::Scope const &declared_in,
-  scopes::ScopeManager const &sm, asts::meta::CompilerMetaData &meta) -> Unique<asts::ExpressionAst> {
+  scopes::ScopeManager const &sm, asts::meta::CompilerMetaData &meta,
+  Opt<scopes::GenericSubst> const &bindings) -> Unique<asts::ExpressionAst> {
+  using namespace spp::analyse::errors;
+
+  // The same default, read the same way, takes itself again every time.
+  auto &running = sm.Tree().RunningDefaults;
+  auto taken = RunningDefault{&written, &declared_in, bindings};
+  if (const auto first = genex::find(running, taken); first != running.end()) {
+    auto through = Vec<asts::Ast const*>();
+    for (auto it = std::next(first); it != running.end(); ++it) { through.emplace_back(it->Written); }
+    Raise<SppDefaultValueTakesItselfError>(ERR_ARGS(written, through));
+  }
+  running.emplace_back(std::move(taken));
+  struct Guard {
+    Vec<RunningDefault> &Running;
+    ~Guard() { Running.pop_back(); }
+  } _running_guard{running};
+
   const auto _meta_guard = asts::meta::MetaGuard(meta);
   meta.DefaultValueScope = &declared_in;
 
@@ -71,11 +92,13 @@ auto spp::analyse::utils::default_values::AnalyseDefault(
   own_scope.IsDefaultValue = true;
   auto tm = sm.NewManagerAt(own_scope);
 
-  auto value = asts::AstDuplicate(written);
+  const auto read = bindings.has_value() ? written.ReadExpr(ExprSubst::In(declared_in, *bindings)) : nullptr;
+  auto const &source = read != nullptr ? *read : written;
+  auto value = asts::AstDuplicate(source);
   value->Stage7_AnalyseSemantics(tm, meta);
   if (own_scope.Children.empty() and own_scope.LetBindings.empty()) { return value; }
 
-  value = CallOfClosure(asts::AstDuplicate(written));
+  value = CallOfClosure(asts::AstDuplicate(source));
   value->Stage7_AnalyseSemantics(tm, meta);
   return value;
 }

@@ -1735,6 +1735,17 @@ spp::analyse::errors::SppDefaultValueNamesParameterError::SppDefaultValueNamesPa
     "Make the parameter required, or overload the function without it.");
 }
 
+spp::analyse::errors::SppDefaultValueTakesItselfError::SppDefaultValueTakesItselfError(
+  Ast const &written, Vec<Ast const*> const &through) {
+  AddHeader(145, "Default Value Takes Itself Error");
+  for (auto const *const other : through) { AddCtxForErr(*other, "It takes this default"); }
+  AddErr(written, "This default value takes itself");
+  AddFooter(
+    "A default value is worked out by every call or object initializer that leaves it out. This one leaves itself out, "
+    "so it would never end.",
+    "Give the value where it is left out here, or write a default that does not need it.");
+}
+
 spp::analyse::errors::SppPatternGuardMovesValueError::SppPatternGuardMovesValueError(
   Ast const &guard, Ast const &symbol_definition) {
   AddHeader(114, "Pattern Guard Moves Value Error");

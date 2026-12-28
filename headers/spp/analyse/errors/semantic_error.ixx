@@ -131,6 +131,7 @@ use(spp::analyse::errors, struct SppGeneratedCodeError);
 use(spp::analyse::errors, struct SppCharLiteralOutOfBoundsError);
 use(spp::analyse::errors, struct SppCharLiteralLengthError);
 use(spp::analyse::errors, struct SppDefaultValueNamesParameterError);
+use(spp::analyse::errors, struct SppDefaultValueTakesItselfError);
 use(spp::analyse::errors, struct SppPatternGuardMovesValueError);
 use(spp::analyse::errors, struct SppDiscardedValueError);
 use(spp::analyse::errors, struct SppLoopMissingElseError);
@@ -856,6 +857,12 @@ SPP_EXP_CLS struct spp::analyse::errors::SppCharLiteralOutOfBoundsError final : 
 
 SPP_EXP_CLS struct spp::analyse::errors::SppCharLiteralLengthError final : SemanticError {
   explicit SppCharLiteralLengthError(Ast const &literal);
+};
+
+/// "written" is a default that takes itself, through each of the defaults
+/// "through", in order.
+SPP_EXP_CLS struct spp::analyse::errors::SppDefaultValueTakesItselfError final : SemanticError {
+  explicit SppDefaultValueTakesItselfError(Ast const &written, Vec<Ast const*> const &through);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppDefaultValueNamesParameterError final : SemanticError {

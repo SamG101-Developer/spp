@@ -21,6 +21,9 @@ namespace spp::analyse::scopes {
     SPP_ATTR_NODISCARD auto IsEmpty() const -> bool { return _Bound.empty(); }
     SPP_ATTR_NODISCARD auto Size() const -> std::size_t { return _Bound.size(); }
 
+    /// The same bindings, made in the same order.
+    auto operator==(GenericSubst const &) const -> bool = default;
+
     /// What "pid" is bound to, of either kind; null if nothing.
     SPP_ATTR_NODISCARD auto Find(const std::uint64_t pid) const -> GnId {
       for (auto const &[p, id] : _Bound) { if (p == pid) { return id; } }

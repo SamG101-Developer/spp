@@ -454,10 +454,66 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   cmp fun f(k: U32, x: U32 = Box[U32, f(1_u32, 2_u32)](a=1_u32).value()) -> U32 { ret k + 3_u32 }
 )");
 
-// Todo: crashes, the default calling itself without end (open bug 115).
+// A default that takes itself again never ends (E145), however it gets there.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   FunctionParameterOptionalAst,
-  DISABLED_test_invalid_default_that_leaves_itself_out,
-  SppCompTimeConstantError, R"(
+  test_invalid_default_that_leaves_itself_out,
+  SppDefaultValueTakesItselfError, R"(
   fun f(x: U32 = f()) -> U32 { ret x }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_defaults_that_take_each_other,
+  SppDefaultValueTakesItselfError, R"(
+  fun f(x: U32 = g()) -> U32 { ret x }
+  fun g(x: U32 = f()) -> U32 { ret x }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_default_that_leaves_itself_out_of_a_generic_call,
+  SppDefaultValueTakesItselfError, R"(
+  fun f[T](t: T, x: U32 = f(true)) -> U32 { ret x }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_attribute_default_that_takes_itself,
+  SppDefaultValueTakesItselfError, R"(
+  cls A { !public x: U32 = A().x }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_attribute_and_parameter_defaults_that_take_each_other,
+  SppDefaultValueTakesItselfError, R"(
+  cls A { !public x: U32 = f() }
+  fun f(k: U32 = A().x) -> U32 { ret k }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_default_that_gives_itself_a_value, R"(
+  cls A { !public x: U32 = A(x=1_u32).x }
+  fun f(x: U32 = f(2_u32)) -> U32 { ret x }
+  fun g(x: U32 = g(true)) -> U32 { ret x }
+  fun g(b: Bool, x: U32 = 1_u32) -> U32 { ret x }
+  fun h() -> U32 { ret f() + g() + A().x }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_default_that_takes_itself_on_an_inner_type, R"(
+  cls Mk { }
+  sup Mk {
+    !public
+    !virtual_method
+    fun m(&self, k: U32 = 1_u32) -> U32 { ret k }
+  }
+  cls M { }
+  sup M ext Mk { fun m(&self, k: U32 = 5_u32) -> U32 { ret k } }
+  cls Q[T] { !public t: T }
+  sup [T: Mk] Q[T] ext Mk { fun m(&self, k: U32 = T().m()) -> U32 { ret k } }
+  fun h(q: &Q[Q[M]]) -> U32 { ret q.m() }
 )");

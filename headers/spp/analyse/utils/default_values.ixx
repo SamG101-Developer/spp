@@ -2,8 +2,10 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.default_values;
+import spp.analyse.scopes.substitution;
 import spp.utils.types;
 
+use_alias(spp::analyse::scopes, GenericSubst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::asts, struct Ast);
@@ -12,6 +14,18 @@ use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts::utils, struct DeclaredType);
 use(spp::analyse::utils::body_facts, struct BodyFacts);
 use(spp::analyse::utils::default_values, struct DeclaredDefault);
+use(spp::analyse::utils::default_values, struct RunningDefault);
+
+/// A default being analysed now, and what it is read with: its own copies are
+/// the same only if all of these are. The compile keeps them in order
+/// ("ScopeTree::RunningDefaults").
+SPP_EXP_CLS struct spp::analyse::utils::default_values::RunningDefault {
+  asts::ExpressionAst const *Written;
+  scopes::Scope const *DeclaredIn;
+  Opt<scopes::GenericSubst> Bindings;
+
+  auto operator==(RunningDefault const &) const -> bool = default;
+};
 
 /// The default value of a parameter or an attribute, which every
 /// call or object initialiser leaving it out runs a copy of.
@@ -21,9 +35,13 @@ namespace spp::analyse::utils::default_values {
   /// block's scope, a comparison chain's "$cmp") becomes the call
   /// of a closure over it, "(|| written)()": it is run where it
   /// is taken, and what it declares needs a body to belong to.
+  /// Read with "bindings", if a call has bound any of its
+  /// function's generics. One that takes itself again never ends,
+  /// so is refused (E145).
   SPP_EXP_FUN auto AnalyseDefault(
     ExpressionAst const &written, Scope const &declared_in,
-    ScopeManager const &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
+    ScopeManager const &sm, CompilerMetaData &meta,
+    Opt<GenericSubst> const &bindings = Nullopt) -> Unique<ExpressionAst>;
 
   /// "leaves" (a "ret", "?" or "gen") would leave the default it
   /// is written in, and so the code running it. One in a closure
