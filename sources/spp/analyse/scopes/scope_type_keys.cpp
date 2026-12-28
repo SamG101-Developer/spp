@@ -68,11 +68,9 @@ namespace spp::analyse::scopes {
 
   namespace {
 
-    /// What keying a type by its stamp came to: keyed; the symbol its stamp names here, for the caller to key; no
-    /// stamp, or one naming nothing made yet, so it is looked up by name; or an open instantiation of an alias, which
-    /// is not looked up by name (its spelling names the alias's parameters where it was written, not here) but keyed
-    /// from its written arguments ("KeyUnmade").
-    enum class StampKeying { Keyed, Symbol, ByName, OpenAlias };
+    /// What keying a type by its stamp came to: keyed; the symbol its stamp names here, for the caller to key; or no
+    /// stamp, or one naming nothing made yet, so it is looked up by name.
+    enum class StampKeying { Keyed, Symbol, ByName };
 
     /// "KeyStamped"'s outcome, with the symbol for "StampKeying::Symbol".
     struct StampedKey {
@@ -100,10 +98,8 @@ namespace spp::analyse::scopes {
     TypeKey &out, Scope const &scope, TypeSymbol const &alias, Opt<TypeAst const&> unresolved) -> void;
 
   /// A type keyed by the identity stamped where it was written ("TypeAst::StampedTypeId"), before any lookup by name.
-  /// An open class instantiation is that identity read here ("ReadIn"); an instantiation of an alias is the alias's
-  /// target. An open instantiation of an alias names its arguments where it was written, which its own target is
-  /// recorded in terms of: that target read here, else "StampKeying::OpenAlias". Anything else is the symbol its stamp
-  /// names here ("Scope::FindBoundTypeSymbolById"), as "Scope::FindTypeSymbol" would answer it.
+  /// An open instantiation is that identity read here ("ReadIn"), an alias's its target's. Anything else is the symbol
+  /// its stamp names here ("Scope::FindBoundTypeSymbolById"), as "Scope::FindTypeSymbol" would answer it.
   static auto KeyStamped(
     TypeKey &out, Scope const &scope, TypeAst const &t) -> StampedKey;
 
@@ -177,39 +173,22 @@ auto spp::analyse::scopes::KeyStamped(
   auto const *const named = HeaderOf(written).Kind == TypeKey::Tag::Inst
     ? scope.FindTypeSymbolById(written)
     : nullptr;
-  const auto read = named != nullptr and named->Kind == TypeKind::Cls and named->Alias == nullptr
-    and not named->IsConcrete
-    ? scope.ReadIn(written)
+  const auto read = named != nullptr and named->Kind == TypeKind::Cls and not named->IsConcrete
+    ? scope.ReadIn(HeaderOf(written).Symbol()->Alias != nullptr ? named->Id : written)
     : nullptr;
   if (read != nullptr) {
     out.PushSpliced(*read);
     return {.How = StampKeying::Keyed};
   }
-  // Not an alias: the symbol its stamp names here - a parameter's binding, a class, a made instance. One naming an
-  // instance not made yet finds nothing, so it is looked up by name, then keyed from its arguments ("KeyUnmade").
-  if (named == nullptr or named->Alias == nullptr) {
-    auto const *const sym = scope.FindBoundTypeSymbolById(written);
-    if (sym != nullptr) { return {.How = StampKeying::Symbol, .Sym = sym}; }
-    if (const auto held = scope.HeldBackIdOf(t); held != nullptr) {
-      out.PushSpliced(*held);
-      return {.How = StampKeying::Keyed};
-    }
-    return {.How = StampKeying::ByName};
-  }
-  if (not DoesTypeIdNameAnyGnParams(written)) {
-    KeyAliasTarget(out, scope, *named, Nullopt);
+  // The symbol its stamp names here - a parameter's binding, a class, a made instance. One naming an instance not made
+  // yet finds nothing, so it is looked up by name, then keyed from its arguments ("KeyUnmade").
+  auto const *const sym = scope.FindBoundTypeSymbolById(written);
+  if (sym != nullptr) { return {.How = StampKeying::Symbol, .Sym = sym}; }
+  if (const auto held = scope.HeldBackIdOf(t); held != nullptr) {
+    out.PushSpliced(*held);
     return {.How = StampKeying::Keyed};
   }
-
-  // An open instantiation of an alias stands for its target ("TypeSymbol::AliasTargetId"), recorded in the same
-  // terms as its arguments: that target read here.
-  if (const auto target = named->AliasTargetId(); target != nullptr and HeaderOf(target).IsInstance()) {
-    if (const auto target_read = scope.ReadIn(target); target_read != nullptr) {
-      out.PushSpliced(*target_read);
-      return {.How = StampKeying::Keyed};
-    }
-  }
-  return {.How = StampKeying::OpenAlias};
+  return {.How = StampKeying::ByName};
 }
 
 auto spp::analyse::scopes::KeyUnmade(

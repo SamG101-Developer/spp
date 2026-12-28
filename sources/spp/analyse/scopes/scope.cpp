@@ -1213,7 +1213,7 @@ auto spp::analyse::scopes::Scope::_CanonType(TypeSymbol &sym) const -> TypeSymbo
   // An open instantiation is its identity read through this
   // scope's bindings ("ReadIn"): the instantiation filed under
   // that.
-  if (sym.InstanceOf != nullptr and (sym.Kind == TypeKind::Cls or sym.Alias != nullptr)) {
+  if (sym.InstanceOf != nullptr and sym.Kind == TypeKind::Cls) {
     return sym.Id != nullptr ? FindTypeSymbolById(ReadIn(sym.Id)) : nullptr;
   }
 
@@ -1224,7 +1224,7 @@ auto spp::analyse::scopes::Scope::_CanonType(TypeSymbol &sym) const -> TypeSymbo
   // statement, which is how one is told from another alias of
   // that name (a "use" of it shares its name node, but is a
   // statement of its own).
-  if (sym.InstanceOf == nullptr and sym.Alias != nullptr) {
+  if (sym.Alias != nullptr) {
     const auto here = FindHeadSymbol(*sym.Name);
     return here != nullptr and here->Alias != nullptr and here->Alias->Stmt == sym.Alias->Stmt ? here : &sym;
   }

@@ -221,8 +221,7 @@ auto spp::analyse::scopes::FindOrMakeTypeSymbol(
   auto open = scope.FindTypeSymbolById(type.StampedTypeId());
   if (open == nullptr and last != &type) { open = scope.FindTypeSymbolById(last->StampedTypeId()); }
   if (open != nullptr) {
-    // An open instantiation of a class or an alias.
-    const auto makes = open->InstanceOf != nullptr and (open->Kind == TypeKind::Cls or open->Alias != nullptr);
+    const auto makes = open->InstanceOf != nullptr and open->Kind == TypeKind::Cls;
     return makes ? MakeOnRead(scope, scope.ReadIn(open->Id)) : nullptr;
   }
 
@@ -752,9 +751,9 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
   Markers(that.Markers),
   Serial(NextTypeSymbolSerial()) {
   // Shared rather than cloned: an alias's description is
-  // fixed once resolved, and an instantiation of a generic
-  // alias builds its own ("FindOrMakeClsInstance") rather
-  // than mutating one it was handed.
+  // fixed once resolved, and a copy in a block's instance
+  // builds its own ("MakeSupInstance") rather than mutating
+  // one it was handed.
   Alias = that.Alias;
   LlvmInfo = that.LlvmInfo;
 }
@@ -1071,9 +1070,8 @@ auto spp::analyse::scopes::TypeSymbol::GnSelfName() const -> Shared<TypeAst> {
 }
 
 auto spp::analyse::scopes::TypeSymbol::GnSelfId() const -> TypeId {
-  // An instantiation is the identity it is filed under (not an alias's, whose name keys as its target); anything
-  // else is keyed once it keys resolved.
-  if (InstanceOf != nullptr and Alias == nullptr and Id != nullptr) { return Id; }
+  // An instantiation is the identity it is filed under; anything else is keyed once it keys resolved.
+  if (InstanceOf != nullptr and Id != nullptr) { return Id; }
   if (_GnSelfId != nullptr) { return _GnSelfId; }
   if (ScopeDefinedIn == nullptr) { return nullptr; }
   const auto id = ScopeDefinedIn->TypeIdOf(*GnSelfName());
@@ -1254,7 +1252,7 @@ auto spp::analyse::scopes::TypeRef::Template() const -> TypeSymbol* {
   // it is not an instantiation (concrete like S32, or
   // template like Vec).
   // A class's instance names its template directly, as its identity's head does.
-  if (Symbol != nullptr and Symbol->InstanceOf != nullptr and Symbol->Kind == TypeKind::Cls and Symbol->Alias == nullptr) {
+  if (Symbol != nullptr and Symbol->InstanceOf != nullptr and Symbol->Kind == TypeKind::Cls) {
     return Symbol->InstanceOf;
   }
   auto named = Symbol;

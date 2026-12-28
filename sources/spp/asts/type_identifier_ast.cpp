@@ -453,9 +453,9 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
   const auto solved_is_instance = solved != nullptr and analyse::scopes::HeaderOf(solved).Kind == analyse::scopes::TypeKey::Tag::Inst;
   if (solved_is_instance or not GnArgGroup->Args.empty()) {
     const auto id = solved_is_instance ? solved : sm.CurrentScope->InstanceIdOf(type_sym, GnArgGroup->Args);
-    if (comp_generics::IsPending(id)) {
-      // Recorded by what it is: an alias is its target.
-      const auto target = type_sym.InstanceTemplate()->AliasTargetId(analyse::scopes::HeaderOf(id).Args);
+    // Recorded by what it is: an alias is its target.
+    const auto target = type_sym.InstanceTemplate()->AliasTargetId(analyse::scopes::HeaderOf(id).Args);
+    if (comp_generics::IsPending(id) or comp_generics::IsPending(target)) {
       _StampedTypeId = target != nullptr ? target : id;
       return false;
     }
