@@ -241,7 +241,7 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
     });
   auto key = CompKey::OfOpaque(text, std::move(comps), std::move(types));
   key.IsUnread = (has_call and IsConcreteCompId(InternCompKey(CompKey(key))))
-    or (reads_object and not utils::comp_generics::CanAnalyseKeys());
+    or (reads_object and not utils::comp_generics::CanReadValues());
   const auto id = InternCompKey(CompKey(key));
 
   // A call naming nothing open is what it evaluates to.

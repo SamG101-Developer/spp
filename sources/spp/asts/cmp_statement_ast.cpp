@@ -198,8 +198,7 @@ auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
 auto spp::asts::CmpStatementAst::AnalyseAhead(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
-  // Before stage 6 ends, a value's types cannot be analysed yet.
-  if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
+  if (not comp_generics::CanReadValues()) { return; }
   _ValuePart.Ask(
     site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseValue(own_sm, own_meta); });

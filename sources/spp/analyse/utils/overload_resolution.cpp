@@ -112,7 +112,6 @@ use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
 
 namespace spp::analyse::utils::overload_resolution {
   namespace {
@@ -2103,7 +2102,6 @@ auto spp::analyse::utils::overload_resolution::GetAllFnScopes(
   // (e.g. "NonNull[Str]" -> "&Str" -> "&StrView") sees both
   // "fwd_ref" overloads and the forwarding call is ambiguous.
   if (target_scope->LinkedTypeSymbol != nullptr
-    and meta.CurrentStage >= CompilerStage::kAnalyseSemantics
     and overload_scopes.empty()) {
     // Get the scopes on the scope for the forwarded type,
     // and append the scope list to the previously discovered

@@ -11,9 +11,9 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.aliases;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
-import spp.analyse.utils.held_back;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_predicates;
@@ -272,7 +272,7 @@ auto spp::asts::TypeStatementAst::_LinkTarget(
   // found, whose own parameters its spelling could name ("type Mine = Vec[A]" read in "Vec").
   type_resolution::StampTypeParts(*alias.Resolved, *sm.CurrentScope);
   alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
-  if (held_back::IsPending(sm.CurrentScope->TypeIdOf(*alias.Resolved))) {
+  if (comp_generics::IsPending(sm.CurrentScope->TypeIdOf(*alias.Resolved))) {
     _LinkPart.PutOff();
     return;
   }

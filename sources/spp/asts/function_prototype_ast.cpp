@@ -922,7 +922,7 @@ auto spp::asts::FunctionPrototypeAst::AskSignature(
 auto spp::asts::FunctionPrototypeAst::AskDefaults(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
-  if (_DefaultsPart.HasBegun() or not comp_generics::IsEvaluatingStage()) { return; }
+  if (_DefaultsPart.HasBegun() or not comp_generics::CanReadValues()) { return; }
   if (FnParamGroup->GetOptionalParams().empty()) { return; }
   AskSignature(site, sm, meta);
   _DefaultsPart.Ask(

@@ -436,7 +436,7 @@ public:
     TypeId written) const -> TypeId;
 
   /// What a written type held back is, read here: the identity it was
-  /// recorded as ("held_back::IsPending"), its values worked out once they
+  /// recorded as ("comp_generics::IsPending"), its values worked out once they
   /// can be. Null for any other type.
   SPP_ATTR_NODISCARD auto HeldBackIdOf(TypeAst const &type) const -> TypeId;
 

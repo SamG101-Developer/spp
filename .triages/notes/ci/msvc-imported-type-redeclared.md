@@ -15,7 +15,7 @@ apart. GCC and clang accept it. MSVC fails in one of three ways:
   `subroutine_prototype_ast.cpp`, from `function_prototype_ast.ixx`'s `use(spp::codegen, struct LlvmFnWrapper)`.
 - **enum as a parameter, no import needed:** only `spp.exe` fails, at the link: `undefined symbol: ?SetKeyingStage@...
   $$_Aspp.asts.meta.compiler_meta_data...`. The caller, which imports the enum, mangles it with its module's name; the
-  definition, declared from `use(..., enum class CompilerStage)`, does not (`comp_generics.ixx`, 2026-12-25). An
+  definition, declared from `use(..., enum class CompilerStage)`, does not (`comp_generics.ixx`, 2026-12-25; the function is gone since M.7). An
   interface passing an enum by value imports its module.
 
 a55be4f4 added 25 of these (4 enums, 21 structs); 16 more were older and had not yet failed. All were changed to

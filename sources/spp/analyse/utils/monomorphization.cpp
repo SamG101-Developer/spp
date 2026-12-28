@@ -17,7 +17,6 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.aliases;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
-import spp.analyse.utils.held_back;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_attachment;
@@ -248,12 +247,6 @@ namespace spp::analyse::utils::monomorphization {
     FunctionPrototypeAst const &fn_proto, const TypeId args_id,
     Opt<packs::GivenPack const&> given_pack,
     Opt<Scope const&> scope) -> TypeId;
-
-  /// Make each instance a constant in "id"'s comp arguments is read through ("Wrap[3_uz]" in
-  /// "Other[n=Wrap[3_uz]::m]"), not made yet: until it is, the constant cannot be read, so "id" stays unresolved and
-  /// an instance made under it could never be found again.
-  static auto MakeConstantOwners(
-    const TypeId id, Scope const &scope, ScopeManager &tm, CompilerMetaData &meta) -> void;
 
   /**
    * Create the symbol that binds a type parameter to "value", the identity of the type given for it, held as that
@@ -945,14 +938,13 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
   // class's fields as variable symbols). They will have
   // their type assigned from the (analysed) class's field's
   // type asts. Ignore variable symbols from "cmp" generics.
-  // A class's attributes are typed by the attribute pass once
-  // declarations resolve ("ClassAttributeAst::Stage7"), which
+  // A class's attributes are typed by the attribute pass
+  // ("ClassAttributeAst::Stage7"), which
   // analyses the clone's own attribute and gives the symbol its
   // type: reading them here as well would be thrown away.
-  const auto attrs_typed_later = is_cls and meta.CurrentStage >= CompilerStage::kResolveDeclarations;
   for (auto const &scoped_sym : scope.GetAllVarSymbols(true)) {
     if (scoped_sym->Type == nullptr) { continue; }
-    if (attrs_typed_later and scoped_sym->Kind == VariableKind::Attribute) { continue; }
+    if (is_cls and scoped_sym->Kind == VariableKind::Attribute) { continue; }
 
     // A comp binding is typed as it is made ("CreateGnCompSymbol"): its parameter's closed type or its value's, already
     // analysed (stamped), which reading again would spell and analyse whole for the same identity. One assembled
@@ -971,13 +963,11 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
       scoped_sym->Type = type_resolution::ReadType(
         *scoped_sym->Type, ExprSubst::In(scope, bindings));
     }
-    if (meta.CurrentStage >= CompilerStage::kResolveDeclarations) {
-      // Note: DO NOT inline "analysed_type", because the scoped_sym->Type
-      // can change during the analysis that uses it, leaving the original
-      // dereference pointing to garbage.
-      const auto analysed_type = scoped_sym->Type;
-      AnalyseSubstitutedType(*analysed_type, tm, meta, false);
-    }
+    // Note: DO NOT inline "analysed_type", because the scoped_sym->Type
+    // can change during the analysis that uses it, leaving the original
+    // dereference pointing to garbage.
+    const auto analysed_type = scoped_sym->Type;
+    AnalyseSubstitutedType(*analysed_type, tm, meta, false);
   }
 }
 
@@ -1146,25 +1136,9 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
   return MakeFromId(id, scope, tm, stage_meta);
 }
 
-auto spp::analyse::utils::monomorphization::MakeConstantOwners(
-  const TypeId id, Scope const &scope, ScopeManager &tm, CompilerMetaData &meta) -> void {
-  for (auto const &arg : scopes::ArgsOf(scopes::HeaderOf(id).Args)) {
-    if (arg.CompVal == nullptr) { continue; }
-    auto owners = Vec<TypeId>();
-    ignore = arg.CompVal->Any([&owners](scopes::CompKey const &part) {
-      if (part.Kind == scopes::CompKey::Part::Member) { owners.emplace_back(scopes::TypeIdOfWord(part.Type)); }
-      return false;
-    });
-    for (const auto owner : owners) {
-      if (owner == nullptr or not scopes::IsConcreteTypeId(owner)) { continue; }
-      if (scope.FindTypeSymbolById(owner) == nullptr) { MakeFromId(owner, scope, tm, meta); }
-    }
-  }
-}
-
 auto spp::analyse::utils::monomorphization::MakeFromId(
   const TypeId id, Scope const &scope, ScopeManager &tm, CompilerMetaData &meta) -> TypeSymbol* {
-  if (held_back::IsPending(id)) { return nullptr; }
+  if (comp_generics::IsPending(id)) { return nullptr; }
 
   // The name the identity stands for.
   const auto type = scope.TypeAstOf(id);
@@ -1191,18 +1165,7 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
       meta.AllowBorrowedTypeArgs = true;
       meta.TypeAnalysisTypeScope = nullptr;
       name.GnArgGroup->Stage7_AnalyseSemantics(tm, meta);
-
-      // An argument naming a constant read through another instance ("Other[Wrap[3_uz]::n]") is unresolved until
-      // that instance is made, which analysing the arguments has just done: keyed again, the instance is made (or
-      // found) under the identity it resolves to. Made under the unresolved one, nothing could look it up
-      // ("FindTypeSymbolById"), so a blanket "sup [T: C] T ext I" binding "T" to it while attaching asked for it
-      // again, and again, until E109.
-      auto made_id = id;
-      if (id->HasUnresolved) {
-        MakeConstantOwners(id, scope, tm, meta);
-        if (const auto resolved = tm.CurrentScope->TypeIdOf(*type); resolved != nullptr) { made_id = resolved; }
-      }
-      return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), made_id, tm, meta);
+      return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), id, tm, meta);
     }
   }
 
@@ -1444,12 +1407,10 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   auto tm = sm.NewManagerAt(FromPtr(new_cls_scope_ptr));
   ReadVarSymbolTypes(*new_cls_scope_ptr, tm, meta, Nullopt, true);
 
-  if (meta.CurrentStage >= CompilerStage::kResolveDeclarations) {
-    for (const auto attr : made.Proto->Impl->Members
-         | genex::views::ptr
-         | genex::views::cast_dynamic<ClassAttributeAst*>) {
-      attr->Stage7_AnalyseSemantics(tm, meta);
-    }
+  for (const auto attr : made.Proto->Impl->Members
+       | genex::views::ptr
+       | genex::views::cast_dynamic<ClassAttributeAst*>) {
+    attr->Stage7_AnalyseSemantics(tm, meta);
   }
 
   return new_cls_sym.get();

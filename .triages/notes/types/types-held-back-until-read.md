@@ -8,7 +8,7 @@ A value in a type can only be read once functions can be called, but signatures 
 read from the end of stage 5 on, just before the `sup` blocks are matched (`CompilerBoot::Stage5_5_AttachSupScopes`; it
 was stage 7 until M.6b, 2026-12-28): all a value needs from later stages is asked for (`on_demand::DeclPart`).
 A type whose identity holds such a value (`TypeKey::HasUnevaluated`: a call, an object, a class's constant not read yet)
-is **pending** (`held_back::IsPending`), and no instance of it is made:
+is **pending** (`comp_generics::IsPending`), and no instance of it is made:
 - `TypeIdentifierAst` stamps itself with the pending identity (an alias's target, not the alias), stays unanalysed, and
   is analysed again from the start later. `MakeFromId` makes nothing for one, so gives null. A bare alias name waits the
   same way: marked analysed, nothing would ask for its target again (a false E3 for `W::call`);

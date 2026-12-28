@@ -14,7 +14,6 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.generic_inference;
-import spp.analyse.utils.held_back;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_blocks;
@@ -266,7 +265,7 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
   // Analyse the supertype after Self has been added
   // (allows use in generic arguments to the superclass).
   SuperCls->Stage7_AnalyseSemantics(sm, meta);
-  if (held_back::IsPending(sm.CurrentScope->TypeIdOf(*SuperCls))) {
+  if (comp_generics::IsPending(sm.CurrentScope->TypeIdOf(*SuperCls))) {
     _HeaderPart.PutOff();
     return;
   }
@@ -322,7 +321,7 @@ auto spp::asts::SupPrototypeExtensionAst::AskSignature(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
   if (_SignaturePart.HasBegun() or _HeaderPart.IsRunning() or not Name->IsCompilerGeneratedType()) { return; }
-  if (not comp_generics::IsEvaluatingStage()) { return; }
+  if (not comp_generics::CanReadValues()) { return; }
   _SignaturePart.Ask(
     site, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kPreAnalyseSemantics,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _PreAnalyse(own_sm, own_meta); });

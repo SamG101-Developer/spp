@@ -194,15 +194,6 @@ private:
   /// implementation.
   auto _MarkChecked(CompilerMetaData const &meta) const -> void;
 
-  /// Whether the resolution was made before the sups are attached with an argument that needs them to be typed: a comp
-  /// value that is no literal or name ("Wrap[Wrap[3_uz]::doubled]"), or a type argument resolved so itself. Its
-  /// identity is then provisional, so the first analysis from the pre-analysis stage on resolves it again.
-  bool _Provisional = false;
-
-  /// "_Provisional", for this name's resolution as it was just made.
-  SPP_ATTR_NODISCARD auto _ResolvedProvisionally(
-    CompilerMetaData const &meta) const -> bool;
-
   /// The latest stage "_RecheckArgs" ran at: it runs once per stage, as that is when a check can newly become due.
   CompilerStage _RecheckedAt = {};
 
@@ -259,7 +250,7 @@ private:
   /// Find or make the instantiation this name's solution names
   /// ("solved"), else the one its written arguments key, and stamp
   /// it: a name is an instance when its solution is one, whatever it
-  /// writes. False when it cannot be made yet ("held_back::IsPending").
+  /// writes. False when it cannot be made yet ("comp_generics::IsPending").
   auto _FindOrMakeInstance(
     TypeSymbol &type_sym, analyse::scopes::TypeId solved, ScopeManager &sm,
     CompilerMetaData &meta) -> bool;

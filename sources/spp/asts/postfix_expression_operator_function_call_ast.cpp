@@ -488,9 +488,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
   // "T = dyn W" or "T = A" into a by-value "T" exists, uncallable.
   auto const &proto = *resolved.Proto;
   auto const &scope = resolved.FnScope != nullptr ? *resolved.FnScope : *sm.CurrentScope;
-  if (meta.CurrentStage >= spp::asts::meta::CompilerStage::kPreAnalyseSemantics) {
-    common_errors::RequireNotAbstractByValue(*proto.ReturnType.Get(), *this, scope, true);
-  }
+  common_errors::RequireNotAbstractByValue(*proto.ReturnType.Get(), *this, scope, true);
   auto const &params = proto.FnParamGroup->Params;
   for (auto i = 0uz; i < params.size(); ++i) {
     auto const &at = i < passed.Args.size() ? static_cast<Ast const&>(*passed.Args[i]) : *this;

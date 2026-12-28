@@ -12,7 +12,6 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
-import spp.analyse.utils.held_back;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_members;
@@ -72,9 +71,8 @@ namespace spp::analyse::utils::comp_generics {
   /// The constants "CompTimeResolutionGuard" holds.
   static thread_local spp::Set<VariableSymbol const*> resolving_constants;
 
-  /// The stage the compile is in ("SetKeyingStage"), which says what a key can read: an object once the "sup"
-  /// blocks are attached, and a call, which resolves its function through them, once bodies are analysed.
-  static auto current_stage = spp::asts::meta::CompilerStage::kNone;
+  /// Whether a value can be worked out yet ("SetCanReadValues").
+  static auto can_read_values = false;
 
   /// What analysing a value where it is keyed needs, apart from whatever is being analysed there.
   struct KeyedAnalysis {
@@ -145,26 +143,32 @@ auto spp::analyse::utils::comp_generics::SettleValueType(
   if (has_parts) { SettleTypeInSlot(value, holder.TypeRefIn(scope), scope); }
 }
 
-auto spp::analyse::utils::comp_generics::SetKeyingStage(
-  const CompilerStage stage) -> void {
-  current_stage = stage;
+auto spp::analyse::utils::comp_generics::SetCanReadValues(
+  const bool can_read) -> void {
+  can_read_values = can_read;
+}
+
+auto spp::analyse::utils::comp_generics::CanReadValues() -> bool {
+  return can_read_values;
+}
+
+auto spp::analyse::utils::comp_generics::IsPending(
+  const TypeId id) -> bool {
+  return id != nullptr and id->HasUnevaluated and not can_read_values;
+}
+
+auto spp::analyse::utils::comp_generics::IsPending(
+  const CompId id) -> bool {
+  return id != nullptr and id->HasUnread and not can_read_values;
 }
 
 auto spp::analyse::utils::comp_generics::IsEvaluatingKeys() -> bool {
-  return is_evaluating and IsEvaluatingStage();
-}
-
-auto spp::analyse::utils::comp_generics::IsEvaluatingStage() -> bool {
-  return current_stage >= CompilerStage::kAnalyseSemantics;
-}
-
-auto spp::analyse::utils::comp_generics::CanAnalyseKeys() -> bool {
-  return current_stage >= CompilerStage::kPreAnalyseSemantics;
+  return is_evaluating and can_read_values;
 }
 
 auto spp::analyse::utils::comp_generics::AnalyseKeyed(
   ObjectInitializerAst const &object, Scope const &scope) -> Unique<ObjectInitializerAst> {
-  if (not CanAnalyseKeys()) { return nullptr; }
+  if (not can_read_values) { return nullptr; }
   auto with = KeyedAnalysis(scope);
   auto analysed = AstClone(&object);
   analysed->Stage7_AnalyseSemantics(with.Sm, with.Meta);
@@ -227,13 +231,14 @@ auto spp::analyse::utils::comp_generics::FindCompMemberId(
   const auto entry = spp::utils::functions::ScopedInsert(reading, member);
   if (not entry.Inserted()) { return member; }
 
-  // The owner: a class, or a made instance of a template.
+  // The owner: a class, or an instance of a template, made now if values can be read. A type made while this constant
+  // is not known is made under an identity nothing finds again.
   auto const &head = scopes::HeaderOf(owner);
   auto const *const tmpl = head.Kind == Tag::Symbol or head.Kind == Tag::Inst
     ? head.Symbol()
     : nullptr;
   auto const *const sym = head.Kind == Tag::Inst and tmpl != nullptr and tmpl->LinkedScope != nullptr
-    ? tmpl->LinkedScope->FindTypeSymbolById(owner)
+    ? TypeRef::FindOrMake(owner, *tmpl->LinkedScope).Symbol
     : tmpl;
   if (sym == nullptr or sym->LinkedScope == nullptr) { return nullptr; }
 
@@ -314,7 +319,7 @@ auto spp::analyse::utils::comp_generics::MemberCompId(
     if (scopes::IsValueCompId(read)) { return read; }
 
     // Not a value yet: its block is not attached, or it is set from a call.
-    if (held_back::CanHoldBack()) {
+    if (not can_read_values) {
       return scopes::InternCompKey(CompKey::OfMember(scopes::TypeIdWord(owner), name, true));
     }
     if (read != nullptr) { return read; }

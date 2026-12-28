@@ -140,6 +140,7 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   // classes, function scopes, superimposition scopes, etc. Works with the scope
   // manager and scope tree extensively.
   asts::TypeIdentifierAst::ClearCompileState();
+  analyse::utils::comp_generics::SetCanReadValues(false);
   _EachModule(
     tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, bar,
     [&](const auto i, auto &meta) {
@@ -212,7 +213,7 @@ auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
 
   // Every declaration has been found, and the rest is asked for, so values can
   // be read from here on: a block's header can name one.
-  analyse::utils::comp_generics::SetKeyingStage(asts::meta::CompilerStage::kAnalyseSemantics);
+  analyse::utils::comp_generics::SetCanReadValues(true);
   analyse::utils::sup_attachment::AttachAllSuperScopes(sm, meta);
   bar.Finish();
 }
@@ -605,7 +606,6 @@ auto spp::compiler::CompilerBoot::_EachModule(
   // An analysis stage reads an instantiation as a lookup needs one, made for
   // that stage.
   using asts::meta::CompilerStage;
-  if (stage <= CompilerStage::kLoadSupScopes) { analyse::utils::comp_generics::SetKeyingStage(stage); }
   if (
     stage >= CompilerStage::kPreAnalyseSemantics and
     stage <= CompilerStage::kCheckMemory) {

@@ -11,7 +11,7 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
-import spp.analyse.utils.held_back;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.on_demand;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_predicates;
@@ -184,7 +184,7 @@ auto spp::analyse::utils::sup_blocks::LoadTarget(
     if (not genex::contains(blocks, sm.CurrentScope)) { blocks.emplace_back(sm.CurrentScope); }
   };
   name->Stage7_AnalyseSemantics(sm, meta);
-  if (const auto id = sm.CurrentScope->TypeIdOf(*name); held_back::IsPending(id)) {
+  if (const auto id = sm.CurrentScope->TypeIdOf(*name); comp_generics::IsPending(id)) {
     file(*scopes::HeaderOf(id).Symbol());
     return nullptr;
   }

@@ -24,7 +24,6 @@ use(spp::asts, struct TypeAst);
 use_alias(spp::analyse::scopes, CompId);
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
 
 namespace spp::analyse::utils::comp_generics {
   /// Read a constant, such as "Buf::n" or "Box[S32]::n", and
@@ -80,22 +79,26 @@ namespace spp::analyse::utils::comp_generics {
   SPP_EXP_FUN auto FoldCompCall(
     ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
 
-  /// The compile has reached "stage", which says what a key can read ("IsEvaluatingKeys", "CanAnalyseKeys").
-  SPP_EXP_FUN auto SetKeyingStage(CompilerStage stage) -> void;
+  /// Set whether a value can be worked out: from just before the "sup" blocks
+  /// are matched, when every declaration has been found, as all a value needs
+  /// from there on is asked for.
+  SPP_EXP_FUN auto SetCanReadValues(bool can_read) -> void;
+  SPP_EXP_FUN auto CanReadValues() -> bool;
 
-  /// Whether calls are evaluated as they are keyed yet.
+  /// Whether calls are evaluated as they are keyed: once values can be read,
+  /// but not while a key is only asked what it names ("IsOpen").
   SPP_EXP_FUN auto IsEvaluatingKeys() -> bool;
 
-  /// Whether the compile has reached the stage calls are evaluated from.
-  SPP_EXP_FUN auto IsEvaluatingStage() -> bool;
-
-  /// Whether an object can be analysed as it is keyed yet
-  /// ("AnalyseKeyed"): once the "sup" blocks are attached.
-  SPP_EXP_FUN auto CanAnalyseKeys() -> bool;
+  /// Whether "id" holds a value that cannot be read yet ("Box[own(3_u32)]" in a
+  /// signature). Such a type is not made, as what it is made under would not be
+  /// what it is; the declaration naming it puts itself off
+  /// ("on_demand::DeclPart::PutOff"), and is asked for once values can be read.
+  SPP_EXP_FUN auto IsPending(TypeId id) -> bool;
+  SPP_EXP_FUN auto IsPending(CompId id) -> bool;
 
   /// An analysed copy of "object", keyed in "scope", which knows its
   /// whole type and every attribute's value; null before
-  /// "CanAnalyseKeys".
+  /// values can be read.
   SPP_EXP_FUN auto AnalyseKeyed(ObjectInitializerAst const &object, Scope const &scope) -> Unique<ObjectInitializerAst>;
 
   /// Whether "value" names a parameter with no value where it is read, or a constant that cannot be read yet. Nothing is

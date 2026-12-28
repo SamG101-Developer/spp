@@ -12,7 +12,6 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.generic_inference;
-import spp.analyse.utils.held_back;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.monomorphization;
@@ -199,12 +198,6 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // An analysed node is still checked: a signature's types are first analysed before the sups are attached, so the
   // borrow check is made on the way back.
 
-  // A provisional resolution is made again, once, now the sups are attached: as the analysis before it, from the start.
-  if (_HasAnalysed and _Provisional and meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
-    _HasAnalysed = false;
-    _Provisional = false;
-  }
-
   if (_HasAnalysed) {
     _RecheckArgs(sm, meta);
     _CheckBorrowedArgs(*scope, Nullopt, meta);
@@ -243,7 +236,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   }
 
   // A compiler-built name (read back from an identity, "type_resolution::ReadType") carries its arguments named and
-  // stamped, so where its checks are skipped and nothing is provisional, an instance found through its stamp is what
+  // stamped, so where its checks are skipped, an instance found through its stamp is what
   // the full path would find. Not marked analysed: an analysis that does check resolves it then.
   if (_StampedTypeId != nullptr and not _IsSourceWritten and meta.SkipSubstitutedConstraintChecks
     and meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics
@@ -266,7 +259,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
 
   // An alias whose target named a value that could not be read yet is linked
   // now one can.
-  if (comp_generics::IsEvaluatingStage() and type_sym->Alias != nullptr and type_sym->Alias->Stmt != nullptr) {
+  if (comp_generics::CanReadValues() and type_sym->Alias != nullptr and type_sym->Alias->Stmt != nullptr) {
     type_sym->Alias->Stmt->AskTarget(*type_sym, *this, sm, meta);
   }
   _FindTypePack(*type_sym);
@@ -345,7 +338,6 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // Its instance is known now: the checks the solve made are its.
   _MarkChecked(meta);
   _HasAnalysed = true;
-  _Provisional = _ResolvedProvisionally(meta);
   _CachedStringification.clear();
 }
 
@@ -461,7 +453,7 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
   const auto solved_is_instance = solved != nullptr and analyse::scopes::HeaderOf(solved).Kind == analyse::scopes::TypeKey::Tag::Inst;
   if (solved_is_instance or not GnArgGroup->Args.empty()) {
     const auto id = solved_is_instance ? solved : sm.CurrentScope->InstanceIdOf(type_sym, GnArgGroup->Args);
-    if (held_back::IsPending(id)) {
+    if (comp_generics::IsPending(id)) {
       // Recorded by what it is: an alias is its target.
       const auto target = type_sym.InstanceTemplate()->AliasTargetId(analyse::scopes::HeaderOf(id).Args);
       _StampedTypeId = target != nullptr ? target : id;
@@ -476,25 +468,13 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
   }
 
   // An alias named bare waits with its target.
-  else if (type_sym.Alias != nullptr and held_back::CanHoldBack()) {
-    if (const auto target = type_sym.AliasTargetId(); held_back::IsPending(target)) {
+  else if (type_sym.Alias != nullptr and not comp_generics::CanReadValues()) {
+    if (const auto target = type_sym.AliasTargetId(); comp_generics::IsPending(target)) {
       _StampedTypeId = target;
       return false;
     }
   }
   return true;
-}
-
-auto spp::asts::TypeIdentifierAst::_ResolvedProvisionally(
-  CompilerMetaData const &meta) const -> bool {
-  IMPORT_UTILS;
-  // A call is evaluated from stage 7 on ("comp_generics::IsEvaluatingKeys").
-  if (meta.CurrentStage >= CompilerStage::kAnalyseSemantics) { return false; }
-  return genex::any_of(GnArgGroup->Args, [](auto const &arg) {
-    if (arg->IsCompArg()) { return comp_generics::NeedsSupScopesToType(*arg->CompVal.Get()); }
-    auto const *const part = arg->TypeVal != nullptr ? arg->TypeVal->LastTypePart() : nullptr;
-    return part != nullptr and part->_Provisional;
-  });
 }
 
 auto spp::asts::TypeIdentifierAst::_NamesOnly(

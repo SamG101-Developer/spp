@@ -13,7 +13,6 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.comp_generics;
-import spp.analyse.utils.held_back;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_compare;
@@ -804,7 +803,6 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
   // does: resolving a name earlier caches its type without them.
   auto &sm = *_Sm;
   auto &meta = *_Meta;
-  if (meta.CurrentStage < CompilerStage::kResolveDeclarations) { return false; }
   const auto sups_attached = meta.CurrentStage >= CompilerStage::kAttachSupScopes;
   auto newly_bound = false;
   for (auto const &entry : _Entries) {
@@ -920,24 +918,22 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ApplyDefaults() -> 
   // An optional parameter nothing has bound takes its default, and a pack nothing has bound is empty. A default is
   // written in the declaration's own terms: it is read in
   // the use site's, with everything bound, by "_CrossSubstitute". A type default is keyed where it is written ("Self"
-  // as "_SelfForDefault" decides, in the use site's terms already); nothing is keyed before the aliases exist. A comp
+  // as "_SelfForDefault" decides, in the use site's terms already). A comp
   // default is read from its written form ("GenericParameterAst::CompDefault").
   for (auto const &entry : _Entries) {
     if (entry->Param == nullptr or entry->IsBound()) { continue; }
     if (entry->IsTypeParam() and entry->Param->IsOptional()) {
       auto def_type = AstCloneShared(entry->Param->TypeDefault);
       auto def_id = scopes::TypeId(nullptr);
-      if (_Meta->CurrentStage >= CompilerStage::kGenTopLvlAliases) {
-        if (not def_type->IsSelfType()) {
-          def_id = _OwnerScope->TypeIdOf(*def_type);
-          entry->IsFromDefault = true;
-        }
-        else if (const auto self_type = _SelfForDefault(false); self_type != nullptr) {
-          def_type = self_type->WithConvention(AstClone(def_type->GetConvention()));
-          def_id = _Sm->CurrentScope->TypeIdOf(*def_type);
-        }
-        else { def_id = _OwnerScope->TypeIdOf(*def_type); }
+      if (not def_type->IsSelfType()) {
+        def_id = _OwnerScope->TypeIdOf(*def_type);
+        entry->IsFromDefault = true;
       }
+      else if (const auto self_type = _SelfForDefault(false); self_type != nullptr) {
+        def_type = self_type->WithConvention(AstClone(def_type->GetConvention()));
+        def_id = _Sm->CurrentScope->TypeIdOf(*def_type);
+      }
+      else { def_id = _OwnerScope->TypeIdOf(*def_type); }
       auto site = def_id != nullptr ? def_type : nullptr;
       entry->TypeVals.emplace_back(_TypeVal{.Id = def_id, .Written = std::move(def_type), .Site = std::move(site)});
     }
@@ -1003,8 +999,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
   // Read each default, written in the declaration's own terms, in the use site's, with everything else bound (each
   // skipping itself): a type default by identity, so "Vec[T, A=Alloc[T]]" receives the actual "T"; a comp default
   // from its written form, so "m = n + 1_uz" receives the "n" bound with it and "Self::mo_seq_cst" the "Self" the use
-  // pinned. What was inferred or given is in the use site's terms already. A literal default names nothing, and
-  // nothing is read before the aliases exist.
+  // pinned. What was inferred or given is in the use site's terms already. A literal default names nothing.
   //
   // A comp default read is its value when it folds ("n + 1_uz" with "n" bound to "3_uz" is "4_uz"). One still naming a
   // generic is analysed: an operator caches the symbol its left-hand side resolved to, and code generation reads that
@@ -1016,7 +1011,6 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
   for (auto const &entry : _Entries) {
     const auto rewrites_type = entry->IsFromDefault and entry->IsTypeParam() and entry->TypeVals[0].Id != nullptr;
     const auto rewrites_comp = entry->IsFromDefault and entry->IsCompParam()
-      and _Meta->CurrentStage >= CompilerStage::kGenTopLvlAliases
       and type_predicates::AnyCompPart(*entry->Param->CompDefault, nullptr, nullptr, is_no_literal);
     if (not rewrites_type and not rewrites_comp) { continue; }
     auto bindings = _Bindings(FromPtr(entry.get()));
@@ -1036,7 +1030,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
     if (auto folded = sm.CurrentScope->FoldedCompAstOf(*comp); folded != nullptr) {
       comp = std::move(folded);
     }
-    else if (not held_back::IsPending(sm.CurrentScope->CompIdOf(*comp))) {
+    else if (not comp_generics::IsPending(sm.CurrentScope->CompIdOf(*comp))) {
       comp->Stage7_AnalyseSemantics(*_Sm, *_Meta);
       if (auto folded = comp_generics::FoldCompCall(*comp, *_Sm, *_Meta); folded != nullptr) { comp = std::move(folded); }
     }
