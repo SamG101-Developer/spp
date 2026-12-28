@@ -1,7 +1,7 @@
 ---
 name: runner-concurrency-and-cell-times
 description: "20 concurrent jobs (free) until ~2026-11-13, then 40 (Pro via the student pack); a PR run asks ~48 lane jobs + ~30 others; per-cell times"
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 The account's runner limit is 20 concurrent jobs, all OSes together (macOS 5 of them), until about 2026-11-13, when
@@ -100,7 +100,7 @@ runner-minutes. See [[job-graph-layout]].
 **Extras alongside gtest (2026-12-27):** a PR run has 32 gtest cells (Linux GCC 3, Linux Clang 3, ARM GCC 2, ARM Clang
 4, macOS 4, MSVC 8, clang-cl 4, ARM MSVC 4) and 8 extras cells. With the extras after the shards, three full runs
 peaked at 34 jobs, and the lanes ended at 75-99 minutes, held up by the codegen checks (21-49 minutes on Linux, 21-35
-macOS, 10-17 Windows; every other extras suite is 5 or less). `extras` now needs only the build, and Fuzz waits for the
+macOS, 10-17 Windows; every other extras suite is 5 or less). The extras now need only the build (since 2026-12-28 as a cell of the same matrix), and Fuzz waits for the
 Linux lanes. Simulated from those runs' timings, not yet measured: a peak of 41 (the 40 cells and CodeQL), and lanes
 ending at 51-64 minutes. macOS sits at exactly its 5-job cap.
 **How to apply:** there is no headroom left: a new shard or lane queues, and a fifth macOS shard goes over the cap.

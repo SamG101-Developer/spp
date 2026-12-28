@@ -1,5 +1,5 @@
 # One platform's lane: its _build.yaml build, then the
-# _test.yaml gtest cells and its other suites against it, side
+# _test.yaml cells against it, gtest's and the other suites' side
 # by side, drawn as one row in the job graph. A failed build
 # fails the lane, so a caller gating on the lane cannot mistake
 # its skipped tests for a pass. The inputs are those two
@@ -121,17 +121,4 @@ jobs:
       build: ${{ toJSON(needs.build.outputs) }}
       gtest-filter: ${{ inputs.gtest-filter }}
       asan-options: ${{ inputs.asan-options }}
-      off: ${{ inputs.off }}
-
-  # Alongside the gtest cells.
-  extras:
-    name: Extras
-    needs: [ build ]
-    if: needs.build.outputs.artifact != '' && needs.build.outputs.extras != ''
-    permissions:
-      contents: read
-    uses: ./.github/workflows/_test.yaml
-    with:
-      build: ${{ toJSON(needs.build.outputs) }}
-      cells: extras
       off: ${{ inputs.off }}
