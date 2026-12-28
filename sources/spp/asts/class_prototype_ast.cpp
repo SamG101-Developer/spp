@@ -10,7 +10,6 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
@@ -211,29 +210,10 @@ auto spp::asts::ClassPrototypeAst::Stage4_ResolveDeclarations(
 auto spp::asts::ClassPrototypeAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  using generate::common_types_precompiled::COPY;
 
   // Load the super scopes for the class body.
   const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-
-
-  // Mark the "Copy" class itself as copyable. Minimise
-  // `TypeEq` calls.
-  if (_ClsSymbol != nullptr and Name->LastTypePart()->Name == COPY->LastTypePart()->Name) {
-    if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*_ClsSymbol, *sm.CurrentScope), *sm.CurrentScope)) {
-      sm.CurrentScope->FindHeadSymbol(*Name)->Markers.Copyable = true;
-      _ClsSymbol->Markers.Copyable = true;
-    }
-  }
-
-  // A named function's mock carries nothing at runtime - the
-  // type alone says which function it is - so it is free to
-  // copy, and a call through a value of it does not consume
-  // the value.
-  if (_ClsSymbol != nullptr and Name->IsCompilerGeneratedType()) {
-    _ClsSymbol->Markers.Copyable = true;
-  }
 
   // Re-register "Self" now that the name resolves precisely.
   // Stage 3 registered a provisional one so that the body's
@@ -402,7 +382,7 @@ auto spp::asts::ClassPrototypeAst::_GenerateSymbols(
   // applicable, like Vec[T].
   symbol_1 = MakeShared<TypeSymbol>(
     std::move(sym_name), this, sm.CurrentScope, sm.CurrentScope,
-    is_dollar_type ? TypeKind::FnMock : TypeKind::Cls, is_dollar_type);
+    is_dollar_type ? TypeKind::FnMock : TypeKind::Cls);
   // Its visibility is read here, where the annotations set it after the symbol is made; its instances read it
   // through it ("TypeSymbol::GetVisibility").
   symbol_1->VisibilityFrom = this;

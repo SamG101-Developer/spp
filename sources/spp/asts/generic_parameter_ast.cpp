@@ -320,7 +320,7 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
   // Create the type symbol for the generic parameter.
   const auto sym = MakeShared<TypeSymbol>(
     AstCloneShared(Name->LastTypePart()), nullptr, dummy_scope.get(),
-    sm.CurrentScope, TypeKind::GnTypeParam, false, Visibility::kPublic,
+    sm.CurrentScope, TypeKind::GnTypeParam, Visibility::kPublic,
     ConventionTag::MOV, TypeConstraints->Constraints);
   sym->IsVariadic = IsVariadic();
   if (*_ParamId == 0) { *_ParamId = NextGnParamId(); }

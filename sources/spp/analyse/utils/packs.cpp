@@ -101,7 +101,7 @@ auto spp::analyse::utils::packs::DeclareHiddenPack(
     : Vec<Shared<TypeAst>>{AstCloneShared(declared->FqName())};
 
   const auto sym = MakeShared<TypeSymbol>(
-    AstCloneShared(hidden), nullptr, nullptr, &scope, scopes::TypeKind::GnTypeParam, false,
+    AstCloneShared(hidden), nullptr, nullptr, &scope, scopes::TypeKind::GnTypeParam,
     asts::utils::Visibility::kPublic, asts::ConventionTag::MOV, std::move(constraints));
   sym->IsVariadic = true;
   sym->OwnParamId = scopes::GnPackParamId(key, name);

@@ -706,7 +706,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// first asked, and do not change after. Not copied with the symbol.
   Opt<bool> HoldsNoValueOfArgs;
 
-  /// "IsCopyable" of an instantiation, with what it was worked out over: its linked scope and that scope's sup scopes.
+  /// "IsCopyable", with what it was worked out over: its linked scope and that scope's sup scopes.
   /// Kept only once settled (its sups attached, and every attribute's answer settled too: "_IsCopyable"), and reused
   /// only while both are the same (a cached answer is checked against its inputs, not a generation;
   /// "spp-perf-hot-path"). Not copied with the symbol.
@@ -792,7 +792,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// What was written on this type itself (not inherited: "IsZeroType" and the others follow "DerivesFromSymbol").
   /// One struct, so a copy or a binding takes all of them.
   struct TypeMarkers {
-    /// Marked copyable, by the "Copy" superimposition.
+    /// On a closure's mock, whether its captures let it be copied. Any other
+    /// type's "Copy" is read from its "sup" blocks ("IsCopyable").
     bool Copyable = false;
 
     /// Marked "!zero_type".
@@ -842,7 +843,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
     Scope *scope,
     Scope *scope_defined_in,
     TypeKind kind,
-    bool is_directly_copyable = false,
     Visibility visibility = Visibility::kPrivate,
     ConventionTag convention = ConventionTag::MOV,
     Vec<Shared<TypeAst>> const &generic_constraints = {});
@@ -898,8 +898,9 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// Like with "type T = ,,," becomes "type T = Str" etc.
   SPP_ATTR_NODISCARD auto NeedsDeepCopy() const -> bool override;
 
-  /// Whether this symbol is directly copyable, or it has
-  /// inherited copyability from the derives-from symbol.
+  /// Whether a value of this type is copied rather than moved: "Copy" is
+  /// superimposed over it directly (never taken from a super class), and every
+  /// attribute it has is copyable.
   SPP_ATTR_NODISCARD auto IsCopyable() const -> bool;
 
   /// Whether this symbol is directly zero-type, or it has

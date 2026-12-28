@@ -203,20 +203,6 @@ auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
     | genex::views::cast_dynamic<mixins::OrderableAst*>
     | genex::to<Vec>());
 
-  // Mark copyable generics. An inherited one resolves to its
-  // "sup" block's symbol, or in an instantiation of the block
-  // to the bound argument's, which is not this group's to mark.
-  for (auto const &p : GetTypeParams()) {
-    if (p->IsInherited) { continue; }
-    for (auto const &constraint : p->TypeConstraints->Constraints) {
-      const auto constraint_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(constraint.get()));
-      if (constraint_sym->IsCopyable()) {
-        const auto generic_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(p->Name.get()));
-        generic_sym->Markers.Copyable = true;
-      }
-    }
-  }
-
   // Check the parameters are in the correct order.
   RaiseIf<SppOrderInvalidError>(
     not unordered_params.empty(),

@@ -706,7 +706,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   // A type pack is bound to its list, which is no type: nothing to link to, keyed as the list ("KeyBinding").
   if (scopes::IsPackTypeId(value)) {
     auto pack = MakeShared<TypeSymbol>(
-      name, nullptr, nullptr, sm.CurrentScope, TypeKind::GnTypeArg, false, asts::utils::Visibility::kPublic);
+      name, nullptr, nullptr, sm.CurrentScope, TypeKind::GnTypeArg, asts::utils::Visibility::kPublic);
     pack->BoundTypeId = value;
     return pack;
   }
@@ -750,7 +750,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   }
 
   auto sym = MakeShared<TypeSymbol>(
-    name, nullptr, nullptr, sm.CurrentScope, TypeKind::GnTypeArg, false, asts::utils::Visibility::kPublic,
+    name, nullptr, nullptr, sm.CurrentScope, TypeKind::GnTypeArg, asts::utils::Visibility::kPublic,
     static_cast<asts::ConventionTag>(scopes::HeaderOf(value).Conv));
   if (true_val_sym != nullptr) { sym->BindTo(*true_val_sym); }
 
@@ -1347,8 +1347,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   const auto declared_in = scopes::IsConcreteTypeId(args_id) ? old_cls_sym->ScopeDefinedIn : sm.CurrentScope;
   const auto new_cls_sym = MakeShared<TypeSymbol>(
     name_clone, AstAs<ClassPrototypeAst>(new_cls_scope->AstNode),
-    new_cls_scope.get(), declared_in, old_cls_sym->Kind,
-    old_cls_sym->Markers.Copyable);
+    new_cls_scope.get(), declared_in, old_cls_sym->Kind);
   new_cls_sym->DerivesFromSymbol = old_cls_sym;
   new_cls_sym->InstanceOf = old_cls_sym.get();
   new_cls_sym->Id = args_id;

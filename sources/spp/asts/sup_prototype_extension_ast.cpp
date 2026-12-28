@@ -341,32 +341,6 @@ auto spp::asts::SupPrototypeExtensionAst::_PreAnalyse(
   // constraint enforcement spews some inference error..
   SuperCls->Stage7_AnalyseSemantics(sm, meta);
 
-  // Get the symbols.
-  const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));
-  const auto sup_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(SuperCls.get()));
-  if (sup_sym == nullptr or sup_sym->LinkedScope == nullptr) {
-    Ice(*SuperCls, *sm.CurrentScope, "a superclass analysed again does not resolve where its block is");
-  }
-
-  // We use "direct" super scopes here because it enforces
-  // superimposing "Copy" on the type directly, not via an
-  // extension chain.
-  auto sup_scopes = sup_sym->LinkedScope->DirectSupScopesAsIs();
-  sup_scopes |= genex::actions::insert(sup_scopes.begin(), sup_sym->LinkedScope);
-  sup_scopes |= genex::actions::remove_if([](auto const &x) {
-    return AstAs<ClassPrototypeAst>(x->AstNode) == nullptr;
-  });
-
-  // Mark the class as copyable if the "Copy" type is the supertype (that its attributes are all copyable is checked
-  // in stage 7).
-  for (const auto sup_scope : sup_scopes) {
-    if (marker_sups::IsCopyMarker(TypeRef::ForKindCheck(*sup_scope), *sup_scope)) {
-      sm.CurrentScope->FindHeadSymbol(*Name)->Markers.Copyable = true;
-      cls_sym->Markers.Copyable = true;
-      break;
-    }
-  }
-
   // Pre-analyse the implementation.
   Impl->Stage6_PreAnalyseSemantics(sm, meta);
 }
@@ -386,7 +360,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
     SuperCls->Stage7_AnalyseSemantics(sm, meta);
 
     // A copy holds whatever the original does, so a destructor would release it once per copy: a "Copy" type has no
-    // destructor of its own. Every "Copy" is marked by stage 6, so this sees it whichever block comes first.
+    // destructor of its own.
     RaiseIf<SppSuperimpositionCopyAndDropError>(
       cls_sym->IsCopyable()
         and marker_sups::IsDropMarker(TypeRef::ForKindCheck(*SuperCls, *sm.CurrentScope), *sm.CurrentScope),

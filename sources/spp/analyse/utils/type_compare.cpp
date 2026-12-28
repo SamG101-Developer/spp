@@ -402,15 +402,15 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
   const auto type_sym = concrete.Symbol;
   if (type_sym == nullptr) { return nullptr; }
 
-  // A borrow is never "Copy", whatever it borrows: it is used up where it is passed or bound by name, "&a" lending it
-  // instead ("TypeRef::IsCopy"). So a variant holding one ("&T or None", which a generator yields) moves too. The name
-  // is compared first, as for "ThreadSafe" below: most constraints are not "Copy".
-  if (concrete.IsBorrowed()) {
-    for (auto const &constraint : constraints) {
-      if (constraint->LastTypePart()->Name == COPY->LastTypePart()->Name
-        and TypeRef::ForKindCheck(*constraint, constraints_owner_scope).IsA(*COPY, constraints_owner_scope)) {
-        return constraint.get();
-      }
+  // "Copy" is met by what is copied, which is not everything with "Copy" among its super classes: a class does not
+  // take it from one, an instance can hold an attribute that moves ("TypeSymbol::IsCopyable"), and a borrow is used up
+  // where it is passed or bound by name, "&a" lending it instead. So a variant holding one ("&T or None", which a
+  // generator yields) moves too. The name is compared first, as for "ThreadSafe" below: most constraints are not "Copy".
+  for (auto const &constraint : constraints) {
+    if (constraint->LastTypePart()->Name == COPY->LastTypePart()->Name
+      and not type_sym->IsSelf() and not concrete.IsCopy()
+      and TypeRef::ForKindCheck(*constraint, constraints_owner_scope).IsA(*COPY, constraints_owner_scope)) {
+      return constraint.get();
     }
   }
 
