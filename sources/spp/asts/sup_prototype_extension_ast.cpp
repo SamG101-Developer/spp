@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.held_back;
@@ -56,6 +57,7 @@ use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -246,8 +248,8 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
   common_errors::RequireNotBorrowed(
     *SuperCls, *this, "superimposition supertype", sm);
 
-  // A function type naming a type held back is not made yet; stage 6 settles
-  // it with the function.
+  // A function type naming a type held back is not made yet: it is analysed
+  // again with the function's signature ("_SignaturePart").
   if (Name->IsCompilerGeneratedType() and held_back::IsPending(sm.CurrentScope->TypeIdOf(*SuperCls))) {
     Impl->Stage5_LoadSupScopes(sm, meta);
     return;
@@ -294,16 +296,31 @@ auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
 
 auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // A function whose signature names a type held back waits for every other
-  // declaration: its value can call any of them.
-  IMPORT_UTILS;
-  if (Name->IsCompilerGeneratedType() and held_back::IsPending(_Scope->TypeIdOf(*SuperCls))) {
-    held_back::HoldBack(*Impl->FinalMember(), *sm.CurrentScope, meta, [this](ScopeManager &own_sm, CompilerMetaData &own_meta) {
-      Stage6_PreAnalyseSemantics(own_sm, own_meta);
-    });
-    return;
-  }
+  if (not Name->IsCompilerGeneratedType()) { _PreAnalyse(sm, meta); }
+  else { _SignaturePart.Reach(sm, [&] { _PreAnalyseSignature(sm, meta); }); }
+}
 
+auto spp::asts::SupPrototypeExtensionAst::AskSignature(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  IMPORT_UTILS;
+  if (_SignaturePart.HasBegun() or not Name->IsCompilerGeneratedType()) { return; }
+  if (not comp_generics::IsEvaluatingStage()) { return; }
+  _SignaturePart.Ask(
+    site, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kPreAnalyseSemantics,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _PreAnalyseSignature(own_sm, own_meta); });
+}
+
+auto spp::asts::SupPrototypeExtensionAst::_PreAnalyseSignature(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // Its value can call any function, so waits for every other declaration.
+  IMPORT_UTILS;
+  if (held_back::IsPending(_Scope->TypeIdOf(*SuperCls))) { _SignaturePart.PutOff(); }
+  else { _PreAnalyse(sm, meta); }
+}
+
+auto spp::asts::SupPrototypeExtensionAst::_PreAnalyse(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
 
   // Analyse the superclass type again, which checks its generic
@@ -349,7 +366,14 @@ auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
 auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  //
+  // Its signature, if that was put off and nothing asked for it since.
+  if (Name->IsCompilerGeneratedType()) {
+    _SignaturePart.Reach(sm, [&] {
+      const auto _meta_guard = MetaGuard(meta);
+      meta.CurrentStage = CompilerStage::kPreAnalyseSemantics;
+      _PreAnalyseSignature(sm, meta);
+    });
+  }
 
   const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }

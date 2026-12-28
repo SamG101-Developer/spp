@@ -219,6 +219,11 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   auto AnalyseAhead(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
+  /// This function's signature, asked for at "site" by what is about to read
+  /// it ("SupPrototypeExtensionAst::AskSignature").
+  auto AskSignature(
+    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) const -> void;
+
   /// Check the parameters' defaults now, if this function's stage 7 has not
   /// reached them: a call that can leave one out ("site") analyses a copy, and
   /// a bad one is an error where it is written, not of the call. Nothing for

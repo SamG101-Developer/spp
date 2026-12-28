@@ -288,6 +288,24 @@ def place_super_class(c: Case) -> Written:
     return decls, f"ret On{c.number}().only()"
 
 
+def place_function_value(c: Case) -> Written:
+    """A function read as a value, with nothing calling it by name."""
+    decls = (
+        f"fun f{c.number}(b: {c.type}) -> U32 {{ ret b.a }}\n"
+        f"fun g{c.number}(k: FunRef[({c.of(c.kind.literal)},), U32]) -> U32 {{ ret k({c.made}) }}"
+    )
+    return decls, f"ret g{c.number}(f{c.number})"
+
+
+def place_generic_function_value(c: Case) -> Written:
+    """The same, taken by a generic held to a function type."""
+    decls = (
+        f"fun f{c.number}(b: {c.type}) -> U32 {{ ret b.a }}\n"
+        f"fun g{c.number}[F: FunRef[({c.of(c.kind.literal)},), U32]](k: F) -> U32 {{ ret k({c.made}) }}"
+    )
+    return decls, f"ret g{c.number}(f{c.number})"
+
+
 def place_overload(c: Case) -> Written:
     decls = (
         f"fun f{c.number}(b: {c.type}) -> U32 {{ ret 1_u32 }}\n"
@@ -333,6 +351,8 @@ OWN_PLACES = [
     place_sup_header,
     place_super_class,
     place_overload,
+    place_function_value,
+    place_generic_function_value,
 ]
 REFUSED_PLACES = [place_another_value, place_duplicate_function]
 
@@ -400,6 +420,7 @@ class Known:
 KNOWN = [
     Known(107, ["sup-header"], [*CALLS, "member-call", "object", "object-of-call"]),
     Known(107, ["super-class"], [*CALLS, "member-call", "object-of-call"]),
+    Known(116, ["generic-function-value"], ["array", "array-of-call"]),
 ]
 
 

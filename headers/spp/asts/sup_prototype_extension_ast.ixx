@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.sup_prototype_extension_ast;
+import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.module_member_ast;
@@ -108,7 +109,25 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   auto CheckExtensionHierarchy(
     Opt<Scope const&> super_scope, Scope &check_scope) const -> void;
 
+  /// Work out the signature of the function a "$" mock block holds, asked for
+  /// at "site", if one that names a value was put off until values can be
+  /// read. Nothing for a written block, for one being worked out now, or
+  /// before then.
+  auto AskSignature(
+    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
 private:
+  /// A "$" mock block's stage 6: its function type, and its function's
+  /// signature. Put off while that names a value that cannot be read yet:
+  /// asked for once one can, or reached by stage 7.
+  analyse::utils::on_demand::DeclPart _SignaturePart;
+
+  /// Stage 6: the super class, the markers it gives, and the members.
+  auto _PreAnalyse(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// "_SignaturePart", put off or done.
+  auto _PreAnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// The scope this declaration opened ("GetAstScope").
   Scope *_Scope = nullptr;
 

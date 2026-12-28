@@ -18,7 +18,6 @@ import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.drop_utils;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.fn_signatures;
-import spp.analyse.utils.held_back;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.param_patterns;
 import spp.analyse.utils.self_type;
@@ -905,10 +904,19 @@ auto spp::asts::FunctionPrototypeAst::AnalyseInstance(
 auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
-  held_back::Settle(*this, sm);
+  AskSignature(site, sm, meta);
   _BodyPart.Ask(
     site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseBody(own_sm, own_meta); });
+}
+
+auto spp::asts::FunctionPrototypeAst::AskSignature(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) const -> void {
+  // The "$" mock block's around it; none for one made to call a value through.
+  auto *const block = _Scope != nullptr and _Scope->Parent != nullptr
+    ? AstAs<SupPrototypeExtensionAst>(_Scope->Parent->AstNode)
+    : nullptr;
+  if (block != nullptr) { block->AskSignature(site, sm, meta); }
 }
 
 auto spp::asts::FunctionPrototypeAst::AskDefaults(
@@ -916,7 +924,7 @@ auto spp::asts::FunctionPrototypeAst::AskDefaults(
   IMPORT_UTILS;
   if (_DefaultsPart.HasBegun() or not comp_generics::IsEvaluatingStage()) { return; }
   if (FnParamGroup->GetOptionalParams().empty()) { return; }
-  held_back::Settle(*this, sm);
+  AskSignature(site, sm, meta);
   _DefaultsPart.Ask(
     site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefaults(own_sm, own_meta); });
