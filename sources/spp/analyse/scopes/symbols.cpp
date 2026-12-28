@@ -1100,11 +1100,14 @@ auto spp::analyse::scopes::TypeRef::FromId(
   const bool never, const OnMissing missing) -> TypeRef {
   // Find the type symbol by its id (as long as it doesn't
   // contain "Self"). Make the symbol if it's missing and
-  // the flag allows creation.
+  // the flag allows creation: from an open instantiation, or
+  // from an alias left as it is, its target not made yet.
   auto sym = id != nullptr and not id->HasSelf ? scope.FindTypeSymbolById(id) : nullptr;
+  const auto can_make = open.has_value() and (open->Alias != nullptr
+    ? IsClosedTypeId(id)
+    : open->InstanceOf != nullptr and open->Kind == TypeKind::Cls);
   if (missing == OnMissing::Make and sym == nullptr and id != nullptr
-    and not id->HasSelf and open.has_value() and open->Alias == nullptr and open->InstanceOf != nullptr
-    and open->Kind == TypeKind::Cls and HeaderOf(id).IsInstance()) {
+    and not id->HasSelf and can_make and HeaderOf(id).IsInstance()) {
     ignore = MakeOnRead(scope, id);
     sym = scope.FindTypeSymbolById(id);
   }

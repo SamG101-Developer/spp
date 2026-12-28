@@ -137,6 +137,10 @@ auto spp::asts::TypePostfixExpressionAst::_NestedSymbol(
 
 auto spp::asts::TypePostfixExpressionAst::_LhsSymbol(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
+  // Only the last part of a path is named without its arguments
+  // ("Hd[U32]::In" is "In" of the instance "Hd[U32]").
+  const auto _meta_guard = MetaGuard(meta);
+  meta.SkipTypeAnalysisGnChecks = false;
   Lhs->Stage7_AnalyseSemantics(sm, meta);
   return Lhs->InferTypeRef(sm, meta).Symbol;
 }

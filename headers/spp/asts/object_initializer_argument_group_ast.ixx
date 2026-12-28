@@ -17,6 +17,8 @@ use(spp::asts, struct TypeAst);
 /// A group of shorthand or keyword arguments in an object
 /// initializer.
 SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
+  SPP_GCC_VTABLE_FIX
+
   SPP_AST_KEY_FUNCTIONS(ObjectInitializerArgumentGroupAst);
 
   /// The "(" token opening the argument group.
@@ -62,3 +64,5 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
   auto GetKeywordArgs() -> Vec<ObjectInitializerArgumentKeywordAst*>;
 
 };
+
+SPP_GCC_VTABLE_FIX_IMPL(spp::asts::ObjectInitializerArgumentGroupAst)

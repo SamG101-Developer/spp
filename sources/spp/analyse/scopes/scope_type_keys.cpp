@@ -93,8 +93,11 @@ namespace spp::analyse::scopes {
 
   /// An alias keyed as its target ("TypeSymbol::AliasTargetId"). One already being keyed through (a target naming its
   /// own alias) is keyed as itself; one with no target as "unresolved"'s spelling, where given, else as itself.
+  /// An alias in a generic block names the block's parameters: read through what "scope" binds them to, in an instance
+  /// of the block. Not one whose target was read already ("MakeSupInstance"), as an argument can name the same
+  /// parameter again ("Q = Vec[Q]").
   static auto KeyAliasTarget(
-    TypeKey &out, TypeSymbol const &alias, Opt<TypeAst const&> unresolved) -> void;
+    TypeKey &out, Scope const &scope, TypeSymbol const &alias, Opt<TypeAst const&> unresolved) -> void;
 
   /// A type keyed by the identity stamped where it was written ("TypeAst::StampedTypeId"), before any lookup by name.
   /// An open class instantiation is that identity read here ("ReadIn"); an instantiation of an alias is the alias's
@@ -134,7 +137,7 @@ auto spp::analyse::scopes::AliasHeadOf(
 }
 
 auto spp::analyse::scopes::KeyAliasTarget(
-  TypeKey &out, TypeSymbol const &alias, Opt<TypeAst const&> unresolved) -> void {
+  TypeKey &out, Scope const &scope, TypeSymbol const &alias, Opt<TypeAst const&> unresolved) -> void {
   using spp::analyse::scopes::TypeKey;
   // Only the outermost keying of an alias expands it.
   const auto keying = spp::utils::functions::ScopedInsert(keying_aliases, &alias);
@@ -151,10 +154,13 @@ auto spp::analyse::scopes::KeyAliasTarget(
 
   // A target recorded as another alias (stamped before that alias's own statement resolved it) is that alias's target.
   if (auto const *const next = AliasHeadOf(target); next != nullptr) {
-    KeyAliasTarget(out, *next, Nullopt);
+    KeyAliasTarget(out, scope, *next, Nullopt);
     return;
   }
-  out.PushSpliced(*target);
+  auto const *const where = alias.Alias->WrittenIn;
+  const auto is_read_already = where == nullptr or where->ReadIn(target) != target;
+  const auto read = is_read_already ? target : scope.ReadIn(target);
+  out.PushSpliced(read != nullptr ? *read : *target);
 }
 
 auto spp::analyse::scopes::KeyStamped(
@@ -162,7 +168,7 @@ auto spp::analyse::scopes::KeyStamped(
   const auto written = t.LastTypePart()->StampedTypeId();
   if (written == nullptr) { return {.How = StampKeying::ByName}; }
   if (auto const *const alias = AliasHeadOf(written); alias != nullptr) {
-    KeyAliasTarget(out, *alias, Nullopt);
+    KeyAliasTarget(out, scope, *alias, Nullopt);
     return {.How = StampKeying::Keyed};
   }
 
@@ -191,7 +197,7 @@ auto spp::analyse::scopes::KeyStamped(
     return {.How = StampKeying::ByName};
   }
   if (not DoesTypeIdNameAnyGnParams(written)) {
-    KeyAliasTarget(out, *named, Nullopt);
+    KeyAliasTarget(out, scope, *named, Nullopt);
     return {.How = StampKeying::Keyed};
   }
 
@@ -324,7 +330,7 @@ SPP_ATTR_HOT auto spp::analyse::scopes::RawTypeKey(
   // identity, "Self" as parameter 0, a made instantiation as the identity it was filed under ("Scope::InstanceIdOf"),
   // anything else by its address.
   if (sym->Alias != nullptr and sym->Alias->Resolved != nullptr) {
-    KeyAliasTarget(out, *sym, FromPtr(sym->Alias->Resolved.get()));
+    KeyAliasTarget(out, scope, *sym, FromPtr(sym->Alias->Resolved.get()));
     return out;
   }
   if (sym->Kind == TypeKind::GnTypeArg) {

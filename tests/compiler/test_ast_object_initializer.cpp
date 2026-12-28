@@ -417,3 +417,126 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let g = Holder(a=2, ..h)
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_array_literal_through_a_generic_alias, R"(
+  cls Box[T] { !public v: T }
+  type Pair[A] = Box[Arr[A, 2_uz]]
+
+  fun f() -> Void {
+    let b = Pair[U32](v=[1_u32, 2_u32])
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_array_literal_through_an_alias_swapping_comp_parameters, R"(
+  cls Grid[T, cmp n: USize, cmp m: USize] { !public rows: Arr[Arr[T, m], n] }
+  type Flip[T, cmp p: USize, cmp q: USize] = Grid[T, q, p]
+
+  fun f() -> Void {
+    let g = Flip[U32, 2_uz, 1_uz](rows=[[1_u32, 2_u32]])
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AstObjectInitializerAst,
+  test_invalid_array_literal_through_a_generic_alias,
+  SppTypeMismatchError, R"(
+  cls Box[T] { !public v: T }
+  type Pair[A] = Box[Arr[A, 2_uz]]
+
+  fun f() -> Void {
+    let b = Pair[U32](v=[true, false])
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_initializer_of_an_alias_in_a_generic_block, R"(
+  cls Box[T] { !public v: T }
+  cls Holder[Q] { !public w: Q }
+
+  sup [Q: Copy] Holder[Q] {
+    !public type Inner = Box[Q]
+    !public fun go(&self, x: Q) -> Inner {
+      ret Inner(v=x)
+    }
+  }
+
+  fun f() -> Void {
+    let h = Holder[U32](w=1_u32)
+    let k = Holder[Bool](w=true)
+    let a = h.go(4_u32)
+    let b = k.go(false)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_default_initializer_of_an_alias_in_a_generic_block, R"(
+  cls Box[T] { !public v: T }
+  cls Holder[Q] { !public w: Q }
+
+  sup [Q: Copy] Holder[Q] {
+    !public type Inner = Box[Q]
+    !public fun go(&self, x: Q) -> Inner {
+      ret Inner()
+    }
+  }
+
+  fun f() -> Void {
+    let h = Holder[U32](w=1_u32)
+    let k = Holder[Bool](w=true)
+    let a = h.go(4_u32)
+    let b = k.go(false)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_local_of_an_alias_in_a_generic_block, R"(
+  cls Box[T] { !public v: T }
+  cls Holder[Q] { !public w: Q }
+
+  sup [Q: Copy] Holder[Q] {
+    !public type Inner = Box[Q]
+    !public type Pair = Box[Arr[Q, 2_uz]]
+
+    !public fun go(&self, x: Q) -> Q {
+      let a = Inner(v=x)
+      let b = Pair(v=[x, x])
+      ret a.v
+    }
+
+    !public fun zero(&self) -> Q {
+      let a = Inner()
+      ret a.v
+    }
+  }
+
+  fun f() -> Void {
+    let h = Holder[U32](w=1_u32)
+    let k = Holder[Bool](w=true)
+    let a = h.go(4_u32)
+    let b = k.go(false)
+    let c = h.zero()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  AstObjectInitializerAst,
+  test_valid_alias_of_a_generic_block_named_from_outside, R"(
+  cls Box[T] { !public v: T }
+  cls Holder[Q] { !public w: Q }
+
+  sup [Q: Copy] Holder[Q] {
+    !public type Inner = Box[Q]
+  }
+
+  fun f() -> Void {
+    let a = Holder[U32]::Inner(v=4_u32)
+    let b = Holder[Bool]::Inner(v=true)
+  }
+)");
