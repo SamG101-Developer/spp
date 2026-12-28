@@ -132,6 +132,7 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   // Create the type symbol for this type, that will point to the old type.
   _AliasSymbol = MakeShared<TypeSymbol>(
     NewType, nullptr, nullptr, sm.CurrentScope, TypeKind::Alias);
+  _AliasSymbol->VisibilityFrom = this;
   _AliasSymbol->Alias = MakeShared<AliasInfo>();
   _AliasSymbol->Alias->Written = OldType.Get();
   // Seeded with the written type, and refined in stage 3 once the chain behind it has been followed. It is never
@@ -232,7 +233,6 @@ auto spp::asts::TypeStatementAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   _ResolveTarget(sm, meta);
 }
 
@@ -309,10 +309,6 @@ auto spp::asts::TypeStatementAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-
-  // The alias symbol, and so its instances, read their visibility here, where the annotations set it: without, the
-  // symbol keeps its constructor's default (public), whatever the annotation (an unannotated statement is private).
-  if (_AliasSymbol != nullptr) { _AliasSymbol->VisibilityFrom = this; }
 }
 
 auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
@@ -352,6 +348,7 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
 
   meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlScopes;
   Stage2_GenTopLvlScopes(sm, meta);
+  for (auto const &a : Annotations) { a->NameBuiltin(*sm.CurrentScope); }
 
   meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlAliases;
   Stage3_GenTopLvlAliases(sm, meta);

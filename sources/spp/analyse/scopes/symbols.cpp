@@ -766,6 +766,11 @@ auto spp::analyse::scopes::TypeSymbol::GnParams() const -> GenericParameterGroup
   return Type != nullptr ? Type->GnParamGroup.get() : nullptr;
 }
 
+auto spp::analyse::scopes::TypeSymbol::FirstGnParamId() const -> std::uint64_t {
+  if (Type == nullptr or Type->GnParamGroup == nullptr or Type->GnParamGroup->Params.empty()) { return 0; }
+  return Type->GnParamGroup->Params.front()->ParamId();
+}
+
 auto spp::analyse::scopes::TypeSymbol::LinkedSymbol() const -> TypeSymbol* {
   // Borrowed: owned by the scope it links, which outlives any caller.
   return LinkedScope != nullptr and LinkedScope->LinkedTypeSymbol != nullptr

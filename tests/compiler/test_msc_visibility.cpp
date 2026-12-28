@@ -248,3 +248,16 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     c.drop()
   }
 )");
+
+// Todo: red - the annotation's call is looked for from the class, where
+// "public" is the attribute (open bug 113).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  DISABLED_test_valid_public_attribute_named_as_its_annotation, R"(
+  cls A {
+    !public public: U32
+    !public b: U32
+  }
+
+  fun f(a: &A) -> U32 { ret a.public + a.b }
+)");

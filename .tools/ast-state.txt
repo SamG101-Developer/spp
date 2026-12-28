@@ -124,7 +124,6 @@ TypeIdentifierAst._IsPackPosition N
 TypeIdentifierAst._IsSelfType K
 TypeIdentifierAst._IsSourceWritten N
 TypeIdentifierAst._NameId K
-TypeIdentifierAst._PendingVisibility D
 TypeIdentifierAst._Pos K
 TypeIdentifierAst._Provisional G
 TypeIdentifierAst._RecheckedAt G

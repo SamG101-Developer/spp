@@ -49,6 +49,8 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeSymbol);
+use_alias(spp::analyse::scopes, VariableKind);
+use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, Abi);
@@ -135,19 +137,32 @@ auto spp::asts::AnnotationAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-/// [CHECKED]
-auto spp::asts::AnnotationAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &) -> void {
+auto spp::asts::AnnotationAst::NameAllIn(
+  Ast &body, Scope const &scope) -> void {
+  for (auto *const member : AstBody(body)) {
+    if (auto const *const annotations = AstAnnotations(*member); annotations != nullptr) {
+      for (auto const &a : *annotations) { a->NameBuiltin(scope); }
+    }
+    if (AstNameOrNull(*member) != nullptr) { NameAllIn(*member, scope); }
+  }
+}
+
+auto spp::asts::AnnotationAst::NameBuiltin(
+  Scope const &scope) -> void {
   IMPORT_UTILS;
   // Find the function the annotation names ("std::annotations::public" is found
-  // in "std" -> "annotations"). Its fully qualified name says which builtin this
-  // is, bypassing a "use" import of it. An unknown one is raised in stage 5.
-  auto const *const sym = sm.CurrentScope->FindVarSymbolOutermost(*Name).first;
+  // in "std" -> "annotations"). A "use" of it is followed by what it wrote, as
+  // its target is only found in stage 3. An unknown one is raised in stage 5.
+  auto const *sym = scope.FindVarSymbolOutermost(*Name).first;
+  for (auto seen = Set<VariableSymbol const*>(); sym != nullptr and sym->Kind == VariableKind::Import;) {
+    if (not seen.insert(sym).second or sym->CompTimeValue == nullptr) { return; }
+    sym = sym->ScopeDefinedIn->FindVarSymbolOutermost(*sym->CompTimeValue).first;
+  }
   if (sym == nullptr) { return; }
   Builtin = annotation_utils::BuiltinAnnotationOf(sym->FqName()->ToString());
 
-  // The visibility is set now, for the asts that have one, as some stage 5
-  // mechanics read it.
+  // The visibility, for the asts that have one: a symbol reads its
+  // declaration's ("VisibilityFrom").
   if (const auto vis = _VisibilityOf(Builtin)) {
     if (const auto vis_ctx = _Ctx->To<mixins::VisibilityAst>()) {
       vis_ctx->Visibility = {*vis, this};

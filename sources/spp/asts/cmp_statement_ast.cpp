@@ -146,6 +146,8 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
     *sm.CurrentScope, *_AliasSymbol).InitializedBy(*this);
   _AliasSymbol->CompTimeValue = AstClone(Value.Get());
   _AliasSymbol->Stmt = this;
+  // A function's mock reads its overloads' ("FunctionPrototypeAst").
+  if (kind != VariableKind::FnMock) { _AliasSymbol->VisibilityFrom = this; }
   sm.CurrentScope->AddVarSymbolCheckConflict(_AliasSymbol);
 
   // Create a scope for the value. This provides a space for
@@ -160,9 +162,6 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
 auto spp::asts::CmpStatementAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-
-  //
-  for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   const auto _scope_guard = sm.Enter(*this);
 
   // Resolve the type: a "use" import's is its target's qualified
@@ -182,11 +181,6 @@ auto spp::asts::CmpStatementAst::Stage4_ResolveDeclarations(
 auto spp::asts::CmpStatementAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   for (auto const &a : Annotations) { a->Stage5_LoadSupScopes(sm, meta); }
-  const auto _scope_guard = sm.Enter(*this);
-
-  if (_AliasSymbol != nullptr and not Type.Get()->IsCompilerGeneratedType()) {
-    _AliasSymbol->VisibilityFrom = this;
-  }
 }
 
 auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(

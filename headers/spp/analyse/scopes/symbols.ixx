@@ -514,7 +514,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   Visibility VisibilityFallback;
 
   /// The declaration whose visibility this is, read through rather than copied:
-  /// its annotations set it in stage 4 or 5, after the symbol is made. A
+  /// its annotations set it once stage 2 is done, after the symbol is made. A
   /// function's mock reads its latest overload's ("FunctionPrototypeAst"), which
   /// the next overload's visibility is checked against.
   VisibilityAst const *VisibilityFrom = nullptr;
@@ -931,6 +931,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// The generic parameters a name of this symbol takes: an alias's own ("AliasInfo::Params"), else its class's. Null
   /// for neither (a generic, a symbol with no prototype).
   SPP_ATTR_NODISCARD auto GnParams() const -> GenericParameterGroupAst*;
+
+  /// The identity of a class's first generic parameter, 0 for a
+  /// class with none, and for what is no class.
+  SPP_ATTR_NODISCARD auto FirstGnParamId() const -> std::uint64_t;
 
   /// What this symbol stands for: a binding, a parameter or "Self" followed through the scopes it links
   /// ("LinkedSymbol") to the symbol it names; anything else is itself. Stops where the walk comes back round ("Self"

@@ -8,6 +8,7 @@ import spp.utils.types;
 import std;
 
 namespace spp::asts {
+  SPP_EXP_CLS struct AnnotationAst;
   SPP_EXP_CLS struct Ast;
   SPP_EXP_CLS struct ExpressionAst;
   SPP_EXP_CLS struct IdentifierAst;
@@ -150,6 +151,10 @@ namespace spp::asts {
   /// The members a module, "sup" or "sup ext" body owns, to add to
   /// or take from (stage 1 turns a function into a mock "sup").
   SPP_EXP_FUN auto AstMembers(Ast &ast) -> Vec<Unique<Ast>>&;
+
+  /// The annotations a declaration carries, null if it is none
+  /// that can. A "use" moves its own to what it is converted to.
+  SPP_EXP_FUN auto AstAnnotations(Ast &ast) -> Vec<Unique<AnnotationAst>>*;
 
   /// Check if an expression is a postfix expression whose operator is a runtime
   /// member access. For example, "a.b" is.

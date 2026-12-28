@@ -39,6 +39,10 @@ SPP_EXP_CLS struct spp::asts::UseStatementAst final : StatementAst, ModuleMember
 
   ~UseStatementAst() override;
 
+  /// The annotations, wherever they are held: the conversion's,
+  /// once stage 2 has made it.
+  SPP_ATTR_NODISCARD auto HeldAnnotations() -> Vec<Unique<AnnotationAst>>&;
+
   auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;

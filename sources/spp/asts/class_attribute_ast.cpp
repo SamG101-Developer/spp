@@ -134,14 +134,8 @@ auto spp::asts::ClassAttributeAst::Stage2_GenTopLvlScopes(
   // current scope (class scope).
   auto sym = MakeShared<VariableSymbol>(
     Name, Type.Written, sm.CurrentScope, VariableKind::Attribute);
+  sym->VisibilityFrom = this;
   sm.CurrentScope->AddVarSymbol(std::move(sym));
-}
-
-auto spp::asts::ClassAttributeAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  //
-  for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
-  sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()), true)->VisibilityFrom = this;
 }
 
 auto spp::asts::ClassAttributeAst::Stage5_LoadSupScopes(

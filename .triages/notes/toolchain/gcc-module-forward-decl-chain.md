@@ -1,7 +1,7 @@
 ---
 name: gcc-module-forward-decl-chain
 description: "Every AST forward decl is SPP_EXP_CLS in the module purview (SPP_FWD_CLS was deleted) because GCC mishandles non-exported and GMF extern \\\"C++\\\" decls across modules; plus the redeclare-every-intermediate rule"
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 **Current policy (2026-09-11):** every forward decl in the AST headers is `SPP_EXP_CLS` (`export extern "C++"`) inside the module purview. The per-file form is `SPP_AST_COMMON_FWD_DECL(Self) { SPP_EXP_CLS struct X; }`, placed after the imports; the macro also declares `ScopeManager`, `CompilerMetaData` and the exported self decl. `SPP_FWD_CLS` was deleted from `macros.hpp`. The global module fragment holds `#include`s only. Keep it this way until GCC is fixed. At that point the goal is non-exported (`extern "C++"`) purview decls - The maintainer doesn't want these names exported.
@@ -53,3 +53,6 @@ Related: `expression-generic-substitution`, [[msvc-requires-clause-token-match]]
   in a GMF (in an interface, or a header included into a unit) plus `import llvm` in the same TU ICEs GCC at the first
   call that mixes them ("canonical types differ for identical types"). Import `llvm` in the interface instead; see
   [[llvm-passes-plain-tu]].
+- 2026-12-28: the `std::allocator` pendings error again, in `type_key.cpp` (memo maps, and three AST modules imported for one
+  read), after a `Vec` member left `type_identifier_ast.ixx`. Fixed by asking the symbol (`TypeSymbol::FirstGnParamId`) and
+  dropping the AST imports: look for that before splitting a unit.

@@ -5,9 +5,6 @@ module spp.analyse.scopes.type_key;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
-import spp.asts.class_prototype_ast;
-import spp.asts.generic_parameter_ast;
-import spp.asts.generic_parameter_group_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.generate.common_types_precompiled;
@@ -515,10 +512,8 @@ auto spp::analyse::scopes::WithoutVoidFnArgs(
   // Only the "Args" argument (the first parameter, by its "ParamId", or the
   // first positional): a tuple "Out" keeps its "Void"s, as the value the
   // function returns does.
-  if (tmpl.Type == nullptr or tmpl.Type->GnParamGroup == nullptr) { return args; }
-  auto const &params = tmpl.Type->GnParamGroup->Params;
-  if (params.empty()) { return args; }
-  const auto args_param = params.front()->ParamId();
+  const auto args_param = tmpl.FirstGnParamId();
+  if (args_param == 0) { return args; }
   auto key = TypeKey();
   auto changed = false;
   for (auto arg : spp::analyse::scopes::ArgsOf(args)) {

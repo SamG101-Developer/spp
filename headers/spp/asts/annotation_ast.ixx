@@ -9,6 +9,7 @@ import spp.utils.types;
 import std;
 
 use_common(AnnotationAst);
+use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct ExpressionAst);
@@ -40,7 +41,7 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   Unique<FunctionCallArgumentGroupAst> FnArgGroup;
 
   /// Which builtin annotation this is ("kNone" for a custom one), resolved from
-  /// the function it names in stage 4.
+  /// the function it names after stage 2 ("NameBuiltin").
   analyse::utils::annotation_utils::BuiltinAnnotation Builtin{};
 
   AnnotationAst(
@@ -51,11 +52,15 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
 
   ~AnnotationAst() override;
 
-  /// Ensure the target annotation definition is actually: a function, a "cmp"
-  /// function, and !annotation bound. This is done in stage 4 because we rely
-  /// on builtin annotations legitimately existing in stage 5.
-  auto Stage4_ResolveDeclarations(
-    ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Name every annotation in a module's (or a class's, or "sup" block's) body
+  /// ("NameBuiltin"), looked for from the module's scope. Run once stage 2 has
+  /// declared every module's names, and before anything reads a visibility.
+  static auto NameAllIn(Ast &body, Scope const &scope) -> void;
+
+  /// Find which builtin this is ("Builtin"), and give what it is on the
+  /// visibility it stands for. A "!annotation" is checked to be on a "cmp"
+  /// function, as stage 5 relies on it.
+  auto NameBuiltin(Scope const &scope) -> void;
 
   /// For builtin annotations, set fields on context asts based on the
   /// annotations, like virtual/abstract, the visibility etc, which are all

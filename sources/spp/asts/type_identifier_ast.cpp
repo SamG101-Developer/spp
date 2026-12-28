@@ -388,19 +388,11 @@ auto spp::asts::TypeIdentifierAst::_FindTypePack(
 auto spp::asts::TypeIdentifierAst::_CheckAccess(
   TypeSymbol &type_sym, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Which modules can name a package is known from the start, unlike visibility. Visibility is on a class's symbol
-  // from stage 5, so a name read before then (a signature's or an attribute's type) is checked once every module has
-  // finished it. A generic parameter has none of its own: it is its argument. A symbol a "use" brought in is private
-  // to its module whatever its annotations, so it is checked at once: a later error must not hide that it was named
-  // from another module.
-  if (not _IsSourceWritten or type_sym.ScopeDefinedIn == nullptr or type_sym.Name->Name != Name) { return; }
+  // A generic parameter has no visibility of its own: it is its argument.
+  if (not _IsSourceWritten or type_sym.IsGn()) { return; }
+  if (type_sym.ScopeDefinedIn == nullptr or type_sym.Name->Name != Name) { return; }
   visibility_utils::CheckPackageAccess(type_sym, *type_sym.ScopeDefinedIn, *this, sm, meta);
-  if (meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics or type_sym.IsImport()) {
-    _CheckVisibility(type_sym, sm, meta);
-  }
-  else if (not meta.IgnoreAccessModifierViolations and not type_sym.IsGn()) {
-    _PendingVisibility.push_back({.Written = AstClone(this), .Sym = &type_sym, .From = sm.CurrentScope});
-  }
+  _CheckVisibility(type_sym, sm, meta);
 }
 
 auto spp::asts::TypeIdentifierAst::_NameArgs(
@@ -660,21 +652,7 @@ auto spp::asts::TypeIdentifierAst::_CheckVisibility(
   }
 }
 
-auto spp::asts::TypeIdentifierAst::CheckPendingVisibility(
-  ScopeManager &sm)
-  -> void {
-  auto pending = std::move(_PendingVisibility);
-  _PendingVisibility.clear();
-  for (auto const &[written, sym, from] : pending) {
-    auto tm = sm.NewManagerAt(FromPtr(from));
-    auto meta = CompilerMetaData();
-    meta.CurrentStage = CompilerStage::kPreAnalyseSemantics;
-    written->_CheckVisibility(*sym, tm, meta);
-  }
-}
-
 auto spp::asts::TypeIdentifierAst::ClearCompileState() -> void {
-  _PendingVisibility.clear();
   TypeArgsChecked.clear();
   CompArgsChecked.clear();
 }

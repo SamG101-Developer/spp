@@ -147,6 +147,14 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage2_GenTopLvlScopes(sm, meta);
     });
+
+  // Every name an annotation can use is declared now, so each is found, and
+  // with it every declaration's visibility.
+  _EachModule(
+    tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, Nullopt,
+    [&](const auto i, auto &) {
+      asts::AnnotationAst::NameAllIn(*_Modules[i], *sm.CurrentScope);
+    });
   bar.Finish();
 }
 
@@ -226,11 +234,6 @@ auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
     [&](const auto i, auto &meta) {
       _Modules[i]->Impl->CheckExtensionMembers(sm, meta);
     });
-
-  // Every class's visibility is on its symbol now, so the names read before it
-  // was (signatures, attributes) are checked, as the rest are where they are
-  // read. Todo: Is this a workaround? Does the visibility engine need fixing?
-  asts::TypeIdentifierAst::CheckPendingVisibility(sm);
 
   // Run the pre-analyse semantics stage. This unstamps some types that need re-
   // analysing from stage 7, unlocking new analysis features, doing "Self" type

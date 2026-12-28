@@ -414,7 +414,6 @@ auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
 auto spp::asts::FunctionPrototypeAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
 }
 

@@ -75,6 +75,10 @@ auto spp::asts::UseStatementVariableAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
+auto spp::asts::UseStatementVariableAst::HeldAnnotations() -> Vec<Unique<AnnotationAst>>& {
+  return _Conversion != nullptr ? _Conversion->Annotations : Annotations;
+}
+
 auto spp::asts::UseStatementVariableAst::Stage1_PreProcess(
   Opt<Ast&> ctx) -> void {
   // Pre-process the annotations.

@@ -204,7 +204,6 @@ auto spp::asts::ClassPrototypeAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Qualify the types in the class body.
   const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage4_ResolveDeclarations(sm, meta); }
   GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
   Impl->Stage4_ResolveDeclarations(sm, meta);
 }

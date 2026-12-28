@@ -145,35 +145,14 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   auto InferFrom(
     analyse::utils::generic_inference::Evidence &&evidence) -> void;
 
-  /// Run the visibility checks that names written in a signature
-  /// or an attribute type deferred (see "_CheckVisibility"), now
-  /// every class's visibility is on its symbol. Called once stage 5
-  /// has finished for every module.
-  static auto CheckPendingVisibility(ScopeManager &sm) -> void;
-
-  /// Forget what a compile kept, as one starts: every deferred
-  /// check (one that stopped early would leave scopes behind that
-  /// are gone), and the instances checked ("_MarkChecked"),
-  /// whose identities are the old compile's.
+  /// Forget what a compile kept, as one starts: the instances
+  /// checked ("_MarkChecked"), whose identities are the old
+  /// compile's.
   static auto ClearCompileState() -> void;
 
 private:
   /// Copy what a clone keeps beyond its constructor's arguments.
   auto _CopyStateTo(TypeIdentifierAst &t) const -> void;
-
-  /// A written name's visibility check, deferred: a copy of the
-  /// name (for the error's position, the node read may be a
-  /// temporary), what it named, and where it was named from.
-  struct PendingVisibility {
-    Shared<TypeIdentifierAst> Written;
-    TypeSymbol const *Sym;
-    Scope *From;
-  };
-
-  /// A class's visibility reaches its symbol only in stage 5 (from
-  /// its annotation, read in stage 4), so a name read before then
-  /// is checked once stage 5 is done for every module.
-  inline static Vec<PendingVisibility> _PendingVisibility = {};
 
   /// Check this written name can be named where "sm" is: a type
   /// declared in a "sup" block by the type-level rule, anything

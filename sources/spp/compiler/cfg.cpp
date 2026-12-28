@@ -10,7 +10,6 @@ import spp.asts.ast;
 import spp.asts.class_attribute_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_prototype_ast;
-import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
@@ -24,19 +23,13 @@ import spp.asts.string_literal_ast;
 import spp.asts.sup_implementation_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
-import spp.asts.type_statement_ast;
-import spp.asts.use_statement_ast;
-import spp.asts.use_statement_variable_ast;
+import spp.asts.utils.ast_utils;
 import spp.codegen.llvm_target;
 import spp.compiler.out_layout;
 import genex;
 import std;
 
 namespace spp::compiler::cfg {
-  /// The annotations an item carries, if it is one that can. These are then
-  /// filtered for "!cfg" and checked if they meet the system filter or not.
-  static auto AnnotationsOf(asts::Ast &item) -> Vec<Unique<asts::AnnotationAst>>*;
-
   /// Whether an annotation is "!cfg", by the name it is written with: it is
   /// decided before any name can be looked up. Todo: This will need to change
   /// for custom annotations.
@@ -61,39 +54,6 @@ namespace spp::compiler::cfg {
   static auto Filter(
     Vec<Unique<asts::Ast>> &members, const StrView mode,
     Vec<Pair<std::size_t, std::size_t>> &dropped) -> void;
-}
-
-/// [CHECKED]
-auto spp::compiler::cfg::AnnotationsOf(asts::Ast &item) -> Vec<Unique<asts::AnnotationAst>>* {
-  using namespace spp::asts;
-  if (const auto f = item.To<FunctionPrototypeAst>()) {
-    return &f->Annotations;
-  }
-  if (const auto c = item.To<ClassPrototypeAst>()) {
-    return &c->Annotations;
-  }
-  if (const auto a = item.To<ClassAttributeAst>()) {
-    return &a->Annotations;
-  }
-  if (const auto t = item.To<TypeStatementAst>()) {
-    return &t->Annotations;
-  }
-  if (const auto k = item.To<CmpStatementAst>()) {
-    return &k->Annotations;
-  }
-  if (const auto u = item.To<UseStatementAst>()) {
-    return &u->Annotations;
-  }
-  if (const auto v = item.To<UseStatementVariableAst>()) {
-    return &v->Annotations;
-  }
-  if (const auto s = item.To<SupPrototypeFunctionsAst>()) {
-    return &s->Annotations;
-  }
-  if (const auto e = item.To<SupPrototypeExtensionAst>()) {
-    return &e->Annotations;
-  }
-  return nullptr;
 }
 
 /// [CHECKED]
@@ -170,7 +130,7 @@ auto spp::compiler::cfg::Meets(
 
 /// [CHECKED]
 auto spp::compiler::cfg::Kept(asts::Ast &item, const StrView mode) -> bool {
-  const auto annotations = AnnotationsOf(item);
+  const auto annotations = asts::AstAnnotations(item);
   if (annotations == nullptr) { return true; }
   auto kept = true;
   for (auto const &annotation : *annotations) {
@@ -190,7 +150,7 @@ auto spp::compiler::cfg::SpanOfDropped(asts::Ast &item) -> Pair<std::size_t, std
   // The start is updated to the first annotation over the ast, should any
   // asts be present ("!cfg" will).
   if (
-    const auto annotations = AnnotationsOf(item);
+    const auto annotations = asts::AstAnnotations(item);
     annotations != nullptr and not annotations->empty()) {
     start = std::min(start, annotations->front()->PosStart());
   }
