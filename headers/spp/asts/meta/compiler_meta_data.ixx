@@ -36,8 +36,8 @@ SPP_EXP_CLS enum class spp::asts::meta::CompilerStage {
   kNone = 0,
   kGenTopLvlScopes, // stage 2
   kGenTopLvlAliases, // stage 3
-  kLoadSupScopes, // stage 5
-  kAttachSupScopes, // the tail of stage 5
+  kLoadSupScopes, // working out headers and types
+  kAttachSupScopes, // stage 5.5
   kPreAnalyseSemantics, // stage 6
   kAnalyseSemantics, // stage 7
   kCheckMemory, // stage 8

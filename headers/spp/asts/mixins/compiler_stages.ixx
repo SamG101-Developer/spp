@@ -39,13 +39,6 @@ SPP_EXP_CLS struct spp::asts::mixins::CompilerStages {
   /// determine the true mapped type. Order agnostic.
   virtual auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Log the super scopes being attached to their respect type
-  /// targets. These aren't actually attached here, but are
-  /// recorded as "going to be attached", because we have to do
-  /// it at a fixed point. Relies on all aliases and types to
-  /// be generated, and qualified.
-  virtual auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void;
-
   /// There are some checks that have to be done across the
   /// entire tree that need to happen before the standard semantic
   /// analysis begins. Critically, these typically prevent weird,

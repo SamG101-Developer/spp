@@ -33,7 +33,7 @@ namespace spp::analyse::utils::comp_generics {
   /// plain (uses another parameter/holds something opaque/not
   /// foldable); or null. "declared_in" is the block a "Self::n"
   /// is written in, read where the owner's blocks do not declare
-  /// the constant yet (not attached to it until stage 5 ends).
+  /// the constant yet (they are not attached to it).
   SPP_EXP_FUN auto FindCompMemberId(
     TypeId owner, spp::utils::InternedId name, Opt<Scope const&> declared_in = Nullopt) -> CompId;
 
@@ -52,9 +52,8 @@ namespace spp::analyse::utils::comp_generics {
   /// once every name is declared; an operation ("n + 1_uz", the call
   /// "n.add(1_uz)"), a constant named through a type ("Foo::N")
   /// or a repeated array, whose element must be "Copy"
-  /// ("[n; 2_uz]"), is found through the "sup" scopes, attached
-  /// once stage 5 ends, so it is analysed and type-checked only
-  /// after they are.
+  /// ("[n; 2_uz]"), is found through the "sup" scopes, so it is
+  /// analysed and type-checked only after they are attached.
   SPP_EXP_FUN auto NeedsSupScopesToType(
     ExpressionAst const &value) -> bool;
 

@@ -194,8 +194,6 @@ auto spp::compiler::Compiler::Compile() -> bool {
     // Run all the future analysis stages, all the way through to the memory
     // checker. After this stage, no more semantic errors can be raised, and
     // provided bug-free codegen, IR should execute safely.
-    _Boot->Stage5_LoadSupScopes(
-      next_bar(), *_Modules, *_ScopeManager);
     _Boot->Stage5_5_AttachSupScopes(
       next_bar(), *_ScopeManager);
     _Boot->Stage6_PreAnalyseSemantics(

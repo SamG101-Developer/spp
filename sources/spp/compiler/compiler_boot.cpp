@@ -16,6 +16,7 @@ import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.on_demand;
 import spp.analyse.utils.sup_attachment;
+import spp.analyse.utils.sup_blocks;
 import spp.asts.annotation_ast;
 import spp.asts.ast;
 import spp.asts.expression_ast;
@@ -178,20 +179,6 @@ auto spp::compiler::CompilerBoot::Stage3_GenTopLvlAliases(
 }
 
 /// [CHECKED]
-auto spp::compiler::CompilerBoot::Stage5_LoadSupScopes(
-  utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager &sm) -> void {
-  // Run the load super scopes stage. This files the sup blocks and marks the
-  // non-generic type they are targeting.
-  _EachModule(
-    tree, sm, asts::meta::CompilerStage::kLoadSupScopes, bar,
-    [&](const auto i, auto &meta) {
-      _Modules[i]->Stage5_LoadSupScopes(sm, meta);
-    });
-  bar.Finish();
-}
-
-/// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
   utils::ProgressBar &bar, analyse::scopes::ScopeManager &sm) -> void {
   // Attach all super scopes now. One pass over the whole scope tree rather than
@@ -199,11 +186,15 @@ auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
   // the whole thing being done.
   auto meta = asts::meta::CompilerMetaData();
   meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
+
+  // Each block is filed against the type it is over, which its header says. One
+  // naming a value is put off, and asked for again as it is matched.
+  analyse::utils::sup_blocks::AskHeaders(sm, meta);
   analyse::utils::monomorphization::StartInstantiatingOnRead(
     sm.Tree(), asts::meta::CompilerStage::kAttachSupScopes);
 
-  // Every declaration has been found, and the rest is asked for, so values can
-  // be read from here on: a block's header can name one.
+  // Every block is filed, and the rest is asked for, so values can be read from
+  // here on.
   analyse::utils::comp_generics::SetCanReadValues(true);
   analyse::utils::sup_attachment::AttachAllSuperScopes(sm, meta);
   bar.Finish();

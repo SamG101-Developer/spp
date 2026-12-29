@@ -142,12 +142,6 @@ auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
   Raise<SppIdentifierUnknownError>(ERR_ARGS(*this, "constant variable", closest_match));
 }
 
-auto spp::asts::UseStatementVariableAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Load the super scopes for the conversion AST.
-  _Conversion->Stage5_LoadSupScopes(sm, meta);
-}
-
 auto spp::asts::UseStatementVariableAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse semantics for the conversion AST.

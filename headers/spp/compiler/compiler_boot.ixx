@@ -71,10 +71,6 @@ SPP_EXP_CLS struct spp::compiler::CompilerBoot {
     utils::ProgressBar &bar, ModuleTree &tree,
     analyse::scopes::ScopeManager &sm) -> void;
 
-  auto Stage5_LoadSupScopes(
-    utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager &sm) -> void;
-
   auto Stage5_5_AttachSupScopes(
     utils::ProgressBar &bar,
     analyse::scopes::ScopeManager &sm) -> void;

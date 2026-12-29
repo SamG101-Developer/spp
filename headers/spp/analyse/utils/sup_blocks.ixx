@@ -86,7 +86,7 @@ namespace spp::analyse::utils::sup_blocks {
     GenericParameterGroupAst const &params, Vec<TypeAst const*> const &naming_types,
     ScopeManager const &sm) -> void;
 
-  /// Stage 5: analyse the block's type ("name", abstract allowed: a block is where abstract methods are declared and
+  /// Analyse the block's type ("name", abstract allowed: a block is where abstract methods are declared and
   /// implemented), reject a borrow, qualify it in place, file the block against its base symbol (a module-level block,
   /// or any "$" mock block when "files_nested_mock"), and re-register "Self" against the qualified name. "block" is
   /// where an error points. Answers the base symbol, or null for a type naming a value that cannot be read yet: the
@@ -100,4 +100,14 @@ namespace spp::analyse::utils::sup_blocks {
     Scope const &block) -> on_demand::DeclPart const&;
   SPP_EXP_FUN auto AskHeader(
     Scope const &block, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// Ask for the header of every block there is, each after the one it is in.
+  SPP_EXP_FUN auto AskHeaders(
+    ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// Ask for the header of the block a method's "$" mock block ("mock") is in,
+  /// which says what "Self" is. Answers whether it does yet: not if that one was
+  /// put off.
+  SPP_EXP_FUN auto AskEnclosingHeader(
+    Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> bool;
 }

@@ -1,14 +1,14 @@
 ---
 name: spp-self-type-resolution
 description: "Self is registered in stage 3 and substituted per written-type position; why it cannot be centralised in FqName"
-updated: 2026-12-25
+updated: 2026-12-29
 ---
 
 `Self` is a real `TypeSymbol` registered into the class or superimposition scope, linked to the scope of the type the
-block belongs to. **It is registered in `Stage3_GenTopLvlAliases`** (2026-09-10; it used to be `Stage5_LoadSupScopes`),
+block belongs to. **It is registered in `Stage3_GenTopLvlAliases`** (2026-09-10; it used to be stage 5),
 via `ScopeManager::AddSelfTypeSymbol`, in `ClassPrototypeAst`, `SupPrototypeFunctionsAst` and
 `SupPrototypeExtensionAst`. Stage 3 registers a provisional one off `Name->WithoutGns()`, because the name is not
-qualified yet; stage 5 re-registers it against the resolved name, and `SymbolTable::Add` overwrites. This is what makes
+qualified yet; the block's header (`_LoadHeader`) re-registers it against the resolved name, and `SymbolTable::Add` overwrites. This is what makes
 `type Mine = Self` resolve at all - aliases are resolved in stage 3, so a stage-5 symbol was simply not there yet.
 
 **The substitution is per written-type position and cannot be centralised.** There are ~14 calls to

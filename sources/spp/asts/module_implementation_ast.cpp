@@ -109,12 +109,6 @@ auto spp::asts::ModuleImplementationAst::Stage3_GenTopLvlAliases(
   for (auto const &member : Members) { member->Stage3_GenTopLvlAliases(sm, meta); }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Shift to members.
-  for (auto const &member : Members) { member->Stage5_LoadSupScopes(sm, meta); }
-}
-
 auto spp::asts::ModuleImplementationAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.

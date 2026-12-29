@@ -96,8 +96,8 @@ namespace spp::analyse::utils::generic_inference {
 
   /// "NameTypeArgs" for comp arguments: a comp pack's elements stay positional, each analysed, one naming a bound
   /// comp pack spliced into the list where it is keyed. A literal or a name is analysed once types resolve; anything
-  /// else waits until stage 5 ends, as a comp expression ("n + 1") resolves its operator through the sup scopes of
-  /// its operand's type, attached only then. One that folds is never analysed: the argument's own "AnalyseCompVal"
+  /// else waits until the sup scopes are attached, as a comp expression ("n + 1") resolves its operator through those
+  /// of its operand's type. One that folds is never analysed: the argument's own "AnalyseCompVal"
   /// checks the value it folds to.
   static auto NameCompArgs(
     Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,

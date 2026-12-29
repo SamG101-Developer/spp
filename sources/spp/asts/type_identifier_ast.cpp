@@ -244,9 +244,9 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
     return;
   }
 
-  // Using a postfix type expression before stage 5 is
-  // currently an error, because nested types are not
-  // attached to their owner, via sup scopes, until stage 5.
+  // Using a postfix type expression before the sup scopes are
+  // attached is currently an error, because nested types are
+  // attached to their owner through them.
   RaiseIf<SppFeatureNotYetSupportedError>(
     meta.TypeAnalysisTypeScope != nullptr and scope->LinkedTypeSymbol != nullptr
     and meta.CurrentStage < CompilerStage::kAttachSupScopes and scope->FindHeadSymbol(*this) == nullptr,

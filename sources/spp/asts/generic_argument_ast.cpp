@@ -175,9 +175,8 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
   IMPORT_UTILS;
 
   // A comp expression ("n + 1") resolves its operator through
-  // the sup scopes of its operand's type, which are only
-  // attached once stage 5 ends, so it waits until then; a
-  // literal or a name needs no sup scope.
+  // the sup scopes of its operand's type, so it waits until
+  // they are attached; a literal or a name needs no sup scope.
   const auto needs_sup_scopes = comp_generics::NeedsSupScopesToType(*CompVal.Get());
   if (needs_sup_scopes and meta.CurrentStage<CompilerStage::kPreAnalyseSemantics) { return; }
 

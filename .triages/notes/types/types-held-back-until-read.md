@@ -1,11 +1,11 @@
 ---
 name: types-held-back-until-read
 description: "Before sup blocks are matched, a type holding a call, an object or an unread class constant is recorded by its identity and not made; its declaration puts itself off and is asked for; never make one early"
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
-A value in a type can only be read once functions can be called, but signatures are resolved in stages 2 to 5. Values are
-read from the end of stage 5 on, just before the `sup` blocks are matched (`CompilerBoot::Stage5_5_AttachSupScopes`; it
+A value in a type can only be read once functions can be called, but signatures are resolved before then. Values are
+read from when every block is filed (`sup_blocks::AskHeaders`), just before the `sup` blocks are matched (`CompilerBoot::Stage5_5_AttachSupScopes`; it
 was stage 7 until M.6b, 2026-12-28): all a value needs from later stages is asked for (`on_demand::DeclPart`).
 A type whose identity holds such a value (`TypeKey::HasUnevaluated`: a call, an object, a class's constant not read yet)
 is **pending** (`comp_generics::IsPending`), and no instance of it is made:
@@ -13,7 +13,8 @@ is **pending** (`comp_generics::IsPending`), and no instance of it is made:
   is analysed again from the start later. `MakeFromId` makes nothing for one, so gives null. A bare alias name waits the
   same way: marked analysed, nothing would ask for its target again (a false E3 for `W::call`);
 - a `sup` block's header (its type, its super class, its members' types) is a part (`_HeaderPart`, on both block nodes),
-  put off (`DeclPart::PutOff`) and asked for when the block is matched; a function's `$f ext FunRef[..]` block is one too;
+  put off (`DeclPart::PutOff`) and asked for when the block is matched; a function's `$f ext FunRef[..]` block is one too, and is put off with the block it
+  is in, whose header says what its `Self` is (`sup_blocks::AskEnclosingHeader`);
 - a `type` alias puts its linking off (`DeclPart::PutOff`), with no queue: once values can be read, the next name of it
   asks (`TypeStatementAst::AskTarget`), or stage 7's walk does;
 - a stamp naming a pending type answers a lookup on its own (`Scope::HeldBackIdOf`). Falling back to the spelling reads
@@ -24,6 +25,11 @@ type's other blocks. The value runs with a matching state of its own (`AskHeader
 runs, no other header is asked for just because its type is met: two headers calling one function would each be waiting
 for that function's body, a false E3. One is asked for when a member it would give is looked up (`AskWaitingFor`), so a
 header that needs itself is E3, not E26.
+
+**Only a header naming a value may wait** (M.8c.2, 2026-12-29): every block's header is asked for once before any is
+matched (`AskHeaders`, a loop that replaced stage 5's walk). Leaving all of them for the matching was tried: while a
+value runs, a waiting block is only asked for by a member's name, so `Vec`'s `append` was not found (E26) for a `sup`
+naming a class with `U = Vec[T]` as a default.
 
 **Why:** made early, a type was made again under its settled identity, and whatever took the first instance kept it.
 Bugs 73 to 76, 78 and 104 to 110 were all that.

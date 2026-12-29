@@ -219,3 +219,21 @@ auto spp::analyse::utils::sup_blocks::AskHeader(
   if (const auto ext = AstAs<SupPrototypeExtensionAst>(block.AstNode); ext != nullptr) { ext->AskHeader(sm, meta); }
   else { AstAs<SupPrototypeFunctionsAst>(block.AstNode)->AskHeader(sm, meta); }
 }
+
+auto spp::analyse::utils::sup_blocks::AskHeaders(
+  ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // By index, as a header can make instances, which are added to the tree.
+  const auto ask = [&](auto const &self, Scope const &scope) -> void {
+    if (IsSupBlock(FromPtr(scope.AstNode))) { AskHeader(scope, sm, meta); }
+    for (auto i = 0uz; i < scope.Children.size(); ++i) { self(self, *scope.Children[i]); }
+  };
+  ask(ask, *sm.GlobalScope());
+}
+
+auto spp::analyse::utils::sup_blocks::AskEnclosingHeader(
+  Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> bool {
+  auto const &outer = *mock.Parent;
+  if (not IsWrittenSupBlock(FromPtr(outer.AstNode))) { return true; }
+  if (not HeaderPartOf(outer).HasBegun()) { AskHeader(outer, sm, meta); }
+  return HeaderPartOf(outer).HasBegun();
+}

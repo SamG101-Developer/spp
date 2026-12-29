@@ -210,11 +210,6 @@ auto spp::asts::SupPrototypeExtensionAst::Stage3_GenTopLvlAliases(
   Impl->Stage3_GenTopLvlAliases(sm, meta);
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  _HeaderPart.Reach(sm, [&] { _LoadHeader(sm, meta); });
-}
-
 auto spp::asts::SupPrototypeExtensionAst::AskHeader(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   _HeaderPart.Ask(
@@ -239,6 +234,10 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
   // "Self" of its own, so the function type's "Self" is that
   // block's owner: read in by identity, before it is analysed.
   if (Name->IsCompilerGeneratedType() and sm.CurrentScope->Parent != sm.CurrentScope->GetParentModule()) {
+    if (not sup_blocks::AskEnclosingHeader(*sm.CurrentScope, sm, meta)) {
+      _HeaderPart.PutOff();
+      return;
+    }
     SuperCls = self_type::SubstituteSelf(
       *SuperCls, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope);
   }
@@ -287,9 +286,6 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
       is_marker and owner_package != PackageOfScope(*sm.CurrentScope),
       ERR_ARGS(*Name, *SuperCls));
   }
-
-  // Load the implementation: its methods' "$" mock blocks.
-  Impl->Stage5_LoadSupScopes(sm, meta);
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(

@@ -131,11 +131,6 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage3_GenTopLvlAliases(
   Impl->Stage3_GenTopLvlAliases(sm, meta);
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage5_LoadSupScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  _HeaderPart.Reach(sm, [&] { _LoadHeader(sm, meta); });
-}
-
 auto spp::asts::SupPrototypeFunctionsAst::AskHeader(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   _HeaderPart.Ask(
@@ -149,13 +144,7 @@ auto spp::asts::SupPrototypeFunctionsAst::_LoadHeader(
   const auto _scope_guard = sm.Enter(*this);
 
   // The type superimposed over: analysed, qualified, the block filed against it, and "Self" made precise.
-  if (sup_blocks::LoadTarget(*this, Name, false, sm, meta) == nullptr) {
-    _HeaderPart.PutOff();
-    return;
-  }
-
-  // Load the implementation.
-  Impl->Stage5_LoadSupScopes(sm, meta);
+  if (sup_blocks::LoadTarget(*this, Name, false, sm, meta) == nullptr) { _HeaderPart.PutOff(); }
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage6_PreAnalyseSemantics(
