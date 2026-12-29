@@ -178,18 +178,10 @@ auto spp::asts::GenericParameterGroupAst::Stage4_ResolveDeclarations(
   // types when analysing generically substituted constraint types.
   // An inherited parameter's constraints were copied from its "sup"
   // block before they were qualified there, so they are qualified
-  // here too; it declares no symbol, so has nothing to attach to.
-  for (auto const &p : GetTypeParams()) {
-    p->TypeConstraints->Stage4_ResolveDeclarations(sm, meta);
-    if (p->IsInherited) { continue; }
-
-    // The constraints are recorded on the generic's symbol; the scopes of the types they name become its super scopes
-    // once every alias is resolved ("sup_attachment::AttachGnConstraintScopes"), as one written through an alias ("T:
-    // S32") names an instance made only then.
-    const auto dummy_scopes = p->GetDummyScopes();
-    dummy_scopes[0]->LinkedTypeSymbol->TypeConstraints = AstCloneVecShared(
-      p->TypeConstraints->Constraints);
-  }
+  // here too.
+  // The parameter's symbol holds the same nodes, so has what they are
+  // recorded as here.
+  for (auto const &p : GetTypeParams()) { p->TypeConstraints->Stage4_ResolveDeclarations(sm, meta); }
 }
 
 auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(

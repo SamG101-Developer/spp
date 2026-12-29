@@ -666,15 +666,13 @@ auto spp::asts::ClosureExpressionAst::_MakeMockType(
   // then scope into the temp scopes for persistence.
   mod_scope->AddTypeSymbol(mock_sym);
   _MockFnTypes.insert_or_assign(mock_name->Name, fun_type);
-  _MockAsts.emplace_back(std::move(mock_ast));
+  sm.Tree().TempAsts.emplace_back(std::move(mock_ast));
   sm.Tree().TempScopes.emplace_back(
     std::move(mock_scope));
   return mock_name;
 }
 
-auto spp::asts::ClosureExpressionAst::ClearMockAsts() -> void {
-  // Empty the temp asts (manual memory freeing).
-  _MockAsts.clear();
+auto spp::asts::ClosureExpressionAst::ClearMockFnTypes() -> void {
   _MockFnTypes.clear();
 }
 

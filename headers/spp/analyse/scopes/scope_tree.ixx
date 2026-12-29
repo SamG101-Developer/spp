@@ -12,6 +12,7 @@ import std;
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::scopes, struct TypeSymbol);
+use(spp::asts, struct Ast);
 
 /// One compilation's scopes: the global scope, the root of the
 /// tree, and the lists built while walking it. One per compile,
@@ -40,8 +41,9 @@ SPP_EXP_CLS struct spp::analyse::scopes::ScopeTree {
   Vec<Scope*> GnSupBlocks;
 
   /// Scopes made for things that have no place in the tree of
-  /// their own (a closure's, a generic parameter's dummy), held
-  /// here for as long as the compile.
+  /// their own (a closure's type, a generic parameter), held here
+  /// for as long as the compile, with the nodes made for them.
+  Vec<Unique<asts::Ast>> TempAsts;
   Vec<Unique<Scope>> TempScopes;
 
   /// The scopes opened directly in a default value's own scope

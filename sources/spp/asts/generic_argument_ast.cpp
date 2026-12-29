@@ -143,13 +143,14 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // "Self" in a declaration's head is kept, for the caller
-  // to decide per use; in an expression (or a constant's
-  // value) it is the enclosing type.
+  // to decide per use, as it is in a type's own scope (a
+  // class's, or a generic parameter's); in an expression (or
+  // a constant's value) it is the enclosing type.
   if (TypeVal->IsSelfType()) {
     auto const *const node = sm.CurrentScope->AstNode;
-    const auto in_expr = node == nullptr
+    const auto in_expr = sm.CurrentScope->LinkedTypeSymbol == nullptr and (node == nullptr
       or AstAs<ExpressionAst>(node) != nullptr
-      or AstAs<CmpStatementAst>(node) != nullptr;
+      or AstAs<CmpStatementAst>(node) != nullptr);
     if (not in_expr) { return; }
     TypeVal = sm.CurrentScope->FindEnclosingSelfType()->WithSourceSpanOf(*TypeVal);
   }

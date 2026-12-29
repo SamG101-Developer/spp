@@ -58,7 +58,7 @@ namespace spp::asts {
 
 auto spp::asts::RequireFieldsOf(
   TypeSymbol const &cls_sym, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
-  // A parameter's stand-in class has none.
+  // A parameter has none.
   if (cls_sym.IsGn() or cls_sym.LinkedScope == nullptr) { return; }
   if (not analyse::utils::monomorphization::TreeOnRead().has_value()) { return; }
   const auto cls = AstAs<ClassPrototypeAst>(cls_sym.LinkedScope->AstNode);

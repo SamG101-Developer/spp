@@ -129,10 +129,6 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  SPP_ATTR_NODISCARD auto GetDummyScopes() const -> Span<Scope* const>;
-
-  static auto ClearDummyScopes() -> void;
-
   /// A comp parameter's constraint atoms, split and keyed at
   /// stage 4 ("VariableSymbol::CompConstraints"). Empty for none
   /// and for a type parameter.
@@ -152,10 +148,6 @@ private:
   /// only (E3). Its atoms were split at stage 4, as uses need them
   /// before this runs.
   auto _AnalyseCompConstraint(ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  inline static Vec<Unique<Ast>> _DummyScopeAsts = {};
-
-  Vec<Scope*> _DummyScopes;
 
   /// The parameter's identity ("ParamId"), given the first time it is
   /// declared and shared by every copy of this declaration: a

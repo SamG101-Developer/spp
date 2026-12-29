@@ -10,8 +10,8 @@ import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.type_members;
+import spp.asts.ast;
 import spp.asts.closure_expression_ast;
-import spp.asts.generic_parameter_ast;
 
 SPP_MOD_BEGIN
 spp::analyse::scopes::ScopeTree::ScopeTree(
@@ -36,8 +36,7 @@ spp::analyse::scopes::ScopeTree::~ScopeTree() {
   spp::analyse::utils::type_members::ClearCaches();
   spp::analyse::utils::overload_resolution::ClearCaches();
   spp::analyse::utils::dyn_dispatch::ClearVtables();
-  spp::asts::GenericParameterAst::ClearDummyScopes();
-  spp::asts::ClosureExpressionAst::ClearMockAsts();
+  spp::asts::ClosureExpressionAst::ClearMockFnTypes();
 }
 
 SPP_MOD_END

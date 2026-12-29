@@ -30,7 +30,6 @@ import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.ast;
-import spp.asts.class_prototype_ast;
 import spp.asts.convention_ast;
 import spp.asts.convention_mut_ast;
 import spp.asts.convention_ref_ast;
@@ -85,7 +84,6 @@ use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstClone);
 use_alias(spp::asts, AstCloneShared);
-use_alias(spp::asts, ClassPrototypeAst);
 use_alias(spp::asts, ConventionAst);
 use_alias(spp::asts, ConventionMutAst);
 use_alias(spp::asts, ConventionRefAst);
@@ -1968,11 +1966,11 @@ auto spp::analyse::utils::overload_resolution::MethodsOf(
   // auto creates the value for this key, which is a
   // "MethodTable". Built-in generation caching is reused.
   auto &table = _MethodTables()[&scope];
-  const auto is_cls = AstAs<ClassPrototypeAst>(scope.AstNode) != nullptr;
+  const auto is_type = scope.LinkedTypeSymbol != nullptr;
 
-  // A class reads its methods off all its super scopes, so its entries stand while "GetSupScopes" hands back the same
+  // A type reads its methods off all its super scopes, so its entries stand while "GetSupScopes" hands back the same
   // list; a "sup" block reads only its own.
-  if (is_cls) {
+  if (is_type) {
     const auto sups = scope.GetSupScopes();
     if (table.From == nullptr or table.From != sups.Token()) {
       table.From = sups.Token();

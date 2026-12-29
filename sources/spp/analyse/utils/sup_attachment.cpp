@@ -99,11 +99,11 @@ namespace spp::analyse::utils::sup_attachment {
   /// read where it is declared), an alias followed to the
   /// instance it names ("T: S32" is "SizedInteger[w=32_u32,
   /// signed=true]", not the template "S32" links), made if it is
-  /// not yet. Read once every alias is resolved, at the start of
-  /// the sweep: before then an alias links its target's template,
-  /// which every instance would meet.
+  /// not yet. Attached when first read, once the sweep has begun:
+  /// before then an alias links its target's template, which every
+  /// instance would meet.
   static auto AttachGnConstraintScopes(
-    Scope &dummy_scope) -> void;
+    Scope &param_scope) -> void;
 
   /// Of "count" members of one name (or super class, or signature)
   /// reached through blocks at one level, the one "within" every
@@ -315,14 +315,14 @@ auto spp::analyse::utils::sup_attachment::SupMeetsCompConstraints(
 }
 
 auto spp::analyse::utils::sup_attachment::AttachGnConstraintScopes(
-  Scope &dummy_scope) -> void {
-  auto const &sym = *dummy_scope.LinkedTypeSymbol;
-  // Cleared first: resolving a constraint can instantiate, and nothing then reads the parameter's old constraints.
-  dummy_scope.EditSups([](Vec<Scope*> &sups) { sups.clear(); });
+  Scope &param_scope) -> void {
+  // Marked first, as a constraint can name the parameter ("T: Add[T]").
+  auto const &sym = *param_scope.LinkedTypeSymbol;
+  param_scope.Sups = Scope::SupsState::kSettled;
   for (auto const &constraint : sym.TypeConstraints) {
     auto const *const named = TypeRef::Of(*constraint, *sym.ScopeDefinedIn).Symbol;
     if (named != nullptr and named->LinkedScope != nullptr) {
-      dummy_scope.EditSups([&](Vec<Scope*> &sups) { sups.emplace_back(named->LinkedScope); });
+      param_scope.EditSups([&](Vec<Scope*> &sups) { sups.emplace_back(named->LinkedScope); });
     }
   }
 }
@@ -781,11 +781,14 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
   // then (one being matched already is noted, "Matching"), and what the sweep leaves is attached when it is read. A
   // read can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach is
   // not part of it: it has a manager and a clean context of its own, as the stage it belongs to.
-  // A scope that can never attach (no type symbol: a block, function or module scope; a generic parameter) is asked
-  // here on every read, so it answers before any manager or context is made: "AttachSpecificSuperScopes"' own guard.
+  // A scope that can never attach (no type symbol: a block, function or module scope) is asked here on every read, so it
+  // answers before any manager or context is made: "AttachSpecificSuperScopes"' own guard.
   Scope::OnSupScopesRead = [tree = &sm.Tree()](Scope const &read) {
     auto const *const sym = read.LinkedTypeSymbol.get();
-    if (sym == nullptr or sym->Kind == TypeKind::GnTypeParam) { return; }
+    if (sym == nullptr) { return; }
+    if (read.Sups == Scope::SupsState::kPending and sym->Kind == TypeKind::GnTypeParam) {
+      AttachGnConstraintScopes(const_cast<Scope&>(read));
+    }
     if (read.Sups == Scope::SupsState::kPending) {
       auto attach_sm = ScopeManager(*tree);
       auto attach_meta = CompilerMetaData();
@@ -797,23 +800,9 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
     }
   };
 
-  // Each generic type parameter's super scopes first, now that
-  // every alias is resolved: they are what its constraints name.
-  // Not walked by the sweep (the "TempScopes" are no part of the
-  // tree), and not attached as a type's are. By index: reading a
-  // constraint can make an instance, which can add temporaries.
-  auto &temps = sm.Tree().TempScopes;
-  for (auto i = 0uz; i < temps.size(); ++i) {
-    auto &temp = *temps[i];
-    if (temp.LinkedTypeSymbol != nullptr and temp.LinkedTypeSymbol->Kind == TypeKind::GnTypeParam) {
-      AttachGnConstraintScopes(temp);
-    }
-  }
-
   // The sweep creates scopes as it runs - attaching a
   // constrained sup instantiates the substituted type - so
-  // it repeats until a pass attaches nothing new. By index, for
-  // the same reason.
+  // it repeats until a pass attaches nothing new, by index.
   auto found_new = false;
   const auto sweep = [&](auto const &self, Scope &swept) -> void {
     // A "$" mock's blocks make nothing and are not matched, and

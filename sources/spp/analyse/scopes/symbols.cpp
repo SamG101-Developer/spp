@@ -567,7 +567,7 @@ auto spp::analyse::scopes::TypeSymbol::_IsCopyable(bool &settled) const -> bool 
     return CopyableCache->Copyable;
   }
   CopyableCache = CopyableAnswer{.Over = LinkedScope, .Sups = sups.Token(), .Copyable = true};
-  auto own_settled = Kind == TypeKind::GnTypeParam or LinkedScope->Sups == Scope::SupsState::kSettled;
+  auto own_settled = LinkedScope->Sups == Scope::SupsState::kSettled;
 
   const auto copyable = [&] {
     // "Copy" itself, or a type it is superimposed over directly: a class does

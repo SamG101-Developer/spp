@@ -25,8 +25,6 @@ import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
-import spp.asts.class_implementation_ast;
-import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
@@ -159,7 +157,6 @@ spp::asts::GenericParameterAst::GenericParameterAst(
   TokAssign(std::move(tok_assign)),
   TypeDefault(std::move(type_default)),
   CompDefault(std::move(comp_default)),
-  _DummyScopes({}),
   _CompConstraints(MakeShared<Vec<CompConstraintAtom>>()) {
   // Default the tokens and constraints of the parameter's kind.
   using lex::SppTokenType;
@@ -308,18 +305,15 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
     return;
   }
 
-  // A type parameter gets a dummy scope for the generic type.
-  auto dummy_scope_name = ScopeBlockName::FromParts(
-    "generic-parameter-type", {Name->LastTypePart()}, PosStart());
-  auto dummy_ast = MakeUnique<ClassPrototypeAst>(
-    SPP_NO_ANNOTATIONS, nullptr, nullptr, nullptr, nullptr);
-  auto dummy_scope = MakeUnique<Scope>(
-    dummy_scope_name, *sm.CurrentScope, *dummy_ast);
-  _DummyScopeAsts.emplace_back(std::move(dummy_ast));
+  // A type parameter gets a scope of its own, as the type it stands for has:
+  // its super scopes are those of the types its constraints name
+  // ("sup_attachment::AttachGnConstraintScopes").
+  auto &scope = *sm.Tree().TempScopes.emplace_back(MakeUnique<Scope>(
+    ScopeBlockName::FromParts("generic-parameter-type", {Name->LastTypePart()}, PosStart()), *sm.CurrentScope));
 
   // Create the type symbol for the generic parameter.
   const auto sym = MakeShared<TypeSymbol>(
-    AstCloneShared(Name->LastTypePart()), nullptr, dummy_scope.get(),
+    AstCloneShared(Name->LastTypePart()), nullptr, &scope,
     sm.CurrentScope, TypeKind::GnTypeParam, Visibility::kPublic,
     ConventionTag::MOV, TypeConstraints->Constraints);
   sym->IsVariadic = IsVariadic();
@@ -337,10 +331,7 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
   sym->Name->StampTypeId(NameTypeIdOf(*sym));
   sm.CurrentScope->AddTypeSymbol(sym);
 
-  dummy_scope->LinkedTypeSymbol = sym;
-  _DummyScopes.emplace_back(dummy_scope.get());
-  sm.Tree().TempScopes.emplace_back(
-    std::move(dummy_scope));
+  scope.LinkedTypeSymbol = sym;
 }
 
 auto spp::asts::GenericParameterAst::Stage4_ResolveDeclarations(
@@ -578,16 +569,6 @@ auto spp::asts::GenericParameterAst::Stage11_CodeGen(
     SPP_NO_ANNOTATIONS, nullptr, std::move(cast_name), nullptr, held_type, nullptr, nullptr);
   cmp->GenerateGlobal(sm, meta, ctx);
   return nullptr;
-}
-
-auto spp::asts::GenericParameterAst::GetDummyScopes() const -> Span<Scope* const> {
-  // View the dummy scope vector.
-  return _DummyScopes;
-}
-
-auto spp::asts::GenericParameterAst::ClearDummyScopes() -> void {
-  // Clear the dummy scopes.
-  _DummyScopeAsts.clear();
 }
 
 SPP_MOD_END

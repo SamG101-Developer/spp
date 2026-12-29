@@ -20,7 +20,6 @@ import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.binary_expression_ast;
-import spp.asts.class_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.float_literal_ast;
 import spp.asts.identifier_ast;
@@ -177,10 +176,9 @@ auto spp::analyse::scopes::SelfOwnerIn(
   spp::analyse::scopes::Scope const &scope)
   -> spp::Pair<spp::analyse::scopes::TypeId, spp::analyse::scopes::Scope const*> {
   for (auto const *s = &scope; s != nullptr; s = s->Parent) {
+    // A type's own scope: a class's, or a generic parameter's.
+    if (s->LinkedTypeSymbol != nullptr) { return {s->TypeIdOf(*s->LinkedTypeSymbol->GnSelfName()), s}; }
     if (s->AstNode == nullptr) { continue; }
-    if (s->AstNode->To<spp::asts::ClassPrototypeAst>() != nullptr and s->LinkedTypeSymbol != nullptr) {
-      return {s->TypeIdOf(*s->LinkedTypeSymbol->GnSelfName()), s};
-    }
     if (const auto name = spp::asts::AstNameOrNull(*s->AstNode); name != nullptr and not name->
       IsCompilerGeneratedType()) {
       return {s->TypeIdOf(*name), s};
