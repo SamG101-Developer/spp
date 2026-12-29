@@ -15,3 +15,7 @@ error. Checking a constraint can also come back to itself, which `CheckingArgs` 
 **How to apply:** ask for a comp parameter's header where its type is read, but never for a type parameter's from a
 solve. Anything that works out a comp default takes an `InstantiationDepth`: it can come back to itself without naming a
 type, which is the only other place the limit is checked.
+
+What *checks* an argument, or reads what a generic parameter is known to be, does ask: read a symbol's constraints with
+`TypeSymbol::Constraints()` / `VariableSymbol::Constraints()`, never the `TypeConstraints` field. Checks only run once
+super scopes are attached, and defaults are resolved as stage 4, so a check cannot come back to a running default.

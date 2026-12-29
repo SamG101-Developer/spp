@@ -7,11 +7,23 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, class ScopeTree);
 use(spp::analyse::utils::on_demand, class DeclPart);
 use(spp::analyse::utils::on_demand, struct Running);
 use(spp::asts, struct Ast);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts::meta, enum class CompilerStage);
+
+namespace spp::analyse::utils::on_demand {
+  /// Let a read with no manager of its own (a symbol's) ask for a declaration's
+  /// part, through "tree": from when every name is declared, until the tree
+  /// goes.
+  SPP_EXP_FUN auto StartAskingOnRead(scopes::ScopeTree &tree) -> void;
+  SPP_EXP_FUN auto StopAskingOnRead() -> void;
+
+  /// The tree such a read asks through; none before and after.
+  SPP_EXP_FUN auto TreeToAsk() -> Opt<scopes::ScopeTree&>;
+}
 
 /// A part of a declaration (a constant's value, a function's body) being
 /// analysed now, and where it was asked for: null when a stage's own walk

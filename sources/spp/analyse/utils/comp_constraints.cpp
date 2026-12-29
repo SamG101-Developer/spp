@@ -96,7 +96,10 @@ auto spp::analyse::utils::comp_constraints::FindUnmetAtom(
       return var != nullptr and var->Kind == VariableKind::GnCompParam and genex::contains(left_to_use, var->ParamId());
     });
   };
-  for (auto const &[atom, _] : param.GetCompConstraints()) {
+  // Read from its symbol, which has them worked out.
+  auto const *const declared = scopes::FindGnCompParamById(param.ParamId());
+  if (declared == nullptr) { return Nullopt; }
+  for (auto const &[atom, _] : declared->Constraints()) {
     if (names_left(*atom)) { continue; }
     // Read with the arguments in, which folds an operation of values ("ReadComp"), and judged by key, before analysis:
     // one still naming an enclosing declaration's parameters ("g[a]()" inside "fun f[cmp a: U32]") is met when that
@@ -181,8 +184,8 @@ auto spp::analyse::utils::comp_constraints::FactsOf(
   Vec<VariableSymbol const*> const &params) -> Vec<CompId> {
   auto facts = Vec<CompId>();
   for (auto const *const sym : params) {
-    if (sym == nullptr or sym->CompConstraints == nullptr) { continue; }
-    for (auto const &fact : *sym->CompConstraints) { facts.emplace_back(fact.Id); }
+    if (sym == nullptr) { continue; }
+    for (auto const &fact : sym->Constraints()) { facts.emplace_back(fact.Id); }
   }
   return facts;
 }

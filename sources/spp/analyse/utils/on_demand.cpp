@@ -12,15 +12,34 @@ import spp.asts.ast;
 import spp.asts.expression_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.ice;
+import spp.utils.ptr;
 import spp.utils.types;
 import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, ScopeTree);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, CompilerStage);
+
+namespace spp::analyse::utils::on_demand {
+  /// What "TreeToAsk" gives.
+  static thread_local ScopeTree *tree_to_ask = nullptr;
+}
+
+auto spp::analyse::utils::on_demand::StartAskingOnRead(ScopeTree &tree) -> void {
+  tree_to_ask = &tree;
+}
+
+auto spp::analyse::utils::on_demand::StopAskingOnRead() -> void {
+  tree_to_ask = nullptr;
+}
+
+auto spp::analyse::utils::on_demand::TreeToAsk() -> Opt<ScopeTree&> {
+  return FromPtr(tree_to_ask);
+}
 
 SPP_MOD_BEGIN
 auto spp::analyse::utils::on_demand::DeclPart::Reach(

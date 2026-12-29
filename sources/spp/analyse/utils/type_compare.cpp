@@ -459,7 +459,7 @@ auto spp::analyse::utils::type_compare::UnmetConstraint(
   // generic constraints vector: the classes they name.
   else {
     auto constraint_scopes = Vec<Scope*>();
-    for (auto const &constraint : type_sym->TypeConstraints) {
+    for (auto const &constraint : type_sym->Constraints()) {
       // The type the constraint names, an alias followed to it ("GenericParameterGroupAst" attaches the same).
       auto const *const constraint_sym = TypeRef::Of(*constraint, constraints_owner_scope).Symbol;
       if (constraint_sym != nullptr and constraint_sym->LinkedScope != nullptr) {

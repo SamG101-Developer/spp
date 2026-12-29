@@ -9,6 +9,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.type_members;
 import spp.asts.class_prototype_ast;
 import spp.asts.cmp_statement_ast;
@@ -87,6 +88,10 @@ namespace spp::analyse::scopes {
   }
 
   static auto NextTypeSymbolSerial() -> std::uint64_t;
+
+  /// Have the parameter a symbol is or binds ("param", if any) resolve what it
+  /// declares ("GenericParameterAst::AskHeader"), if it has not and can now.
+  static auto AskParamHeader(asts::GenericParameterAst *param) -> void;
 
   /// The one place reading a type makes an instantiation: what "id" (already read where "scope" reads it) names,
   /// made there. Each reader decides when it may make.
@@ -265,7 +270,7 @@ auto spp::analyse::scopes::HasThreadSafeConstraint(
 
   // A constraint naming the special "ThreadSafe" type (or an
   // alias of it), as the template it stands for.
-  return genex::any_of(sym.TypeConstraints, [&](auto const &c) {
+  return genex::any_of(sym.Constraints(), [&](auto const &c) {
     const auto head = TypeRef::ForKindCheck(*c, *scope);
     return head.KindSymbol() != nullptr and head.IsA(*THREAD_SAFE, *scope);
   });
@@ -395,6 +400,15 @@ auto spp::analyse::scopes::FollowChain(S *start, Next &&next) -> S* {
   return s;
 }
 
+auto spp::analyse::scopes::AskParamHeader(asts::GenericParameterAst *const param) -> void {
+  if (param == nullptr or param->HeaderPart().HasBegun()) { return; }
+  if (const auto tree = utils::on_demand::TreeToAsk(); tree.has_value()) {
+    auto meta = asts::meta::CompilerMetaData();
+    meta.CurrentStage = asts::meta::CompilerStage::kResolveDeclarations;
+    param->AskHeader(*param, ScopeManager(*tree), meta);
+  }
+}
+
 SPP_MOD_BEGIN
 spp::analyse::scopes::Symbol::~Symbol() = default;
 
@@ -449,7 +463,7 @@ spp::analyse::scopes::VariableSymbol::VariableSymbol(
   BindsParamId(that.BindsParamId),
   IsVariadic(that.IsVariadic),
   Pack(that.Pack),
-  CompConstraints(that.CompConstraints),
+  Param(that.Param),
   IsMutable(that.IsMutable),
   AliasSymbol(that.AliasSymbol),
   ViewRoot(that.ViewRoot),
@@ -746,6 +760,7 @@ spp::analyse::scopes::TypeSymbol::TypeSymbol(TypeSymbol const &that) :
   InstanceOf(that.InstanceOf),
   Id(that.Id),
   TypeConstraints(that.TypeConstraints),
+  Param(that.Param),
   BoundTypeId(that.BoundTypeId),
   DerivesFromSymbol(that.DerivesFromSymbol),
   VisibilityFallback(that.VisibilityFallback),
@@ -803,6 +818,7 @@ auto spp::analyse::scopes::TypeSymbol::BindTo(
   BoundTypeId = nullptr;
   Markers = target.Markers;
   TypeConstraints = target.TypeConstraints;
+  Param = target.Param;
 }
 
 auto spp::analyse::scopes::TypeSymbol::AsBound() const -> TypeSymbol* {
@@ -1374,10 +1390,25 @@ auto spp::analyse::scopes::VariableSymbol::AskType() const -> void {
     utils::type_members::AskFields(*this);
     return;
   }
+  if (Kind == VariableKind::GnCompParam) {
+    AskParamHeader(Param);
+    return;
+  }
   if (Kind != VariableKind::Constant or Stmt == nullptr or Stmt->TypePart().HasBegun()) { return; }
-  if (const auto tree = utils::monomorphization::TreeOnRead(); tree.has_value()) {
+  if (const auto tree = utils::on_demand::TreeToAsk(); tree.has_value()) {
     Stmt->AskType(*Name, ScopeManager(*tree), asts::meta::CompilerMetaData());
   }
+}
+
+auto spp::analyse::scopes::VariableSymbol::Constraints() const -> Vec<CompConstraintAtom> const& {
+  static const auto kNone = Vec<CompConstraintAtom>();
+  AskParamHeader(Param);
+  return Param != nullptr ? Param->GetCompConstraints() : kNone;
+}
+
+auto spp::analyse::scopes::TypeSymbol::Constraints() const -> Vec<Shared<TypeAst>> const& {
+  if (not TypeConstraints.empty()) { AskParamHeader(Param); }
+  return TypeConstraints;
 }
 
 auto spp::analyse::scopes::VariableSymbol::TypeRefIn(

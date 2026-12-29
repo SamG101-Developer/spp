@@ -105,6 +105,7 @@ auto spp::analyse::utils::packs::DeclareHiddenPack(
     asts::utils::Visibility::kPublic, asts::ConventionTag::MOV, std::move(constraints));
   sym->IsVariadic = true;
   sym->OwnParamId = scopes::GnPackParamId(key, name);
+  if (declared != nullptr and declared->IsGn()) { sym->Param = declared->Param; }
   if (declared != nullptr) { sym->DerivesFromSymbol = const_cast<TypeSymbol&>(*declared).SharedFromThis<TypeSymbol>(); }
   scopes::RegisterGnTypeParam(*sym);
   hidden->StampTypeId(scopes::NameTypeIdOf(*sym));

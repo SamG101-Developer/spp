@@ -31,6 +31,7 @@ use(spp::asts::mixins, struct VisibilityAst);
 use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct CmpStatementAst);
 use(spp::asts, struct ExpressionAst);
+use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct TypeAst);
@@ -435,7 +436,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   Shared<TypeAst> Type;
 
   /// Have what declares this work "Type" out, if it has not and can now: an
-  /// attribute's class, or a constant's statement. What reads "Type" itself
+  /// attribute's class, a constant's statement, or a comp parameter's
+  /// declaration (which gives its "Pack" too). What reads "Type" itself
   /// asks first; "TypeRefIn" does.
   auto AskType() const -> void;
 
@@ -474,14 +476,14 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// For a function's variadic parameter, what its pack is: a whole use of it is no value ("PackInfo").
   Opt<PackInfo> Pack;
 
-  /// For a comp generic parameter, its constraint's atoms, as the
-  /// type side's "TypeSymbol::TypeConstraints": what an argument is
-  /// checked against, and what a generic using the parameter knows
-  /// of it. Shared by every copy of the declaration, as its
-  /// "ParamId" is, since stage 4 fills it after the copies are made
-  /// ("GenericParameterAst"). Null for anything else; empty for a
-  /// parameter with no constraint, or before stage 4.
-  Shared<Vec<CompConstraintAtom>> CompConstraints;
+  /// The generic parameter this symbol is, or binds: what declares its type
+  /// and constraint. Null for anything else.
+  GenericParameterAst *Param = nullptr;
+
+  /// The constraint's atoms of the parameter this symbol is or binds, worked
+  /// out if they are not yet: what an argument is checked against, and what a
+  /// generic using the parameter knows of it. Empty for none.
+  SPP_ATTR_NODISCARD auto Constraints() const -> Vec<CompConstraintAtom> const&;
 
   /// Whether the symbol is mutable, ie can the variable it
   /// represents be re-assigned a new value.
@@ -747,7 +749,11 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
 
   /// For a generic symbol, the constraints that are used on that
   /// generic, so they can be re-pulled for inference validation.
+  /// As written, until "Param" (the parameter that declares them)
+  /// resolves them: read through "Constraints", which asks it to.
   Vec<Shared<TypeAst>> TypeConstraints;
+  GenericParameterAst *Param = nullptr;
+  SPP_ATTR_NODISCARD auto Constraints() const -> Vec<Shared<TypeAst>> const&;
 
   /// A binding's identity, keyed once where it was made, as a comp binding's
   /// is ("VariableSymbol::BoundCompId"): a pack's list, "Self", or what it

@@ -470,6 +470,7 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
     const auto gn_param = genex::find_if(
       fn_proto.GnParamGroup->Params, [&](auto const &g) { return *g->Name == *declared; });
     if (gn_param == fn_proto.GnParamGroup->Params.end() or (*gn_param)->TypeConstraints == nullptr) { continue; }
+    (*gn_param)->AskHeader(*p, tm, meta);
     for (auto const &c : (*gn_param)->TypeConstraints->Constraints) {
       if (not type_predicates::IsTypeFunction(TypeRef::ForKindCheck(*c, *new_fn_scope), *new_fn_scope)) {
         continue;
@@ -829,7 +830,8 @@ auto spp::analyse::utils::monomorphization::RegisterGnTypeSymbol(
   -> void {
   const auto old = scope.RemTypeSymbol(*binding->Name);
   if (old != nullptr) {
-    binding->TypeConstraints = AstCloneVecShared(old->TypeConstraints);
+    binding->TypeConstraints = old->TypeConstraints;
+    binding->Param = old->Param;
     binding->IsVariadic = old->IsVariadic;
   }
   BindParam(*binding, FromPtr(old.get()), [&] {
@@ -844,7 +846,7 @@ auto spp::analyse::utils::monomorphization::RegisterGnCompSymbol(
   -> void {
   const auto old = scope.RemVarSymbol(*binding->Name);
   if (old != nullptr) {
-    binding->CompConstraints = old->CompConstraints;
+    binding->Param = old->Param;
     binding->IsVariadic = old->IsVariadic;
   }
   BindParam(*binding, FromPtr(old.get()), [&] {

@@ -7,6 +7,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.dyn_dispatch;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.type_members;
@@ -30,6 +31,7 @@ spp::analyse::scopes::ScopeTree::~ScopeTree() {
   // cleared while the scopes are still alive, before the members
   // (the scopes themselves) are freed.
   spp::analyse::utils::monomorphization::StopInstantiatingOnRead();
+  spp::analyse::utils::on_demand::StopAskingOnRead();
   Scope::ClearOpaqueCompValues();
   spp::analyse::scopes::ClearGnParams();
   spp::analyse::utils::sup_attachment::StopAttachingOnRead();

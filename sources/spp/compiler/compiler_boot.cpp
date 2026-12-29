@@ -14,6 +14,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.sup_attachment;
 import spp.asts.annotation_ast;
 import spp.asts.ast;
@@ -169,6 +170,10 @@ auto spp::compiler::CompilerBoot::Stage3_GenTopLvlAliases(
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage3_GenTopLvlAliases(sm, meta);
     });
+
+  // Every name is declared, so what a declaration says can be worked out by
+  // whatever reads it first.
+  analyse::utils::on_demand::StartAskingOnRead(sm.Tree());
   bar.Finish();
 }
 

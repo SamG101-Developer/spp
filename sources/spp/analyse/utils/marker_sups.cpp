@@ -143,7 +143,7 @@ auto spp::analyse::utils::marker_sups::FindFnSup(
   // rather than the genuine one for memory-analysis reasons;
   // constraint of FunMov but passed as FunMut needs to still
   // use the FunMov overload.
-  for (auto const &constraint : type_sym->TypeConstraints) {
+  for (auto const &constraint : type_sym->Constraints()) {
     if (type_predicates::IsTypeFunction(TypeRef::ForKindCheck(*constraint, scope), scope)) {
       return TypeRef::Of(*constraint, scope);
     }

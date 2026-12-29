@@ -157,6 +157,7 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   // A pack, a function's or a comp one, is no value: it is named whole only
   // where it is spread, folded or forwarded ("AllowPackWhole"), and "(..xs)"
   // is its tuple.
+  if (sym != nullptr and sym->IsVariadic) { sym->AskType(); }
   RaiseIf<SppPackNotValueError>(
     sym != nullptr and sym->Pack.has_value() and
     not meta.AllowPackWhole,

@@ -324,7 +324,7 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
     if (*_ParamId == 0) { *_ParamId = NextGnParamId(); }
     sym->OwnParamId = *_ParamId;
     sym->IsVariadic = IsVariadic();
-    sym->CompConstraints = _CompConstraints;
+    sym->Param = this;
     RegisterGnCompParam(*sym);
 
     // Recorded as a type parameter's is (below), in the comp side's own slot: its name is an identifier, which
@@ -348,6 +348,7 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
   sym->IsVariadic = IsVariadic();
   if (*_ParamId == 0) { *_ParamId = NextGnParamId(); }
   sym->OwnParamId = *_ParamId;
+  sym->Param = this;
   RegisterGnTypeParam(*sym);
 
   // The declaration names this parameter, and so does every
@@ -431,13 +432,13 @@ auto spp::asts::GenericParameterAst::_AnalyseHeader(
   // declaration's own stage 7 analyses it. An inherited copy names
   // its block's parameter, whose own declaration splits it. A
   // pack's holds per element, keyed with the pack standing for
-  // the element checked ("cmp ..ws: U32 and ws > 0_u32").
+  // the element checked ("cmp ..ws: U32 and ws > 0_u32"). Once for every copy
+  // sharing them, which can be being read.
   if (CompConstraint != nullptr) {
     type_resolution::StampCompParts(*CompConstraint, *sm.CurrentScope);
-    if (not IsInherited) {
+    if (not IsInherited and _CompConstraints->empty()) {
       auto atoms = Vec<ExpressionAst const*>();
       AtomsOf(*CompConstraint, atoms);
-      _CompConstraints->clear();
       for (auto const *const atom : atoms) {
         // A chain ("0_uz < n < 4_uz") is one expression and an atom per pair: the "and" of them is its key.
         auto id = sm.CurrentScope->CompIdOf(*atom);

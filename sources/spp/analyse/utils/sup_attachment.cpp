@@ -304,7 +304,7 @@ auto spp::analyse::utils::sup_attachment::SupMeetsCompConstraints(
   // atoms checked where the call infers it, and the block attaches whatever they say.
   const auto left_to_use = sup_blocks::CallBoundParamsOf(sup_scope);
   for (auto const *const param : params->GetCompParams()) {
-    if (param->GetCompConstraints().empty()) { continue; }
+    if (param->CompConstraint == nullptr) { continue; }
     auto tm = sm.NewManagerAt(FromPtr(const_cast<Scope*>(&read_in)));
     const auto _meta_guard = asts::meta::MetaGuard(meta);
     if (comp_constraints::FindUnmetCompConstraint(*param, sup_scope, bindings, tm, meta, left_to_use).has_value()) {
@@ -316,10 +316,13 @@ auto spp::analyse::utils::sup_attachment::SupMeetsCompConstraints(
 
 auto spp::analyse::utils::sup_attachment::AttachGnConstraintScopes(
   Scope &param_scope) -> void {
-  // Marked first, as a constraint can name the parameter ("T: Add[T]").
+  // Left for a later read while the constraints are being resolved. Marked
+  // before they are followed, as one can name the parameter ("T: Add[T]").
   auto const &sym = *param_scope.LinkedTypeSymbol;
+  auto const &constraints = sym.Constraints();
+  if (sym.Param != nullptr and sym.Param->HeaderPart().IsRunning()) { return; }
   param_scope.Sups = Scope::SupsState::kSettled;
-  for (auto const &constraint : sym.TypeConstraints) {
+  for (auto const &constraint : constraints) {
     auto const *const named = TypeRef::Of(*constraint, *sym.ScopeDefinedIn).Symbol;
     if (named != nullptr and named->LinkedScope != nullptr) {
       param_scope.EditSups([&](Vec<Scope*> &sups) { sups.emplace_back(named->LinkedScope); });

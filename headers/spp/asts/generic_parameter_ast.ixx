@@ -141,9 +141,11 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   auto AskHeader(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// A comp parameter's constraint atoms, split and keyed with
-  /// its header ("VariableSymbol::CompConstraints"). Empty for none
-  /// and for a type parameter.
+  /// its header (read through "VariableSymbol::Constraints", which asks
+  /// for that). Empty for none and for a type parameter.
   SPP_ATTR_NODISCARD auto GetCompConstraints() const -> Vec<analyse::scopes::CompConstraintAtom> const&;
+
+  SPP_ATTR_NODISCARD auto HeaderPart() const -> analyse::utils::on_demand::DeclPart const& { return _HeaderPart; }
 
   /// Make this a copy of "that" declaration, which it shares its
   /// identity ("_ParamId") and constraint atoms with, where it was
@@ -171,8 +173,8 @@ private:
   /// one parameter.
   Shared<std::uint64_t> _ParamId = MakeShared<std::uint64_t>(0);
 
-  /// The constraint's atoms, shared as "_ParamId" is: every copy's
-  /// symbol holds this list, filled once the header is resolved.
+  /// The constraint's atoms, shared as "_ParamId" is: filled by the
+  /// first copy whose header is resolved.
   Shared<Vec<analyse::scopes::CompConstraintAtom>> _CompConstraints;
 
   /// Where the parameter was first declared: a "use" of a class declares the

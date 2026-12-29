@@ -1102,6 +1102,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckTypeArgConstra
         targets.emplace_back(elems[i], std::move(shown));
       }
     }
+    entry->Param->AskHeader(*entry->Param, *_Sm, *_Meta);
     CheckTypeArgConstraint(*entry->Param, targets, *_OwnerScope, bindings, *_Sm, *_Meta);
   }
 }
@@ -1128,6 +1129,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
     if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics and needs_sups) { continue; }
     // The parameter's type by identity, as "ReadType" reads it: spelled only to be shown, or where it does not key.
     auto const &scope = *sm.CurrentScope;
+    entry->Param->AskHeader(*entry->Param, sm, meta);
     auto const &comp_type = *entry->Param->CompType.Get();
     const auto p_type = [&] {
       return type_resolution::ReadType(comp_type, ExprSubst::Across(*_OwnerScope, bindings, scope));
@@ -1156,7 +1158,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgConstra
   // can name any parameter of the group. A pack's holds for each element ("FindUnmetCompConstraint").
   for (auto const &entry : _Entries) {
     if (not entry->IsCompParam() or entry->CompVals.empty()) { continue; }
-    if (entry->Param->GetCompConstraints().empty()) { continue; }
+    if (entry->Param->CompConstraint == nullptr) { continue; }
     // Pointed at what the value was inferred from, else the value as written, else the use: a value read back from
     // an identity (a type named in a signature, "Matrix[F32, 0_uz]") is in no file.
     auto const &val = entry->CompVals[0];

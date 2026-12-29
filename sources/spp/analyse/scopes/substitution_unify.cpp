@@ -98,8 +98,8 @@ auto spp::analyse::scopes::TypeBindingsMeetConstraints(
   // One the bindings leave as written is read as written.
   const auto read_through = [&](sc::TypeSymbol const &param, sc::GenericSubst const &with) {
     auto out = Vec<Shared<asts::TypeAst>>();
-    out.reserve(param.TypeConstraints.size());
-    for (auto const &constraint : param.TypeConstraints) {
+    out.reserve(param.Constraints().size());
+    for (auto const &constraint : param.Constraints()) {
       const auto written = declared_scope.TypeIdOf(*constraint);
       const auto read = written != nullptr ? sc::SubstituteTypeId(written, with) : nullptr;
       auto ast = read != nullptr and read != written ? declared_scope.TypeAstOf(read) : nullptr;
@@ -113,7 +113,7 @@ auto spp::analyse::scopes::TypeBindingsMeetConstraints(
       read_through(param, with), ref, false, declared_scope, given_scope) == nullptr;
   };
   const auto settled = [&](sc::TypeSymbol const &param) {
-    return genex::all_of(param.TypeConstraints, [&](auto const &constraint) {
+    return genex::all_of(param.Constraints(), [&](auto const &constraint) {
       const auto written = declared_scope.TypeIdOf(*constraint);
       return written != nullptr and not sc::DoesTypeIdNameAnyGnParams(sc::SubstituteTypeId(written, bindings));
     });
@@ -128,7 +128,7 @@ auto spp::analyse::scopes::TypeBindingsMeetConstraints(
     // A pack's constraint holds per element, the pack bound to each in turn. One naming the pack ("..Ts: Add[Ts]")
     // holds for every pair: each element with the pack bound to each other ("CheckTypeArgConstraint").
     auto const &elements = sc::HeaderOf(id.Type).PackElements;
-    const auto names_pack = genex::any_of(param->TypeConstraints, [&](auto const &constraint) {
+    const auto names_pack = genex::any_of(param->Constraints(), [&](auto const &constraint) {
       const auto written = declared_scope.TypeIdOf(*constraint);
       return written != nullptr and sc::ParamsNamedBy(written).Has(param_id);
     });
@@ -152,14 +152,14 @@ auto spp::analyse::scopes::CompBindingsMeetConstraints(
   using spp::analyse::utils::comp_constraints::AtomVerdict;
   using spp::analyse::utils::comp_constraints::JudgeAtom;
   const auto atoms_met = [](sc::VariableSymbol const &param, sc::GenericSubst const &with) {
-    return genex::none_of(*param.CompConstraints, [&](auto const &atom) {
+    return genex::none_of(param.Constraints(), [&](auto const &atom) {
       return JudgeAtom(sc::SubstituteCompId(atom.Id, with)) == AtomVerdict::Unmet;
     });
   };
   return not bindings.Any([&](const std::uint64_t param_id, const sc::GnId id) {
     if (not id.IsComp()) { return false; }
     auto const *const param = sc::FindGnCompParamById(param_id);
-    if (param == nullptr or param->CompConstraints == nullptr or param->CompConstraints->empty()) { return false; }
+    if (param == nullptr or param->Constraints().empty()) { return false; }
     if (not param->IsVariadic) { return not atoms_met(*param, bindings); }
 
     // A pack's constraint holds per element, the pack bound to each in turn ("FindUnmetCompConstraint").
