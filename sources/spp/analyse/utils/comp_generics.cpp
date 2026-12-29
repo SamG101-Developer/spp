@@ -152,6 +152,10 @@ auto spp::analyse::utils::comp_generics::CanReadValues() -> bool {
   return can_read_values;
 }
 
+auto spp::analyse::utils::comp_generics::HoldValuesBack() -> spp::utils::functions::ScopedAssign<bool> {
+  return spp::utils::functions::ScopedAssign<bool>(can_read_values, false);
+}
+
 auto spp::analyse::utils::comp_generics::IsPending(
   const TypeId id) -> bool {
   return id != nullptr and id->HasUnevaluated and not can_read_values;

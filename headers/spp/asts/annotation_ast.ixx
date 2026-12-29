@@ -55,6 +55,7 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   /// Apply every annotation in a module's (or a class's, or "sup" block's) body
   /// ("ApplyBuiltin"), looked for from the module's scope. Run once stage 2 has
   /// declared every module's names, and before anything reads a declaration.
+  /// A function's overloads are checked to share a visibility on the way.
   static auto ApplyAllIn(Ast &body, Scope const &scope) -> void;
 
   /// Find which builtin this is ("Builtin"), and set what it stands for on the

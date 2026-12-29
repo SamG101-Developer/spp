@@ -299,3 +299,80 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     !public fun mk(t: T, b: Box[U32, own(3_u32)]) -> Q[T] { ret Q[T](t=t) }
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnAsk,
+  test_valid_method_type_naming_a_value, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cmp fun big() -> U32 { ret 4_u32 }
+  sup [T, cmp n: U32] Bx[T, n] {
+    !public fun z(&self, o: &Bx[T, big()]) -> U32 { ret 4_u32 }
+  }
+  fun g(b: &Bx[U32, 1_u32], o: &Bx[U32, 4_u32]) -> U32 { ret b.z(o) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnAsk,
+  test_valid_method_type_naming_a_value_that_calls_a_method_of_the_block, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cmp fun big() -> U32 {
+    let b = Bx[U32, 1_u32](a=4_u32)
+    ret b.k()
+  }
+  sup [T, cmp n: U32] Bx[T, n] {
+    !public cmp fun k(&self) -> U32 { ret 4_u32 }
+    !public fun z(&self, o: &Bx[T, big()]) -> U32 { ret 4_u32 }
+  }
+  fun g(b: &Bx[U32, 1_u32], o: &Bx[U32, 4_u32]) -> U32 { ret b.z(o) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnAsk,
+  test_valid_return_type_naming_a_value_that_calls_a_method_of_the_block, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cmp fun big() -> U32 {
+    let b = Bx[U32, 1_u32](a=4_u32)
+    ret b.k()
+  }
+  sup [T, cmp n: U32] Bx[T, n] {
+    !public fun z(&self) -> Opt[Bx[U32, big()]] { ret None }
+    !public cmp fun k(&self) -> U32 { ret 4_u32 }
+  }
+  fun g(b: &Bx[U32, 1_u32]) -> Opt[Bx[U32, 4_u32]] { ret b.z() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypesOnAsk,
+  test_invalid_unused_method_parameter_type,
+  SppIdentifierUnknownError, R"(
+  cls P { }
+  sup P { fun f(&self, a: Nope) -> Void { } }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypesOnAsk,
+  test_invalid_unused_function_return_type,
+  SppSecondClassBorrowViolationError, R"(
+  fun f() -> &U32 { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnAsk,
+  test_valid_signature_with_a_default_and_a_type_calling_another_overload, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cmp fun f() -> U32 { ret 4_u32 }
+  cmp fun f(b: Box[U32, f()], c: U32 = 4_u32) -> U32 { ret c }
+  fun g() -> U32 { ret f(Box[U32, 4_u32](a=1_u32)) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypesOnAsk,
+  test_valid_method_signature_that_calls_another_overload_of_itself, R"(
+  cls Box[T, cmp n: U32] { !public a: T }
+  cls Q { }
+  sup Q {
+    !public cmp fun f(b: Box[U32, Q::f()]) -> U32 { ret 9_u32 }
+    !public cmp fun f() -> U32 { ret 4_u32 }
+  }
+  fun g() -> U32 { ret Q::f(Box[U32, 4_u32](a=1_u32)) }
+)");

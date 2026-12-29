@@ -48,3 +48,4 @@
 - [Explicit array literal never empty](explicit-array-literal-never-empty.md) — Elems[0] safe: parser 1+, empty rest is E32, `[x; 0]` not expanded; new producers must keep it
 - [use annotations and privacy](use-statement-annotations-and-privacy.md) — a use's annotations keep it as _Ctx; only !cfg allowed (E141); imports module-private, checked at once (E140)
 - [Values being built](values-being-built.md) — parts move into a call/object/literal in order; an early exit gets them back (`ValueBuild`)
+- [Function types are asked for](function-types-are-asked-for.md) — AskTypes before comparing or copying a signature; never for a whole block: valid programs fail

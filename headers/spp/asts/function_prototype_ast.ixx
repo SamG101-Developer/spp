@@ -138,8 +138,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -216,6 +214,15 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// resolved, so "site" is raised as non-constant.
   auto AnalyseAhead(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// The types the signature is written with, asked for by what is about to
+  /// compare or copy it: its parameters, declared in its scope, and its return
+  /// type. Nothing on an instantiation, which is made with its own.
+  auto AskTypes() const -> void;
+
+  /// Check that every overload declared beside this one has its visibility,
+  /// and make it the one the set's symbol reads. Once annotations are applied.
+  auto CheckOverloadVisibility() const -> void;
 
   /// This function's signature, asked for at "site" by what is about to read
   /// it ("SupPrototypeExtensionAst::AskSignature").
@@ -307,9 +314,14 @@ protected:
   /// On an instantiation, its own record; null on anything else.
   analyse::scopes::FnInstance *_Instance = nullptr;
 
-  /// What analysis worked out about the signature (its parameters,
-  /// from stage 5) and the body. A clone starts with none.
+  /// What analysis worked out about the signature (its parameters)
+  /// and the body. A clone starts with none.
   Unique<BodyFacts> _Facts;
+
+  /// The types it is written with ("AskTypes").
+  analyse::utils::on_demand::DeclPart _TypesPart;
+
+  auto _AnalyseTypes(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Stage 7's part, "_AnalyseBody". An instantiation is analysed on its own
   /// clone, so it is not copied.

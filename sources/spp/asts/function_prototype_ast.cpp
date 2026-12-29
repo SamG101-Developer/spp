@@ -411,37 +411,43 @@ auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
+auto spp::asts::FunctionPrototypeAst::CheckOverloadVisibility() const -> void {
+  // Private where none is written: then the error points at the name.
+  IMPORT_UTILS;
+  auto *const set = _Scope->Parent->Parent->FindVarSymbol(FromPtr(Name.get()), true);
+  if (set == nullptr or set->Kind != VariableKind::FnMock) { return; }
+  auto const *const prev = static_cast<FunctionPrototypeAst const*>(set->VisibilityFrom);
+  const auto shown = [](FunctionPrototypeAst const &fun) -> Ast const& {
+    return fun.Visibility.second != nullptr ? static_cast<Ast const&>(*fun.Visibility.second) : *fun.Name;
+  };
+  RaiseIf<SppFunctionOverloadVisibilityMismatchError>(
+    prev != nullptr and prev->Visibility.first != Visibility.first,
+    ERR_ARGS(
+      shown(*prev), visibility_utils::VisibilityName(prev->Visibility.first),
+      shown(*this), visibility_utils::VisibilityName(Visibility.first)));
+  set->VisibilityFrom = this;
+}
+
+auto spp::asts::FunctionPrototypeAst::AskTypes() const -> void {
+  // The scope's node is this, which working them out changes.
+  using namespace analyse::utils;
+  if (_Scope == nullptr or _Instance != nullptr or _TypesPart.HasBegun()) { return; }
+  const auto tree = on_demand::TreeToAsk();
+  if (not tree.has_value()) { return; }
+  auto *const self = AstAs<FunctionPrototypeAst>(_Scope->AstNode);
+  self->_TypesPart.Ask(
+    *Name, FromPtr(_Scope), ScopeManager(*tree), CompilerMetaData(), CompilerStage::kLoadSupScopes,
+    [self](ScopeManager &sm, CompilerMetaData &meta) { self->_AnalyseTypes(sm, meta); });
+}
+
+auto spp::asts::FunctionPrototypeAst::_AnalyseTypes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Analyse the signature before sup scopes are attached.
-  const auto _scope_guard = sm.Enter(*this);
-
-  // Ensure overloads have the same visibility: the mock reads
-  // the latest overload's, which this one is checked against
-  // where it was written.
-  if (Name and not Name->Val.starts_with('$')) {
-    if (const auto *outer_scope = sm.CurrentScope->Parent != nullptr ? sm.CurrentScope->Parent->Parent : nullptr) {
-      if (const auto mock_sym = outer_scope->FindVarSymbol(FromPtr(Name.get()), true)) {
-        if (mock_sym->Kind == VariableKind::FnMock) {
-          // Enforce that all overloads have the same visibility,
-          // private where none is written: then the error points
-          // at the name.
-          auto const *const prev = static_cast<FunctionPrototypeAst const*>(mock_sym->VisibilityFrom);
-          const auto shown = [](FunctionPrototypeAst const &fun) -> Ast const& {
-            return fun.Visibility.second != nullptr ? static_cast<Ast const&>(*fun.Visibility.second) : *fun.Name;
-          };
-          RaiseIf<SppFunctionOverloadVisibilityMismatchError>(
-            prev != nullptr and prev->Visibility.first != Visibility.first,
-            ERR_ARGS(
-              shown(*prev), visibility_utils::VisibilityName(prev->Visibility.first),
-              shown(*this), visibility_utils::VisibilityName(Visibility.first)));
-          mock_sym->VisibilityFrom = this;
-        }
-      }
-    }
-  }
+  // A value named in one can be a call choosing between this function's own
+  // overloads ("cmp fun f(b: Box[U32, f()])"), which reads its parameters: it
+  // is worked out with the signature (stage 6), once they are all declared.
+  const auto _held_guard = comp_generics::HoldValuesBack();
 
   // What the parameters settle is the function's, read with the
   // rest of its body's facts when it is generated.
@@ -461,6 +467,7 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using generate::common_types_precompiled::SELF_VAR;
+  AskTypes();
 
   // Perform conflict checking before standard semantic
   // analysis errors due to multiple possible prototypes.
@@ -476,11 +483,11 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
     : _Ctx->GetAstScope()->FindTypeSymbol(FromPtr(AstName(*_Ctx).get()))->LinkedScope;
 
   // Error if there are conflicts. This has to run here rather
-  // than in stage 5, because sup scopes are only attached once
-  // every module has finished stage 5, so a type's methods
-  // aren't reachable from its class scope until now. The
-  // conflicting overload is shown from its own scope: a
-  // "sup" block in another module puts it in another file.
+  // than with the types, because sup scopes are only attached
+  // once every block is filed, so a type's methods aren't
+  // reachable from its class scope until now. The conflicting
+  // overload is shown from its own scope: a "sup" block in
+  // another module puts it in another file.
   const auto [conflict, conflict_scope] = fn_signatures::CheckForConflictingOverload(
     *sm.CurrentScope, FromPtr(type_scope), *this, sm, meta);
   RaiseIf<SppFunctionPrototypeConflictError>(
@@ -905,6 +912,8 @@ auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
 
 auto spp::asts::FunctionPrototypeAst::AskSignature(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) const -> void {
+  AskTypes();
+
   // The "$" mock block's around it; none for one made to call a value through.
   auto *const block = _Scope != nullptr and _Scope->Parent != nullptr
     ? AstAs<SupPrototypeExtensionAst>(_Scope->Parent->AstNode)
@@ -1087,7 +1096,7 @@ auto spp::asts::FunctionPrototypeAst::_DeduceMockClsType() const -> Shared<TypeA
   // Extract the parameter types. A "self" parameter's type is a
   // bare "Self", its convention held apart, so it is put back.
   // "Self" stays as written: the mock's block reads it as its
-  // "sup" block's owner once scopes exist (its stage 5).
+  // "sup" block's owner once scopes exist ("_LoadHeader").
   auto param_types = FnParamGroup->Params
     | genex::views::transform([](auto &&x) -> Shared<TypeAst> {
       const auto self_param = x->template To<FunctionParameterSelfAst>();

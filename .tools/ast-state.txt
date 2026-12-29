@@ -61,6 +61,7 @@ FunctionPrototypeAst._Instance D
 FunctionPrototypeAst._LlvmFn D
 FunctionPrototypeAst._OwnerCtx D
 FunctionPrototypeAst._Scope X
+FunctionPrototypeAst._TypesPart G
 FunctionPrototypeAst._WrittenImpl O
 GenericArgumentAst.CompVal T
 GenericArgumentAst.ExpectedCompType T

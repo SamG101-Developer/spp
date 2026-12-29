@@ -360,9 +360,9 @@ namespace spp::analyse::utils::monomorphization {
   /// Create the scope of a generic substitution of a function,
   /// bound to the arguments whose identity is "args_id"
   /// ("Scope::ArgsIdOf"); the caller files it against the base
-  /// function.
+  /// function, whose own scope is "declared_in".
   static auto CreateGnFnScope(
-    Scope const &old_fun_scope, const TypeId args_id,
+    Scope const &old_fun_scope, Opt<Scope const&> declared_in, const TypeId args_id,
     ScopeManager const &sm, CompilerMetaData &meta)
     -> Unique<Scope>;
 
@@ -963,13 +963,19 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
 
 /// [CHECKED]
 auto spp::analyse::utils::monomorphization::CreateGnFnScope(
-  Scope const &old_fun_scope, const TypeId args_id,
+  Scope const &old_fun_scope, Opt<Scope const&> declared_in, const TypeId args_id,
   ScopeManager const &sm, CompilerMetaData &meta)
   -> Unique<Scope> {
   // Create the new scope for the generic instantiation of the
   // function's generic base (template) scope.
   auto new_fun_scope = CopyTemplateScope(old_fun_scope, 1uz, true);
   const auto new_fun_scope_ptr = new_fun_scope.get();
+
+  // A "sup" block's instance copied the function's scope when it was made,
+  // which can be before the parameters were declared in it.
+  if (declared_in.has_value() and ToPtr(declared_in) != old_fun_scope.Children[0].get()) {
+    new_fun_scope_ptr->Children[0]->InternalTable.DeepCopyFrom(declared_in->InternalTable);
+  }
 
   // Bind the generic parameters, against the instantiation
   // itself.
@@ -1521,6 +1527,9 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   const auto depth = EnforceFnInstantiationBounded(
     fn_proto, FromPtr(requested_by), id);
 
+  // What is copied from here on is worked out first.
+  fn_proto.AskTypes();
+
   // Clone the function prototype's signature (not body),
   // and detach the llvm slot (sets it to nullptr).
   spp::utils::stats::Bump(spp::utils::stats::Counter::FnInstancesMade);
@@ -1530,7 +1539,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
   new_fn_proto->DetachLlvmFnSlot();
 
   // Create the new function scope for the generic implementation.
-  auto new_fn_scope_owned = CreateGnFnScope(fn_scope, id, sm, meta);
+  auto new_fn_scope_owned = CreateGnFnScope(fn_scope, FromPtr(fn_proto.GetAstScope()), id, sm, meta);
   const auto new_fn_scope = new_fn_scope_owned.get();
   auto tm = sm.NewManagerAt(FromPtr(new_fn_scope));
   if (fn_proto.GetAstScope() != nullptr) { new_fn_proto->SetAstScope(*new_fn_scope->Children[0]); }

@@ -116,6 +116,8 @@ auto spp::analyse::utils::fn_signatures::SigTermsOf(
   FunctionPrototypeAst const &fn_a, Scope const &scope_a,
   FunctionPrototypeAst const &fn_b, Scope const &scope_b)
   -> Opt<SigTerms> {
+  fn_a.AskTypes();
+  fn_b.AskTypes();
   auto subst_a = GenericSubst();
   auto subst_b = GenericSubst();
 

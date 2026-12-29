@@ -85,6 +85,11 @@ namespace spp::analyse::utils::comp_generics {
   SPP_EXP_FUN auto SetCanReadValues(bool can_read) -> void;
   SPP_EXP_FUN auto CanReadValues() -> bool;
 
+  /// No value is worked out for as long as the result lives, as before one could
+  /// be: a type naming one is left pending ("IsPending"), and analysed again by
+  /// what comes after. For what working a value out can lead back to.
+  SPP_EXP_FUN SPP_ATTR_NODISCARD auto HoldValuesBack() -> spp::utils::functions::ScopedAssign<bool>;
+
   /// Whether calls are evaluated as they are keyed: once values can be read,
   /// but not while a key is only asked what it names ("IsOpen").
   SPP_EXP_FUN auto IsEvaluatingKeys() -> bool;

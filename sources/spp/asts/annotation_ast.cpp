@@ -166,6 +166,7 @@ auto spp::asts::AnnotationAst::ApplyAllIn(
     if (auto const *const annotations = AstAnnotations(*member); annotations != nullptr) {
       for (auto const &a : *annotations) { a->ApplyBuiltin(scope); }
     }
+    if (auto const *const fun = member->To<FunctionPrototypeAst>()) { fun->CheckOverloadVisibility(); }
     if (AstNameOrNull(*member) != nullptr) { ApplyAllIn(*member, scope); }
   }
 }

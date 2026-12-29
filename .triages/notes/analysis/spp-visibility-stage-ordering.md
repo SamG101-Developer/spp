@@ -1,7 +1,7 @@
 ---
 name: spp-visibility-stage-ordering
 description: "Every declaration's visibility is found in one walk after stage 2, before anything reads one; symbols point at their declaration; no deferred check"
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 A `!public` attribute read through a **destructuring function parameter** was reported as `private` (E83), while the
@@ -18,7 +18,8 @@ to which definition the walk reached first.
 **The fix, since 2026-12-28 (M.2):** `AnnotationAst::ApplyAllIn` walks every module once stage 2 has declared every name, and
 finds what each annotation names (`ApplyBuiltin`) and the visibility it gives. A `use` of an annotation is followed by the
 path it wrote, as imports are only linked in stage 3. A symbol gets `VisibilityFrom`, its declaration, when it is made, but
-for a function's mock, which reads its overloads' (stage 5). So a type's visibility is checked wherever it is read, from
+for a function's mock, which reads its overloads': the same walk
+checks they agree (`CheckOverloadVisibility`). So a type's visibility is checked wherever it is read, from
 stage 3 on. The deferred check (`_PendingVisibility`, bug 45) is gone.
 
 **The other builtins too (M.8a.3, 2026-12-28):** the same pass sets a function's fields (virtual, abstract, ffi, ..) and a
@@ -35,7 +36,5 @@ parameter; a "fix" that only makes the error go away has removed the check.
 Two-module cases live in `tests/codegen/check-visibility.sh` (gtests are one module; std has no private class). A nested type
 cannot be named in a signature at all (E100), so "protected" by subtype is never asked before `sup` blocks are attached.
 
-**Dead end:** moving `FnParamGroup->Stage7_AnalyseSemantics` from prototype Stage5 to Stage7 (which is where binding
-parameter names belongs, and it is the *only* call site) segfaults the compiler - something between Stage5 and Stage7
-needs the parameter symbols. Don't retry without finding that reader first. See [[spp-hasanalysed-conflation]] for the
-related order-dependence trap.
+**No longer a dead end (M.8c.1, 2026-12-29):** the parameters are not analysed in stage 5 any more, but when a signature is
+compared or copied; see [[function-types-are-asked-for]].

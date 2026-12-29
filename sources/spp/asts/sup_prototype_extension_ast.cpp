@@ -213,13 +213,6 @@ auto spp::asts::SupPrototypeExtensionAst::Stage3_GenTopLvlAliases(
 auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   _HeaderPart.Reach(sm, [&] { _LoadHeader(sm, meta); });
-
-  // A method's own parameters are read now, whether or not its function type
-  // waits for a value: its overloads' visibilities are compared here.
-  if (Name->IsCompilerGeneratedType()) {
-    const auto _scope_guard = sm.Enter(*this);
-    Impl->Stage5_LoadSupScopes(sm, meta);
-  }
 }
 
 auto spp::asts::SupPrototypeExtensionAst::AskHeader(
@@ -295,8 +288,8 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
       ERR_ARGS(*Name, *SuperCls));
   }
 
-  // Load the implementation. A "$" mock block's is loaded in stage 5.
-  if (not Name->IsCompilerGeneratedType()) { Impl->Stage5_LoadSupScopes(sm, meta); }
+  // Load the implementation: its methods' "$" mock blocks.
+  Impl->Stage5_LoadSupScopes(sm, meta);
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
