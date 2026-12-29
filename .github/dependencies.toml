@@ -188,18 +188,18 @@ cmake-flags-windows = ["-DMI_OVERRIDE=OFF"]
 [[library]]
 name = "json"
 repo = "https://github.com/nlohmann/json.git"
-commit = "f19ae72ba9be6d51f0c360915228bfd52077f114"
+commit = "8dce12d39a9e4b22425bb1d93ad19a9798c33a8e"
 cmake-flags = ["-DJSON_BuildTests=OFF"]
 
 [[library]]
 name = "tomlplusplus"
 repo = "https://github.com/marzer/tomlplusplus.git"
-commit = "a83e36dcb7efcd5490f4e4382a37c3417a07db41"
+commit = "129a8c192dcae4c51507cf6a7289faa78775b439"
 
 [[library]]
 name = "magic_enum"
 repo = "https://github.com/Neargye/magic_enum.git"
-commit = "7a60f52b98ce934520630a6612b2ae64f256d0eb"
+commit = "5014da5042c872e09eeaf035934cbf784081b650"
 cmake-flags = [
   "-DMAGIC_ENUM_OPT_BUILD_TESTS=OFF",
   "-DMAGIC_ENUM_OPT_BUILD_EXAMPLES=OFF",
@@ -208,7 +208,7 @@ cmake-flags = [
 [[library]]
 name = "semver"
 repo = "https://github.com/Neargye/semver.git"
-commit = "ec739f95c8db460cabf85f97c46660f05a3c1a91"
+commit = "59a0c56a332800e2ce7b2e1219470417db4215bc"
 cmake-flags = [
   "-DSEMVER_OPT_BUILD_TESTS=OFF",
   "-DSEMVER_OPT_BUILD_EXAMPLES=OFF",
@@ -226,7 +226,7 @@ cmake-flags = [
 [[library]]
 name = "beman.optional"
 repo = "https://github.com/bemanproject/optional.git"
-commit = "1023211ea4282024f8015ccb2cf9d796c002e790"
+commit = "d213e091a9d079370036cffa15fcfbb10c791521"
 cmake-flags = [
   "-DBEMAN_OPTIONAL_BUILD_TESTS=OFF",
   "-DBEMAN_OPTIONAL_BUILD_EXAMPLES=OFF",
@@ -236,7 +236,7 @@ cmake-flags = [
 [[library]]
 name = "beman.expected"
 repo = "https://github.com/bemanproject/expected.git"
-commit = "a07bc0675b5c298ec4444a72797ea2cffcc6d9eb"
+commit = "02024ba6f910a1d0f9a95a005e29bb66dd17effc"
 cmake-flags = [
   "-DBEMAN_EXPECTED_BUILD_TESTS=OFF",
   "-DBEMAN_EXPECTED_BUILD_EXAMPLES=OFF",
@@ -246,7 +246,7 @@ cmake-flags = [
 [[library]]
 name = "CLI11"
 repo = "https://github.com/CLIUtils/CLI11.git"
-commit = "f2012bb91b6352abc0e1c1167f46237c45e51b53"
+commit = "21141b5ec4c3b57555b84dbd7cd982f6053f5d45"
 cmake-flags = ["-DCLI11_BUILD_TESTS=OFF", "-DCLI11_BUILD_EXAMPLES=OFF"]
 
 [[library]]
@@ -272,4 +272,4 @@ commit = "9ad6bafe4d9fe9e2d588a3e620299b81ce8814c2"
 [[library]]
 name = "GenEx"
 repo = "https://github.com/SamG101-Developer/GenEx.git"
-commit = "fb508b99d1c7827d5b6e58642c9ef361e95352ec"
+commit = "f8d28ea383cad0ef896aa12187608ad5cf2cd002"
