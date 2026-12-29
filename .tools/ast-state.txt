@@ -68,7 +68,10 @@ GenericParameterAst.CompType D
 GenericParameterAst.CompTypeReadCache D
 GenericParameterAst.IsInherited D
 GenericParameterAst._CompConstraints D
+GenericParameterAst._DefaultPart G
+GenericParameterAst._HeaderPart G
 GenericParameterAst._ParamId D
+GenericParameterAst._Scope X
 IdentifierAst.Val K
 IdentifierAst._ForTok K
 IdentifierAst._NameId K

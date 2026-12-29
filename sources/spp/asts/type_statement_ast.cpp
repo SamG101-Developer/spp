@@ -217,11 +217,10 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
   }
 
   // Recursively discover the actual type being mapped to.
-  auto [mapped_old_type, attach_generics, tracking_scope, final_sym] = aliases::StatementTarget(
+  auto [mapped_old_type, attach_generics, final_sym] = aliases::StatementTarget(
     *this, _FromUseStatement, *sm.CurrentScope->Parent, sm, meta);
   _AliasSymbol->LinkTo(*final_sym);
   _AliasSymbol->Alias->Resolved = mapped_old_type;
-  _AliasSymbol->Alias->TrackingScope = tracking_scope;
 
   // Its names record what they mean here now, so the target reads the same from wherever it is read before this
   // statement's own resolution flattens it (an earlier declaration's stage 4 can instantiate the alias first).
@@ -256,8 +255,7 @@ auto spp::asts::TypeStatementAst::_ResolveParams(
   // An alias of a parameter has none of its own to resolve.
   auto const &alias = *_AliasSymbol->Alias;
   if (sm.CurrentScope->FindHeadSymbol(*alias.Resolved)->IsGn()) { return; }
-  auto tm = sm.NewManagerAt(FromPtr(alias.TrackingScope));
-  GnParamGroup->Stage4_ResolveDeclarations(alias.IsParamsFromTarget ? tm : sm, meta);
+  GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
 }
 
 auto spp::asts::TypeStatementAst::_LinkTarget(

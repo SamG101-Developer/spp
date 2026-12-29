@@ -637,10 +637,6 @@ SPP_EXP_CLS struct spp::analyse::scopes::AliasInfo {
   /// "type MyVec[T] = Vec[T]".
   Shared<GenericParameterGroupAst> Params;
 
-  /// The scope the final target was found in, which is where
-  /// an instantiation of this alias is attached.
-  Scope *TrackingScope = nullptr;
-
   /// The scope its target is written in, where every reader reads it ("TypeSymbol::AliasTarget",
   /// "TypeSymbol::AliasTargetId"): the statement's own scope, which declares its parameters, or for a copy made per
   /// instantiation of a generic block ("MakeSupInstance"), that instantiation's scope.

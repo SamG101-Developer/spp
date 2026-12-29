@@ -510,8 +510,8 @@ spp::analyse::errors::SppCompTimeConstantError::SppCompTimeConstantError(
   for (auto const *const site : asked_at) { AddCtxForErr(*site, "This is needed first"); }
   AddErr(expr, "This needs its own value to be worked out");
   AddFooter(
-    "A compile-time constant cannot depend on itself.",
-    "Give one of the constants or functions here a value that does not need the others.");
+    "What is worked out at compile time cannot depend on itself.",
+    "Give one of the constants, functions or defaults here a value that does not need the others.");
 }
 
 spp::analyse::errors::SppInvalidMutationError::SppInvalidMutationError(

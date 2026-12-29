@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.generic_parameter_ast;
+import spp.analyse.utils.on_demand;
 import spp.asts.ast;
 import spp.asts.ast_kind;
 import spp.asts.mixins.orderable_ast;
@@ -129,8 +130,18 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  /// A comp parameter's constraint atoms, split and keyed at
-  /// stage 4 ("VariableSymbol::CompConstraints"). Empty for none
+  /// Resolve the default where it is written, if it is not yet: asked for by
+  /// a use that leaves the argument out ("site"). One that needs itself
+  /// ("cls A[T = B]", "cls B[R = A]") is an error (E3).
+  auto AskDefault(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// Resolve a type parameter's constraints, or a comp parameter's type and
+  /// constraint, if they are not yet. Ones being resolved now are read as they
+  /// are so far.
+  auto AskHeader(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// A comp parameter's constraint atoms, split and keyed with
+  /// its header ("VariableSymbol::CompConstraints"). Empty for none
   /// and for a type parameter.
   SPP_ATTR_NODISCARD auto GetCompConstraints() const -> Vec<analyse::scopes::CompConstraintAtom> const&;
 
@@ -143,9 +154,13 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   SPP_ATTR_NODISCARD auto ParamId() const -> std::uint64_t { return *_ParamId; }
 
 private:
+  /// What "AskDefault" and "AskHeader" run, in the declaring scope.
+  auto _AnalyseDefault(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  auto _AnalyseHeader(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   /// Analyse a comp parameter's constraint, in the scope its group
   /// declares every parameter in: a Bool (E36) of compile-time parts
-  /// only (E3). Its atoms were split at stage 4, as uses need them
+  /// only (E3). Its atoms were split with its header, as uses need them
   /// before this runs.
   auto _AnalyseCompConstraint(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
@@ -157,9 +172,15 @@ private:
   Shared<std::uint64_t> _ParamId = MakeShared<std::uint64_t>(0);
 
   /// The constraint's atoms, shared as "_ParamId" is: every copy's
-  /// symbol holds this list, filled once stage 4 resolves the
-  /// declaration.
+  /// symbol holds this list, filled once the header is resolved.
   Shared<Vec<analyse::scopes::CompConstraintAtom>> _CompConstraints;
+
+  /// Where the parameter was first declared: a "use" of a class declares the
+  /// class's parameters again, in a scope of its own.
+  analyse::scopes::Scope *_Scope = nullptr;
+
+  analyse::utils::on_demand::DeclPart _DefaultPart;
+  analyse::utils::on_demand::DeclPart _HeaderPart;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::GenericParameterAst)

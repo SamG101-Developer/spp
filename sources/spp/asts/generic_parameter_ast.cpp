@@ -19,6 +19,7 @@ import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_compare;
@@ -31,6 +32,7 @@ import spp.asts.expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
 import spp.asts.function_prototype_ast;
+import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.generic_parameter_group_ast;
 import spp.asts.generic_parameter_type_constraints_ast;
@@ -71,6 +73,7 @@ use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -86,6 +89,29 @@ namespace spp::asts {
   /// not "cmp". Null when every part is one.
   static auto FindRuntimePart(
     ExpressionAst const &expr, Scope const &scope, CompilerMetaData const &meta) -> Ast const*;
+
+  /// Link each "type" alias a default names, as its target can leave out an
+  /// argument that this default is needed for. One being linked now is what
+  /// asked for the default, so needs itself (E3).
+  static auto LinkAliasesIn(
+    TypeAst const &type, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+}
+
+auto spp::asts::LinkAliasesIn(
+  TypeAst const &type, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  IMPORT_UTILS;
+
+  // Looked up whole, so a namespace before the name is where it is found.
+  auto const *const sym = sm.CurrentScope->FindHeadSymbol(type);
+  if (sym != nullptr and sym->Alias != nullptr and sym->Alias->Stmt != nullptr and not sym->Alias->IsFromUseStmt) {
+    RaiseIf<SppCompTimeConstantError>(sym->Alias->Stmt->IsLinking(), ERR_ARGS(type, Vec<Ast const*>()));
+    sym->Alias->Stmt->AskTarget(*sym, type, sm, meta);
+  }
+  auto const *const part = type.LastTypePart();
+  if (part == nullptr) { return; }
+  for (auto const &arg : part->GnArgGroup->Args) {
+    if (arg->IsTypeArg()) { LinkAliasesIn(*arg->TypeVal, sm, meta); }
+  }
 }
 
 auto spp::asts::AtomsOf(
@@ -240,6 +266,12 @@ auto spp::asts::GenericParameterAst::Clone() const -> Unique<Ast> {
   ast->IsInherited = IsInherited;
   ast->_ParamId = _ParamId;
   ast->_CompConstraints = _CompConstraints;
+
+  // What is resolved is resolved in the copy, and the rest is still to be,
+  // where the names were written.
+  ast->_Scope = _Scope;
+  if (_DefaultPart.IsDone()) { ast->_DefaultPart = _DefaultPart; }
+  if (_HeaderPart.IsDone()) { ast->_HeaderPart = _HeaderPart; }
   return ast;
 }
 
@@ -278,6 +310,8 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
   ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   using utils::Visibility;
+
+  if (_Scope == nullptr) { _Scope = sm.CurrentScope; }
 
   // An inherited parameter names its "sup" block's symbol; a
   // copy here would shadow it.
@@ -336,17 +370,53 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::GenericParameterAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  // A "use" of a class reaches the class's own parameters, which can be what
+  // is being resolved.
+  auto tm = sm.NewManagerAt(FromPtr(_Scope));
+  if (not _DefaultPart.IsRunning()) { _DefaultPart.Reach(sm, [&] { _AnalyseDefault(tm, meta); }); }
+  if (not _HeaderPart.IsRunning()) { _HeaderPart.Reach(sm, [&] { _AnalyseHeader(tm, meta); }); }
+}
+
+auto spp::asts::GenericParameterAst::AskDefault(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // Names a "use" brings in are not all there before.
+  if (meta.CurrentStage < CompilerStage::kResolveDeclarations) { return; }
+  _DefaultPart.Ask(
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kResolveDeclarations,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefault(own_sm, own_meta); });
+}
+
+auto spp::asts::GenericParameterAst::AskHeader(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (_HeaderPart.IsRunning() or meta.CurrentStage < CompilerStage::kResolveDeclarations) { return; }
+  _HeaderPart.Ask(
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kResolveDeclarations,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseHeader(own_sm, own_meta); });
+}
+
+auto spp::asts::GenericParameterAst::_AnalyseDefault(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // An optional type parameter analyses its default where it
-  // is written and records what it means there
-  // ("type_resolution::StampTypeParts"), as it is read from
-  // wherever the parameter is bound.
+  // A default records what it means where it is written, as it
+  // is read from wherever the parameter is bound: a type's
+  // parts, or the comp generics a value names.
+  if (TypeDefault != nullptr) {
+    LinkAliasesIn(*TypeDefault, sm, meta);
+    TypeDefault->Stage7_AnalyseSemantics(sm, meta);
+    type_resolution::StampTypeParts(*TypeDefault, *sm.CurrentScope);
+  }
+  if (CompDefault != nullptr) { type_resolution::StampCompParts(*CompDefault, *sm.CurrentScope); }
+}
+
+auto spp::asts::GenericParameterAst::_AnalyseHeader(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+
+  // The parameter's symbol holds the same constraint nodes, so
+  // has what they are recorded as here.
   if (IsTypeParam()) {
-    if (IsOptional()) {
-      TypeDefault->Stage7_AnalyseSemantics(sm, meta);
-      type_resolution::StampTypeParts(*TypeDefault, *sm.CurrentScope);
-    }
+    TypeConstraints->Stage4_ResolveDeclarations(sm, meta);
     return;
   }
 
@@ -360,13 +430,8 @@ auto spp::asts::GenericParameterAst::Stage4_ResolveDeclarations(
   //  in std) - GenericParameterCompGenericClass.test_valid_comp_parameter_typed_by_the_class_generic.
   CompType.Resolve(sm, meta);
 
-  // The default records the comp generics it names where it
-  // is written, as a type default records its parts: it is
-  // read from wherever the parameter is bound.
-  if (CompDefault != nullptr) { type_resolution::StampCompParts(*CompDefault, *sm.CurrentScope); }
-
-  // So does the constraint, which is split into its atoms here,
-  // each keyed where the group declares its parameters: a use can
+  // The constraint records what it names, as a default does,
+  // and is split into its atoms here, each keyed where the group declares its parameters: a use can
   // be checked from the attachment of "sup" scopes on, before the
   // declaration's own stage 7 analyses it. An inherited copy names
   // its block's parameter, whose own declaration splits it. A

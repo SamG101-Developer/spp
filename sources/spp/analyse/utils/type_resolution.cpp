@@ -12,6 +12,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.generic_inference;
+import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_predicates;
 import spp.asts.ast;
@@ -353,6 +354,8 @@ auto spp::analyse::utils::type_resolution::RecordedArgsFor(
       out.emplace_back(GenericArgumentAst::NewType(param->Name, std::move(type)));
     }
     else {
+      // Keying one can come back to it ("cls A[T, cmp n: A[T] = A[T]()]").
+      const auto _depth = monomorphization::InstantiationDepth(*param->Name);
       out.emplace_back(GenericArgumentAst::NewComp(
         param->Name, ReadCompDefault(*param, std::move(bindings), decl_scope, scope)));
     }

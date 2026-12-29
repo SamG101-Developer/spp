@@ -20,11 +20,10 @@ use_alias(spp::asts::meta, CompilerMetaData);
 namespace spp::analyse::utils::aliases {
   /// The result of resolving a type alias, moving through multiple aliasing
   /// definitions, until a class type is reached. Include generics that need to
-  /// be attached, and scope+symbol trackers.
+  /// be attached, and the symbol of that class.
   SPP_EXP_CLS struct AliasTarget {
     Shared<TypeAst> DirectTarget;
     Shared<GenericParameterGroupAst> AttachGenerics;
-    Scope* TrackingScope;
     TypeSymbol* ResolvedSym;
   };
 

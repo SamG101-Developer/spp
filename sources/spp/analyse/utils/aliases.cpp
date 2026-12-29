@@ -98,7 +98,7 @@ auto spp::analyse::utils::aliases::StatementTarget(
     const auto generic_params = old_sym->Type->GnParamGroup;
     old_type = old_type->WithGns(
       GenericArgumentGroupAst::FromParams(*generic_params));
-    return {old_type, generic_params, old_sym->LinkedScope, old_sym};
+    return {old_type, generic_params, old_sym};
   }
 
   // Shift through the "use" (not "type") aliases using "UseTarget", until a non
@@ -142,7 +142,6 @@ auto spp::analyse::utils::aliases::StatementTarget(
   return {
     .DirectTarget = old_type,
     .AttachGenerics = attach,
-    .TrackingScope = final_sym->ScopeDefinedIn,
     .ResolvedSym = final_sym
   };
 }

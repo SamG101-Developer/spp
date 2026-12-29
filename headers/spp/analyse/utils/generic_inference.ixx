@@ -164,10 +164,12 @@ private:
   auto _Match(TypeAst const &source, TypeAst const &target) const -> GenericSubst;
   auto _MatchIds(TypeId given, TypeId declared) const -> GenericSubst;
   auto _SeedFromOwner() -> void;
-  auto _ReadCompValues() -> bool;
+  auto _ReadCompValues(
+    Ast const &owner) -> bool;
   auto _ReadConstraints() -> bool;
   auto _SelfForDefault(bool as_value) const -> Shared<TypeAst>;
-  auto _ApplyDefaults() -> void;
+  auto _ApplyDefaults(
+    Ast const &owner) -> void;
   auto _EnforceNoConflicts() const -> void;
   auto _EnforceAllInferred(Ast const &owner) const -> void;
   auto _CrossSubstitute() -> void;

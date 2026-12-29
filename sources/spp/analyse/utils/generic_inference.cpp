@@ -14,6 +14,7 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.marker_sups;
+import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
@@ -72,7 +73,6 @@ namespace spp::analyse::utils::generic_inference {
   static auto EnforceGnArgNamesKnown(
     Vec<GenericParameterAst*> const &params, Vec<GenericArgumentAst*> const &args) -> void;
 
-
   /// Name the positional arguments of one kind after the
   /// parameters they bind ("type_resolution::ParamsBoundByArgs";
   /// "NameTypeArgs", "NameCompArgs"): each is copied under
@@ -111,6 +111,28 @@ namespace spp::analyse::utils::generic_inference {
   /// ("PackInfo"), not the open tuple it is as a whole.
   static auto CompElementType(
     ExpressionAst &elem, ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst>;
+
+  /// The solved arguments, by identity ("GenericSolver::SolvedArgsId"), being
+  /// checked against their constraints now.
+  static auto ArgsBeingChecked = Set<scopes::TypeId>();
+
+  namespace {
+    /// Marks the arguments "id" as being checked, unless they are already.
+    struct CheckingArgs {
+      scopes::TypeId Id;
+      bool IsNested;
+
+      explicit CheckingArgs(const scopes::TypeId id) :
+        Id(id), IsNested(id != nullptr and not ArgsBeingChecked.insert(id).second) {
+      }
+
+      CheckingArgs(CheckingArgs const &) = delete;
+
+      ~CheckingArgs() {
+        if (Id != nullptr and not IsNested) { ArgsBeingChecked.erase(Id); }
+      }
+    };
+  }
 }
 
 /// [CHECKED]
@@ -366,7 +388,7 @@ struct spp::analyse::utils::generic_inference::GenericSolver::_CompVal {
 struct spp::analyse::utils::generic_inference::GenericSolver::_Entry {
   /// The parameter, or @c nullptr for a given name that is not
   /// one ("Self", or a parameter of another declaration).
-  GenericParameterAst const *Param;
+  GenericParameterAst *Param;
 
   /// The parameter's identity ("ParamId"), which is what a name
   /// is found by; 0 for a name that is no parameter, or one not
@@ -793,7 +815,8 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_SeedFromOwner() -> 
   }
 }
 
-auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() -> bool {
+auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues(
+  Ast const &owner) -> bool {
   // Comp-to-type inference: a comp argument's value has a type, which binds the type parameters its parameter's
   // declared type names ("A[n=1_uz]" for "[T, cmp n: T]" binds "T" to "USize"). Only fills what nothing else has
   // bound, so a comp value of the wrong type is still reported against its parameter ("_CheckCompArgTypes"), not as a
@@ -809,6 +832,8 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues() ->
     if (not entry->IsCompParam() or entry->CompVals.empty() or entry->IsCompValueRead) { continue; }
     auto const &val = entry->CompVals[0];
     if (val.IsUntyped or (not val.IsPack and val.Val->To<TypeAst>() != nullptr)) { continue; }
+
+    entry->Param->AskHeader(owner, sm, meta);
 
     // Only a parameter whose declared type names a type parameter has anything to infer from its value ("cmp n: T");
     // one of a closed type ("cmp n: USize") is not read, so a value that cannot be typed yet ("Self::n", before the
@@ -867,6 +892,9 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadConstraints() -
       ? scope.TypeIdOfSymbol(*concrete_sym)
       : nullptr;
 
+    // Read by name, not asked for ("GenericParameterAst::AskHeader"): naming a
+    // type needs its parameters' defaults, never their constraints, so classes
+    // can be named in each other's.
     for (auto const &constraint : entry->Param->TypeConstraints->Constraints) {
       // A constraint that does not key binds nothing and matches nothing; it is reported by "_CheckTypeArgConstraints".
       // "Self" left in it is a default's ("Ret=Self" of "Add[T]"): the implementer, the type checked.
@@ -914,7 +942,8 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_SelfForDefault(
   return self_type != nullptr and not self_type->IsSelfType() ? self_type : nullptr;
 }
 
-auto spp::analyse::utils::generic_inference::GenericSolver::_ApplyDefaults() -> void {
+auto spp::analyse::utils::generic_inference::GenericSolver::_ApplyDefaults(
+  Ast const &owner) -> void {
   // An optional parameter nothing has bound takes its default, and a pack nothing has bound is empty. A default is
   // written in the declaration's own terms: it is read in
   // the use site's, with everything bound, by "_CrossSubstitute". A type default is keyed where it is written ("Self"
@@ -922,6 +951,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ApplyDefaults() -> 
   // default is read from its written form ("GenericParameterAst::CompDefault").
   for (auto const &entry : _Entries) {
     if (entry->Param == nullptr or entry->IsBound()) { continue; }
+    if (entry->Param->IsOptional()) { entry->Param->AskDefault(owner, *_Sm, *_Meta); }
     if (entry->IsTypeParam() and entry->Param->IsOptional()) {
       auto def_type = AstCloneShared(entry->Param->TypeDefault);
       auto def_id = scopes::TypeId(nullptr);
@@ -1026,6 +1056,10 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
       self_type = _SelfForDefault(true);
     }
     if (self_type != nullptr) { scopes::BindSelf(bindings, *self_type, *sm.CurrentScope); }
+
+    // One that leaves itself out again ("cmp fun f[cmp n: U32 = f()]()")
+    // never ends, and may name no type to be stopped at.
+    const auto _depth = monomorphization::InstantiationDepth(*entry->Param->Name);
     auto comp = type_resolution::ReadCompDefault(*entry->Param, std::move(bindings), *_OwnerScope, *sm.CurrentScope);
     if (auto folded = sm.CurrentScope->FoldedCompAstOf(*comp); folded != nullptr) {
       comp = std::move(folded);
@@ -1044,6 +1078,14 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckTypeArgConstra
   // Check each type argument against its parameter's constraints, read with every binding substituted in. A pack's
   // constraints hold for each of its elements: each shown as given, else read back from its identity, pointed at what
   // it was inferred from.
+  if (not genex::any_of(_Entries, [](auto const &entry) {
+    return entry->IsTypeParam() and not entry->Param->TypeConstraints->Constraints.empty();
+  })) { return; }
+
+  // A constraint can name what these arguments make ("cls A[T: B[I]]", "cls B[Q: A[I]]"), which checks them again.
+  // They hold there: the check already running is what decides.
+  const auto checking = CheckingArgs(SolvedArgsId());
+  if (checking.IsNested) { return; }
   for (auto const &entry : _Entries) {
     if (not entry->IsTypeParam() or entry->TypeVals.empty() or entry->TypeVals[0].Id == nullptr) { continue; }
     if (entry->Param->TypeConstraints->Constraints.empty()) { continue; }
@@ -1145,12 +1187,12 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Solve(
 
   // Comp values' types and the constraints feed each other, so both run until neither binds anything new.
   while (true) {
-    const auto from_comps = _ReadCompValues();
+    const auto from_comps = _ReadCompValues(owner);
     const auto from_constraints = _ReadConstraints();
     if (not from_comps and not from_constraints) { break; }
   }
 
-  _ApplyDefaults();
+  _ApplyDefaults(owner);
   _EnforceNoConflicts();
   _EnforceAllInferred(owner);
   _CrossSubstitute();
@@ -1301,6 +1343,7 @@ auto spp::analyse::utils::generic_inference::NameGnArgsIn(
   // written (most calls), there is nothing to name.
   auto *const named = &group;
   if (named->Args.empty()) { return; }
+  for (auto *const param : p_group.GetCompParams()) { param->AskHeader(owner, sm, meta); }
   if (params_scope.has_value()) { comp_generics::ExpectCompParamTypes(*named, p_group, *params_scope); }
 
   // The two kinds are named separately, as a type and a comp

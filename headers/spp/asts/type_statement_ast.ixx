@@ -96,6 +96,10 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
   auto AskTarget(
     TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
+  /// Whether the target is being analysed now: what asks for it then is part
+  /// of it.
+  SPP_ATTR_NODISCARD auto IsLinking() const -> bool { return _LinkPart.IsRunning(); }
+
 private:
   bool _FromUseStatement;
   Shared<TypeSymbol> _AliasSymbol;

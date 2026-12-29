@@ -157,3 +157,122 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun need[T: PB](t: T) -> Void { }
   fun f() -> Void { need(Pair[Bool, Bool](a=true, b=true)) }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_invalid_defaults_need_each_other,
+  SppCompTimeConstantError, R"(
+  cls Ma[T = Mb] { }
+  cls Mb[R = Ma] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_invalid_default_needs_itself,
+  SppCompTimeConstantError, R"(
+  cls Ma[T = Ma] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_invalid_defaults_need_each_other_through_three,
+  SppCompTimeConstantError, R"(
+  cls Ma[T = Mb] { }
+  cls Mb[R = Mc] { }
+  cls Mc[Q = Ma] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_invalid_defaults_need_each_other_through_an_alias,
+  SppCompTimeConstantError, R"(
+  type X = Mb
+  cls Ma[T = X] { }
+  cls Mb[R = Ma] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_valid_default_names_its_class_with_the_argument_given, R"(
+  cls Node[T = Node[U8]] { }
+  fun f(a: Node) -> Void { }
+  fun g() -> Void { f(Node()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_valid_defaults_name_each_other_with_the_arguments_given, R"(
+  cls Ma[T = Mb[U8]] { }
+  cls Mb[R = Ma[U8]] { }
+  fun f(a: Ma, b: Mb) -> Void { }
+  fun g() -> Void { f(Ma(), Mb()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_invalid_defaults_need_each_other_through_an_alias_below,
+  SppCompTimeConstantError, R"(
+  cls Ma[T = X] { }
+  cls Mb[R = Ma] { }
+  type X = Mb
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_invalid_defaults_need_each_other_through_an_alias_argument,
+  SppCompTimeConstantError, R"(
+  type X = Mb
+  cls Ma[T = Vec[X]] { }
+  cls Mb[R = Ma] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_valid_default_names_an_alias_with_the_argument_given, R"(
+  type X = Mb[U32]
+  cls Ma[T = X] { }
+  cls Mb[R = Ma] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_valid_constraint_names_a_class_whose_default_names_it, R"(
+  cls Mb[Q: Foo] { }
+  cls Ma[T = Mb[I]] { }
+  cls Foo[D = Ma] { }
+  cls I { }
+  sup I ext Foo { }
+)");
+
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_valid_constraints_name_each_others_classes, R"(
+  cls Ma[T: Mb[U32]] { }
+  cls Mb[Q: Ma[I]] { }
+  cls I { }
+  sup I ext Mb[U32] { }
+  sup U32 ext Ma[I] { }
+  fun g() -> Void { let a = Ma[I]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_valid_constraint_names_a_class_whose_default_names_it_below, R"(
+  cls Foo[D = Ma] { }
+  cls Ma[T = Mb[I]] { }
+  cls Mb[Q: Foo] { }
+  cls I { }
+  sup I ext Foo { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterTypeDefaultOnAsk,
+  test_invalid_constraints_name_each_others_classes_and_one_is_not_met,
+  SppGenericConstraintError, R"(
+  cls Ma[T: Mb[U32]] { }
+  cls Mb[Q: Ma[I]] { }
+  cls I { }
+  sup I ext Mb[U32] { }
+  fun g() -> Void { let a = Ma[I]() }
+)");

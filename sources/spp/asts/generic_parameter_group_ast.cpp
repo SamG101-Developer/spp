@@ -170,18 +170,10 @@ auto spp::asts::GenericParameterGroupAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::GenericParameterGroupAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Run the type qualifier steps on each parameter in the group.
-  for (auto const &p : Params) { p->Stage4_ResolveDeclarations(sm, meta); }
-
-  // Do the constraints after all the parameters are qualified.
-  // This is because of external generic symbols using unqualified
-  // types when analysing generically substituted constraint types.
-  // An inherited parameter's constraints were copied from its "sup"
-  // block before they were qualified there, so they are qualified
-  // here too.
-  // The parameter's symbol holds the same nodes, so has what they are
-  // recorded as here.
-  for (auto const &p : GetTypeParams()) { p->TypeConstraints->Stage4_ResolveDeclarations(sm, meta); }
+  // The comp parameters first: a default or a constraint can name one as an
+  // argument ("T: Sized[n]"), which reads its type.
+  for (auto *const p : GetCompParams()) { p->Stage4_ResolveDeclarations(sm, meta); }
+  for (auto *const p : GetTypeParams()) { p->Stage4_ResolveDeclarations(sm, meta); }
 }
 
 auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
