@@ -705,3 +705,63 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   !extends[Copy]()
   fun g() -> Void { }
 )");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinPublic,
+  test_invalid_usage_on_ext_cmp,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A { }
+  sup A {
+    !public cmp n: U32 = 1_u32
+  }
+
+  cls B { }
+  sup B ext A {
+    !public cmp n: U32 = 2_u32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinPublic,
+  test_invalid_usage_on_ext_type,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A { }
+  sup A {
+    !public type T = U32
+  }
+
+  cls B { }
+  sup B ext A {
+    !public type T = U32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinPrivate,
+  test_invalid_usage_on_ext_cmp,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A { }
+  sup A {
+    !public cmp n: U32 = 1_u32
+  }
+
+  cls B { }
+  sup B ext A {
+    !private cmp n: U32 = 2_u32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  AnnotationAst_BuiltinPrivate,
+  test_invalid_usage_on_ext_type,
+  SppCalledAnnotationAppliedToInvalidAstError, R"(
+  cls A { }
+  sup A {
+    !public type T = U32
+  }
+
+  cls B { }
+  sup B ext A {
+    !private type T = U32
+  }
+)");

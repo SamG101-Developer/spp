@@ -169,6 +169,18 @@ namespace spp::analyse::scopes {
   /// or "use" chain, whose cycle is rejected where it is declared but can be followed before then.
   template <typename S, typename Next>
   static auto FollowChain(S *start, Next &&next) -> S*;
+
+  /// The super class's scope, if "scope" is an extension block's: what is
+  /// declared there overrides one of its members. Null for any other scope.
+  static auto SuperScopeOverriddenIn(Scope const *scope) -> Scope const*;
+}
+
+auto spp::analyse::scopes::SuperScopeOverriddenIn(
+  Scope const *const scope) -> Scope const* {
+  auto const *const ext = scope != nullptr ? asts::AstAs<SupPrototypeExtensionAst>(scope->AstNode) : nullptr;
+  if (ext == nullptr or ext->Name->IsCompilerGeneratedType()) { return nullptr; }
+  auto const *const super = scope->FindTypeSymbol(FromPtr(ext->SuperCls.get()));
+  return super != nullptr ? super->LinkedScope : nullptr;
 }
 
 auto spp::analyse::scopes::NextTypeSymbolSerial() -> std::uint64_t {
@@ -1445,15 +1457,24 @@ auto spp::analyse::scopes::TypeSymbol::InvalidateFqNameCache() const -> void {
 /// [CHECKED]
 auto spp::analyse::scopes::VariableSymbol::GetVisibility() const
   -> asts::utils::Visibility {
-  return VisibilityFrom != nullptr
-    ? VisibilityFrom->Visibility.first
-    : VisibilityFallback;
+  if (VisibilityFrom == nullptr) { return VisibilityFallback; }
+  if (auto const *const super = SuperScopeOverriddenIn(ScopeDefinedIn); super != nullptr) {
+    auto const *const base = super->FindVarSymbol(FromPtr(Name.get()), true);
+    if (base != nullptr and base != this) { return base->GetVisibility(); }
+  }
+  return VisibilityFrom->Visibility.first;
 }
 
 /// [CHECKED]
 auto spp::analyse::scopes::TypeSymbol::GetVisibility() const
   -> asts::utils::Visibility {
-  if (VisibilityFrom != nullptr) { return VisibilityFrom->Visibility.first; }
+  if (VisibilityFrom != nullptr) {
+    if (auto const *const super = SuperScopeOverriddenIn(ScopeDefinedIn); super != nullptr) {
+      auto const *const base = super->FindTypeSymbol(FromPtr(Name.get()), true);
+      if (base != nullptr and base != this) { return base->GetVisibility(); }
+    }
+    return VisibilityFrom->Visibility.first;
+  }
   return InstanceOf != nullptr
     ? InstanceOf->GetVisibility()
     : VisibilityFallback;

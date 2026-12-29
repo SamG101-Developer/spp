@@ -1139,7 +1139,8 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
     // One with no identity can hold a value this very call is working out:
     // that value depends on itself.
     RaiseIf<errors::SppCompTimeConstantError>(
-      p_sig == nullptr and fn_scope.PartialTypeIdOf(*param->Type.Get())->HasUnevaluated, ERR_ARGS(fn_call));
+      p_sig == nullptr and fn_scope.PartialTypeIdOf(*param->Type.Get())->HasUnevaluated,
+      ERR_ARGS(*param->Type.Written, Vec<Ast const*>{&fn_call}));
 
     // The parameter's type as shown, built only where one is wanted: an error, and a variadic parameter's tuple. A
     // variadic parameter's element type is read as written, with "Self" what the call decided.

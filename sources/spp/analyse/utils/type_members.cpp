@@ -15,6 +15,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_compare;
@@ -450,24 +451,29 @@ auto spp::analyse::utils::type_members::GetUnimplementedAbstractMethods(
   return remember(std::move(unimplemented));
 }
 
-auto spp::analyse::utils::type_members::IsLeftUnimplementedByAnError(
-  Scope const &type_scope,
-  FunctionPrototypeAst const &abs_fn)
-  -> bool {
-  // Only a recovering compile carries on past a failed block,
-  // so only it reaches a use of the type the block left abstract.
-  // A block's instances share its ast, which is what the failure
-  // was recorded against.
-  if (not errors::diagnostic_sink::IsEnabled()) { return false; }
-  for (auto const *sup_scope : type_scope.GetSupScopes()) {
+auto spp::analyse::utils::type_members::HasBadOverride(
+  Scope const &type_scope) -> bool {
+  // A block's instances share its ast, which is what was checked.
+  return genex::any_of(type_scope.GetSupScopes(), [](Scope const *sup_scope) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
-    if (ext == nullptr or not errors::diagnostic_sink::IsPoisoned(*ext)) { continue; }
-    for (const auto member : AstBody(FromPtr(sup_scope->AstNode))) {
-      const auto fn = SupMemberAsMethod(*member);
-      if (fn != nullptr and *fn->Name == *abs_fn.Name) { return true; }
+    return ext != nullptr and ext->HasBadMembers();
+  });
+}
+
+auto spp::analyse::utils::type_members::AskOverrides(
+  Scope const &type_scope) -> void {
+  namespace sink = errors::diagnostic_sink;
+  const auto tree = on_demand::TreeToAsk();
+  if (not tree.has_value()) { return; }
+  for (auto const *const sup_scope : type_scope.GetSupScopes()) {
+    const auto ext = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
+    if (ext == nullptr) { continue; }
+    try { ext->AskMembers(ScopeManager(*tree), CompilerMetaData()); }
+    catch (errors::SemanticError const &error) {
+      if (not sink::IsEnabled()) { throw; }
+      sink::Report(error, *ext);
     }
   }
-  return false;
 }
 
 auto spp::analyse::utils::type_members::AttrIndicesOf(

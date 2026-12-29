@@ -154,15 +154,4 @@ auto spp::asts::ModuleImplementationAst::Stage11_CodeGen(
   return nullptr;
 }
 
-auto spp::asts::ModuleImplementationAst::CheckExtensionMembers(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Check the members of each extension block against its super
-  // class.
-  for (auto const &member : Members) {
-    if (const auto ext = member->To<SupPrototypeExtensionAst>()) {
-      CheckMember(*member, [&](auto *) { ext->CheckExtensionMembers(sm, meta); });
-    }
-  }
-}
-
 SPP_MOD_END

@@ -110,6 +110,7 @@ PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfFold U
 PostfixExpressionOperatorStaticMemberAccessAst._IsWrittenOnSelf U
 StringLiteralAst._Type T
 SupPrototypeExtensionAst._HeaderPart G
+SupPrototypeExtensionAst._MembersPart G
 SupPrototypeExtensionAst._Scope X
 SupPrototypeExtensionAst._SignaturePart G
 SupPrototypeFunctionsAst._HeaderPart G

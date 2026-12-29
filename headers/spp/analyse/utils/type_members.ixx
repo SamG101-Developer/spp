@@ -106,13 +106,15 @@ namespace spp::analyse::utils::type_members {
   SPP_EXP_FUN auto GetUnimplementedAbstractMethods(
     Scope const &type_scope) -> Vec<FunctionPrototypeAst const*>;
 
-  /// Whether the abstract method "abs_fn", unimplemented on the
-  /// type, is left so by an error already reported: a recovering
-  /// compile skips an extension block that failed, so a method it
-  /// declares to implement "abs_fn" is missing because of that
-  /// error, and a use of the type is not a second one.
-  SPP_EXP_FUN auto IsLeftUnimplementedByAnError(
-    Scope const &type_scope, FunctionPrototypeAst const &abs_fn) -> bool;
+  /// Whether an extension block over the type has a member that overrides
+  /// nothing. Only a recovering compile carries on past that error, and then a
+  /// method the type leaves unimplemented is its consequence, not a second one.
+  SPP_EXP_FUN auto HasBadOverride(Scope const &type_scope) -> bool;
+
+  /// Check the members of every extension block over a type about to be
+  /// reported as abstract, so one overriding nothing is reported instead. A
+  /// recovering compile reports it against its block, and carries on.
+  SPP_EXP_FUN auto AskOverrides(Scope const &type_scope) -> void;
 
   /// Get the index of a field on its type, so that LLVM
   /// can determine which slot to push data into. Takes into

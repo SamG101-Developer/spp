@@ -392,3 +392,79 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     fun f(&self, (a, b, c): (S32, S32, S32)) -> S32 { ret a }
   }
 )");
+
+// The type is used by a value in a "sup" header, before any block's members are
+// checked: the bad override is reported, not the abstract type it leaves.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverrides,
+  test_invalid_misnamed_override_of_a_type_a_sup_header_uses,
+  SppSuperimpositionExtensionMethodInvalidError, R"(
+  cls A { }
+  sup A {
+    !abstract_method
+    !public
+    cmp fun k(&self) -> U32 { }
+  }
+
+  cls B { }
+  sup B ext A {
+    cmp fun j(&self) -> U32 { ret 4_u32 }
+  }
+
+  cmp fun n() -> U32 {
+    let b = B()
+    ret b.k()
+  }
+
+  cls C[T, cmp n: U32] { a: T }
+  sup C[U32, n()] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestOverrides,
+  test_invalid_override_with_another_signature_of_a_type_a_sup_header_uses,
+  SppSuperimpositionExtensionMethodInvalidError, R"(
+  cls A { }
+  sup A {
+    !abstract_method
+    !public
+    cmp fun k(&self) -> U32 { }
+  }
+
+  cls B { }
+  sup B ext A {
+    cmp fun k(&self, a: U32) -> U32 { ret a }
+  }
+
+  cmp fun n() -> U32 {
+    let b = B()
+    ret b.k()
+  }
+
+  cls C[T, cmp n: U32] { a: T }
+  sup C[U32, n()] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestOverrides,
+  test_valid_override_of_a_type_a_sup_header_uses, R"(
+  cls A { }
+  sup A {
+    !abstract_method
+    !public
+    cmp fun k(&self) -> U32 { }
+  }
+
+  cls B { }
+  sup B ext A {
+    cmp fun k(&self) -> U32 { ret 4_u32 }
+  }
+
+  cmp fun n() -> U32 {
+    let b = B()
+    ret b.k()
+  }
+
+  cls C[T, cmp n: U32] { a: T }
+  sup C[U32, n()] { }
+)");

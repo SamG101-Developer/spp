@@ -29,6 +29,11 @@ stage 7.
 A generic parameter is never checked: bound in an instance it is its argument, which would be judged from the template's
 module.
 
+**What an `ext` block declares has its super class's visibility** (methods, `cmp` and `type` alike): `GetVisibility` reads
+the super class's member of that name (`SuperScopeOverriddenIn` in `symbols.cpp`), so nothing is copied and there is no
+order to get wrong. A visibility annotation there is E81, as std's `Annotation::mod` leaves out `ext_method`, `ext_type` and
+`ext_constant`.
+
 **How to apply:** verify with a matrix, not one case - public/private attribute x parameter/body position, plus the
 `sup` case where private is legitimately reachable. Private must still be *rejected* through a destructured
 parameter; a "fix" that only makes the error go away has removed the check.

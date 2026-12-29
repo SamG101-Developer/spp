@@ -206,16 +206,6 @@ auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
   ModuleTree &tree,
   analyse::scopes::ScopeManager &sm)
   -> void {
-  // Every extension block's members are checked against its super class before
-  // anything is pre-analysed, so a bad override is reported where it is
-  // written, rather than as an abstract type use wherever the type is first
-  // named.
-  _EachModule(
-    tree, sm, asts::meta::CompilerStage::kPreAnalyseSemantics, Nullopt,
-    [&](const auto i, auto &meta) {
-      _Modules[i]->Impl->CheckExtensionMembers(sm, meta);
-    });
-
   // Run the pre-analyse semantics stage. This unstamps some types that need re-
   // analysing from stage 7, unlocking new analysis features, doing "Self" type
   // substitution, and anything else needed for inner-function-scope

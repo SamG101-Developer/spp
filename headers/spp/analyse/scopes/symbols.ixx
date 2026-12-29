@@ -526,7 +526,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// the next overload's visibility is checked against.
   VisibilityAst const *VisibilityFrom = nullptr;
 
-  /// The visibility: its declaration's ("VisibilityFrom"), else "VisibilityFallback".
+  /// The visibility: its declaration's ("VisibilityFrom"), else "VisibilityFallback". What an extension block declares
+  /// overrides a member of its super class, so has that one's.
   SPP_ATTR_NODISCARD auto GetVisibility() const -> Visibility;
 
   /// The memory info for this variable, unique per symbol and
@@ -780,6 +781,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   VisibilityAst const *VisibilityFrom = nullptr;
 
   /// The visibility: its declaration's, else its template's for an instance ("InstanceOf"), else "VisibilityFallback".
+  /// What an extension block declares has its super class's, as a "VariableSymbol" does.
   SPP_ATTR_NODISCARD auto GetVisibility() const -> Visibility;
 
   /// How a binding holds what it is bound to: the convention its

@@ -68,7 +68,9 @@ namespace spp::asts {
     annotation_utils::BuiltinAnnotation builtin) -> Opt<Visibility>;
 
   /// The "Annotation" flag of the kind of ast an annotation is on, or 0, which
-  /// no target allows. A function's is by what it is written in.
+  /// no target allows. A function's, a type's and a constant's is by what it is
+  /// written in: one in an extension block overrides its super class's, whose
+  /// visibility it has.
   static auto _KindOf(
     Ast const &ctx) -> std::uint64_t;
 }
@@ -91,14 +93,15 @@ auto spp::asts::_KindOf(
   using annotation_utils::AnnotationInfo;
   if (ctx.To<ClassPrototypeAst>()) { return AnnotationInfo::kClassCtx; }
   if (ctx.To<ClassAttributeAst>()) { return AnnotationInfo::kAttributeCtx; }
-  if (ctx.To<TypeStatementAst>()) { return AnnotationInfo::kTypeStmtCtx; }
-  if (ctx.To<CmpStatementAst>()) { return AnnotationInfo::kCmpStmtCtx; }
+  const auto in_ext = ctx.GetAstCtx() != nullptr and ctx.GetAstCtx()->To<SupPrototypeExtensionAst>() != nullptr;
+  if (ctx.To<TypeStatementAst>()) { return in_ext ? AnnotationInfo::kExtTypeStmtCtx : AnnotationInfo::kTypeStmtCtx; }
+  if (ctx.To<CmpStatementAst>()) { return in_ext ? AnnotationInfo::kExtCmpStmtCtx : AnnotationInfo::kCmpStmtCtx; }
   if (sup_blocks::IsSupBlock(ctx)) { return AnnotationInfo::kSupCtx; }
   if (ctx.To<FunctionPrototypeAst>()) {
     auto const &outer = *ctx.GetAstCtx();
     if (outer.To<ModulePrototypeAst>()) { return AnnotationInfo::kFunctionCtx; }
     if (outer.To<SupPrototypeFunctionsAst>()) { return AnnotationInfo::kMethodCtx; }
-    if (outer.To<SupPrototypeExtensionAst>()) { return AnnotationInfo::kExtMethodCtx; }
+    if (in_ext) { return AnnotationInfo::kExtMethodCtx; }
   }
   return 0;
 }

@@ -87,12 +87,14 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  /// Check every method, type and "cmp" in the block names
-  /// one on the super class to override. Run over every block
-  /// before stage 6 pre-analyses any, so an override that
-  /// matches nothing is reported before a use of the type it
-  /// leaves abstract.
-  auto CheckExtensionMembers(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// Check every method, type and "cmp" in the block names one on the super
+  /// class to override, once: in stage 6, or before a use of the type is
+  /// reported as abstract, which one overriding nothing would be the cause of
+  /// ("type_members::AskOverrides"). Nothing if that has begun.
+  auto AskMembers(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+
+  /// Whether that check has failed.
+  SPP_ATTR_NODISCARD auto HasBadMembers() const -> bool { return _MembersPart.HasFailed(); }
 
   /// Check this block's place in the hierarchy as it is attached
   /// (read in "check_scope"): it does not extend its type with
@@ -117,7 +119,7 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
 private:
-  /// Stage 5: the type the block is over and its super class, and its members' types. Put off
+  /// The type the block is over and its super class, and its members' types. Put off
   /// while either names a value that cannot be read yet, and asked for when the
   /// block is matched ("sup_blocks::AskHeader").
   analyse::utils::on_demand::DeclPart _HeaderPart;
@@ -126,6 +128,11 @@ private:
 
   /// A "$" mock block's stage 6: its function's signature.
   analyse::utils::on_demand::DeclPart _SignaturePart;
+
+  /// The check of its members against its super class ("AskMembers").
+  analyse::utils::on_demand::DeclPart _MembersPart;
+
+  auto _CheckMembers(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Stage 6: the super class, the markers it gives, and the members.
   auto _PreAnalyse(ScopeManager &sm, CompilerMetaData &meta) -> void;

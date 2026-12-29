@@ -309,6 +309,7 @@ auto spp::asts::SupPrototypeExtensionAst::_PreAnalyse(
   IMPORT_UTILS;
   // A "$" mock block's may not have been matched yet.
   if (not _HeaderPart.IsDone()) { AskHeader(sm, meta); }
+  AskMembers(sm, meta);
   const auto _scope_guard = sm.Enter(*this);
 
   // Analyse the superclass type again, which checks its generic
@@ -395,11 +396,16 @@ auto spp::asts::SupPrototypeExtensionAst::Stage11_CodeGen(
   return nullptr;
 }
 
-auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
+auto spp::asts::SupPrototypeExtensionAst::AskMembers(
+  ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (_MembersPart.HasBegun() or Name->IsCompilerGeneratedType()) { return; }
+  _MembersPart.Ask(
+    *Name, FromPtr(_Scope), sm, meta, CompilerStage::kPreAnalyseSemantics,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _CheckMembers(own_sm, own_meta); });
+}
+
+auto spp::asts::SupPrototypeExtensionAst::_CheckMembers(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Checked for every block before any is pre-analysed: a member that overrides nothing leaves the abstract method it
-  // meant to implement unimplemented, so a type using this block is abstract, and whichever module happened to name
-  // that type first would otherwise report it as an abstract type use instead of this, the cause.
   IMPORT_UTILS;
   const auto cls_sym = _Scope->FindTypeSymbol(FromPtr(Name.get()));
   const auto sup_sym = _Scope->FindTypeSymbol(FromPtr(SuperCls.get()));
@@ -424,12 +430,6 @@ auto spp::asts::SupPrototypeExtensionAst::CheckExtensionMembers(
       RaiseIf<SppSuperimpositionExtensionNonVirtualMethodOverriddenError>(
         not(base_method->AbstractAnnotation or base_method->VirtualAnnotation),
         ERR_ARGS(*this_method->Name, *base_method->Name, *SuperCls));
-
-      // Sync up the annotations from the base function.
-      // Todo: Once "inheriting" annotations is supported at definition, do it dynamically.
-      this_method->Visibility = base_method->Visibility;
-      const auto func_sym = _Scope->FindVarSymbol(FromPtr(this_method->Name.get()), true);
-      func_sym->VisibilityFrom = this_method;
     }
 
     else if (const auto type_member = member->To<TypeStatementAst>()) {

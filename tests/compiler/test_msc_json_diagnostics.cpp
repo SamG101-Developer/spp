@@ -193,7 +193,7 @@ TEST(MscJsonDiagnostics, test_recovery_reports_pre_analysis_errors_per_member) {
   const auto recovering = RecoveringCompile();
 
   // Stage 6 recovers per member too: two signatures naming an abstract type, and an extension method that overrides
-  // nothing (checked before stage 6 starts). Without recovery there, the first raised would be the only one reported.
+  // nothing. Without recovery there, the first raised would be the only one reported.
   build_temp_project(R"(
 cls Abs { }
 
@@ -512,6 +512,40 @@ fun probe() -> Void {
   const auto ops_members = list_for(owner_of("ops"));
   ASSERT_NE(ops_members, lists.end()) << "no member list for the namespace";
   EXPECT_TRUE(holds(ops_members, "drop"));
+}
+
+// Asked for by the first use, in a function above the block: the error is the
+// block's, so the function is not skipped for it, and it is reported once.
+TEST(MscJsonDiagnostics, test_recovery_reports_a_failed_override_against_its_block) {
+  const auto recovering = RecoveringCompile();
+  build_temp_project(R"(
+fun use_it(h: Holder) -> Void {
+  let a = undefined_one
+}
+
+cls Getter { }
+
+sup Getter {
+  !abstract_method
+  !public
+  fun get(&self) -> S32 { }
+}
+
+cls Holder { }
+
+sup Holder ext Getter {
+  fun got(&self) -> S32 { ret 1 }
+}
+)");
+
+  auto codes = spp::Vec<spp::Str>();
+  for (auto const &error : spp::analyse::errors::diagnostic_sink::Collected()) {
+    codes.emplace_back(spp::lsp::DiagnosticFrom(error).Code);
+  }
+  codes |= genex::actions::sort;
+  ASSERT_EQ(codes.size(), 2u);
+  EXPECT_EQ(codes[0], "E26");
+  EXPECT_EQ(codes[1], "E62");
 }
 
 TEST(MscJsonDiagnostics, test_the_index_lists_what_an_extension_can_still_override) {

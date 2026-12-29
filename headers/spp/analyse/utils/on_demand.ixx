@@ -57,6 +57,9 @@ public:
   SPP_ATTR_NODISCARD auto IsRunning() const -> bool;
   SPP_ATTR_NODISCARD auto IsDone() const -> bool;
 
+  /// Whether an error stopped it, which only a recovering compile goes on from.
+  SPP_ATTR_NODISCARD auto HasFailed() const -> bool;
+
   /// Said by "analyse": this cannot be worked out yet, so is still to be done.
   auto PutOff() -> void;
 

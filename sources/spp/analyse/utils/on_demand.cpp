@@ -84,6 +84,10 @@ auto spp::analyse::utils::on_demand::DeclPart::IsDone() const -> bool {
   return _Progress == Progress::kDone;
 }
 
+auto spp::analyse::utils::on_demand::DeclPart::HasFailed() const -> bool {
+  return _Progress == Progress::kFailed;
+}
+
 auto spp::analyse::utils::on_demand::DeclPart::PutOff() -> void {
   _Progress = Progress::kPending;
 }

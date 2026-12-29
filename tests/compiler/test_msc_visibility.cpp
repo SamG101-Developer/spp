@@ -295,3 +295,125 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   fun f(a: &A) -> U32 { ret a.public + a.b }
 )");
+
+// What an extension block overrides has the visibility of its super class's
+// member, whichever kind of member it is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_method_overriding_a_public_one, R"(
+  cls A { }
+  sup A {
+    !virtual_method !public fun k(&self) -> U32 { ret 1_u32 }
+  }
+
+  cls B { }
+  sup B ext A {
+    fun k(&self) -> U32 { ret 2_u32 }
+  }
+
+  fun f(b: &B) -> U32 { ret b.k() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_method_overriding_a_private_one,
+  SppAccessViolationError, R"(
+  cls A { }
+  sup A {
+    !virtual_method fun k(&self) -> U32 { ret 1_u32 }
+  }
+
+  cls B { }
+  sup B ext A {
+    fun k(&self) -> U32 { ret 2_u32 }
+  }
+
+  fun f(b: &B) -> U32 { ret b.k() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_cmp_overriding_a_public_one, R"(
+  cls A { }
+  sup A {
+    !public cmp n: U32 = 1_u32
+  }
+
+  cls B { }
+  sup B ext A {
+    cmp n: U32 = 2_u32
+  }
+
+  fun f() -> U32 { ret B::n }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_cmp_overriding_a_private_one,
+  SppAccessViolationError, R"(
+  cls A { }
+  sup A {
+    cmp n: U32 = 1_u32
+  }
+
+  cls B { }
+  sup B ext A {
+    cmp n: U32 = 2_u32
+  }
+
+  fun f() -> U32 { ret B::n }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_type_overriding_a_public_one, R"(
+  cls A { }
+  sup A {
+    !public type T = U32
+  }
+
+  cls B { }
+  sup B ext A {
+    type T = U32
+  }
+
+  fun f() -> Void { let t: B::T = 1_u32 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestMscVisibility,
+  test_invalid_type_overriding_a_private_one,
+  SppAccessViolationError, R"(
+  cls A { }
+  sup A {
+    type T = U32
+  }
+
+  cls B { }
+  sup B ext A {
+    type T = U32
+  }
+
+  fun f() -> Void { let t: B::T = 1_u32 }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestMscVisibility,
+  test_valid_cmp_overriding_a_public_one_through_two_generic_blocks, R"(
+  cls A[T] { }
+  sup [T] A[T] {
+    !public cmp n: U32 = 1_u32
+  }
+
+  cls B[T] { }
+  sup [T] B[T] ext A[T] {
+    cmp n: U32 = 2_u32
+  }
+
+  cls C { }
+  sup C ext B[U32] {
+    cmp n: U32 = 3_u32
+  }
+
+  fun f() -> U32 { ret B[Bool]::n + C::n }
+)");

@@ -22,6 +22,8 @@ SPP_EXP_CLS struct spp::analyse::utils::annotation_utils::AnnotationInfo {
   constexpr static auto kCmpStmtCtx = 32;
   constexpr static auto kSupCtx = 64;
   constexpr static auto kAttributeCtx = 128;
+  constexpr static auto kExtTypeStmtCtx = 256;
+  constexpr static auto kExtCmpStmtCtx = 512;
 
   /// For functions that themselves are annotations, like "fun public" is, bind
   /// the "!annotation" annotation onto it. This is the function's

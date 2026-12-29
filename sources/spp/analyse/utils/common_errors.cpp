@@ -211,19 +211,17 @@ auto spp::analyse::utils::common_errors::RequireNotAbstractByValue(
   const auto ref = scopes::TypeRef::Of(type, scope).WithoutConvention();
   if (ref.Symbol == nullptr or not type_predicates::IsTypeConcrete(ref)) { return; }
 
-  // Abstract while a method is left unimplemented, unless only an error already reported left it so (a recovering
-  // compile): the use would repeat that error.
-  const auto unexplained = [](Scope const &type_scope) {
-    return type_members::GetUnimplementedAbstractMethods(type_scope)
-      | genex::views::filter([&](auto const *fn) { return not type_members::IsLeftUnimplementedByAnError(type_scope, *fn); })
-      | genex::to<Vec>();
-  };
-  const auto abstract = type_members::FindHeldByValue(ref, scope, [&unexplained](scopes::TypeRef const &held) {
+  // Abstract while a method is left unimplemented. A bad override is the cause
+  // of that, so is reported instead: a recovering compile carries on past it.
+  const auto abstract = type_members::FindHeldByValue(ref, scope, [](scopes::TypeRef const &held) {
     auto const *const linked = held.Symbol->LinkedScope;
-    return linked != nullptr and not unexplained(*linked).empty();
+    if (linked == nullptr or type_members::GetUnimplementedAbstractMethods(*linked).empty()) { return false; }
+    type_members::AskOverrides(*linked);
+    return not type_members::HasBadOverride(*linked);
   });
   if (abstract.Symbol == nullptr) { return; }
-  Raise<SppAbstractTypeUseError>(ERR_ARGS(at, *unexplained(*abstract.Symbol->LinkedScope)[0]));
+  const auto left = type_members::GetUnimplementedAbstractMethods(*abstract.Symbol->LinkedScope);
+  Raise<SppAbstractTypeUseError>(ERR_ARGS(at, *left[0]));
 }
 
 auto spp::analyse::utils::common_errors::RequireHoldableByValue(
