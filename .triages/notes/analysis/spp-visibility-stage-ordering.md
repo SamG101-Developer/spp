@@ -16,8 +16,9 @@ symbol is created in Stage2 with the *default*, private). Both in Stage5, so whe
 to which definition the walk reached first.
 
 **The fix, since 2026-12-28 (M.2):** `AnnotationAst::ApplyAllIn` walks every module once stage 2 has declared every name, and
-finds what each annotation names (`ApplyBuiltin`) and the visibility it gives. A `use` of an annotation is followed by the
-path it wrote, as imports are only linked in stage 3. A symbol gets `VisibilityFrom`, its declaration, when it is made, but
+finds what each annotation names (`ApplyBuiltin`) and the visibility it gives. A `use` of an annotation is followed as
+any import is (`VariableSymbol::UseTarget`, which finds what it names when first followed, once every name is declared). It
+does not check the target's visibility there, as its own `!public` need not be applied yet: stage 7 of the `use` does. A symbol gets `VisibilityFrom`, its declaration, when it is made, but
 for a function's mock, which reads its overloads': the same walk
 checks they agree (`CheckOverloadVisibility`). So a type's visibility is checked wherever it is read, from
 stage 3 on. The deferred check (`_PendingVisibility`, bug 45) is gone.

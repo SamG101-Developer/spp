@@ -320,7 +320,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::NamespaceSymbol final : Symbol {
 SPP_EXP_CLS enum class spp::analyse::scopes::VariableKind {
   Local, // A "let" binding or a function parameter.
   Temporary, // A "$" desugaring temporary, never written by the programmer.
-  Import, // A "use" import whose target is not found yet; takes the target's kind in stage 3.
+  Import, // A name a "use" brought in, standing for what it names ("UseTarget").
   Capture, // A closure's capture, owned by the closure's environment. Not "Local": the closure, not its body, drops it, and "is" checks skip it.
   FlowNarrowing, // A narrowed view of another symbol's value, from a case pattern. Not "Local", as "Capture".
   Attribute, // A class attribute, reached with ".".
@@ -489,10 +489,9 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// represents be re-assigned a new value.
   bool IsMutable = false;
 
-  /// For a "use" import, the symbol it names (its target). This
-  /// is nullptr for anything not imported, and for an import
-  /// before stage 3 - whose kind is "Import" until then.
-  Shared<VariableSymbol> AliasSymbol;
+  /// For a "use" import, the symbol it names, found when it is
+  /// first followed ("UseTarget"). Null for anything else.
+  mutable VariableSymbol *AliasSymbol = nullptr;
 
   /// A view ("regions::IsView", its kind "FlowNarrowing"): a name for
   /// a part of another value, owning nothing. "ViewRoot" is the value
@@ -604,7 +603,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   SPP_ATTR_NODISCARD auto IsBound() const -> bool;
 
   /// Whether this has no runtime storage of its own: a "cmp"
-  /// constant, a function's mock constant, or a comp generic.
+  /// constant, a function's mock constant, an import of either, or
+  /// a comp generic.
   SPP_ATTR_NODISCARD auto IsCompTime() const -> bool;
 
   /// Whether this holds a borrow: bound to one ("&val" in a
@@ -615,15 +615,14 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
 
   /// What a "use" names, followed through each "use" in turn
   /// ("AliasSymbol"), stopping on one it comes back to: the
-  /// constant or function at the end, or an import still waiting
-  /// for its target. Anything not imported is itself. The twin of
-  /// "TypeSymbol::UseTarget".
+  /// constant or function at the end, or an import that names
+  /// nothing (or is read before every name is declared). Anything
+  /// not imported is itself. The twin of "TypeSymbol::UseTarget".
   SPP_ATTR_NODISCARD auto UseTarget() const -> VariableSymbol*;
 
   /// Whether this names something brought in by a "use" rather
-  /// than declared here: an import still waiting for its target,
-  /// or one that has found it. A declaration may shadow an import,
-  /// but importing a name twice is a redefinition.
+  /// than declared here. A declaration may shadow an import, but
+  /// importing a name twice is a redefinition.
   SPP_ATTR_NODISCARD auto IsImport() const -> bool;
 };
 

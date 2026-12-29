@@ -694,14 +694,13 @@ auto spp::analyse::scopes::VariableSymbol::IsBorrow() const -> bool {
 
 auto spp::analyse::scopes::VariableSymbol::IsCompTime() const -> bool {
   // Everything with no runtime storage of its own: a "cmp"
-  // constant, a function's mock constant, and a comp generic.
-  return Kind == VariableKind::Constant or Kind == VariableKind::FnMock or IsGn();
+  // constant, a function's mock constant, an import (which only
+  // names one of them), and a comp generic.
+  return Kind == VariableKind::Constant or Kind == VariableKind::FnMock or IsImport() or IsGn();
 }
 
 auto spp::analyse::scopes::VariableSymbol::IsImport() const -> bool {
-  // Before stage 3 an import is marked by its kind; after, by the
-  // target it found (and it takes that target's kind).
-  return Kind == VariableKind::Import or AliasSymbol != nullptr;
+  return Kind == VariableKind::Import;
 }
 
 auto spp::analyse::scopes::VariableSymbol::BoundCompVal() const -> ExpressionAst* {
@@ -855,7 +854,17 @@ auto spp::analyse::scopes::TypeSymbol::AsBound() const -> TypeSymbol* {
 }
 
 auto spp::analyse::scopes::VariableSymbol::UseTarget() const -> VariableSymbol* {
-  return FollowChain(const_cast<VariableSymbol*>(this), [](VariableSymbol const *s) { return s->AliasSymbol.get(); });
+  return FollowChain(const_cast<VariableSymbol*>(this), [](VariableSymbol const *s) -> VariableSymbol* {
+    // What the named namespace declares itself, as "ns::x" reaches nothing its
+    // parents declare. Kept once found, so not looked for until every name is
+    // declared: before then, a later declaration can still take the name.
+    if (s->IsImport() and s->AliasSymbol == nullptr and utils::on_demand::TreeToAsk().has_value()) {
+      auto const &path = *s->CompTimeValue->As<PostfixExpressionAst>();
+      auto const *const ns = s->ScopeDefinedIn->FindNsScope(*path.Lhs);
+      s->AliasSymbol = ns != nullptr ? ns->FindVarSymbol(FromPtr(s->Name.get()), true) : nullptr;
+    }
+    return s->AliasSymbol;
+  });
 }
 
 auto spp::analyse::scopes::TypeSymbol::AliasTarget(
@@ -1407,7 +1416,7 @@ auto spp::analyse::scopes::VariableSymbol::AskType() const -> void {
     return;
   }
   // A function's mock too: its statement holds its type.
-  if (Stmt == nullptr or Stmt->TypePart().HasBegun()) { return; }
+  if (Stmt == nullptr or Stmt->TypePart().IsDone() or Stmt->TypePart().IsRunning()) { return; }
   if (const auto tree = utils::on_demand::TreeToAsk(); tree.has_value()) {
     Stmt->AskType(*Name, ScopeManager(*tree), asts::meta::CompilerMetaData());
   }

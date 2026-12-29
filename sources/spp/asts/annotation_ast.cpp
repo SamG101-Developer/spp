@@ -50,8 +50,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeSymbol);
-use_alias(spp::analyse::scopes, VariableKind);
-use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, Abi);
@@ -178,13 +176,8 @@ auto spp::asts::AnnotationAst::ApplyBuiltin(
   Scope const &scope) -> void {
   IMPORT_UTILS;
   // Find the function the annotation names ("std::annotations::public" is found
-  // in "std" -> "annotations"). A "use" of it is followed by what it wrote, as
-  // its target is only found in stage 3. An unknown one is raised in stage 7.
-  auto const *sym = scope.FindVarSymbolOutermost(*Name).first;
-  for (auto seen = Set<VariableSymbol const*>(); sym != nullptr and sym->Kind == VariableKind::Import;) {
-    if (not seen.insert(sym).second or sym->CompTimeValue == nullptr) { return; }
-    sym = sym->ScopeDefinedIn->FindVarSymbolOutermost(*sym->CompTimeValue).first;
-  }
+  // in "std" -> "annotations"). An unknown one is raised in stage 7.
+  auto const *const sym = scope.FindVarSymbolOutermost(*Name).first;
   if (sym == nullptr) { return; }
   Builtin = annotation_utils::BuiltinAnnotationOf(sym->FqName()->ToString());
 

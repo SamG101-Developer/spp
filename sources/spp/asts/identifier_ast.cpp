@@ -154,6 +154,9 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
     member_lookup::RaiseMissingIdentifierAndClosestOptions(*this, sm.CurrentScope->GetAllVarSymbols(), {});
   }
 
+  // One found as an import names nothing: its "use" is what raises that.
+  if (sym != nullptr and sym->IsImport()) { sym->AskType(); }
+
   // A pack, a function's or a comp one, is no value: it is named whole only
   // where it is spread, folded or forwarded ("AllowPackWhole"), and "(..xs)"
   // is its tuple.

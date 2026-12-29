@@ -23,6 +23,7 @@ import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.identifier_ast;
 import spp.asts.local_variable_single_identifier_ast;
+import spp.asts.postfix_expression_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
@@ -35,6 +36,7 @@ import spp.lex.tokens;
 import spp.lsp.resolution_index;
 import spp.utils.functions;
 import spp.utils.ice;
+import spp.utils.strings;
 import genex;
 import llvm;
 
@@ -133,8 +135,7 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
   // prevent moving. Add the symbol to the current scope,
   // not the new one for the cmp statement; needs to be
   // accessible from the module/sup block.
-  // A "use" import is a placeholder until stage 3 finds what it
-  // names, and then takes that symbol's kind.
+  // An import stands for what it names, and is only ever that.
   const auto kind = _FromUseStatement
     ? VariableKind::Import
     : Type.Written != nullptr and Type.Written->IsCompilerGeneratedType()
@@ -161,6 +162,9 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::CmpStatementAst::AskType(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // One that failed (in an editor's compile, which goes on) left no type to
+  // read, so each reader raises the same again; it is reported once.
+  if (_TypePart.HasFailed()) { _TypePart.PutOff(); }
   if (_TypePart.HasBegun()) { return; }
   _TypePart.Ask(
     site, FromPtr(_Scope), sm, meta, CompilerStage::kLoadSupScopes,
@@ -175,20 +179,39 @@ auto spp::asts::CmpStatementAst::_ResolveType(
     //  of the unbound "Unit[T=T]", which LLVM rejects as unsized
     //  SupCmpStatementGeneric.test_valid_class_typed_cmp_in_a_generic_sup.
     Type.Resolve(sm, meta);
+
+    // A module's function has its mock named in full, for the modules that
+    // read it. A method's is found through its type.
+    if (_AliasSymbol->Kind == VariableKind::FnMock and _Scope->Parent == _Scope->GetParentModule()) {
+      Type.ResolveAs(Type.In(*sm.CurrentScope).Symbol->FqName(false));
+    }
     _AliasSymbol->Type = Type.Get();
     return;
   }
 
-  // An imported constant's type is its written type read where it is declared,
-  // so it names the same type from here, by identity, whatever this module can
-  // spell. A function's mock took its own when it was found.
-  auto const *const target = _AliasSymbol->UseTarget();
-  if (target->Kind == VariableKind::Constant) {
-    target->Stmt->AskType(*Name, sm, meta);
-    Type.ResolveAs(AstCloneShared(target->Type));
-    _AliasSymbol->Type = Type.Get();
-  }
+  // An import's type is the written type of what it names, read where that is
+  // declared, so it is the same type from here, by identity, whatever this
+  // module can spell.
+  auto const &target = *_AliasSymbol->UseTarget();
+  if (target.IsImport()) { _RaiseUnknownImport(sm); }
+  target.Stmt->AskType(*Name, sm, meta);
+  Type.ResolveAs(AstCloneShared(target.Type));
+  _AliasSymbol->Type = Type.Get();
   Type.Analyse(sm, meta);
+}
+
+auto spp::asts::CmpStatementAst::_RaiseUnknownImport(
+  ScopeManager const &sm) const -> void {
+  // Suggest what the named namespace declares, if there is one.
+  using namespace analyse::errors;
+  auto alternatives = Vec<Str>();
+  if (auto const *const ns = sm.CurrentScope->FindNsScope(*Value.Written->As<PostfixExpressionAst>()->Lhs)) {
+    for (auto const *const sym : ns->GetAllVarSymbols(true)) {
+      if (*sym->Name != *Name) { alternatives.emplace_back(sym->Name->Val); }
+    }
+  }
+  Raise<SppIdentifierUnknownError>(
+    ERR_ARGS(*Value.Written, "constant variable", spp::utils::strings::ClosestMatch(Name->Val, alternatives)));
 }
 
 auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
@@ -262,7 +285,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
       *Name, sm, meta, folded != nullptr ? folded->ToString() : Str());
     Value.Settle(std::move(folded));
   }
-  if (not is_mock or not _FromUseStatement) {
+  if (not _FromUseStatement) {
     sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->CompTimeValue = AstClone(Value.Get());
   }
 }

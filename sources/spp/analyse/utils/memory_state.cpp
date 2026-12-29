@@ -221,15 +221,17 @@ SPP_MOD_END
 
 auto spp::analyse::utils::memory_state::JoinedSymbols(
   Scope const &scope, const Span<VariableSymbol* const> extra) -> Vec<VariableSymbol*> {
-  // Left out, as their state never changes from here: a constant or a
-  // function's mock (module-level), and a hidden temporary already
-  // ended (wholly moved: nothing can name one again). Temporaries and
-  // mocks were 97% of a join's symbols (std: 117 on average). The
-  // lookup can reach one symbol by more than one route.
+  // Left out, as their state never changes from here: a constant, a
+  // function's mock or an import (module-level), and a hidden
+  // temporary already ended (wholly moved: nothing can name one
+  // again). Temporaries and mocks were 97% of a join's symbols (std:
+  // 117 on average). The lookup can reach one symbol by more than
+  // one route.
   auto const *const flow = FlowOf(scope);
   const auto changes = [&](VariableSymbol const &sym) {
-    if (sym.Kind == scopes::VariableKind::Constant or sym.Kind == scopes::VariableKind::FnMock) { return false; }
-    if (sym.Kind != scopes::VariableKind::Temporary or flow == nullptr) { return true; }
+    using scopes::VariableKind;
+    if (sym.Kind == VariableKind::Constant or sym.Kind == VariableKind::FnMock or sym.IsImport()) { return false; }
+    if (sym.Kind != VariableKind::Temporary or flow == nullptr) { return true; }
     const auto found = flow->States.find(&sym);
     return found == flow->States.end() or found->second.AstMoved == nullptr or found->second.MaybeInit.has_value();
   };

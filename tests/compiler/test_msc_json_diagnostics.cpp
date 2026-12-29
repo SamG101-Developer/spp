@@ -179,6 +179,29 @@ fun only_one() -> Void {
   EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
 }
 
+TEST(MscJsonDiagnostics, test_recovery_reports_a_type_read_early_once) {
+  const auto recovering = RecoveringCompile();
+
+  // The first constant asks for the second's type, which fails there and again on its own turn: one mistake.
+  build_temp_project(R"(
+cmp early: U32 = late + 1_u32
+cmp late: Unknown = 3_u32
+)");
+  EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
+}
+
+TEST(MscJsonDiagnostics, test_recovery_reports_an_unknown_import_once) {
+  const auto recovering = RecoveringCompile();
+
+  // Read above and below the "use" that names nothing.
+  build_temp_project(R"(
+fun above() -> Void { unknown_function() }
+use std::abort::unknown_function
+fun below() -> Void { unknown_function() }
+)");
+  EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
+}
+
 TEST(MscJsonDiagnostics, test_a_clean_module_recovers_nothing) {
   const auto recovering = RecoveringCompile();
   build_temp_project(R"(

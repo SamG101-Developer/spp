@@ -509,11 +509,12 @@ auto spp::analyse::utils::overload_resolution::GetFnOwnerTypeAndFnName(
     if (fn_owner_sym == nullptr) {
       RaiseMissingIdentifierAndClosestOptions(*fn_name, fn_owner_scope->GetAllVarSymbols(true), {});
     }
-    fn_owner_type = fn_owner_sym->Type;
 
     // One the namespace imported is declared where its "use"
     // found it.
-    if (fn_owner_sym->IsImport()) { fn_owner_scope = fn_owner_sym->UseTarget()->ScopeDefinedIn; }
+    auto const &target = *fn_owner_sym->UseTarget();
+    fn_owner_type = target.Type;
+    if (fn_owner_sym->IsImport()) { fn_owner_scope = target.ScopeDefinedIn; }
   }
 
   // Direct access into a non-namespaced function:

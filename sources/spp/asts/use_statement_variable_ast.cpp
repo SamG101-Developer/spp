@@ -3,31 +3,19 @@ module;
 #include <spp/analyse/macros.hpp>
 
 module spp.asts.use_statement_variable_ast;
-import spp.analyse.errors.semantic_error;
-import spp.analyse.errors.semantic_error_builder;
-import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
-import spp.analyse.scopes.symbols;
-import spp.analyse.utils.visibility_utils;
 import spp.asts.annotation_ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.postfix_expression_ast;
-import spp.asts.postfix_expression_operator_ast;
-import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.token_ast;
-import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.utils.strings;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
-use_alias(spp::analyse::scopes, VariableKind);
-use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -88,46 +76,11 @@ auto spp::asts::UseStatementVariableAst::Stage1_PreProcess(
 auto spp::asts::UseStatementVariableAst::Stage2_GenTopLvlScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Create the conversion.
-  // Todo: Error based on ordering. move this into stage 3?
   auto identifier = AstCloneShared(OldVar->ExprParts().back());
   _Conversion = MakeUnique<CmpStatementAst>(
     std::move(Annotations), nullptr, std::move(identifier), nullptr, nullptr, nullptr, AstClone(OldVar));
   _Conversion->MarkFromUseStatement();
   _Conversion->Stage2_GenTopLvlScopes(sm, meta);
-}
-
-auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  using namespace spp::analyse::errors;
-
-  // What the named namespace declares itself, as "ns::x" reaches nothing its
-  // parents declare. One that finds only itself ("use main::a::k" in "main::a")
-  // names nothing.
-  auto &import = *_Conversion->_AliasSymbol;
-  auto const &path = *OldVar->As<PostfixExpressionAst>();
-  auto const &name = *path.Op->As<PostfixExpressionOperatorStaticMemberAccessAst>()->Name;
-  auto const *const ns_scope = sm.CurrentScope->FindNsScope(*path.Lhs);
-  auto *const target = ns_scope != nullptr ? ns_scope->FindVarSymbol(name, true) : nullptr;
-  if (target == nullptr or target == &import) {
-    auto alternatives = Vec<Str>();
-    if (ns_scope != nullptr) {
-      for (auto const *sym : ns_scope->GetAllVarSymbols(true)) {
-        if (sym != &import) { alternatives.emplace_back(sym->Name->Val); }
-      }
-    }
-    const auto closest_match = spp::utils::strings::ClosestMatch(name.Val, alternatives);
-    Raise<SppIdentifierUnknownError>(ERR_ARGS(*this, "constant variable", closest_match));
-  }
-  analyse::utils::visibility_utils::CheckModuleMemberVisibility(*target, name, *ns_scope, sm, meta);
-
-  // Take the kind of what is imported, and a function's mock type, which is
-  // the compiler's and named from anywhere. A constant's is asked for.
-  import.AliasSymbol = target->SharedFromThis<VariableSymbol>();
-  import.Kind = target->Kind;
-  if (target->Kind == VariableKind::Constant) { return; }
-  _Conversion->Type.ResolveAs(target->TypeRefIn(*ns_scope).Symbol->FqName(false));
-  target->Type = _Conversion->Type.Get();
-  import.Type = _Conversion->Type.Get();
 }
 
 auto spp::asts::UseStatementVariableAst::Stage7_AnalyseSemantics(

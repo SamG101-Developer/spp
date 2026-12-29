@@ -19,7 +19,8 @@ namespace spp::analyse::errors::diagnostic_sink {
   /// compile.
   SPP_EXP_FUN SPP_ATTR_NODISCARD auto IsEnabled() -> bool;
 
-  /// Keep an error that a member loop caught, and mark the member it came from.
+  /// Keep an error that a member loop caught, unless it is kept already, and
+  /// mark the member it came from.
   SPP_EXP_FUN auto Report(
     SemanticError const &error, Opt<Ast const&> member) -> void;
 

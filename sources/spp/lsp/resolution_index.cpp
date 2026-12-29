@@ -116,6 +116,11 @@ namespace spp::lsp::resolution_index {
   static auto KindOf(
     VariableSymbol const &sym) -> Str;
 
+  /// The type of what a variable symbol declares, as text; empty if it has
+  /// none yet.
+  static auto TypeNameOf(
+    VariableSymbol const &sym) -> Str;
+
   /// Convert the namespace symbol into the stringified namespace
   /// path joined with "::".
   static auto NamespacePathOf(
@@ -273,6 +278,13 @@ auto spp::lsp::resolution_index::KindOf(
     case VariableKind::GnCompArg: return "generic";
     default: return "variable";
   }
+}
+
+auto spp::lsp::resolution_index::TypeNameOf(
+  VariableSymbol const &sym) -> Str {
+  // A module function's is named in full once it is asked for.
+  if (sym.Kind == VariableKind::FnMock) { sym.AskType(); }
+  return sym.Type != nullptr ? sym.Type->ToString() : Str();
 }
 
 auto spp::lsp::resolution_index::NamespacePathOf(
@@ -448,16 +460,17 @@ auto spp::lsp::resolution_index::MembersOfNamespaceScope(
       continue;
     }
 
+    auto const &target = *sym->UseTarget();
     auto name = sym->Name->ToString();
-    auto key = KeyOf("var", name, sym->Type != nullptr ? sym->Type->ToString() : Str());
+    auto key = KeyOf("var", name, TypeNameOf(target));
     if (not seen.insert(std::move(key)).second) { continue; }
 
     members.emplace_back(Member{
       .Name = std::move(name),
-      .Kind = KindOf(*sym),
-      .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
+      .Kind = KindOf(target),
+      .Type = TypeNameOf(target),
       .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan(),
-      .Signatures = SignaturesOf(*sym, ns_scope),
+      .Signatures = SignaturesOf(target, ns_scope),
       .Visibility = Str(analyse::utils::visibility_utils::VisibilityName(sym->GetVisibility()))
     });
   }
@@ -676,10 +689,11 @@ auto spp::lsp::resolution_index::RecordVariable(
   // What a value of this type holds is what an editor offers
   // after a "." on it. Track members of this variable's type
   // to load the completion menu.
-  if (sym.Type != nullptr) {
-    if (const auto type_sym = use_scope.FindTypeSymbol(FromPtr(sym.Type.get()));
+  const auto type_name = TypeNameOf(*target);
+  if (target->Type != nullptr) {
+    if (const auto type_sym = use_scope.FindTypeSymbol(FromPtr(target->Type.get()));
       type_sym != nullptr and type_sym->LinkedScope != nullptr) {
-      RecordTypeMembers(sym.Type->ToString(), *type_sym->LinkedScope, sm, meta);
+      RecordTypeMembers(type_name, *type_sym->LinkedScope, sm, meta);
     }
   }
 
@@ -689,7 +703,7 @@ auto spp::lsp::resolution_index::RecordVariable(
     .Use = SpanOf(use, use_scope),
     .Kind = KindOf(*target),
     .Name = sym.Name != nullptr ? sym.Name->ToString() : Str(),
-    .Type = sym.Type != nullptr ? sym.Type->ToString() : Str(),
+    .Type = type_name,
     .Definition = std::move(definition),
 
     // Only cmp constants have their value recorded; a function
@@ -1011,10 +1025,11 @@ auto spp::lsp::resolution_index::RecordScopeOf(
     if (sym == nullptr or not IsWritableVarName(*sym)) { continue; }
     auto name = sym->Name->ToString();
     if (not seen.insert(KeyOf("var", name)).second) { continue; }
+    auto const &target = *sym->UseTarget();
     names.emplace_back(Member{
       .Name = std::move(name),
-      .Kind = KindOf(*sym),
-      .Type = sym->Type != nullptr ? sym->Type->ToString() : Str(),
+      .Kind = KindOf(target),
+      .Type = TypeNameOf(target),
       .Definition = sym->ScopeDefinedIn != nullptr ? SpanOf(FromPtr(sym->Name.get()), *sym->ScopeDefinedIn) : SourceSpan()
     });
   }

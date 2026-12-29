@@ -149,8 +149,12 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
       _Modules[i]->Stage2_GenTopLvlScopes(sm, meta);
     });
 
-  // Every name an annotation can use is declared now, so each is found and
-  // applied: visibility, virtual and abstract methods, a class's markers.
+  // Every name is declared, so what a declaration says can be worked out by
+  // whatever reads it first.
+  analyse::utils::on_demand::StartAskingOnRead(sm.Tree());
+
+  // Each annotation is found and applied: visibility, virtual and abstract
+  // methods, a class's markers.
   _EachModule(
     tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, Nullopt,
     [&](const auto i, auto &) {
@@ -171,10 +175,6 @@ auto spp::compiler::CompilerBoot::Stage3_GenTopLvlAliases(
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage3_GenTopLvlAliases(sm, meta);
     });
-
-  // Every name is declared, so what a declaration says can be worked out by
-  // whatever reads it first.
-  analyse::utils::on_demand::StartAskingOnRead(sm.Tree());
   bar.Finish();
 }
 

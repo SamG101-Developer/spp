@@ -35,7 +35,6 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(CmpStatementAst);
 
-  friend struct UseStatementVariableAst;
   // Todo: Generate a local one in stage 7, as "TypeStatementAst" does, and add local insertions into testing?
 
   /// The annotations applied to this cmp statement, typically
@@ -122,6 +121,9 @@ private:
   analyse::utils::on_demand::DeclPart _TypePart;
 
   auto _ResolveType(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// This is an import that names nothing.
+  [[noreturn]] auto _RaiseUnknownImport(ScopeManager const &sm) const -> void;
 
   /// The value: analysed, checked against the type, and folded.
   analyse::utils::on_demand::DeclPart _ValuePart;
