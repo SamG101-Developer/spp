@@ -10,7 +10,8 @@
 #     callee's body, and a value written over where it is;
 #   - reads its names where it is written, not in the caller, in another module
 #     too, where a name relative to its own ("consts::seven") means nothing;
-#   - names the callee's own generics, in a scope or a closure too.
+#   - names the callee's own generics, in a scope or a closure too;
+#   - of a generic parameter, may name "Self": the type a method is called on.
 #
 #   [SPPC_LIB=path/to/libsppc.so] tests/codegen/check-default-values.sh [path/to/spp]
 
@@ -97,6 +98,18 @@ cls A {
     !public b: Bool = 0 < one() < 3
 }
 
+cls Holds[T] { }
+sup [T] Holds[T] { !public fun size(&self) -> S32 { ret 41 } }
+sup P {
+    !public fun of_self[T = Self](&self) -> Holds[T] { ret Holds[T]() }
+    !public fun of_wrapped[T = Holds[Self]](&self) -> Holds[T] { ret Holds[T]() }
+    !public fun of_static[T = Self]() -> S32 { ret 42 }
+    !public fun inner(&self) -> S32 { ret self.of_self().size() + Self::of_static() }
+}
+cls P { }
+cls Q { }
+sup Q ext P { }
+
 fun second_caller() -> Void {
     block()
     closure()
@@ -137,10 +150,16 @@ fun main() -> Void {
     show(other::user::method())
     let r = other::user::Q()
     show(r.a)
+    let own: Holds[P] = P().of_self()
+    let wrapped: Holds[Holds[P]] = P().of_wrapped()
+    let inherited: Holds[Holds[Q]] = Q().of_wrapped()
+    show(own.size() + wrapped.size() + inherited.size())
+    show(P::of_static())
+    show(P().inner())
 }
 EOF
 
-want="10 10 11 12 13 14 15 15 16 10 15 20 21 22 20 21 22 25 26 27 28 29 30 27 28 29 30 30 32 33 33 33 41 41 10 10 99 98 7 16 9 7"
+want="10 10 11 12 13 14 15 15 16 10 15 20 21 22 20 21 22 25 26 27 28 29 30 27 28 29 30 30 32 33 33 33 41 41 10 10 99 98 7 16 9 7 123 42 83"
 if build_project "defaults" "${dir}" dev; then
     run_exe "${EXE}" "${dir}/run.log"
     got="$(tr -d '\r' < "${dir}/run.log" | xargs)"

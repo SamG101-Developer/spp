@@ -450,6 +450,7 @@ spp::analyse::utils::generic_inference::GenericSolver::GenericSolver(
 spp::analyse::utils::generic_inference::GenericSolver::GenericSolver(
   TypeSymbol const &type_sym, ScopeManager &sm, CompilerMetaData &meta) :
   GenericSolver(*type_sym.GnParams(), *type_sym.LinkedScope, sm, meta) {
+  _IsOfType = true;
   if (const auto target = type_sym.AliasTargetId(); target != nullptr) {
     ReadDeclaredWith(scopes::InstanceBindings(TypeRef::Of(target, *sm.CurrentScope)));
   }
@@ -930,40 +931,37 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadConstraints() -
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::_SelfForDefault(
-  const bool as_value) const -> Shared<TypeAst> {
-  // What "Self" stands for in a default, decided in one place for both kinds. What the use pinned "Self" to (a call's
-  // receiver) comes first. Otherwise a value named through it ("Self::mo_seq_cst") is looked up in the type the owner
-  // is written for, so needs that type; a type argument keeps "Self" as written - it is read where it is used, and an
-  // instantiation keys a "Self" argument as parameter 0, open (keyed by meaning, "Vec[Self]" minted "View[T=Self]"
-  // without end).
-  if (_Self != nullptr and not _Self->TypeVals.empty()) { return _Self->TypeVals[0].Written; }
-  if (not as_value) { return nullptr; }
-  auto self_type = _OwnerScope->FindEnclosingSelfType();
-  return self_type != nullptr and not self_type->IsSelfType() ? self_type : nullptr;
+  GenericParameterAst const &param) const -> TypeId {
+  // What "Self" stands for in a parameter's default, decided in one place for both kinds.
+
+  // What the use pinned "Self" to (a call's receiver) comes first.
+  if (_Self != nullptr and not _Self->TypeVals.empty()) { return _EntryTypeId(*_Self); }
+
+  // A type's type parameter keeps it open ("Eq[Rhs=Self]"): whatever
+  // implements the type fills it in (keyed by meaning, "Vec[Self]"
+  // minted "View[T=Self]" without end).
+  if (_IsOfType and param.IsTypeParam()) { return nullptr; }
+
+  // Anything else is read in the type the owner is written for: a method
+  // called on that type itself, which pins nothing, or a value named
+  // through it ("Self::mo_seq_cst").
+  const auto self_type = _OwnerScope->FindEnclosingSelfType();
+  return self_type != nullptr and not self_type->IsSelfType() ? _OwnerScope->TypeIdOf(*self_type) : nullptr;
 }
 
 auto spp::analyse::utils::generic_inference::GenericSolver::_ApplyDefaults(
   Ast const &owner) -> void {
   // An optional parameter nothing has bound takes its default, and a pack nothing has bound is empty. A default is
   // written in the declaration's own terms: it is read in
-  // the use site's, with everything bound, by "_CrossSubstitute". A type default is keyed where it is written ("Self"
-  // as "_SelfForDefault" decides, in the use site's terms already). A comp
+  // the use site's, with everything bound, by "_CrossSubstitute". A type default is keyed where it is written. A comp
   // default is read from its written form ("GenericParameterAst::CompDefault").
   for (auto const &entry : _Entries) {
     if (entry->Param == nullptr or entry->IsBound()) { continue; }
     if (entry->Param->IsOptional()) { entry->Param->AskDefault(owner, *_Sm, *_Meta); }
     if (entry->IsTypeParam() and entry->Param->IsOptional()) {
       auto def_type = AstCloneShared(entry->Param->TypeDefault);
-      auto def_id = scopes::TypeId(nullptr);
-      if (not def_type->IsSelfType()) {
-        def_id = _OwnerScope->TypeIdOf(*def_type);
-        entry->IsFromDefault = true;
-      }
-      else if (const auto self_type = _SelfForDefault(false); self_type != nullptr) {
-        def_type = self_type->WithConvention(AstClone(def_type->GetConvention()));
-        def_id = _Sm->CurrentScope->TypeIdOf(*def_type);
-      }
-      else { def_id = _OwnerScope->TypeIdOf(*def_type); }
+      const auto def_id = _OwnerScope->TypeIdOf(*def_type);
+      entry->IsFromDefault = true;
       auto site = def_id != nullptr ? def_type : nullptr;
       entry->TypeVals.emplace_back(_TypeVal{.Id = def_id, .Written = std::move(def_type), .Site = std::move(site)});
     }
@@ -1028,15 +1026,13 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_EnforceAllInferred(
 auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -> void {
   // Read each default, written in the declaration's own terms, in the use site's, with everything else bound (each
   // skipping itself): a type default by identity, so "Vec[T, A=Alloc[T]]" receives the actual "T"; a comp default
-  // from its written form, so "m = n + 1_uz" receives the "n" bound with it and "Self::mo_seq_cst" the "Self" the use
-  // pinned. What was inferred or given is in the use site's terms already. A literal default names nothing.
+  // from its written form, so "m = n + 1_uz" receives the "n" bound with it. Either receives the "Self" that
+  // "_SelfForDefault" gives, which is in the use site's terms, so goes in last. What was inferred or given is in the use site's terms already. A literal default names nothing.
   //
   // A comp default read is its value when it folds ("n + 1_uz" with "n" bound to "3_uz" is "4_uz"). One still naming a
   // generic is analysed: an operator caches the symbol its left-hand side resolved to, and code generation reads that
   // back, so an unanalysed one reaches stage 11 looking like a namespace access.
   auto &sm = *_Sm;
-  auto self_type = Shared<TypeAst>(nullptr);
-  auto self_looked_up = false;
   const auto is_no_literal = [](ExpressionAst const &part) { return part.To<LiteralAst>() == nullptr; };
   for (auto const &entry : _Entries) {
     const auto rewrites_type = entry->IsFromDefault and entry->IsTypeParam() and entry->TypeVals[0].Id != nullptr;
@@ -1047,15 +1043,13 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
     if (rewrites_type) {
       auto &val = entry->TypeVals[0];
       if (not bindings.IsEmpty()) { val.Id = scopes::SubstituteTypeId(val.Id, bindings); }
+      if (val.Id != nullptr and val.Id->HasSelf) {
+        val.Id = scopes::SubstituteSelfId(val.Id, _SelfForDefault(*entry->Param));
+      }
       continue;
     }
 
-    // "Self" is looked up once, and only for a comp default: it is a symbol lookup, and most uses have none.
-    if (not self_looked_up) {
-      self_looked_up = true;
-      self_type = _SelfForDefault(true);
-    }
-    if (self_type != nullptr) { scopes::BindSelf(bindings, *self_type, *sm.CurrentScope); }
+    if (const auto self_id = _SelfForDefault(*entry->Param); self_id != nullptr) { bindings.Bind(0, self_id); }
 
     // One that leaves itself out again ("cmp fun f[cmp n: U32 = f()]()")
     // never ends, and may name no type to be stopped at.

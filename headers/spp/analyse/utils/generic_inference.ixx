@@ -142,6 +142,9 @@ private:
 
   bool _Trivial = false;
 
+  /// Whether what is solved for is a type's name, not a function's call.
+  bool _IsOfType = false;
+
   /// Whether any generic has been given / logged into the
   /// entries. This is used as an optimization to short-circuit
   /// out of search-operation methods.
@@ -167,7 +170,7 @@ private:
   auto _ReadCompValues(
     Ast const &owner) -> bool;
   auto _ReadConstraints() -> bool;
-  auto _SelfForDefault(bool as_value) const -> Shared<TypeAst>;
+  auto _SelfForDefault(GenericParameterAst const &param) const -> TypeId;
   auto _ApplyDefaults(
     Ast const &owner) -> void;
   auto _EnforceNoConflicts() const -> void;

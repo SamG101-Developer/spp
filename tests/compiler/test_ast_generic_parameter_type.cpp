@@ -401,6 +401,35 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void { P().f() }
 )");
 
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_valid_self_default_meets_a_constraint, R"(
+  cls Co { }
+  cls P { }
+  sup P ext Co { }
+  sup P { !public fun f[T: Co = Self](&self) -> Void { } }
+  fun g() -> Void { P().f() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_invalid_self_default_does_not_meet_a_constraint,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Co { }
+  cls P { }
+  sup P { !public fun f[T: Co = Self](&self) -> Void { } }
+  fun g() -> Void { P().f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_valid_self_default_is_the_type_called_on, R"(
+  cls P { }
+  cls Bx[T] { }
+  sup P { !public fun f[T = Bx[Self]](&self) -> T { ret T() } }
+  fun g() -> Void { let x: Bx[P] = P().f() }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   GenericParameterReadOnAsk,
   test_invalid_self_default_on_a_free_function,
