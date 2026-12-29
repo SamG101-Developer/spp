@@ -179,7 +179,6 @@ auto spp::asts::TypeStatementAst::AskTarget(
   TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (&alias != _AliasSymbol.get()) { return; }
   _Ask(_ReadPart, &TypeStatementAst::_ReadTarget, site, sm, meta);
-  _Ask(_ParamsPart, &TypeStatementAst::_ResolveParams, site, sm, meta);
   _Ask(_LinkPart, &TypeStatementAst::_LinkTarget, site, sm, meta);
 }
 
@@ -236,26 +235,21 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
     _AliasSymbol->Alias->Params = GnParamGroup;
     _AliasSymbol->Alias->IsParamsFromTarget = true;
   }
+
+  // Add the "Self" symbol into the scope, mirroring class/sup prototype logic.
+  self_type::AddSelfTypeSymbol(
+    *sm.CurrentScope, FromPtr(_AliasSymbol->LinkedScope), NewType->PosStart());
 }
 
 auto spp::asts::TypeStatementAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _scope_guard = sm.Enter(*this);
-  _ParamsPart.Reach(sm, [&] { _ResolveParams(sm, meta); });
-  _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
-}
-
-auto spp::asts::TypeStatementAst::_ResolveParams(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-  // Add the "Self" symbol into the scope, mirroring class/sup prototype logic.
-  self_type::AddSelfTypeSymbol(
-    *sm.CurrentScope, FromPtr(_AliasSymbol->LinkedScope), NewType->PosStart());
 
   // An alias of a parameter has none of its own to resolve.
-  auto const &alias = *_AliasSymbol->Alias;
-  if (sm.CurrentScope->FindHeadSymbol(*alias.Resolved)->IsGn()) { return; }
-  GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
+  if (not sm.CurrentScope->FindHeadSymbol(*_AliasSymbol->Alias->Resolved)->IsGn()) {
+    GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
+  }
+  _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
 }
 
 auto spp::asts::TypeStatementAst::_LinkTarget(

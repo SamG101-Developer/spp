@@ -257,9 +257,11 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   _ResolvedSym = type_sym;
   _RecheckedAt = meta.CurrentStage;
 
-  // An alias whose target named a value that could not be read yet is linked
-  // now one can.
-  if (comp_generics::CanReadValues() and type_sym->Alias != nullptr and type_sym->Alias->Stmt != nullptr) {
+  // An alias is linked by what names it first, once every "use" has brought its
+  // names in. One whose target named a value that could not be read yet is
+  // asked for again.
+  if (meta.CurrentStage >= CompilerStage::kResolveDeclarations
+    and type_sym->Alias != nullptr and type_sym->Alias->Stmt != nullptr) {
     type_sym->Alias->Stmt->AskTarget(*type_sym, *this, sm, meta);
   }
   _FindTypePack(*type_sym);

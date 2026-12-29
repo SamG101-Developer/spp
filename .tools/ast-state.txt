@@ -139,7 +139,6 @@ TypeStatementAst.OldType D
 TypeStatementAst._AliasSymbol D
 TypeStatementAst._FromUseStatement L
 TypeStatementAst._LinkPart G
-TypeStatementAst._ParamsPart G
 TypeStatementAst._ReadPart G
 TypeStatementAst._Scope X
 UnaryExpressionOperatorAst.Operand U

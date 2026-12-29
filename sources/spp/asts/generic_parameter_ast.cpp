@@ -90,27 +90,22 @@ namespace spp::asts {
   static auto FindRuntimePart(
     ExpressionAst const &expr, Scope const &scope, CompilerMetaData const &meta) -> Ast const*;
 
-  /// Link each "type" alias a default names, as its target can leave out an
-  /// argument that this default is needed for. One being linked now is what
-  /// asked for the default, so needs itself (E3).
-  static auto LinkAliasesIn(
-    TypeAst const &type, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+  /// Refuse a default naming a "type" alias that is being linked now: its target
+  /// leaves out an argument this default is needed for, so it needs itself (E3).
+  static auto RefuseLinkingAliasesIn(TypeAst const &type, Scope const &scope) -> void;
 }
 
-auto spp::asts::LinkAliasesIn(
-  TypeAst const &type, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
-  IMPORT_UTILS;
-
+auto spp::asts::RefuseLinkingAliasesIn(
+  TypeAst const &type, Scope const &scope) -> void {
   // Looked up whole, so a namespace before the name is where it is found.
-  auto const *const sym = sm.CurrentScope->FindHeadSymbol(type);
-  if (sym != nullptr and sym->Alias != nullptr and sym->Alias->Stmt != nullptr and not sym->Alias->IsFromUseStmt) {
-    RaiseIf<SppCompTimeConstantError>(sym->Alias->Stmt->IsLinking(), ERR_ARGS(type, Vec<Ast const*>()));
-    sym->Alias->Stmt->AskTarget(*sym, type, sm, meta);
-  }
+  auto const *const sym = scope.FindHeadSymbol(type);
+  auto const *const stmt = sym != nullptr and sym->Alias != nullptr ? sym->Alias->Stmt : nullptr;
+  RaiseIf<analyse::errors::SppCompTimeConstantError>(
+    stmt != nullptr and stmt->IsLinking(), ERR_ARGS(type, Vec<Ast const*>()));
   auto const *const part = type.LastTypePart();
   if (part == nullptr) { return; }
   for (auto const &arg : part->GnArgGroup->Args) {
-    if (arg->IsTypeArg()) { LinkAliasesIn(*arg->TypeVal, sm, meta); }
+    if (arg->IsTypeArg()) { RefuseLinkingAliasesIn(*arg->TypeVal, scope); }
   }
 }
 
@@ -402,7 +397,7 @@ auto spp::asts::GenericParameterAst::_AnalyseDefault(
   // is read from wherever the parameter is bound: a type's
   // parts, or the comp generics a value names.
   if (TypeDefault != nullptr) {
-    LinkAliasesIn(*TypeDefault, sm, meta);
+    RefuseLinkingAliasesIn(*TypeDefault, *sm.CurrentScope);
     TypeDefault->Stage7_AnalyseSemantics(sm, meta);
     type_resolution::StampTypeParts(*TypeDefault, *sm.CurrentScope);
   }

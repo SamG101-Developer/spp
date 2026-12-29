@@ -113,3 +113,54 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     r.and_then(|x: S32| -> ZzR[S32, Bool] { ret ZzA[S32]() })
   }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeAliasOnAsk,
+  test_valid_sup_on_an_alias_declared_below, R"(
+  sup Al { !public fun g(&self) -> U32 { ret 4_u32 } }
+  type Al = Foo[U32]
+  cls Foo[T] { }
+  fun f() -> U32 { ret Foo[U32]().g() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeAliasOnAsk,
+  test_valid_sup_on_an_alias_of_a_constant_declared_below, R"(
+  sup Al { !public fun g(&self) -> U32 { ret 4_u32 } }
+  type Al = Foo[k + 1_u32]
+  cmp k: U32 = 3_u32
+  cls Foo[cmp n: U32] { }
+  fun f() -> U32 { ret Foo[4_u32]().g() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeAliasOnAsk,
+  test_valid_sup_on_a_chain_of_aliases_declared_below, R"(
+  sup A { !public fun g(&self) -> U32 { ret 4_u32 } }
+  type A = B
+  type B = C[U32]
+  type C[T] = Foo[T]
+  cls Foo[T] { }
+  fun f() -> U32 { ret Foo[U32]().g() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeAliasOnAsk,
+  test_valid_alias_parameter_default_and_constraint, R"(
+  type V[T: Co = U32] = Foo[T]
+  cls Co { }
+  sup U32 ext Co { }
+  cls Foo[T] { }
+  fun f(a: V) -> Void { }
+  fun g() -> Void { f(Foo[U32]()) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TypeAliasOnAsk,
+  test_invalid_alias_argument_does_not_meet_its_constraint,
+  SppGenericConstraintError, R"(
+  type V[T: Co] = Foo[T]
+  cls Co { }
+  cls Foo[T] { }
+  fun f(a: V[U32]) -> Void { }
+)");

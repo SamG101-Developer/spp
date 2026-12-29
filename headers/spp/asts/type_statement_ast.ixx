@@ -92,7 +92,9 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
     TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// The type "alias" is, asked for at "site": linked, unless its target names
-  /// a value that cannot be read yet. Nothing for what "AskParams" skips.
+  /// a value that cannot be read yet. Its parameters are not resolved with it:
+  /// what solves its arguments asks for theirs. Nothing for what "AskParams"
+  /// skips.
   auto AskTarget(
     TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
@@ -107,16 +109,11 @@ private:
   /// What is worked out about the target, each once and in this order: at
   /// stages 3 and 4, or sooner when asked for.
   analyse::utils::on_demand::DeclPart _ReadPart;
-  analyse::utils::on_demand::DeclPart _ParamsPart;
   analyse::utils::on_demand::DeclPart _LinkPart;
 
   /// The target followed to the class it ends at, and the parameters it gives
   /// this alias attached. "sm" stands in this statement's scope, as below.
   auto _ReadTarget(
-    ScopeManager &sm, CompilerMetaData &meta) -> void;
-
-  /// "Self", and this alias's parameters, resolved.
-  auto _ResolveParams(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The target analysed where it is written, flattened by identity, and linked
