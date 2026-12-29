@@ -10,6 +10,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.sup_blocks;
 import spp.asts.ast;
+import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
@@ -267,11 +268,9 @@ auto spp::analyse::utils::visibility_utils::ImportedFrom(
 
 auto spp::analyse::utils::visibility_utils::ImportedFrom(
   VariableSymbol const &sym) -> Str {
-  auto const *target = &sym;
-  for (auto seen = Set<VariableSymbol const*>(); target->AliasSymbol != nullptr and seen.insert(target).second;) {
-    target = target->AliasSymbol.get();
-  }
-  return target != &sym ? target->FqName()->ToString() : sym.Name->ToString();
+  auto const *const target = sym.UseTarget();
+  if (target != &sym and not target->IsImport()) { return target->FqName()->ToString(); }
+  return sym.CompTimeValue != nullptr ? sym.CompTimeValue->ToString() : sym.Name->ToString();
 }
 
 template <typename Symbol>

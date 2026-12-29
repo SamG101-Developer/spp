@@ -106,6 +106,7 @@ namespace spp::analyse::utils::member_lookup {
 
   /// The member "name" the namespace whose scope is "ns_scope"
   /// declares itself: "ns::x" reaches nothing its parents declare.
+  /// One it imported is what the "use" names, where that is declared.
   SPP_EXP_FUN auto MemberOfNs(
     Scope const &ns_scope,
     IdentifierAst const &name)

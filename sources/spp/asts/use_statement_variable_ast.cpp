@@ -100,46 +100,34 @@ auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::errors;
 
-  // Generate the top-level alias for the converted type statement. One that
-  // finds only itself ("use main::a::k" in "main::a") names nothing.
+  // What the named namespace declares itself, as "ns::x" reaches nothing its
+  // parents declare. One that finds only itself ("use main::a::k" in "main::a")
+  // names nothing.
   auto &import = *_Conversion->_AliasSymbol;
-  const auto [target, scope] = sm.CurrentScope->FindVarSymbolOutermost(*OldVar);
-  if (target != nullptr and target != &import) {
-    // Another module's "use" is private to it, whatever its annotations, so
-    // it is checked now, as the type form is ("TypeIdentifierAst::_CheckAccess").
-    // So what is left is never an import itself.
-    if (target->IsImport() and target->ScopeDefinedIn != nullptr) {
-      analyse::utils::visibility_utils::CheckModuleMemberVisibility(
-        *target, *OldVar, *target->ScopeDefinedIn, sm, meta);
-    }
-
-    // Take the kind of what is imported, and a function's mock type, which is
-    // the compiler's and named from anywhere. A constant's is asked for.
-    import.AliasSymbol = target->SharedFromThis<VariableSymbol>();
-    import.Kind = target->Kind;
-    if (target->Kind == VariableKind::Constant) { return; }
-    _Conversion->Type.ResolveAs(target->TypeRefIn(*scope).Symbol->FqName(false));
-    target->Type = _Conversion->Type.Get();
-    import.Type = _Conversion->Type.Get();
-    return;
-  }
-
-  // The alternatives are the constants the named namespace declares itself ("ns::x" reaches nothing its parents
-  // declare), against the name looked for.
-  auto query = OldVar->ToString();
-  auto alternatives = Vec<Str>();
-  if (const auto postfix = OldVar->To<PostfixExpressionAst>(); postfix != nullptr) {
-    if (const auto access = postfix->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>(); access != nullptr) {
-      query = access->Name->Val;
-      if (auto const *const ns_scope = sm.CurrentScope->FindNsScope(*postfix->Lhs); ns_scope != nullptr) {
-        for (auto const *sym : ns_scope->GetAllVarSymbols(true)) {
-          if (sym != &import) { alternatives.emplace_back(sym->Name->Val); }
-        }
+  auto const &path = *OldVar->As<PostfixExpressionAst>();
+  auto const &name = *path.Op->As<PostfixExpressionOperatorStaticMemberAccessAst>()->Name;
+  auto const *const ns_scope = sm.CurrentScope->FindNsScope(*path.Lhs);
+  auto *const target = ns_scope != nullptr ? ns_scope->FindVarSymbol(name, true) : nullptr;
+  if (target == nullptr or target == &import) {
+    auto alternatives = Vec<Str>();
+    if (ns_scope != nullptr) {
+      for (auto const *sym : ns_scope->GetAllVarSymbols(true)) {
+        if (sym != &import) { alternatives.emplace_back(sym->Name->Val); }
       }
     }
+    const auto closest_match = spp::utils::strings::ClosestMatch(name.Val, alternatives);
+    Raise<SppIdentifierUnknownError>(ERR_ARGS(*this, "constant variable", closest_match));
   }
-  const auto closest_match = spp::utils::strings::ClosestMatch(query, alternatives);
-  Raise<SppIdentifierUnknownError>(ERR_ARGS(*this, "constant variable", closest_match));
+  analyse::utils::visibility_utils::CheckModuleMemberVisibility(*target, name, *ns_scope, sm, meta);
+
+  // Take the kind of what is imported, and a function's mock type, which is
+  // the compiler's and named from anywhere. A constant's is asked for.
+  import.AliasSymbol = target->SharedFromThis<VariableSymbol>();
+  import.Kind = target->Kind;
+  if (target->Kind == VariableKind::Constant) { return; }
+  _Conversion->Type.ResolveAs(target->TypeRefIn(*ns_scope).Symbol->FqName(false));
+  target->Type = _Conversion->Type.Get();
+  import.Type = _Conversion->Type.Get();
 }
 
 auto spp::asts::UseStatementVariableAst::Stage7_AnalyseSemantics(

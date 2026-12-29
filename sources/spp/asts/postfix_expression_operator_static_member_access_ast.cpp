@@ -199,14 +199,16 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember
   // A constant or a namespace of the namespace's own: "ns::x"
   // reaches nothing its parents declare, so neither does a
   // suggestion.
-  const auto [_, member, ns_scope] = meta.Facts->Members.Set(*this, _LookUp(sm));
+  auto const *const ns_scope = sm.CurrentScope->FindNsScope(*Lhs);
+  auto *const member = ns_scope->FindVarSymbol(FromPtr(Name.get()), true);
   if (member == nullptr and not ns_scope->HasNsSymbol(FromPtr(Name.get()), true)) {
     member_lookup::RaiseMissingIdentifierAndClosestOptions(
       *Name, ns_scope->GetAllVarSymbols(true), ns_scope->GetAllNsSymbols(true));
   }
 
-  // A constant is visible from here; a namespace has no visibility
-  // of its own.
+  // A constant is visible from here, an import only in the module
+  // importing it; a namespace has no visibility of its own.
+  meta.Facts->Members.Set(*this, _LookUp(sm));
   if (member != nullptr) {
     visibility_utils::CheckModuleMemberVisibility(*member, *Name, *ns_scope, sm, meta);
     lsp::resolution_index::RecordVariable(*Name, sm, meta, FromPtr(member));

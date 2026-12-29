@@ -510,6 +510,10 @@ auto spp::analyse::utils::overload_resolution::GetFnOwnerTypeAndFnName(
       RaiseMissingIdentifierAndClosestOptions(*fn_name, fn_owner_scope->GetAllVarSymbols(true), {});
     }
     fn_owner_type = fn_owner_sym->Type;
+
+    // One the namespace imported is declared where its "use"
+    // found it.
+    if (fn_owner_sym->IsImport()) { fn_owner_scope = fn_owner_sym->UseTarget()->ScopeDefinedIn; }
   }
 
   // Direct access into a non-namespaced function:

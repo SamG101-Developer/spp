@@ -114,6 +114,51 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   use std::vector::cold
 )");
 
+// A path finds the import itself, not what it names, so it is refused whichever
+// module is reached first: these once built, and the call crashed when run.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_use_statement_of_a_constant_another_module_imported,
+  SppImportNotExportedError, R"(
+  use std::os::env::path_max
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_use_statement_of_a_function_another_module_imported,
+  SppImportNotExportedError, R"(
+  use std::num::sized_integer::abort
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_path_to_a_constant_another_module_imported,
+  SppImportNotExportedError, R"(
+  fun f() -> USize { ret std::os::env::path_max }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_call_by_path_of_a_function_another_module_imported,
+  SppImportNotExportedError, R"(
+  fun f() -> Void { std::hashing::ops::cold_path() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_path_to_a_function_another_module_imported_as_a_value,
+  SppImportNotExportedError, R"(
+  fun f() -> Void { let g = std::hashing::ops::cold_path }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestUseStatementAst,
+  test_invalid_annotation_by_path_another_module_imported,
+  SppImportNotExportedError, R"(
+  !std::vector::cold
+  fun f() -> Void { }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestUseStatementAst,
   test_invalid_signature_naming_a_generic_class_another_module_imported,

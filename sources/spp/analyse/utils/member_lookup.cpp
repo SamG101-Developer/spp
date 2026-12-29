@@ -242,7 +242,10 @@ auto spp::analyse::utils::member_lookup::MemberOfType(
 
 auto spp::analyse::utils::member_lookup::MemberOfNs(
   Scope const &ns_scope, IdentifierAst const &name) -> ResolvedMember {
-  return {.Member = ns_scope.FindVarSymbol(name, true), .Where = &ns_scope};
+  auto *const declared = ns_scope.FindVarSymbol(name, true);
+  if (declared == nullptr or not declared->IsImport()) { return {.Member = declared, .Where = &ns_scope}; }
+  auto *const target = declared->UseTarget();
+  return {.Member = target, .Where = target->ScopeDefinedIn};
 }
 
 auto spp::analyse::utils::member_lookup::ClosestMembers(

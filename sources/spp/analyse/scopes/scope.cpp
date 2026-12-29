@@ -677,11 +677,9 @@ auto spp::analyse::scopes::Scope::FindVarSymbol(
     sym = FindInSupScopesByName<VariableSymbol>(*scope, *sym_name);
   }
 
-  // Check for a linked aliased variable symbol.
-  if (sym != nullptr and sym->AliasSymbol != nullptr) {
-    sym = sym->AliasSymbol.get();
-  }
-  return sym;
+  // A name is what its "use" imported; what the scope itself
+  // declares is the import.
+  return sym != nullptr and not exclusive ? sym->UseTarget() : sym;
 }
 
 /// [CHECKED]
@@ -733,8 +731,8 @@ auto spp::analyse::scopes::Scope::FindVarSymbolOutermost(
     // Namespace based left-hand-side, such as
     // "a::b::c::my_function()"
     const auto namespace_scope = FindNsScope(*postfix_expr->Lhs);
-    auto sym = namespace_scope ? namespace_scope->FindVarSymbol(FromPtr(postfix_op->Name.get())) : nullptr;
-    return {sym, namespace_scope};
+    auto sym = namespace_scope ? namespace_scope->FindVarSymbol(FromPtr(postfix_op->Name.get()), true) : nullptr;
+    return {sym != nullptr ? sym->UseTarget() : nullptr, namespace_scope};
   }
 
   // Identifiers or non-symbolic expressions can use the

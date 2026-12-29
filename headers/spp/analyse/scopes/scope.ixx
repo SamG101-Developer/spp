@@ -382,7 +382,9 @@ public:
 
   /// Query the internal variable symbol table to get a symbol
   /// with a matching name, checking ancestor scopes and super
-  /// scopes if configured too.
+  /// scopes if configured too. A name a "use" brought in is
+  /// followed to what it names, except by an exclusive lookup,
+  /// which finds what the scope itself declares: the import.
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindVarSymbol(
     Opt<IdentifierAst const&> sym_name, bool exclusive = false, bool sup_scope_search = true) const -> VariableSymbol*;
 
