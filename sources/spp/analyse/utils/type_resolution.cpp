@@ -26,6 +26,7 @@ import spp.asts.statement_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
 import spp.asts.type_postfix_expression_ast;
+import spp.asts.type_statement_ast;
 import spp.asts.type_unary_expression_ast;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
@@ -272,17 +273,26 @@ auto spp::analyse::utils::type_resolution::StampTypeParts(
 }
 
 auto spp::analyse::utils::type_resolution::StampPrecompiledTypes(
-  Scope const &global) -> void {
+  ScopeManager &sm) -> void {
   // Only the concrete ones: a template ("Tup", "Var") is not a
   // type until its arguments are filled, so records nothing.
+  auto const &global = *sm.GlobalScope();
+  auto meta = CompilerMetaData();
+  meta.CurrentStage = asts::meta::CompilerStage::kLoadSupScopes;
   using namespace asts::generate::common_types_precompiled;
-  for (auto const &type : {
+  for (auto const &type : { // Todo: An "All" method to prevent drift with common types.
          BOOL, VOID, NEVER, COPY, DROP, THREAD_SAFE, CHAR, STR_VIEW,
          S8, S16, S32, S64, S128, S256, SSIZE,
          U8, U16, U32, U64, U128, U256, USIZE,
          F8, F16, F32, F64, F128
        }) {
-    if (type != nullptr) { StampTypeParts(*type, global); }
+    if (type == nullptr) { continue; }
+    StampTypeParts(*type, global);
+
+    // Named here, so linked here: the source need never name one.
+    if (auto const *const sym = global.FindHeadSymbol(*type); sym != nullptr and sym->Alias != nullptr) {
+      sym->Alias->Stmt->AskTarget(*sym, *type, sm, meta);
+    }
   }
 }
 

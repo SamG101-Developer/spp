@@ -201,14 +201,6 @@ auto spp::asts::ClassPrototypeAst::Stage3_GenTopLvlAliases(
   }
 }
 
-auto spp::asts::ClassPrototypeAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Qualify the types in the class body.
-  const auto _scope_guard = sm.Enter(*this);
-  GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
-  Impl->Stage4_ResolveDeclarations(sm, meta);
-}
-
 auto spp::asts::ClassPrototypeAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   AskFields(sm, meta);

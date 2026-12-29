@@ -210,14 +210,6 @@ auto spp::asts::SupPrototypeExtensionAst::Stage3_GenTopLvlAliases(
   Impl->Stage3_GenTopLvlAliases(sm, meta);
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to the implementation.
-  const auto _scope_guard = sm.Enter(*this);
-  GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
-  Impl->Stage4_ResolveDeclarations(sm, meta);
-}
-
 auto spp::asts::SupPrototypeExtensionAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   _HeaderPart.Reach(sm, [&] { _LoadHeader(sm, meta); });

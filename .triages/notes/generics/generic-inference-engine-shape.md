@@ -72,7 +72,7 @@ Re-reading a comp value while `U32`'s own alias is resolving (stage 4) crashed, 
   Binding it without `AstCloneShared` let a stage-4 analysis poison `U32`'s resolution, and std lost `lt` ("i <
   limbs", E26). Same family as the shared-FqName trap in [[spp-method-as-value-gap]].
 - **Comp values that aren't literals** are only read once sups are attached (`kAttachSupScopes`). Literals are read from
-  `kResolveDeclarations`, so signature and attribute types infer too.
+  `kLoadSupScopes`, so signature and attribute types infer too.
 - **Instantiating a function before the template's own stage 7** (a comp expression `n + 1_uz` in a signature is checked
   in stage 6) cloned `self: Self` unresolved, which led to `uadd[Self]` and E26 in intrinsics.
   `CreateGnFnScope` now resolves `Self` once, from the instance root, and substitutes it through the subtree

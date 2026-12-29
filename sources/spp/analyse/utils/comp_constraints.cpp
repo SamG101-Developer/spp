@@ -243,7 +243,7 @@ auto spp::analyse::utils::comp_constraints::NormaliseAtom(
 auto spp::analyse::utils::comp_constraints::IsAtomImplied(
   const CompId atom, Vec<CompId> const &facts) -> bool {
   // Each side read again first, so a constant named through a type that could not be read where its atom was keyed
-  // ("C::k" at stage 4) is its value now, as it is on the other side.
+  // ("C::k" before its value was read) is its value now, as it is on the other side.
   const auto canonical = [](const CompId id) { return NormaliseAtom(scopes::SubstituteCompId(id, GenericSubst())); };
   const auto needed = canonical(atom);
   if (needed == nullptr) { return false; }

@@ -100,24 +100,27 @@ auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::errors;
 
-  // Generate the top-level alias for the converted type statement.
-  const auto [old_var_sym, scope] = sm.CurrentScope->FindVarSymbolOutermost(*OldVar);
-  if (old_var_sym != nullptr) {
+  // Generate the top-level alias for the converted type statement. One that
+  // finds only itself ("use main::a::k" in "main::a") names nothing.
+  auto &import = *_Conversion->_AliasSymbol;
+  const auto [target, scope] = sm.CurrentScope->FindVarSymbolOutermost(*OldVar);
+  if (target != nullptr and target != &import) {
     // Another module's "use" is private to it, whatever its annotations, so
     // it is checked now, as the type form is ("TypeIdentifierAst::_CheckAccess").
-    if (old_var_sym->IsImport() and old_var_sym->ScopeDefinedIn != nullptr) {
+    // So what is left is never an import itself.
+    if (target->IsImport() and target->ScopeDefinedIn != nullptr) {
       analyse::utils::visibility_utils::CheckModuleMemberVisibility(
-        *old_var_sym, *OldVar, *old_var_sym->ScopeDefinedIn, sm, meta);
+        *target, *OldVar, *target->ScopeDefinedIn, sm, meta);
     }
 
-    // What is imported is found now. An import of another import
-    // names the end of that chain, which a module not yet given
-    // this stage has not found yet: then what it is is taken in
-    // stage 4, once every module has found its own.
-    _Conversion->_AliasSymbol->AliasSymbol = old_var_sym->SharedFromThis<VariableSymbol>();
-    auto *const target = old_var_sym->UseTarget();
-    auto const *const target_scope = target != old_var_sym ? target->ScopeDefinedIn : scope;
-    if (target->Kind != VariableKind::Import) { _TakeTarget(*target, *target_scope); }
+    // Take the kind of what is imported, and a function's mock type, which is
+    // the compiler's and named from anywhere. A constant's is asked for.
+    import.AliasSymbol = target->SharedFromThis<VariableSymbol>();
+    import.Kind = target->Kind;
+    if (target->Kind == VariableKind::Constant) { return; }
+    _Conversion->Type.ResolveAs(target->TypeRefIn(*scope).Symbol->FqName(false));
+    target->Type = _Conversion->Type.Get();
+    import.Type = _Conversion->Type.Get();
     return;
   }
 
@@ -129,36 +132,14 @@ auto spp::asts::UseStatementVariableAst::Stage3_GenTopLvlAliases(
     if (const auto access = postfix->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>(); access != nullptr) {
       query = access->Name->Val;
       if (auto const *const ns_scope = sm.CurrentScope->FindNsScope(*postfix->Lhs); ns_scope != nullptr) {
-        for (auto const *sym : ns_scope->GetAllVarSymbols(true)) { alternatives.emplace_back(sym->Name->Val); }
+        for (auto const *sym : ns_scope->GetAllVarSymbols(true)) {
+          if (sym != &import) { alternatives.emplace_back(sym->Name->Val); }
+        }
       }
     }
   }
   const auto closest_match = spp::utils::strings::ClosestMatch(query, alternatives);
   Raise<SppIdentifierUnknownError>(ERR_ARGS(*this, "constant variable", closest_match));
-}
-
-auto spp::asts::UseStatementVariableAst::_TakeTarget(
-  VariableSymbol &target, Scope const &target_scope) -> void {
-  // The import takes the kind of what it names (a function's mock, or a constant).
-  _Conversion->_AliasSymbol->Kind = target.Kind;
-  if (target.Kind == VariableKind::Constant) { return; }
-  _Conversion->Type.ResolveAs(target.TypeRefIn(target_scope).Symbol->FqName(false));
-  target.Type = _Conversion->Type.Get();
-  _Conversion->_AliasSymbol->Type = _Conversion->Type.Get();
-}
-
-auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // The end of a chain of imports that was not found in stage 3 (one still an import imports itself, round a cycle).
-  auto *const named = _Conversion->_AliasSymbol->AliasSymbol.get();
-  auto *const target = named != nullptr ? named->UseTarget() : nullptr;
-  if (target != nullptr and _Conversion->_AliasSymbol->Kind == VariableKind::Import
-    and target->Kind != VariableKind::Import) {
-    _TakeTarget(*target, *target->ScopeDefinedIn);
-  }
-
-  // Qualify the types in the conversion AST.
-  _Conversion->Stage4_ResolveDeclarations(sm, meta);
 }
 
 auto spp::asts::UseStatementVariableAst::Stage5_LoadSupScopes(

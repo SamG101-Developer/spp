@@ -47,12 +47,6 @@ auto spp::asts::ClassImplementationAst::Stage3_GenTopLvlAliases(
   for (auto const &m : Members) { m->Stage3_GenTopLvlAliases(sm, meta); }
 }
 
-auto spp::asts::ClassImplementationAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Qualify types for each member.
-  for (auto const &m : Members) { m->Stage4_ResolveDeclarations(sm, meta); }
-}
-
 auto spp::asts::ClassImplementationAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse semantics for each member.

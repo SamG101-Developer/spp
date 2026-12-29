@@ -152,7 +152,7 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // This can be reached via stage 4 generic substitution,
+  // This can be reached via generic substitution,
   // so prevent that.
   if (meta.CurrentStage == CompilerStage::kAnalyseSemantics) {
     for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }

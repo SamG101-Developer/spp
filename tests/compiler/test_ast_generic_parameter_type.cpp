@@ -110,7 +110,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 // A constraint written through an alias is the instance it names, not the template the alias links: its scope is read
-// once every alias is resolved ("sup_attachment::AttachGnConstraintScopes"). Read at stage 4, "T: S32" met "S64" (the
+// once every alias is resolved ("sup_attachment::AttachGnConstraintScopes"). Read before then, "T: S32" met "S64" (the
 // template "SizedInteger" every instance meets), so "f1[T: S32]" and "f1[T: S64]" conflicted, and a method of the
 // constraint returned its template's unbound parameter.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
@@ -275,4 +275,142 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cls I { }
   sup I ext Mb[U32] { }
   fun g() -> Void { let a = Ma[I]() }
+)");
+
+// Nothing uses these, so only the declaration's own analysis finds the mistake.
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_type_default,
+  SppIdentifierUnknownError, R"(
+  cls A[T = Nope] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_type_constraint,
+  SppIdentifierUnknownError, R"(
+  cls A[T: Nope] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_comp_type,
+  SppIdentifierUnknownError, R"(
+  cls A[cmp n: Nope] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_name_in_comp_constraint,
+  SppIdentifierUnknownError, R"(
+  cls A[cmp n: U32 and nope > 1_u32] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_borrowed_type_constraint,
+  SppSecondClassBorrowViolationError, R"(
+  cls A[T: &Str] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_borrowed_comp_type,
+  SppSecondClassBorrowViolationError, R"(
+  cls A[cmp n: &U32] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_constraint_on_a_function,
+  SppIdentifierUnknownError, R"(
+  fun f[T: Nope]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_constraint_on_a_sup,
+  SppIdentifierUnknownError, R"(
+  cls A[T] { }
+  sup [T: Nope] A[T] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_default_on_an_alias,
+  SppIdentifierUnknownError, R"(
+  type V[T = Nope] = Vec[T]
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_constraint_on_a_local_alias,
+  SppIdentifierUnknownError, R"(
+  fun f() -> Void { type M[T: Nope] = Vec[T] }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  DeclarationNothingAsksFor,
+  test_invalid_unknown_constant_type,
+  SppIdentifierUnknownError, R"(
+  cmp k: Nope = 4_u32
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_valid_sups_told_apart_by_comp_constraints, R"(
+  sup [cmp a: U32, cmp b: U32 and b > a] Fx[a] ext Fr[Fx[b]] { }
+  sup [cmp a: U32, cmp b: U32 and b < a] Fx[a] ext Fr[Fx[b]] { }
+  cls Fx[cmp n: U32] { }
+  cls Fr[T] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_valid_default_naming_self, R"(
+  cls Bx[T] { }
+  cls A[T = Bx[Self]] { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_valid_constraint_default_is_self, R"(
+  cls Co[R = Self] { }
+  cls P { }
+  sup P ext Co { }
+  cls A[T: Co] { }
+  fun f(a: A[P]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_valid_method_constraint_naming_self, R"(
+  cls Co[R] { }
+  cls P { }
+  sup P ext Co[P] { }
+  sup P { !public fun m[T: Co[Self]](&self, t: T) -> Void { } }
+  fun f() -> Void { P().m(P()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_valid_self_default_on_a_method, R"(
+  cls P { }
+  sup P { !public fun f[T = Self](&self) -> Void { } }
+  fun g() -> Void { P().f() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  GenericParameterReadOnAsk,
+  test_invalid_self_default_on_a_free_function,
+  SppIdentifierUnknownError, R"(
+  fun f[T = Self]() -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  UseStatementOfItself,
+  test_invalid_import_of_its_own_name,
+  SppIdentifierUnknownError, R"(
+  use main::kk
 )");

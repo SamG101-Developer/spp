@@ -49,8 +49,6 @@ SPP_EXP_CLS struct spp::asts::UseStatementAst final : StatementAst, ModuleMember
 
   auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;

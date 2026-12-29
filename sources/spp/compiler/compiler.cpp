@@ -189,13 +189,11 @@ auto spp::compiler::Compiler::Compile() -> bool {
     _Boot->Stage3_GenTopLvlAliases(
       next_bar(), *_Modules, *_ScopeManager);
     analyse::utils::type_resolution::StampPrecompiledTypes(
-      *_ScopeManager->GlobalScope());
+      *_ScopeManager);
 
     // Run all the future analysis stages, all the way through to the memory
     // checker. After this stage, no more semantic errors can be raised, and
     // provided bug-free codegen, IR should execute safely.
-    _Boot->Stage4_ResolveDeclarations(
-      next_bar(), *_Modules, *_ScopeManager);
     _Boot->Stage5_LoadSupScopes(
       next_bar(), *_Modules, *_ScopeManager);
     _Boot->Stage5_5_AttachSupScopes(

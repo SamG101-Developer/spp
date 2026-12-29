@@ -279,7 +279,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 )");
 
 // A cycle through another alias's generic argument (feature-freeze-bug-hunt #6, #7): only the alias's own arguments
-// were searched for itself, and only the head chain followed, so these segfaulted or were an ICE in stage 4.
+// were searched for itself, and only the head chain followed, so these segfaulted or were an ICE.
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestTypeStatementAst,
   test_invalid_type_statement_mutually_recursive_through_generics,

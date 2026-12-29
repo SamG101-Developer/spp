@@ -703,8 +703,8 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   }
 
   // What is filed under the identity. Only where nothing usable is (an instantiation not made yet, or an alias whose
-  // target is not resolved yet) is its spelling read, which makes what is missing: an alias whose own stage 4 has
-  // not run ("U8" bound in "Str" before the number module's aliases are resolved) is resolved now
+  // target is not resolved yet) is its spelling read, which makes what is missing: an alias not
+  // linked yet ("U8" bound in "Str" before the number module's aliases are resolved) is resolved now
   // ("TypeStatementAst::AskTarget"), so a binding is always made to the target itself.
   auto const &scope = *sm.CurrentScope;
   auto written = Shared<TypeAst>(nullptr);
@@ -1388,6 +1388,15 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   const auto _borrow_guard = MetaGuard(meta);
   meta.AllowBorrowedTypeArgs = true;
 
+  // What the block's own "type" and "cmp" members are is copied with them, so
+  // is worked out first.
+  for (auto const &sym : old_sup_scope.GetAllVarSymbols(true)) { sym->AskType(); }
+  for (auto const &sym : old_sup_scope.GetAllTypeSymbols(true)) {
+    if (sym->Alias != nullptr and sym->Alias->Stmt != nullptr) {
+      sym->Alias->Stmt->AskTarget(*sym, *sym->Name, sm, meta);
+    }
+  }
+
   // 1. Clone the template's scope, two levels down: each member function's mock "sup $M ext FunXxx" block, and the
   // function's own scope below it, so each member has a copy under the instantiation, resolving through its bindings;
   // but only the block's own symbols are made its own. Not the members' bodies: the members are functions, each
@@ -1448,7 +1457,7 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
     scoped_sym->Alias = std::move(substituted);
 
     if (old_type_sub_sym != nullptr) {
-      // Stamped with what it resolved to here, as the template's target is ("TypeStatementAst::Stage4_ResolveDeclarations").
+      // Stamped with what it resolved to here, as the template's target is ("TypeStatementAst::_LinkTarget").
       auto const &resolved = scoped_sym->Alias->Resolved;
       type_resolution::StampType(*resolved, *old_type_sub_sym);
       scoped_sym->LinkTo(*old_type_sub_sym);

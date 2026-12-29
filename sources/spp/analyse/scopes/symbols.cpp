@@ -404,7 +404,7 @@ auto spp::analyse::scopes::AskParamHeader(asts::GenericParameterAst *const param
   if (param == nullptr or param->HeaderPart().HasBegun()) { return; }
   if (const auto tree = utils::on_demand::TreeToAsk(); tree.has_value()) {
     auto meta = asts::meta::CompilerMetaData();
-    meta.CurrentStage = asts::meta::CompilerStage::kResolveDeclarations;
+    meta.CurrentStage = asts::meta::CompilerStage::kLoadSupScopes;
     param->AskHeader(*param, ScopeManager(*tree), meta);
   }
 }
@@ -1394,7 +1394,8 @@ auto spp::analyse::scopes::VariableSymbol::AskType() const -> void {
     AskParamHeader(Param);
     return;
   }
-  if (Kind != VariableKind::Constant or Stmt == nullptr or Stmt->TypePart().HasBegun()) { return; }
+  // A function's mock too: its statement holds its type.
+  if (Stmt == nullptr or Stmt->TypePart().HasBegun()) { return; }
   if (const auto tree = utils::on_demand::TreeToAsk(); tree.has_value()) {
     Stmt->AskType(*Name, ScopeManager(*tree), asts::meta::CompilerMetaData());
   }

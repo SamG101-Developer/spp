@@ -39,11 +39,6 @@ SPP_EXP_CLS struct spp::asts::mixins::CompilerStages {
   /// determine the true mapped type. Order agnostic.
   virtual auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Qualify types in key positions that have been written
-  /// as not fully-qualified. This allows inter-module analysis,
-  /// such as optional generic type parameters' default values.
-  virtual auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void;
-
   /// Log the super scopes being attached to their respect type
   /// targets. These aren't actually attached here, but are
   /// recorded as "going to be attached", because we have to do

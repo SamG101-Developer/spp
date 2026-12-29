@@ -68,8 +68,8 @@ auto spp::asts::GenericParameterTypeConstraintsAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::GenericParameterTypeConstraintsAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+auto spp::asts::GenericParameterTypeConstraintsAst::Resolve(
+  ScopeManager &sm, CompilerMetaData &meta) const -> void {
   IMPORT_UTILS;
 
   // Analyse each constraint type. Todo: a "Self" written here is the enclosing

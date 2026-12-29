@@ -18,4 +18,5 @@ type, which is the only other place the limit is checked.
 
 What *checks* an argument, or reads what a generic parameter is known to be, does ask: read a symbol's constraints with
 `TypeSymbol::Constraints()` / `VariableSymbol::Constraints()`, never the `TypeConstraints` field. Checks only run once
-super scopes are attached, and defaults are resolved as stage 4, so a check cannot come back to a running default.
+super scopes are attached, and defaults are resolved as an early stage
+(`kLoadSupScopes`), never as stage 7, so a check cannot come back to a running default.

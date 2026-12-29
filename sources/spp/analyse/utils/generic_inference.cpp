@@ -304,7 +304,7 @@ auto spp::analyse::utils::generic_inference::NameTypeArgs(
   Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &named) {
-    if (meta.CurrentStage >= CompilerStage::kResolveDeclarations) {
+    if (meta.CurrentStage >= CompilerStage::kLoadSupScopes) {
       named.TypeVal->Stage7_AnalyseSemantics(sm, meta);
     }
   };
@@ -317,7 +317,7 @@ auto spp::analyse::utils::generic_inference::NameCompArgs(
   const auto analyse = [&](GenericArgumentAst &arg) {
     auto const &val = *arg.CompVal.Get();
     const auto stage = meta.CurrentStage;
-    if (stage >= CompilerStage::kResolveDeclarations and (not comp_generics::NeedsSupScopesToType(val)
+    if (stage >= CompilerStage::kLoadSupScopes and (not comp_generics::NeedsSupScopesToType(val)
       or stage >= CompilerStage::kPreAnalyseSemantics)) {
       arg.AnalyseCompValInPlace(sm, meta);
     }
@@ -822,7 +822,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues(
   // bound, so a comp value of the wrong type is still reported against its parameter ("_CheckCompArgTypes"), not as a
   // conflict. An expression that folds is read through its folded value, as it is never analysed itself.
   // A literal's type is its suffix, so it can be read as soon as types resolve (a signature or attribute type is
-  // written in stage 4). Anything else is only safe to ask once the sup scopes are attached, as "_CheckCompArgTypes"
+  // written before then). Anything else is only safe to ask once the sup scopes are attached, as "_CheckCompArgTypes"
   // does: resolving a name earlier caches its type without them.
   auto &sm = *_Sm;
   auto &meta = *_Meta;

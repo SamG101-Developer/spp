@@ -88,12 +88,6 @@ auto spp::asts::UseStatementAst::Stage3_GenTopLvlAliases(
   _Conversion->Stage3_GenTopLvlAliases(sm, meta);
 }
 
-auto spp::asts::UseStatementAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Qualify the types in the conversion AST.
-  _Conversion->Stage4_ResolveDeclarations(sm, meta);
-}
-
 auto spp::asts::UseStatementAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Load the super scopes for the conversion AST.

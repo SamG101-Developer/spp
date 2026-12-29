@@ -182,7 +182,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   GenericParameterCompDefaultOnAsk,
   test_invalid_default_needs_a_type_default_that_needs_it,
-  SppTypeMismatchError, R"(
+  SppCompTimeConstantError, R"(
   cls Ma[cmp n: Mb = Mb()] { }
   cls Mb[T = Ma] { }
 )");

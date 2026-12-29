@@ -76,8 +76,6 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
 
   auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -106,8 +104,8 @@ private:
   bool _FromUseStatement;
   Shared<TypeSymbol> _AliasSymbol;
 
-  /// What is worked out about the target, each once and in this order: at
-  /// stages 3 and 4, or sooner when asked for.
+  /// What is worked out about the target, each once and in this order: when
+  /// asked for, or at stages 3 and 7.
   analyse::utils::on_demand::DeclPart _ReadPart;
   analyse::utils::on_demand::DeclPart _LinkPart;
 

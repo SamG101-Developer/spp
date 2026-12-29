@@ -30,5 +30,8 @@ SPP_EXP_CLS struct spp::asts::GenericParameterTypeConstraintsAst final : Ast {
 
   ~GenericParameterTypeConstraintsAst() override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// Analyse each constraint where it is written ("sm"), and record what it
+  /// names: part of its parameter's header.
+  auto Resolve(ScopeManager &sm, CompilerMetaData &meta) const -> void;
+
 };

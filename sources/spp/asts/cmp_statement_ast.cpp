@@ -159,17 +159,11 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 }
 
-auto spp::asts::CmpStatementAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  const auto _scope_guard = sm.Enter(*this);
-  _TypePart.Reach(sm, [&] { _ResolveType(sm, meta); });
-}
-
 auto spp::asts::CmpStatementAst::AskType(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (_TypePart.HasBegun()) { return; }
   _TypePart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kResolveDeclarations,
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kLoadSupScopes,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _ResolveType(own_sm, own_meta); });
 }
 
@@ -230,6 +224,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
 
   // Analyse the type and value.
+  AskType(*Name, sm, meta);
   Type.Analyse(sm, meta);
   {
     const auto _meta_guard = MetaGuard(meta);

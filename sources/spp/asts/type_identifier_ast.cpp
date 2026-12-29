@@ -260,7 +260,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // An alias is linked by what names it first, once every "use" has brought its
   // names in. One whose target named a value that could not be read yet is
   // asked for again.
-  if (meta.CurrentStage >= CompilerStage::kResolveDeclarations
+  if (meta.CurrentStage >= CompilerStage::kLoadSupScopes
     and type_sym->Alias != nullptr and type_sym->Alias->Stmt != nullptr) {
     type_sym->Alias->Stmt->AskTarget(*type_sym, *this, sm, meta);
   }

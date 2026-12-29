@@ -1788,8 +1788,10 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedCompArgTy
   for (auto i = 0uz; i < args.size(); ++i) {
     if (not args[i]->IsCompArg()) { continue; }
     out[i] = AgreedType(_Candidates.Overloads, [&](const std::size_t c, FnOverload const &) -> TypeAst const* {
-      auto const *const param = bound[c][i];
-      return param == nullptr or param->IsVariadic() ? nullptr : param->CompType.Get().get();
+      auto *const param = bound[c][i];
+      if (param == nullptr or param->IsVariadic()) { return nullptr; }
+      param->AskHeader(_Call, *_Sm, *_Meta);
+      return param->CompType.Get().get();
     });
   }
   return out;

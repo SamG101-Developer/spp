@@ -364,29 +364,20 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
   scope.LinkedTypeSymbol = sym;
 }
 
-auto spp::asts::GenericParameterAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // A "use" of a class reaches the class's own parameters, which can be what
-  // is being resolved.
-  auto tm = sm.NewManagerAt(FromPtr(_Scope));
-  if (not _DefaultPart.IsRunning()) { _DefaultPart.Reach(sm, [&] { _AnalyseDefault(tm, meta); }); }
-  if (not _HeaderPart.IsRunning()) { _HeaderPart.Reach(sm, [&] { _AnalyseHeader(tm, meta); }); }
-}
-
 auto spp::asts::GenericParameterAst::AskDefault(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // Names a "use" brings in are not all there before.
-  if (meta.CurrentStage < CompilerStage::kResolveDeclarations) { return; }
+  if (meta.CurrentStage < CompilerStage::kLoadSupScopes) { return; }
   _DefaultPart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kResolveDeclarations,
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kLoadSupScopes,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefault(own_sm, own_meta); });
 }
 
 auto spp::asts::GenericParameterAst::AskHeader(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
-  if (_HeaderPart.IsRunning() or meta.CurrentStage < CompilerStage::kResolveDeclarations) { return; }
+  if (_HeaderPart.IsRunning() or meta.CurrentStage < CompilerStage::kLoadSupScopes) { return; }
   _HeaderPart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kResolveDeclarations,
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kLoadSupScopes,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseHeader(own_sm, own_meta); });
 }
 
@@ -412,7 +403,7 @@ auto spp::asts::GenericParameterAst::_AnalyseHeader(
   // The parameter's symbol holds the same constraint nodes, so
   // has what they are recorded as here.
   if (IsTypeParam()) {
-    TypeConstraints->Stage4_ResolveDeclarations(sm, meta);
+    TypeConstraints->Resolve(sm, meta);
     return;
   }
 
@@ -483,11 +474,16 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
+  // What no use has asked for is resolved now, so a mistake in
+  // it is found: as an ask would, at an early stage, so nothing
+  // it names is checked while it is half done.
+  if (not _DefaultPart.HasBegun()) { AskDefault(*this, sm, meta); }
+  if (not _HeaderPart.HasBegun()) { AskHeader(*this, sm, meta); }
+
   // A type parameter analyses its name and any default.
-  // Its constraints were analysed in stage 4, before sup
-  // scopes load, which is too early for the constraints
-  // of their own generic arguments, so they are analysed
-  // again now that those can be checked.
+  // Its constraints were resolved without checking those of
+  // their own generic arguments, so they are analysed again
+  // now that those can be checked.
   if (IsTypeParam()) {
     Name->Stage7_AnalyseSemantics(sm, meta);
     if (IsOptional()) { TypeDefault->Stage7_AnalyseSemantics(sm, meta); }
@@ -588,7 +584,7 @@ auto spp::asts::GenericParameterAst::_AnalyseCompConstraint(
   // and its target is "Bool".
   const auto constraint = AstClone(CompConstraint.get());
 
-  // The written one's names are stamped (stage 4), and a stamp is
+  // The written one's names are stamped with its header, and a stamp is
   // followed before the scope is: a pack's own name is the pack,
   // so it lets go of its stamp here to be the element.
   if (IsVariadic()) {

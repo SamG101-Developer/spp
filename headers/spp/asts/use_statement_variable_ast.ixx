@@ -11,8 +11,6 @@ import llvm;
 import std;
 
 use_common(UseStatementVariableAst);
-use(spp::analyse::scopes, class Scope);
-use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct AnnotationAst);
 use(spp::asts, struct CmpStatementAst);
 use(spp::asts, struct ExpressionAst);
@@ -54,8 +52,6 @@ SPP_EXP_CLS struct spp::asts::UseStatementVariableAst final : StatementAst, Modu
 
   auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage4_ResolveDeclarations(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage5_LoadSupScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -74,10 +70,4 @@ private:
   /// The cmp statement generated from this use statement, so
   /// it is analysed uniformly with "type Str = std::Str".
   Unique<CmpStatementAst> _Conversion;
-
-  /// Take the kind of what is imported, "target" (the end of a
-  /// chain of imports, found in "target_scope"), and a function's
-  /// mock type, which is the compiler's and named from anywhere.
-  /// A constant's written type is read in stage 4.
-  auto _TakeTarget(VariableSymbol &target, Scope const &target_scope) -> void;
 };

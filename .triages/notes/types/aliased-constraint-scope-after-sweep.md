@@ -1,6 +1,6 @@
 ---
 name: aliased-constraint-scope-after-sweep
-description: A generic's constraint scopes are read in the sup sweep, via TypeRef::Of; at stage 4 an alias links its target's template, which every instance meets
+description: A generic's constraint scopes are read in the sup sweep, via TypeRef::Of; an alias's own LinkedScope is its target's template, which every instance meets
 updated: 2026-12-29
 ---
 
@@ -19,8 +19,8 @@ Since 2026-12-29 they are attached when a parameter's scope is first read (`Scop
 the instance and makes it. `UnmetConstraint`'s fallback for a generic with no linked scope reads through `TypeRef::Of`
 too.
 
-**Why:** an alias's own `LinkedScope` is not the type it names until it is resolved, and stage 4 resolves aliases in
-module order.
+**Why:** an alias's own `LinkedScope` is not the type it names until it is linked, which happens when
+something first names it.
 
 **How to apply:** never take `FindTypeSymbol(written)->LinkedScope` for a type that may be an alias before the sup
 sweep. Read `TypeRef::Of(written, scope).Symbol` from the sweep on. See [[narrower-overload-wins]].

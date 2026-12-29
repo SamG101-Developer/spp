@@ -972,7 +972,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
 
   /// What this alias stands for, by identity: its target as recorded
   /// when its statement was resolved, or before then (an alias
-  /// instantiated by an earlier declaration's stage 4) its target
+  /// instantiated by an earlier declaration) its target
   /// keyed where it is written. In the alias's own parameters' terms,
   /// unless "args" (an instantiation's argument list,
   /// "Scope::ArgsIdOf") binds them: what that instantiation stands

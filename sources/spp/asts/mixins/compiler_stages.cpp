@@ -39,13 +39,6 @@ auto spp::asts::mixins::CompilerStages::Stage3_GenTopLvlAliases(
   // Default behaviour: no actions.
 }
 
-auto spp::asts::mixins::CompilerStages::Stage4_ResolveDeclarations(
-  ScopeManager &,
-  CompilerMetaData &)
-  -> void {
-  // Default behaviour: no actions.
-}
-
 auto spp::asts::mixins::CompilerStages::Stage5_LoadSupScopes(
   ScopeManager &,
   CompilerMetaData &)

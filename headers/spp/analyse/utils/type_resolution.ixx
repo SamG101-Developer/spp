@@ -88,7 +88,7 @@ namespace spp::analyse::utils::type_resolution {
   /// ("InitTypes"), so nothing recorded outlives the compile's
   /// symbols.
   SPP_EXP_FUN auto StampPrecompiledTypes(
-    Scope const &global) -> void;
+    ScopeManager &sm) -> void;
 
   /// Record the templates a reader with no scope compares against
   /// ("TEMPLATE_SYMBOLS": "Tup", "Var", the function types, and

@@ -411,12 +411,6 @@ auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  const auto _scope_guard = sm.Enter(*this);
-  GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
-}
-
 auto spp::asts::FunctionPrototypeAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;

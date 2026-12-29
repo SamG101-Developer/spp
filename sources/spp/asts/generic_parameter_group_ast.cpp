@@ -168,14 +168,6 @@ auto spp::asts::GenericParameterGroupAst::Stage2_GenTopLvlScopes(
   for (auto const &p : Params) { p->Stage2_GenTopLvlScopes(sm, meta); }
 }
 
-auto spp::asts::GenericParameterGroupAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // The comp parameters first: a default or a constraint can name one as an
-  // argument ("T: Sized[n]"), which reads its type.
-  for (auto *const p : GetCompParams()) { p->Stage4_ResolveDeclarations(sm, meta); }
-  for (auto *const p : GetTypeParams()) { p->Stage4_ResolveDeclarations(sm, meta); }
-}
-
 auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;

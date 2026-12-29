@@ -47,12 +47,6 @@ auto spp::asts::SupImplementationAst::Stage3_GenTopLvlAliases(
   for (auto const &m : Members) { m->Stage3_GenTopLvlAliases(sm, meta); }
 }
 
-auto spp::asts::SupImplementationAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to members.
-  for (auto const &m : Members) { m->Stage4_ResolveDeclarations(sm, meta); }
-}
-
 auto spp::asts::SupImplementationAst::Stage5_LoadSupScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward to members.

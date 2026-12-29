@@ -178,20 +178,6 @@ auto spp::compiler::CompilerBoot::Stage3_GenTopLvlAliases(
 }
 
 /// [CHECKED]
-auto spp::compiler::CompilerBoot::Stage4_ResolveDeclarations(
-  utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager &sm) -> void {
-  // Run the resolve declarations stage. This does symbol stamping prior to sup
-  // scope checks, which are inter-module.
-  _EachModule(
-    tree, sm, asts::meta::CompilerStage::kResolveDeclarations, bar,
-    [&](const auto i, auto &meta) {
-      _Modules[i]->Stage4_ResolveDeclarations(sm, meta);
-    });
-  bar.Finish();
-}
-
-/// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage5_LoadSupScopes(
   utils::ProgressBar &bar, ModuleTree &tree,
   analyse::scopes::ScopeManager &sm) -> void {

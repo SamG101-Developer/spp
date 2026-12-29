@@ -49,7 +49,7 @@ namespace spp::analyse::utils::comp_generics {
   /// Whether a comp value needs the "sup" scopes attached before
   /// it can be typed: it is more than a bare literal or name. A
   /// literal is typed by its suffix and a name by its declaration,
-  /// from stage 4; an operation ("n + 1_uz", the call
+  /// once every name is declared; an operation ("n + 1_uz", the call
   /// "n.add(1_uz)"), a constant named through a type ("Foo::N")
   /// or a repeated array, whose element must be "Copy"
   /// ("[n; 2_uz]"), is found through the "sup" scopes, attached

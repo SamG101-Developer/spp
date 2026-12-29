@@ -222,7 +222,7 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
   _AliasSymbol->Alias->Resolved = mapped_old_type;
 
   // Its names record what they mean here now, so the target reads the same from wherever it is read before this
-  // statement's own resolution flattens it (an earlier declaration's stage 4 can instantiate the alias first).
+  // statement's own resolution flattens it (an earlier declaration can instantiate the alias first).
   type_resolution::StampTypeParts(*mapped_old_type, *sm.CurrentScope);
 
   // An alias of "!" is "!" too, so its own name carries the
@@ -239,17 +239,6 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
   // Add the "Self" symbol into the scope, mirroring class/sup prototype logic.
   self_type::AddSelfTypeSymbol(
     *sm.CurrentScope, FromPtr(_AliasSymbol->LinkedScope), NewType->PosStart());
-}
-
-auto spp::asts::TypeStatementAst::Stage4_ResolveDeclarations(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  const auto _scope_guard = sm.Enter(*this);
-
-  // An alias of a parameter has none of its own to resolve.
-  if (not sm.CurrentScope->FindHeadSymbol(*_AliasSymbol->Alias->Resolved)->IsGn()) {
-    GnParamGroup->Stage4_ResolveDeclarations(sm, meta);
-  }
-  _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
 }
 
 auto spp::asts::TypeStatementAst::_LinkTarget(
@@ -293,46 +282,38 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
-  // If this is a pre-generated AST (mod/sup context), skip any generation steps.
-  if (_AliasSymbol != nullptr) {
-    const auto _scope_guard = sm.Enter(*this);
-    _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
+  // One in a body is declared where it is reached: a module's or a "sup"
+  // block's was before.
+  if (_AliasSymbol == nullptr) {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlScopes;
+    Stage2_GenTopLvlScopes(sm, meta);
+    for (auto const &a : Annotations) { a->ApplyBuiltin(*sm.CurrentScope); }
 
-    // Its own parameters are analysed here, as a class's are: their
-    // defaults and constraints are checked where they are declared.
-    // Ones taken from the target are the target's to analyse.
-    if (not _AliasSymbol->Alias->IsParamsFromTarget) { GnParamGroup->Stage7_AnalyseSemantics(sm, meta); }
-
-    auto const &resolved = _AliasSymbol->Alias->Resolved;
-    resolved->Stage7_AnalyseSemantics(sm, meta);
-
-    _IndexWrittenTarget(sm, meta);
-
-    // Check visibility here specifically (almost always done in TypeIdentifierAst) because of the source type
-    // auto expansion.
-    const auto named_target_sym = sm.CurrentScope->FindHeadSymbol(*OldType.Written);
-    if (named_target_sym != nullptr and named_target_sym->ScopeDefinedIn != nullptr) {
-      visibility_utils::CheckModuleTypeVisibility(
-        *named_target_sym, *OldType.Written, *named_target_sym->ScopeDefinedIn, sm, meta);
-    }
-
-    return;
+    meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlAliases;
+    Stage3_GenTopLvlAliases(sm, meta);
   }
 
-  // Otherwise, run all generation steps.
-  const auto _meta_guard = MetaGuard(meta);
-  const auto real_stage = meta.CurrentStage;
+  const auto _scope_guard = sm.Enter(*this);
+  _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
 
-  meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlScopes;
-  Stage2_GenTopLvlScopes(sm, meta);
-  for (auto const &a : Annotations) { a->ApplyBuiltin(*sm.CurrentScope); }
+  // Its own parameters are analysed here, as a class's are: their
+  // defaults and constraints are checked where they are declared.
+  // Ones taken from the target are the target's to analyse.
+  if (not _AliasSymbol->Alias->IsParamsFromTarget) { GnParamGroup->Stage7_AnalyseSemantics(sm, meta); }
 
-  meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlAliases;
-  Stage3_GenTopLvlAliases(sm, meta);
+  auto const &resolved = _AliasSymbol->Alias->Resolved;
+  resolved->Stage7_AnalyseSemantics(sm, meta);
 
-  meta.CurrentStage = real_stage;
-  Stage4_ResolveDeclarations(sm, meta);
   _IndexWrittenTarget(sm, meta);
+
+  // Check visibility here specifically (almost always done in TypeIdentifierAst) because of the source type
+  // auto expansion.
+  const auto named_target_sym = sm.CurrentScope->FindHeadSymbol(*OldType.Written);
+  if (named_target_sym != nullptr and named_target_sym->ScopeDefinedIn != nullptr) {
+    visibility_utils::CheckModuleTypeVisibility(
+      *named_target_sym, *OldType.Written, *named_target_sym->ScopeDefinedIn, sm, meta);
+  }
 }
 
 auto spp::asts::TypeStatementAst::_IndexWrittenTarget(

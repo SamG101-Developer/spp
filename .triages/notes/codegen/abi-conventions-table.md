@@ -7,7 +7,7 @@ updated: 2026-12-26
 `!conv("name")` on a class or function picks an entry of the convention table in `spp.codegen.llvm_abi`
 (`FindAbi`): today `SppAbiImpl` ("spp", the default) and `CAbiImpl` ("C"). Each entry implements every hook in one
 place: `LayOutStruct` (field order) and `SignatureOf` (how a function takes and returns its values, which `AddAbiAttrs`
-puts on the declaration and `EmitAbiCall` on every call). `!ffi` on a function or class implies "C" unless a `!conv` names another, and public (set in stage 4, with
+puts on the declaration and `EmitAbiCall` on every call). `!ffi` on a function or class implies "C" unless a `!conv` names another, and public (set with
 `!public`, so stubs write no `!public`); tuples are always "C". Read a
 convention through `codegen::AbiOf(symbol)` / `AbiOf(prototype)`, never `DeclaredAbi` directly (null = default, and an
 instance's is its template's, as it can be made before the annotation is read).
