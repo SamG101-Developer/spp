@@ -293,6 +293,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferType(
   //
   IMPORT_UTILS;
   const auto [owner, sym, where] = _Resolve(sm, meta);
+  sym->AskType();
 
   // A method's "$" mock is declared in its "sup" block, so it is
   // named as a nested type of the owner: "main::A::$Method". There

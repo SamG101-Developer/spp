@@ -24,6 +24,7 @@ CmpStatementAst._AliasSymbol D
 CmpStatementAst._Facts D
 CmpStatementAst._FromUseStatement L
 CmpStatementAst._Scope X
+CmpStatementAst._TypePart G
 CmpStatementAst._ValuePart G
 ConventionAst._Tag K
 CoroutinePrototypeAst._IsOnce D

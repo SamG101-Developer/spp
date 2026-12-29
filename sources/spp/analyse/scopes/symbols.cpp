@@ -4,12 +4,14 @@ module;
 module spp.analyse.scopes.symbols;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
+import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.type_members;
 import spp.asts.class_prototype_ast;
+import spp.asts.cmp_statement_ast;
 import spp.asts.convention_ast;
 import spp.asts.convention_mut_ast;
 import spp.asts.convention_ref_ast;
@@ -29,6 +31,7 @@ import spp.asts.type_statement_ast;
 import spp.asts.type_unary_expression_ast;
 import spp.asts.type_unary_expression_operator_namespace_ast;
 import spp.asts.generate.common_types_precompiled;
+import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
 import spp.utils.interner;
@@ -1366,12 +1369,22 @@ auto spp::analyse::scopes::TypeRef::ViewIn(
 }
 
 /// [CHECKED]
+auto spp::analyse::scopes::VariableSymbol::AskType() const -> void {
+  if (Kind == VariableKind::Attribute) {
+    utils::type_members::AskFields(*this);
+    return;
+  }
+  if (Kind != VariableKind::Constant or Stmt == nullptr or Stmt->TypePart().HasBegun()) { return; }
+  if (const auto tree = utils::monomorphization::TreeOnRead(); tree.has_value()) {
+    Stmt->AskType(*Name, ScopeManager(*tree), asts::meta::CompilerMetaData());
+  }
+}
+
 auto spp::analyse::scopes::VariableSymbol::TypeRefIn(
   Scope const &scope) const -> TypeRef {
   // Take the current type and re-create it in the provided
-  // scope. Null guard (should never be hit). An attribute's
-  // is worked out when it is first read.
-  if (Kind == VariableKind::Attribute) { utils::type_members::AskFields(*this); }
+  // scope. Null guard (should never be hit).
+  AskType();
   return Type != nullptr ? TypeRef::Of(*Type, scope) : TypeRef{};
 }
 

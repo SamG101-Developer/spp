@@ -8,7 +8,6 @@ import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.annotation_ast;
 import spp.asts.cmp_statement_ast;
@@ -150,21 +149,12 @@ auto spp::asts::UseStatementVariableAst::_TakeTarget(
 
 auto spp::asts::UseStatementVariableAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
   // The end of a chain of imports that was not found in stage 3 (one still an import imports itself, round a cycle).
   auto *const named = _Conversion->_AliasSymbol->AliasSymbol.get();
   auto *const target = named != nullptr ? named->UseTarget() : nullptr;
   if (target != nullptr and _Conversion->_AliasSymbol->Kind == VariableKind::Import
     and target->Kind != VariableKind::Import) {
     _TakeTarget(*target, *target->ScopeDefinedIn);
-  }
-
-  // A constant's type is its written type read where it is declared, so it names the same type from here, by identity,
-  // whatever this module can spell; in stage 3 it could name an alias whose target is not resolved yet.
-  if (target != nullptr and target->Kind == VariableKind::Constant) {
-    auto tm = sm.NewManagerAt(FromPtr(target->ScopeDefinedIn));
-    _Conversion->Type.ResolveAs(type_resolution::AnalyseWrittenType(*target->Type, tm, meta));
-    _Conversion->_AliasSymbol->Type = _Conversion->Type.Get();
   }
 
   // Qualify the types in the conversion AST.

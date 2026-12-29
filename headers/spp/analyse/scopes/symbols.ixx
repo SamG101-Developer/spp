@@ -434,6 +434,11 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// or even deferred.
   Shared<TypeAst> Type;
 
+  /// Have what declares this work "Type" out, if it has not and can now: an
+  /// attribute's class, or a constant's statement. What reads "Type" itself
+  /// asks first; "TypeRefIn" does.
+  auto AskType() const -> void;
+
   /// "Type" resolved where "scope" reads it ("TypeRef::Of");
   /// empty while there is no type.
   SPP_ATTR_NODISCARD auto TypeRefIn(Scope const &scope) const -> TypeRef;

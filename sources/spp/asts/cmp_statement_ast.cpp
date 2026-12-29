@@ -101,6 +101,7 @@ auto spp::asts::CmpStatementAst::Clone() const -> Unique<Ast> {
   ast->Visibility = Visibility;
   ast->_Ctx = _Ctx;
   ast->_FromUseStatement = _FromUseStatement;
+  if (_TypePart.IsDone()) { ast->_TypePart = _TypePart; }
   for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
@@ -160,21 +161,40 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::CmpStatementAst::Stage4_ResolveDeclarations(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
+  _TypePart.Reach(sm, [&] { _ResolveType(sm, meta); });
+}
 
-  // Resolve the type: a "use" import's is its target's qualified
-  // name already.
-  if (_FromUseStatement) {
-    Type.Analyse(sm, meta);
-  }
-  else {
+auto spp::asts::CmpStatementAst::AskType(
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  if (_TypePart.HasBegun()) { return; }
+  _TypePart.Ask(
+    site, FromPtr(_Scope), sm, meta, CompilerStage::kResolveDeclarations,
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _ResolveType(own_sm, own_meta); });
+}
+
+auto spp::asts::CmpStatementAst::_ResolveType(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+  if (not _FromUseStatement) {
     // Todo: a class-typed "cmp" in a generic sup gets a global
     //  of the unbound "Unit[T=T]", which LLVM rejects as unsized
     //  SupCmpStatementGeneric.test_valid_class_typed_cmp_in_a_generic_sup.
     Type.Resolve(sm, meta);
     _AliasSymbol->Type = Type.Get();
+    return;
   }
+
+  // An imported constant's type is its written type read where it is declared,
+  // so it names the same type from here, by identity, whatever this module can
+  // spell. A function's mock took its own when it was found.
+  auto const *const target = _AliasSymbol->UseTarget();
+  if (target->Kind == VariableKind::Constant) {
+    target->Stmt->AskType(*Name, sm, meta);
+    Type.ResolveAs(AstCloneShared(target->Type));
+    _AliasSymbol->Type = Type.Get();
+  }
+  Type.Analyse(sm, meta);
 }
 
 auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(

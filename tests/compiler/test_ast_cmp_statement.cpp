@@ -362,3 +362,41 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   test_invalid_constant_reading_itself_through_an_operator, SppCompTimeConstantError, R"(
   cmp a: USize = 1_uz + a
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CmpStatementTypeOnAsk,
+  test_valid_type_argument_of_a_type_declared_below, R"(
+  cls Sz[cmp n: U32] { }
+  fun f(s: Sz[k]) -> Void { }
+  type Al = U32
+  cmp k: Al = 4_u32
+  fun g() -> Void { f(Sz[4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CmpStatementTypeOnAsk,
+  test_valid_member_argument_of_a_type_declared_below, R"(
+  cls Sz[cmp n: U32] { }
+  cls C { }
+  fun f(s: Sz[C::k]) -> Void { }
+  type Al = U32
+  sup C { !public cmp k: Al = 4_u32 }
+  fun g() -> Void { f(Sz[4_u32]()) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  CmpStatementTypeOnAsk,
+  test_valid_type_names_a_constant_declared_below, R"(
+  cls Sz[cmp n: U32] { }
+  cmp a: Sz[b] = Sz[3_u32]()
+  cmp b: U32 = 3_u32
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  CmpStatementTypeOnAsk,
+  test_invalid_types_name_each_others_constants,
+  SppTypeMismatchError, R"(
+  cls Sz[cmp n: U32] { }
+  cmp a: Sz[b] = Sz[1_u32]()
+  cmp b: Sz[a] = Sz[1_u32]()
+)");

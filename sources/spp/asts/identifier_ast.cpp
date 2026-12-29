@@ -289,7 +289,9 @@ auto spp::asts::IdentifierAst::InferType(
   // Extract the symbol from the current scope, as a variable
   // symbol.
   const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
-  return var_sym ? var_sym->Type : nullptr;
+  if (var_sym == nullptr) { return nullptr; }
+  var_sym->AskType();
+  return var_sym->Type;
 }
 
 auto spp::asts::IdentifierAst::InferTypeRef(
