@@ -179,7 +179,7 @@ private:
 /// the semantic analysis in place for yet. Easy swap-out for
 /// once the analysis is ready.
 SPP_EXP_CLS enum class spp::analyse::errors::NotYetSupportedFeature {
-  NestedTypeBeforeSupScopes,
+  SupBlockOverNestedType,
   CoroutineClosure,
 };
 

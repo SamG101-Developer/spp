@@ -23,6 +23,18 @@ namespace spp::analyse::utils::on_demand {
 
   /// The tree such a read asks through; none before and after.
   SPP_EXP_FUN auto TreeToAsk() -> Opt<scopes::ScopeTree&>;
+
+  /// Thrown by "WaitForReading", for "DeclPart" alone to catch.
+  SPP_EXP_CLS struct NotYet {
+  };
+
+  /// Whether super scopes can be read ("sup_attachment::StartReading").
+  SPP_EXP_FUN auto CanReadSups() -> bool;
+
+  /// Said where a part needs what cannot be read yet (a nested type, a value a
+  /// type names): it, and each part that asked for it, are left to be done, to
+  /// be asked for again. Only before "CanReadSups".
+  SPP_EXP_FUN SPP_ATTR_NORETURN auto WaitForReading() -> void;
 }
 
 /// A part of a declaration (a constant's value, a function's body) being
@@ -64,7 +76,7 @@ public:
   /// Whether an error stopped it, which only a recovering compile goes on from.
   SPP_ATTR_NODISCARD auto HasFailed() const -> bool;
 
-  /// Said by "analyse": this cannot be worked out yet, so is still to be done.
+  /// Let one that failed be asked for again.
   auto PutOff() -> void;
 
 private:

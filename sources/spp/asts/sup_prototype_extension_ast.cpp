@@ -220,19 +220,12 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
   // The type superimposed over: analysed, qualified, the block filed against it (a method's "$" mock block too), and
   // "Self" made precise.
   const auto base_cls_sym = sup_blocks::LoadTarget(*this, Name, sm, meta);
-  if (base_cls_sym == nullptr) {
-    _HeaderPart.PutOff();
-    return;
-  }
 
   // A method's "$" mock block sits in its "sup" block and has no
   // "Self" of its own, so the function type's "Self" is that
   // block's owner: read in by identity, before it is analysed.
   if (Name->IsCompilerGeneratedType() and sm.CurrentScope->Parent != sm.CurrentScope->GetParentModule()) {
-    if (not sup_blocks::AskEnclosingHeader(*sm.CurrentScope, sm, meta)) {
-      _HeaderPart.PutOff();
-      return;
-    }
+    sup_blocks::AskEnclosingHeader(*sm.CurrentScope, sm, meta);
     SuperCls = self_type::SubstituteSelf(
       *SuperCls, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope);
   }
@@ -240,10 +233,6 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
   // Analyse the supertype after Self has been added
   // (allows use in generic arguments to the superclass).
   SuperCls->Stage7_AnalyseSemantics(sm, meta);
-  if (comp_generics::IsPending(sm.CurrentScope->TypeIdOf(*SuperCls))) {
-    _HeaderPart.PutOff();
-    return;
-  }
   common_errors::RequireNotBorrowed(
     *SuperCls, *this, "superimposition supertype", sm);
 

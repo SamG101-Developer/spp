@@ -362,8 +362,6 @@ public:
   auto ParseTypeNever() -> Unique<TypeAst>;
 
   auto ParseTypeExpressionSimple() -> Unique<TypeAst>;
-  auto ParsePostfixTypeExpressionSimple() -> Unique<TypeAst>;
-  auto ParseUnaryTypeExpressionSimple() -> Unique<TypeAst>;
 
   auto ParseTypeIdentifier() -> Unique<TypeIdentifierAst>;
 

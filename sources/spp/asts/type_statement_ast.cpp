@@ -11,7 +11,6 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.aliases;
 import spp.analyse.utils.common_errors;
-import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.on_demand;
@@ -256,10 +255,6 @@ auto spp::asts::TypeStatementAst::_LinkTarget(
   // found, whose own parameters its spelling could name ("type Mine = Vec[A]" read in "Vec").
   type_resolution::StampTypeParts(*alias.Resolved, *sm.CurrentScope);
   alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
-  if (comp_generics::IsPending(sm.CurrentScope->TypeIdOf(*alias.Resolved))) {
-    _LinkPart.PutOff();
-    return;
-  }
 
   // Then flattened by identity: an alias of an alias ("B[X]") keys as the class it ends at ("Vec[T=X]"), which is
   // what every reader of the target expects - the class's own arguments, by its own parameters' names.

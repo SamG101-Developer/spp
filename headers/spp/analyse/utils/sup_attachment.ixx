@@ -11,7 +11,7 @@ use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::utils::sup_attachment, struct BlockMatch);
 use(spp::analyse::utils::sup_attachment, struct HalfRead);
 use(spp::analyse::utils::sup_attachment, struct Matching);
-use(spp::asts, struct IdentifierAst);
+use(spp::asts, struct Ast);
 use(spp::asts::meta, struct CompilerMetaData);
 
 /// A read of "Of"'s super scopes while they were still being matched, and which
@@ -67,11 +67,11 @@ namespace spp::analyse::utils::sup_attachment {
   SPP_EXP_FUN auto SettleHeader(
     Scope const &block, ScopeManager const &sm) -> void;
 
-  /// Before a member "name" is looked up on "scope": work out the header of any
+  /// Before a member or nested type "name" is looked up on "scope": work out the header of any
   /// block still waiting on it, or on a super class, that would give it one. One
   /// being worked out now needs itself, which is an error (E3).
   SPP_EXP_FUN auto AskWaitingFor(
-    Scope const &scope, IdentifierAst const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void;
+    Scope const &scope, asts::Ast const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
   /// Stop attaching super scopes on their first read
   /// ("Scope::OnSupScopesRead"), as the scope tree they belong to is

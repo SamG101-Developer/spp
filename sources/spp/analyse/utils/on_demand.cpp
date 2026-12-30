@@ -41,6 +41,18 @@ auto spp::analyse::utils::on_demand::TreeToAsk() -> Opt<ScopeTree&> {
   return FromPtr(tree_to_ask);
 }
 
+auto spp::analyse::utils::on_demand::CanReadSups() -> bool {
+  return static_cast<bool>(Scope::OnSupScopesRead);
+}
+
+auto spp::analyse::utils::on_demand::WaitForReading() -> void {
+  const auto tree = TreeToAsk();
+  if (CanReadSups() or not tree.has_value() or tree->RunningParts.empty()) {
+    Ice("nothing being worked out can wait for super scopes to be read");
+  }
+  throw NotYet();
+}
+
 SPP_MOD_BEGIN
 auto spp::analyse::utils::on_demand::DeclPart::Reach(
   ScopeManager const &sm, const FuncRef<void()> analyse) -> void {
@@ -108,8 +120,15 @@ auto spp::analyse::utils::on_demand::DeclPart::_Run(
   chain.emplace_back(Running{this, site});
   _Progress = Progress::kRunning;
   auto guard = Guard{*this, chain};
-  analyse();
-  guard.Ended = _Progress == Progress::kRunning ? Progress::kDone : _Progress;
+  try {
+    analyse();
+    guard.Ended = Progress::kDone;
+  }
+  catch (NotYet const &) {
+    // Whatever asked for this needs it, so waits as well.
+    guard.Ended = Progress::kPending;
+    if (chain.size() > 1) { throw; }
+  }
 }
 
 SPP_MOD_END

@@ -40,7 +40,7 @@ order to get wrong. A visibility annotation there is E81, as std's `Annotation::
 parameter; a "fix" that only makes the error go away has removed the check.
 
 Two-module cases live in `tests/codegen/check-visibility.sh` (gtests are one module; std has no private class). A nested type
-cannot be named in a signature at all (E100), so "protected" by subtype is never asked before `sup` blocks are attached.
+named in a signature waits until `sup` blocks can be read, so "protected" by subtype is never asked before they are attached.
 
 **No longer a dead end (M.8c.1, 2026-12-29):** the parameters are not analysed in stage 5 any more, but when a signature is
 compared or copied; see [[function-types-are-asked-for]].

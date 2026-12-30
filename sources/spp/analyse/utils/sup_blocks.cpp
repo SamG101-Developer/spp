@@ -12,7 +12,6 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
-import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.on_demand;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_predicates;
@@ -22,6 +21,7 @@ import spp.asts.generic_parameter_group_ast;
 import spp.asts.sup_prototype_extension_ast;
 import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
+import spp.asts.type_postfix_expression_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 import spp.utils.ice;
@@ -40,6 +40,7 @@ use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, SupPrototypeFunctionsAst);
 use_alias(spp::asts, TypeAst);
+use_alias(spp::asts, TypePostfixExpressionAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::analyse::scopes, TypeId);
 
@@ -181,8 +182,8 @@ auto spp::analyse::utils::sup_blocks::CheckGnParams(
 
 auto spp::analyse::utils::sup_blocks::LoadTarget(
   Ast const &block, Shared<TypeAst> &name, ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
+  const auto written = name;
   name->Stage7_AnalyseSemantics(sm, meta);
-  if (comp_generics::IsPending(sm.CurrentScope->TypeIdOf(*name))) { return nullptr; }
   RaiseIf<errors::SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(*name, *sm.CurrentScope),
     ERR_ARGS(block, *name, "superimposition type"));
@@ -194,6 +195,12 @@ auto spp::analyse::utils::sup_blocks::LoadTarget(
   const auto base_sym = sm.CurrentScope->FindHeadSymbol(*name);
   auto const &over = base_sym->IsGn() ? sm.Tree().GnSupBlocks : sm.Tree().SupBlocksOf(*base_sym);
   if (IsFiledBlock(*sm.CurrentScope) and not genex::contains(over, sm.CurrentScope)) {
+    // A nested type is found through its owner's blocks, which are only
+    // attached once every block is filed: written, or an alias's target.
+    auto const *const head = sm.CurrentScope->FindHeadSymbol(*written);
+    RaiseIf<errors::SppFeatureNotYetSupportedError>(
+      written->To<TypePostfixExpressionAst>() != nullptr or (head != nullptr and head->Alias != nullptr),
+      ERR_ARGS(errors::NotYetSupportedFeature::SupBlockOverNestedType, block, *written));
     spp::Ice(*name, *sm.CurrentScope, "a sup block is not filed over the type its header names");
   }
 
@@ -261,9 +268,7 @@ auto spp::analyse::utils::sup_blocks::AskHeaders(
 }
 
 auto spp::analyse::utils::sup_blocks::AskEnclosingHeader(
-  Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> bool {
+  Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   auto const &outer = *mock.Parent;
-  if (not IsWrittenSupBlock(FromPtr(outer.AstNode))) { return true; }
-  if (not HeaderPartOf(outer).HasBegun()) { AskHeader(outer, sm, meta); }
-  return HeaderPartOf(outer).HasBegun();
+  if (IsWrittenSupBlock(FromPtr(outer.AstNode)) and not HeaderPartOf(outer).HasBegun()) { AskHeader(outer, sm, meta); }
 }

@@ -8,14 +8,22 @@ A value in a type can only be read once functions can be called, but signatures 
 read from when every block is filed (`sup_blocks::AskHeaders`), at the end of stage 2 (`sup_attachment::StartReading`; it
 was stage 7 until M.6b, 2026-12-28): all a value needs from later stages is asked for (`on_demand::DeclPart`).
 A type whose identity holds such a value (`TypeKey::HasUnevaluated`: a call, an object, a class's constant not read yet)
-is **pending** (`comp_generics::IsPending`), and no instance of it is made:
+is **pending** (`comp_generics::IsPending`), and no instance of it is made.
+
+**Before `StartReading`, whatever needs one waits** (M.8e.3c, 2026-12-30): a type naming a value, or a nested type (`B::T`, found through
+`B`'s `sup` blocks), calls `on_demand::WaitForReading`, which throws `NotYet`. `DeclPart` alone catches it and leaves the part to be done,
+as is each part that asked for it, up to the first. So nothing after such a type runs in a header, an alias or a default, and none
+checks for one. A type's arguments are taken out as they are named and solved, so `TypeIdentifierAst` puts them back when it is left this
+way (`WrittenArgs`): without that, the second analysis crashed on the ones moved from. Only a block's own name cannot wait
+(`sup B::T { }`, E100), as which type it is over is needed first.
+
+After it, only a function's types hold values back (`HoldValuesBack`):
 - `TypeIdentifierAst` stamps itself with the pending identity (an alias's target, not the alias), stays unanalysed, and
-  is analysed again from the start later. `MakeFromId` makes nothing for one, so gives null. A bare alias name waits the
-  same way: marked analysed, nothing would ask for its target again (a false E3 for `W::call`);
+  is analysed again from the start later. `MakeFromId` makes nothing for one, so gives null;
 - a `sup` block's header (its type, its super class, its members' types) is a part (`_HeaderPart`, on both block nodes),
-  put off (`DeclPart::PutOff`) and asked for when the block is matched; a function's `$f ext FunRef[..]` block is one too, and is put off with the block it
+  left to be done and asked for when the block is matched; a function's `$f ext FunRef[..]` block is one too, and is put off with the block it
   is in, whose header says what its `Self` is (`sup_blocks::AskEnclosingHeader`);
-- a `type` alias puts its linking off (`DeclPart::PutOff`), with no queue: once values can be read, the next name of it
+- a `type` alias leaves its linking to be done, with no queue: once values can be read, the next name of it
   asks (`TypeStatementAst::AskTarget`), or stage 7's walk does;
 - a stamp naming a pending type answers a lookup on its own (`Scope::HeldBackIdOf`). Falling back to the spelling reads
   the arguments in the scope of a qualified name (`own` looked for in `std::function`), which is E26.

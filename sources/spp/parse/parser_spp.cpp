@@ -1756,7 +1756,7 @@ auto spp::parse::ParserSpp::ParseBinaryTypeExpression(const std::uint8_t min_pre
     return {};
   };
 
-  PARSE_ONCE(lhs, ParsePostfixTypeExpression);
+  PARSE_ONCE(lhs, ParseUnaryTypeExpression);
 
   while (true) {
     const auto saved = _Pos;
@@ -1791,13 +1791,7 @@ auto spp::parse::ParserSpp::ParseUnaryTypeExpression()
   -> Unique<TypeAst> {
   PARSE_OPTIONAL(p1, ParseUnaryTypeExpressionOpBorrow)
   PARSE_OPTIONAL(p2, ParseKeywordDyn)
-  PARSE_ZERO_OR_MORE(p3, ParseUnaryTypeExpressionOp, ParseNothing);
-  PARSE_ONCE(p4, [this] { return unique_cast<TypeAst>(ParseTypeIdentifier()); });
-  auto inner = genex::fold_left(
-    p3 | genex::views::move_reverse, std::move(p4),
-    [](Unique<TypeAst> &&acc, Unique<TypeUnaryExpressionOperatorAst> &&x) {
-      return _CreateAst<TypeUnaryExpressionAst>(x, std::move(acc));
-    });
+  PARSE_ONCE(inner, ParsePostfixTypeExpression);
 
   if (p2 != nullptr) {
     inner = AstClone(asts::generate::common_types::DynType(
@@ -1831,10 +1825,18 @@ auto spp::parse::ParserSpp::ParseUnaryTypeExpressionOpNamespace()
 
 auto spp::parse::ParserSpp::ParsePostfixTypeExpression()
   -> Unique<TypeAst> {
-  PARSE_ONCE(p1, ParseUnaryTypeExpression);
-  PARSE_ZERO_OR_MORE(p2, ParsePostfixTypeExpressionOp, ParseNothing);
+  // A whole path ("std::A::B"), which a "&" or "dyn" before it is over: "&A::B"
+  // borrows "A::B".
+  PARSE_ZERO_OR_MORE(p1, ParseUnaryTypeExpressionOp, ParseNothing);
+  PARSE_ONCE(p2, [this] { return unique_cast<TypeAst>(ParseTypeIdentifier()); });
+  PARSE_ZERO_OR_MORE(p3, ParsePostfixTypeExpressionOp, ParseNothing);
+  auto named = genex::fold_left(
+    p1 | genex::views::move_reverse, std::move(p2),
+    [](Unique<TypeAst> &&acc, Unique<TypeUnaryExpressionOperatorAst> &&x) {
+      return _CreateAst<TypeUnaryExpressionAst>(x, std::move(acc));
+    });
   return genex::fold_left(
-    p2 | genex::views::move, std::move(p1),
+    p3 | genex::views::move, std::move(named),
     [](Unique<TypeAst> &&acc, Unique<TypePostfixExpressionOperatorAst> &&x) {
       return _CreateAst<TypePostfixExpressionAst>(std::move(acc), x);
     });
@@ -1871,34 +1873,11 @@ auto spp::parse::ParserSpp::ParseTypeNever()
 
 auto spp::parse::ParserSpp::ParseTypeExpressionSimple()
   -> Unique<TypeAst> {
-  PARSE_ONCE(p1, ParsePostfixTypeExpressionSimple)
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParsePostfixTypeExpressionSimple()
-  -> Unique<TypeAst> {
-  PARSE_ONCE(p1, ParseUnaryTypeExpressionSimple);
-  PARSE_ZERO_OR_MORE(p2, ParsePostfixTypeExpressionOp, ParseNothing);
-  return genex::fold_left(
-    p2 | genex::views::move, std::move(p1),
-    [](Unique<TypeAst> &&acc, Unique<TypePostfixExpressionOperatorAst> &&x) {
-      return _CreateAst<TypePostfixExpressionAst>(std::move(acc), x);
-    });
-}
-
-auto spp::parse::ParserSpp::ParseUnaryTypeExpressionSimple()
-  -> Unique<TypeAst> {
   PARSE_OPTIONAL(p1, ParseUnaryTypeExpressionOpBorrow)
-  PARSE_ZERO_OR_MORE(p2, ParseUnaryTypeExpressionOp, ParseNothing);
-  PARSE_ONCE(p3, [this] { return unique_cast<TypeAst>(ParseTypeIdentifier()); });
-  if (p1 != nullptr) {
-    p2.insert(p2.begin(), unique_cast<TypeUnaryExpressionOperatorAst>(std::move(p1)));
-  }
-  return genex::fold_left(
-    p2 | genex::views::move_reverse, std::move(p3),
-    [](Unique<TypeAst> &&acc, Unique<TypeUnaryExpressionOperatorAst> &&x) {
-      return _CreateAst<TypeUnaryExpressionAst>(x, std::move(acc));
-    });
+  PARSE_ONCE(p2, ParsePostfixTypeExpression);
+  if (p1 == nullptr) { return FORWARD_AST(p2); }
+  return _CreateAst<TypeUnaryExpressionAst>(
+    unique_cast<TypeUnaryExpressionOperatorAst>(std::move(p1)), std::move(p2));
 }
 
 auto spp::parse::ParserSpp::ParseTypeIdentifier()

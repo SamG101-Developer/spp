@@ -15,6 +15,7 @@ import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_members;
@@ -45,6 +46,7 @@ import spp.lsp.resolution_index;
 import spp.utils.ice;
 import spp.utils.ptr;
 import genex;
+import std;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
@@ -71,6 +73,27 @@ namespace spp::asts {
   /// name whose instance another name checked does not solve again ("TypeIdentifierAst::_Check"). Per compile
   /// ("TypeIdentifierAst::ClearCompileState"). Here, not in the class: a static "Set" member ICEs GCC.
   static auto ArgsChecked = Set<analyse::scopes::TypeId>();
+
+  namespace {
+    /// Puts the arguments of "group" back as they were written if it is left by
+    /// a throw. Only before super scopes can be read, as nothing waits after.
+    struct WrittenArgs {
+      GenericArgumentGroupAst &Group;
+      Unique<GenericArgumentGroupAst> Written;
+      int Throwing = std::uncaught_exceptions();
+
+      explicit WrittenArgs(GenericArgumentGroupAst &group) :
+        Group(group) {
+        if (not analyse::utils::on_demand::CanReadSups() and not group.Args.empty()) { Written = AstClone(&group); }
+      }
+
+      WrittenArgs(WrittenArgs const &) = delete;
+
+      ~WrittenArgs() {
+        if (Written != nullptr and std::uncaught_exceptions() > Throwing) { Group.Args = std::move(Written->Args); }
+      }
+    };
+  }
 }
 
 auto spp::asts::MayHoldWrittenBorrow(TypeAst const &type) -> bool {
@@ -237,15 +260,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
     return;
   }
 
-  // Using a postfix type expression before the sup scopes are
-  // attached is currently an error, because nested types are
-  // attached to their owner through them.
   const auto is_nested = meta.TypeAnalysisTypeScope != nullptr and scope->LinkedTypeSymbol != nullptr;
-  RaiseIf<SppFeatureNotYetSupportedError>(
-    is_nested and (meta.Depth == TypeDepth::kNames or meta.Depth == TypeDepth::kResolve)
-    and scope->FindHeadSymbol(*this, true) == nullptr,
-    ERR_ARGS(NotYetSupportedFeature::NestedTypeBeforeSupScopes, *scope->LinkedTypeSymbol->Name, *this));
-
   const auto type_sym = member_lookup::FindTypeSymbolOrError(
     *scope, *WithoutGns()->As<TypeIdentifierAst>(), is_nested);
   _ResolvedSym = type_sym;
@@ -284,6 +299,10 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // Which modules can name the package it is in, and its visibility ("_CheckAccess").
   _CheckAccess(*type_sym, sm, meta);
 
+  // Naming and solving the arguments take them out of the group, and this can
+  // wait in the middle ("on_demand::WaitForReading"): it is analysed again from
+  // what was written.
+  const auto _args_guard = WrittenArgs(*GnArgGroup);
   static const auto no_gn_params = GenericParameterGroupAst::NewEmpty();
   auto const *const gn_param_group = type_sym->GnParams() != nullptr ? type_sym->GnParams() : no_gn_params.get();
 
@@ -441,6 +460,7 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
     // Recorded by what it is: an alias is its target.
     const auto target = type_sym.InstanceTemplate()->AliasTargetId(analyse::scopes::HeaderOf(id).Args);
     if (comp_generics::IsPending(id) or comp_generics::IsPending(target)) {
+      if (not on_demand::CanReadSups()) { on_demand::WaitForReading(); }
       _StampedTypeId = target != nullptr ? target : id;
       return false;
     }
@@ -452,13 +472,6 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
     if (_StampedTypeId == nullptr) { _StampedTypeId = NameTypeIdOf(*instance); }
   }
 
-  // An alias named bare waits with its target.
-  else if (type_sym.Alias != nullptr and not comp_generics::CanReadValues()) {
-    if (const auto target = type_sym.AliasTargetId(); comp_generics::IsPending(target)) {
-      _StampedTypeId = target;
-      return false;
-    }
-  }
   return true;
 }
 

@@ -88,8 +88,7 @@ namespace spp::analyse::utils::sup_blocks {
     ScopeManager const &sm) -> void;
 
   /// Analyse the block's type ("name"), reject a borrow, qualify it in place, and re-register "Self" against the
-  /// qualified name. "block" is where an error points. Answers the base symbol, or null for a type naming a value that
-  /// cannot be read yet.
+  /// qualified name. "block" is where an error points. Answers the base symbol.
   SPP_EXP_FUN auto LoadTarget(
     Ast const &block, Shared<TypeAst> &name, ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol*;
 
@@ -114,8 +113,7 @@ namespace spp::analyse::utils::sup_blocks {
     ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Ask for the header of the block a method's "$" mock block ("mock") is in,
-  /// which says what "Self" is. Answers whether it does yet: not if that one was
-  /// put off.
+  /// which says what "Self" is.
   SPP_EXP_FUN auto AskEnclosingHeader(
-    Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> bool;
+    Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 }

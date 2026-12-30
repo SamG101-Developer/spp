@@ -139,7 +139,7 @@ auto spp::asts::SupPrototypeFunctionsAst::_LoadHeader(
   const auto _scope_guard = sm.Enter(*this);
 
   // The type superimposed over: analysed, qualified, the block filed against it, and "Self" made precise.
-  if (sup_blocks::LoadTarget(*this, Name, sm, meta) == nullptr) { _HeaderPart.PutOff(); }
+  ignore = sup_blocks::LoadTarget(*this, Name, sm, meta);
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::Stage7_AnalyseSemantics(

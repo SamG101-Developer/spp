@@ -983,3 +983,17 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let g = c()
   }
 )");
+
+// "&B::X" borrows "B::X", rather than naming the "X" of "&B".
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_closure_parameter_borrowing_a_nested_type, R"(
+  cls W { }
+  cls B { }
+  sup B { !public type X = W }
+  fun f() -> Void {
+    let c = |a: &B::X| 1_u32
+    let w = W()
+    let n = c(&w)
+  }
+)");

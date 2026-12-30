@@ -283,14 +283,13 @@ auto spp::analyse::errors::UnwrapFunctionCallAst(Ast const &ast) -> Ast const* {
 auto spp::analyse::errors::NotYetSupportedTexts() -> Map<NotYetSupportedFeature, NotYetSupportedText> const& {
   static const auto texts = Map<NotYetSupportedFeature, NotYetSupportedText>{
     {
-      NotYetSupportedFeature::NestedTypeBeforeSupScopes, {
-        .Ctx = "Type named here",
-        .Site = "Nested type not available this early",
+      NotYetSupportedFeature::SupBlockOverNestedType, {
+        .Ctx = "Block declared here",
+        .Site = "Superimposed over a nested type",
         .Note = "A nested type is declared inside a " + INLINE_NOTE("sup") +
-        " block, which only becomes part of its owner once superimposition scopes are attached - and that happens"
-        " in the same pass that resolves the types written in a signature. Naming one here would need that pass"
-        " split in two, which is not done yet.",
-        .Help = "Name the type the alias resolves to, or move the use into a function body, where it does work."
+        " block, so it can only be found once every block is known to be over its type, and this one is over the"
+        " nested type itself.",
+        .Help = "Name the type the nested type stands for instead."
       }
     },
 

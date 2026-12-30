@@ -10,6 +10,8 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.member_lookup;
+import spp.analyse.utils.on_demand;
+import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.type_resolution;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
@@ -103,6 +105,11 @@ auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
   // per "sup" block its overloads are written in, and each
   // is given all the overloads, so any one of them will do.
   const auto op_nested = TokOp->As<TypePostfixExpressionOperatorNestedTypeAst>();
+  if (lhs_type_sym->LinkedScope->FindHeadSymbol(*op_nested->Name, true) == nullptr) {
+    // Declared in a block that is not attached, or whose header names a value.
+    if (not on_demand::CanReadSups()) { on_demand::WaitForReading(); }
+    sup_attachment::AskWaitingFor(*lhs_type_sym->LinkedScope, *op_nested->Name, sm, meta);
+  }
   if (not op_nested->Name->IsCompilerGeneratedType()) {
     member_lookup::RaiseIfAmbiguous(
       member_lookup::ClosestScopes(member_lookup::ScopesDeclaringType(*lhs_type_sym->LinkedScope, *op_nested->Name)),

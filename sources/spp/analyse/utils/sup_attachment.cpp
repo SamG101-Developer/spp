@@ -216,10 +216,11 @@ namespace spp::analyse::utils::sup_attachment {
   static auto MatchReady(
     ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
-  /// Whether "block" would give the type it is over a member "name": its own, or
+  /// Whether "block" would give the type it is over a member, or a nested type,
+  /// "name": its own, or
   /// its super class's, which is known without the value it is given.
   static auto GivesMember(
-    Scope const &block, IdentifierAst const &name) -> bool;
+    Scope const &block, Ast const &name) -> bool;
 }
 
 auto spp::analyse::utils::sup_attachment::DoesSupHeadNameAPack(
@@ -759,16 +760,21 @@ auto spp::analyse::utils::sup_attachment::MatchWaiting(
 }
 
 auto spp::analyse::utils::sup_attachment::GivesMember(
-  Scope const &block, IdentifierAst const &name) -> bool {
-  if (block.HasVarSymbol(name, true)) { return true; }
+  Scope const &block, Ast const &name) -> bool {
   auto const *const ext = AstAs<SupPrototypeExtensionAst>(block.AstNode);
   auto const *const super = ext != nullptr ? block.FindHeadSymbol(*ext->SuperCls) : nullptr;
-  return super != nullptr and super->LinkedScope != nullptr
-    and not member_lookup::ScopesDeclaringVar(*super->LinkedScope, name).empty();
+  auto *const super_scope = super != nullptr ? super->LinkedScope : nullptr;
+  if (auto const *const type = name.To<TypeIdentifierAst>(); type != nullptr) {
+    return block.FindTypeSymbol(*type, true, false) != nullptr
+      or (super_scope != nullptr and not member_lookup::ScopesDeclaringType(*super_scope, *type).empty());
+  }
+  auto const &var = *name.To<IdentifierAst>();
+  return block.HasVarSymbol(var, true)
+    or (super_scope != nullptr and not member_lookup::ScopesDeclaringVar(*super_scope, var).empty());
 }
 
 auto spp::analyse::utils::sup_attachment::AskWaitingFor(
-  Scope const &scope, IdentifierAst const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void {
+  Scope const &scope, Ast const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void {
   auto &matching = sm.Tree().SupMatching;
   if (matching.Waiting.empty()) { return; }
   const auto gives = [&](BlockMatch const &m) {
