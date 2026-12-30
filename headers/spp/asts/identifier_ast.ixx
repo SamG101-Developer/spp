@@ -12,7 +12,6 @@ import llvm;
 import std;
 
 use_common(IdentifierAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -80,9 +79,6 @@ public:
   SPP_ATTR_NODISCARD auto AnkerlHash() const -> std::size_t override;
 
   SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
   /// The identifier's name as an interned id. "Val" never
   /// changes once the node is built, so the id is assigned in

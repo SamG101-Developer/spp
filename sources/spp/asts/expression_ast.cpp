@@ -7,7 +7,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -99,13 +98,6 @@ auto spp::asts::ExpressionAst::ExprParts() const -> Vec<IdentifierAst*> {
   // The default "parts" list is empty, and certain asts
   // add a part.
   return {};
-}
-
-auto spp::asts::ExpressionAst::ReadExpr(
-  analyse::scopes::ExprSubst const &) const -> Shared<ExpressionAst> {
-  // The default operation is to do nothing, because all
-  // other asts will specialize.
-  return AstCloneShared(this);
 }
 
 SPP_MOD_END

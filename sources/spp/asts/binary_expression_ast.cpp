@@ -36,7 +36,6 @@ import genex;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::utils::body_facts, WholePack);
@@ -164,15 +163,6 @@ auto spp::asts::BinaryExpressionAst::InferTypeRef(
   return genex::contains(kBinComparisonOps, TokOp->TokenType)
     ? TypeRef::Of(*BOOL, *sm.CurrentScope)
     : Lhs->InferTypeRef(sm, meta);
-}
-
-auto spp::asts::BinaryExpressionAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  // Both operands are expressions.
-  return MakeShared<BinaryExpressionAst>(
-    AstClone(Lhs->ReadExpr(sub)),
-    AstClone(TokOp),
-    AstClone(Rhs->ReadExpr(sub)));
 }
 
 SPP_MOD_END

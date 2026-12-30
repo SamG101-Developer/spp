@@ -15,7 +15,6 @@ import spp.asts.type_ast;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -98,15 +97,6 @@ auto spp::asts::ParenthesisedExpressionAst::InferType(
 auto spp::asts::ParenthesisedExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return Expr->InferTypeRef(sm, meta);
-}
-
-auto spp::asts::ParenthesisedExpressionAst::ReadExpr(
-  analyse::scopes::ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  // Substitute into the inner expression.
-  return MakeShared<ParenthesisedExpressionAst>(
-    AstClone(TokL),
-    AstClone(Expr->ReadExpr(sub)),
-    AstClone(TokR));
 }
 
 SPP_MOD_END

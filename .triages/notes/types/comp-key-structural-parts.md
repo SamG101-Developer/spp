@@ -46,5 +46,5 @@ and `'\x41'` are one identity (`OpaqueIdentities`): changing a literal's `Equals
 **How to apply:** a new comp-value shape that must unify, substitute or compare by value needs a part in all of
 `CompKey::Part` plus an `Of*` constructor, `RawCompKey`, the comp `Unify` (`substitution_unify.cpp`), `RewriteCompId`,
 `CompAstOf` and `IsValueCompId`. Copy `Part::Array`, which shares the tuple's case labels. A shape
-`type_predicates::AnyCompPart` doesn't walk is also invisible to `DoesTypeNameAGnParam` (E65 on the `sup`) and to
+`expr_parts::AnyCompPart` doesn't walk is also invisible to `DoesTypeNameAGnParam` (E65 on the `sup`) and to
 stamping.

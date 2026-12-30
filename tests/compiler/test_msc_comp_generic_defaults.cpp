@@ -180,3 +180,195 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     std::mem::ops::drop(b)
   }
 )");
+
+// A block, a "case" or a loop is read through, as an operation is: what it names is
+// what the parameters are bound to.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_default_block_naming_a_parameter, R"(
+  cls A[cmp n: USize, cmp m: USize = { n + 1_uz }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 4_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_default_block_naming_nothing, R"(
+  cls A[cmp n: USize, cmp m: USize = { 5_uz }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 5_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_default_case_first_branch, R"(
+  cls A[cmp n: USize, cmp m: USize = case n == 3_uz { 1_uz } else { n }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 1_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_default_case_other_branch, R"(
+  cls A[cmp n: USize, cmp m: USize = case n == 3_uz { 1_uz } else { n }] { }
+
+  fun f() -> Void {
+    let a = A[4_uz]()
+    let b: A[4_uz, 4_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_default_block_with_a_let, R"(
+  cls A[cmp n: USize, cmp m: USize = {
+    let a = n + 1_uz
+    a * 2_uz
+  }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 8_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+// Not worked out at compile time, wherever it is written.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompBlockValues,
+  test_invalid_default_block_with_a_loop,
+  SppInvalidCompTimeOperationError, R"(
+  cls A[cmp n: USize, cmp m: USize = {
+    let mut a = 0_uz
+    loop a < n { a += 2_uz }
+    a
+  }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 4_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+// A name the block declares itself is its own.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_default_block_shadowing_a_parameter, R"(
+  cls A[cmp n: USize, cmp m: USize = {
+    let n = 9_uz
+    n
+  }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 9_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_default_block_shadowing_from_a_parameter, R"(
+  cls A[cmp n: USize, cmp m: USize = {
+    let n = n + 1_uz
+    n
+  }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 4_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_default_block_shadowing_inside_only, R"(
+  cls A[cmp n: USize, cmp m: USize = {
+    let a = {
+      let n = 9_uz
+      n
+    }
+    a + n
+  }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 12_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_block_argument_is_its_value, R"(
+  cls A[cmp n: USize] { }
+
+  fun f() -> Void {
+    let a = A[{ 3_uz }]()
+    let b: A[3_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_block_argument_naming_an_open_parameter, R"(
+  fun g[cmp m: USize]() -> USize { ret m }
+  fun h[cmp n: USize]() -> USize { ret g[{ n }]() }
+
+  fun f() -> Void {
+    let a = h[3_uz]()
+    let b = h[4_uz]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompBlockValues,
+  test_valid_block_argument_through_a_constant, R"(
+  cmp k: USize = { 3_uz }
+  fun g[cmp m: USize]() -> USize { ret m }
+
+  fun f() -> Void {
+    let a = g[k]()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompBlockValues,
+  test_invalid_block_default_other_value,
+  SppTypeMismatchError, R"(
+  cls A[cmp n: USize, cmp m: USize = { n }] { }
+
+  fun f() -> Void {
+    let a = A[3_uz]()
+    let b: A[3_uz, 4_uz] = a
+    std::mem::ops::drop(b)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestCompBlockValues,
+  test_invalid_block_argument_naming_a_local,
+  SppCompTimeConstantError, R"(
+  fun g[cmp m: USize]() -> USize { ret m }
+
+  fun f() -> Void {
+    let x = 3_uz
+    let a = g[{ x }]()
+  }
+)");

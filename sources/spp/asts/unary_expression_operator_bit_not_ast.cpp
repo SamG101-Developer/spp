@@ -1,6 +1,5 @@
 module;
 #include <spp/macros.hpp>
-#include <spp/analyse/macros.hpp>
 
 module spp.asts.unary_expression_operator_bit_not_ast;
 import spp.analyse.scopes.scope_manager;
@@ -16,7 +15,6 @@ import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -68,12 +66,6 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::InferTypeRef(
   // the "BitNot" class's default "Ret".
   const auto lowered = meta.Facts->Lowered.Find(*this);
   return lowered ? lowered->Node->InferTypeRef(sm, meta) : Operand()->InferTypeRef(sm, meta);
-}
-
-auto spp::asts::UnaryExpressionOperatorBitNotAst::ReadExpr(
-  ExprSubst const &) const -> Unique<UnaryExpressionOperatorAst> {
-  // Read as written, to be lowered over the substituted operand.
-  return MakeUnique<UnaryExpressionOperatorBitNotAst>(AstClone(TokBitNot));
 }
 
 SPP_MOD_END

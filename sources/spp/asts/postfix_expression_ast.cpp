@@ -39,7 +39,6 @@ import spp.utils.interner;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -123,7 +122,7 @@ auto spp::asts::PostfixExpressionAst::IsReceiverLeftToCall() const -> bool {
   return _LhsType == nullptr and Lhs->To<TypeAst>() != nullptr;
 }
 
-auto spp::asts::PostfixExpressionAst::InferReceiverAs(Shared<TypeAst> type) -> void {
+auto spp::asts::PostfixExpressionAst::ResolveLhsAs(Shared<TypeAst> type) -> void {
   _LhsType = std::move(type);
 }
 
@@ -362,17 +361,6 @@ auto spp::asts::PostfixExpressionAst::ExprParts() const -> Vec<IdentifierAst*> {
     lhs_parts.append_range(genex::views::move(rhs_parts));
   }
   return lhs_parts;
-}
-
-auto spp::asts::PostfixExpressionAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  // The left-hand side is where a type is written - the
-  // "A" of "A::new()", the "Self" of "Self::mo_seq_cst" -
-  // and the operator carries whatever a call, an index or
-  // a slice was given.
-  return MakeShared<PostfixExpressionAst>(
-    AstClone(Operand().ReadExpr(sub)),
-    Op->ReadExpr(sub));
 }
 
 SPP_MOD_END

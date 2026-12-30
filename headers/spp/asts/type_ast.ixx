@@ -12,7 +12,6 @@ import std;
 
 use_common(TypeAst);
 use(spp::analyse::scopes, class Scope);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::analyse::scopes, struct TypeRef);
 
@@ -45,11 +44,6 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   SPP_ATTR_NODISCARD virtual auto IsSelfType() const noexcept -> bool {
     return false;
   }
-
-  /// A type written inside an expression (the "A" of "A::new()", a call's type arguments) is read by its identity
-  /// ("type_resolution::ReadType"), as a declaration's types are, whatever kind of type it is.
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
   /// A clone of this type with "arg_group" on its right-most part,
   /// keeping what was written (its span, written and pack-position

@@ -9,7 +9,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -47,13 +46,6 @@ auto spp::asts::PostfixExpressionOperatorAst::WalksOperand(
 
 auto spp::asts::PostfixExpressionOperatorAst::ExprParts() const -> Vec<IdentifierAst*> {
   return {};
-}
-
-auto spp::asts::PostfixExpressionOperatorAst::ReadExpr(
-  ExprSubst const &) const -> Unique<PostfixExpressionOperatorAst> {
-  // Default implementation that the non-specialized
-  // postfix expression operators will use.
-  return AstClone(this);
 }
 
 SPP_MOD_END

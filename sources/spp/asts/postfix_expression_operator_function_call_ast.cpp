@@ -29,7 +29,6 @@ import spp.analyse.utils.self_type;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
-import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.convention_ast;
 import spp.asts.convention_mut_ast;
@@ -103,7 +102,6 @@ import genex;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
@@ -1229,34 +1227,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_FoldCalls(
   return calls;
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ReadExpr(
-  analyse::scopes::ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> {
-  IMPORT_UTILS;
-  // Handle the generic type and comp arguments that
-  // take part in the function call.
-  auto gn_arg_group = AstClone(GnArgGroup);
-  for (auto const &gn_arg : gn_arg_group->Args) {
-    if (gn_arg->IsTypeArg()) {
-      gn_arg->TypeVal = type_resolution::ReadType(*gn_arg->TypeVal, sub);
-    }
-    else if (gn_arg->IsCompArg()) {
-      gn_arg->CompVal = utils::CompValue(AstClone(gn_arg->CompVal.Get()->ReadExpr(sub)));
-    }
-  }
-
-  // Handle the function runtime arguments too in the
-  // same way.
-  auto fn_arg_group = AstClone(FnArgGroup);
-  for (auto const &fn_arg : fn_arg_group->Args) {
-    fn_arg->Val = AstClone(fn_arg->Val->ReadExpr(sub));
-  }
-
-  // Move the substituted values into the new function
-  // cast postfix operator AST.
-  return MakeUnique<PostfixExpressionOperatorFunctionCallAst>(
-    std::move(gn_arg_group), std::move(fn_arg_group), AstClone(Fold));
-}
-
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::OnceFrame(
   CompilerMetaData const &meta) const -> IdentifierAst const* {
   // What it is resumed off, in "$once.N.res()".
@@ -1352,7 +1322,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_InferStaticReceiver(
   auto const &written = *callee.Lhs->As<TypeAst>();
   if (const auto self = overload_resolution::InferTemplateReceiver(*this, written, *access.Name, sm, meta);
     self != nullptr) {
-    callee.InferReceiverAs(self->WithSourceSpanOf(written));
+    callee.ResolveLhsAs(self->WithSourceSpanOf(written));
   }
   else {
     meta.Facts->StaticUses.At(access).MayLeaveReceiver = false;

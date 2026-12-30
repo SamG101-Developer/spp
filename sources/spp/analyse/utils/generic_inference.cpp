@@ -13,6 +13,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.on_demand;
@@ -1059,7 +1060,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
   for (auto const &entry : _Entries) {
     const auto rewrites_type = entry->IsFromDefault and entry->IsTypeParam() and entry->TypeVals[0].Id != nullptr;
     const auto rewrites_comp = entry->IsFromDefault and entry->IsCompParam()
-      and type_predicates::AnyCompPart(*entry->Param->CompDefault, nullptr, nullptr, is_no_literal);
+      and expr_parts::AnyCompPart(*entry->Param->CompDefault, nullptr, nullptr, is_no_literal);
     if (not rewrites_type and not rewrites_comp) { continue; }
     auto bindings = _Bindings(FromPtr(entry.get()));
     if (rewrites_type) {

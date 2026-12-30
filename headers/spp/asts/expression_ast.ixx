@@ -8,7 +8,6 @@ import spp.utils.types;
 import std;
 
 use_common(ExpressionAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ArrayLiteralExplicitElementsAst);
 use(spp::asts, struct ArrayLiteralRepeatedElementAst);
 use(spp::asts, struct BooleanLiteralAst);
@@ -66,13 +65,6 @@ SPP_EXP_CLS struct spp::asts::ExpressionAst : StatementAst {
   /// An expression diverges when its type is "!": only what never
   /// produces a value meets it.
   SPP_ATTR_NODISCARD auto Diverges(ScopeManager &sm, CompilerMetaData &meta) -> bool override;
-
-  /// Look through expression asts for types in the asts, such
-  /// as the object initializer ast containing a type. Lots of
-  /// asts override this to look into its members.
-  SPP_ATTR_NODISCARD virtual auto ReadExpr(
-    analyse::scopes::ExprSubst const &sub) const
-    -> Shared<ExpressionAst>;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::ExpressionAst)

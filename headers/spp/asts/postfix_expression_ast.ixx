@@ -12,7 +12,6 @@ import llvm;
 import std;
 
 use_common(PostfixExpressionAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct PostfixExpressionOperatorAst);
 use(spp::asts, struct PackElementCloneGuard);
@@ -51,9 +50,10 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
   /// needs ("Vec" in "Vec::from(..)"), left for the call to infer.
   SPP_ATTR_NODISCARD auto IsReceiverLeftToCall() const -> bool;
 
-  /// Take the type the call inferred for it, to be analysed again as if
-  /// it had been written.
-  auto InferReceiverAs(Shared<TypeAst> type) -> void;
+  /// Take "type" as what "Lhs" resolved to, which stays as written: what the
+  /// call inferred for it, or what it is where this is read
+  /// ("expr_parts::ReadExpr"). Analysis goes on from it.
+  auto ResolveLhsAs(Shared<TypeAst> type) -> void;
 
   auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -71,9 +71,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
 
   SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
   /// The type a type "Lhs" resolved to ("Operand").

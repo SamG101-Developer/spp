@@ -12,7 +12,6 @@ import std;
 
 use_common(ArrayLiteralRepeatedElementAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ArrayLiteralExplicitElementsAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TokenAst);
@@ -82,11 +81,6 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
   /// element within the array is compile-time evaluatable itself.
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  /// Move through the element and size to substitute generics in as they might
-  /// contain postfix ops that need to be checked.
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
   SPP_ATTR_NODISCARD auto Elements() const -> Vec<ExpressionAst*> override;
 

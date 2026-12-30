@@ -7,11 +7,13 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.comp_key;
 import spp.analyse.scopes.scope;
+import spp.analyse.scopes.scope_block_name;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.on_demand;
 import spp.analyse.utils.operator_desugaring;
@@ -191,7 +193,7 @@ auto spp::analyse::utils::comp_generics::ConstantCompId(
   // Its value as written, unless that holds a call: its type can choose the overload ("cmp x: S32 = f()"), so the
   // constant is evaluated rather than its value on its own.
   auto const &value = *sym.CompTimeValue;
-  const auto has_call = type_predicates::AnyCompPart(
+  const auto has_call = expr_parts::AnyCompPart(
     value, nullptr, nullptr, [](ExpressionAst const &part) { return asts::IsFuncCall(part); });
   if (not has_call or not IsEvaluatingKeys() or CompTimeResolutionGuard::IsResolving(sym) or IsOpen(value, in)) {
     return in.CompIdOf(value);
@@ -211,8 +213,11 @@ auto spp::analyse::utils::comp_generics::EvaluateKeyed(
   const auto entry = spp::utils::functions::ScopedInsert(evaluating, id);
   if (not entry.Inserted()) { return nullptr; }
 
+  // In a scope of its own, as a block opens one.
   auto with = KeyedAnalysis(scope);
-  return EvaluateIn(*AstClone(&value), with.At, with.Sm, with.Meta, true);
+  auto &own_scope = *with.At.Tree()->TempScopes.emplace_back(MakeUnique<Scope>(
+    scopes::ScopeBlockName::FromParts("cmp-value", {}, value.PosStart()), with.At, FromPtr(scope.AstNode)));
+  return EvaluateIn(*AstClone(&value), own_scope, with.Sm, with.Meta, true);
 }
 
 auto spp::analyse::utils::comp_generics::FindCompMemberId(
@@ -280,7 +285,7 @@ auto spp::analyse::utils::comp_generics::NeedsSupScopesToType(
   // or name answers at once, so an operand is never reached. A
   // repeated array is a literal, but checks its element is "Copy"
   // through the element type's "sup" scopes.
-  return type_predicates::AnyCompPart(value, nullptr, nullptr, [](ExpressionAst const &part) {
+  return expr_parts::AnyCompPart(value, nullptr, nullptr, [](ExpressionAst const &part) {
     if (part.To<ArrayLiteralRepeatedElementAst>() != nullptr) { return true; }
     return part.To<LiteralAst>() == nullptr and part.To<IdentifierAst>() == nullptr;
   });
@@ -344,7 +349,7 @@ auto spp::analyse::utils::comp_generics::FoldCompCall(
     return part.To<ArrayLiteralRepeatedElementAst>() != nullptr or (part.To<LiteralAst>() == nullptr
       and part.To<IdentifierAst>() == nullptr and part.To<ObjectInitializerAst>() == nullptr);
   };
-  if (not IsEvaluatingKeys() or not type_predicates::AnyCompPart(value, nullptr, nullptr, is_worked_out)) {
+  if (not IsEvaluatingKeys() or not expr_parts::AnyCompPart(value, nullptr, nullptr, is_worked_out)) {
     return nullptr;
   }
   const auto id = sm.CurrentScope->CompIdOf(value);

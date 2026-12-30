@@ -12,7 +12,8 @@
 - [Stage 9 walk removed](stage-9-walk-removed.md) — constants fold in analysis via QueryValue; the QueryCompTime methods are the evaluator
 - [Evaluators only read their AST](evaluators-only-read-their-ast.md) — QueryCompTime never writes back; a cmp fun body is shared by calls and codegen
 - [Folded template bodies read bindings](folded-template-body-reads-bindings.md) — cmp folds run the template; every generic, type or value, is read through `CompTimeGns`
-- [Clone() carries cached analysis](ast-clone-carries-cached-analysis.md) — rewriting a clone's child does nothing
+- [What a Clone still carries](ast-clone-carries-cached-analysis.md) — resolved types comp values need outside their facts; rewrite an AstDuplicate
+- [The expression walk](expr-parts-walk.md) — expr_parts: one child list for AnyCompPart and ReadExpr; own names skipped; new nodes need a case
 - [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original is checked twice (moves, errors, scopes); clone places, hoist, or refer (OperandRefAst)
 - [Call args replaced after analysis](call-args-replaced-after-analysis.md) — args moved into the winner
 - [Array repeat size](array-repeat-size-folding.md) — [x; n]: size analysed once, in place, in its own scope; read it through Size.Get()

@@ -9,6 +9,7 @@ import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.expression_ast;
@@ -91,7 +92,7 @@ auto spp::analyse::utils::comp_constraints::FindUnmetAtom(
   auto const &scope = *sm.CurrentScope;
   const auto sub = ExprSubst::Across(written_scope, bindings, scope);
   const auto names_left = [&](ExpressionAst const &atom) {
-    return not left_to_use.empty() and type_predicates::AnyCompPart(atom, [&](IdentifierAst const &name) {
+    return not left_to_use.empty() and expr_parts::AnyCompPart(atom, [&](IdentifierAst const &name) {
       auto const *const var = written_scope.FindVarSymbol(name);
       return var != nullptr and var->Kind == VariableKind::GnCompParam and genex::contains(left_to_use, var->ParamId());
     });
@@ -106,7 +107,9 @@ auto spp::analyse::utils::comp_constraints::FindUnmetAtom(
     // declaration's own atoms imply it, as a generic type meets the constraints it declares ("UnmetConstraint").
     auto read = type_resolution::ReadComp(*atom, sub);
     const auto read_id = scope.CompIdOf(*read);
-    const auto shown_of = [&] { return atom->To<IdentifierAst>() != nullptr ? read : atom->ReadExpr(sub); };
+    const auto shown_of = [&] {
+      return atom->To<IdentifierAst>() != nullptr ? read : expr_parts::ReadExpr(*atom, sub);
+    };
     auto verdict = JudgeAtom(read_id);
     auto const *enclosing = static_cast<VariableSymbol const*>(nullptr);
     if (verdict == AtomVerdict::Unmet) {
@@ -273,7 +276,7 @@ auto spp::analyse::utils::comp_constraints::IsAtomImplied(
 auto spp::analyse::utils::comp_constraints::GnCompParamsNamedBy(
   ExpressionAst const &read, Scope const &scope) -> Vec<VariableSymbol const*> {
   auto out = Vec<VariableSymbol const*>();
-  ignore = type_predicates::AnyCompPart(read, [&](IdentifierAst const &name) {
+  ignore = expr_parts::AnyCompPart(read, [&](IdentifierAst const &name) {
     auto const *var = scope.FindVarSymbol(name);
     if (var != nullptr) { var = var->AsBound(); }
     if (var != nullptr and var->Kind == VariableKind::GnCompParam and var->CompTimeValue == nullptr

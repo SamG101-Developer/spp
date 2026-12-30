@@ -11,7 +11,6 @@ import std;
 
 use_common(ArrayLiteralExplicitElementsAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -67,11 +66,6 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralExplicitElementsAst final :
   /// of the elements within the array is compile-time evaluatable themselves.
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  /// Move through the elements to substitute generics in as they might contain
-  /// postfix ops that need to be checked.
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
   SPP_ATTR_NODISCARD auto Elements() const -> Vec<ExpressionAst*> override;
 

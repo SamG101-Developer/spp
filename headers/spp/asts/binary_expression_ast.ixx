@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(BinaryExpressionAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LogicalExpressionAst);
@@ -50,10 +49,6 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
   /// The type of what this was lowered to; before then, what it will be.
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  /// Do the substitution of the left and right side operators.
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
   /// An open pack's fold of three elements is only the type of every fold of

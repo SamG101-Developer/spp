@@ -11,9 +11,8 @@ takes it, `Bool` included. On integers the call inlines to one `xor x, -1` (`tes
 binds tighter than every binary operator and applies to the whole postfix expression: `~a & b` is `(~a) & b`, and
 `~x.f()` is `~(x.f())`. There is no `~=`: `BitNotAssign::bit_not_assign` is only called by name.
 
-A unary operator reaches its operand through `UnaryExpressionOperatorAst::Operand` (set by the expression's
-constructor, like a postfix operator's `Lhs`), and is read for substitution through its own `ReadExpr`, which drops
-the mapped call so a substituted operand is mapped again.
+A unary operator reaches its operand through `UnaryExpressionOperatorAst::Operand()`, like a postfix operator's `Lhs()`.
+The call it is mapped to is a fact, so a copy read with another operand is mapped again.
 
 In a comp argument `~` is treated as the call it maps to: `FoldCompCall` folds it where it is written, so
 `A[~0_u32]` is `A[4294967295_u32]`. In a template (`A[~n]`, `n` a comp parameter) it is keyed by its spelling, as

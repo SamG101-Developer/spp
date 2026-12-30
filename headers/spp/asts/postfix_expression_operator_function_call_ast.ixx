@@ -11,7 +11,6 @@ import llvm;
 import std;
 
 use_common(PostfixExpressionOperatorFunctionCallAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionCallArgumentAst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
@@ -72,9 +71,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
 
   /// The arguments the call passes ("ResolvedCall::Passed"); as written until
   /// this is analysed.

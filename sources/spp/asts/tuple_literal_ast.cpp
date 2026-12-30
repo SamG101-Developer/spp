@@ -11,7 +11,6 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.packs;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.convention_ast;
@@ -37,7 +36,6 @@ import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts, ExpressionAst);
@@ -268,39 +266,6 @@ auto spp::asts::TupleLiteralAst::AppendElementTypes(
     type = sym->AsBound()->FqName()->WithConvention(AstClone(type->GetConvention()));
   }
   out.emplace_back(type->WithSourceSpanAt(elem));
-}
-
-auto spp::asts::TupleLiteralAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  IMPORT_UTILS;
-  // Each element is an expression so substitute them all too. An element naming
-  // a comp pack ("ns" in the pack "(0_uz, ns)" a variadic argument list is
-  // collected into) spreads into the elements of the tuple it is bound to, as a
-  // type pack does in "Tup[S32, Ts]".
-  auto elems = Vec<Unique<ExpressionAst>>();
-  elems.reserve(Elems.size());
-  for (auto const &elem : Elems) {
-    auto sub_elem = elem->ReadExpr(sub);
-
-    // A spread of a comp pack, read as the tuple literal it is bound to, is its
-    // elements.
-    if (const auto spread = sub_elem->To<SpreadExpressionAst>(); spread != nullptr) {
-      if (const auto tuple = spread->Expr->To<TupleLiteralAst>(); tuple != nullptr) {
-        for (auto const &inner : tuple->Elems) { elems.emplace_back(AstClone(inner)); }
-        continue;
-      }
-    }
-    const auto id = elem->To<IdentifierAst>();
-    const auto pack = id != nullptr ? sub.Written->FindVarSymbol(FromPtr(id)) : nullptr;
-    if (pack != nullptr and pack->IsVariadic and sub_elem->To<TupleLiteralAst>() != nullptr) {
-      for (auto const *inner : packs::CompPackElements(*sub_elem)) {
-        elems.emplace_back(AstClone(inner));
-      }
-      continue;
-    }
-    elems.emplace_back(AstClone(sub_elem));
-  }
-  return MakeShared<TupleLiteralAst>(AstClone(TokL), std::move(elems), AstClone(TokR));
 }
 
 SPP_MOD_END

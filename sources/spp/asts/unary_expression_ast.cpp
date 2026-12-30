@@ -17,7 +17,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -120,13 +119,6 @@ auto spp::asts::UnaryExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   const auto _meta_guard = MetaGuard(meta);
   return Op->InferTypeRef(sm, meta);
-}
-
-auto spp::asts::UnaryExpressionAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  // The operator is read afresh, so one mapped to a call
-  // ("~n") maps the substituted operand again.
-  return MakeShared<UnaryExpressionAst>(Op->ReadExpr(sub), AstClone(Expr->ReadExpr(sub)));
 }
 
 SPP_MOD_END

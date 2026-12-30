@@ -9,9 +9,9 @@ import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.member_lookup;
-import spp.analyse.utils.type_predicates;
 import spp.asts.class_prototype_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
@@ -167,7 +167,7 @@ auto spp::analyse::utils::aliases::NamesAliasThrough(
   const auto names = [&](TypeAst const &part) { return NamesAliasThrough(part, scope, self, followed); };
   return genex::any_of(last->GnArgGroup->Args, [&](auto const &arg) {
     if (arg->IsTypeArg()) { return names(*arg->TypeVal); }
-    return arg->IsCompArg() and type_predicates::AnyCompPart(*arg->CompVal.Get(), nullptr, names);
+    return arg->IsCompArg() and expr_parts::AnyCompPart(*arg->CompVal.Get(), nullptr, names);
   });
 }
 

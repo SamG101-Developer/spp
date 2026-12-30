@@ -11,8 +11,8 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.mem_utils;
-import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.generic_argument_ast;
@@ -33,7 +33,6 @@ import spp.utils.ice;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -170,7 +169,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Analyse(
   // once it is written into the array type.
   if (sm.CurrentScope->IsInTemplate()) {
     RaiseIf<SppCompTimeConstantError>(
-      type_predicates::AnyCompPart(*Size.Written, [&](IdentifierAst const &name) {
+      expr_parts::AnyCompPart(*Size.Written, [&](IdentifierAst const &name) {
         const auto var = sm.CurrentScope->FindVarSymbol(name);
         return var != nullptr and not var->IsCompTime();
       }),
@@ -340,18 +339,6 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::_BuildType(
   ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {
   return _BuildArrayType(
     *Elem->InferType(sm, meta), AstClone(Size.Get()), sm, meta);
-}
-
-auto spp::asts::ArrayLiteralRepeatedElementAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  // Both the repeated element and the count are expressions; the count is the
-  // one that names a comp parameter.
-  return MakeShared<ArrayLiteralRepeatedElementAst>(
-    AstClone(TokL),
-    AstClone(Elem->ReadExpr(sub)),
-    AstClone(TokSemicolon),
-    AstClone(Size.Get()->ReadExpr(sub)),
-    AstClone(TokR));
 }
 
 SPP_MOD_END

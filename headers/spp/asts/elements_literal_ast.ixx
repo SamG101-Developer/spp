@@ -45,6 +45,9 @@ SPP_EXP_CLS struct spp::asts::ElementsLiteralAst : LiteralAst {
   /// ("comp_generics::SettleValueType").
   auto SettleType(Shared<TypeAst> type) -> void;
 
+  /// The type analysis settled on, null before that.
+  SPP_ATTR_NODISCARD auto SettledType() const -> Shared<TypeAst> const&;
+
 protected:
   /// The literal's type, built and analysed once, in analysis. Building it
   /// again for every "InferType" would decide it again in the caller's context.

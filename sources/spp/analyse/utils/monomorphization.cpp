@@ -17,6 +17,7 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.aliases;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_attachment;
@@ -1599,7 +1600,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
     // terms.
     const auto opt = p->To<FunctionParameterOptionalAst>();
     if (opt != nullptr) {
-      opt->DefaultVal = AstClone(opt->DefaultVal->ReadExpr(ExprSubst::In(*new_fn_scope)));
+      opt->DefaultVal = AstClone(expr_parts::ReadExpr(*opt->DefaultVal, ExprSubst::In(*new_fn_scope)));
     }
   }
 

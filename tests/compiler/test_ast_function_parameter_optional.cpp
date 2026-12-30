@@ -258,6 +258,20 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   fun g(a: S32, b: S32 = { a }) -> S32 { ret b }
 )");
 
+// The block's own "n", not the function's.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_default_block_shadowing_a_generic_parameter, R"(
+  fun g[cmp n: USize](a: USize = {
+    let n = n + 5_uz
+    n
+  }) -> USize { ret a }
+
+  fun f() -> Void {
+    let a = g[4_uz]()
+  }
+)");
+
 // A default is analysed in the callee's scope but copied into each call, so a default naming another parameter is
 // resolved in the caller: "g(1)" below passed the caller's "a" (99) as "b".
 // FIXED

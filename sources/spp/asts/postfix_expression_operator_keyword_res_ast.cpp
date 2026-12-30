@@ -17,7 +17,6 @@ import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.regions;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_predicates;
-import spp.analyse.utils.type_resolution;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.fold_expression_ast;
@@ -46,7 +45,6 @@ import spp.utils.ice;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -221,18 +219,6 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::InferTypeRef(
   // The "Yield" argument of what the mapped ".send()"
   // returns ("InferType").
   return TypeInferrableAst::InferTypeRef(sm, meta).Symbol->TypeArgRef("Yield");
-}
-
-auto spp::asts::PostfixExpressionOperatorKeywordResAst::ReadExpr(
-  ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> {
-  // The potential resume arguments are expressions.
-  auto fn_arg_group = AstClone(FnArgGroup);
-  for (auto const &fn_arg : fn_arg_group->Args) {
-    fn_arg->Val = AstClone(fn_arg->Val->ReadExpr(sub));
-  }
-
-  return MakeUnique<PostfixExpressionOperatorKeywordResAst>(
-    AstClone(TokDot), AstClone(TokRes), std::move(fn_arg_group));
 }
 
 SPP_MOD_END

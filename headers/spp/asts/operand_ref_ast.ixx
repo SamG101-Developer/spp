@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(OperandRefAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::utils::body_facts, struct BodyFacts);
@@ -76,9 +75,6 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
   SPP_ATTR_NODISCARD auto Equals(ExpressionAst const &other) const -> Ordering override;
 
   SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
   /// A manager to ask the operand's type from ("AnalysedIn").

@@ -11,7 +11,6 @@ import std;
 
 use_common(SpreadExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -51,9 +50,6 @@ SPP_EXP_CLS struct spp::asts::SpreadExpressionAst final : ExpressionAst {
 
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 };
 
 SPP_GCC_VTABLE_FIX_IMPL(spp::asts::SpreadExpressionAst)

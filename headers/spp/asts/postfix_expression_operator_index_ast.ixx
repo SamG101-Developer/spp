@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(PostfixExpressionOperatorIndexAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
@@ -48,7 +47,4 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorIndexAst final : PostfixE
   /// superimposed over the left-hand-side, depending on the
   /// presence of the "mut" keyword.
   auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
 };

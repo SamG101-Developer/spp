@@ -11,6 +11,7 @@ import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.self_type;
@@ -226,7 +227,7 @@ auto spp::analyse::utils::type_resolution::ReadComp(
     }
     return AstCloneShared(&written);
   }
-  return written.ReadExpr(sub);
+  return expr_parts::ReadExpr(written, sub);
 }
 
 auto spp::analyse::utils::type_resolution::StampType(
@@ -319,7 +320,7 @@ auto spp::analyse::utils::type_resolution::StampPrecompiledTemplates(
 
 auto spp::analyse::utils::type_resolution::StampCompParts(
   ExpressionAst const &value, Scope const &scope) -> void {
-  ignore = type_predicates::AnyCompPart(
+  ignore = expr_parts::AnyCompPart(
     value,
     [&scope](IdentifierAst const &name) {
       if (auto const *const sym = scope.FindVarSymbol(name); sym != nullptr) { StampComp(name, *sym); }

@@ -16,6 +16,7 @@ import spp.analyse.scopes.type_key;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
@@ -23,7 +24,6 @@ import spp.analyse.utils.on_demand;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_compare;
-import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.cmp_statement_ast;
@@ -144,7 +144,7 @@ auto spp::asts::FindRuntimePart(
     }
     return found != nullptr;
   };
-  ignore = analyse::utils::type_predicates::AnyCompPart(expr, runtime_name, nullptr, runtime_call);
+  ignore = analyse::utils::expr_parts::AnyCompPart(expr, runtime_name, nullptr, runtime_call);
   return found;
 }
 
@@ -594,7 +594,7 @@ auto spp::asts::GenericParameterAst::_AnalyseCompConstraint(
   // followed before the scope is: a pack's own name is the pack,
   // so it lets go of its stamp here to be the element.
   if (IsVariadic()) {
-    ignore = type_predicates::AnyCompPart(*constraint, [this](IdentifierAst const &name) {
+    ignore = expr_parts::AnyCompPart(*constraint, [this](IdentifierAst const &name) {
       if (name.StampedCompId() == analyse::scopes::ParamCompId(*_ParamId)) { name.StampCompId(nullptr); }
       return false;
     });

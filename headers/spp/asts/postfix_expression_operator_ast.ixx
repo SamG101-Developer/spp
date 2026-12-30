@@ -8,7 +8,6 @@ import spp.utils.types;
 import std;
 
 use_common(PostfixExpressionOperatorAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
@@ -49,7 +48,4 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorAst : Ast, mixins::TypeIn
   SPP_ATTR_NODISCARD virtual auto OnceFrame(CompilerMetaData const &meta) const -> IdentifierAst const*;
 
   SPP_ATTR_NODISCARD virtual auto ExprParts() const -> Vec<IdentifierAst*>;
-
-  SPP_ATTR_NODISCARD virtual auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst>;
 };

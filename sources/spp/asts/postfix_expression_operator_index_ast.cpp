@@ -32,7 +32,6 @@ import spp.utils.ptr;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -90,17 +89,6 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::Analyse(
   args.emplace_back(AstClone(Expr));
   meta.Facts->Lower(*this, {operator_desugaring::MapToMethodCall(
     *this, *Lhs(), PosStart(), TokMut != nullptr ? "index_mut" : "index_ref", std::move(args), sm, meta)});
-}
-
-auto spp::asts::PostfixExpressionOperatorIndexAst::ReadExpr(
-  analyse::scopes::ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> {
-  // Substitute the inner expression inside the []
-  // tokens.
-  return MakeUnique<PostfixExpressionOperatorIndexAst>(
-    AstClone(TokL),
-    AstClone(TokMut),
-    AstClone(Expr->ReadExpr(sub)),
-    AstClone(TokR));
 }
 
 SPP_MOD_END

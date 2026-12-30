@@ -12,8 +12,8 @@ import spp.analyse.utils.body_facts;
 import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.asts.binary_expression_ast;
 import spp.asts.cmp_statement_ast;
@@ -207,7 +207,7 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
 
   // A runtime name has no value to be an argument, wherever it is
   // in one ("x", "(1, x)", "Foo(a=x)", "o.a").
-  ignore = type_predicates::AnyCompPart(*CompVal.Get(), [&sm](IdentifierAst const &name) {
+  ignore = expr_parts::AnyCompPart(*CompVal.Get(), [&sm](IdentifierAst const &name) {
     RaiseIf<SppCompTimeConstantError>(comp_generics::IsRuntimeName(name, *sm.CurrentScope), ERR_ARGS(name));
     return false;
   });

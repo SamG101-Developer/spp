@@ -35,7 +35,6 @@ import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, CompId);
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, VariableKind);
@@ -170,7 +169,7 @@ auto spp::asts::IdentifierAst::Analyse(
   // would mean whatever the caller has under it.
   RaiseIf<SppDefaultValueNamesParameterError>(
     meta.DefaultValueScope != nullptr and sym != nullptr and sym->Kind == VariableKind::Local
-    and meta.DefaultValueScope->HasVarSymbol(*this, true),
+    and meta.DefaultValueScope->FindVarSymbol(*this, true) == sym,
     ERR_ARGS(*this));
 
   // Enforce module-level visibility on the accessed symbol.
@@ -327,14 +326,6 @@ auto spp::asts::IdentifierAst::AnkerlHash() const -> std::size_t {
 
 auto spp::asts::IdentifierAst::ExprParts() const -> Vec<IdentifierAst*> {
   return {const_cast<IdentifierAst*>(this)};
-}
-
-auto spp::asts::IdentifierAst::ReadExpr(
-  analyse::scopes::ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  IMPORT_UTILS;
-  // A comp parameter (or a binding of one) is read by its identity where it was written, with the bindings applied
-  // ("type_resolution::ReadComp"). Any other name - a local, a constant, a function - is opaque, and kept.
-  return type_resolution::ReadComp(*this, sub);
 }
 
 SPP_MOD_END

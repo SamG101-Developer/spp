@@ -13,7 +13,6 @@ import spp.utils.functions;
 import spp.utils.ice;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -78,12 +77,6 @@ auto spp::asts::SpreadExpressionAst::InferType(
 auto spp::asts::SpreadExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   return Expr->InferTypeRef(sm, meta);
-}
-
-auto spp::asts::SpreadExpressionAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  return MakeShared<SpreadExpressionAst>(
-    AstClone(TokUnpack), AstClone(Expr->ReadExpr(sub)));
 }
 
 SPP_MOD_END

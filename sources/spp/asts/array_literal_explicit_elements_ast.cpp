@@ -28,7 +28,6 @@ import genex;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -211,18 +210,6 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::_BuildType(
   auto elem_type = _ArraySlotType(sm, meta);
   if (elem_type == nullptr) { elem_type = Elems[0]->InferType(sm, meta); }
   return _BuildArrayType(*elem_type, std::move(size), sm, meta);
-}
-
-auto spp::asts::ArrayLiteralExplicitElementsAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  // Each element is an expression, so map them all.
-  auto elems = Vec<Unique<ExpressionAst>>();
-  elems.reserve(Elems.size());
-  for (auto const &elem : Elems) {
-    elems.emplace_back(AstClone(elem->ReadExpr(sub)));
-  }
-  return MakeShared<ArrayLiteralExplicitElementsAst>(
-    AstClone(TokL), std::move(elems), AstClone(TokR));
 }
 
 SPP_MOD_END

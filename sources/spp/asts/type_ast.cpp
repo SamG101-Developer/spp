@@ -1,13 +1,11 @@
 module;
 #include <spp/macros.hpp>
-#include <spp/analyse/macros.hpp>
 
 module spp.asts.type_ast;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
-import spp.analyse.utils.type_resolution;
 import spp.asts.convention_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.object_initializer_argument_group_ast;
@@ -19,7 +17,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeId);
@@ -79,12 +76,6 @@ auto spp::asts::TypeAst::IsCompilerGeneratedType() const -> bool {
   // A method's "$" mock is named through its owner
   // ("main::A::$Method"), so check the last part.
   return LastTypePart()->IsCompilerGeneratedType();
-}
-
-auto spp::asts::TypeAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  IMPORT_UTILS;
-  return type_resolution::ReadType(*this, sub);
 }
 
 auto spp::asts::TypeAst::CodeGen(

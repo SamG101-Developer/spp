@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(PostfixExpressionOperatorKeywordAwaitAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct TokenAst);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordAwaitAst final : PostfixExpressionOperatorAst {
@@ -31,7 +30,4 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordAwaitAst final : P
   auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
 };

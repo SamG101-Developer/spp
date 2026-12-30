@@ -41,7 +41,6 @@ import spp.utils.ice;
 import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
@@ -320,17 +319,6 @@ auto spp::asts::ObjectInitializerAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &) -> TypeRef {
   // The type being initialized.
   return Type.In(*sm.CurrentScope);
-}
-
-auto spp::asts::ObjectInitializerAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  IMPORT_UTILS;
-  // The initialiser names its type outright, and each
-  // of its arguments is an expression in its own right.
-  auto arg_group = AstClone(ArgGroup);
-  for (auto const &arg : arg_group->Args) { arg->Val = AstClone(arg->Val->ReadExpr(sub)); }
-  return MakeShared<ObjectInitializerAst>(
-    type_resolution::ReadType(*Type.Get(), sub), std::move(arg_group));
 }
 
 SPP_MOD_END

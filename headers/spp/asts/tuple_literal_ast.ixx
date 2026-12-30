@@ -11,7 +11,6 @@ import std;
 
 use_common(TupleLiteralAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -68,12 +67,6 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : ElementsLiteralAst {
   /// of the elements within the tuple is compile-time evaluatable themselves.
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  /// Move through the elements to substitute generics in as they might contain
-  /// postfix ops that need to be checked. A spread of a comp pack becomes the
-  /// elements of the tuple it is bound to.
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
   /// The types one element adds to "out": a spread moved from adds
   /// its pack's, anything else its own.

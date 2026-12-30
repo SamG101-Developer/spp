@@ -13,7 +13,6 @@ import std;
 use_common(LogicalExpressionAst);
 use(spp::analyse::utils::body_facts, struct LogicalDrops);
 use(spp::analyse::utils::memory_state, struct ScopeSnapshot);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, struct TypeRef);
@@ -75,10 +74,6 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
 
   /// Always "Bool".
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  /// Do the substitution of the left and right side operators.
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
 private:
   /// Whether this is a fold (".. and t").

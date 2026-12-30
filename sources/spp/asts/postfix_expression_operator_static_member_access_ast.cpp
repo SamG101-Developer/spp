@@ -12,12 +12,12 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_generics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.member_lookup;
 import spp.analyse.utils.sup_attachment;
-import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
 import spp.asts.cmp_statement_ast;
 import spp.asts.expression_ast;
@@ -260,7 +260,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::CodeGen(
   const auto in = genex::find_if(declaring, [var_sym](auto const &d) { return d.Symbol == var_sym; });
   auto bindings = GenericSubst();
   BindSelf(bindings, *owner->FqName(), *sm.CurrentScope);
-  return folded->ReadExpr(ExprSubst::Across(
+  return expr_parts::ReadExpr(*folded, ExprSubst::Across(
     in != declaring.end() ? *in->Where : *owner->LinkedScope, std::move(bindings), *sm.CurrentScope))
     ->CodeGen(sm, meta, ctx);
 }

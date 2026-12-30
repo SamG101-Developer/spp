@@ -57,6 +57,10 @@ auto spp::asts::ElementsLiteralAst::SettleType(
   _Type = std::move(type);
 }
 
+auto spp::asts::ElementsLiteralAst::SettledType() const -> Shared<TypeAst> const& {
+  return _Type;
+}
+
 auto spp::asts::ElementsLiteralAst::_BuildArrayType(
   TypeAst const &elem_type, Unique<ExpressionAst> size,
   ScopeManager &sm, CompilerMetaData &meta) const -> Shared<TypeAst> {

@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(UnaryExpressionOperatorBitNotAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -29,7 +28,4 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorBitNotAst final : UnaryExpr
   auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<UnaryExpressionOperatorAst> override;
 };

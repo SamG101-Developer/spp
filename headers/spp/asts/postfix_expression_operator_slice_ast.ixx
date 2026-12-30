@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(PostfixExpressionOperatorSliceAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TokenAst);
 
@@ -49,7 +48,4 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorSliceAst final : PostfixE
   /// is "s.slice_ref(5, 7)", and "s[mut 5 to]" is
   /// "s.slice_mut_from(5)".
   auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
 };

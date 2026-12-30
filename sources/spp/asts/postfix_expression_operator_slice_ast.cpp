@@ -32,7 +32,6 @@ import spp.utils.ptr;
 import genex;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
 
@@ -110,25 +109,6 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::Analyse(
   if (ExprRBound != nullptr) { args.emplace_back(AstClone(ExprRBound)); }
   meta.Facts->Lower(*this, {operator_desugaring::MapToMethodCall(
     *this, *Lhs(), PosStart(), func_name, std::move(args), sm, meta)});
-}
-
-auto spp::asts::PostfixExpressionOperatorSliceAst::ReadExpr(
-  ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> {
-  // Substitute the inner expressions inside the []
-  // tokens. An open-ended slice ("s[to n]", "s[n to]") has
-  // no bound on that side, which stays absent.
-  // Todo: INLINE:
-  const auto read = [&](auto const &bound) {
-    return bound != nullptr ? AstClone(bound->ReadExpr(sub)) : nullptr;
-  };
-
-  return MakeUnique<PostfixExpressionOperatorSliceAst>(
-    AstClone(TokL),
-    AstClone(TokMut),
-    read(ExprLBound),
-    AstClone(TokTo),
-    read(ExprRBound),
-    AstClone(TokR));
 }
 
 SPP_MOD_END

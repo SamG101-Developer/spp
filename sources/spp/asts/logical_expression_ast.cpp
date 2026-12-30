@@ -35,7 +35,6 @@ import llvm;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeBlockName);
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -377,14 +376,6 @@ auto spp::asts::LogicalExpressionAst::InferTypeRef(
   // the result is one of them.
   using generate::common_types_precompiled::BOOL;
   return TypeRef::Of(*BOOL, *sm.CurrentScope);
-}
-
-auto spp::asts::LogicalExpressionAst::ReadExpr(
-  ExprSubst const &sub) const -> Shared<ExpressionAst> {
-  return MakeShared<LogicalExpressionAst>(
-    AstClone(Lhs->ReadExpr(sub)),
-    AstClone(TokOp),
-    AstClone(Rhs->ReadExpr(sub)));
 }
 
 SPP_MOD_END

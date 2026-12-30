@@ -9,7 +9,6 @@ import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
-use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
@@ -36,9 +35,4 @@ auto spp::asts::UnaryExpressionOperatorAst::WalksOperand(
   return RebuildsOperand() or meta.Facts->Lowered.Find(*this).has_value();
 }
 
-auto spp::asts::UnaryExpressionOperatorAst::ReadExpr(
-  ExprSubst const &) const -> Unique<UnaryExpressionOperatorAst> {
-  // An operator holding nothing analysed is read as it is.
-  return AstClone(this);
-}
 SPP_MOD_END

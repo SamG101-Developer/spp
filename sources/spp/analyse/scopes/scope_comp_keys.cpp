@@ -12,6 +12,7 @@ import spp.analyse.scopes.symbol_table;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.comp_time_intrinsics;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -20,10 +21,13 @@ import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.array_literal_repeated_element_ast;
 import spp.asts.ast;
 import spp.asts.binary_expression_ast;
+import spp.asts.case_expression_ast;
 import spp.asts.expression_ast;
 import spp.asts.float_literal_ast;
 import spp.asts.identifier_ast;
+import spp.asts.inner_scope_expression_ast;
 import spp.asts.literal_ast;
+import spp.asts.loop_expression_ast;
 import spp.asts.object_initializer_argument_ast;
 import spp.asts.object_initializer_argument_group_ast;
 import spp.asts.object_initializer_argument_keyword_ast;
@@ -202,7 +206,6 @@ auto spp::analyse::scopes::RecordedLiteral(ExpressionAst const &expr) -> CompKey
 }
 
 auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const &scope) -> CompKey {
-  using namespace utils::type_predicates;
   if (expr.To<spp::asts::LiteralAst>() != nullptr and expr.To<spp::asts::ArrayLiteralRepeatedElementAst>() == nullptr) {
     return RecordedLiteral(expr);
   }
@@ -211,16 +214,16 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
   // A name on its own is no parameter ("RawCompKey" keys those), and reading one keys it.
   const auto read = expr.To<spp::asts::IdentifierAst>() != nullptr
     ? AstCloneShared(&expr)
-    : expr.ReadExpr(ExprSubst::Across(scope, GenericSubst(), scope));
+    : utils::expr_parts::ReadExpr(expr, ExprSubst::Across(scope, GenericSubst(), scope));
   utils::type_resolution::StampCompParts(*read, scope);
 
   // What it names, beside its spelling: each comp parameter and type, and where any other name is declared.
   auto text = read->ToString();
   auto comps = Vec<CompId>();
   auto types = Vec<std::uint64_t>();
-  auto has_call = false;
+  auto runs_code = false;
   auto reads_object = false;
-  ignore = AnyCompPart(
+  ignore = utils::expr_parts::AnyCompPart(
     *read,
     [&](spp::asts::IdentifierAst const &name) {
       auto const *const sym = scope.FindVarSymbol(name);
@@ -234,18 +237,20 @@ auto spp::analyse::scopes::RecordedOpaque(ExpressionAst const &expr, Scope const
       return false;
     },
     [&](ExpressionAst const &part) {
-      has_call = has_call or spp::asts::IsFuncCall(part) or part.To<spp::asts::UnaryExpressionAst>() != nullptr;
+      runs_code = runs_code or spp::asts::IsFuncCall(part) or part.To<spp::asts::UnaryExpressionAst>() != nullptr
+        or part.To<spp::asts::InnerScopeExpressionAst>() != nullptr
+        or part.To<spp::asts::CaseExpressionAst>() != nullptr or part.To<spp::asts::LoopExpressionAst>() != nullptr;
       reads_object = reads_object or part.To<spp::asts::ObjectInitializerAst>() != nullptr
         or IsRuntimeMemberAccess(part);
       return false;
     });
   auto key = CompKey::OfOpaque(text, std::move(comps), std::move(types));
-  key.IsUnread = (has_call and IsConcreteCompId(InternCompKey(CompKey(key))))
+  key.IsUnread = (runs_code and IsConcreteCompId(InternCompKey(CompKey(key))))
     or (reads_object and not utils::comp_generics::CanReadValues());
   const auto id = InternCompKey(CompKey(key));
 
-  // A call naming nothing open is what it evaluates to.
-  if (has_call and key.IsUnread) {
+  // A call or a block naming nothing open is what it evaluates to.
+  if (runs_code and key.IsUnread) {
     if (const auto value = utils::comp_generics::EvaluateKeyed(id, *read, scope); value != nullptr) {
       return RawCompKey(*value, scope);
     }
@@ -641,7 +646,8 @@ auto spp::analyse::scopes::Scope::SubstituteOpaque(const CompId id, GenericSubst
   const auto hit = OpaqueValues().find(id);
   if (hit == OpaqueValues().end() or hit->second.Where == nullptr) { return id; }
   const auto value = hit->second;
-  return value.Where->CompIdOf(*value.Expr->ReadExpr(ExprSubst::Across(*value.Where, subst, *value.Where)));
+  return value.Where->CompIdOf(*utils::expr_parts::ReadExpr(
+    *value.Expr, ExprSubst::Across(*value.Where, subst, *value.Where)));
 }
 
 SPP_MOD_END

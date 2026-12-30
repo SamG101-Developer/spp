@@ -8,7 +8,6 @@ import spp.utils.types;
 import std;
 
 use_common(UnaryExpressionOperatorAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TypeAst);
@@ -39,7 +38,4 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAst : Ast, mixins::TypeInfe
   /// the expression walking it first. An operator that rebuilds its
   /// operand always does.
   SPP_ATTR_NODISCARD virtual auto WalksOperand(CompilerMetaData const &meta) const -> bool;
-
-  SPP_ATTR_NODISCARD virtual auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<UnaryExpressionOperatorAst>;
 };

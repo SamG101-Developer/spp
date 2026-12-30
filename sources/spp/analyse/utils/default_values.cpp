@@ -12,6 +12,7 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
+import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_compare;
 import spp.asts.ast;
@@ -92,7 +93,9 @@ auto spp::analyse::utils::default_values::AnalyseDefault(
   own_scope.IsDefaultValue = true;
   auto tm = sm.NewManagerAt(own_scope);
 
-  const auto read = bindings.has_value() ? written.ReadExpr(ExprSubst::In(declared_in, *bindings)) : nullptr;
+  const auto read = bindings.has_value()
+    ? expr_parts::ReadExpr(written, ExprSubst::In(declared_in, *bindings))
+    : nullptr;
   auto const &source = read != nullptr ? *read : written;
   auto value = asts::AstDuplicate(source);
   value->Analyse(tm, meta);

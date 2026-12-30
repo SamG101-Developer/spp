@@ -11,7 +11,6 @@ import std;
 
 use_common(PostfixExpressionOperatorKeywordResAst);
 use(spp::analyse::scopes, struct TypeRef);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct FunctionCallArgumentGroupAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct TokenAst);
@@ -45,7 +44,4 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorKeywordResAst final : Pos
   auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
 };

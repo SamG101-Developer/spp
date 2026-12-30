@@ -10,7 +10,6 @@ import llvm;
 import std;
 
 use_common(UnaryExpressionAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct UnaryExpressionOperatorAst);
 use(spp::analyse::scopes, struct TypeRef);
@@ -42,8 +41,4 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionAst final : ExpressionAst {
   auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
-
 };

@@ -11,7 +11,6 @@ import llvm;
 import std;
 
 use_common(ObjectInitializerAst);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct ObjectInitializerArgumentGroupAst);
 use(spp::analyse::scopes, struct TypeRef);
@@ -50,8 +49,4 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerAst final : PrimaryExpressionAst 
 
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;
-
-  SPP_ATTR_NODISCARD auto ReadExpr(
-    ExprSubst const &sub) const -> Shared<ExpressionAst> override;
-
 };
