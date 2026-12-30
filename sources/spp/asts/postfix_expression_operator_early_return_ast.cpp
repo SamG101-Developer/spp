@@ -10,7 +10,6 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.default_values;
 import spp.analyse.utils.expr_utils;
-import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.type_resolution;
 import spp.asts.case_expression_ast;
 import spp.asts.case_expression_branch_ast;
@@ -184,20 +183,9 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::CodeGen(
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  IMPORT_UTILS;
-  if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
-    const auto _meta_guard = MetaGuard(meta);
-    meta.ClearAssignmentTarget();
-    return lowered->Node->InferTypeRef(sm, meta);
-  }
-
-  // Before analysis there is no lowering yet: the "Value" the
-  // left-hand side's "Try" sup gives. This only works for an
-  // operand that some other path has already analysed.
-  const auto lhs = Lhs;
-  return marker_sups::FindTrySup(
-    lhs->InferTypeRef(sm, meta), *lhs, [&] { return lhs->InferType(sm, meta); }, sm,
-    "early return").Symbol->TypeArgRef("Value");
+  const auto _meta_guard = MetaGuard(meta);
+  meta.ClearAssignmentTarget();
+  return meta.Facts->Lowered.Of(*this).Node->InferTypeRef(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::RebuildsOperand() const -> bool {

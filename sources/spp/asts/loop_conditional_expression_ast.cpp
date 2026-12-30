@@ -124,7 +124,7 @@ auto spp::asts::LoopConditionalExpressionAst::Analyse(
 
     // What the condition bound where it is true holds in the body.
     expr_utils::MarkValueDiscarded(*Body);
-    Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*Cond, meta));
+    meta.Facts->Bound.Set(*Body, expr_utils::BoundWhenTrue(*Cond, meta));
     Body->Analyse(sm, meta);
   }
 

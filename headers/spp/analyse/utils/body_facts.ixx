@@ -236,6 +236,17 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
 
 /// What analysis decided about a "case".
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCase {
+  /// The subject the branches match, analysed: a copy of the
+  /// condition, or the name of "SubjectLet".
+  Shared<asts::ExpressionAst> Subject = nullptr;
+
+  /// A subject that is no place, held by a hidden "$case" let in the
+  /// "case"'s scope when a destructuring pattern takes it apart: each
+  /// pattern then clones a name, not the analysed expression, which
+  /// would be analysed and checked a second time. A temporary of the
+  /// condition's, so it is dropped where the subject was.
+  Shared<asts::LetStatementInitializedAst> SubjectLet = nullptr;
+
   /// What the branches match, and do with the subject. Null while the
   /// branches are being analysed.
   Shared<MatchPlan> Plan = nullptr;
@@ -330,7 +341,8 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// What an "is" binds where it matched (its pattern's names, and the
   /// subject narrowed by it), as views of the subject, for what it leads
   /// into to declare: an "and"'s right operand, a body
-  /// ("expr_utils::BoundWhenTrue").
+  /// ("expr_utils::BoundWhenTrue"). For a block a condition leads into (a
+  /// loop's, a guard's, a boolean "case"'s), what that condition binds.
   FactTable<Vec<Shared<scopes::VariableSymbol>>> Bound;
 
   /// What a destructure expands to.

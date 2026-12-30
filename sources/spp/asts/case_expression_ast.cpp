@@ -53,6 +53,7 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
+use_alias(spp::analyse::utils::body_facts, ResolvedCase);
 use_alias(spp::analyse::utils::pattern_solver, MatchPlan);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
@@ -129,8 +130,6 @@ auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokOf),
     AstCloneVec(Branches));
   c->ValueDiscarded = ValueDiscarded;
-  c->_Subject = AstClone(_Subject);
-  c->_SubjectLet = AstClone(_SubjectLet);
   return c;
 }
 
@@ -159,7 +158,8 @@ auto spp::asts::CaseExpressionAst::Analyse(
     "case-expr", {}, PosStart());
   auto &resolved = meta.Facts->Matches.Set(*this, {});
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
-  _HoistSubject(sm, meta);
+  _HoistSubject(resolved, sm, meta);
+  auto &case_subject = *resolved.Subject;
 
   // The condition is never what the "case" is assigned to, so it
   // does not see that target: a lowered "is" as the condition has
@@ -167,19 +167,19 @@ auto spp::asts::CaseExpressionAst::Analyse(
   // may look like a move.
   {
     const auto _meta_guard = MetaGuard(meta);
-    if (IsDeref(*_Subject)) { meta.AllowMoveDeref = true; }
+    if (IsDeref(case_subject)) { meta.AllowMoveDeref = true; }
     meta.ClearAssignmentTarget();
-    _Subject->Analyse(sm, meta);
+    case_subject.Analyse(sm, meta);
   }
 
   // Analyse the condition expression.
-  common_errors::RequirePrimary(*_Subject, sm);
+  common_errors::RequirePrimary(case_subject, sm);
 
   // The subject as the branches' tests read it, so that they
   // never evaluate the condition again.
-  const auto subject_type = _Subject->InferType(sm, meta);
+  const auto subject_type = case_subject.InferType(sm, meta);
   const auto subject = TypeRef::Of(*subject_type, *sm.CurrentScope);
-  auto subject_value = pattern_solver::DeclareSubjectValue(subject, _Subject->PosStart(), sm);
+  auto subject_value = pattern_solver::DeclareSubjectValue(subject, case_subject.PosStart(), sm);
 
   // Without "of", the condition is tested directly, so it has to be
   // a boolean.
@@ -192,7 +192,9 @@ auto spp::asts::CaseExpressionAst::Analyse(
 
   // What a condition tested directly binds where it is true holds in
   // the branch taken then: the first.
-  if (tests_condition_directly) { Branches[0]->Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*_Subject, meta)); }
+  if (tests_condition_directly) {
+    meta.Facts->Bound.Set(*Branches[0]->Body, expr_utils::BoundWhenTrue(case_subject, meta));
+  }
 
   // Analyse each branch. Each drops its bindings at its end,
   // except in a lowered "is", which hands them on to the statement
@@ -210,7 +212,7 @@ auto spp::asts::CaseExpressionAst::Analyse(
     // Analyse the branch.
     {
       const auto _meta_guard = MetaGuard(meta);
-      meta.CaseCondition = _Subject.get();
+      meta.CaseCondition = &case_subject;
       branch->Analyse(sm, meta);
     }
   }
@@ -221,7 +223,7 @@ auto spp::asts::CaseExpressionAst::Analyse(
   // on: a branch's value is reported as discarded, where it is.
   if (not ValueDiscarded) {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CaseCondition = _Subject.get();
+    meta.CaseCondition = &case_subject;
     const auto join = case_utils::JoinBranches(Branches, sm, meta);
     resolved.Agreed = join.Solve();
 
@@ -253,11 +255,9 @@ auto spp::asts::CaseExpressionAst::Analyse(
 }
 
 auto spp::asts::CaseExpressionAst::_HoistSubject(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  ResolvedCase &resolved, ScopeManager &sm, CompilerMetaData &meta) const -> void {
   IMPORT_UTILS;
-  // Hoisted before, it is hoisted again from what was written.
-  if (_Subject == nullptr or _SubjectLet != nullptr) { _Subject = AstClone(Cond); }
-  _SubjectLet = nullptr;
+  auto subject = AstClone(Cond);
 
   // A destructuring pattern reads the subject through a clone of it
   // ("CasePatternVariantDestructureAst::_AnalyseDestructure"). A clone
@@ -271,18 +271,21 @@ auto spp::asts::CaseExpressionAst::_HoistSubject(
       return pattern->To<CasePatternVariantDestructureAst>() != nullptr;
     });
   });
-  if (not clones_subject) { return; }
+  if (not clones_subject) {
+    resolved.Subject = std::move(subject);
+    return;
+  }
 
-  auto &value = IsDeref(*_Subject) ? _Subject->To<PostfixExpressionAst>()->Lhs : _Subject;
+  auto &value = IsDeref(*subject) ? subject->To<PostfixExpressionAst>()->Lhs : subject;
   auto hoisted = expr_utils::HoistOnce(*value, "$case", sm, meta, false);
-  if (hoisted.Let == nullptr) { return; }
-  {
+  if (hoisted.Let != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     hoisted.Let->Analyse(sm, meta);
+    value = AstClone(hoisted.Name);
   }
-  _SubjectLet = std::move(hoisted.Let);
-  value = AstClone(hoisted.Name);
+  resolved.SubjectLet = std::move(hoisted.Let);
+  resolved.Subject = std::move(subject);
 }
 
 auto spp::asts::CaseExpressionAst::CheckMemory(
@@ -290,25 +293,27 @@ auto spp::asts::CaseExpressionAst::CheckMemory(
   IMPORT_UTILS;
 
   const auto _scope_guard = sm.Enter(*this);
+  auto const &resolved = meta.Facts->Matches.Of(*this);
+  auto &case_subject = *resolved.Subject;
 
   // Check the memory state of the condition. Tested directly, its
   // true edge is the first branch.
   const auto condition = drop_utils::TemporaryRegion(*sm.CurrentScope);
-  if (_SubjectLet != nullptr) {
+  if (resolved.SubjectLet != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    _SubjectLet->CheckMemory(sm, meta);
+    resolved.SubjectLet->CheckMemory(sm, meta);
   }
   if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) {
-    LogicalExpressionAst::MarkCondition(*_Subject, meta);
+    LogicalExpressionAst::MarkCondition(case_subject, meta);
   }
-  _Subject->CheckMemory(sm, meta);
+  case_subject.CheckMemory(sm, meta);
   // A subject a branch takes stays in the frame: the branch's
   // bindings read it, and what it holds loans of stays locked.
   // Matching it moves nothing (a branch that takes it is checked
   // as it takes it), so a "cmp" subject is not a move of one.
   mem_utils::ValidateSymbolMemory(
-    *_Subject, *_Subject, sm, meta,
+    case_subject, case_subject, sm, meta,
     {.CheckMove = false, .CheckMoveFromBorrowedCtx = false, .MarkMoves = false,
      .Dest = mem_utils::MoveDest::kStaysInFrame});
 
@@ -316,29 +321,29 @@ auto spp::asts::CaseExpressionAst::CheckMemory(
   // one it owns (not a borrow, which is someone else's to
   // give away) and that is not "Copy" (copying leaves the
   // original in place).
-  auto const &plan = *meta.Facts->Matches.Of(*this).Plan;
+  auto const &plan = *resolved.Plan;
   const auto cond_sym = plan.SubjectHeld.IsMoveOnly()
-    ? sm.CurrentScope->FindVarSymbolOutermost(*_Subject).first
+    ? sm.CurrentScope->FindVarSymbolOutermost(case_subject).first
     : nullptr;
 
   const auto subject = cond_sym != nullptr and not cond_sym->IsBorrow() ? cond_sym : nullptr;
 
   auto const &branches = Branches;
   auto const &coverage = plan.Coverage;
-  const auto temporary = subject == nullptr and drop_utils::IsTemporary(*_Subject, sm, meta);
+  const auto temporary = subject == nullptr and drop_utils::IsTemporary(case_subject, sm, meta);
   auto drops = body_facts::CaseDrops{.KeepsTemporary = temporary and coverage.FallsThrough};
 
   // Validate the memory state across all branches (also calls
   // the memory check from within).
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CaseCondition = _Subject.get();
+    meta.CaseCondition = &case_subject;
     meta.CaseSubject = subject;
     // An "is" never takes its subject on a match: its bindings are
     // views of it, which the subject's owner keeps owning.
     drops.FallThrough = case_utils::ValidateInconsistentMemory(
       *this, coverage, FromPtr(subject != nullptr and not IsFromIsExpr(meta) ? &plan.Edges : nullptr),
-      condition.Declared(), LogicalExpressionAst::HeldWhenTrue(*_Subject, meta), sm, meta);
+      condition.Declared(), LogicalExpressionAst::HeldWhenTrue(case_subject, meta), sm, meta);
   }
 
   // A temporary the "case" is over ("case mk() of") is held by
@@ -356,11 +361,13 @@ auto spp::asts::CaseExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
-  if (_SubjectLet != nullptr) {
+  auto const &resolved = meta.Facts->Matches.Of(*this);
+  auto &case_subject = *resolved.Subject;
+  if (resolved.SubjectLet != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.LlvmAssignmentTarget = nullptr;
-    _SubjectLet->CodeGen(sm, meta, ctx);
+    resolved.SubjectLet->CodeGen(sm, meta, ctx);
   }
 
   // The condition first: an "is" in it declares the names it binds (and the subject it narrows), which the branches
@@ -369,12 +376,12 @@ auto spp::asts::CaseExpressionAst::CodeGen(
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.LlvmAssignmentTarget = nullptr;
-    return _Subject->CodeGen(sm, meta, ctx);
+    return case_subject.CodeGen(sm, meta, ctx);
   }();
 
   // The subject as the branches' tests read it. A temporary one the
   // branches or the fall-through may keep needs a slot to drop it from.
-  auto const &plan = *meta.Facts->Matches.Of(*this).Plan;
+  auto const &plan = *resolved.Plan;
   auto *subject_ptr = plan.ReadsSubject ? codegen::BindSubjectValue(plan, llvm_cond, ctx) : nullptr;
   auto const &drops = meta.Facts->Cases.Of(*this);
   const auto keeps_temporary = drops.KeepsTemporary or genex::any_of(
@@ -419,7 +426,7 @@ auto spp::asts::CaseExpressionAst::CodeGen(
   // The condition goes through "meta", as a pattern reads it.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CaseCondition = _Subject.get();
+    meta.CaseCondition = &case_subject;
     meta.LlvmCaseCondition = llvm_cond;
     const auto target = CaseExpressionBranchAst::Target{
       .End = case_end_bb, .Phi = phi, .Type = FromPtr(ret_ref.get()),
@@ -461,18 +468,20 @@ auto spp::asts::CaseExpressionAst::CodeGen(
 auto spp::asts::CaseExpressionAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _scope_guard = sm.Enter(*this);
-  if (_SubjectLet != nullptr) { _SubjectLet->QueryCompTime(sm, meta); }
+  auto const &resolved = meta.Facts->Matches.Of(*this);
+  auto &case_subject = *resolved.Subject;
+  if (resolved.SubjectLet != nullptr) { resolved.SubjectLet->QueryCompTime(sm, meta); }
 
   // Load meta information for compile-time resolution.
   {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CaseCondition = _Subject.get();
+    meta.CaseCondition = &case_subject;
 
     // The subject's comptime value, for the tests to read.
     IMPORT_UTILS;
-    auto const &plan = *meta.Facts->Matches.Of(*this).Plan;
+    auto const &plan = *resolved.Plan;
     if (plan.ReadsSubject) {
-      _Subject->QueryCompTime(sm, meta);
+      case_subject.QueryCompTime(sm, meta);
       if (meta.CompTimeResult != nullptr) { case_utils::BindSubjectCompTimeValue(plan, *meta.CompTimeResult); }
     }
 

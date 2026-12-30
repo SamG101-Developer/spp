@@ -44,7 +44,6 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
-use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
@@ -100,7 +99,6 @@ auto spp::asts::InnerScopeExpressionAst::Clone() const -> Unique<Ast> {
     AstClone(TokL),
     AstCloneVec(Members),
     AstClone(TokR));
-  i->_BoundOnEntry = _BoundOnEntry;
   i->ValueDiscarded = ValueDiscarded;
   i->IsOperand = IsOperand;
   return i;
@@ -131,7 +129,7 @@ auto spp::asts::InnerScopeExpressionAst::Analyse(
     "inner-scope-expression", {}, PosStart());
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
   sm.CurrentScope->IsOperandScope = IsOperand;
-  sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
+  _DeclareBound(sm, meta);
 
   // Analyse the members of the inner scope. Only the final one
   // is the block's value, so only it sees what the block is
@@ -173,7 +171,7 @@ auto spp::asts::InnerScopeExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
-  sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
+  _DeclareBound(sm, meta);
 
   // Check the memory of each member. The hidden temporaries a
   // statement made end with it.
@@ -230,7 +228,7 @@ auto spp::asts::InnerScopeExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Add all the expressions/statements into the current scope.
   const auto _scope_guard = sm.Enter(*this);
-  sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
+  _DeclareBound(sm, meta);
 
   // The block's own lexical block, so its variables show only
   // inside it, and one shadowing an outer one in its place.
@@ -296,16 +294,16 @@ auto spp::asts::InnerScopeExpressionAst::CodeGen(
   return ret_val;
 }
 
-auto spp::asts::InnerScopeExpressionAst::SetBoundOnEntry(
-  Vec<Shared<VariableSymbol>> bound) -> void {
-  _BoundOnEntry = std::move(bound);
+auto spp::asts::InnerScopeExpressionAst::_DeclareBound(
+  ScopeManager const &sm, CompilerMetaData const &meta) const -> void {
+  if (const auto bound = meta.Facts->Bound.Find(*this)) { sm.CurrentScope->DeclareBoundWhenTrue(*bound); }
 }
 
 auto spp::asts::InnerScopeExpressionAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Comptime resolve each member of the inner scope.
   const auto _scope_guard = sm.Enter(*this);
-  sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
+  _DeclareBound(sm, meta);
   for (auto const &m : this->Members) {
     m->QueryCompTime(sm, meta);
     if (meta.CompTimeReturned) { break; }

@@ -5,8 +5,6 @@ ArrayLiteralRepeatedElementAst.Size T
 Ast._Ctx D
 Ast._NodeId K
 CaseExpressionAst.ValueDiscarded U
-CaseExpressionAst._Subject L
-CaseExpressionAst._SubjectLet L
 ClassAttributeAst.Type D
 ClassAttributeAst._Default L
 ClassPrototypeAst.ConvAnnotation D
@@ -81,7 +79,6 @@ IdentifierAst._Pos K
 IdentifierAst._StampedCompId K
 InnerScopeExpressionAst.IsOperand U
 InnerScopeExpressionAst.ValueDiscarded U
-InnerScopeExpressionAst._BoundOnEntry S
 IntegerLiteralAst.Type K
 IntegerLiteralAst._ApVal K
 LetStatementUninitializedAst.DeclaresParameter L

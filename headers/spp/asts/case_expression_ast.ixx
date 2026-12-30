@@ -12,9 +12,9 @@ import std;
 use_common(CaseExpressionAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
+use(spp::analyse::utils::body_facts, struct ResolvedCase);
 use(spp::asts, struct CaseExpressionBranchAst);
 use(spp::asts, struct InnerScopeExpressionAst);
-use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 
@@ -32,7 +32,7 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   /// pattern matching it may not be boolean (but combined
   /// with the partial fragments it will be). Otherwise, the
   /// expression itself must be boolean. As written: analysis
-  /// works on a copy ("_Subject").
+  /// works on a copy ("ResolvedCase::Subject").
   Unique<ExpressionAst> Cond;
 
   /// The optional "of" keyword, indicating pattern matching
@@ -89,17 +89,8 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
     ScopeManager &sm, CompilerMetaData &meta) -> bool override;
 
 private:
-  /// The subject the branches match, analysed: a copy of "Cond", or
-  /// the name of "_SubjectLet". Null until analysis.
-  Unique<ExpressionAst> _Subject;
-
-  /// A subject that is no place, held by a hidden "$case" let in the
-  /// "case"'s scope when a destructuring pattern takes it apart: each
-  /// pattern then clones a name, not the analysed expression, which
-  /// would be analysed and checked a second time. A temporary of the
-  /// condition's, so it is dropped where the subject was.
-  Unique<LetStatementInitializedAst> _SubjectLet;
-
-  /// Make "_Subject", hoisted into "_SubjectLet" if a pattern needs it.
-  auto _HoistSubject(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// Make the subject the branches match ("ResolvedCase::Subject"), hoisted
+  /// into a "let" if a pattern needs it.
+  auto _HoistSubject(
+    ResolvedCase &resolved, ScopeManager &sm, CompilerMetaData &meta) const -> void;
 };

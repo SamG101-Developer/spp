@@ -532,14 +532,13 @@ auto spp::analyse::scopes::Scope::RemVarSymbol(
 
 /// [CHECKED]
 auto spp::analyse::scopes::Scope::RecordLetBinding(Shared<VariableSymbol> const &sym) -> void {
-  // A "let" re-analysed (a loop's second pass) records the
-  // same binding once (cleared at the end of the scope).
-  // Created from "let" and "is" statements/expressions.
+  // Once: what a condition binds is recorded again by each later stage entering
+  // the block it leads into ("DeclareBoundWhenTrue").
   if (not genex::contains(LetBindings, sym)) { LetBindings.emplace_back(sym); }
 }
 
 auto spp::analyse::scopes::Scope::DeclareLetBinding(Shared<VariableSymbol> const &sym) -> void {
-  // A loop's second pass declares the same binding again.
+  // Reached once, though a stage can declare it again.
   AddVarSymbol(sym);
   if (not genex::contains(Reached, sym.get())) { Reached.emplace_back(sym.get()); }
   Declarations.emplace_back(sym.get());

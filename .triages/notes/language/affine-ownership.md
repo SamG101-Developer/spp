@@ -72,7 +72,7 @@ construct, one field per edge), and a clone generated without being analysed aga
 - **`is` bindings are scoped where the match holds** (2026-11-24): an `is` declares nothing where it stands
   (`IsExpressionAst::Bound`). An `and` whose left operand binds something analyses its right operand in a scope of
   its own (`Scope::IsOperandScope`), declaring what the left operand bound (`expr_utils::BoundWhenTrue`), as does
-  the body of a loop, a guard's branch and a boolean `case`'s first branch (`InnerScopeExpressionAst::SetBoundOnEntry`),
+  the body of a loop, a guard's branch and a boolean `case`'s first branch (`BodyFacts::Bound`, by the block),
   in every walk; nothing else makes one (a comp argument's operator is analysed off the walk). A clone walked where the
   original stood and never analysed again (a receiver, `InjectReceiver`; forwarding) shares `_RhsScope`; one analysed
   again elsewhere (`HoistOnce`: a fold argument) does not share `LogicalExpressionAst::_Analysed`, so its analysis

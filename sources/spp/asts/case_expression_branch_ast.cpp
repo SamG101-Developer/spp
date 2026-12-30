@@ -131,7 +131,7 @@ auto spp::asts::CaseExpressionBranchAst::Analyse(
   // holds in the body.
   if (Guard) {
     Guard->Analyse(sm, meta);
-    Body->SetBoundOnEntry(analyse::utils::expr_utils::BoundWhenTrue(*Guard->Expr, meta));
+    meta.Facts->Bound.Set(*Body, analyse::utils::expr_utils::BoundWhenTrue(*Guard->Expr, meta));
   }
   Body->Analyse(sm, meta);
 }
