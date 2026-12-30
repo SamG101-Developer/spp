@@ -153,13 +153,6 @@ auto spp::asts::FunctionPrototypeAst::PosEnd() const -> std::size_t {
   return ReturnType.Written->PosEnd();
 }
 
-auto spp::asts::FunctionPrototypeAst::Clone() const -> Unique<Ast> {
-  auto ast = CloneSignature();
-  ast->Impl = AstClone(Impl);
-  ast->_WrittenImpl = AstClone(_WrittenImpl);
-  return ast;
-}
-
 auto spp::asts::FunctionPrototypeAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_EXTEND(Annotations, "\n")
@@ -1028,9 +1021,6 @@ auto spp::asts::FunctionPrototypeAst::_CanHaveInstances(
 auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
   FunctionPrototypeAst &ast) const -> void {
   IMPORT_UTILS;
-  ast._AnnotationInfo = _AnnotationInfo
-    ? MakeUnique<annotation_utils::AnnotationInfo>(*_AnnotationInfo)
-    : nullptr;
   ast.ReturnType = ReturnType.Clone();
   ast._Ctx = _Ctx;
   ast._Scope = _Scope;
@@ -1038,14 +1028,12 @@ auto spp::asts::FunctionPrototypeAst::_CloneStateInto(
   ast.VirtualAnnotation = VirtualAnnotation;
   ast.TemperatureAnnotation = TemperatureAnnotation;
   ast.FfiAnnotation = FfiAnnotation;
-  ast.ConvAnnotation = ConvAnnotation;
   ast.DeclaredAbi = DeclaredAbi;
   ast.BuiltinAnnotation = BuiltinAnnotation;
   ast.TestAnnotation = TestAnnotation;
   ast.InlineAnnotation = InlineAnnotation;
   ast.Visibility = Visibility;
   ast._LlvmFn = _LlvmFn;
-  for (auto const &a : ast.Annotations) { a->SetAstCtx(ast); }
 }
 
 auto spp::asts::FunctionPrototypeAst::SetInstance(
@@ -1086,7 +1074,7 @@ auto spp::asts::FunctionPrototypeAst::MarkAsAnnotation(
 }
 
 auto spp::asts::FunctionPrototypeAst::GetAnnotationInfo() const -> analyse::utils::annotation_utils::AnnotationInfo* {
-  return _AnnotationInfo.get();
+  return Template()->_AnnotationInfo.get();
 }
 
 auto spp::asts::FunctionPrototypeAst::_DeduceMockClsType() const -> Shared<TypeAst> {

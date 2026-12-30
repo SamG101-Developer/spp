@@ -74,7 +74,7 @@ spp::asts::CoroutinePrototypeAst::~CoroutinePrototypeAst() = default;
 
 auto spp::asts::CoroutinePrototypeAst::CloneSignature() const -> Unique<FunctionPrototypeAst> {
   auto ast = MakeUnique<CoroutinePrototypeAst>(
-    AstCloneVec(Annotations),
+    decltype(Annotations)(),
     nullptr, // "cmp cor" is not syntactically allowed.
     AstClone(TokFun),
     AstClone(Name),

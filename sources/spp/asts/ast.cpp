@@ -49,6 +49,10 @@ auto spp::asts::Ast::_AsFailed(
   Ice(*self, "an ast cast as a kind it is not", raised_at);
 }
 
+auto spp::asts::Ast::Clone() const -> Unique<Ast> {
+  Ice(*this, "an ast that is never copied");
+}
+
 auto spp::asts::Ast::CloneShared() const -> Shared<Ast> {
   return nullptr;
 }

@@ -96,14 +96,12 @@ auto spp::asts::ClassAttributeAst::PosEnd() const -> std::size_t {
 auto spp::asts::ClassAttributeAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
   auto ast = MakeUnique<ClassAttributeAst>(
-    AstCloneVec(Annotations),
+    decltype(Annotations)(),
     AstClone(Name),
     AstClone(TokColon),
     Type.Written,
     AstClone(DefaultVal));
   ast->Type = Type.Clone();
-  ast->_Ctx = _Ctx;
-  for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
 

@@ -20,14 +20,6 @@ auto spp::asts::SupImplementationAst::NewEmpty() -> Unique<SupImplementationAst>
 
 spp::asts::SupImplementationAst::~SupImplementationAst() = default;
 
-auto spp::asts::SupImplementationAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast.
-  return MakeUnique<SupImplementationAst>(
-    AstClone(TokL),
-    AstCloneVec(Members),
-    AstClone(TokR));
-}
-
 auto spp::asts::SupImplementationAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Shift to members (copy because function pre-processing edits this module's member).

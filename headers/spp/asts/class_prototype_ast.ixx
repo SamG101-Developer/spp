@@ -105,13 +105,9 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
   /// reads other classes' attributes.
   auto QueryHoldsNoSelf(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
-  SPP_ATTR_NODISCARD auto GetClsSymbol() const -> Shared<TypeSymbol>;
-
   auto FillLlvmLayout(ScopeManager const &sm, TypeSymbol const &type_sym, codegen::LlvmCtx const &ctx) const -> void;
 
 private:
-  Shared<TypeSymbol> _ClsSymbol;
-
   analyse::utils::on_demand::DeclPart _FieldsPart;
 
   analyse::utils::on_demand::DeclPart _HoldsNoSelfPart;

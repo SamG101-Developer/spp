@@ -103,8 +103,7 @@ spp::asts::ClassPrototypeAst::ClassPrototypeAst(
   ConvAnnotation(nullptr),
   Name(std::move(name)),
   GnParamGroup(std::move(generic_param_group)),
-  Impl(std::move(impl)),
-  _ClsSymbol(nullptr) {
+  Impl(std::move(impl)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->TokCls, lex::SppTokenType::KW_CLS, "cls");
   SPP_SET_AST_TO_DEFAULT_SHARED_IF_NULLPTR(this->GnParamGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->Impl);
@@ -124,19 +123,12 @@ auto spp::asts::ClassPrototypeAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::ClassPrototypeAst::Clone() const -> Unique<Ast> {
   auto ast = MakeUnique<ClassPrototypeAst>(
-    AstCloneVec(Annotations),
+    decltype(Annotations)(),
     AstClone(TokCls),
     AstClone(Name),
     AstClone(GnParamGroup),
     AstClone(Impl));
-  ast->Visibility = Visibility;
-  ast->ZeroTypeAnnotation = ZeroTypeAnnotation;
-  ast->SmartPointerAnnotation = SmartPointerAnnotation;
   ast->FfiAnnotation = FfiAnnotation;
-  ast->ConvAnnotation = ConvAnnotation;
-  ast->_Ctx = _Ctx;
-  ast->_ClsSymbol = _ClsSymbol;
-  for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
   return ast;
 }
 
@@ -258,7 +250,7 @@ auto spp::asts::ClassPrototypeAst::Analyse(
   if (not _HoldsNoSelfPart.HasBegun()) { QueryHoldsNoSelf(sm, meta); }
 
   // Its "sup" blocks, for the clashes between them.
-  if (not _ClsSymbol->IsMock()) { ignore = _Scope->GetDirectSupScopes(); }
+  if (not _Scope->LinkedTypeSymbol->IsMock()) { ignore = _Scope->GetDirectSupScopes(); }
 
   // Analyse semantics for the class body.
   const auto _scope_guard = sm.Enter(*this);
@@ -283,7 +275,7 @@ auto spp::asts::ClassPrototypeAst::Analyse(
   // An "!ffi" class mirrors a C struct, so a "!conv" on it has to
   // name a foreign convention ("C" itself, or a platform's).
   RaiseIf<SppIdentifierUnknownError>(
-    FfiAnnotation != nullptr and ConvAnnotation != nullptr and not codegen::AbiOf(*_ClsSymbol).IsForeign(),
+    FfiAnnotation != nullptr and ConvAnnotation != nullptr and not codegen::AbiOf(*_Scope->LinkedTypeSymbol).IsForeign(),
     ERR_ARGS(*ConvAnnotation, "convention for an '!ffi' class", spp::utils::strings::ClosestMatch(ConvAnnotation->ConvName(), codegen::AbiNames(true))));
 
   Impl->Analyse(sm, meta);
@@ -364,11 +356,6 @@ auto spp::asts::ClassPrototypeAst::CodeGen(
   return nullptr;
 }
 
-auto spp::asts::ClassPrototypeAst::GetClsSymbol() const -> Shared<TypeSymbol> {
-  // Getter for the class symbol.
-  return _ClsSymbol;
-}
-
 static auto IsStdNeverModule(
   Scope const &scope) -> bool {
   // Todo: Maybe remove this and require "!" be used.
@@ -407,7 +394,6 @@ auto spp::asts::ClassPrototypeAst::_GenerateSymbols(
   symbol_1->VisibilityFrom = this;
   sm.CurrentScope->LinkedTypeSymbol = symbol_1;
   sm.CurrentScope->Parent->AddTypeSymbolCheckConflict(symbol_1);
-  _ClsSymbol = sm.CurrentScope->LinkedTypeSymbol;
 
   // A class that still declares parameters is a template, and a
   // template has no layout: its attributes are written in terms
@@ -416,7 +402,7 @@ auto spp::asts::ClassPrototypeAst::_GenerateSymbols(
   // instantiations are real types.
   symbol_1->IsConcrete = GnParamGroup->Params.empty();
 
-  return _ClsSymbol.get();
+  return symbol_1.get();
 }
 
 auto spp::asts::ClassPrototypeAst::FillLlvmLayout(

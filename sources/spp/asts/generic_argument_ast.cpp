@@ -84,12 +84,11 @@ auto spp::asts::GenericArgumentAst::PosEnd() const -> std::size_t {
 }
 
 auto spp::asts::GenericArgumentAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, and the parameter type a
-  // comp value is analysed against.
+  // Not the type a comp value is analysed against: one analysed is held or
+  // typed already, and naming the copy's arguments gives it again.
   auto ast = MakeUnique<GenericArgumentAst>(
     AstCloneShared(_KeywordName), AstClone(TokAssign), AstCloneShared(TypeVal), CompVal.Written);
   ast->CompVal = CompVal.Clone();
-  ast->ExpectedCompType = ExpectedCompType;
   return ast;
 }
 

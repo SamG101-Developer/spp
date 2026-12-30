@@ -75,19 +75,6 @@ auto spp::asts::SupPrototypeFunctionsAst::PosEnd() const -> std::size_t {
   return Name->PosEnd();
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast.
-  auto ast = MakeUnique<SupPrototypeFunctionsAst>(
-    AstCloneVec(Annotations),
-    AstClone(TokSup),
-    AstClone(GnParamGroup),
-    AstClone(Name),
-    AstClone(Impl));
-  ast->_Ctx = _Ctx;
-  for (auto const &a : ast->Annotations) { a->SetAstCtx(FromPtr(ast.get())); }
-  return ast;
-}
-
 auto spp::asts::SupPrototypeFunctionsAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_EXTEND(Annotations, "\n");

@@ -39,7 +39,7 @@ use(spp::codegen, class Abi);
 /// prototypes, which add additional analysis checks.
 SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMemberAst, mixins::VisibilityAst {
   SPP_GCC_VTABLE_FIX
-  SPP_AST_KEY_FUNCTIONS(FunctionPrototypeAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(FunctionPrototypeAst);
 
   /// Optional "!abstract_method" annotation, marking the
   /// function as abstract, so it must be implemented in
@@ -317,8 +317,8 @@ protected:
   auto _CheckBodyMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// What "CloneSignature" copies besides the children it constructs the copy from: the analysed annotation state, the
-  /// context, scope and lowered function, and the variadic pack type. Re-parents the copy's annotations onto it.
+  /// What "CloneSignature" copies besides the children it constructs the copy from: what the annotations marked, the
+  /// context, scope and lowered function. The annotations themselves are the template's, analysed there.
   auto _CloneStateInto(FunctionPrototypeAst &ast) const -> void;
 
   /// Whether a call can need an instantiation of this: one with generic parameters or a variadic one, or any method,

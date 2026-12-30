@@ -51,7 +51,7 @@ spp::asts::SubroutinePrototypeAst::~SubroutinePrototypeAst() = default;
 
 auto spp::asts::SubroutinePrototypeAst::CloneSignature() const -> Unique<FunctionPrototypeAst> {
   auto ast = MakeUnique<SubroutinePrototypeAst>(
-    AstCloneVec(Annotations),
+    decltype(Annotations)(),
     AstClone(TokCmp),
     AstClone(TokFun),
     AstClone(Name),

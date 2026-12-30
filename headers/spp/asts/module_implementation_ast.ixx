@@ -14,7 +14,7 @@ use_common(ModuleImplementationAst);
 /// The implementation of a module, containing the module
 /// members that define its functionality and structure.
 SPP_EXP_CLS struct spp::asts::ModuleImplementationAst final : Ast {
-  SPP_AST_KEY_FUNCTIONS(ModuleImplementationAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(ModuleImplementationAst);
 
   /// The module members in the implementation: function and
   /// class implementations, and other module-level constructs.

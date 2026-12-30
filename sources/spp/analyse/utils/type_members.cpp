@@ -674,7 +674,7 @@ auto spp::analyse::utils::type_members::FindRecursiveAttrType(
   // source type is returned, as this is used for error reporting
   // exclusively.
   auto const &scope = *sm.CurrentScope;
-  auto const *const self_template = TypeRef::ForKindCheck(*type.GetClsSymbol(), scope).Template();
+  auto const *const self_template = TypeRef::ForKindCheck(*type.GetAstScope()->LinkedTypeSymbol, scope).Template();
   const auto is_self = [&](TypeRef const &held) { return held.Template() == self_template; };
   for (auto const *attr : type.Impl->Members
        | genex::views::ptr

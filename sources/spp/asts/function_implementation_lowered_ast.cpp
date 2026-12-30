@@ -43,17 +43,6 @@ auto spp::asts::FunctionImplementationLoweredAst::NewEmpty() -> Unique<FunctionI
 
 spp::asts::FunctionImplementationLoweredAst::~FunctionImplementationLoweredAst() = default;
 
-auto spp::asts::FunctionImplementationLoweredAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast.
-  auto f = MakeUnique<FunctionImplementationLoweredAst>(
-    AstClone(TokL),
-    AstCloneVec(Members),
-    AstClone(TokR));
-  f->SetBuiltin(*_Builtin);
-  f->SetProtoPtr(*_ProtoPtr);
-  return f;
-}
-
 auto spp::asts::FunctionImplementationLoweredAst::SetProtoPtr(
   FunctionPrototypeAst &proto) -> void {
   // Non-owning: this is a back-pointer to the prototype that

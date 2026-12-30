@@ -59,12 +59,6 @@ auto spp::asts::ModuleImplementationAst::PosEnd() const -> std::size_t {
   return Members.empty() ? 0 : Members.back()->PosEnd();
 }
 
-auto spp::asts::ModuleImplementationAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast.
-  return MakeUnique<ModuleImplementationAst>(
-    AstCloneVec(Members));
-}
-
 auto spp::asts::ModuleImplementationAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_EXTEND(Members, "\n");

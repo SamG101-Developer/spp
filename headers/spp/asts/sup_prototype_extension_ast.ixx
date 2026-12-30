@@ -29,7 +29,7 @@ use(spp::asts, struct TypeAst);
 ///       # Override any abstract or virtual methods from B here.
 ///   }
 SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMemberAst, SupMemberAst {
-  SPP_AST_KEY_FUNCTIONS(SupPrototypeExtensionAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(SupPrototypeExtensionAst);
 
   /// The annotations on the superimposition: "!cfg" compiles
   /// the whole block only for the builds it names.

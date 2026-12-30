@@ -27,7 +27,7 @@ use(spp::asts, struct TypeAst);
 ///       fun to_upper() -> std::Str { ... }
 ///   }
 SPP_EXP_CLS struct spp::asts::SupPrototypeFunctionsAst final : Ast, ModuleMemberAst {
-  SPP_AST_KEY_FUNCTIONS(SupPrototypeFunctionsAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(SupPrototypeFunctionsAst);
 
   /// The annotations on the superimposition: "!cfg" compiles
   /// the whole block only for the builds it names.

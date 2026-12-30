@@ -45,9 +45,11 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// - how many tokens the error formatter will span.
   SPP_ATTR_NODISCARD auto Size() const -> std::size_t;
 
-  /// The customisable clone method that clones all the fields from an ast into
-  /// the new ast. Usually internal flags are copied over too.
-  SPP_ATTR_NODISCARD virtual auto Clone() const -> Unique<Ast> = 0;
+  /// A copy of the ast and all under it, with what analysis has left on them
+  /// that another body reads. A module, a "sup" block and a function with its
+  /// body are never copied (an instance is a "CloneSignature"), so have none:
+  /// it is an internal error to ask.
+  SPP_ATTR_NODISCARD virtual auto Clone() const -> Unique<Ast>;
 
   /// "Clone", owned shared, with the ast and its count in one allocation; null
   /// for an ast that does not override it, which "AstCloneShared" then clones

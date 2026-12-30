@@ -34,7 +34,7 @@ SPP_EXP_CLS struct spp::asts::ModulePrototypeAst final : Ast {
 
   ~ModulePrototypeAst() override;
 
-  SPP_AST_KEY_FUNCTIONS(ModulePrototypeAst);
+  SPP_AST_KEY_FUNCTIONS_NEVER_CLONED(ModulePrototypeAst);
 
   auto PreProcess(Opt<Ast&> ctx) -> void override;
 

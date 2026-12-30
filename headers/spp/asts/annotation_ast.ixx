@@ -11,6 +11,7 @@ import std;
 use_common(AnnotationAst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, struct TypeSymbol);
+use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct ClassPrototypeAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentGroupAst);
@@ -79,10 +80,14 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   SPP_ATTR_NODISCARD auto ConvName() const -> Str;
 
 private:
-  /// The target that this annotation is ie the function prototype defining it.
-  /// For example, if "!public" is used, then the target is the "fun public()"
-  /// function in annotations.spp.
-  FunctionPrototypeAst *_Target;
+  /// The function that defines this ("std::annotations::public" is found in
+  /// "std" -> "annotations"), or null. Looked for from the module: a member may
+  /// have the annotation's name ("!public public: U32").
+  SPP_ATTR_NODISCARD auto _DefinitionIn(Scope const &scope) const -> VariableSymbol const*;
+
+  /// The name to call it by in "scope": as written, or the full path of
+  /// "_DefinitionIn" where a member hides it.
+  SPP_ATTR_NODISCARD auto _DefinitionName(Scope const &scope) const -> Unique<ExpressionAst>;
 
   /// The arguments as they are passed to the target
   /// ("PostfixExpressionOperatorFunctionCallAst::Passed"), null until analysis.
@@ -91,7 +96,9 @@ private:
   /// Evaluate the annotation definition's "target" bitmask and check the ast
   /// this is applied to is one of its kinds. Safe to do it like this, because
   /// properties for builtins silently fail (fine) for non-matched asts.
-  auto _CheckTarget(ScopeManager const &sm, CompilerMetaData &meta) -> void;
+  auto _CheckTarget(
+    analyse::utils::annotation_utils::AnnotationInfo &annotation_info, ScopeManager const &sm,
+    CompilerMetaData &meta) -> void;
 
   /// Mark the function this builtin annotation is applied to.
   auto _MarkFun(FunctionPrototypeAst &fun) -> void;

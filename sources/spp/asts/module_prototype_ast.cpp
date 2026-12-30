@@ -33,12 +33,6 @@ auto spp::asts::ModulePrototypeAst::PosEnd() const -> std::size_t {
   return Impl->PosEnd();
 }
 
-auto spp::asts::ModulePrototypeAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast.
-  return MakeUnique<ModulePrototypeAst>(
-    AstClone(Impl));
-}
-
 auto spp::asts::ModulePrototypeAst::ToString() const -> Str {
   SPP_STRING_START;
   SPP_STRING_APPEND(Impl);

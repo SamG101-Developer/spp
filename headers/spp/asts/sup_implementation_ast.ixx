@@ -23,8 +23,6 @@ SPP_EXP_CLS struct spp::asts::SupImplementationAst final : InnerScopeAst<Unique<
 
   ~SupImplementationAst() override;
 
-  SPP_ATTR_NODISCARD auto Clone() const -> Unique<Ast> override;
-
   auto PreProcess(Opt<Ast&> ctx) -> void override;
 
   auto DeclareNames(ScopeManager &sm, CompilerMetaData &) -> void override;
