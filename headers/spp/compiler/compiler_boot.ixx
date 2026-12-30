@@ -137,6 +137,6 @@ private:
   /// for itself.
   auto _EachModule(
     ModuleTree &tree, analyse::scopes::ScopeManager &sm,
-    asts::meta::CompilerStage stage, Opt<utils::ProgressBar&> bar,
+    asts::meta::TypeDepth depth, Opt<utils::ProgressBar&> bar,
     FuncRef<void(std::size_t, asts::meta::CompilerMetaData &)> body) -> void;
 };

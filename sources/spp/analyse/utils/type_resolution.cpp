@@ -278,7 +278,7 @@ auto spp::analyse::utils::type_resolution::StampPrecompiledTypes(
   // type until its arguments are filled, so records nothing.
   auto const &global = *sm.GlobalScope();
   auto meta = CompilerMetaData();
-  meta.CurrentStage = asts::meta::CompilerStage::kLoadSupScopes;
+  meta.Depth = asts::meta::TypeDepth::kResolve;
   using namespace asts::generate::common_types_precompiled;
   for (auto const &type : { // Todo: An "All" method to prevent drift with common types.
          BOOL, VOID, NEVER, COPY, DROP, THREAD_SAFE, CHAR, STR_VIEW,

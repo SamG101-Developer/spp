@@ -21,10 +21,10 @@ spp::asts::meta::CompilerMetaData::CompilerMetaData() :
 }
 
 auto spp::asts::meta::CompilerMetaData::ResetContext() -> void {
-  const auto stage = CurrentStage;
+  const auto depth = Depth;
   static_cast<FnContext&>(*this) = FnContext();
   static_cast<ExprContext&>(*this) = ExprContext();
-  CurrentStage = stage;
+  Depth = depth;
   Facts = _OwnFacts.get();
 }
 

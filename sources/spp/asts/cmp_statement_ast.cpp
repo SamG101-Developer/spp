@@ -49,7 +49,7 @@ use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::analyse::utils::body_facts, BodyFacts);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -167,7 +167,7 @@ auto spp::asts::CmpStatementAst::AskType(
   if (_TypePart.HasFailed()) { _TypePart.PutOff(); }
   if (_TypePart.HasBegun()) { return; }
   _TypePart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kLoadSupScopes,
+    site, FromPtr(_Scope), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _ResolveType(own_sm, own_meta); });
 }
 
@@ -232,7 +232,7 @@ auto spp::asts::CmpStatementAst::AnalyseAhead(
   IMPORT_UTILS;
   if (not comp_generics::CanReadValues()) { return; }
   _ValuePart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
+    site, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseValue(own_sm, own_meta); });
 }
 

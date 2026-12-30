@@ -56,7 +56,7 @@ use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -207,7 +207,7 @@ auto spp::asts::SupPrototypeExtensionAst::AskHeader(
   // Kept while it runs, which replaces it.
   const auto name = Name;
   _HeaderPart.Ask(
-    *name, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
+    *name, FromPtr(_Scope->Parent), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _LoadHeader(own_sm, own_meta); });
 }
 
@@ -288,7 +288,7 @@ auto spp::asts::SupPrototypeExtensionAst::AskSignature(
   if (_SignaturePart.HasBegun() or _HeaderPart.IsRunning() or not Name->IsCompilerGeneratedType()) { return; }
   if (not comp_generics::CanReadValues()) { return; }
   _SignaturePart.Ask(
-    site, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kPreAnalyseSemantics,
+    site, FromPtr(_Scope->Parent), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseSignature(own_sm, own_meta); });
 }
 
@@ -388,7 +388,7 @@ auto spp::asts::SupPrototypeExtensionAst::AskMembers(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (_MembersPart.HasBegun() or Name->IsCompilerGeneratedType()) { return; }
   _MembersPart.Ask(
-    *Name, FromPtr(_Scope), sm, meta, CompilerStage::kPreAnalyseSemantics,
+    *Name, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _CheckMembers(own_sm, own_meta); });
 }
 

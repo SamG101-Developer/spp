@@ -6,6 +6,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
 import spp.analyse.scopes.symbols;
+import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.overload_resolution;
 import spp.analyse.utils.visibility_utils;
@@ -53,7 +54,7 @@ use_alias(spp::asts, ObjectInitializerArgumentKeywordAst);
 use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::utils::errors, ErrorFormatter);
 use_alias(spp::utils::errors, SourceSpan);
 
@@ -392,7 +393,9 @@ auto spp::lsp::resolution_index::PrototypeOf(
 }
 
 auto spp::lsp::resolution_index::WantsMembersYet(CompilerMetaData const &meta) -> bool {
-  return meta.CurrentStage >= CompilerStage::kAnalyseSemantics;
+  // In a body, not a signature, which holds values back: a list is
+  // recorded once, so not before it can be whole.
+  return meta.Depth == TypeDepth::kCheck and analyse::utils::comp_generics::CanReadValues();
 }
 
 auto spp::lsp::resolution_index::MembersOfTypeScope(

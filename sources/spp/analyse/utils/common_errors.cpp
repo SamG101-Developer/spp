@@ -228,7 +228,7 @@ auto spp::analyse::utils::common_errors::RequireHoldableByValue(
   TypeAst const &type, Ast const &at, const StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,
   const bool judge_substituted, Opt<TypeAst const&> written) -> void {
   RequireNoDynByValue(type, at, what, scope, judge_substituted, written);
-  if (meta.CurrentStage >= asts::meta::CompilerStage::kPreAnalyseSemantics) {
+  if (meta.Depth == asts::meta::TypeDepth::kCheck) {
     RequireNotAbstractByValue(type, at, scope, judge_substituted, written);
   }
 }

@@ -795,7 +795,7 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
     if (read.Sups == Scope::SupsState::kPending) {
       auto attach_sm = ScopeManager(*tree);
       auto attach_meta = CompilerMetaData();
-      attach_meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
+      attach_meta.Depth = asts::meta::TypeDepth::kReread;
       ignore = AttachSpecificSuperScopes(const_cast<Scope&>(read), attach_sm, attach_meta);
     }
     if (read.Sups == Scope::SupsState::kMatching) {

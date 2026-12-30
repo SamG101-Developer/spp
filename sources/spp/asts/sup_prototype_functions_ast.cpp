@@ -41,7 +41,7 @@ use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeBlockName);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -128,7 +128,7 @@ auto spp::asts::SupPrototypeFunctionsAst::AskHeader(
   // Kept while it runs, which replaces it.
   const auto name = Name;
   _HeaderPart.Ask(
-    *name, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
+    *name, FromPtr(_Scope->Parent), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _LoadHeader(own_sm, own_meta); });
 }
 

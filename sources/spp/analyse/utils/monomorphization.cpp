@@ -95,7 +95,7 @@ use_alias(spp::asts, SupPrototypeExtensionAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 
 namespace spp::analyse::utils::monomorphization {
@@ -103,7 +103,6 @@ namespace spp::analyse::utils::monomorphization {
     /// What a read makes an instantiation through, while it can ("StartInstantiatingOnRead"): no tree is none.
     struct InstantiatingOnRead {
       spp::analyse::scopes::ScopeTree *Tree = nullptr;
-      spp::asts::meta::CompilerStage Stage = spp::asts::meta::CompilerStage::kPreAnalyseSemantics;
     };
   }
 
@@ -732,7 +731,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
       {
         const auto _clean_guard = asts::meta::CleanContextGuard(meta);
         meta.IgnoreAccessModifierViolations = true;
-        meta.SkipSubstitutedConstraintChecks = true;
+        meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
         made->Stage7_AnalyseSemantics(sm, meta);
       }
       ref = TypeRef::Of(*made, scope);
@@ -906,7 +905,7 @@ auto spp::analyse::utils::monomorphization::AnalyseSubstitutedType(
   -> void {
   const auto _meta_guard = MetaGuard(meta);
   meta.IgnoreAccessModifierViolations = meta.IgnoreAccessModifierViolations or ignore_access;
-  meta.SkipSubstitutedConstraintChecks = true;
+  meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
   meta.AllowBorrowedTypeArgs = true;
   type.Stage7_AnalyseSemantics(tm, meta);
 }
@@ -1109,8 +1108,8 @@ spp::analyse::utils::monomorphization::InstantiationDepth::InstantiationDepth(
 SPP_MOD_END
 
 auto spp::analyse::utils::monomorphization::StartInstantiatingOnRead(
-  ScopeTree &tree, const CompilerStage stage) -> void {
-  _OnRead = InstantiatingOnRead{.Tree = &tree, .Stage = stage};
+  ScopeTree &tree) -> void {
+  _OnRead = InstantiatingOnRead{.Tree = &tree};
 }
 
 auto spp::analyse::utils::monomorphization::StopInstantiatingOnRead() -> void {
@@ -1129,11 +1128,11 @@ auto spp::analyse::utils::monomorphization::InstantiateForScope(
   // Made already under that identity: nothing to make.
   if (const auto made = scope.FindTypeSymbolById(id); made != nullptr) { return made; }
 
-  // Made in the global scope, where the instantiation is made, as the stage making it would make it.
+  // Made in the global scope, where the instantiation is made.
   auto tm = ScopeManager(*_OnRead.Tree);
-  auto stage_meta = CompilerMetaData();
-  stage_meta.CurrentStage = _OnRead.Stage;
-  return MakeFromId(id, scope, tm, stage_meta);
+  auto read_meta = CompilerMetaData();
+  read_meta.Depth = TypeDepth::kReread;
+  return MakeFromId(id, scope, tm, read_meta);
 }
 
 auto spp::analyse::utils::monomorphization::MakeFromId(
@@ -1161,7 +1160,7 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
       const auto _depth = InstantiationDepth(name);
       const auto _meta_guard = MetaGuard(meta);
       meta.IgnoreAccessModifierViolations = true;
-      meta.SkipSubstitutedConstraintChecks = true;
+      meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
       meta.AllowBorrowedTypeArgs = true;
       meta.TypeAnalysisTypeScope = nullptr;
       name.GnArgGroup->Stage7_AnalyseSemantics(tm, meta);
@@ -1319,9 +1318,8 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // would shadow its template.
   new_cls_scope_ptr->Parent->Children.emplace_back(std::move(new_cls_scope));
 
-  // Run the sup scope attachment logic if we are at the stage
-  // where that is applicable.
-  if (meta.CurrentStage >= CompilerStage::kAttachSupScopes) {
+  // Run the sup scope attachment logic once every block is filed.
+  if (TreeOnRead().has_value()) {
     sup_attachment::AttachSpecificSuperScopes(*new_cls_scope_ptr, sm, meta);
   }
 
@@ -1361,7 +1359,7 @@ auto spp::analyse::utils::monomorphization::ReadFields(
   for (const auto attr : made.Proto->Impl->Members
        | genex::views::ptr
        | genex::views::cast_dynamic<ClassAttributeAst*>) {
-    attr->Stage7_AnalyseSemantics(tm, meta);
+    attr->ReadType(tm, meta);
   }
 }
 
@@ -1381,7 +1379,7 @@ auto spp::analyse::utils::monomorphization::ReadAwaitingFields(
     const auto _instantiated_from = errors::InstantiatedFromGuard(FromPtr(asked_at.get()));
     auto tm = sm.NewManagerAt(FromPtr(made->Symbol->LinkedScope));
     auto meta = CompilerMetaData();
-    meta.CurrentStage = CompilerStage::kLoadSupScopes;
+    meta.Depth = TypeDepth::kReread;
     meta.AllowBorrowedTypeArgs = true;
     ReadFields(*made, tm, meta);
   }

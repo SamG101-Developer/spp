@@ -22,7 +22,7 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, ScopeTree);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 
 namespace spp::analyse::utils::on_demand {
   /// What "TreeToAsk" gives.
@@ -49,7 +49,7 @@ auto spp::analyse::utils::on_demand::DeclPart::Reach(
 }
 
 auto spp::analyse::utils::on_demand::DeclPart::Ask(
-  Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta, const CompilerStage stage,
+  Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta, const TypeDepth depth,
   FuncRef<void(ScopeManager &, CompilerMetaData &)> analyse) -> void {
   IMPORT_UTILS;
   if (_Progress == Progress::kDone) { return; }
@@ -67,7 +67,7 @@ auto spp::analyse::utils::on_demand::DeclPart::Ask(
 
   auto tm = sm.NewManagerAt(in);
   auto own_meta = CompilerMetaData();
-  own_meta.CurrentStage = stage;
+  own_meta.Depth = depth;
   own_meta.IsTestHarness = meta.IsTestHarness;
   _Run(&site, sm, [&] { analyse(tm, own_meta); });
 }

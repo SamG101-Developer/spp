@@ -145,7 +145,7 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   asts::TypeIdentifierAst::ClearCompileState();
   analyse::utils::comp_generics::SetCanReadValues(false);
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, bar,
+    tree, sm, asts::meta::TypeDepth::kNames, bar,
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage2_GenTopLvlScopes(sm, meta);
     });
@@ -159,7 +159,7 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   // Each annotation is found and applied: visibility, virtual and abstract
   // methods, a class's markers.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, Nullopt,
+    tree, sm, asts::meta::TypeDepth::kNames, Nullopt,
     [&](const auto i, auto &) {
       asts::AnnotationAst::ApplyAllIn(*_Modules[i], *sm.CurrentScope);
     });
@@ -173,13 +173,12 @@ auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
   // a walk over the modules, so there is no per-module progress to report, only
   // the whole thing being done.
   auto meta = asts::meta::CompilerMetaData();
-  meta.CurrentStage = asts::meta::CompilerStage::kAttachSupScopes;
+  meta.Depth = asts::meta::TypeDepth::kReread;
 
   // Each block is filed against the type it is over, which its header says. One
   // naming a value is put off, and asked for again as it is matched.
   analyse::utils::sup_blocks::AskHeaders(sm, meta);
-  analyse::utils::monomorphization::StartInstantiatingOnRead(
-    sm.Tree(), asts::meta::CompilerStage::kAttachSupScopes);
+  analyse::utils::monomorphization::StartInstantiatingOnRead(sm.Tree());
 
   // Every block is filed, and the rest is asked for, so values can be read from
   // here on.
@@ -195,7 +194,7 @@ auto spp::compiler::CompilerBoot::Stage7_AnalyseSemantics(
   // Run the analyse semantics stage. This is almost all semantic analysis in
   // S++, particularly within functions (where code is actually running).
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kAnalyseSemantics, bar,
+    tree, sm, asts::meta::TypeDepth::kCheck, bar,
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage7_AnalyseSemantics(sm, meta);
     });
@@ -213,7 +212,7 @@ auto spp::compiler::CompilerBoot::Stage8_CheckMemory(
   // Run the check memory stage. This enforces all memory rules, and some
   // mutability rules that stage 7 couldn't cover.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kCheckMemory, bar,
+    tree, sm, asts::meta::TypeDepth::kCheck, bar,
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage8_CheckMemory(sm, meta);
     });
@@ -228,9 +227,6 @@ auto spp::compiler::CompilerBoot::Stage9_5_Monomorphise(
   // fixed point, so there is no per-module progress to report, only the whole
   // thing being done.
   auto meta = asts::meta::CompilerMetaData();
-  meta.CurrentStage = asts::meta::CompilerStage::kMonomorphise;
-  analyse::utils::monomorphization::StartInstantiatingOnRead(
-    sm.Tree(), asts::meta::CompilerStage::kMonomorphise);
   analyse::utils::monomorphization::MonomorphiseToFixedPoint(
     sm, meta);
   bar.Finish();
@@ -265,7 +261,7 @@ auto spp::compiler::CompilerBoot::Stage10_PreCodeGen(
   // definitions), cmp constant declarations, coroutine lowering etc, which all
   // has to be done before the main codegen starts.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kPreCodeGen, bar,
+    tree, sm, asts::meta::TypeDepth::kCheck, bar,
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage10_PreCodeGen(sm, meta, *_LlvmCtxs[i]);
     });
@@ -279,7 +275,7 @@ auto spp::compiler::CompilerBoot::Stage11_CodeGen(
   // Code generation stage. Run the LLVM code generation steps for every ast in
   // every module. This will produce the non-linked IR code.
   _EachModule(
-    tree, sm, asts::meta::CompilerStage::kCodeGen, bar,
+    tree, sm, asts::meta::TypeDepth::kCheck, bar,
     [&](const auto i, auto &meta) {
       _Modules[i]->Stage11_CodeGen(sm, meta, *_LlvmCtxs[i]);
       codegen::EmitDynDropThunks(sm, meta, *_LlvmCtxs[i]);
@@ -369,7 +365,6 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
     // will ensure that the symbol is both discoverable and callable correctly.
     const auto main_call = INJECT_CODE("main()", ParseExpression);
     auto meta = asts::meta::CompilerMetaData();
-    meta.CurrentStage = asts::meta::CompilerStage::kAnalyseSemantics;
     main_call->Stage7_AnalyseSemantics(main_sm, meta);
 
     // Remember what the call resolved to. It is the one function the program is
@@ -542,19 +537,9 @@ auto spp::compiler::CompilerBoot::_MoveScopeManagerToNs(
 
 auto spp::compiler::CompilerBoot::_EachModule(
   ModuleTree &tree, analyse::scopes::ScopeManager &sm,
-  const asts::meta::CompilerStage stage, Opt<utils::ProgressBar&> bar,
+  const asts::meta::TypeDepth depth, Opt<utils::ProgressBar&> bar,
   const FuncRef<void(std::size_t, asts::meta::CompilerMetaData &)> body)
   -> void {
-  // An analysis stage reads an instantiation as a lookup needs one, made for
-  // that stage.
-  using asts::meta::CompilerStage;
-  if (
-    stage >= CompilerStage::kAnalyseSemantics and
-    stage <= CompilerStage::kCheckMemory) {
-    analyse::utils::monomorphization::StartInstantiatingOnRead(
-      sm.Tree(), stage);
-  }
-
   // For each module, add some boilerplate configurations, and then run the body
   // that was passed in.
   for (auto i = 0uz; i < _Modules.size(); ++i) {
@@ -563,7 +548,7 @@ auto spp::compiler::CompilerBoot::_EachModule(
     _MoveScopeManagerToNs(sm, *mod_in_tree);
     auto meta = asts::meta::CompilerMetaData();
     meta.IsTestHarness = mod_in_tree->IsTestHarness;
-    meta.CurrentStage = stage;
+    meta.Depth = depth;
     body(i, meta);
     sm.CurrentScope = sm.GlobalScope();
     if (bar.has_value()) { bar->Next(); }

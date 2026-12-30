@@ -12,7 +12,7 @@ use(spp::analyse::utils::on_demand, class DeclPart);
 use(spp::analyse::utils::on_demand, struct Running);
 use(spp::asts, struct Ast);
 use(spp::asts::meta, struct CompilerMetaData);
-use(spp::asts::meta, enum class CompilerStage);
+use(spp::asts::meta, enum class TypeDepth);
 
 namespace spp::analyse::utils::on_demand {
   /// Let a read with no manager of its own (a symbol's) ask for a declaration's
@@ -46,11 +46,11 @@ public:
   auto Reach(ScopeManager const &sm, FuncRef<void()> analyse) -> void;
 
   /// Asked for at "site": run "analyse", unless it is done, in the
-  /// declaration's own scope ("in") and at "stage", with none of the reader's
+  /// declaration's own scope ("in") and to "depth", with none of the reader's
   /// metadata. One still running depends on itself, and one that failed has
   /// nothing to read: either is raised at "site" as non-constant.
   auto Ask(
-    asts::Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta, CompilerStage stage,
+    asts::Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta, TypeDepth depth,
     FuncRef<void(ScopeManager &, CompilerMetaData &)> analyse) -> void;
 
   /// Whether this has been started: a reader that can do without it, as it is

@@ -61,6 +61,10 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   /// ("ClassPrototypeAst::AskFields").
   auto ResolveType(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
+  /// Read the type through the bindings it is in, for the symbol: all an
+  /// instance's needs ("monomorphization::ReadFields").
+  auto ReadType(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;

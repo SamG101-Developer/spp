@@ -125,6 +125,7 @@ TypeAst._StampedTypeId K
 TypeAst._WrittenText K
 TypeIdentifierAst.Name K
 TypeIdentifierAst._CachedStringification K
+TypeIdentifierAst._DoneTo G
 TypeIdentifierAst._Evidence N
 TypeIdentifierAst._HasAnalysed G
 TypeIdentifierAst._IsNeverType K
@@ -133,7 +134,6 @@ TypeIdentifierAst._IsSelfType K
 TypeIdentifierAst._IsSourceWritten N
 TypeIdentifierAst._NameId K
 TypeIdentifierAst._Pos K
-TypeIdentifierAst._RecheckedAt G
 TypeIdentifierAst._ResolvedSym N
 TypeIdentifierAst._StampedTemplateId K
 TypeIdentifierAst._TypePack N

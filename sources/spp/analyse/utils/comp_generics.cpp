@@ -67,7 +67,7 @@ use_alias(spp::asts, ObjectInitializerAst);
 use_alias(spp::asts, ParenthesisedExpressionAst);
 use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 
 namespace spp::analyse::utils::comp_generics {
   /// The constants "CompTimeResolutionGuard" holds.
@@ -83,9 +83,7 @@ namespace spp::analyse::utils::comp_generics {
     CompilerMetaData Meta;
 
     explicit KeyedAnalysis(Scope const &scope) :
-      At(const_cast<Scope&>(scope)), Sm(ScopeManager(*At.Tree()).NewManagerAt(At)) {
-      Meta.CurrentStage = CompilerStage::kAnalyseSemantics;
-    }
+      At(const_cast<Scope&>(scope)), Sm(ScopeManager(*At.Tree()).NewManagerAt(At)) {}
   };
 
   /// Off while a key is asked for what it names only ("IsOpen").
@@ -298,7 +296,7 @@ auto spp::analyse::utils::comp_generics::NeedsSupScopesToType(
 
 auto spp::analyse::utils::comp_generics::CanTypeValue(
   ExpressionAst const &value, CompilerMetaData const &meta) -> bool {
-  return (CanReadValues() and not meta.SkipSubstitutedConstraintChecks) or not NeedsSupScopesToType(value);
+  return (CanReadValues() and meta.Depth >= TypeDepth::kResolve) or not NeedsSupScopesToType(value);
 }
 
 auto spp::analyse::utils::comp_generics::ExpectedCompTypeOf(

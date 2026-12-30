@@ -54,7 +54,7 @@ use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -66,8 +66,8 @@ namespace spp::asts {
   static auto MayHoldWrittenBorrow(TypeAst const &type) -> bool;
 
   /// The instances, by identity, whose arguments have passed their checks against their parameters: the type
-  /// arguments' constraints, from the pre-analysis stage unless a substituted type is read
-  /// ("SkipSubstitutedConstraintChecks"), and the comp arguments' types, once the sups are attached
+  /// arguments' constraints, unless a substituted type is read
+  /// ("TypeDepth::kReread"), and the comp arguments' types, once the sups are attached
   /// ("GenericSolver::Solve"). A check is the instance's, so a name whose instance another name checked is not checked
   /// again ("TypeIdentifierAst::_RecheckArgs"). Only a check that passed is recorded. Per compile
   /// ("TypeIdentifierAst::ClearCompileState"). Here, not in the class: a static "Set" member ICEs GCC.
@@ -216,10 +216,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   RaiseIf<SppHigherOrderGenericsNotSupportedError>(
     IsSelfType() and not GnArgGroup->Args.empty(),
     ERR_ARGS(*this, *GnArgGroup));
-  if (IsSelfType() and meta.CurrentStage < CompilerStage::kAnalyseSemantics) {
-    if (meta.CurrentStage >= CompilerStage::kLoadSupScopes) {
-      ignore = member_lookup::FindTypeSymbolOrError(*scope, *this);
-    }
+  if (IsSelfType() and meta.Depth == TypeDepth::kNames) {
     _HasAnalysed = true;
     return;
   }
@@ -238,8 +235,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // A compiler-built name (read back from an identity, "type_resolution::ReadType") carries its arguments named and
   // stamped, so where its checks are skipped, an instance found through its stamp is what
   // the full path would find. Not marked analysed: an analysis that does check resolves it then.
-  if (_StampedTypeId != nullptr and not _IsSourceWritten and meta.SkipSubstitutedConstraintChecks
-    and meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics
+  if (_StampedTypeId != nullptr and not _IsSourceWritten and meta.Depth == TypeDepth::kReread
     and sm.CurrentScope->FindBoundTypeSymbolById(_StampedTypeId) != nullptr) {
     return;
   }
@@ -249,18 +245,18 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // attached to their owner through them.
   RaiseIf<SppFeatureNotYetSupportedError>(
     meta.TypeAnalysisTypeScope != nullptr and scope->LinkedTypeSymbol != nullptr
-    and meta.CurrentStage < CompilerStage::kAttachSupScopes and scope->FindHeadSymbol(*this) == nullptr,
+    and (meta.Depth == TypeDepth::kNames or meta.Depth == TypeDepth::kResolve) and scope->FindHeadSymbol(*this) == nullptr,
     ERR_ARGS(NotYetSupportedFeature::NestedTypeBeforeSupScopes, *scope->LinkedTypeSymbol->Name, *this));
 
   const auto type_sym = member_lookup::FindTypeSymbolOrError(
     *scope, *WithoutGns()->As<TypeIdentifierAst>());
   _ResolvedSym = type_sym;
-  _RecheckedAt = meta.CurrentStage;
+  _DoneTo = meta.Depth;
 
   // An alias is linked by what names it first, once every "use" has brought its
   // names in. One whose target named a value that could not be read yet is
   // asked for again.
-  if (meta.CurrentStage >= CompilerStage::kLoadSupScopes
+  if (meta.Depth != TypeDepth::kNames
     and type_sym->Alias != nullptr and type_sym->Alias->Stmt != nullptr) {
     type_sym->Alias->Stmt->AskTarget(*type_sym, *this, sm, meta);
   }
@@ -355,7 +351,7 @@ auto spp::asts::TypeIdentifierAst::_CheckBorrowedArgs(
   // type with a field of the argument ("Opt[&Str]") is made, and its field judged, before the sups are attached: that
   // is reported at the written borrow too ("ClassAttributeAst", "InstantiatedFrom").
   if (not _IsSourceWritten or meta.AllowBorrowedTypeArgs) { return; }
-  if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
+  if (meta.Depth != TypeDepth::kCheck) { return; }
   for (auto const *const arg : GnArgGroup->GetTypeArgs()) {
     // A variant holding a borrow ("&Str or None") stores it as well.
     if (not type_predicates::IsTypeBorrowed(*arg->TypeVal, scope)) { continue; }
@@ -374,7 +370,7 @@ auto spp::asts::TypeIdentifierAst::_CheckTypePack(
   // lookup per analysis of every written type is not free: the pack it names is kept ("_TypePack", not cloned, as an
   // instance binds it), for the analyses after, which return early. The first is often before the check applies (a
   // signature's types are resolved while sups are attached).
-  if (_TypePack == nullptr or meta.CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
+  if (_TypePack == nullptr or meta.Depth != TypeDepth::kCheck) { return; }
   Raise<SppPackNotTypeError>(ERR_ARGS(*this, *_TypePack->Name));
 }
 
@@ -412,7 +408,7 @@ auto spp::asts::TypeIdentifierAst::_ChecksDue(
   CompilerMetaData const &meta) -> Pair<bool, bool> {
   IMPORT_UTILS;
   return {
-    meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics and not meta.SkipSubstitutedConstraintChecks,
+    meta.Depth == TypeDepth::kCheck,
     comp_generics::CanReadValues()};
 }
 
@@ -483,7 +479,7 @@ auto spp::asts::TypeIdentifierAst::_FindOrMakeInstance(
 auto spp::asts::TypeIdentifierAst::_NamesOnly(
   TypeSymbol &type_sym, ScopeManager &sm, CompilerMetaData &meta) const -> bool {
   IMPORT_UTILS;
-  return meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics
+  return meta.Depth == TypeDepth::kCheck
     and genex::any_of(GnArgGroup->GetTypeArgs(), [](auto const *arg) { return MayHoldWrittenBorrow(*arg->TypeVal); })
     and marker_sups::HoldsNoValueOfItsArgs(type_sym, *sm.CurrentScope);
 }
@@ -499,10 +495,9 @@ auto spp::asts::TypeIdentifierAst::_AnalyseArgs(
 auto spp::asts::TypeIdentifierAst::_RecheckArgs(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  // Once per stage: a check only becomes due when the stage moves on.
-  if (_ResolvedSym == nullptr or _ResolvedSym->IsGn() or meta.CurrentStage <= _RecheckedAt) { return; }
+  if (_ResolvedSym == nullptr or _ResolvedSym->IsGn() or meta.Depth <= _DoneTo) { return; }
   if (meta.SkipTypeAnalysisGnChecks) { return; }
-  _RecheckedAt = meta.CurrentStage;
+  _DoneTo = meta.Depth;
 
   // The nested arguments first, as the analysis that resolved this name analysed them.
   const auto names_only = _NamesOnly(*_ResolvedSym, sm, meta);

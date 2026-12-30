@@ -51,7 +51,7 @@ use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
@@ -205,7 +205,7 @@ auto spp::asts::ClassPrototypeAst::RequireFields(
   IMPORT_UTILS;
   if (_FieldsPart.IsDone()) { return; }
   _FieldsPart.Ask(
-    site, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
+    site, FromPtr(_Scope->Parent), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseFields(own_sm, own_meta); });
 
   // The instances made before now have theirs to read from these.
@@ -217,7 +217,7 @@ auto spp::asts::ClassPrototypeAst::AskHoldsNoSelf(
   IMPORT_UTILS;
   RequireFields(*Name, sm, meta);
   _HoldsNoSelfPart.Ask(
-    *Name, FromPtr(_Scope), sm, meta, CompilerStage::kPreAnalyseSemantics,
+    *Name, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager const &own_sm, CompilerMetaData const &) {
       const auto recursion = type_members::FindRecursiveAttrType(*this, own_sm);
       RaiseIf<SppRecursiveTypeError>(

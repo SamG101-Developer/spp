@@ -416,7 +416,7 @@ auto spp::analyse::scopes::AskParamHeader(asts::GenericParameterAst *const param
   if (param == nullptr or param->HeaderPart().HasBegun()) { return; }
   if (const auto tree = utils::on_demand::TreeToAsk(); tree.has_value()) {
     auto meta = asts::meta::CompilerMetaData();
-    meta.CurrentStage = asts::meta::CompilerStage::kLoadSupScopes;
+    meta.Depth = asts::meta::TypeDepth::kResolve;
     param->AskHeader(*param, ScopeManager(*tree), meta);
   }
 }

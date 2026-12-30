@@ -31,7 +31,6 @@ use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, ClassAttributeAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
 
 namespace spp::asts {
   /// The first borrow written in "type" or, at any depth, its generic arguments (a variant's too, once analysed into
@@ -148,32 +147,29 @@ auto spp::asts::ClassAttributeAst::ResolveType(
   RequireFieldNotBorrowed(*this, sm);
 }
 
-auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
+auto spp::asts::ClassAttributeAst::ReadType(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-
-  // This can be reached via generic substitution,
-  // so prevent that.
-  if (meta.CurrentStage == CompilerStage::kAnalyseSemantics) {
-    for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
-  }
-
-  const auto var_sym = sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()));
   Type.Analyse(sm, meta);
   if (not Type.Get()->IsSelfType()) {
     RequireFieldNotBorrowed(*this, sm);
-    common_errors::RequireNoDynByValue(*Type.Get(), *Type.Written, "class field type", *sm.CurrentScope);
-
-    // An attribute holds a value of its type, judged as written: an instance's "t: T" is judged where its argument
-    // is chosen, as a value holding it ("let c: C[A]"); naming "C[A]" holds none ("B[C[A]]").
-    if (meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics) {
-      common_errors::RequireNotAbstractByValue(
-        *Type.Get(), *Type.Written, *sm.CurrentScope, false, FromPtr(Type.Written.get()));
-    }
+    analyse::utils::common_errors::RequireNoDynByValue(
+      *Type.Get(), *Type.Written, "class field type", *sm.CurrentScope);
   }
-  var_sym->Type = Type.Get();
+  sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->Type = Type.Get();
+}
 
-  if (meta.CurrentStage != CompilerStage::kAnalyseSemantics) { return; }
+auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
+  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+  for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
+  ReadType(sm, meta);
+
+  // An attribute holds a value of its type, judged as written: an instance's "t: T" is judged where its argument
+  // is chosen, as a value holding it ("let c: C[A]"); naming "C[A]" holds none ("B[C[A]]").
+  if (not Type.Get()->IsSelfType()) {
+    common_errors::RequireNotAbstractByValue(
+      *Type.Get(), *Type.Written, *sm.CurrentScope, false, FromPtr(Type.Written.get()));
+  }
   if (DefaultVal != nullptr) { _Default.Analyse(*DefaultVal, Type, sm, meta); }
 }
 

@@ -21,7 +21,7 @@ use(spp::asts, struct TypeIdentifierAst);
 
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 
 namespace spp::analyse::utils::monomorphization {
   // Class instances.
@@ -94,12 +94,12 @@ namespace spp::analyse::utils::monomorphization {
   // Instantiating on read.
 
   /// Let reading a type ("TypeRef::Of") make an instantiation not
-  /// made yet ("InstantiateForScope"), made through "tree" as
-  /// "stage" makes one, until "StopInstantiatingOnRead". Only the
-  /// analysis stages can make one ("CompilerBoot"): one made after
-  /// them would never be generated.
+  /// made yet ("InstantiateForScope"), made through "tree",
+  /// until "StopInstantiatingOnRead": from when the "sup" blocks
+  /// are attached to the end of analysis, as one made after that
+  /// would never be generated.
   SPP_EXP_FUN auto StartInstantiatingOnRead(
-    ScopeTree &tree, CompilerStage stage) -> void;
+    ScopeTree &tree) -> void;
 
   /// Stop the TypeRef::Of and other type reads from creating any
   /// not-existing instantiations.

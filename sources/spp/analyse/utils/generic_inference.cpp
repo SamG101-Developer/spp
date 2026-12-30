@@ -63,7 +63,7 @@ use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts, TypeAst);
 use_alias(spp::asts, TypeIdentifierAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 
 namespace spp::analyse::utils::generic_inference {
@@ -310,7 +310,7 @@ auto spp::analyse::utils::generic_inference::NameTypeArgs(
   Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &named) {
-    if (meta.CurrentStage >= CompilerStage::kLoadSupScopes) {
+    if (meta.Depth != TypeDepth::kNames) {
       named.TypeVal->Stage7_AnalyseSemantics(sm, meta);
     }
   };
@@ -321,7 +321,7 @@ auto spp::analyse::utils::generic_inference::NameCompArgs(
   Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &arg) {
-    if (meta.CurrentStage >= CompilerStage::kLoadSupScopes and comp_generics::CanTypeValue(*arg.CompVal.Get(), meta)) {
+    if (meta.Depth != TypeDepth::kNames and comp_generics::CanTypeValue(*arg.CompVal.Get(), meta)) {
       arg.AnalyseCompValInPlace(sm, meta);
     }
   };
@@ -1200,12 +1200,11 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Solve(
   _EnforceAllInferred(owner);
   _CrossSubstitute();
 
-  // A comp value is typed once the "sup" scopes can be read; a type's constraints, which name super classes, from the
-  // pre-analysis stage, unless a substituted type is being re-read ("SkipSubstitutedConstraintChecks").
+  // A comp value is typed once the "sup" scopes can be read; a type's constraints, which name super classes, where the
+  // type is to be checked ("TypeDepth::kCheck").
   // Both read the solution through one binding of it.
   const auto check_comps = comp_generics::CanReadValues();
-  const auto check_types = _Meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics
-    and not _Meta->SkipSubstitutedConstraintChecks;
+  const auto check_types = _Meta->Depth == TypeDepth::kCheck;
   if (not check_comps and not check_types) { return; }
   const auto bindings = _Bindings();
   if (check_comps) { _CheckCompArgTypes(bindings); }

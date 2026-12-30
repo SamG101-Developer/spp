@@ -73,7 +73,7 @@ namespace spp::analyse::utils::common_errors {
     Opt<TypeAst const&> written = Nullopt) -> void;
 
   /// A value of "type" is held here ("what": a variable, a parameter, ...): "RequireNoDynByValue", and once sups are
-  /// attached ("kPreAnalyseSemantics", which it needs) "RequireNotAbstractByValue". Every value position asks both
+  /// attached ("TypeDepth::kCheck", which it needs) "RequireNotAbstractByValue". Every value position asks both
   /// ("abstract-generic-arguments").
   SPP_EXP_FUN auto RequireHoldableByValue(
     TypeAst const &type, Ast const &at, StrView what, Scope const &scope, asts::meta::CompilerMetaData const &meta,

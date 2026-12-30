@@ -24,7 +24,7 @@ use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::analyse::utils::generic_inference, struct Evidence);
 use(spp::asts, struct IdentifierAst);
-use(spp::asts::meta, enum class CompilerStage);
+use(spp::asts::meta, enum class TypeDepth);
 
 /// A type expression represented by a single type name; the
 /// type analogue of the expression IdentifierAst.
@@ -173,8 +173,8 @@ private:
   bool _IsSelfType;
 
   /// Whether analysis has resolved this node: a later analysis
-  /// resolves nothing again, and only makes the checks its stage
-  /// newly allows ("_RecheckArgs"), which is how a prototype
+  /// resolves nothing again, and only makes the checks newly
+  /// wanted ("_RecheckArgs"), which is how a prototype
   /// enforces generic constraints early enough to keep error
   /// ordering sensible.
   bool _HasAnalysed;
@@ -194,8 +194,8 @@ private:
   /// implementation.
   auto _MarkChecked(CompilerMetaData const &meta) const -> void;
 
-  /// The latest stage "_RecheckArgs" ran at: it runs once per stage, as that is when a check can newly become due.
-  CompilerStage _RecheckedAt = {};
+  /// How far this name has been analysed: "_RecheckArgs" does the rest, when more is wanted of it.
+  TypeDepth _DoneTo = {};
 
   /// Analyse the (named) generic arguments: abstract types allowed, as naming one produces no value of it, and borrows
   /// too under a type that holds no value of its arguments ("names_only").

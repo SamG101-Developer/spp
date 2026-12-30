@@ -61,7 +61,7 @@ namespace spp::analyse::utils::comp_generics {
 
   /// Whether a comp value can be typed here, now: it needs no
   /// "sup" scopes, or they can be read ("CanReadValues"). One in
-  /// a substituted type ("SkipSubstitutedConstraintChecks") was
+  /// a substituted type ("TypeDepth::kReread") was
   /// typed where it is written, and what it names ("own" in
   /// "Box[n=own(k)]") may not be found from here.
   SPP_EXP_FUN auto CanTypeValue(

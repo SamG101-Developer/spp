@@ -21,7 +21,7 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct LoopExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
-use(spp::asts::meta, enum class CompilerStage);
+use(spp::asts::meta, enum class TypeDepth);
 use(spp::asts::meta, enum class FnKind);
 use(spp::asts::meta, enum class SubjectOnMatch);
 use(spp::asts::meta, struct CleanContextGuard);
@@ -32,17 +32,24 @@ use(spp::asts::meta, struct CompTimeCallArgs);
 use(spp::asts::meta, struct LlvmLoopInfo);
 use(spp::asts::meta, struct MetaGuard);
 
-SPP_EXP_CLS enum class spp::asts::meta::CompilerStage {
-  kNone = 0,
-  kGenTopLvlScopes, // stage 2
-  kLoadSupScopes, // working out headers and types
-  kAttachSupScopes, // stage 5.5
-  kPreAnalyseSemantics, // working out signatures
-  kAnalyseSemantics, // stage 7
-  kCheckMemory, // stage 8
-  kMonomorphise, // between stages 8 and 10
-  kPreCodeGen, // stage 10
-  kCodeGen, // stage 11
+/// How much is wanted of a type as it is analysed, each with what
+/// is before it.
+SPP_EXP_CLS enum class spp::asts::meta::TypeDepth {
+  /// What its name is only: names are still being brought in, or an
+  /// alias is being read as it is looked up.
+  kNames,
+
+  /// What a substituted type is: it was resolved and checked where
+  /// it is written, whose names may not be found where it is read.
+  kReread,
+
+  /// What a type written here is, its values worked out: whatever
+  /// asks for that comes back to check it ("on_demand::DeclPart").
+  kResolve,
+
+  /// That it is allowed: its arguments' constraints, and no borrow,
+  /// pack or abstract type where there can be none.
+  kCheck,
 };
 
 /// What a "case" branch's match edge does with the subject, once
@@ -172,12 +179,8 @@ SPP_EXP_CLS struct spp::asts::meta::FnContext {
 /// The place in a body, or in a declaration, being worked on, which
 /// every "MetaGuard" puts back.
 SPP_EXP_CLS struct spp::asts::meta::ExprContext {
-  /// The current stage. This is tracked here for two reasons;
-  /// one, helper functions have no notion of the stage they
-  /// are called from. and two, some stage4 functions call a
-  /// stage 7 ont-hit analysis, so there is some stage-dependent
-  /// behaviour that might need to be enforced.
-  CompilerStage CurrentStage = CompilerStage::kNone;
+  /// How much is wanted of a type analysed now.
+  TypeDepth Depth = TypeDepth::kCheck;
 
   /// When a function is being called with two overloads that
   /// differ only in their return type, we can provide a type
@@ -290,11 +293,6 @@ SPP_EXP_CLS struct spp::asts::meta::ExprContext {
   /// for when certain asts map to functions private on STD types,
   /// so they can't manually be called, only mapped onto.
   bool IgnoreAccessModifierViolations = false;
-
-  /// A monomorphization helper, to prevent constraints being
-  /// checked for a generic-substituted type.
-  /// Todo: Why is this needed (it IS needed).
-  bool SkipSubstitutedConstraintChecks = false;
 
   /// Set while a generator's or a function type's generic arguments
   /// are analysed, all the way down: they name a borrow (a yield, a

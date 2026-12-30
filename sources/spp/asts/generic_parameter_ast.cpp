@@ -73,7 +73,7 @@ use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -367,17 +367,17 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
 auto spp::asts::GenericParameterAst::AskDefault(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // Names a "use" brings in are not all there before.
-  if (meta.CurrentStage < CompilerStage::kLoadSupScopes) { return; }
+  if (meta.Depth == TypeDepth::kNames) { return; }
   _DefaultPart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kLoadSupScopes,
+    site, FromPtr(_Scope), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefault(own_sm, own_meta); });
 }
 
 auto spp::asts::GenericParameterAst::AskHeader(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
-  if (_HeaderPart.IsRunning() or meta.CurrentStage < CompilerStage::kLoadSupScopes) { return; }
+  if (_HeaderPart.IsRunning() or meta.Depth == TypeDepth::kNames) { return; }
   _HeaderPart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kLoadSupScopes,
+    site, FromPtr(_Scope), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseHeader(own_sm, own_meta); });
 }
 

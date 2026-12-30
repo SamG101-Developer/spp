@@ -92,7 +92,7 @@ use_alias(spp::analyse::scopes, VariableKind);
 use_alias(spp::analyse::utils::body_facts, BodyFacts);
 use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 use_alias(spp::codegen, LlvmFnWrapper);
@@ -436,7 +436,7 @@ auto spp::asts::FunctionPrototypeAst::AskTypes() const -> void {
   if (not tree.has_value()) { return; }
   auto *const self = AstAs<FunctionPrototypeAst>(_Scope->AstNode);
   self->_TypesPart.Ask(
-    *Name, FromPtr(_Scope), ScopeManager(*tree), CompilerMetaData(), CompilerStage::kLoadSupScopes,
+    *Name, FromPtr(_Scope), ScopeManager(*tree), CompilerMetaData(), TypeDepth::kResolve,
     [self](ScopeManager &sm, CompilerMetaData &meta) { self->_AnalyseTypes(sm, meta); });
 }
 
@@ -900,7 +900,7 @@ auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
   IMPORT_UTILS;
   AskSignature(site, sm, meta);
   _BodyPart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
+    site, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseBody(own_sm, own_meta); });
 }
 
@@ -922,7 +922,7 @@ auto spp::asts::FunctionPrototypeAst::AskDefaults(
   if (FnParamGroup->GetOptionalParams().empty()) { return; }
   AskSignature(site, sm, meta);
   _DefaultsPart.Ask(
-    site, FromPtr(_Scope), sm, meta, CompilerStage::kAnalyseSemantics,
+    site, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefaults(own_sm, own_meta); });
 }
 

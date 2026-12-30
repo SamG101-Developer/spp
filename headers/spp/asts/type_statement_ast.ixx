@@ -22,7 +22,7 @@ use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeIdentifierAst);
 use(spp::asts, struct UseStatementAst);
-use(spp::asts::meta, enum class CompilerStage);
+use(spp::asts::meta, enum class TypeDepth);
 
 use_alias(spp::asts, TypeAst);
 
@@ -122,7 +122,7 @@ private:
   /// Ask for "part", unless it has begun.
   auto _Ask(
     analyse::utils::on_demand::DeclPart &part, auto (TypeStatementAst::*work)(ScopeManager &, CompilerMetaData &) -> void,
-    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta, CompilerStage stage) -> void;
+    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta, TypeDepth depth) -> void;
 
   /// Record the target as written for the resolution index, which
   /// is what the editor navigates from. Only while indexing; nothing

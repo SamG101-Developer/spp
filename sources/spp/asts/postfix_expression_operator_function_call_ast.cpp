@@ -518,8 +518,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   // analysed where it is written with no frame, makes it in the call taking it.
   if (resolved.AutoResumes and meta.DefaultValueScope == nullptr) {
     if (not meta.Facts->Lowered.Find(*this).has_value()) {
-      const auto _meta_guard = MetaGuard(meta);
-      meta.CurrentStage = meta::CompilerStage::kAnalyseSemantics;
       _MakeOnceFrame(sm, meta);
     }
     Ast::Stage8_CheckMemory(sm, meta);

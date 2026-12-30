@@ -46,7 +46,7 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
+use_alias(spp::asts::meta, TypeDepth);
 use_alias(spp::asts::meta, MetaGuard);
 
 SPP_MOD_BEGIN
@@ -157,7 +157,7 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::TypeStatementAst::_Ask(
   analyse::utils::on_demand::DeclPart &part, auto (TypeStatementAst::*const work)(ScopeManager &, CompilerMetaData &) -> void,
-  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta, const CompilerStage stage) -> void {
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta, const TypeDepth depth) -> void {
   // One that failed (in an editor's compile, which goes on) left nothing to
   // read, so each reader raises the same again; it is reported once.
   if (part.HasFailed()) { part.PutOff(); }
@@ -166,7 +166,7 @@ auto spp::asts::TypeStatementAst::_Ask(
   // where one is declared ("aliases::StatementTarget").
   if (part.HasBegun()) { return; }
   part.Ask(
-    site, FromPtr(_Scope), sm, meta, stage,
+    site, FromPtr(_Scope), sm, meta, depth,
     [&](ScopeManager &own_sm, CompilerMetaData &own_meta) { (this->*work)(own_sm, own_meta); });
 }
 
@@ -178,7 +178,7 @@ auto spp::asts::TypeStatementAst::AskParams(
   if (const auto tree = analyse::utils::on_demand::TreeToAsk(); tree.has_value()) {
     _Ask(
       _ReadPart, &TypeStatementAst::_ReadTarget, *NewType, ScopeManager(*tree), CompilerMetaData(),
-      CompilerStage::kGenTopLvlScopes);
+      TypeDepth::kNames);
   }
 }
 
@@ -186,7 +186,7 @@ auto spp::asts::TypeStatementAst::AskTarget(
   TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (&alias != _AliasSymbol.get()) { return; }
   AskParams(alias);
-  _Ask(_LinkPart, &TypeStatementAst::_LinkTarget, site, sm, meta, meta.CurrentStage);
+  _Ask(_LinkPart, &TypeStatementAst::_LinkTarget, site, sm, meta, std::max(meta.Depth, TypeDepth::kResolve));
 }
 
 auto spp::asts::TypeStatementAst::_ReadTarget(
@@ -289,7 +289,7 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
   // block's was before.
   if (_AliasSymbol == nullptr) {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CurrentStage = CompilerStage::kGenTopLvlScopes;
+    meta.Depth = TypeDepth::kNames;
     Stage2_GenTopLvlScopes(sm, meta);
     for (auto const &a : Annotations) { a->ApplyBuiltin(*sm.CurrentScope); }
   }
