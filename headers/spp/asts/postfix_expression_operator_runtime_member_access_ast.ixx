@@ -79,6 +79,10 @@ private:
   /// array, and the index within its bounds.
   auto _CheckIndexAccess(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
+  /// The index is within the bound of "type", if that is known
+  /// ("type_members::IndexBoundOf").
+  auto _CheckIndexBound(TypeRef const &type, ScopeManager &sm, CompilerMetaData &meta) const -> void;
+
   /// Analysis of a named member ("x.name"): found on the lhs's type,
   /// or reached by forwarding (lowered to "x.fwd_ref().name"), visible, and
   /// reached with "." (an attribute or a method, not a constant).

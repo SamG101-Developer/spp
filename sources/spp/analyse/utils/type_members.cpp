@@ -84,12 +84,6 @@ namespace spp::analyse::utils::type_members {
     Set<TypeSymbol const*> &seen)
     -> TypeRef;
 
-  /** A tuple's or array's number of elements (an array's own binding of "n", however written); none if unknown. */
-  static auto IndexableLen(
-    TypeRef const &ref,
-    Scope const &scope)
-    -> Opt<std::size_t>;
-
   /** The type of a tuple's or array's element "index": per element for a tuple, the one "T" for an array; read off
    * the instance's identity ("TypeSymbol::TypeArgRefs"). No type past the end. */
   static auto IndexableElem(
@@ -229,16 +223,6 @@ auto spp::analyse::utils::type_members::SmartPointees(
   return Pair<TypeRef, TypeRef>{value_args[0], target_args[0]};
 }
 
-auto spp::analyse::utils::type_members::IndexableLen(
-  TypeRef const &ref,
-  Scope const &scope)
-  -> Opt<std::size_t> {
-  if (type_predicates::IsTypeTuple(ref, scope)) { return ref.Symbol->TypeArgRefs().size(); }
-  if (not type_predicates::IsTypeArray(ref, scope)) { return Nullopt; }
-  const auto size = U64Of(ref.Symbol->CompArgId("n"));
-  return size.has_value() ? Opt(static_cast<std::size_t>(*size)) : Nullopt;
-}
-
 auto spp::analyse::utils::type_members::IndexableElem(
   TypeRef const &ref,
   Scope const &scope,
@@ -328,7 +312,7 @@ auto spp::analyse::utils::type_members::GetAllParts(
   // the scope it links to.
   if (type_predicates::IsTypeCompTimeIndexable(value, scope)) {
     // A tuple has a part per argument; an array one per element.
-    auto elems = IndexableLen(value, scope).value_or(0uz);
+    auto elems = IndexBoundOf(value, scope).value_or(0uz);
     if (collapse_arrays and type_predicates::IsTypeArray(value, scope)) { elems = std::min(elems, 1uz); }
 
     for (auto i = 0uz; i < elems; ++i) {
@@ -705,17 +689,11 @@ auto spp::analyse::utils::type_members::FindRecursiveAttrType(
 auto spp::analyse::utils::type_members::IndexBoundOf(
   TypeRef const &ref,
   Scope const &scope)
-  -> std::size_t {
-  // A tuple's bound is its number of arguments; an array's is its
-  // compile-time "n", always known once resolved.
-  // Todo: What about variadic tuples? Per-proto analysis catches this?
-  //  Add some unit tests to check.
-  if (const auto elems = IndexableLen(ref, scope); elems.has_value()) { return *elems; }
-
-  // The caller has already checked the kind, so anything else
-  // is a compiler bug.
-  constexpr auto err_msg = "Non indexable type used in index check";
-  Ice(*ref.Symbol->FqName(), scope, err_msg);
+  -> Opt<std::size_t> {
+  if (type_predicates::IsTypeTuple(ref, scope)) { return ref.Symbol->TypeArgRefs().size(); }
+  if (not type_predicates::IsTypeArray(ref, scope)) { return Nullopt; }
+  const auto size = U64Of(ref.Symbol->CompArgId("n"));
+  return size.has_value() ? Opt(static_cast<std::size_t>(*size)) : Nullopt;
 }
 
 auto spp::analyse::utils::type_members::GetNthTypeOfIndexableType(

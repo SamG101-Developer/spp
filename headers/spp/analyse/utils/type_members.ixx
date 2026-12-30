@@ -228,11 +228,12 @@ namespace spp::analyse::utils::type_members {
   SPP_EXP_FUN auto FindRecursiveAttrType(
     ClassPrototypeAst const &type, ScopeManager const &sm) -> Shared<TypeAst>;
 
-  /// The number of elements an index can reach in a tuple or an
-  /// array: a tuple's arguments, an array's compile-time "n". An
-  /// index below it is in bounds. The type must be one of them.
+  /// The number of elements an index can reach in a tuple or an array: a tuple's
+  /// arguments, an array's compile-time "n" (its own binding, however written).
+  /// An index below it is in bounds. None for any other type, and for an array
+  /// whose length is a generic, which each instance knows.
   SPP_EXP_FUN auto IndexBoundOf(
-    TypeRef const &ref, Scope const &scope) -> std::size_t;
+    TypeRef const &ref, Scope const &scope) -> Opt<std::size_t>;
 
   /// Get the nth type of a tuple, or for an array, all the types
   /// are the same: read off the instance's identity, where its

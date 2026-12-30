@@ -160,10 +160,19 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexAcce
     const auto lhs_type = Lhs->InferType(sm, meta);
     Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*Lhs, *lhs_type, *TokDot));
   }
-  // Todo: An array of generic length has no bound here (open-bugs #144).
-  if (const auto n = type_members::IndexBoundOf(lhs_ref, *sm.CurrentScope); *ElementIndex() >= n) {
+
+  // An array of generic length has no bound here: as an open tuple, it is
+  // checked in each instance.
+  _CheckIndexBound(lhs_ref, sm, meta);
+}
+
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexBound(
+  TypeRef const &type, ScopeManager &sm, CompilerMetaData &meta) const -> void {
+  IMPORT_UTILS;
+  const auto n = type_members::IndexBoundOf(type, *sm.CurrentScope);
+  if (n.has_value() and *ElementIndex() >= *n) {
     const auto lhs_type = Lhs->InferType(sm, meta);
-    Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs, *lhs_type, n, *TokDot));
+    Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs, *lhs_type, *n, *TokDot));
   }
 }
 
@@ -340,6 +349,13 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::QueryCompTime(
 
   // Take the part out of the left-hand-side's value.
   Lhs->QueryCompTime(sm, meta);
+
+  // The body run is the template's, which could not check an index into an
+  // array of generic length: the value's own type can.
+  if (ElementIndex().has_value()) {
+    const auto type = meta.CompTimeResult->InferTypeRef(sm, meta).WithoutConvention();
+    if (type.Symbol != nullptr) { _CheckIndexBound(type, sm, meta); }
+  }
   const auto part = comp_time_intrinsics::CompTimePart(
     *meta.CompTimeResult, *Name, ElementIndex().value_or(0));
   RaiseIf<SppInvalidCompTimeOperationError>(part == nullptr, ERR_ARGS(*Name));

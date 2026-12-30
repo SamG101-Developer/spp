@@ -1600,14 +1600,83 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// Todo: Internal error, open-bugs #144: an array whose length is a generic has
-//  no bound to check the index against in the template.
+SPP_TEST_CMP_VALUES(
+  TestGenericLengthIndex,
+  test_element_at_compile_time, R"(
+  cmp fun f[cmp n: USize]() -> U32 {
+    let mut a = [3_u32; n]
+    a.1 = 5_u32
+    ret a.0 + a.1
+  }
+  cmp a: U32 = f[2_uz]()
+)", {"a", "8_u32"});
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericLengthIndex,
+  test_invalid_element_at_compile_time,
+  SppMemberAccessOutOfBoundsError, R"(
+  cmp fun f[cmp n: USize]() -> U32 {
+    let a = [3_u32; n]
+    ret a.1
+  }
+  cmp a: U32 = f[1_uz]()
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  TestCompTimeGenerics,
-  DISABLED_test_valid_element_of_an_array_of_generic_length, R"(
+  TestGenericLengthIndex,
+  test_valid_in_bounds_of_every_length_used, R"(
+  fun f[cmp n: USize]() -> U32 {
+    let mut a = [3_u32; n]
+    a.0 = 4_u32
+    ret a.1
+  }
+  fun g() -> U32 { ret f[2_uz]() + f[3_uz]() }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericLengthIndex,
+  test_invalid_out_of_bounds_of_one_length_used,
+  SppMemberAccessOutOfBoundsError, R"(
   fun f[cmp n: USize]() -> U32 {
     let a = [3_u32; n]
-    ret a.0
+    ret a.1
   }
-  fun g() -> U32 { ret f[2_uz]() }
+  fun g() -> U32 { ret f[2_uz]() + f[1_uz]() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericLengthIndex,
+  test_valid_function_never_called, R"(
+  fun f[cmp n: USize]() -> U32 {
+    let a = [3_u32; n]
+    ret a.9
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericLengthIndex,
+  test_valid_parameters_and_attributes, R"(
+  cls P { !public a: U32 }
+  cls A[cmp n: USize] { !public v: [U32; n] }
+  sup [cmp n: USize] A[n] { !public fun second(&self) -> U32 { ret self.v.1 } }
+  fun value[cmp n: USize](a: [P; n]) -> U32 { ret a.1.a }
+  fun borrow[cmp n: USize](a: &[U32; n]) -> U32 { ret a.1 }
+  fun change[cmp n: USize](a: &mut [U32; n]) -> Void { a.1 = 9_u32 }
+  fun nested[cmp n: USize](a: &[[U32; n]; 2_uz]) -> U32 { ret a.1.0 }
+  fun g() -> U32 {
+    let mut a = [1_u32, 2_u32]
+    change(&mut a)
+    ret A(v=a).second() + borrow(&a) + nested(&[a, a]) + value([P(a=1_u32), P(a=2_u32)])
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericLengthIndex,
+  test_invalid_element_moved_twice,
+  SppUninitializedMemoryUseError, R"(
+  fun f[cmp n: USize](a: [Str; n]) -> Void {
+    let x = a.0
+    let y = a.0
+  }
+  fun g() -> Void { f([Str::from("a"), Str::from("b")]) }
 )");
