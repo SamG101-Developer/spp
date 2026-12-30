@@ -13,6 +13,7 @@ import std;
 use_common(ArrayLiteralRepeatedElementAst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct ExprSubst);
+use(spp::asts, struct ArrayLiteralExplicitElementsAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
@@ -88,6 +89,13 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
     ExprSubst const &sub) const -> Shared<ExpressionAst> override;
 
   SPP_ATTR_NODISCARD auto Elements() const -> Vec<ExpressionAst*> override;
+
+  /// How many elements there are. The size has to have settled to a value.
+  SPP_ATTR_NODISCARD auto Count() const -> std::size_t;
+
+  /// The same array with each of its elements written: "[x, x]" for
+  /// "[x; 2_uz]".
+  SPP_ATTR_NODISCARD auto WrittenOut() const -> Unique<ArrayLiteralExplicitElementsAst>;
 
 private:
   /// "Arr[T, n]", of the element's type and the size as it stands.

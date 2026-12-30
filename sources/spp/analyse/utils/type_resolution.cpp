@@ -200,6 +200,14 @@ auto spp::analyse::utils::type_resolution::ReadType(
   return out != nullptr ? out : AstCloneShared(&written);
 }
 
+auto spp::analyse::utils::type_resolution::ReadCompTimeType(
+  Shared<TypeAst> const &written, ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
+  if (written == nullptr or meta.CompTimeGns.IsEmpty()) { return written; }
+  auto type = ReadType(*written, ExprSubst::In(*sm.CurrentScope, meta.CompTimeGns));
+  type->Analyse(sm, meta);
+  return type;
+}
+
 auto spp::analyse::utils::type_resolution::ReadCompDefault(
   GenericParameterAst const &param, GenericSubst bindings,
   Scope const &written_in, Scope const &read_in) -> Shared<ExpressionAst> {

@@ -721,17 +721,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_WriteBackMutArgs(
   for (auto const &[name, place] : mut_places) {
     auto value = meta.CompTimeCall.FnArgs.contains(name) ? std::move(meta.CompTimeCall.FnArgs[name]) : nullptr;
     if (value == nullptr) { continue; }
-    const auto place_sym = sm.CurrentScope->FindVarSymbolOutermost(*place).first;
-    if (place->To<IdentifierAst>() != nullptr) {
-      place_sym->CompTimeValue = std::move(value);
-    }
-    else if (regions::IsAttr(*place, sm)) {
-      comp_time_intrinsics::SetCompTimeAttrValue(
-        *place_sym->OwnCompTimeValue()->To<ObjectInitializerAst>(), *place, std::move(value), sm);
-    }
-    else {
-      Raise<SppInvalidCompTimeOperationError>(ERR_ARGS(*place));
-    }
+    comp_time_intrinsics::AssignCompTime(*place, std::move(value), sm);
   }
 }
 
@@ -788,7 +778,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::QueryCompTime(
   auto fn_arg_map = decltype(meta.CompTimeCall.FnArgs)();
   auto gn_arg_type_map = decltype(meta.CompTimeCall.GnTypeArgs)();
   auto gn_arg_comp_map = decltype(meta.CompTimeCall.GnCompArgs)();
-  auto gn_comp_values = decltype(meta.CompTimeCall.GnCompValues)();
 
   // The template's body is what is folded, and it names a pack as a whole ("xs.0"), where the call passes each element
   // as the instantiation's parameter for it ("xs#0"): so the pack is bound to the tuple of its elements' values.
@@ -807,12 +796,16 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::QueryCompTime(
   }
 
   // A call inside a template's body being folded is written in the template's
-  // terms ("Self::zero()" in "SizedFloatingPoint[w]"): its types are read with
-  // what the folded call bound the template's parameters to.
-  thread_local auto cmp_template_bindings = analyse::scopes::GenericSubst();
+  // terms ("Self::zero()" in "SizedFloatingPoint[w]", "Fr[m]().fr()"), so its
+  // generics are read with what the folded call bound the template's to.
+  auto const &outer_gns = meta.CompTimeGns;
   const auto in_folded = [&](analyse::scopes::TypeId id) {
-    return cmp_template_bindings.IsEmpty() ? id : analyse::scopes::SubstituteTypeId(id, cmp_template_bindings);
+    return outer_gns.IsEmpty() ? id : analyse::scopes::SubstituteTypeId(id, outer_gns);
   };
+  const auto comp_in_folded = [&](analyse::scopes::CompId id) {
+    return outer_gns.IsEmpty() ? id : analyse::scopes::SubstituteCompId(id, outer_gns);
+  };
+
   for (auto &&gn_arg : GnArgGroup->GetTypeArgs()) {
     gn_arg_type_map.emplace_back(MakeShared<TypeRef>(
       TypeRef::Of(in_folded(sm.CurrentScope->TypeIdOf(*gn_arg->TypeVal)), *sm.CurrentScope)));
@@ -826,18 +819,24 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::QueryCompTime(
     gn_arg_type_map.emplace_back(MakeShared<TypeRef>(TypeRef::Of(self_id, *sm.CurrentScope)));
   }
 
-  // Each comp argument by the parameter it binds ("type_resolution::
-  // ParamsBoundByArgs"): its keyword's, or, given by position, the
-  // next comp parameter. A variadic parameter takes several, so
-  // none of them binds it by name.
-  auto const &all_args = GnArgGroup->Args;
-  const auto bound = type_resolution::ParamsBoundByArgs(all_args, fn_proto->GnParamGroup->Params);
-  for (auto i = 0uz; i < all_args.size(); ++i) {
-    if (not all_args[i]->IsCompArg()) { continue; }
-    gn_arg_comp_map.emplace_back(sm.CurrentScope->CompIdOf(*all_args[i]->CompVal.Get()));
-    if (auto const *const param = bound[i]; param != nullptr and not param->IsVariadic()) {
-      gn_comp_values.emplace_back(IdentifierAst::FromType(*param->Name), gn_arg_comp_map.back());
-    }
+  // The callee's own generics and those of the block it is in, as the overload
+  // chosen binds them: the block may be a super class's, which "Self" does not
+  // name.
+  auto gns = analyse::scopes::GenericSubst();
+  overload_resolution::BoundGnsOf(*resolved.FnScope).ForEach([&](const std::uint64_t pid, analyse::scopes::GnId id) {
+    if (id.IsType()) { gns.Bind(pid, in_folded(id.Type)); }
+    else { gns.Bind(pid, comp_in_folded(id.Comp)); }
+  });
+
+  gns.Bind(0, self_id);
+
+  // One the overload does not bind is still the caller's: a method calling
+  // another of its block ("self.fr()") stays in the template, over the same "n".
+  outer_gns.ForEach([&](const std::uint64_t pid, const analyse::scopes::GnId id) {
+    if (not gns.Has(pid)) { gns.Bind(pid, id); }
+  });
+  for (auto const *const gn_arg : GnArgGroup->GetCompArgs()) {
+    gn_arg_comp_map.emplace_back(comp_in_folded(sm.CurrentScope->CompIdOf(*gn_arg->CompVal.Get())));
   }
 
   // Resolve the function with the arguments. The first call to
@@ -861,21 +860,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::QueryCompTime(
     meta.CompTimeCall.FnArgs = std::move(fn_arg_map);
     meta.CompTimeCall.GnTypeArgs = std::move(gn_arg_type_map);
     meta.CompTimeCall.GnCompArgs = std::move(gn_arg_comp_map);
-    meta.CompTimeCall.GnCompValues = std::move(gn_comp_values);
     fn_proto->QueryBody(*owner, sm, meta);
     auto *const fn_scope = fn_proto->GetAstScope();
     auto tm = sm.NewManagerAt(FromPtr(fn_scope));
 
-    // The template's own "Self" (its sup's type, in the sup's parameters) matched against the concrete one, for the
-    // calls in its body. Each fold binds afresh, and the caller's bindings are back once it returns.
-    auto bindings = analyse::scopes::GenericSubst();
-    if (self_id != nullptr) {
-      if (const auto tmpl_self = fn_scope->FindEnclosingSelfType(); tmpl_self != nullptr) {
-        ignore = analyse::scopes::UnifyTypeIds(
-          self_id, fn_scope->TypeIdOf(*tmpl_self), *sm.CurrentScope, *fn_scope, bindings, false, false);
-      }
-    }
-    const auto bindings_guard = spp::utils::functions::ScopedAssign(cmp_template_bindings, std::move(bindings));
+    const auto _gns_guard = spp::utils::functions::ScopedAssign(meta.CompTimeGns, std::move(gns));
     meta.CompTimeResult = nullptr;
     {
       const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, fn_proto->Facts());

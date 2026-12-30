@@ -23,7 +23,6 @@ import spp.analyse.utils.type_members;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
-import spp.asts.object_initializer_ast;
 import spp.asts.parenthesised_expression_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.token_ast;
@@ -454,26 +453,8 @@ auto spp::asts::AssignmentStatementAst::QueryCompTime(
     values.emplace_back(std::move(meta.CompTimeResult));
   }
 
-  // Move each value into its target's symbol.
   for (auto i = 0uz; i < Lhs.size(); ++i) {
-    const auto lhs_sym = sm.CurrentScope->FindVarSymbolOutermost(*Lhs[i]).first;
-
-    // Assign to a full identifier.
-    if (Lhs[i]->To<IdentifierAst>() != nullptr) {
-      lhs_sym->CompTimeValue = std::move(values[i]);
-    }
-
-    // Assign to an attribute.
-    else if (regions::IsAttr(*Lhs[i], sm)) {
-      comp_time_intrinsics::SetCompTimeAttrValue(
-        *lhs_sym->OwnCompTimeValue()->To<ObjectInitializerAst>(),
-        *Lhs[i], std::move(values[i]), sm);
-    }
-
-    // Otherwise, unsupported in the comptime context.
-    else {
-      Raise<SppInvalidCompTimeOperationError>(ERR_ARGS(*Lhs[i]));
-    }
+    comp_time_intrinsics::AssignCompTime(*Lhs[i], std::move(values[i]), sm);
   }
 }
 

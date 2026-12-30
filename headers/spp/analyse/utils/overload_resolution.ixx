@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.overload_resolution;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.packs;
 import spp.asts.meta.compiler_meta_data;
@@ -221,6 +222,11 @@ namespace spp::analyse::utils::overload_resolution {
   /// Forget every scope's method table ("GetAllFnScopes") and
   /// every indirect callee's prototype, at the end of a compile.
   SPP_EXP_FUN auto ClearCaches() -> void;
+
+  /// What "scope" and the scopes around it bind their generics to, by identity:
+  /// each parameter bound there (an instantiated "sup" block's, its class's) to
+  /// its argument. Nearest first, so an inner binding of a parameter wins.
+  SPP_EXP_FUN auto BoundGnsOf(Scope const &scope) -> scopes::GenericSubst;
 
   /// Given a function name and a scope, find all the function
   /// overloads that can be reached. This includes searching

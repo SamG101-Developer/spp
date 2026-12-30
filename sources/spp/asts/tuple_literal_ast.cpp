@@ -13,6 +13,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_predicates;
+import spp.analyse.utils.type_resolution;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
 import spp.asts.generic_argument_ast;
@@ -225,7 +226,7 @@ auto spp::asts::TupleLiteralAst::QueryCompTime(
   // does, not its elements' own.
   auto result = MakeUnique<TupleLiteralAst>(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
-  result->_Type = _Type;
+  result->_Type = analyse::utils::type_resolution::ReadCompTimeType(_Type, sm, meta);
   meta.CompTimeResult = std::move(result);
 }
 

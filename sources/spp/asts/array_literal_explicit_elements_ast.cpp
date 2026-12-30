@@ -12,6 +12,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.expr_utils;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.type_compare;
+import spp.analyse.utils.type_resolution;
 import spp.asts.integer_literal_ast;
 import spp.asts.token_ast;
 import spp.asts.type_ast;
@@ -192,7 +193,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::QueryCompTime(
   // The array of its elements' values. It keeps the type analysis settled on.
   auto result = MakeUnique<ArrayLiteralExplicitElementsAst>(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
-  result->_Type = _Type;
+  result->_Type = analyse::utils::type_resolution::ReadCompTimeType(_Type, sm, meta);
   meta.CompTimeResult = std::move(result);
 }
 

@@ -2,13 +2,13 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.sup_blocks;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.ptr;
 import spp.utils.types;
 import std;
 
-use(spp::analyse::scopes, struct GenericSubst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::utils::on_demand, class DeclPart);
@@ -18,6 +18,7 @@ use(spp::asts, struct Ast);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct TypeAst);
 
+use_alias(spp::analyse::scopes, GenericSubst);
 use_alias(spp::asts::meta, CompilerMetaData);
 
 /// What the two "sup" blocks ("sup X { .. }", "sup X ext Y { .. }") do alike at each stage, each called with the scope

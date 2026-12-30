@@ -11,13 +11,11 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct TypeSymbol);
-use(spp::asts, struct Ast);
 use(spp::asts, struct BooleanLiteralAst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FloatLiteralAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct IntegerLiteralAst);
-use(spp::asts, struct ObjectInitializerAst);
 
 use_alias(spp::asts::meta, CompTimeCallArgs);
 
@@ -89,12 +87,17 @@ namespace spp::analyse::utils::comp_time_intrinsics {
     }
   };
 
-  SPP_EXP_FUN auto SetCompTimeAttrValue(
-    ObjectInitializerAst const &object, Ast const &attribute, Unique<ExpressionAst> &&value,
-    ScopeManager const &sm) -> void;
+  /// Where the comp-time value "value" holds a part: the element at "index" of
+  /// a tuple or an array (any one of a repeated array's is its one element), or
+  /// the field "name" of an object. Null if it has no such part.
+  SPP_EXP_FUN auto CompTimePart(
+    ExpressionAst &value, IdentifierAst const &name, std::size_t index) -> Unique<ExpressionAst>*;
 
-  SPP_EXP_FUN auto GetCompTimeAttrValue(
-    ObjectInitializerAst const &object, IdentifierAst const &attribute) -> Unique<ExpressionAst>;
+  /// Give the variable, or the part of one, that "place" names a new comp-time
+  /// value: an assignment, or a "&mut" argument once the call is over. Any
+  /// other place is E77.
+  SPP_EXP_FUN auto AssignCompTime(
+    ExpressionAst const &place, Unique<ExpressionAst> &&value, ScopeManager const &sm) -> void;
 
   SPP_EXP_FUN template <typename Ret, typename... Args>
   auto MakeCompTimeFn(Ret (*fn)(Args...)) -> Unique<CompTimeFn> {

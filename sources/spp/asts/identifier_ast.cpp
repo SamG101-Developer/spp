@@ -275,11 +275,16 @@ auto spp::asts::IdentifierAst::QueryCompTime(
   const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
   SPP_ASSERT(var_sym != nullptr);
 
-  // An unbound comp generic has no value yet, and stands for
-  // itself - as it does in a template's signature.
+  // A template's comp parameter is what the call being evaluated binds it to
+  // ("n" for "get[5]()", or for a method of "Fr[5]"). Bound to nothing, it
+  // stands for itself, as it does in a template's signature.
   if (var_sym->Kind == VariableKind::GnCompParam
     and var_sym->CompTimeValue == nullptr) {
-    meta.CompTimeResult = AstClone(this);
+    const auto bound = meta.CompTimeGns.CompOf(var_sym->ParamId());
+    auto value = bound != nullptr ? sm.CurrentScope->CompAstOf(bound) : nullptr;
+    if (value != nullptr) { comp_generics::SettleValueType(*value, *var_sym, *sm.CurrentScope); }
+    else { value = AstClone(this); }
+    meta.CompTimeResult = std::move(value);
     return;
   }
 

@@ -7,6 +7,7 @@ import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
 import spp.analyse.scopes.scope_manager;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.utils.body_facts;
 import spp.analyse.utils.comp_time_intrinsics;
@@ -19,7 +20,6 @@ import spp.analyse.utils.regions;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
-import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.ast;
 import spp.asts.boolean_literal_ast;
 import spp.asts.case_expression_ast;
@@ -31,7 +31,6 @@ import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.object_initializer_ast;
 import spp.asts.pattern_guard_ast;
-import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -49,7 +48,6 @@ use_alias(spp::analyse::utils::pattern_solver, CaseCoverage);
 use_alias(spp::analyse::utils::pattern_solver, MatchPlan);
 use_alias(spp::analyse::utils::pattern_solver, PatternCheck);
 use_alias(spp::analyse::utils::pattern_solver, SubjectEdges);
-use_alias(spp::asts, ArrayLiteralExplicitElementsAst);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstClone);
 use_alias(spp::asts, BooleanLiteralAst);
@@ -57,7 +55,6 @@ use_alias(spp::asts, CaseExpressionAst);
 use_alias(spp::asts, CaseExpressionBranchAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, ObjectInitializerAst);
-use_alias(spp::asts, TupleLiteralAst);
 use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, SubjectOnMatch);
 
@@ -87,18 +84,10 @@ auto spp::analyse::utils::case_utils::CompTimeValueAt(
   auto out = AstClone(&value);
   for (auto const &step : path) {
     if (step.K == PathStep::Kind::Payload) { continue; }
-    if (const auto tup = out->To<TupleLiteralAst>(); tup != nullptr and step.Index < tup->Elems.size()) {
-      out = AstClone(tup->Elems[step.Index]);
-    }
-    else if (const auto arr = out->To<ArrayLiteralExplicitElementsAst>();
-      arr != nullptr and step.Index < arr->Elems.size()) {
-      out = AstClone(arr->Elems[step.Index]);
-    }
-    else if (const auto obj = out->To<ObjectInitializerAst>(); obj != nullptr) {
-      out = comp_time_intrinsics::GetCompTimeAttrValue(*obj, *step.Name);
-    }
-    else { return nullptr; }
-    if (out == nullptr) { return nullptr; }
+    const auto part = comp_time_intrinsics::CompTimePart(*out, *step.Name, step.Index);
+    if (part == nullptr) { return nullptr; }
+    auto value_at = std::move(*part);
+    out = std::move(value_at);
   }
   return out;
 }
@@ -136,7 +125,9 @@ auto spp::analyse::utils::case_utils::ResolvePatternChecks(
       if (obj == nullptr) { continue; }
       const auto held = obj->Type.In(*sm.CurrentScope);
       const auto is_member = genex::any_of(check.MemberRefs, [&](auto const &member) {
-        return type_compare::TypeEq(member, held, *sm.CurrentScope, *sm.CurrentScope);
+        // In a template's body, the member as the call being evaluated has it.
+        return scopes::SubstituteTypeId(member.Id, meta.CompTimeGns) == held.Id
+          or type_compare::TypeEq(member, held, *sm.CurrentScope, *sm.CurrentScope);
       });
       if (not is_member) { return false; }
       continue;

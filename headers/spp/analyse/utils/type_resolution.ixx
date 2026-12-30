@@ -124,6 +124,13 @@ namespace spp::analyse::utils::type_resolution {
   SPP_EXP_FUN auto ReadType(
     TypeAst const &written, ExprSubst const &sub) -> Shared<TypeAst>;
 
+  /// The type of a value a "cmp" function's body makes, as the call being
+  /// evaluated has it: the body is the template's, so it says "Fr[n]" where the
+  /// call's is "Fr[4]" ("CompilerMetaData::CompTimeGns"). Analysed, as that
+  /// instance may not be made yet.
+  SPP_EXP_FUN auto ReadCompTimeType(
+    Shared<TypeAst> const &written, ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst>;
+
   /// "ReadType" for a comp value: by its identity where it has
   /// one; else, holding an opaque part ("Self::mo_seq_cst", a
   /// call), as an expression ("ReadExpr"), whose types and comp

@@ -298,6 +298,8 @@ auto spp::asts::ObjectInitializerAst::CodeGen(
 
 auto spp::asts::ObjectInitializerAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
+
   // Convert the inner elements to compile-time values.
   auto cmp_elems = ObjectInitializerArgumentGroupAst::NewEmpty();
   for (auto const &elem : ArgGroup->Args) {
@@ -309,9 +311,9 @@ auto spp::asts::ObjectInitializerAst::QueryCompTime(
     cmp_elems->Args.emplace_back(std::move(cmp_arg));
   }
 
-  // Wrap the compile-time array value.
+  // The object of its attributes' values.
   meta.CompTimeResult = MakeUnique<ObjectInitializerAst>(
-    Type.Get(), std::move(cmp_elems));
+    type_resolution::ReadCompTimeType(Type.Get(), sm, meta), std::move(cmp_elems));
 }
 
 auto spp::asts::ObjectInitializerAst::InferTypeRef(

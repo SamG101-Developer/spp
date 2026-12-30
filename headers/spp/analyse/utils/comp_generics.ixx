@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.analyse.utils.comp_generics;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.asts.meta.compiler_meta_data;
 import spp.utils.functions;
@@ -12,7 +13,6 @@ import std;
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::utils::comp_generics, struct CompTimeResolutionGuard);
-use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
@@ -24,6 +24,7 @@ use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct ObjectInitializerAst);
 use(spp::asts, struct TypeAst);
 use_alias(spp::analyse::scopes, CompId);
+use_alias(spp::analyse::scopes, ExprSubst);
 use_alias(spp::analyse::scopes, TypeId);
 use_alias(spp::asts::meta, CompilerMetaData);
 

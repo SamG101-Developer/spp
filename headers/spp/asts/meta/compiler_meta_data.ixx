@@ -2,6 +2,7 @@ module;
 #include <spp/macros.hpp>
 
 export module spp.asts.meta.compiler_meta_data;
+import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.type_key;
 import spp.codegen.llvm_coros;
 import spp.utils.ptr;
@@ -112,11 +113,6 @@ SPP_EXP_CLS struct spp::asts::meta::CompTimeCallArgs {
   /// the type arguments.
   Vec<Shared<TypeRef>> GnTypeArgs;
   Vec<analyse::scopes::CompId> GnCompArgs;
-
-  /// The call's comp generic arguments by the parameter each
-  /// binds ("n" for "get[5]()"), which the body of a "cmp fun"
-  /// reads its comp parameters as.
-  Vec<Pair<Shared<IdentifierAst>, analyse::scopes::CompId>> GnCompValues;
 
   /// Exchange contents with "other", each container keeping its
   /// buffers (a guard's slot is reused, see "Save").
@@ -330,6 +326,12 @@ SPP_EXP_CLS struct spp::asts::meta::CompilerMetaData : FnContext, ExprContext {
   /// The arguments of the "cmp" call being evaluated. Every guard
   /// starts with none, and puts back the outer call's.
   CompTimeCallArgs CompTimeCall;
+
+  /// What the "cmp" function being evaluated binds the generics its body names
+  /// to: its own, and those of the block it is in. The body run is the
+  /// template's, so whatever it names is read through these. No guard touches
+  /// them; the call sets them and puts back its caller's.
+  analyse::scopes::GenericSubst CompTimeGns;
 
   /// What evaluating at compile time gave. Carried up, so no guard
   /// restores it.

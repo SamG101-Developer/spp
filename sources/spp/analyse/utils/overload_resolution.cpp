@@ -187,14 +187,6 @@ namespace spp::analyse::utils::overload_resolution {
     CallSite const &site, ScopeManager &sm,
     CompilerMetaData &meta) -> OverloadCandidates;
 
-  /**
-   * What "scope" and the scopes around it bind their generics to, by identity: each parameter bound there (an
-   * instantiated "sup" block's, its class's) to its argument. Nearest first, so an inner binding of a parameter wins.
-   */
-  static auto BoundGnsOf(
-    Scope const &scope)
-    -> scopes::GenericSubst;
-
   /// The generics of a "sup" block that a candidate was written
   /// in, bound by matching the block's pattern against the type
   /// the call was made on. For example, "sup [U] Vec[U]" called

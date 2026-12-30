@@ -34,14 +34,12 @@ auto spp::asts::meta::CompTimeCallArgs::Swap(
   FnArgs.swap(other.FnArgs);
   GnTypeArgs.swap(other.GnTypeArgs);
   GnCompArgs.swap(other.GnCompArgs);
-  GnCompValues.swap(other.GnCompValues);
 }
 
 auto spp::asts::meta::CompTimeCallArgs::Clear() -> void {
   FnArgs.clear();
   GnTypeArgs.clear();
   GnCompArgs.clear();
-  GnCompValues.clear();
 }
 
 auto spp::asts::meta::CompilerMetaData::ClearAssignmentTarget() -> void {

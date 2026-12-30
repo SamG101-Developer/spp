@@ -21,7 +21,6 @@ import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
 import spp.analyse.utils.visibility_utils;
-import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.ast;
 import spp.asts.convention_ast;
 import spp.asts.expression_ast;
@@ -30,13 +29,10 @@ import spp.asts.function_call_argument_group_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
-import spp.asts.object_initializer_argument_group_ast;
-import spp.asts.object_initializer_ast;
 import spp.asts.postfix_expression_ast;
 import spp.asts.postfix_expression_operator_early_return_ast;
 import spp.asts.postfix_expression_operator_function_call_ast;
 import spp.asts.token_ast;
-import spp.asts.tuple_literal_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
@@ -164,6 +160,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexAcce
     const auto lhs_type = Lhs->InferType(sm, meta);
     Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*Lhs, *lhs_type, *TokDot));
   }
+  // Todo: An array of generic length has no bound here (open-bugs #144).
   if (const auto n = type_members::IndexBoundOf(lhs_ref, *sm.CurrentScope); *ElementIndex() >= n) {
     const auto lhs_type = Lhs->InferType(sm, meta);
     Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs, *lhs_type, n, *TokDot));
@@ -341,23 +338,13 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::QueryCompTime(
     return;
   }
 
-  // Resolve the left-hand-side expression.
+  // Take the part out of the left-hand-side's value.
   Lhs->QueryCompTime(sm, meta);
-
-  // Numeric index access, of a tuple or an array.
-  if (const auto index = ElementIndex(); index.has_value()) {
-    auto const *const tup = meta.CompTimeResult->To<TupleLiteralAst>();
-    auto const *const arr = meta.CompTimeResult->To<ArrayLiteralExplicitElementsAst>();
-    if (tup != nullptr or arr != nullptr) {
-      auto const &elems = tup != nullptr ? tup->Elems : arr->Elems;
-      meta.CompTimeResult = AstClone(elems[*index]);
-      return;
-    }
-  }
-
-  // Handle normal attribute access (for objects).
-  const auto cmp_obj = meta.CompTimeResult->To<ObjectInitializerAst>();
-  meta.CompTimeResult = comp_time_intrinsics::GetCompTimeAttrValue(*cmp_obj, *Name);
+  const auto part = comp_time_intrinsics::CompTimePart(
+    *meta.CompTimeResult, *Name, ElementIndex().value_or(0));
+  RaiseIf<SppInvalidCompTimeOperationError>(part == nullptr, ERR_ARGS(*Name));
+  auto value = std::move(*part);
+  meta.CompTimeResult = std::move(value);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(

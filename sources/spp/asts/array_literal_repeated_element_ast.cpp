@@ -13,6 +13,8 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_predicates;
+import spp.analyse.utils.type_resolution;
+import spp.asts.array_literal_explicit_elements_ast;
 import spp.asts.generic_argument_ast;
 import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
@@ -216,7 +218,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::CodeGen(
   // The length, from the generic comp arg (always resolved by now), and the
   // element, generated once, coerced into the array's element type, and
   // repeated into every slot. The array lowers to the llvm "[T x n]" type.
-  const auto n = Size.Get()->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
+  const auto n = Count();
   const auto llvm_elem = codegen::CoerceToSlot(
     Elem->CodeGen(sm, meta, ctx), InferTypeRef(sm, meta).Symbol->TypeArgRef("T"),
     Elem->InferTypeRef(sm, meta), sm, "array.repeated.elem", ctx);
@@ -300,16 +302,38 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::QueryCompTime(
   // explicit array literal's elements are.
   Elem->QueryCompTime(sm, meta);
   SPP_ASSERT(meta.CompTimeResult != nullptr);
+  auto elem = std::move(meta.CompTimeResult);
+
+  // In a template's body the size is as written, so what it is for the call
+  // being evaluated is worked out here.
+  auto size = AstClone(Size.Get());
+  if (size->To<IntegerLiteralAst>() == nullptr) {
+    const auto _scope_guard = sm.Enter(*this);
+    Size.Written->QueryCompTime(sm, meta);
+    size = std::move(meta.CompTimeResult);
+  }
 
   // Wrap the compile-time array value. It keeps the type analysis settled on.
   auto result = MakeUnique<ArrayLiteralRepeatedElementAst>(
-    nullptr, std::move(meta.CompTimeResult), nullptr, AstClone(Size.Get()), nullptr);
-  result->_Type = _Type;
+    nullptr, std::move(elem), nullptr, std::move(size), nullptr);
+  result->_Type = analyse::utils::type_resolution::ReadCompTimeType(_Type, sm, meta);
   meta.CompTimeResult = std::move(result);
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::Elements() const -> Vec<ExpressionAst*> {
   return {Elem.get()};
+}
+
+auto spp::asts::ArrayLiteralRepeatedElementAst::Count() const -> std::size_t {
+  return Size.Get()->As<IntegerLiteralAst>()->CppVal<std::size_t>();
+}
+
+auto spp::asts::ArrayLiteralRepeatedElementAst::WrittenOut() const -> Unique<ArrayLiteralExplicitElementsAst> {
+  auto elems = Vec<Unique<ExpressionAst>>(Count());
+  for (auto &elem : elems) { elem = AstClone(Elem); }
+  auto out = MakeUnique<ArrayLiteralExplicitElementsAst>(nullptr, std::move(elems), nullptr);
+  out->SettleType(_Type);
+  return out;
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::_BuildType(

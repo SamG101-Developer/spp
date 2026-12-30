@@ -272,7 +272,13 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::QueryCompTime(
   // Handle accessing a symbol on a type.
   const auto [owner, sym, _] = _Resolve(sm, meta);
   if (owner != nullptr) {
-    if (const auto owner_id = NameTypeIdOf(*owner); IsClosedTypeId(owner_id)) {
+    // In a template's body, the type is the one the call being evaluated has it
+    // as ("Self::k" is "C[4]::k").
+    auto const *const lhs_type = Lhs->To<TypeAst>();
+    const auto owner_id = lhs_type != nullptr and not meta.CompTimeGns.IsEmpty()
+      ? SubstituteTypeId(sm.CurrentScope->TypeIdOf(*lhs_type), meta.CompTimeGns)
+      : NameTypeIdOf(*owner);
+    if (owner_id != nullptr and IsClosedTypeId(owner_id)) {
       if (const auto read = comp_generics::FindCompMemberId(owner_id, Name->NameId()); read != nullptr) {
         if (const auto value = sm.CurrentScope->CompAstOf(read);
           value != nullptr and value->To<LiteralAst>() != nullptr) {
