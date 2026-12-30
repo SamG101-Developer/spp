@@ -352,8 +352,8 @@ auto spp::asts::TypeIdentifierAst::_CheckBorrowedArgs(
   // the sups, so judged once they are attached. Only a borrow written in source is judged: the types the compiler builds
   // (a variant's "Var[&A, B]", a variadic's tuple, a closure's type) and the ones an instantiation
   // substitutes name a borrow judged where it was written (an explicit function argument is judged at its call). A
-  // type with a field of the argument ("Opt[&Str]") is made, and its field judged, before stage 6: that is reported at
-  // the written borrow too ("ClassAttributeAst", "InstantiatedFrom").
+  // type with a field of the argument ("Opt[&Str]") is made, and its field judged, before the sups are attached: that
+  // is reported at the written borrow too ("ClassAttributeAst", "InstantiatedFrom").
   if (not _IsSourceWritten or meta.AllowBorrowedTypeArgs) { return; }
   if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics) { return; }
   for (auto const *const arg : GnArgGroup->GetTypeArgs()) {

@@ -138,8 +138,6 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -228,6 +226,11 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// it ("SupPrototypeExtensionAst::AskSignature").
   auto AskSignature(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) const -> void;
+
+  /// What "AskSignature" runs, in the "$" mock block's scope: the types checked
+  /// against their constraints, no other overload taking the same calls, "Self"
+  /// read into the parameters, "Void" ones removed, and a builtin's body put in.
+  auto SettleSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Check the parameters' defaults now, if this function's stage 7 has not
   /// reached them: a call that can leave one out ("site") analyses a copy, and
@@ -354,7 +357,7 @@ protected:
 
   /// Swap an "!intrinsic" function's parsed body for the
   /// lowered one that dispatches into "kBuiltinFuncs". Done
-  /// for the prototype itself in Stage6, and any generic
+  /// for the prototype itself in "SettleSignature", and any generic
   /// substitutions of it. The scope manager must be positioned
   /// on this prototype's own scope.
   auto _InstallLoweredImpl(ScopeManager &sm) -> void;

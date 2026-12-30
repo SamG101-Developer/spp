@@ -1,7 +1,7 @@
 ---
 name: borrow-not-a-generic-argument
 description: A written borrow as a generic argument is E2, except under a generator or function type (found via sups); substituted types are exempt
-updated: 2026-12-01
+updated: 2026-12-30
 ---
 
 A borrow written as a generic argument is E2 (`Vec[&Str]`, `Vec[Vec[&Str]]`, `id[&Str](&a)`). The exceptions are the
@@ -15,7 +15,7 @@ arguments of a type that is, or superimposes, `Gen`/`GenOnce` or `FunRef`/`FunMu
 
 **How to apply:**
 - The check lives in `TypeIdentifierAst::Stage7` (`check_borrowed_args`), and an explicit function argument is checked
-  in the call AST. It only runs from stage 6, once sups are attached, and is re-checked on the `_HasAnalysed` path.
+  in the call AST. It only runs from `kPreAnalyseSemantics`, once sups are attached, and is re-checked on the `_HasAnalysed` path.
 - Only a type the parser built (`_IsSourceWritten`) is judged. That includes the shorthands `(A, B)` and `[T; n]`, built as
   `Tup`/`Arr` and marked written (`ParserSpp::_WrittenShorthand`, 2026-12-01; before, `(&mut S32,)` and `[&mut S32; 2]`
   escaped E2). `A or B` is deliberately left unmarked (below); `dyn T`'s inner name is written itself; `!` has no args. Types the compiler builds (a variant's

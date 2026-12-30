@@ -125,8 +125,10 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::SupPrototypeFunctionsAst::AskHeader(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // Kept while it runs, which replaces it.
+  const auto name = Name;
   _HeaderPart.Ask(
-    *Name, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
+    *name, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _LoadHeader(own_sm, own_meta); });
 }
 
@@ -139,31 +141,22 @@ auto spp::asts::SupPrototypeFunctionsAst::_LoadHeader(
   if (sup_blocks::LoadTarget(*this, Name, false, sm, meta) == nullptr) { _HeaderPart.PutOff(); }
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  //
-  IMPORT_UTILS;
-
-  const auto _scope_guard = sm.Enter(*this);
-
-  const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));
-  for (auto const &member : Impl->Members) {
-    if (const auto cmp_member = member->To<CmpStatementAst>()) {
-      // Check the constant agrees in type with every declaration
-      // of that name on the type and its super types.
-      type_members::CheckShadowedCmpAgreesInType(*cmp_member, *cls_sym->LinkedScope, *sm.CurrentScope);
-    }
-  }
-
-  Impl->Stage6_PreAnalyseSemantics(sm, meta);
-}
-
 auto spp::asts::SupPrototypeFunctionsAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   const auto _scope_guard = sm.Enter(*this);
+
+  // Each constant agrees in type with every declaration of that
+  // name on the type and its super types.
+  const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));
+  for (auto const &member : Impl->Members) {
+    if (auto const *const cmp_member = member->To<CmpStatementAst>(); cmp_member != nullptr) {
+      type_members::CheckShadowedCmpAgreesInType(*cmp_member, *cls_sym->LinkedScope, *sm.CurrentScope);
+    }
+  }
+
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);

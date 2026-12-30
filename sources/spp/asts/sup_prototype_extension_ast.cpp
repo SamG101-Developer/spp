@@ -204,8 +204,10 @@ auto spp::asts::SupPrototypeExtensionAst::Stage2_GenTopLvlScopes(
 
 auto spp::asts::SupPrototypeExtensionAst::AskHeader(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  // Kept while it runs, which replaces it.
+  const auto name = Name;
   _HeaderPart.Ask(
-    *Name, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
+    *name, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kLoadSupScopes,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _LoadHeader(own_sm, own_meta); });
 }
 
@@ -280,12 +282,6 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
   }
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  if (not Name->IsCompilerGeneratedType()) { _PreAnalyse(sm, meta); }
-  else { _SignaturePart.Reach(sm, [&] { _PreAnalyse(sm, meta); }); }
-}
-
 auto spp::asts::SupPrototypeExtensionAst::AskSignature(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
@@ -293,31 +289,31 @@ auto spp::asts::SupPrototypeExtensionAst::AskSignature(
   if (not comp_generics::CanReadValues()) { return; }
   _SignaturePart.Ask(
     site, FromPtr(_Scope->Parent), sm, meta, CompilerStage::kPreAnalyseSemantics,
-    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _PreAnalyse(own_sm, own_meta); });
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseSignature(own_sm, own_meta); });
 }
 
-auto spp::asts::SupPrototypeExtensionAst::_PreAnalyse(
+auto spp::asts::SupPrototypeExtensionAst::_AnalyseSignature(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-  // A "$" mock block's may not have been matched yet.
+  // The block may not have been matched yet.
   if (not _HeaderPart.IsDone()) { AskHeader(sm, meta); }
-  AskMembers(sm, meta);
   const auto _scope_guard = sm.Enter(*this);
 
-  // Analyse the superclass type again, which checks its generic
-  // arguments' constraints at this pre-analysis stage. If
-  // they are done in stage 7, then we get misleading errors
-  // because when something else correctly fails, a missing
-  // constraint enforcement spews some inference error..
+  // The function type analysed again, which checks its generic
+  // arguments' constraints.
   SuperCls->Stage7_AnalyseSemantics(sm, meta);
-
-  // Pre-analyse the implementation.
-  Impl->Stage6_PreAnalyseSemantics(sm, meta);
+  Impl->FinalMember()->To<FunctionPrototypeAst>()->SettleSignature(sm, meta);
 }
 
 auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
+  // What nothing has asked for: a "$" mock block's signature (raised again here
+  // if it failed for a caller), or what a written one overrides.
+  if (_SignaturePart.HasFailed()) { _SignaturePart.PutOff(); }
+  const auto name = Name; // The header, asked for by it, replaces it.
+  AskSignature(*name, sm, meta);
+  AskMembers(sm, meta);
+
   const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
 

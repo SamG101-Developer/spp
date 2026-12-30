@@ -277,3 +277,27 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let h: FunMov[(S32,), S32] = k
   }
 )");
+
+// A copy of a generic function is made from its whole signature, which
+// nothing has worked out yet where its use is written first.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_generic_function_value_used_before_it_is_declared,
+  R"(
+  fun apply(h: FunRef[(U32,), U32]) -> U32 { ret h(4_u32) }
+  fun g() -> Void { let r = apply(same) }
+  fun same[T: Copy](t: T) -> T { ret t }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestFirstClassFunctions,
+  test_valid_generic_method_value_used_before_it_is_declared,
+  R"(
+  fun apply(h: FunRef[(&B[U32],), U32], b: &B[U32]) -> U32 { ret h(b) }
+  fun g() -> Void {
+    let b = B(v=3_u32)
+    let r = apply(B[U32]::same, &b)
+  }
+  cls B[T] { !public v: T }
+  sup [T: Copy] B[T] { !public fun same(&self) -> T { ret self.v } }
+)");

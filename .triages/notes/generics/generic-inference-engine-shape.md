@@ -1,7 +1,7 @@
 ---
 name: generic-inference-engine-shape
 description: "GenericSolver: two constructors, given layers, equations and evidence, one matcher, worklist solve; the shared helpers new inference sites hook into (I5, 2026-11-19)"
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 Inference is `generic_inference::GenericSolver` (since 2026-09-28; `InferGnArgs`, `GenericBindingSet`, `NameGnArgs` and
@@ -74,7 +74,7 @@ Re-reading a comp value while `U32`'s own alias is resolving (stage 4) crashed, 
 - **Comp values that aren't literals** are only read once sups are attached (`kAttachSupScopes`). Literals are read from
   `kLoadSupScopes`, so signature and attribute types infer too.
 - **Instantiating a function before the template's own stage 7** (a comp expression `n + 1_uz` in a signature is checked
-  in stage 6) cloned `self: Self` unresolved, which led to `uadd[Self]` and E26 in intrinsics.
+  with the signature) cloned `self: Self` unresolved, which led to `uadd[Self]` and E26 in intrinsics.
   `CreateGnFnScope` now resolves `Self` once, from the instance root, and substitutes it through the subtree
   (`ReadVarSymbolTypes(..., self_type)`). Calling `FindEnclosingSelfType` per subtree scope segfaulted.
 

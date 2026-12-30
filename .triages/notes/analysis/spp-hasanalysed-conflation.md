@@ -1,7 +1,7 @@
 ---
 name: spp-hasanalysed-conflation
 description: "_Resolved exists but is NOT carried by Clone; doing so perturbs diagnostics, because the visibility check is order-dependent"
-updated: 2026-09-04
+updated: 2026-12-30
 ---
 
 `TypeIdentifierAst::_HasAnalysed` means the stage checks have run (cleared by `ResetCache()`, which eight prototype
@@ -26,7 +26,7 @@ Root cause: a type symbol's visibility is only synced from its annotations in `C
 so nothing before `kPreAnalyseSemantics` has an answer - while `FunctionParameterAst::Stage7_AnalyseSemantics`
 (2387 calls at `kLoadSupScopes` vs 82 at stage 7) and `ClassAttributeAst::Stage5_LoadSupScopes` both replace the
 written occurrence with `FqName()` *during* stage 5. The check only ever fires because
-`FunctionPrototypeAst::Stage6_PreAnalyseSemantics` re-analyses `param->Type` and sometimes still finds a written node.
+`FunctionPrototypeAst::SettleSignature` (stage 6, then) re-analyses `param->Type` and sometimes still finds a written node.
 
 **Fixing the check properly is the prerequisite, and it is its own piece of work.** A full fix was built and reverted:
 `DecideVisibility` as the single implementation, a deferred `{symbol, occurrence, accessing scope}` list drained at the

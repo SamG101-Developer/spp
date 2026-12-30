@@ -264,7 +264,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   SppSuperimpositionExtensionCmpStatementInvalidError, R"(
   cls A { }
   sup A {
-    !public cmp x: Str = "hello world"
+    !public cmp x: Bool = true
   }
 
   cls B { }

@@ -33,12 +33,6 @@ SPP_EXP_CLS struct spp::asts::mixins::CompilerStages {
   /// when it is first looked up. Order agnostic.
   virtual auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void;
 
-  /// There are some checks that have to be done across the
-  /// entire tree that need to happen before the standard semantic
-  /// analysis begins. Critically, these typically prevent weird,
-  /// non-sensical downstream errors.
-  virtual auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void;
-
   /// General core analysis of all asts, except memory-oriented
   /// checks. All identifier checks, type checks, overload
   /// resolution etc is handled here.

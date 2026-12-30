@@ -202,7 +202,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ObjectInitializerArgumentGroupAst::Stage6_PreAnalyseSemantics(
+auto spp::asts::ObjectInitializerArgumentGroupAst::AnalyseArgs(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;

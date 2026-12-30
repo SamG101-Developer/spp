@@ -189,24 +189,6 @@ auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
 }
 
 /// [CHECKED]
-auto spp::compiler::CompilerBoot::Stage6_PreAnalyseSemantics(
-  utils::ProgressBar &bar,
-  ModuleTree &tree,
-  analyse::scopes::ScopeManager &sm)
-  -> void {
-  // Run the pre-analyse semantics stage. This unstamps some types that need re-
-  // analysing from stage 7, unlocking new analysis features, doing "Self" type
-  // substitution, and anything else needed for inner-function-scope
-  // inter-module analysis from stage 7.
-  _EachModule(
-    tree, sm, asts::meta::CompilerStage::kPreAnalyseSemantics, bar,
-    [&](const auto i, auto &meta) {
-      _Modules[i]->Stage6_PreAnalyseSemantics(sm, meta);
-    });
-  bar.Finish();
-}
-
-/// [CHECKED]
 auto spp::compiler::CompilerBoot::Stage7_AnalyseSemantics(
   utils::ProgressBar &bar, ModuleTree &tree, const bool is_exe,
   analyse::scopes::ScopeManager &sm) -> void {
@@ -567,7 +549,7 @@ auto spp::compiler::CompilerBoot::_EachModule(
   // that stage.
   using asts::meta::CompilerStage;
   if (
-    stage >= CompilerStage::kPreAnalyseSemantics and
+    stage >= CompilerStage::kAnalyseSemantics and
     stage <= CompilerStage::kCheckMemory) {
     analyse::utils::monomorphization::StartInstantiatingOnRead(
       sm.Tree(), stage);

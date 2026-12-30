@@ -1,7 +1,7 @@
 ---
 name: comp-key-structural-parts
 description: A comp value without a structural CompKey part is Opaque, keyed by its spelling plus what that names; substituted by reading its recorded ast, and a closed call is its value from stage 7 on, an object its type and every attribute
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 `RawCompKey` (`sources/spp/analyse/scopes/scope_comp_keys.cpp`) gives a comp value a structural key only for the shapes it knows:
@@ -15,7 +15,7 @@ type still open (`T()`).
 An object (since 2026-12-25) is its type and **every** attribute's value in declared order, so `Foo(a=1)` and
 `Foo(a=1, b=<its default>)` are one value (the maintainer's decision), whatever the order written:
 - its type arguments, order and defaults are only known once it is analysed, so `ObjectCompKey` analyses a copy
-  (`comp_generics::AnalyseKeyed`), from stage 6 on. One keyed sooner is `Opaque` with `IsUnread`, as a closed call is;
+  (`comp_generics::AnalyseKeyed`), from `kPreAnalyseSemantics` on. One keyed sooner is `Opaque` with `IsUnread`, as a closed call is;
 - `U32()` and `Bool()` key as the literal zero (`comp_time_intrinsics::ZeroKeyOf`), which zero filling makes them;
 - `k.b` on one is that attribute's value, which also covers what an `..k` supplies;
 - one whose class names it (`cls A { w: W[A()] }`) has no end, so is its spelling inside itself; that gives E109;

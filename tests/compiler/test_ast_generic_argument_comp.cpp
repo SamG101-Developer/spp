@@ -217,7 +217,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void { let x = f([1, 2, 3]) }
 )");
 
-// Checking the open "n + 1_uz" in the template's signature (stage 6) instantiated "USize::add" before the template
+// Checking the open "n + 1_uz" in the template's signature instantiated "USize::add" before the template
 // resolved its own "self: Self", so the instance kept a bare "Self" and "uadd[Self]" reached "intrinsics.spp" (E26).
 // FIXED
 SPP_TEST_SHOULD_PASS_SEMANTIC(

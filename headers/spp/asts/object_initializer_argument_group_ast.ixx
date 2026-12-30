@@ -32,8 +32,8 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
   Unique<TokenAst> TokR;
 
   /// The type being initialised, generics and all: given by the
-  /// object initializer, as written for stage 6, and as it
-  /// resolved for stage 7.
+  /// object initializer, as written for "AnalyseArgs", and as
+  /// it resolved for stage 7.
   Shared<TypeAst> InitType;
 
   /// The object initializer's own ("ObjectInitializerAst::IsWritten"): one the compiler built, as from an identity,
@@ -49,7 +49,9 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
 
   ~ObjectInitializerArgumentGroupAst() override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// The arguments themselves, before the type's generics are
+  /// inferred from them. Stage 7 checks them against the type.
+  auto AnalyseArgs(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 

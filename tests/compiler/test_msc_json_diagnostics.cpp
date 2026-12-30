@@ -228,8 +228,10 @@ fun fine() -> Void {
 TEST(MscJsonDiagnostics, test_recovery_reports_pre_analysis_errors_per_member) {
   const auto recovering = RecoveringCompile();
 
-  // Stage 6 recovers per member too: two signatures naming an abstract type, and an extension method that overrides
-  // nothing. Without recovery there, the first raised would be the only one reported.
+  // What a member declares recovers per member too: two signatures
+  // naming an abstract type, and an extension method that overrides
+  // nothing. Without recovery, the first raised would be the only
+  // one reported.
   build_temp_project(R"(
 cls Abs { }
 
@@ -271,6 +273,19 @@ sup Derived ext Base {
   EXPECT_EQ(found[0], spp::MakePair(spp::Str("E45"), 10uz));
   EXPECT_EQ(found[1], spp::MakePair(spp::Str("E45"), 12uz));
   EXPECT_EQ(found[2], spp::MakePair(spp::Str("E62"), 25uz));
+}
+
+// Todo: "NeedsDrop" walks the attributes of a class whose E15 was
+//  reported, and never ends (open bug 138).
+TEST(MscJsonDiagnostics, DISABLED_test_recovery_goes_on_past_a_class_holding_itself) {
+  const auto recovering = RecoveringCompile();
+  build_temp_project(R"(
+fun use_it() -> Void { let n: Opt[A] = Some(val=make()) }
+fun make() -> A { ret make() }
+cls A { !public b: B }
+cls B { !public a: A }
+)");
+  EXPECT_TRUE(spp::analyse::errors::diagnostic_sink::HasErrors());
 }
 
 TEST(MscJsonDiagnostics, test_recovery_does_not_repeat_a_failed_override_as_abstract_uses) {

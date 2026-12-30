@@ -129,7 +129,7 @@ namespace spp::analyse::utils::monomorphization {
 
   /**
    * Type an instantiation's parameter symbols from its signature, once the signature is substituted. The symbols are
-   * copies of the template's, which stage 6 typed (it only ever runs on the template); the signature is what the
+   * copies of the template's, which its signature typed (it is only ever worked out for the template); the signature is what the
    * instantiation is, so each takes its parameter's type from it:
    * - "Self", pinned to a call's receiver, is pinned into the signature first: "self" is the receiver (its symbol
    *   with "self"'s convention), and a parameter written against "Self" ("source: &Self" in an inherited
@@ -918,7 +918,7 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
   // "Self" is parameter 0, bound beside the class's own: "self: Self" in "sup [cmp w: U32] SizedInteger[w,
   // false]" is "SizedInteger[w, false]", then "SizedInteger[64_u32, false]"; "Vec[Self]" in "Node[S32]" is
   // "Vec[Node[S32]]". The template resolves its own in stage 7, so a copy taken earlier - a comp expression in a
-  // signature, checked in stage 6 - still holds the bare "Self", which means nothing outside it.
+  // signature - still holds the bare "Self", which means nothing outside it.
 
   // A class's types are read through its own scope's bindings, so only anything else needs these.
   auto bindings = class_args;
@@ -1528,7 +1528,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
     fn_proto, FromPtr(requested_by), id);
 
   // What is copied from here on is worked out first.
-  fn_proto.AskTypes();
+  fn_proto.AskSignature(*fn_proto.Name, sm, meta);
 
   // Clone the function prototype's signature (not body),
   // and detach the llvm slot (sets it to nullptr).

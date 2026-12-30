@@ -71,10 +71,6 @@ SPP_EXP_CLS struct spp::compiler::CompilerBoot {
     utils::ProgressBar &bar,
     analyse::scopes::ScopeManager &sm) -> void;
 
-  auto Stage6_PreAnalyseSemantics(
-    utils::ProgressBar &bar, ModuleTree &tree,
-    analyse::scopes::ScopeManager &sm) -> void;
-
   auto Stage7_AnalyseSemantics(
     utils::ProgressBar &bar, ModuleTree &tree, bool is_exe,
     analyse::scopes::ScopeManager &sm) -> void;

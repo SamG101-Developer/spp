@@ -165,7 +165,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
   {
     const auto _meta_guard = MetaGuard(meta);
     ArgGroup->InitType = Type.Written;
-    ArgGroup->Stage6_PreAnalyseSemantics(sm, meta);
+    ArgGroup->AnalyseArgs(sm, meta);
   }
 
   // The attributes' types are what the type's arguments are inferred from: each argument's type (pointed at the

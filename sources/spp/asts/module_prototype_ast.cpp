@@ -58,12 +58,6 @@ auto spp::asts::ModulePrototypeAst::Stage2_GenTopLvlScopes(
   Impl->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::ModulePrototypeAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Shift to implementation.
-  Impl->Stage6_PreAnalyseSemantics(sm, meta);
-}
-
 auto spp::asts::ModulePrototypeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to implementation.

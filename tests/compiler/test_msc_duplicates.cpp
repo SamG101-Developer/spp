@@ -262,7 +262,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   sup A ext B { }
   sup A ext C { }
   sup A {
-    cmp x: std::number::U64 = 123_u64
+    !public cmp x: std::number::U64 = 123_u64
   }
 
   fun f() -> std::void::Void {

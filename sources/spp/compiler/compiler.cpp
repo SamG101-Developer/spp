@@ -191,8 +191,6 @@ auto spp::compiler::Compiler::Compile() -> bool {
     // provided bug-free codegen, IR should execute safely.
     _Boot->Stage5_5_AttachSupScopes(
       next_bar(), *_ScopeManager);
-    _Boot->Stage6_PreAnalyseSemantics(
-      next_bar(), *_Modules, *_ScopeManager);
     _Boot->Stage7_AnalyseSemantics(
       next_bar(), *_Modules, is_exe, *_ScopeManager);
     _Boot->Stage8_CheckMemory(

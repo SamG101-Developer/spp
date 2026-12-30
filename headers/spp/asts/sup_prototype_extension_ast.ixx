@@ -75,8 +75,6 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -86,7 +84,7 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Check every method, type and "cmp" in the block names one on the super
-  /// class to override, once: in stage 6, or before a use of the type is
+  /// class to override, once: in stage 7, or before a use of the type is
   /// reported as abstract, which one overriding nothing would be the cause of
   /// ("type_members::AskOverrides"). Nothing if that has begun.
   auto AskMembers(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
@@ -124,7 +122,7 @@ private:
 
   auto _LoadHeader(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// A "$" mock block's stage 6: its function's signature.
+  /// A "$" mock block's: its function's signature ("AskSignature").
   analyse::utils::on_demand::DeclPart _SignaturePart;
 
   /// The check of its members against its super class ("AskMembers").
@@ -132,8 +130,7 @@ private:
 
   auto _CheckMembers(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Stage 6: the super class, the markers it gives, and the members.
-  auto _PreAnalyse(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  auto _AnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The scope this declaration opened ("GetAstScope").
   Scope *_Scope = nullptr;

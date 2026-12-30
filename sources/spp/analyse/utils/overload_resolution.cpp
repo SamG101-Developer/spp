@@ -1726,6 +1726,9 @@ spp::analyse::utils::overload_resolution::OverloadSolver::OverloadSolver(
   _Meta(&meta),
   _Site(CallSiteOf(callee, sm, meta)),
   _Candidates(RetrieveAllOverloads(_Site, sm, meta)) {
+  // Before anything reads their parameters, a bad one being its own error and
+  // not the call's.
+  for (auto const &candidate : _Candidates.Overloads) { candidate.Proto->AskSignature(fn_call, sm, meta); }
 }
 
 spp::analyse::utils::overload_resolution::OverloadSolver::~OverloadSolver() = default;
@@ -1819,12 +1822,9 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
   auto pass_overloads = Vec<PassedOverload>{};
   auto fail_overloads = Vec<FailedOverload>{};
 
-  // Before any is judged: a bad signature or default is not the call's error,
-  // to be listed as why a candidate does not fit.
-  for (auto const &candidate : candidates.Overloads) {
-    candidate.Proto->AskSignature(fn_call, *sm, *meta);
-    candidate.Proto->AskDefaults(fn_call, *sm, *meta);
-  }
+  // Before any is judged, as their signatures were: a bad default is not the
+  // call's error, to be listed as why a candidate does not fit.
+  for (auto const &candidate : candidates.Overloads) { candidate.Proto->AskDefaults(fn_call, *sm, *meta); }
 
   // Check each provided overload for a complete match.
   // Save the "passed" overloads, and reject the failed

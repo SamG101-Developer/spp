@@ -446,7 +446,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseTypes(
 
   // A value named in one can be a call choosing between this function's own
   // overloads ("cmp fun f(b: Box[U32, f()])"), which reads its parameters: it
-  // is worked out with the signature (stage 6), once they are all declared.
+  // is worked out with the signature ("SettleSignature"), once they are all declared.
   const auto _held_guard = comp_generics::HoldValuesBack();
 
   // What the parameters settle is the function's, read with the
@@ -463,7 +463,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseTypes(
   common_errors::RequireNotBorrowed(*ReturnType.Get(), *ReturnType.Written, "function return type", sm);
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
+auto spp::asts::FunctionPrototypeAst::SettleSignature(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using generate::common_types_precompiled::SELF_VAR;
@@ -483,9 +483,9 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
     : _Ctx->GetAstScope()->FindTypeSymbol(FromPtr(AstName(*_Ctx).get()))->LinkedScope;
 
   // Error if there are conflicts. This has to run here rather
-  // than with the types, because sup scopes are only attached
-  // once every block is filed, so a type's methods aren't
-  // reachable from its class scope until now. The conflicting
+  // than with the types, as those can be asked for before a
+  // type's methods are reachable from its class scope, which
+  // they are once every block is filed. The conflicting
   // overload is shown from its own scope: a "sup" block in
   // another module puts it in another file.
   const auto [conflict, conflict_scope] = fn_signatures::CheckForConflictingOverload(
@@ -517,9 +517,8 @@ auto spp::asts::FunctionPrototypeAst::Stage6_PreAnalyseSemantics(
   FnParamGroup->RemoveVoidParams(*sm.CurrentScope);
 
   // If this is a !compiler_builtin function, swap in the lowered
-  // implementation now (stage 6), so that the lowered (comptime)
-  // body is available to any comp-time call regardless of definition
-  // order.
+  // implementation now, so that the lowered (comptime) body is
+  // there for any comp-time call, which asks for the signature.
   _InstallLoweredImpl(sm);
 }
 
@@ -750,11 +749,6 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
       *AbstractAnnotation, *body, "an '!abstract_method' method", "abstract methods aren't callable"));
 
   GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
-
-  // Note: the !compiler_builtin lowered-implementation swap
-  // now happens in Stage6_PreAnalyseSemantics, so that the
-  // lowered comptime body is available to dependent comp-time
-  // calls regardless of definition order.
 }
 
 auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(

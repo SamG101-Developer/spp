@@ -195,12 +195,6 @@ auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(
   }
 }
 
-auto spp::asts::ClassPrototypeAst::Stage6_PreAnalyseSemantics(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  AskFields(sm, meta);
-  if (not _HoldsNoSelfPart.HasBegun()) { AskHoldsNoSelf(sm, meta); }
-}
-
 auto spp::asts::ClassPrototypeAst::AskFields(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (not _FieldsPart.HasBegun()) { RequireFields(*Name, sm, meta); }
@@ -258,6 +252,11 @@ auto spp::asts::ClassPrototypeAst::_AnalyseFields(
 auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
+  // What nothing has asked for: the attributes, and that no value
+  // of the class holds another.
+  AskFields(sm, meta);
+  if (not _HoldsNoSelfPart.HasBegun()) { AskHoldsNoSelf(sm, meta); }
+
   // Analyse semantics for the class body.
   const auto _scope_guard = sm.Enter(*this);
 
