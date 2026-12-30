@@ -301,3 +301,17 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     ret a.c
   }
 )");
+
+// Typing the closure's body reads the attribute being worked out, which was a
+// crash (a value whose type has no symbol).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClassPrototypeAst,
+  test_invalid_attribute_type_read_by_a_closure_it_needs,
+  SppCompTimeConstantError, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cls A { !public b: Bx[U32, big()] }
+  cmp fun big() -> U32 {
+    let f = |a: &A| a.b.a
+    ret 4_u32
+  }
+)");

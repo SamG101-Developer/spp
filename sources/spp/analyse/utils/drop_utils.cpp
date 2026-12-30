@@ -138,6 +138,11 @@ namespace spp::analyse::utils::drop_utils {
   /// step), which no program reaches: see "MovedPathsUnder".
   static auto RaiseIfThroughCall(regions::PlaceAt const &move) -> void;
 
+  /// "NeedsDrop", past the types in "seen".
+  static auto NeedsDropImpl(
+    TypeRef const &type, Set<TypeSymbol const*> &seen, ScopeManager &sm,
+    CompilerMetaData &meta) -> bool;
+
   /// Find an overload for a types destructor, rather than
   /// just the prototype; instantiating it needs the block
   /// that declares it and the arguments that block was bound
@@ -269,6 +274,13 @@ auto spp::analyse::utils::drop_utils::EndsArgument(
 auto spp::analyse::utils::drop_utils::NeedsDrop(
   TypeRef const &type, ScopeManager &sm,
   CompilerMetaData &meta) -> bool {
+  auto seen = Set<TypeSymbol const*>();
+  return NeedsDropImpl(type, seen, sm, meta);
+}
+
+auto spp::analyse::utils::drop_utils::NeedsDropImpl(
+  TypeRef const &type, Set<TypeSymbol const*> &seen, ScopeManager &sm,
+  CompilerMetaData &meta) -> bool {
   using type_members::GetAllParts;
   using type_predicates::IsTypeGenerator;
 
@@ -292,6 +304,11 @@ auto spp::analyse::utils::drop_utils::NeedsDrop(
   // can't ever be moved, so "dropping" it is meaningless.
   if (type_sym.IsCopyable()) { return false; }
 
+  // One seen already needs no drop, or the search had ended.
+  // An editor's compile goes on past a class that holds itself
+  // (E15), so it can come round again.
+  if (not seen.insert(&type_sym).second) { return false; }
+
   // A destructor of its own settles it without having to
   // look at the attributes at all
   if (FindDropOverloadInfo(type_sym, sm, meta).Proto != nullptr) { return true; }
@@ -302,17 +319,15 @@ auto spp::analyse::utils::drop_utils::NeedsDrop(
   if (type_predicates::IsTypeVariant(type, *sm.CurrentScope)) {
     return genex::any_of(
       type_members::VariantMemberRefs(type, *sm.CurrentScope), [&](auto const &member) {
-        return NeedsDrop(member, sm, meta);
+        return NeedsDropImpl(member, seen, sm, meta);
       });
   }
 
   // Otherwise the type is only worth dropping if something
-  // it holds is, each part read where it was found. A type
-  // cannot contain itself by value, so the recursion is
-  // bounded by the nesting depth of the type.
+  // it holds is, each part read where it was found.
   return genex::any_of(
     GetAllParts(type, *sm.CurrentScope, true), [&](auto const &part) {
-      return part.Ref.Symbol != &type_sym and NeedsDrop(part.Ref, sm, meta);
+      return NeedsDropImpl(part.Ref, seen, sm, meta);
     });
 }
 
