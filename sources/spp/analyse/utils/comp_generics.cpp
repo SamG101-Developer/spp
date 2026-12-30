@@ -13,6 +13,7 @@ import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
 import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.member_lookup;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.operator_desugaring;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -150,30 +151,32 @@ auto spp::analyse::utils::comp_generics::SetCanReadValues(
 }
 
 auto spp::analyse::utils::comp_generics::CanReadValues() -> bool {
-  return can_read_values;
+  if (not can_read_values) { return false; }
+  const auto tree = on_demand::TreeToAsk();
+  return not tree.has_value() or tree->RunningParts.empty() or not tree->RunningParts.back().HoldsValues;
 }
 
-auto spp::analyse::utils::comp_generics::HoldValuesBack() -> spp::utils::functions::ScopedAssign<bool> {
-  return spp::utils::functions::ScopedAssign<bool>(can_read_values, false);
+auto spp::analyse::utils::comp_generics::HoldValuesBack() -> void {
+  on_demand::TreeToAsk()->RunningParts.back().HoldsValues = true;
 }
 
 auto spp::analyse::utils::comp_generics::IsPending(
   const TypeId id) -> bool {
-  return id != nullptr and id->HasUnevaluated and not can_read_values;
+  return id != nullptr and id->HasUnevaluated and not CanReadValues();
 }
 
 auto spp::analyse::utils::comp_generics::IsPending(
   const CompId id) -> bool {
-  return id != nullptr and id->HasUnread and not can_read_values;
+  return id != nullptr and id->HasUnread and not CanReadValues();
 }
 
 auto spp::analyse::utils::comp_generics::IsEvaluatingKeys() -> bool {
-  return is_evaluating and can_read_values;
+  return is_evaluating and CanReadValues();
 }
 
 auto spp::analyse::utils::comp_generics::AnalyseKeyed(
   ObjectInitializerAst const &object, Scope const &scope) -> Unique<ObjectInitializerAst> {
-  if (not can_read_values) { return nullptr; }
+  if (not CanReadValues()) { return nullptr; }
   auto with = KeyedAnalysis(scope);
   auto analysed = AstClone(&object);
   analysed->Stage7_AnalyseSemantics(with.Sm, with.Meta);
@@ -293,6 +296,11 @@ auto spp::analyse::utils::comp_generics::NeedsSupScopesToType(
   });
 }
 
+auto spp::analyse::utils::comp_generics::CanTypeValue(
+  ExpressionAst const &value, CompilerMetaData const &meta) -> bool {
+  return (CanReadValues() and not meta.SkipSubstitutedConstraintChecks) or not NeedsSupScopesToType(value);
+}
+
 auto spp::analyse::utils::comp_generics::ExpectedCompTypeOf(
   GenericParameterAst const &param, Scope const &params_scope) -> Shared<TypeRef> {
   // A parameter typed by another one ("cmp n: T") has no type to
@@ -329,7 +337,7 @@ auto spp::analyse::utils::comp_generics::MemberCompId(
     if (scopes::IsValueCompId(read)) { return read; }
 
     // Not a value yet: its block is not attached, or it is set from a call.
-    if (not can_read_values) {
+    if (not CanReadValues()) {
       return scopes::InternCompKey(CompKey::OfMember(scopes::TypeIdWord(owner), name, true));
     }
     if (read != nullptr) { return read; }

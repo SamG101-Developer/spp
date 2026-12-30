@@ -40,7 +40,6 @@ use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::asts::meta, MetaGuard);
 use_alias(spp::codegen, LlvmCtx);
 
@@ -176,9 +175,8 @@ auto spp::asts::GenericArgumentAst::AnalyseCompVal(
 
   // A comp expression ("n + 1") resolves its operator through
   // the sup scopes of its operand's type, so it waits until
-  // they are attached; a literal or a name needs no sup scope.
-  const auto needs_sup_scopes = comp_generics::NeedsSupScopesToType(*CompVal.Get());
-  if (needs_sup_scopes and meta.CurrentStage<CompilerStage::kPreAnalyseSemantics) { return; }
+  // they can be read; a literal or a name needs no sup scope.
+  if (not comp_generics::CanTypeValue(*CompVal.Get(), meta)) { return; }
 
   // Analysed where it is: it still reads as written after, which
   // is what is folded, keyed and substituted.

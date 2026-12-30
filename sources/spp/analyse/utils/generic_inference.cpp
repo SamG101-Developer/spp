@@ -162,7 +162,13 @@ auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
   const auto read_constraints = [&](GenericSubst const &with, ScopeManager &con_sm) {
     auto cons = Vec<Shared<TypeAst>>();
     for (auto const &p_con : param.TypeConstraints->Constraints) {
-      auto sub = type_resolution::ReadType(*p_con, ExprSubst::Across(written_scope, with, scope));
+      // Placed before it is analysed, which checks its arguments
+      // against their own constraints: one that fails is shown here.
+      auto sub = TypeAst::WithSourceSpanOf(
+        type_resolution::ReadType(*p_con, ExprSubst::Across(written_scope, with, scope)), *p_con);
+      for (auto *const arg : sub->LastTypePart()->GnArgGroup->GetTypeArgs()) {
+        arg->TypeVal = TypeAst::WithSourceSpanAtIfNone(std::move(arg->TypeVal), *p_con);
+      }
       {
         // Resolved from the argument's scope, but written, and
         // checked for visibility, where the parameter is declared:
@@ -172,7 +178,7 @@ auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
         meta.IgnoreAccessModifierViolations = true;
         sub->Stage7_AnalyseSemantics(con_sm, meta);
       }
-      cons.push_back(TypeAst::WithSourceSpanOf(std::move(sub), *p_con));
+      cons.push_back(std::move(sub));
     }
     return cons;
   };
@@ -315,10 +321,7 @@ auto spp::analyse::utils::generic_inference::NameCompArgs(
   Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &arg) {
-    auto const &val = *arg.CompVal.Get();
-    const auto stage = meta.CurrentStage;
-    if (stage >= CompilerStage::kLoadSupScopes and (not comp_generics::NeedsSupScopesToType(val)
-      or stage >= CompilerStage::kPreAnalyseSemantics)) {
+    if (meta.CurrentStage >= CompilerStage::kLoadSupScopes and comp_generics::CanTypeValue(*arg.CompVal.Get(), meta)) {
       arg.AnalyseCompValInPlace(sm, meta);
     }
   };
@@ -827,7 +830,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues(
   // does: resolving a name earlier caches its type without them.
   auto &sm = *_Sm;
   auto &meta = *_Meta;
-  const auto sups_attached = meta.CurrentStage >= CompilerStage::kAttachSupScopes;
+  const auto sups_attached = comp_generics::CanReadValues();
   auto newly_bound = false;
   for (auto const &entry : _Entries) {
     if (not entry->IsCompParam() or entry->CompVals.empty() or entry->IsCompValueRead) { continue; }
@@ -1120,13 +1123,11 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
     if (not entry->IsCompParam() or entry->CompVals.empty()) { continue; }
     auto const &val = entry->CompVals[0];
     if (val.IsUntyped) { continue; }
+    const auto can_type = val.IsPack
+      ? genex::all_of(val.Elems, [&](auto const &e) { return comp_generics::CanTypeValue(*e, meta); })
+      : comp_generics::CanTypeValue(*val.Val, meta);
+    if (not can_type) { continue; }
 
-    // A comp expression is typed once the sweep has attached every "sup" scope, as it is analysed then
-    // ("GenericArgumentAst::AnalyseCompVal"); a type made during the sweep is checked where it is written.
-    const auto needs_sups = val.IsPack
-      ? genex::any_of(val.Elems, [](auto const &e) { return comp_generics::NeedsSupScopesToType(*e); })
-      : comp_generics::NeedsSupScopesToType(*val.Val);
-    if (meta.CurrentStage < CompilerStage::kPreAnalyseSemantics and needs_sups) { continue; }
     // The parameter's type by identity, as "ReadType" reads it: spelled only to be shown, or where it does not key.
     auto const &scope = *sm.CurrentScope;
     entry->Param->AskHeader(*entry->Param, sm, meta);
@@ -1199,10 +1200,10 @@ auto spp::analyse::utils::generic_inference::GenericSolver::Solve(
   _EnforceAllInferred(owner);
   _CrossSubstitute();
 
-  // A comp value is typed once the "sup" scopes are attached; a type's constraints, which name super classes, from the
+  // A comp value is typed once the "sup" scopes can be read; a type's constraints, which name super classes, from the
   // pre-analysis stage, unless a substituted type is being re-read ("SkipSubstitutedConstraintChecks").
   // Both read the solution through one binding of it.
-  const auto check_comps = _Meta->CurrentStage >= CompilerStage::kAttachSupScopes;
+  const auto check_comps = comp_generics::CanReadValues();
   const auto check_types = _Meta->CurrentStage >= CompilerStage::kPreAnalyseSemantics
     and not _Meta->SkipSubstitutedConstraintChecks;
   if (not check_comps and not check_types) { return; }

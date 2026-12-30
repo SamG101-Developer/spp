@@ -447,7 +447,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseTypes(
   // A value named in one can be a call choosing between this function's own
   // overloads ("cmp fun f(b: Box[U32, f()])"), which reads its parameters: it
   // is worked out with the signature ("SettleSignature"), once they are all declared.
-  const auto _held_guard = comp_generics::HoldValuesBack();
+  comp_generics::HoldValuesBack();
 
   // What the parameters settle is the function's, read with the
   // rest of its body's facts when it is generated.

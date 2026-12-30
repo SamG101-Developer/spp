@@ -16,7 +16,9 @@ of the same block (`fun z(&self, o: &Bx[T, big()])`, with `big` calling `b.k()`)
 
 No value is worked out while the types are (`comp_generics::HoldValuesBack`): `cmp fun f(b: Box[U32, f()])` evaluates a call
 that chooses between `f`'s own overloads, so it came back to `f` with its parameters half declared (a crash for a method,
-a type left pending for good for a function). `SettleSignature` (`Type.Analyse`) works the values out, once the types are done.
+a type left pending for good for a function). The hold is the running part's own (`on_demand::Running::HoldsValues`):
+what it asks for, such as a class's attributes, does work values out, or whether those compile would depend on who read them
+first. `SettleSignature` (`Type.Analyse`) works the values out, once the types are done.
 
 **How to apply:** a function's instance takes its parameters' symbols from the function's own scope
 (`CreateGnFnScope`'s `declared_in`), not from the block instance's copy of it. Anything new that reads a parameter's symbol

@@ -55,9 +55,17 @@ namespace spp::analyse::utils::comp_generics {
   /// "n.add(1_uz)"), a constant named through a type ("Foo::N")
   /// or a repeated array, whose element must be "Copy"
   /// ("[n; 2_uz]"), is found through the "sup" scopes, so it is
-  /// analysed and type-checked only after they are attached.
+  /// analysed and type-checked only once they can be read.
   SPP_EXP_FUN auto NeedsSupScopesToType(
     ExpressionAst const &value) -> bool;
+
+  /// Whether a comp value can be typed here, now: it needs no
+  /// "sup" scopes, or they can be read ("CanReadValues"). One in
+  /// a substituted type ("SkipSubstitutedConstraintChecks") was
+  /// typed where it is written, and what it names ("own" in
+  /// "Box[n=own(k)]") may not be found from here.
+  SPP_EXP_FUN auto CanTypeValue(
+    ExpressionAst const &value, CompilerMetaData const &meta) -> bool;
 
   /// The type an argument of a comp parameter is analysed against, read where "param" is declared; null if it has none
   /// of its own ("cmp n: T", or a variadic one).
@@ -91,10 +99,10 @@ namespace spp::analyse::utils::comp_generics {
   SPP_EXP_FUN auto SetCanReadValues(bool can_read) -> void;
   SPP_EXP_FUN auto CanReadValues() -> bool;
 
-  /// No value is worked out for as long as the result lives, as before one could
-  /// be: a type naming one is left pending ("IsPending"), and analysed again by
-  /// what comes after. For what working a value out can lead back to.
-  SPP_EXP_FUN SPP_ATTR_NODISCARD auto HoldValuesBack() -> spp::utils::functions::ScopedAssign<bool>;
+  /// The part of a declaration being analysed now works out no value, as before
+  /// one could be: a type naming one is left pending ("IsPending"), and analysed
+  /// again by what comes back to it. What it asks for does.
+  SPP_EXP_FUN auto HoldValuesBack() -> void;
 
   /// Whether calls are evaluated as they are keyed: once values can be read,
   /// but not while a key is only asked what it names ("IsOpen").

@@ -31,6 +31,10 @@ namespace spp::analyse::utils::on_demand {
 SPP_EXP_CLS struct spp::analyse::utils::on_demand::Running {
   DeclPart const *Part;
   asts::Ast const *Site;
+
+  /// Whether it works out no value ("comp_generics::HoldValuesBack"): it alone,
+  /// not what it asks for.
+  bool HoldsValues = false;
 };
 
 /// One part of a declaration, analysed once: when it is first asked for, as it

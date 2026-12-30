@@ -277,3 +277,54 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
     let b = Box[S32](next=None())
   }
 )");
+
+// A type inferred from a value that has to be worked out. The signature reads
+// the attributes while it holds its own values back, whichever is first.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClassAttributeAst,
+  test_valid_type_inferred_from_a_call_read_by_a_signature_first, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun dbl(a: U32) -> U32 { ret a + a }
+  fun f(c: &C) -> U32 { ret c.b.a }
+  cls C { !public b: Ty[n=dbl(2_u32)] }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClassAttributeAst,
+  test_valid_type_inferred_from_an_associated_constant, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cls C { !public b: Ty[n=K::k] }
+  cls K { }
+  sup K { !public cmp k: U32 = 3_u32 }
+  fun f(c: &C) -> U32 { ret c.b.a }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClassAttributeAst,
+  test_valid_type_inferred_from_a_call_through_an_alias, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun dbl(a: U32) -> U32 { ret a + a }
+  type L = Ty[n=dbl(2_u32)]
+  cls C { !public l: L }
+  fun f(c: &C) -> U32 { ret c.l.a }
+)");
+
+// The call chooses between overloads, one taking the class being worked out.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClassAttributeAst,
+  test_valid_value_from_an_overload_beside_one_taking_the_class, R"(
+  cls Bx[T, cmp n: U32] { !public a: T }
+  cmp fun f(c: &C) -> U32 { ret 1_u32 }
+  cmp fun f(c: U32) -> U32 { ret c }
+  cls C { !public b: Bx[U8, f(1_u32)] }
+)");
+
+// Todo: a "sup" header or a signature is read before a value can be, and one a
+//  type has to be inferred from is not put off (open bug 139).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClassAttributeAst,
+  DISABLED_test_valid_type_inferred_from_a_call_in_a_signature, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun dbl(a: U32) -> U32 { ret a + a }
+  fun f(c: &Ty[n=dbl(2_u32)]) -> U32 { ret c.a }
+)");

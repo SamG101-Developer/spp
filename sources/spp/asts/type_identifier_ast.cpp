@@ -410,9 +410,10 @@ auto spp::asts::TypeIdentifierAst::_NameArgs(
 
 auto spp::asts::TypeIdentifierAst::_ChecksDue(
   CompilerMetaData const &meta) -> Pair<bool, bool> {
+  IMPORT_UTILS;
   return {
     meta.CurrentStage >= CompilerStage::kPreAnalyseSemantics and not meta.SkipSubstitutedConstraintChecks,
-    meta.CurrentStage >= CompilerStage::kAttachSupScopes};
+    comp_generics::CanReadValues()};
 }
 
 auto spp::asts::TypeIdentifierAst::_SolveArgs(
