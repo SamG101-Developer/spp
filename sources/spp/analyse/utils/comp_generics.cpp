@@ -57,6 +57,7 @@ use_alias(spp::analyse::scopes, VariableSymbol);
 use_alias(spp::asts, ElementsLiteralAst);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, GenericArgumentGroupAst);
+use_alias(spp::asts, GenericParameterAst);
 use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, ArrayLiteralRepeatedElementAst);
@@ -292,27 +293,32 @@ auto spp::analyse::utils::comp_generics::NeedsSupScopesToType(
   });
 }
 
-auto spp::analyse::utils::comp_generics::ExpectCompParamTypes(
-  GenericArgumentGroupAst const &args, GenericParameterGroupAst const &params, Scope const &params_scope) -> void {
+auto spp::analyse::utils::comp_generics::ExpectedCompTypeOf(
+  GenericParameterAst const &param, Scope const &params_scope) -> Shared<TypeRef> {
   // A parameter typed by another one ("cmp n: T") has no type to
   // give until that one is bound, and a pack's is its elements'.
+  if (param.IsVariadic() or param.IsTypeParam()) { return nullptr; }
+
+  // Read once per scope and written type: every argument naming the parameter there is analysed against the same.
+  auto &read = param.CompTypeReadCache;
+  if (read.In != &params_scope or read.Of != param.CompType.Get().get()) {
+    read = {&params_scope, param.CompType.Get().get(), nullptr};
+    if (type_predicates::IsTypeConcrete(*param.CompType.Get(), params_scope)) {
+      read.Ref = MakeShared<TypeRef>(param.CompType.In(params_scope));
+    }
+  }
+  return read.Ref;
+}
+
+auto spp::analyse::utils::comp_generics::ExpectCompParamTypes(
+  GenericArgumentGroupAst const &args, GenericParameterGroupAst const &params, Scope const &params_scope) -> void {
   auto const &all_args = args.Args;
   const auto bound = type_resolution::ParamsBoundByArgs(all_args, params.Params);
   for (auto i = 0uz; i < all_args.size(); ++i) {
-    auto const *const param = bound[i];
-    if (not all_args[i]->IsCompArg() or param == nullptr or param->IsVariadic() or param->IsTypeParam()) {
-      continue;
+    if (not all_args[i]->IsCompArg() or bound[i] == nullptr) { continue; }
+    if (auto type = ExpectedCompTypeOf(*bound[i], params_scope); type != nullptr) {
+      all_args[i]->ExpectedCompType = std::move(type);
     }
-
-    // Read once per scope and written type: every argument naming the parameter there is analysed against the same.
-    auto &read = param->CompTypeReadCache;
-    if (read.In != &params_scope or read.Of != param->CompType.Get().get()) {
-      read = {&params_scope, param->CompType.Get().get(), nullptr};
-      if (type_predicates::IsTypeConcrete(*param->CompType.Get(), params_scope)) {
-        read.Ref = MakeShared<TypeRef>(param->CompType.In(params_scope));
-      }
-    }
-    if (read.Ref != nullptr) { all_args[i]->ExpectedCompType = read.Ref; }
   }
 }
 

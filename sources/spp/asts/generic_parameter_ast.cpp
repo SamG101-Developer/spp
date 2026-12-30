@@ -519,11 +519,17 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
   // its "sup" block's parameter, whose own analysis states it.
   if (CompConstraint != nullptr and not IsInherited) { _AnalyseCompConstraint(sm, meta); }
 
-  // An optional comp parameter analyses its default, and
-  // makes sure it is of the parameter's type.
+  // An optional comp parameter analyses its default against
+  // the parameter's type, as an argument is, and makes sure it
+  // is of that type.
   if (not IsOptional()) { return; }
   const auto value = AstClone(CompDefault.get());
-  value->Stage7_AnalyseSemantics(sm, meta);
+  {
+    const auto _meta_guard = MetaGuard(meta);
+    meta.ClearAssignmentTarget();
+    meta.AssignmentTargetType = CompType.Get();
+    value->Stage7_AnalyseSemantics(sm, meta);
+  }
   if (not type_compare::Assignable(
     CompType.In(*sm.CurrentScope), value->InferTypeRef(sm, meta),
     *sm.CurrentScope, *sm.CurrentScope)) {

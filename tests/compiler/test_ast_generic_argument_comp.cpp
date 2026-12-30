@@ -508,8 +508,6 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// Todo (red): a comp argument is analysed with no target type ("GenericArgumentAst::AnalyseCompVal"), so a variant
-//  array value holds every element to its first one's type ("None" against "Some[U64]"), not to the parameter's.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestGenericArgumentComp,
   test_valid_variant_array_literal_as_a_comp_argument, R"(
@@ -518,6 +516,63 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   fun g() -> Void {
     let x = A[[Some(val=1_u64), None]]()
   }
+)");
+
+// The type of a signature is analysed again once it is solved: its
+// arguments still have their parameters' types to meet.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_variant_array_literal_as_a_comp_argument_in_a_signature, R"(
+  cls A[cmp n: [Opt[U64]; 2_uz]] { }
+  cls B { x: A[[None, Some(val=1_u64)]] }
+  type C = A[[None, Some(val=2_u64)]]
+
+  fun f(a: &A[[None, Some(val=3_u64)]], c: &C) -> A[[Some(val=4_u64), None]] {
+    ret A[[Some(val=4_u64), None]]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_variant_array_literal_as_a_comp_default_in_a_signature, R"(
+  cls A[cmp n: [Opt[U64]; 2_uz] = [None, Some(val=1_u64)]] { }
+
+  fun f(a: &A) -> A { ret A() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_variant_array_literal_as_a_function_comp_default, R"(
+  fun f[cmp n: [Opt[U64]; 2_uz] = [None, Some(val=1_u64)]]() -> Void { }
+
+  fun g() -> Void { f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  test_valid_array_of_variant_tuples_as_a_comp_argument_in_a_signature, R"(
+  cls A[cmp n: [(Opt[U64], U8); 2_uz]] { }
+
+  fun f(a: &A[[(None, 1_u8), (Some(val=3_u64), 2_u8)]]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestGenericArgumentComp,
+  test_invalid_variant_array_literal_as_a_comp_argument_in_a_signature,
+  SppTypeMismatchError, R"(
+  cls A[cmp n: [Opt[U64]; 2_uz]] { }
+
+  fun f(a: &A[[None, Some(val=true)]]) -> Void { }
+)");
+
+// Todo: "ExpectedCompTypeOf" gives no type to a parameter whose own
+//  names another generic, though "T" is given (open bug 136).
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestGenericArgumentComp,
+  DISABLED_test_valid_variant_array_literal_for_a_parameter_typed_by_a_generic, R"(
+  cls A[T, cmp n: [Opt[T]; 2_uz]] { }
+
+  fun f(a: &A[U64, [None, Some(val=1_u64)]]) -> Void { }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(

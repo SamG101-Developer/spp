@@ -1059,6 +1059,12 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
       comp = std::move(folded);
     }
     else if (not comp_generics::IsPending(sm.CurrentScope->CompIdOf(*comp))) {
+      // Against its parameter's type, as a given one is, not what the use is assigned to.
+      entry->Param->AskHeader(*entry->Param, sm, *_Meta);
+      const auto _meta_guard = MetaGuard(*_Meta);
+      const auto expected = comp_generics::ExpectedCompTypeOf(*entry->Param, *_OwnerScope);
+      _Meta->ClearAssignmentTarget();
+      if (expected != nullptr) { _Meta->AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
       comp->Stage7_AnalyseSemantics(*_Sm, *_Meta);
       if (auto folded = comp_generics::FoldCompCall(*comp, *_Sm, *_Meta); folded != nullptr) { comp = std::move(folded); }
     }
@@ -1278,6 +1284,10 @@ auto spp::analyse::utils::generic_inference::GenericSolver::TakeArgs() -> Vec<Un
         continue;
       }
       out.emplace_back(GenericArgumentAst::NewComp(entry->Name, AstCloneShared(entry->CompVals[0].Val)));
+      // The type it is analysed against again is its parameter's still, whether it was given or is a default.
+      if (entry->Param != nullptr) {
+        out.back()->ExpectedCompType = comp_generics::ExpectedCompTypeOf(*entry->Param, *_OwnerScope);
+      }
     }
   }
   return out;

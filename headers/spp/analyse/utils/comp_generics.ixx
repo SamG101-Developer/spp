@@ -13,10 +13,12 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::utils::comp_generics, struct CompTimeResolutionGuard);
 use(spp::analyse::scopes, struct ExprSubst);
+use(spp::analyse::scopes, struct TypeRef);
 use(spp::analyse::scopes, struct VariableSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentGroupAst);
+use(spp::asts, struct GenericParameterAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
 use(spp::asts, struct ObjectInitializerAst);
@@ -56,6 +58,11 @@ namespace spp::analyse::utils::comp_generics {
   /// analysed and type-checked only after they are attached.
   SPP_EXP_FUN auto NeedsSupScopesToType(
     ExpressionAst const &value) -> bool;
+
+  /// The type an argument of a comp parameter is analysed against, read where "param" is declared; null if it has none
+  /// of its own ("cmp n: T", or a variadic one).
+  SPP_EXP_FUN auto ExpectedCompTypeOf(
+    GenericParameterAst const &param, Scope const &params_scope) -> Shared<TypeRef>;
 
   /// Give each comp argument its parameter's type to be analysed against ("GenericArgumentAst::ExpectedCompType"),
   /// where the parameter it binds ("type_resolution::ParamsBoundByArgs") has one of its own ("cmp n: [Opt[U64]; 2_uz]",
