@@ -65,10 +65,11 @@ namespace spp::analyse::utils::member_lookup {
     -> void;
 
   /// "Scope::FindTypeSymbol" for "type" in "scope", raising an unknown-identifier error (with the closest names) for
-  /// its last part when there is none.
+  /// its last part when there is none. "exclusive" for a type "scope" qualifies: only in it and its super scopes.
   SPP_EXP_FUN auto FindTypeSymbolOrError(
     Scope const &scope,
-    TypeAst const &type)
+    TypeAst const &type,
+    bool exclusive = false)
     -> TypeSymbol*;
 
   /// "FindTypeSymbolOrError" for a namespace: the symbol "ns" names in "scope".

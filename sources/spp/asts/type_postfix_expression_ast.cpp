@@ -132,7 +132,7 @@ auto spp::asts::TypePostfixExpressionAst::_NestedSymbol(
   // side analysed again only checks it, once resolved.
   IMPORT_UTILS;
   const auto op_nested = TokOp->As<TypePostfixExpressionOperatorNestedTypeAst>();
-  return member_lookup::FindTypeSymbolOrError(*_LhsSymbol(sm, meta)->LinkedScope, *op_nested->Name);
+  return member_lookup::FindTypeSymbolOrError(*_LhsSymbol(sm, meta)->LinkedScope, *op_nested->Name, true);
 }
 
 auto spp::asts::TypePostfixExpressionAst::_LhsSymbol(

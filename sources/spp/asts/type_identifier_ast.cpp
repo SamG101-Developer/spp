@@ -240,13 +240,14 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // Using a postfix type expression before the sup scopes are
   // attached is currently an error, because nested types are
   // attached to their owner through them.
+  const auto is_nested = meta.TypeAnalysisTypeScope != nullptr and scope->LinkedTypeSymbol != nullptr;
   RaiseIf<SppFeatureNotYetSupportedError>(
-    meta.TypeAnalysisTypeScope != nullptr and scope->LinkedTypeSymbol != nullptr
-    and (meta.Depth == TypeDepth::kNames or meta.Depth == TypeDepth::kResolve) and scope->FindHeadSymbol(*this) == nullptr,
+    is_nested and (meta.Depth == TypeDepth::kNames or meta.Depth == TypeDepth::kResolve)
+    and scope->FindHeadSymbol(*this, true) == nullptr,
     ERR_ARGS(NotYetSupportedFeature::NestedTypeBeforeSupScopes, *scope->LinkedTypeSymbol->Name, *this));
 
   const auto type_sym = member_lookup::FindTypeSymbolOrError(
-    *scope, *WithoutGns()->As<TypeIdentifierAst>());
+    *scope, *WithoutGns()->As<TypeIdentifierAst>(), is_nested);
   _ResolvedSym = type_sym;
 
   // An alias is linked by what names it first, once every "use" has brought its

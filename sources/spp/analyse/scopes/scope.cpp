@@ -139,11 +139,11 @@ namespace spp::analyse::scopes {
     -> Pair<Scope const*, TypeIdentifierAst const*>;
 
   /// The template a name with arguments instantiates, found
-  /// from "scope", and the identity its arguments give that
-  /// instance there ("Scope::InstanceIdOf"). The identity is
+  /// from "scope" ("exclusive" as "Scope::FindTypeSymbol"), and
+  /// the identity its arguments give that instance there ("Scope::InstanceIdOf"). The identity is
   /// only made when the template has instances to match.
   static auto NamedInstance(
-    Scope const &scope, TypeIdentifierAst const &name) -> Pair<TypeSymbol*, TypeId>;
+    Scope const &scope, TypeIdentifierAst const &name, bool exclusive) -> Pair<TypeSymbol*, TypeId>;
 }
 
 /// [CHECKED]
@@ -278,10 +278,11 @@ auto spp::analyse::scopes::ShiftForNamespacedType(
   auto shifted_scope = scope.FindNsScope(ns_parts);
   if (shifted_scope == nullptr) { return {nullptr, type_parts.back()}; }
 
-  // Iterate through the type parts (except the final one) next.
-  for (auto const *type_part : type_parts | genex::views::drop_last(1)) {
-    const auto sym = shifted_scope->FindTypeSymbol(FromPtr(type_part));
-    if (sym == nullptr or sym->IsGn()) { break; }
+  // Iterate through the type parts (except the final one) next, each after
+  // the first only looked for in the type before it.
+  for (auto i = 0uz; i + 1 < type_parts.size(); ++i) {
+    const auto sym = shifted_scope->FindTypeSymbol(FromPtr(type_parts[i]), i > 0);
+    if (sym == nullptr or sym->LinkedScope == nullptr) { return {nullptr, type_parts.back()}; }
     shifted_scope = sym->LinkedScope;
   }
 
@@ -290,11 +291,11 @@ auto spp::analyse::scopes::ShiftForNamespacedType(
 }
 
 auto spp::analyse::scopes::NamedInstance(
-  Scope const &scope, TypeIdentifierAst const &name) -> Pair<TypeSymbol*, TypeId> {
+  Scope const &scope, TypeIdentifierAst const &name, const bool exclusive) -> Pair<TypeSymbol*, TypeId> {
   // Get the template the name's head names (the name without
   // its arguments); with no instances registered for it,
   // return it with no type id.
-  const auto tmpl = scope.FindHeadSymbol(name);
+  const auto tmpl = scope.FindHeadSymbol(name, exclusive);
   if (tmpl == nullptr or tmpl->Instances == nullptr) { return {tmpl, nullptr}; }
 
   // Otherwise, return the template and the identity the
@@ -765,6 +766,7 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
   // Adjust the scope for the namespace of the type identifier
   // if there is one.
   auto scope = this;
+  auto within = exclusive;
   auto sym_name_extracted = static_cast<TypeIdentifierAst const*>(nullptr);
   if (sym_name->IsTypeIdentifier()) {
     sym_name_extracted = sym_name->As<TypeIdentifierAst>();
@@ -774,6 +776,10 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
     if (scope_ == nullptr) { return nullptr; }
     scope = scope_;
     sym_name_extracted = sym_name_extracted_;
+
+    // A type's nested type is its own, or a super class's: never one declared
+    // around the type.
+    within = within or scope->LinkedTypeSymbol != nullptr;
   }
 
   // Re-try the stamped bind lookup now that the qualification
@@ -786,7 +792,7 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
   // and what its arguments resolve to from here, filed in the
   // template's instances, or nothing when it is not made yet.
   if (not sym_name_extracted->GnArgGroup->Args.empty()) {
-    const auto [tmpl, id] = NamedInstance(*scope, *sym_name_extracted);
+    const auto [tmpl, id] = NamedInstance(*scope, *sym_name_extracted, within);
     if (id == nullptr) { return nullptr; }
     auto const *const made = tmpl->Instances->Find(id);
     return made != nullptr ? made->Symbol : nullptr;
@@ -796,7 +802,7 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
   // try the parent scope and the ancestors (if exclusivity
   // allows for it). Then try the super scopes.
   auto sym = scope->InternalTable.TypeTable.Find(sym_name_extracted);
-  if (sym == nullptr and not exclusive and scope->Parent != nullptr) {
+  if (sym == nullptr and not within and scope->Parent != nullptr) {
     sym = scope->Parent->FindTypeSymbol(*sym_name_extracted, exclusive, sup_scope_search);
   }
   if (sym == nullptr and sup_scope_search) {

@@ -231,6 +231,61 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   }
 )");
 
+// A type named through another is that type's, or a super class's: not one
+// declared around it, which the name alone would find.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNestedTypeLookup,
+  test_valid_named_as_an_outer_type, R"(
+  cls B { }
+  sup B { !public type Str = U32 }
+  fun f() -> Void {
+    let a: B::Str
+    a = 1_u32
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNestedTypeLookup,
+  test_invalid_outer_type_of_the_same_name,
+  SppTypeMismatchError, R"(
+  cls B { }
+  sup B { !public type Str = U32 }
+  fun f() -> Void {
+    let a: B::Str
+    a = Str::from("x")
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNestedTypeLookup,
+  test_invalid_type_declared_around_the_owner,
+  SppIdentifierUnknownError, R"(
+  cls X { }
+  cls B { }
+  fun f() -> Void { let a: B::X }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestNestedTypeLookup,
+  test_invalid_generic_type_declared_around_the_owner,
+  SppIdentifierUnknownError, R"(
+  cls B { }
+  fun f() -> Void { let a: B::Vec[U32] }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestNestedTypeLookup,
+  test_valid_nested_type_of_a_nested_type, R"(
+  cls A { }
+  cls B { }
+  sup A { !public type In = U32 }
+  sup B { !public type Mid = A }
+  fun f() -> Void {
+    let a: B::Mid::In
+    a = 1_u32
+  }
+)");
+
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestTypeAst,
   test_valid_inherited_nested_type, R"(

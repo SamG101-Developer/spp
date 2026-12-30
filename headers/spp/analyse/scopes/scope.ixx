@@ -401,7 +401,8 @@ public:
 
   /// Query the internal type symbol table to get a symbol
   /// with a matching name, checking ancestor scopes and super
-  /// scopes if configured too.
+  /// scopes if configured too. What a type qualifies ("A::B") is
+  /// looked for in that type and its super scopes alone.
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto FindTypeSymbol(
     Opt<TypeAst const&> sym_name, bool exclusive = false, bool sup_scope_search = true) const -> TypeSymbol*;
 

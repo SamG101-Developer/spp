@@ -189,11 +189,12 @@ auto spp::analyse::utils::member_lookup::RaiseMissingIdentifierAndClosestOptions
 
 auto spp::analyse::utils::member_lookup::FindTypeSymbolOrError(
   Scope const &scope,
-  TypeAst const &type)
+  TypeAst const &type,
+  const bool exclusive)
   -> TypeSymbol* {
-  const auto sym = scope.FindTypeSymbol(type);
+  const auto sym = scope.FindTypeSymbol(type, exclusive);
   if (sym == nullptr) {
-    RaiseMissingTypeIdentifierAndClosestOptions(*type.LastTypePart(), scope.GetAllTypeSymbols());
+    RaiseMissingTypeIdentifierAndClosestOptions(*type.LastTypePart(), scope.GetAllTypeSymbols(exclusive, exclusive));
   }
   return sym;
 }
