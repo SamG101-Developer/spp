@@ -455,7 +455,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseTypes(
     const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
     FnParamGroup->Analyse(sm, meta);
   }
-  param_patterns::CheckNames(*FnParamGroup, Impl->Members);
+  param_patterns::CheckNames(*FnParamGroup, Impl->Members, *GnParamGroup);
   ReturnType.ResolveKeepingSelf(sm, meta);
 
   // Ensure the function's return type does not have

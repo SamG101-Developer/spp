@@ -9,6 +9,8 @@ import spp.asts.expression_ast;
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
 import spp.asts.function_parameter_variadic_ast;
+import spp.asts.generic_parameter_ast;
+import spp.asts.generic_parameter_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.inner_scope_expression_ast;
 import spp.asts.let_statement_initialized_ast;
@@ -17,6 +19,8 @@ import spp.asts.local_variable_single_identifier_alias_ast;
 import spp.asts.local_variable_single_identifier_ast;
 import spp.asts.statement_ast;
 import spp.asts.token_ast;
+import spp.asts.type_ast;
+import spp.asts.type_identifier_ast;
 import spp.asts.utils.ast_utils;
 import spp.lex.tokens;
 import spp.utils.ptr;
@@ -25,6 +29,7 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, FunctionParameterGroupAst);
+use_alias(spp::asts, GenericParameterGroupAst);
 use_alias(spp::asts, IdentifierAst);
 use_alias(spp::asts, InnerScopeExpressionAst);
 use_alias(spp::asts, LetStatementInitializedAst);
@@ -90,7 +95,8 @@ auto spp::analyse::utils::param_patterns::MoveIntoBody(
 }
 
 auto spp::analyse::utils::param_patterns::CheckNames(
-  FunctionParameterGroupAst const &params, Vec<Unique<StatementAst>> const &body) -> void {
+  FunctionParameterGroupAst const &params, Vec<Unique<StatementAst>> const &body,
+  const Opt<GenericParameterGroupAst const&> generics) -> void {
   // The parameters' own names are checked against each other with them.
   IMPORT_UTILS;
   auto names = params.Params
@@ -104,6 +110,14 @@ auto spp::analyse::utils::param_patterns::CheckNames(
   const auto twice = names | genex::views::duplicates({}, genex::meta::deref) | genex::to<Vec>();
   RaiseIf<SppIdentifierDuplicateError>(
     not twice.empty(), ERR_ARGS(*twice[0], *twice[1], "keyword function-argument"));
+  if (not generics.has_value()) { return; }
+
+  for (auto const *const generic : generics->GetCompParams()) {
+    const auto same = genex::find_if(names, [generic](auto const &name) {
+      return name->NameId() == generic->Name->LastTypePart()->NameId();
+    });
+    RaiseIf<SppIdentifierDuplicateError>(same != names.end(), ERR_ARGS(*generic->Name, **same, "parameter"));
+  }
 }
 
 auto spp::analyse::utils::param_patterns::FirstWritten(

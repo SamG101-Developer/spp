@@ -531,3 +531,57 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   sup [T: Mk] Q[T] ext Mk { fun m(&self, k: U32 = T().m()) -> U32 { ret k } }
   fun h(q: &Q[Q[M]]) -> U32 { ret q.m() }
 )");
+
+// The parameter's type is what a default goes into, where it is declared and in
+// each call.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_default_array_of_variants, R"(
+  fun g(a: [Opt[U32]; 2_uz] = [Some(val=1_u32), None]) -> Void { }
+
+  fun f() -> Void { g() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_default_block_of_an_array_of_variants, R"(
+  fun g(a: [Opt[U32]; 2_uz] = {
+    let z = 1_u32
+    [None, Some(val=z)]
+  }) -> Void { }
+
+  fun f() -> Void { g() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_default_case_of_arrays_of_variants, R"(
+  fun g(a: [Opt[U32]; 2_uz] = case true { [None, Some(val=1_u32)] } else { [Some(val=2_u32), None] }) -> Void { }
+
+  fun f() -> Void { g() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_valid_default_array_of_variants_of_a_generic, R"(
+  fun g[T](x: T, a: [Opt[T]; 2_uz] = [None, None]) -> Void { }
+
+  fun f() -> Void { g(1_u32) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_default_array_of_another_variant,
+  SppTypeMismatchError, R"(
+  fun g(a: [Opt[U32]; 2_uz] = [Some(val=1_u32), Some(val=false)]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterOptionalAst,
+  test_invalid_default_block_of_another_type,
+  SppTypeMismatchError, R"(
+  fun g(a: U32 = {
+    let z = false
+    z
+  }) -> U32 { ret a }
+)");

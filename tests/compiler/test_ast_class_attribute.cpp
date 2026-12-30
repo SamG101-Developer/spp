@@ -318,3 +318,15 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   cmp fun f(c: U32) -> U32 { ret c }
   cls C { !public b: Bx[U8, f(1_u32)] }
 )");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClassAttributeAst,
+  test_valid_default_array_of_variants, R"(
+  cls A {
+    a: [Opt[U32]; 2_uz] = [Some(val=1_u32), None]
+  }
+
+  fun f() -> Void {
+    let a = A()
+  }
+)");

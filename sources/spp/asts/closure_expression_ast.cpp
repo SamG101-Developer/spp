@@ -18,6 +18,7 @@ import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.memory_state;
 import spp.analyse.utils.param_patterns;
+import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_join;
 import spp.analyse.utils.type_predicates;
 import spp.analyse.utils.type_resolution;
@@ -156,8 +157,13 @@ auto spp::asts::ClosureExpressionAst::Analyse(
       | genex::views::filter([](auto const &sym) { return sym->IsGn(); })
       | genex::to<Vec>();
 
+    // Not one hidden here by a parameter, a capture or a local of its name. The
+    // name is looked up afresh, as the symbol's own is stamped as the generic.
+    const auto is_seen = [&sm](VariableSymbol const &sym) {
+      return sm.CurrentScope->FindVarSymbol(*IdentifierAst::OfNameId(sym.Name->NameId())) == &sym;
+    };
     const auto inherited_comp_generics = sm.CurrentScope->GetAllVarSymbols()
-      | genex::views::filter([](auto const &sym) { return sym->IsGn(); })
+      | genex::views::filter([&is_seen](auto const &sym) { return sym->IsGn() and is_seen(*sym); })
       | genex::to<Vec>();
 
     // "Self" is inherited for the same reason the generics are. The scope this
@@ -211,8 +217,10 @@ auto spp::asts::ClosureExpressionAst::Analyse(
     meta.EnclosingLoops.clear();
 
     // Prevent the body inheriting external assignments (as the memory check
-    // does): its value is not the one assigned.
+    // does): its value is not the one assigned, but goes where its declared
+    // return type says.
     meta.ClearAssignmentTarget();
+    meta.AssignmentTargetType = declared_ret;
 
     // With no written return type, the "ret"s agree on one, as a
     // "case"'s branches do ("type_join::TypeJoin"), and so does the
@@ -259,9 +267,23 @@ auto spp::asts::ClosureExpressionAst::Analyse(
     ret_type->Analyse(sm, meta);
     meta.Facts->Closures.Set(*this, {.RetType = ret_type});
 
-    // A function named as the body's value stands for the
-    // overload the declared return type asks for.
     if (declared_ret != nullptr) {
+      // The body's own value is checked as a "ret"'s is, where the body
+      // reaches its end and the closure gives one.
+      const auto declared = TypeRef::Of(*declared_ret, *sm.CurrentScope);
+      const auto body_type = Body->InferType(sm, meta);
+      auto const *const block = Body->To<InnerScopeExpressionAst>();
+      auto const *const last = block != nullptr ? block->FinalMember() : nullptr;
+      RaiseIf<SppTypeMismatchError>(
+        not type_predicates::IsTypeVoid(declared, *sm.CurrentScope) and not Body->Diverges(sm, meta)
+        and not type_compare::Assignable(
+          declared, TypeRef::Of(*body_type, *sm.CurrentScope), *sm.CurrentScope, *sm.CurrentScope),
+        ERR_ARGS(
+          *ReturnType, *declared_ret,
+          last != nullptr ? *static_cast<Ast const*>(last) : *static_cast<Ast const*>(Body.get()), *body_type));
+
+      // A function named as the body's value stands for the
+      // overload the declared return type asks for.
       fn_values::InstantiateFnValue(
         Body->InferTypeRef(sm, meta), TypeRef::Of(*declared_ret, *sm.CurrentScope), sm, meta);
     }

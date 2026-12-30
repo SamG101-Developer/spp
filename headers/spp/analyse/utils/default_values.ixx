@@ -10,6 +10,7 @@ use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
+use(spp::asts, struct TypeAst);
 use(spp::asts::meta, struct CompilerMetaData);
 use(spp::asts::utils, struct DeclaredType);
 use(spp::analyse::utils::body_facts, struct BodyFacts);
@@ -33,13 +34,15 @@ namespace spp::analyse::utils::default_values {
   /// A copy of "written", analysed in "declared_in", the scope
   /// its names are read from. One that declares anything (a
   /// block's scope, a comparison chain's "$cmp") becomes the call
-  /// of a closure over it, "(|| written)()": it is run where it
+  /// of a closure over it, "(|| -> type { written })()": it is run where it
   /// is taken, and what it declares needs a body to belong to.
   /// Read with "bindings", if a call has bound any of its
   /// function's generics. One that takes itself again never ends,
-  /// so is refused (E145).
+  /// so is refused (E145). "type" is what it is the default of, and
+  /// so its target ("[Some(val=1), None]" for an "[Opt[U32]; 2]"),
+  /// rather than that of whatever takes it.
   SPP_EXP_FUN auto AnalyseDefault(
-    ExpressionAst const &written, Scope const &declared_in,
+    ExpressionAst const &written, Shared<TypeAst> const &type, Scope const &declared_in,
     ScopeManager const &sm, CompilerMetaData &meta,
     Opt<GenericSubst> const &bindings = Nullopt) -> Unique<ExpressionAst>;
 

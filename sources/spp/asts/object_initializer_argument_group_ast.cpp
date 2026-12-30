@@ -332,7 +332,8 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
     else if (attr_ast->DefaultVal != nullptr) {
       // If the attribute provides a default value, use it there.
       // This then loads to codegen later.
-      val = default_values::AnalyseDefault(*attr_ast->DefaultVal, *cls_sym->LinkedScope, sm, meta);
+      val = default_values::AnalyseDefault(
+        *attr_ast->DefaultVal, attr_ref.AstIn(*attr_parent_scope), *cls_sym->LinkedScope, sm, meta);
     }
     else {
       // Otherwise default initialize the attribute with an empty

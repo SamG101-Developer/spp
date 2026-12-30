@@ -8,6 +8,7 @@ import std;
 use(spp::asts, struct Ast);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct FunctionParameterGroupAst);
+use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct StatementAst);
 
 /// A parameter written as a pattern ("(a, b): (S32, S32)") is a
@@ -28,9 +29,12 @@ namespace spp::analyse::utils::param_patterns {
     FunctionParameterGroupAst &params, Unique<ExpressionAst> &body) -> void;
 
   /// Check that no name a pattern in "body" binds is also a
-  /// parameter's, or another pattern's: they were written in one list.
+  /// parameter's, or another pattern's: they were written in one list. Nor can
+  /// any be a "cmp" generic's of the function, or of the block it is in: both
+  /// are values in the one scope, and the generics come first.
   SPP_EXP_FUN auto CheckNames(
-    FunctionParameterGroupAst const &params, Vec<Unique<StatementAst>> const &body) -> void;
+    FunctionParameterGroupAst const &params, Vec<Unique<StatementAst>> const &body,
+    Opt<GenericParameterGroupAst const&> generics = Nullopt) -> void;
 
   /// The first statement of "body" that was written there, or none.
   SPP_EXP_FUN auto FirstWritten(

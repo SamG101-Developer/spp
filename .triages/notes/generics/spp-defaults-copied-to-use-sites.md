@@ -12,12 +12,15 @@ attribute default into every object initializer that leaves the attribute out
 E108 (`default_values::RequireNotInDefault`, through `CompilerMetaData::DefaultValueScope`); in a closure written there it
 is fine, as `EnterFn` clears that field. Until 2026-12-24 anything opening a scope was refused too.
 
-**A default that declares something is run as `(|| written)()`** (`default_values::AnalyseDefault`, the one place defaults
+**A default that declares something is run as `(|| -> type { written })()`** (`default_values::AnalyseDefault`, the one place defaults
 are analysed). Its names mean what they mean in the callee or class, so its scopes hang from there, but it is checked and
 generated in the caller: walking up from them never reaches the caller's body, which holds the flow (`FlowOf`). A closure
 is a body of its own. Whether one is needed is read off the analysis: the copy is analysed in a scope of its own
 (`Scope::IsDefaultValue`), and wrapped if that then holds a scope or a `let` binding (a comparison chain's `$cmp` has no
 scope). `ScopeManager::Enter` lets a caller into what is written in such a scope.
+
+**Its target is the type of what it is the default of**, passed to `AnalyseDefault` by every caller, and never the target
+of the call or object taking it: `[Some(val=1), None]` needs it, or is held to its first element's type (bug 147).
 
 **A `cmp` generic in one has no global yet** when the caller is generated before the callee, so `IdentifierAst` uses the
 bound value itself.

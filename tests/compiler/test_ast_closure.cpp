@@ -997,3 +997,49 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let n = c(&w)
   }
 )");
+
+// A closure's own names hide the generics it inherits, rather than the reverse.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_parameter_named_as_a_comp_generic, R"(
+  fun f[cmp n: U32]() -> U32 { ret (|n: U32| n)(9_u32) }
+
+  fun g() -> Void {
+    let a = f[4_u32]()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_capture_named_as_a_comp_generic, R"(
+  fun f[cmp n: U32]() -> U32 {
+    let n = 9_u32
+    let c = |x: U32 caps n| x + n
+    ret c(1_u32)
+  }
+
+  fun g() -> Void {
+    let a = f[4_u32]()
+  }
+)");
+
+// It was read as the generic, in silence.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  ClosureExpressionAst,
+  test_invalid_uncaptured_local_named_as_a_comp_generic,
+  SppIdentifierUnknownError, R"(
+  fun f[cmp n: U32]() -> U32 {
+    let n = 9_u32
+    let c = |x: U32| x + n
+    ret c(1_u32)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  ClosureExpressionAst,
+  test_valid_body_value_for_a_declared_array_of_variants, R"(
+  fun f() -> Void {
+    let c = || -> [Opt[U32]; 2_uz] { [Some(val=1_u32), None] }
+    let a = c()
+  }
+)");

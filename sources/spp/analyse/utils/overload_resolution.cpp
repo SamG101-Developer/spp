@@ -917,7 +917,8 @@ auto spp::analyse::utils::overload_resolution::BindSlots(
     // Each call analyses its own copy of what was written: a clone of
     // the declaration's analysed one shares what it maps to (a forwarded
     // read, "x[i]"), so every caller would share one "GenOnce" frame.
-    auto default_val = default_values::AnalyseDefault(*optional_param->DefaultVal, callee_scope, sm, meta, bindings);
+    auto default_val = default_values::AnalyseDefault(
+      *optional_param->DefaultVal, optional_param->Type.Get(), callee_scope, sm, meta, bindings);
     slots.emplace_back(make_slot(param, param_name, {}, false));
     slots.back().Default = std::move(default_val);
   }
@@ -1507,7 +1508,8 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
       auto const *const optional = (*param)->To<FunctionParameterOptionalAst>();
       if (optional == nullptr or optional->DefaultVal == nullptr) { continue; }
       // Written in the instantiation's terms ("FindOrMakeFnInstance").
-      slot.Default = default_values::AnalyseDefault(*optional->DefaultVal, *fn_scope, sm, meta);
+      slot.Default = default_values::AnalyseDefault(
+        *optional->DefaultVal, optional->Type.Get(), *fn_scope, sm, meta);
       slot.Type = slot.Default->InferType(sm, meta);
     }
   }

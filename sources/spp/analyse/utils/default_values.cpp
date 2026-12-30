@@ -15,6 +15,7 @@ import spp.analyse.utils.body_facts;
 import spp.analyse.utils.expr_parts;
 import spp.analyse.utils.mem_utils;
 import spp.analyse.utils.type_compare;
+import spp.analyse.utils.type_resolution;
 import spp.asts.ast;
 import spp.asts.closure_expression_ast;
 import spp.asts.closure_expression_capture_group_ast;
@@ -41,13 +42,13 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ExprSubst);
 
 namespace spp::analyse::utils::default_values {
-  /// "(|| body)()".
+  /// "(|| -> type { body })()".
   static auto CallOfClosure(
-    Unique<asts::ExpressionAst> &&body) -> Unique<asts::ExpressionAst>;
+    Unique<asts::ExpressionAst> &&body, Shared<asts::TypeAst> type) -> Unique<asts::ExpressionAst>;
 }
 
 auto spp::analyse::utils::default_values::CallOfClosure(
-  Unique<asts::ExpressionAst> &&body) -> Unique<asts::ExpressionAst> {
+  Unique<asts::ExpressionAst> &&body, Shared<asts::TypeAst> type) -> Unique<asts::ExpressionAst> {
   using namespace spp::asts;
   const auto bar = [pos = body->PosStart()] {
     return TokenAst::NewEmpty(lex::SppTokenType::TK_VERTICAL_BAR, "|", pos);
@@ -56,13 +57,13 @@ auto spp::analyse::utils::default_values::CallOfClosure(
     nullptr, Vec<Unique<FunctionParameterAst>>(), nullptr);
   auto closure = MakeUnique<ClosureExpressionAst>(
     nullptr, MakeUnique<ClosureExpressionParameterAndCaptureGroupAst>(bar(), std::move(params), nullptr, bar()),
-    nullptr, nullptr, std::move(body));
+    nullptr, std::move(type), std::move(body));
   return MakeUnique<PostfixExpressionAst>(
     std::move(closure), MakeUnique<PostfixExpressionOperatorFunctionCallAst>(nullptr, nullptr, nullptr));
 }
 
 auto spp::analyse::utils::default_values::AnalyseDefault(
-  asts::ExpressionAst const &written, scopes::Scope const &declared_in,
+  asts::ExpressionAst const &written, Shared<asts::TypeAst> const &type, scopes::Scope const &declared_in,
   scopes::ScopeManager const &sm, asts::meta::CompilerMetaData &meta,
   Opt<scopes::GenericSubst> const &bindings) -> Unique<asts::ExpressionAst> {
   using namespace spp::analyse::errors;
@@ -83,6 +84,11 @@ auto spp::analyse::utils::default_values::AnalyseDefault(
 
   const auto _meta_guard = asts::meta::MetaGuard(meta);
   meta.DefaultValueScope = &declared_in;
+  meta.ReturnTypeOverloadResolverType = nullptr;
+  meta.ClearAssignmentTarget();
+  meta.AssignmentTargetType = bindings.has_value()
+    ? type_resolution::ReadType(*type, ExprSubst::In(declared_in, *bindings))
+    : type;
 
   // A scope of its own, which shows what it declares. It stands for
   // the scope around it, so it has its ast, but is not one of its
@@ -101,7 +107,7 @@ auto spp::analyse::utils::default_values::AnalyseDefault(
   value->Analyse(tm, meta);
   if (own_scope.Children.empty() and own_scope.LetBindings.empty()) { return value; }
 
-  value = CallOfClosure(asts::AstDuplicate(source));
+  value = CallOfClosure(asts::AstDuplicate(source), asts::AstCloneShared(meta.AssignmentTargetType));
   value->Analyse(tm, meta);
   return value;
 }
@@ -122,7 +128,7 @@ auto spp::analyse::utils::default_values::DeclaredDefault::Analyse(
   using namespace spp::analyse::errors;
   _Facts = MakeUnique<body_facts::BodyFacts>();
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
-  _Value = AnalyseDefault(written, *sm.CurrentScope, sm, meta);
+  _Value = AnalyseDefault(written, type.Get(), *sm.CurrentScope, sm, meta);
 
   // The default's type is only spelled out for the error.
   if (not type_compare::Assignable(

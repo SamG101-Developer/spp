@@ -348,3 +348,57 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     none((1, Str::new()))
   }
 )");
+
+// Both are values in one scope: calling it crashed the compiler.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_parameter_named_as_a_comp_generic,
+  SppIdentifierDuplicateError, R"(
+  fun f[cmp n: U32](n: U32) -> U32 { ret n }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_optional_parameter_named_as_a_comp_generic,
+  SppIdentifierDuplicateError, R"(
+  fun f[cmp n: U32](n: U32 = 3_u32) -> U32 { ret n }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_variadic_parameter_named_as_a_comp_generic,
+  SppIdentifierDuplicateError, R"(
+  fun f[cmp n: U32](..n: U32) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_pattern_parameter_named_as_a_comp_generic,
+  SppIdentifierDuplicateError, R"(
+  fun f[cmp n: U32]((n, b): (U32, U32)) -> U32 { ret n }
+)");
+
+// The block's generics are in scope too: this built, and crashed as it ran.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_invalid_method_parameter_named_as_a_blocks_comp_generic,
+  SppIdentifierDuplicateError, R"(
+  cls A[cmp n: U32] { }
+
+  sup [cmp n: U32] A[n] {
+    !public fun g(&self, n: U32) -> U32 { ret n }
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionParameterGroupAst,
+  test_valid_local_named_as_a_comp_generic, R"(
+  fun f[cmp n: U32]() -> U32 {
+    let n = 9_u32
+    ret n
+  }
+
+  fun g() -> Void {
+    let a = f[4_u32]()
+  }
+)");
