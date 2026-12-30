@@ -906,7 +906,6 @@ auto spp::analyse::utils::monomorphization::AnalyseSubstitutedType(
   const auto _meta_guard = MetaGuard(meta);
   meta.IgnoreAccessModifierViolations = meta.IgnoreAccessModifierViolations or ignore_access;
   meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
-  meta.AllowBorrowedTypeArgs = true;
   type.Stage7_AnalyseSemantics(tm, meta);
 }
 
@@ -1161,7 +1160,6 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
       const auto _meta_guard = MetaGuard(meta);
       meta.IgnoreAccessModifierViolations = true;
       meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
-      meta.AllowBorrowedTypeArgs = true;
       meta.TypeAnalysisTypeScope = nullptr;
       name.GnArgGroup->Stage7_AnalyseSemantics(tm, meta);
       return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), id, tm, meta);
@@ -1380,7 +1378,6 @@ auto spp::analyse::utils::monomorphization::ReadAwaitingFields(
     auto tm = sm.NewManagerAt(FromPtr(made->Symbol->LinkedScope));
     auto meta = CompilerMetaData();
     meta.Depth = TypeDepth::kReread;
-    meta.AllowBorrowedTypeArgs = true;
     ReadFields(*made, tm, meta);
   }
 }

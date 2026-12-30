@@ -4,7 +4,11 @@ description: "_Resolved exists but is NOT carried by Clone; doing so perturbs di
 updated: 2026-12-30
 ---
 
-`TypeIdentifierAst::_HasAnalysed` means the stage checks have run (cleared by `ResetCache()`, which eight prototype
+**2026-12-30:** the two halves are now `TypeIdentifierAst::_State` (`kNew`, `kResolved`, `kChecked`): resolved once,
+checked once by `_Check`, at `TypeDepth::kCheck`. `Clone()` still starts at `kNew`, and the visibility check still runs as
+a name is resolved. What follows is the history, in the names of the time.
+
+`TypeIdentifierAst::_HasAnalysed` meant the stage checks have run (cleared by `ResetCache()`, which eight prototype
 sites use to force stage-7 analysis early for error ordering). `_Resolved` means the node's **value** has settled -
 generic args named and qualified, `Self` resolved, variants collapsed - and is never cleared. Only `ToView()` keys off
 it today.

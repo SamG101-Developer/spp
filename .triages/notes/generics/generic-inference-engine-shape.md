@@ -13,7 +13,7 @@ its own.
 - A call candidate: `GenericSolver(params, owner_scope, sm, meta)`, in `overload_resolution::CheckCandidate`.
 - A type name: `GenericSolver(type_sym, sm, meta)`, which also reads a `use` or `type` alias's declared types through
   its target (`ReadDeclaredWith`), so they name the alias's own parameters. Used by `TypeIdentifierAst::_SolveArgs`
-  and `_RecheckArgs`.
+  and `_Check`.
 
 **Given layers** (`Give`, first binding per parameter wins, so the order is the precedence):
 1. the written arguments, named by the pure `NamedGnArgs`;

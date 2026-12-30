@@ -146,7 +146,7 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
     analyse::utils::generic_inference::Evidence &&evidence) -> void;
 
   /// Forget what a compile kept, as one starts: the instances
-  /// checked ("_MarkChecked"), whose identities are the old
+  /// checked ("ArgsChecked"), whose identities are the old
   /// compile's.
   static auto ClearCompileState() -> void;
 
@@ -172,12 +172,17 @@ private:
 
   bool _IsSelfType;
 
-  /// Whether analysis has resolved this node: a later analysis
-  /// resolves nothing again, and only makes the checks newly
-  /// wanted ("_RecheckArgs"), which is how a prototype
-  /// enforces generic constraints early enough to keep error
-  /// ordering sensible.
-  bool _HasAnalysed;
+  /// How far analysis has got with this name.
+  enum class State {
+    kNew,      // not resolved, or not all of it could be yet
+    kResolved, // what it is, and its instance, are recorded
+    kChecked   // that it is allowed was asked too ("_Check")
+  };
+
+  /// It is resolved once and checked once, often apart: a
+  /// signature's types say what they are before what they name can
+  /// be checked. Not cloned: a clone resolves afresh.
+  State _State = State::kNew;
 
   bool _IsSourceWritten;
 
@@ -186,16 +191,9 @@ private:
   /// "ToView"'s spelling with the arguments, kept once analysed.
   mutable Str _CachedStringification;
 
-  /// The symbol the name's head resolved to (a template, alias or generic), kept for the checks a later analysis runs
-  /// without resolving again ("_RecheckArgs"). Not cloned: a clone resolves afresh.
+  /// The symbol the name's head resolved to (a template, alias or generic), kept for the checks a later analysis makes
+  /// without resolving again ("_Check"). Not cloned: a clone resolves afresh.
   TypeSymbol *_ResolvedSym = nullptr;
-
-  /// Record this name's instance as having passed the checks due now ("_ChecksDue"); see "TypeArgsChecked" in the
-  /// implementation.
-  auto _MarkChecked(CompilerMetaData const &meta) const -> void;
-
-  /// How far this name has been analysed: "_RecheckArgs" does the rest, when more is wanted of it.
-  TypeDepth _DoneTo = {};
 
   /// Analyse the (named) generic arguments: abstract types allowed, as naming one produces no value of it, and borrows
   /// too under a type that holds no value of its arguments ("names_only").
@@ -207,14 +205,15 @@ private:
   auto _NamesOnly(TypeSymbol &type_sym, ScopeManager &sm,
     CompilerMetaData &meta) const -> bool;
 
-  /// On an analysis after the one that resolved this name: the nested arguments' own checks, then the argument checks
-  /// that were not yet due when it was resolved, by solving again over the arguments it named. Nothing is resolved again.
-  auto _RecheckArgs(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// What a name resolved before it was to be checked has left: a
+  /// pack or a borrow where there can be none, the nested arguments'
+  /// own checks, and its arguments against their parameters. Once,
+  /// at "TypeDepth::kCheck"; nothing is resolved again.
+  auto _Check(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// A borrow written as a generic argument of a type that stores
-  /// its arguments (E-second-class borrow); "tmpl" is found when
-  /// null.
-  auto _CheckBorrowedArgs(Scope const &scope, Opt<TypeSymbol&> tmpl,
+  /// its arguments (E2).
+  auto _CheckBorrowedArgs(Scope const &scope, TypeSymbol &tmpl,
     CompilerMetaData const &meta) const -> void;
 
   /// A type pack named where a type is wanted ("_TypePack").
@@ -233,10 +232,6 @@ private:
     TypeSymbol &type_sym, GenericParameterGroupAst const &params,
     bool names_only, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
-
-  /// Which argument checks a solve makes at this stage: the type
-  /// arguments' constraints, and the comp arguments' types.
-  SPP_ATTR_NODISCARD static auto _ChecksDue(CompilerMetaData const &meta) -> Pair<bool, bool>;
 
   /// Solve the arguments not written (the evidence, constraints and
   /// defaults) and write the solution into this name; the identity

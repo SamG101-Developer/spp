@@ -1,7 +1,7 @@
 ---
 name: variadic-pack-model
 description: "Packs after the 2026-11 redesign: every pack (type, comp, function) is a list, never a tuple and never named; a function or comp pack is no value (E123), a type pack no type (E124); tuples and variants are classes over a pack; helpers"
-updated: 2026-12-26
+updated: 2026-12-30
 ---
 
 Three kinds of pack: a type pack (`..Ts`), a comp pack (`cmp ..n`) and a function pack (`..xs: Ts`, `..xs: T`,
@@ -30,7 +30,7 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   (the type `Unify`'s `Pack` case, the comp `Unify`). A variant pattern's pack takes the members the others leave.
 - **A function pack is no value (E123)**, only spread, indexed, collected (`(..xs)`) or folded (`AllowPackWhole`).
   **A type pack is no type (E124)** outside the positions the parser marks (`MarkPackPosition`; checked once with
-  the symbol the main path found, kept as `_TypePack` for the early-return paths).
+  the symbol the main path found, kept as `_TypePack` for `TypeIdentifierAst::_Check`).
 - **In a template** a function pack is reasoned about as an open tuple: `..b: Ts` is `Tup[Ts]`; one of a single element
   type gets a hidden pack (`VariadicPackOf<xs>`, `packs::DeclareHiddenPack`), deriving from the element. An open tuple
   is a `Tup` whose list ends in an unbound pack (`IsOpenTuple`, reading `SplicedArgsOf`). A comp pack there (`cmp ..ns:

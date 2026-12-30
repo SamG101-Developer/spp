@@ -15,7 +15,7 @@ arguments of a type that is, or superimposes, `Gen`/`GenOnce` or `FunRef`/`FunMu
 
 **How to apply:**
 - The check lives in `TypeIdentifierAst::Stage7` (`check_borrowed_args`), and an explicit function argument is checked
-  in the call AST. It only runs from `kPreAnalyseSemantics`, once sups are attached, and is re-checked on the `_HasAnalysed` path.
+  in the call AST. It runs once per written name, at `TypeDepth::kCheck`: as the name is resolved, or in `TypeIdentifierAst::_Check` if that came earlier.
 - Only a type the parser built (`_IsSourceWritten`) is judged. That includes the shorthands `(A, B)` and `[T; n]`, built as
   `Tup`/`Arr` and marked written (`ParserSpp::_WrittenShorthand`, 2026-12-01; before, `(&mut S32,)` and `[&mut S32; 2]`
   escaped E2). `A or B` is deliberately left unmarked (below); `dyn T`'s inner name is written itself; `!` has no args. Types the compiler builds (a variant's

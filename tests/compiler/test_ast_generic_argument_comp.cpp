@@ -1213,3 +1213,51 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
   fun h() -> Void { let a = g[3_u32]() }
 )");
+
+// A type in a signature or an attribute is resolved before it can be checked,
+// and is checked once, later: each of these is only found by that check.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCheckedOnce,
+  test_invalid_computed_value_type_in_a_signature,
+  SppTypeMismatchError, R"(
+  cmp fun own(k: U8) -> U8 { ret k }
+  cls Box[cmp n: U32] { }
+  fun f(b: Box[n=own(3_u8)]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCheckedOnce,
+  test_invalid_computed_value_type_in_an_attribute,
+  SppTypeMismatchError, R"(
+  cmp fun own(k: U8) -> U8 { ret k }
+  cls Box[cmp n: U32] { }
+  cls H { b: Box[n=own(3_u8)] }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCheckedOnce,
+  test_invalid_constraint_in_a_nested_argument_of_a_signature,
+  SppGenericConstraintError, R"(
+  cls I { }
+  cls Box[T: Copy] { }
+  cls W[T] { }
+  fun f(b: W[Box[I]]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCheckedOnce,
+  test_invalid_borrow_in_a_nested_argument_of_a_signature,
+  SppSecondClassBorrowViolationError, R"(
+  cls A[T] { }
+  cls B[T] { }
+  fun f(a: B[A[&Str]]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeCheckedOnce,
+  test_invalid_borrow_through_an_alias_in_a_signature,
+  SppSecondClassBorrowViolationError, R"(
+  cls A[T] { }
+  type X[T] = A[T]
+  fun f(a: X[&Str]) -> Void { }
+)");

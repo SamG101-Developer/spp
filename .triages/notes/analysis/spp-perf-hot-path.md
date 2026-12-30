@@ -1,7 +1,7 @@
 ---
 name: spp-perf-hot-path
 description: "spp compiler time has moved from type analysis to monomorphization; what's already optimised"
-updated: 2026-12-13
+updated: 2026-12-30
 ---
 
 Updated 2026-08-22 after a round of optimisation. Profile with a debug-build flamegraph over ./project;
@@ -62,9 +62,8 @@ type_unary_expression_ast.cpp that needs root-causing); AST `Clone` in monomorph
 shows in the compile counters (`benchmarks/run.py`, deterministic, so a before/after of `hello` and `generic-depth` at
 one round settles it). Three such costs found after the pack redesign, each fixed without changing behaviour:
 - a check doing its own `FindTypeSymbol`: reuse the symbol the main path found (E124's check, -34k lookups). Keep
-  what it found on the node (`_TypePack`) for the early-return paths: a signature's types are first resolved while
-  sups are attached, before most checks apply, and every later analysis returns early, so a main-path-only check
-  never fires;
+  what it found on the node (`_TypePack`) for `TypeIdentifierAst::_Check`: a signature's types are resolved
+  before they can be checked, and a later analysis only runs `_Check`, so a check on the main path alone never fires;
 - a sup walk asked per type (`marker_sups::HoldsNoValueOfItsArgs`, P0's exemption): cached on the `TypeSymbol`
   (`HoldsNoValueOfArgs`) once sups are attached (-63k type-key interns);
 - `type_compare::UnmetConstraint`'s `Self` fallback substituted every sup eagerly: only on a miss, and only sups of the
