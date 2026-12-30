@@ -213,3 +213,136 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
   fun f() -> Void { let a = Ma() }
 )");
+
+// "T" of "Ty[n=dbl(2_u32)]" is the type of the value, which a signature or a "sup"
+// header is worked out before.
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeInferredFromAValue,
+  test_valid_in_a_parameter, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun dbl(a: U32) -> U32 { ret a + a }
+  fun f(c: &Ty[n=dbl(2_u32)]) -> U32 { ret c.a }
+  fun h() -> Void {
+    let t = Ty[U32, 4_u32](a=7_u32)
+    let x = f(&t)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeInferredFromAValue,
+  test_valid_in_a_return_type, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cls K { }
+  sup K { !public cmp k: U32 = 4_u32 }
+  fun f() -> Ty[n=K::k] { ret Ty[U32, 4_u32](a=7_u32) }
+  fun h() -> Void { let t: Ty[U32, 4_u32] = f() }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeInferredFromAValue,
+  test_valid_in_a_sup_header, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cls K { }
+  sup K { !public cmp k: U32 = 4_u32 }
+  sup Ty[n=K::k] { !public fun g(&self) -> U32 { ret self.a } }
+  fun h() -> Void {
+    let t = Ty[U32, 4_u32](a=7_u32)
+    let x = t.g()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TypeInferredFromAValue,
+  test_invalid_sup_header_over_another_value,
+  SppIdentifierUnknownError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cls K { }
+  sup K { !public cmp k: U32 = 4_u32 }
+  sup Ty[n=K::k] { !public fun g(&self) -> U32 { ret self.a } }
+  fun h() -> Void {
+    let t = Ty[U32, 5_u32](a=7_u32)
+    let x = t.g()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeInferredFromAValue,
+  test_valid_in_an_alias, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun dbl(a: U32) -> U32 { ret a + a }
+  type A = Ty[n=dbl(2_u32)]
+  fun f(c: &A) -> U32 { ret c.a }
+  fun h() -> Void {
+    let t = Ty[U32, 4_u32](a=7_u32)
+    let x = f(&t)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeInferredFromAValue,
+  test_valid_over_an_open_parameter, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun dbl(a: U32) -> U32 { ret a + a }
+  fun f[cmp k: U32](c: &Ty[n=dbl(k)]) -> U32 { ret c.a }
+  fun h() -> Void {
+    let t = Ty[U32, 4_u32](a=7_u32)
+    let x = f[2_u32](&t)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TypeInferredFromAValue,
+  test_valid_from_a_generic_call, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun id[T](a: T) -> T { ret a }
+  fun f(c: &Ty[n=id(4_u32)]) -> U32 { ret c.a }
+  fun h() -> Void {
+    let t = Ty[U32, 4_u32](a=7_u32)
+    let x = f(&t)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TypeInferredFromAValue,
+  test_invalid_another_value_given,
+  SppFunctionCallNoValidSignaturesError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun dbl(a: U32) -> U32 { ret a + a }
+  fun f(c: &Ty[n=dbl(3_u32)]) -> U32 { ret c.a }
+  fun h() -> Void {
+    let t = Ty[U32, 4_u32](a=7_u32)
+    let x = f(&t)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TypeInferredFromAValue,
+  test_invalid_same_function_with_the_type_written,
+  SppFunctionPrototypeConflictError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun dbl(a: U32) -> U32 { ret a + a }
+  fun f(c: &Ty[n=dbl(2_u32)]) -> U32 { ret c.a }
+  fun f(c: &Ty[U32, 4_u32]) -> U32 { ret c.a }
+)");
+
+// Todo: refused with the right error, but the inferred type is shown with no
+//  source, wherever it is written (open bug 142).
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TypeInferredFromAValue,
+  DISABLED_test_invalid_constraint_of_the_inferred_type,
+  SppGenericConstraintError, R"(
+  cls Ty[T: Copy, cmp n: T] { !public a: T }
+  cls W { }
+  cmp fun mk() -> W { ret W() }
+  fun f(c: &Ty[n=mk()]) -> Void { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TypeInferredFromAValue,
+  test_invalid_value_calls_an_overload_of_the_function,
+  SppCompTimeConstantError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f(b: Ty[n=f(1_u32)]) -> U32 { ret 1_u32 }
+  cmp fun f(b: U32) -> U32 { ret b }
+)");

@@ -45,3 +45,9 @@ Bugs 73 to 76, 78 and 104 to 110 were all that.
 **How to apply:** code running before then must take "no symbol" for a written type as "not yet", and go by its
 identity. A new kind of declaration naming types before then either analyses them again in stage 7 (as attributes and
 constants do) or puts itself off. Related: [[comp-key-structural-parts]], [[generated-value-type-tests]].
+
+**A type parameter only a value can say** (`Ty[n=dbl(2_u32)]` for `cls Ty[T, cmp n: T]`; 2026-12-30, bug 139): in
+`GenericSolver::_ReadCompValues`, a header waits (`on_demand::WaitForReading`), and a function's types, which hold values
+back, type a copy of the value in a `DeclPart` of its own. Decided before defaults are applied, or a signature would take
+`T`'s default where an attribute infers it. The copy is analysed first: an open value (`dbl(k)`) does not fold, and an
+unanalysed call has no type (an ICE, "no fact was recorded").

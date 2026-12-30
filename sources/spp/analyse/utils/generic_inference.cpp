@@ -15,6 +15,7 @@ import spp.analyse.utils.comp_constraints;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.monomorphization;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.packs;
 import spp.analyse.utils.type_compare;
 import spp.analyse.utils.type_members;
@@ -52,6 +53,7 @@ use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, AstCloneShared);
+use_alias(spp::asts, AstDuplicate);
 use_alias(spp::asts, ExpressionAst);
 use_alias(spp::asts, GenericArgumentAst);
 use_alias(spp::asts, GenericArgumentGroupAst);
@@ -825,12 +827,10 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues(
   // declared type names ("A[n=1_uz]" for "[T, cmp n: T]" binds "T" to "USize"). Only fills what nothing else has
   // bound, so a comp value of the wrong type is still reported against its parameter ("_CheckCompArgTypes"), not as a
   // conflict. An expression that folds is read through its folded value, as it is never analysed itself.
-  // A literal's type is its suffix, so it can be read as soon as types resolve (a signature or attribute type is
-  // written before then). Anything else is only safe to ask once the sup scopes are attached, as "_CheckCompArgTypes"
-  // does: resolving a name earlier caches its type without them.
+  // A literal's type is its suffix, so it can be read as soon as types resolve. Anything else needs super scopes, as in
+  // "_CheckCompArgTypes", so is only read early where a parameter has nothing else to say what it is.
   auto &sm = *_Sm;
   auto &meta = *_Meta;
-  const auto sups_attached = comp_generics::CanReadValues();
   auto newly_bound = false;
   for (auto const &entry : _Entries) {
     if (not entry->IsCompParam() or entry->CompVals.empty() or entry->IsCompValueRead) { continue; }
@@ -842,27 +842,49 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues(
     // Only a parameter whose declared type names a type parameter has anything to infer from its value ("cmp n: T");
     // one of a closed type ("cmp n: USize") is not read, so a value that cannot be typed yet ("Self::n", before the
     // "sup" blocks are attached) is not asked to be.
-    if (const auto declared = _OwnerScope->TypeIdOf(*entry->Param->CompType.Get());
-      declared != nullptr and scopes::ParamsNamedBy(declared).TypeParams.empty() and not declared->HasSelf) {
+    const auto declared = _OwnerScope->TypeIdOf(*entry->Param->CompType.Get());
+    if (declared != nullptr and scopes::ParamsNamedBy(declared).TypeParams.empty() and not declared->HasSelf) {
       entry->IsCompValueRead = true;
       continue;
     }
+    const auto is_wanted = declared != nullptr and genex::any_of(
+      scopes::ParamsNamedBy(declared).TypeParams, [&](const auto pid) {
+        auto const *const named = _FindById(pid);
+        return named != nullptr and not named->IsBound();
+      });
 
     // A pack's value is its list, each element of the declared type ("PackSources", "CompElementType").
     const auto sources = val.IsPack ? PackSources(val.Elems, *sm.CurrentScope) : Vec<ExpressionAst*>{val.Val.get()};
 
     entry->IsCompValueRead = true;
     for (auto *source : sources) {
-      if (not sups_attached and source->To<LiteralAst>() == nullptr) { continue; }
-      const auto folded = comp_generics::NeedsSupScopesToType(*source)
-        ? sm.CurrentScope->FoldedCompAstOf(*source)
-        : nullptr;
+      auto type = Shared<TypeAst>();
+      const auto read_type = [&](ExpressionAst &value) {
+        const auto folded = comp_generics::NeedsSupScopesToType(value)
+          ? sm.CurrentScope->FoldedCompAstOf(value)
+          : nullptr;
+        type = folded != nullptr ? folded->InferType(sm, meta) : CompElementType(value, sm, meta);
+      };
+
+      if (comp_generics::CanReadValues() or source->To<LiteralAst>() != nullptr) { read_type(*source); }
+      else if (not is_wanted) { continue; }
+      else {
+        // A header is asked for again once super scopes can be read. A
+        // function's own types never read a value, so this one is read as a
+        // part of its own, from a copy: it is analysed with the signature.
+        if (not on_demand::CanReadSups()) { on_demand::WaitForReading(); }
+        const auto copy = AstDuplicate(*source);
+        on_demand::DeclPart().Reach(sm, [&] {
+          copy->Stage7_AnalyseSemantics(sm, meta);
+          read_type(*copy);
+        });
+      }
+
       // A copy: a literal's type is its symbol's cached "FqName" node, shared by every use of the type, and the
       // binding is analysed where it is used - early, it would cache a resolution made before the sups exist on all
       // of them.
       const auto site = TypeAst::WithSourceSpanAt(
-        AstCloneShared(folded != nullptr ? folded->InferType(sm, meta) : CompElementType(*source, sm, meta)),
-        val.Site != nullptr ? static_cast<Ast const&>(*val.Site) : *source);
+        AstCloneShared(type), val.Site != nullptr ? static_cast<Ast const&>(*val.Site) : *source);
       newly_bound = _OfferAll(
         _Match(*site, *entry->Param->CompType.Get()), site,
         [](auto const &e) { return not e.TypeVals.empty(); }) or newly_bound;

@@ -318,13 +318,3 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   cmp fun f(c: U32) -> U32 { ret c }
   cls C { !public b: Bx[U8, f(1_u32)] }
 )");
-
-// Todo: a "sup" header or a signature is read before a value can be, and one a
-//  type has to be inferred from is not put off (open bug 139).
-SPP_TEST_SHOULD_PASS_SEMANTIC(
-  ClassAttributeAst,
-  DISABLED_test_valid_type_inferred_from_a_call_in_a_signature, R"(
-  cls Ty[T, cmp n: T] { !public a: T }
-  cmp fun dbl(a: U32) -> U32 { ret a + a }
-  fun f(c: &Ty[n=dbl(2_u32)]) -> U32 { ret c.a }
-)");
