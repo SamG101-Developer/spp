@@ -69,11 +69,11 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   /// branches yield "true" and "false".
   SPP_ATTR_NODISCARD auto IsFromIsExpr(CompilerMetaData const &meta) const -> bool;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -90,7 +90,7 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
 
 private:
   /// The subject the branches match, analysed: a copy of "Cond", or
-  /// the name of "_SubjectLet". Null until stage 7.
+  /// the name of "_SubjectLet". Null until analysis.
   Unique<ExpressionAst> _Subject;
 
   /// A subject that is no place, held by a hidden "$case" let in the

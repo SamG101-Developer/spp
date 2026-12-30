@@ -3,7 +3,7 @@ name: spp-case-narrowing-limits
 description: "What a case subject narrows, and the narrowed symbol outliving its branch"
 ---
 
-`CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics` flow-types the subject when it is an
+`CasePatternVariantDestructureObjectAst::Analyse` flow-types the subject when it is an
 **`IdentifierAst`**, and (since 2026-09-06) when it is **`<name>@`** - a dereferenced borrow, which narrows the borrow
 it dereferences. Only that shape is rewritten: a deref of anything else has no name to narrow, and reading the subject
 without the `@` would evaluate a different expression rather than the same storage.
@@ -26,7 +26,7 @@ diagnoses, so the call quietly answered with the `else` value. `std::net::ip::Ip
 
 **The narrowed symbol shares the subject's name**, so it hides the subject for the rest of the branch - the point of
 it, but it also means a lookup of that name *from inside the branch* answers with the narrowed one, which has no
-storage of its own until later in the same routine. Stage11 therefore reads the subject's storage from
+storage of its own until later in the same routine. Code generation therefore reads the subject's storage from
 `_CondSymbol->ScopeDefinedIn`, not from the current scope. Getting that wrong crashed code generation whenever two `case`
 blocks in one routine had subjects of the same name - two lines both calling theirs `ip` was enough. Note the crash
 needs the `case`: plain shadowing (`let x = ..` twice, no `case`) has always worked. Test:

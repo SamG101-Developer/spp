@@ -55,7 +55,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorDerefAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorDerefAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -86,11 +86,11 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorDerefAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorDerefAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Get the value underlying the borrow.
-  const auto borrow_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
+  const auto borrow_val = Lhs->CodeGen(sm, meta, ctx);
   SPP_ASSERT(borrow_val != nullptr);
 
   // Load through the pointee's own type, never the borrow

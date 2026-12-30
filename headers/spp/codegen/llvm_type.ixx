@@ -37,8 +37,8 @@ namespace spp::codegen {
 
   /// Ensure the provided type symbol has its LLVM type information registered
   /// all the way down its field types (so that the actual struct size is known
-  /// and DataLayout is valid. This is needed when stage 10 does something that
-  /// is not in scope walk order, or a generic instantiation.
+  /// and DataLayout is valid. This is needed when pre-codegen does something
+  /// that is not in scope walk order, or a generic instantiation.
   SPP_EXP_FUN auto EnsureLlvmTypeComplete(
     TypeSymbol const &type_sym, ScopeManager const &sm,
     LlvmCtx const &ctx) -> void;

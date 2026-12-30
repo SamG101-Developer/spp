@@ -73,7 +73,7 @@ auto spp::asts::StringLiteralAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::StringLiteralAst::Stage11_CodeGen(
+auto spp::asts::StringLiteralAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // Decode the token (which includes its surrounding double quotes) into the
   // raw bytes, resolving escape sequences, and emit either a string or byte
@@ -129,7 +129,7 @@ auto spp::asts::StringLiteralAst::InferType(
         ? ViewU8Type(PosStart())
         : StrViewAt(PosStart()))
       ->WithConvention(MakeUnique<ConventionRefAst>(nullptr));
-    _Type->Stage7_AnalyseSemantics(sm, meta);
+    _Type->Analyse(sm, meta);
   }
   return AstCloneShared(_Type);
 }
@@ -145,7 +145,7 @@ auto spp::asts::StringLiteralAst::InferTypeRef(
 }
 
 auto spp::asts::StringLiteralAst::CppVal() const -> Str {
-  // The literal's actual (escape-resolved) value, which Stage11_CodeGen emits
+  // The literal's actual (escape-resolved) value, which CodeGen emits
   // and equality compares, instead of the raw source text (which would still
   // contain unresolved escapes like "\n" as two characters).
   using spp::utils::strings::DecodeStringLiteral;

@@ -111,14 +111,14 @@ auto spp::asts::TypeStatementAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::TypeStatementAst::Stage1_PreProcess(
+auto spp::asts::TypeStatementAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Pre-process the annotations.
-  Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->Stage1_PreProcess(*this); }
+  Ast::PreProcess(ctx);
+  for (auto const &a : Annotations) { a->PreProcess(*this); }
 }
 
-auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
+auto spp::asts::TypeStatementAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Run top level scope generation for the annotations.
   IMPORT_UTILS;
@@ -151,8 +151,8 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
   _AliasSymbol->Alias->WrittenIn = sm.CurrentScope;
 
-  Ast::Stage2_GenTopLvlScopes(sm, meta);
-  GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
+  Ast::DeclareNames(sm, meta);
+  GnParamGroup->DeclareNames(sm, meta);
 }
 
 auto spp::asts::TypeStatementAst::_Query(
@@ -205,17 +205,18 @@ auto spp::asts::TypeStatementAst::_AnalyseWritten(
   OldType.ResolveAs(TypeAst::WithSourceSpanOf(
     self_type::SubstituteSelf(written, FromPtr(self.get()), *sm.CurrentScope), written));
 
-  // An alias names a type, and a borrow is not one a type can be: it is second class, so it cannot be what a name
-  // stands for any more than it can be an attribute or a variant member. The new type is checked at stage 2, where
-  // nothing is loaded yet; the old type has to wait until here, because it is a type expression to resolve rather
-  // than a name to declare.
+  // An alias names a type, and a borrow is not one a type can be: it is second
+  // class, so it cannot be what a name stands for any more than it can be an
+  // attribute or a variant member. The new type is checked as it is declared,
+  // where nothing is loaded yet; the old type has to wait until here, because
+  // it is a type expression to resolve rather than a name to declare.
   common_errors::RequireNotBorrowed(*OldType.Get(), *this, "type statement old type", sm, false);
 
   // Check the "old type" exists (non-generic).
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.SkipTypeAnalysisGnChecks = true;
-    OldType.Get()->WithoutGns()->Stage7_AnalyseSemantics(sm, meta);
+    OldType.Get()->WithoutGns()->Analyse(sm, meta);
   }
 
   // Recursively discover the actual type being mapped to.
@@ -234,7 +235,7 @@ auto spp::asts::TypeStatementAst::_AnalyseWritten(
 
   if (attach_generics != nullptr and not attach_generics->Params.empty()) {
     GnParamGroup = attach_generics;
-    GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
+    GnParamGroup->DeclareNames(sm, meta);
     _AliasSymbol->Alias->Params = GnParamGroup;
     _AliasSymbol->Alias->IsParamsFromTarget = true;
   }
@@ -255,7 +256,7 @@ auto spp::asts::TypeStatementAst::_AnalyseTarget(
   // Recorded and analysed where its names were written - this statement's scope, not where the target class was
   // found, whose own parameters its spelling could name ("type Mine = Vec[A]" read in "Vec").
   type_resolution::StampTypeParts(*alias.Resolved, *sm.CurrentScope);
-  alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
+  alias.Resolved->Analyse(sm, meta);
 
   // Then flattened by identity: an alias of an alias ("B[X]") keys as the class it ends at ("Vec[T=X]"), which is
   // what every reader of the target expects - the class's own arguments, by its own parameters' names.
@@ -263,7 +264,7 @@ auto spp::asts::TypeStatementAst::_AnalyseTarget(
     if (auto flat = sm.CurrentScope->TypeAstOf(target); flat != nullptr) {
       // As its class's own name is: no written spelling of its own, which errors would show beside it ("aka").
       _AliasSymbol->Alias->Resolved = std::move(flat);
-      alias.Resolved->Stage7_AnalyseSemantics(sm, meta);
+      alias.Resolved->Analyse(sm, meta);
     }
   }
 
@@ -275,18 +276,18 @@ auto spp::asts::TypeStatementAst::_AnalyseTarget(
   _AliasSymbol->LinkTo(*old_sym);
 }
 
-auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
+auto spp::asts::TypeStatementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
-  for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &a : Annotations) { a->Analyse(sm, meta); }
 
   // One in a body is declared where it is reached: a module's or a "sup"
   // block's was before.
   if (_AliasSymbol == nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.Depth = TypeDepth::kNames;
-    Stage2_GenTopLvlScopes(sm, meta);
+    DeclareNames(sm, meta);
     for (auto const &a : Annotations) { a->ApplyBuiltin(*sm.CurrentScope); }
   }
 
@@ -297,10 +298,10 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
   // Its own parameters are analysed here, as a class's are: their
   // defaults and constraints are checked where they are declared.
   // Ones taken from the target are the target's to analyse.
-  if (not _AliasSymbol->Alias->IsParamsFromTarget) { GnParamGroup->Stage7_AnalyseSemantics(sm, meta); }
+  if (not _AliasSymbol->Alias->IsParamsFromTarget) { GnParamGroup->Analyse(sm, meta); }
 
   auto const &resolved = _AliasSymbol->Alias->Resolved;
-  resolved->Stage7_AnalyseSemantics(sm, meta);
+  resolved->Analyse(sm, meta);
 
   _IndexWrittenTarget(sm, meta);
 
@@ -323,7 +324,7 @@ auto spp::asts::TypeStatementAst::_IndexWrittenTarget(
   IMPORT_UTILS;
   if (not lsp::resolution_index::IsEnabled()) { return; }
   try {
-    AstCloneShared(OldType.Written)->Stage7_AnalyseSemantics(sm, meta);
+    AstCloneShared(OldType.Written)->Analyse(sm, meta);
   }
   catch (SemanticError const &) {}
 }

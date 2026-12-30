@@ -5,7 +5,7 @@ updated: 2026-12-01
 ---
 
 `TypeSymbol::Instances` holds every instance `FindOrMakeClsInstance` made, open ones included. A `sup` header written
-over a pattern (`sup [Base, A: Alloc] Single[dyn Base, A]`) makes an open `Dyn[Base]` when stage 5 loads sup scopes,
+over a pattern (`sup [Base, A: Alloc] Single[dyn Base, A]`) makes an open `Dyn[Base]` when the header is worked out,
 in every program that loads the module, used or not. So `Instances.empty()` never answers "is this type used".
 
 **Don't gate analysis on use at all.** `type_members::AnyDynMade` (2026-11-30) skipped every `dyn` check until a

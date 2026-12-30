@@ -20,7 +20,7 @@ and the separate instance ids.
   (`_DeduceMockClsType` does, as the mock's block analyses its types in place).
 - `Clone` copies `Written` for the same reason: an instance's body is cloned from the untouched one, and must not see
   what the template's analysis cached.
-- Use `Analyse`, not `Get()->Stage7_AnalyseSemantics`: an attribute of an instance made early is analysed before
+- Use `Analyse`, not `Get()->Analyse`: an attribute of an instance made early is analysed before
   `Resolve`, when `Get()` is still `Written`.
 - `ResolveAs` keeps an instance's id (pinning `Self` must not lose it); `Instantiate` sets it.
 

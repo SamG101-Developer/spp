@@ -70,7 +70,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
+auto spp::asts::UnaryExpressionOperatorAsyncAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -81,7 +81,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Stage7_AnalyseSemantics(
   // comes before it being no call.
   auto inner_call = AstClone(Operand);
   if (not IsFuncCall(*inner_call)) {
-    inner_call->Stage7_AnalyseSemantics(sm, meta);
+    inner_call->Analyse(sm, meta);
     common_errors::RequirePrimary(*inner_call, sm);
     Raise<SppAsyncTargetNotFunctionCallError>(ERR_ARGS(*TokAsync, *inner_call));
   }
@@ -128,7 +128,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
   const auto bind = [&](StatementAst &let) {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    let.Stage7_AnalyseSemantics(sm, meta);
+    let.Analyse(sm, meta);
     // Shown as the value written: the "let" is generated.
     RaiseIf<SppUnreachableCodeError>(
       let.Diverges(sm, meta), ERR_ARGS(*let.As<LetStatementInitializedAst>()->Val, *call));
@@ -142,11 +142,11 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
   {
     auto scope_name = ScopeBlockName::FromParts("async-operand", {}, typed_call.PosStart());
     const auto _scope_guard = sm.Open(std::move(scope_name), *this);
-    typed_call.Stage7_AnalyseSemantics(sm, meta);
+    typed_call.Analyse(sm, meta);
     common_errors::RequirePrimary(typed_call, sm);
   }
   const auto fut_type = generate::common_types::FutureType(spawn.Pos, typed_call.InferType(sm, meta));
-  fut_type->Stage7_AnalyseSemantics(sm, meta);
+  fut_type->Analyse(sm, meta);
 
   // The callee is captured the way the call uses it. A receiver that
   // moves out of a variable joins the locals, as the first of them.
@@ -163,7 +163,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
 
   // Analysed here so that codegen has a fully resolved call to emit.
   auto future = spawn.Build(*this, fut_type, std::move(call), meta);
-  future->Stage7_AnalyseSemantics(sm, meta);
+  future->Analyse(sm, meta);
   return future;
 }
 

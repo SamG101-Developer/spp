@@ -65,33 +65,33 @@ auto spp::asts::UseStatementVariableAst::HeldAnnotations() -> Vec<Unique<Annotat
   return _Conversion != nullptr ? _Conversion->Annotations : Annotations;
 }
 
-auto spp::asts::UseStatementVariableAst::Stage1_PreProcess(
+auto spp::asts::UseStatementVariableAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Pre-process the annotations.
-  Ast::Stage1_PreProcess(ctx);
+  Ast::PreProcess(ctx);
   for (auto const &a : Annotations) { a->SetAstCtx(*this); }
 }
 
-auto spp::asts::UseStatementVariableAst::Stage2_GenTopLvlScopes(
+auto spp::asts::UseStatementVariableAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Create the conversion.
   auto identifier = AstCloneShared(OldVar->ExprParts().back());
   _Conversion = MakeUnique<CmpStatementAst>(
     std::move(Annotations), nullptr, std::move(identifier), nullptr, nullptr, nullptr, AstClone(OldVar));
   _Conversion->MarkFromUseStatement();
-  _Conversion->Stage2_GenTopLvlScopes(sm, meta);
+  _Conversion->DeclareNames(sm, meta);
 }
 
-auto spp::asts::UseStatementVariableAst::Stage7_AnalyseSemantics(
+auto spp::asts::UseStatementVariableAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse semantics for the conversion AST.
-  _Conversion->Stage7_AnalyseSemantics(sm, meta);
+  _Conversion->Analyse(sm, meta);
 }
 
-auto spp::asts::UseStatementVariableAst::Stage8_CheckMemory(
+auto spp::asts::UseStatementVariableAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check memory for the conversion AST.
-  _Conversion->Stage8_CheckMemory(sm, meta);
+  _Conversion->CheckMemory(sm, meta);
 }
 
 SPP_MOD_END

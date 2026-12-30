@@ -132,7 +132,7 @@ auto spp::asts::WrittenBindings(
   // instance with its defaults ("Str[GlobalAlloc]").
   const auto args = analyse::utils::generic_inference::NamedGnArgs(
     *written, *params, FromPtr(cls_sym.LinkedScope), init_type, sm, meta);
-  args->Stage7_AnalyseSemantics(sm, meta);
+  args->Analyse(sm, meta);
   return BindArgs(*params, args->Args, *sm.CurrentScope);
 }
 
@@ -236,11 +236,11 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::AnalyseArgs(
       }
       else if (expected.has_value()) { meta.AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
     }
-    arg->Stage7_AnalyseSemantics(sm, meta);
+    arg->Analyse(sm, meta);
   }
 }
 
-auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -348,7 +348,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
     // so a raised error leaves this one where it was.
     if (val_scope != nullptr) {
       auto tm = sm.NewManagerAt(FromPtr(val_scope));
-      WRAP_ERROR(val->Stage7_AnalyseSemantics(tm, meta));
+      WRAP_ERROR(val->Analyse(tm, meta));
     }
 
     // Add the compiler generated argument.
@@ -365,10 +365,10 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::ObjectInitializerArgumentGroupAst::Stage8_CheckMemory(
+auto spp::asts::ObjectInitializerArgumentGroupAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the arguments.
-  for (auto const &arg : Args) { arg->Stage8_CheckMemory(sm, meta); }
+  for (auto const &arg : Args) { arg->CheckMemory(sm, meta); }
 }
 
 auto spp::asts::ObjectInitializerArgumentGroupAst::GetAutoFillArg() -> ObjectInitializerArgumentShorthandAst* {

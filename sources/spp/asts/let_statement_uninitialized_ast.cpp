@@ -74,7 +74,7 @@ auto spp::asts::LetStatementUninitializedAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::LetStatementUninitializedAst::Stage7_AnalyseSemantics(
+auto spp::asts::LetStatementUninitializedAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -91,10 +91,10 @@ auto spp::asts::LetStatementUninitializedAst::Stage7_AnalyseSemantics(
   meta.LetStatementValue = mock_init.get();
   meta.LetStatementExplicitType = type;
   meta.LetStatementFromUninitialized = true;
-  Var->Stage7_AnalyseSemantics(sm, meta);
+  Var->Analyse(sm, meta);
 }
 
-auto spp::asts::LetStatementUninitializedAst::Stage8_CheckMemory(
+auto spp::asts::LetStatementUninitializedAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -102,7 +102,7 @@ auto spp::asts::LetStatementUninitializedAst::Stage8_CheckMemory(
   const auto _meta_guard = MetaGuard(meta);
   meta.LetStatementValue = nullptr;
   meta.LetStatementFromUninitialized = true;
-  Var->Stage8_CheckMemory(sm, meta);
+  Var->CheckMemory(sm, meta);
 
   // Mark all the parts as uninitialized, and never given a
   // value (a loop body's second time round declares them
@@ -115,10 +115,10 @@ auto spp::asts::LetStatementUninitializedAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::LetStatementUninitializedAst::Stage11_CodeGen(
+auto spp::asts::LetStatementUninitializedAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // The variable gets its storage, of its declared type, and no value.
-  Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{});
+  Var->CodeGen(sm, meta, ctx, LocalInit{});
   return nullptr;
 }
 

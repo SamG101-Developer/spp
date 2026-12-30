@@ -80,7 +80,7 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorIndexAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorIndexAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 

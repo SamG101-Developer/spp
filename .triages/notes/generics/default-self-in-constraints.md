@@ -16,7 +16,7 @@ function's constraint were unaffected. Fixed 2026-12-22 in two places:
 
 **Still open:** a `Self` written in a sup constraint means the block's type, but it is keyed open like a default's, so
 `sup [T: Like[Self]] Box[T]` reads `S32: Like[S32]` (red test
-`DISABLED_test_valid_sup_constraint_with_a_written_self_is_the_enclosing_type`). Substituting it at stage 4
+`DISABLED_test_valid_sup_constraint_with_a_written_self_is_the_enclosing_type`). Substituting it where a constraint is resolved
 (`GenericParameterTypeConstraintsAst`, `self_type::SubstituteSelf`) made every compile of std E109 on `Ord[Rhs=Self]`,
 cause not found. Binding `Self` (parameter 0) to the checked type in `TypeBindingsMeetConstraints` broke `Range`
 (`Ord`/`AddAssign` defaults); it is not needed with the fallback fixed.

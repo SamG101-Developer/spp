@@ -109,7 +109,7 @@ auto spp::asts::LoopIterableExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::LoopIterableExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
 
@@ -124,7 +124,7 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
   // generator's type is read off its value.
   // Translated: "let $_iter = <iterable>".
   auto iterable_let = MakeLet(iterable_name, AstClone(Iterable), true);
-  iterable_let->Stage7_AnalyseSemantics(sm, meta);
+  iterable_let->Analyse(sm, meta);
 
   // Grab the generator's inner type.
   auto &iterable = *iterable_let->Val;
@@ -209,12 +209,12 @@ auto spp::asts::LoopIterableExpressionAst::Stage7_AnalyseSemantics(
 
   // Analyse the rest of it. The loop drops the iterator, the first
   // of the "let"s, on every way out of it.
-  flag_let->Stage7_AnalyseSemantics(sm, meta);
+  flag_let->Analyse(sm, meta);
   auto first = Vec<Shared<LetStatementInitializedAst>>();
   first.emplace_back(std::move(iterable_let));
   first.emplace_back(std::move(flag_let));
   meta.Facts->Lower(*this, {loop_new, std::move(first)});
-  loop_new->Stage7_AnalyseSemantics(sm, meta);
+  loop_new->Analyse(sm, meta);
 }
 
 auto spp::asts::LoopIterableExpressionAst::InferType(

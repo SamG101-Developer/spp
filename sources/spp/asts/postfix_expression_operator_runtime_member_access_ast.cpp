@@ -126,7 +126,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::ToString() cons
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -202,7 +202,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
     if (fwd_call != nullptr) {
       auto access = Shared<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(
         std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name)));
-      access->Stage7_AnalyseSemantics(sm, meta);
+      access->Analyse(sm, meta);
       meta.Facts->Lower(*this, {std::move(access)});
       return;
     }
@@ -246,7 +246,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
@@ -254,7 +254,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen
   // value, so the lowered ast generates it: the forwarding call
   // it is applied to produces the borrow that is then indexed
   // into.
-  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return lowered->Node->Stage11_CodeGen(sm, meta, ctx); }
+  if (const auto lowered = meta.Facts->Lowered.Find(*this)) { return lowered->Node->CodeGen(sm, meta, ctx); }
 
   // The value held in the field. Fields are never borrows (the second class borrow rules forbid storing one), so the
   // field's own lowered type is always the type held in the slot.
@@ -294,7 +294,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   const auto llvm_type = lhs_ref.Symbol->LlvmInfo->LlvmType;
   SPP_ASSERT(llvm_type != nullptr);
   const auto temp = codegen::LlvmEntryAlloca(llvm_type, "temp.member_access.lhs", ctx);
-  ctx.Builder.CreateStore(Lhs->Stage11_CodeGen(sm, meta, ctx), temp);
+  ctx.Builder.CreateStore(Lhs->CodeGen(sm, meta, ctx), temp);
   if (const auto rest = meta.Facts->ReceiverRests.Find(*this); rest.has_value()) {
     codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *rest, ctx);
   }

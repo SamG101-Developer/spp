@@ -796,7 +796,7 @@ SPP_MOD_END
 auto spp::analyse::utils::drop_utils::ForgetIterationBindings(
   Scope const &loop_scope) -> void {
   // A state no longer in the flow is read from the symbol again,
-  // as Stage 7 left it: as the first iteration reads it.
+  // as analysis left it: as the first iteration reads it.
   auto *const flow = memory_state::FlowOf(loop_scope);
   if (flow == nullptr) { return; }
   for (auto const &sym : loop_scope.LetBindings) { flow->States.erase(sym.get()); }
@@ -843,7 +843,7 @@ auto spp::analyse::utils::drop_utils::OwnedUpToLoop(
     meta.Facts->HeldParts.Set(*part.Value, *part.Type);
   }
 
-  // Read only: stage 8 walks statements in order rather than
+  // Read only: the memory check walks statements in order rather than
   // following branches, so the walk on past this statement must
   // find the state as it was.
   auto loops_seen = 0uz;

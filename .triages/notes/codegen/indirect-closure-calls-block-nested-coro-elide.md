@@ -15,7 +15,7 @@ instantiation of `map`/`filter` (distinct hashes on `F={closure}`).
 
 **Fixed 2026-12-14:** `codegen::DirectClosureCalls` (`llvm_fn`), run on the linked module before CFI and the optimiser,
 turns each call through a closure-typed value into a direct call. Both sides carry `!spp.closure` naming the
-`$closure` type (`StampClosureFn` in `ClosureExpressionAst::Stage11_CodeGen`, `StampClosureCall` on the `_Indirect`
+`$closure` type (`StampClosureFn` in `ClosureExpressionAst::CodeGen`, `StampClosureCall` on the `_Indirect`
 call). It runs after linking because the generic instance is often emitted in another module than the closure. A
 closure type with two functions (emitted twice), or a type mismatch, stays indirect. **This is sound only because a
 closure's type accepts only itself** (`AssignableCore`, `t.Symbol->IsMock()`). Before that rule,

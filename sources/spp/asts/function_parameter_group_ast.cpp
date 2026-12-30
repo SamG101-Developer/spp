@@ -75,7 +75,7 @@ auto spp::asts::FunctionParameterGroupAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::FunctionParameterGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -113,16 +113,16 @@ auto spp::asts::FunctionParameterGroupAst::Stage7_AnalyseSemantics(
       unordered_params[0].first, *unordered_params[0].second));
 
   // Analyse the parameters.
-  for (auto const &param : Params) { param->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &param : Params) { param->Analyse(sm, meta); }
 }
 
-auto spp::asts::FunctionParameterGroupAst::Stage8_CheckMemory(
+auto spp::asts::FunctionParameterGroupAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check each parameter's memory.
-  for (auto const &param : Params) { param->Stage8_CheckMemory(sm, meta); }
+  for (auto const &param : Params) { param->CheckMemory(sm, meta); }
 }
 
-auto spp::asts::FunctionParameterGroupAst::Stage11_CodeGen(
+auto spp::asts::FunctionParameterGroupAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   CodeGenParams(sm, meta, ctx, 0);
   return nullptr;
@@ -135,7 +135,7 @@ auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
   for (auto const &param : Params) {
     SPP_ASSERT(arg_index < llvm_fn->arg_size());
     // The parameter's binding holds its argument: the value is external, so there is nothing to generate for it.
-    param->Var->Stage11_CodeGen(
+    param->Var->CodeGen(
       sm, meta, ctx, LocalInit{.Precomputed = llvm_fn->getArg(arg_index)});
     ++arg_index;
   }
@@ -143,7 +143,7 @@ auto spp::asts::FunctionParameterGroupAst::CodeGenParams(
   // A stripped "Void" parameter ("RemoveVoidParams") has no argument: its binding holds the one "Void" value, so it
   // has a slot like any other parameter (an intrinsic reads one by its slot).
   for (auto const &param : _VoidParams) {
-    param->Var->Stage11_CodeGen(sm, meta, ctx, LocalInit{.Precomputed = codegen::VoidStructValue(ctx)});
+    param->Var->CodeGen(sm, meta, ctx, LocalInit{.Precomputed = codegen::VoidStructValue(ctx)});
   }
 }
 

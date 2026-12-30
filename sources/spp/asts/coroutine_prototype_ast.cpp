@@ -148,7 +148,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitBody(
     *meta.LlvmGenerator, [&] { codegen::EmitSuspendDestroy(meta.Facts->OwnedAtStart, *this, sm, meta, ctx); }, ctx);
 
   // An abstract coroutine has no body to run.
-  if (not AbstractAnnotation) { Impl->Stage11_CodeGen(sm, meta, ctx); }
+  if (not AbstractAnnotation) { Impl->CodeGen(sm, meta, ctx); }
 }
 
 auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(

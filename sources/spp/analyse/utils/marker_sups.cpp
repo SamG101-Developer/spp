@@ -433,7 +433,7 @@ auto spp::analyse::utils::marker_sups::BuildFwdCall(
     std::move(member_access), std::move(func_call));
 
   // Analyse the built call, so that it can be inferred from and generated like any other analysed expression.
-  fwd_call->Stage7_AnalyseSemantics(sm, meta);
+  fwd_call->Analyse(sm, meta);
   return fwd_call;
 }
 

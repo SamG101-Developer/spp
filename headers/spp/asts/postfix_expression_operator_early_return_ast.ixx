@@ -41,9 +41,9 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorEarlyReturnAst final : Po
   /// In a coroutine, the "ret" is a "gen" of the residual, then a
   /// bare "ret". The operand is read three times, so one that is no
   /// place is evaluated once, into "$try".
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto InferTypeRef(
     ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;

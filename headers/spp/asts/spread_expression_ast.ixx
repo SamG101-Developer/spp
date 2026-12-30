@@ -36,13 +36,13 @@ SPP_EXP_CLS struct spp::asts::SpreadExpressionAst final : ExpressionAst {
 
   ~SpreadExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
     codegen::LlvmCtx &ctx) -> llvm::Value* override;
 

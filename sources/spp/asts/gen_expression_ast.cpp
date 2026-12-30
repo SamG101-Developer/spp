@@ -92,7 +92,7 @@ auto spp::asts::GenExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using generate::common_types::GenType;
@@ -128,7 +128,7 @@ auto spp::asts::GenExpressionAst::Stage7_AnalyseSemantics(
     else {
       meta.ClearAssignmentTarget();
     }
-    Expr->Stage7_AnalyseSemantics(sm, meta);
+    Expr->Analyse(sm, meta);
 
     common_errors::RequirePrimary(*Expr, sm);
 
@@ -201,7 +201,7 @@ auto spp::asts::GenExpressionAst::ResolveYield(
   }
 }
 
-auto spp::asts::GenExpressionAst::Stage8_CheckMemory(
+auto spp::asts::GenExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -218,7 +218,7 @@ auto spp::asts::GenExpressionAst::Stage8_CheckMemory(
 
   // Ensure the argument isn't moved or partially moved
   // (for all conventions)
-  Expr->Stage8_CheckMemory(sm, meta);
+  Expr->CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
     *Expr, *TokGen, sm, meta, mem_utils::kRead);
 
@@ -249,7 +249,7 @@ auto spp::asts::GenExpressionAst::Diverges(
   return meta.EnclosingFnFlavour != nullptr and meta.EnclosingFnKind == meta::FnKind::kOnce;
 }
 
-auto spp::asts::GenExpressionAst::Stage11_CodeGen(
+auto spp::asts::GenExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Store the yielded value into the generator's yield slot, suspend, and
@@ -257,7 +257,7 @@ auto spp::asts::GenExpressionAst::Stage11_CodeGen(
   // A borrow ("gen &x") yields the address of what it borrows.
   auto llvm_yield_val = Expr == nullptr ? nullptr
     : Conv != nullptr ? codegen::LlvmAddrOf(*Expr, sm, meta, ctx)
-    : Expr->Stage11_CodeGen(sm, meta, ctx);
+    : Expr->CodeGen(sm, meta, ctx);
 
   // A yielded value is coerced into the yield type as "ret" and
   // "let" coerce theirs: a member into a variant ("gen None()"

@@ -14,7 +14,7 @@ use(spp::asts, struct LetStatementInitializedAst);
 use(spp::asts, struct TokenAst);
 
 /// Base class for the destructuring "let" patterns (tuple, array,
-/// object). Each is lowered at stage 7 into one "let" per element
+/// object). Each is lowered in analysis into one "let" per element
 /// over the value, bound once to a hidden temporary unless it is
 /// a place; every later stage walks those "let"s.
 SPP_EXP_CLS struct spp::asts::LocalVariableDestructureAst : LocalVariableAst {
@@ -39,10 +39,10 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureAst : LocalVariableAst {
   /// or one made only of skips, is a shape test and takes nothing.
   SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void override;
 
   auto QueryCompTime(

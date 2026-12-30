@@ -22,7 +22,7 @@ Instructions that survive inlining (inline asm, `llvm.assume`, `unreachable`) ar
 **Why:** Rust hit the same; its `likely` now leans on `cold_path`, handled in rustc's own codegen before LLVM.
 
 **How to apply:** `std::hints::likely`/`unlikely` are the model: `LoweredFnImpl::CallSiteImpl` (`builtins.cpp`,
-`fn_impls::StdHintsExpect`) lowers a direct call in place, in `PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen`;
+`fn_impls::StdHintsExpect`) lowers a direct call in place, in `PostfixExpressionOperatorFunctionCallAst::CodeGen`;
 the wrapper (`StdHintsBranch`) only passes the value through, for indirect calls. A new branch hint goes the same way,
 and a new construct that branches on a user condition must branch in the block the condition ends in.
 `tests/codegen/check-branch-hints.sh` checks the weights survive to `lto.ll`.

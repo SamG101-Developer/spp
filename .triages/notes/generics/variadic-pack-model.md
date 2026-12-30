@@ -34,7 +34,7 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
 - **In a template** a function pack is reasoned about as an open tuple: `..b: Ts` is `Tup[Ts]`; one of a single element
   type gets a hidden pack (`VariadicPackOf<xs>`, `packs::DeclareHiddenPack`), deriving from the element. An open tuple
   is a `Tup` whose list ends in an unbound pack (`IsOpenTuple`, reading `SplicedArgsOf`). A comp pack there (`cmp ..ns:
-  Bool`) is declared the same way, at the parameter's stage 7 (`GenericParameterAst`): typed `Tup[CompPackOfns]` with
+  Bool`) is declared the same way, at the parameter's analysis (`GenericParameterAst`): typed `Tup[CompPackOfns]` with
   `PackInfo{Element}`, so spreads, `ns.0`, forwards and folds take the function pack's path, and used whole it is E123
   as a function pack is (D5 superseded 2026-11-05; `(..ns)` is its tuple). Named alone as a comp generic argument it is
   forwarded (`AnalyseCompExpr` allows the pack whole there). A forward as a comp argument (`A[ns]`) is checked by the

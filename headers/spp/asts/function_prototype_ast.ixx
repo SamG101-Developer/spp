@@ -135,17 +135,17 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   ~FunctionPrototypeAst() override;
 
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
+  auto PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The linkage name an "!ffi" function is declared under:
   /// the "symbol" argument of its annotation, which is the
@@ -166,7 +166,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 
   /// The llvm context of the module this prototype was written
   /// in, which is the one module its definition may be emitted
-  /// into. Stamped on during Stage10, whose walk visits every
+  /// into. Stamped on during pre-codegen, whose walk visits every
   /// module with that module's own context.
   ///
   /// An instantiation minted after that walk carries no stamp
@@ -177,7 +177,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// first needed halfway through some other module's code
   /// generation would have its "llvm::Function" created in
   /// that module, making whichever caller got there first the
-  /// accidental owner of the definition. Null if Stage10 has
+  /// accidental owner of the definition. Null if pre-codegen has
   /// not run yet.
   SPP_ATTR_NODISCARD auto OwnerCtx() const -> LlvmCtx*;
 
@@ -204,11 +204,11 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   auto AnalyseInstance(
     analyse::scopes::FnInstance &made, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
-  /// Analyse this prototype now, if stage 7 has not reached it
-  /// yet: a comp-time fold run in stage 7 ("[x; f()]", "A[f()]")
-  /// resolves the callee's body, which only holds what stage 7
+  /// Analyse this prototype now, if analysis has not reached it
+  /// yet: a comp-time fold run in analysis ("[x; f()]", "A[f()]")
+  /// resolves the callee's body, which only holds what analysis
   /// desugars ("1 + 2" as "1.add(2)") once it has been analysed.
-  /// Stage 7 finds it done on reaching it. One still being
+  /// Analysis finds it done on reaching it. One still being
   /// analysed (a body folding a call to itself) cannot be
   /// resolved, so "site" is raised as non-constant.
   auto QueryBody(
@@ -240,7 +240,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// put in.
   auto SettleSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Check the parameters' defaults now, if this function's stage 7 has not
+  /// Check the parameters' defaults now, if this function's analysis has not
   /// reached them: a call that can leave one out ("site") analyses a copy, and
   /// a bad one is an error where it is written, not of the call. Nothing for
   /// ones being checked now, or before values can be read.
@@ -250,7 +250,7 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// The prototype this is an instance of, or itself.
   SPP_ATTR_NODISCARD auto Template() const -> FunctionPrototypeAst*;
 
-  /// The facts of its body, once stage 7 has run
+  /// The facts of its body, once analysis has run
   /// ("CompilerMetaData::Facts").
   SPP_ATTR_NODISCARD auto Facts() const -> BodyFacts*;
 
@@ -283,7 +283,8 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   SPP_ATTR_NODISCARD virtual auto CloneSignature() const -> Unique<FunctionPrototypeAst> = 0;
 
 protected:
-  /// Stage 7 of the signature, in the function's scope: the parameters, return type and generic parameters.
+  /// Analysis of the signature, in the function's scope: the parameters, return
+  /// type and generic parameters.
   auto _AnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The "$" mock block around it; null for one made to call a value through.
@@ -294,8 +295,9 @@ protected:
 
   virtual auto _AfterBody(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// What a kind of function emits before its parameters, its body, and after the body, in stage 11; the defaults
-  /// are a subroutine's (nothing; the implementation; the end's drops and a terminator).
+  /// What a kind of function emits before its parameters, its body, and after
+  /// the body, in code generation; the defaults are a subroutine's (nothing;
+  /// the implementation; the end's drops and a terminator).
   virtual auto _EmitPrologue(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   virtual auto _EmitBody(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
@@ -303,8 +305,10 @@ protected:
   virtual auto _EmitEpilogue(
     llvm::BasicBlock &entry_bb, ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
-  /// Make this the function "meta" is in ("CompilerMetaData::EnterFn"), for its body in stages 7, 8 and 11. "sm" is in
-  /// its scope. The return type in it has "Self" read as the enclosing type, so nothing in the body does that again.
+  /// Make this the function "meta" is in ("CompilerMetaData::EnterFn"), for its
+  /// body in analysis, the memory check and code generation. "sm" is in its
+  /// scope. The return type in it has "Self" read as the enclosing type, so
+  /// nothing in the body does that again.
   auto _EnterBody(ScopeManager &sm, CompilerMetaData &meta) const -> void;
 
   /// The memory check of the parameters, the body, and the body's end (unless nothing written in
@@ -321,8 +325,10 @@ protected:
   /// which is compiled for each type it is called on ("overload_resolution::PinSelfToReceiver"). Asked in its scope.
   SPP_ATTR_NODISCARD auto _CanHaveInstances(Scope const &scope) const -> bool;
 
-  /// The body as written, which each instantiation is a copy of: kept as stage 7 is about to analyse "Impl", where
-  /// there can be any ("_CanHaveInstances"). Null otherwise, and for a builtin, whose body is not written in S++.
+  /// The body as written, which each instantiation is a copy of: kept as
+  /// analysis is about to analyse "Impl", where there can be any
+  /// ("_CanHaveInstances"). Null otherwise, and for a builtin, whose body is
+  /// not written in S++.
   Unique<FunctionImplementationAst> _WrittenImpl;
 
   /// On an instantiation, its own record; null on anything else.
@@ -337,7 +343,7 @@ protected:
 
   auto _AnalyseTypes(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Stage 7's part, "_AnalyseBody". An instantiation is analysed on its own
+  /// The body's analysis, "_AnalyseBody". An instantiation is analysed on its own
   /// clone, so it is not copied.
   analyse::utils::on_demand::DeclPart _BodyPart;
 
@@ -394,7 +400,7 @@ protected:
   /// Emit the body of every instantiation registered against
   /// this prototype into "ctx", the module owning this
   /// prototype - the walk that reached it came from there.
-  /// Both exits from "Stage11_CodeGen" run this, because a
+  /// Both exits from "CodeGen" run this, because a
   /// template emits nothing of its own but is exactly where
   /// the instantiations that do are registered.
   auto _CodeGenInstances(

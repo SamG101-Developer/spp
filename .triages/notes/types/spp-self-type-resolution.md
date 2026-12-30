@@ -1,11 +1,11 @@
 ---
 name: spp-self-type-resolution
-description: "Self is registered in stage 2 (class) or by the header (sup), and substituted per written-type position; why it cannot be centralised in FqName"
+description: "Self is registered in `DeclareNames` (class) or by the header (sup), and substituted per written-type position; why it cannot be centralised in FqName"
 updated: 2026-12-30
 ---
 
 `Self` is a real `TypeSymbol` registered into the class or superimposition scope, linked to the scope of the type the
-block belongs to (`self_type::AddSelfTypeSymbol`). A class registers its own at the end of its stage 2; a `sup` block's
+block belongs to (`self_type::AddSelfTypeSymbol`). A class registers its own at the end of its `DeclareNames`; a `sup` block's
 is registered by its header (`sup_blocks::LoadTarget`), against the resolved name. Before the header there is none, so an
 alias in a block (`type Mine = Self`) reads `Self` as the block's name as written (`TypeStatementAst::_AnalyseWritten`).
 
@@ -19,31 +19,31 @@ alias in a block (`type Mine = Self`) reads `Self` as the block's name as writte
 - The reason is that what `Self` means depends on the scope the type was **written** in, while `FqName()` is a property
   of a symbol read from anywhere. A generic parameter default is the sharpest case: `sup Bool ext Eq` needs `Rhs=Self`
   to become `Bool`, so the default's `Self` is bound where the generics are bound, not where it is written.
-- `Stage4_QualifyTypes` is not a hook either: it descends and syncs visibility, and a `TypeAst` cannot replace itself -
-  the owner holds the field, so a stage-4 pass would be the same 14 sites in a different stage.
+- A pass of its own is not a hook either: a `TypeAst` cannot replace itself - the owner holds the field, so it would be
+  the same 14 sites in a different place.
 
 `SubstituteSelfType` (no analysis) is split out of `ResolveAndSubstituteSelfType` for callers that run before a type
 can be analysed - the alias target is the one that needs it. Substituting in `TypeStatementAst::_AnalyseWritten` is
-what fixes aliases; the type statement's own stage 7 is **too late**, because the bodies naming the alias are analysed
+what fixes aliases; the type statement's own analysis is **too late**, because the bodies naming the alias are analysed
 in the same stage and reach it first.
 
 **Substitute where a written type is first analysed, not where you expect.** Two positions were resolving "Self"
 too late, and both were found by writing `Vec[Self]` rather than a bare `Self`:
 
-- A **class attribute**: `ClassAttributeAst::Stage5_LoadSupScopes` analyses the type, not stage 7. Leaving "Self" in
+- A **class attribute**: `ClassPrototypeAst::_AnalyseFields` works the type out, before the class's own analysis. Leaving "Self" in
   meant `Vec[Self]` was monomorphised with "Self" itself as the argument, and every scope that instantiation reached
   re-resolved it against its own type - the attribute's type grew into `RawBuf[RawBuf[..]]` until the stack ran out
-  (`_Depth` in the meta history is the tell). Substituting in stage 5 fixes it. A **bare** "Self" is still left
-  standing there: an attribute of the type being declared has no size, and stage 7 reports that.
+  (`_Depth` in the meta history is the tell). Substituting there fixes it. A **bare** "Self" is still left
+  standing there: an attribute of the type being declared has no size, and analysis reports that.
 - A **function parameter**: the signature deliberately keeps "Self", so an abstract method's means the implementing
   type; it is decided per call in `ValidateArgsMatchParams`. That code handled a bare "Self" only, so `Vec[Self]` was
   matched as the literal `Vec[T=Self]` and every argument mismatched. It now picks what "Self" stands for (owner vs
   call-site receiver, the forwarding logic behind the `Str == Str` bug) and substitutes every part naming it, via
   `SubstituteSelfTypeWith`.
 
-**Since 2026-09-14 the per-site sequence is one helper**, `type_resolution::FindWrittenTypeSymbol(written, sm, meta, SelfPolicy)`: substitute "Self" (no analysis) → Stage7 on the result, with `AllowAbstractType` only if something was substituted → symbol `FqName()` → the written convention → `WithSourceSpanOf(written)`. It analyses a clone, so the written node stays as written (that is what makes "Vec[Self] (aka ...)" print). Used by both lets, cmp, case pattern, let destructure, comp generic param, closure return, postfix type lhs, class attribute (`kKeep` for a bare "Self"), and function parameter/return (`kKeep`, decided per call). Deliberately not used: the object initializer (substitutes only - the helper would allow `Self()` on an abstract class), generic arguments (the InnerScope rule), sup headers (`FqName(true)`), type statement's `_AnalyseWritten`.
+**Since 2026-09-14 the per-site sequence is one helper**, `type_resolution::FindWrittenTypeSymbol(written, sm, meta, SelfPolicy)`: substitute "Self" (no analysis) → `Analyse` on the result, with `AllowAbstractType` only if something was substituted → symbol `FqName()` → the written convention → `WithSourceSpanOf(written)`. It analyses a clone, so the written node stays as written (that is what makes "Vec[Self] (aka ...)" print). Used by both lets, cmp, case pattern, let destructure, comp generic param, closure return, postfix type lhs, class attribute (`kKeep` for a bare "Self"), and function parameter/return (`kKeep`, decided per call). Deliberately not used: the object initializer (substitutes only - the helper would allow `Self()` on an abstract class), generic arguments (the InnerScope rule), sup headers (`FqName(true)`), type statement's `_AnalyseWritten`.
 
-A call's argument coercion (`PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen`) substitutes "Self" with the owner from the overload scope, matching `_IsPureGn`'s signature; without it "x: Self or S32" widened into `Var[Self, S32]` and LLVM rejected the call.
+A call's argument coercion (`PostfixExpressionOperatorFunctionCallAst::CodeGen`) substitutes "Self" with the owner from the overload scope, matching `_IsPureGn`'s signature; without it "x: Self or S32" widened into `Var[Self, S32]` and LLVM rejected the call.
 
 Positions still broken (red in `test_msc_self_type_positions_generic.cpp`, each with a Todo): `type X = Self`/`Vec[Self]` in a generic sup (E72, double substitution). The generic-class destructure, comp-param and closure failures there are not "Self" bugs - the same code with `Box[T]` fails identically.
 

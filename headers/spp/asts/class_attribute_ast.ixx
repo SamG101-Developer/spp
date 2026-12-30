@@ -53,9 +53,9 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
 
   ~ClassAttributeAst() override;
 
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Resolve the type where it is written, as part of the class's fields
   /// ("ClassPrototypeAst::QueryFields").
@@ -65,9 +65,9 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   /// instance's needs ("monomorphization::ReadFields").
   auto ReadType(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:
   /// "DefaultVal", checked where it is declared.

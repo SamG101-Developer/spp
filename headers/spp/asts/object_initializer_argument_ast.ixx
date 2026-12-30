@@ -31,7 +31,7 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentAst : Ast, mixins::TypeIn
   bool IsCompilerGenerated = false;
 
   /// Which attribute the argument fills, as its position in
-  /// "type_members::GetAllAttrs", set in stage 7 (a written one by
+  /// "type_members::GetAllAttrs", set in analysis (a written one by
   /// its name, a generated one as it is made) and what codegen
   /// places it by. A name may be shared, by attributes two base
   /// classes each declare ("B.a", "C.a"): each base's is filled,
@@ -44,9 +44,9 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentAst : Ast, mixins::TypeIn
 
   ~ObjectInitializerArgumentAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;

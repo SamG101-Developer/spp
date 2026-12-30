@@ -183,7 +183,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 // Todo: Commented out - this crashes the compiler rather than failing.
-//  segfaults on a null TypeSymbol in LetStatementUninitializedAst::Stage7_AnalyseSemantics - a nested associated type
+//  segfaults on a null TypeSymbol in LetStatementUninitializedAst::Analyse - a nested associated type
 //  reached through several levels of generic "type" aliases.
 // SPP_TEST_SHOULD_PASS_SEMANTIC(
 //     TestTypeAst,

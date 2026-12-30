@@ -71,7 +71,7 @@ auto spp::asts::FunctionCallArgumentAst::IsSpread() const -> bool {
   return pos != nullptr and pos->TokUnpack != nullptr;
 }
 
-auto spp::asts::FunctionCallArgumentAst::Stage7_AnalyseSemantics(
+auto spp::asts::FunctionCallArgumentAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -80,21 +80,21 @@ auto spp::asts::FunctionCallArgumentAst::Stage7_AnalyseSemantics(
   const auto spreads = IsSpread();
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
     meta.AllowPackWhole, (spreads or meta.AllowPackWhole) and Val->To<IdentifierAst>() != nullptr);
-  Val->Stage7_AnalyseSemantics(sm, meta);
+  Val->Analyse(sm, meta);
   common_errors::RequirePrimary(*Val, sm);
 }
 
-auto spp::asts::FunctionCallArgumentAst::Stage8_CheckMemory(
+auto spp::asts::FunctionCallArgumentAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory status of the value expression.
-  Val->Stage8_CheckMemory(sm, meta);
+  Val->CheckMemory(sm, meta);
 }
 
-auto spp::asts::FunctionCallArgumentAst::Stage11_CodeGen(
+auto spp::asts::FunctionCallArgumentAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // An argument passed by value is generated as a value; a borrowed one lowers to the address of what it borrows.
   const auto _target_guard = WithoutCallersTarget(meta);
-  if (Conv == nullptr) { return Val->Stage11_CodeGen(sm, meta, ctx); }
+  if (Conv == nullptr) { return Val->CodeGen(sm, meta, ctx); }
   const auto addr = codegen::LlvmAddrOf(*Val, sm, meta, ctx);
   if (meta.Facts->BorrowedTemporaries.Has(*this)) {
     codegen::PushTemporary(addr, Val->InferTypeRef(sm, meta).WithoutConvention(), {}, ctx);

@@ -81,11 +81,11 @@ auto spp::codegen::LlvmTypeOfSymbol(
   }
 
   // Otherwise lower it now if nothing has yet, or finish it if it is still the
-  // empty struct a class is given when it is registered: its own stage 10 may
-  // not have run yet (another module's), and a struct with no body has no size,
-  // which a layout around it would ask for. Types are minted right through
-  // monomorphisation and code generation, so asking for the type is what makes
-  // it exist.
+  // empty struct a class is given when it is registered: its own pre-codegen
+  // may not have run yet (another module's), and a struct with no body has no
+  // size, which a layout around it would ask for. Types are minted right
+  // through monomorphisation and code generation, so asking for the type is
+  // what makes it exist.
   const auto llvm_type = type_sym.LlvmInfo->LlvmType;
   const auto placeholder = llvm::dyn_cast_or_null<llvm::StructType>(llvm_type);
   const auto unfinished = llvm_type == nullptr
@@ -219,7 +219,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
     return;
   }
 
-  // Empty struct, will fill in stage_10 when all attributes'
+  // Empty struct, will fill in pre-codegen when all attributes'
   // types have been generated.
   cls_sym->LlvmInfo->LlvmType = llvm::StructType::create(
     *ctx.Context, mangle::MangleTypeName(*cls_sym));
@@ -294,7 +294,7 @@ auto spp::codegen::EnsureLlvmTypeComplete(
 
   // Only a named struct can be half-built; everything else is complete the
   // moment it is lowered. A struct that is still opaque is the placeholder a
-  // class gets at registration, waiting for Stage10 to derive its body.
+  // class gets at registration, waiting for pre-codegen to derive its body.
   const auto struct_type = llvm::dyn_cast_or_null<llvm::StructType>(
     type_sym.LlvmInfo->LlvmType);
   if (struct_type == nullptr or not struct_type->isOpaque()) { return; }

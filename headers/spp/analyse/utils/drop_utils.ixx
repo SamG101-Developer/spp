@@ -38,9 +38,9 @@ namespace spp::analyse::utils::drop_utils {
     Vec<Vec<spp::utils::InternedId>> TakenApart;
   };
 
-  /// Add "drops" to a construct's drops at one of its edges ("into", one
-  /// of the lists in its facts: a join's, after the construct's own
-  /// Stage 8 recorded its), newest first.
+  /// Add "drops" to a construct's drops at one of its edges ("into", one of the
+  /// lists in its facts), newest first: a join's come after the ones the memory
+  /// check recorded for the construct itself.
   SPP_EXP_FUN auto AddDrops(
     Vec<OwnedValue> &into, Vec<OwnedValue> drops) -> void;
 

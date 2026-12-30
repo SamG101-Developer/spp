@@ -86,7 +86,7 @@ namespace spp::analyse::utils::comp_generics {
   /// call's key is its value already ("EvaluateKeyed"); one that
   /// is not, or an operation its key leaves unfolded
   /// ("1_uz / 0_uz"), is evaluated for the error it raises.
-  /// Nullptr for anything else, before stage 7, or for a value
+  /// Nullptr for anything else, before analysis, or for a value
   /// naming a parameter still open, which each instantiation
   /// folds for itself.
   /// "value" is analysed already.
@@ -146,7 +146,7 @@ namespace spp::analyse::utils::comp_generics {
     ExpressionAst &value, VariableSymbol const &holder, Scope const &scope) -> void;
 
   /// The constant "sym" ("k", "ns::k", "Self::k") evaluated into "meta->CompTimeResult", read where "in" is (where it
-  /// is declared): analysed first if stage 7 has not reached it. One with no value, or whose value reaches it again
+  /// is declared): analysed first if analysis has not reached it. One with no value, or whose value reaches it again
   /// ("cmp a = b", "cmp b = a", "cmp a = Self::b"), has nothing to resolve to: an error at "at".
   SPP_EXP_FUN auto EvaluateConstant(
     VariableSymbol &sym, asts::Ast const &at, Opt<Scope&> in, ScopeManager &sm, CompilerMetaData &meta) -> void;

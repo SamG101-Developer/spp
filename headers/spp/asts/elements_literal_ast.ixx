@@ -29,10 +29,10 @@ SPP_EXP_CLS struct spp::asts::ElementsLiteralAst : LiteralAst {
   SPP_ATTR_NODISCARD virtual auto Elements() const -> Vec<ExpressionAst*> = 0;
 
   /// Each element is moved into the literal, in order.
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// The type stage 7 settled on; for a literal not analysed yet, its type
+  /// The type analysis settled on; for a literal not analysed yet, its type
   /// built as it is.
   auto InferType(
     ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
@@ -46,8 +46,8 @@ SPP_EXP_CLS struct spp::asts::ElementsLiteralAst : LiteralAst {
   auto SettleType(Shared<TypeAst> type) -> void;
 
 protected:
-  /// The literal's type, built and analysed once, in stage 7. Building it again
-  /// for every "InferType" would decide it again in the caller's context.
+  /// The literal's type, built and analysed once, in analysis. Building it
+  /// again for every "InferType" would decide it again in the caller's context.
   Shared<TypeAst> _Type;
 
   /// Build and analyse the type from the elements.

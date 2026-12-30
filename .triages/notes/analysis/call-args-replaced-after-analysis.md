@@ -4,10 +4,10 @@ description: "Since the call-check rewrite (2026-09-28) the analysed arg values 
 updated: 2026-12-26
 ---
 
-Until the call-check rewrite (2026-09-28), `PostfixExpressionOperatorFunctionCallAst::Stage7` swapped its arguments
+Until the call-check rewrite (2026-09-28), `PostfixExpressionOperatorFunctionCallAst::Analyse` swapped its arguments
 for the matched overload's copies (`FnArgGroup->Args = std::move(overload.FnArgs->Args)`): `DetermineOverload` cloned
-the argument group once per candidate, and the copies carried the `self` convention that matching set. Stages 8 and 11
-therefore ran on **copies**, while every scope created while analysing the **originals** (an argument `loop`, a
+the argument group once per candidate, and the copies carried the `self` convention that matching set. The memory check and code
+generation therefore ran on **copies**, while every scope created while analysing the **originals** (an argument `loop`, a
 closure, a block) named the original as its `AstNode`. Today `ElaborateCall` moves the analysed values instead (see
 "Superseded design" below).
 
@@ -25,7 +25,7 @@ replaced is forwarding, and `BuildFwdCall(Unique&&, ...)` moves the value into t
 it. If this crash class reappears, check that nothing in elaboration drops a `Val`.
 
 **Since 2026-12-24 a call has two lists.** `FnArgGroup` is what was written, never analysed or changed; `Passed()` is a
-copy made as stage 7 starts, which spreads, the receiver and `ElaborateCall` rewrite. Read `Passed()` for what the call
+copy made as analysis starts, which spreads, the receiver and `ElaborateCall` rewrite. Read `Passed()` for what the call
 does (memory, codegen, folding, `self`), `FnArgGroup` for what it says (`ToString`, `ReadExpr`). A
 call's position is read off `Passed()` too: one the compiler makes (an index's) has no brackets and maybe no written
 argument, so is where its receiver is, and its `$once` temporaries are ordered for dropping by that. The copy

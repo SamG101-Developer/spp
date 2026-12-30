@@ -32,7 +32,7 @@ auto spp::codegen::LlvmAddrOf(
   // A spread's first element ("&..g()") makes what it is read
   // off, before its type is: the name is declared by its "let".
   // It is no borrow, as a tuple holds none, so is made once.
-  if (IsRuntimeMemberAccess(ast)) { ast.Ast::Stage11_CodeGen(sm, meta, ctx); }
+  if (IsRuntimeMemberAccess(ast)) { ast.Ast::CodeGen(sm, meta, ctx); }
 
   // An expression that is already a borrow evaluates to the
   // address of what it borrows, so it is its own address:
@@ -41,7 +41,7 @@ auto spp::codegen::LlvmAddrOf(
   // we don't enforce the borrow on the llvm type, because
   // Gen[&XXX] is valid, but not a borrow.
   if (ast.InferTypeRef(sm, meta).IsBorrowed()) {
-    const auto borrow_val = ast.Stage11_CodeGen(sm, meta, ctx);
+    const auto borrow_val = ast.CodeGen(sm, meta, ctx);
     return borrow_val;
   }
 
@@ -55,7 +55,7 @@ auto spp::codegen::LlvmPlaceAddr(
   // is the pointer that "x" holds - not the address of "x"
   // itself, (the borrow)
   if (IsDeref(ast)) {
-    return ast.To<PostfixExpressionAst>()->Lhs->Stage11_CodeGen(sm, meta, ctx);
+    return ast.To<PostfixExpressionAst>()->Lhs->CodeGen(sm, meta, ctx);
   }
 
   // A member access generates the address of its own field,
@@ -90,7 +90,7 @@ auto spp::codegen::LlvmPlaceAddr(
 
   // Anything else has no storage of its own, so it is
   // generated into a stack slot of its own.
-  const auto value = ast.Stage11_CodeGen(sm, meta, ctx);
+  const auto value = ast.CodeGen(sm, meta, ctx);
   SPP_ASSERT(value != nullptr);
   return LlvmEntrySpill(value, "materialized", ctx);
 }

@@ -46,7 +46,7 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionParameterAndCaptureGroupAst final
   ~ClosureExpressionParameterAndCaptureGroupAst() override;
 
   /// Analyse the captures as the arguments they are, in the enclosing body.
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Declare the closure's own parameters and captures, in its outer scope (this
   /// ast's).
@@ -55,11 +55,11 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionParameterAndCaptureGroupAst final
   /// Check what the captures take from the enclosing body. The closure's own copies of its parameters and
   /// captures are set up by "CheckOwnSymbolsMemory", once the closure's flow
   /// exists.
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Initialise the closure's own parameters and captures in its flow, and
   /// record the loans its borrowed captures hold in the enclosing body, in
-  /// "outer", the scope it is written in. Called after "Stage8_CheckMemory",
+  /// "outer", the scope it is written in. Called after "CheckMemory",
   /// inside the closure's "BodyFlow".
   auto CheckOwnSymbolsMemory(Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void;
 

@@ -178,7 +178,7 @@ auto spp::analyse::utils::generic_inference::CheckTypeArgConstraint(
         // a closure argument's (global) scope, and needn't be.
         const auto _meta_guard = MetaGuard(meta);
         meta.IgnoreAccessModifierViolations = true;
-        sub->Stage7_AnalyseSemantics(con_sm, meta);
+        sub->Analyse(con_sm, meta);
       }
       cons.push_back(std::move(sub));
     }
@@ -313,7 +313,7 @@ auto spp::analyse::utils::generic_inference::NameTypeArgs(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto analyse = [&](GenericArgumentAst &named) {
     if (meta.Depth != TypeDepth::kNames) {
-      named.TypeVal->Stage7_AnalyseSemantics(sm, meta);
+      named.TypeVal->Analyse(sm, meta);
     }
   };
   NameArgs(args, params, owner, meta, analyse);
@@ -875,7 +875,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues(
         if (not on_demand::CanReadSups()) { on_demand::WaitForReading(); }
         const auto copy = AstDuplicate(*source);
         on_demand::DeclPart().Reach(sm, [&] {
-          copy->Stage7_AnalyseSemantics(sm, meta);
+          copy->Analyse(sm, meta);
           read_type(*copy);
         });
       }
@@ -1056,7 +1056,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
   //
   // A comp default read is its value when it folds ("n + 1_uz" with "n" bound to "3_uz" is "4_uz"). One still naming a
   // generic is analysed: an operator caches the symbol its left-hand side resolved to, and code generation reads that
-  // back, so an unanalysed one reaches stage 11 looking like a namespace access.
+  // back, so an unanalysed one reaches code generation looking like a namespace access.
   auto &sm = *_Sm;
   const auto is_no_literal = [](ExpressionAst const &part) { return part.To<LiteralAst>() == nullptr; };
   for (auto const &entry : _Entries) {
@@ -1090,7 +1090,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
       const auto expected = comp_generics::ExpectedCompTypeOf(*entry->Param, *_OwnerScope);
       _Meta->ClearAssignmentTarget();
       if (expected != nullptr) { _Meta->AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
-      comp->Stage7_AnalyseSemantics(*_Sm, *_Meta);
+      comp->Analyse(*_Sm, *_Meta);
       if (auto folded = comp_generics::FoldCompCall(*comp, *_Sm, *_Meta); folded != nullptr) { comp = std::move(folded); }
     }
     entry->CompVals.clear();

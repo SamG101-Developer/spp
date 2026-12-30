@@ -96,7 +96,7 @@ auto spp::asts::FloatLiteralAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::FloatLiteralAst::Stage7_AnalyseSemantics(
+auto spp::asts::FloatLiteralAst::Analyse(
   ScopeManager &sm, CompilerMetaData &) -> void {
   using namespace spp::analyse::errors;
 
@@ -189,7 +189,7 @@ auto spp::asts::FloatLiteralAst::FromApVal(
   return ast;
 }
 
-auto spp::asts::FloatLiteralAst::Stage11_CodeGen(
+auto spp::asts::FloatLiteralAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // The literal's type, lowered on first use if no class prototype has been yet ("LlvmTypeOfSymbol").
   const auto llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);

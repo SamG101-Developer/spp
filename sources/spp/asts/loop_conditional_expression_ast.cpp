@@ -92,7 +92,7 @@ auto spp::asts::LoopConditionalExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::LoopConditionalExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -102,7 +102,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 
   // Analyse the condition expression.
-  Cond->Stage7_AnalyseSemantics(sm, meta);
+  Cond->Analyse(sm, meta);
   common_errors::RequirePrimary(*Cond, sm);
 
   common_errors::RequireBool(*Cond, "loop", sm, meta);
@@ -125,7 +125,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
     // What the condition bound where it is true holds in the body.
     expr_utils::MarkValueDiscarded(*Body);
     Body->SetBoundOnEntry(expr_utils::BoundWhenTrue(*Cond, meta));
-    Body->Stage7_AnalyseSemantics(sm, meta);
+    Body->Analyse(sm, meta);
   }
 
   // A block leaves its final statement's value to whoever wrote
@@ -137,7 +137,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   // condition ends it, so one more value for a loop with "exit"s.
   // A loop with none is "Void", which the "else" must be too.
   if (ElseBlock != nullptr) {
-    ElseBlock->Stage7_AnalyseSemantics(sm, meta);
+    ElseBlock->Analyse(sm, meta);
     if (not join.Empty()) {
       auto const *const final_member = ElseBlock->Body->FinalMember();
       join.Give(
@@ -175,7 +175,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
+auto spp::asts::LoopConditionalExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using memory_state::MemoryState;
@@ -234,9 +234,9 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
     drop_utils::ForgetIterationBindings(*sm.CurrentScope);
     const auto iteration = drop_utils::TemporaryRegion(*sm.CurrentScope);
     LogicalExpressionAst::MarkCondition(*Cond, meta);
-    Cond->Stage8_CheckMemory(sm, meta);
+    Cond->CheckMemory(sm, meta);
     held_at_cond_end = iteration.Held(*TokLoop, sm, meta, LogicalExpressionAst::HeldWhenTrue(*Cond, meta));
-    Body->Stage8_CheckMemory(sm, meta);
+    Body->CheckMemory(sm, meta);
     if (not body_diverges) {
       auto const &end = Body->TokR != nullptr ? static_cast<Ast const&>(*Body->TokR) : static_cast<Ast const&>(*Body);
       drops.CondTemporaries = iteration.End(end, sm, meta);
@@ -375,7 +375,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage8_CheckMemory(
 
   // Check the else block if it exists.
   if (ElseBlock != nullptr) {
-    ElseBlock->Stage8_CheckMemory(sm, meta);
+    ElseBlock->CheckMemory(sm, meta);
   }
 
   drops.BadCond = _JoinExits(frame.Exits, outer_syms, cond_can_end, std::move(held_at_cond_end), sm, meta);
@@ -445,7 +445,7 @@ auto spp::asts::LoopConditionalExpressionAst::_JoinExits(
   return bad_cond;
 }
 
-auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
+auto spp::asts::LoopConditionalExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
@@ -511,7 +511,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
     // value is made, before either way out.
     ctx.Builder.SetInsertPoint(loop_cond_bb);
     const auto cond_temporaries = codegen::TemporaryDepth(ctx);
-    const auto llvm_cond = Cond->Stage11_CodeGen(sm, meta, ctx);
+    const auto llvm_cond = Cond->CodeGen(sm, meta, ctx);
     codegen::EndTemporaryRegion(cond_temporaries, *sm.CurrentScope, {}, *Cond, sm, meta, ctx);
     const auto cond_end_bb = ctx.Builder.GetInsertBlock();
     ctx.Builder.CreateCondBr(llvm_cond, loop_body_bb, loop_else_bb);
@@ -524,7 +524,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
     {
       const auto _meta_guard = MetaGuard(meta);
       meta.LlvmAssignmentTarget = nullptr;
-      Body->Stage11_CodeGen(sm, meta, ctx);
+      Body->CodeGen(sm, meta, ctx);
     }
     codegen::EmitOwnedDrops(*sm.CurrentScope, drops.CondTemporaries, *this, sm, meta, ctx);
     codegen::EmitOuterDrops(drops.BackEdge, *this, sm, meta, ctx);
@@ -537,7 +537,7 @@ auto spp::asts::LoopConditionalExpressionAst::Stage11_CodeGen(
       // value, and the loop is left, so what its own scope
       // deferred runs.
       ctx.Builder.SetInsertPoint(loop_else_bb);
-      auto else_val = ElseBlock != nullptr ? ElseBlock->Stage11_CodeGen(sm, meta, ctx) : nullptr;
+      auto else_val = ElseBlock != nullptr ? ElseBlock->CodeGen(sm, meta, ctx) : nullptr;
       if (phi != nullptr and ElseBlock != nullptr) {
         else_val = codegen::CoerceToSlot(
           else_val, ret_ref, ElseBlock->InferTypeRef(sm, meta), sm, "loop.else.coerce", ctx);
@@ -573,7 +573,7 @@ auto spp::asts::LoopConditionalExpressionAst::InferType(
   using generate::common_types_precompiled::NeverAt;
 
   // The condition can end the loop with no "else" to give a value,
-  // so it has none (stage 7), whatever its "exit"s do.
+  // so it has none (analysis), whatever its "exit"s do.
   if (not _CondIsTrue() and ElseBlock == nullptr) {
     return generate::common_types_precompiled::VoidAt(PosStart());
   }

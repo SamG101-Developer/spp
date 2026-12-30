@@ -301,7 +301,7 @@ auto spp::asts::GenericParameterAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
+auto spp::asts::GenericParameterAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   using utils::Visibility;
@@ -390,7 +390,7 @@ auto spp::asts::GenericParameterAst::_AnalyseDefault(
   // parts, or the comp generics a value names.
   if (TypeDefault != nullptr) {
     RefuseLinkingAliasesIn(*TypeDefault, *sm.CurrentScope);
-    TypeDefault->Stage7_AnalyseSemantics(sm, meta);
+    TypeDefault->Analyse(sm, meta);
     type_resolution::StampTypeParts(*TypeDefault, *sm.CurrentScope);
   }
   if (CompDefault != nullptr) { type_resolution::StampCompParts(*CompDefault, *sm.CurrentScope); }
@@ -420,7 +420,7 @@ auto spp::asts::GenericParameterAst::_AnalyseHeader(
   // The constraint records what it names, as a default does,
   // and is split into its atoms here, each keyed where the group declares its parameters: a use can
   // be checked from the attachment of "sup" scopes on, before the
-  // declaration's own stage 7 analyses it. An inherited copy names
+  // declaration's own analysis reaches it. An inherited copy names
   // its block's parameter, whose own declaration splits it. A
   // pack's holds per element, keyed with the pack standing for
   // the element checked ("cmp ..ws: U32 and ws > 0_u32"). Once for every copy
@@ -442,7 +442,7 @@ auto spp::asts::GenericParameterAst::_AnalyseHeader(
   }
   // The symbol's type: "CompType", or for a template's pack "cmp ..ns: Bool" what a function pack of one element type
   // is, an open tuple of a hidden pack deriving from its element, so "..ns", "ns.0" and a forward of it are typed as a
-  // function pack's are, and it is no value used whole ("(..ns)" is). Here, before any parameter's stage 7, so a
+  // function pack's are, and it is no value used whole ("(..ns)" is). Here, before any parameter's analysis, so a
   // sibling's constraint naming the pack ("cmp m: U32 and m > ns.0") reads it as one. The hidden pack is minted once
   // per parameter: a copy of the group sharing its identity (a function's in its "$" block, "ShareParamId") has a
   // symbol of its own, which is the same pack. An instance binds the parameter to its tuple, so has nothing to declare.
@@ -454,7 +454,7 @@ auto spp::asts::GenericParameterAst::_AnalyseHeader(
         const auto hidden = packs::DeclareHiddenPack(
           "CompPackOf" + canon->Name->Val, *CompType.Get(), this, CompType.Written->PosStart(), *sm.CurrentScope);
         auto open = generate::common_types::TupleType(CompType.Written->PosStart(), Vec<Shared<TypeAst>>{hidden});
-        open->Stage7_AnalyseSemantics(sm, meta);
+        open->Analyse(sm, meta);
         canon->Pack = analyse::scopes::PackInfo{.Element = CompType.Get()};
         canon->Type = std::move(open);
       }
@@ -470,7 +470,7 @@ auto spp::asts::GenericParameterAst::_AnalyseHeader(
   common_errors::RequireNotBorrowed(*CompType.Get(), *CompType.Written, "generic comp argument", sm);
 }
 
-auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenericParameterAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -485,11 +485,11 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
   // their own generic arguments, so they are analysed again
   // now that those can be checked.
   if (IsTypeParam()) {
-    Name->Stage7_AnalyseSemantics(sm, meta);
-    if (IsOptional()) { TypeDefault->Stage7_AnalyseSemantics(sm, meta); }
+    Name->Analyse(sm, meta);
+    if (IsOptional()) { TypeDefault->Analyse(sm, meta); }
     if (TypeConstraints != nullptr) {
       for (auto const &constraint : TypeConstraints->Constraints) {
-        constraint->Stage7_AnalyseSemantics(sm, meta);
+        constraint->Analyse(sm, meta);
       }
     }
 
@@ -528,7 +528,7 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.AssignmentTargetType = CompType.Get();
-    value->Stage7_AnalyseSemantics(sm, meta);
+    value->Analyse(sm, meta);
   }
   if (not type_compare::Assignable(
     CompType.In(*sm.CurrentScope), value->InferTypeRef(sm, meta),
@@ -605,7 +605,7 @@ auto spp::asts::GenericParameterAst::_AnalyseCompConstraint(
     meta.ClearAssignmentTarget();
     meta.AllowPackWhole = false;
     meta.AssignmentTargetType = generate::common_types_precompiled::BOOL;
-    constraint->Stage7_AnalyseSemantics(*read_sm, meta);
+    constraint->Analyse(*read_sm, meta);
   }
   common_errors::RequireBool(*constraint, "comp generic constraint", *read_sm, meta);
 
@@ -616,10 +616,10 @@ auto spp::asts::GenericParameterAst::_AnalyseCompConstraint(
   }
 }
 
-auto spp::asts::GenericParameterAst::Stage11_CodeGen(
+auto spp::asts::GenericParameterAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Only a comp parameter generates anything.
-  if (IsTypeParam()) { return Ast::Stage11_CodeGen(sm, meta, ctx); }
+  if (IsTypeParam()) { return Ast::CodeGen(sm, meta, ctx); }
 
   // The compile time constants' symbols need to be allocated
   // into the function. Start with "nullptr" value, to generate

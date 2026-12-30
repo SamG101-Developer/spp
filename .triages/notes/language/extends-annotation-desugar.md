@@ -1,15 +1,15 @@
 ---
 name: extends-annotation-desugar
-description: "`!extends[M, ...]()` on a class is a stage-1 desugar to unconditional empty `sup [params] Cls[params] ext M { }` blocks; every check is the block's"
+description: "`!extends[M, ...]()` on a class is a pre-processing desugar to unconditional empty `sup [params] Cls[params] ext M { }` blocks; every check is the block's"
 updated: 2026-12-19
 ---
 
 `!extends[Copy, Marker]()` on a class (implemented 2026-12-19, modelled on Rust's `#[derive]`) stands for one empty
-`sup [params] Cls[params] ext M { }` block per type argument. `ClassPrototypeAst::Stage1_PreProcess` builds each
-(`MakeExtendsSup`) and inserts it after the class in the module's members, so stages 2+ see an ordinary block:
+`sup [params] Cls[params] ext M { }` block per type argument. `ClassPrototypeAst::PreProcess` builds each
+(`MakeExtendsSup`) and inserts it after the class in the module's members, so `DeclareNames` and on see an ordinary block:
 
-- **Found by spelling** (`IsExtends`: `extends` or `...::extends`), as `!cfg` is, since no name resolves in stage 1.
-  The annotation stays on the class and resolves to `std::annotations::extends[..Ts]` in stage 7 (`kExtends`), which
+- **Found by spelling** (`IsExtends`: `extends` or `...::extends`), as `!cfg` is, since no name resolves in pre-processing.
+  The annotation stays on the class and resolves to `std::annotations::extends[..Ts]` in analysis (`kExtends`), which
   rejects non-type arguments (E51/E73) and non-class targets (E81). The desugar skips comp and keyword arguments.
 - **Unconditional.** Parameters come from `GnParamGroup->OptionalToRequired()`: the class's own constraints stay,
   defaults go. Conditional markers (`sup [T: Copy] Arr[T, n] ext Copy`) stay hand-written; that is a convention.

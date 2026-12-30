@@ -8,7 +8,7 @@ updated: 2026-12-24
 declared. `ScopeManager` only says where an analysis stands (`CurrentScope`):
 
 - `sm.Open(name, ast)` adds a scope inside the current one, records it on `ast` and stands in it. The stage that
-  creates scopes calls it: stage 2 for declarations, stage 7 for bodies.
+  creates scopes calls it: `DeclareNames` for declarations, analysis for bodies.
 - `sm.Enter(ast)` stands in the scope `ast` recorded. Every other stage calls it.
 - Both return a `ScopeGuard`. It hides the scope's `let` bindings on entry; at the end of its block, or as an error
   unwinds, it reveals them and puts the manager back where it was ([[spp-same-scope-shadowing]]).

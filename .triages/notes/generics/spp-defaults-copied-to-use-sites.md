@@ -22,7 +22,7 @@ scope). `ScopeManager::Enter` lets a caller into what is written in such a scope
 **A `cmp` generic in one has no global yet** when the caller is generated before the callee, so `IdentifierAst` uses the
 bound value itself.
 
-**When parameter defaults are checked:** in the function's own stage 7, declared or an instance, or sooner when a call
+**When parameter defaults are checked:** in the function's own analysis, declared or an instance, or sooner when a call
 could leave one out (`FunctionPrototypeAst::QueryDefaults`, a `DeclPart`; since M.5a, no queue). The call asks before it
 judges its candidates, as a candidate's type mismatch is caught and listed as why it does not fit: asked later, a bad
 default would be an error of the call. Never with the signature: a default can call the function itself.
@@ -35,8 +35,8 @@ already, in the same scope with the same bindings, comes round every time. With 
 declared; an instance's `DefaultVal` is already in the instance's terms), and analyse the copy in the callee's scope by swapping `CurrentScope` on the existing manager, as
 attribute defaults do - never a fresh `ScopeManager`.
 
-**`cmp` generic defaults** are folded via Stage 9 where the bound value is emitted (`CmpStatementAst::Stage11`,
-constant context), mirroring `StaticMemberAccessAst`. Not at binding time: that is Stage 7, before any `cmp` constant
+**`cmp` generic defaults** are folded with `QueryCompTime` where the bound value is emitted (`CmpStatementAst::CodeGen`,
+constant context), mirroring `StaticMemberAccessAst`. Not at binding time: that is analysis, before any `cmp` constant
 has been folded. Related: [[spp-comp-generic-default-crash]], [[spp-self-type-resolution]].
 
 **Open bug (found 2026-09-22): a non-generic default is re-resolved in the *caller's* scope.** `InferAllGns`

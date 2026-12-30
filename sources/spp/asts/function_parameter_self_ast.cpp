@@ -65,10 +65,10 @@ auto spp::asts::FunctionParameterSelfAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::FunctionParameterSelfAst::Stage7_AnalyseSemantics(
+auto spp::asts::FunctionParameterSelfAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Perform default analysis steps.
-  FunctionParameterAst::Stage7_AnalyseSemantics(sm, meta);
+  FunctionParameterAst::Analyse(sm, meta);
 
   // Special mutability rules for the "self" parameter.
   const auto sym = sm.CurrentScope->FindVarSymbol(FromPtr(Var->ExtractName().get()));

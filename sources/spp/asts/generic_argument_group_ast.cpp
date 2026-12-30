@@ -144,7 +144,7 @@ auto spp::asts::GenericArgumentGroupAst::operator==(
   return genex::equals(Args, other.Args, {}, genex::meta::deref, genex::meta::deref);
 }
 
-auto spp::asts::GenericArgumentGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenericArgumentGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -172,7 +172,7 @@ auto spp::asts::GenericArgumentGroupAst::Stage7_AnalyseSemantics(
     ERR_ARGS(unordered_args[0].first, *unordered_args[0].second, unordered_args[1].first, *unordered_args[1].second));
 
   // Analyse the arguments.
-  for (auto const &x : Args) { x->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &x : Args) { x->Analyse(sm, meta); }
 }
 
 auto spp::asts::GenericArgumentGroupAst::At(

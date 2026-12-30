@@ -81,7 +81,7 @@ SPP_EXP_CLS struct spp::asts::GenericArgumentAst final :
   /// The value, of whichever kind this argument is.
   SPP_ATTR_NODISCARD auto Value() const -> ExpressionAst*;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:

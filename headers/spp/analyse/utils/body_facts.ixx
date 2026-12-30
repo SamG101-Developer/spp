@@ -42,10 +42,10 @@ use(spp::analyse::utils::body_facts, struct ResolvedCase);
 use(spp::analyse::utils::body_facts, struct ResolvedClosure);
 use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 
-/// What stages 7 and 8 work out about the nodes of a body, kept beside
-/// the body rather than on its nodes. A fact is found by the
-/// node's "NodeId", so a clone standing for a node ("AstClone")
-/// has its facts, and a second occurrence ("AstDuplicate") none.
+/// What analysis and the memory check work out about the nodes of a body, kept
+/// beside the body rather than on its nodes. A fact is found by the node's
+/// "NodeId", so a clone standing for a node ("AstClone") has its facts, and a
+/// second occurrence ("AstDuplicate") none.
 namespace spp::analyse::utils::body_facts {
   /// One kind of fact, by node.
   SPP_EXP_CLS template <typename T>
@@ -169,7 +169,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::IndirectCall {
   bool Borrowed;
 };
 
-/// What stage 7 decided about a call. A fold, and a call spreading an
+/// What analysis decided about a call. A fold, and a call spreading an
 /// open tuple, choose no overload themselves (their calls do), so they
 /// have no "Proto".
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
@@ -234,7 +234,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
   Scope const *SpelledIn = nullptr;
 };
 
-/// What stage 7 decided about a "case".
+/// What analysis decided about a "case".
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCase {
   /// What the branches match, and do with the subject. Null while the
   /// branches are being analysed.
@@ -246,7 +246,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCase {
   type_join::AgreedType Agreed = {};
 };
 
-/// What stage 7 decided about a closure.
+/// What analysis decided about a closure.
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedClosure {
   /// What it returns, written or agreed on by its "ret"s.
   Shared<TypeAst> RetType = nullptr;
@@ -267,7 +267,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::WholePack {
   bool Moves = false;
 };
 
-/// What a node written as another was lowered to in stage 7.
+/// What a node written as another was lowered to in analysis.
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::LoweredNode {
   /// The other node, analysed ("a.index_ref(i)" for "a[i]"). Null for one
   /// that only has "let"s run before it: a destructuring "case" pattern,
@@ -310,7 +310,7 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   FactTable<type_join::AgreedType> Exits;
 
   /// The call an "async" makes, over its locals, analysed to type its
-  /// future. Read only in stage 7, and kept as a scope opened under it (a
+  /// future. Read only in analysis, and kept as a scope opened under it (a
   /// generic argument's) points at its node.
   FactTable<Shared<asts::ExpressionAst>> AsyncCalls;
 

@@ -193,8 +193,9 @@ SPP_EXP_CLS struct spp::asts::meta::ExprContext {
   /// written, what a "ret" returns.
   Shared<TypeAst> AssignmentTargetType;
 
-  /// In stage 8, the value being worked out that the expression being checked is
-  /// (or is made into): what it borrows is lent to that value's holder.
+  /// In the memory check, the value being worked out that the expression being
+  /// checked is (or is made into): what it borrows is lent to that value's
+  /// holder.
   analyse::utils::memory_state::HeldValue const *Value = nullptr;
 
   /// Where a "GenOnce" frame yielding a borrow, made for the value
@@ -271,15 +272,15 @@ SPP_EXP_CLS struct spp::asts::meta::ExprContext {
   /// but it appears to, for example with "a@ = 1".
   bool AllowMoveDeref = false;
 
-  /// In stage 11, the slot of what the value goes into.
+  /// In code generation, the slot of what the value goes into.
   llvm::Value *LlvmAssignmentTarget = nullptr;
 
-  /// Stage 11 equivalent of the case condition above, needed
+  /// The code generation equivalent of the case condition above, needed
   /// for the case branches and patterns to interact with the
   /// condition, forming expressions and destructures etc.
   llvm::Value *LlvmCaseCondition = nullptr;
 
-  /// Loop tracking information during stage 11, for nested
+  /// Loop tracking information during code generation, for nested
   /// loops and control flow.
   Vec<LlvmLoopInfo> LlvmLoopStack;
 
@@ -314,7 +315,7 @@ SPP_EXP_CLS struct spp::asts::meta::ExprContext {
   bool AllowNamespaceName = false;
 
   /// The coroutine being generated into, for "gen" and "ret"
-  /// to interact with in stage 11.
+  /// to interact with in code generation.
   Shared<codegen::LlvmGenerator> LlvmGenerator;
 
   /// How many temporaries were held ("codegen::TemporaryDepth") as

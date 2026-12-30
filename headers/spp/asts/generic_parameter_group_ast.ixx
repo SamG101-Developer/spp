@@ -39,11 +39,11 @@ SPP_EXP_CLS struct spp::asts::GenericParameterGroupAst final : Ast {
 
   ~GenericParameterGroupAst() override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   SPP_ATTR_NODISCARD auto GetOptionalParams() const -> Vec<GenericParameterAst*>;
 

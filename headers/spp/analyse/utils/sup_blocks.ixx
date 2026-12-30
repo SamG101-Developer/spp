@@ -80,9 +80,11 @@ namespace spp::analyse::utils::sup_blocks {
   SPP_EXP_FUN auto IsWithin(
     Scope const &a, Scope const &b, scopes::GenericSubst &bindings) -> bool;
 
-  /// Stage 2: a block's generic parameters may not be optional, and each must be named, by identity, in one of
-  /// "naming_types" (the block's type, and an extension's supertype), so it can be inferred from them. With no naming
-  /// types (a "$" mock block, whose parameters are the function's own), only the first is checked.
+  /// Checked in "DeclareNames": a block's generic parameters may not be
+  /// optional, and each must be named, by identity, in one of "naming_types"
+  /// (the block's type, and an extension's supertype), so it can be inferred
+  /// from them. With no naming types (a "$" mock block, whose parameters are
+  /// the function's own), only the first is checked.
   SPP_EXP_FUN auto CheckGnParams(
     GenericParameterGroupAst const &params, Vec<TypeAst const*> const &naming_types,
     ScopeManager const &sm) -> void;

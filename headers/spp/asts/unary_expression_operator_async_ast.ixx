@@ -32,7 +32,7 @@ SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAsyncAst final : UnaryExpre
   /// Lower "async f(a, b())" to
   /// "{ let $b = b(); Fut[T]::spawn(|caps a, $b| f(a, $b)) }", or the
   /// spawn alone with nothing to bind.
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   SPP_ATTR_NODISCARD auto RebuildsOperand() const -> bool override;
 

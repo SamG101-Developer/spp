@@ -1,6 +1,6 @@
 ---
 name: generic-alias-constraints
-description: "Aliases in constraint/callable positions: aliases::TargetOf for the written-head trap, call-site constraint checks resolve from the argument's scope, and constraints are re-analysed in Stage 7"
+description: "Aliases in constraint/callable positions: aliases::TargetOf for the written-head trap, call-site constraint checks resolve from the argument's scope, and constraints are re-analysed in analysis"
 updated: 2026-12-30
 ---
 
@@ -16,7 +16,7 @@ Three gaps closed on 2026-09-28 (#10 in .triages/open-bugs.md):
   module-private alias is invisible. It now sets `IgnoreAccessModifierViolations`: visibility was already checked
   where the constraint is written.
 - **Constraints never had their own generic args checked.** They are analysed as an early stage, and the check needs `kPreAnalyseSemantics` or later.
-  `GenericParameterAst::Stage7` now `ResetCache()`s and re-analyses each constraint (with `AllowAbstractType`), so
+  `GenericParameterAst::Analyse` now `ResetCache()`s and re-analyses each constraint (with `AllowAbstractType`), so
   `F: Kk[S32]` with `Kk[Ts: TupLike]` is E78. `ResetCache` only clears `_HasAnalysed`; stamps survive.
 
 **Language fact:** `(S32)` in a type is a parenthesised `S32`, not a one-element tuple. That is `(S32,)`.

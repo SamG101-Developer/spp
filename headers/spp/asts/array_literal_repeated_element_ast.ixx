@@ -62,18 +62,18 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
 
   /// Check the element and size are valid (size must be comp-time evaluatable),
   /// the type must be copyable, and also check the element isn't borrowed.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Check the memory integrity of the element, and of the size in its own scope
   /// (a comp-time value, so only read, never moved).
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Use the internal LLVM array type, which is what the standard library's
   /// "Arr" type lowers to anyway, and create the array of values: a constant
   /// array if the element is constant, else stored into a stack slot.
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::Value* override;
 

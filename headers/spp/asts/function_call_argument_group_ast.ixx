@@ -59,13 +59,13 @@ SPP_EXP_CLS struct spp::asts::FunctionCallArgumentGroupAst final : Ast {
     FunctionCallArgumentAst const &arg, ScopeManager &sm,
     CompilerMetaData &meta) -> bool;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  /// Stage 8 for the arguments of "call": what it resolved to (a
+  /// The memory check of the arguments of "call": what it resolved to (a
   /// coroutine pins its borrows), whether it is "async", and which
   /// argument is its receiver decide the memory rules. Without a call
   /// (the override), the arguments are checked as plain values.

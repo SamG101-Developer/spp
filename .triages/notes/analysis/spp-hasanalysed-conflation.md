@@ -15,7 +15,7 @@ it today.
 
 ## The settle/check split was built and then backed out (2026-09-04)
 
-Gating the settling half of `Stage7_AnalyseSemantics` on `not _Resolved`, and carrying `_Resolved` through `Clone()`,
+Gating the settling half of `Analyse` on `not _Resolved`, and carrying `_Resolved` through `Clone()`,
 works and is worth **~15% wall clock** (settle skipped on 88k of 260k eligible analyses, up from 12k without the clone
 propagation). It was still reverted, on the maintainer's call - *"this is too messy, this hooks into too much"*.
 
@@ -27,7 +27,7 @@ argument and a `sup ... ext` superclass. Whether it fires comes down to which co
 to hold.
 
 Root cause: a type symbol's visibility is only synced from its annotations in `ClassPrototypeAst::Stage5_LoadSupScopes`,
-so nothing before `kPreAnalyseSemantics` has an answer - while `FunctionParameterAst::Stage7_AnalyseSemantics`
+so nothing before `kPreAnalyseSemantics` has an answer - while `FunctionParameterAst::Analyse`
 (2387 calls at `kLoadSupScopes` vs 82 at stage 7) and `ClassAttributeAst::Stage5_LoadSupScopes` both replace the
 written occurrence with `FqName()` *during* stage 5. The check only ever fires because
 `FunctionPrototypeAst::SettleSignature` (stage 6, then) re-analyses `param->Type` and sometimes still finds a written node.

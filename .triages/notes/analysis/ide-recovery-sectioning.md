@@ -1,6 +1,6 @@
 ---
 name: ide-recovery-sectioning
-description: "How the IDE (--message-format=json) error recovery works: per-member sectioning from stage 7 on, overrides checked on the way to E45, E45 suppression for failed blocks, and what stays unrecoverable"
+description: "How the IDE (--message-format=json) error recovery works: per-member sectioning from analysis on, overrides checked on the way to E45, E45 suppression for failed blocks, and what stays unrecoverable"
 updated: 2026-12-30
 ---
 
@@ -8,13 +8,13 @@ Recovery only runs with the diagnostic sink on (`CompileReportingJson`, i.e. the
 
 - **Unit = module member** (a whole `sup` block, not one method). `CheckMember` in
   `module_implementation_ast.cpp` catch, `diagnostic_sink::Report` (poisons the member by AST pointer), and later stages
-  skip poisoned members. Stages 7, 8, 9 are sectioned (a member's signature is part of its stage 7 since M.8e.1); stages 1 and 2 are NOT, but for `sup` headers - an error
+  skip poisoned members. Analysis and the memory check are sectioned (a member's signature is part of its analysis since M.8e.1); pre-processing and `DeclareNames` are NOT, but for `sup` headers - an error
   there still drops the whole index.
 - **A `sup` block recovers on its own** (M.8e.3b): `diagnostic_sink::Recover` around its header (`QueryHeaders`, `QueryHeaderApart`),
   each match (`MatchBlockOrWait`) and a type's clashes (`SettleMemberClashes`). A type keeps its other blocks. A block whose header
   failed (`sup_blocks::HasFailed`) is not matched, so a use of its members is E26 beside the real error.
 - **A bad override (E62, E63) is reported, not the abstract type use (E45) it causes**: a block's members are checked in
-  its stage 7, or earlier by what is about to raise E45 (`type_members::QueryOverrides`, from
+  its analysis, or earlier by what is about to raise E45 (`type_members::QueryOverrides`, from
   `common_errors::RequireNotAbstractByValue`; `SupPrototypeExtensionAst::QueryMembers`). There the error is caught and
   reported against the *block*, not the member that asked, or it would be reported twice and the suppression below
   would miss it. Until M.8c.3 a separate pass did this, which was too late for a value in a `sup` header.

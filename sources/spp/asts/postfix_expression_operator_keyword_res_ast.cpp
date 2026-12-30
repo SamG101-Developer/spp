@@ -91,7 +91,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::ToString() const -> Str 
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorKeywordResAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -108,7 +108,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage7_AnalyseSemantics(
     *this, *Lhs, PosStart(), "send", AstClone(FnArgGroup), sm, meta, true)});
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
+auto spp::asts::PostfixExpressionOperatorKeywordResAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // The generator, when it is a named one. A borrow yielded by an
@@ -140,7 +140,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   }
 
   // Forward the memory check to the mapped function, which will check the arguments, and the function call.
-  Ast::Stage8_CheckMemory(sm, meta);
+  Ast::CheckMemory(sm, meta);
 
   // A borrow this resume yields, bound to a name, is a loan on the
   // generator until its next resume, drop or move: it may point
@@ -169,7 +169,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorKeywordResAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // The generator's storage. The left-hand-side is not
@@ -204,7 +204,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Stage11_CodeGen(
     args, [&](auto const &x) { return not mapped_call->IsReceiverArg(*x, meta); });
   const auto send_value = [&] {
     return codegen::CoerceToSlot(
-      (*send_arg)->Stage11_CodeGen(sm, meta, ctx), marker_sups::GenSendOf(gen_ref, *sm.CurrentScope),
+      (*send_arg)->CodeGen(sm, meta, ctx), marker_sups::GenSendOf(gen_ref, *sm.CurrentScope),
       (*send_arg)->InferTypeRef(sm, meta), sm, "gen.send.coerce", ctx);
   };
   // A "GenOnce" has no finished case, so what it resumes to is its yield.

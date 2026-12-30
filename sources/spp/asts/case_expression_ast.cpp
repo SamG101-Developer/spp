@@ -150,7 +150,7 @@ auto spp::asts::CaseExpressionAst::IsFromIsExpr(
   return from.has_value() and from->To<IsExpressionAst>() != nullptr;
 }
 
-auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::CaseExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Create the scope for the case expression.
   using namespace spp::analyse::errors;
@@ -169,7 +169,7 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
     const auto _meta_guard = MetaGuard(meta);
     if (IsDeref(*_Subject)) { meta.AllowMoveDeref = true; }
     meta.ClearAssignmentTarget();
-    _Subject->Stage7_AnalyseSemantics(sm, meta);
+    _Subject->Analyse(sm, meta);
   }
 
   // Analyse the condition expression.
@@ -211,7 +211,7 @@ auto spp::asts::CaseExpressionAst::Stage7_AnalyseSemantics(
     {
       const auto _meta_guard = MetaGuard(meta);
       meta.CaseCondition = _Subject.get();
-      branch->Stage7_AnalyseSemantics(sm, meta);
+      branch->Analyse(sm, meta);
     }
   }
 
@@ -279,13 +279,13 @@ auto spp::asts::CaseExpressionAst::_HoistSubject(
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    hoisted.Let->Stage7_AnalyseSemantics(sm, meta);
+    hoisted.Let->Analyse(sm, meta);
   }
   _SubjectLet = std::move(hoisted.Let);
   value = AstClone(hoisted.Name);
 }
 
-auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
+auto spp::asts::CaseExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -297,12 +297,12 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   if (_SubjectLet != nullptr) {
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    _SubjectLet->Stage8_CheckMemory(sm, meta);
+    _SubjectLet->CheckMemory(sm, meta);
   }
   if (not Branches.empty() and Branches[0]->TestsConditionDirectly()) {
     LogicalExpressionAst::MarkCondition(*_Subject, meta);
   }
-  _Subject->Stage8_CheckMemory(sm, meta);
+  _Subject->CheckMemory(sm, meta);
   // A subject a branch takes stays in the frame: the branch's
   // bindings read it, and what it holds loans of stays locked.
   // Matching it moves nothing (a branch that takes it is checked
@@ -329,7 +329,7 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   auto drops = body_facts::CaseDrops{.KeepsTemporary = temporary and coverage.FallsThrough};
 
   // Validate the memory state across all branches (also calls
-  // stage 8 from within).
+  // the memory check from within).
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.CaseCondition = _Subject.get();
@@ -352,7 +352,7 @@ auto spp::asts::CaseExpressionAst::Stage8_CheckMemory(
   meta.Facts->Cases.Set(*this, std::move(drops));
 }
 
-auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
+auto spp::asts::CaseExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
@@ -360,7 +360,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.LlvmAssignmentTarget = nullptr;
-    _SubjectLet->Stage11_CodeGen(sm, meta, ctx);
+    _SubjectLet->CodeGen(sm, meta, ctx);
   }
 
   // The condition first: an "is" in it declares the names it binds (and the subject it narrows), which the branches
@@ -369,7 +369,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.LlvmAssignmentTarget = nullptr;
-    return _Subject->Stage11_CodeGen(sm, meta, ctx);
+    return _Subject->CodeGen(sm, meta, ctx);
   }();
 
   // The subject as the branches' tests read it. A temporary one the
@@ -446,7 +446,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
         }
         codegen::EmitOuterDrops(drops.FallThrough, *this, sm, meta, ctx);
 
-        // Used, one that falls through is "Void" (stage 7).
+        // Used, one that falls through is "Void" (analysis).
         if (phi != nullptr) { phi->addIncoming(codegen::VoidStructValue(ctx), ctx.Builder.GetInsertBlock()); }
         ctx.Builder.CreateBr(case_end_bb);
       }
@@ -498,7 +498,7 @@ auto spp::asts::CaseExpressionAst::InferType(
   // branch that can match diverges, whatever its own type.
   if (Diverges(sm, meta)) { return generate::common_types_precompiled::NeverAt(PosStart()); }
 
-  // Otherwise what its branches agreed on at stage 7: nothing, for
+  // Otherwise what its branches agreed on in analysis: nothing, for
   // one whose value is discarded. One that can fall through has no
   // value either, whatever its branches do.
   auto const &resolved = meta.Facts->Matches.Of(*this);
@@ -510,7 +510,7 @@ auto spp::asts::CaseExpressionAst::InferType(
 auto spp::asts::CaseExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   // The type "InferType" settles on where it is asked ("Void" when the "case" falls through, "!" when no path leaves
-  // it); when that is the branches' agreed type, it is the one resolved at stage 7.
+  // it); when that is the branches' agreed type, it is the one resolved in analysis.
   const auto type = InferType(sm, meta);
   const auto resolved = meta.Facts->Matches.Find(*this);
   if (type != nullptr and resolved.has_value() and type == resolved->Agreed.Type) { return *resolved->Agreed.Ref; }

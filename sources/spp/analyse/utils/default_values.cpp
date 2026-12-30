@@ -95,11 +95,11 @@ auto spp::analyse::utils::default_values::AnalyseDefault(
   const auto read = bindings.has_value() ? written.ReadExpr(ExprSubst::In(declared_in, *bindings)) : nullptr;
   auto const &source = read != nullptr ? *read : written;
   auto value = asts::AstDuplicate(source);
-  value->Stage7_AnalyseSemantics(tm, meta);
+  value->Analyse(tm, meta);
   if (own_scope.Children.empty() and own_scope.LetBindings.empty()) { return value; }
 
   value = CallOfClosure(asts::AstDuplicate(source));
-  value->Stage7_AnalyseSemantics(tm, meta);
+  value->Analyse(tm, meta);
   return value;
 }
 
@@ -136,7 +136,7 @@ auto spp::analyse::utils::default_values::DeclaredDefault::CheckMemory(
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
   const auto _meta_guard = asts::meta::MetaGuard(meta);
   meta.DefaultValueScope = sm.CurrentScope;
-  _Value->Stage8_CheckMemory(sm, meta);
+  _Value->CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(*_Value, *_Value, sm, meta);
 }
 

@@ -317,7 +317,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   CmpStatementAst,
-  test_valid_operator_constant_read_by_a_stage_7_fold, R"(
+  test_valid_operator_constant_read_by_a_fold_in_analysis, R"(
   cmp b: USize = 1_uz + 2_uz
 
   fun f() -> Void {
@@ -327,7 +327,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   CmpStatementAst,
-  test_valid_operator_constant_read_by_a_stage_7_fold_before_it, R"(
+  test_valid_operator_constant_read_by_a_fold_in_analysis_before_it, R"(
   fun f() -> Void {
     let x: [S32; 3_uz] = [1; b]
   }
@@ -337,7 +337,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   CmpStatementAst,
-  test_valid_constant_chain_through_a_cmp_fun_read_by_a_stage_7_fold, R"(
+  test_valid_constant_chain_through_a_cmp_fun_read_by_a_fold_in_analysis, R"(
   cmp a: USize = b + 1_uz
   cmp b: USize = ct()
   cmp fun ct() -> USize { ret 3_uz }
@@ -349,7 +349,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   CmpStatementAst,
-  test_invalid_constant_read_by_a_stage_7_fold_mismatching, SppTypeMismatchError, R"(
+  test_invalid_constant_read_by_a_fold_in_analysis_mismatching, SppTypeMismatchError, R"(
   fun f() -> Void {
     let x: [S32; 5_uz] = [1; b]
   }

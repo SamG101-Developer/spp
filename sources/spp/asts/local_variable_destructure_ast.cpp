@@ -52,13 +52,13 @@ auto spp::asts::LocalVariableDestructureAst::BindsByMove() const -> bool {
   return genex::any_of(Elems, [](auto const &elem) { return elem->BindsByMove(); });
 }
 
-auto spp::asts::LocalVariableDestructureAst::Stage8_CheckMemory(
+auto spp::asts::LocalVariableDestructureAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  destructure_utils::DestructureStage8(*this, sm, meta);
+  destructure_utils::CheckDestructureMemory(*this, sm, meta);
 }
 
-auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
+auto spp::asts::LocalVariableDestructureAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void {
   // Generate the value into the hidden temporary once, before
   // anything indexes it.
@@ -70,10 +70,10 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
 
   // A narrowing "let" from an object pattern. The narrowed symbol
   // replaced the subject's in the symbol table (same scope, same
-  // string key), so the single identifier's Stage 11 inside it
+  // string key), so the single identifier's code generation inside it
   // already sets its storage.
   if (expanded.Narrowing != nullptr) {
-    expanded.Narrowing->Stage11_CodeGen(sm, meta, ctx);
+    expanded.Narrowing->CodeGen(sm, meta, ctx);
 
     // Narrowing the type is not enough on its own when the value is a variant: its members live behind the
     // discriminant, so a member read against the variant's own address lands on the discriminant rather than on the
@@ -87,7 +87,7 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
   }
 
   // Generate the "let" statements for each element.
-  for (auto const &let : expanded.Lets) { let->Stage11_CodeGen(sm, meta, ctx); }
+  for (auto const &let : expanded.Lets) { let->CodeGen(sm, meta, ctx); }
 }
 
 auto spp::asts::LocalVariableDestructureAst::QueryCompTime(

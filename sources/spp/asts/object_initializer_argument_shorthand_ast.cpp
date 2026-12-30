@@ -63,7 +63,7 @@ auto spp::asts::ObjectInitializerArgumentShorthandAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ObjectInitializerArgumentShorthandAst::Stage7_AnalyseSemantics(
+auto spp::asts::ObjectInitializerArgumentShorthandAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::errors;
 
@@ -72,7 +72,7 @@ auto spp::asts::ObjectInitializerArgumentShorthandAst::Stage7_AnalyseSemantics(
   RaiseIf<SppObjectInitializerInvalidArgumentError>(
     Val->To<IdentifierAst>() == nullptr,
     ERR_ARGS(*this));
-  ObjectInitializerArgumentAst::Stage7_AnalyseSemantics(sm, meta);
+  ObjectInitializerArgumentAst::Analyse(sm, meta);
 }
 
 SPP_MOD_END

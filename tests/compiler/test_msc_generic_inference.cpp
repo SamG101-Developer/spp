@@ -369,7 +369,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 // Todo: Commented out - this crashes the compiler rather than failing.
-//  segfaults in PostfixExpressionOperatorRuntimeMemberAccessAst::Stage7_AnalyseSemantics - assigning to an attribute
+//  segfaults in PostfixExpressionOperatorRuntimeMemberAccessAst::Analyse - assigning to an attribute
 //  whose type is a defaulted generic computed from another parameter ("U = Arr[T, n + 1]").
 // SPP_TEST_SHOULD_PASS_SEMANTIC(
 //   TestGenericInference_CrossApplication,

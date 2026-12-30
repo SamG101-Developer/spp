@@ -103,11 +103,13 @@ namespace spp::analyse::scopes {
   /// its ast equals ("Equals"), so a literal's identity is the literal's own equality ("\x41" and "A" are one).
   static auto OpaqueIdentities() -> spp::Map<spp::analyse::scopes::CompId, spp::analyse::scopes::CompId>&;
 
-  /// What "Self" is where "scope" is, read there: the nearest "sup" block's type as written ("Box[T]", over the block's
-  /// own parameters, which its instantiation binds), else the nearest class over its own parameters; and the scope
-  /// that says so (where a "Self::n" written in the block is declared, before the block is attached). A method's own
-  /// "sup $M ext FunXxx" block (stage 1 lowers each method into one) is passed over: its "Self" is the mock, not the
-  /// method's owner.
+  /// What "Self" is where "scope" is, read there: the nearest "sup" block's
+  /// type as written ("Box[T]", over the block's own parameters, which its
+  /// instantiation binds), else the nearest class over its own parameters; and
+  /// the scope that says so (where a "Self::n" written in the block is
+  /// declared, before the block is attached). A method's own "sup $M ext
+  /// FunXxx" block (pre-processing lowers each method into one) is passed over:
+  /// its "Self" is the mock, not the method's owner.
   static auto SelfOwnerIn(
     spp::analyse::scopes::Scope const &scope)
     -> spp::Pair<spp::analyse::scopes::TypeId, spp::analyse::scopes::Scope const*>;

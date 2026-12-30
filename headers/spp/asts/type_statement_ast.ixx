@@ -71,11 +71,11 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
 
   ~TypeStatementAst() override;
 
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
@@ -104,7 +104,7 @@ private:
   Shared<TypeSymbol> _AliasSymbol;
 
   /// What is worked out about the target, each once and in this order: when
-  /// asked for, or at stage 7.
+  /// asked for, or in analysis.
   analyse::utils::on_demand::DeclPart _WrittenPart;
   analyse::utils::on_demand::DeclPart _TargetPart;
 
@@ -115,7 +115,7 @@ private:
 
   /// The target analysed where it is written, flattened by identity, and linked
   /// to. Put off while it names a value that cannot be read yet: asked for
-  /// again by what names this alias once one can, or by stage 7.
+  /// again by what names this alias once one can, or by analysis.
   auto _AnalyseTarget(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 

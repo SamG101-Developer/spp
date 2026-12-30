@@ -4,12 +4,12 @@
 - [ScopeDefinedIn can dangle](scope-defined-in-can-dangle.md) — resolve through LinkedScope
 - [Same-scope shadowing](spp-same-scope-shadowing.md) — lets declare at their position each walk (M2); hide on entry, reveal on exit; $_dst_ temps; is bindings declared only where their match holds
 - [Parameters declared through a mock let](parameters-declared-through-a-mock-let.md) — let-statement checks run for params too; skip DeclaresParameter, TokLet is never null
-- [Visibility stage ordering](spp-visibility-stage-ordering.md) — found in one walk after stage 2 (`ApplyAllIn`); checked wherever read; generics never checked
-- [Meta flags are per-stage](spp-meta-flags-are-per-stage.md) — stage 7 flags don't reach 8; new keywords
+- [Visibility stage ordering](spp-visibility-stage-ordering.md) — found in one walk after `DeclareNames` (`ApplyAllIn`); checked wherever read; generics never checked
+- [Meta flags are per-stage](spp-meta-flags-are-per-stage.md) — analysis flags don't reach the memory check; new keywords
 - [Heavy guards, symmetric](meta-guard-heavy-symmetric.md) — Save/Restore only via MetaGuard; set an Enclosing* field = heavy guard, every stage
 - [Resolved, then checked](spp-hasanalysed-conflation.md) — a type name's `_State`; not carried by Clone; 4 dead ends (was `_HasAnalysed`)
-- [Free functions walk in reverse](free-functions-walk-in-reverse.md) — mock sups prepended; Stage 7 folds analyse the callee ahead (QueryBody)
-- [Stage 9 walk removed](stage-9-walk-removed.md) — constants fold in Stage 7 via QueryValue; Stage9 methods are the evaluator
+- [Free functions walk in reverse](free-functions-walk-in-reverse.md) — mock sups prepended; analysis folds analyse the callee ahead (QueryBody)
+- [Stage 9 walk removed](stage-9-walk-removed.md) — constants fold in analysis via QueryValue; the QueryCompTime methods are the evaluator
 - [Evaluators only read their AST](evaluators-only-read-their-ast.md) — QueryCompTime never writes back; a cmp fun body is shared by calls and codegen
 - [Folded template bodies read bindings](folded-template-body-reads-bindings.md) — cmp folds run the template; nested calls substitute Self/type args via the folded call's bindings
 - [Clone() carries cached analysis](ast-clone-carries-cached-analysis.md) — rewriting a clone's child does nothing
@@ -25,25 +25,25 @@
 - [Errors quote each AST from its own file](error-scope-per-block.md) — N8.7: positions name their file; Raise takes no scopes
 - [Error block at the user's code](error-block-at-the-users-code.md) — AddErr on the use to fix, declarations as context; harness checks; give the written AST, never FqName()
 - [CompValue](comp-value.md) — a cmp value, array size or comp argument: Written stays, Get() is what it comes to
-- [DeclaredType](declared-type.md) — a declaration's type: read Written, In, IdIn or Get; never analyse Written; Analyse, not Get()->Stage7
+- [DeclaredType](declared-type.md) — a declaration's type: read Written, In, IdIn or Get; never analyse Written; Analyse, not Get()->Analyse
 - [Type source-span override](type-source-span-override.md) — WithSourceSpanOf(written) last; error locations
 - [InstantiatedFrom error site](instantiated-from-error-site.md) — outermost site an instantiation was asked for; "Instantiated here" block; field borrows reported there
-- [IDE recovery sectioning](ide-recovery-sectioning.md) — sink-mode recovery per member, stages 6-9
+- [IDE recovery sectioning](ide-recovery-sectioning.md) — sink-mode recovery per member, in analysis and the memory check
 - [Perf hot path](spp-perf-hot-path.md) — where compile time goes, what's optimised; per-written-type checks are hot; counter bisecting
 - [Every compile analyses all of std](every-compile-analyses-all-of-std.md) — SPP-STL #152 (matrix) made each gtest 1.45x slower, +63% memory; A/B recipe; incremental compilation is the fix
 - [APFloat toString isn't rounded](apfloat-tostring-not-rounded.md) — full exact digits whatever the precision, then truncated; ApFloatToStr calls it once and rounds
 - [AST reflection refactor (reverted)](spp-ast-reflection-refactor.md) — latent ast bugs found; retry lessons
 - [JSON inline backticks](json-diagnostics-inline-backticks.md) — INLINE_* spans become `backticks` in JSON diagnostics, matched by exact colour codes
-- [Overridables recorded at stage 7](overridables-recorded-at-stage-7.md) — sup-ext 'still to override' record; MethodsOf caches, so not before stage 7; names as written
+- [Overridables recorded in analysis](overridables-recorded-at-stage-7.md) — sup-ext 'still to override' record; MethodsOf caches, so not before analysis; names as written
 - [Guards through ScopedInsert/Assign](thread-local-guards-scoped.md) — thread_local guard sets and saved values: utils::functions helpers only; a hand erase skipped by a throw leaks into the next compile
 - [Open instances made by analysis](open-instances-made-by-analysis.md) — open instantiation exists only once its type is analysed; analyse types spelled from an id
 - [Comp-time builtin needing meta](comp-time-builtin-needing-meta.md) — needs Sm, Meta or generic args: take CompTimeCtx first (MakeCompTimeFn tells); no subclass
-- [Memory state outside flows](memory-state-outside-flows.md) — Stage 8 bodies (a cmp value is one) use the flow; Stage 2/7 use MemInfo (state as declared); Stage 8 always has a flow
+- [Memory state outside flows](memory-state-outside-flows.md) — the memory check of a body (a cmp value is one) uses the flow, and always has one; `DeclareNames` and analysis use MemInfo (state as declared)
 - [Template instances include open ones](template-instances-include-open-ones.md) — Instances holds open instances, so says nothing about use; never gate analysis on use (AnyDynMade removed)
 - [Diverges depends on the stage](diverges-depends-on-stage.md) — a GenOnce's gen diverges under kOnce, at codegen only; never cache Diverges on the AST across stages
 - [A static access's owner stays as written](static-access-owner-as-written.md) — Lhs written, Operand() resolved; ToString prints the resolved one (opaque comp keys are spellings)
-- [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded at stage 7 as TypeAst + TypeRef; InferTypeRef returns the ref by identity; only where work repeats
-- [Analysed operands are shared](analysed-operand-is-shared.md) — OperandRefAst: Stage 7 no-op, clones share, To looks through; compare with ==, not Equals
+- [case/loop record their agreed type](case-loop-record-agreed-type.md) — join recorded in analysis as TypeAst + TypeRef; InferTypeRef returns the ref by identity; only where work repeats
+- [Analysed operands are shared](analysed-operand-is-shared.md) — OperandRefAst: analysis no-op, clones share, To looks through; compare with ==, not Equals
 - [Errors render before leaving a compile](errors-render-before-leaving-compile.md) — lazy what() reads the compile's formatters; SPP_TEARDOWN frees the compile while the error unwinds
 - [Explicit array literal never empty](explicit-array-literal-never-empty.md) — Elems[0] safe: parser 1+, empty rest is E32, `[x; 0]` not expanded; new producers must keep it
 - [use annotations and privacy](use-statement-annotations-and-privacy.md) — a use's annotations keep it as _Ctx; only !cfg allowed (E141); imports module-private, checked at once (E140)

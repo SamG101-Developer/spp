@@ -96,7 +96,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::PosEnd() const -> std::size_t {
 
 /// [CHECKED]
 auto spp::asts::ArrayLiteralExplicitElementsAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, and the type stage 7 settled on.
+  // Clone all the members of the ast, and the type analysis settled on.
   auto ast = MakeUnique<ArrayLiteralExplicitElementsAst>(
     AstClone(TokL),
     AstCloneVec(Elems),
@@ -114,7 +114,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::ToString() const -> Str {
 }
 
 /// [CHECKED]
-auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
+auto spp::asts::ArrayLiteralExplicitElementsAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -128,7 +128,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
     const auto _meta_guard = MetaGuard(meta);
     meta.AssignmentTargetType = slot_type;
     for (auto const &elem : Elems) {
-      elem->Stage7_AnalyseSemantics(sm, meta);
+      elem->Analyse(sm, meta);
       common_errors::RequirePrimary(*elem, sm);
     }
   }
@@ -160,7 +160,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics(
 }
 
 /// [CHECKED]
-auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
+auto spp::asts::ArrayLiteralExplicitElementsAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
@@ -175,7 +175,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
   auto held = codegen::HeldParts(ctx);
   for (auto i = 0uz; i < Elems.size(); ++i) {
     const auto llvm_elem = codegen::CoerceToSlot(
-      held.Hold(*Elems[i], Elems[i]->Stage11_CodeGen(sm, meta, ctx), meta), elem_ref,
+      held.Hold(*Elems[i], Elems[i]->CodeGen(sm, meta, ctx), meta), elem_ref,
       Elems[i]->InferTypeRef(sm, meta), sm, "array.explicit.elem", ctx);
     SPP_ASSERT(llvm_elem != nullptr);
     llvm_elems.emplace_back(static_cast<unsigned>(i), llvm_elem);
@@ -189,7 +189,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
 
 auto spp::asts::ArrayLiteralExplicitElementsAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // The array of its elements' values. It keeps the type stage 7 settled on.
+  // The array of its elements' values. It keeps the type analysis settled on.
   auto result = MakeUnique<ArrayLiteralExplicitElementsAst>(
     nullptr, _CompTimeElems(Elems, sm, meta), nullptr);
   result->_Type = _Type;

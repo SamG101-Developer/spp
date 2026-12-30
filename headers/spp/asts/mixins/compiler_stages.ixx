@@ -25,32 +25,32 @@ SPP_EXP_CLS struct spp::asts::mixins::CompilerStages {
   /// The pre-processor re-organises certain asts into uniform
   /// patterns for future analysis. They key one is to convert
   /// functions to functional superimpositions over types.
-  virtual auto Stage1_PreProcess(Opt<Ast&> ctx) -> void;
+  virtual auto PreProcess(Opt<Ast&> ctx) -> void;
 
   /// Generate top level scopes for "cls" classes, functions,
   /// and superimpositions. This is [top-level ast]-exclusive.
   /// An alias is only named here: what it stands for is read
   /// when it is first looked up. Order agnostic.
-  virtual auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void;
+  virtual auto DeclareNames(ScopeManager &sm, CompilerMetaData &) -> void;
 
   /// General core analysis of all asts, except memory-oriented
   /// checks. All identifier checks, type checks, overload
   /// resolution etc is handled here.
-  virtual auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  virtual auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// All memory oriented checks, such as ownership checking,
   /// law of exclusivity, where values are dropped etc.
-  virtual auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  virtual auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The pre-code-gen step is needed for order agnostic behaviour
   /// - write out the declarations (types, functions), with no
   /// definitions. This IR is then built upon, for full definition
-  /// implementation, in stage 11. Typically this stage just
+  /// implementation, in code generation. Typically this stage just
   /// touches some top level asts.
-  virtual auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value*;
+  virtual auto PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value*;
 
   /// Do the codegen for all asts, full implementations,
   /// producing the complete per-module IR, that will be linked
   /// together with LTO, for a functioning executable.
-  virtual auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value*;
+  virtual auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value*;
 };

@@ -87,11 +87,11 @@ auto spp::asts::TypeAst::ReadExpr(
   return type_resolution::ReadType(*this, sub);
 }
 
-auto spp::asts::TypeAst::Stage11_CodeGen(
+auto spp::asts::TypeAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // These are always "zero_type", so return init.
   const auto init = MakeUnique<ObjectInitializerAst>(AstCloneShared(this), nullptr);
-  return init->Stage11_CodeGen(sm, meta, ctx);
+  return init->CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::TypeAst::QueryCompTime(

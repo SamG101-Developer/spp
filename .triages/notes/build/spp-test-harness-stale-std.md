@@ -33,7 +33,7 @@ Also worth knowing: `spp_tests` runs many `build_temp_project` compiles **in one
 compiler state has to be reset per compile. A compile that throws (every `SPP_TEST_SHOULD_FAIL_SEMANTIC`) never
 reaches the later stages, so anything queued earlier leaks into the next test and gets reported against a different
 program. This is why `visibility_utils::ResetDeferredTypeVisibilityChecks` is called from
-`CompilerBoot::Stage2_GenTopLvlScopes`. Running `./project` cannot catch that class of bug - it compiles once.
+`CompilerBoot::Declare`. Running `./project` cannot catch that class of bug - it compiles once.
 
 **A local std edit is invisible to the gtest suite.** The clone's origin is the GitHub SPP-STL, not
 `project/vcs/std`, so work in progress in the local std reaches `./project` and nothing else - and now the fixture's

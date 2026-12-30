@@ -43,7 +43,7 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
   AnnotationAst *ZeroTypeAnnotation;
 
   /// The "!smart_pointer" annotation, if the class has one: its layout
-  /// is checked against it (stage 7).
+  /// is checked against it (analysis).
   AnnotationAst *SmartPointerAnnotation = nullptr;
 
   /// Optional "!ffi" annotation: the class mirrors a C struct, so
@@ -78,17 +78,17 @@ SPP_EXP_CLS struct spp::asts::ClassPrototypeAst final : Ast, ModuleMemberAst, Su
 
   /// Pre-process the annotations and body, and write each type an "!extends"
   /// gives as an empty "sup" block over this class, after it in "ctx".
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Work out the attributes, unless that has begun: their types, and that no
   /// two share a name. One read while that runs is read as it is written.

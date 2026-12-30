@@ -1,11 +1,11 @@
 ---
 name: case-loop-record-agreed-type
-description: "case and loop record their branches'/exits' agreed type at stage 7, as TypeAst and TypeRef; InferTypeRef returns the TypeRef by identity"
+description: "case and loop record their branches'/exits' agreed type in analysis, as TypeAst and TypeRef; InferTypeRef returns the TypeRef by identity"
 updated: 2026-12-27
 ---
 
 A `case`'s type is its branches' join (`case_utils::JoinBranches`), a loop's its `exit`s' and `else`'s
-(`type_join::TypeJoin`). Both are recorded in their body's facts at stage 7: the `case`'s in `BodyFacts::Matches`, with
+(`type_join::TypeJoin`). Both are recorded in their body's facts in analysis: the `case`'s in `BodyFacts::Matches`, with
 the match plan, which its branches are handed as they are generated, and the loop's in `BodyFacts::Exits`, resolved in
 the join's own `TypeScope`. `InferType` answers with the record, or `!` when no path leaves (`Diverges` depends on the
 stage, [[diverges-depends-on-stage]]). It never raises: the missing-`else` errors are raised once, at the end of stage

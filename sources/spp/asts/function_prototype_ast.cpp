@@ -279,7 +279,7 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
     }
 
     // Todo: Captures, NoFree (in non "del" methods), NoSync, NoRecurse
-    //  (detect recursion in stage7), ZExt, SExt?
+    //  (detect recursion in analysis), ZExt, SExt?
 
     // Each parameter's borrow, read as "ApplyFnAttrs" needs it ("BorrowParamAttrs", shared with closures). A "self"
     // parameter's type is a bare "Self", its convention held apart; "Self" is read as the enclosing type, as
@@ -306,10 +306,10 @@ auto spp::asts::FunctionPrototypeAst::GenerateLlvmDeclaration(
   return *_LlvmFn;
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage1_PreProcess(
+auto spp::asts::FunctionPrototypeAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Get the name of either the module, sup, or sup-ext context name.
-  Ast::Stage1_PreProcess(ctx);
+  Ast::PreProcess(ctx);
 
   // Convert the "fun" function to a "sup" superimposition of a "Fun[Mov|Mut|Ref]" type over a mock type.
   auto mock_class_name = TypeIdentifierAst::FromIdentifier(*Name->ToFnIdentifier());
@@ -373,7 +373,7 @@ auto spp::asts::FunctionPrototypeAst::Stage1_PreProcess(
       std::make_move_iterator(inherited->Params.end()));
   }
 
-  for (auto const &a : owned->Annotations) { a->Stage1_PreProcess(FromPtr(owned.get())); }
+  for (auto const &a : owned->Annotations) { a->PreProcess(FromPtr(owned.get())); }
   analyse::utils::param_patterns::MoveIntoBody(*owned->FnParamGroup, owned->Impl->Members);
   sup_ext_impl_members.emplace_back(std::move(owned));
   auto mock_sup_ext_impl = MakeUnique<SupImplementationAst>(nullptr, std::move(sup_ext_impl_members), nullptr);
@@ -390,7 +390,7 @@ auto spp::asts::FunctionPrototypeAst::Stage1_PreProcess(
   ctx_members |= genex::actions::remove_if([](auto const &x) { return x == nullptr; });
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
+auto spp::asts::FunctionPrototypeAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using analyse::scopes::ScopeBlockName;
@@ -408,7 +408,7 @@ auto spp::asts::FunctionPrototypeAst::Stage2_GenTopLvlScopes(
 
   // Generate the generic parameters and attributes of the
   // function.
-  GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
+  GnParamGroup->DeclareNames(sm, meta);
 }
 
 auto spp::asts::FunctionPrototypeAst::CheckOverloadVisibility() const -> void {
@@ -453,7 +453,7 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseTypes(
   // rest of its body's facts when it is generated.
   {
     const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
-    FnParamGroup->Stage7_AnalyseSemantics(sm, meta);
+    FnParamGroup->Analyse(sm, meta);
   }
   param_patterns::CheckNames(*FnParamGroup, Impl->Members);
   ReturnType.ResolveKeepingSelf(sm, meta);
@@ -555,7 +555,7 @@ auto spp::asts::FunctionPrototypeAst::_InstallLoweredImpl(
   }
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage7_AnalyseSemantics(
+auto spp::asts::FunctionPrototypeAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Before the body, not in it: a default can run this function.
   _DefaultsPart.Reach(sm, [&] {
@@ -581,13 +581,13 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseBody(
     _EnterBody(sm, meta);
     meta.EnclosingFnCmp = TokCmp.get();
     _BeforeBody(sm, meta);
-    Impl->Stage7_AnalyseSemantics(sm, meta);
+    Impl->Analyse(sm, meta);
     _AfterBody(sm, meta);
   }
   meta.EnclosingLoops.clear();
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
+auto spp::asts::FunctionPrototypeAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _scope_guard = sm.Enter(*this);
   const auto llvm_func = GetLlvmFn();
@@ -624,8 +624,8 @@ auto spp::asts::FunctionPrototypeAst::Stage11_CodeGen(
     const auto _meta_guard = MetaGuard(meta, true);
     meta.Facts = _Facts.get();
     _EmitPrologue(sm, meta, ctx);
-    FnParamGroup->Stage11_CodeGen(sm, meta, ctx);
-    GnParamGroup->Stage11_CodeGen(sm, meta, ctx);
+    FnParamGroup->CodeGen(sm, meta, ctx);
+    GnParamGroup->CodeGen(sm, meta, ctx);
     _EnterBody(sm, meta);
     if (OnceYieldType() != nullptr) { meta.EnclosingFnKind = meta::FnKind::kOnce; }
     meta.TemporaryBase = codegen::TemporaryDepth(ctx);
@@ -645,7 +645,7 @@ auto spp::asts::FunctionPrototypeAst::_EmitBody(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void {
   // A builtin's IR comes from a codegen module (an ffi function has returned). An abstract method still has a body,
   // just an empty one.
-  Impl->Stage11_CodeGen(sm, meta, ctx);
+  Impl->CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::FunctionPrototypeAst::_EmitEpilogue(
@@ -691,7 +691,7 @@ auto spp::asts::FunctionPrototypeAst::_AfterBody(
 auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &a : Annotations) { a->Analyse(sm, meta); }
 
   // Each parameter and the return hold a value of their types (a borrow, of what it borrows), judged as written; an
   // instance's substituted ones are judged where its arguments are chosen (the call).
@@ -748,10 +748,10 @@ auto spp::asts::FunctionPrototypeAst::_AnalyseSignature(
     ERR_ARGS(
       *AbstractAnnotation, *body, "an '!abstract_method' method", "abstract methods aren't callable"));
 
-  GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  GnParamGroup->Analyse(sm, meta);
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage8_CheckMemory(
+auto spp::asts::FunctionPrototypeAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
@@ -776,15 +776,15 @@ auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   IMPORT_UTILS;
   meta.Facts = _Facts.get();
 
-  // The body's context, as in stages 7 and 11: the early-exit drops
-  // stop at its scope, and a "ret" carries out what its type holds.
+  // The body's context, as in analysis and code generation: the early-exit
+  // drops stop at its scope, and a "ret" carries out what its type holds.
   _EnterBody(sm, meta);
-  FnParamGroup->Stage8_CheckMemory(sm, meta);
+  FnParamGroup->CheckMemory(sm, meta);
 
   // Calling a coroutine stores its parameters and parks before the
   // body runs, so one dropped unresumed is destroyed there.
   if (IsCoroutine()) { _Facts->OwnedAtStart = drop_utils::OwnedAtSuspend(*this, sm, meta); }
-  Impl->Stage8_CheckMemory(sm, meta);
+  Impl->CheckMemory(sm, meta);
 
   // A function whose body is not written in S++ is exempt: an
   // intrinsic is implemented by code generation, an ffi function
@@ -797,7 +797,7 @@ auto spp::asts::FunctionPrototypeAst::_CheckBodyMemory(
   }
 }
 
-auto spp::asts::FunctionPrototypeAst::Stage10_PreCodeGen(
+auto spp::asts::FunctionPrototypeAst::PreCodeGen(
   ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Create the declaration, but not the definition, of the
   // function. This allows for order-agnostic behaviour.
@@ -834,8 +834,8 @@ auto spp::asts::FunctionPrototypeAst::_CodeGenInstances(
   for (auto const &made : *Instances) {
     if (not made.IsRequired or not made.IsConcrete) { continue; }
     auto tm = sm.NewManagerAt(FromPtr(made.Proto->_Scope));
-    GnParamGroup->Stage11_CodeGen(tm, meta, ctx);
-    made.Proto->Stage11_CodeGen(tm, meta, ctx);
+    GnParamGroup->CodeGen(tm, meta, ctx);
+    made.Proto->CodeGen(tm, meta, ctx);
   }
 }
 
@@ -876,7 +876,7 @@ auto spp::asts::FunctionPrototypeAst::AnalyseInstance(
     FromPtr(made.OutermostRequest()->RequiredAt.get()));
   meta.ClearAssignmentTarget();
 
-  made.Proto->Stage7_AnalyseSemantics(tm, meta);
+  made.Proto->Analyse(tm, meta);
 
   const auto _scope_guard = tm.Enter(*made.Proto);
   const auto _flow = memory_state::BodyFlow(*tm.CurrentScope);
@@ -995,7 +995,7 @@ auto spp::asts::FunctionPrototypeAst::GetLlvmFn() const -> Shared<codegen::LlvmF
 auto spp::asts::FunctionPrototypeAst::OwnerCtx() const -> codegen::LlvmCtx* {
   // Walk to the template this was substituted from, which is
   // what carries the stamp when this is an instantiation minted
-  // after Stage10.
+  // after pre-codegen.
   auto const *proto = this;
   while (proto->_OwnerCtx == nullptr and proto->_Instance != nullptr) { proto = proto->_Instance->Template; }
   return proto->_OwnerCtx;

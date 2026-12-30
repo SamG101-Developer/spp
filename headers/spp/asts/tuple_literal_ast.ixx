@@ -50,7 +50,7 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : ElementsLiteralAst {
   /// Expand each spread of a closed tuple into its elements, then analyse each
   /// element, check it is a valid expression ast, and not borrowed. Then
   /// instantiate the generic tuple type that's been created.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Check the memory status of the temporaries spread elements are read off,
@@ -60,7 +60,7 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : ElementsLiteralAst {
   /// lowers to, and create the tuple of values: a constant struct if every
   /// element is constant, else built in a stack slot. An element carrying no
   /// value ("Void") takes no field, but is still generated.
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::Value* override;
 

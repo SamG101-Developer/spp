@@ -51,7 +51,7 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::UnaryExpressionOperatorBitNotAst::Stage7_AnalyseSemantics(
+auto spp::asts::UnaryExpressionOperatorBitNotAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Map "~x" to "x.bit_not()", over the operand the expression has
   // analysed. The method comes from the "BitNot" operator class, so

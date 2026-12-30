@@ -279,7 +279,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::GetKeywordArgs() const -> Vec<Func
   return out;
 }
 
-auto spp::asts::FunctionCallArgumentGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::FunctionCallArgumentGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -333,7 +333,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage7_AnalyseSemantics(
   if (not temps.empty()) { meta.Facts->Lower(*this, {nullptr, std::move(temps)}); }
 
   // Analyse the arguments. The immutability/borrow mutation
-  // checks are deferred to Stage8, because the "self" argument's
+  // checks are deferred to the memory check, because the "self" argument's
   // convention (for method calls) is only applied after overload
   // resolution.
   for (auto const &[i, arg] : Args | genex::views::enumerate) {
@@ -344,11 +344,11 @@ auto spp::asts::FunctionCallArgumentGroupAst::Stage7_AnalyseSemantics(
     const auto expected = i < ExpectedTypes.size() ? ExpectedTypes[i] : nullptr;
     SPP_RETURN_TYPE_OVERLOAD_HELPER(arg->Val.get()) { meta.ReturnTypeOverloadResolverType = expected; }
     else if (expected != nullptr) { meta.AssignmentTargetType = expected->ViewIn(*sm.CurrentScope); }
-    arg->Stage7_AnalyseSemantics(sm, meta);
+    arg->Analyse(sm, meta);
   }
 }
 
-auto spp::asts::FunctionCallArgumentGroupAst::Stage8_CheckMemory(
+auto spp::asts::FunctionCallArgumentGroupAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   CheckMemoryFor(Nullopt, sm, meta);
 }
@@ -360,7 +360,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
   const auto _build = memory_state::ValueBuild(*sm.CurrentScope);
 
   // An empty tuple spread has no argument to be evaluated by.
-  Ast::Stage8_CheckMemory(sm, meta);
+  Ast::CheckMemory(sm, meta);
 
   // If the target is a coroutine, or the target is called
   // as "async", then pins are required.
@@ -432,7 +432,7 @@ auto spp::asts::FunctionCallArgumentGroupAst::CheckMemoryFor(
       // What the arguments before it borrow stays borrowed while it is evaluated: a move or overwrite nested in it
       // ("f(&x, g(x))") is refused against them.
       const auto _in_call = CallLoansInBody(*memory_state::FlowOf(*sm.CurrentScope), call_loans, *this);
-      arg->Stage8_CheckMemory(sm, meta);
+      arg->CheckMemory(sm, meta);
     }
 
     // A closure written as an argument holds its borrowed captures while the call runs, as the call holds its other

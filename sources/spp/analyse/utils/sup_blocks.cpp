@@ -183,7 +183,7 @@ auto spp::analyse::utils::sup_blocks::CheckGnParams(
 auto spp::analyse::utils::sup_blocks::LoadTarget(
   Ast const &block, Shared<TypeAst> &name, ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
   const auto written = name;
-  name->Stage7_AnalyseSemantics(sm, meta);
+  name->Analyse(sm, meta);
   RaiseIf<errors::SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(*name, *sm.CurrentScope),
     ERR_ARGS(block, *name, "superimposition type"));

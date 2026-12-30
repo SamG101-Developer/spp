@@ -208,7 +208,7 @@ auto spp::asts::TypeIdentifierAst::ToString() const -> Str {
   return Str(ToView());
 }
 
-auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
+auto spp::asts::TypeIdentifierAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Todo: Add higher order generic checks into the unit tests (self and generic type).
   IMPORT_UTILS;
@@ -488,7 +488,7 @@ auto spp::asts::TypeIdentifierAst::_AnalyseArgs(
   const auto _meta_guard = MetaGuard(meta);
   meta.TypeAnalysisTypeScope = nullptr;
   if (names_only) { meta.AllowBorrowedTypeArgs = true; }
-  args.Stage7_AnalyseSemantics(sm, meta);
+  args.Analyse(sm, meta);
 }
 
 auto spp::asts::TypeIdentifierAst::_Check(

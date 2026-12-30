@@ -30,7 +30,7 @@ namespace spp::analyse::utils::destructure_utils {
     Shared<VariableSymbol> Subject, Narrowed;
   };
 
-  /// What stage 7 makes of a destructure, which the later stages walk in
+  /// What analysis makes of a destructure, which the later stages walk in
   /// this order.
   SPP_EXP_CLS struct ExpandedDestructure {
     /// The hidden temporary the value is bound to. Null when it is a place.
@@ -80,7 +80,7 @@ namespace spp::analyse::utils::destructure_utils {
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// What an array or tuple destructure ("let [a, b] = x", "let (a, ..r) = t")
-  /// supplies to "DestructureSequenceStage7": the only parts the two kinds do
+  /// supplies to "AnalyseDestructureSequence": the only parts the two kinds do
   /// differently.
   SPP_EXP_CLS struct SequenceShape {
     /// Check the value is of the kind (raising the kind's own error), and
@@ -95,17 +95,17 @@ namespace spp::analyse::utils::destructure_utils {
     Func<Unique<ExpressionAst>(Vec<Unique<ExpressionAst>> &&elems)> MakeRest;
   };
 
-  /// Stage 7 of an array or tuple destructure: at most one "..", the value of
+  /// Analysis of an array or tuple destructure: at most one "..", the value of
   /// the destructure's kind and size, then one "let" per element over its index
   /// of it (a bound ".." taking the elements it skips, a skip taking none).
-  SPP_EXP_FUN auto DestructureSequenceStage7(
+  SPP_EXP_FUN auto AnalyseDestructureSequence(
     LocalVariableAst const &self, Vec<Unique<LocalVariableAst>> const &elems,
     SequenceShape const &shape, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Stage 8 for a destructure: check the hidden temporary, the flow-typing
-  /// "let" if there is one, and each expanded binding, then take apart the
-  /// temporary if there is one, otherwise the source value.
-  SPP_EXP_FUN auto DestructureStage8(
+  /// The memory check of a destructure: check the hidden temporary, the
+  /// flow-typing "let" if there is one, and each expanded binding, then take
+  /// apart the temporary if there is one, otherwise the source value.
+  SPP_EXP_FUN auto CheckDestructureMemory(
     LocalVariableAst const &destructure, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Comp-time evaluation of a destructure: resolve the hidden temporary, the

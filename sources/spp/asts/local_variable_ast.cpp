@@ -23,7 +23,7 @@ auto spp::asts::LocalVariableAst::BindsByMove() const -> bool {
   return false;
 }
 
-auto spp::asts::LocalVariableAst::Stage11_CodeGen(
+auto spp::asts::LocalVariableAst::CodeGen(
   ScopeManager &, CompilerMetaData &, LlvmCtx &, LocalInit const &) -> void {
   // An element binding nothing (a skip, a literal part of a pattern, whose value is checked by the "case") has
   // nothing to generate.

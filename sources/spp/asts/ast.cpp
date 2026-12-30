@@ -67,7 +67,7 @@ auto spp::asts::Ast::AnkerlHash() const -> std::size_t {
   return 0uz;
 }
 
-auto spp::asts::Ast::Stage1_PreProcess(const Opt<Ast&> ctx) -> void {
+auto spp::asts::Ast::PreProcess(const Opt<Ast&> ctx) -> void {
   // Bind the context by default.
   _Ctx = ToPtr(ctx);
 }
@@ -117,12 +117,12 @@ auto spp::asts::Ast::_ScopeSlot() -> Scope** {
   return nullptr;
 }
 
-auto spp::asts::Ast::Stage8_CheckMemory(
+auto spp::asts::Ast::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::utils;
   const auto lowered = meta.Facts->Lowered.Find(*this);
   if (not lowered) { return; }
-  for (auto const &let : lowered->First) { let->Stage8_CheckMemory(sm, meta); }
+  for (auto const &let : lowered->First) { let->CheckMemory(sm, meta); }
 
   // An open pack used whole must hold every element first, of whatever length
   // it is, not just those the node names; and has moved them all after.
@@ -131,7 +131,7 @@ auto spp::asts::Ast::Stage8_CheckMemory(
       .CheckMoveFromBorrowedCtx = not pack.Borrows, .MarkMoves = false,
       .Dest = pack.Borrows ? mem_utils::MoveDest::kStaysInFrame : mem_utils::MoveDest::kEscapes});
   }
-  if (lowered->Node != nullptr) { lowered->Node->Stage8_CheckMemory(sm, meta); }
+  if (lowered->Node != nullptr) { lowered->Node->CheckMemory(sm, meta); }
   for (auto const &pack : lowered->Whole) {
     if (not pack.Moves) { continue; }
     auto *const held = sm.CurrentScope->FindVarSymbol(FromPtr(pack.Name.get()));
@@ -139,12 +139,12 @@ auto spp::asts::Ast::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::Ast::Stage11_CodeGen(
+auto spp::asts::Ast::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   const auto lowered = meta.Facts->Lowered.Find(*this);
   if (not lowered) { return nullptr; }
-  for (auto const &let : lowered->First) { let->Stage11_CodeGen(sm, meta, ctx); }
-  return lowered->Node != nullptr ? lowered->Node->Stage11_CodeGen(sm, meta, ctx) : nullptr;
+  for (auto const &let : lowered->First) { let->CodeGen(sm, meta, ctx); }
+  return lowered->Node != nullptr ? lowered->Node->CodeGen(sm, meta, ctx) : nullptr;
 }
 
 auto spp::asts::Ast::QueryCompTime(

@@ -163,8 +163,8 @@ SPP_EXP_CLS struct spp::analyse::utils::memory_state::BuildPart {
 
 /// The memory state of one function (or closure) body. This includes each
 /// symbol it has touched, and the loans held. It lives on the body's outermost
-/// scope while Stage 8 walks the body; a path is a copy of it, and paths meet
-/// by joining copies.
+/// scope while the memory check walks the body; a path is a copy of it, and
+/// paths meet by joining copies.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::FlowState {
   StableMap<VariableSymbol const*, MemoryState> States;
   loan_utils::LoanSet Loans;
@@ -249,7 +249,7 @@ private:
 
 /// An RAII guard that sets the flow in a scope to a new flow
 /// state object, and replaces it again on destruction. This
-/// is used whilst stage 8 does its walk.
+/// is used whilst the memory check does its walk.
 SPP_EXP_CLS struct spp::analyse::utils::memory_state::BodyFlow {
   explicit BodyFlow(Scope const &body);
   ~BodyFlow();
@@ -296,9 +296,9 @@ namespace spp::analyse::utils::memory_state {
 
   /// The memory state of "sym" where "scope" is: its entry in the body's flow
   /// (made from its state as declared on first touch), or, outside any body,
-  /// the symbol's own. That is its state as declared: what Stage 2 (comp
-  /// symbols) and Stage 7 (declarations) write, and what a module-level "cmp"
-  /// statement's Stage 8 reads.
+  /// the symbol's own. That is its state as declared: what "DeclareNames" (comp
+  /// symbols) and analysis (declarations) write, and what a module-level "cmp"
+  /// statement's memory check reads.
   SPP_EXP_FUN auto StateOf(
     Scope const &scope, VariableSymbol const &sym) -> MemoryState&;
 

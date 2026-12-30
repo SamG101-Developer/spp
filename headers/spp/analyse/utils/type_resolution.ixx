@@ -91,10 +91,10 @@ namespace spp::analyse::utils::type_resolution {
     ScopeManager &sm) -> void;
 
   /// Record the templates a reader with no scope compares against
-  /// ("TEMPLATE_SYMBOLS": "Tup", "Var", the function types, and
-  /// "Void"). Classes, so readable once the top-level scopes exist
-  /// (stage 2): before anything is keyed against them, as a variant
-  /// keyed before "Var" is known would not be normalised.
+  /// ("TEMPLATE_SYMBOLS": "Tup", "Var", the function types, and "Void").
+  /// Classes, so readable once the top-level scopes exist: before anything is
+  /// keyed against them, as a variant keyed before "Var" is known would not be
+  /// normalised.
   SPP_EXP_FUN auto StampPrecompiledTemplates(
     Scope const &global) -> void;
 

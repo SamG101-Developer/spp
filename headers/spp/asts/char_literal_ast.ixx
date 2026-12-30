@@ -45,12 +45,12 @@ SPP_EXP_CLS struct spp::asts::CharLiteralAst final : LiteralAst {
 
   /// Check the literal holds exactly one character, and that a byte literal's
   /// fits in a byte.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Emit the code point as a constant: a raw U8 for a byte literal, else the
   /// Char struct with the code point as its single field.
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::Value* override;
 

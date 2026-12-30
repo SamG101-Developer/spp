@@ -119,15 +119,15 @@ auto spp::asts::ClassAttributeAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ClassAttributeAst::Stage1_PreProcess(
+auto spp::asts::ClassAttributeAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Pre-process the AST by calling the base class method
   // and then processing annotations.
-  Ast::Stage1_PreProcess(ctx);
+  Ast::PreProcess(ctx);
   for (auto const &a : Annotations) { a->SetAstCtx(*this); }
 }
 
-auto spp::asts::ClassAttributeAst::Stage2_GenTopLvlScopes(
+auto spp::asts::ClassAttributeAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Create a variable symbol for this attribute in the
   // current scope (class scope).
@@ -158,10 +158,10 @@ auto spp::asts::ClassAttributeAst::ReadType(
   sm.CurrentScope->FindVarSymbol(FromPtr(Name.get()))->Type = Type.Get();
 }
 
-auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
+auto spp::asts::ClassAttributeAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &a : Annotations) { a->Analyse(sm, meta); }
   ReadType(sm, meta);
 
   // An attribute holds a value of its type, judged as written: an instance's "t: T" is judged where its argument
@@ -173,7 +173,7 @@ auto spp::asts::ClassAttributeAst::Stage7_AnalyseSemantics(
   if (DefaultVal != nullptr) { _Default.Analyse(*DefaultVal, Type, sm, meta); }
 }
 
-auto spp::asts::ClassAttributeAst::Stage8_CheckMemory(
+auto spp::asts::ClassAttributeAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // A default is checked as a body of its own, in a flow of its own: it is in no
   // function's.

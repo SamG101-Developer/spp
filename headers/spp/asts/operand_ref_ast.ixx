@@ -19,7 +19,7 @@ use(spp::asts, struct TypeAst);
 
 /// An operand that is analysed already, where a second tree needs
 /// it: "a.b()[i]" and the "index_ref" call it lowers to both hold
-/// one, over the same "a.b()". Stage 7 does nothing here, and all
+/// one, over the same "a.b()". Analysis does nothing here, and all
 /// else is the operand's. "Ast::To" looks through it, so code
 /// asking what kind of ast an operand is gets the operand.
 SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
@@ -61,9 +61,9 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
 
   SPP_ATTR_NODISCARD auto AnkerlHash() const -> std::size_t override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 

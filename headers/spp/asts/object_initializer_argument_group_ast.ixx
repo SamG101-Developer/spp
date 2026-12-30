@@ -33,7 +33,7 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
 
   /// The type being initialised, generics and all: given by the
   /// object initializer, as written for "AnalyseArgs", and as
-  /// it resolved for stage 7.
+  /// it resolved for analysis.
   Shared<TypeAst> InitType;
 
   /// The object initializer's own ("ObjectInitializerAst::IsWritten"): one the compiler built, as from an identity,
@@ -50,12 +50,12 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentGroupAst final : Ast {
   ~ObjectInitializerArgumentGroupAst() override;
 
   /// The arguments themselves, before the type's generics are
-  /// inferred from them. Stage 7 checks them against the type.
+  /// inferred from them. Analysis checks them against the type.
   auto AnalyseArgs(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto GetAutoFillArg() -> ObjectInitializerArgumentShorthandAst*;
 

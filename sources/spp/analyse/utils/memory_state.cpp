@@ -397,7 +397,7 @@ auto spp::analyse::utils::memory_state::StateIn(
 /// [CHECKED]
 auto spp::analyse::utils::memory_state::LoansOf(
   Scope const &scope) -> loan_utils::LoanSet& {
-  // Loans are only read in Stage 8, which walks bodies (a "cmp"
+  // Loans are only read in the memory check, which walks bodies (a "cmp"
   // statement's value is one of its own), so there is always a flow.
   const auto flow = FlowOf(scope);
   SPP_ASSERT(flow != nullptr);

@@ -39,7 +39,7 @@ auto spp::asts::CharLiteralAst::EqualsCharLiteral(
   CharLiteralAst const &other) const -> Ordering {
   // Equality is based on the decoded value, not the text as written ("'\x41'"
   // equals "'A'"), as a comp-time value is compared by what it folds to. One
-  // not yet checked to hold one character ("'ab'", rejected at stage 7) only
+  // not yet checked to hold one character ("'ab'", rejected in analysis) only
   // decodes its first, so it is compared as written.
   using spp::utils::strings::IsSingleCharLiteral;
   const auto matching_byte_prefix =
@@ -84,7 +84,7 @@ auto spp::asts::CharLiteralAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::CharLiteralAst::Stage7_AnalyseSemantics(
+auto spp::asts::CharLiteralAst::Analyse(
   ScopeManager &, CompilerMetaData &) -> void {
   IMPORT_UTILS;
 
@@ -103,7 +103,7 @@ auto spp::asts::CharLiteralAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::CharLiteralAst::Stage11_CodeGen(
+auto spp::asts::CharLiteralAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // Decode the char literal token (which includes its surrounding single
   // quotes) into its code point.
@@ -145,8 +145,8 @@ auto spp::asts::CharLiteralAst::InferTypeRef(
 }
 
 auto spp::asts::CharLiteralAst::CppVal() const -> std::uint32_t {
-  // The literal's code point (escape-resolved), which stage 7 bounds, stage 11
-  // emits and equality compares.
+  // The literal's code point (escape-resolved), which analysis bounds, code
+  // generation emits and equality compares.
   return spp::utils::strings::DecodeCharLiteral(Val->TokenData);
 }
 

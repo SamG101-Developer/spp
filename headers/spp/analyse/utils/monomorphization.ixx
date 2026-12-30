@@ -27,7 +27,7 @@ namespace spp::analyse::utils::monomorphization {
   // Class instances.
 
   /// One level of class instantiation, for as long as it
-  /// lives: one being analysed ("TypeIdentifierAst::Stage7")
+  /// lives: one being analysed ("TypeIdentifierAst::Analyse")
   /// or made from its identity ("InstantiateForScope"). An
   /// instantiation that keeps nesting ("Box[T]" inside "Box"'s
   /// own "sup", with "T" bound to "Box[T]") never ends, so past

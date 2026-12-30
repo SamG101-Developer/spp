@@ -122,11 +122,11 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   SPP_ATTR_NODISCARD auto IsVariadic() const -> bool;
   SPP_ATTR_NODISCARD auto IsOptional() const -> bool;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Resolve the default where it is written, if it is not yet: asked for by
   /// a use that leaves the argument out ("site"). One that needs itself
@@ -150,7 +150,7 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   /// built rather than cloned.
   auto ShareParamId(GenericParameterAst const &that) -> void;
 
-  /// The parameter's identity ("ParamId"), a type or a comp parameter's alike; 0 until declared (Stage 2).
+  /// The parameter's identity ("ParamId"), a type or a comp parameter's alike; 0 until declared.
   SPP_ATTR_NODISCARD auto ParamId() const -> std::uint64_t { return *_ParamId; }
 
 private:

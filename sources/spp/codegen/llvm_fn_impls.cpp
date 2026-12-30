@@ -138,7 +138,7 @@ namespace spp::codegen::fn_impls {
 
       explicit LazyExpr(Func<llvm::Value*()> make) : Make(std::move(make)) {}
 
-      auto Stage11_CodeGen(ScopeManager &, CompilerMetaData &, LlvmCtx &) -> llvm::Value* override {
+      auto CodeGen(ScopeManager &, CompilerMetaData &, LlvmCtx &) -> llvm::Value* override {
         return Make();
       }
     };
@@ -1161,7 +1161,7 @@ auto spp::codegen::fn_impls::SimpleAtomicFetchRmw(
   // already bound; no env indirection needed.
   // "self" is "&Atom[T]" - a borrow, so its frame slot holds the *address* of the caller's "Atom[T]" instance, not
   // the instance itself; that address has to be loaded out before it can be used as a GEP base (see
-  // "PostfixExpressionOperatorRuntimeMemberAccessAst::Stage11_CodeGen"'s "is_borrow" handling for the same rule).
+  // "PostfixExpressionOperatorRuntimeMemberAccessAst::CodeGen"'s "is_borrow" handling for the same rule).
   const auto [val_field_ptr, val_ty] = SelfField0(sm, ctx, "atomic.fetch");
 
   // "val" is the only non-"self" parameter; the ordering is a generic parameter. "fetch_not" (an "Atom[Bool]") has
@@ -1458,7 +1458,7 @@ auto spp::codegen::fn_impls::YieldWith(
   analyse::utils::drop_utils::OwnedScopes owned) -> void {
   const auto gen = MakeUnique<GenExpressionAst>(nullptr, nullptr, MakeUnique<LazyExpr>(std::move(make)));
   meta.Facts->Leaving.Set(*gen, std::move(owned));
-  gen->Stage11_CodeGen(sm, meta, ctx);
+  gen->CodeGen(sm, meta, ctx);
 }
 
 auto spp::codegen::fn_impls::RawBufData(
@@ -1842,7 +1842,7 @@ auto spp::codegen::fn_impls::StdCffiCClosureFrom(
 auto spp::codegen::fn_impls::StdFunctionFunMovDrop(
   SPP_LLVM_FUNC_INFO, LlvmCtx &ctx, llvm::Type *) -> void {
   // A closure that captures anything it can carry away holds its environment on the heap, because it may outlive the
-  // frame that made it (see "ClosureExpressionAst::Stage11_CodeGen"). Dropping the closure is what releases it: the
+  // frame that made it (see "ClosureExpressionAst::CodeGen"). Dropping the closure is what releases it: the
   // environment's own header holds what drops the captures it owns, and says whether there is storage to free
   // ("EmitDropClosureEnv"), because a "FunRef" dropped as a "FunMov" has its environment on a stack. Every closure of
   // one signature has this type, so the destructor is read from the header, not from the type. The value is the

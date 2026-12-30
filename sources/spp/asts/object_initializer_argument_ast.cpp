@@ -32,21 +32,21 @@ spp::asts::ObjectInitializerArgumentAst::ObjectInitializerArgumentAst(
 
 spp::asts::ObjectInitializerArgumentAst::~ObjectInitializerArgumentAst() = default;
 
-auto spp::asts::ObjectInitializerArgumentAst::Stage7_AnalyseSemantics(
+auto spp::asts::ObjectInitializerArgumentAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Forward analysis into the value expression.
-  Val->Stage7_AnalyseSemantics(sm, meta);
+  Val->Analyse(sm, meta);
   common_errors::RequirePrimary(*Val, sm);
 }
 
-auto spp::asts::ObjectInitializerArgumentAst::Stage8_CheckMemory(
+auto spp::asts::ObjectInitializerArgumentAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the value expression.
   IMPORT_UTILS;
-  Val->Stage8_CheckMemory(sm, meta);
+  Val->CheckMemory(sm, meta);
   mem_utils::MoveIntoBuild(*Val, *this, sm, meta);
   mem_utils::PassLoans(*Val, sm, meta);
 }

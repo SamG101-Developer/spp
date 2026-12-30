@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that every part of codegen has a run-time benchmark, or a reason it has none.
 
-The parts are every AST whose source file defines Stage11_CodeGen ("ast:<file stem without _ast>") and every source
+The parts are every AST whose source file defines CodeGen ("ast:<file stem without _ast>") and every source
 file under sources/spp/codegen, subfolders included ("codegen:<file stem>"). A part is covered by a benchmark folder under runtime/ast named after it,
 or by a "covers" entry in any benchmark's manifest.toml. Otherwise it needs a line in exempt.txt, with its reason.
 
@@ -30,7 +30,7 @@ def parts() -> set[str]:
     asts = {
         "ast:" + path.stem.removesuffix("_ast")
         for path in ASTS.glob("*_ast.cpp")
-        if "::Stage11_CodeGen(" in path.read_text(errors="replace")
+        if "::CodeGen(" in path.read_text(errors="replace")
     }
     return asts | {"codegen:" + path.stem for path in CODEGEN.rglob("*.cpp")}
 

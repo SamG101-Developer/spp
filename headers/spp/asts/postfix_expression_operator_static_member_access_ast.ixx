@@ -34,9 +34,9 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
 
   ~PostfixExpressionOperatorStaticMemberAccessAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -75,16 +75,16 @@ private:
   /// it, or failing that, the forwarded-to type's; a namespace's own.
   SPP_ATTR_NODISCARD auto _LookUp(ScopeManager const &sm) const -> ResolvedMember;
 
-  /// What stage 7 found the access to name ("BodyFacts::Members");
+  /// What analysis found the access to name ("BodyFacts::Members");
   /// asked before then, it is looked up from "sm".
   SPP_ATTR_NODISCARD auto _Resolve(
     ScopeManager const &sm, CompilerMetaData const &meta) -> ResolvedMember;
 
-  /// Stage 7 with a type on the left ("T::x"): a method or a
+  /// Analysis with a type on the left ("T::x"): a method or a
   /// constant of it, or of the type it forwards to, visible here.
   auto _AnalyseTypeMember(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Stage 7 with a namespace on the left ("ns::x"): a constant or a
+  /// Analysis with a namespace on the left ("ns::x"): a constant or a
   /// namespace it declares itself, visible here.
   auto _AnalyseNsMember(ScopeManager &sm, CompilerMetaData &meta) -> void;
 };

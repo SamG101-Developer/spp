@@ -71,25 +71,25 @@ auto spp::asts::ModuleImplementationAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ModuleImplementationAst::Stage1_PreProcess(
+auto spp::asts::ModuleImplementationAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Shift to members (copy because function pre-processing
   // edits this module's member).
   const auto members_ptrs = Members | genex::views::ptr | genex::to<Vec>();
-  for (auto *member : members_ptrs) { member->Stage1_PreProcess(ctx); }
+  for (auto *member : members_ptrs) { member->PreProcess(ctx); }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage2_GenTopLvlScopes(
+auto spp::asts::ModuleImplementationAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
-  for (auto const &member : Members) { member->Stage2_GenTopLvlScopes(sm, meta); }
+  for (auto const &member : Members) { member->DeclareNames(sm, meta); }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage7_AnalyseSemantics(
+auto spp::asts::ModuleImplementationAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
   for (auto const &member : Members) {
-    CheckMember(*member, [&](auto *m) { m->Stage7_AnalyseSemantics(sm, meta); });
+    CheckMember(*member, [&](auto *m) { m->Analyse(sm, meta); });
   }
 
   // What the module itself holds - its own declarations,
@@ -100,25 +100,25 @@ auto spp::asts::ModuleImplementationAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage8_CheckMemory(
+auto spp::asts::ModuleImplementationAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Shift to members.
   for (auto const &member : Members) {
-    CheckMember(*member, [&](auto *m) { m->Stage8_CheckMemory(sm, meta); });
+    CheckMember(*member, [&](auto *m) { m->CheckMemory(sm, meta); });
   }
 }
 
-auto spp::asts::ModuleImplementationAst::Stage10_PreCodeGen(
+auto spp::asts::ModuleImplementationAst::PreCodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Shift to members.
-  for (auto const &member : Members) { member->Stage10_PreCodeGen(sm, meta, ctx); }
+  for (auto const &member : Members) { member->PreCodeGen(sm, meta, ctx); }
   return nullptr;
 }
 
-auto spp::asts::ModuleImplementationAst::Stage11_CodeGen(
+auto spp::asts::ModuleImplementationAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Shift to members.
-  for (auto const &member : Members) { member->Stage11_CodeGen(sm, meta, ctx); }
+  for (auto const &member : Members) { member->CodeGen(sm, meta, ctx); }
   return nullptr;
 }
 

@@ -94,7 +94,7 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   /// reads its own spelling).
   SPP_ATTR_NODISCARD auto IsCompilerGeneratedType() const -> bool override;
 
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// A type written as a value is a zero type's one value ("None"),

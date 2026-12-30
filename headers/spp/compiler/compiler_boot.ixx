@@ -59,31 +59,31 @@ SPP_EXP_CLS struct spp::compiler::CompilerBoot {
   auto Parse(
     utils::ProgressBar &bar, ModuleTree &tree) -> void;
 
-  auto Stage1_PreProcess(
+  auto PreProcess(
     utils::ProgressBar &bar, ModuleTree &tree,
     Opt<asts::Ast&> ctx) -> void;
 
-  auto Stage2_GenTopLvlScopes(
+  auto Declare(
     utils::ProgressBar &bar, ModuleTree &tree,
     analyse::scopes::ScopeManager &sm) -> void;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     utils::ProgressBar &bar, ModuleTree &tree, bool is_exe,
     analyse::scopes::ScopeManager &sm) -> void;
 
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     utils::ProgressBar &bar, ModuleTree &tree,
     analyse::scopes::ScopeManager &sm) -> void;
 
-  auto Stage9_5_Monomorphise(
+  auto Monomorphise(
     utils::ProgressBar &bar, ModuleTree &tree,
     analyse::scopes::ScopeManager &sm) -> void;
 
-  auto Stage10_PreCodeGen(
+  auto PreCodeGen(
     utils::ProgressBar &bar, ModuleTree &tree,
     analyse::scopes::ScopeManager &sm) -> void;
 
-  SPP_ATTR_NODISCARD auto Stage11_CodeGen(
+  SPP_ATTR_NODISCARD auto CodeGen(
     utils::ProgressBar &bar, ModuleTree &tree,
     analyse::scopes::ScopeManager &sm,
     unsigned opt_level) -> bool;
@@ -102,7 +102,7 @@ private:
   /// iterated and reused for multiple stages.
   Vec<Unique<codegen::LlvmCtx>> _LlvmCtxs;
 
-  /// The prototype the program is entered through, resolved by stage 7 through
+  /// The prototype the program is entered through, resolved by analysis through
   /// "_ValidateEntryPoint". Nullptr for a library, which has no single way in.
   asts::FunctionPrototypeAst *_EntryPoint = nullptr;
 

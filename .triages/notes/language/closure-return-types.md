@@ -7,7 +7,7 @@ Added 2026-09-01. `|x: S32| -> Opt[S32] { ret Some(val=x + 1) }` - an optional `
 **requires the braced body**, because the type is what a `ret` is checked against and there has to be somewhere to
 write one. Parsed as two alternatives (`ParseClosureExpressionWithReturnType` / `..._without_...`).
 
-The implementation is small because it reuses the subroutine path: `ClosureExpressionAst::Stage7` seeds
+The implementation is small because it reuses the subroutine path: `ClosureExpressionAst::Analyse` seeds
 `meta->EnclosingFnRetType` with the declared type instead of leaving it empty, so `RetStatementAst` type-checks
 the body against it and its `wrap_variant` coerces. Without a declared type the list stays empty and the first `ret`,
 or the body expression, decides - which is the old behaviour, untouched.

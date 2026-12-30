@@ -8,7 +8,7 @@ A `GenOnce` is a `retcon.once` coroutine whose frame is in the caller's stack (N
 auto-resumed call (`let v = x.lock()`, `x.fwd_mut()@ = ...`) is a hidden `let mut $once.<uid> = <call>` read by
 `$once.<uid>.res()`, and the frame finishes, dropping what the body still owns, when that hidden binding ends. What
 is written after a `gen` is never run: `gen` leaves the body at codegen (`EmitOnceYield`, then `EmitReturn`) and
-`InnerScopeExpressionAst` skips the rest of the block, though stage 7 (`kCoroutine`) raises no E28 for it. The frame
+`InnerScopeExpressionAst` skips the rest of the block, though analysis (`kCoroutine`) raises no E28 for it. The frame
 finishes:
 
 - **By value** (`gen self.v.clone()`): at the end of the statement that read it, like any temporary.
@@ -29,7 +29,7 @@ call's frame record and buffer, so `EmitOnceCall` finishes the frame the last ru
 is its own drop flag: its continuation is null from the function's entry and after a finish (`EmitOnceFinish`).
 Before 2026-12-23 every iteration's frame but the last leaked. A closure body and a parameter default clear the
 target: neither is the value assigned. A default makes no frame where it is written
-(`CompilerMetaData::DefaultValueScope`): each call taking it makes its own at stage 8, in the caller. So each
+(`CompilerMetaData::DefaultValueScope`): each call taking it makes its own at the memory check, in the caller. So each
 call's default is analysed afresh from the written `DefaultVal` (`overload_resolution`): a clone of the analysed
 one shares what a forwarded read or `x[i]` maps to (their `Clone()` copies the pointer), and with it the first
 caller's frame (an ICE before 2026-12-24). The

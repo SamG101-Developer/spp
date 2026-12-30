@@ -48,12 +48,12 @@ auto spp::asts::CasePatternVariantExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::CasePatternVariantExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::CasePatternVariantExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Forward analysis into the expression.
-  Expr->Stage7_AnalyseSemantics(sm, meta);
+  Expr->Analyse(sm, meta);
   common_errors::RequirePrimary(*Expr, sm);
 }
 

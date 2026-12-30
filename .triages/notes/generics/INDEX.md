@@ -6,7 +6,7 @@
 - [Pack in a variant flattens](variant-pack-flattens.md) — f[S32, Str] on Bool or Rest is Bool or S32 or Str (maintainer, 2026-10-22)
 - [Generic alias constraints](generic-alias-constraints.md) — aliases::TargetOf; checks from arg scope
 - [Generic param syms link a dummy scope](generic-param-sym-links-dummy-scope.md) — use Kind==GenericParam; the scope has no node, ask LinkedTypeSymbol
-- [Comp generic defaults](spp-comp-generic-default-crash.md) — fixed; Stage11 fold still load-bearing
+- [Comp generic defaults](spp-comp-generic-default-crash.md) — fixed; code generation fold still load-bearing
 - [Defaults copied to use sites](spp-defaults-copied-to-use-sites.md) — one that opens a scope is run as `(|| ..)()`; E108 is only for `ret`, `gen`, `?`
 - [Generic sup cmp + Void params](spp-generic-sup-cmp-and-void-params.md) — `cmp n: T` folded at the use
 - [Sup attach is lazy + memoised](sup-attach-fixed-point.md) — attach once on first read; a constraint that read a type half matched is asked again

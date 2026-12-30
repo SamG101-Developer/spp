@@ -14,7 +14,7 @@ arguments of a type that is, or superimposes, `Gen`/`GenOnce` or `FunRef`/`FunMu
 (pack-design.md P0). Types with a field of `T` (`Opt`, `Tup`, `Box`) were already E2 at the field.
 
 **How to apply:**
-- The check lives in `TypeIdentifierAst::Stage7` (`check_borrowed_args`), and an explicit function argument is checked
+- The check lives in `TypeIdentifierAst::Analyse` (`check_borrowed_args`), and an explicit function argument is checked
   in the call AST. It runs once per written name, at `TypeDepth::kCheck`: as the name is resolved, or in `TypeIdentifierAst::_Check` if that came earlier.
 - Only a type the parser built (`_IsSourceWritten`) is judged. That includes the shorthands `(A, B)` and `[T; n]`, built as
   `Tup`/`Arr` and marked written (`ParserSpp::_WrittenShorthand`, 2026-12-01; before, `(&mut S32,)` and `[&mut S32; 2]`
@@ -28,7 +28,7 @@ arguments of a type that is, or superimposes, `Gen`/`GenOnce` or `FunRef`/`FunMu
 - Substituted types were not written, so the instance makers (`FindOrMakeClsInstance`, `MakeSupInstance`,
   `FindOrMakeFnInstance`) and `AnalyseSubstitutedType`/`InstantiateForScope` set the flag. `T = &StrView` from
   `Iterator[&StrView]` gives `nth` an `Opt[&StrView]`, and that must not be judged as written.
-- `Opt[&Str]` is caught earlier, by `Some`'s field check in stage 5, and is still reported at the written `&Str`
+- `Opt[&Str]` is caught earlier, by the check of `Some`'s field, and is still reported at the written `&Str`
   ([[instantiated-from-error-site]]).
 
 Related: [[borrow-is-param-convention]].

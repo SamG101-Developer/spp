@@ -58,7 +58,7 @@ SPP_EXP_CLS struct
   /// (if not null) gives it a position of its own to be named by.
   static auto Else(decltype(Body) &&body, decltype(Op) &&op) -> Unique<CaseExpressionBranchAst>;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// What checking the branch told its "case", which joins its paths:
@@ -70,10 +70,9 @@ SPP_EXP_CLS struct
     bool Diverges = false;
   };
 
-  /// Stage 8, called by the "case" alone. "drops_bindings": whether the
-  /// patterns' bindings are dropped at the branch's end. A lowered
-  /// "is"'s are not, being views of its subject, handed on to the
-  /// statement it is in.
+  /// The memory check, called by the "case" alone. "drops_bindings": whether
+  /// the patterns' bindings are dropped at the branch's end. A lowered "is"'s
+  /// are not, being views of its subject, handed on to the statement it is in.
   auto CheckBranch(
     bool drops_bindings, ScopeManager &sm, CompilerMetaData &meta) -> Checked;
 

@@ -50,20 +50,20 @@ auto spp::asts::SpreadExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::SpreadExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::SpreadExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // A spread may name a pack whole ("(..xs)"); nothing under it may.
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
     meta.AllowPackWhole, Expr->To<IdentifierAst>() != nullptr);
-  Expr->Stage7_AnalyseSemantics(sm, meta);
+  Expr->Analyse(sm, meta);
 }
 
-auto spp::asts::SpreadExpressionAst::Stage8_CheckMemory(
+auto spp::asts::SpreadExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  Expr->Stage8_CheckMemory(sm, meta);
+  Expr->CheckMemory(sm, meta);
 }
 
-auto spp::asts::SpreadExpressionAst::Stage11_CodeGen(
+auto spp::asts::SpreadExpressionAst::CodeGen(
   ScopeManager &, CompilerMetaData &, codegen::LlvmCtx &) -> llvm::Value* {
   // Only a template's open pack keeps its spread, and no template is generated.
   Ice(*this, "a spread reached code generation unexpanded");

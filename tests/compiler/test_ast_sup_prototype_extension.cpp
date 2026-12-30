@@ -578,7 +578,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 
 // A method's "$" mock type is read by identity with "Self" substituted, before it is analysed. A bare defaulted
 // template beside "Self" in its signature ("Str", a "use" of "Str[A=GlobalAlloc]" through the prelude) must still be
-// filled with its defaults there, as it is anywhere else: it once read as "Str[A=A]", and stage 5 crashed.
+// filled with its defaults there, as it is anywhere else: it once read as "Str[A=A]", and crashed the compiler.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   AstSupPrototypeExtensionAst,
   test_valid_method_naming_self_and_a_use_of_a_defaulted_template, R"(

@@ -9,8 +9,8 @@ It is now **affine**: a value that moves (`TypeRef::IsMoveOnly`: owned, not `Cop
 whatever is still owned where its lifetime ends is dropped there by the compiler. Plan and history:
 `.triages/docs_closed/affine-migration.md`.
 
-**Analysis decides, codegen emits.** Stage 8 records, for the ast that ends a lifetime, what is still owned there
-(`drop_utils::OwnedValue`: the name, where it is declared, the parts already moved out), and Stage 11 drops exactly
+**Analysis decides, codegen emits.** The memory check records, for the ast that ends a lifetime, what is still owned there
+(`drop_utils::OwnedValue`: the name, where it is declared, the parts already moved out), and code generation drops exactly
 that list (`codegen::EmitOwnedDrops` for a scope's own owners, `EmitOuterDrops` for values of enclosing scopes found
 outward, `EmitScopeExit` for exits leaving several scopes, innermost first). All three live in `codegen/llvm_drop`. The
 edge lists are facts of the body, found by the ast (`meta.Facts`, [[body-facts-beside-the-ast]]: a struct per kind of
@@ -29,7 +29,7 @@ construct, one field per edge), and a clone generated without being analysed aga
 | Overwrite (`x = v`, `p.a = v`, through `&mut`, `x@ = v`) | `OwnedOnPath`, `OwnedBeforeWrite` | `AssignmentDrops::Overwrite` (per target) |
 | Temporary borrowed, read a part off, or `case`d over without being taken | `IsTemporary` sets a flag | pending list, `codegen::PushTemporary` |
 | A lowering's hidden `$` temporary (`$cmp`, `$spread`, `$fold`, `$_dst_`, `$is`) at the end of its region | `drop_utils::TemporaryRegion` | `BlockDrops::Statements` (per member), `LogicalDrops::RhsTemporaries`, `LoopDrops::CondTemporaries`, `BadCond`, a `case`'s paths |
-| Discarded temporary (a statement's value) | `expr_utils::DropsDiscarded` (Stage 8; `DiscardValue` is Stage 7's `!must_use` check) | `BlockDrops::Discarded` |
+| Discarded temporary (a statement's value) | `expr_utils::DropsDiscarded` (the memory check; `DiscardValue` is analysis's `!must_use` check) | `BlockDrops::Discarded` |
 | A call fold's hoisted temporaries no call took | `OwnedOnPath`, then marked moved | `Ends` (the call) |
 
 - **No drop flags.** A value held on only some of the paths that meet is dropped at the end of each path still holding
@@ -66,7 +66,7 @@ construct, one field per edge), and a clone generated without being analysed aga
   place, so every check and mark (`mem_utils::ValidateSymbolMemory` marks the owner) sees through it with no forwarding:
   moving `y.a` partly moves `o` through its member, and `EmitDrop` hands paths under a member to that member, as it
   hands taken-apart paths (a destructure through a view is taken apart in the owner, `mem_utils::TakeApart`). Binding a
-  view takes nothing (`LocalVariableSingleIdentifierAst::Stage8`); a view cannot be `mut` (E4: it is generated as a
+  view takes nothing (`LocalVariableSingleIdentifierAst::CheckMemory`); a view cannot be `mut` (E4: it is generated as a
   copy, so a write would change the copy). A path into a variant naming no member uses the variant whole.
   `NarrowsSymbol`, its move/loan chains and the narrowed symbol's copied state are gone.
 - **`is` bindings are scoped where the match holds** (2026-11-24): an `is` declares nothing where it stands
@@ -75,7 +75,7 @@ construct, one field per edge), and a clone generated without being analysed aga
   the body of a loop, a guard's branch and a boolean `case`'s first branch (`InnerScopeExpressionAst::SetBoundOnEntry`),
   in every walk; nothing else makes one (a comp argument's operator is analysed off the walk). A clone walked where the
   original stood and never analysed again (a receiver, `InjectReceiver`; forwarding) shares `_RhsScope`; one analysed
-  again elsewhere (`HoistOnce`: a fold argument) does not share `LogicalExpressionAst::_Analysed`, so its Stage 7
+  again elsewhere (`HoistOnce`: a fold argument) does not share `LogicalExpressionAst::_Analysed`, so its analysis
   makes its own scope where it stands, as its `is` operands make their own `case` (`ConvertIsExprToCase` lowers from
   copies, leaving the `is`'s operands as written, so a clone can be analysed again). Only a compile-time re-read is walked out of order
   (`_InRhsScope` with a manager standing at the scope). Nothing is

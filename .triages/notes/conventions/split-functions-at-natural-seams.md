@@ -10,7 +10,7 @@ How the maintainer wants long functions split (N7.6, 2026-10-26):
 - **Placement by use.** A piece only one AST uses becomes a private member of that AST (`_Name`, like `_CheckVisibility`
   and `_Resolve`). A piece with more than one user goes in a helper module: `analyse/utils` for analysis, the `codegen`
   modules for emission. A new module file is fine when none fits.
-- **Deduplicate while splitting.** Compare sibling functions first (the two loops' Stage 8, the class and function
+- **Deduplicate while splitting.** Compare sibling functions first (the two loops' memory checks, the class and function
   instantiation makers), so shared structure becomes one function rather than two copies split the same way.
 
 **Why:** the aim is a smaller, simpler compiler ([[code-reduction-means-functions]]). A split that only moves text

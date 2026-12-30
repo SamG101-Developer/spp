@@ -63,14 +63,14 @@ auto spp::asts::UseStatementAst::HeldAnnotations() -> Vec<Unique<AnnotationAst>>
   return _Conversion != nullptr ? _Conversion->Annotations : Annotations;
 }
 
-auto spp::asts::UseStatementAst::Stage1_PreProcess(
+auto spp::asts::UseStatementAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Pre-process the annotations.
-  Ast::Stage1_PreProcess(ctx);
+  Ast::PreProcess(ctx);
   for (auto const &a : Annotations) { a->SetAstCtx(*this); }
 }
 
-auto spp::asts::UseStatementAst::Stage2_GenTopLvlScopes(
+auto spp::asts::UseStatementAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Create the type statement AST conversion.
   const auto new_type = shared_cast<TypeIdentifierAst>(
@@ -79,13 +79,13 @@ auto spp::asts::UseStatementAst::Stage2_GenTopLvlScopes(
   _Conversion = MakeUnique<TypeStatementAst>(
     std::move(Annotations), nullptr, new_type, nullptr, nullptr, AstCloneShared(OldType));
   _Conversion->MarkFromUseStatement();
-  _Conversion->Stage2_GenTopLvlScopes(sm, meta);
+  _Conversion->DeclareNames(sm, meta);
 }
 
-auto spp::asts::UseStatementAst::Stage7_AnalyseSemantics(
+auto spp::asts::UseStatementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the conversion AST.
-  _Conversion->Stage7_AnalyseSemantics(sm, meta);
+  _Conversion->Analyse(sm, meta);
 }
 
 SPP_MOD_END

@@ -54,8 +54,8 @@ auto spp::asts::LoopExpressionAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   using generate::common_types_precompiled::VoidAt;
 
-  // The type the loop's "exit"s and "else" agreed on ("TypeJoin", at stage 7): "!" when every one diverges. A loop
-  // with no "exit" is "Void".
+  // The type the loop's "exit"s and "else" agreed on ("TypeJoin", in analysis):
+  // "!" when every one diverges. A loop with no "exit" is "Void".
   const auto agreed = meta.Facts->Exits.Find(*this);
   if (agreed.has_value() and agreed->Type != nullptr) {
     return agreed->Diverges
@@ -67,7 +67,7 @@ auto spp::asts::LoopExpressionAst::InferType(
 
 auto spp::asts::LoopExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  // When the type is the one the exits agreed on at stage 7, it is
+  // When the type is the one the exits agreed on in analysis, it is
   // the one resolved then.
   const auto type = InferType(sm, meta);
   const auto agreed = meta.Facts->Exits.Find(*this);

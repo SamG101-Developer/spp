@@ -4,7 +4,7 @@ description: "A second g.res() ends every borrow the generator yielded before, &
 updated: 2026-12-27
 ---
 
-`PostfixExpressionOperatorKeywordResAst::Stage8_CheckMemory` tracks a borrowed yield as a loan (since M6.1, which
+`PostfixExpressionOperatorKeywordResAst::CheckMemory` tracks a borrowed yield as a loan (since M6.1, which
 replaced `AstYieldedMutBorrowHolders`/`HoldsMutBorrow`):
 - **Recording:** a resume of a named generator whose yield type is a borrow, bound to a name
   (the value's holder, [[values-hold-their-loans]]), adds a `Loan` on the generator with `Yielded = true`, held by that name, and

@@ -173,18 +173,18 @@ auto spp::asts::SupPrototypeExtensionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage1_PreProcess(
+auto spp::asts::SupPrototypeExtensionAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Don't need to pre-process function-classes -- they are introduced from preprocessing functions.
   if (Name->IsCompilerGeneratedType()) { return; }
-  Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->Stage1_PreProcess(*this); }
+  Ast::PreProcess(ctx);
+  for (auto const &a : Annotations) { a->PreProcess(*this); }
 
   // Preprocess the implementation.
-  Impl->Stage1_PreProcess(*this);
+  Impl->PreProcess(*this);
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage2_GenTopLvlScopes(
+auto spp::asts::SupPrototypeExtensionAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -195,12 +195,12 @@ auto spp::asts::SupPrototypeExtensionAst::Stage2_GenTopLvlScopes(
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
   // The generic parameters' symbols first: whether each is named in the type or the supertype is read by identity. A
   // "$" mock block's parameters are the function's own, which its type need not name.
-  GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
+  GnParamGroup->DeclareNames(sm, meta);
   sup_blocks::CheckGnParams(
     *GnParamGroup,
     Name->IsCompilerGeneratedType() ? Vec<TypeAst const*>() : Vec<TypeAst const*>{Name.get(), SuperCls.get()}, sm);
 
-  Impl->Stage2_GenTopLvlScopes(sm, meta);
+  Impl->DeclareNames(sm, meta);
 }
 
 auto spp::asts::SupPrototypeExtensionAst::QueryHeader(
@@ -232,7 +232,7 @@ auto spp::asts::SupPrototypeExtensionAst::_AnalyseHeader(
 
   // Analyse the supertype after Self has been added
   // (allows use in generic arguments to the superclass).
-  SuperCls->Stage7_AnalyseSemantics(sm, meta);
+  SuperCls->Analyse(sm, meta);
   common_errors::RequireNotBorrowed(
     *SuperCls, *this, "superimposition supertype", sm);
 
@@ -290,11 +290,11 @@ auto spp::asts::SupPrototypeExtensionAst::_AnalyseSignature(
 
   // The function type analysed again, which checks its generic
   // arguments' constraints.
-  SuperCls->Stage7_AnalyseSemantics(sm, meta);
+  SuperCls->Analyse(sm, meta);
   Impl->FinalMember()->To<FunctionPrototypeAst>()->SettleSignature(sm, meta);
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
+auto spp::asts::SupPrototypeExtensionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // What nothing has asked for: a "$" mock block's signature (raised again here
@@ -306,15 +306,15 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
   QueryMembers(sm, meta);
 
   const auto _scope_guard = sm.Enter(*this);
-  for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &a : Annotations) { a->Analyse(sm, meta); }
 
-  GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  GnParamGroup->Analyse(sm, meta);
 
   {
-    Name->Stage7_AnalyseSemantics(sm, meta);
+    Name->Analyse(sm, meta);
     const auto cls_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Name.get()));
 
-    SuperCls->Stage7_AnalyseSemantics(sm, meta);
+    SuperCls->Analyse(sm, meta);
 
     // A copy holds whatever the original does, so a destructor would release it once per copy: a "Copy" type has no
     // destructor of its own.
@@ -352,26 +352,26 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
     }
   }
 
-  Impl->Stage7_AnalyseSemantics(sm, meta);
+  Impl->Analyse(sm, meta);
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage8_CheckMemory(
+auto spp::asts::SupPrototypeExtensionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage8_CheckMemory(sm, meta);
+  Impl->CheckMemory(sm, meta);
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage10_PreCodeGen(
+auto spp::asts::SupPrototypeExtensionAst::PreCodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage10_PreCodeGen(sm, meta, ctx);
+  Impl->PreCodeGen(sm, meta, ctx);
   return nullptr;
 }
 
-auto spp::asts::SupPrototypeExtensionAst::Stage11_CodeGen(
+auto spp::asts::SupPrototypeExtensionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage11_CodeGen(sm, meta, ctx);
+  Impl->CodeGen(sm, meta, ctx);
   return nullptr;
 }
 

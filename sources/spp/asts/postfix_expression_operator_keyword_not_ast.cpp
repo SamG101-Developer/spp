@@ -58,7 +58,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::ToString() const -> Str 
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -67,12 +67,12 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage7_AnalyseSemantics(
   common_errors::RequireBool(*Lhs, "not expression", sm, meta);
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorKeywordNotAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Generate the left-hand-side expression, which analysis has
   // guaranteed is a boolean, owned or borrowed.
-  const auto lhs_val = Lhs->Stage11_CodeGen(sm, meta, ctx);
+  const auto lhs_val = Lhs->CodeGen(sm, meta, ctx);
   SPP_ASSERT(lhs_val != nullptr);
 
   // Analysis has required an owned boolean, so this generates

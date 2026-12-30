@@ -8,7 +8,7 @@ updated: 2026-11-12
 class and use it without filling it: the array branch registers its element (a module-level `cmp` reached it first),
 and the integer and float literals register their type. Until 2026-11-12, `GetLlvmTypeOf` (`LlvmTypeOfSymbol`) only
 lowered a type whose LLVM type was null. It handed out a registered placeholder as it was, until that class's own
-module reached stage 10.
+module reached pre-codegen.
 
 Asking LLVM for the size or alignment of an opaque struct (`SortMembersForSppLayout`, a variant's payload) is
 undefined. A release LLVM (no assertions) computes an empty layout and caches it in that module's `DataLayout` for

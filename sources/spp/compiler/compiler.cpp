@@ -31,7 +31,7 @@ import std;
 
 namespace spp::compiler {
   /// A stage's progress label as a phase name for the stats report: "Generating
-  /// Code (2)....... " is "generating-code-2".
+  /// Code....... " is "generating-code".
   static auto PhaseName(const spp::StrView label) -> spp::Str;
 
   /// The counters that mirror what the analysis keeps itself: how many
@@ -42,7 +42,7 @@ namespace spp::compiler {
 auto spp::compiler::PhaseName(const spp::StrView label) -> spp::Str {
   auto out = spp::Str();
   for (const auto c : label) {
-    if (c == '.' or c == '(' or c == ')') { continue; }
+    if (c == '.') { continue; }
     if (c == ' ') {
       if (not out.empty() and out.back() != '-') { out += '-'; }
       continue;
@@ -128,7 +128,7 @@ auto spp::compiler::Compiler::Compile() -> bool {
   if (not _Modules->CheckNamespaces()) { return false; }
 
   // Determine some useful variables for progress bar visuals and if this
-  // compilation is an exe or library; stage 7 has extra analysis for exe entry
+  // compilation is an exe or library; analysis does more for exe entry
   // points.
   const auto is_exe = _BuildType == BuildType::EXE;
   auto num_modules = static_cast<std::uint32_t>(
@@ -178,22 +178,22 @@ auto spp::compiler::Compiler::Compile() -> bool {
 
     /// Run the first two stages, which pre-process the asts, and declare every
     /// name. What a name stands for is worked out when it is first read.
-    _Boot->Stage1_PreProcess(
+    _Boot->PreProcess(
       next_bar(), *_Modules, Nullopt);
-    _Boot->Stage2_GenTopLvlScopes(
+    _Boot->Declare(
       next_bar(), *_Modules, *_ScopeManager);
 
     // Run all the future analysis stages, all the way through to the memory
     // checker. After this stage, no more semantic errors can be raised, and
     // provided bug-free codegen, IR should execute safely.
-    _Boot->Stage7_AnalyseSemantics(
+    _Boot->Analyse(
       next_bar(), *_Modules, is_exe, *_ScopeManager);
-    _Boot->Stage8_CheckMemory(
+    _Boot->CheckMemory(
       next_bar(), *_Modules, *_ScopeManager);
     CollectCompTimeConstants();
 
     // Builds that are "analyse only" (IDEA indexing), or have errors, stop
-    // after stage 8.
+    // after the memory check.
     if (_AnalyseOnly or analyse::errors::diagnostic_sink::HasErrors()) {
       built = not analyse::errors::diagnostic_sink::HasErrors();
     }
@@ -202,11 +202,11 @@ auto spp::compiler::Compiler::Compile() -> bool {
     // monomorphization engine, and the codegen. Successful codegen is
     // determined by the state of the LTO.
     else {
-      _Boot->Stage9_5_Monomorphise(
+      _Boot->Monomorphise(
         next_bar(), *_Modules, *_ScopeManager);
-      _Boot->Stage10_PreCodeGen(
+      _Boot->PreCodeGen(
         next_bar(), *_Modules, *_ScopeManager);
-      built = _Boot->Stage11_CodeGen(
+      built = _Boot->CodeGen(
         next_bar(), *_Modules, *_ScopeManager,
         _Mode == BuildMode::REL ? 3u : 0u);
     }

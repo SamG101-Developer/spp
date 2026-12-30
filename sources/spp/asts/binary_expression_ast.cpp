@@ -82,14 +82,14 @@ auto spp::asts::BinaryExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::BinaryExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::BinaryExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   auto first = Vec<Shared<LetStatementInitializedAst>>();
   auto whole = Vec<WholePack>();
   const auto lower_to = [&](Shared<ExpressionAst> node) {
     meta.Facts->Lower(*this, {node, std::move(first), std::move(whole)});
-    node->Stage7_AnalyseSemantics(sm, meta);
+    node->Analyse(sm, meta);
   };
 
   // What this is lowered to takes copies of the operands, which stay as written.
@@ -142,7 +142,7 @@ auto spp::asts::BinaryExpressionAst::_CheckOpenPackFold(
   auto two = from_left
     ? MakeUnique<BinaryExpressionAst>(element(0), AstClone(TokOp), element(1))
     : MakeUnique<BinaryExpressionAst>(element(1), AstClone(TokOp), element(2));
-  two->Stage7_AnalyseSemantics(sm, meta);
+  two->Analyse(sm, meta);
   const auto two_type = two->InferType(sm, meta);
   const auto all_type = InferType(sm, meta);
   if (not type_compare::TypeEq(

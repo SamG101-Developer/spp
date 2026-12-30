@@ -155,8 +155,9 @@ fun third() -> Void {
     }
   }
 
-  // One per function, wherever in the file they sit; the order they were raised in follows stage 1's lowering
-  // rather than the source, so the lines are compared as a set.
+  // One per function, wherever in the file they sit; the order they were raised
+  // in follows pre-processing's lowering rather than the source, so the lines
+  // are compared as a set.
   lines |= genex::actions::sort;
   ASSERT_EQ(lines.size(), 3u);
   EXPECT_EQ(lines[0], 3u);

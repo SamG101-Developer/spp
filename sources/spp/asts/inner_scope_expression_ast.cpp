@@ -122,7 +122,7 @@ auto spp::asts::InnerScopeExpressionAst::DiscardsFinalMember() const -> bool {
   return false;
 }
 
-auto spp::asts::InnerScopeExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::InnerScopeExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -140,12 +140,12 @@ auto spp::asts::InnerScopeExpressionAst::Stage7_AnalyseSemantics(
   for (auto const &[i, x] : this->Members | genex::views::enumerate) {
     if (i + 1 < Members.size() or DiscardsFinalMember()) { expr_utils::MarkValueDiscarded(*x); }
     if (i + 1 == Members.size()) {
-      x->Stage7_AnalyseSemantics(sm, meta);
+      x->Analyse(sm, meta);
       continue;
     }
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
-    x->Stage7_AnalyseSemantics(sm, meta);
+    x->Analyse(sm, meta);
 
     // Nothing may follow a statement that never finishes. Checked
     // before the next statement is analysed, so the dead code is
@@ -169,7 +169,7 @@ auto spp::asts::InnerScopeExpressionAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::InnerScopeExpressionAst::Stage8_CheckMemory(
+auto spp::asts::InnerScopeExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
@@ -183,12 +183,13 @@ auto spp::asts::InnerScopeExpressionAst::Stage8_CheckMemory(
     const auto discarded = i + 1 < Members.size() or DiscardsFinalMember() or ValueDiscarded;
     drops.Discarded.emplace_back(discarded and expr_utils::DropsDiscarded(*m, sm, meta));
 
-    // Only the final member is the block's value, so only it sees what the block is assigned to, as in stages 7
-    // and 11: a statement before it is not moved into the target ("ret", a "let").
+    // Only the final member is the block's value, so only it sees what the
+    // block is assigned to, as in analysis and code generation: a statement
+    // before it is not moved into the target ("ret", a "let").
     {
       const auto _meta_guard = MetaGuard(meta);
       if (i + 1 < Members.size()) { meta.ClearAssignmentTarget(); }
-      m->Stage8_CheckMemory(sm, meta);
+      m->CheckMemory(sm, meta);
     }
     drops.Statements.emplace_back(statement.End(*m, sm, meta, FromPtr(OwnLetName(*m))));
   }
@@ -225,7 +226,7 @@ auto spp::asts::InnerScopeExpressionAst::Stage8_CheckMemory(
   drop_utils::ReleaseOwnedLoans(*sm.CurrentScope);
 }
 
-auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
+auto spp::asts::InnerScopeExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Add all the expressions/statements into the current scope.
   const auto _scope_guard = sm.Enter(*this);
@@ -236,12 +237,12 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
   codegen::EnterDebugBlock(ctx, PosStart());
 
   // A statement's value is either bound or "Void", and a local
-  // is either moved on or taken apart, because stage 8 rejects
+  // is either moved on or taken apart, because the memory check rejects
   // anything else. So a scope leaves nothing behind to destroy,
   // and none is emitted here.
   // Only the final member is the scope's value, so only it is
   // generated towards what the scope is assigned to (as in
-  // stage 7).
+  // analysis).
   auto const &drops = meta.Facts->Blocks.Of(*this);
   auto ret_val = Members.empty() ? codegen::VoidStructValue(ctx) : static_cast<llvm::Value*>(nullptr);
   for (auto const &[i, m] : this->Members | genex::views::enumerate) {
@@ -259,11 +260,11 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
       return static_cast<llvm::Value*>(nullptr);
     };
     if (i + 1 == Members.size()) {
-      ret_val = drop_discarded(m->Stage11_CodeGen(sm, meta, ctx));
+      ret_val = drop_discarded(m->CodeGen(sm, meta, ctx));
       end_statement();
 
       // A final member that leaves no value (a statement, a "case" or loop with
-      // none) makes the block "Void" (stage 7 types it so): its value is the one
+      // none) makes the block "Void" (analysis types it so): its value is the one
       // "Void" value. Not after a member that never finishes, which leaves nothing.
       if (ret_val == nullptr and not ctx.Builder.GetInsertBlock()->hasTerminator()) {
         ret_val = codegen::VoidStructValue(ctx);
@@ -273,11 +274,11 @@ auto spp::asts::InnerScopeExpressionAst::Stage11_CodeGen(
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.LlvmAssignmentTarget = nullptr;
-    ignore = drop_discarded(m->Stage11_CodeGen(sm, meta, ctx));
+    ignore = drop_discarded(m->CodeGen(sm, meta, ctx));
     end_statement();
 
     // Nothing after a member that never finishes is reachable,
-    // so none of it is generated. Stage 7 rejects such code as
+    // so none of it is generated. Analysis rejects such code as
     // written (E28), so this is only met where codegen reads a
     // member differently: a "gen" in a lowered "GenOnce" is its
     // return.

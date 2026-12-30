@@ -54,27 +54,27 @@ auto spp::asts::LoopElseStatementAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::LoopElseStatementAst::Stage7_AnalyseSemantics(
+auto spp::asts::LoopElseStatementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Create a scope and analyse the body.
   auto scope_name = ScopeBlockName::FromParts(
     "loop-else-stmt", {}, PosStart());
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
-  Body->Stage7_AnalyseSemantics(sm, meta);
+  Body->Analyse(sm, meta);
 }
 
-auto spp::asts::LoopElseStatementAst::Stage8_CheckMemory(
+auto spp::asts::LoopElseStatementAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the body for memory issues.
   const auto _scope_guard = sm.Enter(*this);
-  Body->Stage8_CheckMemory(sm, meta);
+  Body->CheckMemory(sm, meta);
 }
 
-auto spp::asts::LoopElseStatementAst::Stage11_CodeGen(
+auto spp::asts::LoopElseStatementAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate code for the body.
   const auto _scope_guard = sm.Enter(*this);
-  return Body->Stage11_CodeGen(sm, meta, ctx);
+  return Body->CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::LoopElseStatementAst::InferType(

@@ -59,7 +59,7 @@ namespace spp::analyse::utils::destructure_utils {
 
   /// Check the value moved into a destructure's hidden temporary
   /// "temp", then declare "temp" holding it.
-  static auto DestructureTempStage8(
+  static auto CheckTempMemory(
     Ast const &owner, Shared<VariableSymbol> const &temp,
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
@@ -114,21 +114,21 @@ auto spp::analyse::utils::destructure_utils::ConsumeDestructureSource(
   mem_utils::TakeApart(*sym, *val, owner, true, sm, meta);
 }
 
-auto spp::analyse::utils::destructure_utils::DestructureTempStage8(
+auto spp::analyse::utils::destructure_utils::CheckTempMemory(
   Ast const &owner, Shared<VariableSymbol> const &temp,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   using mem_utils::ValidateSymbolMemory;
   // The value is moved into the temporary as a whole, so it
   // is checked (and consumed) once here, rather than once
   // per expanded "let". This traversal is also what walks
-  // the scopes the value created in stage 7. What the value
+  // the scopes the value created in analysis. What the value
   // lends ("v[0]", a borrow into "v") is held by the temporary,
   // as by a "let" binding ("HeldValue").
   {
     const auto _meta_guard = MetaGuard(meta);
     const auto held = memory_state::HeldValue::Of(*sm.CurrentScope, temp.get(), *temp->Name);
     meta.Value = &held;
-    meta.LetStatementValue->Stage8_CheckMemory(sm, meta);
+    meta.LetStatementValue->CheckMemory(sm, meta);
     ValidateSymbolMemory(
       *meta.LetStatementValue, owner, sm, meta);
     mem_utils::PassLoans(*meta.LetStatementValue, sm, meta);
@@ -208,7 +208,7 @@ auto spp::analyse::utils::destructure_utils::QueryDestructureCompTime(
   for (auto const &let : expanded.Lets) { let->QueryCompTime(sm, meta); }
 }
 
-auto spp::analyse::utils::destructure_utils::DestructureStage8(
+auto spp::analyse::utils::destructure_utils::CheckDestructureMemory(
   LocalVariableAst const &destructure, ScopeManager &sm, CompilerMetaData &meta) -> void {
   auto const &[temp, narrowing, lets] = meta.Facts->Destructures.Of(destructure);
   const auto from_case_pattern = destructure.IsFromCasePattern();
@@ -216,14 +216,14 @@ auto spp::analyse::utils::destructure_utils::DestructureStage8(
   // The hidden temporary holds the only analysis of the value,
   // so the value is checked (and its scopes walked) here, then
   // the flow-typing variable, if flow typing introduced one.
-  if (temp != nullptr) { DestructureTempStage8(destructure, temp, sm, meta); }
-  if (narrowing != nullptr) { narrowing->Stage8_CheckMemory(sm, meta); }
+  if (temp != nullptr) { CheckTempMemory(destructure, temp, sm, meta); }
+  if (narrowing != nullptr) { narrowing->CheckMemory(sm, meta); }
 
   // Check the memory state of the elements. Each expanded
   // binding reads one field off the value, so each records
   // a partial move of it, and the destructure marks the
   // whole value moved once they are done.
-  for (auto const &let : lets) { let->Stage8_CheckMemory(sm, meta); }
+  for (auto const &let : lets) { let->CheckMemory(sm, meta); }
 
   // A value made on the spot ("let P(a, ..) = mk()") is held by
   // the hidden temporary, taken apart as a named value is: what the
@@ -269,11 +269,11 @@ auto spp::analyse::utils::destructure_utils::AddElementLet(
   Unique<LocalVariableAst> &&var, Unique<ExpressionAst> &&value, ExpandedDestructure &expanded,
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   auto let = asts::MakeLet(std::move(var), std::move(value));
-  let->Stage7_AnalyseSemantics(sm, meta);
+  let->Analyse(sm, meta);
   expanded.Lets.emplace_back(std::move(let));
 }
 
-auto spp::analyse::utils::destructure_utils::DestructureSequenceStage7(
+auto spp::analyse::utils::destructure_utils::AnalyseDestructureSequence(
   LocalVariableAst const &self, Vec<Unique<LocalVariableAst>> const &elems,
   SequenceShape const &shape, ScopeManager &sm, CompilerMetaData &meta) -> void {
   using asts::LocalVariableDestructureSkipSingleArgumentAst;

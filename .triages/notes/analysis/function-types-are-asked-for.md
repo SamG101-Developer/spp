@@ -8,7 +8,7 @@ updated: 2026-12-30
 function's scope. It is asked where two signatures are compared (`fn_signatures::SigTermsOf`), before an instance of the
 function is made (`FindOrMakeFnInstance`, through `QuerySignature`), and by `QuerySignature` itself. The rest of the signature
 (`SettleSignature`: conflicting overloads, `Self` read in, `Void` parameters gone, a builtin's body) is only worked out by
-`SupPrototypeExtensionAst::QuerySignature`, from a call, an instance being made, or the `$` block's own stage 7.
+`SupPrototypeExtensionAst::QuerySignature`, from a call, an instance being made, or the `$` block's own analysis.
 
 **Why:** making an instance of a `sup` block copies its methods' scopes, which can be before their parameters are declared.
 Asking for every method's types there is wrong: a method's type can name a value whose working out calls another method

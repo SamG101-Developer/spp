@@ -80,16 +80,16 @@ auto spp::asts::OperandRefAst::ToString() const -> Str {
   return Operand->ToString();
 }
 
-auto spp::asts::OperandRefAst::Stage8_CheckMemory(
+auto spp::asts::OperandRefAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _FactsIn(meta));
-  Operand->Stage8_CheckMemory(sm, meta);
+  Operand->CheckMemory(sm, meta);
 }
 
-auto spp::asts::OperandRefAst::Stage11_CodeGen(
+auto spp::asts::OperandRefAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _FactsIn(meta));
-  return Operand->Stage11_CodeGen(sm, meta, ctx);
+  return Operand->CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::OperandRefAst::QueryCompTime(

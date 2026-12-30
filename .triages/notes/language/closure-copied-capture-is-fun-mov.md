@@ -7,7 +7,7 @@ updated: 2026-11-23
 `ClosureExpressionAst::_FnType` picks the kind from the captures: any by-value capture gives `FunMov`, else a `&mut`
 one gives `FunMut`, else `FunRef`. A by-value capture of a **copyable** value (`|caps a|` with `a: U32`) still gives
 `FunMov`, even though the body can neither consume nor change it. `ClosureExpressionCaptureAst::ConsumesCapture` (by-value
-and not copyable) only decides whether the outer variable is moved (Stage8), not the kind.
+and not copyable) only decides whether the outer variable is moved (the memory check), not the kind.
 
 **Why:** a by-value capture puts the env on the heap (`owns=1`), because the closure may leave the frame. `FunRef ext
 Copy` in std (`function.spp`: "a `FunRef` owns nothing"), and `drop[T=FunRef[..]]` compiles to a no-op, so a copy-only

@@ -14,8 +14,8 @@ the right symbol. Probes on a std compile before the fixes:
 
 Generated concrete std types:
 - The precompiled constants (`BOOL`, `S32`, `STR_VIEW`...) are stamped once per compile by
-  `type_resolution::StampPrecompiledTypes`, which runs right after Stage 2 in `Compiler::Compile`. The templates
-  (`Tup`, `Var`, the function types, `Void`) are recorded earlier, at the end of Stage 2, by `StampPrecompiledTemplates`
+  `type_resolution::StampPrecompiledTypes`, which runs in `CompilerBoot::Declare`, once annotations are applied. The templates
+  (`Tup`, `Var`, the function types, `Void`) are recorded earlier, as soon as every name is declared, by `StampPrecompiledTemplates`
   ([[precompiled-templates-before-keying]]).
 - Fresh ones go through `common_types_precompiled::BoolAt/VoidAt/NeverAt/StrViewAt(pos)`, which copy that stamp.
 

@@ -59,28 +59,28 @@ auto spp::asts::ParenthesisedExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ParenthesisedExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::ParenthesisedExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Forward analysis into the expression.
-  Expr->Stage7_AnalyseSemantics(sm, meta);
+  Expr->Analyse(sm, meta);
   common_errors::RequirePrimary(*Expr, sm);
 }
 
-auto spp::asts::ParenthesisedExpressionAst::Stage8_CheckMemory(
+auto spp::asts::ParenthesisedExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   // Check the memory of the expression.
-  Expr->Stage8_CheckMemory(sm, meta);
+  Expr->CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(*Expr, *this, sm, meta, {.MarkMoves = false});
 }
 
-auto spp::asts::ParenthesisedExpressionAst::Stage11_CodeGen(
+auto spp::asts::ParenthesisedExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the inner expression.
-  return Expr->Stage11_CodeGen(sm, meta, ctx);
+  return Expr->CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::ParenthesisedExpressionAst::QueryCompTime(

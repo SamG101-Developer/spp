@@ -51,7 +51,7 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralExplicitElementsAst final :
   /// Analyse each element, check they are valid expression asts, check they are
   /// all the same type, not borrowed. Then instantiate the generic array type
   /// that's been created.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Check the memory status of every symbol going into the array, to check
@@ -59,7 +59,7 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralExplicitElementsAst final :
   /// Use the internal LLVM array type, which is what the standard library's
   /// "Arr" type lowers to, and create the array of values: a constant array if
   /// every element is constant, else built in a stack slot.
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::Value* override;
 

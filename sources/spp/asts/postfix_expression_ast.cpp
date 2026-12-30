@@ -127,7 +127,7 @@ auto spp::asts::PostfixExpressionAst::InferReceiverAs(Shared<TypeAst> type) -> v
   _LhsType = std::move(type);
 }
 
-auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -137,7 +137,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
   if (Op->RebuildsOperand()) {
     const auto _meta_guard = MetaGuard(meta);
     Op->Lhs = &Operand();
-    Op->Stage7_AnalyseSemantics(sm, meta);
+    Op->Analyse(sm, meta);
     return;
   }
 
@@ -194,7 +194,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
           meta.AllowNamespaceName,
           (Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr or access != nullptr)
             and Lhs->To<IdentifierAst>() != nullptr);
-        Lhs->Stage7_AnalyseSemantics(sm, meta);
+        Lhs->Analyse(sm, meta);
         common_errors::RequirePrimary(*Lhs, sm, {.AllowTypeAst = true});
         OperandRefAst::Share(Lhs);
       }
@@ -204,7 +204,7 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
   // Re-attach the meta info, as it is targeting the lhs.
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = &Operand();
-  Op->Stage7_AnalyseSemantics(sm, meta);
+  Op->Analyse(sm, meta);
 
   // Use the hook to record information for the resolution and
   // completion plugin.
@@ -220,13 +220,13 @@ auto spp::asts::PostfixExpressionAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
+auto spp::asts::PostfixExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // The first element of a spread ("..g()") makes what it is read off.
-  Ast::Stage8_CheckMemory(sm, meta);
+  Ast::CheckMemory(sm, meta);
 
   // An operator that walks its operand itself checks it there: a
   // method call (or "x[i]", "x.await", "x.res()", which map to
@@ -235,7 +235,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   if (Op->WalksOperand(meta)) {
     const auto _meta_guard = MetaGuard(meta);
     Op->Lhs = &Operand();
-    Op->Stage8_CheckMemory(sm, meta);
+    Op->CheckMemory(sm, meta);
     return;
   }
 
@@ -253,7 +253,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
   {
     const auto _meta_guard = MetaGuard(meta);
     if (Op->To<PostfixExpressionOperatorDerefAst>() != nullptr) { meta.Value = nullptr; }
-    if (Lhs != nullptr) { Lhs->Stage8_CheckMemory(sm, meta); }
+    if (Lhs != nullptr) { Lhs->CheckMemory(sm, meta); }
   }
 
   if (field != nullptr and not meta.Facts->ReadOnwards.Has(*field)) { _TakeFieldsOffTemporary(sm, meta); }
@@ -267,7 +267,7 @@ auto spp::asts::PostfixExpressionAst::Stage8_CheckMemory(
       *Lhs, *Op, sm, meta,
       {.CheckMove = false, .CheckPartialMove = false, .CheckMoveFromBorrowedCtx = false, .MarkMoves = false});
   }
-  Op->Stage8_CheckMemory(sm, meta);
+  Op->CheckMemory(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::_InnerFieldRead() const -> PostfixExpressionAst* {
@@ -320,15 +320,15 @@ auto spp::asts::PostfixExpressionAst::_TakeFieldsOffTemporary(
     first->Operand().InferTypeRef(sm, meta).WithoutConvention(), path, *field_name, *this, sm, meta);
 }
 
-auto spp::asts::PostfixExpressionAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // What it is read off comes first, for a spread's first element.
-  Ast::Stage11_CodeGen(sm, meta, ctx);
+  Ast::CodeGen(sm, meta, ctx);
 
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = &Operand();
-  const auto ret_val = Op->Stage11_CodeGen(sm, meta, ctx);
+  const auto ret_val = Op->CodeGen(sm, meta, ctx);
   return ret_val;
 }
 

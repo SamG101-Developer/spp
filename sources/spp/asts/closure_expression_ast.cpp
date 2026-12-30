@@ -124,7 +124,7 @@ auto spp::asts::ClosureExpressionAst::HasBorrowedCaptures() const -> bool {
   return genex::any_of(PcGroup->CaptureGroup->Captures, [](auto const &cap) { return cap->Conv != nullptr; });
 }
 
-auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::ClosureExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -137,7 +137,7 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
   param_patterns::MoveIntoBody(*PcGroup->ParamGroup, Body);
   {
     const auto _meta_guard = MetaGuard(meta, true);
-    PcGroup->Stage7_AnalyseSemantics(sm, meta);
+    PcGroup->Analyse(sm, meta);
 
     // The scope for the parameters and captures.
     // Todo: It is parented at the module (below) to prevent
@@ -210,7 +210,8 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     // in the loop. Prevent this by clearing loop info.
     meta.EnclosingLoops.clear();
 
-    // Prevent the body inheriting external assignments (as stage 8 does): its value is not the one assigned.
+    // Prevent the body inheriting external assignments (as the memory check
+    // does): its value is not the one assigned.
     meta.ClearAssignmentTarget();
 
     // With no written return type, the "ret"s agree on one, as a
@@ -223,13 +224,13 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     meta.ClosureRetJoin = infers_ret ? &ret_join : nullptr;
 
     // Analyse the body of the closure.
-    Body->Stage7_AnalyseSemantics(sm, meta);
+    Body->Analyse(sm, meta);
     if (infers_ret and is_cor and not ret_join.Empty()) {
       // The generator yields the agreed type, and each "gen" is
       // resolved against it where it is written.
       const auto agreed = ret_join.Solve();
       auto gen_type = generate::common_types::GenType(PosStart(), agreed.Type);
-      gen_type->Stage7_AnalyseSemantics(sm, meta);
+      gen_type->Analyse(sm, meta);
       meta.EnclosingFnRetType = gen_type;
       meta.EnclosingFnSourceRetType = agreed.Type;
       for (auto const &value : ret_join.Values()) {
@@ -255,7 +256,7 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
     const auto ret_type = meta.EnclosingFnRetType != nullptr
       ? meta.EnclosingFnRetType
       : Body->InferType(sm, meta);
-    ret_type->Stage7_AnalyseSemantics(sm, meta);
+    ret_type->Analyse(sm, meta);
     meta.Facts->Closures.Set(*this, {.RetType = ret_type});
 
     // A function named as the body's value stands for the
@@ -278,13 +279,13 @@ auto spp::asts::ClosureExpressionAst::Stage7_AnalyseSemantics(
   meta.Facts->Closures.Edit(*this).Type = _MakeMockType(sm, meta);
 }
 
-auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
+auto spp::asts::ClosureExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   {
     const auto _meta_guard = MetaGuard(meta, true);
     auto &written_in = *sm.CurrentScope;
-    PcGroup->Stage8_CheckMemory(sm, meta);
+    PcGroup->CheckMemory(sm, meta);
 
     // The parameters and captures are in "closure-outer", and
     // that is the closure's function scope. A "ret" in the body
@@ -322,7 +323,7 @@ auto spp::asts::ClosureExpressionAst::Stage8_CheckMemory(
         meta.Value = &held;
         meta.EnclosingFnRetType = meta.Facts->Closures.Of(*this).RetType;
       }
-      Body->Stage8_CheckMemory(sm, meta);
+      Body->CheckMemory(sm, meta);
     }
 
     // An expression body ("|caps g| g") is the value returned, so it is moved
@@ -376,7 +377,7 @@ auto spp::asts::ClosureExpressionAst::_BuildDropCaptures(
   return drop_fn;
 }
 
-auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
+auto spp::asts::ClosureExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS_AND_UID;
   // Strategy: build an "environment" struct for the closure,
@@ -477,7 +478,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     {
       const auto _meta_guard = MetaGuard(meta);
 
-      // Copy stage 8 meta reset changes to prevent leakage between
+      // Copy the memory check's meta reset changes to prevent leakage between
       // info from outside the closure and inside the closure.
       meta.ClearAssignmentTarget();
       meta.LlvmAssignmentTarget = nullptr;
@@ -486,7 +487,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
       const auto outer_scope = sm.CurrentScope;
       PcGroup->CodeGenInClosure(closure_env_ty, sm, meta, ctx);
       const auto _inner_guard = sm.Enter(*this);
-      auto body_val = Body->Stage11_CodeGen(sm, meta, ctx);
+      auto body_val = Body->CodeGen(sm, meta, ctx);
 
       // Terminate the closure function with a return of the body's
       // value (closures return their body implicitly), as a "ret"
@@ -546,7 +547,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
     // the pointer - writing through the latter overwrote the local.
     const auto val = capture->Conv != nullptr
       ? codegen::LlvmAddrOf(*capture->Val, sm, meta, ctx)
-      : capture->Val->Stage11_CodeGen(sm, meta, ctx);
+      : capture->Val->CodeGen(sm, meta, ctx);
     ctx.Builder.CreateStore(val, field_ptr);
   }
 
@@ -562,7 +563,7 @@ auto spp::asts::ClosureExpressionAst::Stage11_CodeGen(
 auto spp::asts::ClosureExpressionAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // A closure is its own special type, which superimposes the
-  // functional one. Before stage 7 has minted it there is nothing
+  // functional one. Before analysis has minted it there is nothing
   // to give but the functional type itself, which is what every
   // reader saw before closures had a type of their own.
   const auto resolved = meta.Facts->Closures.Find(*this);
@@ -598,7 +599,7 @@ auto spp::asts::ClosureExpressionAst::_FnType(
     resolved.has_value() ? resolved->RetType : nullptr);
 
   // Analyse the type and return it.
-  ty->Stage7_AnalyseSemantics(sm, meta);
+  ty->Analyse(sm, meta);
   return ty;
 }
 

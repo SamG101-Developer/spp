@@ -62,19 +62,19 @@ auto spp::asts::PatternGuardAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::PatternGuardAst::Stage7_AnalyseSemantics(
+auto spp::asts::PatternGuardAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
 
   // Check the expression in the pattern guard.
-  Expr->Stage7_AnalyseSemantics(sm, meta);
+  Expr->Analyse(sm, meta);
   common_errors::RequirePrimary(*Expr, sm);
 
   common_errors::RequireBool(*Expr, "pattern guard", sm, meta);
 }
 
-auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
+auto spp::asts::PatternGuardAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -89,7 +89,7 @@ auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
   // comparison pattern after this branch reads it without a check
   // of its own. A borrow binding takes nothing.
   const auto before = memory_state::SnapshotFlow(*sm.CurrentScope);
-  Expr->Stage8_CheckMemory(sm, meta);
+  Expr->CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(*Expr, *this, sm, meta, mem_utils::kRead);
   auto bindings = sm.CurrentScope->GetOwners();
   if (sm.CurrentScope->Parent != nullptr) { bindings.append_range(sm.CurrentScope->Parent->GetOwners()); }
@@ -103,10 +103,10 @@ auto spp::asts::PatternGuardAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::PatternGuardAst::Stage11_CodeGen(
+auto spp::asts::PatternGuardAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the expression.
-  return Expr->Stage11_CodeGen(sm, meta, ctx);
+  return Expr->CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PatternGuardAst::QueryCompTime(

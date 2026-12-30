@@ -169,7 +169,7 @@ auto spp::analyse::utils::comp_generics::AnalyseKeyed(
   if (not CanReadValues()) { return nullptr; }
   auto with = KeyedAnalysis(scope);
   auto analysed = AstClone(&object);
-  analysed->Stage7_AnalyseSemantics(with.Sm, with.Meta);
+  analysed->Analyse(with.Sm, with.Meta);
   return analysed;
 }
 
@@ -367,7 +367,7 @@ auto spp::analyse::utils::comp_generics::EvaluateIn(
   {
     const auto _meta_guard = asts::meta::MetaGuard(meta);
     meta.CompTimeResult = nullptr;
-    if (analyse) { value.Stage7_AnalyseSemantics(tm, meta); }
+    if (analyse) { value.Analyse(tm, meta); }
     value.QueryCompTime(tm, meta);
   }
   return std::move(meta.CompTimeResult);

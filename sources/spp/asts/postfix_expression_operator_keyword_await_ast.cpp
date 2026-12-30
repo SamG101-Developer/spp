@@ -78,7 +78,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ToString() const -> St
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -101,7 +101,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage7_AnalyseSemantic
     *this, *Lhs, PosStart(), "await_", Vec<Unique<ExpressionAst>>(), sm, meta, true)});
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
+auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Release what the future was keeping pinned, freeing up
@@ -124,7 +124,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Stage8_CheckMemory(
   // Call the memory check on the mapped function. The borrows
   // are managed beforehand to stay uniform with standard mem
   // analysis rules.
-  Ast::Stage8_CheckMemory(sm, meta);
+  Ast::CheckMemory(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::ReadExpr(

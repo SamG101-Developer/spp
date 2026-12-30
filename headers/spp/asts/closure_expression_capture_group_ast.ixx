@@ -34,7 +34,7 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionCaptureGroupAst final : Ast {
 
   ~ClosureExpressionCaptureGroupAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Initialise the closure's own copies of the captures, and take the
   /// captured values, or lend them, from "outer", the scope the closure

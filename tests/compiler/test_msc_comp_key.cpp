@@ -425,7 +425,8 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// A method's mock is typed from outside its block (stage 1), so "Self" in a parameter's comp argument is its owner.
+// A method's mock is typed from outside its block (pre-processing), so "Self"
+// in a parameter's comp argument is its owner.
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCompKey,
   test_valid_self_member_in_a_method_value_parameter, R"(

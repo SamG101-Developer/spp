@@ -92,7 +92,7 @@ auto spp::asts::TypePostfixExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::TypePostfixExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -119,7 +119,7 @@ auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
   // Ensure the type exists on the "lhs" part.
   const auto _meta_guard = MetaGuard(meta);
   meta.TypeAnalysisTypeScope = lhs_type_sym->LinkedScope;
-  op_nested->Name->Stage7_AnalyseSemantics(sm, meta);
+  op_nested->Name->Analyse(sm, meta);
 }
 
 auto spp::asts::TypePostfixExpressionAst::InferType(
@@ -148,7 +148,7 @@ auto spp::asts::TypePostfixExpressionAst::_LhsSymbol(
   // ("Hd[U32]::In" is "In" of the instance "Hd[U32]").
   const auto _meta_guard = MetaGuard(meta);
   meta.SkipTypeAnalysisGnChecks = false;
-  Lhs->Stage7_AnalyseSemantics(sm, meta);
+  Lhs->Analyse(sm, meta);
   return Lhs->InferTypeRef(sm, meta).Symbol;
 }
 

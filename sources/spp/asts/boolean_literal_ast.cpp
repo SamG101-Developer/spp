@@ -82,7 +82,7 @@ auto spp::asts::BooleanLiteralAst::CppVal() const -> bool {
   return TokBool->TokenType == lex::SppTokenType::KW_TRUE;
 }
 
-auto spp::asts::BooleanLiteralAst::Stage11_CodeGen(
+auto spp::asts::BooleanLiteralAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // Instead of hardcoding the i1 type here, we resolve the
   // Bool type and then use the uniform LLVM type mapping

@@ -57,11 +57,11 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionAst final : PrimaryExpressionAst 
 
   SPP_ATTR_NODISCARD auto HasBorrowedCaptures() const -> bool;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
@@ -91,7 +91,7 @@ private:
   /// closure captured, and two closures of the same signature
   /// capture different things, so there is nowhere on the
   /// shared "FunMov[Args, Out]" instantiation to record it; a
-  /// plain function has had a "$" mock of its own since stage 1
+  /// plain function has had a "$" mock of its own since pre-processing
   /// for the same reason.
   auto _MakeMockType(
     ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst>;

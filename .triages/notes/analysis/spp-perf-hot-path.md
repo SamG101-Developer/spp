@@ -58,7 +58,7 @@ Next candidates: shared_ptr traffic is now the largest cross-cutting cost (~23%)
 type_unary_expression_ast.cpp that needs root-causing); AST `Clone` in monomorphization (~13%);
 `dynamic_cast` (~4.3%, the `To<T>()` helper, would need an LLVM-style kind tag).
 
-**Per-written-type checks are hot (2026-11-04).** Anything `TypeIdentifierAst::Stage7` does for every written type
+**Per-written-type checks are hot (2026-11-04).** Anything `TypeIdentifierAst::Analyse` does for every written type
 shows in the compile counters (`benchmarks/run.py`, deterministic, so a before/after of `hello` and `generic-depth` at
 one round settles it). Three such costs found after the pack redesign, each fixed without changing behaviour:
 - a check doing its own `FindTypeSymbol`: reuse the symbol the main path found (E124's check, -34k lookups). Keep
@@ -95,7 +95,7 @@ still held at exit, so the heap only grows. It is mostly small objects kept, not
 `Scope::FindNsScope`'s vector 0.75M. `heaptrack_print -F` writes 19 GB per cost type here: use its `-a 1 -p 1 -n N`
 tables instead. After `CloneShared`, `ArgsView`, the `Span` arguments and
 `FindNsScope` by recursion: 36.1M calls (-12.8%), peak unchanged, IR identical. Left (calls per build): the
-the two `Stage1_PreProcess` member snapshots (module 0.33M, sup), which must stay: function pre-processing inserts
+the two `PreProcess` member snapshots (module 0.33M, sup), which must stay: function pre-processing inserts
 into and removes from the list being walked; `AstBody`'s `Vec<Ast*>` (five member types, no one `Span`); `TypePartsInto`/`NsPartsInto`
 0.6M; `SubstId` copying and sorting both lists 0.49M; `BindingsOfArgs` 0.41M; `order_utils::DoOrderArgs` 0.42M;
 `IndividualSymbolTable::GetAll` 0.23M; the function-group `GetAllParams`/`GetNonSelfParams`/`GetAllArgs`.
@@ -119,10 +119,10 @@ Asked from sup blocks at stages 4-5 (46k of 53k): `std/linalg/matrix` about 12.5
 own attach): 1,780 of 10,940 are never read (17k sup instances); following reads only from non-open attaches or
 from outside any attach, 6,770 would be read under lazy attach (29.7k sup instances), so attaching open instances
 on first read saves at most 23.5k of 63.6k sup instances (37%). Stage 5.5
-is 25.5% of samples (14% on 11-25), Stage 7 21.4%, page faults under `mi_page_free_list_extend` 15.7%. Attributed to
+is 25.5% of samples (14% on 11-25), analysis 21.4%, page faults under `mi_page_free_list_extend` 15.7%. Attributed to
 the innermost attach frame, `MakeSupInstance`'s own work is about 18% of the run (re-analysing the instance's type
 ASTs 4.3%, `ReadVarSymbolTypes` 4.1%, `Scope::Scope` 3.6%, `BindInstance` 1.6%); matching blocks
 (`UnifyTypeIds` + `ArgsIdOfBindings`) only about 4%. `UnmetConstraint`'s 8.6% is nearly all nested lazy attach
-(`GetSupScopes` -> `SweepSuperScopes`), so read outermost figures with nesting removed. Stage 7: overload
+(`GetSupScopes` -> `SweepSuperScopes`), so read outermost figures with nesting removed. Analysis: overload
 resolution 7.6%, of which `FindOrMakeFnInstance` per candidate 3.9%; `FindHeldByValue` (abstract/dyn by-value
 checks) 2.1%.

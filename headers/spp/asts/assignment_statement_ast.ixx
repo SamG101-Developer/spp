@@ -41,18 +41,18 @@ SPP_EXP_CLS struct spp::asts::AssignmentStatementAst final : StatementAst {
   /// Each target must be a place: an identifier, a runtime field access, or a
   /// deref of a borrow. Checks the counts match, each value is assignable to
   /// its target, and the target may be written (mutability and borrows).
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Perform all the initialisation/moving checks, and possible partial move
   /// resolutions too.
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Run the codegen steps to convert the right-side values and inject them
   /// into the left-side symbols. All the right-side values are evaluated first,
   /// allowing "a, b = b, a" to evaluate.
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::Value* override;
 

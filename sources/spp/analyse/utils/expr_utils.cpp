@@ -150,7 +150,7 @@ auto spp::analyse::utils::expr_utils::HoistOnce(
   auto var = MakeUnique<asts::LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
   var->DeclareIn = sm.CurrentScope->TemporaryHome();
   auto let = MakeUnique<asts::LetStatementInitializedAst>(nullptr, std::move(var), nullptr, nullptr, AstClone(&value));
-  if (analyse) { let->Stage7_AnalyseSemantics(sm, meta); }
+  if (analyse) { let->Analyse(sm, meta); }
   return {.Let = std::move(let), .Name = std::move(name)};
 }
 

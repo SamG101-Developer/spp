@@ -76,7 +76,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::ToString() const -> Str
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -171,15 +171,15 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage7_AnalyseSemantics
     const auto _meta_guard = MetaGuard(meta);
     meta.ClearAssignmentTarget();
     meta.ReturnTypeOverloadResolverType = nullptr;
-    lowered->Stage7_AnalyseSemantics(sm, meta);
+    lowered->Analyse(sm, meta);
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _meta_guard = MetaGuard(meta);
   meta.AssignmentTargetType = nullptr;
-  return Ast::Stage11_CodeGen(sm, meta, ctx);
+  return Ast::CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferTypeRef(
@@ -191,7 +191,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::InferTypeRef(
     return lowered->Node->InferTypeRef(sm, meta);
   }
 
-  // Before stage 7 there is no lowering yet: the "Value" the
+  // Before analysis there is no lowering yet: the "Value" the
   // left-hand side's "Try" sup gives. This only works for an
   // operand that some other path has already analysed.
   const auto lhs = Lhs;

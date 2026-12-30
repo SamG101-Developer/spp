@@ -85,7 +85,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::BindsByMove() const -> bool {
   return Conv == nullptr;
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
+auto spp::asts::LocalVariableSingleIdentifierAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Get the value and its type from the "meta" information.
@@ -149,7 +149,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage7_AnalyseSemantics(
   _Home(sm)->DeclareLetBinding(sym);
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
+auto spp::asts::LocalVariableSingleIdentifierAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // No value => nothing to check, only the binding to declare.
   IMPORT_UTILS;
@@ -169,7 +169,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   const auto _meta_guard = MetaGuard(meta);
   const auto held = memory_state::HeldValue::Of(*sm.CurrentScope, binding, *Name);
   meta.Value = &held;
-  meta.LetStatementValue->Stage8_CheckMemory(sm, meta);
+  meta.LetStatementValue->CheckMemory(sm, meta);
 
   // An "is" binding is a view of the part it is read off (its owner keeps it, "regions::IsView"): binding it takes
   // nothing, so the part only has to be there to read.
@@ -203,7 +203,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
+auto spp::asts::LocalVariableSingleIdentifierAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void {
   IMPORT_UTILS;
   // The storage for this variable. Normally a fresh alloca at the top of the function, but inside a coroutine the
@@ -211,7 +211,8 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   // that pre-set alloca storage instead of allocating a fresh non-persisting slot.
   const auto var_sym = _Binding(sm);
 
-  // The slot's type, settled at stage 7: the "let"'s, else the binding's own, a borrow included ("a: &T" is a pointer).
+  // The slot's type, settled in analysis: the "let"'s, else the binding's own,
+  // a borrow included ("a: &T" is a pointer).
   const auto borrows = Conv != nullptr;
   const auto slot_ref = init.Type != nullptr ? *init.Type : var_sym->TypeRefIn(*sm.CurrentScope);
   const auto llvm_type = borrows
@@ -256,7 +257,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
     // the value: the same lowering a borrow argument gets.
     auto llvm_val = borrows
       ? codegen::LlvmAddrOf(*init.Value, sm, meta, ctx)
-      : init.Value->Stage11_CodeGen(sm, meta, ctx);
+      : init.Value->CodeGen(sm, meta, ctx);
 
     // Read before this binding is declared: "let val = val.val"
     // would otherwise ask the new "val" for a "val" attribute.

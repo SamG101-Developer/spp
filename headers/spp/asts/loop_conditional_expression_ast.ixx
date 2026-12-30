@@ -30,12 +30,12 @@ SPP_EXP_CLS struct spp::asts::LoopConditionalExpressionAst final : LoopExpressio
 
   ~LoopConditionalExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   // Todo: Break up and massively tidy
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
@@ -48,7 +48,7 @@ private:
   /// one.
   SPP_ATTR_NODISCARD auto _IterableSource(CompilerMetaData const &meta) const -> LoopIterableExpressionAst const*;
 
-  /// Stage 8's join after the loop: the state after it is the merge
+  /// The memory check's join after the loop: the state after it is the merge
   /// of every path out (the condition ending it, every "exit"), each
   /// path dropping what of a scope around the loop it holds and
   /// another does not; and an iterable loop's iterator ("$_iter"),

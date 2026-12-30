@@ -4,7 +4,7 @@ description: "A generic parameter's TypeSymbol has a non-null LinkedScope (its d
 updated: 2026-12-29
 ---
 
-`GenericParameterTypeAst::Stage2` builds the parameter's `TypeSymbol` with its dummy scope as the third ctor arg,
+`GenericParameterTypeAst::DeclareNames` builds the parameter's `TypeSymbol` with its dummy scope as the third ctor arg,
 which is `LinkedScope`. So `IsTypeGeneric() and LinkedScope == nullptr` is never true for a parameter; a check
 written that way silently never fires. A whole bulk test run (build 70, 2026-09-14) tested nothing because of it.
 
@@ -20,7 +20,7 @@ constraint was then read the same way, without end (a false E109 in all of std).
 `GenericArgumentAst::AnalyseTypeVal`.
 
 Related design (2026-09-14): a method inside a generic `sup` still gets the block's parameters copied into its own
-`GnParamGroup` (Stage1_PreProcess). That copy is what gives each block instance its own method instance, so it can't
+`GnParamGroup` (PreProcess). That copy is what gives each block instance its own method instance, so it can't
 be removed. The copies are marked `GenericParameterAst::IsInherited`, carried by every param `Clone`. Inherited params
 register no symbol, so the body resolves `T` to the block's own. The bandaids that look related have other root
 causes, so this change doesn't remove them:

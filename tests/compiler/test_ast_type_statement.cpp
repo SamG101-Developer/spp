@@ -151,7 +151,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type RecAlias = Vec[RecAlias]
 )");
 
-// A function-local alias is declared from inside stage 7, with the stage still reading as 7, so "NamedGnArgs"
+// A function-local alias is declared from inside analysis, so "NamedGnArgs"
 // analyses the alias chain's own comp argument ("w" of "SizedIntegerSigned[w]") in the function's scope.
 // FIXED
 SPP_TEST_SHOULD_PASS_SEMANTIC(

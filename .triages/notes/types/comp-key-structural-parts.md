@@ -1,6 +1,6 @@
 ---
 name: comp-key-structural-parts
-description: A comp value without a structural CompKey part is Opaque, keyed by its spelling plus what that names; substituted by reading its recorded ast, and a closed call is its value from stage 7 on, an object its type and every attribute
+description: A comp value without a structural CompKey part is Opaque, keyed by its spelling plus what that names; substituted by reading its recorded ast, and a closed call is its value from analysis on, an object its type and every attribute
 updated: 2026-12-30
 ---
 
@@ -27,7 +27,7 @@ An `Opaque` key:
   full name, in `Text`). By spelling alone, `own(k)` was one value for every `k`, so a wrong argument type compiled;
   it counted as closed, so was folded while open; and it was never substituted (open-bugs #73-#76, one cause);
 - is substituted by reading its recorded ast with the bindings and keying that again (`Scope::SubstituteOpaque`);
-- that is a call naming nothing open is its value (`comp_generics::EvaluateKeyed`), but only from stage 7 on, as a call
+- that is a call naming nothing open is its value (`comp_generics::EvaluateKeyed`), but only from analysis on, as a call
   resolves through attached sups and analysed bodies. One keyed sooner has `TypeKey::HasUnevaluated`, and is settled
   where it is read (`SettledTypeId`, in `Scope::TypeIdOf`), not by each holder;
 - naming nothing open, is the same value wherever its ast goes: `CompAstOf` gives clones of a node of its own

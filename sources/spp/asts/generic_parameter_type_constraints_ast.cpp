@@ -80,7 +80,7 @@ auto spp::asts::GenericParameterTypeConstraintsAst::Resolve(
       constraint->GetConvention() != nullptr,
       ERR_ARGS(*this, *this, "generic type constraint"));
 
-    constraint->Stage7_AnalyseSemantics(sm, meta);
+    constraint->Analyse(sm, meta);
 
     // Stamp it with what it means here, as it is read from wherever
     // the parameter is bound. A constraint imported by a "use" is

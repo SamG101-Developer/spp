@@ -5,7 +5,7 @@ updated: 2026-12-26
 ---
 
 `fun f((a, b): T) { .. }` becomes `fun f($0,a,b: T) { let (a, b) = $0,a,b .. }` (`analyse/utils/param_patterns`): in
-`FunctionPrototypeAst::Stage1_PreProcess`, and for a closure at the start of its stage 7 (an expression body is made a
+`FunctionPrototypeAst::PreProcess`, and for a closure at the start of its analysis (an expression body is made a
 block). After that a parameter's `Var` is always one name.
 
 - **The hidden name holds the names bound**, as an override has to bind the same ones (`SameSignature`), but not the

@@ -9,12 +9,12 @@ only when `meta->EnclosingFnKind` is `kOnce`: a `GenOnce` body as it is generate
 caller to finish), and while `CoroutinePrototypeAst::_AfterBody` checks that every path yields. Analysed, the body
 is a `kCoroutine`, and code after a `gen` is still reachable (making it diverge there would turn `gen x` then `ret`
 into an unreachable-code error). So `case c { gen 1 } else { gen 2 }` followed by `ret` does not
-diverge at stage 7, and does at stage 11, where the inner scope must skip the `ret` as dead code. A
+diverge in analysis, and does at code generation, where the inner scope must skip the `ret` as dead code. A
 `CaseExpressionAst::Diverges` cached at analysis (2026-12-01, case simplification 3.2) handed codegen `false`, and the
 `ret` raised E104 (`CoroutinePrototypeAst.test_valid_ret_after_a_case_whose_branches_all_gen_in_gen_once`).
 
-**Why:** caching it looked safe because the plan it depends on is fixed after stage 7; the `meta` it also depends on
+**Why:** caching it looked safe because the plan it depends on is fixed after analysis; the `meta` it also depends on
 is not.
 
 **How to apply:** do not memoise `Diverges` (or `InferType`) on an AST across stages. A value worked out and read
-within one stage's walk (a branch's `_BodyDiverges`, set and read in stage 8) is fine.
+within one stage's walk (a branch's `_BodyDiverges`, set and read in the memory check) is fine.

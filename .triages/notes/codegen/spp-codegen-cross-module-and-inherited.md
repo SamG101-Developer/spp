@@ -15,7 +15,7 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
 - **A function body is emitted from its own module's walk**, an instantiation's from its template's
   (`_CodeGenInstances`, with the owner's context), so "the current module" is always `ctx->Module`. Declare
   helpers, intrinsics and mirrored globals there. `GetEmissionModule` (the insert point's module) covered the time
-  when it was not, and was removed 2026-11-10; subroutine and coroutine `Stage11_CodeGen` raise an Ice if a body's
+  when it was not, and was removed 2026-11-10; subroutine and coroutine `CodeGen` raise an Ice if a body's
   function is in another module.
 - **A method reached by superimposition is compiled per receiver.** `PinSelfToReceiver` (`overload_resolution.cpp`)
   pins `Self` to the receiver for any function called on a type other than the one declaring it, whether it reads
@@ -44,7 +44,7 @@ Both found by the `std::net` test pass (2026-09-06) and both fixed; the invarian
   helper is a plain clone when there is no enclosing `Self`, so the old guard still holds in that case. Test:
   `regression::tst::codegen::test_a_self_typed_cmp_constant_is_usable_outside_its_sup_block`.
 
-Also fixed there: `IntegerLiteralAst::Stage11_CodeGen` rewrote the `o` of an octal prefix to a zero and read the result
+Also fixed there: `IntegerLiteralAst::CodeGen` rewrote the `o` of an octal prefix to a zero and read the result
 as decimal (a boost-era hack), so `0o4000` was 4000 rather than 2048 - while the constant-folding path `ApVal()` (then `BigVal()`) read
 it correctly, so the two disagreed about the same literal. `utils::numbers::StrToApInt` reads `0x`/`0o`/`0b`
 itself (numex did, until 2026-12-04); pass the token as written. Red-turned-green tests: `regression::tst::codegen::test_octal_literals_are_read_in_base_eight` and the three

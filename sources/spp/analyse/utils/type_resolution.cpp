@@ -159,11 +159,11 @@ auto spp::analyse::utils::type_resolution::AnalyseWrittenType(
 
   // Substitute the Self type's legitimate type in, and if a
   // substitution was not done (ie "written" did not contained
-  // "Self"), then call the stage 7 analyse (substitution also
+  // "Self"), then call the analysis (substitution also
   // runs the analysis), for other callers.
   auto t = self_type::SubstituteSelf(written, FromPtr(self_type.get()), *sm.CurrentScope, sm, meta);
   if (self_type == nullptr or not type_predicates::DoesTypeNameSelf(written)) {
-    t->Stage7_AnalyseSemantics(sm, meta);
+    t->Analyse(sm, meta);
   }
   return t;
 }
@@ -177,7 +177,7 @@ auto spp::analyse::utils::type_resolution::AnalyseInferredType(
   if (not evidence.Equations.empty() or evidence.Subject != nullptr) {
     type->LastTypePart()->InferFrom(std::move(evidence));
   }
-  type->Stage7_AnalyseSemantics(sm, meta);
+  type->Analyse(sm, meta);
   return type;
 }
 

@@ -1167,7 +1167,7 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
     auto a_type = slot->Type;
     if (slot->IsPack) {
       a_type = asts::generate::common_types::TupleType(SlotSite(*slot, fn_args).PosStart(), Vec(slot->Pack.Elems));
-      a_type->Stage7_AnalyseSemantics(sm, meta);
+      a_type->Analyse(sm, meta);
     }
 
     // "..a: T" takes a tuple of "T"s, one per element the call passed; "..a: Ts" (a variadic generic) the tuple of
@@ -1183,7 +1183,7 @@ auto spp::analyse::utils::overload_resolution::ValidateArgsMatchParams(
       else {
         auto ts = Vec(slot->Pack.Elems.size(), spelled());
         auto p_tuple = asts::generate::common_types::TupleType(param->PosStart(), std::move(ts));
-        p_tuple->Stage7_AnalyseSemantics(sm, meta);
+        p_tuple->Analyse(sm, meta);
         p_written = std::move(p_tuple);
       }
     }

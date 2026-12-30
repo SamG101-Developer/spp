@@ -121,14 +121,14 @@ auto spp::asts::CmpStatementAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::CmpStatementAst::Stage1_PreProcess(
+auto spp::asts::CmpStatementAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // No pre-processing needed for cmp statements.
-  Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->Stage1_PreProcess(*this); }
+  Ast::PreProcess(ctx);
+  for (auto const &a : Annotations) { a->PreProcess(*this); }
 }
 
-auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
+auto spp::asts::CmpStatementAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Create a symbol for this constant declaration, pin to
@@ -214,12 +214,12 @@ auto spp::asts::CmpStatementAst::_RaiseUnknownImport(
     ERR_ARGS(*Value.Written, "constant variable", spp::utils::strings::ClosestMatch(Name->Val, alternatives)));
 }
 
-auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
+auto spp::asts::CmpStatementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
   //
-  for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &a : Annotations) { a->Analyse(sm, meta); }
 
   _ValuePart.Reach(sm, [&] {
     const auto _scope_guard = sm.Enter(*this);
@@ -257,7 +257,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
     // The declared type is the value's target, as a "let"'s is: an
     // array literal takes its element type from it.
     meta.AssignmentTargetType = Type.Get();
-    Value.Written->Stage7_AnalyseSemantics(sm, meta);
+    Value.Written->Analyse(sm, meta);
   }
 
   // Check the value's type is the same as the given type;
@@ -290,7 +290,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   }
 }
 
-auto spp::asts::CmpStatementAst::Stage8_CheckMemory(
+auto spp::asts::CmpStatementAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the type.
   IMPORT_UTILS;
@@ -307,13 +307,13 @@ auto spp::asts::CmpStatementAst::Stage8_CheckMemory(
       // exists at run time.
       const auto _meta_guard = MetaGuard(meta);
       meta.InCompTimeValue = true;
-      Value.Written->Stage8_CheckMemory(sm, meta);
+      Value.Written->CheckMemory(sm, meta);
     }
     mem_utils::ValidateSymbolMemory(*Value.Written, *Value.Written, sm, meta);
   }
 }
 
-auto spp::asts::CmpStatementAst::Stage10_PreCodeGen(
+auto spp::asts::CmpStatementAst::PreCodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _scope_guard = sm.Enter(*this);
   GenerateGlobal(sm, meta, ctx);
@@ -326,7 +326,7 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
   // A type with no layout ("T" in an uninstantiated "sup"
   // template) has no constant to emit, and neither has one only
   // written in terms of such a parameter ("Unit[T]"). Nor has a
-  // value naming such a parameter ("k + 1_uz", Stage 7). The
+  // value naming such a parameter ("k + 1_uz", analysis). The
   // use site folds the value instead.
   auto const &value = Value.Get();
   if (not type_predicates::IsTypeConcrete(*Type.Get(), *sm.CurrentScope)
@@ -354,7 +354,7 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
     ? var_sym->CompTimeValue.get()
     : nullptr;
 
-  // The true val derived for the cmp statement, for stage 11 LLVM
+  // The true val derived for the cmp statement, for the LLVM
   // IR, is based off a few different flags. Either the cmp generic
   // needs evaluating again ("QueryCompTime"), or we can just use
   // the current "bound" value.
@@ -369,14 +369,14 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
       bound_val->QueryCompTime(tm, meta);
       if (const auto folded = std::move(meta.CompTimeResult); folded != nullptr and folded->To<IdentifierAst>() ==
         nullptr) {
-        return folded->Stage11_CodeGen(sm, meta, ctx);
+        return folded->CodeGen(sm, meta, ctx);
       }
 
       // A name that does not fold here is a parameter not yet bound
       // (the "sup" block's own template), so there is nothing to emit.
       if (bound_val->To<IdentifierAst>() != nullptr) { return llvm::Constant::getNullValue(llvm_type); }
     }
-    return bound_val->Stage11_CodeGen(sm, meta, ctx);
+    return bound_val->CodeGen(sm, meta, ctx);
   }();
 
   // The value goes into the declared type as any slot's does

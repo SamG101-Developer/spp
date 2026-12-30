@@ -60,13 +60,13 @@ SPP_EXP_CLS struct spp::asts::LocalVariableSingleIdentifierAst final : LocalVari
 
   SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(
+  auto CheckMemory(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void override;
 
   auto QueryCompTime(
@@ -93,7 +93,7 @@ private:
   SPP_ATTR_NODISCARD auto _Home(
     ScopeManager const &sm) const -> Scope*;
 
-  /// The symbol this binding's Stage 7 created. This helps
+  /// The symbol this binding's analysis created. This helps
   /// avoid issues with shadowing / redeclaring; the true
   /// symbol is stamped onto this AST.
   Shared<VariableSymbol> _Symbol;

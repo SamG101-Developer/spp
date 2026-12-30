@@ -136,7 +136,7 @@ public:
   Scope *NonGnScope;
 
   /// The memory state of the body this is the outermost scope of
-  /// (a function's or a closure's), while Stage 8 walks it
+  /// (a function's or a closure's), while the memory check walks it
   /// ("memory_state::BodyFlow").
   mutable Shared<utils::memory_state::FlowState> Flow;
 
@@ -302,9 +302,9 @@ public:
   /// the internal variable table within the main symbol table.
   auto RemVarSymbol(IdentifierAst const &sym_name) -> Shared<VariableSymbol>;
 
-  /// Record a binding a "let" in this scope declared (Stage
-  /// 7), in the order they are written. Created from the "let"
-  /// and "is" asts, and cleared at the end of a scope.
+  /// Record a binding a "let" in this scope declared in analysis, in the order
+  /// they are written. Created from the "let" and "is" asts, and cleared at the
+  /// end of a scope.
   auto RecordLetBinding(Shared<VariableSymbol> const &sym) -> void;
 
   /// Put a recorded binding under its name, where the walk reaches its declaration, and note it as reached
@@ -330,7 +330,7 @@ public:
   auto HideLetBindings() -> void;
 
   /// Put every recorded "let" binding back, for a walk leaving the
-  /// scope: outside a walk of it, a scope reads as Stage 7 left it,
+  /// scope: outside a walk of it, a scope reads as analysis left it,
   /// each name meaning the binding last declared, an "is" binding
   /// only where nothing else has its name (it is over by its
   /// statement's end). A name something else holds now (a symbol

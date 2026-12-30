@@ -16,7 +16,7 @@ ones too, sits in such a mock. `MangleClosureName(enclosing, N)` nests `::{closu
 
 Constants (`MangleCmpName`) are the path, the enclosing block's header as written (`<sup [T: Hash, cmp n: USize]
 std::array::Arr[T=T, n=n] ext Hash>`, so all instantiations of one block share one global and two differing blocks over
-one type stay apart), and the name. A constant read in a scope with bindings (a comp generic parameter's stage-10
+one type stay apart), and the name. A constant read in a scope with bindings (a comp generic parameter's pre-codegen
 placeholder, one per instantiation) also gets the bound generics and a hash, which holds its type too: `f[cmp n: Bool or
 S32]` and `g[cmp n: Bool or U8]` both bind `n=true`, and shared one global until 2026-12-22 (the second read the first's
 storage). Two kinds share a global of one name rather than raise: placeholders (the value and type are among the

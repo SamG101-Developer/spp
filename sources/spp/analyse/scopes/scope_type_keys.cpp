@@ -382,7 +382,7 @@ auto spp::analyse::scopes::Scope::ArgsIdOf(
     }
 
     // A positional argument binding a parameter (not a pack, whose
-    // elements stay positional): that parameter, declared (stage 2)
+    // elements stay positional): that parameter, declared
     // before anything is keyed.
     else if (param != nullptr and not param->IsVariadic()) {
       if (param->ParamId() == 0) { Ice(*param, *this, "generic parameter keyed before it is declared"); }

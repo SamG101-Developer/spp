@@ -14,7 +14,7 @@ Keying instance arguments structurally (template plus the args' key, without res
 
 **How to apply:** don't key *written, unanalysed* arguments structurally. Key through stamps or resolved instances instead, as `TypeKeyIn` does. To see who triggers the hook, break on `InstantiateForScope` by address (gdb can't resolve the module-mangled name) with `commands; bt 16; continue`, then group by the first frame outside the Canon/FindTypeSymbol machinery.
 
-Related: F3 exposed that "S32 or Bool" and "Bool or S32" were two instances. Variants are now normalised to a canonical member order in `TypeIdentifierAst::Stage7`; see [[typeeq-accepts-forwarding]] and [[resolved-types-generic-identity]].
+Related: F3 exposed that "S32 or Bool" and "Bool or S32" were two instances. Variants are now normalised to a canonical member order in `TypeIdentifierAst::Analyse`; see [[typeeq-accepts-forwarding]] and [[resolved-types-generic-identity]].
 
 **Update, same day - keys are pure now.** Keying a *written* argument structurally doesn't work, but keying through a stamp does: an open instance's *recorded* arguments already carry defaults, and re-keying them in the current scope is exactly what `Canon` does. `Scope::TypeKey`/`TypeKeyIn`:
 - keys an instance as `Inst + template + key(args)`;

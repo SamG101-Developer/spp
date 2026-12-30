@@ -26,9 +26,9 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorDerefAst final : PostfixE
 
   ~PostfixExpressionOperatorDerefAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;

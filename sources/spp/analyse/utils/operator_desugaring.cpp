@@ -110,7 +110,7 @@ auto spp::analyse::utils::operator_desugaring::BindFoldOperand(
   // A name may be a pack, which a fold names whole ("AllowPackWhole").
   const auto _pack_guard = spp::utils::functions::ScopedAssign(
     meta.AllowPackWhole, true);
-  operand->Stage7_AnalyseSemantics(sm, meta);
+  operand->Analyse(sm, meta);
 }
 
 auto spp::analyse::utils::operator_desugaring::FoldElements(
@@ -125,7 +125,7 @@ auto spp::analyse::utils::operator_desugaring::FoldElements(
   // tuple's "t.0", ...), each analysed. The operand is a place by now, so nothing more is hoisted.
   const auto elements_of = [&] {
     auto spread = expr_utils::ExpandTupleSpread(*tuple, *tuple, sm, meta);
-    for (auto const &elem : spread->Elems) { elem->Stage7_AnalyseSemantics(sm, meta); }
+    for (auto const &elem : spread->Elems) { elem->Analyse(sm, meta); }
     return std::move(spread->Elems);
   };
 
@@ -151,7 +151,7 @@ auto spp::analyse::utils::operator_desugaring::FoldElements(
     auto elems = Vec<Unique<ExpressionAst>>();
     for (auto i = 0uz; i < 3; ++i) {
       auto elem = expr_utils::ElementAccess(*tuple, i);
-      elem->Stage7_AnalyseSemantics(sm, meta);
+      elem->Analyse(sm, meta);
       elems.emplace_back(std::move(elem));
     }
     return elems;
@@ -437,6 +437,6 @@ auto spp::analyse::utils::operator_desugaring::MapToMethodCall(
     nullptr, std::move(arg_group), nullptr);
   fn_call->Source.OriginalExpr = &op;
   auto mapped = MakeShared<PostfixExpressionAst>(std::move(member_access), std::move(fn_call));
-  mapped->Stage7_AnalyseSemantics(sm, meta);
+  mapped->Analyse(sm, meta);
   return mapped;
 }

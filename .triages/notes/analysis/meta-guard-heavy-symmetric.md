@@ -12,9 +12,9 @@ A field's struct says who puts it back: a light guard (`MetaGuard(meta)`) restor
 listed by hand, so a new field needs only a default value and the right struct. What `CompilerMetaData` itself holds
 (`CompTimeResult`, `CompTimeReturned`, `IsTestHarness`) no guard restores. **A stage that sets a field of `FnContext`
 takes `MetaGuard(meta, true)`, and so does every other stage of that ast that sets one.** A function, coroutine or
-closure sets them in stage 7, 8 and 11 alike.
+closure sets them in analysis, the memory check and code generation alike.
 
-**Why:** a light guard around a heavy set lets it escape. Closure stage 8 and function stage 8 set `EnclosingFnScope`
+**Why:** a light guard around a heavy set lets it escape. The memory checks of a closure and of a function set `EnclosingFnScope`
 under light guards (found 2026-10-25): after a closure, the enclosing function's later `ret` walked
 `OwnedUpToFn` (was `CheckLiveUpToFn`) past its own scope to the module, as the closure's scope is not on its chain. Latent (the scopes
 past a function hold nothing to discharge), but wrong.

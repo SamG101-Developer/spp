@@ -106,7 +106,7 @@ auto spp::asts::TupleLiteralAst::PosEnd() const -> std::size_t {
 }
 
 auto spp::asts::TupleLiteralAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, and the type stage 7 settled
+  // Clone all the members of the ast, and the type analysis settled
   // on, as an array literal's clone does.
   auto ast = MakeUnique<TupleLiteralAst>(
     AstClone(TokL),
@@ -125,7 +125,7 @@ auto spp::asts::TupleLiteralAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
+auto spp::asts::TupleLiteralAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -176,7 +176,7 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
   const auto _meta_guard = MetaGuard(meta);
   for (auto const &[i, elem] : Elems | genex::views::enumerate) {
     meta.AssignmentTargetType = has_slots ? slots[i].ViewIn(*sm.CurrentScope) : nullptr;
-    elem->Stage7_AnalyseSemantics(sm, meta);
+    elem->Analyse(sm, meta);
     common_errors::RequirePrimary(ValueOf(*elem), sm);
     common_errors::RequireNotBorrowed(
       *elem->InferType(sm, meta), *elem, "tuple element type", sm);
@@ -185,10 +185,10 @@ auto spp::asts::TupleLiteralAst::Stage7_AnalyseSemantics(
   _Type = _BuildType(sm, meta);
 }
 
-auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
+auto spp::asts::TupleLiteralAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
-  Ast::Stage11_CodeGen(sm, meta, ctx);
+  Ast::CodeGen(sm, meta, ctx);
 
   // The tuple lowers to a struct of its element types, kept in declaration
   // order, less any element carrying no value ("(Void, S32)"): it takes no
@@ -206,7 +206,7 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
   fields.reserve(Elems.size());
   auto held = codegen::HeldParts(ctx);
   for (auto i = 0uz; i < Elems.size(); ++i) {
-    const auto elem_value = held.Hold(*Elems[i], Elems[i]->Stage11_CodeGen(sm, meta, ctx), meta);
+    const auto elem_value = held.Hold(*Elems[i], Elems[i]->CodeGen(sm, meta, ctx), meta);
     if (elem_value == nullptr or codegen::IsValuelessType(elem_value->getType())) { continue; }
     fields.emplace_back(
       codegen::GetPhysicalFieldIndex(*tuple_ref.Symbol->LlvmInfo, i), codegen::CoerceToSlot(
@@ -220,7 +220,7 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
 
 auto spp::asts::TupleLiteralAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // The tuple of its elements' values. It keeps the type stage 7 settled on
+  // The tuple of its elements' values. It keeps the type analysis settled on
   // ("(None, 1_u64)" as an "(Opt[U64], U64)"), as an array literal's value
   // does, not its elements' own.
   auto result = MakeUnique<TupleLiteralAst>(
@@ -238,7 +238,7 @@ auto spp::asts::TupleLiteralAst::_BuildType(
   auto types = Vec<Shared<TypeAst>>();
   for (auto const &elem : Elems) { AppendElementTypes(types, *elem, sm, meta); }
   auto type = generate::common_types::TupleType(PosStart(), std::move(types));
-  type->Stage7_AnalyseSemantics(sm, meta);
+  type->Analyse(sm, meta);
   return type;
 }
 

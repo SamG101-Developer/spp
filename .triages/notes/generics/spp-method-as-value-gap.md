@@ -7,7 +7,7 @@ updated: 2026-12-22
 **Method as a value (done 2026-09-12, nested-type approach, the user's choice):** before this, `Type::method` as a value
 never compiled (E26/E1): a method's `$` mock lives in its `sup` block and was only ever named bare. The pieces:
 - The static access `InferType` (type case) returns `Owner::$M` (`TypePostfixExpressionAst`), built from AST copies.
-  Its Stage 11 loads the mock constant instead of returning null.
+  Its code generation loads the mock constant instead of returning null.
 - `TypePostfixExpressionAst::IsCompilerGeneratedType` checks the nested part, so the nested name is still treated as a mock.
 - `TypeSymbol::FqName` qualifies a method mock through its owner, but only for non-generic owners. Generic ones, including
   defaulted ones like `Str[A]`, keep the bare name, because naming through `Str` walks the template, which lacks the
@@ -18,7 +18,7 @@ never compiled (E26/E1): a method's `$` mock lives in its `sup` block and was on
 - `_DeduceMockClsType`: the kind condition was inverted (every method got FunRef). `self` now carries its convention,
   and `Self` is replaced by the owner.
 - **Coalescing:** `ScopeManager::CoalesceMethodMock` runs after each attach and gives every same-named mock in the owner's
-  other sup blocks' ext blocks to this one. `TypePostfixExpressionAst::Stage7` skips the nested-name ambiguity check for `$`
+  other sup blocks' ext blocks to this one. `TypePostfixExpressionAst::Analyse` skips the nested-name ambiguity check for `$`
   names (it was E56). `GetFnValueName` returns the owner's class scope for a non-generic owner, so a call through a
   generic `F` gathers overloads from every sup block via `GetAllFnScopes`. `CoalesceMethodMock`'s guard must accept both
   `SupPrototypeFunctionsAst` and `SupPrototypeExtensionAst`; f448842a split it into two early returns, which disabled
@@ -61,7 +61,7 @@ free function with the same parameters does. Calling a `FunMut` needs a `mut` bi
 
 **Trap: shared cached FqName nodes.** Once the mock's function type named the owner (`FunRef[(&A,), Void]`), `A`'s cached
 FqName node was analysed under AllowAbstractType. `cls B { a: A }` then hit `_HasAnalysed` and skipped the abstract check
-(TestAbstract regression). Fix: `TypeIdentifierAst::Stage7` runs `check_abstract` on the early-return path too, so no
+(TestAbstract regression). Fix: `TypeIdentifierAst::Analyse` runs `check_abstract` on the early-return path too, so no
 header change was needed. See [[spp-hasanalysed-conflation]].
 
 **`Type::method()` without self (fixed):** `GetRequiredParams` skips `FunctionParameterSelfAst`. `ValidateArgsMatchParams`

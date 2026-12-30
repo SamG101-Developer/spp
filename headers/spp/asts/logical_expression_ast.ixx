@@ -61,14 +61,14 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
 
   /// Lower a fold (".. and t") or a chain, else check both operands are "Bool". The right
   /// operand of an "and" is analysed holding what the left one bound.
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Check both operands, and join the path the right one runs on with the one
   /// it does not.
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Branch over the right operand where the left one decides the answer.
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Evaluate the left operand, then the right one if it is reached.
   auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -105,8 +105,8 @@ private:
   /// Declare what an "and"'s left operand bound in its right operand's scope.
   auto _DeclareLhsBound(ScopeManager const &sm, CompilerMetaData const &meta) const -> void;
 
-  /// Stage 8 for a logical operator: join the state the left operand left
-  /// with the right operand's, filling "into"'s first two lists.
+  /// The memory check of a logical operator: join the state the left operand
+  /// left with the right operand's, filling "into"'s first two lists.
   auto _JoinShortCircuit(
     ScopeSnapshot const &short_circuit,
     Vec<VariableSymbol*> const &rhs_temporaries, LogicalDrops &into,

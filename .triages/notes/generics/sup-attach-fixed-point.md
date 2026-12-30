@@ -17,14 +17,14 @@ block order makes no difference, and blocks that only justify each other do not 
 `GetSupScopes` answer that met a matching scope is not reused, or the next reader would not be noted. A block whose header names a value waits until the rest are matched:
 [[types-held-back-until-read]].
 
-**File, headers, then read** (2026-12-30, M.8e.3a; the end of stage 2): `sup_blocks::FileBlocks` files every block by its name's head alone, then
+**File, headers, then read** (2026-12-30, M.8e.3a; the end of `CompilerBoot::Declare`): `sup_blocks::FileBlocks` files every block by its name's head alone, then
 `QueryHeaders` works each header out, then `StartReading` lets reads attach, make instances and work values out
 (`comp_generics::CanReadValues` is that switch). Turned on before the headers, a header can run a value whose methods are
 in blocks not matched yet: std fails with E26 on `RawBuf`'s own.
 
 `DeferredSupConstraint` and `PruneUnsatisfiedSupConstraints` are gone. There is no
 sweep since M.8e.3b (2026-12-30): a type attaches on its first read, an instance as it is made (those the headers made, as
-`StartReading` runs), a class reads its own blocks in its stage 7, and a block nothing matched asks for its own header there
+`StartReading` runs), a class reads its own blocks in its analysis, and a block nothing matched asks for its own header there
 (`SettleHeader`), which is where clashes in what nothing reads are found.
 
 **Why:** checking inline *without* the lazy read failed std in 13/13 module orders (E62 `view.spp:260`, E51, E26, the
@@ -36,7 +36,7 @@ With the lazy read, 13/13 orders pass and the IR and object symbols are identica
 **How to apply:**
 - The hook holds only the tree; `ScopeTree`'s destructor clears it (`StopAttachingOnRead`), as the test harness runs
   many compilations in one process. Never leave it installed past its tree.
-- The memo is a state on the `Scope`, not a `Set<Scope*>`: scopes are freed in Stage 9.5 and addresses are reused
+- The memo is a state on the `Scope`, not a `Set<Scope*>`: scopes are freed in monomorphisation and addresses are reused
   ([[scope-defined-in-can-dangle]]). A copy (clone) does not inherit it.
 - A new direct read of `DirectSupScopes`, at any stage, bypasses the hooks and can see a deferred mock's empty list; go through `GetDirectSupScopes()` or `GetSupScopes()`.
 - To prove an order bug, add a temporary seeded `std::ranges::shuffle` to `utils::files::GlobSpp` behind an environment

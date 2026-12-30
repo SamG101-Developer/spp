@@ -41,7 +41,7 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   Unique<FunctionCallArgumentGroupAst> FnArgGroup;
 
   /// Which builtin annotation this is ("kNone" for a custom one), resolved from
-  /// the function it names after stage 2 ("ApplyBuiltin").
+  /// the function it names once every name is declared ("ApplyBuiltin").
   analyse::utils::annotation_utils::BuiltinAnnotation Builtin{};
 
   AnnotationAst(
@@ -53,21 +53,21 @@ SPP_EXP_CLS struct spp::asts::AnnotationAst final : Ast {
   ~AnnotationAst() override;
 
   /// Apply every annotation in a module's (or a class's, or "sup" block's) body
-  /// ("ApplyBuiltin"), looked for from the module's scope. Run once stage 2 has
-  /// declared every module's names, and before anything reads a declaration.
-  /// A function's overloads are checked to share a visibility on the way.
+  /// ("ApplyBuiltin"), looked for from the module's scope. Run once every
+  /// module's names are declared, and before anything reads a declaration. A
+  /// function's overloads are checked to share a visibility on the way.
   static auto ApplyAllIn(Ast &body, Scope const &scope) -> void;
 
   /// Find which builtin this is ("Builtin"), and set what it stands for on the
   /// ast it is on: a visibility, a function's fields (virtual, abstract, ..), a
-  /// class's markers. Whether it can be on that ast is checked in stage 7, but
+  /// class's markers. Whether it can be on that ast is checked in analysis, but
   /// for "!annotation", which is checked to be on a "cmp" function here.
   auto ApplyBuiltin(Scope const &scope) -> void;
 
   /// Analyse the generic arguments and function arguments (if provided), and do
   /// overload resolution on the target, checking it exists (particularly for
   /// custom annotations), and that the target ast is a valid target.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// The argument for the parameter "name", null if there is none. Until this
@@ -85,7 +85,7 @@ private:
   FunctionPrototypeAst *_Target;
 
   /// The arguments as they are passed to the target
-  /// ("PostfixExpressionOperatorFunctionCallAst::Passed"), null until stage 7.
+  /// ("PostfixExpressionOperatorFunctionCallAst::Passed"), null until analysis.
   Unique<FunctionCallArgumentGroupAst> _Passed;
 
   /// Evaluate the annotation definition's "target" bitmask and check the ast

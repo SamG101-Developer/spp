@@ -520,9 +520,10 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   Visibility VisibilityFallback;
 
   /// The declaration whose visibility this is, read through rather than copied:
-  /// its annotations set it once stage 2 is done, after the symbol is made. A
-  /// function's mock reads its latest overload's ("FunctionPrototypeAst"), which
-  /// the next overload's visibility is checked against.
+  /// its annotations set it once every name is declared, after the symbol is
+  /// made. A function's mock reads its latest overload's
+  /// ("FunctionPrototypeAst"), which the next overload's visibility is checked
+  /// against.
   VisibilityAst const *VisibilityFrom = nullptr;
 
   /// The visibility: its declaration's ("VisibilityFrom"), else "VisibilityFallback". What an extension block declares
@@ -530,12 +531,12 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   SPP_ATTR_NODISCARD auto GetVisibility() const -> Visibility;
 
   /// The memory info for this variable, unique per symbol and
-  /// used extensively in stage 8 memory analysis. Holds all move,
+  /// used extensively in the memory check. Holds all move,
   /// initialization-stage, branch-inconsistencies, etc.
   Unique<utils::memory_state::MemoryInfo> MemInfo;
 
-  /// The LLVM symbol information used during stage 10 and 11 of
-  /// the compilation pipeline. Currently, tracks the "alloca".
+  /// The LLVM symbol information used during code generation. Currently, tracks
+  /// the "alloca".
   Shared<codegen::LlvmVarSymbolInfo> LlvmInfo;
 
   /// The compile-time value: a constant's (folded) value, a bound
@@ -558,7 +559,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// else, and for a value naming a constant that cannot be read yet ("IsReadableCompId"), which is keyed where read.
   CompId BoundCompId = nullptr;
 
-  /// The statement declaring this constant, which a fold reading it before stage 7 has reached it analyses first
+  /// The statement declaring this constant, which a fold reading it before analysis has reached it analyses first
   /// ("CmpStatementAst::QueryValue"). Null for anything else, and for a copy made per instantiation, whose value is
   /// read through its template's.
   CmpStatementAst *Stmt = nullptr;
@@ -788,9 +789,8 @@ SPP_EXP_CLS struct spp::analyse::scopes::TypeSymbol final : Symbol {
   /// "MOV" for none, and for anything that is not a binding.
   ConventionTag Convention = ConventionTag::MOV;
 
-  /// The LLVM metadata for this type, used during stage 10 and 11
-  /// of the compilation pipeline. Currently, tracks the LLVM type
-  /// and the field index map for S++ layout convention.
+  /// The LLVM metadata for this type, used during code generation. Currently,
+  /// tracks the LLVM type and the field index map for S++ layout convention.
   Shared<LlvmTypeSymbolInfo> LlvmInfo;
 
   /// Set when this symbol names an alias rather than a class. It

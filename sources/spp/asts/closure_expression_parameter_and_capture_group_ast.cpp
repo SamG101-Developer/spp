@@ -107,7 +107,7 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::ToString() const -
   SPP_STRING_END;
 }
 
-auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the arguments against the outer scope's symbols
   // (temp move asts).
@@ -115,7 +115,7 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage7_AnalyseSema
 
   const auto cap_group = MakeUnique<FunctionCallArgumentGroupAst>(
     nullptr, std::move(caps), nullptr);
-  cap_group->Stage7_AnalyseSemantics(sm, meta);
+  cap_group->Analyse(sm, meta);
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
 }
 
@@ -126,12 +126,12 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::AnalyseOwnSymbols(
   // ("FunctionPrototypeAst"): its symbol stays, as the body may
   // name it, but the closure's type and its generated function
   // take no argument for it.
-  ParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  ParamGroup->Analyse(sm, meta);
   ParamGroup->RemoveVoidParams(*sm.CurrentScope);
-  CaptureGroup->Stage7_AnalyseSemantics(sm, meta);
+  CaptureGroup->Analyse(sm, meta);
 }
 
-auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory(
+auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the arguments against the outer scope's symbols
   // (temp move asts).
@@ -139,14 +139,14 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::Stage8_CheckMemory
 
   const auto cap_group = MakeUnique<FunctionCallArgumentGroupAst>(
     nullptr, std::move(caps), nullptr);
-  cap_group->Stage8_CheckMemory(sm, meta);
+  cap_group->CheckMemory(sm, meta);
   CaptureGroup->Captures = ArgsAsCaptures(cap_group->Args);
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckOwnSymbolsMemory(
   Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the parameters and captures.
-  ParamGroup->Stage8_CheckMemory(sm, meta);
+  ParamGroup->CheckMemory(sm, meta);
   CaptureGroup->CheckCaptures(outer, sm, meta);
 }
 

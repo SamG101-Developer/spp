@@ -33,9 +33,9 @@ One verified finding is worth more than five plausible ones. A review with no fi
 
 Group the changed files:
 
-- **analysis**: `sources/spp/analyse/`, `headers/spp/analyse/`, the `Stage1`-`Stage9` parts of `sources/spp/asts/`, and
+- **analysis**: `sources/spp/analyse/`, `headers/spp/analyse/`, the parts of `sources/spp/asts/` up to `CheckMemory`, and
   `sources/spp/parse/`; notes areas `analysis`, `types`, `generics`, `language`.
-- **codegen**: `sources/spp/codegen/` (including `llvm_passes/`), `Stage10`/`Stage11` and `llvm_*` code in
+- **codegen**: `sources/spp/codegen/` (including `llvm_passes/`), `PreCodeGen`/`CodeGen` and `llvm_*` code in
   `sources/spp/asts/`; notes area `codegen`.
 - **driver**: `sources/spp/compiler/`, `sources/spp/cli*.cpp`, `sources/spp/utils/`, `sources/spp/lsp/`, `headers/` for
   those; notes areas `repos`, `build`, `conventions`.

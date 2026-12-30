@@ -132,9 +132,11 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   }
 )");
 
-// A subject that is no place is analysed once. A destructuring pattern read it through a clone of the analysed
-// expression: a resolved call's clone skips stage 7, so a closure argument opened no scopes there, and the clone's
-// stage 8 walked into the wrong one (open-bugs #62, a segfault); a moved argument was moved twice (E5).
+// A subject that is no place is analysed once. A destructuring pattern read it
+// through a clone of the analysed expression: a resolved call's clone skips
+// analysis, so a closure argument opened no scopes there, and the clone's
+// memory check walked into the wrong one (open-bugs #62, a segfault); a moved
+// argument was moved twice (E5).
 SPP_TEST_SHOULD_PASS_SEMANTIC(
   TestCaseSubjectEvaluation,
   test_valid_closure_call_subject_variant_destructure, R"(

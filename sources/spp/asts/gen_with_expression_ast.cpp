@@ -81,7 +81,7 @@ auto spp::asts::GenWithExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenWithExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
 
@@ -116,7 +116,7 @@ auto spp::asts::GenWithExpressionAst::Stage7_AnalyseSemantics(
   // type-checks the sub-generator's "Yield" against the enclosing
   // coroutine's "Yield".
   meta.Facts->Lower(*this, {loop});
-  loop->Stage7_AnalyseSemantics(sm, meta);
+  loop->Analyse(sm, meta);
 }
 
 SPP_MOD_END

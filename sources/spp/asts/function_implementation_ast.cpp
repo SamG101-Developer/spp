@@ -60,7 +60,7 @@ auto spp::asts::FunctionImplementationAst::QueryCompTime(
   };
   take_values(take_values, sm.ScopeOf(*this));
 
-  // The body is walked as a call enters it, not as Stage 7 left its scope: the bindings written in it are hidden
+  // The body is walked as a call enters it, not as analysis left its scope: the bindings written in it are hidden
   // until each is reached, so a name means what is written before it - the parameter "x", not the "x" an "is" further
   // down narrows - and the argument goes to the parameter.
   const auto _scope_guard = sm.Enter(*this);

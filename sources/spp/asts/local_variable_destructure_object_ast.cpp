@@ -90,7 +90,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::ToString() const -> Str {
   return (Type != nullptr ? Type->ToString() : Str()) + _PatternString();
 }
 
-auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
+auto spp::asts::LocalVariableDestructureObjectAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
 
@@ -180,7 +180,7 @@ auto spp::asts::LocalVariableDestructureObjectAst::Stage7_AnalyseSemantics(
   if (_FromCasePattern and not conv_only_mismatch and not same_type) {
     const auto uid_name = MakeShared<IdentifierAst>(PosStart(), Uid());
     expanded.Narrowing = MakeLet(uid_name, AstClone(effective_val));
-    expanded.Narrowing->Stage7_AnalyseSemantics(sm, meta);
+    expanded.Narrowing->Analyse(sm, meta);
     auto subject = sm.CurrentScope->FindVarSymbol(FromPtr(uid_name.get()))->SharedFromThis<VariableSymbol>();
 
     // The copy names the value it narrows, which keeps owning it: a view of that value ("regions::IsView"), and the

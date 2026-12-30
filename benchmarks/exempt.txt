@@ -1,4 +1,4 @@
-# What has no run-time benchmark, and why. Every AST with a Stage11_CodeGen and every module in sources/spp/codegen
+# What has no run-time benchmark, and why. Every AST with a CodeGen and every module in sources/spp/codegen
 # needs a benchmark that covers it (a runtime/ast/<ast> folder, or a manifest's "covers") or a line here; coverage.py
 # checks it. One per line: "ast:<name>" or "codegen:<module>", then the reason after "#".
 

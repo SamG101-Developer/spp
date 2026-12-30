@@ -40,9 +40,9 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
 
   ~PostfixExpressionOperatorRuntimeMemberAccessAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The address of the field this names: what an assignment to it writes, and what a borrow of it is
   /// ("codegen::LlvmPlaceAddr"). Null for a field carrying no value, which has no storage.
@@ -70,27 +70,27 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst fi
   SPP_ATTR_NODISCARD auto ElementIndex() const -> Opt<std::size_t>;
 
 private:
-  /// What stage 7 found a named access to name ("BodyFacts::Members");
+  /// What analysis found a named access to name ("BodyFacts::Members");
   /// asked before then, it is looked up from "sm".
   SPP_ATTR_NODISCARD auto _Resolve(
     ScopeManager &sm, CompilerMetaData &meta) -> ResolvedMember;
 
-  /// Stage 7 for an element read ("t.0"): the lhs is a tuple or an
+  /// Analysis of an element read ("t.0"): the lhs is a tuple or an
   /// array, and the index within its bounds.
   auto _CheckIndexAccess(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Stage 7 for a named member ("x.name"): found on the lhs's type,
+  /// Analysis of a named member ("x.name"): found on the lhs's type,
   /// or reached by forwarding (lowered to "x.fwd_ref().name"), visible, and
   /// reached with "." (an attribute or a method, not a constant).
   auto _CheckNamedAccess(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// Stage 11: the address of the object the member is in (its lhs,
+  /// Code generation: the address of the object the member is in (its lhs,
   /// whose type is "lhs_ref"), loaded out of a borrow, read off
   /// another access, or put in a temporary.
   auto _EmitBasePtr(
     analyse::scopes::TypeRef const &lhs_ref, ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value*;
 
-  /// Stage 11: the member's address within the object at "base_ptr":
+  /// Code generation: the member's address within the object at "base_ptr":
   /// a named field through the layout's field order, an element of a
   /// tuple or an array by its index.
   auto _EmitFieldPtr(

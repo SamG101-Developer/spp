@@ -52,11 +52,11 @@ SPP_EXP_CLS struct spp::asts::InnerScopeExpressionAst : PrimaryExpressionAst {
 
   ~InnerScopeExpressionAst() override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -83,7 +83,7 @@ SPP_EXP_CLS struct spp::asts::InnerScopeExpressionAst : PrimaryExpressionAst {
 
   /// What the condition leading into this block bound where it is
   /// true ("expr_utils::BoundWhenTrue"): a loop's, a guard's, a
-  /// boolean "case"'s. Set by it in Stage 7; the block declares them
+  /// boolean "case"'s. Set by it in analysis; the block declares them
   /// on entering its scope, in every walk.
   auto SetBoundOnEntry(Vec<Shared<VariableSymbol>> bound) -> void;
 

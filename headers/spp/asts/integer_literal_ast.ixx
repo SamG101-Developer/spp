@@ -59,12 +59,12 @@ SPP_EXP_CLS struct spp::asts::IntegerLiteralAst final : LiteralAst {
 
   /// Fix the type to its default if none was written, and
   /// check the value is one the type can hold.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Generate an LLVM constant integer of the type's width
   /// ("ApVal" is already at it).
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The type the suffix names, as written ("S32"), not as the

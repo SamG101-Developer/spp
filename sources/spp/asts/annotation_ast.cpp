@@ -176,7 +176,7 @@ auto spp::asts::AnnotationAst::ApplyBuiltin(
   Scope const &scope) -> void {
   IMPORT_UTILS;
   // Find the function the annotation names ("std::annotations::public" is found
-  // in "std" -> "annotations"). An unknown one is raised in stage 7.
+  // in "std" -> "annotations"). An unknown one is raised in analysis.
   auto const *const sym = scope.FindVarSymbolOutermost(*Name).first;
   if (sym == nullptr) { return; }
   Builtin = annotation_utils::BuiltinAnnotationOf(sym->FqName()->ToString());
@@ -201,7 +201,7 @@ auto spp::asts::AnnotationAst::ApplyBuiltin(
   }
 
   // What the other builtins set on the function or class they are on, like
-  // virtual and abstract. On anything else nothing happens, and stage 7 raises
+  // virtual and abstract. On anything else nothing happens, and analysis raises
   // the error.
   if (const auto fun_ctx = _Ctx->To<FunctionPrototypeAst>()) { _MarkFun(*fun_ctx); }
   if (const auto cls_ctx = _Ctx->To<ClassPrototypeAst>()) {
@@ -209,7 +209,7 @@ auto spp::asts::AnnotationAst::ApplyBuiltin(
   }
 }
 
-auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
+auto spp::asts::AnnotationAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Todo: Validate "Void" return type on annotation + test.
@@ -230,7 +230,7 @@ auto spp::asts::AnnotationAst::Stage7_AnalyseSemantics(
   op->Source.OriginalExpr = this;
   const auto pf = MakeUnique<PostfixExpressionAst>(
     AstClone(Name), std::move(op));
-  pf->Stage7_AnalyseSemantics(sm, meta);
+  pf->Analyse(sm, meta);
 
   _Passed = AstClone(&op_ptr->Passed(meta));
 
@@ -284,7 +284,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     // Get the "target" argument and evaluate it, running any comptime logic,
     // and returning the evaluation result.
     const auto _meta_guard = MetaGuard(meta);
-    annotation_info->Definition->Arg("target")->Val->Stage7_AnalyseSemantics(tm, meta);
+    annotation_info->Definition->Arg("target")->Val->Analyse(tm, meta);
     annotation_info->Definition->Arg("target")->Val->QueryCompTime(tm, meta);
     const auto result = std::move(meta.CompTimeResult);
     return result->To<IntegerLiteralAst>()->CppVal<std::uint64_t>();
@@ -392,7 +392,7 @@ auto spp::asts::AnnotationAst::_MarkCls(
       break;
 
     // Set the smart-pointer annotation, so one "T" behind one "NonNull[T]"
-    // (checked in stage 7),means "P[Label]" coerces into "P[dyn W]" and
+    // (checked in analysis),means "P[Label]" coerces into "P[dyn W]" and
     // "P[dyn W]" carries the vtable.
     case A::kSmartPointer:
       cls.SmartPointerAnnotation = this;

@@ -18,7 +18,7 @@ it. (From 2026-12-27's `17aea0cc` until J.2a it was given back instead, by undoi
 
 **How to apply:**
 - A new ast that builds a value from owned parts opens a `ValueBuild`, checks each part and moves it with `MoveIntoBuild`,
-  and in stage 11 passes each generated part through one `codegen::HeldParts`.
+  and in code generation passes each generated part through one `codegen::HeldParts`.
 - Only parts an exit can really leave are held, so ordinary calls generate the same code.
 - An exit drops everything held first, then the scopes it leaves: in `take(a, { let t = mk(); o? })`, `a` goes before
   `t`, though `t` is newer. Nothing in the block can borrow what is held, so only the order shows.

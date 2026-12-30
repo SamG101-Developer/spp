@@ -140,16 +140,16 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
 
   /// The default behaviour is to bind the context into this ast's "_Ctx" field.
   /// This is then used in future compiler stage steps.
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
   /// The stages after analysis go to what the node was lowered to
   /// ("BodyFacts::Lowered"), if it was: a node written as another is
-  /// lowered in stage 7, and overrides none of them.
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  /// lowered in analysis, and overrides none of them.
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  /// Getter over the internal context from the stage 1 pass.
+  /// Getter over the internal context from pre-processing.
   SPP_ATTR_NODISCARD auto GetAstCtx() const -> Ast*;
 
   /// The scope a declaration opened, or was given (an instantiation's). Null for
@@ -167,14 +167,14 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// is cloning.
   auto StandFor(Ast const &original) -> void;
 
-  /// Setter for the internal context from the stage 1 pass.
+  /// Setter for the internal context from pre-processing.
   auto SetAstCtx(Opt<Ast&> ctx) -> void;
 
   /// Setter for a declaration's scope; any other ast keeps none.
   auto SetAstScope(Scope &scope) -> void;
 
 protected:
-  /// The internal context from stage 1.
+  /// The internal context from pre-processing.
   Ast *_Ctx = nullptr;
 
   /// Where a declaration keeps its scope ("GetAstScope"): null for any other ast.

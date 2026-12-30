@@ -45,7 +45,7 @@ SPP_EXP_CLS struct spp::asts::BinaryExpressionAst final : ExpressionAst {
 
   /// Handle the conversion of a binary expression into a method, collapse
   /// comparison chains, and handle binary folding like "a + .." for tuples.
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// The type of what this was lowered to; before then, what it will be.
   auto InferTypeRef(

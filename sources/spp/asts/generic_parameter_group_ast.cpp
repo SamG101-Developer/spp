@@ -142,18 +142,16 @@ auto spp::asts::GenericParameterGroupAst::OptionalToRequired() const -> Unique<G
     nullptr, std::move(new_params), nullptr);
 }
 
-auto spp::asts::GenericParameterGroupAst::Stage2_GenTopLvlScopes(
+auto spp::asts::GenericParameterGroupAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Checked here rather than at stage 7, where the rest of
-  // this group's validation lives, because the parameters
-  // register their symbols in the loop below. Two parameters
-  // sharing a name register twice, and analysis then carries
-  // on for another five stages over a scope whose symbol
-  // table already disagrees with the source - which surfaced
-  // as an unrelated failure in whichever file was analysed
-  // next, rather than as the duplicate that caused it.
+  // Checked here rather than in analysis, where the rest of this group's
+  // validation lives, because the parameters register their symbols in the loop
+  // below. Two parameters sharing a name register twice, and analysis then
+  // carries on over a scope whose symbol table already disagrees with the
+  // source - which surfaced as an unrelated failure in whichever file was
+  // analysed next, rather than as the duplicate that caused it.
   const auto duplicate_names = Params
     | genex::views::transform([](auto const &x) { return x->Name.get(); })
     | genex::to<Vec>()
@@ -165,14 +163,14 @@ auto spp::asts::GenericParameterGroupAst::Stage2_GenTopLvlScopes(
     ERR_ARGS(*duplicate_names[0], *duplicate_names[1], "generic parameter"));
 
   // Run the generation steps on the parameters in the group.
-  for (auto const &p : Params) { p->Stage2_GenTopLvlScopes(sm, meta); }
+  for (auto const &p : Params) { p->DeclareNames(sm, meta); }
 }
 
-auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenericParameterGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Duplicate parameter names are caught at stage 2, before
+  // Duplicate parameter names are caught in "DeclareNames", before
   // the symbols are registered.
   const auto unordered_params = order_utils::DoOrderParams(Params
     | genex::views::ptr
@@ -187,13 +185,13 @@ auto spp::asts::GenericParameterGroupAst::Stage7_AnalyseSemantics(
       unordered_params[1].first, *unordered_params[1].second));
 
   // Run the semantic analysis steps on each parameter in the group.
-  for (auto const &p : Params) { p->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &p : Params) { p->Analyse(sm, meta); }
 }
 
-auto spp::asts::GenericParameterGroupAst::Stage11_CodeGen(
+auto spp::asts::GenericParameterGroupAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Run the code generation steps on each parameter in the group.
-  for (auto const &p : Params) { p->Stage11_CodeGen(sm, meta, ctx); }
+  for (auto const &p : Params) { p->CodeGen(sm, meta, ctx); }
   return nullptr;
 }
 

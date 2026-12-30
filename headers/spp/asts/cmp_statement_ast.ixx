@@ -35,7 +35,7 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   SPP_GCC_VTABLE_FIX
   SPP_AST_KEY_FUNCTIONS(CmpStatementAst);
 
-  // Todo: Generate a local one in stage 7, as "TypeStatementAst" does, and add local insertions into testing?
+  // Todo: Generate a local one in analysis, as "TypeStatementAst" does, and add local insertions into testing?
 
   /// The annotations applied to this cmp statement, typically
   /// access modifiers in this context.
@@ -64,7 +64,7 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   /// The value, evaluated at compile time, so it must be
   /// constant. It can be any expression valid in a compile time
   /// context, such as a literal or an object initialization
-  /// that only uses compile time values. It settles in stage 7;
+  /// that only uses compile time values. It settles in analysis;
   /// one naming a generic has no value, and is kept as written.
   utils::CompValue Value;
 
@@ -83,15 +83,15 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   /// ("CompilerMetaData::Facts").
   SPP_ATTR_NODISCARD auto Facts() const -> BodyFacts*;
 
-  auto Stage1_PreProcess(Opt<Ast&> ctx) -> void override;
+  auto PreProcess(Opt<Ast&> ctx) -> void override;
 
-  auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
+  auto DeclareNames(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage10_PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto MarkFromUseStatement() -> void;
 
@@ -108,9 +108,9 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   auto QueryType(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
   SPP_ATTR_NODISCARD auto TypePart() const -> analyse::utils::on_demand::DeclPart const& { return _TypePart; }
 
-  /// Analyse and fold this constant now, if stage 7 has not reached it yet: a
+  /// Analyse and fold this constant now, if analysis has not reached it yet: a
   /// fold reads a constant's value, which may be written below or in another
-  /// module. Stage 7 finds it done on reaching it. One still being analysed (a
+  /// module. Analysis finds it done on reaching it. One still being analysed (a
   /// value that reads itself) has none, so "site" is raised as non-constant.
   auto QueryValue(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
@@ -131,7 +131,8 @@ private:
   /// "Facts".
   Unique<BodyFacts> _Facts;
 
-  /// Stage 7 in the statement's own scope: the value analysed, checked against the type, and folded.
+  /// Analysis in the statement's own scope: the value analysed, checked against
+  /// the type, and folded.
   auto _AnalyseValue(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   Shared<VariableSymbol> _AliasSymbol;

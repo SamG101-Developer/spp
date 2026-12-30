@@ -131,7 +131,7 @@ auto spp::asts::GenericArgumentAst::Value() const -> ExpressionAst* {
   return IsTypeArg() ? TypeVal.get() : CompVal.Get().get();
 }
 
-auto spp::asts::GenericArgumentAst::Stage7_AnalyseSemantics(
+auto spp::asts::GenericArgumentAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analysed by its kind of value.
   if (IsTypeArg()) { AnalyseTypeVal(sm, meta); }
@@ -153,7 +153,7 @@ auto spp::asts::GenericArgumentAst::AnalyseTypeVal(
     if (not in_expr) { return; }
     TypeVal = sm.CurrentScope->FindEnclosingSelfType()->WithSourceSpanOf(*TypeVal);
   }
-  TypeVal->Stage7_AnalyseSemantics(sm, meta);
+  TypeVal->Analyse(sm, meta);
   auto const &scope = *sm.CurrentScope;
 
   // An argument keeps its own node, recording what it names
@@ -244,7 +244,7 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   meta.AllowPackWhole = CompVal.Get()->To<IdentifierAst>() != nullptr;
   if (ExpectedCompType != nullptr) { meta.AssignmentTargetType = ExpectedCompType->ViewIn(*sm.CurrentScope); }
   if (not needs_sups) {
-    CompVal.Get()->Stage7_AnalyseSemantics(sm, meta);
+    CompVal.Get()->Analyse(sm, meta);
     return;
   }
 
@@ -253,7 +253,7 @@ auto spp::asts::GenericArgumentAst::AnalyseCompValInPlace(
   auto facts = MakeShared<body_facts::BodyFacts>();
   {
     const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, facts.get());
-    CompVal.Get()->Stage7_AnalyseSemantics(sm, meta);
+    CompVal.Get()->Analyse(sm, meta);
   }
   CompVal.ShareFrom(*sm.CurrentScope, std::move(facts));
 }

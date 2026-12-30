@@ -38,7 +38,7 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterOptionalAst final : FunctionParam
   /// QueryDefaults").
   auto AnalyseDefault(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:
   /// "DefaultVal", checked where it is declared.

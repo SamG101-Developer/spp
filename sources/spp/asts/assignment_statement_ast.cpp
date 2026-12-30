@@ -114,7 +114,7 @@ auto spp::asts::AssignmentStatementAst::ToString() const -> Str {
 }
 
 /// [CHECKED]
-auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
+auto spp::asts::AssignmentStatementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -129,7 +129,7 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
   for (auto const &lhs_expr : Lhs) {
     const auto _meta_guard = MetaGuard(meta);
     meta.AllowMoveDeref = asts::IsDeref(*lhs_expr);
-    lhs_expr->Stage7_AnalyseSemantics(sm, meta);
+    lhs_expr->Analyse(sm, meta);
 
     // A "case" subject in a branch that narrowed it is a view of one member of
     // its variant: writing all of it may change the member the branch reads it
@@ -156,7 +156,7 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
     // Bind the left-hand-side information to the meta context, then analyse the
     // right-hand-side expression.
     _BindTarget(i, sm, meta);
-    Rhs[i]->Stage7_AnalyseSemantics(sm, meta);
+    Rhs[i]->Analyse(sm, meta);
   }
 
   // Check each target may be written, and that its value's type fits it.
@@ -181,7 +181,7 @@ auto spp::asts::AssignmentStatementAst::Stage7_AnalyseSemantics(
 }
 
 /// [CHECKED]
-auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
+auto spp::asts::AssignmentStatementAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Because we support "a, b = b, a", every right-hand-side value is verified
   // before any left-hand-side target is.
@@ -198,7 +198,7 @@ auto spp::asts::AssignmentStatementAst::Stage8_CheckMemory(
     if (not root.has_value()) { continue; }
     const auto _meta_guard = MetaGuard(meta);
     meta.Value = nullptr;
-    root->Stage8_CheckMemory(sm, meta);
+    root->CheckMemory(sm, meta);
   }
 
   auto drops = analyse::utils::body_facts::AssignmentDrops();
@@ -260,7 +260,7 @@ auto spp::asts::AssignmentStatementAst::_CheckValueMemory(
   auto &rhs_expr = *Rhs[i];
 
   // The variable, when the whole of one, or a part of it, is the target
-  // (Stage 7 has found it).
+  // (analysis has found it).
   const auto is_id = Lhs[i]->To<IdentifierAst>() != nullptr;
   const auto is_place = is_id or regions::IsAttr(*Lhs[i], sm);
   auto const *const target_sym = is_place ? sm.CurrentScope->FindVarSymbolOutermost(*Lhs[i]).first : nullptr;
@@ -275,7 +275,7 @@ auto spp::asts::AssignmentStatementAst::_CheckValueMemory(
   const auto _meta_guard = MetaGuard(meta);
   auto held = Unique<HeldValue>(new HeldValue(HeldValue::For(*sm.CurrentScope, target_sym, is_id, *Lhs[i])));
   meta.Value = held.get();
-  rhs_expr.Stage8_CheckMemory(sm, meta);
+  rhs_expr.CheckMemory(sm, meta);
   mem_utils::MoveIntoBuild(
     rhs_expr, *TokAssign, sm, meta,
     {.Dest = mem_utils::MoveDest::kStaysInFrame});
@@ -364,11 +364,11 @@ auto spp::asts::AssignmentStatementAst::_CheckTargetMemory(
 }
 
 /// [CHECKED]
-auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
+auto spp::asts::AssignmentStatementAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
-  // What Stage 8 found each target still holds.
+  // What the memory check found each target still holds.
   auto const &drops = meta.Facts->Assignments.Of(*this);
 
   // Use a 2-pass system to ensure that "a, b = b, a" is supported and doesn't
@@ -388,7 +388,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
       meta.LlvmAssignmentTarget = sm.CurrentScope->FindVarSymbol(FromPtr(id))->LlvmInfo->Alloca;
     }
 
-    auto value = held.Hold(*Rhs[i], Rhs[i]->Stage11_CodeGen(sm, meta, ctx), meta);
+    auto value = held.Hold(*Rhs[i], Rhs[i]->CodeGen(sm, meta, ctx), meta);
 
     // Standard slot coercions for variants/function-values. Todo: Can we skip
     // the "if" check here?

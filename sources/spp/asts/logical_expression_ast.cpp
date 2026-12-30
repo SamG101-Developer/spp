@@ -111,7 +111,7 @@ auto spp::asts::LogicalExpressionAst::HeldWhenTrue(
     : Vec<analyse::scopes::VariableSymbol*>();
 }
 
-auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::LogicalExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -129,7 +129,7 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
     const auto nested = MakeShared<LogicalExpressionAst>(std::move(lhs), AstClone(TokOp), std::move(rhs));
     nested->_NestChainRight();
     meta.Facts->Lower(*this, {nested, std::move(first)});
-    nested->Stage7_AnalyseSemantics(sm, meta);
+    nested->Analyse(sm, meta);
     return;
   }
   common_errors::RequirePrimary(*Lhs, sm);
@@ -137,11 +137,11 @@ auto spp::asts::LogicalExpressionAst::Stage7_AnalyseSemantics(
 
   // An owned "Bool" each (a borrow is not one).
   const auto what = Str("\"") + TokOp->TokenData + "\" expression";
-  Lhs->Stage7_AnalyseSemantics(sm, meta);
+  Lhs->Analyse(sm, meta);
   common_errors::RequireBool(*Lhs, what, sm, meta);
 
   const auto analyse_rhs = [&] {
-    Rhs->Stage7_AnalyseSemantics(sm, meta);
+    Rhs->Analyse(sm, meta);
     common_errors::RequireBool(*Rhs, what, sm, meta);
   };
   if (_HasRhsScope(meta)) {
@@ -202,18 +202,18 @@ auto spp::asts::LogicalExpressionAst::_NestChainRight() -> void {
   }
 }
 
-auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
+auto spp::asts::LogicalExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   if (meta.Facts->Lowered.Find(*this)) {
-    Ast::Stage8_CheckMemory(sm, meta);
+    Ast::CheckMemory(sm, meta);
     return;
   }
 
   // Both operands are checked, as at worst they both evaluate. The
   // right operand runs only when the left does not decide the
   // answer, so the two paths are joined after it.
-  Lhs->Stage8_CheckMemory(sm, meta);
+  Lhs->CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(*Lhs, *this, sm, meta, mem_utils::kRead);
   // An "and" held where it is true is so through its right
   // operand: in "a and (b and c)", "b and c" is true just where
@@ -224,7 +224,7 @@ auto spp::asts::LogicalExpressionAst::Stage8_CheckMemory(
   const auto short_circuit = memory_state::SnapshotFlow(*sm.CurrentScope);
   const auto rhs_region = drop_utils::TemporaryRegion(*sm.CurrentScope->TemporaryHome());
   _InRhsScope(sm, meta, [&] {
-    Rhs->Stage8_CheckMemory(sm, meta);
+    Rhs->CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
       *Rhs, *this, sm, meta, mem_utils::kRead);
   });
@@ -272,9 +272,9 @@ auto spp::asts::LogicalExpressionAst::_JoinShortCircuit(
   into.AfterRhs = std::move(drops[1]);
 }
 
-auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
+auto spp::asts::LogicalExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  if (meta.Facts->Lowered.Find(*this)) { return Ast::Stage11_CodeGen(sm, meta, ctx); }
+  if (meta.Facts->Lowered.Find(*this)) { return Ast::CodeGen(sm, meta, ctx); }
 
   // The "and" and "or" operations cannot map from the function
   // as there is no function to map from. Instead, they have
@@ -284,7 +284,7 @@ auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
 
   // Both operands are owned booleans, so each generates as an
   // "i1"
-  const auto llvm_lhs = Lhs->Stage11_CodeGen(sm, meta, ctx);
+  const auto llvm_lhs = Lhs->CodeGen(sm, meta, ctx);
   SPP_ASSERT(llvm_lhs->getType()->isIntegerTy(1));
   const auto func = ctx.Builder.GetInsertBlock()->getParent();
   const auto rhs_bb = llvm::BasicBlock::Create(
@@ -321,7 +321,7 @@ auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
   ctx.Builder.SetInsertPoint(rhs_bb);
   const auto temporaries = codegen::TemporaryDepth(ctx);
   auto llvm_rhs = static_cast<llvm::Value*>(nullptr);
-  _InRhsScope(sm, meta, [&] { llvm_rhs = Rhs->Stage11_CodeGen(sm, meta, ctx); });
+  _InRhsScope(sm, meta, [&] { llvm_rhs = Rhs->CodeGen(sm, meta, ctx); });
   SPP_ASSERT(llvm_rhs->getType()->isIntegerTy(1));
   auto &home = *sm.CurrentScope->TemporaryHome();
   if (drops.HeldWhenTrue.empty()) {

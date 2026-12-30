@@ -116,7 +116,7 @@ auto spp::codegen::EmitPatternChecks(
     // "eq" call is generated.
     const auto slot = LlvmEntrySpill(at, "case.pattern.value", ctx);
     check.Value->LlvmInfo->Alloca = slot;
-    return check.Call->Stage11_CodeGen(sm, meta, ctx);
+    return check.Call->CodeGen(sm, meta, ctx);
   };
 
   // Every check but the last branches on to the next, or to "done"
@@ -160,6 +160,6 @@ auto spp::codegen::EmitDestructureTemp(
   // expanded "let" statements then index the temporary.
   const auto llvm_val = llvm_subject != nullptr
     ? llvm_subject
-    : value->Stage11_CodeGen(sm, meta, ctx);
+    : value->CodeGen(sm, meta, ctx);
   ctx.Builder.CreateStore(llvm_val, alloca);
 }

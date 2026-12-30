@@ -149,7 +149,7 @@ namespace spp::asts {
   SPP_EXP_FUN auto AstBody(Opt<Ast&> ast) -> Vec<Ast*>;
 
   /// The members a module, "sup" or "sup ext" body owns, to add to
-  /// or take from (stage 1 turns a function into a mock "sup").
+  /// or take from (pre-processing turns a function into a mock "sup").
   SPP_EXP_FUN auto AstMembers(Ast &ast) -> Vec<Unique<Ast>>&;
 
   /// The annotations a declaration carries, null if it is none

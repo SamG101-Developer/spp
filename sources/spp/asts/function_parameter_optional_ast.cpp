@@ -73,10 +73,10 @@ auto spp::asts::FunctionParameterOptionalAst::AnalyseDefault(
   _Default.Analyse(*DefaultVal, Type, sm, meta);
 }
 
-auto spp::asts::FunctionParameterOptionalAst::Stage8_CheckMemory(
+auto spp::asts::FunctionParameterOptionalAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the parameter as any other, then its default.
-  FunctionParameterAst::Stage8_CheckMemory(sm, meta);
+  FunctionParameterAst::CheckMemory(sm, meta);
   _Default.CheckMemory(sm, meta);
 }
 

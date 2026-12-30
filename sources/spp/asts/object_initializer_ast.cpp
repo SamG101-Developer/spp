@@ -104,7 +104,7 @@ auto spp::asts::ObjectInitializerAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
+auto spp::asts::ObjectInitializerAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -114,7 +114,7 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.SkipTypeAnalysisGnChecks = true;
-    written_type.WithoutGns()->Stage7_AnalyseSemantics(sm, meta);
+    written_type.WithoutGns()->Analyse(sm, meta);
   }
 
   // Check this type isn't a borrow violation.
@@ -213,18 +213,18 @@ auto spp::asts::ObjectInitializerAst::Stage7_AnalyseSemantics(
   Type.ResolveAs(type);
   ArgGroup->InitType = type;
   ArgGroup->IsWritten = IsWritten;
-  ArgGroup->Stage7_AnalyseSemantics(sm, meta);
+  ArgGroup->Analyse(sm, meta);
 }
 
-auto spp::asts::ObjectInitializerAst::Stage8_CheckMemory(
+auto spp::asts::ObjectInitializerAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the object argument group, each argument
   // moved into the object in order.
   const auto _build = analyse::utils::memory_state::ValueBuild(*sm.CurrentScope);
-  ArgGroup->Stage8_CheckMemory(sm, meta);
+  ArgGroup->CheckMemory(sm, meta);
 }
 
-auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
+auto spp::asts::ObjectInitializerAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
@@ -255,7 +255,7 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
     *type_sym);
 
   // Where an argument's attribute sits in the type's own
-  // declaration order: stage 7 records it on every argument
+  // declaration order: analysis records it on every argument
   // ("ObjectInitializerArgumentAst::AttrIndex"), as two base
   // classes may share a name.
   const auto spp_attr_index_of = [](ObjectInitializerArgumentAst const &arg) {
@@ -278,7 +278,7 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
   fields.reserve(ArgGroup->Args.size());
   auto held = codegen::HeldParts(ctx);
   for (auto const &arg : ArgGroup->Args) {
-    auto val = held.Hold(*arg->Val, arg->Val->Stage11_CodeGen(sm, meta, ctx), meta);
+    auto val = held.Hold(*arg->Val, arg->Val->CodeGen(sm, meta, ctx), meta);
     const auto attr_index = spp_attr_index_of(*arg);
     if (val == nullptr) { continue; }
 

@@ -7,7 +7,7 @@ import spp.asts.identifier_ast;
 import spp.utils.types;
 
 // A walk entering a scope hides its "let" bindings, and each "let" declares its own again where it is written; leaving
-// puts them all back, so the scope reads as Stage 7 left it. These drive "Scope" directly, because what a scope reads
+// puts them all back, so the scope reads as analysis left it. These drive "Scope" directly, because what a scope reads
 // as after a walk is not visible to a program: every walk hides the bindings again on entry.
 
 namespace {
@@ -26,7 +26,7 @@ TEST(TestScopeLetBindings, test_reveal_after_full_walk_reads_final_shadow) {
   using spp::analyse::scopes::ScopeBlockName;
   auto scope = Scope(ScopeBlockName::FromParts("block", {}, 0uz), spp::Nullopt);
 
-  // Stage 7: "let x = 1; let x = 2", the second filed over the first.
+  // Analysis: "let x = 1; let x = 2", the second filed over the first.
   const auto first = MakeLet("x", scope);
   const auto second = MakeLet("x", scope);
   scope.AddVarSymbol(first);
@@ -41,7 +41,7 @@ TEST(TestScopeLetBindings, test_reveal_after_full_walk_reads_final_shadow) {
   EXPECT_EQ(scope.InternalTable.VarTable.Find(first->Name.get()), second.get());
 }
 
-// A walk leaving part-way between two shadows of a name (a comp-time "ret" in Stage 9 stops the walk there) leaves the
+// A walk leaving part-way between two shadows of a name (a comp-time "ret" stops the walk there) leaves the
 // earlier one filed: revealing puts the last one declared back over it.
 TEST(TestScopeLetBindings, test_reveal_after_partial_walk_reads_final_shadow) {
   using spp::analyse::scopes::Scope;

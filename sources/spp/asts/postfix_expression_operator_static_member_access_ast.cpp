@@ -125,7 +125,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::ToString() const
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The member is looked up here, in the scope the access is
   // analysed in, and reused from now on ("_Resolve").
@@ -218,7 +218,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
@@ -228,7 +228,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   if (ctx.InConstantContext) {
     QueryCompTime(sm, meta);
     if (const auto folded = std::move(meta.CompTimeResult); folded != nullptr) {
-      return folded->Stage11_CodeGen(sm, meta, ctx);
+      return folded->CodeGen(sm, meta, ctx);
     }
   }
 
@@ -256,14 +256,14 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   // parameters ("Unit[T]()", "Self()"), which name nothing here. It
   // is read in the block that declares it for this instance, where
   // they are bound, with "Self" as the type named.
-  if (owner->InstanceOf == nullptr) { return folded->Stage11_CodeGen(sm, meta, ctx); }
+  if (owner->InstanceOf == nullptr) { return folded->CodeGen(sm, meta, ctx); }
   const auto declaring = member_lookup::ScopesDeclaringVar(*owner->LinkedScope, *Name);
   const auto in = genex::find_if(declaring, [var_sym](auto const &d) { return d.Symbol == var_sym; });
   auto bindings = GenericSubst();
   BindSelf(bindings, *owner->FqName(), *sm.CurrentScope);
   return folded->ReadExpr(ExprSubst::Across(
     in != declaring.end() ? *in->Where : *owner->LinkedScope, std::move(bindings), *sm.CurrentScope))
-    ->Stage11_CodeGen(sm, meta, ctx);
+    ->CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::QueryCompTime(

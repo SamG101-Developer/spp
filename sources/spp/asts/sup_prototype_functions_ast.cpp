@@ -99,16 +99,16 @@ auto spp::asts::SupPrototypeFunctionsAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage1_PreProcess(
+auto spp::asts::SupPrototypeFunctionsAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Pre-process the AST by calling the base class method
   // and then processing the implementation.
-  Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->Stage1_PreProcess(*this); }
-  Impl->Stage1_PreProcess(*this);
+  Ast::PreProcess(ctx);
+  for (auto const &a : Annotations) { a->PreProcess(*this); }
+  Impl->PreProcess(*this);
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage2_GenTopLvlScopes(
+auto spp::asts::SupPrototypeFunctionsAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -118,10 +118,10 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage2_GenTopLvlScopes(
     "sup-prototype-functions", {Name.get()}, PosStart());
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
   // The generic parameters' symbols first: whether each is named in the type is read by identity.
-  GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
+  GnParamGroup->DeclareNames(sm, meta);
   sup_blocks::CheckGnParams(*GnParamGroup, {Name.get()}, sm);
 
-  Impl->Stage2_GenTopLvlScopes(sm, meta);
+  Impl->DeclareNames(sm, meta);
 }
 
 auto spp::asts::SupPrototypeFunctionsAst::QueryHeader(
@@ -142,7 +142,7 @@ auto spp::asts::SupPrototypeFunctionsAst::_AnalyseHeader(
   ignore = sup_blocks::LoadTarget(*this, Name, sm, meta);
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage7_AnalyseSemantics(
+auto spp::asts::SupPrototypeFunctionsAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -159,32 +159,32 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage7_AnalyseSemantics(
     }
   }
 
-  for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
+  for (auto const &a : Annotations) { a->Analyse(sm, meta); }
 
-  GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  GnParamGroup->Analyse(sm, meta);
 
-  Name->Stage7_AnalyseSemantics(sm, meta);
+  Name->Analyse(sm, meta);
 
-  Impl->Stage7_AnalyseSemantics(sm, meta);
+  Impl->Analyse(sm, meta);
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage8_CheckMemory(
+auto spp::asts::SupPrototypeFunctionsAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage8_CheckMemory(sm, meta);
+  Impl->CheckMemory(sm, meta);
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage10_PreCodeGen(
+auto spp::asts::SupPrototypeFunctionsAst::PreCodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage10_PreCodeGen(sm, meta, ctx);
+  Impl->PreCodeGen(sm, meta, ctx);
   return nullptr;
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage11_CodeGen(
+auto spp::asts::SupPrototypeFunctionsAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage11_CodeGen(sm, meta, ctx);
+  Impl->CodeGen(sm, meta, ctx);
   return nullptr;
 }
 

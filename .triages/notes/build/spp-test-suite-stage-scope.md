@@ -5,11 +5,11 @@ updated: 2026-09-13
 ---
 
 **Changed 2026-09-12 (the rest of this note is history):** `ForCppGoogleTest` sets `CompilerBoot::VerifyOnly`, and
-`Compile()` no longer skips 9.5/10/11 for unit tests. Stage 11 verifies every module and the LTO-linked module, then
+`Compile()` no longer skips monomorphisation, pre-codegen and code generation for unit tests. Code generation verifies every module and the LTO-linked module, then
 stops: no `.ll` files written (parallel tests share `tests/test_outputs`), no optimisation, emit or link. Invalid IR or
 a failed LTO link raises an internal compiler error (`spp::Ice`, since 2026-10-17; was `std::runtime_error`) (not `analyse::errors::error`, so a SHOULD_FAIL test cannot pass on it);
 a codegen segfault shows up as a crashed test. Cost: ~1.23x per test on a 60-test sample. First full run: 61 failures =
-the 24 already red on HEAD + 37 new (codegen crashes, verifier failures, ICEs, and analysis errors from Stage 9.5
+the 24 already red on HEAD + 37 new (codegen crashes, verifier failures, ICEs, and analysis errors from monomorphisation
 analysing generic instantiations for the first time). Running the program is deliberately not done: every SHOULD_PASS
 test gets an empty `main`, so it would prove nothing; runtime values belong in the s++ `!test` suites.
 
@@ -23,16 +23,16 @@ one empty and one with a field, and the second failed `Invalid indices for GEP p
 program - it had been handed the first test's empty `%"main::A"`.
 
 `SPP_TEST_SHOULD_PASS_SEMANTIC`/`FAIL_SEMANTIC` (via `build_temp_project` -> `spp::cli::unit_test` ->
-`Compiler::ForUnitTests` -> `Compile()`) runs Stage1 through Stage9_CompTimeResolve **only**: `Compile()` guards
-Stage9_5_Monomorphise / Stage10_PreCodeGen / Stage11_CodeGen behind `if (not m_for_unit_tests)`, which
+`Compiler::ForUnitTests` -> `Compile()`) ran the stages up to monomorphisation **only**: `Compile()` guards
+Monomorphise / PreCodeGen / CodeGen behind `if (not m_for_unit_tests)`, which
 `ForUnitTests` sets. So no codegen, no `llvm::verifyModule`, no linking, no execution.
 
 **Why:** verified 2026-08-20 in `sources/spp/compiler/compiler.cpp`. (Corrects the earlier note here claiming the
-suite ran through Stage11 and caught malformed IR - it does not.) The user plans a Stage10/11 execution suite,
+suite ran through code generation and caught malformed IR - it does not.) The user plans a code generation execution suite,
 including a way to read a resolved `cmp` value back out so comptime results can be asserted (e.g. 50th Fibonacci
 number, other math problems), for every ast that can be `cmp`'d through.
 
-**How to apply:** for a codegen (Stage10/11) fix, running the compiler over `./project` (see [[build-workflow]]) is
+**How to apply:** for a codegen fix, running the compiler over `./project` (see [[build-workflow]]) is
 the only real check - a green gtest run says nothing about it. Say so plainly rather than implying the suite covers
-it. Note the split means a crash in a unit test is in stages 1-9, even when `./project` compiles the same source
+it. Note the split means a crash in a unit test is before monomorphisation, even when `./project` compiles the same source
 fine, because `./project` reaches those stages with a different set of instantiations already created.

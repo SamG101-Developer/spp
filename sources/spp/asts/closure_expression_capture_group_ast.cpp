@@ -81,7 +81,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ClosureExpressionCaptureGroupAst::Stage7_AnalyseSemantics(
+auto spp::asts::ClosureExpressionCaptureGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 

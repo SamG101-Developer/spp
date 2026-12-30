@@ -95,7 +95,7 @@ auto spp::asts::FunctionImplementationLoweredAst::_ValidateOperands(
     comp_time_intrinsics::IsShiftTooWide(*value, *amount), ERR_ARGS(site, at, value->Type, width));
 }
 
-auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
+auto spp::asts::FunctionImplementationLoweredAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Use the builtin to build the llvm custom lowered code. The

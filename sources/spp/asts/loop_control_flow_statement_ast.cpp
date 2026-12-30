@@ -84,7 +84,7 @@ auto spp::asts::LoopControlFlowStatementAst::_Jumps() const -> std::size_t {
   return TokSeqExit.size() + (TokSkip != nullptr ? 1 : 0);
 }
 
-auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
+auto spp::asts::LoopControlFlowStatementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using generate::common_types_precompiled::VoidAt;
@@ -110,7 +110,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
 
     // Analyse the expression if it is present.
     if (Expr != nullptr) {
-      Expr->Stage7_AnalyseSemantics(sm, meta);
+      Expr->Analyse(sm, meta);
       common_errors::RequirePrimary(*Expr, sm);
 
       expr_type = Expr->InferType(sm, meta);
@@ -125,7 +125,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
+auto spp::asts::LoopControlFlowStatementAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   auto &flow = *memory_state::FlowOf(*sm.CurrentScope);
@@ -170,7 +170,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   // memory checks.
   if (Expr != nullptr) {
     meta.Value = loop_value != nullptr ? &held : nullptr;
-    Expr->Stage8_CheckMemory(sm, meta);
+    Expr->CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(
       *Expr, *TokSeqExit.back(), sm, meta);
     mem_utils::PassLoans(*Expr, sm, meta);
@@ -201,7 +201,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage8_CheckMemory(
   meta.Facts->Jumps.Set(*this, std::move(drops));
 }
 
-auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
+auto spp::asts::LoopControlFlowStatementAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // The loop stack is ordered outermost-first, so the innermost
   // enclosing loop is the back element.
@@ -210,7 +210,7 @@ auto spp::asts::LoopControlFlowStatementAst::Stage11_CodeGen(
   // Generate the attached expression (if present) before the
   // branch, so the value is available to the phi node.
   const auto llvm_val = Expr != nullptr
-    ? Expr->Stage11_CodeGen(sm, meta, ctx)
+    ? Expr->CodeGen(sm, meta, ctx)
     : nullptr;
 
   // The target is the Nth innermost loop, N being the number of

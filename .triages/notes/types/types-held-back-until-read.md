@@ -5,8 +5,8 @@ updated: 2026-12-30
 ---
 
 A value in a type can only be read once functions can be called, but signatures are resolved before then. Values are
-read from when every block is filed (`sup_blocks::QueryHeaders`), at the end of stage 2 (`sup_attachment::StartReading`; it
-was stage 7 until M.6b, 2026-12-28): all a value needs from later stages is asked for (`on_demand::DeclPart`).
+read from when every block is filed (`sup_blocks::QueryHeaders`), at the end of `CompilerBoot::Declare` (`sup_attachment::StartReading`; it
+was analysis until M.6b, 2026-12-28): all a value needs from later stages is asked for (`on_demand::DeclPart`).
 A type whose identity holds such a value (`TypeKey::HasUnevaluated`: a call, an object, a class's constant not read yet)
 is **pending** (`comp_generics::IsPending`), and no instance of it is made.
 
@@ -24,7 +24,7 @@ After it, only a function's types hold values back (`HoldValuesBack`):
   left to be done and asked for when the block is matched; a function's `$f ext FunRef[..]` block is one too, and is put off with the block it
   is in, whose header says what its `Self` is (`sup_blocks::QueryEnclosingHeader`);
 - a `type` alias leaves its linking to be done, with no queue: once values can be read, the next name of it
-  asks (`TypeStatementAst::QueryTarget`), or stage 7's walk does;
+  asks (`TypeStatementAst::QueryTarget`), or the walk of analysis does;
 - a stamp naming a pending type answers a lookup on its own (`Scope::HeldBackIdOf`). Falling back to the spelling reads
   the arguments in the scope of a qualified name (`own` looked for in `std::function`), which is E26.
 
@@ -43,7 +43,7 @@ naming a class with `U = Vec[T]` as a default.
 Bugs 73 to 76, 78 and 104 to 110 were all that.
 
 **How to apply:** code running before then must take "no symbol" for a written type as "not yet", and go by its
-identity. A new kind of declaration naming types before then either analyses them again in stage 7 (as attributes and
+identity. A new kind of declaration naming types before then either analyses them again as its own is analysed (as attributes and
 constants do) or puts itself off. Related: [[comp-key-structural-parts]], [[generated-value-type-tests]].
 
 **A type parameter only a value can say** (`Ty[n=dbl(2_u32)]` for `cls Ty[T, cmp n: T]`; 2026-12-30, bug 139): in

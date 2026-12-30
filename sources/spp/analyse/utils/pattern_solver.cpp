@@ -879,7 +879,7 @@ auto spp::analyse::utils::pattern_solver::LiteralCheckOf(PatternNode const &node
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.AssignmentTargetType = nullptr;
-    call->Stage7_AnalyseSemantics(sm, meta);
+    call->Analyse(sm, meta);
   }
   auto out = PatternCheck();
   out.K = PatternCheck::Kind::Literal;

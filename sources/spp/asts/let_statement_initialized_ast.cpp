@@ -119,7 +119,7 @@ auto spp::asts::LetStatementInitializedAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
+auto spp::asts::LetStatementInitializedAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -150,7 +150,7 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
   meta.AssignmentTargetType = type;
 
   // Check the value is a valid expression type.
-  Val->Stage7_AnalyseSemantics(sm, meta);
+  Val->Analyse(sm, meta);
   common_errors::RequirePrimary(*Val, sm);
   meta.Facts->Slots.Set(
     *this, TypeRef::Of(*(type != nullptr ? type : Val->InferType(sm, meta)), *sm.CurrentScope));
@@ -191,30 +191,31 @@ auto spp::asts::LetStatementInitializedAst::Stage7_AnalyseSemantics(
 
   meta.LetStatementExplicitType = type;
   meta.LetStatementValue = Val.get();
-  Var->Stage7_AnalyseSemantics(sm, meta);
+  Var->Analyse(sm, meta);
 }
 
-auto spp::asts::LetStatementInitializedAst::Stage8_CheckMemory(
+auto spp::asts::LetStatementInitializedAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the variable's memory (which in turn checks the
   // value's memory - must be done this way for destructuring).
   const auto _meta_guard = MetaGuard(meta);
   meta.LetStatementValue = Val.get();
-  Var->Stage8_CheckMemory(sm, meta);
+  Var->CheckMemory(sm, meta);
 }
 
-auto spp::asts::LetStatementInitializedAst::Stage11_CodeGen(
+auto spp::asts::LetStatementInitializedAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  return Stage11_CodeGenFrom(sm, meta, ctx, nullptr);
+  return CodeGenFrom(sm, meta, ctx, nullptr);
 }
 
-auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
+auto spp::asts::LetStatementInitializedAst::CodeGenFrom(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx, llvm::Value *subject) -> llvm::Value* {
-  // The variable binds the value, into storage of the type stage 7 settled on ("BodyFacts::Slots").
+  // The variable binds the value, into storage of the type analysis settled on
+  // ("BodyFacts::Slots").
   auto const &slot = meta.Facts->Slots.Of(*this);
   const auto _meta_guard = MetaGuard(meta);
   meta.AssignmentTargetType = Type != nullptr ? slot.AstIn(*sm.CurrentScope) : Val->InferType(sm, meta);
-  Var->Stage11_CodeGen(
+  Var->CodeGen(
     sm, meta, ctx, LocalInit{.Value = Val.get(), .Precomputed = subject, .Type = &slot});
   return nullptr;
 }

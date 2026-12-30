@@ -81,7 +81,7 @@ auto spp::asts::RetStatementAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
+auto spp::asts::RetStatementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -119,7 +119,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
         : nullptr;
     }
 
-    Expr->Stage7_AnalyseSemantics(sm, meta);
+    Expr->Analyse(sm, meta);
     expr_type = Expr->InferType(sm, meta);
   }
 
@@ -154,7 +154,7 @@ auto spp::asts::RetStatementAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::RetStatementAst::Stage8_CheckMemory(
+auto spp::asts::RetStatementAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -165,7 +165,7 @@ auto spp::asts::RetStatementAst::Stage8_CheckMemory(
     const auto _meta_guard = MetaGuard(meta);
     const auto held = memory_state::HeldValue::Leaving(*sm.CurrentScope, *TokRet);
     meta.Value = &held;
-    Expr->Stage8_CheckMemory(sm, meta);
+    Expr->CheckMemory(sm, meta);
     mem_utils::ValidateSymbolMemory(*Expr, *TokRet, sm, meta);
     mem_utils::PassLoans(*Expr, sm, meta);
   }
@@ -177,7 +177,7 @@ auto spp::asts::RetStatementAst::Stage8_CheckMemory(
   meta.Facts->Leaving.Set(*this, drop_utils::OwnedUpToFn(*TokRet, sm, meta));
 }
 
-auto spp::asts::RetStatementAst::Stage11_CodeGen(
+auto spp::asts::RetStatementAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   return EmitReturn(FromPtr(Expr.get()), *this, sm, meta, ctx, meta.Facts->Leaving.Of(*this));
 }
@@ -216,7 +216,7 @@ auto spp::asts::RetStatementAst::EmitReturn(
   auto llvm_ret_val = static_cast<llvm::Value*>(nullptr);
   if (expr.has_value()) {
     meta.AssignmentTargetType = ret_type;
-    llvm_ret_val = expr->Stage11_CodeGen(sm, meta, ctx);
+    llvm_ret_val = expr->CodeGen(sm, meta, ctx);
   }
 
   // Then every scope between here and the function's own runs
@@ -233,7 +233,7 @@ auto spp::asts::RetStatementAst::EmitReturn(
     site.To<RetStatementAst>() != nullptr, ERR_ARGS(site));
 
   // Inside a coroutine, "ret" ends the generator rather than
-  // returning anything (stage 7 rejects one carrying a value),
+  // returning anything (analysis rejects one carrying a value),
   // so it leaves the body the same way running off the end
   // does: control joins the one final suspend.
   if (meta.LlvmGenerator != nullptr and meta.LlvmGenerator->FinalBlock != nullptr) {

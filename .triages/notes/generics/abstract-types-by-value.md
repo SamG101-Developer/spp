@@ -1,10 +1,10 @@
 ---
 name: abstract-types-by-value
-description: "Abstract-type rule since 2026-09-28: naming an abstract type as a generic argument is fine; a type is rejected only if it holds one by value (FindHeldByValue). Why stage-5 instances needed this"
+description: "Abstract-type rule since 2026-09-28: naming an abstract type as a generic argument is fine; a type is rejected only if it holds one by value (FindHeldByValue). Why instances made for signatures needed this"
 updated: 2026-09-28
 ---
 
-`TypeIdentifierAst::Stage7`'s `check_abstract` works like this:
+`TypeIdentifierAst::Analyse`'s `check_abstract` works like this:
 - **Generic arguments:** a type's generic arguments are analysed under `AllowAbstractType`. `B[A]` with an abstract `A`
   is fine when `B` holds no `T` by value.
 - **Held by value:** a type is instead rejected when it, or anything it holds by value, is abstract, via
@@ -14,7 +14,7 @@ updated: 2026-09-28
   for any other "does this type contain X by value" check.
 
 **Why the by-value check is on the type and not left to the instance's attributes:** an instance first created while
-signatures are analysed (stages 5/6) has its attributes analysed below `kPreAnalyseSemantics`, where `check_abstract`
+signatures are worked out has its attributes read below `TypeDepth::kCheck`, where `check_abstract`
 returns early, and it is never re-analysed. The old E45 on `C[A]` only ever came from the (now-allowed) argument check.
 `FindOrMakeClsInstance` also resets `AllowAbstractType = false` for attributes, so an instance minted while analysing
 another type's arguments (`B[C[A]]`) is not let off.

@@ -78,7 +78,7 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
   SPP_ATTR_NODISCARD auto Equals(
     ExpressionAst const &other) const -> Ordering override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm,
+  auto Analyse(ScopeManager &sm,
     CompilerMetaData &meta) -> void override;
 
   SPP_ATTR_NODISCARD auto IsNeverType() const noexcept
@@ -251,7 +251,7 @@ private:
     CompilerMetaData &meta) -> bool;
 
   /// The unbound type pack this name, written as a type on its own, resolved to: E124 wherever it is analysed again
-  /// ("Stage7_AnalyseSemantics"). Not cloned, as an instance binds the pack.
+  /// ("Analyse"). Not cloned, as an instance binds the pack.
   TypeSymbol const *_TypePack = nullptr;
 
   /// The identity of the template (or alias) this name's head resolved to where it was analysed with arguments ("Alloc"

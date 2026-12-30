@@ -17,14 +17,14 @@ the drop intrinsics (`_EnsureDropsForBuiltin`, for each builtin registered with 
 `std::mem::ops::drop` and `NonNull::drop_pointee`; `RawBuf::clear_range` was one from 2026-11-24, before which a
 `Vec[Single[U64]]` leaked its elements, until std wrote it in S++ over `drop_pointee` on 2026-12-21), every drop point of [[affine-ownership]] (`drop_utils::OwnedOnPath`,
 `OwnedBeforeWrite`, `IsTemporary` do it for what they list), and a closure's by-value captures
-(`ClosureExpressionCaptureGroupAst::Stage8_CheckMemory`). A miss today is not "nothing emitted" but worse:
+(`ClosureExpressionCaptureGroupAst::CheckMemory`). A miss today is not "nothing emitted" but worse:
 `FindDropOverload` returns null, so `EmitDrop` destroys the value **field by field**, and a `Vec` frees its buffer
 without dropping its elements. It only shows when nothing else in the program instantiated that type's `drop`, so a
 probe that drops the same type elsewhere hides it (the unstarted `Vec[Noisy]::iter_mov` leak, 2026-11-15). Test a
 new site with an element type nothing else in the program drops.
 
 **The general rule this is an instance of:** any method the compiler calls from C++ rather than from analysed S++
-needs its instantiation minted **inside the monomorphisation drain** (Stage 9.5). Minting it at Stage10/11 gives a
+needs its instantiation minted **inside the monomorphisation drain**. Minting it at code generation gives a
 declaration with no body and an undefined symbol at link time. `Clone`, `Default` and anything else lowered the same
 way will need the same treatment.
 

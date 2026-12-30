@@ -69,7 +69,7 @@ auto spp::asts::LocalVariableDestructureArrayAst::ToString() const -> Str {
   return _PatternString();
 }
 
-auto spp::asts::LocalVariableDestructureArrayAst::Stage7_AnalyseSemantics(
+auto spp::asts::LocalVariableDestructureArrayAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // An array, whose length is the instantiation's own binding of "n", however its argument was written.
@@ -88,7 +88,7 @@ auto spp::asts::LocalVariableDestructureArrayAst::Stage7_AnalyseSemantics(
     .MakeRest = [](Vec<Unique<ExpressionAst>> &&elems) -> Unique<ExpressionAst> {
       return MakeUnique<ArrayLiteralExplicitElementsAst>(nullptr, std::move(elems), nullptr);
     }};
-  destructure_utils::DestructureSequenceStage7(
+  destructure_utils::AnalyseDestructureSequence(
     *this, Elems, shape, sm, meta);
 }
 

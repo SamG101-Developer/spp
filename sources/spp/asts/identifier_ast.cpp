@@ -132,7 +132,7 @@ auto spp::asts::IdentifierAst::ToString() const -> Str {
   return Val;
 }
 
-auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
+auto spp::asts::IdentifierAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -184,7 +184,7 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   lsp::resolution_index::RecordIdentifier(*this, sm, meta, FromPtr(sym));
 }
 
-auto spp::asts::IdentifierAst::Stage8_CheckMemory(
+auto spp::asts::IdentifierAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   // A name evaluated as a value uses what it names: a holder
@@ -195,7 +195,7 @@ auto spp::asts::IdentifierAst::Stage8_CheckMemory(
   }
 }
 
-auto spp::asts::IdentifierAst::Stage11_CodeGen(
+auto spp::asts::IdentifierAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
@@ -227,7 +227,7 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
     QueryCompTime(sm, meta);
     const auto value = std::move(meta.CompTimeResult);
     return codegen::CoerceToSlot(
-      value->Stage11_CodeGen(sm, meta, ctx), var_sym->TypeRefIn(*sm.CurrentScope),
+      value->CodeGen(sm, meta, ctx), var_sym->TypeRefIn(*sm.CurrentScope),
       value->To<ExpressionAst>()->InferTypeRef(sm, meta), sm, "comp.generic", ctx);
   }
 

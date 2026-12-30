@@ -48,7 +48,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorSliceAst final : PostfixE
   /// Lower the slice to the method for the bounds it has: "s[5 to 7]"
   /// is "s.slice_ref(5, 7)", and "s[mut 5 to]" is
   /// "s.slice_mut_from(5)".
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;

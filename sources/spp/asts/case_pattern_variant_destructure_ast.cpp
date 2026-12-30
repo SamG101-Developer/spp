@@ -65,17 +65,17 @@ auto spp::asts::CasePatternVariantDestructureAst::_AnalyseDestructure(
   // the value it takes apart, and by the "case"'s plan for its tests.
   const auto let = Shared<LetStatementInitializedAst>(MakeLet(ConvToVar(meta), AstClone(&cond)));
   meta.Facts->Lower(*this, {nullptr, {let}});
-  let->Stage7_AnalyseSemantics(sm, meta);
+  let->Analyse(sm, meta);
 }
 
-auto spp::asts::CasePatternVariantDestructureAst::Stage7_AnalyseSemantics(
+auto spp::asts::CasePatternVariantDestructureAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   _AnalyseDestructure(*meta.CaseCondition, sm, meta);
 }
 
-auto spp::asts::CasePatternVariantDestructureAst::Stage11_CodeGen(
+auto spp::asts::CasePatternVariantDestructureAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
-  meta.Facts->Lowered.Of(*this).First.front()->Stage11_CodeGenFrom(sm, meta, ctx, meta.LlvmCaseCondition);
+  meta.Facts->Lowered.Of(*this).First.front()->CodeGenFrom(sm, meta, ctx, meta.LlvmCaseCondition);
   return llvm::ConstantInt::getTrue(*ctx.Context);
 }
 

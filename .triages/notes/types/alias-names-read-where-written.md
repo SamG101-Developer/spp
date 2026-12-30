@@ -1,8 +1,12 @@
 ---
 name: alias-names-read-where-written
-description: "Alias targets must be read/stamped in DeclScope (or the last alias that supplied the names), never the target class's LinkedScope; plus BoundAlias for bindings made before the target exists"
-updated: 2026-12-28
+description: "Alias targets must be read/stamped in DeclScope (or the last alias that supplied the names), never the target class's LinkedScope; KeyAliasTarget reads a generic sup block's alias through the reader's bindings"
+updated: 2026-12-30
 ---
+
+**Checked 2026-12-30:** an alias is read and linked on demand ([[alias-params-read-on-demand]]); `RecursiveAliasSearch`,
+`_TargetWrittenScope`, `DeclScope`, `BoundAlias` and `FollowBoundAlias` are gone. The rule still holds, but the mechanisms
+below are history up to "How to apply"; the last section, on `KeyAliasTarget`, is current.
 
 An alias's `LinkedScope` is its target class's own scope, where that class's parameters shadow names: `type Mine = Vec[A]` in `sup A`, read in `Vec`, is `Vec[A=A]`. So:
 - `AliasTarget` and `KeyIn` read `DeclScope` first.

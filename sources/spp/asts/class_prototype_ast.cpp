@@ -56,7 +56,7 @@ use_alias(spp::codegen, LlvmCtx);
 
 namespace spp::asts {
   /// Whether an annotation is "!extends", by the name it is written with: it is
-  /// acted on in stage 1, before any name resolves (as "!cfg" is).
+  /// acted on in pre-processing, before any name resolves (as "!cfg" is).
   static auto IsExtends(AnnotationAst const &annotation) -> bool;
 
   /// The empty "sup [params] Cls[params] ext Super { }" block an "!extends"
@@ -151,13 +151,13 @@ auto spp::asts::ClassPrototypeAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ClassPrototypeAst::Stage1_PreProcess(
+auto spp::asts::ClassPrototypeAst::PreProcess(
   Opt<Ast&> ctx) -> void {
   // Pre-process the AST by calling the base class method and
   // then processing annotations and the body.
-  Ast::Stage1_PreProcess(ctx);
-  for (auto const &a : Annotations) { a->Stage1_PreProcess(*this); }
-  Impl->Stage1_PreProcess(*this);
+  Ast::PreProcess(ctx);
+  for (auto const &a : Annotations) { a->PreProcess(*this); }
+  Impl->PreProcess(*this);
 
   // Each type an "!extends" gives is an empty "sup" block, written after the
   // class, and checked as one written by hand would be. Any other argument is
@@ -169,13 +169,13 @@ auto spp::asts::ClassPrototypeAst::Stage1_PreProcess(
     for (auto const &arg : a->GnArgGroup->Args) {
       if (not arg->IsTypeArg() or arg->KeywordName() != nullptr) { continue; }
       auto sup = MakeExtendsSup(*this, *arg);
-      sup->Stage1_PreProcess(ctx);
+      sup->PreProcess(ctx);
       at = std::next(ctx_members.insert(at, std::move(sup)));
     }
   }
 }
 
-auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(
+auto spp::asts::ClassPrototypeAst::DeclareNames(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Create the class scope, which is the scope for the class
@@ -186,8 +186,8 @@ auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(
   // Generate the symbols for the class prototype, and handle
   // generic parameters.
   _GenerateSymbols(sm);
-  GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
-  Impl->Stage2_GenTopLvlScopes(sm, meta);
+  GnParamGroup->DeclareNames(sm, meta);
+  Impl->DeclareNames(sm, meta);
 
   // A class's "Self" is its own scope.
   if (not Name->IsCompilerGeneratedType()) {
@@ -249,7 +249,7 @@ auto spp::asts::ClassPrototypeAst::_AnalyseFields(
   for (auto *const attr : attrs) { attr->ResolveType(sm, meta); }
 }
 
-auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
+auto spp::asts::ClassPrototypeAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // What nothing has asked for: the attributes, and that no value
@@ -263,8 +263,8 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
   // Analyse semantics for the class body.
   const auto _scope_guard = sm.Enter(*this);
 
-  for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
-  GnParamGroup->Stage7_AnalyseSemantics(sm, meta);
+  for (auto const &a : Annotations) { a->Analyse(sm, meta); }
+  GnParamGroup->Analyse(sm, meta);
 
   // A "!zero_type" class is guaranteed to occupy no storage -
   // every use of one assumes as much - so it cannot declare
@@ -286,7 +286,7 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
     FfiAnnotation != nullptr and ConvAnnotation != nullptr and not codegen::AbiOf(*_ClsSymbol).IsForeign(),
     ERR_ARGS(*ConvAnnotation, "convention for an '!ffi' class", spp::utils::strings::ClosestMatch(ConvAnnotation->ConvName(), codegen::AbiNames(true))));
 
-  Impl->Stage7_AnalyseSemantics(sm, meta);
+  Impl->Analyse(sm, meta);
 }
 
 auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
@@ -329,14 +329,14 @@ auto spp::asts::ClassPrototypeAst::_CheckSmartPointerLayout(
   }
 }
 
-auto spp::asts::ClassPrototypeAst::Stage8_CheckMemory(
+auto spp::asts::ClassPrototypeAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check memory for the class body.
   const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage8_CheckMemory(sm, meta);
+  Impl->CheckMemory(sm, meta);
 }
 
-auto spp::asts::ClassPrototypeAst::Stage10_PreCodeGen(
+auto spp::asts::ClassPrototypeAst::PreCodeGen(
   ScopeManager &sm, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate code for the class body.
   const auto _scope_guard = sm.Enter(*this);
@@ -357,10 +357,10 @@ auto spp::asts::ClassPrototypeAst::Stage10_PreCodeGen(
   return nullptr;
 }
 
-auto spp::asts::ClassPrototypeAst::Stage11_CodeGen(
+auto spp::asts::ClassPrototypeAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   const auto _scope_guard = sm.Enter(*this);
-  Impl->Stage11_CodeGen(sm, meta, ctx);
+  Impl->CodeGen(sm, meta, ctx);
   return nullptr;
 }
 

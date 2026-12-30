@@ -80,12 +80,12 @@ SPP_EXP_CLS struct spp::asts::FloatLiteralAst final : LiteralAst {
   /// Fix the type to its default if none was written, check
   /// the type exists on this target, and check the value is one
   /// the type can hold.
-  auto Stage7_AnalyseSemantics(
+  auto Analyse(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Generate an LLVM constant float of the type's format (the
   /// bits as an integer for a format LLVM has no float for).
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// The type the suffix names, as written ("F32"), not as the

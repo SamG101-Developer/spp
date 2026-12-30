@@ -12,7 +12,7 @@ Since `use(ns, X)` became `using ns::X` (a55be4f4, 2026-11-07), MSVC (14.51) dif
    `use_alias(ns, X);` for every name its interface takes from a namespace that does not enclose the file's own.
 2. **Templates.** A class template in an interface, instantiated by another module, has its non-dependent names
    looked up again from that module, which cannot see the interface's using-declarations: C2061 on the name, then
-   C3668 "did not override". `InnerScopeAst::Stage11_CodeGen` and `comp_time_intrinsics.ixx`'s `CompTimeCallArgs`
+   C3668 "did not override". `InnerScopeAst::CodeGen` and `comp_time_intrinsics.ixx`'s `CompTimeCallArgs`
    had been qualified for this and were unqualified by a55be4f4. Bare names in templates that predate a55be4f4 break
    too: `use()` used to be `using namespace`, which MSVC carried into instantiations, and a using-declaration is not
    (`CompTimeFnImpl::Invoke`'s `ExpressionAst`, C3668 from `builtins.cpp`).

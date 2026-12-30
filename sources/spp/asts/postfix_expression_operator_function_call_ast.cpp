@@ -186,7 +186,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
       temps.insert(temps.begin(), std::move(hoisted.Let));
       callee = MakeShared<PostfixExpressionAst>(
         AstClone(hoisted.Name), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, AstClone(member->Name)));
-      callee->Stage7_AnalyseSemantics(sm, meta);
+      callee->Analyse(sm, meta);
     }
   }
 
@@ -199,7 +199,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
     TokenAst::NewEmpty(lex::SppTokenType::TK_RIGHT_PARENTHESIS, ")", PosEnd()));
   auto &resolved = meta.Facts->Calls.Edit(*this);
   meta.Facts->Lower(*this, {tuple, std::move(temps), std::move(whole)});
-  tuple->Stage7_AnalyseSemantics(sm, meta);
+  tuple->Analyse(sm, meta);
 
   // A callee returning "Void" makes the fold "Void": it is run for its effects, and every element calls the one
   // callee, so all return alike. Otherwise, over an open pack or tuple, the one call checked stands for as many as it
@@ -208,13 +208,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
   auto &first = *tuple->Elems.front();
   if (type_predicates::IsTypeVoid(first.InferTypeRef(sm, meta), *sm.CurrentScope)) {
     resolved.Type = generate::common_types::VoidType(Fold->PosStart());
-    resolved.Type->Stage7_AnalyseSemantics(sm, meta);
+    resolved.Type->Analyse(sm, meta);
   }
   else if (open) {
     const auto hidden = analyse::utils::packs::DeclareHiddenPack(
       "FoldOf" + spp::utils::Uid(), *first.InferType(sm, meta), this, Fold->PosStart(), *sm.CurrentScope);
     resolved.Type = generate::common_types::TupleType(Fold->PosStart(), {hidden});
-    resolved.Type->Stage7_AnalyseSemantics(sm, meta);
+    resolved.Type->Analyse(sm, meta);
   }
 }
 
@@ -244,14 +244,14 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveIndirect(
   // calling one held through a borrow ("v[i]", a "&FunMov"
   // parameter) moves it out of the borrow - the rule a method
   // taking "self" by value has (see "FunctionCallArgumentGroupAst"
-  // ::Stage8_CheckMemory). The function type has its borrow
+  // ::CheckMemory). The function type has its borrow
   // stripped, so the expression's own type is read.
   if (conv != ConventionTag::MUT and callee.IsBorrowed() and callee.WithoutConvention().IsMoveOnly()) {
     common_errors::RaiseMovedOutOfBorrow(lhs, FromPtr(sm.CurrentScope->FindVarSymbolOutermost(lhs).first));
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -279,12 +279,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
       const auto expected_comp = solver->ExpectedCompArgTypes();
       for (auto i = 0uz; i < GnArgGroup->Args.size(); ++i) { GnArgGroup->Args[i]->ExpectedCompType = expected_comp[i]; }
     }
-    GnArgGroup->Stage7_AnalyseSemantics(sm, meta);
+    GnArgGroup->Analyse(sm, meta);
 
     // A borrow cannot be a generic argument: binding "T" to "&Str"
     // makes every "T" in the function one, so a "T" the body stores
     // would store it. Never exempt, as a function is not a generator
-    // or a function type (see "TypeIdentifierAst::Stage7").
+    // or a function type (see "TypeIdentifierAst::Analyse").
     for (auto const *const arg : GnArgGroup->GetTypeArgs()) {
       common_errors::RequireNotBorrowed(*arg->TypeVal, *arg->TypeVal, "generic argument", sm, false);
     }
@@ -293,7 +293,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
     const auto analyse_args = [&] {
       // A fold's arguments may name a pack whole ("j(xs).."), each argument passing that on to its name alone.
       const auto _pack_guard = spp::utils::functions::ScopedAssign(meta.AllowPackWhole, Fold != nullptr);
-      passed.Stage7_AnalyseSemantics(sm, meta);
+      passed.Analyse(sm, meta);
     };
 
     // A fold's arguments that are no place are evaluated into temporaries first. What is left is analysed to type it
@@ -460,8 +460,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   meta.Facts->Lower(*this, {res, {let}});
   const auto _meta_guard = MetaGuard(meta);
   meta.ClearAssignmentTarget();
-  let->Stage7_AnalyseSemantics(sm, meta);
-  res->Stage7_AnalyseSemantics(sm, meta);
+  let->Analyse(sm, meta);
+  res->Analyse(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DynReceiver(
@@ -505,13 +505,13 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_RequireValueTypes(
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   auto const &resolved = meta.Facts->Calls.Of(*this);
   // A fold is its temporaries, then its calls.
   if (Fold != nullptr) {
-    Ast::Stage8_CheckMemory(sm, meta);
+    Ast::CheckMemory(sm, meta);
     return;
   }
 
@@ -521,7 +521,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
     if (not meta.Facts->Lowered.Find(*this).has_value()) {
       _MakeOnceFrame(sm, meta);
     }
-    Ast::Stage8_CheckMemory(sm, meta);
+    Ast::CheckMemory(sm, meta);
     return;
   }
 
@@ -547,7 +547,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage8_CheckMemory(
   resolved.Passed->CheckMemoryFor(*this, sm, meta);
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   auto const &resolved = meta.Facts->Calls.Of(*this);
   //
@@ -563,12 +563,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   // A "GenOnce" makes its frame, then reads what it yielded. A fold is the tuple of its calls, or if they return
   // "Void", is "Void" itself.
   if (meta.Facts->Lowered.Find(*this).has_value()) {
-    auto *const value = Ast::Stage11_CodeGen(sm, meta, ctx);
+    auto *const value = Ast::CodeGen(sm, meta, ctx);
     return resolved.Type != nullptr ? codegen::VoidStructValue(ctx) : value;
   }
 
   // An empty tuple spread has no argument to be evaluated by.
-  resolved.Passed->Stage11_CodeGen(sm, meta, ctx);
+  resolved.Passed->CodeGen(sm, meta, ctx);
 
   // Closure calls: the left-hand side is a closure value, a
   // FunXXX type, which lowers to a { fn_ptr, env_ptr } pair.
@@ -578,7 +578,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage11_CodeGen(
   if (resolved.Indirect.has_value()) {
     const auto ptr_ty = ctx.Builder.getPtrTy();
     auto held = codegen::HeldParts(ctx);
-    const auto closure_val = held.Hold(*Lhs, Lhs->Stage11_CodeGen(sm, meta, ctx), meta);
+    const auto closure_val = held.Hold(*Lhs, Lhs->CodeGen(sm, meta, ctx), meta);
 
     // The lhs' static type determines the physical field indices
     // of "{ fn_ptr, env_ptr }": a plain "FunXXX" has no extra
@@ -745,8 +745,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::QueryCompTime(
     Fold != nullptr,
     ERR_ARGS(*Fold));
 
-  // A call folded before its own stage 7 (a comp default folded where it is used) is resolved here, once.
-  if (not meta.Facts->Calls.Find(*this).has_value()) { Stage7_AnalyseSemantics(sm, meta); }
+  // A call folded before its own analysis (a comp default folded where it is
+  // used) is resolved here, once.
+  if (not meta.Facts->Calls.Find(*this).has_value()) { Analyse(sm, meta); }
   auto const &resolved = meta.Facts->Calls.Of(*this);
 
   // Todo: Nor spreading a pack: the template's body is what is folded,
@@ -761,7 +762,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::QueryCompTime(
     fn_proto->TokCmp == nullptr,
     ERR_ARGS(*this));
 
-  // Create the argument map for the function to use: stage 7 left one keyword argument per parameter
+  // Create the argument map for the function to use: analysis left one keyword argument per parameter
   // ("ElaborateCall"), the receiver of a method call included. An argument given to a "&mut" parameter is a copy of
   // its value, so the place it came from is kept, to be given the value the callee leaves it with.
   auto args = Vec<Pair<Shared<IdentifierAst>, Unique<ExpressionAst>>>();
@@ -911,7 +912,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
   IMPORT_UTILS;
   auto &resolved = meta.Facts->Calls.Edit(*this);
 
-  // Stage 7 may have settled the type whole. Any other fold is the tuple of its calls.
+  // Analysis may have settled the type whole. Any other fold is the tuple of
+  // its calls.
   if (resolved.Type != nullptr) { return AstCloneShared(resolved.Type); }
   if (Fold != nullptr) { return AstCloneShared(meta.Facts->Lowered.Of(*this).Node->InferType(sm, meta)); }
 
@@ -936,7 +938,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
       // E]" called through "K[A]"). One filed under its identity here is made already (the stamps it is spelled with
       // carry what analysis would record).
       if (ret_id->HasSelf or sm.CurrentScope->FindTypeSymbolById(ret_id) == nullptr) {
-        spelled->Stage7_AnalyseSemantics(sm, meta);
+        spelled->Analyse(sm, meta);
       }
       ret_type = std::move(spelled);
     }
@@ -1070,7 +1072,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(
   auto values = Map<FunctionCallArgumentAst const*, llvm::Value*>();
   auto held = codegen::HeldParts(ctx);
   for (auto *const arg : ArgsAsRun(meta)) {
-    values[arg] = held.Hold(*arg->Val, arg->Stage11_CodeGen(sm, meta, ctx), meta);
+    values[arg] = held.Hold(*arg->Val, arg->CodeGen(sm, meta, ctx), meta);
   }
   out.reserve(args.size());
   for (auto const &arg : args) {
@@ -1327,7 +1329,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveOpenSpread(
     auto call = _CallWith(std::move(group));
     if (keep_rest) { meta.Facts->OpenRemainders.Mark(*call); }
     call->Lhs = Lhs;
-    call->Stage7_AnalyseSemantics(sm, meta);
+    call->Analyse(sm, meta);
     return call;
   };
   auto calls = Vec<Shared<PostfixExpressionOperatorFunctionCallAst>>();
@@ -1371,7 +1373,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_InferStaticReceiver(
   else {
     access.MarkCalleeOfCall(false);
   }
-  callee.Stage7_AnalyseSemantics(sm, meta);
+  callee.Analyse(sm, meta);
 }
 
 SPP_MOD_END

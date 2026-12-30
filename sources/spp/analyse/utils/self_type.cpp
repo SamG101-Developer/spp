@@ -38,7 +38,7 @@ auto spp::analyse::utils::self_type::SubstituteSelf(
   BindSelf(bindings, *self, scope);
   auto out = type_resolution::ReadType(type, ExprSubst::In(scope, std::move(bindings)));
   if (not sm.has_value() or not meta.has_value()) { return out; }
-  out->Stage7_AnalyseSemantics(*sm, *meta);
+  out->Analyse(*sm, *meta);
   return out;
 }
 

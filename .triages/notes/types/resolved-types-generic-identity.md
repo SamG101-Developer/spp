@@ -1,8 +1,11 @@
 ---
 name: resolved-types-generic-identity
 description: "Since 2026-09-14 generics resolve by identity (stamps + Scope::Canon, ParamId/BindsParamId, instances keyed in the template's Instances map), not by spelling; the rules that each broke std when violated"
-updated: 2026-09-15
+updated: 2026-12-30
 ---
+
+**Checked 2026-12-30:** stages 3 to 6, `Canon`, `StampWrittenParts` and `OnInstantiationMissing` are gone. What follows is the history, in the names
+of the time ([[stage-names]]).
 
 The "resolved types" rewrite (2026-09-14, builds 88-122) replaced name-based generic resolution. Before it, a type
 was an AST re-resolved by spelling in whatever scope read it, so a caller's `T` read inside a callee instance whose own

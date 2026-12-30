@@ -66,7 +66,7 @@ auto spp::asts::LocalVariableDestructureTupleAst::ToString() const -> Str {
   return _PatternString();
 }
 
-auto spp::asts::LocalVariableDestructureTupleAst::Stage7_AnalyseSemantics(
+auto spp::asts::LocalVariableDestructureTupleAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // A tuple, whose length is its number of type arguments.
@@ -83,7 +83,7 @@ auto spp::asts::LocalVariableDestructureTupleAst::Stage7_AnalyseSemantics(
     .MakeRest = [](Vec<Unique<ExpressionAst>> &&elems) -> Unique<ExpressionAst> {
       return MakeUnique<TupleLiteralAst>(nullptr, std::move(elems), nullptr);
     }};
-  destructure_utils::DestructureSequenceStage7(
+  destructure_utils::AnalyseDestructureSequence(
     *this, Elems, shape, sm, meta);
 }
 

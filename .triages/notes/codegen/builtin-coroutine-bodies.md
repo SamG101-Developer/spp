@@ -8,7 +8,7 @@ A builtin coroutine (`!intrinsic` on a `cor`, e.g. `Arr::iter_mov` in `fn_impls:
 at codegen out of mock `GenExpressionAst`s wrapping a `LazyExpr` (`fn_impls::YieldWith`). Two things the analysed path does for a written
 `gen` do not happen for these:
 
-- **Nothing records what the frame owns.** `BodyFacts::Leaving` is filled at Stage8, which a mock `gen` never sees, so
+- **Nothing records what the frame owns.** `BodyFacts::Leaving` is filled at the memory check, which a mock `gen` never sees, so
   its destroy block was empty and a loop left part-way leaked every element not yet yielded. Give it as
   `YieldWith`'s `owned`: the owner (`SELF_VAR`) with the parts already
   moved out as `Moved` paths (an array's parts are named `"0"`, `"1"`, ... by `GetAllParts`). `EmitSuspendDestroy` then

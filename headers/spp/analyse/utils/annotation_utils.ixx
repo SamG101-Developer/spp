@@ -59,7 +59,7 @@ SPP_EXP_CLS enum class spp::analyse::utils::annotation_utils::BuiltinAnnotation 
   kConv, ///< The function has a special convention, or a class has a layout.
   kZeroType, ///< A type is not instantiable, and any usage of it is a value.
   kMustUse, ///< A type cannot be discarded automatically (Opt, Res).
-  kExtends, ///< Empty "sup" blocks over a class, made in stage 1 (markers).
+  kExtends, ///< Empty "sup" blocks over a class, made in pre-processing (markers).
   kThreadHazard, ///< A type cannot be used safely across threads (Rc).
   kSmartPointer, ///< A type is a smart pointer, and therefore has extra logic.
   kTest, ///< A function is a unit test, and will be in the "tst" directory.

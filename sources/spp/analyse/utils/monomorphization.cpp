@@ -433,7 +433,7 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
     for (auto const &param : new_fn_proto.FnParamGroup->Params) {
       if (param.get() == self_param) {
         const auto substituted_self = AstCloneShared(pinned_self);
-        substituted_self->Stage7_AnalyseSemantics(tm, meta);
+        substituted_self->Analyse(tm, meta);
         param->Type.ResolveAs(substituted_self);
         if (auto *const sym = symbol_of(*param->ExtractName()); sym != nullptr) {
           sym->Type = substituted_self->WithConvention(AstClone(self_param->Conv));
@@ -455,7 +455,7 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
     // forwarding its own pack leaves it open, an open tuple.
     if (p == variadic_param and given_pack.has_value()) {
       auto pack_type = asts::generate::common_types::TupleType(p->PosStart(), Vec(given_pack->Elems));
-      pack_type->Stage7_AnalyseSemantics(tm, meta);
+      pack_type->Analyse(tm, meta);
       sym->Type = std::move(pack_type);
       if (sym->Pack.has_value()) { sym->Pack->Open = given_pack->Open; }
     }
@@ -475,7 +475,7 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
         continue;
       }
       auto fn_type = type_resolution::ReadType(*c, ExprSubst::In(*new_fn_scope));
-      fn_type->Stage7_AnalyseSemantics(tm, meta);
+      fn_type->Analyse(tm, meta);
 
       // Through an alias, as the name of what it resolves to
       // ("TypeRef" never answers with an alias).
@@ -516,7 +516,7 @@ auto spp::analyse::utils::monomorphization::ExpandClosedPack(
     auto var = MakeUnique<LocalVariableSingleIdentifierAst>(nullptr, name, nullptr);
     auto param = MakeUnique<FunctionParameterRequiredAst>(
       std::move(var), nullptr, element->WithConvention(AstClone(conv)));
-    param->Stage7_AnalyseSemantics(ptm, meta);
+    param->Analyse(ptm, meta);
     pack->Pack->Elements.emplace_back(std::move(name));
     elements.emplace_back(std::move(param));
   }
@@ -732,7 +732,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
         const auto _clean_guard = asts::meta::CleanContextGuard(meta);
         meta.IgnoreAccessModifierViolations = true;
         meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
-        made->Stage7_AnalyseSemantics(sm, meta);
+        made->Analyse(sm, meta);
       }
       ref = TypeRef::Of(*made, scope);
       if (ref.Symbol != nullptr and ref.Symbol->IsBindTarget()) { true_val_sym = ref.Symbol; }
@@ -906,17 +906,19 @@ auto spp::analyse::utils::monomorphization::AnalyseSubstitutedType(
   const auto _meta_guard = MetaGuard(meta);
   meta.IgnoreAccessModifierViolations = meta.IgnoreAccessModifierViolations or ignore_access;
   meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
-  type.Stage7_AnalyseSemantics(tm, meta);
+  type.Analyse(tm, meta);
 }
 
 auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
   Scope const &scope, ScopeManager &tm, CompilerMetaData &meta,
   Opt<TypeAst const&> self_type, const bool is_cls,
   scopes::GenericSubst const &class_args) -> void {
-  // "Self" is parameter 0, bound beside the class's own: "self: Self" in "sup [cmp w: U32] SizedInteger[w,
-  // false]" is "SizedInteger[w, false]", then "SizedInteger[64_u32, false]"; "Vec[Self]" in "Node[S32]" is
-  // "Vec[Node[S32]]". The template resolves its own in stage 7, so a copy taken earlier - a comp expression in a
-  // signature - still holds the bare "Self", which means nothing outside it.
+  // "Self" is parameter 0, bound beside the class's own: "self: Self" in "sup
+  // [cmp w: U32] SizedInteger[w, false]" is "SizedInteger[w, false]", then
+  // "SizedInteger[64_u32, false]"; "Vec[Self]" in "Node[S32]" is
+  // "Vec[Node[S32]]". The template resolves its own in analysis, so a copy
+  // taken earlier - a comp expression in a signature - still holds the bare
+  // "Self", which means nothing outside it.
 
   // A class's types are read through its own scope's bindings, so only anything else needs these.
   auto bindings = class_args;
@@ -927,7 +929,7 @@ auto spp::analyse::utils::monomorphization::ReadVarSymbolTypes(
   // their type assigned from the (analysed) class's field's
   // type asts. Ignore variable symbols from "cmp" generics.
   // A class's attributes are typed by the attribute pass
-  // ("ClassAttributeAst::Stage7"), which
+  // ("ClassAttributeAst::Analyse"), which
   // analyses the clone's own attribute and gives the symbol its
   // type: reading them here as well would be thrown away.
   for (auto const &scoped_sym : scope.GetAllVarSymbols(true)) {
@@ -1161,7 +1163,7 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
       meta.IgnoreAccessModifierViolations = true;
       meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
       meta.TypeAnalysisTypeScope = nullptr;
-      name.GnArgGroup->Stage7_AnalyseSemantics(tm, meta);
+      name.GnArgGroup->Analyse(tm, meta);
       return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), id, tm, meta);
     }
   }
@@ -1195,7 +1197,7 @@ auto spp::analyse::utils::monomorphization::AliasTargetOf(
   if (spelled == nullptr) {
     Ice(*alias.Name, *sm.CurrentScope, "an instance of a generic alias has no target");
   }
-  spelled->Stage7_AnalyseSemantics(sm, meta);
+  spelled->Analyse(sm, meta);
   return spelled;
 }
 
@@ -1405,11 +1407,15 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
   auto new_sup_scope = CopyTemplateScope(old_sup_scope, 2uz, false);
   auto *const new_sup_scope_ptr = new_sup_scope.get();
 
-  // A "cmp" on a generic "sup" block mangles to "<module>::<sup header>::<name>", the header as the block writes it
-  // ("MangleCmpName"), so the block's generic arguments never reach the name, and one written constant is one global
-  // however many instantiations name it. The copy above therefore has to be undone for the llvm record specifically, or stage 10 -
-  // which only ever walks the template - would give storage to a symbol that "Atom[Bool]::mo_release" never resolves
-  // to. Point both symbols at the one record, so the global emitted for the template is the one an instantiation loads.
+  // A "cmp" on a generic "sup" block mangles to "<module>::<sup
+  // header>::<name>", the header as the block writes it ("MangleCmpName"), so
+  // the block's generic arguments never reach the name, and one written
+  // constant is one global however many instantiations name it. The copy above
+  // therefore has to be undone for the llvm record specifically, or pre-codegen
+  // - which only ever walks the template - would give storage to a symbol that
+  // "Atom[Bool]::mo_release" never resolves to. Point both symbols at the one
+  // record, so the global emitted for the template is the one an instantiation
+  // loads.
   for (auto const &scoped_sym : new_sup_scope_ptr->GetAllVarSymbols(true)) {
     if (const auto old_sym = old_sup_scope.FindVarSymbol(FromPtr(scoped_sym->Name.get()), true); old_sym != nullptr) {
       scoped_sym->LlvmInfo = old_sym->LlvmInfo;

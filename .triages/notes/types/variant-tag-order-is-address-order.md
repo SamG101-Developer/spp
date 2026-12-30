@@ -18,7 +18,7 @@ stays TOTAL (else `S32 or Str` != `Str or S32`, the bug the earlier generic work
 could sort two ways and split into two identities; and it reads `Alias->Resolved`, null while keying an alias.
 
 **One order (N14.8, 2026-11-04):** the identity's is now the only member order. A written variant is normalised from
-its identity (`TypeIdentifierAst::Stage7`), and `Scope::TypeAstOf` no longer re-sorts by `FqName()`
+its identity (`TypeIdentifierAst::Analyse`), and `Scope::TypeAstOf` no longer re-sorts by `FqName()`
 (`OrderVariantMembers` removed), so a written variant, one spelled from an identity and the tags agree. Before, ASTs
 were in qualified-name order and tags in `StableKeyLess` order, which differ across modules ("a::Zed or b::Apple"):
 a pattern two levels deep read the wrong member (open-bugs #56).

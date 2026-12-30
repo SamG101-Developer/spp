@@ -20,6 +20,6 @@ which is the memory compression the CI load probe saw (see [[runner-concurrency-
 vcs}`, `src/main.spp` a trivial program, `vcs/std` checked out at each revision, `rm -rf out` and `spp build -m rel
 --skip-vcs --emit-stats` per run). The planned fix is incremental compilation: analyse std once and reuse it. gtest
 runs one process per test (gtest-parallel), so an in-process cache does nothing for the suite and an on-disk one would
-skip only stages 1-5 (~12%); the plan is a fork server that analyses std once and forks a child per test
+skip only what comes before analysis (~12%, measured with the stages of 2026-11); the plan is a fork server that analyses std once and forks a child per test
 (`docs_open/incremental-compilation.md`, "The test suite"). Analysing only the modules a program reaches is the other
 lever.

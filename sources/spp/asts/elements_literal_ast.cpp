@@ -28,15 +28,15 @@ SPP_MOD_BEGIN
 spp::asts::ElementsLiteralAst::ElementsLiteralAst() = default;
 spp::asts::ElementsLiteralAst::~ElementsLiteralAst() = default;
 
-auto spp::asts::ElementsLiteralAst::Stage8_CheckMemory(
+auto spp::asts::ElementsLiteralAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   using namespace spp::analyse::utils;
   const auto _build = memory_state::ValueBuild(*sm.CurrentScope);
 
   // An empty tuple spread has no element to be evaluated by.
-  Ast::Stage8_CheckMemory(sm, meta);
+  Ast::CheckMemory(sm, meta);
   for (auto *const elem : Elements()) {
-    elem->Stage8_CheckMemory(sm, meta);
+    elem->CheckMemory(sm, meta);
     mem_utils::MoveIntoBuild(*elem, *elem, sm, meta);
     mem_utils::PassLoans(*elem, sm, meta);
   }
@@ -64,7 +64,7 @@ auto spp::asts::ElementsLiteralAst::_BuildArrayType(
   // has no symbol until then.
   auto type = generate::common_types::ArrayType(
     PosStart(), AstClone(&elem_type), std::move(size));
-  type->Stage7_AnalyseSemantics(sm, meta);
+  type->Analyse(sm, meta);
   return type;
 }
 

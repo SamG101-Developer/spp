@@ -4,7 +4,7 @@ description: "What a value borrows is held by the value while it is worked out (
 updated: 2026-12-27
 ---
 
-The value of a `let`, an assignment, a `ret` or an `exit` is a `memory_state::HeldValue` while stage 8 checks it
+The value of a `let`, an assignment, a `ret` or an `exit` is a `memory_state::HeldValue` while the memory check is on it
 (`CompilerMetaData::Value`). Everything it borrows is lent to `Value->Holder`: a call's pins, captures, a `res`, an
 `await`, and what a named holder moved or copied into it held (`mem_utils::PassLoans`).
 

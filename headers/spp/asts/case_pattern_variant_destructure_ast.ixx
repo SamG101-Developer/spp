@@ -42,11 +42,11 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAst : CasePatternVari
   SPP_ATTR_NODISCARD auto BindsByMove() const -> bool override;
 
   /// Lower the pattern to a "let" over the case condition.
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Run the mapped "let" over the case condition, introducing the
   /// bindings. It matches ("true").
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Resolve the mapped "let". It matches ("true").
   auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;

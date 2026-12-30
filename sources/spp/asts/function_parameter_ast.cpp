@@ -57,7 +57,7 @@ spp::asts::FunctionParameterAst::FunctionParameterAst(
 
 spp::asts::FunctionParameterAst::~FunctionParameterAst() = default;
 
-auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
+auto spp::asts::FunctionParameterAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the type. "Self" is kept, and substituted per
   // call.
@@ -88,7 +88,7 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
       element = hidden->WithConvention(AstClone(type->GetConvention()));
     }
     var_type = generate::common_types::TupleType(type->PosStart(), {element});
-    var_type->Stage7_AnalyseSemantics(sm, meta);
+    var_type->Analyse(sm, meta);
   }
 
   // Create the variable for the parameter (use temp copies
@@ -96,7 +96,7 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   const auto ast = MakeUnique<LetStatementUninitializedAst>(
     nullptr, std::move(Var), nullptr, var_type);
   ast->DeclaresParameter = true;
-  ast->Stage7_AnalyseSemantics(sm, meta);
+  ast->Analyse(sm, meta);
   Var = std::move(ast->Var);
 
   // A parameter is declared by the signature, not by a "let"
@@ -116,7 +116,7 @@ auto spp::asts::FunctionParameterAst::Stage7_AnalyseSemantics(
   if (To<FunctionParameterVariadicAst>() != nullptr) { sym->Pack = analyse::scopes::PackInfo{.Element = type}; }
 }
 
-auto spp::asts::FunctionParameterAst::Stage8_CheckMemory(
+auto spp::asts::FunctionParameterAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   // The argument gives it its value.

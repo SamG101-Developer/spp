@@ -89,7 +89,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::PosEnd() const -> std::size_t {
 }
 
 auto spp::asts::ArrayLiteralRepeatedElementAst::Clone() const -> Unique<Ast> {
-  // Clone all the members of the ast, and the array type stage 7 made.
+  // Clone all the members of the ast, and the array type analysis made.
   auto ast = MakeUnique<ArrayLiteralRepeatedElementAst>(
     AstClone(TokL),
     AstClone(Elem),
@@ -111,7 +111,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
+auto spp::asts::ArrayLiteralRepeatedElementAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -120,7 +120,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
   {
     const auto _meta_guard = MetaGuard(meta);
     meta.AssignmentTargetType = _ArraySlotType(sm, meta);
-    Elem->Stage7_AnalyseSemantics(sm, meta);
+    Elem->Analyse(sm, meta);
   }
   common_errors::RequirePrimary(*Elem, sm);
   const auto elem_type = Elem->InferType(sm, meta);
@@ -139,7 +139,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
 
   // A literal size is the array's size as it is.
   if (Size.Written->To<LiteralAst>() != nullptr) {
-    Size.Written->Stage7_AnalyseSemantics(sm, meta);
+    Size.Written->Analyse(sm, meta);
     _SettleSize(*elem_type, AstClone(Size.Written), sm, meta);
     return;
   }
@@ -155,7 +155,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage7_AnalyseSemantics(
     const auto _meta_guard = MetaGuard(meta);
     meta.ReturnTypeOverloadResolverType = nullptr;
     meta.ClearAssignmentTarget();
-    Size.Written->Stage7_AnalyseSemantics(sm, meta);
+    Size.Written->Analyse(sm, meta);
   }
   common_errors::RequirePrimary(*Size.Written, sm);
 
@@ -193,23 +193,23 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::_SettleSize(
   Size.Settle(_Type->LastTypePart()->GnArgGroup->GetCompArgs().front()->CompVal.Get());
 }
 
-auto spp::asts::ArrayLiteralRepeatedElementAst::Stage8_CheckMemory(
+auto spp::asts::ArrayLiteralRepeatedElementAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  ElementsLiteralAst::Stage8_CheckMemory(sm, meta);
+  ElementsLiteralAst::CheckMemory(sm, meta);
 
   // The size is checked in its own scope, like any analysed
   // expression; it is a comp-time value, so it is only read, never
   // moved.
   if (Size.Written->To<LiteralAst>() != nullptr) { return; }
   const auto _scope_guard = sm.Enter(*this);
-  Size.Written->Stage8_CheckMemory(sm, meta);
+  Size.Written->CheckMemory(sm, meta);
   mem_utils::ValidateSymbolMemory(
     *Size.Written, *TokSemicolon, sm, meta, {.MarkMoves = false});
 }
 
-auto spp::asts::ArrayLiteralRepeatedElementAst::Stage11_CodeGen(
+auto spp::asts::ArrayLiteralRepeatedElementAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
 
@@ -218,7 +218,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::Stage11_CodeGen(
   // repeated into every slot. The array lowers to the llvm "[T x n]" type.
   const auto n = Size.Get()->As<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   const auto llvm_elem = codegen::CoerceToSlot(
-    Elem->Stage11_CodeGen(sm, meta, ctx), InferTypeRef(sm, meta).Symbol->TypeArgRef("T"),
+    Elem->CodeGen(sm, meta, ctx), InferTypeRef(sm, meta).Symbol->TypeArgRef("T"),
     Elem->InferTypeRef(sm, meta), sm, "array.repeated.elem", ctx);
   SPP_ASSERT(llvm_elem != nullptr);
   const auto llvm_arr_ty = llvm::ArrayType::get(llvm_elem->getType(), n);
@@ -301,7 +301,7 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::QueryCompTime(
   Elem->QueryCompTime(sm, meta);
   SPP_ASSERT(meta.CompTimeResult != nullptr);
 
-  // Wrap the compile-time array value. It keeps the type stage 7 settled on.
+  // Wrap the compile-time array value. It keeps the type analysis settled on.
   auto result = MakeUnique<ArrayLiteralRepeatedElementAst>(
     nullptr, std::move(meta.CompTimeResult), nullptr, AstClone(Size.Get()), nullptr);
   result->_Type = _Type;

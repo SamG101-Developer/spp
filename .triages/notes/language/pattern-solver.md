@@ -11,6 +11,6 @@ destructures; moving them onto the plan (P5) was deferred by the maintainer - a 
 
 **Why:** the gtest suite only builds and verifies IR, never runs it - dropping nested tag checks passed 1460 tests.
 **How to apply:** after touching pattern codegen, run `tests/codegen/check-case-patterns.sh` (runtime matching) and
-`spp test --all-libs` in a project copy; take the subject's type from stage 7 (`_SubjectType`), as narrowing can make
+`spp test --all-libs` in a project copy; take the subject's type from analysis (`_SubjectType`), as narrowing can make
 `self` infer as `Pass[T]` at codegen. A call codegens a clone of its receiver (`InjectReceiver`), so a lowering's
 `Clone` must share its analysed lowered form, not deep-copy it (B5, fixed in `?`). Plan and bug list: `.triages/docs_closed/pattern-solver-plan.md`. See `case-pattern-subject-bugs`.

@@ -49,9 +49,9 @@ a `&View[T]`). Forwarding comes last, so it never displaces a match, as in the a
 5. `_CheckCompArgTypes`, `_CheckTypeArgConstraints` and `_CheckCompArgConstraints`. The last two call the exported
    per-parameter checks: `CheckTypeArgConstraint`, whose core is `type_compare::UnmetConstraint`, and
    `CheckCompArgConstraint`, which folds each atom. A closed default is checked the same way where it is declared
-   (`GenericParameterAst::Stage7`).
+   (`GenericParameterAst::Analyse`).
 
-Re-reading a comp value while `U32`'s own alias is resolving (stage 4) crashed, which is why entries are read once.
+Re-reading a comp value while `U32`'s own alias is resolving crashed, which is why entries are read once.
 
 **Results** stay on the solver (a separate `Solution` type was dropped, I5.6):
 - `SolvedArgsId()`: the instance's identity;
@@ -73,7 +73,7 @@ Re-reading a comp value while `U32`'s own alias is resolving (stage 4) crashed, 
   limbs", E26). Same family as the shared-FqName trap in [[spp-method-as-value-gap]].
 - **Comp values that aren't literals** are only read once sups are attached (`kAttachSupScopes`). Literals are read from
   `kLoadSupScopes`, so signature and attribute types infer too.
-- **Instantiating a function before the template's own stage 7** (a comp expression `n + 1_uz` in a signature is checked
+- **Instantiating a function before the template's own analysis** (a comp expression `n + 1_uz` in a signature is checked
   with the signature) cloned `self: Self` unresolved, which led to `uadd[Self]` and E26 in intrinsics.
   `CreateGnFnScope` now resolves `Self` once, from the instance root, and substitutes it through the subtree
   (`ReadVarSymbolTypes(..., self_type)`). Calling `FindEnclosingSelfType` per subtree scope segfaulted.
@@ -90,7 +90,7 @@ generic class with no arguments (`let A(..) = x`) infers from the value since 20
 **Defaults (2026-09-29).**
 - A call default feeds inference only when its type is fully concrete. After solving, it is remade from the
   instantiation's own parameter, with the whole solution applied.
-- A comp default is translated from `GenericParameterAst::CompDefault`, which stays as written (stage 7 analyses a
+- A comp default is translated from `GenericParameterAst::CompDefault`, which stays as written (analysis analyses a
   copy). It is folded when closed, and `_CrossSubstitute` re-derives it once all its names are bound.
-- `GenericParameterAst::Stage7` folds a closed comp default to prove it constant, and skips one that names a comp param
+- `GenericParameterAst::Analyse` folds a closed comp default to prove it constant, and skips one that names a comp param
   (`IsClosedCompId`). This was `GenericParameterGroupAst::Stage9` before the Stage 9 walk went (N7.11, 2026-10-26).

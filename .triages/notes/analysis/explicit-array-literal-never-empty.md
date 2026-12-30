@@ -4,7 +4,7 @@ description: "An ArrayLiteralExplicitElementsAst always has at least one element
 updated: 2026-12-12
 ---
 
-`ArrayLiteralExplicitElementsAst::Stage7_AnalyseSemantics` and `_BuildType` read `Elems[0]` with no empty check, and
+`ArrayLiteralExplicitElementsAst::Analyse` and `_BuildType` read `Elems[0]` with no empty check, and
 that is safe (checked 2026-12-12). Every way one is built has at least one element:
 - the parser (`ParseLiteralArrayExplicitElements`) is `PARSE_ONE_OR_MORE`;
 - a destructure's bound rest (`..b`, `local_variable_destructure_array_ast.cpp` `MakeRest`) that would bind nothing is

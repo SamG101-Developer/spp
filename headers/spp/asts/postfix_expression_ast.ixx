@@ -55,11 +55,11 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionAst final : ExpressionAst {
   /// it had been written.
   auto InferReceiverAs(Shared<TypeAst> type) -> void;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -82,7 +82,7 @@ private:
   /// "Lhs", when it is itself a field read ("x.a" in "x.a.b").
   SPP_ATTR_NODISCARD auto _InnerFieldRead() const -> PostfixExpressionAst*;
 
-  /// Stage 8 for the field read ending a chain ("mk().a.b"): a chain
+  /// The memory check of the field read ending a chain ("mk().a.b"): a chain
   /// starting at a temporary drops the rest of it as the statement ends,
   /// less what is moved out ("BodyFacts::ReceiverRests", on the first).
   auto _TakeFieldsOffTemporary(ScopeManager &sm, CompilerMetaData &meta) -> void;

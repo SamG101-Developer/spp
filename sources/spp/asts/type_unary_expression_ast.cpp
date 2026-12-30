@@ -84,7 +84,7 @@ auto spp::asts::TypeUnaryExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::TypeUnaryExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::TypeUnaryExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Analyse the RHS type.
@@ -93,10 +93,10 @@ auto spp::asts::TypeUnaryExpressionAst::Stage7_AnalyseSemantics(
       *_AnalysisScope(sm, meta), *op_ns->Ns)->LinkedScope;
     const auto _meta_guard = MetaGuard(meta);
     meta.TypeAnalysisTypeScope = type_scope;
-    Rhs->Stage7_AnalyseSemantics(sm, meta);
+    Rhs->Analyse(sm, meta);
   }
   else {
-    Rhs->Stage7_AnalyseSemantics(sm, meta);
+    Rhs->Analyse(sm, meta);
   }
 }
 

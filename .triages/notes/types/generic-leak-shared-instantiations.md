@@ -16,7 +16,7 @@ instantiation like `Str[A=GlobalAlloc]` has **one scope shared by the whole prog
 stranded there. `Scope::GetGns` then walks ancestors and offers it as a `SupGns` argument.
 
 **Why: an argument outranks inference** (`GenericBindingSet::FromNamedArgs` seeds first; `InferGnArgs` skips names
-already bound). So a callee's own `U` never gets inferred, `SubstituteGenerics` leaves it, and Stage 7 raises E26
+already bound). So a callee's own `U` never gets inferred, `SubstituteGenerics` leaves it, and analysis raises E26
 at a meaningless position.
 
 **How to apply:** fixed 2026-08-28 by skipping the *type* sweep when no generic argument names an open generic

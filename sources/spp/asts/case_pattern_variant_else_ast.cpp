@@ -44,7 +44,7 @@ auto spp::asts::CasePatternVariantElseAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::CasePatternVariantElseAst::Stage11_CodeGen(
+auto spp::asts::CasePatternVariantElseAst::CodeGen(
   ScopeManager &, CompilerMetaData &, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // The "else" pattern always matches, so return "true".
   // However, should a previous branch match before this one

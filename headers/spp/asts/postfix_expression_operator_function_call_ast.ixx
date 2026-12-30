@@ -58,11 +58,11 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
 
   SPP_ATTR_NODISCARD auto OnceFrame(CompilerMetaData const &meta) const -> IdentifierAst const* override;
 
-  auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto Analyse(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
+  auto CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
@@ -115,8 +115,9 @@ private:
   /// names, as each call reads it. Gives the temporaries, in order. They last as long as an ordinary call's.
   auto _HoistFoldArgs(ScopeManager &sm, CompilerMetaData &meta) -> Vec<Shared<LetStatementInitializedAst>>;
 
-  /// Stage 7 of a fold ("f(xs).."): lowered to the tuple of one call per element, over one callee, a method's receiver
-  /// evaluated once, before "temps" ("_HoistFoldArgs"). "args" is what each call copies, not analysed.
+  /// Analysis of a fold ("f(xs).."): lowered to the tuple of one call per
+  /// element, over one callee, a method's receiver evaluated once, before
+  /// "temps" ("_HoistFoldArgs"). "args" is what each call copies, not analysed.
   auto _AnalyseFold(
     FunctionCallArgumentGroupAst const &args, Vec<Shared<LetStatementInitializedAst>> &&temps, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
@@ -127,7 +128,7 @@ private:
     FunctionCallArgumentGroupAst const &args, ExpressionAst const &callee, ScopeManager &sm, CompilerMetaData &meta,
     Vec<WholePack> &whole, bool &open) -> Vec<Unique<ExpressionAst>>;
 
-  /// Stage 7 for an indirect callee (a closure or function value), called through its function type "indirect":
+  /// Analysis of an indirect callee (a closure or function value), called through its function type "indirect":
   /// how the call holds it ("ResolvedCall::Indirect"), and that a "FunMov" is not taken out of a borrow.
   auto _ResolveIndirect(TypeAst const &indirect, ScopeManager &sm, CompilerMetaData &meta) -> void;
 

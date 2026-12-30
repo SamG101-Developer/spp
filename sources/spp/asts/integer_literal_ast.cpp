@@ -83,7 +83,7 @@ auto spp::asts::IntegerLiteralAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::IntegerLiteralAst::Stage7_AnalyseSemantics(
+auto spp::asts::IntegerLiteralAst::Analyse(
   ScopeManager &, CompilerMetaData &) -> void {
   // Check the written value is one the type can hold.
   Type = TypeOrDefault();
@@ -150,7 +150,7 @@ auto spp::asts::IntegerLiteralAst::FromApVal(
   return MakeUnique<IntegerLiteralAst>(std::move(sign_tok), std::move(val_tok), Str(type), nullptr);
 }
 
-auto spp::asts::IntegerLiteralAst::Stage11_CodeGen(
+auto spp::asts::IntegerLiteralAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* {
   // The literal's type, lowered on first use if no class prototype has been yet ("LlvmTypeOfSymbol").
   const auto llvm_type = codegen::GetLlvmTypeOf(InferTypeRef(sm, meta).WithoutConvention(), ctx);

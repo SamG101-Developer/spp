@@ -1,10 +1,10 @@
 ---
 name: analysed-operand-is-shared
-description: "OperandRefAst holds an analysed expression so a lowering can refer to it: Stage 7 is a no-op, a clone shares it, To<T>() looks through it"
+description: "OperandRefAst holds an analysed expression so a lowering can refer to it: analysis is a no-op, a clone shares it, To<T>() looks through it"
 updated: 2026-12-25
 ---
 
-`OperandRefAst` holds a `Shared<ExpressionAst>` that is analysed already. Its Stage 7 does nothing; every other stage
+`OperandRefAst` holds a `Shared<ExpressionAst>` that is analysed already. Its analysis does nothing; every other stage
 and query goes to the operand. `PostfixExpressionAst` and `UnaryExpressionAst` wrap their operand in one right after
 analysing it, so a lowering that clones the operand (`MapToMethodCall`, `BuildFwdCall`, `InjectReceiver`) shares it
 rather than copying the tree. A generic comp argument's value is held the same way
@@ -25,4 +25,4 @@ call and took 11 GB; a `$receiver` stand-in thinned the copy until references re
 
 **How to apply:** a lowering over an operand that is analysed holds it by reference, never by a fresh analysis of a
 clone. Nothing turns a second analysis away: the "analysed twice" internal errors that found the callers were deleted
-once a full CI run hit none. To look for a new one, raise it again where Stage 7 finds its own result already set.
+once a full CI run hit none. To look for a new one, raise it again where analysis finds its own result already set.

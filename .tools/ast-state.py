@@ -13,9 +13,9 @@ from pathlib import Path
 HEADERS = Path("headers/spp/asts")
 LIST = Path(".tools/ast-state.txt")
 CODES = {
-    "M": "memory facts (Stage 8)",
-    "T": "settled types and resolution (Stage 7)",
-    "S": "symbols found or declared (Stage 7)",
+    "M": "memory facts (the memory check)",
+    "T": "settled types and resolution (analysis)",
+    "S": "symbols found or declared (analysis)",
     "L": "lowered trees and flags about them",
     "X": "scopes",
     "G": "guards: has this run yet",

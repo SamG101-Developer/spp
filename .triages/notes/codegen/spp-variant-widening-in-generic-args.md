@@ -20,7 +20,7 @@ about lowering types rather than about converting values into one):
   widening the ones whose type changed. Each side maps its own declaration index through its own `FieldIndexMap`. It
   gives up (answering null, leaving the caller with what it had) rather than ever storing a value whose lowered type is
   not the field's.
-- `ObjectInitializerAst::Stage11` coerces each argument into its attribute's type. Every other by-value position did;
+- `ObjectInitializerAst::CodeGen` coerces each argument into its attribute's type. Every other by-value position did;
   this one stored straight into the field.
 
 **Do not** restrict the top-level coercion to variant targets only "for symmetry" - an early attempt engaged it for a
@@ -31,7 +31,7 @@ pointer was wanted, producing invalid ir in `string_view.spp`, `single.spp` and 
 has a `Some[U]` where the constraint wants an `Opt[U]`. A closure reached through a generic is called by the signature
 its constraint promised (`sym->IndirectFnType`), while the function it points at was compiled with its own - so the
 call read back a value that was never written and the chain quietly answered the `unwrap_or` default. The closure-call
-path in `PostfixExpressionOperatorFunctionCallAst::Stage11` now takes the return type from the lhs's *concrete*
+path in `PostfixExpressionOperatorFunctionCallAst::CodeGen` now takes the return type from the lhs's *concrete*
 functional type (`FindFnSup(..)`'s `Out` argument, not `IndirectFnType`), calls through that, and widens the
 result to what the call site expects. `std::net`'s socket timeouts are back to the `and_then` chain. Test:
 `regression::tst::codegen::test_a_closure_returning_an_alternative_widens_into_the_variant_asked_for`.

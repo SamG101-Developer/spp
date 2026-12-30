@@ -95,7 +95,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::ToString() const -> Str 
   return (Type != nullptr ? Type->ToString() : Str()) + _PatternString();
 }
 
-auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
+auto spp::asts::CasePatternVariantDestructureObjectAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -141,7 +141,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage7_AnalyseSemantics(
   _AnalyseDestructure(*mapped_cond, sm, meta);
 }
 
-auto spp::asts::CasePatternVariantDestructureObjectAst::Stage8_CheckMemory(
+auto spp::asts::CasePatternVariantDestructureObjectAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -149,7 +149,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage8_CheckMemory(
   // bindings (which may reuse its name: "is Some(val)"
   // on "val").
   _DeclareFlowSymbol(sm, meta);
-  Ast::Stage8_CheckMemory(sm, meta);
+  Ast::CheckMemory(sm, meta);
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::_LiveCondSymbol(
@@ -161,7 +161,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::_LiveCondSymbol(
   return declared_in != nullptr ? declared_in->FindVarSymbol(FromPtr(subject.Name.get())) : nullptr;
 }
 
-auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
+auto spp::asts::CasePatternVariantDestructureObjectAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Whether the subject holds what this pattern names is the
   // "case"'s plan's to check ("pattern_solver::Solve"); this points the
@@ -194,13 +194,13 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
     _DeclareFlowSymbol(sm, meta);
   }
 
-  return CasePatternVariantDestructureAst::Stage11_CodeGen(sm, meta, ctx);
+  return CasePatternVariantDestructureAst::CodeGen(sm, meta, ctx);
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The narrowed subject holds the subject's comptime value: it
-  // was copied at stage 7, before the subject had one, and the
+  // was copied in analysis, before the subject had one, and the
   // bindings read through it.
   auto const &flow = meta.Facts->Narrowed.Of(*this);
   if (flow.Narrowed != nullptr and flow.Subject->ScopeDefinedIn != nullptr) {
@@ -227,7 +227,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::ConvToVar(
 auto spp::asts::CasePatternVariantDestructureObjectAst::_DeclareFlowSymbol(
   ScopeManager &sm, CompilerMetaData const &meta) const -> void {
   // Every walk declares the narrowed subject where the pattern
-  // is, as Stage 7 did: a binding of the same name after it
+  // is, as analysis did: a binding of the same name after it
   // replaced it in the table, and the bindings' own values read
   // it (cleaned by scope endings).
   auto const &flow = meta.Facts->Narrowed.Of(*this);

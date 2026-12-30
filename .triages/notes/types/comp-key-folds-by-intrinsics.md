@@ -7,7 +7,7 @@ updated: 2026-10-26
 Comp values are folded in two places, and both now run the same arithmetic:
 
 - **Keys** (`scopes::FoldCompValues`, called by `RawCompKey` and `RewriteCompId`) fold `A[1 + 2]` to the identity
-  `A[3]`. This runs from Stage 2 on, with no scope manager and no ASTs to resolve (`RewriteCompId` works on keys
+  `A[3]`. This runs from `DeclareNames` on, with no scope manager and no ASTs to resolve (`RewriteCompId` works on keys
   alone), so it can't resolve `1.add(2)`. It keeps only the key layer's own rules: types don't mix, an unsuffixed side
   takes the other side's type, a shift is typed by its value. Then it hands the operation to
   `comp_time_intrinsics::FoldBinaryOp`.

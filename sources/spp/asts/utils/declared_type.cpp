@@ -49,7 +49,7 @@ auto spp::asts::utils::DeclaredType::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // An instance made early reaches this before "Resolve".
   if (_Resolved == nullptr) { _Resolved = AstCloneShared(Written); }
-  _Resolved->Stage7_AnalyseSemantics(sm, meta);
+  _Resolved->Analyse(sm, meta);
 }
 
 auto spp::asts::utils::DeclaredType::Get() const -> Shared<TypeAst> const& {

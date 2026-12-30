@@ -45,7 +45,7 @@ SPP_EXP_CLS struct spp::asts::StringLiteralAst final : LiteralAst {
 
   /// Emit the decoded bytes as a global string, and the view over them as a
   /// constant global of its own, rather than rebuilding it at every use.
-  auto Stage11_CodeGen(
+  auto CodeGen(
     ScopeManager &sm, CompilerMetaData &meta,
     LlvmCtx &ctx) -> llvm::Value* override;
 

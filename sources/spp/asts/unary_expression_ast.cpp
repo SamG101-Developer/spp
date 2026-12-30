@@ -58,7 +58,7 @@ auto spp::asts::UnaryExpressionAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::UnaryExpressionAst::Stage7_AnalyseSemantics(
+auto spp::asts::UnaryExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -67,35 +67,35 @@ auto spp::asts::UnaryExpressionAst::Stage7_AnalyseSemantics(
   // reads it as written, and owns every analysis of it.
   if (Op->RebuildsOperand()) {
     const auto _meta_guard = MetaGuard(meta);
-    Op->Stage7_AnalyseSemantics(sm, meta);
+    Op->Analyse(sm, meta);
     return;
   }
 
   // Analyse the operator and right-hand-side expression.
-  Expr->Stage7_AnalyseSemantics(sm, meta);
+  Expr->Analyse(sm, meta);
   common_errors::RequirePrimary(*Expr, sm);
   OperandRefAst::Share(Expr);
   Op->Operand = Expr.get();
 
   const auto _meta_guard = MetaGuard(meta);
-  Op->Stage7_AnalyseSemantics(sm, meta);
+  Op->Analyse(sm, meta);
 }
 
-auto spp::asts::UnaryExpressionAst::Stage8_CheckMemory(
+auto spp::asts::UnaryExpressionAst::CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the memory of the right-hand-side, unless the operator
   // walks it itself, and update the meta context to track the rhs
   // part of this unary expression.
-  if (not Op->WalksOperand(meta)) { Expr->Stage8_CheckMemory(sm, meta); }
+  if (not Op->WalksOperand(meta)) { Expr->CheckMemory(sm, meta); }
   const auto _meta_guard = MetaGuard(meta);
-  Op->Stage8_CheckMemory(sm, meta);
+  Op->CheckMemory(sm, meta);
 }
 
-auto spp::asts::UnaryExpressionAst::Stage11_CodeGen(
+auto spp::asts::UnaryExpressionAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   // Generate the right-hand-side expression.
   const auto _meta_guard = MetaGuard(meta);
-  const auto lhs_val = Op->Stage11_CodeGen(sm, meta, ctx);
+  const auto lhs_val = Op->CodeGen(sm, meta, ctx);
   return lhs_val;
 }
 

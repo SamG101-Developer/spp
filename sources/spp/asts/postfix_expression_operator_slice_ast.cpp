@@ -86,7 +86,7 @@ auto spp::asts::PostfixExpressionOperatorSliceAst::ToString() const -> Str {
   SPP_STRING_END;
 }
 
-auto spp::asts::PostfixExpressionOperatorSliceAst::Stage7_AnalyseSemantics(
+auto spp::asts::PostfixExpressionOperatorSliceAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
