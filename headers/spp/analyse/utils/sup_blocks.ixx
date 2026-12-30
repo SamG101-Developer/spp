@@ -100,9 +100,12 @@ namespace spp::analyse::utils::sup_blocks {
   /// its name's head is read, so nothing else needs to be known yet.
   SPP_EXP_FUN auto FileBlocks(scopes::ScopeTree &tree) -> void;
 
-  /// A block's header ("SupPrototypeExtensionAst::_HeaderPart"), and asking for it.
+  /// A block's header ("SupPrototypeExtensionAst::_HeaderPart"), whether it, or that of the block a mock's is in, failed (in an
+  /// editor's compile, which goes on), and asking for it.
   SPP_EXP_FUN auto HeaderPartOf(
     Scope const &block) -> on_demand::DeclPart const&;
+  SPP_EXP_FUN auto HasFailed(
+    Scope const &block) -> bool;
   SPP_EXP_FUN auto AskHeader(
     Scope const &block, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 

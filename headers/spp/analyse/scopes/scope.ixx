@@ -206,9 +206,7 @@ public:
   /// reads go through), from when every "sup" block is known
   /// ("sup_attachment::StartReading") until the scope tree is
   /// destroyed: it attaches them first, or notes that they were read
-  /// half matched. What the sweep
-  /// leaves (a "$" mock, as almost none are read; a copy made later)
-  /// is attached when it is first read. It can run from the middle of
+  /// half matched. It can run from the middle of
   /// any analysis (keying a type, a lookup inside a qualified name),
   /// so it starts from a clean context of its own.
   inline static Func<void(Scope const &)> OnSupScopesRead;

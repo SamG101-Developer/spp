@@ -24,6 +24,11 @@ namespace spp::analyse::errors::diagnostic_sink {
   SPP_EXP_FUN auto Report(
     SemanticError const &error, Opt<Ast const&> member) -> void;
 
+  /// Run "check". An error stops an ordinary compile; an editor's keeps it
+  /// against "member" ("Report") and goes on. Answers whether there was none.
+  SPP_EXP_FUN auto Recover(
+    Opt<Ast const&> member, FuncRef<void()> check) -> bool;
+
   /// Whether this member has already failed, and so holds half an analysis that
   /// the stages after it must not read.
   SPP_EXP_FUN SPP_ATTR_NODISCARD auto IsPoisoned(

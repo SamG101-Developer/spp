@@ -1,11 +1,11 @@
 ---
 name: types-held-back-until-read
 description: "Before sup blocks are matched, a type holding a call, an object or an unread class constant is recorded by its identity and not made; its declaration puts itself off and is asked for; never make one early"
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 A value in a type can only be read once functions can be called, but signatures are resolved before then. Values are
-read from when every block is filed (`sup_blocks::AskHeaders`), just before the `sup` blocks are matched (`CompilerBoot::Stage5_5_AttachSupScopes`; it
+read from when every block is filed (`sup_blocks::AskHeaders`), at the end of stage 2 (`sup_attachment::StartReading`; it
 was stage 7 until M.6b, 2026-12-28): all a value needs from later stages is asked for (`on_demand::DeclPart`).
 A type whose identity holds such a value (`TypeKey::HasUnevaluated`: a call, an object, a class's constant not read yet)
 is **pending** (`comp_generics::IsPending`), and no instance of it is made:

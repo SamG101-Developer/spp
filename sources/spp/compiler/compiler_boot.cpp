@@ -162,25 +162,16 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
     [&](const auto i, auto &) {
       asts::AnnotationAst::ApplyAllIn(*_Modules[i], *sm.CurrentScope);
     });
-  bar.Finish();
-}
-
-/// [CHECKED]
-auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
-  utils::ProgressBar &bar, analyse::scopes::ScopeManager &sm) -> void {
-  // Attach all super scopes now. One pass over the whole scope tree rather than
-  // a walk over the modules, so there is no per-module progress to report, only
-  // the whole thing being done.
-  auto meta = asts::meta::CompilerMetaData();
-  meta.Depth = asts::meta::TypeDepth::kReread;
+  analyse::utils::type_resolution::StampPrecompiledTypes(sm);
 
   // Each block is filed under the class it is over, then its header worked out.
   // One naming a value is put off, and asked for again as it is matched: a value
   // can need any block, so none is worked out before every header has been.
+  auto meta = asts::meta::CompilerMetaData();
+  meta.Depth = asts::meta::TypeDepth::kReread;
   analyse::utils::sup_blocks::FileBlocks(sm.Tree());
   analyse::utils::sup_blocks::AskHeaders(sm, meta);
   analyse::utils::sup_attachment::StartReading(sm.Tree());
-  analyse::utils::sup_attachment::AttachAllSuperScopes(sm, meta);
   bar.Finish();
 }
 

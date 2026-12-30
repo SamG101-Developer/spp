@@ -55,6 +55,22 @@ auto spp::analyse::errors::diagnostic_sink::Report(
   if (member.has_value()) { Current().Poisoned.insert(ToPtr(member)); }
 }
 
+auto spp::analyse::errors::diagnostic_sink::Recover(
+  Opt<Ast const&> member, const FuncRef<void()> check) -> bool {
+  if (not IsEnabled()) {
+    check();
+    return true;
+  }
+  try {
+    check();
+    return true;
+  }
+  catch (SemanticError const &e) {
+    Report(e, member);
+    return false;
+  }
+}
+
 auto spp::analyse::errors::diagnostic_sink::IsPoisoned(
   Opt<Ast const&> member) -> bool {
   // Check if this member has been marked as poisoned.

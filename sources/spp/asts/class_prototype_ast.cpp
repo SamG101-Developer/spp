@@ -257,6 +257,9 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
   AskFields(sm, meta);
   if (not _HoldsNoSelfPart.HasBegun()) { AskHoldsNoSelf(sm, meta); }
 
+  // Its "sup" blocks, for the clashes between them.
+  if (not _ClsSymbol->IsMock()) { ignore = _Scope->GetDirectSupScopes(); }
+
   // Analyse semantics for the class body.
   const auto _scope_guard = sm.Enter(*this);
 

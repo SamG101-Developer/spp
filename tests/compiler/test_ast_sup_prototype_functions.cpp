@@ -319,3 +319,55 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     let n = b.go()
   }
 )");
+
+// Nothing here reads the types, so each declaration checks its own blocks.
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestSupBlocksNothingReads,
+  test_invalid_double_extension,
+  SppSuperimpositionDoubleExtensionError, R"(
+  cls A { }
+  cls B { }
+  sup A ext B { }
+  sup A ext B { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestSupBlocksNothingReads,
+  test_invalid_cyclic_extension,
+  SppSuperimpositionCyclicExtensionError, R"(
+  cls A { }
+  cls B { }
+  sup A ext B { }
+  sup B ext A { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestSupBlocksNothingReads,
+  test_invalid_duplicate_constant,
+  SppIdentifierDuplicateError, R"(
+  cls A { }
+  sup A { cmp n: U32 = 1_u32 }
+  sup A { cmp n: U32 = 2_u32 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestSupBlocksNothingReads,
+  test_invalid_clash_only_in_an_instance_a_header_names,
+  SppSuperimpositionDoubleExtensionError, R"(
+  cls P[T, U] { }
+  cls B { }
+  cls C { }
+  cls D[T] { }
+  sup [T] P[T, U32] ext B { }
+  sup [T] P[U32, T] ext B { }
+  sup C ext D[P[U32, U32]] { }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestSupBlocksNothingReads,
+  test_invalid_header_naming_a_bad_value_no_type_matches,
+  SppIdentifierUnknownError, R"(
+  cmp fun bad(a: U32) -> U32 { ret nope }
+  cls G[cmp n: U32] { }
+  sup G[bad(1_u32)] { }
+)");

@@ -34,29 +34,11 @@ namespace spp::asts {
 
 template <typename F>
 auto spp::asts::CheckMember(Ast &member, F &&check) -> bool {
-  using namespace spp::analyse::errors;
-  namespace sink = diagnostic_sink;
-  // Normal behaviour: run the member, an error stops execution,
-  // displays the error and terminates the compiler.
-  if (not sink::IsEnabled()) {
-    check(&member);
-    return true;
-  }
-
-  // A member that an earlier stage "poisoned" (via the "report"
-  // method) is not run again.
-  if (sink::IsPoisoned(member)) { return false; }
-
-  // Otherwise, try to run the check for the member, and if it
-  // raises an error, then report it to the sink.
-  try {
-    check(&member);
-    return true;
-  }
-  catch (SemanticError const &e) {
-    sink::Report(e, member);
-    return false;
-  }
+  // A member that an earlier one, or an earlier stage, "poisoned" (via the
+  // "report" method) is not run again.
+  namespace sink = spp::analyse::errors::diagnostic_sink;
+  if (sink::IsEnabled() and sink::IsPoisoned(member)) { return false; }
+  return sink::Recover(member, [&] { check(&member); });
 }
 
 SPP_MOD_BEGIN

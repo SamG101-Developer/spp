@@ -3,6 +3,7 @@ module;
 #include <spp/analyse/macros.hpp>
 
 module spp.analyse.utils.sup_blocks;
+import spp.analyse.errors.diagnostic_sink;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
@@ -234,6 +235,13 @@ auto spp::analyse::utils::sup_blocks::HeaderPartOf(
   return ext != nullptr ? ext->HeaderPart() : AstAs<SupPrototypeFunctionsAst>(block.AstNode)->HeaderPart();
 }
 
+auto spp::analyse::utils::sup_blocks::HasFailed(
+  Scope const &block) -> bool {
+  if (HeaderPartOf(block).HasFailed()) { return true; }
+  auto const *const outer = block.Parent;
+  return outer != nullptr and IsWrittenSupBlock(FromPtr(outer->AstNode)) and HeaderPartOf(*outer).HasFailed();
+}
+
 auto spp::analyse::utils::sup_blocks::AskHeader(
   Scope const &block, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (const auto ext = AstAs<SupPrototypeExtensionAst>(block.AstNode); ext != nullptr) { ext->AskHeader(sm, meta); }
@@ -244,7 +252,9 @@ auto spp::analyse::utils::sup_blocks::AskHeaders(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // By index, as a header can make instances, which are added to the tree.
   const auto ask = [&](auto const &self, Scope const &scope) -> void {
-    if (IsSupBlock(FromPtr(scope.AstNode))) { AskHeader(scope, sm, meta); }
+    // What is inside a block whose header failed has no "Self".
+    if (IsSupBlock(FromPtr(scope.AstNode)) and not errors::diagnostic_sink::Recover(
+      *scope.AstNode, [&] { AskHeader(scope, sm, meta); })) { return; }
     for (auto i = 0uz; i < scope.Children.size(); ++i) { self(self, *scope.Children[i]); }
   };
   ask(ask, *sm.GlobalScope());

@@ -62,16 +62,10 @@ namespace spp::analyse::utils::sup_attachment {
   /// worked out ("comp_generics::CanReadValues").
   SPP_EXP_FUN auto StartReading(scopes::ScopeTree &tree) -> void;
 
-  /// For every type discovered up to this point, attach the
-  /// designated supertypes to it, checking each generic
-  /// constraint as it is attached. A constraint is checked
-  /// against the constrained type's own supertypes, which may
-  /// not be attached yet, so reading a scope's supertypes during
-  /// the sweep attaches them first ("Scope::OnSupScopesRead"). A "$"
-  /// mock's wait until they are read (the same hook, kept until the
-  /// tree goes), as almost none are.
-  SPP_EXP_FUN auto AttachAllSuperScopes(
-    ScopeManager &sm, CompilerMetaData &meta) -> void;
+  /// Work out the header of a block no type was matched against, for its errors
+  /// and what it names: one put off, as it names a value.
+  SPP_EXP_FUN auto SettleHeader(
+    Scope const &block, ScopeManager const &sm) -> void;
 
   /// Before a member "name" is looked up on "scope": work out the header of any
   /// block still waiting on it, or on a super class, that would give it one. One
@@ -85,8 +79,8 @@ namespace spp::analyse::utils::sup_attachment {
   SPP_EXP_FUN auto StopAttachingOnRead() -> void;
 
   /// Attach the super scopes to one type, once ("Scope::Sups"),
-  /// returning whether it attached them now. Called by the sweep,
-  /// and when a generic class is instantiated.
+  /// returning whether it attached them now. Called when they are
+  /// first read, and when a generic class is instantiated.
   SPP_EXP_FUN auto AttachSpecificSuperScopes(
     Scope &scope, ScopeManager const &sm, CompilerMetaData &meta) -> bool;
 }

@@ -3,6 +3,7 @@ module;
 #include <spp/analyse/macros.hpp>
 
 module spp.analyse.utils.sup_attachment;
+import spp.analyse.errors.diagnostic_sink;
 import spp.analyse.errors.semantic_error;
 import spp.analyse.errors.semantic_error_builder;
 import spp.analyse.scopes.scope;
@@ -100,8 +101,8 @@ namespace spp::analyse::utils::sup_attachment {
   /// read where it is declared), an alias followed to the
   /// instance it names ("T: S32" is "SizedInteger[w=32_u32,
   /// signed=true]", not the template "S32" links), made if it is
-  /// not yet. Attached when first read, once the sweep has begun:
-  /// before then an alias links its target's template, which every
+  /// not yet. Attached when first read ("StartReading"): before
+  /// then an alias links its target's template, which every
   /// instance would meet.
   static auto AttachGnConstraintScopes(
     Scope &param_scope) -> void;
@@ -219,13 +220,6 @@ namespace spp::analyse::utils::sup_attachment {
   /// its super class's, which is known without the value it is given.
   static auto GivesMember(
     Scope const &block, IdentifierAst const &name) -> bool;
-
-  /// Attach every type's super scopes but the "$" mocks', checking
-  /// each generic constraint as it is attached. A constraint is
-  /// checked against the constrained type's own super scopes, which
-  /// critically may not be attached yet - so while this runs,
-  /// reading a scope's super scopes attaches them first.
-  static auto SweepSuperScopes(ScopeManager &sm, CompilerMetaData &meta) -> void;
 }
 
 auto spp::analyse::utils::sup_attachment::DoesSupHeadNameAPack(
@@ -401,10 +395,12 @@ auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
     genex::actions::sort(blocks, WrittenBefore);
     return blocks;
   };
-  SettleExtClashes(scope, blocks_of());
-  const auto blocks = blocks_of();
-  SettleStatementClashes(scope, blocks);
-  SettleMethodClashes(scope, blocks);
+  ignore = errors::diagnostic_sink::Recover(Nullopt, [&] {
+    SettleExtClashes(scope, blocks_of());
+    const auto blocks = blocks_of();
+    SettleStatementClashes(scope, blocks);
+    SettleMethodClashes(scope, blocks);
+  });
 }
 
 auto spp::analyse::utils::sup_attachment::WrittenBefore(
@@ -674,12 +670,15 @@ auto spp::analyse::utils::sup_attachment::MatchBlockOrWait(
   // What it reads is what is noted while it is matched. A type attached on the
   // way has its own blocks' reads kept with them.
   auto &matching = sm.Tree().SupMatching;
+  if (sup_blocks::HasFailed(*match.Block)) { return false; }
   if (not sup_blocks::HeaderPartOf(*match.Block).IsDone()) {
     matching.Waiting.emplace_back(std::move(match));
     return false;
   }
   const auto before = matching.Read.size();
-  const auto attached = MatchBlock(match, sm, meta);
+  auto attached = false;
+  ignore = errors::diagnostic_sink::Recover(
+    *match.Block->AstNode, [&] { attached = MatchBlock(match, sm, meta); });
   const auto read = matching.Read.begin() + static_cast<std::ptrdiff_t>(before);
   if (not attached and read != matching.Read.end()) {
     match.Read.assign(read, matching.Read.end());
@@ -723,13 +722,16 @@ auto spp::analyse::utils::sup_attachment::AskHeaderApart(
   const auto guard = Guard{matching, std::exchange(matching, {})};
   matching.Waiting = guard.Before.Waiting;
   matching.IsApart = true;
-  sup_blocks::AskHeader(block, sm, meta);
+  ignore = errors::diagnostic_sink::Recover(
+    *block.AstNode, [&] { sup_blocks::AskHeader(block, sm, meta); });
 }
 
 auto spp::analyse::utils::sup_attachment::MatchReady(
   ScopeManager const &sm, CompilerMetaData &meta) -> void {
   auto &waiting = sm.Tree().SupMatching.Waiting;
-  const auto is_ready = [](BlockMatch const &m) { return sup_blocks::HeaderPartOf(*m.Block).IsDone(); };
+  const auto is_ready = [](BlockMatch const &m) {
+    return sup_blocks::HeaderPartOf(*m.Block).IsDone() or sup_blocks::HasFailed(*m.Block);
+  };
   for (auto it = genex::find_if(waiting, is_ready); it != waiting.end(); it = genex::find_if(waiting, is_ready)) {
     auto match = std::move(*it);
     waiting.erase(it);
@@ -784,8 +786,7 @@ auto spp::analyse::utils::sup_attachment::StartReading(
   ScopeTree &tree) -> void {
   monomorphization::StartInstantiatingOnRead(tree);
 
-  // Attached on first read, from now until the tree goes: a scope whose super scopes are read mid-sweep is attached
-  // then (one being matched already is noted, "Matching"), and what the sweep leaves is attached when it is read. A
+  // Attached on first read, from now until the tree goes; one being matched already is noted ("Matching"). A
   // read can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach is
   // not part of it: it has a manager and a clean context of its own, as the stage it belongs to.
   // A scope that can never attach (no type symbol: a block, function or module scope) is asked here on every read, so it
@@ -806,34 +807,24 @@ auto spp::analyse::utils::sup_attachment::StartReading(
       tree->SupMatching.Read.emplace_back(HalfRead{&read, read.SupsVersion()});
     }
   };
+
+  // An instance is attached as it is made, so those the headers made are now:
+  // a clash only one of them has is not left for whoever reads it.
+  const auto attach = [&](auto const &self, Scope const &scope) -> void {
+    auto const *const sym = scope.LinkedTypeSymbol.get();
+    if (sym != nullptr and sym->InstanceOf != nullptr and not sym->IsMock()) { ignore = scope.GetDirectSupScopes(); }
+    for (auto i = 0uz; i < scope.Children.size(); ++i) { self(self, *scope.Children[i]); }
+  };
+  attach(attach, *tree.Global);
 }
 
-auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // The sweep creates scopes as it runs - attaching a
-  // constrained sup instantiates the substituted type - so
-  // it repeats until a pass attaches nothing new, by index.
-  auto found_new = false;
-  const auto sweep = [&](auto const &self, Scope &swept) -> void {
-    // A "$" mock's blocks make nothing and are not matched, and
-    // almost no mock is ever read, so it waits until one is.
-    auto const *const sym = swept.LinkedTypeSymbol.get();
-    if (sym == nullptr or not sym->IsMock()) { found_new |= AttachSpecificSuperScopes(swept, sm, meta); }
-    for (auto i = 0uz; i < swept.Children.size(); ++i) { self(self, *swept.Children[i]); }
-  };
-  do {
-    found_new = false;
-    sweep(sweep, *sm.GlobalScope());
-
-    // A header no type was matched against, for its errors.
-    auto blocks = sm.Tree().GnSupBlocks;
-    for (auto const &[_, over] : sm.Tree().NormalSupBlocks) { blocks.append_range(over); }
-    for (auto const *const scope : blocks) {
-      if (not sup_blocks::IsWrittenSupBlock(FromPtr(scope->AstNode)) or sup_blocks::HeaderPartOf(*scope).IsDone()) { continue; }
-      AskHeaderApart(*scope, sm, meta);
-      MatchWaiting(sm, meta);
-      found_new = true;
-    }
-  } while (found_new);
+auto spp::analyse::utils::sup_attachment::SettleHeader(
+  Scope const &block, ScopeManager const &sm) -> void {
+  if (sup_blocks::HeaderPartOf(block).IsDone()) { return; }
+  auto meta = CompilerMetaData();
+  meta.Depth = asts::meta::TypeDepth::kReread;
+  AskHeaderApart(block, sm, meta);
+  MatchWaiting(sm, meta);
 }
 
 auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
@@ -884,11 +875,6 @@ auto spp::analyse::utils::sup_attachment::AttachSpecificSuperScopes(
     MatchWaiting(sm, meta);
   }
   return true;
-}
-
-auto spp::analyse::utils::sup_attachment::AttachAllSuperScopes(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  SweepSuperScopes(sm, meta);
 }
 
 auto spp::analyse::utils::sup_attachment::StopAttachingOnRead() -> void {

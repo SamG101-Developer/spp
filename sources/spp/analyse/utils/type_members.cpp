@@ -462,17 +462,13 @@ auto spp::analyse::utils::type_members::HasBadOverride(
 
 auto spp::analyse::utils::type_members::AskOverrides(
   Scope const &type_scope) -> void {
-  namespace sink = errors::diagnostic_sink;
   const auto tree = on_demand::TreeToAsk();
   if (not tree.has_value()) { return; }
   for (auto const *const sup_scope : type_scope.GetSupScopes()) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
     if (ext == nullptr) { continue; }
-    try { ext->AskMembers(ScopeManager(*tree), CompilerMetaData()); }
-    catch (errors::SemanticError const &error) {
-      if (not sink::IsEnabled()) { throw; }
-      sink::Report(error, *ext);
-    }
+    ignore = errors::diagnostic_sink::Recover(
+      *ext, [&] { ext->AskMembers(ScopeManager(*tree), CompilerMetaData()); });
   }
 }
 

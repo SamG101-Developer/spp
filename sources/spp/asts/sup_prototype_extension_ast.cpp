@@ -16,6 +16,7 @@ import spp.analyse.utils.fn_signatures;
 import spp.analyse.utils.generic_inference;
 import spp.analyse.utils.marker_sups;
 import spp.analyse.utils.self_type;
+import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_members;
 import spp.analyse.utils.type_predicates;
@@ -311,6 +312,7 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
   // if it failed for a caller), or what a written one overrides.
   if (_SignaturePart.HasFailed()) { _SignaturePart.PutOff(); }
   const auto name = Name; // The header, asked for by it, replaces it.
+  if (not Name->IsCompilerGeneratedType()) { sup_attachment::SettleHeader(*_Scope, sm); }
   AskSignature(*name, sm, meta);
   AskMembers(sm, meta);
 

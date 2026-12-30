@@ -287,6 +287,91 @@ cls B { !public a: A }
   EXPECT_TRUE(spp::analyse::errors::diagnostic_sink::HasErrors());
 }
 
+// The code of each error collected, sorted.
+static auto CollectedCodes() -> spp::Vec<spp::Str> {
+  auto codes = spp::Vec<spp::Str>();
+  for (auto const &error : spp::analyse::errors::diagnostic_sink::Collected()) {
+    codes.emplace_back(spp::lsp::DiagnosticFrom(error).Code);
+  }
+  codes |= genex::actions::sort;
+  return codes;
+}
+
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_bad_sup_header) {
+  const auto recovering = RecoveringCompile();
+
+  // A bad header is its block's error: "A" keeps its other block, and what else
+  // is wrong is reported.
+  build_temp_project(R"(
+cls A { }
+sup A ext Nope { !public fun gone(&self) -> U32 { ret 1_u32 } }
+sup A { !public fun ok(&self) -> U32 { ret 1_u32 } }
+fun use_it() -> U32 {
+  let a = A()
+  ret a.ok()
+}
+fun other() -> Void { let b = undefined_one }
+)");
+  EXPECT_EQ(CollectedCodes(), (spp::Vec<spp::Str>{"E26", "E26"}));
+}
+
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_sup_header_failing_in_a_value) {
+  const auto recovering = RecoveringCompile();
+
+  // Put off as it names a value, so it fails while blocks are matched.
+  build_temp_project(R"(
+cmp fun bad(a: U32) -> U32 { ret nope }
+cls A { }
+cls G[cmp n: U32] { }
+sup A ext G[bad(1_u32)] { }
+sup A { !public fun ok(&self) -> U32 { ret 1_u32 } }
+fun use_it() -> U32 {
+  let a = A()
+  ret a.ok()
+}
+fun other() -> Void { let b = undefined_one }
+)");
+  EXPECT_EQ(CollectedCodes(), (spp::Vec<spp::Str>{"E26", "E26"}));
+}
+
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_double_extension) {
+  const auto recovering = RecoveringCompile();
+
+  // Two blocks clash over "A", which keeps the third.
+  build_temp_project(R"(
+cls A { }
+cls B { }
+sup A ext B { }
+sup A ext B { }
+sup A { !public fun ok(&self) -> U32 { ret 1_u32 } }
+fun use_it() -> U32 {
+  let a = A()
+  ret a.ok()
+}
+fun other() -> Void { let b = undefined_one }
+)");
+  EXPECT_EQ(CollectedCodes(), (spp::Vec<spp::Str>{"E26", "E60"}));
+}
+
+TEST(MscJsonDiagnostics, test_recovery_goes_on_past_a_cycle_of_extensions) {
+  const auto recovering = RecoveringCompile();
+
+  // Raised as a block is matched: the blocks after it still are.
+  build_temp_project(R"(
+cls A { }
+cls B { }
+sup A ext B { }
+sup B ext A { }
+sup A { !public fun ok(&self) -> U32 { ret 1_u32 } }
+fun use_it() -> U32 {
+  let a = A()
+  ret a.ok()
+}
+fun other() -> Void { let b = undefined_one }
+)");
+  EXPECT_EQ(CollectedCodes(), (spp::Vec<spp::Str>{"E26", "E59"}));
+}
+
 TEST(MscJsonDiagnostics, test_recovery_does_not_repeat_a_failed_override_as_abstract_uses) {
   const auto recovering = RecoveringCompile();
 

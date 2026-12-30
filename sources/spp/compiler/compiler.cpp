@@ -11,7 +11,6 @@ import spp.analyse.scopes.scope_tree;
 import spp.analyse.scopes.substitution;
 import spp.analyse.scopes.symbols;
 import spp.analyse.scopes.type_key;
-import spp.analyse.utils.type_resolution;
 import spp.asts.ast;
 import spp.asts.cmp_statement_ast;
 import spp.asts.identifier_ast;
@@ -183,14 +182,10 @@ auto spp::compiler::Compiler::Compile() -> bool {
       next_bar(), *_Modules, Nullopt);
     _Boot->Stage2_GenTopLvlScopes(
       next_bar(), *_Modules, *_ScopeManager);
-    analyse::utils::type_resolution::StampPrecompiledTypes(
-      *_ScopeManager);
 
     // Run all the future analysis stages, all the way through to the memory
     // checker. After this stage, no more semantic errors can be raised, and
     // provided bug-free codegen, IR should execute safely.
-    _Boot->Stage5_5_AttachSupScopes(
-      next_bar(), *_ScopeManager);
     _Boot->Stage7_AnalyseSemantics(
       next_bar(), *_Modules, is_exe, *_ScopeManager);
     _Boot->Stage8_CheckMemory(

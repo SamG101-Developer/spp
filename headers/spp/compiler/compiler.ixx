@@ -22,7 +22,6 @@ inline constexpr auto kCompilerStageNames = spp::Arr{
   "Parsing........................ ",
   "Pre-processing................. ",
   "Generating Top-Level Scopes.... ",
-  "Attaching Super Scopes......... ",
   "Analysing Semantics............ ",
   "Checking Memory Safety......... ",
   "Monomorphising generics........ ",
