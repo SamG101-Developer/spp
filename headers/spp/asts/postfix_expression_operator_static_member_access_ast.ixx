@@ -49,28 +49,7 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorStaticMemberAccessAst fin
 
   SPP_ATTR_NODISCARD auto ExprParts() const -> Vec<IdentifierAst*> override;
 
-  /// Mark this access as a call's callee ("Vec::from(..)"), so a
-  /// generic class named without arguments can be left for the call
-  /// to infer ("PostfixExpressionAst::IsReceiverLeftToCall"), as only the call has the arguments.
-  /// A fold's ("A::f(xs)..") is never left: each element is a call.
-  auto MarkCalleeOfCall(const bool callee = true, const bool fold = false) -> void {
-    _IsCalleeOfCall = callee;
-    _IsCalleeOfFold = callee and fold;
-  }
-  SPP_ATTR_NODISCARD auto IsCalleeOfCall() const -> bool { return _IsCalleeOfCall; }
-  SPP_ATTR_NODISCARD auto IsCalleeOfFold() const -> bool { return _IsCalleeOfFold; }
-
-  /// Mark the type left-hand-side as written "Self" ("Self::f"), which its
-  /// analysis replaces with the type it names: each class reads it as its
-  /// own, so an abstract method named through it is the override.
-  auto MarkWrittenOnSelf() -> void { _IsWrittenOnSelf = true; }
-  SPP_ATTR_NODISCARD auto IsWrittenOnSelf() const -> bool { return _IsWrittenOnSelf; }
-
 private:
-  bool _IsCalleeOfCall = false;
-  bool _IsCalleeOfFold = false;
-  bool _IsWrittenOnSelf = false;
-
   /// Look the name up from "sm": a type's member as "::" reaches
   /// it, or failing that, the forwarded-to type's; a namespace's own.
   SPP_ATTR_NODISCARD auto _LookUp(ScopeManager const &sm) const -> ResolvedMember;

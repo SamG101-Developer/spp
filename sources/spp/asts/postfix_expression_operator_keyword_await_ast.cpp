@@ -87,18 +87,18 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::Analyse(
   // Check the lhs is an owned future. This is the only type
   // that can be "awaited" on; its type is only spelled out
   // for the error.
-  const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
+  const auto lhs_ref = Lhs()->InferTypeRef(sm, meta);
   if (lhs_ref.KindSymbol() == nullptr
     or not lhs_ref.IsA(*FUT, *sm.CurrentScope)) {
-    const auto lhs_type = Lhs->InferType(sm, meta);
-    Raise<SppAwaitTargetNotFutureError>(ERR_ARGS(*TokAwait, *Lhs, *lhs_type));
+    const auto lhs_type = Lhs()->InferType(sm, meta);
+    Raise<SppAwaitTargetNotFutureError>(ERR_ARGS(*TokAwait, *Lhs(), *lhs_type));
   }
 
   // Map to the private "await_" method, so the wait
   // itself stays written in s++ rather than being built
   // here.
   meta.Facts->Lower(*this, {operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), "await_", Vec<Unique<ExpressionAst>>(), sm, meta, true)});
+    *this, *Lhs(), PosStart(), "await_", Vec<Unique<ExpressionAst>>(), sm, meta, true)});
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::CheckMemory(
@@ -111,7 +111,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordAwaitAst::CheckMemory(
   auto *const handle_sym =
     meta.Value != nullptr and type_predicates::IsTypeGenerator(InferTypeRef(sm, meta), *sm.CurrentScope)
     ? meta.Value->Holder : nullptr;
-  if (const auto lhs = Lhs->To<IdentifierAst>(); lhs != nullptr) {
+  if (const auto lhs = Lhs()->To<IdentifierAst>(); lhs != nullptr) {
     if (const auto sym = sm.CurrentScope->FindVarSymbolOutermost(*lhs).first; sym != nullptr) {
       auto &loans = memory_state::LoansOf(*sm.CurrentScope);
       if (handle_sym != nullptr) {

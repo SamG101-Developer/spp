@@ -40,6 +40,7 @@ use(spp::analyse::utils::body_facts, struct WholePack);
 use(spp::analyse::utils::body_facts, struct ResolvedCall);
 use(spp::analyse::utils::body_facts, struct ResolvedCase);
 use(spp::analyse::utils::body_facts, struct ResolvedClosure);
+use(spp::analyse::utils::body_facts, struct StaticAccessUse);
 use(spp::analyse::utils::pattern_solver, struct MatchPlan);
 
 /// What analysis and the memory check work out about the nodes of a body, kept
@@ -75,6 +76,14 @@ namespace spp::analyse::utils::body_facts {
       const auto fact = Find(node);
       if (not fact.has_value()) { spp::Ice(node, "no fact was recorded for this in its body"); }
       return *fact;
+    }
+
+    /// The fact of "node", made if there is none, for what is added to by its
+    /// parent and by itself.
+    SPP_ATTR_NODISCARD auto At(asts::Ast const &node) -> T& {
+      auto &slot = _Facts[node.GetNodeId()];
+      if (slot == nullptr) { slot = MakeUnique<T>(); }
+      return *slot;
     }
 
     /// "Of", for what is around "node" to add to: where paths
@@ -234,6 +243,22 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCall {
   Scope const *SpelledIn = nullptr;
 };
 
+/// How a "::" access is used, and what it is written on.
+SPP_EXP_CLS struct spp::analyse::utils::body_facts::StaticAccessUse {
+  /// It is what a call calls ("A::f(..)").
+  bool IsCallee = false;
+
+  /// Its call can infer a generic class named without its arguments
+  /// ("Vec::from(..)"), as only the call has the arguments. Not a fold's
+  /// ("A::f(xs)..", where each element is a call), nor once nothing was
+  /// inferred.
+  bool MayLeaveReceiver = false;
+
+  /// It is written on "Self" ("Self::f"), which each class reads as its own, so
+  /// an abstract method named through it is the override.
+  bool IsOnSelf = false;
+};
+
 /// What analysis decided about a "case".
 SPP_EXP_CLS struct spp::analyse::utils::body_facts::ResolvedCase {
   /// The subject the branches match, analysed: a copy of the
@@ -316,6 +341,8 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   FactTable<ResolvedCase> Matches;
   FactTable<ResolvedClosure> Closures;
 
+  FactTable<StaticAccessUse> StaticUses;
+
   /// The type a loop's "exit"s and its "else" agreed on
   /// ("type_join::TypeJoin"): no type for a loop with no "exit".
   FactTable<type_join::AgreedType> Exits;
@@ -388,6 +415,16 @@ SPP_EXP_CLS struct spp::analyse::utils::body_facts::BodyFacts {
   /// The logical operators whose true edge leads into a body
   /// ("LogicalExpressionAst::MarkCondition").
   NodeSet Conditions;
+
+  /// The statements whose value nothing takes ("expr_utils::MarkValueDiscarded").
+  /// A "case"'s branches then need not agree on a type, each one's value being
+  /// discarded; a loop's "exit"s give none; and a block's final member is not
+  /// moved out at its end.
+  NodeSet Discarded;
+
+  /// The calls made "async": what they borrow is held for as long as the future
+  /// lives.
+  NodeSet Spawned;
 
   /// The calls made to forward a receiver through its "FwdRef"/"FwdMut" sup
   /// ("marker_sups::BuildFwdCall"): each projects the receiver, and is no use

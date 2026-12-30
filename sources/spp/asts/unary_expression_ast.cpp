@@ -30,7 +30,7 @@ spp::asts::UnaryExpressionAst::UnaryExpressionAst(
   decltype(Expr) &&expr) :
   Op(std::move(tok_op)),
   Expr(std::move(expr)) {
-  if (Op != nullptr) { Op->Operand = Expr.get(); }
+  if (Op != nullptr) { Op->Of = this; }
 }
 
 spp::asts::UnaryExpressionAst::~UnaryExpressionAst() = default;
@@ -75,7 +75,6 @@ auto spp::asts::UnaryExpressionAst::Analyse(
   Expr->Analyse(sm, meta);
   common_errors::RequirePrimary(*Expr, sm);
   OperandRefAst::Share(Expr);
-  Op->Operand = Expr.get();
 
   const auto _meta_guard = MetaGuard(meta);
   Op->Analyse(sm, meta);

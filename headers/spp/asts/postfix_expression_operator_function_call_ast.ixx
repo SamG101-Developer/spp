@@ -76,8 +76,6 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   SPP_ATTR_NODISCARD auto ReadExpr(
     ExprSubst const &sub) const -> Unique<PostfixExpressionOperatorAst> override;
 
-  auto MarkAsAsync(Ast &async_token) -> void;
-
   /// The arguments the call passes ("ResolvedCall::Passed"); as written until
   /// this is analysed.
   SPP_ATTR_NODISCARD auto Passed(CompilerMetaData const &meta) const -> FunctionCallArgumentGroupAst&;
@@ -103,8 +101,8 @@ SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorFunctionCallAst final : P
   /// The prototype the call resolved to.
   SPP_ATTR_NODISCARD auto ResolvedProto(CompilerMetaData const &meta) const -> FunctionPrototypeAst*;
 
-  /// Whether the call is made "async".
-  SPP_ATTR_NODISCARD auto IsAsync() const -> bool;
+  /// Whether the call is made "async" ("BodyFacts::Spawned").
+  SPP_ATTR_NODISCARD auto IsAsync(CompilerMetaData const &meta) const -> bool;
 
   /// Whether the value the call makes holds the borrows it is given: a future, or a generator not resumed where it is
   /// made (an index's "GenOnce" is, and gives its yield).
@@ -165,8 +163,6 @@ private:
   auto _InferStaticReceiver(
     PostfixExpressionOperatorStaticMemberAccessAst &access, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  Ast *_IsAsync;
-
   /// A "GenOnce" called is a frame its caller holds: "let mut $once.N = <the
   /// call, unresumed>" ("ResolvedCall::MakesFrame"), its value "$once.N.res()"
   /// ("BodyFacts::Lowered"). The frame is a temporary, so it ends with the
@@ -179,7 +175,7 @@ private:
   /// per element, a spread's call per length. Fresh, so nothing this
   /// call worked out (a fold, a resolved overload) is carried.
   SPP_ATTR_NODISCARD auto _CallWith(
-    Unique<FunctionCallArgumentGroupAst> group) const
+    Unique<FunctionCallArgumentGroupAst> group, CompilerMetaData const &meta) const
     -> Unique<PostfixExpressionOperatorFunctionCallAst>;
 
   /// Resolve a call spreading an open tuple, as "ResolvedCall::PerLength"

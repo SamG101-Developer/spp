@@ -4,6 +4,7 @@ module;
 module spp.asts.unary_expression_operator_ast;
 import spp.analyse.utils.body_facts;
 import spp.asts.expression_ast;
+import spp.asts.unary_expression_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
 
@@ -17,6 +18,10 @@ use_alias(spp::codegen, LlvmCtx);
 SPP_MOD_BEGIN
 spp::asts::UnaryExpressionOperatorAst::UnaryExpressionOperatorAst() = default;
 spp::asts::UnaryExpressionOperatorAst::~UnaryExpressionOperatorAst() = default;
+
+auto spp::asts::UnaryExpressionOperatorAst::Operand() const -> ExpressionAst* {
+  return Of != nullptr ? Of->Expr.get() : nullptr;
+}
 
 auto spp::asts::UnaryExpressionOperatorAst::RebuildsOperand() const -> bool {
   // Most operators work on their analysed operand.

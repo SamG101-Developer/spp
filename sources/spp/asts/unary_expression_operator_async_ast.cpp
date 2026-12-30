@@ -79,7 +79,7 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Analyse(
   // a function call ast. This blocks things like "async 123".
   // Anything else is analysed first, as what is wrong with it
   // comes before it being no call.
-  auto inner_call = AstClone(Operand);
+  auto inner_call = AstClone(Operand());
   if (not IsFuncCall(*inner_call)) {
     inner_call->Analyse(sm, meta);
     common_errors::RequirePrimary(*inner_call, sm);
@@ -110,7 +110,6 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::Analyse(
   auto block = MakeUnique<InnerScopeExpressionAst>(
     tok(lex::SppTokenType::TK_LEFT_CURLY_BRACE), Vec<Unique<StatementAst>>(),
     tok(lex::SppTokenType::TK_RIGHT_CURLY_BRACE));
-  block->IsOperand = true;
   {
     const auto _scope_guard = sm.Open(ScopeBlockName::FromParts("async-block", {}, spawn.Pos), *block);
     sm.CurrentScope->IsOperandScope = true;
@@ -157,9 +156,8 @@ auto spp::asts::UnaryExpressionOperatorAsyncAst::_AnalyseSpawn(
     *sm.CurrentScope, meta);
   if (spawn.Locals.size() > bound) { bind(*spawn.Locals.front()); }
 
-  // Copy the async flag into the original function for
-  // memory borrow rules to correctly apply.
-  written.Op->As<PostfixExpressionOperatorFunctionCallAst>()->MarkAsAsync(*this);
+  // The memory check holds what it borrows for as long as the future lives.
+  meta.Facts->Spawned.Mark(*written.Op);
 
   // Analysed here so that codegen has a fully resolved call to emit.
   auto future = spawn.Build(*this, fut_type, std::move(call), meta);

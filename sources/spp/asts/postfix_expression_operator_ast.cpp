@@ -20,6 +20,10 @@ spp::asts::PostfixExpressionOperatorAst::PostfixExpressionOperatorAst() = defaul
 
 spp::asts::PostfixExpressionOperatorAst::~PostfixExpressionOperatorAst() = default;
 
+auto spp::asts::PostfixExpressionOperatorAst::Lhs() const -> ExpressionAst* {
+  return Of != nullptr ? &Of->Operand() : nullptr;
+}
+
 auto spp::asts::PostfixExpressionOperatorAst::RebuildsOperand() const -> bool {
   // Most operators work on their analysed operand.
   return false;

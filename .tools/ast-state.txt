@@ -4,7 +4,6 @@ AnnotationAst._Target D
 ArrayLiteralRepeatedElementAst.Size T
 Ast._Ctx D
 Ast._NodeId K
-CaseExpressionAst.ValueDiscarded U
 ClassAttributeAst.Type D
 ClassAttributeAst._Default L
 ClassPrototypeAst.ConvAnnotation D
@@ -77,15 +76,12 @@ IdentifierAst._ForTok K
 IdentifierAst._NameId K
 IdentifierAst._Pos K
 IdentifierAst._StampedCompId K
-InnerScopeExpressionAst.IsOperand U
-InnerScopeExpressionAst.ValueDiscarded U
 IntegerLiteralAst.Type K
 IntegerLiteralAst._ApVal K
 LetStatementUninitializedAst.DeclaresParameter L
 LocalVariableAst._FromCasePattern L
 LocalVariableSingleIdentifierAst.DeclareIn S
 LocalVariableSingleIdentifierAst._Symbol S
-LoopExpressionAst.ValueDiscarded U
 ModuleImplementationAst.Members K
 ModulePrototypeAst.FilePath K
 ModulePrototypeAst.Owner K
@@ -98,13 +94,9 @@ ObjectInitializerAst.Type T
 OperandRefAst.AnalysedIn X
 OperandRefAst.Facts D
 PostfixExpressionAst._LhsType T
-PostfixExpressionOperatorAst.Lhs U
+PostfixExpressionOperatorAst.Of K
 PostfixExpressionOperatorFunctionCallAst.Source O
-PostfixExpressionOperatorFunctionCallAst._IsAsync U
 PostfixExpressionOperatorRuntimeMemberAccessAst.Source O
-PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfCall U
-PostfixExpressionOperatorStaticMemberAccessAst._IsCalleeOfFold U
-PostfixExpressionOperatorStaticMemberAccessAst._IsWrittenOnSelf U
 StringLiteralAst._Type T
 SupPrototypeExtensionAst._HeaderPart G
 SupPrototypeExtensionAst._MembersPart G
@@ -139,7 +131,7 @@ TypeStatementAst._FromUseStatement L
 TypeStatementAst._Scope X
 TypeStatementAst._TargetPart G
 TypeStatementAst._WrittenPart G
-UnaryExpressionOperatorAst.Operand U
+UnaryExpressionOperatorAst.Of K
 UseStatementAst._Conversion L
 UseStatementVariableAst._Conversion L
 mixins::OrderableAst._OrderTag K

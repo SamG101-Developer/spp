@@ -6,7 +6,7 @@ updated: 2026-12-24
 
 A static call on a generic class written without its arguments (`Vec::from(&[1_s32, 2_s32])`,
 `Range::between(0_uz, 3_uz)`) infers the receiver from the call's arguments, in two phases inside the call:
-1. **Deferral.** `PostfixExpressionAst::Analyse` marks a call's static-access callee (`MarkCalleeOfCall`). If that
+1. **Deferral.** `PostfixExpressionAst::Analyse` marks a call's static-access callee (`StaticAccessUse`, a fact). If that
    callee's receiver type raises E72 and was written with no arguments, it is deferred: `PostfixExpressionAst::Lhs`
    always stays as written, and the type it resolved to (`Operand()`) is left unset (`IsReceiverLeftToCall`), and the member check is skipped. The bare template only has its unconditional blocks attached,
    so `Vec::from` (in `sup [T: Clone] Vec[T]`) is not found on it.

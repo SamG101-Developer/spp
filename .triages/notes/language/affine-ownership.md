@@ -98,7 +98,7 @@ construct, one field per edge), and a clone generated without being analysed aga
 - **A field read off a temporary** (`mk().a`) is moved out of it, the rest dropped as the statement ends; borrowed
   (`f(&mk().a)`, a `&self` receiver) or discarded, nothing is moved and the temporary is dropped whole
   (`ReadByBorrow`, `drop_utils::FieldReadOffTemporary`).
-- **A statement `case` yields no value** (`ValueDiscarded`): codegen makes no phi and never joins its branch types.
+- **A statement `case` yields no value** (`BodyFacts::Discarded`): codegen makes no phi and never joins its branch types.
 - **A destructure takes the value apart** (choice A, 2026-11-24): its type's own `drop` never runs on it, and the
   owned parts the patterns skipped are dropped field by field by its owner (`MemoryState::TakenApart`, carried to codegen
   as `OwnedValue::TakenApart` paths). Binding every owned part moves it whole. So `let Self(..) = self` is how a

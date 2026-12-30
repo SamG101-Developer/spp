@@ -129,11 +129,11 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::Analyse(
   // A type is reached with "::", except a zero type, whose name
   // is its one value ("GlobalAlloc.allocate(..)", "None").
   {
-    auto const *const lhs_type = Lhs->To<TypeAst>();
+    auto const *const lhs_type = Lhs()->To<TypeAst>();
     auto const *const lhs_sym = lhs_type != nullptr ? sm.CurrentScope->FindTypeSymbol(FromPtr(lhs_type)) : nullptr;
     RaiseIf<SppMemberAccessStaticOperatorExpectedError>(
       lhs_type != nullptr and not (lhs_sym != nullptr and lhs_sym->IsZeroType()),
-      ERR_ARGS(*Lhs, *TokDot, "type"));
+      ERR_ARGS(*Lhs(), *TokDot, "type"));
   }
 
   if (ElementIndex().has_value()) { _CheckIndexAccess(sm, meta); }
@@ -148,8 +148,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexAcce
   // where it is a tuple and is checked as one; here it only has
   // an element type. An open tuple ("Tup[Ts]", a variadic
   // parameter as a whole) has no length here either.
-  if (UnboundPack(*Lhs, sm) != nullptr) { return; }
-  const auto lhs_ref = Lhs->InferTypeRef(sm, meta).WithoutConvention();
+  if (UnboundPack(*Lhs(), sm) != nullptr) { return; }
+  const auto lhs_ref = Lhs()->InferTypeRef(sm, meta).WithoutConvention();
   if (type_compare::IsOpenTuple(lhs_ref, *sm.CurrentScope)) { return; }
 
   // Only a tuple or an array is indexed, within its bounds. The
@@ -157,8 +157,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexAcce
   // "ERR_ARGS" keeps references, so a temporary would be freed
   // before the error reads it (a call's type is a fresh clone).
   if (not type_predicates::IsTypeCompTimeIndexable(lhs_ref, *sm.CurrentScope)) {
-    const auto lhs_type = Lhs->InferType(sm, meta);
-    Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*Lhs, *lhs_type, *TokDot));
+    const auto lhs_type = Lhs()->InferType(sm, meta);
+    Raise<SppMemberAccessNonIndexableError>(ERR_ARGS(*Lhs(), *lhs_type, *TokDot));
   }
 
   // An array of generic length has no bound here: as an open tuple, it is
@@ -171,8 +171,8 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckIndexBoun
   IMPORT_UTILS;
   const auto n = type_members::IndexBoundOf(type, *sm.CurrentScope);
   if (n.has_value() and *ElementIndex() >= *n) {
-    const auto lhs_type = Lhs->InferType(sm, meta);
-    Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs, *lhs_type, *n, *TokDot));
+    const auto lhs_type = Lhs()->InferType(sm, meta);
+    Raise<SppMemberAccessOutOfBoundsError>(ERR_ARGS(*Lhs(), *lhs_type, *n, *TokDot));
   }
 }
 
@@ -183,14 +183,14 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
 
   // A namespace is reached with "::", checked before the lhs's
   // type is read: a namespace has none.
-  auto const *const lhs_ident = Lhs->To<IdentifierAst>();
+  auto const *const lhs_ident = Lhs()->To<IdentifierAst>();
   RaiseIf<SppMemberAccessStaticOperatorExpectedError>(
     lhs_ident != nullptr and sm.CurrentScope->FindVarSymbol(FromPtr(lhs_ident)) == nullptr
       and sm.CurrentScope->FindNsSymbol(FromPtr(lhs_ident)) != nullptr,
-    ERR_ARGS(*Lhs, *TokDot, "namespace"));
+    ERR_ARGS(*Lhs(), *TokDot, "namespace"));
 
-  const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
-  if (lhs_ref.Symbol == nullptr) { Ice(*Lhs, *sm.CurrentScope, "member access on a value whose type has no symbol"); }
+  const auto lhs_ref = Lhs()->InferTypeRef(sm, meta);
+  if (lhs_ref.Symbol == nullptr) { Ice(*Lhs(), *sm.CurrentScope, "member access on a value whose type has no symbol"); }
 
   // A "dyn" value is known only as the type it is written over ("W" for "dyn W"), so its members are that type's own:
   // nothing the real type adds, and nothing forwarded, which would reach it as a plain "W".
@@ -204,7 +204,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   sup_attachment::QueryHeadersFor(*owner->LinkedScope, *Name, sm, meta);
   const auto declaring = member_lookup::ScopesDeclaringVar(*owner->LinkedScope, *Name);
   if (declaring.empty()) {
-    auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, FromPtr(Name.get())) : nullptr;
+    auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs(), lhs_ref, sm, meta, FromPtr(Name.get())) : nullptr;
     if (fwd_call != nullptr) {
       auto access = Shared<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(
         std::move(fwd_call), MakeUnique<PostfixExpressionOperatorRuntimeMemberAccessAst>(nullptr, Name)));
@@ -213,7 +213,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
       return;
     }
     if (const auto try_op = AstAs<PostfixExpressionOperatorEarlyReturnAst>(Source.OriginalExpr); try_op != nullptr) {
-      const auto lhs_type = Lhs->InferType(sm, meta);
+      const auto lhs_type = Lhs()->InferType(sm, meta);
       Raise<SppExpressionNotTryError>(ERR_ARGS(*try_op, *lhs_type));
     }
     member_lookup::RaiseMemberNotFound(*owner, lhs_ref, *Name, MemberAccessForm::Runtime, *sm.CurrentScope);
@@ -276,7 +276,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::FieldPtr(
   if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
     return codegen::LlvmPlaceAddr(*lowered->Node, sm, meta, ctx);
   }
-  const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
+  const auto lhs_ref = Lhs()->InferTypeRef(sm, meta);
   const auto base_ptr = _EmitBasePtr(lhs_ref, sm, meta, ctx);
 
   return _EmitFieldPtr(lhs_ref, base_ptr, sm, ctx);
@@ -289,9 +289,9 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   // of "a.b". A place has one ("LlvmAddrOf": a symbol's storage,
   // a field's, what a borrow or a deref "p@" points at), so a write
   // through it ("p@.a = 1") reaches the object itself.
-  if (IsRuntimeMemberAccess(*Lhs) or IsDeref(*Lhs) or lhs_ref.IsBorrowed()
-    or sm.CurrentScope->FindVarSymbolOutermost(*Lhs).first != nullptr) {
-    return codegen::LlvmAddrOf(*Lhs, sm, meta, ctx);
+  if (IsRuntimeMemberAccess(*Lhs()) or IsDeref(*Lhs()) or lhs_ref.IsBorrowed()
+    or sm.CurrentScope->FindVarSymbolOutermost(*Lhs()).first != nullptr) {
+    return codegen::LlvmAddrOf(*Lhs(), sm, meta, ctx);
   }
 
   // Any other value is put in a temporary to index through: one
@@ -300,7 +300,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   const auto llvm_type = lhs_ref.Symbol->LlvmInfo->LlvmType;
   SPP_ASSERT(llvm_type != nullptr);
   const auto temp = codegen::LlvmEntryAlloca(llvm_type, "temp.member_access.lhs", ctx);
-  ctx.Builder.CreateStore(Lhs->CodeGen(sm, meta, ctx), temp);
+  ctx.Builder.CreateStore(Lhs()->CodeGen(sm, meta, ctx), temp);
   if (const auto rest = meta.Facts->ReceiverRests.Find(*this); rest.has_value()) {
     codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *rest, ctx);
   }
@@ -348,7 +348,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::QueryCompTime(
   }
 
   // Take the part out of the left-hand-side's value.
-  Lhs->QueryCompTime(sm, meta);
+  Lhs()->QueryCompTime(sm, meta);
 
   // The body run is the template's, which could not check an index into an
   // array of generic length: the value's own type can.
@@ -379,14 +379,14 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::InferTypeRef(
     // An open pack's element is what the pack declares each to be, with its convention, read through the symbol it
     // names (so a "Self" in it is resolved here, not wherever a callee reads it); never off the open tuple, whose
     // element for a pack of one type is its hidden length parameter.
-    if (auto const *const pack = UnboundPack(*Lhs, sm); pack != nullptr) {
+    if (auto const *const pack = UnboundPack(*Lhs(), sm); pack != nullptr) {
       auto const &element = pack->Pack->Element;
       auto const *const conv = element->GetConvention();
       return TypeRef::Of(
         *sm.CurrentScope->FindTypeSymbol(FromPtr(element.get()))->AsBound(), *sm.CurrentScope,
         conv != nullptr ? Opt<ConventionTag>(conv->Tag()) : Nullopt);
     }
-    const auto lhs_ref = Lhs->InferTypeRef(sm, meta).WithoutConvention();
+    const auto lhs_ref = Lhs()->InferTypeRef(sm, meta).WithoutConvention();
     if (type_compare::IsOpenTuple(lhs_ref, *sm.CurrentScope)) {
       return type_compare::OpenTupleElement(lhs_ref, *index, *sm.CurrentScope);
     }
@@ -405,7 +405,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_Resolve(
   IMPORT_UTILS;
   const auto found = meta.Facts->Members.Find(*this);
   if (found.has_value()) { return *found; }
-  const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
+  const auto lhs_ref = Lhs()->InferTypeRef(sm, meta);
   return member_lookup::MemberOfType(
     *type_members::MemberOwnerOf(lhs_ref, *sm.CurrentScope), *Name, member_lookup::MemberAccessForm::Runtime);
 }

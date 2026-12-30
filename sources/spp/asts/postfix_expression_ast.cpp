@@ -63,7 +63,7 @@ spp::asts::PostfixExpressionAst::PostfixExpressionAst(
   decltype(Op) &&op) :
   Lhs(std::move(lhs)),
   Op(std::move(op)) {
-  if (Op != nullptr) { Op->Lhs = &Operand(); }
+  if (Op != nullptr) { Op->Of = this; }
 }
 
 spp::asts::PostfixExpressionAst::~PostfixExpressionAst() = default;
@@ -136,7 +136,6 @@ auto spp::asts::PostfixExpressionAst::Analyse(
   // reads it as written, and owns every analysis of it.
   if (Op->RebuildsOperand()) {
     const auto _meta_guard = MetaGuard(meta);
-    Op->Lhs = &Operand();
     Op->Analyse(sm, meta);
     return;
   }
@@ -151,13 +150,13 @@ auto spp::asts::PostfixExpressionAst::Analyse(
       // A call's static receiver written without the arguments it needs ("Vec" in "Vec::from(&[1, 2])") is left for
       // the call, which has the arguments to infer it from ("InferTemplateReceiver"), and analyses this again.
       auto *const access = Op->To<PostfixExpressionOperatorStaticMemberAccessAst>();
-      if (access != nullptr and written->IsSelfType()) { access->MarkWrittenOnSelf(); }
+      auto *const use = access != nullptr ? &meta.Facts->StaticUses.At(*access) : nullptr;
+      if (use != nullptr) { use->IsOnSelf = written->IsSelfType(); }
       try {
         _LhsType = type_resolution::AnalyseWrittenType(*from, sm, meta);
       }
       catch (SppGenericParameterNotInferredError const &) {
-        if (access == nullptr or not access->IsCalleeOfCall() or access->IsCalleeOfFold()
-          or not from->LastTypePart()->GnArgGroup->Args.empty()) {
+        if (use == nullptr or not use->MayLeaveReceiver or not from->LastTypePart()->GnArgGroup->Args.empty()) {
           throw;
         }
         _LhsType = nullptr;
@@ -180,7 +179,7 @@ auto spp::asts::PostfixExpressionAst::Analyse(
         if (auto const *const call = Op->To<PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
           if (auto *const callee = Lhs->To<PostfixExpressionAst>(); callee != nullptr) {
             if (auto *const callee_access = callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>()) {
-              callee_access->MarkCalleeOfCall(true, call->Fold != nullptr);
+              meta.Facts->StaticUses.At(*callee_access) = {.IsCallee = true, .MayLeaveReceiver = call->Fold == nullptr};
             }
           }
         }
@@ -203,7 +202,6 @@ auto spp::asts::PostfixExpressionAst::Analyse(
 
   // Re-attach the meta info, as it is targeting the lhs.
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = &Operand();
   Op->Analyse(sm, meta);
 
   // Use the hook to record information for the resolution and
@@ -237,7 +235,6 @@ auto spp::asts::PostfixExpressionAst::CheckMemory(
   // here, and a "?" through the "case" it was rebuilt into.
   if (Op->WalksOperand(meta)) {
     const auto _meta_guard = MetaGuard(meta);
-    Op->Lhs = &Operand();
     Op->CheckMemory(sm, meta);
     return;
   }
@@ -262,7 +259,6 @@ auto spp::asts::PostfixExpressionAst::CheckMemory(
   if (field != nullptr and not meta.Facts->ReadOnwards.Has(*field)) { _TakeFieldsOffTemporary(sm, meta); }
 
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = &Operand();
   if (Lhs->To<IdentifierAst>() != nullptr) {
     // Validate the receiver is usable (not moved-out / inconsistent) before applying the operator, but do not treat
     // it as a move: accessing a member/deref/etc reads or borrows the receiver, it never consumes it.
@@ -330,7 +326,6 @@ auto spp::asts::PostfixExpressionAst::CodeGen(
 
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = &Operand();
   const auto ret_val = Op->CodeGen(sm, meta, ctx);
   return ret_val;
 }
@@ -342,7 +337,6 @@ auto spp::asts::PostfixExpressionAst::QueryCompTime(
 
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = &Operand();
   Op->QueryCompTime(sm, meta);
 }
 
@@ -350,14 +344,12 @@ auto spp::asts::PostfixExpressionAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = &Operand();
   return Op->InferType(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   const auto _meta_guard = MetaGuard(meta);
-  Op->Lhs = &Operand();
   return Op->InferTypeRef(sm, meta);
 }
 

@@ -12,20 +12,24 @@ use(spp::analyse::scopes, struct ExprSubst);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct GenericArgumentAst);
 use(spp::asts, struct IdentifierAst);
+use(spp::asts, struct PostfixExpressionAst);
 
 GCC_BUGZILLA_127346_FORWARD_DECL_GLOBAL_FRAGMENT
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct TypeAst);
 
 SPP_EXP_CLS struct spp::asts::PostfixExpressionOperatorAst : Ast, mixins::TypeInferrableAst {
-  /// The left-hand side the operator applies to: its expression's
-  /// "Lhs", not owned, set by the expression before each stage
-  /// and query it runs the operator for.
-  ExpressionAst *Lhs = nullptr;
+  /// The expression the operator is part of, set as that is built. Null for an
+  /// operator on its own, still to be given to one.
+  PostfixExpressionAst const *Of = nullptr;
 
   PostfixExpressionOperatorAst();
 
   ~PostfixExpressionOperatorAst() override;
+
+  /// The left-hand side the operator applies to: its expression's
+  /// ("PostfixExpressionAst::Operand"), null if it is part of none.
+  SPP_ATTR_NODISCARD auto Lhs() const -> ExpressionAst*;
 
   /// Whether the operator builds its own form from its operand as
   /// written ("?" into a "case"), which is what the later

@@ -33,7 +33,7 @@ target: neither is the value assigned. A default makes no frame where it is writ
 call's default is analysed afresh from the written `DefaultVal` (`overload_resolution`): a clone of the analysed
 one shares what a forwarded read or `x[i]` maps to (their `Clone()` copies the pointer), and with it the first
 caller's frame (an ICE before 2026-12-24). The
-`async f(&v[0])` prelude block is an operand scope (`InnerScopeExpressionAst::IsOperand`), so its frames belong to the
+`async f(&v[0])` prelude block is an operand scope (`Scope::IsOperandScope`), so its frames belong to the
 statement holding the future.
 
 So a coroutine can hold a resource for the life of the borrow it yields: `cor lock(&self) -> GenOnce[&mut T]` with

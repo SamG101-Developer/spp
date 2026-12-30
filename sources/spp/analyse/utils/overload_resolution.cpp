@@ -1601,7 +1601,7 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
               solver.Give(ReceiverGns(FromPtr(entry.FnScope), FromPtr(self_type->WithoutConvention().get()), sm));
             }
           }
-          InferAllGns(proto, fn_call.Passed(meta), slots, *fn_call.Lhs, solver, sm);
+          InferAllGns(proto, fn_call.Passed(meta), slots, *fn_call.Lhs(), solver, sm);
           const auto solved = solver.SolvedArgsId();
           if (solved == nullptr) { return nullptr; }
 

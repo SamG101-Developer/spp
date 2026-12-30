@@ -58,7 +58,7 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::Analyse(
   // a type without it is reported as the missing method.
   auto const &method = analyse::utils::operator_desugaring::kUnMethods.at(TokBitNot->TokenType);
   meta.Facts->Lower(*this, {analyse::utils::operator_desugaring::MapToMethodCall(
-    *this, *Operand, PosStart(), method, Vec<Unique<ExpressionAst>>(), sm, meta)});
+    *this, *Operand(), PosStart(), method, Vec<Unique<ExpressionAst>>(), sm, meta)});
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::InferTypeRef(
@@ -67,7 +67,7 @@ auto spp::asts::UnaryExpressionOperatorBitNotAst::InferTypeRef(
   // for the sup scopes), it keeps its operand's type, which is
   // the "BitNot" class's default "Ret".
   const auto lowered = meta.Facts->Lowered.Find(*this);
-  return lowered ? lowered->Node->InferTypeRef(sm, meta) : Operand->InferTypeRef(sm, meta);
+  return lowered ? lowered->Node->InferTypeRef(sm, meta) : Operand()->InferTypeRef(sm, meta);
 }
 
 auto spp::asts::UnaryExpressionOperatorBitNotAst::ReadExpr(

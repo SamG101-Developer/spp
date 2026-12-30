@@ -101,9 +101,9 @@ namespace spp::analyse::utils::expr_utils {
   /// then lets its branches disagree on type, so a value in one is
   /// reported as discarded ("DiscardValue"), not as a
   /// type mismatch with the others, and a loop takes no value from
-  /// its "exit"s (E142).
+  /// its "exit"s (E142). Kept in "BodyFacts::Discarded".
   SPP_EXP_FUN auto MarkValueDiscarded(
-    Ast &member) -> void;
+    Ast const &member, CompilerMetaData const &meta) -> void;
 
   /// The value of "owner"'s member "i" goes nowhere: its type may
   /// not be "!must_use" (E95). A "case" or a block written as the

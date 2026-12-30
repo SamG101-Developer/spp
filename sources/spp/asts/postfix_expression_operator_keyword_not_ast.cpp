@@ -64,7 +64,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Analyse(
   IMPORT_UTILS;
 
   // Check the left-hand-side is an owned boolean expression.
-  common_errors::RequireBool(*Lhs, "not expression", sm, meta);
+  common_errors::RequireBool(*Lhs(), "not expression", sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::CodeGen(
@@ -72,7 +72,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::CodeGen(
   IMPORT_UTILS;
   // Generate the left-hand-side expression, which analysis has
   // guaranteed is a boolean, owned or borrowed.
-  const auto lhs_val = Lhs->CodeGen(sm, meta, ctx);
+  const auto lhs_val = Lhs()->CodeGen(sm, meta, ctx);
   SPP_ASSERT(lhs_val != nullptr);
 
   // Analysis has required an owned boolean, so this generates
@@ -87,7 +87,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::CodeGen(
 auto spp::asts::PostfixExpressionOperatorKeywordNotAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The "lhs" will be boolean based on previous analysis.
-  Lhs->QueryCompTime(sm, meta);
+  Lhs()->QueryCompTime(sm, meta);
   const auto cmp_lhs_bool = meta.CompTimeResult->To<BooleanLiteralAst>();
 
   // Extract the value inside the boolean and invert it.

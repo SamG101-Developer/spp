@@ -124,13 +124,11 @@ auto spp::asts::CaseExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto c = MakeUnique<CaseExpressionAst>(
+  return MakeUnique<CaseExpressionAst>(
     AstClone(TokCase),
     AstClone(Cond),
     AstClone(TokOf),
     AstCloneVec(Branches));
-  c->ValueDiscarded = ValueDiscarded;
-  return c;
 }
 
 auto spp::asts::CaseExpressionAst::ToString() const -> Str {
@@ -201,7 +199,7 @@ auto spp::asts::CaseExpressionAst::Analyse(
   // it is in. Nothing takes a branch's value when nothing takes
   // the "case"'s.
   for (auto const &branch : Branches) {
-    if (ValueDiscarded) { expr_utils::MarkValueDiscarded(*branch->Body); }
+    if (meta.Facts->Discarded.Has(*this)) { expr_utils::MarkValueDiscarded(*branch->Body, meta); }
 
     // Check the "else" branch is the last branch (also checks
     // there is only 1 "else" branch).
@@ -221,7 +219,7 @@ auto spp::asts::CaseExpressionAst::Analyse(
   // values are being propagated up to an identifier, or they
   // should all be void. A discarded "case" has no value to agree
   // on: a branch's value is reported as discarded, where it is.
-  if (not ValueDiscarded) {
+  if (not meta.Facts->Discarded.Has(*this)) {
     const auto _meta_guard = MetaGuard(meta);
     meta.CaseCondition = &case_subject;
     const auto join = case_utils::JoinBranches(Branches, sm, meta);
@@ -250,7 +248,7 @@ auto spp::asts::CaseExpressionAst::Analyse(
   // that path, so one whose branches give a value that is used
   // needs an "else", or branches matching every value.
   RaiseIf<SppCaseBranchMissingElseError>(
-    coverage.FallsThrough and not ValueDiscarded and resolved.Agreed.GivesValue(*sm.CurrentScope),
+    coverage.FallsThrough and not meta.Facts->Discarded.Has(*this) and resolved.Agreed.GivesValue(*sm.CurrentScope),
     ERR_ARGS(*this, *Branches.back()));
 }
 
@@ -405,7 +403,7 @@ auto spp::asts::CaseExpressionAst::CodeGen(
 
   auto phi = static_cast<llvm::PHINode*>(nullptr);
   auto ret_ref = Shared<TypeRef>(nullptr);
-  if (not ValueDiscarded) {
+  if (not meta.Facts->Discarded.Has(*this)) {
     // The phi merges the value yielded by each branch, so it
     // belongs in the end block (where every branch body branches
     // to at the end of the branch's body), not the entry block.

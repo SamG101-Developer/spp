@@ -130,8 +130,7 @@ spp::asts::PostfixExpressionOperatorFunctionCallAst::PostfixExpressionOperatorFu
   decltype(Fold) &&fold) :
   GnArgGroup(std::move(generic_arg_group)),
   FnArgGroup(std::move(arg_group)),
-  Fold(std::move(fold)),
-  _IsAsync(nullptr) {
+  Fold(std::move(fold)) {
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->GnArgGroup);
   SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(this->FnArgGroup);
   Source.OriginalExpr = this;
@@ -143,7 +142,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::PosStart() const -> st
   // Use the generic argument group. A call the compiler makes has no
   // brackets, so is where what it calls is.
   if (not GnArgGroup->Args.empty()) { return GnArgGroup->PosStart(); }
-  return FnArgGroup->TokL == nullptr and Lhs != nullptr ? Lhs->PosStart() : FnArgGroup->PosStart();
+  return FnArgGroup->TokL == nullptr and Lhs() != nullptr ? Lhs()->PosStart() : FnArgGroup->PosStart();
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::PosEnd() const -> std::size_t {
@@ -160,7 +159,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Clone() const -> Uniqu
   if (Source.OriginalExpr != this) {
     ast->Source.OriginalExpr = Source.OriginalExpr;
   }
-  ast->_IsAsync = _IsAsync;
   return ast;
 }
 
@@ -178,8 +176,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_AnalyseFold(
   IMPORT_UTILS;
   // Every call calls the one callee, so a method's receiver is evaluated once ("expr_utils::HoistOnce"), as a binary
   // fold's operand is: "make().m(xs).." calls "m" on one "make()", not one per element.
-  auto callee = AstCloneShared(Lhs);
-  auto const *const access = Lhs->To<PostfixExpressionAst>();
+  auto callee = AstCloneShared(Lhs());
+  auto const *const access = Lhs()->To<PostfixExpressionAst>();
   auto const *const member = access != nullptr ? access->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() : nullptr;
   if (member != nullptr) {
     if (auto hoisted = expr_utils::HoistOnce(*access->Lhs, "$fold", sm, meta); hoisted.Let != nullptr) {
@@ -231,7 +229,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveIndirect(
     return head.KindSymbol() != nullptr and head.IsA(*tmpl, *sm.CurrentScope);
   };
   const auto conv = is_fun(FUN_MUT) ? ConventionTag::MUT : is_fun(FUN_REF) ? ConventionTag::REF : ConventionTag::MOV;
-  auto &lhs = *Lhs;
+  auto &lhs = *Lhs();
   const auto callee = lhs.InferTypeRef(sm, meta);
   auto &resolved = meta.Facts->Calls.Edit(*this);
   resolved.Indirect = body_facts::IndirectCall{
@@ -275,7 +273,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
     // against until the arguments infer it ("_InferStaticReceiver", below), so they are analysed against none.
     auto *const deferred = _DeferredStaticAccess();
     if (deferred == nullptr) {
-      solver.emplace(*this, *Lhs, sm, meta);
+      solver.emplace(*this, *Lhs(), sm, meta);
       const auto expected_comp = solver->ExpectedCompArgTypes();
       for (auto i = 0uz; i < GnArgGroup->Args.size(); ++i) { GnArgGroup->Args[i]->ExpectedCompType = expected_comp[i]; }
     }
@@ -311,7 +309,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
     // The receiver written from the arguments, and the call's candidates found on it, as if it had been written.
     if (deferred != nullptr) {
       _InferStaticReceiver(*deferred, sm, meta);
-      solver.emplace(*this, *Lhs, sm, meta);
+      solver.emplace(*this, *Lhs(), sm, meta);
     }
   }
 
@@ -384,11 +382,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
   // generic parameter whatever each instance names. Named on a concrete type
   // ("A::f(&b)"), it is the abstract method itself.
   if (resolved.Proto->AbstractAnnotation != nullptr and not resolved.DynSlot.has_value()) {
-    auto const *const callee = Lhs != nullptr ? Lhs->To<PostfixExpressionAst>() : nullptr;
+    auto const *const callee = Lhs() != nullptr ? Lhs()->To<PostfixExpressionAst>() : nullptr;
     auto const *const access = callee != nullptr
       ? callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>()
       : nullptr;
-    auto const *const named = access != nullptr and not access->IsWrittenOnSelf()
+    auto const *const named = access != nullptr and not meta.Facts->StaticUses.At(*access).IsOnSelf
       ? callee->Operand().To<TypeAst>()
       : nullptr;
     auto const *const named_sym = named != nullptr
@@ -422,7 +420,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Analyse(
     auto const &proto_ret_type = resolved.Proto->ReturnType.Get();
     const auto gen = marker_sups::FindGenSup(
       TypeRef::Of(*proto_ret_type, *sm.CurrentScope), *sm.CurrentScope,
-      *Lhs, [&] { return proto_ret_type; }, "GenOnce collapse");
+      *Lhs(), [&] { return proto_ret_type; }, "GenOnce collapse");
     resolved.AutoResumes = marker_sups::IsGenOnce(gen, *sm.CurrentScope);
     resolved.YieldsBorrow = resolved.AutoResumes and marker_sups::GenYieldOf(gen).IsBorrowed();
   }
@@ -448,7 +446,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_MakeOnceFrame(
   if (meta.Facts->Forwarding.Has(*this)) { meta.Facts->Forwarding.Mark(*frame_call); }
   auto name = MakeShared<IdentifierAst>(PosStart(), "$once." + spp::utils::Uid());
   name->TakeSpanOf(*this);
-  auto frame = Unique<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(AstClone(Lhs), std::move(frame_call)));
+  auto frame = Unique<ExpressionAst>(PostfixExpressionAst::NewOverAnalysedLhs(AstClone(Lhs()), std::move(frame_call)));
   OperandRefAst::Share(frame);
   const auto let = Shared<LetStatementInitializedAst>(MakeLet(name, std::move(frame), true));
   const auto with_binding = resolved.YieldsBorrow and meta.FrameHome != nullptr;
@@ -469,7 +467,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DynReceiver(
   IMPORT_UTILS;
   // A method called on a value ("w.m()") whose type is a "dyn" type, borrowed or not; or reached by forwarding to one
   // ("s.m()" with "s: Single[dyn W]"), where the receiver is the forwarding call ("s.fwd_ref()").
-  auto const *const postfix = Lhs->To<PostfixExpressionAst>();
+  auto const *const postfix = Lhs()->To<PostfixExpressionAst>();
   auto const *const member = postfix != nullptr ? postfix->Op->To<PostfixExpressionOperatorRuntimeMemberAccessAst>() : nullptr;
   if (member == nullptr) { return TypeRef(); }
   auto *const fwd_receiver = member->GetFwdReceiver(meta);
@@ -535,7 +533,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CheckMemory(
     // unlike moving the closure away, which the rule against
     // moving a holder of escaping borrows is there for.
     mem_utils::MoveIntoBuild(
-      *Lhs, *this, sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
+      *Lhs(), *this, sm, meta, {.Dest = mem_utils::MoveDest::kStaysInFrame});
   }
 
   // Check the function arguments, which know the target (whether
@@ -578,7 +576,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CodeGen(
   if (resolved.Indirect.has_value()) {
     const auto ptr_ty = ctx.Builder.getPtrTy();
     auto held = codegen::HeldParts(ctx);
-    const auto closure_val = held.Hold(*Lhs, Lhs->CodeGen(sm, meta, ctx), meta);
+    const auto closure_val = held.Hold(*Lhs(), Lhs()->CodeGen(sm, meta, ctx), meta);
 
     // The lhs' static type determines the physical field indices
     // of "{ fn_ptr, env_ptr }": a plain "FunXXX" has no extra
@@ -945,7 +943,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferType(
   if (resolved.AutoResumes) {
     const auto yield_ref = marker_sups::GenYieldOf(marker_sups::FindGenSup(
       TypeRef::Of(*ret_type, *sm.CurrentScope), *sm.CurrentScope,
-      *Lhs, [&] { return ret_type; }, "function call"));
+      *Lhs(), [&] { return ret_type; }, "function call"));
     // Read off the generator's identity, shared by every spelling of it, so it points at the return type the callee
     // wrote.
     ret_type = TypeAst::WithSourceSpanAt(yield_ref.AstIn(*sm.CurrentScope), *proto.ReturnType.Written);
@@ -996,11 +994,6 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::InferTypeRef(
   return TypeRef::Of(*InferType(sm, meta), *sm.CurrentScope);
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MarkAsAsync(
-  Ast &async_token) -> void {
-  _IsAsync = &async_token;
-}
-
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Passed(
   CompilerMetaData const &meta) const -> FunctionCallArgumentGroupAst& {
   const auto resolved = meta.Facts->Calls.Find(*this);
@@ -1018,7 +1011,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IndirectCallee(
   -> Opt<Pair<ExpressionAst*, ConventionTag>> {
   const auto resolved = meta.Facts->Calls.Find(*this);
   if (not resolved.has_value() or not resolved->Indirect.has_value()) { return Nullopt; }
-  return Pair<ExpressionAst*, ConventionTag>{Lhs, resolved->Indirect->Conv};
+  return Pair<ExpressionAst*, ConventionTag>{Lhs(), resolved->Indirect->Conv};
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ArgsAsRun(
@@ -1041,14 +1034,15 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::ResolvedProto(
   return resolved.has_value() ? resolved->Proto : nullptr;
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAsync() const -> bool {
-  return _IsAsync != nullptr;
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::IsAsync(
+  CompilerMetaData const &meta) const -> bool {
+  return meta.Facts->Spawned.Has(*this);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::MakesHolder(
   CompilerMetaData const &meta) const -> bool {
   const auto target = ResolvedProto(meta);
-  return IsAsync() or (target != nullptr and target->IsCoroutine() and not meta.Facts->Calls.Of(*this).AutoResumes);
+  return IsAsync(meta) or (target != nullptr and target->IsCoroutine() and not meta.Facts->Calls.Of(*this).AutoResumes);
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ArgValues(
@@ -1228,8 +1222,8 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_FoldCalls(
       }
       val = expr_utils::ElementAccess(*val, i);
     }
-    calls.emplace_back(
-      PostfixExpressionAst::NewOverAnalysedLhs(AstClone(&callee), _CallWith(std::move(new_arg_group))));
+    calls.emplace_back(PostfixExpressionAst::NewOverAnalysedLhs(
+      AstClone(&callee), _CallWith(std::move(new_arg_group), meta)));
   }
 
   return calls;
@@ -1277,11 +1271,12 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::WalksOperand(
 }
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_CallWith(
-  Unique<FunctionCallArgumentGroupAst> group) const -> Unique<PostfixExpressionOperatorFunctionCallAst> {
+  Unique<FunctionCallArgumentGroupAst> group, CompilerMetaData const &meta) const
+  -> Unique<PostfixExpressionOperatorFunctionCallAst> {
   // What the parent set before this call's analysis carries over; nothing this call's analysis worked out does.
   auto call = MakeUnique<PostfixExpressionOperatorFunctionCallAst>(AstClone(GnArgGroup), std::move(group), nullptr);
   if (Source.OriginalExpr != this) { call->Source.OriginalExpr = Source.OriginalExpr; }
-  call->_IsAsync = _IsAsync;
+  if (IsAsync(meta)) { meta.Facts->Spawned.Mark(*call); }
   return call;
 }
 
@@ -1315,9 +1310,9 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveOpenSpread(
     // call as written.
     auto group = AstClone(&passed);
     group->Args = std::move(args);
-    auto call = _CallWith(std::move(group));
+    auto call = _CallWith(std::move(group), meta);
     if (keep_rest) { meta.Facts->OpenRemainders.Mark(*call); }
-    call->Lhs = Lhs;
+    call->Of = Of;
     call->Analyse(sm, meta);
     return call;
   };
@@ -1343,7 +1338,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_ResolveOpenSpread(
 
 auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_DeferredStaticAccess() const
   -> PostfixExpressionOperatorStaticMemberAccessAst* {
-  auto *const callee = Lhs != nullptr ? Lhs->To<PostfixExpressionAst>() : nullptr;
+  auto *const callee = Lhs() != nullptr ? Lhs()->To<PostfixExpressionAst>() : nullptr;
   auto *const access = callee != nullptr ? callee->Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() : nullptr;
   return access != nullptr and callee->IsReceiverLeftToCall() ? access : nullptr;
 }
@@ -1353,14 +1348,14 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_InferStaticReceiver(
   IMPORT_UTILS;
   // Written as what the arguments infer, and analysed again. When nothing is inferred, it is analysed as written, no
   // longer left for the call, so its own error (E72) is the one reported.
-  auto &callee = *Lhs->As<PostfixExpressionAst>();
+  auto &callee = *Lhs()->As<PostfixExpressionAst>();
   auto const &written = *callee.Lhs->As<TypeAst>();
   if (const auto self = overload_resolution::InferTemplateReceiver(*this, written, *access.Name, sm, meta);
     self != nullptr) {
     callee.InferReceiverAs(self->WithSourceSpanOf(written));
   }
   else {
-    access.MarkCalleeOfCall(false);
+    meta.Facts->StaticUses.At(access).MayLeaveReceiver = false;
   }
   callee.Analyse(sm, meta);
 }

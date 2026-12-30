@@ -64,7 +64,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Analyse(
 
   // Get the right-hand-side expression's type for constraint
   // checks.
-  const auto lhs = Lhs;
+  const auto lhs = Lhs();
   const auto lhs_type = lhs->InferType(sm, meta);
   const auto lhs_ref = TypeRef::Of(*lhs_type, *sm.CurrentScope);
   const auto is_view =
@@ -90,7 +90,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::CodeGen(
   ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
   IMPORT_UTILS;
   // Get the value underlying the borrow.
-  const auto borrow_val = Lhs->CodeGen(sm, meta, ctx);
+  const auto borrow_val = Lhs()->CodeGen(sm, meta, ctx);
   SPP_ASSERT(borrow_val != nullptr);
 
   // Load through the pointee's own type, never the borrow
@@ -98,7 +98,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::CodeGen(
   // "ptr", so the pointee is unrecoverable from it and has
   // to come from the symbol table instead.
   const auto llvm_type = codegen::GetLlvmTypeOf(
-    Lhs->InferTypeRef(sm, meta).WithoutConvention(), ctx);
+    Lhs()->InferTypeRef(sm, meta).WithoutConvention(), ctx);
   SPP_ASSERT(llvm_type != nullptr);
 
   // Dereference the borrow to get the underlying value.
@@ -110,13 +110,13 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::CodeGen(
 auto spp::asts::PostfixExpressionOperatorDerefAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // As this is cmp context, just return the "lhs" generation.
-  Lhs->QueryCompTime(sm, meta);
+  Lhs()->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   // Get the right-hand-side expression's type.
-  const auto lhs = Lhs;
+  const auto lhs = Lhs();
   const auto lhs_type = lhs->InferType(sm, meta);
 
   // Return the dereferenced type.
@@ -125,7 +125,7 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::InferType(
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
-  auto ref = Lhs->InferTypeRef(sm, meta);
+  auto ref = Lhs()->InferTypeRef(sm, meta);
   ref.Conv = ConventionTag::MOV;
   return ref;
 }

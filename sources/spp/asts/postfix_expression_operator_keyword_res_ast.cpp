@@ -96,7 +96,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Analyse(
   IMPORT_UTILS;
 
   // Check the left-hand-side is a generator type (for specific errors).
-  const auto lhs = Lhs;
+  const auto lhs = Lhs();
   const auto gen = marker_sups::FindGenSup(
     lhs->InferTypeRef(sm, meta), *sm.CurrentScope, *lhs, [&] { return lhs->InferType(sm, meta); },
     "resume expression");
@@ -105,7 +105,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::Analyse(
 
   // Check the argument (send value) is valid, by passing it into the ".send" function call.
   meta.Facts->Lower(*this, {operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), "send", AstClone(FnArgGroup), sm, meta, true)});
+    *this, *Lhs(), PosStart(), "send", AstClone(FnArgGroup), sm, meta, true)});
 }
 
 auto spp::asts::PostfixExpressionOperatorKeywordResAst::CheckMemory(
@@ -113,7 +113,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::CheckMemory(
   IMPORT_UTILS;
   // The generator, when it is a named one. A borrow yielded by an
   // unnamed one cannot be resumed past, as nothing names it again.
-  auto const *const lhs_name = Lhs->To<IdentifierAst>();
+  auto const *const lhs_name = Lhs()->To<IdentifierAst>();
   auto *const gen_sym = lhs_name != nullptr ? sm.CurrentScope->FindVarSymbolOutermost(*lhs_name).first : nullptr;
 
   // Resuming the generator ends every borrow it yielded before:
@@ -160,7 +160,7 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::CheckMemory(
   if (holder != nullptr and (holder->IsBorrow() or takes_result())) {
     if (const auto yield_ref = marker_sups::GenYieldOf(meta.Facts->Generators.Of(*this)); yield_ref.IsBorrowed()) {
       // The yield is reached through the generator, an opaque step into it.
-      auto yielded = regions::PlaceAtOf(*Lhs, *sm.CurrentScope, meta);
+      auto yielded = regions::PlaceAtOf(*Lhs(), *sm.CurrentScope, meta);
       if (yielded.Of.has_value()) { yielded.Of->Steps.push_back(regions::ResStep()); }
       loan_utils::Lend(loans, loan_utils::Loan{
         .Borrowed = std::move(yielded), .IsMut = yield_ref.Conv == ConventionTag::MUT,
@@ -176,13 +176,13 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::CodeGen(
   // necessarily a bare identifier - it can be a field, an
   // element, or a temporary - so it is resolved to an address
   // rather than to a symbol.
-  const auto llvm_generator_addr = codegen::LlvmAddrOf(*Lhs, sm, meta, ctx);
+  const auto llvm_generator_addr = codegen::LlvmAddrOf(*Lhs(), sm, meta, ctx);
 
   // The handle is read from the generator's storage at every "res": it lowers to the handle itself ("Gen", "GenOnce",
   // a plain pointer, so the storage holds it directly) or carries it in its first field (a class superimposing one).
   // Read here, it dominates the use wherever the generator was made: in this function, in a "case" branch before the
   // merge, or by a caller ("loop item in self", a generator taken as "self").
-  const auto lhs_ref = Lhs->InferTypeRef(sm, meta);
+  const auto lhs_ref = Lhs()->InferTypeRef(sm, meta);
   const auto lhs_type_sym = lhs_ref.Symbol;
   if (lhs_type_sym == nullptr or lhs_type_sym->LlvmInfo->LlvmType == nullptr) {
     Ice(*this, *sm.CurrentScope, "a resumed generator-typed value has no layout, so no coroutine handle to resume");

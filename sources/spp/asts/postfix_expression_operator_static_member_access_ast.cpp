@@ -111,11 +111,9 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::PosEnd() const -
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto p = MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
+  return MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
     AstClone(TokDblColon),
     AstClone(Name));
-  p->_IsWrittenOnSelf = _IsWrittenOnSelf;
-  return p;
 }
 
 auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::ToString() const -> Str {
@@ -129,7 +127,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The member is looked up here, in the scope the access is
   // analysed in, and reused from now on ("_Resolve").
-  if (Lhs->To<TypeAst>() != nullptr) { _AnalyseTypeMember(sm, meta); }
+  if (Lhs()->To<TypeAst>() != nullptr) { _AnalyseTypeMember(sm, meta); }
   else { _AnalyseNsMember(sm, meta); }
 }
 
@@ -139,14 +137,14 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
   using member_lookup::MemberAccessForm;
 
   // The member exists on the type, or on the type it forwards to.
-  const auto lhs_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Lhs->As<TypeAst>()));
+  const auto lhs_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Lhs()->As<TypeAst>()));
   if (lhs_sym != nullptr and lhs_sym->LinkedScope != nullptr) {
     sup_attachment::QueryHeadersFor(*lhs_sym->LinkedScope, *Name, sm, meta);
   }
   const auto [owner, member, _] = meta.Facts->Members.Set(*this, _LookUp(sm));
   if (member == nullptr) {
     member_lookup::RaiseMemberNotFound(
-      *owner, TypeRef::Of(*Lhs->As<TypeAst>(), *sm.CurrentScope), *Name, MemberAccessForm::Static,
+      *owner, TypeRef::Of(*Lhs()->As<TypeAst>(), *sm.CurrentScope), *Name, MemberAccessForm::Static,
       *sm.CurrentScope);
   }
 
@@ -164,7 +162,8 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
     //  expected type picks one with a body ("let g: FunRef[(&A, S32),
     //  S32] = A::f"). Raise here only when every overload is abstract,
     //  and check the picked one where an expected type picks it.
-    if (not IsCalleeOfCall() and not IsWrittenOnSelf() and not owner->IsGn()) {
+    auto const &use = meta.Facts->StaticUses.At(*this);
+    if (not use.IsCallee and not use.IsOnSelf and not owner->IsGn()) {
       if (auto const *const proto = AbstractOverloadOf(InferTypeRef(sm, meta)); proto != nullptr) {
         Raise<SppFunctionCallAbstractFunctionError>(ERR_ARGS(*proto, *this));
       }
@@ -192,10 +191,10 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember
 
   // A namespace path, not a variable or any other value ("f()::x",
   // "a.b::x").
-  auto const *const ns_scope = IsNsPath(*Lhs) ? sm.CurrentScope->FindNsScope(*Lhs) : nullptr;
+  auto const *const ns_scope = IsNsPath(*Lhs()) ? sm.CurrentScope->FindNsScope(*Lhs()) : nullptr;
   RaiseIf<SppMemberAccessRuntimeOperatorExpectedError>(
     ns_scope == nullptr,
-    ERR_ARGS(*Lhs, *TokDblColon, IsNsPath(*Lhs) ? "variable" : "expression"));
+    ERR_ARGS(*Lhs(), *TokDblColon, IsNsPath(*Lhs()) ? "variable" : "expression"));
 
   // A constant or a namespace of the namespace's own: "ns::x"
   // reaches nothing its parents declare, so neither does a
@@ -274,7 +273,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::QueryCompTime(
   if (owner != nullptr) {
     // In a template's body, the type is the one the call being evaluated has it
     // as ("Self::k" is "C[4]::k").
-    auto const *const lhs_type = Lhs->To<TypeAst>();
+    auto const *const lhs_type = Lhs()->To<TypeAst>();
     const auto owner_id = lhs_type != nullptr and not meta.CompTimeGns.IsEmpty()
       ? SubstituteTypeId(sm.CurrentScope->TypeIdOf(*lhs_type), meta.CompTimeGns)
       : NameTypeIdOf(*owner);
@@ -350,9 +349,9 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_LookUp(
   using member_lookup::MemberAccessForm;
 
   // A namespace's own constant.
-  auto const *const lhs_as_type = Lhs->To<TypeAst>();
+  auto const *const lhs_as_type = Lhs()->To<TypeAst>();
   if (lhs_as_type == nullptr) {
-    return member_lookup::MemberOfNs(*sm.CurrentScope->FindNsScope(*Lhs), *Name);
+    return member_lookup::MemberOfNs(*sm.CurrentScope->FindNsScope(*Lhs()), *Name);
   }
 
   // A type's member as "::" reaches it, else the forwarded-to type's.

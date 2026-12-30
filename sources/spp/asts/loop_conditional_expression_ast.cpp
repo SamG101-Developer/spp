@@ -74,13 +74,11 @@ auto spp::asts::LoopConditionalExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::LoopConditionalExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto cloned = MakeUnique<LoopConditionalExpressionAst>(
+  return MakeUnique<LoopConditionalExpressionAst>(
     AstClone(TokLoop),
     AstClone(Cond),
     AstClone(Body),
     AstClone(ElseBlock));
-  cloned->ValueDiscarded = ValueDiscarded;
-  return cloned;
 }
 
 auto spp::asts::LoopConditionalExpressionAst::ToString() const -> Str {
@@ -123,7 +121,7 @@ auto spp::asts::LoopConditionalExpressionAst::Analyse(
     meta.ClearAssignmentTarget();
 
     // What the condition bound where it is true holds in the body.
-    expr_utils::MarkValueDiscarded(*Body);
+    expr_utils::MarkValueDiscarded(*Body, meta);
     meta.Facts->Bound.Set(*Body, expr_utils::BoundWhenTrue(*Cond, meta));
     Body->Analyse(sm, meta);
   }
@@ -154,7 +152,9 @@ auto spp::asts::LoopConditionalExpressionAst::Analyse(
   auto const *const iterable = _IterableSource(meta);
   auto const &written = iterable != nullptr ? *static_cast<Ast const*>(iterable) : *static_cast<Ast const*>(this);
   const auto gives_value = agreed.GivesValue(*sm.CurrentScope);
-  RaiseIf<SppLoopUnusedValueError>(ValueDiscarded and gives_value, ERR_ARGS(written, *agreed.FirstSite));
+  RaiseIf<SppLoopUnusedValueError>(
+    meta.Facts->Discarded.Has(*this) and gives_value,
+    ERR_ARGS(written, *agreed.FirstSite));
 
   // A condition other than "true" can end the loop without an
   // "exit", and then the "else" is its value: one with a value from

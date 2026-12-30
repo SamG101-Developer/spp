@@ -182,20 +182,12 @@ auto spp::analyse::utils::expr_utils::IsPrimaryExprTypeValid(
 }
 
 auto spp::analyse::utils::expr_utils::MarkValueDiscarded(
-  Ast &member) -> void {
+  Ast const &member, CompilerMetaData const &meta) -> void {
   // As "DiscardValue" walks in: a bare block's value is
   // its final statement.
-  if (auto *const case_expr = member.To<CaseExpressionAst>()) {
-    case_expr->ValueDiscarded = true;
-    return;
-  }
-  if (auto *const loop = member.To<LoopExpressionAst>()) {
-    loop->ValueDiscarded = true;
-    return;
-  }
-  if (auto *const block = member.To<InnerScopeExpressionAst>(); block != nullptr) {
-    block->ValueDiscarded = true;
-    if (not block->Members.empty()) { MarkValueDiscarded(*block->FinalMember()); }
+  meta.Facts->Discarded.Mark(member);
+  if (auto const *const block = member.To<InnerScopeExpressionAst>(); block != nullptr and not block->Members.empty()) {
+    MarkValueDiscarded(*block->FinalMember(), meta);
   }
 }
 

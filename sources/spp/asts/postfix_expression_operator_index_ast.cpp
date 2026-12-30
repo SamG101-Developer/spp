@@ -85,11 +85,11 @@ auto spp::asts::PostfixExpressionOperatorIndexAst::Analyse(
   IMPORT_UTILS;
 
   // "a[i]" is "a.index_ref(i)", or "a.index_mut(i)" for "a[mut i]", over a copy: this stays as written.
-  operator_desugaring::CheckIndexable(*this, *Lhs, sm, meta);
+  operator_desugaring::CheckIndexable(*this, *Lhs(), sm, meta);
   auto args = Vec<Unique<ExpressionAst>>();
   args.emplace_back(AstClone(Expr));
   meta.Facts->Lower(*this, {operator_desugaring::MapToMethodCall(
-    *this, *Lhs, PosStart(), TokMut != nullptr ? "index_mut" : "index_ref", std::move(args), sm, meta)});
+    *this, *Lhs(), PosStart(), TokMut != nullptr ? "index_mut" : "index_ref", std::move(args), sm, meta)});
 }
 
 auto spp::asts::PostfixExpressionOperatorIndexAst::ReadExpr(

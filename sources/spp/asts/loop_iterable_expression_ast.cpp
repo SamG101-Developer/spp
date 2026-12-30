@@ -87,15 +87,13 @@ auto spp::asts::LoopIterableExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::LoopIterableExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto ast = MakeUnique<LoopIterableExpressionAst>(
+  return MakeUnique<LoopIterableExpressionAst>(
     AstClone(TokLoop),
     AstClone(Var),
     AstClone(TokIn),
     AstClone(Iterable),
     AstClone(Body),
     AstClone(ElseBlock));
-  ast->ValueDiscarded = ValueDiscarded;
-  return ast;
 }
 
 auto spp::asts::LoopIterableExpressionAst::ToString() const -> Str {
@@ -205,7 +203,7 @@ auto spp::asts::LoopIterableExpressionAst::Analyse(
     nullptr, AstClone(flag_name), nullptr, AstClone(ElseBlock));
   loop_new->Body->Members.emplace_back(std::move(resume_let));
   loop_new->Body->Members.emplace_back(std::move(case_expr));
-  loop_new->ValueDiscarded = ValueDiscarded;
+  if (meta.Facts->Discarded.Has(*this)) { meta.Facts->Discarded.Mark(*loop_new); }
 
   // Analyse the rest of it. The loop drops the iterator, the first
   // of the "let"s, on every way out of it.

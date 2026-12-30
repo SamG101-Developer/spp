@@ -44,12 +44,6 @@ SPP_EXP_CLS struct spp::asts::CaseExpressionAst final : PrimaryExpressionAst {
   /// all branches, if need be.
   Vec<Unique<CaseExpressionBranchAst>> Branches;
 
-  /// Set when nothing takes this "case"'s value (a statement, a
-  /// loop body's final one: "expr_utils::MarkValueDiscarded"). Its
-  /// branches need not agree on a type: each one's value is
-  /// discarded, and dropped as that ("expr_utils::DiscardValue").
-  bool ValueDiscarded = false;
-
   CaseExpressionAst(
     decltype(TokCase) &&tok_case,
     decltype(Cond) &&cond,

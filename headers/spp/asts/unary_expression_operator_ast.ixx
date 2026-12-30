@@ -12,15 +12,20 @@ use(spp::analyse::scopes, struct ExprSubst);
 use(spp::analyse::scopes, struct TypeRef);
 use(spp::asts, struct ExpressionAst);
 use(spp::asts, struct TypeAst);
+use(spp::asts, struct UnaryExpressionAst);
 
 SPP_EXP_CLS struct spp::asts::UnaryExpressionOperatorAst : Ast, mixins::TypeInferrableAst {
-  /// The operand the operator applies to: its expression's "Expr",
-  /// not owned, set when the expression is built.
-  ExpressionAst *Operand = nullptr;
+  /// The expression the operator is part of, set as that is built. Null for an
+  /// operator on its own, still to be given to one.
+  UnaryExpressionAst const *Of = nullptr;
 
   UnaryExpressionOperatorAst();
 
   ~UnaryExpressionOperatorAst() override;
+
+  /// The operand the operator applies to: its expression's, null if it is part
+  /// of none.
+  SPP_ATTR_NODISCARD auto Operand() const -> ExpressionAst*;
 
   /// Whether the operator builds its own form from its operand as
   /// written ("async" into a closure), which is what the later

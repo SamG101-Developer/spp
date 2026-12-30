@@ -95,13 +95,10 @@ auto spp::asts::InnerScopeExpressionAst::PosEnd() const -> std::size_t {
 
 auto spp::asts::InnerScopeExpressionAst::Clone() const -> Unique<Ast> {
   // Clone all the members of the ast.
-  auto i = MakeUnique<InnerScopeExpressionAst>(
+  return MakeUnique<InnerScopeExpressionAst>(
     AstClone(TokL),
     AstCloneVec(Members),
     AstClone(TokR));
-  i->ValueDiscarded = ValueDiscarded;
-  i->IsOperand = IsOperand;
-  return i;
 }
 
 auto spp::asts::InnerScopeExpressionAst::ToString() const -> Str {
@@ -128,7 +125,6 @@ auto spp::asts::InnerScopeExpressionAst::Analyse(
   auto scope_name = ScopeBlockName::FromParts(
     "inner-scope-expression", {}, PosStart());
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
-  sm.CurrentScope->IsOperandScope = IsOperand;
   _DeclareBound(sm, meta);
 
   // Analyse the members of the inner scope. Only the final one
@@ -136,7 +132,7 @@ auto spp::asts::InnerScopeExpressionAst::Analyse(
   // being assigned to; a "case" statement before it would be
   // checked against that type otherwise.
   for (auto const &[i, x] : this->Members | genex::views::enumerate) {
-    if (i + 1 < Members.size() or DiscardsFinalMember()) { expr_utils::MarkValueDiscarded(*x); }
+    if (i + 1 < Members.size() or DiscardsFinalMember()) { expr_utils::MarkValueDiscarded(*x, meta); }
     if (i + 1 == Members.size()) {
       x->Analyse(sm, meta);
       continue;
@@ -178,7 +174,7 @@ auto spp::asts::InnerScopeExpressionAst::CheckMemory(
   auto drops = body_facts::BlockDrops();
   for (auto const &[i, m] : Members | genex::views::enumerate) {
     const auto statement = drop_utils::TemporaryRegion(*sm.CurrentScope);
-    const auto discarded = i + 1 < Members.size() or DiscardsFinalMember() or ValueDiscarded;
+    const auto discarded = i + 1 < Members.size() or DiscardsFinalMember() or meta.Facts->Discarded.Has(*this);
     drops.Discarded.emplace_back(discarded and expr_utils::DropsDiscarded(*m, sm, meta));
 
     // Only the final member is the block's value, so only it sees what the
@@ -200,7 +196,7 @@ auto spp::asts::InnerScopeExpressionAst::CheckMemory(
   // never recorded the move of "x", which then read as a value
   // still owned at the closing brace even though it had just
   // been returned.
-  if (not Members.empty() and not DiscardsFinalMember() and not ValueDiscarded) {
+  if (not Members.empty() and not DiscardsFinalMember() and not meta.Facts->Discarded.Has(*this)) {
     if (const auto expr_member = FinalMember()->template To<ExpressionAst>(); expr_member != nullptr) {
       const auto move = meta.Value != nullptr ? meta.Value->Into : static_cast<Ast const*>(TokR.get());
       mem_utils::ValidateSymbolMemory(*expr_member, *move, sm, meta);
