@@ -12,7 +12,7 @@ Comp values are folded in two places, and both now run the same arithmetic:
   takes the other side's type, a shift is typed by its value. Then it hands the operation to
   `comp_time_intrinsics::FoldBinaryOp`.
 - **Calls** (a `cmp` value, a fold of an analysed expression) go `+` → `S32::add` → `std::intrinsics::sadd` → its
-  `CompTimeImpl`, through `FunctionImplementationLoweredAst::EvaluateCompTime`.
+  `CompTimeImpl`, through `FunctionImplementationLoweredAst::QueryCompTime`.
 
 `FoldBinaryOp` is a table from each operator to the intrinsic that std's method for it calls (`kBinaryOps`, with int,
 float and Bool columns). `and`/`or` are built in, not methods. It refuses exactly what the call raises

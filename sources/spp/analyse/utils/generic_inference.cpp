@@ -837,7 +837,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadCompValues(
     auto const &val = entry->CompVals[0];
     if (val.IsUntyped or (not val.IsPack and val.Val->To<TypeAst>() != nullptr)) { continue; }
 
-    entry->Param->AskHeader(owner, sm, meta);
+    entry->Param->QueryHeader(owner, sm, meta);
 
     // Only a parameter whose declared type names a type parameter has anything to infer from its value ("cmp n: T");
     // one of a closed type ("cmp n: USize") is not read, so a value that cannot be typed yet ("Self::n", before the
@@ -918,9 +918,9 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ReadConstraints() -
       ? scope.TypeIdOfSymbol(*concrete_sym)
       : nullptr;
 
-    // Read by name, not asked for ("GenericParameterAst::AskHeader"): naming a
-    // type needs its parameters' defaults, never their constraints, so classes
-    // can be named in each other's.
+    // Read by name, not asked for ("GenericParameterAst::QueryHeader"): naming
+    // a type needs its parameters' defaults, never their constraints, so
+    // classes can be named in each other's.
     for (auto const &constraint : entry->Param->TypeConstraints->Constraints) {
       // A constraint that does not key binds nothing and matches nothing; it is reported by "_CheckTypeArgConstraints".
       // "Self" left in it is a default's ("Ret=Self" of "Add[T]"): the implementer, the type checked.
@@ -982,7 +982,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_ApplyDefaults(
   // default is read from its written form ("GenericParameterAst::CompDefault").
   for (auto const &entry : _Entries) {
     if (entry->Param == nullptr or entry->IsBound()) { continue; }
-    if (entry->Param->IsOptional()) { entry->Param->AskDefault(owner, *_Sm, *_Meta); }
+    if (entry->Param->IsOptional()) { entry->Param->QueryDefault(owner, *_Sm, *_Meta); }
     if (entry->IsTypeParam() and entry->Param->IsOptional()) {
       auto def_type = AstCloneShared(entry->Param->TypeDefault);
       const auto def_id = _OwnerScope->TypeIdOf(*def_type);
@@ -1085,7 +1085,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CrossSubstitute() -
     }
     else if (not comp_generics::IsPending(sm.CurrentScope->CompIdOf(*comp))) {
       // Against its parameter's type, as a given one is, not what the use is assigned to.
-      entry->Param->AskHeader(*entry->Param, sm, *_Meta);
+      entry->Param->QueryHeader(*entry->Param, sm, *_Meta);
       const auto _meta_guard = MetaGuard(*_Meta);
       const auto expected = comp_generics::ExpectedCompTypeOf(*entry->Param, *_OwnerScope);
       _Meta->ClearAssignmentTarget();
@@ -1127,7 +1127,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckTypeArgConstra
         targets.emplace_back(elems[i], std::move(shown));
       }
     }
-    entry->Param->AskHeader(*entry->Param, *_Sm, *_Meta);
+    entry->Param->QueryHeader(*entry->Param, *_Sm, *_Meta);
     CheckTypeArgConstraint(*entry->Param, targets, *_OwnerScope, bindings, *_Sm, *_Meta);
   }
 }
@@ -1152,7 +1152,7 @@ auto spp::analyse::utils::generic_inference::GenericSolver::_CheckCompArgTypes(
 
     // The parameter's type by identity, as "ReadType" reads it: spelled only to be shown, or where it does not key.
     auto const &scope = *sm.CurrentScope;
-    entry->Param->AskHeader(*entry->Param, sm, meta);
+    entry->Param->QueryHeader(*entry->Param, sm, meta);
     auto const &comp_type = *entry->Param->CompType.Get();
     const auto p_type = [&] {
       return type_resolution::ReadType(comp_type, ExprSubst::Across(*_OwnerScope, bindings, scope));
@@ -1371,7 +1371,7 @@ auto spp::analyse::utils::generic_inference::NameGnArgsIn(
   // written (most calls), there is nothing to name.
   auto *const named = &group;
   if (named->Args.empty()) { return; }
-  for (auto *const param : p_group.GetCompParams()) { param->AskHeader(owner, sm, meta); }
+  for (auto *const param : p_group.GetCompParams()) { param->QueryHeader(owner, sm, meta); }
   if (params_scope.has_value()) { comp_generics::ExpectCompParamTypes(*named, p_group, *params_scope); }
 
   // The two kinds are named separately, as a type and a comp

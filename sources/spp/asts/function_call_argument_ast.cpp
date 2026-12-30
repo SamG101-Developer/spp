@@ -102,10 +102,10 @@ auto spp::asts::FunctionCallArgumentAst::Stage11_CodeGen(
   return addr;
 }
 
-auto spp::asts::FunctionCallArgumentAst::EvaluateCompTime(
+auto spp::asts::FunctionCallArgumentAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Delegate comptime resolution to the value expression.
-  Val->EvaluateCompTime(sm, meta);
+  Val->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::FunctionCallArgumentAst::InferType(

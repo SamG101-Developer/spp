@@ -431,7 +431,7 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
     // bound).
     ctx.Builder.SetInsertPoint(case_entry_bb);
     for (auto const &[i, branch] : Branches | genex::views::enumerate) {
-      branch->CodeGen(plan, plan.Branches[i], target, sm, meta, ctx);
+      branch->GenerateInto(plan, plan.Branches[i], target, sm, meta, ctx);
     }
 
     // After the last branch, the insert point is the fall-through
@@ -458,10 +458,10 @@ auto spp::asts::CaseExpressionAst::Stage11_CodeGen(
   return phi;
 }
 
-auto spp::asts::CaseExpressionAst::EvaluateCompTime(
+auto spp::asts::CaseExpressionAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _scope_guard = sm.Enter(*this);
-  if (_SubjectLet != nullptr) { _SubjectLet->EvaluateCompTime(sm, meta); }
+  if (_SubjectLet != nullptr) { _SubjectLet->QueryCompTime(sm, meta); }
 
   // Load meta information for compile-time resolution.
   {
@@ -472,7 +472,7 @@ auto spp::asts::CaseExpressionAst::EvaluateCompTime(
     IMPORT_UTILS;
     auto const &plan = *meta.Facts->Matches.Of(*this).Plan;
     if (plan.ReadsSubject) {
-      _Subject->EvaluateCompTime(sm, meta);
+      _Subject->QueryCompTime(sm, meta);
       if (meta.CompTimeResult != nullptr) { case_utils::BindSubjectCompTimeValue(plan, *meta.CompTimeResult); }
     }
 
@@ -480,7 +480,7 @@ auto spp::asts::CaseExpressionAst::EvaluateCompTime(
     // at first match).
     meta.CompTimeResult = nullptr;
     for (auto const &[i, branch] : Branches | genex::views::enumerate) {
-      branch->EvaluateMatch(plan, plan.Branches[i], sm, meta);
+      branch->QueryMatchCompTime(plan, plan.Branches[i], sm, meta);
       if (meta.CompTimeResult != nullptr) { break; }
     }
 

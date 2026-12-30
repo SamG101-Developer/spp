@@ -8,7 +8,7 @@ Only the package that declares a type may superimpose a marker over it: `Copy`, 
 copied or destroyed) and, since N7.4, `FwdRef` / `FwdMut` (which methods a call on it finds, through forwarding). From
 any other package it is `SppSuperimpositionExternalMarkerExtensionError` (E111). A blanket `sup [T] T ext Copy` names
 no type, so no package owns what it marks, and is refused too. The check is in
-`SupPrototypeExtensionAst::_LoadHeader`, through `marker_sups::IsCopyMarker` / `IsDropMarker` /
+`SupPrototypeExtensionAst::_AnalyseHeader`, through `marker_sups::IsCopyMarker` / `IsDropMarker` /
 `IsFwdMarker`; `$` types' blocks are not checked.
 
 **Why:** a marker superimposed from outside would silently change the analysis of code that cannot see it, the

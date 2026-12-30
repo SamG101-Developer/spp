@@ -249,26 +249,28 @@ auto spp::analyse::utils::sup_blocks::HasFailed(
   return outer != nullptr and IsWrittenSupBlock(FromPtr(outer->AstNode)) and HeaderPartOf(*outer).HasFailed();
 }
 
-auto spp::analyse::utils::sup_blocks::AskHeader(
+auto spp::analyse::utils::sup_blocks::QueryHeader(
   Scope const &block, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
-  if (const auto ext = AstAs<SupPrototypeExtensionAst>(block.AstNode); ext != nullptr) { ext->AskHeader(sm, meta); }
-  else { AstAs<SupPrototypeFunctionsAst>(block.AstNode)->AskHeader(sm, meta); }
+  if (const auto ext = AstAs<SupPrototypeExtensionAst>(block.AstNode); ext != nullptr) { ext->QueryHeader(sm, meta); }
+  else { AstAs<SupPrototypeFunctionsAst>(block.AstNode)->QueryHeader(sm, meta); }
 }
 
-auto spp::analyse::utils::sup_blocks::AskHeaders(
+auto spp::analyse::utils::sup_blocks::QueryHeaders(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // By index, as a header can make instances, which are added to the tree.
-  const auto ask = [&](auto const &self, Scope const &scope) -> void {
+  const auto query = [&](auto const &self, Scope const &scope) -> void {
     // What is inside a block whose header failed has no "Self".
     if (IsSupBlock(FromPtr(scope.AstNode)) and not errors::diagnostic_sink::Recover(
-      *scope.AstNode, [&] { AskHeader(scope, sm, meta); })) { return; }
+      *scope.AstNode, [&] { QueryHeader(scope, sm, meta); })) { return; }
     for (auto i = 0uz; i < scope.Children.size(); ++i) { self(self, *scope.Children[i]); }
   };
-  ask(ask, *sm.GlobalScope());
+  query(query, *sm.GlobalScope());
 }
 
-auto spp::analyse::utils::sup_blocks::AskEnclosingHeader(
+auto spp::analyse::utils::sup_blocks::QueryEnclosingHeader(
   Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   auto const &outer = *mock.Parent;
-  if (IsWrittenSupBlock(FromPtr(outer.AstNode)) and not HeaderPartOf(outer).HasBegun()) { AskHeader(outer, sm, meta); }
+  if (IsWrittenSupBlock(FromPtr(outer.AstNode)) and not HeaderPartOf(outer).HasBegun()) {
+    QueryHeader(outer, sm, meta);
+  }
 }

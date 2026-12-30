@@ -1,15 +1,15 @@
 ---
 name: alias-params-read-on-demand
-description: "An alias is read when it is first looked up (Scope::FindTypeSymbol calls AskParams), and linked when first named (AskTarget); no walk does either"
+description: "An alias is read when it is first looked up (Scope::FindTypeSymbol calls QueryWritten), and linked when first named (QueryTarget); no walk does either"
 updated: 2026-12-30
 ---
 
 What is worked out about an alias has two parts (`on_demand::DeclPart`, in `TypeStatementAst`):
 
-- **Read** (`_ReadTarget`): the target followed to the class it ends at, and its parameters taken (`type B = A` with
-  `type A[T] = Vec[T]` takes `[T]`). `Scope::FindTypeSymbol` asks for it (`AskParams`) as it returns an alias, once every
-  name is declared (`on_demand::TreeToAsk`). There has been no stage 3 since 2026-12-30.
-- **Linked** (`_LinkTarget`): the target analysed. `AskTarget`, by whatever names the alias in a type.
+- **Read** (`_AnalyseWritten`): the target followed to the class it ends at, and its parameters taken (`type B = A` with
+  `type A[T] = Vec[T]` takes `[T]`). `Scope::FindTypeSymbol` asks for it (`QueryWritten`) as it returns an alias, once every
+  name is declared (`on_demand::TreeToQuery`). There has been no stage 3 since 2026-12-30.
+- **Linked** (`_AnalyseTarget`): the target analysed. `QueryTarget`, by whatever names the alias in a type.
 
 One still running is found as it is so far, and the cycle check rejects the cycle. One that failed raises the same error
 for each reader, reported once. A type the compiler names itself (`1_uz` is `USize`) is linked by

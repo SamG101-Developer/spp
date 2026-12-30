@@ -294,11 +294,11 @@ auto spp::asts::ArrayLiteralRepeatedElementAst::_LargeBuild(
   ctx.Builder.SetInsertPoint(done_bb);
 }
 
-auto spp::asts::ArrayLiteralRepeatedElementAst::EvaluateCompTime(
+auto spp::asts::ArrayLiteralRepeatedElementAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Convert the inner element to a compile-time value. It is only read, as an
   // explicit array literal's elements are.
-  Elem->EvaluateCompTime(sm, meta);
+  Elem->QueryCompTime(sm, meta);
   SPP_ASSERT(meta.CompTimeResult != nullptr);
 
   // Wrap the compile-time array value. It keeps the type stage 7 settled on.

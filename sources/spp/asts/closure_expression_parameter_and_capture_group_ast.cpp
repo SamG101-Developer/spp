@@ -147,7 +147,7 @@ auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CheckOwnSymbolsMem
   Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check the parameters and captures.
   ParamGroup->Stage8_CheckMemory(sm, meta);
-  CaptureGroup->CheckMemory(outer, sm, meta);
+  CaptureGroup->CheckCaptures(outer, sm, meta);
 }
 
 auto spp::asts::ClosureExpressionParameterAndCaptureGroupAst::CodeGenInClosure(

@@ -45,7 +45,7 @@ SPP_EXP_CLS struct spp::asts::LocalVariableDestructureAst : LocalVariableAst {
   auto Stage11_CodeGen(
     ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx, LocalInit const &init) -> void override;
 
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   SPP_ATTR_NODISCARD auto ExtractNames() const -> Vec<Shared<IdentifierAst>> override;

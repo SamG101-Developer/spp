@@ -131,12 +131,12 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   /// Resolve the default where it is written, if it is not yet: asked for by
   /// a use that leaves the argument out ("site"). One that needs itself
   /// ("cls A[T = B]", "cls B[R = A]") is an error (E3).
-  auto AskDefault(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+  auto QueryDefault(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Resolve a type parameter's constraints, or a comp parameter's type and
   /// constraint, if they are not yet. Ones being resolved now are read as they
   /// are so far.
-  auto AskHeader(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+  auto QueryHeader(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// A comp parameter's constraint atoms, split and keyed with
   /// its header (read through "VariableSymbol::Constraints", which asks
@@ -154,7 +154,7 @@ SPP_EXP_CLS struct spp::asts::GenericParameterAst final : Ast, mixins::Orderable
   SPP_ATTR_NODISCARD auto ParamId() const -> std::uint64_t { return *_ParamId; }
 
 private:
-  /// What "AskDefault" and "AskHeader" run, in the declaring scope.
+  /// What "QueryDefault" and "QueryHeader" run, in the declaring scope.
   auto _AnalyseDefault(ScopeManager &sm, CompilerMetaData &meta) -> void;
   auto _AnalyseHeader(ScopeManager &sm, CompilerMetaData &meta) -> void;
 

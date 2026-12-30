@@ -66,7 +66,7 @@ public:
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(

@@ -110,6 +110,6 @@ namespace spp::analyse::utils::destructure_utils {
 
   /// Comp-time evaluation of a destructure: resolve the hidden temporary, the
   /// flow-typing "let" if there is one, and each expanded binding.
-  SPP_EXP_FUN auto DestructureEvaluateCompTime(
+  SPP_EXP_FUN auto QueryDestructureCompTime(
     LocalVariableAst const &destructure, ScopeManager &sm, CompilerMetaData &meta) -> void;
 }

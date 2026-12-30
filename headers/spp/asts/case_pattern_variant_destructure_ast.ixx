@@ -49,7 +49,7 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantDestructureAst : CasePatternVari
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Resolve the mapped "let". It matches ("true").
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 protected:
   /// Lower the pattern to a "let" over @p cond introducing its bindings,

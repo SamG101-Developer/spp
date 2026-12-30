@@ -121,7 +121,7 @@ public:
   /// which its own are read from, and the name that asked for it.
   struct Awaiting {
     ClsInstance *Made;
-    Shared<asts::Ast const> AskedAt;
+    Shared<asts::Ast const> QueriedAt;
   };
   Vec<Awaiting> AwaitingFields;
 

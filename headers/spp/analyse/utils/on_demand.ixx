@@ -18,11 +18,11 @@ namespace spp::analyse::utils::on_demand {
   /// Let a read with no manager of its own (a symbol's) ask for a declaration's
   /// part, through "tree": from when every name is declared, until the tree
   /// goes.
-  SPP_EXP_FUN auto StartAskingOnRead(scopes::ScopeTree &tree) -> void;
-  SPP_EXP_FUN auto StopAskingOnRead() -> void;
+  SPP_EXP_FUN auto StartQueryingOnRead(scopes::ScopeTree &tree) -> void;
+  SPP_EXP_FUN auto StopQueryingOnRead() -> void;
 
   /// The tree such a read asks through; none before and after.
-  SPP_EXP_FUN auto TreeToAsk() -> Opt<scopes::ScopeTree&>;
+  SPP_EXP_FUN auto TreeToQuery() -> Opt<scopes::ScopeTree&>;
 
   /// Thrown by "WaitForReading", for "DeclPart" alone to catch.
   SPP_EXP_CLS struct NotYet {
@@ -61,7 +61,7 @@ public:
   /// declaration's own scope ("in") and to "depth", with none of the reader's
   /// metadata. One still running depends on itself, and one that failed has
   /// nothing to read: either is raised at "site" as non-constant.
-  auto Ask(
+  auto Query(
     asts::Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta, TypeDepth depth,
     FuncRef<void(ScopeManager &, CompilerMetaData &)> analyse) -> void;
 

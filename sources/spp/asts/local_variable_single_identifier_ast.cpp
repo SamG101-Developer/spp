@@ -289,7 +289,7 @@ auto spp::asts::LocalVariableSingleIdentifierAst::Stage11_CodeGen(
   ignore = _Declare(sm);
 }
 
-auto spp::asts::LocalVariableSingleIdentifierAst::EvaluateCompTime(
+auto spp::asts::LocalVariableSingleIdentifierAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The owning "let" resolved the value before this binding is declared ("LetStatementInitializedAst"), so its result
   // is taken, as a destructure's temporary takes it: resolving it again walked the value's scopes a second time, and a

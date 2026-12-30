@@ -20,11 +20,11 @@ spp::asts::CasePatternVariantAst::CasePatternVariantAst() = default;
 
 spp::asts::CasePatternVariantAst::~CasePatternVariantAst() = default;
 
-auto spp::asts::CasePatternVariantAst::EvaluateCompTime(
+auto spp::asts::CasePatternVariantAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // A pattern that is lowered to nothing (a literal) is tested by
   // the "case"'s plan, whose result stands.
-  if (meta.Facts->Lowered.Find(*this)) { Ast::EvaluateCompTime(sm, meta); }
+  if (meta.Facts->Lowered.Find(*this)) { Ast::QueryCompTime(sm, meta); }
 }
 
 auto spp::asts::CasePatternVariantAst::BindsByMove() const -> bool {

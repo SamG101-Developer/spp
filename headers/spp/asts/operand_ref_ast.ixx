@@ -65,7 +65,7 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto InferType(ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> override;
 
@@ -82,7 +82,7 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
 
 private:
   /// A manager to ask the operand's type from ("AnalysedIn").
-  SPP_ATTR_NODISCARD auto _ToAsk(ScopeManager const &sm) const -> ScopeManager;
+  SPP_ATTR_NODISCARD auto _ToQuery(ScopeManager const &sm) const -> ScopeManager;
 
   /// The facts to read the operand with: its own, else the reader's.
   SPP_ATTR_NODISCARD auto _FactsIn(CompilerMetaData const &meta) const -> BodyFacts*;

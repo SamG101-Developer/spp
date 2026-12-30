@@ -71,11 +71,13 @@ SPP_EXP_CLS struct spp::asts::Ast : mixins::CompilerStages {
   /// looks through to; null for any other.
   SPP_ATTR_NODISCARD virtual auto Referred() const -> Ast*;
 
-  /// Evaluate this node at compile time, into "meta->CompTimeResult", for a
+  /// This node's value at compile time, put into "meta->CompTimeResult": for a
   /// "cmp" statement's value, a comp generic argument or array size, or a "cmp"
   /// function's body as a call runs it. As the stages, it goes to what the node
-  /// was lowered to.
-  virtual auto EvaluateCompTime(
+  /// was lowered to. Unlike what else is queried (a "DeclPart"), nothing is
+  /// kept: it is worked out each time, a loop's body once per turn. A
+  /// constant's value is kept by "CmpStatementAst::QueryValue".
+  virtual auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The RTTI-bypassed casting check, to convert a node into a derived type if

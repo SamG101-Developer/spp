@@ -77,7 +77,7 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto MarkFromUseStatement() -> void;
 
@@ -86,18 +86,18 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
   /// is looked up ("Scope::FindTypeSymbol"). Nothing for a copy made per
   /// instantiation of a generic block, which is worked out where it is made, or
   /// for one being worked out now.
-  auto AskParams(TypeSymbol const &alias) -> void;
+  auto QueryWritten(TypeSymbol const &alias) -> void;
 
   /// The type "alias" is, asked for at "site": linked, unless its target names
   /// a value that cannot be read yet. Its parameters are not resolved with it:
-  /// what solves its arguments asks for theirs. Nothing for what "AskParams"
+  /// what solves its arguments asks for theirs. Nothing for what "QueryWritten"
   /// skips.
-  auto AskTarget(
+  auto QueryTarget(
     TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Whether the target is being analysed now: what asks for it then is part
   /// of it.
-  SPP_ATTR_NODISCARD auto IsLinking() const -> bool { return _LinkPart.IsRunning(); }
+  SPP_ATTR_NODISCARD auto IsLinking() const -> bool { return _TargetPart.IsRunning(); }
 
 private:
   bool _FromUseStatement;
@@ -105,22 +105,22 @@ private:
 
   /// What is worked out about the target, each once and in this order: when
   /// asked for, or at stage 7.
-  analyse::utils::on_demand::DeclPart _ReadPart;
-  analyse::utils::on_demand::DeclPart _LinkPart;
+  analyse::utils::on_demand::DeclPart _WrittenPart;
+  analyse::utils::on_demand::DeclPart _TargetPart;
 
   /// The target followed to the class it ends at, and the parameters it gives
   /// this alias attached. "sm" stands in this statement's scope, as below.
-  auto _ReadTarget(
+  auto _AnalyseWritten(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// The target analysed where it is written, flattened by identity, and linked
   /// to. Put off while it names a value that cannot be read yet: asked for
   /// again by what names this alias once one can, or by stage 7.
-  auto _LinkTarget(
+  auto _AnalyseTarget(
     ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Ask for "part", unless it has begun.
-  auto _Ask(
+  auto _Query(
     analyse::utils::on_demand::DeclPart &part, auto (TypeStatementAst::*work)(ScopeManager &, CompilerMetaData &) -> void,
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta, TypeDepth depth) -> void;
 

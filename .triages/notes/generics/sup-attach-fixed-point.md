@@ -18,7 +18,7 @@ block order makes no difference, and blocks that only justify each other do not 
 [[types-held-back-until-read]].
 
 **File, headers, then read** (2026-12-30, M.8e.3a; the end of stage 2): `sup_blocks::FileBlocks` files every block by its name's head alone, then
-`AskHeaders` works each header out, then `StartReading` lets reads attach, make instances and work values out
+`QueryHeaders` works each header out, then `StartReading` lets reads attach, make instances and work values out
 (`comp_generics::CanReadValues` is that switch). Turned on before the headers, a header can run a value whose methods are
 in blocks not matched yet: std fails with E26 on `RawBuf`'s own.
 

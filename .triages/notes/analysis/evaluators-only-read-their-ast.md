@@ -1,10 +1,10 @@
 ---
 name: evaluators-only-read-their-ast
-description: EvaluateCompTime must never write results into its own AST; a cmp fun body is shared by every call and by codegen
+description: QueryCompTime must never write results into its own AST; a cmp fun body is shared by every call and by codegen
 updated: 2026-10-26
 ---
 
-An `EvaluateCompTime` builds its result into `meta->CompTimeResult` and leaves its own AST as it found it. Until
+An `QueryCompTime` builds its result into `meta->CompTimeResult` and leaves its own AST as it found it. Until
 2026-10-26, three evaluators wrote the folded elements back: `ArrayLiteralExplicitElementsAst`
 (`Elems[i] = AstClone(...)`), `TupleLiteralAst` (the same), and `ArrayLiteralRepeatedElementAst` (`Elem = ...`).
 
@@ -17,7 +17,7 @@ restores them per call.
 
 **Why:** the body is shared by every comp-time call and by code generation. Only a symbol's value is per call.
 
-**How to apply:** a new `EvaluateCompTime` reads its children and returns a fresh node. Writing a fold into the AST is
+**How to apply:** a new `QueryCompTime` reads its children and returns a fresh node. Writing a fold into the AST is
 for analysis only (Stage 7, for example `ArrayLiteralRepeatedElementAst`'s `Size`), and never for something a
 `cmp fun` body can contain. `tests/codegen/check-comp-eval.sh` runs a body at run time after a comp-time call.
 `TestCompTimeValues.test_*_in_a_function_body_is_evaluated_per_call` calls one twice.

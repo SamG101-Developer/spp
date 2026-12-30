@@ -439,7 +439,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   /// attribute's class, a constant's statement, or a comp parameter's
   /// declaration (which gives its "Pack" too). What reads "Type" itself
   /// asks first; "TypeRefIn" does.
-  auto AskType() const -> void;
+  auto QueryType() const -> void;
 
   /// "Type" resolved where "scope" reads it ("TypeRef::Of");
   /// empty while there is no type.
@@ -559,7 +559,7 @@ SPP_EXP_CLS struct spp::analyse::scopes::VariableSymbol final : Symbol {
   CompId BoundCompId = nullptr;
 
   /// The statement declaring this constant, which a fold reading it before stage 7 has reached it analyses first
-  /// ("CmpStatementAst::AnalyseAhead"). Null for anything else, and for a copy made per instantiation, whose value is
+  /// ("CmpStatementAst::QueryValue"). Null for anything else, and for a copy made per instantiation, whose value is
   /// read through its template's.
   CmpStatementAst *Stmt = nullptr;
 

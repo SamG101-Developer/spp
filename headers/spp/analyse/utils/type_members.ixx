@@ -64,11 +64,11 @@ namespace spp::analyse::utils::type_members {
   /// work its attributes out, if it has not and can now, and the instance read
   /// its own from them: what reads one's type asks first
   /// ("VariableSymbol::TypeRefIn").
-  SPP_EXP_FUN auto AskFields(VariableSymbol const &attr) -> void;
+  SPP_EXP_FUN auto QueryFields(VariableSymbol const &attr) -> void;
 
   /// Have the class "cls_sym" is checked not to hold itself by value, as what
   /// measures it needs (E15).
-  SPP_EXP_FUN auto AskHoldsNoSelf(TypeSymbol const &cls_sym, ScopeManager const &sm) -> void;
+  SPP_EXP_FUN auto QueryHoldsNoSelf(TypeSymbol const &cls_sym, ScopeManager const &sm) -> void;
 
   /// The attribute "name" as written in the class "attr_scope"
   /// is ("GetAllAttrs" gives each attribute's), or nullptr for a
@@ -114,7 +114,7 @@ namespace spp::analyse::utils::type_members {
   /// Check the members of every extension block over a type about to be
   /// reported as abstract, so one overriding nothing is reported instead. A
   /// recovering compile reports it against its block, and carries on.
-  SPP_EXP_FUN auto AskOverrides(Scope const &type_scope) -> void;
+  SPP_EXP_FUN auto QueryOverrides(Scope const &type_scope) -> void;
 
   /// Get the index of a field on its type, so that LLVM
   /// can determine which slot to push data into. Takes into

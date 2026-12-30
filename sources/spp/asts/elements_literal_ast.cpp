@@ -83,7 +83,7 @@ auto spp::asts::ElementsLiteralAst::_CompTimeElems(
   CompilerMetaData &meta) -> Vec<Unique<ExpressionAst>> {
   auto out = Vec<Unique<ExpressionAst>>();
   for (auto const &elem : elems) {
-    elem->EvaluateCompTime(sm, meta);
+    elem->QueryCompTime(sm, meta);
     SPP_ASSERT(meta.CompTimeResult != nullptr);
     out.emplace_back(std::move(meta.CompTimeResult));
   }

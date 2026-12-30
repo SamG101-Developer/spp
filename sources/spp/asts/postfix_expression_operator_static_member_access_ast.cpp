@@ -141,7 +141,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseTypeMemb
   // The member exists on the type, or on the type it forwards to.
   const auto lhs_sym = sm.CurrentScope->FindTypeSymbol(FromPtr(Lhs->As<TypeAst>()));
   if (lhs_sym != nullptr and lhs_sym->LinkedScope != nullptr) {
-    sup_attachment::AskWaitingFor(*lhs_sym->LinkedScope, *Name, sm, meta);
+    sup_attachment::QueryHeadersFor(*lhs_sym->LinkedScope, *Name, sm, meta);
   }
   const auto [owner, member, _] = meta.Facts->Members.Set(*this, _LookUp(sm));
   if (member == nullptr) {
@@ -226,7 +226,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   // not a load. Resolve recursively and return the
   // result from the meta context.
   if (ctx.InConstantContext) {
-    EvaluateCompTime(sm, meta);
+    QueryCompTime(sm, meta);
     if (const auto folded = std::move(meta.CompTimeResult); folded != nullptr) {
       return folded->Stage11_CodeGen(sm, meta, ctx);
     }
@@ -248,7 +248,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
   // n: T") has no global (only the template is generated), so its
   // folded value is emitted in place.
   SPP_ASSERT(owner != nullptr);
-  EvaluateCompTime(sm, meta);
+  QueryCompTime(sm, meta);
   const auto folded = std::move(meta.CompTimeResult);
   SPP_ASSERT(folded != nullptr);
 
@@ -266,7 +266,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::Stage11_CodeGen(
     ->Stage11_CodeGen(sm, meta, ctx);
 }
 
-auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::EvaluateCompTime(
+auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Handle accessing a symbol on a type.
@@ -295,7 +295,7 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::InferType(
   //
   IMPORT_UTILS;
   const auto [owner, sym, where] = _Resolve(sm, meta);
-  sym->AskType();
+  sym->QueryType();
 
   // A method's "$" mock is declared in its "sup" block, so it is
   // named as a nested type of the owner: "main::A::$Method". There

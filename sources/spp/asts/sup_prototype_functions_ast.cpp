@@ -124,16 +124,16 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage2_GenTopLvlScopes(
   Impl->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::AskHeader(
+auto spp::asts::SupPrototypeFunctionsAst::QueryHeader(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // Kept while it runs, which replaces it.
   const auto name = Name;
-  _HeaderPart.Ask(
+  _HeaderPart.Query(
     *name, FromPtr(_Scope->Parent), sm, meta, TypeDepth::kResolve,
-    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _LoadHeader(own_sm, own_meta); });
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseHeader(own_sm, own_meta); });
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::_LoadHeader(
+auto spp::asts::SupPrototypeFunctionsAst::_AnalyseHeader(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);

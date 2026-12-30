@@ -1,14 +1,14 @@
 ---
 name: function-types-are-asked-for
-description: A function's parameter and return types are worked out by AskTypes; a sup block's instance may copy its methods' scopes first
+description: A function's parameter and return types are worked out by QueryTypes; a sup block's instance may copy its methods' scopes first
 updated: 2026-12-30
 ---
 
-`FunctionPrototypeAst::AskTypes` works out the types a signature is written with, and declares the parameters in the
+`FunctionPrototypeAst::QueryTypes` works out the types a signature is written with, and declares the parameters in the
 function's scope. It is asked where two signatures are compared (`fn_signatures::SigTermsOf`), before an instance of the
-function is made (`FindOrMakeFnInstance`, through `AskSignature`), and by `AskSignature` itself. The rest of the signature
+function is made (`FindOrMakeFnInstance`, through `QuerySignature`), and by `QuerySignature` itself. The rest of the signature
 (`SettleSignature`: conflicting overloads, `Self` read in, `Void` parameters gone, a builtin's body) is only worked out by
-`SupPrototypeExtensionAst::AskSignature`, from a call, an instance being made, or the `$` block's own stage 7.
+`SupPrototypeExtensionAst::QuerySignature`, from a call, an instance being made, or the `$` block's own stage 7.
 
 **Why:** making an instance of a `sup` block copies its methods' scopes, which can be before their parameters are declared.
 Asking for every method's types there is wrong: a method's type can name a value whose working out calls another method
@@ -26,5 +26,5 @@ or a resolved parameter type off a prototype asks first. A call's candidates are
 their signatures as they are found (`OverloadSolver`'s constructor), before `ExpectedArgTypes` reads a parameter: a value in
 a type not analysed yet is otherwise evaluated in the reader's scope (E26 for a function declared beside it).
 
-The site given to `DeclPart::Ask` has to outlive the part, as an error names it: a `sup` header replaces the block's `Name`,
-so `AskHeader` keeps the old one while it runs (it was a "pure virtual method called" abort).
+The site given to `DeclPart::Query` has to outlive the part, as an error names it: a `sup` header replaces the block's `Name`,
+so `QueryHeader` keeps the old one while it runs (it was a "pure virtual method called" abort).

@@ -187,7 +187,7 @@ auto spp::asts::ArrayLiteralExplicitElementsAst::Stage11_CodeGen(
     llvm_arr_ty, std::move(llvm_elems), "array.explicit", ctx);
 }
 
-auto spp::asts::ArrayLiteralExplicitElementsAst::EvaluateCompTime(
+auto spp::asts::ArrayLiteralExplicitElementsAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The array of its elements' values. It keeps the type stage 7 settled on.
   auto result = MakeUnique<ArrayLiteralExplicitElementsAst>(

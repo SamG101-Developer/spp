@@ -52,7 +52,7 @@ auto spp::asts::CasePatternVariantElseAst::Stage11_CodeGen(
   return llvm::ConstantInt::getTrue(*ctx.Context);
 }
 
-auto spp::asts::CasePatternVariantElseAst::EvaluateCompTime(
+auto spp::asts::CasePatternVariantElseAst::QueryCompTime(
   ScopeManager &, CompilerMetaData &meta) -> void {
   // The "else" pattern always matches, so return "true".
   meta.CompTimeResult = BooleanLiteralAst::FromCppVal(true, TokElse->PosStart());

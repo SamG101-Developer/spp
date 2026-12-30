@@ -219,16 +219,16 @@ auto spp::asts::LetStatementInitializedAst::Stage11_CodeGenFrom(
   return nullptr;
 }
 
-auto spp::asts::LetStatementInitializedAst::EvaluateCompTime(
+auto spp::asts::LetStatementInitializedAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The value is resolved before the binding is declared (the
   // variable declares it once the value is done).
-  Val->EvaluateCompTime(sm, meta);
+  Val->QueryCompTime(sm, meta);
 
   // Assign the comptime value to the variable.
   const auto _meta_guard = MetaGuard(meta);
   meta.LetStatementValue = Val.get();
-  Var->EvaluateCompTime(sm, meta);
+  Var->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::LetStatementInitializedAst::Diverges(

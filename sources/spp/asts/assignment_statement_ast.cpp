@@ -441,7 +441,7 @@ auto spp::asts::AssignmentStatementAst::Stage11_CodeGen(
 }
 
 /// [CHECKED]
-auto spp::asts::AssignmentStatementAst::EvaluateCompTime(
+auto spp::asts::AssignmentStatementAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -450,7 +450,7 @@ auto spp::asts::AssignmentStatementAst::EvaluateCompTime(
   auto values = Vec<Unique<ExpressionAst>>{};
   values.reserve(Rhs.size());
   for (auto const &rhs_expr : Rhs) {
-    rhs_expr->EvaluateCompTime(sm, meta);
+    rhs_expr->QueryCompTime(sm, meta);
     values.emplace_back(std::move(meta.CompTimeResult));
   }
 

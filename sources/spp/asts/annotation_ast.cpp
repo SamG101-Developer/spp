@@ -285,7 +285,7 @@ auto spp::asts::AnnotationAst::_CheckTarget(
     // and returning the evaluation result.
     const auto _meta_guard = MetaGuard(meta);
     annotation_info->Definition->Arg("target")->Val->Stage7_AnalyseSemantics(tm, meta);
-    annotation_info->Definition->Arg("target")->Val->EvaluateCompTime(tm, meta);
+    annotation_info->Definition->Arg("target")->Val->QueryCompTime(tm, meta);
     const auto result = std::move(meta.CompTimeResult);
     return result->To<IntegerLiteralAst>()->CppVal<std::uint64_t>();
   }();

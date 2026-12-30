@@ -58,7 +58,7 @@ SPP_EXP_CLS struct spp::asts::AssignmentStatementAst final : StatementAst {
 
   /// As long as all the right-hand-side values are compile-time evaluatable,
   /// move the resolved right-side values into the left-side symbols.
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
 private:

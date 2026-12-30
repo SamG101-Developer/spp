@@ -1589,8 +1589,8 @@ auto spp::analyse::utils::overload_resolution::InferTemplateReceiver(
     //  its own, so is not reached (docs_open/generic-inference-sites.md I2.8).
     for (auto const &entry : MethodsOf(*block, fn_name)) {
       ++tried;
-      entry.Proto->AskSignature(fn_call, sm, meta);
-      entry.Proto->AskDefaults(fn_call, sm, meta);
+      entry.Proto->QuerySignature(fn_call, sm, meta);
+      entry.Proto->QueryDefaults(fn_call, sm, meta);
       auto slots = Vec<ParamSlot>();
       const auto self = [&]() -> TypeId {
         try {
@@ -1728,7 +1728,7 @@ spp::analyse::utils::overload_resolution::OverloadSolver::OverloadSolver(
   _Candidates(RetrieveAllOverloads(_Site, sm, meta)) {
   // Before anything reads their parameters, a bad one being its own error and
   // not the call's.
-  for (auto const &candidate : _Candidates.Overloads) { candidate.Proto->AskSignature(fn_call, sm, meta); }
+  for (auto const &candidate : _Candidates.Overloads) { candidate.Proto->QuerySignature(fn_call, sm, meta); }
 }
 
 spp::analyse::utils::overload_resolution::OverloadSolver::~OverloadSolver() = default;
@@ -1799,7 +1799,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::ExpectedCompArgTy
     out[i] = AgreedType(_Candidates.Overloads, [&](const std::size_t c, FnOverload const &) -> TypeAst const* {
       auto *const param = bound[c][i];
       if (param == nullptr or param->IsVariadic()) { return nullptr; }
-      param->AskHeader(_Call, *_Sm, *_Meta);
+      param->QueryHeader(_Call, *_Sm, *_Meta);
       return param->CompType.Get().get();
     });
   }
@@ -1824,7 +1824,7 @@ auto spp::analyse::utils::overload_resolution::OverloadSolver::Resolve() -> Pair
 
   // Before any is judged, as their signatures were: a bad default is not the
   // call's error, to be listed as why a candidate does not fit.
-  for (auto const &candidate : candidates.Overloads) { candidate.Proto->AskDefaults(fn_call, *sm, *meta); }
+  for (auto const &candidate : candidates.Overloads) { candidate.Proto->QueryDefaults(fn_call, *sm, *meta); }
 
   // Check each provided overload for a complete match.
   // Save the "passed" overloads, and reject the failed

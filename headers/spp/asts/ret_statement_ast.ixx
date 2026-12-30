@@ -36,7 +36,7 @@ SPP_EXP_CLS struct spp::asts::RetStatementAst final : StatementAst {
 
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Emit a return of "expr" (none for a bare "ret") from the

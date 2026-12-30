@@ -31,7 +31,7 @@ spp::analyse::scopes::ScopeTree::~ScopeTree() {
   // cleared while the scopes are still alive, before the members
   // (the scopes themselves) are freed.
   spp::analyse::utils::monomorphization::StopInstantiatingOnRead();
-  spp::analyse::utils::on_demand::StopAskingOnRead();
+  spp::analyse::utils::on_demand::StopQueryingOnRead();
   Scope::ClearOpaqueCompValues();
   spp::analyse::scopes::ClearGnParams();
   spp::analyse::utils::sup_attachment::StopAttachingOnRead();

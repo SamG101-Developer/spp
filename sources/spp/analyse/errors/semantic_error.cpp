@@ -504,9 +504,9 @@ spp::analyse::errors::SppCompTimeConstantError::SppCompTimeConstantError(
 }
 
 spp::analyse::errors::SppCompTimeConstantError::SppCompTimeConstantError(
-  Ast const &expr, Vec<Ast const*> const &asked_at) {
+  Ast const &expr, Vec<Ast const*> const &queried_at) {
   AddHeader(3, "SPP Compile-Time Constant Error");
-  for (auto const *const site : asked_at) { AddCtxForErr(*site, "This is needed first"); }
+  for (auto const *const site : queried_at) { AddCtxForErr(*site, "This is needed first"); }
   AddErr(expr, "This needs its own value to be worked out");
   AddFooter(
     "What is worked out at compile time cannot depend on itself.",

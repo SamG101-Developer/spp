@@ -460,15 +460,15 @@ auto spp::analyse::utils::type_members::HasBadOverride(
   });
 }
 
-auto spp::analyse::utils::type_members::AskOverrides(
+auto spp::analyse::utils::type_members::QueryOverrides(
   Scope const &type_scope) -> void {
-  const auto tree = on_demand::TreeToAsk();
+  const auto tree = on_demand::TreeToQuery();
   if (not tree.has_value()) { return; }
   for (auto const *const sup_scope : type_scope.GetSupScopes()) {
     const auto ext = AstAs<SupPrototypeExtensionAst>(sup_scope->AstNode);
     if (ext == nullptr) { continue; }
     ignore = errors::diagnostic_sink::Recover(
-      *ext, [&] { ext->AskMembers(ScopeManager(*tree), CompilerMetaData()); });
+      *ext, [&] { ext->QueryMembers(ScopeManager(*tree), CompilerMetaData()); });
   }
 }
 
@@ -482,14 +482,14 @@ auto spp::analyse::utils::type_members::AttrIndicesOf(
   return out;
 }
 
-auto spp::analyse::utils::type_members::AskFields(
+auto spp::analyse::utils::type_members::QueryFields(
   VariableSymbol const &attr) -> void {
   // An instance's copy of an attribute keeps the scope it was declared in: its
   // template's.
   const auto tree = monomorphization::TreeOnRead();
   const auto cls = tree.has_value() ? AstAs<ClassPrototypeAst>(attr.ScopeDefinedIn->AstNode) : nullptr;
   if (cls == nullptr) { return; }
-  if (not cls->FieldsPart().HasBegun()) { cls->AskFields(ScopeManager(*tree), CompilerMetaData()); }
+  if (not cls->FieldsPart().HasBegun()) { cls->QueryFields(ScopeManager(*tree), CompilerMetaData()); }
   else if (not tree->Instances.AwaitingFields.empty()) {
     monomorphization::ReadAwaitingFields(ScopeManager(*tree), [&attr](Scope const &scope) {
       return scope.FindVarSymbol(FromPtr(attr.Name.get()), true, false) == &attr;
@@ -497,11 +497,11 @@ auto spp::analyse::utils::type_members::AskFields(
   }
 }
 
-auto spp::analyse::utils::type_members::AskHoldsNoSelf(
+auto spp::analyse::utils::type_members::QueryHoldsNoSelf(
   TypeSymbol const &cls_sym, ScopeManager const &sm) -> void {
   if (cls_sym.LinkedScope == nullptr) { return; }
   const auto cls = AstAs<ClassPrototypeAst>(cls_sym.LinkedScope->AstNode);
-  if (cls != nullptr) { cls->AskHoldsNoSelf(sm, CompilerMetaData()); }
+  if (cls != nullptr) { cls->QueryHoldsNoSelf(sm, CompilerMetaData()); }
 }
 
 auto spp::analyse::utils::type_members::AttrAstOf(

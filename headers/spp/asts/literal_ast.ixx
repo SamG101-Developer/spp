@@ -27,5 +27,5 @@ SPP_EXP_CLS struct spp::asts::LiteralAst : PrimaryExpressionAst {
   ~LiteralAst() override;
 
   /// A literal is its own comp-time value: a copy of it. One made of elements ("ElementsLiteralAst") evaluates them.
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 };

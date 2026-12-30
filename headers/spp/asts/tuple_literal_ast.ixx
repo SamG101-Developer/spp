@@ -66,7 +66,7 @@ SPP_EXP_CLS struct spp::asts::TupleLiteralAst final : ElementsLiteralAst {
 
   /// Resolve the tuple literal at compile-time. This can only be done if each
   /// of the elements within the tuple is compile-time evaluatable themselves.
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Move through the elements to substitute generics in as they might contain

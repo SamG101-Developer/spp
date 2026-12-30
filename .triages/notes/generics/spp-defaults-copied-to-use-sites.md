@@ -23,7 +23,7 @@ scope). `ScopeManager::Enter` lets a caller into what is written in such a scope
 bound value itself.
 
 **When parameter defaults are checked:** in the function's own stage 7, declared or an instance, or sooner when a call
-could leave one out (`FunctionPrototypeAst::AskDefaults`, a `DeclPart`; since M.5a, no queue). The call asks before it
+could leave one out (`FunctionPrototypeAst::QueryDefaults`, a `DeclPart`; since M.5a, no queue). The call asks before it
 judges its candidates, as a candidate's type mismatch is caught and listed as why it does not fit: asked later, a bad
 default would be an error of the call. Never with the signature: a default can call the function itself.
 

@@ -160,18 +160,18 @@ auto spp::asts::CmpStatementAst::Stage2_GenTopLvlScopes(
   const auto _scope_guard = sm.Open(std::move(scope_name), *this);
 }
 
-auto spp::asts::CmpStatementAst::AskType(
+auto spp::asts::CmpStatementAst::QueryType(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // One that failed (in an editor's compile, which goes on) left no type to
   // read, so each reader raises the same again; it is reported once.
   if (_TypePart.HasFailed()) { _TypePart.PutOff(); }
   if (_TypePart.HasBegun()) { return; }
-  _TypePart.Ask(
+  _TypePart.Query(
     site, FromPtr(_Scope), sm, meta, TypeDepth::kResolve,
-    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _ResolveType(own_sm, own_meta); });
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseType(own_sm, own_meta); });
 }
 
-auto spp::asts::CmpStatementAst::_ResolveType(
+auto spp::asts::CmpStatementAst::_AnalyseType(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   if (not _FromUseStatement) {
@@ -194,7 +194,7 @@ auto spp::asts::CmpStatementAst::_ResolveType(
   // module can spell.
   auto const &target = *_AliasSymbol->UseTarget();
   if (target.IsImport()) { _RaiseUnknownImport(sm); }
-  target.Stmt->AskType(*Name, sm, meta);
+  target.Stmt->QueryType(*Name, sm, meta);
   Type.ResolveAs(AstCloneShared(target.Type));
   _AliasSymbol->Type = Type.Get();
   Type.Analyse(sm, meta);
@@ -227,11 +227,11 @@ auto spp::asts::CmpStatementAst::Stage7_AnalyseSemantics(
   });
 }
 
-auto spp::asts::CmpStatementAst::AnalyseAhead(
+auto spp::asts::CmpStatementAst::QueryValue(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
   if (not comp_generics::CanReadValues()) { return; }
-  _ValuePart.Ask(
+  _ValuePart.Query(
     site, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseValue(own_sm, own_meta); });
 }
@@ -247,7 +247,7 @@ auto spp::asts::CmpStatementAst::_AnalyseValue(
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _Facts.get());
 
   // Analyse the type and value.
-  AskType(*Name, sm, meta);
+  QueryType(*Name, sm, meta);
   Type.Analyse(sm, meta);
   {
     const auto _meta_guard = MetaGuard(meta);
@@ -356,7 +356,7 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
 
   // The true val derived for the cmp statement, for stage 11 LLVM
   // IR, is based off a few different flags. Either the cmp generic
-  // needs evaluating again ("EvaluateCompTime"), or we can just use
+  // needs evaluating again ("QueryCompTime"), or we can just use
   // the current "bound" value.
   const auto val = [&]() -> llvm::Value* {
     if (bound_val == nullptr) { return llvm::Constant::getNullValue(llvm_type); }
@@ -366,7 +366,7 @@ auto spp::asts::CmpStatementAst::GenerateGlobal(
     // with no storage at all - so it is folded, not generated.
     if (generic_val != nullptr or bound_val->To<IdentifierAst>() != nullptr) {
       auto tm = sm.NewManagerAt(FromPtr(sm.CurrentScope));
-      bound_val->EvaluateCompTime(tm, meta);
+      bound_val->QueryCompTime(tm, meta);
       if (const auto folded = std::move(meta.CompTimeResult); folded != nullptr and folded->To<IdentifierAst>() ==
         nullptr) {
         return folded->Stage11_CodeGen(sm, meta, ctx);

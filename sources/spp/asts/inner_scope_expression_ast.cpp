@@ -300,13 +300,13 @@ auto spp::asts::InnerScopeExpressionAst::SetBoundOnEntry(
   _BoundOnEntry = std::move(bound);
 }
 
-auto spp::asts::InnerScopeExpressionAst::EvaluateCompTime(
+auto spp::asts::InnerScopeExpressionAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Comptime resolve each member of the inner scope.
   const auto _scope_guard = sm.Enter(*this);
   sm.CurrentScope->DeclareBoundWhenTrue(_BoundOnEntry);
   for (auto const &m : this->Members) {
-    m->EvaluateCompTime(sm, meta);
+    m->QueryCompTime(sm, meta);
     if (meta.CompTimeReturned) { break; }
   }
 

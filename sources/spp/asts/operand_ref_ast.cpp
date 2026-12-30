@@ -48,7 +48,7 @@ auto spp::asts::OperandRefAst::ShareFrom(
   slot = MakeShared<OperandRefAst>(slot, &analysed_in, std::move(facts));
 }
 
-auto spp::asts::OperandRefAst::_ToAsk(ScopeManager const &sm) const -> ScopeManager {
+auto spp::asts::OperandRefAst::_ToQuery(ScopeManager const &sm) const -> ScopeManager {
   return sm.NewManagerAt(AnalysedIn != nullptr ? *AnalysedIn : *sm.CurrentScope);
 }
 
@@ -92,30 +92,30 @@ auto spp::asts::OperandRefAst::Stage11_CodeGen(
   return Operand->Stage11_CodeGen(sm, meta, ctx);
 }
 
-auto spp::asts::OperandRefAst::EvaluateCompTime(
+auto spp::asts::OperandRefAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _FactsIn(meta));
-  Operand->EvaluateCompTime(sm, meta);
+  Operand->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::OperandRefAst::InferType(
   ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _FactsIn(meta));
-  auto tm = _ToAsk(sm);
+  auto tm = _ToQuery(sm);
   return Operand->InferType(tm, meta);
 }
 
 auto spp::asts::OperandRefAst::InferTypeRef(
   ScopeManager &sm, CompilerMetaData &meta) -> TypeRef {
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _FactsIn(meta));
-  auto tm = _ToAsk(sm);
+  auto tm = _ToQuery(sm);
   return Operand->InferTypeRef(tm, meta);
 }
 
 auto spp::asts::OperandRefAst::Diverges(
   ScopeManager &sm, CompilerMetaData &meta) -> bool {
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, _FactsIn(meta));
-  auto tm = _ToAsk(sm);
+  auto tm = _ToQuery(sm);
   return Operand->Diverges(tm, meta);
 }
 

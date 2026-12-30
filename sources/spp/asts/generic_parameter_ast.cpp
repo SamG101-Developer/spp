@@ -364,19 +364,19 @@ auto spp::asts::GenericParameterAst::Stage2_GenTopLvlScopes(
   scope.LinkedTypeSymbol = sym;
 }
 
-auto spp::asts::GenericParameterAst::AskDefault(
+auto spp::asts::GenericParameterAst::QueryDefault(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // Names a "use" brings in are not all there before.
   if (meta.Depth == TypeDepth::kNames) { return; }
-  _DefaultPart.Ask(
+  _DefaultPart.Query(
     site, FromPtr(_Scope), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefault(own_sm, own_meta); });
 }
 
-auto spp::asts::GenericParameterAst::AskHeader(
+auto spp::asts::GenericParameterAst::QueryHeader(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (_HeaderPart.IsRunning() or meta.Depth == TypeDepth::kNames) { return; }
-  _HeaderPart.Ask(
+  _HeaderPart.Query(
     site, FromPtr(_Scope), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseHeader(own_sm, own_meta); });
 }
@@ -477,8 +477,8 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
   // What no use has asked for is resolved now, so a mistake in
   // it is found: as an ask would, at an early stage, so nothing
   // it names is checked while it is half done.
-  if (not _DefaultPart.HasBegun()) { AskDefault(*this, sm, meta); }
-  if (not _HeaderPart.HasBegun()) { AskHeader(*this, sm, meta); }
+  if (not _DefaultPart.HasBegun()) { QueryDefault(*this, sm, meta); }
+  if (not _HeaderPart.HasBegun()) { QueryHeader(*this, sm, meta); }
 
   // A type parameter analyses its name and any default.
   // Its constraints were resolved without checking those of
@@ -545,7 +545,7 @@ auto spp::asts::GenericParameterAst::Stage7_AnalyseSemantics(
   if (not analyse::scopes::IsClosedCompId(default_id)) { return; }
   auto tm = sm.NewManagerAt(FromPtr(sm.CurrentScope));
   const auto _meta_guard = MetaGuard(meta);
-  value->EvaluateCompTime(tm, meta);
+  value->QueryCompTime(tm, meta);
 
   // And checked against its own constraint, as a use taking it
   // would be: "cmp n: USize and n > 0_uz = 0_uz" is an error even

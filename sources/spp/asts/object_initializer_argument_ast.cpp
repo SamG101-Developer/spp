@@ -51,10 +51,10 @@ auto spp::asts::ObjectInitializerArgumentAst::Stage8_CheckMemory(
   mem_utils::PassLoans(*Val, sm, meta);
 }
 
-auto spp::asts::ObjectInitializerArgumentAst::EvaluateCompTime(
+auto spp::asts::ObjectInitializerArgumentAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Comptime resolve the value expression.
-  Val->EvaluateCompTime(sm, meta);
+  Val->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::ObjectInitializerArgumentAst::InferType(

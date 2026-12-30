@@ -203,16 +203,16 @@ auto spp::asts::SupPrototypeExtensionAst::Stage2_GenTopLvlScopes(
   Impl->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::SupPrototypeExtensionAst::AskHeader(
+auto spp::asts::SupPrototypeExtensionAst::QueryHeader(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   // Kept while it runs, which replaces it.
   const auto name = Name;
-  _HeaderPart.Ask(
+  _HeaderPart.Query(
     *name, FromPtr(_Scope->Parent), sm, meta, TypeDepth::kResolve,
-    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _LoadHeader(own_sm, own_meta); });
+    [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseHeader(own_sm, own_meta); });
 }
 
-auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
+auto spp::asts::SupPrototypeExtensionAst::_AnalyseHeader(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   const auto _scope_guard = sm.Enter(*this);
@@ -225,7 +225,7 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
   // "Self" of its own, so the function type's "Self" is that
   // block's owner: read in by identity, before it is analysed.
   if (Name->IsCompilerGeneratedType() and sm.CurrentScope->Parent != sm.CurrentScope->GetParentModule()) {
-    sup_blocks::AskEnclosingHeader(*sm.CurrentScope, sm, meta);
+    sup_blocks::QueryEnclosingHeader(*sm.CurrentScope, sm, meta);
     SuperCls = self_type::SubstituteSelf(
       *SuperCls, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope);
   }
@@ -272,12 +272,12 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
   }
 }
 
-auto spp::asts::SupPrototypeExtensionAst::AskSignature(
+auto spp::asts::SupPrototypeExtensionAst::QuerySignature(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
   if (_SignaturePart.HasBegun() or _HeaderPart.IsRunning() or not Name->IsCompilerGeneratedType()) { return; }
   if (not comp_generics::CanReadValues()) { return; }
-  _SignaturePart.Ask(
+  _SignaturePart.Query(
     site, FromPtr(_Scope->Parent), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseSignature(own_sm, own_meta); });
 }
@@ -285,7 +285,7 @@ auto spp::asts::SupPrototypeExtensionAst::AskSignature(
 auto spp::asts::SupPrototypeExtensionAst::_AnalyseSignature(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The block may not have been matched yet.
-  if (not _HeaderPart.IsDone()) { AskHeader(sm, meta); }
+  if (not _HeaderPart.IsDone()) { QueryHeader(sm, meta); }
   const auto _scope_guard = sm.Enter(*this);
 
   // The function type analysed again, which checks its generic
@@ -302,8 +302,8 @@ auto spp::asts::SupPrototypeExtensionAst::Stage7_AnalyseSemantics(
   if (_SignaturePart.HasFailed()) { _SignaturePart.PutOff(); }
   const auto name = Name; // The header, asked for by it, replaces it.
   if (not Name->IsCompilerGeneratedType()) { sup_attachment::SettleHeader(*_Scope, sm); }
-  AskSignature(*name, sm, meta);
-  AskMembers(sm, meta);
+  QuerySignature(*name, sm, meta);
+  QueryMembers(sm, meta);
 
   const auto _scope_guard = sm.Enter(*this);
   for (auto const &a : Annotations) { a->Stage7_AnalyseSemantics(sm, meta); }
@@ -375,10 +375,10 @@ auto spp::asts::SupPrototypeExtensionAst::Stage11_CodeGen(
   return nullptr;
 }
 
-auto spp::asts::SupPrototypeExtensionAst::AskMembers(
+auto spp::asts::SupPrototypeExtensionAst::QueryMembers(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (_MembersPart.HasBegun() or Name->IsCompilerGeneratedType()) { return; }
-  _MembersPart.Ask(
+  _MembersPart.Query(
     *Name, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _CheckMembers(own_sm, own_meta); });
 }

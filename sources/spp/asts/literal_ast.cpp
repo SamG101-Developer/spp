@@ -16,7 +16,7 @@ SPP_MOD_BEGIN
 spp::asts::LiteralAst::LiteralAst() = default;
 spp::asts::LiteralAst::~LiteralAst() = default;
 
-auto spp::asts::LiteralAst::EvaluateCompTime(
+auto spp::asts::LiteralAst::QueryCompTime(
   ScopeManager &, CompilerMetaData &meta) -> void {
   meta.CompTimeResult = AstClone(this);
 }

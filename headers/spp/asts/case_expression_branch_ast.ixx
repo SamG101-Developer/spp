@@ -74,7 +74,7 @@ SPP_EXP_CLS struct
   /// patterns' bindings are dropped at the branch's end. A lowered
   /// "is"'s are not, being views of its subject, handed on to the
   /// statement it is in.
-  auto CheckMemory(
+  auto CheckBranch(
     bool drops_bindings, ScopeManager &sm, CompilerMetaData &meta) -> Checked;
 
   /// What the "case" gives each of its branches to generate into.
@@ -100,13 +100,13 @@ SPP_EXP_CLS struct
 
   /// Code generation, called by the "case" alone: "plan" is its plan,
   /// and "tests" what this branch's patterns test.
-  auto CodeGen(
+  auto GenerateInto(
     MatchPlan const &plan, BranchPlan const &tests, Target const &target, ScopeManager &sm,
     CompilerMetaData &meta, LlvmCtx &ctx) -> void;
 
   /// Compile-time evaluation, called by the "case" alone: the body's
   /// value if the branch matches, else no result.
-  auto EvaluateMatch(
+  auto QueryMatchCompTime(
     MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm,
     CompilerMetaData &meta) -> void;
 

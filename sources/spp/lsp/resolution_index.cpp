@@ -284,7 +284,7 @@ auto spp::lsp::resolution_index::KindOf(
 auto spp::lsp::resolution_index::TypeNameOf(
   VariableSymbol const &sym) -> Str {
   // A module function's is named in full once it is asked for.
-  if (sym.Kind == VariableKind::FnMock) { sym.AskType(); }
+  if (sym.Kind == VariableKind::FnMock) { sym.QueryType(); }
   return sym.Type != nullptr ? sym.Type->ToString() : Str();
 }
 

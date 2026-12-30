@@ -46,9 +46,9 @@ SPP_EXP_CLS struct spp::analyse::utils::sup_attachment::Matching {
   /// the rest are matched, as running it can need these same types.
   Vec<BlockMatch> Waiting;
 
-  /// Whether a header's value is being run now ("AskHeaderApart"). What it needs
-  /// is matched without the blocks waiting, whose own values can need what is
-  /// running, until a name one declares is looked up ("AskWaitingFor").
+  /// Whether a header's value is being run now ("QueryHeaderApart"). What it
+  /// needs is matched without the blocks waiting, whose own values can need what
+  /// is running, until a name one declares is looked up ("QueryHeadersFor").
   bool IsApart = false;
 };
 
@@ -70,7 +70,7 @@ namespace spp::analyse::utils::sup_attachment {
   /// Before a member or nested type "name" is looked up on "scope": work out the header of any
   /// block still waiting on it, or on a super class, that would give it one. One
   /// being worked out now needs itself, which is an error (E3).
-  SPP_EXP_FUN auto AskWaitingFor(
+  SPP_EXP_FUN auto QueryHeadersFor(
     Scope const &scope, asts::Ast const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
   /// Stop attaching super scopes on their first read

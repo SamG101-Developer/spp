@@ -292,8 +292,8 @@ SPP_EXP_CLS struct spp::analyse::errors::SppCompTimeConstantError final : Semant
   explicit SppCompTimeConstantError(Ast const &expr);
 
   /// "expr" reads a declaration that is still being worked out, through what
-  /// was read at each of "asked_at", in order.
-  explicit SppCompTimeConstantError(Ast const &expr, Vec<Ast const*> const &asked_at);
+  /// was read at each of "queried_at", in order.
+  explicit SppCompTimeConstantError(Ast const &expr, Vec<Ast const*> const &queried_at);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppInvalidMutationError final : SemanticError {

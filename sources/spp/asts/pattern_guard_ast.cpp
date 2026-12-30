@@ -109,10 +109,10 @@ auto spp::asts::PatternGuardAst::Stage11_CodeGen(
   return Expr->Stage11_CodeGen(sm, meta, ctx);
 }
 
-auto spp::asts::PatternGuardAst::EvaluateCompTime(
+auto spp::asts::PatternGuardAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Resolve the expression at compile-time.
-  Expr->EvaluateCompTime(sm, meta);
+  Expr->QueryCompTime(sm, meta);
 }
 
 SPP_MOD_END

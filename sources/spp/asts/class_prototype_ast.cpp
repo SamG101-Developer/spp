@@ -195,7 +195,7 @@ auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(
   }
 }
 
-auto spp::asts::ClassPrototypeAst::AskFields(
+auto spp::asts::ClassPrototypeAst::QueryFields(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (not _FieldsPart.HasBegun()) { RequireFields(*Name, sm, meta); }
 }
@@ -204,7 +204,7 @@ auto spp::asts::ClassPrototypeAst::RequireFields(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
   if (_FieldsPart.IsDone()) { return; }
-  _FieldsPart.Ask(
+  _FieldsPart.Query(
     site, FromPtr(_Scope->Parent), sm, meta, TypeDepth::kResolve,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseFields(own_sm, own_meta); });
 
@@ -212,11 +212,11 @@ auto spp::asts::ClassPrototypeAst::RequireFields(
   monomorphization::ReadAwaitingFields(sm, [this](Scope const &scope) { return scope.AstNode == this; });
 }
 
-auto spp::asts::ClassPrototypeAst::AskHoldsNoSelf(
+auto spp::asts::ClassPrototypeAst::QueryHoldsNoSelf(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
   RequireFields(*Name, sm, meta);
-  _HoldsNoSelfPart.Ask(
+  _HoldsNoSelfPart.Query(
     *Name, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager const &own_sm, CompilerMetaData const &) {
       const auto recursion = type_members::FindRecursiveAttrType(*this, own_sm);
@@ -254,8 +254,8 @@ auto spp::asts::ClassPrototypeAst::Stage7_AnalyseSemantics(
   IMPORT_UTILS;
   // What nothing has asked for: the attributes, and that no value
   // of the class holds another.
-  AskFields(sm, meta);
-  if (not _HoldsNoSelfPart.HasBegun()) { AskHoldsNoSelf(sm, meta); }
+  QueryFields(sm, meta);
+  if (not _HoldsNoSelfPart.HasBegun()) { QueryHoldsNoSelf(sm, meta); }
 
   // Its "sup" blocks, for the clashes between them.
   if (not _ClsSymbol->IsMock()) { ignore = _Scope->GetDirectSupScopes(); }

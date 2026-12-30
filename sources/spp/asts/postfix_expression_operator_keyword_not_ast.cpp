@@ -84,10 +84,10 @@ auto spp::asts::PostfixExpressionOperatorKeywordNotAst::Stage11_CodeGen(
   return ctx.Builder.CreateNot(lhs_val, "not");
 }
 
-auto spp::asts::PostfixExpressionOperatorKeywordNotAst::EvaluateCompTime(
+auto spp::asts::PostfixExpressionOperatorKeywordNotAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The "lhs" will be boolean based on previous analysis.
-  Lhs->EvaluateCompTime(sm, meta);
+  Lhs->QueryCompTime(sm, meta);
   const auto cmp_lhs_bool = meta.CompTimeResult->To<BooleanLiteralAst>();
 
   // Extract the value inside the boolean and invert it.

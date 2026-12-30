@@ -108,7 +108,7 @@ auto spp::asts::FunctionImplementationLoweredAst::Stage11_CodeGen(
   return nullptr;
 }
 
-auto spp::asts::FunctionImplementationLoweredAst::EvaluateCompTime(
+auto spp::asts::FunctionImplementationLoweredAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   if (_Builtin->CompTimeImpl == nullptr) {

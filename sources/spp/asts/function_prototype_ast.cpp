@@ -428,14 +428,14 @@ auto spp::asts::FunctionPrototypeAst::CheckOverloadVisibility() const -> void {
   set->VisibilityFrom = this;
 }
 
-auto spp::asts::FunctionPrototypeAst::AskTypes() const -> void {
+auto spp::asts::FunctionPrototypeAst::QueryTypes() const -> void {
   // The scope's node is this, which working them out changes.
   using namespace analyse::utils;
   if (_Scope == nullptr or _Instance != nullptr or _TypesPart.HasBegun()) { return; }
-  const auto tree = on_demand::TreeToAsk();
+  const auto tree = on_demand::TreeToQuery();
   if (not tree.has_value()) { return; }
   auto *const self = AstAs<FunctionPrototypeAst>(_Scope->AstNode);
-  self->_TypesPart.Ask(
+  self->_TypesPart.Query(
     *Name, FromPtr(_Scope), ScopeManager(*tree), CompilerMetaData(), TypeDepth::kResolve,
     [self](ScopeManager &sm, CompilerMetaData &meta) { self->_AnalyseTypes(sm, meta); });
 }
@@ -467,7 +467,7 @@ auto spp::asts::FunctionPrototypeAst::SettleSignature(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   using generate::common_types_precompiled::SELF_VAR;
-  AskTypes();
+  QueryTypes();
 
   // Perform conflict checking before standard semantic
   // analysis errors due to multiple possible prototypes.
@@ -895,19 +895,19 @@ auto spp::asts::FunctionPrototypeAst::AnalyseInstance(
   _EnsureBuiltinRequirements(*made.Proto, tm, meta, FromPtr(made.OutermostRequest()->RequiredAt.get()));
 }
 
-auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
+auto spp::asts::FunctionPrototypeAst::QueryBody(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
-  AskSignature(site, sm, meta);
-  _BodyPart.Ask(
+  QuerySignature(site, sm, meta);
+  _BodyPart.Query(
     site, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseBody(own_sm, own_meta); });
 }
 
-auto spp::asts::FunctionPrototypeAst::AskSignature(
+auto spp::asts::FunctionPrototypeAst::QuerySignature(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) const -> void {
-  AskTypes();
-  if (auto *const block = _MockBlock(); block != nullptr) { block->AskSignature(site, sm, meta); }
+  QueryTypes();
+  if (auto *const block = _MockBlock(); block != nullptr) { block->QuerySignature(site, sm, meta); }
 }
 
 auto spp::asts::FunctionPrototypeAst::RequireTypes(
@@ -922,13 +922,13 @@ auto spp::asts::FunctionPrototypeAst::_MockBlock() const -> SupPrototypeExtensio
     : nullptr;
 }
 
-auto spp::asts::FunctionPrototypeAst::AskDefaults(
+auto spp::asts::FunctionPrototypeAst::QueryDefaults(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   IMPORT_UTILS;
   if (_DefaultsPart.HasBegun() or not comp_generics::CanReadValues()) { return; }
   if (FnParamGroup->GetOptionalParams().empty()) { return; }
-  AskSignature(site, sm, meta);
-  _DefaultsPart.Ask(
+  QuerySignature(site, sm, meta);
+  _DefaultsPart.Query(
     site, FromPtr(_Scope), sm, meta, TypeDepth::kCheck,
     [this](ScopeManager &own_sm, CompilerMetaData &own_meta) { _AnalyseDefaults(own_sm, own_meta); });
 }
@@ -1097,7 +1097,7 @@ auto spp::asts::FunctionPrototypeAst::_DeduceMockClsType() const -> Shared<TypeA
   // Extract the parameter types. A "self" parameter's type is a
   // bare "Self", its convention held apart, so it is put back.
   // "Self" stays as written: the mock's block reads it as its
-  // "sup" block's owner once scopes exist ("_LoadHeader").
+  // "sup" block's owner once scopes exist ("_AnalyseHeader").
   auto param_types = FnParamGroup->Params
     | genex::views::transform([](auto &&x) -> Shared<TypeAst> {
       const auto self_param = x->template To<FunctionParameterSelfAst>();

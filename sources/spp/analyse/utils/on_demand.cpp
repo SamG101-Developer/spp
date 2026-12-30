@@ -25,20 +25,20 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::asts::meta, TypeDepth);
 
 namespace spp::analyse::utils::on_demand {
-  /// What "TreeToAsk" gives.
-  static thread_local ScopeTree *tree_to_ask = nullptr;
+  /// What "TreeToQuery" gives.
+  static thread_local ScopeTree *tree_to_query = nullptr;
 }
 
-auto spp::analyse::utils::on_demand::StartAskingOnRead(ScopeTree &tree) -> void {
-  tree_to_ask = &tree;
+auto spp::analyse::utils::on_demand::StartQueryingOnRead(ScopeTree &tree) -> void {
+  tree_to_query = &tree;
 }
 
-auto spp::analyse::utils::on_demand::StopAskingOnRead() -> void {
-  tree_to_ask = nullptr;
+auto spp::analyse::utils::on_demand::StopQueryingOnRead() -> void {
+  tree_to_query = nullptr;
 }
 
-auto spp::analyse::utils::on_demand::TreeToAsk() -> Opt<ScopeTree&> {
-  return FromPtr(tree_to_ask);
+auto spp::analyse::utils::on_demand::TreeToQuery() -> Opt<ScopeTree&> {
+  return FromPtr(tree_to_query);
 }
 
 auto spp::analyse::utils::on_demand::CanReadSups() -> bool {
@@ -46,7 +46,7 @@ auto spp::analyse::utils::on_demand::CanReadSups() -> bool {
 }
 
 auto spp::analyse::utils::on_demand::WaitForReading() -> void {
-  const auto tree = TreeToAsk();
+  const auto tree = TreeToQuery();
   if (CanReadSups() or not tree.has_value() or tree->RunningParts.empty()) {
     Ice("nothing being worked out can wait for super scopes to be read");
   }
@@ -60,7 +60,7 @@ auto spp::analyse::utils::on_demand::DeclPart::Reach(
   if (_Progress != Progress::kDone) { _Run(nullptr, sm, analyse); }
 }
 
-auto spp::analyse::utils::on_demand::DeclPart::Ask(
+auto spp::analyse::utils::on_demand::DeclPart::Query(
   Ast const &site, Opt<Scope&> in, ScopeManager const &sm, CompilerMetaData const &meta, const TypeDepth depth,
   FuncRef<void(ScopeManager &, CompilerMetaData &)> analyse) -> void {
   IMPORT_UTILS;
@@ -98,12 +98,12 @@ auto spp::analyse::utils::on_demand::DeclPart::RequireNotRunning(
   if (_Progress != Progress::kRunning) { return; }
 
   // Everything asked for since this began is on the way back to it.
-  auto asked_at = Vec<Ast const*>();
+  auto queried_at = Vec<Ast const*>();
   auto const &running = sm.Tree().RunningParts;
   for (auto i = running.size(); i-- > 0 and running[i].Part != this;) {
-    if (running[i].Site != nullptr) { asked_at.insert(asked_at.begin(), running[i].Site); }
+    if (running[i].Site != nullptr) { queried_at.insert(queried_at.begin(), running[i].Site); }
   }
-  Raise<SppCompTimeConstantError>(ERR_ARGS(site, asked_at));
+  Raise<SppCompTimeConstantError>(ERR_ARGS(site, queried_at));
 }
 
 auto spp::analyse::utils::on_demand::DeclPart::PutOff() -> void {

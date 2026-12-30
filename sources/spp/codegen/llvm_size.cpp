@@ -226,7 +226,7 @@ auto spp::codegen::LayoutOf(
     // The attributes of a class, in the order the S++ layout puts them in: widest alignment first, then largest,
     // which is what minimizes the padding between them.
     case TypeShape::Struct: {
-      analyse::utils::type_members::AskHoldsNoSelf(*ref.Symbol->AsBound(), sm);
+      analyse::utils::type_members::QueryHoldsNoSelf(*ref.Symbol->AsBound(), sm);
       auto attr_layouts = Vec<Layout>();
       for (auto const &attr : analyse::utils::type_members::GetAllAttrs(*ref.Symbol->AsBound())) {
         attr_layouts.emplace_back(LayoutOf(sm, spp::get<1>(attr)));

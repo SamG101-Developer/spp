@@ -39,7 +39,7 @@ SPP_EXP_CLS struct spp::asts::ClosureExpressionCaptureGroupAst final : Ast {
   /// Initialise the closure's own copies of the captures, and take the
   /// captured values, or lend them, from "outer", the scope the closure
   /// is written in.
-  auto CheckMemory(Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void;
+  auto CheckCaptures(Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Bind each capture to a slot loaded from the closure's env ("env_ty", the function's argument 0) in the current
   /// scope: what the body reads in place of the captured variable.

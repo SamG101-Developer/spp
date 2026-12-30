@@ -105,15 +105,15 @@ namespace spp::analyse::utils::sup_blocks {
     Scope const &block) -> on_demand::DeclPart const&;
   SPP_EXP_FUN auto HasFailed(
     Scope const &block) -> bool;
-  SPP_EXP_FUN auto AskHeader(
+  SPP_EXP_FUN auto QueryHeader(
     Scope const &block, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Ask for the header of every block there is, each after the one it is in.
-  SPP_EXP_FUN auto AskHeaders(
+  SPP_EXP_FUN auto QueryHeaders(
     ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Ask for the header of the block a method's "$" mock block ("mock") is in,
   /// which says what "Self" is.
-  SPP_EXP_FUN auto AskEnclosingHeader(
+  SPP_EXP_FUN auto QueryEnclosingHeader(
     Scope const &mock, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 }

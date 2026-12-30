@@ -58,7 +58,7 @@ SPP_EXP_CLS struct spp::asts::ClassAttributeAst final : Ast, ClassMemberAst, mix
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Resolve the type where it is written, as part of the class's fields
-  /// ("ClassPrototypeAst::AskFields").
+  /// ("ClassPrototypeAst::QueryFields").
   auto ResolveType(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Read the type through the bindings it is in, for the symbol: all an

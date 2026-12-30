@@ -20,7 +20,7 @@ SPP_EXP_CLS struct spp::asts::CasePatternVariantAst : Ast {
   ~CasePatternVariantAst() override;
 
   /// Evaluate what the pattern is lowered to, if it is.
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Case patterns can introduce variables via bindings. This

@@ -147,11 +147,11 @@ auto spp::asts::Ast::Stage11_CodeGen(
   return lowered->Node != nullptr ? lowered->Node->Stage11_CodeGen(sm, meta, ctx) : nullptr;
 }
 
-auto spp::asts::Ast::EvaluateCompTime(
+auto spp::asts::Ast::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
-    for (auto const &let : lowered->First) { let->EvaluateCompTime(sm, meta); }
-    if (lowered->Node != nullptr) { lowered->Node->EvaluateCompTime(sm, meta); }
+    for (auto const &let : lowered->First) { let->QueryCompTime(sm, meta); }
+    if (lowered->Node != nullptr) { lowered->Node->QueryCompTime(sm, meta); }
     return;
   }
 

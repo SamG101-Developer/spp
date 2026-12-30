@@ -103,16 +103,16 @@ SPP_EXP_CLS struct spp::asts::CmpStatementAst final :
   auto GenerateGlobal(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void;
 
   /// Resolve the type where it is written, if it is not yet: asked for by what
-  /// reads this constant's type ("VariableSymbol::AskType") or imports it. One
-  /// being resolved now is read as it is so far.
-  auto AskType(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+  /// reads this constant's type ("VariableSymbol::QueryType") or imports it.
+  /// One being resolved now is read as it is so far.
+  auto QueryType(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
   SPP_ATTR_NODISCARD auto TypePart() const -> analyse::utils::on_demand::DeclPart const& { return _TypePart; }
 
   /// Analyse and fold this constant now, if stage 7 has not reached it yet: a
   /// fold reads a constant's value, which may be written below or in another
   /// module. Stage 7 finds it done on reaching it. One still being analysed (a
   /// value that reads itself) has none, so "site" is raised as non-constant.
-  auto AnalyseAhead(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+  auto QueryValue(Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
 private:
   bool _FromUseStatement;
@@ -120,7 +120,7 @@ private:
   /// The type: resolved, or for an import, taken from what it names.
   analyse::utils::on_demand::DeclPart _TypePart;
 
-  auto _ResolveType(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  auto _AnalyseType(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// This is an import that names nothing.
   [[noreturn]] auto _RaiseUnknownImport(ScopeManager const &sm) const -> void;

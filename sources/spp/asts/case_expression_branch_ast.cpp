@@ -136,7 +136,7 @@ auto spp::asts::CaseExpressionBranchAst::Stage7_AnalyseSemantics(
   Body->Stage7_AnalyseSemantics(sm, meta);
 }
 
-auto spp::asts::CaseExpressionBranchAst::CheckMemory(
+auto spp::asts::CaseExpressionBranchAst::CheckBranch(
   const bool drops_bindings, ScopeManager &sm, CompilerMetaData &meta) -> Checked {
   const auto _scope_guard = sm.Enter(*this);
 
@@ -178,7 +178,7 @@ auto spp::asts::CaseExpressionBranchAst::CheckMemory(
   return checked;
 }
 
-auto spp::asts::CaseExpressionBranchAst::CodeGen(
+auto spp::asts::CaseExpressionBranchAst::GenerateInto(
   MatchPlan const &plan, BranchPlan const &tests, Target const &target, ScopeManager &sm,
   CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> void {
   IMPORT_UTILS;
@@ -303,7 +303,7 @@ auto spp::asts::CaseExpressionBranchAst::CodeGen(
   ctx.Builder.SetInsertPoint(next_bb);
 }
 
-auto spp::asts::CaseExpressionBranchAst::EvaluateMatch(
+auto spp::asts::CaseExpressionBranchAst::QueryMatchCompTime(
   MatchPlan const &plan, BranchPlan const &tests, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Combine the case expression with the pattern to determine
@@ -321,7 +321,7 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateMatch(
     // there), and then the pattern itself.
     const auto checks_hold = tests_condition_directly
       or case_utils::ResolvePatternChecks(plan, tests.Checks[i], sm, meta);
-    if (checks_hold) { tested->EvaluateCompTime(sm, meta); }
+    if (checks_hold) { tested->QueryCompTime(sm, meta); }
     const auto cmp_pat_bool = checks_hold and meta.CompTimeResult != nullptr
       ? meta.CompTimeResult->To<BooleanLiteralAst>()
       : nullptr;
@@ -329,13 +329,13 @@ auto spp::asts::CaseExpressionBranchAst::EvaluateMatch(
 
     // Check with the branch guard if it exists.
     if (Guard != nullptr) {
-      Guard->EvaluateCompTime(sm, meta);
+      Guard->QueryCompTime(sm, meta);
       const auto cmp_guard_bool = meta.CompTimeResult ? meta.CompTimeResult->To<BooleanLiteralAst>() : nullptr;
       if (not cmp_guard_bool or not cmp_guard_bool->CppVal()) { continue; }
     }
 
     // At this point, the correct branch has been identified, so resolve the body.
-    Body->EvaluateCompTime(sm, meta);
+    Body->QueryCompTime(sm, meta);
     return;
   }
 

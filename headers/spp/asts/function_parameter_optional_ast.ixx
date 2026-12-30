@@ -35,7 +35,7 @@ SPP_EXP_CLS struct spp::asts::FunctionParameterOptionalAst final : FunctionParam
 
   /// Analyse the default value, and check it against the type. Run
   /// once, as a part of its function ("FunctionPrototypeAst::
-  /// AskDefaults").
+  /// QueryDefaults").
   auto AnalyseDefault(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   auto Stage8_CheckMemory(ScopeManager &sm, CompilerMetaData &meta) -> void override;

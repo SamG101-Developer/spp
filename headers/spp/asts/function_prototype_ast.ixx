@@ -211,39 +211,40 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   /// Stage 7 finds it done on reaching it. One still being
   /// analysed (a body folding a call to itself) cannot be
   /// resolved, so "site" is raised as non-constant.
-  auto AnalyseAhead(
+  auto QueryBody(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// The types the signature is written with, asked for by what is about to
   /// compare or copy it: its parameters, declared in its scope, and its return
   /// type. Nothing on an instantiation, which is made with its own.
-  auto AskTypes() const -> void;
+  auto QueryTypes() const -> void;
 
   /// Check that every overload declared beside this one has its visibility,
   /// and make it the one the set's symbol reads. Once annotations are applied.
   auto CheckOverloadVisibility() const -> void;
 
   /// This function's signature, asked for at "site" by what is about to read
-  /// it ("SupPrototypeExtensionAst::AskSignature").
-  auto AskSignature(
+  /// it ("SupPrototypeExtensionAst::QuerySignature").
+  auto QuerySignature(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) const -> void;
 
   /// Raised at "site" (E3) if the types are being worked out now: a call there
   /// has chosen this function, so they need themselves. One only considered may
-  /// be ("AskSignature"), and one being checked against its other overloads has
-  /// its types.
+  /// be ("QuerySignature"), and one being checked against its other overloads
+  /// has its types.
   auto RequireTypes(Ast const &site, ScopeManager const &sm) const -> void;
 
-  /// What "AskSignature" runs, in the "$" mock block's scope: the types checked
-  /// against their constraints, no other overload taking the same calls, "Self"
-  /// read into the parameters, "Void" ones removed, and a builtin's body put in.
+  /// What "QuerySignature" runs, in the "$" mock block's scope: the types
+  /// checked against their constraints, no other overload taking the same calls,
+  /// "Self" read into the parameters, "Void" ones removed, and a builtin's body
+  /// put in.
   auto SettleSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// Check the parameters' defaults now, if this function's stage 7 has not
   /// reached them: a call that can leave one out ("site") analyses a copy, and
   /// a bad one is an error where it is written, not of the call. Nothing for
   /// ones being checked now, or before values can be read.
-  auto AskDefaults(
+  auto QueryDefaults(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// The prototype this is an instance of, or itself.
@@ -331,7 +332,7 @@ protected:
   /// and the body. A clone starts with none.
   Unique<BodyFacts> _Facts;
 
-  /// The types it is written with ("AskTypes").
+  /// The types it is written with ("QueryTypes").
   analyse::utils::on_demand::DeclPart _TypesPart;
 
   auto _AnalyseTypes(ScopeManager &sm, CompilerMetaData &meta) -> void;

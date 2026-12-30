@@ -296,12 +296,12 @@ auto spp::asts::ObjectInitializerAst::Stage11_CodeGen(
   return codegen::BuildAggregateInMemory(llvm_type, std::move(fields), "obj_init", ctx);
 }
 
-auto spp::asts::ObjectInitializerAst::EvaluateCompTime(
+auto spp::asts::ObjectInitializerAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Convert the inner elements to compile-time values.
   auto cmp_elems = ObjectInitializerArgumentGroupAst::NewEmpty();
   for (auto const &elem : ArgGroup->Args) {
-    elem->EvaluateCompTime(sm, meta);
+    elem->QueryCompTime(sm, meta);
     SPP_ASSERT(meta.CompTimeResult != nullptr);
     auto cmp_arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(
       elem->Name, nullptr, std::move(meta.CompTimeResult));

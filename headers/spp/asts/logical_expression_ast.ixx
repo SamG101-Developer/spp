@@ -71,7 +71,7 @@ SPP_EXP_CLS struct spp::asts::LogicalExpressionAst final : ExpressionAst {
   auto Stage11_CodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   /// Evaluate the left operand, then the right one if it is reached.
-  auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
+  auto QueryCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Always "Bool".
   auto InferTypeRef(ScopeManager &sm, CompilerMetaData &meta) -> TypeRef override;

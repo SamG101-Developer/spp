@@ -107,10 +107,10 @@ auto spp::asts::PostfixExpressionOperatorDerefAst::Stage11_CodeGen(
   return deref_val;
 }
 
-auto spp::asts::PostfixExpressionOperatorDerefAst::EvaluateCompTime(
+auto spp::asts::PostfixExpressionOperatorDerefAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // As this is cmp context, just return the "lhs" generation.
-  Lhs->EvaluateCompTime(sm, meta);
+  Lhs->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionOperatorDerefAst::InferType(

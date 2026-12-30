@@ -4,7 +4,7 @@ description: "A cmp call folds the template's body, not the instantiation's: nes
 updated: 2026-11-17
 ---
 
-`PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime` runs `fn_proto->Impl` where `fn_proto` is
+`PostfixExpressionOperatorFunctionCallAst::QueryCompTime` runs `fn_proto->Impl` where `fn_proto` is
 `Template()`, the template. A call inside that body was analysed in the template's scope, so its `SelfId` and type
 arguments are in the template's terms: `Self::zero()` in `sup [cmp w: U32] SizedFloatingPoint[w]` names
 `SizedFloatingPoint[w]`, whose `w` has no value, and a builtin reading the width (`SizedNumericLiteralTypeName`) ICEd

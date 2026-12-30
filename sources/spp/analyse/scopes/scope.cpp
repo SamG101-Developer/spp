@@ -810,7 +810,9 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
   }
 
   // An alias is read when it is first looked up.
-  if (sym != nullptr and sym->Alias != nullptr and sym->Alias->Stmt != nullptr) { sym->Alias->Stmt->AskParams(*sym); }
+  if (sym != nullptr and sym->Alias != nullptr and sym->Alias->Stmt != nullptr) {
+    sym->Alias->Stmt->QueryWritten(*sym);
+  }
   return sym;
 }
 

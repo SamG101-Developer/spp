@@ -79,9 +79,9 @@ auto spp::asts::CasePatternVariantDestructureAst::Stage11_CodeGen(
   return llvm::ConstantInt::getTrue(*ctx.Context);
 }
 
-auto spp::asts::CasePatternVariantDestructureAst::EvaluateCompTime(
+auto spp::asts::CasePatternVariantDestructureAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
-  Ast::EvaluateCompTime(sm, meta);
+  Ast::QueryCompTime(sm, meta);
   meta.CompTimeResult = BooleanLiteralAst::FromCppVal(true, PosStart());
 }
 

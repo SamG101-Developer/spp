@@ -109,7 +109,7 @@ auto spp::asts::ClosureExpressionCaptureGroupAst::Stage7_AnalyseSemantics(
   }
 }
 
-auto spp::asts::ClosureExpressionCaptureGroupAst::CheckMemory(
+auto spp::asts::ClosureExpressionCaptureGroupAst::CheckCaptures(
   Scope &outer, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // Any borrowed captures need pinning and marking as extended

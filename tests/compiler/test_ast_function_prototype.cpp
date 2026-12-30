@@ -301,7 +301,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  FunctionTypesOnAsk,
+  FunctionTypesOnQuery,
   test_valid_method_type_naming_a_value, R"(
   cls Bx[T, cmp n: U32] { !public a: T }
   cmp fun big() -> U32 { ret 4_u32 }
@@ -312,7 +312,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  FunctionTypesOnAsk,
+  FunctionTypesOnQuery,
   test_valid_method_type_naming_a_value_that_calls_a_method_of_the_block, R"(
   cls Bx[T, cmp n: U32] { !public a: T }
   cmp fun big() -> U32 {
@@ -327,7 +327,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  FunctionTypesOnAsk,
+  FunctionTypesOnQuery,
   test_valid_return_type_naming_a_value_that_calls_a_method_of_the_block, R"(
   cls Bx[T, cmp n: U32] { !public a: T }
   cmp fun big() -> U32 {
@@ -342,7 +342,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-  FunctionTypesOnAsk,
+  FunctionTypesOnQuery,
   test_invalid_unused_method_parameter_type,
   SppIdentifierUnknownError, R"(
   cls P { }
@@ -350,14 +350,14 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-  FunctionTypesOnAsk,
+  FunctionTypesOnQuery,
   test_invalid_unused_function_return_type,
   SppSecondClassBorrowViolationError, R"(
   fun f() -> &U32 { }
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  FunctionTypesOnAsk,
+  FunctionTypesOnQuery,
   test_valid_signature_with_a_default_and_a_type_calling_another_overload, R"(
   cls Box[T, cmp n: U32] { !public a: T }
   cmp fun f() -> U32 { ret 4_u32 }
@@ -366,7 +366,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  FunctionTypesOnAsk,
+  FunctionTypesOnQuery,
   test_valid_method_signature_that_calls_another_overload_of_itself, R"(
   cls Box[T, cmp n: U32] { !public a: T }
   cls Q { }

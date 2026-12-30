@@ -27,7 +27,7 @@ set `LoansOf` used to hand back hid them, and is gone. A new expression checked 
 Closure parameters and captures used to be initialised with no flow: `closure-outer`'s parent is the module, not the
 enclosing function, and the parameter/capture group was checked before the closure's `BodyFlow` existed. The group's
 Stage 8 now stops after entering `closure-outer`; `CheckOwnSymbolsMemory` runs inside the closure's flow. The captures'
-effects on the enclosing body go through the outer scope it is handed (`CaptureGroup::CheckMemory`), so they reach the
+effects on the enclosing body go through the outer scope it is handed (`CaptureGroup::CheckCaptures`), so they reach the
 enclosing function's flow either way.
 
 **Why:** two storage modes meant every state operation had two implementations; most of them only ever ran one way.

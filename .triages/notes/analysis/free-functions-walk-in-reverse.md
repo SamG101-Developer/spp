@@ -1,6 +1,6 @@
 ---
 name: free-functions-walk-in-reverse
-description: Free functions are walked last-written-first in every stage; Stage 7 folds analyse the callee ahead (AnalyseAhead)
+description: Free functions are walked last-written-first in every stage; Stage 7 folds analyse the callee ahead (QueryBody)
 updated: 2026-12-24
 ---
 
@@ -11,14 +11,14 @@ them in that order: `g, twice, main` is analysed `main, twice, g`. The user's mo
 probe.
 
 A comp-time fold run during Stage 7 (`[x; n]` sizes, comp generic arguments via `comp_generics::FoldCompCall`) calls
-`EvaluateCompTime` on the callee's body. If the callee's Stage 7 has not run yet, nodes that desugar in Stage 7
-are empty. `BinaryExpressionAst::_MappedFn` is null, so the fold segfaults in `PostfixExpressionAst::EvaluateCompTime`. A `cmp
+`QueryCompTime` on the callee's body. If the callee's Stage 7 has not run yet, nodes that desugar in Stage 7
+are empty. `BinaryExpressionAst::_MappedFn` is null, so the fold segfaults in `PostfixExpressionAst::QueryCompTime`. A `cmp
 fun` written *after* its use works and one written *before* crashes (`cmp fun twice() -> USize { ret 2_uz * 2_uz }`
 then `fun main() -> Void { let a = [1; twice()] }`). Calling the method directly (`2_uz.mul(2_uz)`) does not crash,
 because the call's Stage 9 analyses an unanalysed call itself.
 
-Fixed 2026-10-25 (N7.9): the fold's call (`PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime`) calls
-`FunctionPrototypeAst::AnalyseAhead`, which runs the callee's Stage 7 there and then, with a fresh metadata. Stage 7
+Fixed 2026-10-25 (N7.9): the fold's call (`PostfixExpressionOperatorFunctionCallAst::QueryCompTime`) calls
+`FunctionPrototypeAst::QueryBody`, which runs the callee's Stage 7 there and then, with a fresh metadata. Stage 7
 finds it done on reaching it. A body that folds a call to itself raises E3.
 
 **Why:** a fold assumes the callee's body is analysed, and the walk order doesn't make that true.

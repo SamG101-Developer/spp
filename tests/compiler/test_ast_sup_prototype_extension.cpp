@@ -775,7 +775,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  SupHeaderOnAsk,
+  SupHeaderOnQuery,
   test_valid_header_naming_a_class_whose_default_is_a_std_type, R"(
   cls Bx[T, U = Vec[T]] {
     !public a: T
@@ -789,7 +789,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  SupHeaderOnAsk,
+  SupHeaderOnQuery,
   test_valid_self_in_a_method_of_a_block_naming_a_value, R"(
   cls Bx[T, cmp n: U32] { !public a: T }
   cmp fun four() -> U32 { ret 4_u32 }

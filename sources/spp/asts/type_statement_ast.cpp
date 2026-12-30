@@ -135,9 +135,10 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   _AliasSymbol->VisibilityFrom = this;
   _AliasSymbol->Alias = MakeShared<AliasInfo>();
   _AliasSymbol->Alias->Written = OldType.Get();
-  // Seeded with the written type, and refined once the chain behind it has been followed ("_ReadTarget"). It is never
-  // null, because analysing the target is itself what reads it: naming an alias asks the symbol what it resolves to,
-  // and that happens while this alias is still being resolved.
+  // Seeded with the written type, and refined once the chain behind it has been
+  // followed ("_AnalyseWritten"). It is never null, because analysing the
+  // target is itself what reads it: naming an alias asks the symbol what it
+  // resolves to, and that happens while this alias is still being resolved.
   _AliasSymbol->Alias->Resolved = AstCloneShared(OldType.Get());
   _AliasSymbol->Alias->Params = GnParamGroup;
   _AliasSymbol->Alias->IsFromUseStmt = _FromUseStatement;
@@ -154,7 +155,7 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::TypeStatementAst::_Ask(
+auto spp::asts::TypeStatementAst::_Query(
   analyse::utils::on_demand::DeclPart &part, auto (TypeStatementAst::*const work)(ScopeManager &, CompilerMetaData &) -> void,
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta, const TypeDepth depth) -> void {
   // One that failed (in an editor's compile, which goes on) left nothing to
@@ -164,31 +165,31 @@ auto spp::asts::TypeStatementAst::_Ask(
   // One still running is read as it is so far: a cycle of aliases is rejected
   // where one is declared ("aliases::StatementTarget").
   if (part.HasBegun()) { return; }
-  part.Ask(
+  part.Query(
     site, FromPtr(_Scope), sm, meta, depth,
     [&](ScopeManager &own_sm, CompilerMetaData &own_meta) { (this->*work)(own_sm, own_meta); });
 }
 
-auto spp::asts::TypeStatementAst::AskParams(
+auto spp::asts::TypeStatementAst::QueryWritten(
   TypeSymbol const &alias) -> void {
   // While names are still being declared, what this one stands for may not be
   // there yet.
-  if (&alias != _AliasSymbol.get() or _ReadPart.IsDone()) { return; }
-  if (const auto tree = analyse::utils::on_demand::TreeToAsk(); tree.has_value()) {
-    _Ask(
-      _ReadPart, &TypeStatementAst::_ReadTarget, *NewType, ScopeManager(*tree), CompilerMetaData(),
+  if (&alias != _AliasSymbol.get() or _WrittenPart.IsDone()) { return; }
+  if (const auto tree = analyse::utils::on_demand::TreeToQuery(); tree.has_value()) {
+    _Query(
+      _WrittenPart, &TypeStatementAst::_AnalyseWritten, *NewType, ScopeManager(*tree), CompilerMetaData(),
       TypeDepth::kNames);
   }
 }
 
-auto spp::asts::TypeStatementAst::AskTarget(
+auto spp::asts::TypeStatementAst::QueryTarget(
   TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (&alias != _AliasSymbol.get()) { return; }
-  AskParams(alias);
-  _Ask(_LinkPart, &TypeStatementAst::_LinkTarget, site, sm, meta, std::max(meta.Depth, TypeDepth::kResolve));
+  QueryWritten(alias);
+  _Query(_TargetPart, &TypeStatementAst::_AnalyseTarget, site, sm, meta, std::max(meta.Depth, TypeDepth::kResolve));
 }
 
-auto spp::asts::TypeStatementAst::_ReadTarget(
+auto spp::asts::TypeStatementAst::_AnalyseWritten(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -243,7 +244,7 @@ auto spp::asts::TypeStatementAst::_ReadTarget(
     *sm.CurrentScope, FromPtr(_AliasSymbol->LinkedScope), NewType->PosStart());
 }
 
-auto spp::asts::TypeStatementAst::_LinkTarget(
+auto spp::asts::TypeStatementAst::_AnalyseTarget(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
   // The resolved target is what every reader of this alias means by it, so it is what gets qualified and analysed
@@ -289,9 +290,9 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
     for (auto const &a : Annotations) { a->ApplyBuiltin(*sm.CurrentScope); }
   }
 
-  AskParams(*_AliasSymbol);
+  QueryWritten(*_AliasSymbol);
   const auto _scope_guard = sm.Enter(*this);
-  _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
+  _TargetPart.Reach(sm, [&] { _AnalyseTarget(sm, meta); });
 
   // Its own parameters are analysed here, as a class's are: their
   // defaults and constraints are checked where they are declared.
@@ -327,7 +328,7 @@ auto spp::asts::TypeStatementAst::_IndexWrittenTarget(
   catch (SemanticError const &) {}
 }
 
-auto spp::asts::TypeStatementAst::EvaluateCompTime(
+auto spp::asts::TypeStatementAst::QueryCompTime(
   ScopeManager &, CompilerMetaData &) -> void {
   // An alias in a "cmp" function's body has no value.
 }

@@ -83,10 +83,10 @@ auto spp::asts::ParenthesisedExpressionAst::Stage11_CodeGen(
   return Expr->Stage11_CodeGen(sm, meta, ctx);
 }
 
-auto spp::asts::ParenthesisedExpressionAst::EvaluateCompTime(
+auto spp::asts::ParenthesisedExpressionAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward comptime resolution into the expression.
-  Expr->EvaluateCompTime(sm, meta);
+  Expr->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::ParenthesisedExpressionAst::InferType(

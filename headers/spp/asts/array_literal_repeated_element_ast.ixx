@@ -79,7 +79,7 @@ SPP_EXP_CLS struct spp::asts::ArrayLiteralRepeatedElementAst final :
 
   /// Resolve the array literal at compile-time. This can only be done if the
   /// element within the array is compile-time evaluatable itself.
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// Move through the element and size to substitute generics in as they might

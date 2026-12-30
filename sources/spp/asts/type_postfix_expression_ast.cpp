@@ -108,7 +108,7 @@ auto spp::asts::TypePostfixExpressionAst::Stage7_AnalyseSemantics(
   if (lhs_type_sym->LinkedScope->FindHeadSymbol(*op_nested->Name, true) == nullptr) {
     // Declared in a block that is not attached, or whose header names a value.
     if (not on_demand::CanReadSups()) { on_demand::WaitForReading(); }
-    sup_attachment::AskWaitingFor(*lhs_type_sym->LinkedScope, *op_nested->Name, sm, meta);
+    sup_attachment::QueryHeadersFor(*lhs_type_sym->LinkedScope, *op_nested->Name, sm, meta);
   }
   if (not op_nested->Name->IsCompilerGeneratedType()) {
     member_lookup::RaiseIfAmbiguous(

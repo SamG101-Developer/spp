@@ -193,7 +193,7 @@ auto spp::analyse::utils::destructure_utils::BindDestructureTemporary(
   return sym;
 }
 
-auto spp::analyse::utils::destructure_utils::DestructureEvaluateCompTime(
+auto spp::analyse::utils::destructure_utils::QueryDestructureCompTime(
   LocalVariableAst const &destructure, ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The owning "let" has already resolved the value, so the
   // hidden temporary takes a copy of that result rather than
@@ -204,8 +204,8 @@ auto spp::analyse::utils::destructure_utils::DestructureEvaluateCompTime(
     sm.CurrentScope->DeclareLetBinding(expanded.Temp);
     expanded.Temp->CompTimeValue = AstClone(meta.CompTimeResult);
   }
-  if (expanded.Narrowing != nullptr) { expanded.Narrowing->EvaluateCompTime(sm, meta); }
-  for (auto const &let : expanded.Lets) { let->EvaluateCompTime(sm, meta); }
+  if (expanded.Narrowing != nullptr) { expanded.Narrowing->QueryCompTime(sm, meta); }
+  for (auto const &let : expanded.Lets) { let->QueryCompTime(sm, meta); }
 }
 
 auto spp::analyse::utils::destructure_utils::DestructureStage8(

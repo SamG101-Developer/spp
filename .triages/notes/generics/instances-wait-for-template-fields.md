@@ -16,5 +16,5 @@ when something reads one of its attributes. `ClsInstance::Proto` is null until t
 **Why:** it depended on the order classes and `sup` blocks were written in, and stage order hid it in most programs.
 
 **How to apply:** read an attribute's type through `VariableSymbol::TypeRefIn`, which asks for it; reading `Type` directly can
-see an instance still waiting. To build a value of a class, use `ClassPrototypeAst::RequireFields`: `AskFields` returns early
+see an instance still waiting. To build a value of a class, use `ClassPrototypeAst::RequireFields`: `QueryFields` returns early
 while they are being worked out.

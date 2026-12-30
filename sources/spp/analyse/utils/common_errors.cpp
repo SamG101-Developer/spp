@@ -216,7 +216,7 @@ auto spp::analyse::utils::common_errors::RequireNotAbstractByValue(
   const auto abstract = type_members::FindHeldByValue(ref, scope, [](scopes::TypeRef const &held) {
     auto const *const linked = held.Symbol->LinkedScope;
     if (linked == nullptr or type_members::GetUnimplementedAbstractMethods(*linked).empty()) { return false; }
-    type_members::AskOverrides(*linked);
+    type_members::QueryOverrides(*linked);
     return not type_members::HasBadOverride(*linked);
   });
   if (abstract.Symbol == nullptr) { return; }

@@ -291,7 +291,7 @@ auto spp::analyse::utils::type_resolution::StampPrecompiledTypes(
 
     // Named here, so linked here: the source need never name one.
     if (auto const *const sym = global.FindHeadSymbol(*type); sym != nullptr and sym->Alias != nullptr) {
-      sym->Alias->Stmt->AskTarget(*sym, *type, sm, meta);
+      sym->Alias->Stmt->QueryTarget(*sym, *type, sm, meta);
     }
   }
 }

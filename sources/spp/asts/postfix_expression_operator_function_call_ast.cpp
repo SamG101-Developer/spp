@@ -735,7 +735,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::_WriteBackMutArgs(
   }
 }
 
-auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
+auto spp::asts::PostfixExpressionOperatorFunctionCallAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -781,7 +781,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
     if (conv != nullptr and conv->To<ConventionMutAst>() != nullptr) {
       mut_places.emplace_back(name, arg->Val.get());
     }
-    arg->EvaluateCompTime(sm, meta);
+    arg->QueryCompTime(sm, meta);
     args.emplace_back(std::move(name), std::move(meta.CompTimeResult));
   }
   auto fn_arg_map = decltype(meta.CompTimeCall.FnArgs)();
@@ -861,7 +861,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
     meta.CompTimeCall.GnTypeArgs = std::move(gn_arg_type_map);
     meta.CompTimeCall.GnCompArgs = std::move(gn_arg_comp_map);
     meta.CompTimeCall.GnCompValues = std::move(gn_comp_values);
-    fn_proto->AnalyseAhead(*owner, sm, meta);
+    fn_proto->QueryBody(*owner, sm, meta);
     auto *const fn_scope = fn_proto->GetAstScope();
     auto tm = sm.NewManagerAt(FromPtr(fn_scope));
 
@@ -878,7 +878,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::EvaluateCompTime(
     meta.CompTimeResult = nullptr;
     {
       const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, fn_proto->Facts());
-      fn_proto->Impl->EvaluateCompTime(tm, meta);
+      fn_proto->Impl->QueryCompTime(tm, meta);
     }
     _WriteBackMutArgs(mut_places, sm, meta);
   }

@@ -94,11 +94,11 @@ auto spp::asts::TypeAst::Stage11_CodeGen(
   return init->Stage11_CodeGen(sm, meta, ctx);
 }
 
-auto spp::asts::TypeAst::EvaluateCompTime(
+auto spp::asts::TypeAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The zero type's value, with no attributes to resolve.
   const auto init = MakeUnique<ObjectInitializerAst>(AstCloneShared(this), nullptr);
-  init->EvaluateCompTime(sm, meta);
+  init->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::TypeAst::WithSourceSpanOf(

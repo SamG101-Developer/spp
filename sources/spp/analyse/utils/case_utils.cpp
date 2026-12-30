@@ -142,7 +142,7 @@ auto spp::analyse::utils::case_utils::ResolvePatternChecks(
       continue;
     }
     if (check.Value->CompTimeValue == nullptr) { return false; }
-    check.Call->EvaluateCompTime(sm, meta);
+    check.Call->QueryCompTime(sm, meta);
     const auto result = meta.CompTimeResult != nullptr ? meta.CompTimeResult->To<BooleanLiteralAst>() : nullptr;
     if (result == nullptr or not result->CppVal()) { return false; }
   }
@@ -218,7 +218,7 @@ auto spp::analyse::utils::case_utils::ValidateInconsistentMemory(
       : SubjectOnMatch::kKeep;
     // An "is" hands its bindings, views of its subject, to the
     // statement it is in, so its branches drop none.
-    const auto checked = branch->CheckMemory(not parent.IsFromIsExpr(meta), sm, meta);
+    const auto checked = branch->CheckBranch(not parent.IsFromIsExpr(meta), sm, meta);
     diverges.emplace_back(checked.Diverges);
     paths.emplace_back(memory_state::SnapshotSymbols(var_syms, *sm.CurrentScope));
     memory_state::RestoreSnapshot(pre_analysis);

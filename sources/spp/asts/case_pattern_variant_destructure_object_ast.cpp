@@ -197,7 +197,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::Stage11_CodeGen(
   return CasePatternVariantDestructureAst::Stage11_CodeGen(sm, meta, ctx);
 }
 
-auto spp::asts::CasePatternVariantDestructureObjectAst::EvaluateCompTime(
+auto spp::asts::CasePatternVariantDestructureObjectAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The narrowed subject holds the subject's comptime value: it
   // was copied at stage 7, before the subject had one, and the
@@ -212,7 +212,7 @@ auto spp::asts::CasePatternVariantDestructureObjectAst::EvaluateCompTime(
   // Resolve the mapped "let"; the "case"'s plan checks the tags
   // and the literals.
   _DeclareFlowSymbol(sm, meta);
-  CasePatternVariantDestructureAst::EvaluateCompTime(sm, meta);
+  CasePatternVariantDestructureAst::QueryCompTime(sm, meta);
 }
 
 auto spp::asts::CasePatternVariantDestructureObjectAst::ConvToVar(

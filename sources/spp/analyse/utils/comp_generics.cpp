@@ -142,12 +142,12 @@ auto spp::analyse::utils::comp_generics::SettleValueType(
 
 auto spp::analyse::utils::comp_generics::CanReadValues() -> bool {
   if (not Scope::OnSupScopesRead) { return false; }
-  const auto tree = on_demand::TreeToAsk();
+  const auto tree = on_demand::TreeToQuery();
   return not tree.has_value() or tree->RunningParts.empty() or not tree->RunningParts.back().HoldsValues;
 }
 
 auto spp::analyse::utils::comp_generics::HoldValuesBack() -> void {
-  on_demand::TreeToAsk()->RunningParts.back().HoldsValues = true;
+  on_demand::TreeToQuery()->RunningParts.back().HoldsValues = true;
 }
 
 auto spp::analyse::utils::comp_generics::IsPending(
@@ -368,7 +368,7 @@ auto spp::analyse::utils::comp_generics::EvaluateIn(
     const auto _meta_guard = asts::meta::MetaGuard(meta);
     meta.CompTimeResult = nullptr;
     if (analyse) { value.Stage7_AnalyseSemantics(tm, meta); }
-    value.EvaluateCompTime(tm, meta);
+    value.QueryCompTime(tm, meta);
   }
   return std::move(meta.CompTimeResult);
 }
@@ -376,14 +376,14 @@ auto spp::analyse::utils::comp_generics::EvaluateIn(
 auto spp::analyse::utils::comp_generics::EvaluateConstant(
   VariableSymbol &sym, asts::Ast const &at, Opt<Scope&> in, ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  if (sym.Stmt != nullptr) { sym.Stmt->AnalyseAhead(at, sm, meta); }
+  if (sym.Stmt != nullptr) { sym.Stmt->QueryValue(at, sm, meta); }
   RaiseIf<SppCompTimeConstantError>(
     sym.CompTimeValue == nullptr or CompTimeResolutionGuard::IsResolving(sym), ERR_ARGS(at));
   const auto _guard = CompTimeResolutionGuard(sym);
   auto tm = sm.NewManagerAt(in);
   auto *const facts = sym.Stmt != nullptr ? sym.Stmt->Facts() : nullptr;
   const auto _facts_guard = spp::utils::functions::ScopedAssign(meta.Facts, facts != nullptr ? facts : meta.Facts);
-  sym.OwnCompTimeValue()->EvaluateCompTime(tm, meta);
+  sym.OwnCompTimeValue()->QueryCompTime(tm, meta);
 }
 
 /// [CHECKED]

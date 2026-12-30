@@ -12,7 +12,7 @@ way, memoised for good.
 The templates used to be recorded by `StampPrecompiledTypes`, after Stage 3. `std::io`'s error aliases key their
 variants in Stage 3, so those keys were made unnormalised (an inner variant not flattened into the outer one) and their
 headers memoised as no variant: `let v: A or B = A()` then failed with E1. They are now recorded at the end of
-Stage 2 by `StampPrecompiledTemplates`, before anything can ask for a declaration (`StartAskingOnRead`: reading an alias
+Stage 2 by `StampPrecompiledTemplates`, before anything can ask for a declaration (`StartQueryingOnRead`: reading an alias
 keys its target), and `InstanceIdOfArgs` ICEs if it runs before that. Stage 3 itself is gone.
 
 **Why:** found while turning `Var` into an ordinary instance (2026-12-02); `IsTupTemplate`'s empty-pack rule had the

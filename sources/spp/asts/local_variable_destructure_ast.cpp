@@ -90,10 +90,10 @@ auto spp::asts::LocalVariableDestructureAst::Stage11_CodeGen(
   for (auto const &let : expanded.Lets) { let->Stage11_CodeGen(sm, meta, ctx); }
 }
 
-auto spp::asts::LocalVariableDestructureAst::EvaluateCompTime(
+auto spp::asts::LocalVariableDestructureAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
-  destructure_utils::DestructureEvaluateCompTime(*this, sm, meta);
+  destructure_utils::QueryDestructureCompTime(*this, sm, meta);
 }
 
 auto spp::asts::LocalVariableDestructureAst::ExtractNames() const -> Vec<Shared<IdentifierAst>> {

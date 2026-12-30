@@ -90,8 +90,8 @@ namespace spp::analyse::scopes {
   static auto NextTypeSymbolSerial() -> std::uint64_t;
 
   /// Have the parameter a symbol is or binds ("param", if any) resolve what it
-  /// declares ("GenericParameterAst::AskHeader"), if it has not and can now.
-  static auto AskParamHeader(asts::GenericParameterAst *param) -> void;
+  /// declares ("GenericParameterAst::QueryHeader"), if it has not and can now.
+  static auto QueryParamHeader(asts::GenericParameterAst *param) -> void;
 
   /// The one place reading a type makes an instantiation: what "id" (already read where "scope" reads it) names,
   /// made there. Each reader decides when it may make.
@@ -412,12 +412,12 @@ auto spp::analyse::scopes::FollowChain(S *start, Next &&next) -> S* {
   return s;
 }
 
-auto spp::analyse::scopes::AskParamHeader(asts::GenericParameterAst *const param) -> void {
+auto spp::analyse::scopes::QueryParamHeader(asts::GenericParameterAst *const param) -> void {
   if (param == nullptr or param->HeaderPart().HasBegun()) { return; }
-  if (const auto tree = utils::on_demand::TreeToAsk(); tree.has_value()) {
+  if (const auto tree = utils::on_demand::TreeToQuery(); tree.has_value()) {
     auto meta = asts::meta::CompilerMetaData();
     meta.Depth = asts::meta::TypeDepth::kResolve;
-    param->AskHeader(*param, ScopeManager(*tree), meta);
+    param->QueryHeader(*param, ScopeManager(*tree), meta);
   }
 }
 
@@ -858,7 +858,7 @@ auto spp::analyse::scopes::VariableSymbol::UseTarget() const -> VariableSymbol* 
     // What the named namespace declares itself, as "ns::x" reaches nothing its
     // parents declare. Kept once found, so not looked for until every name is
     // declared: before then, a later declaration can still take the name.
-    if (s->IsImport() and s->AliasSymbol == nullptr and utils::on_demand::TreeToAsk().has_value()) {
+    if (s->IsImport() and s->AliasSymbol == nullptr and utils::on_demand::TreeToQuery().has_value()) {
       auto const &path = *s->CompTimeValue->As<PostfixExpressionAst>();
       auto const *const ns = s->ScopeDefinedIn->FindNsScope(*path.Lhs);
       s->AliasSymbol = ns != nullptr ? ns->FindVarSymbol(FromPtr(s->Name.get()), true) : nullptr;
@@ -1406,30 +1406,30 @@ auto spp::analyse::scopes::TypeRef::ViewIn(
 }
 
 /// [CHECKED]
-auto spp::analyse::scopes::VariableSymbol::AskType() const -> void {
+auto spp::analyse::scopes::VariableSymbol::QueryType() const -> void {
   if (Kind == VariableKind::Attribute) {
-    utils::type_members::AskFields(*this);
+    utils::type_members::QueryFields(*this);
     return;
   }
   if (Kind == VariableKind::GnCompParam) {
-    AskParamHeader(Param);
+    QueryParamHeader(Param);
     return;
   }
   // A function's mock too: its statement holds its type.
   if (Stmt == nullptr or Stmt->TypePart().IsDone() or Stmt->TypePart().IsRunning()) { return; }
-  if (const auto tree = utils::on_demand::TreeToAsk(); tree.has_value()) {
-    Stmt->AskType(*Name, ScopeManager(*tree), asts::meta::CompilerMetaData());
+  if (const auto tree = utils::on_demand::TreeToQuery(); tree.has_value()) {
+    Stmt->QueryType(*Name, ScopeManager(*tree), asts::meta::CompilerMetaData());
   }
 }
 
 auto spp::analyse::scopes::VariableSymbol::Constraints() const -> Vec<CompConstraintAtom> const& {
   static const auto kNone = Vec<CompConstraintAtom>();
-  AskParamHeader(Param);
+  QueryParamHeader(Param);
   return Param != nullptr ? Param->GetCompConstraints() : kNone;
 }
 
 auto spp::analyse::scopes::TypeSymbol::Constraints() const -> Vec<Shared<TypeAst>> const& {
-  if (not TypeConstraints.empty()) { AskParamHeader(Param); }
+  if (not TypeConstraints.empty()) { QueryParamHeader(Param); }
   return TypeConstraints;
 }
 
@@ -1437,7 +1437,7 @@ auto spp::analyse::scopes::VariableSymbol::TypeRefIn(
   Scope const &scope) const -> TypeRef {
   // Take the current type and re-create it in the provided
   // scope. Null guard (should never be hit).
-  AskType();
+  QueryType();
   return Type != nullptr ? TypeRef::Of(*Type, scope) : TypeRef{};
 }
 

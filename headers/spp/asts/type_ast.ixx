@@ -100,7 +100,7 @@ SPP_EXP_CLS struct spp::asts::TypeAst :
   /// A type written as a value is a zero type's one value ("None"),
   /// so it is resolved and generated as the object initializer of
   /// itself it stands for.
-  auto EvaluateCompTime(
+  auto QueryCompTime(
     ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   /// A copy of this type that reports "written"'s source span as

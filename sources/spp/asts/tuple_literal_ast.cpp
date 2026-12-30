@@ -218,7 +218,7 @@ auto spp::asts::TupleLiteralAst::Stage11_CodeGen(
     llvm_type, std::move(fields), "tuple", ctx);
 }
 
-auto spp::asts::TupleLiteralAst::EvaluateCompTime(
+auto spp::asts::TupleLiteralAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The tuple of its elements' values. It keeps the type stage 7 settled on
   // ("(None, 1_u64)" as an "(Opt[U64], U64)"), as an array literal's value

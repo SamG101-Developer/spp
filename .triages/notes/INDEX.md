@@ -13,6 +13,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Switch impls off TypeAst](conventions/switch-impls-off-typeast.md) — analysis/codegen move to symbols/TypeRef; big rewrites OK
 - [IR emission lives in codegen](conventions/ir-emission-lives-in-codegen.md) — analyse/ plans, codegen/ emits; analyse imports only llvm_size, llvm_target, llvm_sym_info
 - [Naming abbreviations](conventions/spp-naming-abbreviations.md) — Gn/Fn/Cls..., Get/Find/FindOrMake/Read/Of/View verbs
+- [Query names](conventions/query-names.md) — on demand: QueryX reads, _AnalyseX works, _XPart records (was AskX, AnalyseAhead); QueryCompTime keeps nothing
 - [Identity renames 2026-10-06](conventions/identity-renames-2026-10-06.md) — old→new names map (TypeKey, CompKey, Stamp*, ...)
 - [Terse comments, none in config](conventions/terse-comments-in-config.md) — no comments in config; brief in scripts
 - [Comments wrap at 80](conventions/comments-wrap-at-80.md) — comments and docstrings at 80 columns, code lines at 120

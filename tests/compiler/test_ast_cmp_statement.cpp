@@ -364,7 +364,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  CmpStatementTypeOnAsk,
+  CmpStatementTypeOnQuery,
   test_valid_type_argument_of_a_type_declared_below, R"(
   cls Sz[cmp n: U32] { }
   fun f(s: Sz[k]) -> Void { }
@@ -374,7 +374,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  CmpStatementTypeOnAsk,
+  CmpStatementTypeOnQuery,
   test_valid_member_argument_of_a_type_declared_below, R"(
   cls Sz[cmp n: U32] { }
   cls C { }
@@ -385,7 +385,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_PASS_SEMANTIC(
-  CmpStatementTypeOnAsk,
+  CmpStatementTypeOnQuery,
   test_valid_type_names_a_constant_declared_below, R"(
   cls Sz[cmp n: U32] { }
   cmp a: Sz[b] = Sz[3_u32]()
@@ -393,7 +393,7 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
 )");
 
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
-  CmpStatementTypeOnAsk,
+  CmpStatementTypeOnQuery,
   test_invalid_types_name_each_others_constants,
   SppTypeMismatchError, R"(
   cls Sz[cmp n: U32] { }

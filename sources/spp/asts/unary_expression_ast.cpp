@@ -99,12 +99,12 @@ auto spp::asts::UnaryExpressionAst::Stage11_CodeGen(
   return lhs_val;
 }
 
-auto spp::asts::UnaryExpressionAst::EvaluateCompTime(
+auto spp::asts::UnaryExpressionAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The operator evaluates its operand itself, through the call
   // it maps to.
   const auto _meta_guard = MetaGuard(meta);
-  Op->EvaluateCompTime(sm, meta);
+  Op->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::UnaryExpressionAst::InferType(

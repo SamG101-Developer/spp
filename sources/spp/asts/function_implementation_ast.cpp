@@ -44,7 +44,7 @@ auto spp::asts::FunctionImplementationAst::DiscardsFinalMember() const -> bool {
   return true;
 }
 
-auto spp::asts::FunctionImplementationAst::EvaluateCompTime(
+auto spp::asts::FunctionImplementationAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // A function has one scope, shared by every call to it, so the values this call writes into that scope's symbols
   // are the caller's values as far as an enclosing call is concerned. Take them out for the duration of the call and
@@ -91,7 +91,7 @@ auto spp::asts::FunctionImplementationAst::EvaluateCompTime(
   const auto caller_returned = meta.CompTimeReturned;
   meta.CompTimeReturned = false;
   for (auto const &member : this->Members) {
-    member->EvaluateCompTime(sm, meta);
+    member->QueryCompTime(sm, meta);
     if (meta.CompTimeReturned) { break; }
   }
   meta.CompTimeReturned = caller_returned;

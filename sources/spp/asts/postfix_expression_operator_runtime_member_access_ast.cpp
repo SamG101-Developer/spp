@@ -195,7 +195,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_CheckNamedAcce
   // forwarding, analysed as the rewritten access in its place,
   // else an error - a "Try" member the "?" lowering reached for
   // means the operand is no "Try" type.
-  sup_attachment::AskWaitingFor(*owner->LinkedScope, *Name, sm, meta);
+  sup_attachment::QueryHeadersFor(*owner->LinkedScope, *Name, sm, meta);
   const auto declaring = member_lookup::ScopesDeclaringVar(*owner->LinkedScope, *Name);
   if (declaring.empty()) {
     auto fwd_call = not via_dyn ? marker_sups::BuildFwdCall(*Lhs, lhs_ref, sm, meta, FromPtr(Name.get())) : nullptr;
@@ -329,7 +329,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
     "member_access.elem_ptr", ctx);
 }
 
-auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTime(
+auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   //
   IMPORT_UTILS;
@@ -337,12 +337,12 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::EvaluateCompTim
   // A member reached by forwarding is resolved against the
   // forwarded-to value, which the rewritten access names.
   if (const auto lowered = meta.Facts->Lowered.Find(*this)) {
-    lowered->Node->EvaluateCompTime(sm, meta);
+    lowered->Node->QueryCompTime(sm, meta);
     return;
   }
 
   // Resolve the left-hand-side expression.
-  Lhs->EvaluateCompTime(sm, meta);
+  Lhs->QueryCompTime(sm, meta);
 
   // Numeric index access, of a tuple or an array.
   if (const auto index = ElementIndex(); index.has_value()) {

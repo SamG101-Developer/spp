@@ -182,7 +182,7 @@ auto spp::asts::RetStatementAst::Stage11_CodeGen(
   return EmitReturn(FromPtr(Expr.get()), *this, sm, meta, ctx, meta.Facts->Leaving.Of(*this));
 }
 
-auto spp::asts::RetStatementAst::EvaluateCompTime(
+auto spp::asts::RetStatementAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Mark the frame as returned either way, so the statements after the "case" this "ret" may sit inside are not
   // resolved on top of it.
@@ -190,7 +190,7 @@ auto spp::asts::RetStatementAst::EvaluateCompTime(
   if (Expr == nullptr) { return; }
 
   // Resolve the expression.
-  Expr->EvaluateCompTime(sm, meta);
+  Expr->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::RetStatementAst::EmitReturn(

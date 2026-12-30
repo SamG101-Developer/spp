@@ -355,20 +355,20 @@ auto spp::asts::LogicalExpressionAst::Stage11_CodeGen(
   return llvm_res;
 }
 
-auto spp::asts::LogicalExpressionAst::EvaluateCompTime(
+auto spp::asts::LogicalExpressionAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   if (meta.Facts->Lowered.Find(*this)) {
-    Ast::EvaluateCompTime(sm, meta);
+    Ast::QueryCompTime(sm, meta);
     return;
   }
 
   // Do the short-circuiting at compile time by evaluating
   // the left-hand-side, and if it is true, and we are not
   // doing an "and", then we can return true already.
-  Lhs->EvaluateCompTime(sm, meta);
+  Lhs->QueryCompTime(sm, meta);
   const auto lhs_is_true = meta.CompTimeResult->As<BooleanLiteralAst>()->CppVal();
   const auto runs_rhs = lhs_is_true == (TokOp->TokenType == lex::SppTokenType::KW_AND);
-  if (runs_rhs) { _InRhsScope(sm, meta, [&] { Rhs->EvaluateCompTime(sm, meta); }); }
+  if (runs_rhs) { _InRhsScope(sm, meta, [&] { Rhs->QueryCompTime(sm, meta); }); }
 }
 
 auto spp::asts::LogicalExpressionAst::InferTypeRef(

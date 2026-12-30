@@ -332,15 +332,15 @@ auto spp::asts::PostfixExpressionAst::Stage11_CodeGen(
   return ret_val;
 }
 
-auto spp::asts::PostfixExpressionAst::EvaluateCompTime(
+auto spp::asts::PostfixExpressionAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // What it is read off comes first, for a spread's first element.
-  if (meta.Facts->Lowered.Find(*this)) { Ast::EvaluateCompTime(sm, meta); }
+  if (meta.Facts->Lowered.Find(*this)) { Ast::QueryCompTime(sm, meta); }
 
   // Forward into the operator AST.
   const auto _meta_guard = MetaGuard(meta);
   Op->Lhs = &Operand();
-  Op->EvaluateCompTime(sm, meta);
+  Op->QueryCompTime(sm, meta);
 }
 
 auto spp::asts::PostfixExpressionAst::InferType(

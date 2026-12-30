@@ -270,7 +270,7 @@ auto spp::asts::TypeIdentifierAst::Stage7_AnalyseSemantics(
   // asked for again.
   if (meta.Depth != TypeDepth::kNames
     and type_sym->Alias != nullptr and type_sym->Alias->Stmt != nullptr) {
-    type_sym->Alias->Stmt->AskTarget(*type_sym, *this, sm, meta);
+    type_sym->Alias->Stmt->QueryTarget(*type_sym, *this, sm, meta);
   }
   _FindTypePack(*type_sym);
   _CheckTypePack(meta);

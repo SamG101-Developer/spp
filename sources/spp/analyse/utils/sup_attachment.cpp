@@ -204,7 +204,7 @@ namespace spp::analyse::utils::sup_attachment {
   /// Work out a block's header. The value it names is run apart from what is
   /// being matched now, so the types it needs settle for themselves; what they
   /// could not answer yet is left to be matched again here.
-  static auto AskHeaderApart(
+  static auto QueryHeaderApart(
     Scope const &block, ScopeManager const &sm, CompilerMetaData &meta) -> void;
 
   /// Work out the headers of the blocks left until last, and match them. While
@@ -708,7 +708,7 @@ auto spp::analyse::utils::sup_attachment::MatchRefusedAgain(
   }
 }
 
-auto spp::analyse::utils::sup_attachment::AskHeaderApart(
+auto spp::analyse::utils::sup_attachment::QueryHeaderApart(
   Scope const &block, ScopeManager const &sm, CompilerMetaData &meta) -> void {
   auto &matching = sm.Tree().SupMatching;
   struct Guard {
@@ -724,7 +724,7 @@ auto spp::analyse::utils::sup_attachment::AskHeaderApart(
   matching.Waiting = guard.Before.Waiting;
   matching.IsApart = true;
   ignore = errors::diagnostic_sink::Recover(
-    *block.AstNode, [&] { sup_blocks::AskHeader(block, sm, meta); });
+    *block.AstNode, [&] { sup_blocks::QueryHeader(block, sm, meta); });
 }
 
 auto spp::analyse::utils::sup_attachment::MatchReady(
@@ -747,14 +747,14 @@ auto spp::analyse::utils::sup_attachment::MatchWaiting(
   auto &matching = sm.Tree().SupMatching;
   if (matching.Waiting.empty()) { return; }
   MatchReady(sm, meta);
-  const auto can_ask = [&](BlockMatch const &m) {
+  const auto can_query = [&](BlockMatch const &m) {
     return not sup_blocks::HeaderPartOf(*m.Block).IsRunning()
       and (not matching.IsApart or m.Over->LinkedTypeSymbol->IsMock());
   };
   while (true) {
-    const auto next = genex::find_if(matching.Waiting, can_ask);
+    const auto next = genex::find_if(matching.Waiting, can_query);
     if (next == matching.Waiting.end()) { return; }
-    AskHeaderApart(*next->Block, sm, meta);
+    QueryHeaderApart(*next->Block, sm, meta);
     MatchReady(sm, meta);
   }
 }
@@ -773,7 +773,7 @@ auto spp::analyse::utils::sup_attachment::GivesMember(
     or (super_scope != nullptr and not member_lookup::ScopesDeclaringVar(*super_scope, var).empty());
 }
 
-auto spp::analyse::utils::sup_attachment::AskWaitingFor(
+auto spp::analyse::utils::sup_attachment::QueryHeadersFor(
   Scope const &scope, Ast const &name, ScopeManager const &sm, CompilerMetaData &meta) -> void {
   auto &matching = sm.Tree().SupMatching;
   if (matching.Waiting.empty()) { return; }
@@ -783,7 +783,7 @@ auto spp::analyse::utils::sup_attachment::AskWaitingFor(
   while (true) {
     const auto next = genex::find_if(matching.Waiting, gives);
     if (next == matching.Waiting.end()) { return; }
-    AskHeaderApart(*next->Block, sm, meta);
+    QueryHeaderApart(*next->Block, sm, meta);
     MatchReady(sm, meta);
   }
 }
@@ -829,7 +829,7 @@ auto spp::analyse::utils::sup_attachment::SettleHeader(
   if (sup_blocks::HeaderPartOf(block).IsDone()) { return; }
   auto meta = CompilerMetaData();
   meta.Depth = asts::meta::TypeDepth::kReread;
-  AskHeaderApart(block, sm, meta);
+  QueryHeaderApart(block, sm, meta);
   MatchWaiting(sm, meta);
 }
 

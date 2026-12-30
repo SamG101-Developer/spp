@@ -469,7 +469,7 @@ auto spp::analyse::utils::monomorphization::TypeParamSymbolsFromSignature(
     const auto gn_param = genex::find_if(
       fn_proto.GnParamGroup->Params, [&](auto const &g) { return *g->Name == *declared; });
     if (gn_param == fn_proto.GnParamGroup->Params.end() or (*gn_param)->TypeConstraints == nullptr) { continue; }
-    (*gn_param)->AskHeader(*p, tm, meta);
+    (*gn_param)->QueryHeader(*p, tm, meta);
     for (auto const &c : (*gn_param)->TypeConstraints->Constraints) {
       if (not type_predicates::IsTypeFunction(TypeRef::ForKindCheck(*c, *new_fn_scope), *new_fn_scope)) {
         continue;
@@ -704,7 +704,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
   // What is filed under the identity. Only where nothing usable is (an instantiation not made yet, or an alias whose
   // target is not resolved yet) is its spelling read, which makes what is missing: an alias not
   // linked yet ("U8" bound in "Str" before the number module's aliases are resolved) is resolved now
-  // ("TypeStatementAst::AskTarget"), so a binding is always made to the target itself.
+  // ("TypeStatementAst::QueryTarget"), so a binding is always made to the target itself.
   auto const &scope = *sm.CurrentScope;
   auto written = Shared<TypeAst>(nullptr);
   const auto spelled = [&]() -> Shared<TypeAst> const& {
@@ -717,7 +717,7 @@ auto spp::analyse::utils::monomorphization::CreateGnTypeSymbol(
     auto ref = TypeRef::Of(*written, scope);
     if ((ref.Symbol == nullptr or not ref.Symbol->IsBindTarget()) and true_val_sym != nullptr
       and true_val_sym->Alias != nullptr and true_val_sym->Alias->Stmt != nullptr) {
-      true_val_sym->Alias->Stmt->AskTarget(*true_val_sym, *written, sm, meta);
+      true_val_sym->Alias->Stmt->QueryTarget(*true_val_sym, *written, sm, meta);
       ref = TypeRef::Of(*written, scope);
     }
     if (ref.Symbol != nullptr and ref.Symbol->IsBindTarget()) { true_val_sym = ref.Symbol; }
@@ -1255,8 +1255,8 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // ("Tup" of a growing pack).
   auto size_memo = Map<TypeId, std::size_t>();
   if (SpelledSizeOf(args_id, kMaxInstantiationSize, size_memo) >= kMaxInstantiationSize) {
-    auto const *const asked_at = errors::InstantiatedFrom();
-    Raise<errors::SppGenericInstantiationDepthError>(ERR_ARGS(asked_at != nullptr ? *asked_at : type_part));
+    auto const *const queried_at = errors::InstantiatedFrom();
+    Raise<errors::SppGenericInstantiationDepthError>(ERR_ARGS(queried_at != nullptr ? *queried_at : type_part));
   }
 
   // What an instance is made of is substituted, not written
@@ -1335,12 +1335,12 @@ auto spp::analyse::utils::monomorphization::FindOrMakeClsInstance(
   // they name, so wait for those: in a type as written, the "m" of "Matrix[T,
   // m, n]" could be either's.
   auto &tmpl = *AstAs<ClassPrototypeAst>(old_cls_scope->AstNode);
-  if (TreeOnRead().has_value()) { tmpl.AskFields(sm, meta); }
+  if (TreeOnRead().has_value()) { tmpl.QueryFields(sm, meta); }
   if (tmpl.FieldsPart().IsDone()) { ReadFields(made, tm, meta); }
   else {
-    auto const *const asked_at = errors::InstantiatedFrom()->To<TypeAst>();
+    auto const *const queried_at = errors::InstantiatedFrom()->To<TypeAst>();
     sm.Tree().Instances.AwaitingFields.emplace_back(
-      &made, AstCloneShared(asked_at != nullptr ? asked_at : static_cast<TypeAst const*>(&type_part)));
+      &made, AstCloneShared(queried_at != nullptr ? queried_at : static_cast<TypeAst const*>(&type_part)));
   }
   return new_cls_sym.get();
 }
@@ -1371,10 +1371,10 @@ auto spp::analyse::utils::monomorphization::ReadAwaitingFields(
       return AstAs<ClassPrototypeAst>(scope.AstNode)->FieldsPart().IsDone() and of(scope);
     });
     if (next == awaiting.end()) { return; }
-    const auto [made, asked_at] = *next;
+    const auto [made, queried_at] = *next;
     awaiting.erase(next);
 
-    const auto _instantiated_from = errors::InstantiatedFromGuard(FromPtr(asked_at.get()));
+    const auto _instantiated_from = errors::InstantiatedFromGuard(FromPtr(queried_at.get()));
     auto tm = sm.NewManagerAt(FromPtr(made->Symbol->LinkedScope));
     auto meta = CompilerMetaData();
     meta.Depth = TypeDepth::kReread;
@@ -1391,10 +1391,10 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
 
   // What the block's own "type" and "cmp" members are is copied with them, so
   // is worked out first.
-  for (auto const &sym : old_sup_scope.GetAllVarSymbols(true)) { sym->AskType(); }
+  for (auto const &sym : old_sup_scope.GetAllVarSymbols(true)) { sym->QueryType(); }
   for (auto const &sym : old_sup_scope.GetAllTypeSymbols(true)) {
     if (sym->Alias != nullptr and sym->Alias->Stmt != nullptr) {
-      sym->Alias->Stmt->AskTarget(*sym, *sym->Name, sm, meta);
+      sym->Alias->Stmt->QueryTarget(*sym, *sym->Name, sm, meta);
     }
   }
 
@@ -1458,7 +1458,7 @@ auto spp::analyse::utils::monomorphization::MakeSupInstance(
     scoped_sym->Alias = std::move(substituted);
 
     if (old_type_sub_sym != nullptr) {
-      // Stamped with what it resolved to here, as the template's target is ("TypeStatementAst::_LinkTarget").
+      // Stamped with what it resolved to here, as the template's target is ("TypeStatementAst::_AnalyseTarget").
       auto const &resolved = scoped_sym->Alias->Resolved;
       type_resolution::StampType(*resolved, *old_type_sub_sym);
       scoped_sym->LinkTo(*old_type_sub_sym);
@@ -1523,7 +1523,7 @@ auto spp::analyse::utils::monomorphization::FindOrMakeFnInstance(
     fn_proto, FromPtr(requested_by), id);
 
   // What is copied from here on is worked out first.
-  fn_proto.AskSignature(*fn_proto.Name, sm, meta);
+  fn_proto.QuerySignature(*fn_proto.Name, sm, meta);
 
   // Clone the function prototype's signature (not body),
   // and detach the llvm slot (sets it to nullptr).

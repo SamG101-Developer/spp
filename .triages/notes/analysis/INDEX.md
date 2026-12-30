@@ -8,9 +8,9 @@
 - [Meta flags are per-stage](spp-meta-flags-are-per-stage.md) — stage 7 flags don't reach 8; new keywords
 - [Heavy guards, symmetric](meta-guard-heavy-symmetric.md) — Save/Restore only via MetaGuard; set an Enclosing* field = heavy guard, every stage
 - [Resolved, then checked](spp-hasanalysed-conflation.md) — a type name's `_State`; not carried by Clone; 4 dead ends (was `_HasAnalysed`)
-- [Free functions walk in reverse](free-functions-walk-in-reverse.md) — mock sups prepended; Stage 7 folds analyse the callee ahead (AnalyseAhead)
-- [Stage 9 walk removed](stage-9-walk-removed.md) — constants fold in Stage 7 via AnalyseAhead; Stage9 methods are the evaluator
-- [Evaluators only read their AST](evaluators-only-read-their-ast.md) — EvaluateCompTime never writes back; a cmp fun body is shared by calls and codegen
+- [Free functions walk in reverse](free-functions-walk-in-reverse.md) — mock sups prepended; Stage 7 folds analyse the callee ahead (QueryBody)
+- [Stage 9 walk removed](stage-9-walk-removed.md) — constants fold in Stage 7 via QueryValue; Stage9 methods are the evaluator
+- [Evaluators only read their AST](evaluators-only-read-their-ast.md) — QueryCompTime never writes back; a cmp fun body is shared by calls and codegen
 - [Folded template bodies read bindings](folded-template-body-reads-bindings.md) — cmp folds run the template; nested calls substitute Self/type args via the folded call's bindings
 - [Clone() carries cached analysis](ast-clone-carries-cached-analysis.md) — rewriting a clone's child does nothing
 - [Analyse an expression once](analyse-an-expression-once.md) — a clone analysed beside the original is checked twice (moves, errors, scopes); clone places, hoist, or refer (OperandRefAst)
@@ -48,4 +48,4 @@
 - [Explicit array literal never empty](explicit-array-literal-never-empty.md) — Elems[0] safe: parser 1+, empty rest is E32, `[x; 0]` not expanded; new producers must keep it
 - [use annotations and privacy](use-statement-annotations-and-privacy.md) — a use's annotations keep it as _Ctx; only !cfg allowed (E141); imports module-private, checked at once (E140)
 - [Values being built](values-being-built.md) — parts move into a call/object/literal in order; an early exit gets them back (`ValueBuild`)
-- [Function types are asked for](function-types-are-asked-for.md) — AskTypes before comparing or copying a signature; never for a whole block: valid programs fail
+- [Function types are asked for](function-types-are-asked-for.md) — QueryTypes before comparing or copying a signature; never for a whole block: valid programs fail

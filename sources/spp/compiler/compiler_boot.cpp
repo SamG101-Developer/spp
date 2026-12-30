@@ -153,7 +153,7 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   // whatever reads it first. The templates that keys compare against are
   // recorded before that, as reading an alias keys its target.
   analyse::utils::type_resolution::StampPrecompiledTemplates(*sm.GlobalScope());
-  analyse::utils::on_demand::StartAskingOnRead(sm.Tree());
+  analyse::utils::on_demand::StartQueryingOnRead(sm.Tree());
 
   // Each annotation is found and applied: visibility, virtual and abstract
   // methods, a class's markers.
@@ -170,7 +170,7 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   auto meta = asts::meta::CompilerMetaData();
   meta.Depth = asts::meta::TypeDepth::kReread;
   analyse::utils::sup_blocks::FileBlocks(sm.Tree());
-  analyse::utils::sup_blocks::AskHeaders(sm, meta);
+  analyse::utils::sup_blocks::QueryHeaders(sm, meta);
   analyse::utils::sup_attachment::StartReading(sm.Tree());
   bar.Finish();
 }

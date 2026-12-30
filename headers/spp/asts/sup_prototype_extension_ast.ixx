@@ -86,8 +86,8 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   /// Check every method, type and "cmp" in the block names one on the super
   /// class to override, once: in stage 7, or before a use of the type is
   /// reported as abstract, which one overriding nothing would be the cause of
-  /// ("type_members::AskOverrides"). Nothing if that has begun.
-  auto AskMembers(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+  /// ("type_members::QueryOverrides"). Nothing if that has begun.
+  auto QueryMembers(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   /// Whether that check has failed.
   SPP_ATTR_NODISCARD auto HasBadMembers() const -> bool { return _MembersPart.HasFailed(); }
@@ -103,29 +103,30 @@ SPP_EXP_CLS struct spp::asts::SupPrototypeExtensionAst final : Ast, ModuleMember
   auto CheckExtensionHierarchy(
     Opt<Scope const&> super_scope, Scope &check_scope) const -> void;
 
-  /// The block's header, asked for by what matches it ("sup_blocks::AskHeader").
-  auto AskHeader(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+  /// The block's header, asked for by what matches it
+  /// ("sup_blocks::QueryHeader").
+  auto QueryHeader(ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
   SPP_ATTR_NODISCARD auto HeaderPart() const -> analyse::utils::on_demand::DeclPart const& { return _HeaderPart; }
 
   /// Work out the signature of the function a "$" mock block holds, asked for
   /// at "site". Nothing for a written block, for one being worked out now, or
   /// before values can be read.
-  auto AskSignature(
+  auto QuerySignature(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
 
 private:
   /// The type the block is over and its super class, and its members' types. Put off
   /// while either names a value that cannot be read yet, and asked for when the
-  /// block is matched ("sup_blocks::AskHeader").
+  /// block is matched ("sup_blocks::QueryHeader").
   analyse::utils::on_demand::DeclPart _HeaderPart;
 
-  auto _LoadHeader(ScopeManager &sm, CompilerMetaData &meta) -> void;
+  auto _AnalyseHeader(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
-  /// A "$" mock block's: its function's signature ("AskSignature").
+  /// A "$" mock block's: its function's signature ("QuerySignature").
   analyse::utils::on_demand::DeclPart _SignaturePart;
 
-  /// The check of its members against its super class ("AskMembers").
+  /// The check of its members against its super class ("QueryMembers").
   analyse::utils::on_demand::DeclPart _MembersPart;
 
   auto _CheckMembers(ScopeManager &sm, CompilerMetaData &meta) -> void;

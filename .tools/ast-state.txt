@@ -139,9 +139,9 @@ TypeIdentifierAst._TypePack N
 TypeStatementAst.OldType D
 TypeStatementAst._AliasSymbol D
 TypeStatementAst._FromUseStatement L
-TypeStatementAst._LinkPart G
-TypeStatementAst._ReadPart G
 TypeStatementAst._Scope X
+TypeStatementAst._TargetPart G
+TypeStatementAst._WrittenPart G
 UnaryExpressionOperatorAst.Operand U
 UseStatementAst._Conversion L
 UseStatementVariableAst._Conversion L

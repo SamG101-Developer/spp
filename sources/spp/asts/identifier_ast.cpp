@@ -155,12 +155,12 @@ auto spp::asts::IdentifierAst::Stage7_AnalyseSemantics(
   }
 
   // One found as an import names nothing: its "use" is what raises that.
-  if (sym != nullptr and sym->IsImport()) { sym->AskType(); }
+  if (sym != nullptr and sym->IsImport()) { sym->QueryType(); }
 
   // A pack, a function's or a comp one, is no value: it is named whole only
   // where it is spread, folded or forwarded ("AllowPackWhole"), and "(..xs)"
   // is its tuple.
-  if (sym != nullptr and sym->IsVariadic) { sym->AskType(); }
+  if (sym != nullptr and sym->IsVariadic) { sym->QueryType(); }
   RaiseIf<SppPackNotValueError>(
     sym != nullptr and sym->Pack.has_value() and
     not meta.AllowPackWhole,
@@ -224,7 +224,7 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   // default naming one is run by the caller, which may be
   // generated first: its value is used as it is.
   if (var_sym->LlvmInfo->Alloca == nullptr and var_sym->IsBound()) {
-    EvaluateCompTime(sm, meta);
+    QueryCompTime(sm, meta);
     const auto value = std::move(meta.CompTimeResult);
     return codegen::CoerceToSlot(
       value->Stage11_CodeGen(sm, meta, ctx), var_sym->TypeRefIn(*sm.CurrentScope),
@@ -266,7 +266,7 @@ auto spp::asts::IdentifierAst::Stage11_CodeGen(
   return ctx.Builder.CreateLoad(llvm_type, var_sym->LlvmInfo->Alloca, "load.flow");
 }
 
-auto spp::asts::IdentifierAst::EvaluateCompTime(
+auto spp::asts::IdentifierAst::QueryCompTime(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
@@ -294,7 +294,7 @@ auto spp::asts::IdentifierAst::InferType(
   // symbol.
   const auto var_sym = sm.CurrentScope->FindVarSymbol(*this);
   if (var_sym == nullptr) { return nullptr; }
-  var_sym->AskType();
+  var_sym->QueryType();
   return var_sym->Type;
 }
 
