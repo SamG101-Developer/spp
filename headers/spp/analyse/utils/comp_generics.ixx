@@ -93,10 +93,9 @@ namespace spp::analyse::utils::comp_generics {
   SPP_EXP_FUN auto FoldCompCall(
     ExpressionAst &value, ScopeManager &sm, CompilerMetaData &meta) -> Unique<ExpressionAst>;
 
-  /// Set whether a value can be worked out: from just before the "sup" blocks
-  /// are matched, when every declaration has been found, as all a value needs
-  /// from there on is asked for.
-  SPP_EXP_FUN auto SetCanReadValues(bool can_read) -> void;
+  /// Whether a value can be worked out: once every "sup" block is known, as all
+  /// it needs from there on is asked for ("sup_attachment::StartReading"), but
+  /// not by a part that holds them back.
   SPP_EXP_FUN auto CanReadValues() -> bool;
 
   /// The part of a declaration being analysed now works out no value, as before

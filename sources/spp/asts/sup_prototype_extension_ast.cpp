@@ -218,7 +218,7 @@ auto spp::asts::SupPrototypeExtensionAst::_LoadHeader(
 
   // The type superimposed over: analysed, qualified, the block filed against it (a method's "$" mock block too), and
   // "Self" made precise.
-  const auto base_cls_sym = sup_blocks::LoadTarget(*this, Name, true, sm, meta);
+  const auto base_cls_sym = sup_blocks::LoadTarget(*this, Name, sm, meta);
   if (base_cls_sym == nullptr) {
     _HeaderPart.PutOff();
     return;

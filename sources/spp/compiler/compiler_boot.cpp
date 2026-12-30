@@ -143,7 +143,6 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
   // classes, function scopes, superimposition scopes, etc. Works with the scope
   // manager and scope tree extensively.
   asts::TypeIdentifierAst::ClearCompileState();
-  analyse::utils::comp_generics::SetCanReadValues(false);
   _EachModule(
     tree, sm, asts::meta::TypeDepth::kNames, bar,
     [&](const auto i, auto &meta) {
@@ -175,14 +174,12 @@ auto spp::compiler::CompilerBoot::Stage5_5_AttachSupScopes(
   auto meta = asts::meta::CompilerMetaData();
   meta.Depth = asts::meta::TypeDepth::kReread;
 
-  // Each block is filed against the type it is over, which its header says. One
-  // naming a value is put off, and asked for again as it is matched.
+  // Each block is filed under the class it is over, then its header worked out.
+  // One naming a value is put off, and asked for again as it is matched: a value
+  // can need any block, so none is worked out before every header has been.
+  analyse::utils::sup_blocks::FileBlocks(sm.Tree());
   analyse::utils::sup_blocks::AskHeaders(sm, meta);
-  analyse::utils::monomorphization::StartInstantiatingOnRead(sm.Tree());
-
-  // Every block is filed, and the rest is asked for, so values can be read from
-  // here on.
-  analyse::utils::comp_generics::SetCanReadValues(true);
+  analyse::utils::sup_attachment::StartReading(sm.Tree());
   analyse::utils::sup_attachment::AttachAllSuperScopes(sm, meta);
   bar.Finish();
 }

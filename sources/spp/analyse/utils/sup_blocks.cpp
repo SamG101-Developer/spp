@@ -23,6 +23,7 @@ import spp.asts.sup_prototype_functions_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
+import spp.utils.ice;
 import genex;
 import std;
 
@@ -30,6 +31,8 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, GenericSubst);
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, ScopeTree);
+use_alias(spp::analyse::scopes, TypeRef);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts, Ast);
 use_alias(spp::asts, GenericParameterGroupAst);
@@ -176,18 +179,9 @@ auto spp::analyse::utils::sup_blocks::CheckGnParams(
 }
 
 auto spp::analyse::utils::sup_blocks::LoadTarget(
-  Ast const &block, Shared<TypeAst> &name, const bool files_nested_mock,
-  ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
-  const auto file = [&](TypeSymbol &base) {
-    // Once: a block put off is filed when it is.
-    auto &blocks = base.IsGn() ? sm.Tree().GnSupBlocks : sm.Tree().NormalSupBlocks[&base];
-    if (not genex::contains(blocks, sm.CurrentScope)) { blocks.emplace_back(sm.CurrentScope); }
-  };
+  Ast const &block, Shared<TypeAst> &name, ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol* {
   name->Stage7_AnalyseSemantics(sm, meta);
-  if (const auto id = sm.CurrentScope->TypeIdOf(*name); comp_generics::IsPending(id)) {
-    file(*scopes::HeaderOf(id).Symbol());
-    return nullptr;
-  }
+  if (comp_generics::IsPending(sm.CurrentScope->TypeIdOf(*name))) { return nullptr; }
   RaiseIf<errors::SppSecondClassBorrowViolationError>(
     type_predicates::IsTypeBorrowed(*name, *sm.CurrentScope),
     ERR_ARGS(block, *name, "superimposition type"));
@@ -196,16 +190,42 @@ auto spp::analyse::utils::sup_blocks::LoadTarget(
   // module of the mock class it names.
   name = sm.CurrentScope->FindTypeSymbol(FromPtr(name.get()))->FqName(true)->WithSourceSpanOf(*name);
 
-  // A method's "$" mock block sits inside its "sup" block
-  // rather than the module, and still reaches its mock class.
   const auto base_sym = sm.CurrentScope->FindHeadSymbol(*name);
-  if (sm.CurrentScope->Parent == sm.CurrentScope->GetParentModule()
-    or (files_nested_mock and name->IsCompilerGeneratedType())) {
-    file(*base_sym);
+  auto const &over = base_sym->IsGn() ? sm.Tree().GnSupBlocks : sm.Tree().SupBlocksOf(*base_sym);
+  if (IsFiledBlock(*sm.CurrentScope) and not genex::contains(over, sm.CurrentScope)) {
+    spp::Ice(*name, *sm.CurrentScope, "a sup block is not filed over the type its header names");
   }
 
   self_type::RegisterSelf(*name, sm);
   return base_sym;
+}
+
+auto spp::analyse::utils::sup_blocks::IsFiledBlock(
+  Scope const &scope) -> bool {
+  // A method's "$" mock block sits inside its "sup" block
+  // rather than the module, and still reaches its mock class.
+  return IsSupBlock(FromPtr(scope.AstNode))
+    and (scope.Parent == scope.GetParentModule() or AstName(*scope.AstNode)->IsCompilerGeneratedType());
+}
+
+auto spp::analyse::utils::sup_blocks::FileBlocks(
+  ScopeTree &tree) -> void {
+  const auto file = [&](auto const &self, Scope &scope) -> void {
+    if (IsFiledBlock(scope)) {
+      // An alias is linked to its target as it is found. A name that is not
+      // found is the header's error.
+      auto const *base = scope.FindHeadSymbol(*AstName(*scope.AstNode));
+      if (base != nullptr and base->Alias != nullptr) {
+        base = base->LinkedScope != nullptr ? TypeRef::ForKindCheck(*base->LinkedScope).Template() : nullptr;
+      }
+      if (base != nullptr) {
+        auto &blocks = base->IsGn() ? tree.GnSupBlocks : tree.NormalSupBlocks[const_cast<TypeSymbol*>(base)];
+        blocks.emplace_back(&scope);
+      }
+    }
+    for (auto const &child : scope.Children) { self(self, *child); }
+  };
+  file(file, *tree.Global);
 }
 
 auto spp::analyse::utils::sup_blocks::HeaderPartOf(

@@ -7,6 +7,7 @@ import std;
 
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
+use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::utils::sup_attachment, struct BlockMatch);
 use(spp::analyse::utils::sup_attachment, struct HalfRead);
 use(spp::analyse::utils::sup_attachment, struct Matching);
@@ -56,6 +57,11 @@ SPP_EXP_CLS struct spp::analyse::utils::sup_attachment::Matching {
 /// constraint as it goes. Over a compile's "ScopeTree", through any
 /// manager walking it.
 namespace spp::analyse::utils::sup_attachment {
+  /// From now until the tree goes, once every block is filed and its header asked for: reading a type's super
+  /// scopes attaches them first ("Scope::OnSupScopesRead"), reading an instance makes it, and a value can be
+  /// worked out ("comp_generics::CanReadValues").
+  SPP_EXP_FUN auto StartReading(scopes::ScopeTree &tree) -> void;
+
   /// For every type discovered up to this point, attach the
   /// designated supertypes to it, checking each generic
   /// constraint as it is attached. A constraint is checked

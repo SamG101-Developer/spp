@@ -1,12 +1,12 @@
 ---
 name: sup-attach-fixed-point
 description: "Sup attachment is a memoised lazy query since 2026-09-15; inline constraint checks against a half-built graph were the old module-order bug, and the deferral/prune machinery is gone"
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 
 Since 2026-09-15 (design change 5, `.triages/docs_closed/generic-design-roadmap.md`), `sup_attachment::AttachSpecificSuperScopes`
 attaches a scope's sups **once** (`Scope::Sups`: pending, matching, settled; matching is set *before* attaching so a
-cycle sees a partial list instead of recursing) and checks each generic constraint **inline**. While `AttachAllSuperScopes` sweeps,
+cycle sees a partial list instead of recursing) and checks each generic constraint **inline**. From `sup_attachment::StartReading` on,
 `Scope::OnSupScopesRead` (called from `GetSupScopes()` and the two sup-search helpers in `scope.cpp`) attaches a scope's
 sups the first time anything reads them, unless they are being matched already.
 
@@ -16,6 +16,11 @@ it read has changed, until nothing new attaches; every type being matched settle
 block order makes no difference, and blocks that only justify each other do not apply (the maintainer's rule). A
 `GetSupScopes` answer that met a matching scope is not reused, or the next reader would not be noted. A block whose header names a value waits until the rest are matched:
 [[types-held-back-until-read]].
+
+**File, headers, then read** (2026-12-30, M.8e.3a): `sup_blocks::FileBlocks` files every block by its name's head alone, then
+`AskHeaders` works each header out, then `StartReading` lets reads attach, make instances and work values out
+(`comp_generics::CanReadValues` is that switch). Turned on before the headers, a header can run a value whose methods are
+in blocks not matched yet: std fails with E26 on `RawBuf`'s own.
 
 `DeferredSupConstraint` and `PruneUnsatisfiedSupConstraints` are gone. The sweep still repeats to a fixed point:
 attaching a constrained sup instantiates the substituted type, creating scopes the sweep must visit.

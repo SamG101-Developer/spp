@@ -203,8 +203,8 @@ public:
 
   /// Called with a scope whose super scopes are not settled yet,
   /// before they are read ("GetDirectSupScopes", the one door the
-  /// reads go through), from the start of the sweep
-  /// ("sup_attachment::AttachAllSuperScopes") until the scope tree is
+  /// reads go through), from when every "sup" block is known
+  /// ("sup_attachment::StartReading") until the scope tree is
   /// destroyed: it attaches them first, or notes that they were read
   /// half matched. What the sweep
   /// leaves (a "$" mock, as almost none are read; a copy made later)

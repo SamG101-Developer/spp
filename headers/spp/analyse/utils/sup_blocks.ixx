@@ -12,6 +12,7 @@ use(spp::analyse::scopes, struct GenericSubst);
 use(spp::analyse::scopes, class Scope);
 use(spp::analyse::scopes, class ScopeManager);
 use(spp::analyse::utils::on_demand, class DeclPart);
+use(spp::analyse::scopes, struct ScopeTree);
 use(spp::analyse::scopes, struct TypeSymbol);
 use(spp::asts, struct Ast);
 use(spp::asts, struct GenericParameterGroupAst);
@@ -86,14 +87,18 @@ namespace spp::analyse::utils::sup_blocks {
     GenericParameterGroupAst const &params, Vec<TypeAst const*> const &naming_types,
     ScopeManager const &sm) -> void;
 
-  /// Analyse the block's type ("name", abstract allowed: a block is where abstract methods are declared and
-  /// implemented), reject a borrow, qualify it in place, file the block against its base symbol (a module-level block,
-  /// or any "$" mock block when "files_nested_mock"), and re-register "Self" against the qualified name. "block" is
-  /// where an error points. Answers the base symbol, or null for a type naming a value that cannot be read yet: the
-  /// block is filed, as its class is known, but the rest waits.
+  /// Analyse the block's type ("name"), reject a borrow, qualify it in place, and re-register "Self" against the
+  /// qualified name. "block" is where an error points. Answers the base symbol, or null for a type naming a value that
+  /// cannot be read yet.
   SPP_EXP_FUN auto LoadTarget(
-    Ast const &block, Shared<TypeAst> &name, bool files_nested_mock,
-    ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol*;
+    Ast const &block, Shared<TypeAst> &name, ScopeManager &sm, CompilerMetaData &meta) -> TypeSymbol*;
+
+  /// Whether "scope" is a block that adds to the type it is over: one in a module, or a "$" mock's.
+  SPP_EXP_FUN auto IsFiledBlock(Scope const &scope) -> bool;
+
+  /// File every block under the class it is over ("ScopeTree::NormalSupBlocks"), or with those over every type. Only
+  /// its name's head is read, so nothing else needs to be known yet.
+  SPP_EXP_FUN auto FileBlocks(scopes::ScopeTree &tree) -> void;
 
   /// A block's header ("SupPrototypeExtensionAst::_HeaderPart"), and asking for it.
   SPP_EXP_FUN auto HeaderPartOf(

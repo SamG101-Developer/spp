@@ -39,6 +39,7 @@ import std;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, Scope);
 use_alias(spp::analyse::scopes, ScopeManager);
+use_alias(spp::analyse::scopes, ScopeTree);
 
 using namespace spp::analyse::scopes;
 using namespace spp::asts;
@@ -779,14 +780,17 @@ auto spp::analyse::utils::sup_attachment::AskWaitingFor(
   }
 }
 
-auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, CompilerMetaData &meta) -> void {
+auto spp::analyse::utils::sup_attachment::StartReading(
+  ScopeTree &tree) -> void {
+  monomorphization::StartInstantiatingOnRead(tree);
+
   // Attached on first read, from now until the tree goes: a scope whose super scopes are read mid-sweep is attached
   // then (one being matched already is noted, "Matching"), and what the sweep leaves is attached when it is read. A
   // read can come from the middle of any analysis (keying a type, a lookup inside a qualified name), and the attach is
   // not part of it: it has a manager and a clean context of its own, as the stage it belongs to.
   // A scope that can never attach (no type symbol: a block, function or module scope) is asked here on every read, so it
   // answers before any manager or context is made: "AttachSpecificSuperScopes"' own guard.
-  Scope::OnSupScopesRead = [tree = &sm.Tree()](Scope const &read) {
+  Scope::OnSupScopesRead = [tree = &tree](Scope const &read) {
     auto const *const sym = read.LinkedTypeSymbol.get();
     if (sym == nullptr) { return; }
     if (read.Sups == Scope::SupsState::kPending and sym->Kind == TypeKind::GnTypeParam) {
@@ -802,7 +806,9 @@ auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, Com
       tree->SupMatching.Read.emplace_back(HalfRead{&read, read.SupsVersion()});
     }
   };
+}
 
+auto spp::analyse::utils::sup_attachment::SweepSuperScopes(ScopeManager &sm, CompilerMetaData &meta) -> void {
   // The sweep creates scopes as it runs - attaching a
   // constrained sup instantiates the substituted type - so
   // it repeats until a pass attaches nothing new, by index.

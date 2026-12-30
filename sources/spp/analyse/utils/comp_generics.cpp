@@ -73,9 +73,6 @@ namespace spp::analyse::utils::comp_generics {
   /// The constants "CompTimeResolutionGuard" holds.
   static thread_local spp::Set<VariableSymbol const*> resolving_constants;
 
-  /// Whether a value can be worked out yet ("SetCanReadValues").
-  static auto can_read_values = false;
-
   /// What analysing a value where it is keyed needs, apart from whatever is being analysed there.
   struct KeyedAnalysis {
     Scope &At;
@@ -143,13 +140,8 @@ auto spp::analyse::utils::comp_generics::SettleValueType(
   if (has_parts) { SettleTypeInSlot(value, holder.TypeRefIn(scope), scope); }
 }
 
-auto spp::analyse::utils::comp_generics::SetCanReadValues(
-  const bool can_read) -> void {
-  can_read_values = can_read;
-}
-
 auto spp::analyse::utils::comp_generics::CanReadValues() -> bool {
-  if (not can_read_values) { return false; }
+  if (not Scope::OnSupScopesRead) { return false; }
   const auto tree = on_demand::TreeToAsk();
   return not tree.has_value() or tree->RunningParts.empty() or not tree->RunningParts.back().HoldsValues;
 }

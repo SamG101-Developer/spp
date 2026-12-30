@@ -256,3 +256,66 @@ TEST(AstSupPrototypeFunctionsAst, DISABLED_test_invalid_method_clash_blames_the_
 )";
   GTEST_FAIL() << "Needs a way to compile a project's modules in a set order (see module-order-failures).";
 }
+
+// A block is filed by its name alone, before its header is worked out.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSupBlockFiledByName,
+  test_valid_over_an_alias_of_an_alias, R"(
+  type X = A
+  type Y = X
+  cls A { }
+  sup Y { !public fun go(&self) -> U32 { ret 1_u32 } }
+  fun f() -> Void {
+    let a = A()
+    let n = a.go()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSupBlockFiledByName,
+  test_valid_over_a_full_path, R"(
+  cls A { }
+  sup main::A { !public fun go(&self) -> U32 { ret 1_u32 } }
+  fun f() -> Void {
+    let a = A()
+    let n = a.go()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSupBlockFiledByName,
+  test_valid_over_an_alias_naming_a_value, R"(
+  cmp fun two() -> U32 { ret 2_u32 }
+  type X = B[two()]
+  cls B[cmp n: U32] { }
+  sup X { !public fun go(&self) -> U32 { ret 1_u32 } }
+  fun f() -> Void {
+    let b = B[2_u32]()
+    let n = b.go()
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestSupBlockFiledByName,
+  test_invalid_over_an_alias_naming_another_value,
+  SppIdentifierUnknownError, R"(
+  cmp fun two() -> U32 { ret 2_u32 }
+  type X = B[two()]
+  cls B[cmp n: U32] { }
+  sup X { !public fun go(&self) -> U32 { ret 1_u32 } }
+  fun f() -> Void {
+    let b = B[3_u32]()
+    let n = b.go()
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestSupBlockFiledByName,
+  test_valid_over_a_tuple_shorthand, R"(
+  cls W { }
+  sup (U32, W) { !public fun go(&self) -> U32 { ret 1_u32 } }
+  fun f() -> Void {
+    let b = (1_u32, W())
+    let n = b.go()
+  }
+)");
