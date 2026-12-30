@@ -17,7 +17,6 @@ import genex;
 MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::asts::meta, CompilerMetaData);
-use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
 spp::asts::UseStatementVariableAst::UseStatementVariableAst(
@@ -93,12 +92,6 @@ auto spp::asts::UseStatementVariableAst::Stage8_CheckMemory(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Check memory for the conversion AST.
   _Conversion->Stage8_CheckMemory(sm, meta);
-}
-
-auto spp::asts::UseStatementVariableAst::Stage10_PreCodeGen(
-  ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* {
-  // Code gen for the conversion AST.
-  return _Conversion->Stage10_PreCodeGen(sm, meta, ctx);
 }
 
 SPP_MOD_END

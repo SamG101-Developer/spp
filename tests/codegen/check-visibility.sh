@@ -7,7 +7,8 @@
 # every one, the public class builds, and the private class builds where it is declared. The same for its aliases and its
 # constants, the constant as a value in a signature's type. A private one must also build from inside "other::m".
 # What "other::m" imports from a third module is its own: named from "main" it is E140, and "other::m" can name it by
-# its full path, in a program that must run (its call once crashed).
+# its full path, in a program that must run (its call once crashed). A module that declares a constant of its own under
+# an imported one's name reads its own, which once crashed the compiler.
 #
 #   tests/codegen/check-visibility.sh [path/to/spp]
 
@@ -135,6 +136,22 @@ check "path to an imported constant" E140 'fun main() -> Void { let x = other::m
 
 check "own import by its full path" runs 'fun main() -> Void {
     case other::m::by_path() != 7_u32 { std::abort::abort("wrong value") }
+}'
+
+check "constant declared under an imported name" runs 'use other::m::shown_n
+cmp early: U32 = shown_n + 1_u32
+fun main() -> Void {
+    case early != 10_u32 or shown_n != 9_u32 { std::abort::abort("wrong value") }
+    case other::m::shown_n != 4_u32 { std::abort::abort("wrong value") }
+}
+cmp shown_n: U32 = 9_u32'
+
+check "imported constant" runs 'use other::m::shown_n
+cmp twice: U32 = shown_n + shown_n
+cmp many: Arr[U32, 2_uz] = [shown_n; 2_uz]
+fun main() -> Void {
+    let n = shown_n
+    case n != 4_u32 or twice != 8_u32 or many[1_uz] != 4_u32 { std::abort::abort("wrong value") }
 }'
 
 finish
