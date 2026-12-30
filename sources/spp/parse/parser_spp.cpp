@@ -1712,10 +1712,7 @@ auto spp::parse::ParserSpp::ParseClosureExpressionParameter()
 auto spp::parse::ParserSpp::ParseTypeExpression()
   -> Unique<TypeAst> {
   return _Memoised(_TypeExpressionMemo, [this] -> Unique<TypeAst> {
-    PARSE_ALTERNATE(
-      p1, TypeAst, ParseTypeNever, ParseTypeParenthesisedExpression, ParseTypeArray, ParseTypeTuple,
-      ParseBinaryTypeExpression);
-    return FORWARD_AST(p1);
+    return ParseBinaryTypeExpression();
   });
 }
 
@@ -1791,8 +1788,10 @@ auto spp::parse::ParserSpp::ParseUnaryTypeExpression()
   -> Unique<TypeAst> {
   PARSE_OPTIONAL(p1, ParseUnaryTypeExpressionOpBorrow)
   PARSE_OPTIONAL(p2, ParseKeywordDyn)
-  PARSE_ONCE(inner, ParsePostfixTypeExpression);
 
+  // Only a named type can be "dyn", as only one can be a super class.
+  auto inner = p2 != nullptr ? ParsePostfixTypeExpression() : ParsePrimaryTypeExpression();
+  if (inner == nullptr) { return nullptr; }
   if (p2 != nullptr) {
     inner = AstClone(asts::generate::common_types::DynType(
       p2->PosStart(), shared_cast<TypeAst>(std::move(inner))));
@@ -1800,6 +1799,14 @@ auto spp::parse::ParserSpp::ParseUnaryTypeExpression()
   if (p1 == nullptr) { return inner; }
   return _CreateAst<TypeUnaryExpressionAst>(
     unique_cast<TypeUnaryExpressionOperatorAst>(std::move(p1)), std::move(inner));
+}
+
+auto spp::parse::ParserSpp::ParsePrimaryTypeExpression()
+  -> Unique<TypeAst> {
+  PARSE_ALTERNATE(
+    p1, TypeAst, ParseTypeNever, ParseTypeParenthesisedExpression, ParseTypeArray, ParseTypeTuple,
+    ParsePostfixTypeExpression);
+  return FORWARD_AST(p1);
 }
 
 auto spp::parse::ParserSpp::ParseUnaryTypeExpressionOp()

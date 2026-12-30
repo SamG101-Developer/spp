@@ -40,7 +40,7 @@ fun make_inner() -> Inner {
 fun make_outer() -> Outer {
     ret Outer(key=15_u16, middle=Middle(pad=16_u8, inner=make_inner(), num=17_u32))
 }
-fun borrowed_tuple(t: &Tup[U8, (U16, U32, (U8, U64, U16, S32))]) -> S32 {
+fun borrowed_tuple(t: &(U8, (U16, U32, (U8, U64, U16, S32)))) -> S32 {
     ret t.1.2.3
 }
 fun borrowed_field(o: &Outer) -> U64 {

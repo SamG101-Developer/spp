@@ -559,3 +559,75 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
     ret std::option::None
   }
 )");
+
+// A shorthand, or a type in brackets, can stand wherever a name can: after a "&",
+// and on either side of an "or".
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeOperands,
+  test_valid_borrowed_tuple, R"(
+  fun f(a: &(U8, U16)) -> U8 { ret a.0 }
+  fun g(a: &mut (U8, U16)) -> Void { a.0 = 3_u8 }
+  fun h() -> Void {
+    let mut t = (1_u8, 2_u16)
+    g(&mut t)
+    let x = f(&t)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeOperands,
+  test_valid_borrowed_array, R"(
+  fun f(a: &[U8; 2_uz]) -> Void { }
+  fun g(a: &mut [U8; 2_uz]) -> Void { }
+  fun h() -> Void {
+    let mut t = [1_u8, 2_u8]
+    g(&mut t)
+    f(&t)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeOperands,
+  test_valid_borrowed_type_in_brackets, R"(
+  fun f(a: &(U8 or Bool)) -> Void { }
+  fun h() -> Void {
+    let t: U8 or Bool = 1_u8
+    f(&t)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeOperands,
+  test_valid_borrowed_tuple_in_a_function_type_and_a_closure, R"(
+  fun g(a: &(U8, U16)) -> Void { }
+  fun f(h: FunRef[(&(U8, U16),), Void]) -> Void { }
+  fun h() -> Void {
+    f(g)
+    let t = (1_u8, 2_u16)
+    let c = |a: &(U8, U16)| 1_u32
+    let n = c(&t)
+  }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeOperands,
+  test_valid_shorthands_as_members_of_a_variant, R"(
+  fun f(a: (U8, U16) or Bool) -> Void { }
+  fun g(a: Bool or [U8; 2_uz]) -> Void { }
+  fun k(a: Bool or (U8 or U16)) -> Void { }
+  fun h() -> Void {
+    f((1_u8, 2_u16))
+    f(true)
+    g([1_u8, 2_u8])
+    k(1_u16)
+  }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeOperands,
+  test_invalid_value_for_a_borrowed_tuple,
+  SppFunctionCallNoValidSignaturesError, R"(
+  fun f(a: &(U8, U16)) -> Void { }
+  fun h() -> Void { f((1_u8, 2_u16)) }
+)");

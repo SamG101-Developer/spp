@@ -354,6 +354,8 @@ public:
   auto ParseUnaryTypeExpressionOpBorrow() -> Unique<TypeUnaryExpressionOperatorBorrowAst>;
   auto ParseUnaryTypeExpressionOpNamespace() -> Unique<TypeUnaryExpressionOperatorNamespaceAst>;
 
+  auto ParsePrimaryTypeExpression() -> Unique<TypeAst>;
+
   auto ParsePostfixTypeExpression() -> Unique<TypeAst>;
   auto ParsePostfixTypeExpressionOp() -> Unique<TypePostfixExpressionOperatorAst>;
   auto ParsePostfixTypeExpressionOpNested() -> Unique<TypePostfixExpressionOperatorNestedTypeAst>;
