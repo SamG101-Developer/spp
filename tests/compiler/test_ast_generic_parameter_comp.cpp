@@ -346,3 +346,80 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   cmp fun f(b: Ty[n=f(1_u32)]) -> U32 { ret 1_u32 }
   cmp fun f(b: U32) -> U32 { ret b }
 )");
+
+// A type a function is written with can run another function, or another overload
+// of its own name, but not the function itself.
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_invalid_return_type_runs_the_function,
+  SppCompTimeConstantError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f() -> Ty[U32, f()] { ret 1_u32 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_invalid_return_type_inferred_from_the_function,
+  SppCompTimeConstantError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f() -> Ty[n=f()] { ret 1_u32 }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_invalid_return_type_reads_a_field_of_its_own_value,
+  SppCompTimeConstantError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cls K { }
+  sup K { !public cmp fun g() -> Ty[U32, K::g().a] { ret Ty[U32, 1_u32](a=1_u32) } }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_invalid_return_type_calls_a_method_of_its_own_value,
+  SppCompTimeConstantError, R"(
+  cmp fun f() -> [U8; f().length()] { ret [1_u8] }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_invalid_through_a_second_function,
+  SppCompTimeConstantError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f() -> Ty[n=g().a] { ret Ty[U32, 1_u32](a=1_u32) }
+  cmp fun g() -> Ty[n=f().a] { ret Ty[U32, 1_u32](a=1_u32) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_invalid_through_an_alias,
+  SppCompTimeConstantError, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  type A = Ty[U32, f().a]
+  cmp fun f() -> A { ret Ty[U32, 1_u32](a=1_u32) }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_valid_return_type_runs_another_overload, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f() -> Ty[U32, f(1_u32)] { ret Ty[U32, 1_u32](a=1_u32) }
+  cmp fun f(k: U32) -> U32 { ret k }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_valid_return_type_inferred_from_another_overload, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f() -> Ty[n=f(1_u32)] { ret Ty[U32, 1_u32](a=1_u32) }
+  cmp fun f(k: U32) -> U32 { ret k }
+)");
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  FunctionTypeRunsAFunction,
+  test_valid_parameter_runs_a_recursive_function, R"(
+  cls Ty[T, cmp n: T] { !public a: T }
+  cmp fun f(k: U32) -> U32 { ret case k == 0_u32 { 1_u32 } else { f(k - 1_u32) } }
+  fun h(a: &Ty[U32, f(2_u32)]) -> Void { }
+)");

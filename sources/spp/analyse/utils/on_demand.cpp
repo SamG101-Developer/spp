@@ -67,15 +67,7 @@ auto spp::analyse::utils::on_demand::DeclPart::Ask(
   if (_Progress == Progress::kDone) { return; }
   RaiseIf<SppCompTimeConstantError>(_Progress == Progress::kFailed, ERR_ARGS(site));
 
-  if (_Progress == Progress::kRunning) {
-    // Everything asked for since this began is on the way back to it.
-    auto asked_at = Vec<Ast const*>();
-    auto const &running = sm.Tree().RunningParts;
-    for (auto i = running.size(); i-- > 0 and running[i].Part != this;) {
-      if (running[i].Site != nullptr) { asked_at.insert(asked_at.begin(), running[i].Site); }
-    }
-    Raise<SppCompTimeConstantError>(ERR_ARGS(site, asked_at));
-  }
+  RequireNotRunning(site, sm);
 
   auto tm = sm.NewManagerAt(in);
   auto own_meta = CompilerMetaData();
@@ -98,6 +90,20 @@ auto spp::analyse::utils::on_demand::DeclPart::IsDone() const -> bool {
 
 auto spp::analyse::utils::on_demand::DeclPart::HasFailed() const -> bool {
   return _Progress == Progress::kFailed;
+}
+
+auto spp::analyse::utils::on_demand::DeclPart::RequireNotRunning(
+  Ast const &site, ScopeManager const &sm) const -> void {
+  IMPORT_UTILS;
+  if (_Progress != Progress::kRunning) { return; }
+
+  // Everything asked for since this began is on the way back to it.
+  auto asked_at = Vec<Ast const*>();
+  auto const &running = sm.Tree().RunningParts;
+  for (auto i = running.size(); i-- > 0 and running[i].Part != this;) {
+    if (running[i].Site != nullptr) { asked_at.insert(asked_at.begin(), running[i].Site); }
+  }
+  Raise<SppCompTimeConstantError>(ERR_ARGS(site, asked_at));
 }
 
 auto spp::analyse::utils::on_demand::DeclPart::PutOff() -> void {

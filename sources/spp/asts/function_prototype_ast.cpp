@@ -907,12 +907,19 @@ auto spp::asts::FunctionPrototypeAst::AnalyseAhead(
 auto spp::asts::FunctionPrototypeAst::AskSignature(
   Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) const -> void {
   AskTypes();
+  if (auto *const block = _MockBlock(); block != nullptr) { block->AskSignature(site, sm, meta); }
+}
 
-  // The "$" mock block's around it; none for one made to call a value through.
-  auto *const block = _Scope != nullptr and _Scope->Parent != nullptr
+auto spp::asts::FunctionPrototypeAst::RequireTypes(
+  Ast const &site, ScopeManager const &sm) const -> void {
+  _TypesPart.RequireNotRunning(site, sm);
+  if (auto const *const block = _MockBlock(); block != nullptr) { block->HeaderPart().RequireNotRunning(site, sm); }
+}
+
+auto spp::asts::FunctionPrototypeAst::_MockBlock() const -> SupPrototypeExtensionAst* {
+  return _Scope != nullptr and _Scope->Parent != nullptr
     ? AstAs<SupPrototypeExtensionAst>(_Scope->Parent->AstNode)
     : nullptr;
-  if (block != nullptr) { block->AskSignature(site, sm, meta); }
 }
 
 auto spp::asts::FunctionPrototypeAst::AskDefaults(

@@ -24,6 +24,7 @@ use(spp::asts, struct FunctionImplementationAst);
 use(spp::asts, struct FunctionParameterGroupAst);
 use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct IdentifierAst);
+use(spp::asts, struct SupPrototypeExtensionAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeAst);
 use(spp::analyse::scopes, class Scope);
@@ -227,6 +228,12 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
   auto AskSignature(
     Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) const -> void;
 
+  /// Raised at "site" (E3) if the types are being worked out now: a call there
+  /// has chosen this function, so they need themselves. One only considered may
+  /// be ("AskSignature"), and one being checked against its other overloads has
+  /// its types.
+  auto RequireTypes(Ast const &site, ScopeManager const &sm) const -> void;
+
   /// What "AskSignature" runs, in the "$" mock block's scope: the types checked
   /// against their constraints, no other overload taking the same calls, "Self"
   /// read into the parameters, "Void" ones removed, and a builtin's body put in.
@@ -277,6 +284,9 @@ SPP_EXP_CLS struct spp::asts::FunctionPrototypeAst : Ast, ModuleMemberAst, SupMe
 protected:
   /// Stage 7 of the signature, in the function's scope: the parameters, return type and generic parameters.
   auto _AnalyseSignature(ScopeManager &sm, CompilerMetaData &meta) -> void;
+
+  /// The "$" mock block around it; null for one made to call a value through.
+  SPP_ATTR_NODISCARD auto _MockBlock() const -> SupPrototypeExtensionAst*;
 
   /// What a kind of function checks of its body, before and after it is analysed, in the body's context ("EnterFn").
   virtual auto _BeforeBody(ScopeManager &sm, CompilerMetaData &meta) -> void;

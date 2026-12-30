@@ -340,6 +340,7 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::Stage7_AnalyseSemantic
   resolved.Proto = overload.Proto;
   resolved.SelfId = overload.SelfId;
   resolved.HasReceiver = overload.HasReceiver;
+  if (overload.Proto != nullptr) { overload.Proto->Template()->RequireTypes(*this, sm); }
 
   // An indirect callee is called through its function type, which
   // decides how the call holds it.

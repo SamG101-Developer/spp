@@ -76,6 +76,10 @@ public:
   /// Whether an error stopped it, which only a recovering compile goes on from.
   SPP_ATTR_NODISCARD auto HasFailed() const -> bool;
 
+  /// Raised at "site" (E3) if it is being worked out now: what is there needs
+  /// it whole, so it depends on itself.
+  auto RequireNotRunning(asts::Ast const &site, ScopeManager const &sm) const -> void;
+
   /// Let one that failed be asked for again.
   auto PutOff() -> void;
 
