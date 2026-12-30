@@ -181,15 +181,9 @@ auto spp::asts::PostfixExpressionOperatorKeywordResAst::CodeGen(
   // Read here, it dominates the use wherever the generator was made: in this function, in a "case" branch before the
   // merge, or by a caller ("loop item in self", a generator taken as "self").
   const auto lhs_ref = Lhs()->InferTypeRef(sm, meta);
-  const auto lhs_type_sym = lhs_ref.Symbol;
-  if (lhs_type_sym == nullptr or lhs_type_sym->LlvmInfo->LlvmType == nullptr) {
-    Ice(*this, *sm.CurrentScope, "a resumed generator-typed value has no layout, so no coroutine handle to resume");
-  }
   const auto llvm_handle_ptr = type_predicates::IsTypeGenerator(lhs_ref.WithoutConvention(), *sm.CurrentScope)
     ? llvm_generator_addr
-    : codegen::EmitPartPtr(
-      lhs_type_sym->LlvmInfo->LlvmType, *lhs_type_sym->LlvmInfo, llvm_generator_addr, 0, false, "gen.handle.slot",
-      ctx);
+    : codegen::EmitPartPtr(lhs_ref, llvm_generator_addr, 0, false, "gen.handle.slot", ctx);
   const auto llvm_handle = ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), llvm_handle_ptr, "gen.handle");
 
   auto const &gen_ref = meta.Facts->Generators.Of(*this);

@@ -44,10 +44,8 @@ auto spp::codegen::AddressAt(
   auto ptr = subject_ptr;
   for (auto const &step : path) {
     SPP_ASSERT(step.Of.Symbol != nullptr);
-    const auto llvm_of_ty = codegen::GetLlvmTypeOf(
-      step.Of.WithoutConvention(), ctx);
     if (step.K == PathStep::Kind::Payload) {
-      ptr = codegen::GetVariantPayloadPtr(ptr, llvm_of_ty, "case.pattern.payload", ctx);
+      ptr = codegen::GetVariantPayloadPtr(ptr, codegen::LayoutOf(step.Of, ctx).LlvmType, "case.pattern.payload", ctx);
       continue;
     }
 
@@ -56,7 +54,7 @@ auto spp::codegen::AddressAt(
     const auto by_position = std::isdigit(static_cast<unsigned char>(step.Name->Val[0])) != 0;
     const auto index = by_position ? step.Index : analyse::utils::type_members::GetFieldIndexInType(*step.Of.Symbol, *step.Name);
     ptr = codegen::EmitPartPtr(
-      llvm_of_ty, *step.Of.Symbol->LlvmInfo, ptr, index, analyse::utils::type_predicates::IsTypeArray(step.Of, scope),
+      step.Of, ptr, index, analyse::utils::type_predicates::IsTypeArray(step.Of, scope),
       "case.pattern.part_ptr", ctx);
     if (step.Through) {
       ptr = ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), ptr, "case.pattern.through");

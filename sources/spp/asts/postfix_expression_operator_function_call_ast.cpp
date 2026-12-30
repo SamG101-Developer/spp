@@ -580,11 +580,11 @@ auto spp::asts::PostfixExpressionOperatorFunctionCallAst::CodeGen(
     // of "{ fn_ptr, env_ptr }": a plain "FunXXX" has no extra
     // fields, but a class that superimposes one may declare its
     // own attributes too, and the "spp" layout can reorder any of
-    // them - "GetPhysicalFieldIndex" maps back from the fixed
+    // them - "LayoutOf" maps back from the fixed
     // declared prefix (0, 1) to wherever they actually ended up.
-    const auto lhs_type_sym = resolved.Indirect->Callee->Symbol;
-    const auto fn_ptr_idx = codegen::GetPhysicalFieldIndex(*lhs_type_sym->LlvmInfo, 0);
-    const auto env_ptr_idx = codegen::GetPhysicalFieldIndex(*lhs_type_sym->LlvmInfo, 1);
+    auto const &layout = codegen::LayoutOf(*resolved.Indirect->Callee, ctx);
+    const auto fn_ptr_idx = layout.FieldIndex(0);
+    const auto env_ptr_idx = layout.FieldIndex(1);
 
     // The lhs is the { fn_ptr, env_ptr } value directly, or for
     // a borrowed closure, a pointer to it, so read the fields

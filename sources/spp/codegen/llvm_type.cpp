@@ -47,11 +47,14 @@ use_alias(spp::asts, FunctionPrototypeAst);
 use_alias(spp::asts, TypeAst);
 
 namespace spp::codegen {
-  /// Given a source symbol, and a different target symbol ("Self" binding etc),
-  /// copy fields off the source to the target that are needed for the complete
-  /// LLVM type information - the llvm type and the field index map.
-  static auto AdoptLlvmTypeInfo(
-    LlvmTypeSymbolInfo &target, LlvmTypeSymbolInfo const &source) -> void;
+  /// The symbol whose layout record "type_sym" reads: itself, or the one it
+  /// stands for ("Self", a bound "T", an alias), which has the layout.
+  static auto LayoutHolderOf(
+    TypeSymbol const &type_sym, Scope const &scope) -> TypeSymbol const&;
+
+  /// Whether nothing more is to be done for a record: a struct with no body is
+  /// what a class is given when it is registered, until it is laid out.
+  static auto IsLaidOut(LlvmTypeSymbolInfo const &info) -> bool;
 
   /// The LLVM type of "type_sym", lowered now if nothing has yet. A
   /// generic binding held by a borrow ("T=&Str") is the opaque
@@ -62,13 +65,26 @@ namespace spp::codegen {
     TypeSymbol const &type_sym, LlvmCtx const &ctx) -> llvm::Type*;
 }
 
-/// [CHECKED]
-auto spp::codegen::AdoptLlvmTypeInfo(
-  LlvmTypeSymbolInfo &target, LlvmTypeSymbolInfo const &source) -> void {
-  // Copy the llvm type and field index map from the source symbol into the
-  // target symbol.
-  target.LlvmType = source.LlvmType;
-  target.FieldIndexMap = source.FieldIndexMap;
+auto spp::codegen::LayoutHolderOf(
+  TypeSymbol const &type_sym, Scope const &scope) -> TypeSymbol const& {
+  // Followed until one stands for nothing more. Stand-ins can name each other
+  // (the "Self" of a scope whose class scope has another), so one met again
+  // ends it.
+  auto const *holder = &type_sym;
+  auto passed = Vec<TypeSymbol const*>();
+  while (holder->LlvmInfo->LlvmType == nullptr and not genex::contains(passed, holder)) {
+    passed.emplace_back(holder);
+    auto const *next = holder->Alias != nullptr ? holder->AliasTarget(scope) : holder;
+    if (next == holder) { next = holder->AsBound(); }
+    if (next == holder and holder->Type != nullptr) { next = holder->LinkedSymbol(); }
+    holder = next;
+  }
+  return *holder;
+}
+
+auto spp::codegen::IsLaidOut(LlvmTypeSymbolInfo const &info) -> bool {
+  const auto structure = llvm::dyn_cast_or_null<llvm::StructType>(info.LlvmType);
+  return info.LlvmType != nullptr and (structure == nullptr or not structure->isOpaque());
 }
 
 /// [CHECKED]
@@ -80,20 +96,15 @@ auto spp::codegen::LlvmTypeOfSymbol(
     return llvm::PointerType::get(*ctx.Context, 0);
   }
 
-  // Otherwise lower it now if nothing has yet, or finish it if it is still the
-  // empty struct a class is given when it is registered: its own pre-codegen
-  // may not have run yet (another module's), and a struct with no body has no
-  // size, which a layout around it would ask for. Types are minted right
-  // through monomorphisation and code generation, so asking for the type is
-  // what makes it exist.
-  const auto llvm_type = type_sym.LlvmInfo->LlvmType;
-  const auto placeholder = llvm::dyn_cast_or_null<llvm::StructType>(llvm_type);
-  const auto unfinished = llvm_type == nullptr
-    or (placeholder != nullptr and placeholder->isOpaque());
-  if (unfinished and ctx.Sm != nullptr) {
-    EnsureLlvmTypeComplete(type_sym, *ctx.Sm, ctx);
-  }
-  return type_sym.LlvmInfo->LlvmType;
+  // Otherwise lay it out now if nothing has yet: its own pre-codegen may not
+  // have run (another module's), and a struct with no body has no size, which a
+  // layout around it would ask for. Types are minted right through
+  // monomorphisation and code generation, so asking for the type is what makes
+  // it exist.
+  if (IsLaidOut(*type_sym.LlvmInfo) or ctx.Sm == nullptr) { return type_sym.LlvmInfo->LlvmType; }
+  auto const &holder = LayoutHolderOf(type_sym, *ctx.Sm->CurrentScope);
+  if (not IsLaidOut(*holder.LlvmInfo)) { EnsureLlvmTypeComplete(holder, *ctx.Sm, ctx); }
+  return holder.LlvmInfo->LlvmType;
 }
 
 /// [CHECKED]
@@ -167,20 +178,17 @@ auto spp::codegen::RegisterLlvmTypeInfo(
       Ice("unknown type shape in \"RegisterLlvmTypeInfo\"");
   }
 
-  // If the type already exists in LLVM, skip.
-  if (const auto llvm_type = llvm::StructType::getTypeByName(
-    *ctx.Context, mangle::MangleTypeName(*cls_sym));
-    llvm_type != nullptr) {
-    cls_sym->LlvmInfo->LlvmType = llvm_type;
-    return;
+  // One type has one struct, and this is where it is made.
+  const auto name = mangle::MangleTypeName(*cls_sym);
+  if (llvm::StructType::getTypeByName(*ctx.Context, name) != nullptr) {
+    Ice(std::format("two types are laid out as \"{}\"", name));
   }
 
   // Lower S++ "Var" (the "A or B" variant type) to a { tag, payload } pair.
   // This includes all sorts of internal processing for tag setup.
   if (shape == TypeShape::Variant) {
     const auto cls_ref = TypeRef::Of(*cls_sym, scope);
-    const auto struct_type = llvm::StructType::create(
-      *ctx.Context, mangle::MangleTypeName(*cls_sym));
+    const auto struct_type = llvm::StructType::create(*ctx.Context, name);
     cls_sym->LlvmInfo->LlvmType = struct_type;
 
     auto const &dl = ctx.Module->getDataLayout();
@@ -221,8 +229,7 @@ auto spp::codegen::RegisterLlvmTypeInfo(
 
   // Empty struct, will fill in pre-codegen when all attributes'
   // types have been generated.
-  cls_sym->LlvmInfo->LlvmType = llvm::StructType::create(
-    *ctx.Context, mangle::MangleTypeName(*cls_sym));
+  cls_sym->LlvmInfo->LlvmType = llvm::StructType::create(*ctx.Context, name);
 }
 
 /// [CHECKED]
@@ -240,6 +247,17 @@ auto spp::codegen::GetLlvmTypeOf(
   return ref.Symbol != nullptr ? LlvmTypeOfSymbol(*ref.Symbol, ctx) : nullptr;
 }
 
+auto spp::codegen::LayoutOf(
+  TypeRef const &ref, LlvmCtx const &ctx) -> LlvmTypeSymbolInfo const& {
+  if (ref.Symbol == nullptr or ctx.Sm == nullptr) { Ice("the layout of a type with no symbol"); }
+  auto const &holder = LayoutHolderOf(*ref.Symbol, *ctx.Sm->CurrentScope);
+  if (not IsLaidOut(*holder.LlvmInfo)) { EnsureLlvmTypeComplete(holder, *ctx.Sm, ctx); }
+  if (not IsLaidOut(*holder.LlvmInfo)) {
+    Ice(std::format("\"{}\" has no layout", holder.FqName()->ToString()));
+  }
+  return *holder.LlvmInfo;
+}
+
 auto spp::codegen::FatPtrType(
   LlvmCtx const &ctx) -> llvm::StructType* {
   const auto ptr_ty = llvm::PointerType::get(*ctx.Context, 0);
@@ -250,27 +268,9 @@ auto spp::codegen::FatPtrType(
 auto spp::codegen::EnsureLlvmTypeComplete(
   TypeSymbol const &type_sym, ScopeManager const &sm,
   LlvmCtx const &ctx) -> void {
-  // A symbol that names another type without carrying its prototype, like
-  // "Self" which links to the class it stands for, is completed as that class,
-  // and then adopts the result.
-  auto linked_sym = type_sym.AsBound();
-
-  // An alias ("type Opt[T] = Some[T] or None") has a prototype of its own, but
-  // it is the target that has the layout, so adjust the symbol accordingly.
-  if (type_sym.LlvmInfo->LlvmType == nullptr and type_sym.Alias != nullptr) {
-    if (const auto target = type_sym.AliasTarget(*sm.CurrentScope); target != &type_sym) {
-      linked_sym = target;
-    }
-  }
-
-  if (linked_sym != &type_sym) {
-    // Stand-ins can name each other - the "Self" of a scope whose class scope
-    // carries another "Self" - and following the chain would then never end.
-    thread_local auto in_progress = Set<TypeSymbol const*>();
-    const auto entry = spp::utils::functions::ScopedInsert(in_progress, &type_sym);
-    if (not entry.Inserted()) { return; }
-    EnsureLlvmTypeComplete(*linked_sym, sm, ctx);
-    AdoptLlvmTypeInfo(*type_sym.LlvmInfo, *linked_sym->LlvmInfo);
+  // What stands for another type is completed as that type.
+  if (auto const &holder = LayoutHolderOf(type_sym, *sm.CurrentScope); &holder != &type_sym) {
+    if (not IsLaidOut(*holder.LlvmInfo)) { EnsureLlvmTypeComplete(holder, sm, ctx); }
     return;
   }
 
@@ -284,20 +284,12 @@ auto spp::codegen::EnsureLlvmTypeComplete(
     RegisterLlvmTypeInfo(
       type_sym.LinkedScope != nullptr ? *type_sym.LinkedScope : *type_sym.Type->GetAstScope(),
       sm, ctx);
-
-    // A symbol standing in for another type - a generic parameter bound to one,
-    // "T" inside an instantiation - needs to adopt the result.
-    if (type_sym.LlvmInfo->LlvmType == nullptr and type_sym.LinkedSymbol() != &type_sym) {
-      AdoptLlvmTypeInfo(*type_sym.LlvmInfo, *type_sym.LinkedSymbol()->LlvmInfo);
-    }
   }
 
   // Only a named struct can be half-built; everything else is complete the
-  // moment it is lowered. A struct that is still opaque is the placeholder a
-  // class gets at registration, waiting for pre-codegen to derive its body.
-  const auto struct_type = llvm::dyn_cast_or_null<llvm::StructType>(
-    type_sym.LlvmInfo->LlvmType);
-  if (struct_type == nullptr or not struct_type->isOpaque()) { return; }
+  // moment it is lowered.
+  if (type_sym.LlvmInfo->LlvmType == nullptr or IsLaidOut(*type_sym.LlvmInfo)) { return; }
+  const auto struct_type = llvm::cast<llvm::StructType>(type_sym.LlvmInfo->LlvmType);
 
   // Laying the body out asks for the sizes of the attributes, which comes back
   // through here for each of them, so a type that contains itself would recurse

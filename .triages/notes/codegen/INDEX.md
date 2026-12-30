@@ -1,7 +1,6 @@
 - [Codegen coercion sites](codegen-coercion-sites.md) — one CoerceToSlot (llvm_coerce); site list; check-coercions.sh sees wrong values
 - [Variant widening in generic args](spp-variant-widening-in-generic-args.md) — codegen rebuilds (llvm_variant)
 - [Cross-module globals + inherited self](spp-codegen-cross-module-and-inherited.md) — mirror globals; bodies emit into ctx->Module; inherited methods compiled per receiver
-- [Stand-ins lose the field map](llvm-info-standins-lose-field-map.md) — LlvmType + FieldIndexMap together
 - [cls layout reorders fields](spp-cls-layout-reorders-fields.md) — unless !ffi or !conv("C"); C structs need one
 - [Convention table (!conv)](abi-conventions-table.md) — codegen::Abi entries spp/C: layout + call hooks; !ffi implies C; "Abi" as Convention means &/&mut
 - [NonNull and Ptr lower to ptr](nonnull-lowers-to-ptr.md) — is(*NON_NULL) / is(*PTR) special case; Ptr has no fields since O14
@@ -50,4 +49,4 @@
 - [LLVM large aggregate values crash](llvm-large-aggregate-values-crash.md) — >= 65536-element first-class load/store/arg segfaults llc; spp emits arrays as SSA values
 - [Comp args kept](comp-time-intrinsic-comp-args-kept.md) — CompTimeCtx::GnCompArgs unused but kept for future builtins; not dead code
 - [IR value names](ir-value-names.md) — name every Name-taking LLVM call, plain literal, no uid; void results excepted; locals discarded unless --emit-ir
-- [Alias instances share the layout record](alias-instances-share-the-layout-record.md) — alias symbols hold the target's LlvmInfo; direct LlvmType reads ICE on an unfilled one
+- [Alias instances share the layout record](alias-instances-share-the-layout-record.md) — read a layout through `LayoutOf`/`GetLlvmTypeOf`, never `LlvmInfo`; stand-ins are followed, not copied

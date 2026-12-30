@@ -1464,19 +1464,19 @@ auto spp::codegen::fn_impls::YieldWith(
 auto spp::codegen::fn_impls::RawBufData(
   TypeRef const &raw_buf_ty, llvm::Value *raw_buf, llvm::Twine const &name, LlvmCtx &ctx) -> llvm::Value* {
   const auto data_ptr = EmitPartPtr(
-    GetLlvmTypeOf(raw_buf_ty, ctx), *raw_buf_ty.Symbol->LlvmInfo, raw_buf, 0, false, name + ".buf_ptr", ctx);
+    raw_buf_ty, raw_buf, 0, false, name + ".buf_ptr", ctx);
   return ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), data_ptr, name + ".buf");
 }
 
 auto spp::codegen::fn_impls::ViewLayoutOf(
   TypeRef const &view, LlvmCtx &ctx) -> ViewLayout {
-  const auto sym = view.Symbol;
-  const auto elem = sym->TypeArgRef("T");
+  auto const &layout = LayoutOf(view, ctx);
+  const auto elem = view.Symbol->TypeArgRef("T");
   return {
-    .Type = llvm::cast<llvm::StructType>(GetLlvmTypeOf(view, ctx)),
+    .Type = llvm::cast<llvm::StructType>(layout.LlvmType),
     .Elem = elem.Symbol != nullptr ? GetLlvmTypeOf(elem, ctx) : llvm::Type::getInt8Ty(*ctx.Context),
-    .Data = GetPhysicalFieldIndex(*sym->LlvmInfo, 0),
-    .Length = GetPhysicalFieldIndex(*sym->LlvmInfo, 1)};
+    .Data = layout.FieldIndex(0),
+    .Length = layout.FieldIndex(1)};
 }
 
 auto spp::codegen::fn_impls::LoadView(

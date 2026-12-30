@@ -628,7 +628,7 @@ auto spp::codegen::DebugTypeOf(
       auto const *const layout = dl.getStructLayout(structure);
       auto fields = Vec<llvm::Metadata*>();
       const auto add = [&](const StrView field_name, std::size_t logical, llvm::DIType *type) {
-        const auto physical = GetPhysicalFieldIndex(*sym->LlvmInfo, logical);
+        const auto physical = LayoutOf(ref, ctx).FieldIndex(logical);
         if (type == nullptr or physical >= structure->getNumElements()) { return; }
         fields.push_back(MemberOf(
           ctx, owner, field_name, type, structure->getElementType(physical), layout->getElementOffsetInBits(physical)));

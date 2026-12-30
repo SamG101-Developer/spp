@@ -86,14 +86,13 @@ auto spp::asts::StringLiteralAst::CodeGen(
   // time constant, so the view is emitted as its own constant global instead of
   // being rebuilt on the stack at every use.
   const auto view_type_ref = InferTypeRef(sm, meta).WithoutConvention();
-  const auto view_type_sym = view_type_ref.Symbol;
-  const auto llvm_view_type = llvm::cast<llvm::StructType>(
-    codegen::GetLlvmTypeOf(view_type_ref, ctx));
+  auto const &layout = codegen::LayoutOf(view_type_ref, ctx);
+  const auto llvm_view_type = llvm::cast<llvm::StructType>(layout.LlvmType);
 
   // Build the view's fields, which are always a pointer and a length. Get the
   // indexes off of the type symbol's llvm struct, then create the field values.
-  const auto ptr_idx = codegen::GetPhysicalFieldIndex(*view_type_sym->LlvmInfo, 0);
-  const auto len_idx = codegen::GetPhysicalFieldIndex(*view_type_sym->LlvmInfo, 1);
+  const auto ptr_idx = layout.FieldIndex(0);
+  const auto len_idx = layout.FieldIndex(1);
   auto llvm_fields = Vec<llvm::Constant*>(llvm_view_type->getNumElements(), nullptr);
 
   const auto llvm_bytes = ctx.Builder.CreateGlobalString(

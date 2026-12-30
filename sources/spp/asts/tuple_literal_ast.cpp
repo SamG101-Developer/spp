@@ -197,8 +197,7 @@ auto spp::asts::TupleLiteralAst::CodeGen(
   // comp-time value's can be a variant's member ("cmp k = (n, 1)", where "n" is
   // an "Opt[S32]").
   const auto tuple_ref = InferTypeRef(sm, meta).WithoutConvention();
-  const auto llvm_type = codegen::GetLlvmTypeOf(tuple_ref, ctx);
-  SPP_ASSERT(llvm_type != nullptr and tuple_ref.Symbol != nullptr);
+  auto const &layout = codegen::LayoutOf(tuple_ref, ctx);
   const auto elem_refs = tuple_ref.Symbol->TypeArgRefs();
   SPP_ASSERT(elem_refs.size() == Elems.size());
   auto fields = Vec<Pair<unsigned, llvm::Value*>>();
@@ -208,13 +207,13 @@ auto spp::asts::TupleLiteralAst::CodeGen(
     const auto elem_value = held.Hold(*Elems[i], Elems[i]->CodeGen(sm, meta, ctx), meta);
     if (elem_value == nullptr or codegen::IsValuelessType(elem_value->getType())) { continue; }
     fields.emplace_back(
-      codegen::GetPhysicalFieldIndex(*tuple_ref.Symbol->LlvmInfo, i), codegen::CoerceToSlot(
+      layout.FieldIndex(i), codegen::CoerceToSlot(
         elem_value, elem_refs[i], Elems[i]->InferTypeRef(sm, meta), sm, "tuple.elem", ctx));
   }
 
   // A constant tuple where it can be one, else built in a stack slot.
   return codegen::BuildAggregateInMemory(
-    llvm_type, std::move(fields), "tuple", ctx);
+    layout.LlvmType, std::move(fields), "tuple", ctx);
 }
 
 auto spp::asts::TupleLiteralAst::QueryCompTime(

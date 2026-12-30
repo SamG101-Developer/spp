@@ -165,7 +165,7 @@ auto spp::asts::CoroutinePrototypeAst::_EmitEpilogue(
   const auto handle_field = type_predicates::IsTypeGenerator(
     TypeRef::ForKindCheck(*ret_type_sym, *sm.CurrentScope), *sm.CurrentScope)
     ? Nullopt
-    : Opt<unsigned>(codegen::GetPhysicalFieldIndex(*ret_type_sym->LlvmInfo, 0));
+    : Opt<unsigned>(codegen::LayoutOf(TypeRef::ForKindCheck(*ret_type_sym, *sm.CurrentScope), ctx).FieldIndex(0));
   codegen::EmitOwnedDrops(*sm.CurrentScope, meta.Facts->End, *this, sm, meta, ctx);
   codegen::EmitGenEpilogue(*meta.LlvmGenerator, handle_field, ctx);
 }

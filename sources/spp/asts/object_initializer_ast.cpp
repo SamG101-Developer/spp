@@ -232,8 +232,7 @@ auto spp::asts::ObjectInitializerAst::CodeGen(
   // pointer.
   const auto type_ref = Type.In(*sm.CurrentScope).WithoutConvention();
   const auto type_sym = type_ref.Symbol;
-  const auto llvm_type = codegen::GetLlvmTypeOf(type_ref, ctx);
-  SPP_ASSERT(llvm_type != nullptr);
+  auto const &layout = codegen::LayoutOf(type_ref, ctx);
 
   const auto attrs = type_members::GetAllAttrs(*type_sym);
 
@@ -242,7 +241,7 @@ auto spp::asts::ObjectInitializerAst::CodeGen(
   // compiler-known primitives (which don't even lower to
   // structs) and the fat pointer types. Also the base
   // cases for the recursive default initialization.
-  if (attrs.empty()) { return llvm::Constant::getNullValue(llvm_type); }
+  if (attrs.empty()) { return llvm::Constant::getNullValue(layout.LlvmType); }
 
   // A class superimposing "Gen"/"GenOnce"/a "FunXXX" gets
   // that interface's fat-pointer fields prepended ahead of
@@ -267,8 +266,7 @@ auto spp::asts::ObjectInitializerAst::CodeGen(
   // padding, so every attribute's index has to be resolved
   // through the type's field index map.
   const auto llvm_attr_index = [&](const std::size_t attr_index) {
-    return codegen::GetPhysicalFieldIndex(
-      *type_sym->LlvmInfo, fat_pointer_field_count + attr_index);
+    return layout.FieldIndex(fat_pointer_field_count + attr_index);
   };
 
   // Each argument is generated, paired with the physical
@@ -292,7 +290,7 @@ auto spp::asts::ObjectInitializerAst::CodeGen(
   }
 
   // A constant object where it can be one, else built in a stack slot ("BuildAggregateInMemory").
-  return codegen::BuildAggregateInMemory(llvm_type, std::move(fields), "obj_init", ctx);
+  return codegen::BuildAggregateInMemory(layout.LlvmType, std::move(fields), "obj_init", ctx);
 }
 
 auto spp::asts::ObjectInitializerAst::QueryCompTime(

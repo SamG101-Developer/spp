@@ -50,7 +50,7 @@ it correctly, so the two disagreed about the same literal. `utils::numbers::StrT
 itself (numex did, until 2026-12-04); pass the token as written. Red-turned-green tests: `regression::tst::codegen::test_octal_literals_are_read_in_base_eight` and the three
 beside it.
 
-Related: [[llvm-info-standins-lose-field-map]], `net-module-findings` (SPP-STL notes), [[spp-cls-layout-reorders-fields]].
+Related: [[alias-instances-share-the-layout-record]], `net-module-findings` (SPP-STL notes), [[spp-cls-layout-reorders-fields]].
 
 **2026-10-18:** `GetOrAddTargetIntoCurrentModule` (llvm_fn.cpp) used to create the mirror declaration with no
 attributes; for an `!ffi` function (no definition anywhere) the LTO link kept that bare copy, losing `spp-ffi`. It

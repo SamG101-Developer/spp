@@ -93,10 +93,9 @@ auto spp::codegen::EmitDrop(
     // A class superimposing a generator ("Indexed" over "GenOnce") carries its handle in its first field, and with
     // no "drop" of its own is destroyed as that generator.
     if (const auto gen = analyse::utils::marker_sups::GenSupOf(type, *sm.CurrentScope);
-      gen.Symbol != nullptr and type_sym.LlvmInfo->LlvmType != nullptr
+      gen.Symbol != nullptr
       and FindDropOverload(*gen.Symbol, sm, meta) == drop_proto) {
-      const auto slot = EmitPartPtr(
-        type_sym.LlvmInfo->LlvmType, *type_sym.LlvmInfo, ptr, 0, false, "drop.gen.slot", ctx);
+      const auto slot = EmitPartPtr(type, ptr, 0, false, "drop.gen.slot", ctx);
       EmitGenDestroy(ctx.Builder.CreateLoad(ctx.Builder.getPtrTy(), slot, "drop.gen.handle"), gen, sm, ctx);
       return;
     }
@@ -172,7 +171,7 @@ auto spp::codegen::EmitDrop(
     // are separate fields, found through the layout's index map: the S++ layout re-orders a struct's fields to
     // minimise padding, and a tuple's leaves out its valueless ("Void") elements.
     const auto part_ptr = EmitPartPtr(
-      elem_ty, *type_sym.LlvmInfo, ptr, part.Index, is_arr, "drop.part." + part.Step->Val, ctx);
+      type, ptr, part.Index, is_arr, "drop.part." + part.Step->Val, ctx);
     EmitDrop(part.Ref, part_ptr, sm, meta, ctx, PathsUnder(moved, step), PathsUnder(taken_apart, step));
   }
 }

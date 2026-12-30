@@ -358,10 +358,6 @@ auto spp::codegen::NarrowedPayloadPtr(
   auto current_ptr = variant_ptr;
 
   while (true) {
-    const auto llvm_subject_ty = scope.FindTypeSymbol(
-      FromPtr(subject_type->WithoutConvention().get()))->LlvmInfo->LlvmType;
-    SPP_ASSERT(llvm_subject_ty != nullptr);
-
     // A variant can hold a borrow as a member in its own
     // right ("&S32 or GenDone", which is what resuming a
     // "Gen[&S32]" gives), and then the convention is part
@@ -369,6 +365,7 @@ auto spp::codegen::NarrowedPayloadPtr(
     // attached to the pattern, so the exact type is tried
     // first.
     const auto subject_ref = TypeRef::Of(*subject_type, scope);
+    const auto llvm_subject_ty = LayoutOf(subject_ref, ctx).LlvmType;
     const auto pattern_ref = TypeRef::Of(*pattern_type, scope);
     auto tag = GetVariantIndexOfMember(
       subject_ref, pattern_ref, scope);

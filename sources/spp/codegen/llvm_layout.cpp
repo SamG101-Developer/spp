@@ -1,6 +1,14 @@
+module;
+#include <spp/macros.hpp>
+
 module spp.codegen.llvm_layout;
+import spp.analyse.scopes.symbols;
+import spp.codegen.llvm_sym_info;
 import spp.codegen.llvm_type;
 import genex;
+
+MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
+use_alias(spp::analyse::scopes, TypeRef);
 
 auto spp::codegen::SortMembersForSppLayout(
   Vec<llvm::Type*> const &field_types,
@@ -48,25 +56,14 @@ auto spp::codegen::SortMembersForSppLayout(
   return {std::move(sorted_types), std::move(index_map)};
 }
 
-auto spp::codegen::GetPhysicalFieldIndex(
-  LlvmTypeSymbolInfo const &sym_info,
-  const std::size_t decl_index)
-  -> std::uint32_t {
-  // An empty map means the layout preserved the declaration
-  // order (the C and packed layouts). Every field is laid out,
-  // so a declaration index is always in a non-empty map.
-  const auto it = sym_info.FieldIndexMap.find(decl_index);
-  const auto index = it != sym_info.FieldIndexMap.end() ? it->second : decl_index;
-  return static_cast<std::uint32_t>(index);
-}
-
 auto spp::codegen::EmitPartPtr(
-  llvm::Type *owner_ty, LlvmTypeSymbolInfo const &owner_info, llvm::Value *ptr,
-  const std::size_t index, const bool is_array, llvm::Twine const &label, LlvmCtx &ctx) -> llvm::Value* {
+  TypeRef const &owner, llvm::Value *ptr, const std::size_t index, const bool is_array, llvm::Twine const &label,
+  LlvmCtx &ctx) -> llvm::Value* {
+  auto const &layout = LayoutOf(owner, ctx);
   if (is_array) {
     const auto i32_ty = llvm::Type::getInt32Ty(*ctx.Context);
     const auto element = llvm::ConstantInt::get(i32_ty, static_cast<std::uint32_t>(index));
-    return ctx.Builder.CreateInBoundsGEP(owner_ty, ptr, {llvm::ConstantInt::get(i32_ty, 0), element}, label);
+    return ctx.Builder.CreateInBoundsGEP(layout.LlvmType, ptr, {llvm::ConstantInt::get(i32_ty, 0), element}, label);
   }
-  return ctx.Builder.CreateStructGEP(owner_ty, ptr, GetPhysicalFieldIndex(owner_info, index), label);
+  return ctx.Builder.CreateStructGEP(layout.LlvmType, ptr, layout.FieldIndex(index), label);
 }

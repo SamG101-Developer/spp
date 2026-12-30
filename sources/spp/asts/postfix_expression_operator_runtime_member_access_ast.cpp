@@ -297,9 +297,7 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitBasePtr(
   // Any other value is put in a temporary to index through: one
   // read off a temporary ("mk().a") drops the rest of it as its
   // statement ends.
-  const auto llvm_type = lhs_ref.Symbol->LlvmInfo->LlvmType;
-  SPP_ASSERT(llvm_type != nullptr);
-  const auto temp = codegen::LlvmEntryAlloca(llvm_type, "temp.member_access.lhs", ctx);
+  const auto temp = codegen::LlvmEntryAlloca(codegen::LayoutOf(lhs_ref, ctx).LlvmType, "temp.member_access.lhs", ctx);
   ctx.Builder.CreateStore(Lhs()->CodeGen(sm, meta, ctx), temp);
   if (const auto rest = meta.Facts->ReceiverRests.Find(*this); rest.has_value()) {
     codegen::PushTemporary(temp, lhs_ref.WithoutConvention(), *rest, ctx);
@@ -314,9 +312,6 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
   // type.
   IMPORT_UTILS;
   auto const &owner = *lhs_ref.Symbol;
-  const auto llvm_type = owner.LlvmInfo->LlvmType;
-  SPP_ASSERT(llvm_type != nullptr);
-
   // A named field is found through the type's field index map:
   // the S++ layout re-orders fields to minimise padding, so the
   // physical position is not the declaration's.
@@ -325,14 +320,13 @@ auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::_EmitFieldPtr(
   const auto index = ElementIndex();
   if (not index.has_value()) {
     return codegen::EmitPartPtr(
-      llvm_type, *owner.LlvmInfo, base_ptr, type_members::GetFieldIndexInType(owner, *Name), false,
+      lhs_ref, base_ptr, type_members::GetFieldIndexInType(owner, *Name), false,
       "member_access.field_ptr", ctx);
   }
   const auto is_array = type_predicates::IsTypeArray(
     TypeRef::ForKindCheck(owner, *sm.CurrentScope), *sm.CurrentScope);
   return codegen::EmitPartPtr(
-    llvm_type, *owner.LlvmInfo, base_ptr, *index, is_array,
-    "member_access.elem_ptr", ctx);
+    lhs_ref, base_ptr, *index, is_array, "member_access.elem_ptr", ctx);
 }
 
 auto spp::asts::PostfixExpressionOperatorRuntimeMemberAccessAst::QueryCompTime(

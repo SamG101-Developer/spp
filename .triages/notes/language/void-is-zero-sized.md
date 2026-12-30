@@ -8,7 +8,7 @@ updated: 2026-12-13
 
 - **Lowering.** `Void` is the literal empty struct `{}` (`codegen::VoidStructType`); its one value is the constant
   `{}` (`VoidStructValue`). A `Void` local has a slot, a field is laid out (size 0, every layout, so
-  `GetPhysicalFieldIndex` never meets a dropped field), `Arr[Void, n]` is `[n x {}]`, a phi or closure environment
+  `FieldIndex` never meets a dropped field), `Arr[Void, n]` is `[n x {}]`, a phi or closure environment
   holds `{}`. Only a function's return is llvm `void` (`DeclaredReturnType`, used by function, closure and closure-call
   types); a call to one yields `{}`, and `EmitFnReturn` emits `ret void` whatever value it is given (intrinsics return
   through it too). The C ABI skips `{}` fields when classifying a struct (`CFieldsOf` in `llvm_abi.cpp`), so

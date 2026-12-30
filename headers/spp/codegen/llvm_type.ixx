@@ -3,6 +3,7 @@ module;
 
 export module spp.codegen.llvm_type;
 import spp.codegen.llvm_ctx;
+import spp.codegen.llvm_sym_info;
 import spp.utils.types;
 import llvm;
 import std;
@@ -29,6 +30,12 @@ namespace spp::codegen {
   /// symbol's type.
   SPP_EXP_FUN auto GetLlvmTypeOf(
     TypeRef const &ref, LlvmCtx const &ctx) -> llvm::Type*;
+
+  /// How a type is laid out (a borrow's, of what it borrows): its LLVM type and
+  /// where its fields are, laid out now if nothing has yet. A type with no
+  /// layout (a template, or one still being laid out) is an internal error.
+  SPP_EXP_FUN auto LayoutOf(
+    TypeRef const &ref, LlvmCtx const &ctx) -> LlvmTypeSymbolInfo const&;
 
   /// The two-pointer pair every fat pointer lowers to: a borrow of a "dyn"
   /// type ("&dyn W", "{data, vtable}"), a "Fun*" type or closure ("{fn, env}"),
