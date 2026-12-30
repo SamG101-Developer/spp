@@ -75,7 +75,8 @@ namespace spp::analyse::utils::member_lookup {
   /// "FindTypeSymbolOrError" for a namespace: the symbol "ns" names in "scope".
   SPP_EXP_FUN auto FindNsSymbolOrError(
     Scope const &scope,
-    IdentifierAst const &ns)
+    IdentifierAst const &ns,
+    bool exclusive = false)
     -> NamespaceSymbol*;
 
   /// Whether a member can be reached using a given form. This

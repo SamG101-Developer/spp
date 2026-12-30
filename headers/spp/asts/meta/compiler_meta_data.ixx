@@ -305,11 +305,6 @@ SPP_EXP_CLS struct spp::asts::meta::ExprContext {
   /// else it is "a pack is not a value".
   bool AllowPackWhole = false;
 
-  /// Set while the left-hand side of a static member access is analysed: there
-  /// a name may be a namespace ("std" in "std::x"). Anywhere else a name that
-  /// is only a namespace is no value, so it is an unknown identifier.
-  bool AllowNamespaceName = false;
-
   /// The coroutine being generated into, for "gen" and "ret"
   /// to interact with in code generation.
   Shared<codegen::LlvmGenerator> LlvmGenerator;

@@ -560,8 +560,8 @@ public:
   SPP_ATTR_NODISCARD SPP_ATTR_HOT auto GetSupScopes() const -> SupScopeList;
 
   /// The namespace scope "parts" names from here ("a::b::c" as
-  /// "a", "b", "c"), each part looked up in the scope the one
-  /// before it names.
+  /// "a", "b", "c"): the first is looked up outwards from here,
+  /// and each after it only in the one before.
   SPP_ATTR_NODISCARD auto FindNsScope(Span<IdentifierAst const* const> parts) const -> Scope const*;
 
   /// "FindNsScope" for a postfix chain of static member

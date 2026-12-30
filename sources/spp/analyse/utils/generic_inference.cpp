@@ -85,7 +85,7 @@ namespace spp::analyse::utils::generic_inference {
   /// the pack's list is keyed from them ("Scope::ArgsIdOf").
   static auto NameArgs(
     Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
-    CompilerMetaData &meta, FuncRef<void(GenericArgumentAst &)> analyse) -> void;
+    FuncRef<void(GenericArgumentAst &)> analyse) -> void;
 
   /// "NameArgs" for type arguments. A type pack's elements stay
   /// positional, each analysed: an element naming a bound pack
@@ -247,7 +247,7 @@ auto spp::analyse::utils::generic_inference::CheckCompArgConstraint(
 
 auto spp::analyse::utils::generic_inference::NameArgs(
   Vec<Unique<GenericArgumentAst>> &args, Vec<GenericParameterAst*> const &params, Ast const &owner,
-  CompilerMetaData &meta, FuncRef<void(GenericArgumentAst &)> analyse) -> void {
+  FuncRef<void(GenericArgumentAst &)> analyse) -> void {
   const auto keyword_args = args
     | genex::views::ptr
     | genex::views::filter([](auto const *x) { return x->KeywordName() != nullptr; })
@@ -274,9 +274,6 @@ auto spp::analyse::utils::generic_inference::NameArgs(
   }
 
   const auto targets = type_resolution::ParamsBoundByArgs(args, params);
-
-  const auto _meta_guard = MetaGuard(meta);
-  meta.TypeAnalysisTypeScope = nullptr;
 
   auto const *keyword_before = static_cast<GenericArgumentAst const*>(nullptr);
   for (auto i = 0uz; i < args.size(); ++i) {
@@ -316,7 +313,7 @@ auto spp::analyse::utils::generic_inference::NameTypeArgs(
       named.TypeVal->Analyse(sm, meta);
     }
   };
-  NameArgs(args, params, owner, meta, analyse);
+  NameArgs(args, params, owner, analyse);
 }
 
 auto spp::analyse::utils::generic_inference::NameCompArgs(
@@ -327,7 +324,7 @@ auto spp::analyse::utils::generic_inference::NameCompArgs(
       arg.AnalyseCompValInPlace(sm, meta);
     }
   };
-  NameArgs(args, params, owner, meta, analyse);
+  NameArgs(args, params, owner, analyse);
 }
 
 auto spp::analyse::utils::generic_inference::PackSources(

@@ -201,10 +201,10 @@ auto spp::analyse::utils::member_lookup::FindTypeSymbolOrError(
 
 auto spp::analyse::utils::member_lookup::FindNsSymbolOrError(
   Scope const &scope,
-  IdentifierAst const &ns)
+  IdentifierAst const &ns, const bool exclusive)
   -> NamespaceSymbol* {
-  auto *const sym = scope.FindNsSymbol(ns);
-  if (sym == nullptr) { RaiseMissingIdentifierAndClosestOptions(ns, {}, scope.GetAllNsSymbols()); }
+  auto *const sym = scope.FindNsSymbol(ns, exclusive);
+  if (sym == nullptr) { RaiseMissingIdentifierAndClosestOptions(ns, {}, scope.GetAllNsSymbols(exclusive)); }
   return sym;
 }
 

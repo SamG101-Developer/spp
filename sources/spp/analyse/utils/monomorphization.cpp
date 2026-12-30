@@ -1162,7 +1162,6 @@ auto spp::analyse::utils::monomorphization::MakeFromId(
       const auto _meta_guard = MetaGuard(meta);
       meta.IgnoreAccessModifierViolations = true;
       meta.Depth = std::min(meta.Depth, TypeDepth::kReread);
-      meta.TypeAnalysisTypeScope = nullptr;
       name.GnArgGroup->Analyse(tm, meta);
       return FindOrMakeClsInstance(name, tmpl->SharedFromThis<TypeSymbol>(), id, tm, meta);
     }

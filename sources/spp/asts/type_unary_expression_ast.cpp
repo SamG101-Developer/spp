@@ -90,7 +90,7 @@ auto spp::asts::TypeUnaryExpressionAst::Analyse(
   // Analyse the RHS type.
   if (const auto op_ns = Op->To<TypeUnaryExpressionOperatorNamespaceAst>()) {
     const auto type_scope = member_lookup::FindNsSymbolOrError(
-      *_AnalysisScope(sm, meta), *op_ns->Ns)->LinkedScope;
+      *_AnalysisScope(sm, meta), *op_ns->Ns, meta.TypeAnalysisTypeScope != nullptr)->LinkedScope;
     const auto _meta_guard = MetaGuard(meta);
     meta.TypeAnalysisTypeScope = type_scope;
     Rhs->Analyse(sm, meta);

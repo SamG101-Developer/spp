@@ -188,13 +188,13 @@ auto spp::asts::PostfixExpressionAst::Analyse(
         const auto names_element = access != nullptr and access->ElementIndex().has_value();
         const auto _pack_guard = spp::utils::functions::ScopedAssign(
           meta.AllowPackWhole, names_element and Lhs->To<IdentifierAst>() != nullptr);
-        // A namespace may name the left of a member access: "::" reads it, and "." reports it (E: "::" expected).
-        // Only that identifier: nothing analysed inside a left side ("foo(std).x", "[std].x") is one.
-        const auto _ns_guard = spp::utils::functions::ScopedAssign(
-          meta.AllowNamespaceName,
-          (Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr or access != nullptr)
-            and Lhs->To<IdentifierAst>() != nullptr);
-        Lhs->Analyse(sm, meta);
+        // The left of "::" names a namespace, even beside a value of its name. "." reports one, if no value has it.
+        auto const *const name = Lhs->To<IdentifierAst>();
+        const auto names_ns = name != nullptr and sm.CurrentScope->HasNsSymbol(*name)
+          and (Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr
+            or (access != nullptr and not sm.CurrentScope->HasVarSymbol(*name)));
+        if (names_ns) { lsp::resolution_index::RecordIdentifier(*name, sm, meta, Nullopt); }
+        else { Lhs->Analyse(sm, meta); }
         common_errors::RequirePrimary(*Lhs, sm, {.AllowTypeAst = true});
         OperandRefAst::Share(Lhs);
       }
@@ -227,6 +227,9 @@ auto spp::asts::PostfixExpressionAst::CheckMemory(
 
   // The first element of a spread ("..g()") makes what it is read off.
   Ast::CheckMemory(sm, meta);
+
+  // The left of "::" is a namespace or a type, not a use of a value.
+  if (Op->To<PostfixExpressionOperatorStaticMemberAccessAst>() != nullptr) { return; }
 
   // An operator that walks its operand itself checks it there: a
   // method call (or "x[i]", "x.await", "x.res()", which map to

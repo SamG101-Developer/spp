@@ -192,14 +192,14 @@ auto spp::asts::PostfixExpressionOperatorStaticMemberAccessAst::_AnalyseNsMember
 
   // A namespace path, not a variable or any other value ("f()::x",
   // "a.b::x").
+  auto const *const ns_scope = IsNsPath(*Lhs) ? sm.CurrentScope->FindNsScope(*Lhs) : nullptr;
   RaiseIf<SppMemberAccessRuntimeOperatorExpectedError>(
-    not IsNsPath(*Lhs) or sm.CurrentScope->FindVarSymbol(FromPtr(Lhs->To<IdentifierAst>())) != nullptr,
+    ns_scope == nullptr,
     ERR_ARGS(*Lhs, *TokDblColon, IsNsPath(*Lhs) ? "variable" : "expression"));
 
   // A constant or a namespace of the namespace's own: "ns::x"
   // reaches nothing its parents declare, so neither does a
   // suggestion.
-  auto const *const ns_scope = sm.CurrentScope->FindNsScope(*Lhs);
   auto *const member = ns_scope->FindVarSymbol(FromPtr(Name.get()), true);
   if (member == nullptr and not ns_scope->HasNsSymbol(FromPtr(Name.get()), true)) {
     member_lookup::RaiseMissingIdentifierAndClosestOptions(

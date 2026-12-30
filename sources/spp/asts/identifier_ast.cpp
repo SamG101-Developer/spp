@@ -146,10 +146,9 @@ auto spp::asts::IdentifierAst::Analyse(
   // there.
   if (sym != nullptr) { type_resolution::StampComp(*this, *sym); }
 
-  // A namespace is only named as the left-hand side of a static member access
-  // ("std::x"); anywhere else it is no value. Todo: Possibly change "allow ns"
-  // to "what are we looking for?" (var or ns -> compare).
-  if (sym == nullptr and not (meta.AllowNamespaceName and sm.CurrentScope->HasNsSymbol(*this))) {
+  // A namespace is no value: the member access it is the left side of reads it
+  // ("PostfixExpressionAst::Analyse").
+  if (sym == nullptr) {
     RaiseIf<SppSelfIdentifierInvalidContextError>(Val == "self", ERR_ARGS(*this));
     member_lookup::RaiseMissingIdentifierAndClosestOptions(*this, sm.CurrentScope->GetAllVarSymbols(), {});
   }

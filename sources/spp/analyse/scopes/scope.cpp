@@ -132,11 +132,11 @@ namespace spp::analyse::scopes {
 
   /// Given a scope and a fully qualified type, move through the namespace parts of the type into the next namespace
   /// scopes. Returns the innermost scope and the unqualified type (for that scope). Only reached
-  /// ("Scope::FindTypeSymbol") for a type that is not a plain identifier, so there is always a namespace or nested-type
-  /// part to shift through.
+  /// ("Scope::FindTypeSymbol") for a type that is not a plain identifier. Also whether there was a part to shift
+  /// through (a borrow's "&T" has none): the type is then only looked for in that scope.
   static auto ShiftForNamespacedType(
     Scope const &scope, TypeAst const &fq_type)
-    -> Pair<Scope const*, TypeIdentifierAst const*>;
+    -> Tup<Scope const*, TypeIdentifierAst const*, bool>;
 
   /// The template a name with arguments instantiates, found
   /// from "scope" ("exclusive" as "Scope::FindTypeSymbol"), and
@@ -266,7 +266,7 @@ auto spp::analyse::scopes::BindingOf(
 
 auto spp::analyse::scopes::ShiftForNamespacedType(
   Scope const &scope, TypeAst const &fq_type)
-  -> Pair<Scope const*, TypeIdentifierAst const*> {
+  -> Tup<Scope const*, TypeIdentifierAst const*, bool> {
   // Get the namespace and type parts, to get the scopes. Use
   // the appending form, so a type of any depth only uses one
   // allocation per list rather than one per level of the chain.
@@ -276,18 +276,19 @@ auto spp::analyse::scopes::ShiftForNamespacedType(
   fq_type.TypePartsInto(type_parts);
   // The namespace parts first ("FindNsScope"): a part naming no namespace names no type.
   auto shifted_scope = scope.FindNsScope(ns_parts);
-  if (shifted_scope == nullptr) { return {nullptr, type_parts.back()}; }
+  if (shifted_scope == nullptr) { return {nullptr, type_parts.back(), true}; }
 
-  // Iterate through the type parts (except the final one) next, each after
-  // the first only looked for in the type before it.
+  // Iterate through the type parts (except the final one) next, each only
+  // looked for in the namespace or type before it, if there is one.
+  const auto in_ns = not ns_parts.empty();
   for (auto i = 0uz; i + 1 < type_parts.size(); ++i) {
-    const auto sym = shifted_scope->FindTypeSymbol(FromPtr(type_parts[i]), i > 0);
-    if (sym == nullptr or sym->LinkedScope == nullptr) { return {nullptr, type_parts.back()}; }
+    const auto sym = shifted_scope->FindTypeSymbol(FromPtr(type_parts[i]), in_ns or i > 0);
+    if (sym == nullptr or sym->LinkedScope == nullptr) { return {nullptr, type_parts.back(), true}; }
     shifted_scope = sym->LinkedScope;
   }
 
   // Return the type scope, and the final type part.
-  return {shifted_scope, type_parts.back()};
+  return {shifted_scope, type_parts.back(), in_ns or type_parts.size() > 1};
 }
 
 auto spp::analyse::scopes::NamedInstance(
@@ -772,14 +773,14 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
     sym_name_extracted = sym_name->As<TypeIdentifierAst>();
   }
   else {
-    auto [scope_, sym_name_extracted_] = ShiftForNamespacedType(*this, *sym_name);
+    auto [scope_, sym_name_extracted_, qualified] = ShiftForNamespacedType(*this, *sym_name);
     if (scope_ == nullptr) { return nullptr; }
     scope = scope_;
     sym_name_extracted = sym_name_extracted_;
 
-    // A type's nested type is its own, or a super class's: never one declared
-    // around the type.
-    within = within or scope->LinkedTypeSymbol != nullptr;
+    // What a namespace or a type is named to reach is its own (or a super
+    // class's): never one declared around it.
+    within = within or qualified;
   }
 
   // Re-try the stamped bind lookup now that the qualification
@@ -1150,9 +1151,10 @@ auto spp::analyse::scopes::Scope::FindNsScope(
   // Starting from this scope (acting current scope), find each
   // part in the list, ["a", "b", "c"] from the below example,
   // moving towards the most nested scope.
+  // Only the first part is looked for outwards.
   auto scope = this;
-  for (const auto part : parts) {
-    const auto sym = scope->FindNsSymbol(FromPtr(part));
+  for (auto const &[i, part] : parts | genex::views::enumerate) {
+    const auto sym = scope->FindNsSymbol(FromPtr(part), i > 0);
     if (sym == nullptr) { return nullptr; }
     scope = sym->LinkedScope;
   }
@@ -1170,7 +1172,7 @@ auto spp::analyse::scopes::Scope::FindNsScope(
     if (ns_op == nullptr) { return nullptr; }
     const auto lhs_scope = FindNsScope(*postfix->Lhs);
     if (lhs_scope == nullptr) { return nullptr; }
-    const auto sym = lhs_scope->FindNsSymbol(FromPtr(ns_op->Name.get()));
+    const auto sym = lhs_scope->FindNsSymbol(FromPtr(ns_op->Name.get()), true);
     return sym != nullptr ? sym->LinkedScope : nullptr;
   }
 

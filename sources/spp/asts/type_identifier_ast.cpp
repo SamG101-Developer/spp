@@ -213,7 +213,13 @@ auto spp::asts::TypeIdentifierAst::Analyse(
   // Todo: Add higher order generic checks into the unit tests (self and generic type).
   IMPORT_UTILS;
   auto solved_instance = analyse::scopes::TypeId(nullptr);
+
+  // The namespace or type this is named through is where its own name is looked
+  // for, and nothing else analysed on the way.
   const auto scope = _AnalysisScope(sm, meta);
+  const auto is_qualified = meta.TypeAnalysisTypeScope != nullptr;
+  meta.TypeAnalysisTypeScope = nullptr;
+
   if (meta.Depth == TypeDepth::kCheck and not comp_generics::CanReadValues()) {
     spp::Ice(*this, *sm.CurrentScope, "a type is checked before values can be read");
   }
@@ -260,9 +266,8 @@ auto spp::asts::TypeIdentifierAst::Analyse(
     return;
   }
 
-  const auto is_nested = meta.TypeAnalysisTypeScope != nullptr and scope->LinkedTypeSymbol != nullptr;
   const auto type_sym = member_lookup::FindTypeSymbolOrError(
-    *scope, *WithoutGns()->As<TypeIdentifierAst>(), is_nested);
+    *scope, *WithoutGns()->As<TypeIdentifierAst>(), is_qualified);
   _ResolvedSym = type_sym;
 
   // An alias is linked by what names it first, once every "use" has brought its
@@ -321,7 +326,6 @@ auto spp::asts::TypeIdentifierAst::Analyse(
     // Skipping the generic checks leaves a template with parameters not a type yet ("Vec" named bare, its arguments
     // filled where it is used), so it is not marked analysed; one with none has nothing to skip, and is finished.
     if (meta.SkipTypeAnalysisGnChecks and not gn_param_group->Params.empty()) { return; }
-    meta.TypeAnalysisTypeScope = nullptr;
     _AnalyseArgs(*GnArgGroup, names_only, sm, meta);
     if (not names_only) { _CheckBorrowedArgs(*sm.CurrentScope, *type_sym, meta); }
 
@@ -486,7 +490,6 @@ auto spp::asts::TypeIdentifierAst::_NamesOnly(
 auto spp::asts::TypeIdentifierAst::_AnalyseArgs(
   GenericArgumentGroupAst &args, const bool names_only, ScopeManager &sm, CompilerMetaData &meta) -> void {
   const auto _meta_guard = MetaGuard(meta);
-  meta.TypeAnalysisTypeScope = nullptr;
   if (names_only) { meta.AllowBorrowedTypeArgs = true; }
   args.Analyse(sm, meta);
 }
