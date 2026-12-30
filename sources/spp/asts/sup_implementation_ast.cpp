@@ -41,12 +41,6 @@ auto spp::asts::SupImplementationAst::Stage2_GenTopLvlScopes(
   for (auto const &m : Members) { m->Stage2_GenTopLvlScopes(sm, meta); }
 }
 
-auto spp::asts::SupImplementationAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Forward to members.
-  for (auto const &m : Members) { m->Stage3_GenTopLvlAliases(sm, meta); }
-}
-
 auto spp::asts::SupImplementationAst::Stage6_PreAnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Forward to members.

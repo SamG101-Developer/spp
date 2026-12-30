@@ -14,6 +14,7 @@ import spp.analyse.utils.common_errors;
 import spp.analyse.utils.comp_generics;
 import spp.analyse.utils.fn_values;
 import spp.analyse.utils.generic_inference;
+import spp.analyse.utils.on_demand;
 import spp.analyse.utils.self_type;
 import spp.analyse.utils.sup_blocks;
 import spp.analyse.utils.type_predicates;
@@ -45,6 +46,7 @@ use_alias(spp::analyse::scopes, ScopeManager);
 use_alias(spp::analyse::scopes, TypeKind);
 use_alias(spp::analyse::scopes, TypeSymbol);
 use_alias(spp::asts::meta, CompilerMetaData);
+use_alias(spp::asts::meta, CompilerStage);
 use_alias(spp::asts::meta, MetaGuard);
 
 SPP_MOD_BEGIN
@@ -134,7 +136,7 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   _AliasSymbol->VisibilityFrom = this;
   _AliasSymbol->Alias = MakeShared<AliasInfo>();
   _AliasSymbol->Alias->Written = OldType.Get();
-  // Seeded with the written type, and refined in stage 3 once the chain behind it has been followed. It is never
+  // Seeded with the written type, and refined once the chain behind it has been followed ("_ReadTarget"). It is never
   // null, because analysing the target is itself what reads it: naming an alias asks the symbol what it resolves to,
   // and that happens while this alias is still being resolved.
   _AliasSymbol->Alias->Resolved = AstCloneShared(OldType.Get());
@@ -153,54 +155,55 @@ auto spp::asts::TypeStatementAst::Stage2_GenTopLvlScopes(
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::TypeStatementAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  const auto _scope_guard = sm.Enter(*this);
-  _ReadPart.Reach(sm, [&] { _ReadTarget(sm, meta); });
-}
-
 auto spp::asts::TypeStatementAst::_Ask(
   analyse::utils::on_demand::DeclPart &part, auto (TypeStatementAst::*const work)(ScopeManager &, CompilerMetaData &) -> void,
-  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta, const CompilerStage stage) -> void {
+  // One that failed (in an editor's compile, which goes on) left nothing to
+  // read, so each reader raises the same again; it is reported once.
+  if (part.HasFailed()) { part.PutOff(); }
+
   // One still running is read as it is so far: a cycle of aliases is rejected
   // where one is declared ("aliases::StatementTarget").
   if (part.HasBegun()) { return; }
   part.Ask(
-    site, FromPtr(_Scope), sm, meta, meta.CurrentStage,
+    site, FromPtr(_Scope), sm, meta, stage,
     [&](ScopeManager &own_sm, CompilerMetaData &own_meta) { (this->*work)(own_sm, own_meta); });
 }
 
 auto spp::asts::TypeStatementAst::AskParams(
-  TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
-  if (&alias == _AliasSymbol.get()) { _Ask(_ReadPart, &TypeStatementAst::_ReadTarget, site, sm, meta); }
+  TypeSymbol const &alias) -> void {
+  // While names are still being declared, what this one stands for may not be
+  // there yet.
+  if (&alias != _AliasSymbol.get() or _ReadPart.IsDone()) { return; }
+  if (const auto tree = analyse::utils::on_demand::TreeToAsk(); tree.has_value()) {
+    _Ask(
+      _ReadPart, &TypeStatementAst::_ReadTarget, *NewType, ScopeManager(*tree), CompilerMetaData(),
+      CompilerStage::kGenTopLvlScopes);
+  }
 }
 
 auto spp::asts::TypeStatementAst::AskTarget(
   TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   if (&alias != _AliasSymbol.get()) { return; }
-  _Ask(_ReadPart, &TypeStatementAst::_ReadTarget, site, sm, meta);
-  _Ask(_LinkPart, &TypeStatementAst::_LinkTarget, site, sm, meta);
+  AskParams(alias);
+  _Ask(_LinkPart, &TypeStatementAst::_LinkTarget, site, sm, meta, meta.CurrentStage);
 }
 
 auto spp::asts::TypeStatementAst::_ReadTarget(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // "Self" is the enclosing sup's type. This stage comes before that name is qualified, so the "Self" symbol is only a
-  // provisional one naming the template ("Box"), and an alias of that is of a generic missing its arguments - "T" is
-  // then never inferred, or is filled a second time per instance. The sup's name as written ("Box[T]") carries them,
-  // bound to the sup's own parameters.
+  // "Self" is the enclosing sup's type, as written ("Box[T]", bound to the sup's own parameters): the "Self" symbol is
+  // only there once the sup's header is worked out, which can be what reads this alias.
   // Todo: an alias of the sup's own generic class still resolves wrongly in that sup, "Self" or written out: "Box[T]"
   //  leaves "T" uninferred (E72) and "Vec[Box[T]]" becomes "Vec[Box[Box[S32]]]" - SupTypeStatementAstGenericSelfClass,
   //  TestSelfTypePositionsGeneric.test_valid_self_{as_a_type_alias_target,in_a_type_alias_generic_argument}.
   auto *const enclosing = sm.CurrentScope->Parent != nullptr ? sm.CurrentScope->Parent->AstNode : nullptr;
   const auto sup_name = analyse::utils::sup_blocks::IsSupBlock(FromPtr(enclosing)) ? AstName(*enclosing) : nullptr;
   auto const &written = *OldType.Get();
-  const auto has_sup_args = sup_name != nullptr and not sup_name->LastTypePart()->GnArgGroup->Args.empty();
-  OldType.ResolveAs(TypeAst::WithSourceSpanOf(has_sup_args
-    ? self_type::SubstituteSelf(written, FromPtr(sup_name.get()), *sm.CurrentScope)
-    : self_type::SubstituteSelf(written, FromPtr(sm.CurrentScope->FindEnclosingSelfType().get()), *sm.CurrentScope),
-    written));
+  const auto self = sup_name != nullptr ? sup_name : sm.CurrentScope->FindEnclosingSelfType();
+  OldType.ResolveAs(TypeAst::WithSourceSpanOf(
+    self_type::SubstituteSelf(written, FromPtr(self.get()), *sm.CurrentScope), written));
 
   // An alias names a type, and a borrow is not one a type can be: it is second class, so it cannot be what a name
   // stands for any more than it can be an attribute or a variant member. The new type is checked at stage 2, where
@@ -286,14 +289,12 @@ auto spp::asts::TypeStatementAst::Stage7_AnalyseSemantics(
   // block's was before.
   if (_AliasSymbol == nullptr) {
     const auto _meta_guard = MetaGuard(meta);
-    meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlScopes;
+    meta.CurrentStage = CompilerStage::kGenTopLvlScopes;
     Stage2_GenTopLvlScopes(sm, meta);
     for (auto const &a : Annotations) { a->ApplyBuiltin(*sm.CurrentScope); }
-
-    meta.CurrentStage = spp::asts::meta::CompilerStage::kGenTopLvlAliases;
-    Stage3_GenTopLvlAliases(sm, meta);
   }
 
+  AskParams(*_AliasSymbol);
   const auto _scope_guard = sm.Enter(*this);
   _LinkPart.Reach(sm, [&] { _LinkTarget(sm, meta); });
 

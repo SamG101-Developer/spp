@@ -123,14 +123,6 @@ auto spp::asts::SupPrototypeFunctionsAst::Stage2_GenTopLvlScopes(
   Impl->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::SupPrototypeFunctionsAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  IMPORT_UTILS;
-  const auto _scope_guard = sm.Enter(*this);
-  self_type::RegisterProvisionalSelf(*Name, sm);
-  Impl->Stage3_GenTopLvlAliases(sm, meta);
-}
-
 auto spp::asts::SupPrototypeFunctionsAst::AskHeader(
   ScopeManager const &sm, CompilerMetaData const &meta) -> void {
   _HeaderPart.Ask(

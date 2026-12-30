@@ -1,7 +1,7 @@
 ---
 name: spp-visibility-stage-ordering
 description: "Every declaration's visibility is found in one walk after stage 2, before anything reads one; symbols point at their declaration; no deferred check"
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 A `!public` attribute read through a **destructuring function parameter** was reported as `private` (E83), while the
@@ -20,8 +20,8 @@ finds what each annotation names (`ApplyBuiltin`) and the visibility it gives. A
 any import is (`VariableSymbol::UseTarget`, which finds what it names when first followed, once every name is declared). It
 does not check the target's visibility there, as its own `!public` need not be applied yet: stage 7 of the `use` does. A symbol gets `VisibilityFrom`, its declaration, when it is made, but
 for a function's mock, which reads its overloads': the same walk
-checks they agree (`CheckOverloadVisibility`). So a type's visibility is checked wherever it is read, from
-stage 3 on. The deferred check (`_PendingVisibility`, bug 45) is gone.
+checks they agree (`CheckOverloadVisibility`). So a type's visibility is checked wherever it is read, once
+stage 2 ends. The deferred check (`_PendingVisibility`, bug 45) is gone.
 
 **The other builtins too (M.8a.3, 2026-12-28):** the same pass sets a function's fields (virtual, abstract, ffi, ..) and a
 class's markers (`!zero_type`, `!ffi`, ..), which stage 5 did before. An annotation's name and target are only checked in

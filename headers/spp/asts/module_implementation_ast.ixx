@@ -29,8 +29,6 @@ SPP_EXP_CLS struct spp::asts::ModuleImplementationAst final : Ast {
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage6_PreAnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;

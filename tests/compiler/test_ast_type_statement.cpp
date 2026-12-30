@@ -151,7 +151,7 @@ SPP_TEST_SHOULD_FAIL_SEMANTIC(
   type RecAlias = Vec[RecAlias]
 )");
 
-// A function-local alias runs stages 2-4 from inside stage 7, with the stage still reading as 7, so "NamedGnArgs"
+// A function-local alias is declared from inside stage 7, with the stage still reading as 7, so "NamedGnArgs"
 // analyses the alias chain's own comp argument ("w" of "SizedIntegerSigned[w]") in the function's scope.
 // FIXED
 SPP_TEST_SHOULD_PASS_SEMANTIC(
@@ -364,4 +364,25 @@ SPP_TEST_SHOULD_PASS_SEMANTIC(
   type MyVec[T] = std::vector::Vec[T]
 
   fun f(v: Ints) -> Void { }
+)");
+
+// An alias is read by what names it first, wherever that is.
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestTypeStatementAst,
+  test_valid_alias_named_before_it_is_declared, R"(
+  cls Holder[T = Count] { !public n: T }
+  fun f(h: Holder, c: Count) -> Count { ret c }
+  type Count = Whole
+  type Whole = U32
+
+  fun g() -> Void { let c = f(Holder(n=1_u32), 2_u32) }
+)");
+
+SPP_TEST_SHOULD_FAIL_SEMANTIC(
+  TestTypeStatementAst,
+  test_invalid_cycle_of_aliases_named_before_it_is_declared,
+  SppTypeAliasCyclicError, R"(
+  fun f(c: B) -> Void { }
+  type A = B
+  type B = A
 )");

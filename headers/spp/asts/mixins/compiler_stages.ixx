@@ -29,15 +29,9 @@ SPP_EXP_CLS struct spp::asts::mixins::CompilerStages {
 
   /// Generate top level scopes for "cls" classes, functions,
   /// and superimpositions. This is [top-level ast]-exclusive.
-  /// Type aliases cannot be handled here, as at their root,
-  /// must lie a pre-existing class type. Order agnostic.
+  /// An alias is only named here: what it stands for is read
+  /// when it is first looked up. Order agnostic.
   virtual auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void;
-
-  /// Generate the type scopes for alias types, typically
-  /// using the core alias resolver. All root class types
-  /// will be existing at this point, so it is safe to
-  /// determine the true mapped type. Order agnostic.
-  virtual auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void;
 
   /// There are some checks that have to be done across the
   /// entire tree that need to happen before the standard semantic

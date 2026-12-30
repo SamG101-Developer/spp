@@ -41,12 +41,6 @@ auto spp::asts::ClassImplementationAst::Stage2_GenTopLvlScopes(
   for (auto const &m : Members) { m->Stage2_GenTopLvlScopes(sm, meta); }
 }
 
-auto spp::asts::ClassImplementationAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Generate aliases for each member.
-  for (auto const &m : Members) { m->Stage3_GenTopLvlAliases(sm, meta); }
-}
-
 auto spp::asts::ClassImplementationAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse semantics for each member.

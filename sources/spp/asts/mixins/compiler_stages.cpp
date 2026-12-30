@@ -32,13 +32,6 @@ auto spp::asts::mixins::CompilerStages::Stage2_GenTopLvlScopes(
   // Default behaviour: no actions.
 }
 
-auto spp::asts::mixins::CompilerStages::Stage3_GenTopLvlAliases(
-  ScopeManager &,
-  CompilerMetaData &)
-  -> void {
-  // Default behaviour: no actions.
-}
-
 auto spp::asts::mixins::CompilerStages::Stage6_PreAnalyseSemantics(
   ScopeManager &,
   CompilerMetaData &)

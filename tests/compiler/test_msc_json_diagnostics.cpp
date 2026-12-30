@@ -202,6 +202,19 @@ fun below() -> Void { unknown_function() }
   EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
 }
 
+TEST(MscJsonDiagnostics, test_recovery_reports_an_unknown_alias_target_once) {
+  const auto recovering = RecoveringCompile();
+
+  // Read by two bodies and another alias, above and below it.
+  build_temp_project(R"(
+fun above() -> Void { let a: Missing = 1 }
+type Missing = Unknown
+type Other = Missing
+fun below() -> Void { let a: Other = 1 }
+)");
+  EXPECT_EQ(spp::analyse::errors::diagnostic_sink::Collected().size(), 1u);
+}
+
 TEST(MscJsonDiagnostics, test_a_clean_module_recovers_nothing) {
   const auto recovering = RecoveringCompile();
   build_temp_project(R"(

@@ -177,16 +177,11 @@ auto spp::compiler::Compiler::Compile() -> bool {
     _ScopeManager = MakeUnique<analyse::scopes::ScopeManager>(*_ScopeTree);
     asts::generate::common_types_precompiled::InitTypes();
 
-    /// Run the first three stages, which pre-process the asts, generate type
-    /// scopes, and then the type-alias scopes. At this point, all core type
-    /// information (non-monomorphized) is known.
+    /// Run the first two stages, which pre-process the asts, and declare every
+    /// name. What a name stands for is worked out when it is first read.
     _Boot->Stage1_PreProcess(
       next_bar(), *_Modules, Nullopt);
     _Boot->Stage2_GenTopLvlScopes(
-      next_bar(), *_Modules, *_ScopeManager);
-    analyse::utils::type_resolution::StampPrecompiledTemplates(
-      *_ScopeManager->GlobalScope());
-    _Boot->Stage3_GenTopLvlAliases(
       next_bar(), *_Modules, *_ScopeManager);
     analyse::utils::type_resolution::StampPrecompiledTypes(
       *_ScopeManager);

@@ -22,6 +22,7 @@ use(spp::asts, struct GenericParameterGroupAst);
 use(spp::asts, struct TokenAst);
 use(spp::asts, struct TypeIdentifierAst);
 use(spp::asts, struct UseStatementAst);
+use(spp::asts::meta, enum class CompilerStage);
 
 use_alias(spp::asts, TypeAst);
 
@@ -74,20 +75,18 @@ SPP_EXP_CLS struct spp::asts::TypeStatementAst final :
 
   auto Stage2_GenTopLvlScopes(ScopeManager &sm, CompilerMetaData &) -> void override;
 
-  auto Stage3_GenTopLvlAliases(ScopeManager &sm, CompilerMetaData &meta) -> void override;
-
   auto Stage7_AnalyseSemantics(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto EvaluateCompTime(ScopeManager &sm, CompilerMetaData &meta) -> void override;
 
   auto MarkFromUseStatement() -> void;
 
-  /// The parameters "alias" has, asked for at "site": one taking them from its
-  /// target ("type B = A") has none until that is read. Nothing for a copy made
-  /// per instantiation of a generic block, which is worked out where it is
-  /// made, or for one being worked out now.
-  auto AskParams(
-    TypeSymbol const &alias, Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+  /// What "alias" is written as, and the parameters it has: one taking them from
+  /// its target ("type B = A") has none until that is read. Asked for where it
+  /// is looked up ("Scope::FindTypeSymbol"). Nothing for a copy made per
+  /// instantiation of a generic block, which is worked out where it is made, or
+  /// for one being worked out now.
+  auto AskParams(TypeSymbol const &alias) -> void;
 
   /// The type "alias" is, asked for at "site": linked, unless its target names
   /// a value that cannot be read yet. Its parameters are not resolved with it:
@@ -105,7 +104,7 @@ private:
   Shared<TypeSymbol> _AliasSymbol;
 
   /// What is worked out about the target, each once and in this order: when
-  /// asked for, or at stages 3 and 7.
+  /// asked for, or at stage 7.
   analyse::utils::on_demand::DeclPart _ReadPart;
   analyse::utils::on_demand::DeclPart _LinkPart;
 
@@ -123,7 +122,7 @@ private:
   /// Ask for "part", unless it has begun.
   auto _Ask(
     analyse::utils::on_demand::DeclPart &part, auto (TypeStatementAst::*work)(ScopeManager &, CompilerMetaData &) -> void,
-    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+    Ast const &site, ScopeManager const &sm, CompilerMetaData const &meta, CompilerStage stage) -> void;
 
   /// Record the target as written for the resolution index, which
   /// is what the editor navigates from. Only while indexing; nothing

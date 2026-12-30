@@ -82,12 +82,6 @@ auto spp::asts::UseStatementAst::Stage2_GenTopLvlScopes(
   _Conversion->Stage2_GenTopLvlScopes(sm, meta);
 }
 
-auto spp::asts::UseStatementAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
-  // Generate the top-level alias for the converted type statement.
-  _Conversion->Stage3_GenTopLvlAliases(sm, meta);
-}
-
 auto spp::asts::UseStatementAst::Stage7_AnalyseSemantics(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   // Analyse the conversion AST.

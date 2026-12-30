@@ -78,11 +78,3 @@ auto spp::analyse::utils::self_type::RegisterSelf(
   if (sym->Alias != nullptr) { sym = sym->AliasTarget(*sm.CurrentScope); }
   AddSelfTypeSymbol(*sm.CurrentScope, FromPtr(sym->LinkedScope), name.PosStart());
 }
-
-auto spp::analyse::utils::self_type::RegisterProvisionalSelf(
-  TypeAst const &name, ScopeManager &sm) -> void {
-  if (name.IsCompilerGeneratedType()) { return; }
-  if (const auto base_sym = sm.CurrentScope->FindHeadSymbol(name)) {
-    AddSelfTypeSymbol(*sm.CurrentScope, FromPtr(base_sym->LinkedScope), name.PosStart());
-  }
-}

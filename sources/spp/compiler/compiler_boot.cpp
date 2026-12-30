@@ -17,6 +17,7 @@ import spp.analyse.utils.monomorphization;
 import spp.analyse.utils.on_demand;
 import spp.analyse.utils.sup_attachment;
 import spp.analyse.utils.sup_blocks;
+import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.ast;
 import spp.asts.expression_ast;
@@ -150,7 +151,9 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
     });
 
   // Every name is declared, so what a declaration says can be worked out by
-  // whatever reads it first.
+  // whatever reads it first. The templates that keys compare against are
+  // recorded before that, as reading an alias keys its target.
+  analyse::utils::type_resolution::StampPrecompiledTemplates(*sm.GlobalScope());
   analyse::utils::on_demand::StartAskingOnRead(sm.Tree());
 
   // Each annotation is found and applied: visibility, virtual and abstract
@@ -159,21 +162,6 @@ auto spp::compiler::CompilerBoot::Stage2_GenTopLvlScopes(
     tree, sm, asts::meta::CompilerStage::kGenTopLvlScopes, Nullopt,
     [&](const auto i, auto &) {
       asts::AnnotationAst::ApplyAllIn(*_Modules[i], *sm.CurrentScope);
-    });
-  bar.Finish();
-}
-
-/// [CHECKED]
-auto spp::compiler::CompilerBoot::Stage3_GenTopLvlAliases(
-  utils::ProgressBar &bar, ModuleTree &tree,
-  analyse::scopes::ScopeManager &sm) -> void {
-  // Run the top-level alias scope generation stage. This generates type scopes
-  // for aliased types, which is only possible now that all the concrete types
-  // are ready. Separate to stage 2 because of walk structure (not query).
-  _EachModule(
-    tree, sm, asts::meta::CompilerStage::kGenTopLvlAliases, bar,
-    [&](const auto i, auto &meta) {
-      _Modules[i]->Stage3_GenTopLvlAliases(sm, meta);
     });
   bar.Finish();
 }

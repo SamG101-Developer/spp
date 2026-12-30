@@ -54,10 +54,4 @@ namespace spp::analyse::utils::self_type {
   /// alias, its target). A "$" mock registers none.
   SPP_EXP_FUN auto RegisterSelf(
     TypeAst const &name, ScopeManager &sm) -> void;
-
-  /// Stage 3: register a provisional "Self" before any alias in the block is resolved, so that one naming it has
-  /// something to resolve to. The name is not qualified yet, so its head symbol answers; a name that does not
-  /// resolve registers none (the stage qualifying it reports it). "LoadTarget" replaces it.
-  SPP_EXP_FUN auto RegisterProvisionalSelf(
-    TypeAst const &name, ScopeManager &sm) -> void;
 }

@@ -177,6 +177,7 @@ auto spp::asts::ClassPrototypeAst::Stage1_PreProcess(
 
 auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
+  IMPORT_UTILS;
   // Create the class scope, which is the scope for the class
   // prototype.
   auto scope_name = ScopeTypeIdentifierName(Name);
@@ -187,15 +188,8 @@ auto spp::asts::ClassPrototypeAst::Stage2_GenTopLvlScopes(
   _GenerateSymbols(sm);
   GnParamGroup->Stage2_GenTopLvlScopes(sm, meta);
   Impl->Stage2_GenTopLvlScopes(sm, meta);
-}
 
-auto spp::asts::ClassPrototypeAst::Stage3_GenTopLvlAliases(
-  ScopeManager &sm, CompilerMetaData &) -> void {
-  IMPORT_UTILS;
-  // Register "Self" before any alias in the body is resolved,
-  // so that one naming it has something to resolve to. A class's
-  // "Self" is its own scope.
-  const auto _scope_guard = sm.Enter(*this);
+  // A class's "Self" is its own scope.
   if (not Name->IsCompilerGeneratedType()) {
     self_type::AddSelfTypeSymbol(*sm.CurrentScope, FromPtr(sm.CurrentScope), Name->PosStart());
   }

@@ -6,13 +6,13 @@
 - [Alias names read where written](alias-names-read-where-written.md) — DeclScope first; BoundAlias re-link
 - [use imports are alias symbols](use-imports-are-alias-symbols.md) — TypeRef resolves aliases; raw lookup doesn't
 - [Variant tag order](variant-tag-order-is-address-order.md) — StableKeyLess by Name + Serial, never FqName
-- [Precompiled templates before keying](precompiled-templates-before-keying.md) — Tup/Var/FunXxx recorded after Stage 2; a Var keyed earlier was never normalised; InstanceIdOfArgs ICEs
+- [Precompiled templates before keying](precompiled-templates-before-keying.md) — Tup/Var/FunXxx recorded at the end of Stage 2; a Var keyed earlier was never normalised; InstanceIdOfArgs ICEs
 - [Borrowed variant is one member](borrowed-variant-is-one-member.md) — &Opt never flattens; VariantMemberRefs still lists it, check the borrow (#55)
 - [TypeEq vs Assignable](typeeq-accepts-forwarding.md) — TypeEq is identity; Assignable widens/forwards
 - [Generic leak into shared instantiations](generic-leak-shared-instantiations.md) — ancestor sweep gone (H18)
-- [Self type resolution](spp-self-type-resolution.md) — Self is stage 3; ~14 sites can't fold into FqName; FqName drops the convention (#54)
+- [Self type resolution](spp-self-type-resolution.md) — Self is stage 2 (class) or the sup header; ~14 sites can't fold into FqName; FqName drops the convention (#54)
 - [Comp keys fold by intrinsics](comp-key-folds-by-intrinsics.md) — FoldBinaryOp op table; key refuses what the call raises (E90/E91)
 - [Comp key structural parts](comp-key-structural-parts.md) — no part = Opaque (spelling + what it names); a closed call is its value from stage 7; an object is its type + every attribute
 - [Aliased constraint scopes after the sweep](aliased-constraint-scope-after-sweep.md) — an alias's own LinkedScope is its target's template; generic constraint scopes attach on first read, via TypeRef::Of
-- [Alias params read on demand](alias-params-read-on-demand.md) — an alias inheriting params is read early (AskParams) by an alias reading it first; was E73 by order
+- [Alias params read on demand](alias-params-read-on-demand.md) — an alias is read when first looked up (FindTypeSymbol), linked when first named; no stage 3
 - [Types held back until read](types-held-back-until-read.md) — a type holding a call is stamped, not made, until sup blocks are matched; its declaration puts itself off and is asked for

@@ -1,21 +1,23 @@
 ---
 name: alias-params-read-on-demand
-description: "An alias taking its parameters from its target gets them at its stage 3; another alias reading it first calls AskParams, else E73 by module or declaration order"
-updated: 2026-12-29
+description: "An alias is read when it is first looked up (Scope::FindTypeSymbol calls AskParams), and linked when first named (AskTarget); no walk does either"
+updated: 2026-12-30
 ---
 
-`type B = A` with `type A[T] = Vec[T]` takes `[T]` from `A`: `_ReadTarget` (the body of
-`TypeStatementAst::Stage3_GenTopLvlAliases`) attaches it (`Alias->Params`, `IsParamsFromTarget`). An alias whose stage 3
-reads `B` as its carrier (`type C = B`, in `aliases::StatementTarget`) used to see `B` without parameters when `C` came
-first, in an earlier module or earlier in the same file, so `C[S32]` was E73 (too many generic arguments).
-`StatementTarget` now asks the carrier first (`TypeStatementAst::AskParams`, on `on_demand::DeclPart`): once only, from a
-fresh manager at the statement's own scope. One still running is read as it is, and the cycle check rejects the cycle.
-`AskTarget` is the same for the target itself: whatever first names the alias links it, and there is no walk that does.
-A type the compiler names itself (`1_uz` is `USize`) is linked by `StampPrecompiledTypes`, as the source need never name
-it; the members of a generic `sup` block are worked out before `MakeSupInstance` copies them, as a copy has no statement
-to ask.
+What is worked out about an alias has two parts (`on_demand::DeclPart`, in `TypeStatementAst`):
 
-**How to apply:** anything a stage sets on a symbol that another declaration's same stage reads must be made on
-demand like this (or moved to an earlier stage); never rely on the walk reaching the declaration first. Tests:
-`TestTypeStatementAst.test_valid_alias_taking_parameters_from_an_alias_declared_after_it*`.
-Related: [[alias-stamping-rules]], [[module-order-failures]].
+- **Read** (`_ReadTarget`): the target followed to the class it ends at, and its parameters taken (`type B = A` with
+  `type A[T] = Vec[T]` takes `[T]`). `Scope::FindTypeSymbol` asks for it (`AskParams`) as it returns an alias, once every
+  name is declared (`on_demand::TreeToAsk`). There has been no stage 3 since 2026-12-30.
+- **Linked** (`_LinkTarget`): the target analysed. `AskTarget`, by whatever names the alias in a type.
+
+One still running is found as it is so far, and the cycle check rejects the cycle. One that failed raises the same error
+for each reader, reported once. A type the compiler names itself (`1_uz` is `USize`) is linked by
+`StampPrecompiledTypes`, as the source need never name it; the members of a generic `sup` block are worked out before
+`MakeSupInstance` copies them, as a copy has no statement to ask.
+
+**Why:** the order of modules and declarations used to decide what an alias had when another read it (E73).
+
+**How to apply:** find an alias through `FindTypeSymbol`. A symbol taken straight from a table, or from `GetAll*`, may
+not be read yet: `LinkedScope`, `Alias->Params` and `Alias->Resolved` are then as written. A lookup can raise the
+alias's own error. Related: [[alias-stamping-rules]], [[module-order-failures]].

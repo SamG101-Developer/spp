@@ -29,6 +29,7 @@ import spp.asts.postfix_expression_operator_ast;
 import spp.asts.postfix_expression_operator_static_member_access_ast;
 import spp.asts.type_ast;
 import spp.asts.type_identifier_ast;
+import spp.asts.type_statement_ast;
 import spp.asts.generate.common_types;
 import spp.asts.generate.common_types_precompiled;
 import spp.asts.utils.ast_utils;
@@ -801,6 +802,9 @@ auto spp::analyse::scopes::Scope::FindTypeSymbol(
   if (sym == nullptr and sup_scope_search) {
     sym = FindInSupScopesByName<TypeSymbol>(*scope, *sym_name_extracted);
   }
+
+  // An alias is read when it is first looked up.
+  if (sym != nullptr and sym->Alias != nullptr and sym->Alias->Stmt != nullptr) { sym->Alias->Stmt->AskParams(*sym); }
   return sym;
 }
 
