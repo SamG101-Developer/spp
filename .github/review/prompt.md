@@ -87,8 +87,8 @@ things to report.
   a step added to the template's path must reach the instantiation's too.
 - `Self` and generic parameters inside a template body: anything that folds or evaluates a template's body at compile
   time must read them through the bindings of the call (note `folded-template-body-reads-bindings`).
-- Error positions: an error names the file its AST's position belongs to (`ErrorFormatter::Owning`); a position past
-  the author's code is the prelude, which is appended to every file. A syntax error there means the file ended early.
+- Error positions: an error names the file its AST's position belongs to (`ErrorFormatter::Owning`). The
+  prelude is a file of its own, whose `use` nodes are copied into every module and keep its positions.
 - `!cfg` removes items before scopes are made; anything that names a removed item must be removed under the same
   condition.
 

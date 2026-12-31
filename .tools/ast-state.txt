@@ -80,6 +80,7 @@ LocalVariableAst._FromCasePattern L
 LocalVariableSingleIdentifierAst.DeclareIn S
 LocalVariableSingleIdentifierAst._Symbol S
 ModuleImplementationAst.Members K
+ModuleImplementationAst._Written O
 ModulePrototypeAst.FilePath K
 ModulePrototypeAst.Owner K
 ObjectInitializerArgumentAst.AttrIndex T

@@ -11,12 +11,12 @@ namespace spp::fuzz {
   /// inside; anything else escaping, a crash or a sanitizer report is a finding.
   SPP_EXP_FUN using Target = auto (*)(Span<const std::uint8_t> input) -> void;
 
-  /// Lex the input with no prelude. The lexer has no error path (an unknown character becomes an "SP_UNKNOWN" token
+  /// Lex the input. The lexer has no error path (an unknown character becomes an "SP_UNKNOWN" token
   /// for the parser to reject), so nothing is caught.
   SPP_EXP_FUN auto Lexer(Span<const std::uint8_t> input) -> void;
 
-  /// Lex and parse the input as "compiler_boot" does a module: the prelude behind it, an error formatter that hides
-  /// it, and a syntax error rendered as it is raised. Catches "SyntacticError".
+  /// Lex and parse the input as "compiler_boot" does a module: with an error formatter of its own, and a syntax error
+  /// rendered as it is raised. Catches "SyntacticError".
   SPP_EXP_FUN auto Parser(Span<const std::uint8_t> input) -> void;
 
   /// Every target by name: its folder under "tests/fuzz/regressions" and its libFuzzer binary "spp_fuzz_<name>".

@@ -5,9 +5,8 @@ export module spp.lex.tokens;
 import spp.utils.types;
 import std;
 
-use(spp::lex, enum class RawTokenType);
 use(spp::lex, enum class SppTokenType);
-use(spp::lex, class RawToken);
+use(spp::lex, struct RawToken);
 
 namespace spp::lex {
   SPP_EXP_FUN auto TokToString(SppTokenType token) noexcept -> Str;
@@ -22,93 +21,16 @@ namespace spp::lex {
 
 // TODO: Rename all constants to kConstant format.
 
-/// The raw tokens that are created from the lexer. These are non-composed, so
-/// <= is [TK_LESS_THEN TK_EQUALS].
-SPP_EXP_CLS enum class spp::lex::RawTokenType {
-  LX_CHARACTER,
-  LX_DIGIT,
-
-  TK_EQUALS_TO,
-  TK_GREATER_THAN,
-  TK_LESS_THAN,
-  TK_PLUS_SIGN,
-  TK_HYPHEN,
-  TK_ASTERISK,
-  TK_SLASH,
-  TK_PERCENT_SIGN,
-  TK_LEFT_PARENTHESIS,
-  TK_RIGHT_PARENTHESIS,
-  TK_LEFT_SQUARE_BRACKET,
-  TK_RIGHT_SQUARE_BRACKET,
-  TK_LEFT_CURLY_BRACE,
-  TK_RIGHT_CURLY_BRACE,
-  TK_QUESTION_MARK,
-  TK_COLON,
-  TK_AMPERSAND,
-  TK_VERTICAL_BAR,
-  TK_CARET,
-  TK_TILDE,
-  TK_PERIOD,
-  TK_COMMA,
-  TK_SEMICOLON,
-  TK_AT_SIGN,
-  TK_UNDERSCORE,
-  TK_APOSTROPHE,
-  TK_QUOTATION_MARK,
-  TK_EXCLAMATION_MARK,
-  TK_SPACE,
-  TK_LINE_FEED,
-
-  SP_UNKNOWN,
-  SP_NO_TOK,
-  SP_EOF,
-
-  KW_CLS,
-  KW_FUN,
-  KW_COR,
-  KW_SUP,
-  KW_EXT,
-  KW_MUT,
-  KW_USE,
-  KW_CMP,
-  KW_LET,
-  KW_TYPE,
-  KW_SELF,
-  KW_CASE,
-  KW_OF,
-  KW_LOOP,
-  KW_IN,
-  KW_TO,
-  KW_ELSE,
-  KW_GEN,
-  KW_WITH,
-  KW_RET,
-  KW_EXIT,
-  KW_SKIP,
-  KW_IS,
-  KW_AS,
-  KW_OR,
-  KW_AND,
-  KW_NOT,
-  KW_ASYNC,
-  KW_TRUE,
-  KW_FALSE,
-  KW_RES,
-  KW_AWAIT,
-  KW_CAPS,
-  KW_DYN,
-};
-
-/// The composed tokens that are registered on TokenAst ASTs. These are used in
-/// the parser, by taking [TK_LESS_THAN, TK_EQUALS], and giving out the token
-/// TK_LESS_THAN_EQUALS for example.
+/// The kinds of token: what the lexer makes of the source, and what a TokenAst
+/// is. Two spellings have a second kind that only the parser gives, by where it
+/// finds them: TK_BORROW ("&") and TK_VERTICAL_BAR ("|"). The lexer takes the
+/// first kind of a spelling here.
 SPP_EXP_CLS enum class spp::lex::SppTokenType {
-  LX_CHARACTER,
-  LX_DIGIT,
   LX_CHAR,
   LX_STRING,
   LX_NUMBER,
-  LX_IDENTIFIER,
+  LX_IDENTIFIER, ///< A name starting with a lower-case letter.
+  LX_TYPE_IDENTIFIER, ///< A name starting with an upper-case letter.
 
   KW_CLS,
   KW_FUN,
@@ -192,37 +114,31 @@ SPP_EXP_CLS enum class spp::lex::SppTokenType {
   TK_SEMICOLON,
   TK_ASSIGN,
   TK_ARROW_RIGHT,
-  TK_AT,
-  TK_APOSTROPHE,
-  TK_QUOTATION_MARK,
   TK_UNDERSCORE,
   TK_EXCLAMATION_MARK,
-  TK_SPACE,
-  TK_NEWLINE,
+  TK_NEWLINE, ///< Never a token of its own: what a missing line break is reported as.
 
+  SP_UNKNOWN, ///< Text that is no token.
+  SP_UNCLOSED, ///< The quote opening a string or character that is never closed.
+  SP_EOF,
   SP_NO_TOK
 };
 
-/// A "raw token" is a token type (enum) with its associated data. This is
-/// needed for strings or numbers for example.
-SPP_EXP_CLS class spp::lex::RawToken {
-public:
-  RawTokenType Type;
-  Str Data;
-
-  RawToken(RawTokenType type, Str data);
+/// A token as written: its kind, and where its text is in the source, in bytes.
+/// Whitespace and comments are no tokens, so the token after says if there were
+/// any.
+SPP_EXP_CLS struct spp::lex::RawToken {
+  SppTokenType Type;
+  bool AfterBlank; ///< Whether whitespace or a comment comes before it.
+  bool AfterNewline; ///< Whether a line break does.
+  std::uint32_t Offset;
+  std::uint32_t Length;
 };
 
 /// Convert a token into string (reverse lexer).
 SPP_EXP_FUN auto spp::lex::TokToString(
   const SppTokenType token) noexcept -> Str {
   switch (token) {
-    case SppTokenType::LX_CHARACTER: return "";
-    case SppTokenType::LX_DIGIT: return "";
-    case SppTokenType::LX_CHAR: return "";
-    case SppTokenType::LX_STRING: return "";
-    case SppTokenType::LX_NUMBER: return "";
-    case SppTokenType::LX_IDENTIFIER: return "";
     case SppTokenType::KW_CLS: return "cls";
     case SppTokenType::KW_FUN: return "fun";
     case SppTokenType::KW_COR: return "cor";
@@ -297,21 +213,16 @@ SPP_EXP_FUN auto spp::lex::TokToString(
     case SppTokenType::TK_DOUBLE_DOT: return "..";
     case SppTokenType::TK_COLON: return ":";
     case SppTokenType::TK_DOUBLE_COLON: return "::";
-    case SppTokenType::TK_DEREF: return "->";
+    case SppTokenType::TK_DEREF: return "@";
     case SppTokenType::TK_BORROW: return "&";
     case SppTokenType::TK_VERTICAL_BAR: return "|";
     case SppTokenType::TK_COMMA: return ",";
     case SppTokenType::TK_SEMICOLON: return ";";
     case SppTokenType::TK_ASSIGN: return "=";
     case SppTokenType::TK_ARROW_RIGHT: return "->";
-    case SppTokenType::TK_AT: return "@";
-    case SppTokenType::TK_APOSTROPHE: return "'";
-    case SppTokenType::TK_QUOTATION_MARK: return "\"";
     case SppTokenType::TK_UNDERSCORE: return "_";
     case SppTokenType::TK_EXCLAMATION_MARK: return "!";
-    case SppTokenType::TK_SPACE: return " ";
     case SppTokenType::TK_NEWLINE: return "\n";
-    case SppTokenType::SP_NO_TOK: return "";
     default: return "";
   }
 }

@@ -12,6 +12,7 @@ import spp.asts.generate.common_types;
 import spp.asts.utils.ast_utils;
 import spp.parse.errors.parser_error;
 import spp.parse.errors.parser_error_builder;
+import spp.utils.numbers;
 import spp.utils.ptr;
 import genex;
 import std;
@@ -150,12 +151,63 @@ use_alias(spp::asts, UnaryExpressionOperatorBitNotAst);
 use_alias(spp::asts, UseStatementAst);
 use_alias(spp::asts, UseStatementVariableAst);
 
+namespace spp::parse {
+  static constexpr auto kBinChars = StrView("01");
+  static constexpr auto kOctChars = StrView("01234567");
+  static constexpr auto kDecChars = StrView("0123456789");
+  static constexpr auto kHexChars = StrView("0123456789abcdef");
+
+  /// How tightly the binary operator "kind" binds, from 1; 0 for a token that is
+  /// not one.
+  static auto BinaryPrecedence(lex::SppTokenType kind) -> std::uint8_t;
+}
+
+auto spp::parse::BinaryPrecedence(const lex::SppTokenType kind) -> std::uint8_t {
+  using enum lex::SppTokenType;
+  switch (kind) {
+    case TK_ADD_ASSIGN:
+    case TK_SUB_ASSIGN:
+    case TK_MUL_ASSIGN:
+    case TK_DIV_ASSIGN:
+    case TK_REM_ASSIGN:
+    case TK_POW_ASSIGN:
+    case TK_BIT_IOR_ASSIGN:
+    case TK_BIT_XOR_ASSIGN:
+    case TK_BIT_AND_ASSIGN:
+    case TK_BIT_SHL_ASSIGN:
+    case TK_BIT_SHR_ASSIGN: return 1;
+    case KW_OR: return 2;
+    case KW_AND: return 3;
+    case KW_IS: return 4;
+    case TK_EQ:
+    case TK_NE:
+    case TK_LT:
+    case TK_LE:
+    case TK_GT:
+    case TK_GE: return 5;
+    case TK_BIT_IOR: return 6;
+    case TK_BIT_XOR: return 7;
+    case TK_BIT_AND: return 8;
+    case TK_BIT_SHL:
+    case TK_BIT_SHR: return 9;
+    case TK_ADD:
+    case TK_SUB: return 10;
+    case TK_MUL:
+    case TK_DIV:
+    case TK_REM:
+    case TK_POW: return 11;
+    default: return 0;
+  }
+}
+
 SPP_MOD_BEGIN
-constexpr auto kHexChars = spp::StrView("0123456789abcdef");
 
 auto spp::parse::ParserSpp::Parse() -> Unique<ModulePrototypeAst> {
   auto root = ParseRoot();
   if (root == nullptr) {
+    auto const &token = _Tokens[*_ErrorBuilder->Pos];
+    _ErrorBuilder->Offset = token.Offset;
+    _ErrorBuilder->Length = token.Length;
     _ErrorBuilder->Raise();
   }
   return root;
@@ -168,11 +220,7 @@ auto spp::parse::ParserSpp::ParseRoot() -> Unique<ModulePrototypeAst> {
 }
 
 auto spp::parse::ParserSpp::ParseEof() -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] {
-    return ParseTokenRaw(
-      lex::RawTokenType::SP_EOF, lex::SppTokenType::SP_NO_TOK);
-  });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::SP_EOF, lex::SppTokenType::SP_NO_TOK);
 }
 
 auto spp::parse::ParserSpp::ParseModulePrototype()
@@ -598,8 +646,9 @@ auto spp::parse::ParserSpp::ParseGenericArgumentType()
   PARSE_ALTERNATE(
     p1, GenericArgumentAst, ParseGenericArgumentTypeKeyword,
     ParseGenericArgumentTypePositional);
-  PARSE_NEGATE(lex::RawTokenType::TK_LEFT_PARENTHESIS)
-  PARSE_NEGATE(lex::RawTokenType::TK_COLON)
+  PARSE_NEGATE(lex::SppTokenType::TK_LEFT_PARENTHESIS)
+  PARSE_NEGATE(lex::SppTokenType::TK_COLON)
+  PARSE_NEGATE(lex::SppTokenType::TK_DOUBLE_COLON)
   return FORWARD_AST(p1);
 }
 
@@ -651,122 +700,32 @@ auto spp::parse::ParserSpp::ParseExpression()
 
 auto spp::parse::ParserSpp::ParseBinaryExpression(const std::uint8_t min_prec)
   -> Unique<ExpressionAst> {
-  using RT = lex::RawTokenType;
-
-  struct BinOpInfo {
-    Unique<TokenAst> Tok;
-    std::uint8_t Prec;
-    bool IsIs;
-  };
-
-  auto try_tok = [this](
-    auto fn, const std::uint8_t prec, const bool is_is = false)
-    -> Opt<BinOpInfo> {
-    const auto pos = _Pos;
-    if (auto tok = fn()) return BinOpInfo{std::move(tok), prec, is_is};
-    _Pos = pos;
-    return Nullopt;
-  };
-
-  auto try_bin_op = [&]() -> BinOpInfo {
-    auto peek = _Pos;
-    while (peek < _TokensLen and (_Tokens[peek].Type == RT::TK_LINE_FEED or _Tokens[peek].Type == RT::TK_SPACE))
-      peek++;
-    if (peek >= _TokensLen) return {};
-
-    switch (_Tokens[peek].Type) {
-      case RT::TK_ASTERISK:
-        if (auto r = try_tok([this] { return ParseTokenPowAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenPow(); }, 11)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenMulAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenMul(); }, 11)) return std::move(*r);
-        break;
-      case RT::TK_PLUS_SIGN:
-        if (auto r = try_tok([this] { return ParseTokenAddAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenAdd(); }, 10)) return std::move(*r);
-        break;
-      case RT::TK_HYPHEN:
-        if (auto r = try_tok([this] { return ParseTokenSubAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenSub(); }, 10)) return std::move(*r);
-        break;
-      case RT::TK_SLASH:
-        if (auto r = try_tok([this] { return ParseTokenDivAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenDiv(); }, 11)) return std::move(*r);
-        break;
-      case RT::TK_PERCENT_SIGN:
-        if (auto r = try_tok([this] { return ParseTokenRemAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenRem(); }, 11)) return std::move(*r);
-        break;
-      case RT::TK_VERTICAL_BAR:
-        // A "|" starting a line opens a closure, so never continues the line before.
-        if (genex::any_of(genex::span(_Tokens).subspan(_Pos, peek - _Pos), [](auto const &t) { return t.Type == RT::TK_LINE_FEED; })) break;
-        if (auto r = try_tok([this] { return ParseTokenBitIorAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenBitIor(); }, 6)) return std::move(*r);
-        break;
-      case RT::TK_CARET:
-        if (auto r = try_tok([this] { return ParseTokenBitXorAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenBitXor(); }, 7)) return std::move(*r);
-        break;
-      case RT::TK_AMPERSAND:
-        if (auto r = try_tok([this] { return ParseTokenBitAndAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenBitAnd(); }, 8)) return std::move(*r);
-        break;
-      case RT::TK_LESS_THAN:
-        if (auto r = try_tok([this] { return ParseTokenBitShlAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenBitShl(); }, 9)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenLessThanEquals(); }, 5)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenLessThan(); }, 5)) return std::move(*r);
-        break;
-      case RT::TK_GREATER_THAN:
-        if (auto r = try_tok([this] { return ParseTokenBitShrAssign(); }, 1)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenBitShr(); }, 9)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenGreaterThanEquals(); }, 5)) return std::move(*r);
-        if (auto r = try_tok([this] { return ParseTokenGreaterThan(); }, 5)) return std::move(*r);
-        break;
-      case RT::TK_EQUALS_TO:
-        if (auto r = try_tok([this] { return ParseTokenEquals(); }, 5)) return std::move(*r);
-        break;
-      case RT::TK_EXCLAMATION_MARK:
-        if (auto r = try_tok([this] { return ParseTokenNotEquals(); }, 5)) return std::move(*r);
-        break;
-      case RT::KW_OR:
-        if (auto r = try_tok([this] { return ParseKeywordOr(); }, 2)) return std::move(*r);
-        break;
-      case RT::KW_AND:
-        if (auto r = try_tok([this] { return ParseKeywordAnd(); }, 3)) return std::move(*r);
-        break;
-      case RT::KW_IS:
-        if (auto r = try_tok([this] { return ParseKeywordIs(); }, 4, true)) return std::move(*r);
-        break;
-      default: break;
-    }
-    return {};
-  };
-
   PARSE_ONCE(lhs, ParseUnaryExpression);
 
   while (true) {
     const auto saved = _Pos;
-    auto bin_op = try_bin_op();
-    if (not bin_op.Tok or bin_op.Prec < min_prec) {
+    const auto kind = _Tokens[_Pos].Type;
+    const auto prec = BinaryPrecedence(kind);
+    if (prec == 0 or prec < min_prec) { break; }
+
+    // A "|" starting a line opens a closure, so never continues the line before.
+    const auto is_bar = kind == lex::SppTokenType::TK_BIT_IOR or kind == lex::SppTokenType::TK_BIT_IOR_ASSIGN;
+    if (is_bar and _LineFeedAhead()) { break; }
+    auto op = ParseTokenRaw(kind);
+
+    if (kind == lex::SppTokenType::KW_IS) {
+      PARSE_ONCE(rhs, ParseCaseExpressionPatternVariantDestructure);
+      lhs = _CreateAst<IsExpressionAst>(lhs, op, rhs);
+      continue;
+    }
+
+    auto rhs = ParseBinaryExpression(static_cast<std::uint8_t>(prec + 1));
+    if (rhs == nullptr) {
       _Pos = saved;
       break;
     }
-
-    if (bin_op.IsIs) {
-      PARSE_ONCE(rhs, ParseCaseExpressionPatternVariantDestructure);
-      lhs = _CreateAst<IsExpressionAst>(lhs, bin_op.Tok, rhs);
-    }
-    else {
-      const auto is_logical = LogicalExpressionAst::IsLogicalOperator(bin_op.Tok->TokenType);
-      auto rhs = ParseBinaryExpression(static_cast<std::uint8_t>(bin_op.Prec + 1));
-      if (not rhs) {
-        _Pos = saved;
-        break;
-      }
-      if (is_logical) { lhs = _CreateAst<LogicalExpressionAst>(lhs, bin_op.Tok, rhs); }
-      else { lhs = _CreateAst<BinaryExpressionAst>(lhs, bin_op.Tok, rhs); }
-    }
+    if (LogicalExpressionAst::IsLogicalOperator(kind)) { lhs = _CreateAst<LogicalExpressionAst>(lhs, op, rhs); }
+    else { lhs = _CreateAst<BinaryExpressionAst>(lhs, op, rhs); }
   }
 
   return lhs;
@@ -829,7 +788,8 @@ auto spp::parse::ParserSpp::ParsePostfixExpressionOp()
 auto spp::parse::ParserSpp::ParsePostfixExpressionOpDeref()
   -> Unique<PostfixExpressionOperatorDerefAst> {
   PARSE_ONCE(p1, ParseTokenDeref);
-  PARSE_NEGATE(lex::RawTokenType::LX_CHARACTER)
+  PARSE_NEGATE(lex::SppTokenType::LX_IDENTIFIER)
+  PARSE_NEGATE(lex::SppTokenType::LX_TYPE_IDENTIFIER)
   return _CreateAst<PostfixExpressionOperatorDerefAst>(p1);
 }
 
@@ -1372,22 +1332,39 @@ auto spp::parse::ParserSpp::ParseAssignmentTargetPrimaryExpression()
 auto spp::parse::ParserSpp::ParseRetStatement()
   -> Unique<RetStatementAst> {
   PARSE_ONCE(p1, ParseKeywordRet);
-  PARSE_OPTIONAL(p2, ParseExpression);
+  PARSE_OPTIONAL(p2, _ParseExpressionOnLine);
   return _CreateAst<RetStatementAst>(p1, p2);
 }
 
 auto spp::parse::ParserSpp::ParseExitStatement()
   -> Unique<LoopControlFlowStatementAst> {
-  PARSE_ONE_OR_MORE(p1, ParseKeywordExit, ParseSpace);
+  PARSE_ONCE(p1, _ParseExits);
+  if (_LineFeedAhead()) { return nullptr; }
   PARSE_ONCE(p2, ParseKeywordSkip);
-  return _CreateAst<LoopControlFlowStatementAst>(p1, p2, nullptr);
+  return _CreateAst<LoopControlFlowStatementAst>(*p1, p2, nullptr);
 }
 
 auto spp::parse::ParserSpp::ParseExitStatementWithValue()
   -> Unique<LoopControlFlowStatementAst> {
-  PARSE_ONE_OR_MORE(p1, ParseKeywordExit, ParseSpace);
-  PARSE_OPTIONAL(p2, ParseExpression)
-  return _CreateAst<LoopControlFlowStatementAst>(p1, nullptr, p2);
+  PARSE_ONCE(p1, _ParseExits);
+  PARSE_OPTIONAL(p2, _ParseExpressionOnLine);
+  return _CreateAst<LoopControlFlowStatementAst>(*p1, nullptr, p2);
+}
+
+auto spp::parse::ParserSpp::_ParseExits()
+  -> Unique<Vec<Unique<TokenAst>>> {
+  PARSE_ONCE(p1, ParseKeywordExit);
+  auto exits = MakeUnique<Vec<Unique<TokenAst>>>();
+  exits->emplace_back(std::move(p1));
+  while (_Tokens[_Pos].Type == lex::SppTokenType::KW_EXIT and not _LineFeedAhead()) {
+    exits->emplace_back(ParseKeywordExit());
+  }
+  return exits;
+}
+
+auto spp::parse::ParserSpp::_ParseExpressionOnLine()
+  -> Unique<ExpressionAst> {
+  return _LineFeedAhead() ? nullptr : ParseExpression();
 }
 
 auto spp::parse::ParserSpp::ParseSkipStatement()
@@ -1704,64 +1681,24 @@ auto spp::parse::ParserSpp::ParseTypeExpression()
   });
 }
 
-auto spp::parse::ParserSpp::ParseBinaryTypeExpression(const std::uint8_t min_prec)
+auto spp::parse::ParserSpp::ParseBinaryTypeExpression()
   -> Unique<TypeAst> {
-  using RT = lex::RawTokenType;
-
-  struct BinOpInfo {
-    Unique<TokenAst> Tok;
-    std::uint8_t Prec;
-  };
-
-  auto try_tok = [this](auto fn, const std::uint8_t prec) -> Opt<BinOpInfo> {
-    const auto pos = _Pos;
-    if (auto tok = fn()) return BinOpInfo{std::move(tok), prec};
-    _Pos = pos;
-    return Nullopt;
-  };
-
-  auto try_bin_op = [&]() -> BinOpInfo {
-    auto peek = _Pos;
-    while (peek < _TokensLen and (_Tokens[peek].Type == RT::TK_LINE_FEED or _Tokens[peek].Type == RT::TK_SPACE))
-      peek++;
-    if (peek >= _TokensLen) return {};
-
-    switch (_Tokens[peek].Type) {
-      case RT::KW_OR:
-        if (auto r = try_tok([this] { return ParseKeywordOr(); }, 2)) return std::move(*r);
-        break;
-      case RT::KW_AND:
-        // "A and B" would be an intersection type, which the language
-        // does not have: the type ends before the "and", which is
-        // reported if nothing else can read it.
-        _StoreSpecificError(peek, "Intersection types (\"A and B\") are not supported");
-        break;
-      default: break;
-    }
-    return {};
-  };
-
   PARSE_ONCE(lhs, ParseUnaryTypeExpression);
 
-  while (true) {
-    const auto saved = _Pos;
-    auto [op, prec] = try_bin_op();
-
-    if (not op or prec < min_prec) {
+  // "or" is the only binary type operator.
+  while (_Tokens[_Pos].Type == lex::SppTokenType::KW_OR) {
+    const auto saved = _Pos++;
+    auto rhs = ParseUnaryTypeExpression();
+    if (rhs == nullptr) {
       _Pos = saved;
       break;
     }
 
-    auto rhs = ParseBinaryTypeExpression(static_cast<std::uint8_t>(prec + 1));
-    if (not rhs) {
-      _Pos = saved;
-      break;
-    }
     // A variant's members are a list of types, so a type pack may be one of
     // them ("Bool or Rest").
     lhs->LastTypePart()->MarkPackPosition();
     rhs->LastTypePart()->MarkPackPosition();
-    // "A or B" is "Var[A, B]" ("or" is the only binary type operator).
+    // "A or B" is "Var[A, B]".
     const auto pos = lhs->PosStart();
     auto members = Vec<Shared<TypeAst>>();
     members.emplace_back(shared_cast<TypeAst>(std::move(lhs)));
@@ -1769,6 +1706,12 @@ auto spp::parse::ParserSpp::ParseBinaryTypeExpression(const std::uint8_t min_pre
     lhs = AstClone(asts::generate::common_types::VariantType(pos, std::move(members)));
   }
 
+  // "A and B" would be an intersection type, which the language does not have:
+  // the type ends before the "and", which is reported if nothing else can read
+  // it.
+  if (_Tokens[_Pos].Type == lex::SppTokenType::KW_AND) {
+    _StoreSpecificError(_Pos, "Intersection types (\"A and B\") are not supported");
+  }
   return lhs;
 }
 
@@ -1955,8 +1898,13 @@ auto spp::parse::ParserSpp::ParseIdentifier()
 
 auto spp::parse::ParserSpp::ParseNumericIdentifier()
   -> Unique<IdentifierAst> {
-  PARSE_ONCE(p1, ParseLexemeDecInteger);
-  return _CreateAst<IdentifierAst>(p1->PosStart(), p1->TokenData);
+  // The number of an element ("p.0"), so digits alone.
+  if (_IsDecimal(_Pos)) {
+    PARSE_ONCE(p1, ParseLexemeNumber);
+    return _CreateAst<IdentifierAst>(p1->PosStart(), p1->TokenData);
+  }
+  _StoreExpected(lex::SppTokenType::LX_NUMBER);
+  return nullptr;
 }
 
 auto spp::parse::ParserSpp::ParseSelfIdentifier()
@@ -1968,7 +1916,6 @@ auto spp::parse::ParserSpp::ParseSelfIdentifier()
 auto spp::parse::ParserSpp::ParseUpperIdentifier()
   -> Unique<IdentifierAst> {
   PARSE_ONCE(p1, ParseLexemeUpperIdentifier);
-  if (p1 == nullptr) { return nullptr; }
   return _CreateAst<IdentifierAst>(p1->PosStart(), p1->TokenData);
 }
 
@@ -2005,18 +1952,28 @@ auto spp::parse::ParserSpp::ParseLiteralString()
 
 auto spp::parse::ParserSpp::ParseLiteralFloat()
   -> Unique<FloatLiteralAst> {
-  if (_RejectNonNumber(false)) { return nullptr; }
-  PARSE_ONCE(p1, ParseLiteralFloatB10);
-  return FORWARD_AST(p1);
+  PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
+
+  // The lexer makes no floats ("p.1.0" has none), so "1.5_f32" is a number, a
+  // "." and a number, written together.
+  if (not _IsDecimal(_Pos) or _Tokens[_Pos + 1].Type != lex::SppTokenType::TK_DOT) { return nullptr; }
+  auto const &frac = _Tokens[_Pos + 2];
+  if (_Tokens[_Pos + 1].AfterBlank or frac.AfterBlank or frac.Type != lex::SppTokenType::LX_NUMBER) { return nullptr; }
+  PARSE_ONCE(p2, ParseLexemeNumber);
+  PARSE_ONCE(p3, ParseTokenDot);
+  PARSE_ONCE(p4, ParseLexemeNumber);
+  auto p5 = Unique<TokenAst>();
+  if (not _TakeSuffix(*p4, true, p5)) { return nullptr; }
+  return _CreateAst<FloatLiteralAst>(p1, p2, p3, p4, p5 ? p5->TokenData : "", p5);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralInteger()
   -> Unique<IntegerLiteralAst> {
-  if (_RejectNonNumber(true)) { return nullptr; }
-  PARSE_ALTERNATE(
-    p1, IntegerLiteralAst, ParseLiteralIntegerB02, ParseLiteralIntegerB08, ParseLiteralIntegerB16,
-    ParseLiteralIntegerB10);
-  return FORWARD_AST(p1);
+  PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
+  PARSE_ONCE(p2, ParseLexemeNumber);
+  auto p3 = Unique<TokenAst>();
+  if (not _TakeSuffix(*p2, false, p3)) { return nullptr; }
+  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
 }
 
 auto spp::parse::ParserSpp::ParseLiteralBoolean()
@@ -2043,98 +2000,20 @@ auto spp::parse::ParserSpp::ParseLiteralArray(
   return FORWARD_AST(p1);
 }
 
-auto spp::parse::ParserSpp::ParseLiteralFloatB10()
-  -> Unique<FloatLiteralAst> {
-  PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
-  PARSE_ONCE(p2, ParseLexemeDecInteger);
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p3, ParseTokenDot);
-  PARSE_ONCE(p4, ParseLexemeDecInteger);
-  PARSE_OPTIONAL(p5, ParseFloatSuffixType);
-  return _CreateAst<FloatLiteralAst>(p1, p2, p3, p4, p5 ? p5->TokenData : "", p5);
-}
-
-auto spp::parse::ParserSpp::ParseLiteralIntegerB02()
-  -> Unique<IntegerLiteralAst> {
-  PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
-  PARSE_ONCE(p2, ParseLexemeBinInteger);
-  const auto glue = _GlueScope(*this);
-  PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
-}
-
-auto spp::parse::ParserSpp::ParseLiteralIntegerB08()
-  -> Unique<IntegerLiteralAst> {
-  PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
-  PARSE_ONCE(p2, ParseLexemeOctInteger);
-  const auto glue = _GlueScope(*this);
-  PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
-}
-
-auto spp::parse::ParserSpp::ParseLiteralIntegerB10()
-  -> Unique<IntegerLiteralAst> {
-  PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
-  PARSE_ONCE(p2, ParseLexemeDecInteger);
-  const auto glue = _GlueScope(*this);
-  PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
-}
-
-auto spp::parse::ParserSpp::ParseLiteralIntegerB16()
-  -> Unique<IntegerLiteralAst> {
-  PARSE_OPTIONAL(p1, ParseNumericPrefixOp);
-  PARSE_ONCE(p2, ParseLexemeHexInteger);
-  const auto glue = _GlueScope(*this);
-  PARSE_OPTIONAL(p3, ParseIntegerSuffixType);
-  return _CreateAst<IntegerLiteralAst>(p1, p2, p3 ? p3->TokenData : "", p3);
-}
-
 auto spp::parse::ParserSpp::ParseNumericPrefixOp()
   -> Unique<TokenAst> {
   PARSE_ALTERNATE(p1, TokenAst, ParseTokenAdd, ParseTokenSub);
   return FORWARD_AST(p1);
 }
 
-auto spp::parse::ParserSpp::ParseFloatSuffixType()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, ParseTokenUnderscore)
-  PARSE_ALTERNATE(
-    p2, TokenAst,
-    [this] { return ParseSpecificCharacters("f8"); },
-    [this] { return ParseSpecificCharacters("f16"); },
-    [this] { return ParseSpecificCharacters("f32"); },
-    [this] { return ParseSpecificCharacters("f64"); },
-    [this] { return ParseSpecificCharacters("f128"); });
-  return FORWARD_AST(p2);
-}
-
-auto spp::parse::ParserSpp::ParseIntegerSuffixType()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, ParseTokenUnderscore);
-  PARSE_ALTERNATE(
-    p2, TokenAst,
-    [this] { return ParseSpecificCharacters("s8"); },
-    [this] { return ParseSpecificCharacters("s16"); },
-    [this] { return ParseSpecificCharacters("s32"); },
-    [this] { return ParseSpecificCharacters("s64"); },
-    [this] { return ParseSpecificCharacters("s128"); },
-    [this] { return ParseSpecificCharacters("s256"); },
-    [this] { return ParseSpecificCharacters("sz"); },
-    [this] { return ParseSpecificCharacters("u8"); },
-    [this] { return ParseSpecificCharacters("u16"); },
-    [this] { return ParseSpecificCharacters("u32"); },
-    [this] { return ParseSpecificCharacters("u64"); },
-    [this] { return ParseSpecificCharacters("u128"); },
-    [this] { return ParseSpecificCharacters("u256"); },
-    [this] { return ParseSpecificCharacters("uz"); });
-  return FORWARD_AST(p2);
-}
-
 auto spp::parse::ParserSpp::ParseBytePrefixType()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseSpecificCharacter('b'); });
-  return FORWARD_AST(p1);
+  // The "b" of b"x" and b'x', which touches the quote.
+  if (_Tokens[_Pos].Type != lex::SppTokenType::LX_IDENTIFIER or _TextOf(_Pos) != "b") { return nullptr; }
+  auto const &quoted = _Tokens[_Pos + 1];
+  if (quoted.AfterBlank or (
+    quoted.Type != lex::SppTokenType::LX_STRING and quoted.Type != lex::SppTokenType::LX_CHAR)) { return nullptr; }
+  return ParseLexemeIdentifier();
 }
 
 auto spp::parse::ParserSpp::ParseLiteralTuple1Element(
@@ -2195,895 +2074,435 @@ auto spp::parse::ParserSpp::ParseLiteralArrayExplicitElements(
   return _CreateAst<ArrayLiteralExplicitElementsAst>(p1, p2, p3);
 }
 
-auto spp::parse::ParserSpp::ParseSpecificCharacters(Str &&s)
+auto spp::parse::ParserSpp::ParseLexemeNumber()
   -> Unique<TokenAst> {
-  auto identifier = Str();
-  _SkipBlank();
-  auto pos = _Pos;
-
-  for (auto i = 0uz; i < s.length(); ++i) {
-    PARSE_ONCE(p1, ParseLexemeCharacterOrDigit);
-    identifier += p1->TokenData[0];
-  }
-
-  return identifier != s ? nullptr : _CreateAst<TokenAst>(
-    _ErrorFormatter->PositionOf(pos),
-    lex::SppTokenType::SP_NO_TOK,
-    identifier);
-}
-
-auto spp::parse::ParserSpp::ParseSpecificCharacter(const char16_t c)
-  -> Unique<TokenAst> {
-  _SkipBlank();
-  PARSE_ONCE(p1, ParseLexemeCharacterOrDigit)
-  if (p1->TokenData[0] != c) { return nullptr; }
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseLexemeCharacter()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::LX_CHARACTER, lex::SppTokenType::LX_CHARACTER); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseLexemeDigit()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::LX_DIGIT, lex::SppTokenType::LX_DIGIT); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseLexemeCharacterOrDigit()
-  -> Unique<TokenAst> {
-  PARSE_ALTERNATE(p1, TokenAst, ParseLexemeCharacter, ParseLexemeDigit);
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseLexemeBinInteger()
-  -> Unique<TokenAst> {
-  _SkipBlank();
-  auto out = _CreateAst<TokenAst>(
-    _ErrorFormatter->PositionOf(_Pos),
-    lex::SppTokenType::LX_NUMBER, Str());
-
-  PARSE_ONCE(p1, [this] { return ParseSpecificCharacter('0'); });
-  out->TokenData += p1->TokenData;
-  const auto glue = _GlueScope(*this);
-
-  PARSE_ONCE(p2, [this] { return ParseSpecificCharacter('b'); });
-  out->TokenData += p2->TokenData;
-
-  PARSE_ONCE(p3, ParseLexemeDigit);
-  if (p3->TokenData[0] != '0' and p3->TokenData[0] != '1') { return nullptr; }
-  out->TokenData += p3->TokenData;
-
-  while (_Tokens[_Pos].Type == lex::RawTokenType::LX_DIGIT) {
-    if (const auto c = _Tokens[_Pos].Data[0]; c != '0' and c != '1') { return nullptr; }
-    out->TokenData += _Tokens[_Pos++].Data;
-  }
-
-  return out;
-}
-
-auto spp::parse::ParserSpp::ParseLexemeOctInteger()
-  -> Unique<TokenAst> {
-  _SkipBlank();
-  auto out = _CreateAst<TokenAst>(
-    _ErrorFormatter->PositionOf(_Pos),
-    lex::SppTokenType::LX_NUMBER, Str());
-
-  PARSE_ONCE(p1, [this] { return ParseSpecificCharacter('0'); });
-  out->TokenData += p1->TokenData;
-  const auto glue = _GlueScope(*this);
-
-  PARSE_ONCE(p2, [this] { return ParseSpecificCharacter('o'); });
-  out->TokenData += p2->TokenData;
-
-  PARSE_ONCE(p3, ParseLexemeDigit);
-  if (p3->TokenData[0] < '0' or p3->TokenData[0] > '7') { return nullptr; }
-  out->TokenData += p3->TokenData;
-
-  while (_Tokens[_Pos].Type == lex::RawTokenType::LX_DIGIT) {
-    if (const auto c = _Tokens[_Pos].Data[0]; c < '0' or c > '7') { return nullptr; }
-    out->TokenData += _Tokens[_Pos++].Data;
-  }
-
-  return out;
-}
-
-auto spp::parse::ParserSpp::ParseLexemeDecInteger()
-  -> Unique<TokenAst> {
-  _SkipBlank();
-  auto out = _CreateAst<TokenAst>(
-    _ErrorFormatter->PositionOf(_Pos),
-    lex::SppTokenType::LX_NUMBER, Str());
-
-  PARSE_ONCE(p1, ParseLexemeDigit);
-  out->TokenData += p1->TokenData;
-
-  _TakeWhile(out->TokenData, [](auto t) { return t == lex::RawTokenType::LX_DIGIT; });
-
-  return out;
-}
-
-auto spp::parse::ParserSpp::ParseLexemeHexInteger()
-  -> Unique<TokenAst> {
-  _SkipBlank();
-  auto out = _CreateAst<TokenAst>(
-    _ErrorFormatter->PositionOf(_Pos),
-    lex::SppTokenType::LX_NUMBER, Str());
-
-  PARSE_ONCE(p1, [this] { return ParseSpecificCharacter('0'); });
-  out->TokenData += p1->TokenData;
-  const auto glue = _GlueScope(*this);
-
-  PARSE_ONCE(p2, [this] { return ParseSpecificCharacter('x'); });
-  out->TokenData += p2->TokenData;
-
-  PARSE_ONCE(p3, ParseLexemeCharacterOrDigit);
-  if (kHexChars.find(p3->TokenData[0]) == Str::npos) { return nullptr; }
-  out->TokenData += p3->TokenData;
-
-  while (_Tokens[_Pos].Type == lex::RawTokenType::LX_CHARACTER or _Tokens[_Pos].Type == lex::RawTokenType::LX_DIGIT) {
-    if (kHexChars.find(_Tokens[_Pos].Data[0]) == Str::npos) { return nullptr; }
-    out->TokenData += _Tokens[_Pos++].Data;
-  }
-
-  return out;
+  return ParseTokenRaw(lex::SppTokenType::LX_NUMBER);
 }
 
 auto spp::parse::ParserSpp::ParseLexemeSingleQuoteChar()
   -> Unique<TokenAst> {
-  return _ParseLexemeQuoted(
-    lex::RawTokenType::TK_APOSTROPHE, lex::SppTokenType::TK_APOSTROPHE, lex::SppTokenType::LX_CHAR);
+  return ParseTokenRaw(lex::SppTokenType::LX_CHAR);
 }
 
 auto spp::parse::ParserSpp::ParseLexemeDoubleQuoteString()
   -> Unique<TokenAst> {
-  return _ParseLexemeQuoted(
-    lex::RawTokenType::TK_QUOTATION_MARK, lex::SppTokenType::TK_QUOTATION_MARK, lex::SppTokenType::LX_STRING);
-}
-
-auto spp::parse::ParserSpp::_ParseLexemeQuoted(
-  const lex::RawTokenType quote, const lex::SppTokenType quote_kind, const lex::SppTokenType kind)
-  -> Unique<TokenAst> {
-  // Between the quotes every character is a character token (the lexer's literal mode), so none can fail.
-  _SkipBlank();
-  const auto pos = _Pos;
-  PARSE_ONCE(p1, [&] { return ParseTokenRaw(quote, quote_kind); });
-  auto out = _CreateAst<TokenAst>(_ErrorFormatter->PositionOf(pos), kind, std::move(p1->TokenData));
-  _TakeWhile(out->TokenData, [](auto t) { return t == lex::RawTokenType::LX_CHARACTER; });
-  PARSE_ONCE(p3, [&] { return ParseTokenRaw(quote, quote_kind); });
-  out->TokenData += p3->TokenData;
-  return out;
+  return ParseTokenRaw(lex::SppTokenType::LX_STRING);
 }
 
 auto spp::parse::ParserSpp::ParseLexemeIdentifier()
   -> Unique<TokenAst> {
-  return _ParseLexemeWord(false);
+  return ParseTokenRaw(lex::SppTokenType::LX_IDENTIFIER);
 }
 
 auto spp::parse::ParserSpp::ParseLexemeUpperIdentifier()
   -> Unique<TokenAst> {
-  return _ParseLexemeWord(true);
+  return ParseTokenRaw(lex::SppTokenType::LX_TYPE_IDENTIFIER);
 }
 
-auto spp::parse::ParserSpp::_ParseLexemeWord(const bool upper)
-  -> Unique<TokenAst> {
-  // The first letter is parsed as a token (it can fail, and is reported); the rest is taken while it lasts.
-  _SkipBlank();
-  const auto pos = _Pos;
-  PARSE_ONCE(p1, ParseLexemeCharacter);
-  if ((std::isupper(p1->TokenData[0]) != 0) != upper) { return nullptr; }
-  auto out = _CreateAst<TokenAst>(
-    _ErrorFormatter->PositionOf(pos), lex::SppTokenType::LX_IDENTIFIER, std::move(p1->TokenData));
-  _TakeWhile(out->TokenData, [](auto t) {
-    return t == lex::RawTokenType::LX_CHARACTER or t == lex::RawTokenType::LX_DIGIT
-      or t == lex::RawTokenType::TK_UNDERSCORE;
-  });
-  return out;
-}
-
-auto spp::parse::ParserSpp::_RejectNonNumber(const bool prefixed)
+auto spp::parse::ParserSpp::_IsDecimal(const std::size_t index) const
   -> bool {
-  const auto type = _Tokens[_Glued ? _Pos : _NextNonBlank[_Pos]].Type;
-  if (type == lex::RawTokenType::LX_DIGIT or type == lex::RawTokenType::TK_PLUS_SIGN
-    or type == lex::RawTokenType::TK_HYPHEN) {
+  return _Tokens[index].Type == lex::SppTokenType::LX_NUMBER
+    and _TextOf(index).find_first_not_of(kDecChars) == StrView::npos;
+}
+
+auto spp::parse::ParserSpp::_TakeSuffix(
+  TokenAst &number, const bool is_float, Unique<TokenAst> &suffix)
+  -> bool {
+  using namespace std::string_literals;
+  const auto text = number.TokenData;
+  const auto split = std::min(text.find('_'), text.length());
+
+  // The digits, after a "0b", "0o" or "0x" for an integer.
+  auto digits = StrView(text).substr(0, split);
+  auto allowed = kDecChars;
+  if (not is_float and digits.starts_with("0b")) { allowed = kBinChars; }
+  else if (not is_float and digits.starts_with("0o")) { allowed = kOctChars; }
+  else if (not is_float and digits.starts_with("0x")) { allowed = kHexChars; }
+  if (allowed != kDecChars) { digits.remove_prefix(2); }
+  if (digits.empty() or digits.find_first_not_of(allowed) != StrView::npos) {
+    _StoreSpecificError(_Pos - 1, "'" + text + "' is not a number");
     return false;
   }
-  const auto pos = _Pos;
-  ParseNumericPrefixOp();
-  _Pos = pos;
-  ParseLexemeDigit();
-  _Pos = pos;
-  if (prefixed) {
-    ParseLexemeCharacter();
-    _Pos = pos;
-  }
-  return true;
-}
 
-auto spp::parse::ParserSpp::_SkipBlank()
-  -> void {
-  if (not _Glued) { _Pos = _NextNonBlank[_Pos]; }
+  if (split == text.length()) { return true; }
+  const auto name = text.substr(split + 1);
+  const auto type = utils::numbers::SuffixToType(name);
+  if (type == nullptr or type->IsFloat != is_float) {
+    _StoreSpecificError(
+      _Pos - 1, "'_" + name + "' is not a suffix of "s + (is_float ? "a float" : "an integer"));
+    return false;
+  }
+  suffix = MakeUnique<TokenAst>(number.PosStart() + split + 1, lex::SppTokenType::SP_NO_TOK, Str(name));
+  number.TokenData = text.substr(0, split);
+  return true;
 }
 
 auto spp::parse::ParserSpp::ParseNothing()
   -> Unique<TokenAst> {
-  // The empty separator ("PARSE_ZERO_OR_MORE(.., ParseNothing)") takes nothing, whitespace included: each item skips
-  // its own, and one that must not follow a line break ("_LineFeedAhead": a call, an index) has to see it.
+  // The empty separator ("PARSE_ZERO_OR_MORE(.., ParseNothing)") takes nothing.
   return _CreateAst<TokenAst>(
-    _ErrorFormatter->PositionOf(_Pos), lex::SppTokenType::SP_NO_TOK, Str());
+    _PositionOf(_Pos), lex::SppTokenType::SP_NO_TOK, Str());
 }
 
 auto spp::parse::ParserSpp::ParseNewline()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LINE_FEED, lex::SppTokenType::TK_NEWLINE); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseSpace()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_SPACE, lex::SppTokenType::TK_SPACE); });
-  return FORWARD_AST(p1);
+  // Nothing is taken: the item after the separator is what moves on.
+  if (_LineFeedAhead()) { return ParseNothing(); }
+  _StoreExpected(lex::SppTokenType::TK_NEWLINE);
+  return nullptr;
 }
 
 auto spp::parse::ParserSpp::ParseTokenLeftCurlyBrace()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LEFT_CURLY_BRACE, lex::SppTokenType::TK_LEFT_CURLY_BRACE);
-    });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_LEFT_CURLY_BRACE);
 }
 
 auto spp::parse::ParserSpp::ParseTokenRightCurlyBrace()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_RIGHT_CURLY_BRACE, lex::SppTokenType::TK_RIGHT_CURLY_BRACE
-    ); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_RIGHT_CURLY_BRACE);
 }
 
 auto spp::parse::ParserSpp::ParseTokenLeftSquareBracket()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LEFT_SQUARE_BRACKET, lex::SppTokenType::
-      TK_LEFT_SQUARE_BRACKET); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_LEFT_SQUARE_BRACKET);
 }
 
 auto spp::parse::ParserSpp::ParseTokenLeftParenthesis()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LEFT_PARENTHESIS, lex::SppTokenType::TK_LEFT_PARENTHESIS);
-    });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_LEFT_PARENTHESIS);
 }
 
 auto spp::parse::ParserSpp::ParseTokenRightParenthesis()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_RIGHT_PARENTHESIS, lex::SppTokenType::TK_RIGHT_PARENTHESIS
-    ); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_RIGHT_PARENTHESIS);
 }
 
 auto spp::parse::ParserSpp::ParseTokenRightSquareBracket()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_RIGHT_SQUARE_BRACKET, lex::SppTokenType::
-      TK_RIGHT_SQUARE_BRACKET); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_RIGHT_SQUARE_BRACKET);
 }
 
 auto spp::parse::ParserSpp::ParseTokenColon()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_COLON, lex::SppTokenType::TK_COLON); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_COLON);
 }
 
 auto spp::parse::ParserSpp::ParseTokenComma()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_COMMA, lex::SppTokenType::TK_COMMA); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_COMMA);
 }
 
 auto spp::parse::ParserSpp::ParseTokenAssign()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_ASSIGN); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_ASSIGN);
 }
 
 auto spp::parse::ParserSpp::ParseTokenUnderscore()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_UNDERSCORE, lex::SppTokenType::TK_UNDERSCORE); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_UNDERSCORE);
 }
 
 auto spp::parse::ParserSpp::ParseTokenLessThan()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LESS_THAN, lex::SppTokenType::TK_LT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_LT);
 }
 
 auto spp::parse::ParserSpp::ParseTokenGreaterThan()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_GREATER_THAN, lex::SppTokenType::TK_GT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_GT);
 }
 
 auto spp::parse::ParserSpp::ParseTokenAdd()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_PLUS_SIGN, lex::SppTokenType::TK_ADD); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_ADD);
 }
 
 auto spp::parse::ParserSpp::ParseTokenSub()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_HYPHEN, lex::SppTokenType::TK_SUB); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenMul()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_ASTERISK, lex::SppTokenType::TK_MUL); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenDiv()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_SLASH, lex::SppTokenType::TK_DIV); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenRem()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_PERCENT_SIGN, lex::SppTokenType::TK_REM); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_SUB);
 }
 
 auto spp::parse::ParserSpp::ParseTokenVerticalBar()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_VERTICAL_BAR, lex::SppTokenType::TK_VERTICAL_BAR); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitIor()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_VERTICAL_BAR, lex::SppTokenType::TK_BIT_IOR); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitXor()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_CARET, lex::SppTokenType::TK_BIT_XOR); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitAnd()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_AMPERSAND, lex::SppTokenType::TK_BIT_AND); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_BIT_IOR, lex::SppTokenType::TK_VERTICAL_BAR);
 }
 
 auto spp::parse::ParserSpp::ParseTokenBitNot()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_TILDE, lex::SppTokenType::TK_BIT_NOT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_BIT_NOT);
 }
 
 auto spp::parse::ParserSpp::ParseTokenDot()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_PERIOD, lex::SppTokenType::TK_DOT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_DOT);
 }
 
 auto spp::parse::ParserSpp::ParseTokenQuestionMark()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_QUESTION_MARK, lex::SppTokenType::TK_QUESTION_MARK); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_QUESTION_MARK);
 }
 
 auto spp::parse::ParserSpp::ParseTokenExclamationMark()
   -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EXCLAMATION_MARK, lex::SppTokenType::TK_EXCLAMATION_MARK);
-    });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_EXCLAMATION_MARK);
 }
 
 auto spp::parse::ParserSpp::ParseTokenDeref()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_AT_SIGN, lex::SppTokenType::TK_DEREF); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_DEREF);
 }
 
 auto spp::parse::ParserSpp::ParseTokenBorrow()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_AMPERSAND, lex::SppTokenType::TK_BORROW); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_BIT_AND, lex::SppTokenType::TK_BORROW);
 }
 
 auto spp::parse::ParserSpp::ParseTokenSemicolon()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_SEMICOLON, lex::SppTokenType::TK_SEMICOLON); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_SEMICOLON);
 }
 
 auto spp::parse::ParserSpp::ParseTokenArrowRight()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_HYPHEN, lex::SppTokenType::TK_ARROW_RIGHT); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(
-    p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_GREATER_THAN, lex::SppTokenType::TK_ARROW_RIGHT); });
-  p1->TokenData = "->";
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_ARROW_RIGHT);
 }
 
 auto spp::parse::ParserSpp::ParseTokenDoubleDot()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_PERIOD, lex::SppTokenType::TK_DOUBLE_DOT); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_PERIOD, lex::SppTokenType::TK_DOUBLE_DOT); });
-  p1->TokenData = "..";
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_DOUBLE_DOT);
 }
 
 auto spp::parse::ParserSpp::ParseTokenDoubleColon()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_COLON, lex::SppTokenType::TK_DOUBLE_COLON); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_COLON, lex::SppTokenType::TK_DOUBLE_COLON); });
-  p1->TokenData = "::";
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_DOUBLE_COLON);
 }
 
 auto spp::parse::ParserSpp::ParseTokenEquals()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_EQ); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_EQ); });
-  p1->TokenData = "==";
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_EQ);
 }
 
 auto spp::parse::ParserSpp::ParseTokenNotEquals()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EXCLAMATION_MARK, lex::SppTokenType::TK_NE); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_NE); });
-  p1->TokenData = "!=";
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_NE);
 }
 
 auto spp::parse::ParserSpp::ParseTokenLessThanEquals()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LESS_THAN, lex::SppTokenType::TK_LE); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_LE); });
-  p1->TokenData = "<=";
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_LE);
 }
 
 auto spp::parse::ParserSpp::ParseTokenGreaterThanEquals()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_GREATER_THAN, lex::SppTokenType::TK_GE); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_GE); });
-  p1->TokenData = ">=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenAddAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_PLUS_SIGN, lex::SppTokenType::TK_ADD_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_ADD_ASSIGN); });
-  p1->TokenData = "+=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenSubAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_HYPHEN, lex::SppTokenType::TK_SUB_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_SUB_ASSIGN); });
-  p1->TokenData = "-=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenMulAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_ASTERISK, lex::SppTokenType::TK_MUL_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_MUL_ASSIGN); });
-  p1->TokenData = "*=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenDivAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_SLASH, lex::SppTokenType::TK_DIV_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_DIV_ASSIGN); });
-  p1->TokenData = "/=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenRemAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_PERCENT_SIGN, lex::SppTokenType::TK_REM_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_REM_ASSIGN); });
-  p1->TokenData = "%=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenPow()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_ASTERISK, lex::SppTokenType::TK_POW); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_ASTERISK, lex::SppTokenType::TK_POW); });
-  p1->TokenData = "**";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitShl()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LESS_THAN, lex::SppTokenType::TK_BIT_SHL); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LESS_THAN, lex::SppTokenType::TK_BIT_SHL); });
-  p1->TokenData = "<<";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitShr()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_GREATER_THAN, lex::SppTokenType::TK_BIT_SHR); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_GREATER_THAN, lex::SppTokenType::TK_BIT_SHR); });
-  p1->TokenData = ">>";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitIorAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_VERTICAL_BAR, lex::SppTokenType::TK_BIT_IOR_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(
-    p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_BIT_IOR_ASSIGN); });
-  p1->TokenData = "|=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitXorAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_CARET, lex::SppTokenType::TK_BIT_XOR_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(
-    p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_BIT_XOR_ASSIGN); });
-  p1->TokenData = "^=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitAndAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_AMPERSAND, lex::SppTokenType::TK_BIT_AND_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(
-    p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_BIT_AND_ASSIGN); });
-  p1->TokenData = "&=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenPowAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_ASTERISK, lex::SppTokenType::TK_POW_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_ASTERISK, lex::SppTokenType::TK_POW_ASSIGN); });
-  PARSE_ONCE(p3, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_POW_ASSIGN); });
-  p1->TokenData = "**=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitShlAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LESS_THAN, lex::SppTokenType::TK_BIT_SHL_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(
-    p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_LESS_THAN, lex::SppTokenType::TK_BIT_SHL_ASSIGN); });
-  PARSE_ONCE(
-    p3, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_BIT_SHL_ASSIGN); });
-  p1->TokenData = "<<=";
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseTokenBitShrAssign()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(
-    p1, [this] { return ParseTokenRaw(lex::RawTokenType::TK_GREATER_THAN, lex::SppTokenType::TK_BIT_SHR_ASSIGN); });
-  const auto glue = _GlueScope(*this);
-  PARSE_ONCE(
-    p2, [this] { return ParseTokenRaw(lex::RawTokenType::TK_GREATER_THAN, lex::SppTokenType::TK_BIT_SHR_ASSIGN); });
-  PARSE_ONCE(
-    p3, [this] { return ParseTokenRaw(lex::RawTokenType::TK_EQUALS_TO, lex::SppTokenType::TK_BIT_SHR_ASSIGN); });
-  p1->TokenData = ">>=";
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::TK_GE);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordCls()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_CLS, lex::SppTokenType::KW_CLS); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_CLS);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordFun()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_FUN, lex::SppTokenType::KW_FUN); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_FUN);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordCor()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_COR, lex::SppTokenType::KW_COR); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_COR);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordSup()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_SUP, lex::SppTokenType::KW_SUP); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_SUP);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordExt()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_EXT, lex::SppTokenType::KW_EXT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_EXT);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordMut()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_MUT, lex::SppTokenType::KW_MUT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_MUT);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordUse()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_USE, lex::SppTokenType::KW_USE); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_USE);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordCmp()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_CMP, lex::SppTokenType::KW_CMP); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_CMP);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordLet()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_LET, lex::SppTokenType::KW_LET); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_LET);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordType()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_TYPE, lex::SppTokenType::KW_TYPE); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_TYPE);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordSelf()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_SELF, lex::SppTokenType::KW_SELF); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_SELF);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordCase()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_CASE, lex::SppTokenType::KW_CASE); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_CASE);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordOf()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_OF, lex::SppTokenType::KW_OF); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_OF);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordLoop()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_LOOP, lex::SppTokenType::KW_LOOP); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_LOOP);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordIn()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_IN, lex::SppTokenType::KW_IN); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_IN);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordTo()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_TO, lex::SppTokenType::KW_TO); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_TO);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordElse()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_ELSE, lex::SppTokenType::KW_ELSE); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_ELSE);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordGen()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_GEN, lex::SppTokenType::KW_GEN); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_GEN);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordWith()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_WITH, lex::SppTokenType::KW_WITH); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_WITH);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordRet()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_RET, lex::SppTokenType::KW_RET); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_RET);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordExit()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_EXIT, lex::SppTokenType::KW_EXIT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_EXIT);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordSkip()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_SKIP, lex::SppTokenType::KW_SKIP); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_SKIP);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordIs()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_IS, lex::SppTokenType::KW_IS); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_IS);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordAs()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_AS, lex::SppTokenType::KW_AS); });
-  return FORWARD_AST(p1);
-}
-
-auto spp::parse::ParserSpp::ParseKeywordOr()
-  -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_OR, lex::SppTokenType::KW_OR); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_AS);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordAnd()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_AND, lex::SppTokenType::KW_AND); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_AND);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordNot()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_NOT, lex::SppTokenType::KW_NOT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_NOT);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordAsync()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_ASYNC, lex::SppTokenType::KW_ASYNC); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_ASYNC);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordTrue()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_TRUE, lex::SppTokenType::KW_TRUE); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_TRUE);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordFalse()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_FALSE, lex::SppTokenType::KW_FALSE); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_FALSE);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordAwait()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_AWAIT, lex::SppTokenType::KW_AWAIT); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_AWAIT);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordRes()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_RES, lex::SppTokenType::KW_RES); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_RES);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordCaps()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_CAPS, lex::SppTokenType::KW_CAPS); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_CAPS);
 }
 
 auto spp::parse::ParserSpp::ParseKeywordDyn()
   -> Unique<TokenAst> {
-  PARSE_ONCE(p1, [this] { return ParseTokenRaw(lex::RawTokenType::KW_DYN, lex::SppTokenType::KW_DYN); });
-  return FORWARD_AST(p1);
+  return ParseTokenRaw(lex::SppTokenType::KW_DYN);
 }
 
-auto spp::parse::ParserSpp::ParseTokenRaw(const lex::RawTokenType tok, lex::SppTokenType mapped_tok)
+auto spp::parse::ParserSpp::ParseTokenRaw(const lex::SppTokenType kind)
   -> Unique<TokenAst> {
-  if (_Pos > _Tokens.size()) {
-    return nullptr;
-  }
-
-  // The whitespace before the token: spaces before a line feed, line feeds before a space, both before anything
-  // else; none when glued to the token before.
-  if (not _Glued) {
-    _Pos = tok == lex::RawTokenType::TK_LINE_FEED ? _NextNonSpace[_Pos]
-      : tok == lex::RawTokenType::TK_SPACE ? _NextNonLineFeed[_Pos]
-      : _NextNonBlank[_Pos];
-  }
-
-  if (tok == lex::RawTokenType::SP_NO_TOK) {
-    return _CreateAst<TokenAst>(
-      _ErrorFormatter->PositionOf(_Pos),
-      mapped_tok, Str());
-  }
-
-  if (_Tokens[_Pos].Type != tok) {
-    using namespace std::string_literals;
-    // Short of the furthest failure, nothing is recorded; the message is built only for a new furthest one.
-    if (_Pos < _ErrorBuilder->Pos) { return nullptr; }
-    if (_ErrorBuilder->Pos == _Pos) {
-      _ErrorBuilder->Tokens.set(static_cast<std::size_t>(mapped_tok));
-      return nullptr;
-    }
-
-    // Naming the token only when it is one the author wrote. Past
-    // the end of their file sits the appended prelude, and reporting
-    // "got 'use'" against a "use" the compiler put there reads as a
-    // complaint about their code.
-    const auto got = _ErrorFormatter != nullptr and _ErrorFormatter->IsPastUserSource(
-      _ErrorFormatter->PositionOf(_Pos))
-      ? "the end of the file"s
-      : "'"s + _Tokens[_Pos].Data + "'";
-
-    if (_StoreError(_Pos, "Expected £, got "s + got)) {
-      _ErrorBuilder->Tokens.set(static_cast<std::size_t>(mapped_tok));
-      return nullptr;
-    }
-
-    return nullptr;
-  }
-
-  const auto pos = _Pos;
-  ++_Pos;
-  return _CreateAst<TokenAst>(
-    _ErrorFormatter->PositionOf(pos),
-    mapped_tok, Str(_Tokens[pos].Data));
+  return ParseTokenRaw(kind, kind);
 }
 
-auto spp::parse::ParserSpp::_StoreError(
-  const std::size_t pos,
-  Str &&err_str) const
-  -> bool {
-  if (pos > _ErrorBuilder->Pos) {
-    _ErrorBuilder->WithArgs(std::move(err_str));
-    _ErrorBuilder->Tokens.reset();
-    _ErrorBuilder->Pos = pos;
-    return true;
+auto spp::parse::ParserSpp::ParseTokenRaw(const lex::SppTokenType kind, const lex::SppTokenType as)
+  -> Unique<TokenAst> {
+  if (_Tokens[_Pos].Type != kind) {
+    _StoreExpected(as);
+    return nullptr;
   }
-  return false;
+  const auto pos = _Pos++;
+  return _CreateAst<TokenAst>(_PositionOf(pos), as, Str(_TextOf(pos)));
+}
+
+auto spp::parse::ParserSpp::_StoreExpected(const lex::SppTokenType kind) const
+  -> void {
+  // Short of the furthest failure, nothing is recorded; the message is built only for a new furthest one.
+  if (_Pos < _ErrorBuilder->Pos) { return; }
+  if (_Pos > _ErrorBuilder->Pos) {
+    _ErrorBuilder->WithArgs(_UnexpectedMessage());
+    _ErrorBuilder->Tokens.reset();
+    _ErrorBuilder->Pos = _Pos;
+  }
+  _ErrorBuilder->Tokens.set(static_cast<std::size_t>(kind));
+}
+
+auto spp::parse::ParserSpp::_UnexpectedMessage() const
+  -> Str {
+  using namespace std::string_literals;
+  const auto text = _TextOf(_Pos);
+  switch (_Tokens[_Pos].Type) {
+    case lex::SppTokenType::SP_EOF: return "Expected £, got the end of the file";
+    case lex::SppTokenType::SP_UNCLOSED:
+      return "This "s + (text == "\"" ? "string" : "character literal") + " is never closed";
+    default: break;
+  }
+
+  // A string over several lines is named by its first.
+  const auto line_end = text.find('\n');
+  return "Expected £, got '" + Str(text.substr(0, line_end)) + (line_end != StrView::npos ? ".." : "") + "'";
 }
 
 auto spp::parse::ParserSpp::_StoreSpecificError(
@@ -3125,11 +2544,7 @@ auto spp::parse::ParserSpp::_Memoised(
 
 auto spp::parse::ParserSpp::_LineFeedAhead() const
   -> bool {
-  auto pos = _Pos;
-  while (pos < _TokensLen and _Tokens[pos].Type == lex::RawTokenType::TK_SPACE) {
-    ++pos;
-  }
-  return pos < _TokensLen and _Tokens[pos].Type == lex::RawTokenType::TK_LINE_FEED;
+  return _Tokens[_Pos].AfterNewline;
 }
 
 SPP_MOD_END

@@ -32,13 +32,8 @@ auto spp::asts::TokenAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::TokenAst::PosEnd() const -> std::size_t {
-  // Keywords appear in the raw token stream as one multi-char raw token (e.g. "fun" is one
-  // token, not three 'f'/'u'/'n' tokens), so the exclusive end index is _Pos + 1.
-  // All other tokens use one raw token per source character, so data.length() gives the span.
-  const auto is_single_raw_token_keyword =
-    TokenType >= lex::SppTokenType::KW_CLS &&
-    TokenType <= lex::SppTokenType::KW_DYN;
-  return is_single_raw_token_keyword ? _Pos + 1 : _Pos + TokenData.length();
+  // The token's text is what is written.
+  return _Pos + TokenData.length();
 }
 
 auto spp::asts::TokenAst::Clone() const -> Unique<Ast> {

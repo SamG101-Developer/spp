@@ -98,7 +98,7 @@ namespace spp::analyse::scopes {
   /// stamp names nothing bound there.
   static auto FindByStamp(Scope const &scope, TypeAst const &type) -> TypeSymbol*;
 
-  /// Whether a node sits in the prelude appended behind its file, rather than in what the author wrote.
+  /// Whether a node is one of the prelude's, rather than one the author wrote.
   static auto IsFromPrelude(Ast const &ast) -> bool;
 
   /// Every symbol in one of "scope"'s tables ("table"), then its ancestors' unless "exclusive", and with
@@ -110,8 +110,8 @@ namespace spp::analyse::scopes {
     -> Vec<Symbol*>;
 
   /// Raise "sym" as a duplicate of "existing" ("what" names the kind) unless "allowed" (a function's mock, met
-  /// once per block declaring it; a declaration shadowing an import). The prelude is appended behind the author's
-  /// code, so a name it imports is reported through the author's side alone.
+  /// once per block declaring it; a declaration shadowing an import). The author did not write the
+  /// prelude, so a name it imports is reported through the author's side alone.
   template <typename Symbol>
   static auto RaiseIfDuplicate(
     Symbol const &existing, Symbol const &sym, const bool allowed, const StrView what)
@@ -186,11 +186,10 @@ auto spp::analyse::scopes::FindByStamp(Scope const &scope, TypeAst const &type) 
 /// [CHECKED]
 auto spp::analyse::scopes::IsFromPrelude(
   Ast const &ast) -> bool {
-  // The prelude is appended behind the author's code, so a
-  // position past what they wrote is one of its nodes. Read in
-  // the ast's own file.
+  // The prelude is a file of its own, which its nodes' copies in
+  // each module still have the positions of.
   const auto formatter = ErrorFormatter::Owning(ast);
-  return formatter != nullptr and formatter->IsPastUserSource(ast.PosStart());
+  return formatter != nullptr and formatter->IsPrelude();
 }
 
 template <typename Symbol, typename Table>

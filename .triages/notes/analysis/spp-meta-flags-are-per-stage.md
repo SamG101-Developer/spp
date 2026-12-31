@@ -17,10 +17,10 @@ Seen 2026-09-09 adding the `await` keyword: it needs `IgnoreAccessModifierViolat
 is checked in `mem_utils::ValidateSymbolMemory` during memory analysis. Setting the second one in analysis alone does
 nothing at all, silently.
 
-Adding a keyword touches more than it looks like: the `RawTokenType` **and** `SppTokenType` enums plus
+Adding a keyword touches more than it looks like: the `SppTokenType` enum plus
 `TokToString`, a parse rule and its alternation entry, the ast, `ast_kind.ixx` (forward declaration, enumerator
 placed so it stays inside its parent's `AstKindRange`), and `_all.ixx`. The **lexer needs no change** - it builds its
-keyword table from the `RawTokenType` enumerator names via `magic_enum`, lowercasing whatever follows `KW_`.
+keyword table from the `KW_` kinds of the enum (`magic_enum`) and their spellings in `TokToString`.
 
 And reserving a word breaks every existing identifier of that name. The convention already in the tree is a trailing
 underscore: `sppc::async_` was named that because `async` is a keyword, and `sppc::await` had to become

@@ -53,11 +53,10 @@
         return nullptr;              \
     }
 
-#define PARSE_NEGATE(invalid)                \
-    if (_Pos < _TokensLen) {                 \
-        if (_Tokens[_Pos].Type == invalid) { \
-            return nullptr;                  \
-        }                                    \
+// Fail if the next token is "invalid", with nothing between it and the last.
+#define PARSE_NEGATE(invalid)                                              \
+    if (_Tokens[_Pos].Type == invalid and not _Tokens[_Pos].AfterBlank) { \
+        return nullptr;                                                    \
     }
 
 // Apply m(d, x) to each x in the variadic list; 256 rescans, so up to 256 elements.
@@ -93,6 +92,3 @@
 
 #define FORWARD_AST(ast) \
     ast
-
-#define INJECT_CODE(code, method) \
-    spp::parse::ParserSpp(spp::lex::Lexer((code)).Lex()).method()

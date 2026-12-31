@@ -3,7 +3,6 @@
 import spp.analyse.utils.operator_desugaring;
 import spp.asts._all;
 import spp.asts.utils.ast_utils;
-import spp.lex.lexer;
 import spp.lex.tokens;
 import spp.parse.parser_spp;
 
@@ -13,7 +12,7 @@ import spp.parse.parser_spp;
 
 namespace {
   auto ParseParam(spp::Str const &code) -> spp::Unique<spp::asts::GenericParameterAst> {
-    auto parser = spp::parse::ParserSpp(spp::lex::Lexer(code).Lex());
+    auto parser = spp::parse::ParserSpp(code);
     auto ast = parser.ParseGenericParameter();
     EXPECT_NE(ast, nullptr) << "\"" << code << "\" did not parse";
     return ast;
@@ -112,7 +111,7 @@ TEST(TestGenericParameterCompConstraint, test_clone_keeps_constraint) {
 
 // A use site's required copy of an optional parameter still carries its constraint.
 TEST(TestGenericParameterCompConstraint, test_optional_to_required_keeps_constraint) {
-  auto parser = spp::parse::ParserSpp(spp::lex::Lexer("[cmp n: USize and n > 0_uz = 1_uz]").Lex());
+  auto parser = spp::parse::ParserSpp("[cmp n: USize and n > 0_uz = 1_uz]");
   const auto group = parser.ParseGenericParameterGroup();
   ASSERT_NE(group, nullptr);
   const auto required = group->OptionalToRequired();
@@ -123,7 +122,7 @@ TEST(TestGenericParameterCompConstraint, test_optional_to_required_keeps_constra
 
 // Each parameter's constraint ends at the "," before the next parameter.
 TEST(TestGenericParameterCompConstraint, test_group_of_constrained_parameters) {
-  auto parser = spp::parse::ParserSpp(spp::lex::Lexer("[cmp a: U32 and a > b, cmp b: U32 and b > 0_u32, T]").Lex());
+  auto parser = spp::parse::ParserSpp("[cmp a: U32 and a > b, cmp b: U32 and b > 0_u32, T]");
   const auto group = parser.ParseGenericParameterGroup();
   ASSERT_NE(group, nullptr);
   ASSERT_EQ(group->Params.size(), 3uz);

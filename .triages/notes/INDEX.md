@@ -57,7 +57,7 @@ Paths are relative to this folder. Read a note before relying on its one-line su
 - [Generated value-in-type tests](build/generated-value-type-tests.md) — check-value-types.sh: each way to write a comp value x place x use does what the literal does; open bugs in KNOWN
 - [Test group bugs](build/spp-test-group-filter-bugs.md) — novel !test group segfaults; --group filter misbehaves
 - [s++ test writing idioms](build/spp-test-writing-idioms.md) — destructure-only patterns, literal-only unary minus; benchmark idioms (Arr type, closures, black_box, formatted println)
-- [Syntax rewrites from a parser dump](build/syntax-rewrites-from-a-parser-dump.md) — temp registry + dtor erase, gtest dumps offsets; lexer's leading \n; snippets in raw strings, heredocs, sh quotes
+- [Syntax rewrites from a parser dump](build/syntax-rewrites-from-a-parser-dump.md) — temp registry + dtor erase, gtest dumps byte offsets; snippets in raw strings, heredocs, sh quotes
 - [Parser error differential](build/parser-error-differential.md) — gtests check only that a syntax error throws; diff two binaries' errors over mutated gtest snippets
 - [Stale module objects](build/cmake-stale-module-objects.md) — a changed .cpp may not rebuild; touch it; a deleted .ixx needs a reconfigure; ninja dyndep assertion fix
 - [Split macro headers](build/split-macro-headers.md) — macros.hpp edit = 11 min rebuild; use narrow headers

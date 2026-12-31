@@ -25,6 +25,10 @@ SPP_EXP_CLS struct spp::asts::ModuleImplementationAst final : Ast {
 
   ~ModuleImplementationAst() override;
 
+  /// Add the prelude's "use" statements behind the author's members. The module
+  /// still starts and ends where the author's do, as these are of another file.
+  auto AppendPrelude(Vec<Unique<Ast>> &&lines) -> void;
+
   auto PreProcess(Opt<Ast&> ctx) -> void override;
 
   auto DeclareNames(ScopeManager &sm, CompilerMetaData &) -> void override;
@@ -36,4 +40,9 @@ SPP_EXP_CLS struct spp::asts::ModuleImplementationAst final : Ast {
   auto PreCodeGen(ScopeManager &sm, CompilerMetaData &meta, codegen::LlvmCtx &ctx) -> llvm::Value* override;
 
   auto CodeGen(ScopeManager &, CompilerMetaData &, codegen::LlvmCtx &) -> llvm::Value* override;
+
+private:
+  /// Where the author's members start and end, once the prelude's are behind
+  /// them.
+  Opt<Pair<std::size_t, std::size_t>> _Written;
 };

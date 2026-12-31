@@ -48,7 +48,7 @@ SPP_EXP_CLS struct spp::asts::TypeIdentifierAst final : TypeAst {
 
   /// Create a TypeIdentifierAst from a raw string. No parsing
   /// is done, so generics cannot be included in the string;
-  /// use "ParserSpp" with the "INJECT_CODE" macro for that.
+  /// use "ParserSpp(code)" for that.
   static auto FromString(Str const &identifier) -> Shared<TypeIdentifierAst>;
 
   explicit TypeIdentifierAst(

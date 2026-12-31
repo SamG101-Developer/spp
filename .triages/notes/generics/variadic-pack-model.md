@@ -65,7 +65,7 @@ to a tuple, and a tuple or a variant is just a class over a pack (`cls Tup[..Ite
   pack bound to a list counts as bound), `DeclareHiddenPack`, `PackElementName`, `FnVariadicParamName`;
   `TupleLiteralAst::ElementTypes` (what a tuple of some values holds, a spread of an open tuple as its elements).
 
-**Parser rule.** A closure's expression body must start on its parameter list's line (`_LineFeedAhead`, like a call's
+**Parser rule.** A closure's expression body must start on its parameter list's line (`AfterNewline` of its first token, like a call's
 `(`). Before this, `let t = ()` followed by a statement on the next line parsed as the closure `() <statement>`.
 
 **Why:** a pack bound to a tuple made `Tup`'s own pack recursive (`Tup[Items=Tup[...]]`), so tuples were special-cased

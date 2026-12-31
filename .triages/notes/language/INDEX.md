@@ -1,4 +1,4 @@
-- [Multi-character tokens are glued](multi-character-tokens-are-glued.md) — "::", "->", "<<=", number parts written together; _GlueScope makes ParseTokenRaw skip no whitespace
+- [Multi-character tokens are glued](multi-character-tokens-are-glued.md) — whole tokens, longest match, one enum; what the parser still joins (floats, b"x", suffixes); ret/exit end at a line break
 - [Parser memoises expressions](parser-memoises-expressions.md) — ParseExpression/ParseTypeExpression replay per position (else ~3.5x per nesting level); recurse through them; key on new state
 - [Affine ownership](affine-ownership.md) — move at most once; compiler drops at each lifetime end; drop-point table; no drop flags
 - [Drop needs forced instantiation](drop-needs-forced-instantiation.md) — every synthesised drop calls EnsureDropInstantiated; a miss drops field by field (Vec loses its elements)

@@ -1,7 +1,7 @@
 ---
 name: spp-test-writing-idioms
 description: "Syntax that costs a rebuild each time it is guessed wrong when writing s++ tests or benchmarks"
-updated: 2026-12-01
+updated: 2026-12-31
 ---
 
 Collected while writing std unit tests — each of these was found by a failed build, so check here first.
@@ -59,10 +59,5 @@ Found writing the differential programs (`tests/differential`, 2026-11-13):
 - **A shift distance is always `U32`**, for signed and unsigned operands alike.
 - **A class of `Copy` fields still moves** until `sup C ext std::copy::Copy { }`, and then cannot superimpose `Drop` (E131).
 - **`v[i]` of a `Vec[Str]` is already a borrow**: pass `words[k]` to a `&StrView` parameter; `&words[k]@` is E70.
-
-**C++ unit tests that lex:** call `lexer.Lex()` before `lexer.PreludeTokenIndex()`, in separate statements, never
-both as arguments of one call (`ForFile(lexer.Lex(), path, lexer.PreludeTokenIndex())`): C++ does not fix the order
-arguments are evaluated in, and GCC reads the index first, before lexing has set it, so the prelude reads as the
-author's code (2026-11-11, `test_msc_source_positions.cpp`, `test_msc_error_files.cpp`).
 
 Related: [[affine-ownership]], [[build-workflow]], [[add-tests-even-if-failing]].

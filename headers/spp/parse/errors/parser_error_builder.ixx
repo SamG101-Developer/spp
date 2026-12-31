@@ -30,9 +30,9 @@ namespace spp::parse::errors {
       case lex::SppTokenType::LX_IDENTIFIER: return "an identifier";
       case lex::SppTokenType::LX_NUMBER: return "a number";
       case lex::SppTokenType::LX_STRING: return "a string";
-      case lex::SppTokenType::LX_CHAR: return "a character";
-      case lex::SppTokenType::LX_CHARACTER: return "a character";
-      case lex::SppTokenType::LX_DIGIT: return "a digit";
+      case lex::SppTokenType::LX_CHAR: return "a character literal";
+      case lex::SppTokenType::LX_TYPE_IDENTIFIER: return "a type name";
+      case lex::SppTokenType::TK_NEWLINE: return "a new line";
       default: {
         auto const spelling = lex::TokToString(token);
         return spelling.empty() ? Str() : "'" + spelling + "'";
@@ -46,7 +46,11 @@ namespace spp::parse::errors {
 /// error message.
 SPP_EXP_CLS template <typename T>
 struct spp::parse::errors::SyntacticErrorBuilder final : utils::errors::AbstractErrorBuilder<T> {
-  std::size_t Pos = 0;
+  /// The index of the token the parser got furthest to (none before it fails
+  /// at one), and before "Raise", where that token is in the source.
+  Opt<std::size_t> Pos;
+  std::size_t Offset = 0;
+  std::size_t Length = 0;
 
   /// The token kinds expected at "Pos", by value: set on every failed token, read once if the parse fails.
   std::bitset<magic_enum::enum_count<lex::SppTokenType>()> Tokens;
@@ -94,13 +98,11 @@ struct spp::parse::errors::SyntacticErrorBuilder final : utils::errors::Abstract
     // the abstract builder.
     this->_ErrObj->Message = err_msg;
 
-    // "Pos" is the parser's token index; the formatter reads
-    // the position a token of its file has.
-    const auto position = this->_ErrFormatters[0]->PositionOf(Pos);
-    this->_ErrObj->Span = this->_ErrFormatters[0]->SpanOfRawPos(position, 1);
+    const auto position = this->_ErrFormatters[0]->PositionOf(Offset);
+    this->_ErrObj->Span = this->_ErrFormatters[0]->SpanOfRawPos(position, Length);
     this->_ErrObj->Messages = {
       this->_ErrFormatters[0]->SyntaxErrorRawPos(
-        position, 1, std::move(err_msg), "Syntax error")
+        position, Length, std::move(err_msg), "Syntax error")
     };
     utils::errors::AbstractErrorBuilder<T>::Raise();
   }

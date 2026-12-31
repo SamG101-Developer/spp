@@ -101,8 +101,8 @@ TEST(TestErrorMessages, test_reimporting_a_prelude_name_points_at_the_authors_im
   EXPECT_EQ(text.find("First "), std::string::npos) << text;
 }
 
-// A file that ends early (an unclosed "{") runs the parser on into the prelude appended behind it: the syntax error is
-// at the end of the file, not in the prelude (which would blame a compiler and std that do not match).
+// A file that ends early (an unclosed "{") is reported at the end of the file, not in the prelude (which would blame a
+// compiler and std that do not match).
 
 TEST(TestErrorMessages, test_an_unclosed_brace_is_reported_at_the_end_of_the_file) {
   auto text = spp::Str();

@@ -3,8 +3,7 @@ module;
 
 module spp.utils.error_formatter;
 import spp.asts.ast;
-import spp.lex.tokens;
-import spp.utils.ice;
+import spp.utils.strings;
 import colex;
 import genex;
 import std;
@@ -13,9 +12,10 @@ MSVC_DEVCOM_11179619_IMPL_UNIT_USING_DECL
 use_alias(spp::asts, Ast);
 
 namespace spp::utils::errors {
-  /// How far apart two files' positions start: more tokens than
-  /// any file has, so ranges never overlap.
-  static constexpr auto kFilePositionStride = 1uz << 24;
+  /// The positions below this are no file's. Code the compiler
+  /// parses for itself counts its own from 0, so they must not
+  /// land in a file.
+  static constexpr auto kFirstFilePosition = 1uz << 24;
 
   /// How many UTF-16 code units a run of UTF-8 encodes to: one for
   /// everything inside the basic multilingual plane, and two for
@@ -24,7 +24,7 @@ namespace spp::utils::errors {
   static auto Utf16Length(const StrView text) -> std::size_t;
 
   /// The formatters that own positions, in the order they were
-  /// made; each removes itself when it goes.
+  /// made, so by "_Base"; each removes itself when it goes.
   static auto Registered() -> Vec<ErrorFormatter*>&;
 
   /// The base the next file's formatter is given. Never reused,
@@ -48,20 +48,18 @@ auto spp::utils::errors::Registered() -> Vec<ErrorFormatter*>& {
 }
 
 auto spp::utils::errors::NextBase() -> std::size_t& {
-  static auto next = kFilePositionStride;
+  static auto next = kFirstFilePosition;
   return next;
 }
 
 SPP_MOD_BEGIN
 spp::utils::errors::ErrorFormatter::ErrorFormatter(
-  Vec<lex::RawToken> tokens, Str file_path, const std::size_t prelude_token_index) :
-  _Tokens(std::move(tokens)),
-  _FilePath(std::move(file_path)),
-  _PreludeTokenIndex(prelude_token_index) {
-  // The lexer starts every file with a newline (token 0), so the
-  // author's first line starts at token 1.
-  for (auto i = 0uz; i < _Tokens.size(); ++i) {
-    if (_Tokens[i].Data.size() == 1 and _Tokens[i].Data[0] == '\n') { _LineStarts.emplace_back(i + 1); }
+  Str source, Str file_path) :
+  _Source(std::move(source)),
+  _FilePath(std::move(file_path)) {
+  _LineStarts.emplace_back(0);
+  for (auto i = 0uz; i < _Source.length(); ++i) {
+    if (_Source[i] == '\n') { _LineStarts.emplace_back(i + 1); }
   }
 }
 
@@ -70,29 +68,40 @@ spp::utils::errors::ErrorFormatter::~ErrorFormatter() {
 }
 
 auto spp::utils::errors::ErrorFormatter::ForFile(
-  Vec<lex::RawToken> tokens, Str file_path,
-  const std::size_t prelude_token_index) -> Unique<ErrorFormatter> {
+  Str source, Str file_path) -> Unique<ErrorFormatter> {
   // Take the next range, and register the formatter as owning
   // it. This provides unique indexes per formatter.
-  SPP_ASSERT(tokens.size() < kFilePositionStride);
   auto formatter = MakeUnique<ErrorFormatter>(
-    std::move(tokens), std::move(file_path), prelude_token_index);
+    std::move(source), std::move(file_path));
 
   // Increment the base and assign the formatter into the
   // "registered" list.
-  formatter->_Base = std::exchange(NextBase(), NextBase() + kFilePositionStride);
+  // One more than its length, as the end of a file is a position
+  // of it too.
+  formatter->_Base = std::exchange(NextBase(), NextBase() + formatter->_Source.length() + 1);
   Registered().emplace_back(formatter.get());
+  return formatter;
+}
+
+auto spp::utils::errors::ErrorFormatter::ForPrelude(
+  Str source, Str file_path) -> Unique<ErrorFormatter> {
+  auto formatter = ForFile(std::move(source), std::move(file_path));
+  formatter->_IsPrelude = true;
   return formatter;
 }
 
 auto spp::utils::errors::ErrorFormatter::Owning(
   const std::size_t position) -> ErrorFormatter* {
-  // Extract a formatter from the "registered" list by the
-  // position.
-  for (const auto formatter : Registered()) {
-    if (formatter->_TokenIndexOf(position).has_value()) { return formatter; }
-  }
-  return nullptr;
+  // The last formatter starting at or before the position is the
+  // only one that can hold it. It may not: a file between two
+  // others can be gone.
+  auto const &files = Registered();
+  const auto after = std::upper_bound(
+    files.begin(), files.end(), position,
+    [](const std::size_t at, ErrorFormatter const *file) { return at < file->_Base; });
+  if (after == files.begin()) { return nullptr; }
+  const auto file = *std::prev(after);
+  return file->_OffsetOf(position).has_value() ? file : nullptr;
 }
 
 auto spp::utils::errors::ErrorFormatter::Owning(
@@ -110,31 +119,50 @@ auto spp::utils::errors::ErrorFormatter::WithoutSource(
 }
 
 auto spp::utils::errors::ErrorFormatter::PositionOf(
-  const std::size_t token_index) const
+  const std::size_t offset) const
   -> std::size_t {
-  return _Base + token_index;
+  return _Base + offset;
 }
 
-auto spp::utils::errors::ErrorFormatter::_TokenIndexOf(
+auto spp::utils::errors::ErrorFormatter::Source() const -> StrView {
+  return _Source;
+}
+
+auto spp::utils::errors::ErrorFormatter::_OffsetOf(
   const std::size_t position) const
   -> Opt<std::size_t> {
-  if (position < _Base or position - _Base >= _Tokens.size()) { return Nullopt; }
+  if (position < _Base or position - _Base > _Source.length()) { return Nullopt; }
   return position - _Base;
 }
 
-auto spp::utils::errors::ErrorFormatter::_UserTokenIndexOf(
-  const std::size_t position) const
-  -> Opt<std::size_t> {
-  const auto index = _TokenIndexOf(position);
-  if (not index.has_value() or *index == 0 or *index >= _PreludeTokenIndex) { return Nullopt; }
-  return index;
+auto spp::utils::errors::ErrorFormatter::_UnderlineLength(
+  const std::size_t offset, const std::size_t size, const std::size_t line_end) const
+  -> std::size_t {
+  constexpr auto longest = 1000uz;
+  const auto text = StrView(_Source).substr(offset, std::min(size, line_end - std::min(offset, line_end)));
+  if (size > longest) {
+    auto word = 0uz;
+    while (word < text.length() and strings::IsAlNum(text[word])) { ++word; }
+    return word;
+  }
+
+  // An ast starts outside any quotes, so a "#" outside those that
+  // open after it starts a comment.
+  auto end = 0uz;
+  auto quote = '\0';
+  for (; end < text.length() and (quote != '\0' or text[end] != '#'); ++end) {
+    if (quote != '\0') { quote = text[end] == quote ? '\0' : quote; }
+    else if (text[end] == '"' or text[end] == '\'') { quote = text[end]; }
+  }
+  while (end > 0 and (text[end - 1] == ' ' or text[end - 1] == '\r')) { --end; }
+  return end;
 }
 
 auto spp::utils::errors::ErrorFormatter::_LineOf(
-  const std::size_t index) const
+  const std::size_t offset) const
   -> std::size_t {
-  // How many lines start at or before the token.
-  return static_cast<std::size_t>(genex::upper_bound(_LineStarts, index) - _LineStarts.begin());
+  // How many lines start at or before the byte.
+  return static_cast<std::size_t>(genex::upper_bound(_LineStarts, offset) - _LineStarts.begin());
 }
 
 auto spp::utils::errors::ErrorFormatter::_LineBounds(
@@ -142,31 +170,26 @@ auto spp::utils::errors::ErrorFormatter::_LineBounds(
   -> Pair<std::size_t, std::size_t> {
   // The next line's start is just past this line's newline.
   const auto first = _LineStarts[line - 1];
-  const auto last = line < _LineStarts.size() ? _LineStarts[line] - 1 : _Tokens.size();
+  const auto last = line < _LineStarts.size() ? _LineStarts[line] - 1 : _Source.length();
   return {first, last};
-}
-
-auto spp::utils::errors::ErrorFormatter::_ByteLength(
-  const std::size_t first, const std::size_t last) const
-  -> std::size_t {
-  auto bytes = 0uz;
-  for (auto i = first; i < last; ++i) { bytes += _Tokens[i].Data.length(); }
-  return bytes;
 }
 
 auto spp::utils::errors::ErrorFormatter::LineColOf(
   const std::size_t position) const
   -> Opt<LineCol> {
-  const auto index = _UserTokenIndexOf(position);
-  if (not index.has_value()) { return Nullopt; }
-  const auto line = _LineOf(*index);
-  return LineCol{.Line = line, .Column = 1 + _ByteLength(_LineBounds(line).first, *index)};
+  const auto offset = _OffsetOf(position);
+  if (_IsPrelude or not offset.has_value()) { return Nullopt; }
+  const auto line = _LineOf(*offset);
+  return LineCol{.Line = line, .Column = 1 + *offset - _LineBounds(line).first};
 }
 
-auto spp::utils::errors::ErrorFormatter::IsPastUserSource(
+auto spp::utils::errors::ErrorFormatter::IsPrelude() const -> bool {
+  return _IsPrelude;
+}
+
+auto spp::utils::errors::ErrorFormatter::IsEndOfFile(
   const std::size_t position) const -> bool {
-  const auto index = _TokenIndexOf(position);
-  return index.has_value() and *index >= _PreludeTokenIndex;
+  return _OffsetOf(position) == _Source.length();
 }
 
 auto spp::utils::errors::ErrorFormatter::ErrorRawPos(
@@ -187,7 +210,7 @@ auto spp::utils::errors::ErrorFormatter::SyntaxErrorRawPos(
   Str &&tag_message)
   -> Str {
   using namespace std::string_literals;
-  if (not IsPastUserSource(ast_start_pos)) {
+  if (not IsEndOfFile(ast_start_pos)) {
     return ErrorRawPos(ast_start_pos, ast_size, std::move(message), std::move(tag_message));
   }
   const auto quote = _Quote{
@@ -256,21 +279,16 @@ auto spp::utils::errors::ErrorFormatter::SpanOfRawPos(
   // A position with no place in the author's source has no line
   // or column to report, only the file it was reached from.
   const auto loc = _LocateRawPos(ast_start_pos, ast_size);
-  if (loc.Generated) { return SourceSpan{.File = _FilePath}; }
+  if (loc.Generated or _IsPrelude) { return SourceSpan{.File = _FilePath}; }
 
-  // The quote counts bytes; an editor counts UTF-16 code units,
-  // so the prefix and the underlined part are each measured
-  // again in those.
-  const auto offset = std::min(loc.ByteOffset, loc.LineText.length());
-  const auto span = std::min(loc.ByteSpan, loc.LineText.length() - offset);
-  const auto line = loc.Line > 0 ? loc.Line - 1 : 0;
-  const auto start_col = Utf16Length(StrView(loc.LineText).substr(0, offset));
+  // An editor's lines are zero-based.
+  const auto line = loc.Line - 1;
   return SourceSpan{
     .File = _FilePath,
     .StartLine = line,
-    .StartCol = start_col,
+    .StartCol = loc.StartCol,
     .EndLine = line,
-    .EndCol = start_col + Utf16Length(StrView(loc.LineText).substr(offset, span)),
+    .EndCol = loc.StartCol + loc.Cols,
     .Generated = false
   };
 }
@@ -288,7 +306,7 @@ auto spp::utils::errors::ErrorFormatter::SpanAcross(
   const std::size_t start_pos,
   const std::size_t end_pos) const
   -> SourceSpan {
-  // Span from the start position 1 token forward. If this is
+  // Span from the start position 1 byte forward. If this is
   // compiler generated code (pos 0 effectively), then return
   // an empty span.
   const auto start = SpanOfRawPos(start_pos, 1);
@@ -314,57 +332,42 @@ auto spp::utils::errors::ErrorFormatter::SpanAcross(
 
 auto spp::utils::errors::ErrorFormatter::SpanOfWholeFile() const
   -> SourceSpan {
-  // Every line the author wrote, to the one after their last
-  // newline: the prelude appended behind them is not part of the
-  // file anyone is looking at. Lines are zero-based here.
-  const auto user_end = std::min(_PreludeTokenIndex, _Tokens.size());
-  const auto lines = static_cast<std::size_t>(
-    genex::upper_bound(_LineStarts, user_end) - _LineStarts.begin());
-  return SourceSpan{.File = _FilePath, .EndLine = lines > 0 ? lines - 1 : 0, .Generated = false};
+  // Every line, to the one after the last newline. Lines are
+  // zero-based here.
+  return SourceSpan{.File = _FilePath, .EndLine = _LineStarts.size() - 1, .Generated = false};
 }
 
 auto spp::utils::errors::ErrorFormatter::_LocateRawPos(
-  std::size_t ast_start_pos,
-  std::size_t ast_size) const
+  const std::size_t ast_start_pos,
+  const std::size_t ast_size) const
   -> _RawLocation {
-  // A span of over 1000 tokens (a whole function or class) is
-  // quoted by its first token, so the report stays readable.
-  ast_size = ast_size > 1000 ? 1 : ast_size;
-
-  // Synthetic/generated ASTs have no real source position
-  // (token 0 is the lexer's prepended newline sentinel), and
-  // neither has anything past the end of what the author wrote,
-  // which is the prelude appended behind it: no line the user
-  // typed. A position that is not this file's (another file's
-  // ast, or code the compiler parsed for itself) has none here
-  // either. A prelude position still has its line quoted (the
-  // prelude's own "use"), with no line number.
-  const auto user_index = _UserTokenIndexOf(ast_start_pos);
-  const auto past_user = not user_index.has_value() and IsPastUserSource(ast_start_pos);
-  if (not user_index.has_value() and not past_user) {
+  // Synthetic/generated ASTs have no real source position, and a
+  // position that is not this file's (another file's ast, or code
+  // the compiler parsed for itself) has none here either. A
+  // prelude position still has its line quoted (the prelude's own
+  // "use"), with no line number.
+  const auto offset = _OffsetOf(ast_start_pos);
+  if (not offset.has_value()) {
     auto nowhere = _RawLocation();
     nowhere.Generated = true;
     return nowhere;
   }
-  const auto index = user_index.has_value() ? user_index : _TokenIndexOf(ast_start_pos);
 
-  // The line the token is on, quoted as its tokens' text, with
-  // the trailing spaces dropped. Its offset is the bytes before
-  // the token on that line, and the underlined part the bytes of
-  // the ast's tokens, clipped to the line and never empty.
-  const auto line = _LineOf(*index);
+  // The line it is on, as it is in the file, with the whitespace
+  // ending it dropped (a "\r" among it).
+  const auto source = StrView(_Source);
+  const auto line = _LineOf(*offset);
   const auto [first, last] = _LineBounds(line);
-  auto text = Str();
-  for (auto i = first; i < last; ++i) { text += _Tokens[i].Data; }
-  while (not text.empty() and text.back() == ' ') { text.pop_back(); }
+  auto text = source.substr(first, last - first);
+  while (text.ends_with(' ') or text.ends_with('\r')) { text.remove_suffix(1); }
 
+  // Something is always underlined, whatever the ast's length.
+  const auto underlined = source.substr(*offset, _UnderlineLength(*offset, ast_size, last));
   return {
-    .Generated = past_user,
-    .PastUserSource = past_user,
     .Line = line,
-    .LineText = std::move(text),
-    .ByteOffset = _ByteLength(first, *index),
-    .ByteSpan = std::max(1uz, _ByteLength(*index, std::min(*index + ast_size, last)))
+    .LineText = Str(text),
+    .StartCol = Utf16Length(source.substr(first, *offset - first)),
+    .Cols = std::max(1uz, Utf16Length(underlined))
   };
 }
 
@@ -376,7 +379,7 @@ auto spp::utils::errors::ErrorFormatter::_QuoteRawPos(
   using namespace std::literals;
 
   const auto loc = _LocateRawPos(ast_start_pos, ast_size);
-  if (loc.Generated and not loc.PastUserSource) {
+  if (loc.Generated) {
     return {
       .Location = "in generated code"_str,
       .LineNumber = ""_str,
@@ -388,22 +391,19 @@ auto spp::utils::errors::ErrorFormatter::_QuoteRawPos(
 
   // The caret row is drawn under the quoted text, one column in
   // from the gutter ("N | source" against "  |carets").
-  auto carets = Str(loc.ByteSpan, '^');
-  carets.insert(0, Str(loc.ByteOffset + 1, ' '));
+  auto carets = Str(loc.StartCol + 1, ' ') + Str(loc.Cols, '^');
   carets += (colex::fg_bright_white & colex::st_bold) + " <- "s + tag_message;
 
-  // A line of the prelude ("kPrelude", appended to every file)
+  // A line of the prelude ("kPrelude", copied into every module)
   // has no number, as no user wrote it: something in it std does
   // not have means this compiler and its std do not match.
-  // The suffix's column is one-based in UTF-16 code units, as an
-  // editor counts it.
-  const auto line_number = loc.PastUserSource ? Str() : std::to_string(loc.Line);
-  const auto column = 1 + Utf16Length(StrView(loc.LineText).substr(0, std::min(loc.ByteOffset, loc.LineText.length())));
+  // The suffix's column is one-based.
+  const auto line_number = _IsPrelude ? Str() : std::to_string(loc.Line);
   return {
-    .Location = loc.PastUserSource
+    .Location = _IsPrelude
       ? "in the prelude every file imports (this compiler and its std do not match)"_str
       : "on line "s + line_number,
-    .PathSuffix = loc.PastUserSource ? Str() : ":"s + line_number + ":"s + std::to_string(column),
+    .PathSuffix = _IsPrelude ? Str() : ":"s + line_number + ":"s + std::to_string(loc.StartCol + 1),
     .LineNumber = line_number,
     .LineText = loc.LineText,
     .LeftPadding = Str(line_number.length(), ' '),

@@ -77,9 +77,8 @@ auto spp::asts::IdentifierAst::TakeSpanOf(Ast const &written) -> void {
 
 auto spp::asts::IdentifierAst::MappedFromTok(
   TokenAst const &tok, decltype(Val) val) -> Unique<IdentifierAst> {
-  //
-  // As many raw tokens as the token covers, which is not always
-  // its length: a keyword ("self", "and") is one raw token.
+  // The token's length, as the name can be another ("add" for a
+  // "+").
   auto id = MakeUnique<IdentifierAst>(tok.PosStart(), std::move(val));
   id->_ForTok = tok.PosEnd() - tok.PosStart();
   return id;

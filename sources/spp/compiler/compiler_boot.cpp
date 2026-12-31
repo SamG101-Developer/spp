@@ -2,7 +2,6 @@ module;
 #include <spp/macros.hpp>
 #include <spp/analyse/macros.hpp>
 #include <spp/codegen/llvm_passes.hpp>
-#include <spp/parse/macros.hpp>
 
 module spp.compiler.compiler_boot;
 import spp.analyse.errors.semantic_error;
@@ -22,9 +21,11 @@ import spp.analyse.utils.type_resolution;
 import spp.asts.annotation_ast;
 import spp.asts.ast;
 import spp.asts.expression_ast;
+import spp.asts.fold_expression_ast;
 import spp.asts.function_call_argument_ast;
 import spp.asts.function_call_argument_group_ast;
 import spp.asts.function_prototype_ast;
+import spp.asts.generic_argument_group_ast;
 import spp.asts.identifier_ast;
 import spp.asts.module_implementation_ast;
 import spp.asts.module_prototype_ast;
@@ -58,6 +59,28 @@ import spp.utils.stats;
 import genex;
 import llvm;
 
+namespace spp::compiler {
+  /// Hand the module's code to the formatter its errors are quoted with, and lex
+  /// it into tokens.
+  static auto LexInto(Module &mod, bool is_prelude = false) -> void;
+
+  /// Parse the module's tokens into its ast.
+  static auto ParseInto(Module &mod) -> void;
+}
+
+auto spp::compiler::LexInto(Module &mod, const bool is_prelude) -> void {
+  using utils::errors::ErrorFormatter;
+  auto name = utils::files::DisplayString(mod.Path);
+  mod.Formatter = is_prelude
+    ? ErrorFormatter::ForPrelude(std::move(mod.Code), std::move(name))
+    : ErrorFormatter::ForFile(std::move(mod.Code), std::move(name));
+  mod.Tokens = lex::Lexer(mod.Formatter->Source()).Lex();
+}
+
+auto spp::compiler::ParseInto(Module &mod) -> void {
+  mod.ModuleAst = parse::ParserSpp(std::move(mod.Tokens), mod.Formatter).Parse();
+}
+
 SPP_MOD_BEGIN
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Lex(
@@ -65,33 +88,38 @@ auto spp::compiler::CompilerBoot::Lex(
   // Lex each module, assigning the tokens into the module. Also generate an
   // error formatter now that the tokens are present. Update progress bars.
   for (auto const &mod : tree) {
-    auto lexer = lex::Lexer(mod->Code, compiler::PreludeFor(mod->NsParts));
-    mod->Tokens = lexer.Lex();
-    mod->Formatter = utils::errors::ErrorFormatter::ForFile(
-      mod->Tokens, utils::files::DisplayString(mod->Path),
-      lexer.PreludeTokenIndex());
+    LexInto(*mod);
     bar.Next();
   }
+  LexInto(tree.Prelude(), true);
   bar.Finish();
 }
 
 /// [CHECKED]
 auto spp::compiler::CompilerBoot::Parse(
   utils::ProgressBar &bar, ModuleTree &tree) -> void {
+  // The prelude first, as each module is given a copy of it. Its "!cfg" lines
+  // are filtered as any module's are; no editor shows it, so nothing is greyed
+  // out.
+  ParseInto(tree.Prelude());
+  ignore = cfg::ApplyCfg(*tree.Prelude().ModuleAst, Mode);
+  const auto add_prelude = [&](Module const &mod) {
+    mod.ModuleAst->Impl->AppendPrelude(
+      compiler::PreludeFor(*tree.Prelude().ModuleAst, mod.NsParts));
+  };
+
   // Parse each module's tokens, and remove any asts that have "!cfg" mismatches
   // with the system info.
   for (auto const &mod : tree) {
     if (mod->IsTestHarness) { continue; }
-    mod->ModuleAst = parse::ParserSpp(std::move(mod->Tokens), mod->Formatter).Parse();
+    ParseInto(*mod);
 
     // What "!cfg" leaves out of this build goes before any scope is made, so it
-    // never names anything; an editor greys it out. Not a line of the prelude
-    // appended behind the author's code ("F128"'s "use" off 64-bit Linux): no
-    // editor shows it.
+    // never names anything; an editor greys it out.
     for (auto const &[start, end] : cfg::ApplyCfg(*mod->ModuleAst, Mode)) {
-      if (mod->Formatter->IsPastUserSource(start)) { continue; }
       lsp::resolution_index::RecordInactive(*mod->Formatter, start, end);
     }
+    add_prelude(*mod);
 
     // Save the module ast into the list of modules, which every future stage
     // then iterates over (the module ast is the entry point for analysis).
@@ -104,16 +132,9 @@ auto spp::compiler::CompilerBoot::Parse(
   for (auto const &mod : tree) {
     if (not mod->IsTestHarness) { continue; }
     mod->Code = _GenerateTestHarness(tree, TestNameFilter, TestGroupFilter);
-    auto lexer = lex::Lexer(mod->Code, compiler::PreludeFor(mod->NsParts));
-    mod->Tokens = lexer.Lex();
-    mod->Formatter = utils::errors::ErrorFormatter::ForFile(
-      mod->Tokens, utils::files::DisplayString(mod->Path),
-      lexer.PreludeTokenIndex());
-    mod->ModuleAst = parse::ParserSpp(std::move(mod->Tokens), mod->Formatter).Parse();
-
-    // The harness has the prelude too, whose "!cfg" lines are filtered as any
-    // module's are; no editor shows it, so nothing is greyed out.
-    ignore = cfg::ApplyCfg(*mod->ModuleAst, Mode);
+    LexInto(*mod);
+    ParseInto(*mod);
+    add_prelude(*mod);
     _Modules.emplace_back(mod->ModuleAst.get());
     bar.Next();
   }
@@ -350,7 +371,9 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
   try {
     // Create and analyse the "main()" call inside the scope for main.spp - this
     // will ensure that the symbol is both discoverable and callable correctly.
-    const auto main_call = INJECT_CODE("main()", ParseExpression);
+    const auto main_call = MakeUnique<asts::PostfixExpressionAst>(
+      MakeUnique<asts::IdentifierAst>(0uz, "main"),
+      MakeUnique<asts::PostfixExpressionOperatorFunctionCallAst>(nullptr, nullptr, nullptr));
     auto meta = asts::meta::CompilerMetaData();
     main_call->Analyse(main_sm, meta);
 
@@ -358,14 +381,7 @@ auto spp::compiler::CompilerBoot::_ValidateEntryPoint(
     // entered through, and so the one thing link-time internalizing has to keep
     // externally visible - everything else is only ever reached from inside,
     // whatever its declared visibility says. Todo: Until we do exporting?
-    if (
-      const auto pf = main_call->To<asts::PostfixExpressionAst>();
-      pf != nullptr) {
-      if (const auto call = pf->Op->To<
-        asts::PostfixExpressionOperatorFunctionCallAst>(); call != nullptr) {
-        _EntryPoint = call->ResolvedProto(meta);
-      }
-    }
+    _EntryPoint = main_call->Op->To<asts::PostfixExpressionOperatorFunctionCallAst>()->ResolvedProto(meta);
   }
 
   // Check that the "main" function exists by the identifier "main". Wrap the

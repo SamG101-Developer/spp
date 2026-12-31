@@ -49,13 +49,21 @@ spp::asts::ModuleImplementationAst::ModuleImplementationAst(
 
 spp::asts::ModuleImplementationAst::~ModuleImplementationAst() = default;
 
+auto spp::asts::ModuleImplementationAst::AppendPrelude(
+  Vec<Unique<Ast>> &&lines) -> void {
+  _Written = Pair(PosStart(), PosEnd());
+  Members.append_range(genex::views::move(lines));
+}
+
 auto spp::asts::ModuleImplementationAst::PosStart() const -> std::size_t {
   // Use the first member.
+  if (_Written.has_value()) { return _Written->first; }
   return Members.empty() ? 0 : Members.front()->PosStart();
 }
 
 auto spp::asts::ModuleImplementationAst::PosEnd() const -> std::size_t {
   // Use the last member.
+  if (_Written.has_value()) { return _Written->second; }
   return Members.empty() ? 0 : Members.back()->PosEnd();
 }
 

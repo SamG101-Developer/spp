@@ -118,8 +118,10 @@ auto spp::asts::CaseExpressionAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::CaseExpressionAst::PosEnd() const -> std::size_t {
-  // Use the "of" token, or condition.
-  return TokOf != nullptr ? TokOf->PosEnd() : Cond->PosEnd();
+  // Use the "of" token if one is written, which is after the
+  // condition: the one the constructor adds is at its end.
+  const auto cond_end = Cond->PosEnd();
+  return TokOf->PosStart() > cond_end ? TokOf->PosEnd() : cond_end;
 }
 
 auto spp::asts::CaseExpressionAst::Clone() const -> Unique<Ast> {

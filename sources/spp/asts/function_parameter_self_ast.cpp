@@ -44,9 +44,8 @@ auto spp::asts::FunctionParameterSelfAst::PosStart() const -> std::size_t {
 }
 
 auto spp::asts::FunctionParameterSelfAst::PosEnd() const -> std::size_t {
-  // Use the token after convention (self keyword); it is mapped
-  // into local-var which calculates size differently.
-  return PosStart() + 2;
+  // Use the variable ("self").
+  return Var->PosEnd();
 }
 
 auto spp::asts::FunctionParameterSelfAst::Clone() const -> Unique<Ast> {

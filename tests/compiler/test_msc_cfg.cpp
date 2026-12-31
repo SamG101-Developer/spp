@@ -1,5 +1,4 @@
-#include <spp/parse/macros.hpp>
-#include "test_macros.hpp"
+#include "test_macros_parse.hpp"
 
 import spp.asts.function_parameter_ast;
 import spp.asts.function_parameter_group_ast;
@@ -8,8 +7,6 @@ import spp.asts.identifier_ast;
 import spp.asts.module_implementation_ast;
 import spp.asts.module_prototype_ast;
 import spp.compiler.cfg;
-import spp.lex.lexer;
-import spp.parse.parser_spp;
 import genex;
 
 // "!cfg" drops members whose condition the target and build mode do not meet, before analysis. The fixtures use

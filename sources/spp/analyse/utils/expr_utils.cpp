@@ -1,7 +1,6 @@
 module;
 #include <spp/macros.hpp>
 #include <spp/analyse/macros.hpp>
-#include <spp/parse/macros.hpp>
 
 module spp.analyse.utils.expr_utils;
 import spp.analyse.errors.semantic_error;
@@ -42,9 +41,7 @@ import spp.asts.token_ast;
 import spp.asts.type_ast;
 import spp.asts.meta.compiler_meta_data;
 import spp.asts.utils.ast_utils;
-import spp.lex.lexer;
 import spp.lex.tokens;
-import spp.parse.parser_spp;
 import spp.utils.ice;
 import spp.utils.uid;
 import genex;

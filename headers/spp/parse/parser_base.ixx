@@ -17,28 +17,30 @@ use(spp::parse, class ParserBase);
 /// files.
 SPP_EXP_CLS class spp::parse::ParserBase {
 public:
-  explicit ParserBase(
+  /// Parse a file's tokens, whose text the file's formatter holds and quotes
+  /// errors from.
+  ParserBase(
     Vec<lex::RawToken> tokens,
-    Shared<utils::errors::ErrorFormatter> const &error_formatter = nullptr);
+    Shared<utils::errors::ErrorFormatter> const &error_formatter);
+
+  /// Parse code that is not a file's: what the compiler writes for itself. A
+  /// syntax error quotes it from "<temp>".
+  explicit ParserBase(Str const &code);
 
   virtual ~ParserBase();
 
 protected:
+  /// The position of the token at "index", to stamp an ast with.
+  SPP_ATTR_NODISCARD auto _PositionOf(std::size_t index) const -> std::size_t;
+
+  /// The text of the token at "index", as written.
+  SPP_ATTR_NODISCARD auto _TextOf(std::size_t index) const -> StrView;
+
   /// The current position through the token set.
   std::size_t _Pos = 0uz;
 
   /// The token set being parsed.
   Vec<lex::RawToken> _Tokens = {};
-
-  /// The length of the token set (cached).
-  std::size_t _TokensLen = 0uz;
-
-  /// For each token index, the first index at or after it that is not whitespace ("Blank"), not a space, and not a
-  /// line feed: what a token's leading whitespace skips to, worked out once per file rather than on every attempt.
-  /// One entry more than the tokens, past the end mapping to itself.
-  Vec<std::uint32_t> _NextNonBlank;
-  Vec<std::uint32_t> _NextNonSpace;
-  Vec<std::uint32_t> _NextNonLineFeed;
 
   /// The local error builder.
   Unique<SyntacticErrorBuilder<SppSyntaxError>> _ErrorBuilder;

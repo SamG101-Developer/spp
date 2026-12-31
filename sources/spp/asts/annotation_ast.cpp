@@ -1,7 +1,6 @@
 module;
 #include <spp/macros.hpp>
 #include <spp/analyse/macros.hpp>
-#include <spp/parse/macros.hpp>
 
 module spp.asts.annotation_ast;
 import spp.analyse.errors.semantic_error;
@@ -43,8 +42,6 @@ import spp.asts.mixins.visibility_enabled_ast;
 import spp.asts.utils.ast_utils;
 import spp.asts.utils.visibility;
 import spp.codegen.llvm_abi;
-import spp.lex.lexer;
-import spp.parse.parser_spp;
 import spp.utils.strings;
 import std;
 
@@ -289,7 +286,9 @@ auto spp::asts::AnnotationAst::_CheckTarget(
   // The mask is a constant of the definition, so it is worked out once and
   // kept with it.
   const auto allowed_ctx = annotation_info.AllowedMask.has_value() ? *annotation_info.AllowedMask : [&] {
-    const auto scope_name = INJECT_CODE("std::annotations", ParseExpression);
+    const auto scope_name = MakeUnique<PostfixExpressionAst>(
+      MakeUnique<IdentifierAst>(0uz, "std"), MakeUnique<PostfixExpressionOperatorStaticMemberAccessAst>(
+        nullptr, MakeUnique<IdentifierAst>(0uz, "annotations")));
     const auto scope = const_cast<Scope*>(sm.CurrentScope->FindNsScope(*scope_name));
     auto tm = sm.NewManagerAt(FromPtr(scope));
 

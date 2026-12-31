@@ -6,6 +6,7 @@ import spp.asts.module_prototype_ast;
 import spp.codegen.llvm_target;
 import spp.compiler.dependencies;
 import spp.compiler.ffi;
+import spp.compiler.prelude;
 import spp.utils.files;
 import spp.utils.ice;
 import genex;
@@ -40,6 +41,12 @@ auto spp::compiler::Module::TestHarness(
     tst_root / "main.spp", "", Vec<lex::RawToken>{}, nullptr, nullptr);
   mod->IsTestHarness = true;
   return mod;
+}
+
+auto spp::compiler::Module::Prelude() -> Unique<Module> {
+  // No file on disk holds it, so its path is only a name to show.
+  return MakeUnique<Module>(
+    "<prelude>", kPrelude, Vec<lex::RawToken>{}, nullptr, nullptr);
 }
 
 /// [CHECKED]
@@ -122,6 +129,7 @@ spp::compiler::ModuleTree::ModuleTree(
   all_modules.append_range(genex::views::move(ffi_modules));
   all_modules.append_range(genex::views::move(tst_modules));
   _Modules = std::move(all_modules);
+  _Prelude = Module::Prelude();
 
   // What each package declares, which the modules it owns can name.
   const auto names_declared_by = [](Path const &package) {
@@ -276,6 +284,11 @@ auto spp::compiler::ModuleTree::end()
 auto spp::compiler::ModuleTree::ViewModules() const
   -> Span<Unique<Module> const> {
   return _Modules;
+}
+
+auto spp::compiler::ModuleTree::Prelude() const
+  -> Module& {
+  return *_Prelude;
 }
 
 auto spp::compiler::ModuleTree::RootPath() const

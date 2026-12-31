@@ -1,7 +1,6 @@
 #include "test_macros.hpp"
 
 import spp.asts._all;
-import spp.lex.lexer;
 import spp.parse.parser_spp;
 import std;
 
@@ -11,7 +10,7 @@ import std;
 namespace {
   template <typename Method>
   auto Printed(spp::Str const &code, Method method) -> spp::Str {
-    auto parser = spp::parse::ParserSpp(spp::lex::Lexer(code).Lex());
+    auto parser = spp::parse::ParserSpp(code);
     const auto ast = (parser.*method)();
     EXPECT_NE(ast, nullptr) << "\"" << code << "\" did not parse";
     return ast != nullptr ? ast->ToString() : spp::Str();

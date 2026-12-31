@@ -107,10 +107,10 @@ public:
 private:
   std::size_t _Pos;
 
-  /// The raw tokens the token a mapped name came from covers
-  /// ("MappedFromTok", "TakeSpanOf"), which "PosEnd" spans instead of the
-  /// name's own length (a keyword is one raw token, whatever
-  /// its length); 0 for a name spelt as written.
+  /// The bytes of source a name stands for that is not what is
+  /// written there ("MappedFromTok", "TakeSpanOf"), which "PosEnd"
+  /// spans instead of the name's own length; 0 for a name spelt as
+  /// written.
   std::size_t _ForTok = 0;
 
   utils::InternedId _NameId;

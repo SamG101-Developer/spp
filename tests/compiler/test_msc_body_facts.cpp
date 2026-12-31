@@ -3,7 +3,6 @@
 import spp.analyse.utils.body_facts;
 import spp.asts._all;
 import spp.asts.utils.ast_utils;
-import spp.lex.lexer;
 import spp.parse.parser_spp;
 
 // What memory checking works out is found by a node's id. Some clones are generated without being checked again (a
@@ -17,7 +16,7 @@ namespace {
 
   auto ParseCase() {
     const auto code = spp::Str("case x { loop true { f(1) } } else { 2 }");
-    auto parser = spp::parse::ParserSpp(spp::lex::Lexer(code).Lex());
+    auto parser = spp::parse::ParserSpp(code);
     auto ast = parser.ParseCaseExpression();
     EXPECT_NE(ast, nullptr);
     return ast;
