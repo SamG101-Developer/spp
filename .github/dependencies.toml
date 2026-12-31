@@ -255,8 +255,8 @@ cmake-flags = [
 
 [[library]]
 name = "googletest"
-repo = "https://github.com/SamG101-Developer/googletest.git"
-commit = "2dc53710d79c49d58bc3d7bdbfc5c0e09cef1361"
+repo = "https://github.com/google/googletest.git"
+commit = "4d92401b26ef192855e3604714c9b03a243c8526"
 
 [[library]]
 name = "ColEx"
