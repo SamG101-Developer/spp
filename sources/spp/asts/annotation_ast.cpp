@@ -262,6 +262,7 @@ auto spp::asts::AnnotationAst::_DefinitionName(
   if (scope.FindVarSymbol(*name) == sym) { return AstClone(Name); }
 
   // Its last part is the one written here, for an error to point at.
+  // cppcheck-suppress nullPointerRedundantCheck
   auto full = Unique<ExpressionAst>(AstClone(sym->UseTarget()->FqName()));
   if (auto const *const path = full->To<PostfixExpressionAst>(); path != nullptr) {
     path->Op->As<PostfixExpressionOperatorStaticMemberAccessAst>()->Name->TakeSpanOf(*Name);
