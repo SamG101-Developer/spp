@@ -28,12 +28,10 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentAst : Ast, mixins::TypeIn
   /// a value.
   Unique<ExpressionAst> Val;
 
-  bool IsCompilerGenerated = false;
-
   /// Which attribute the argument fills, as its position in
   /// "type_members::GetAllAttrs", set in analysis (a written one by
   /// its name, a generated one as it is made) and what codegen
-  /// places it by. A name may be shared, by attributes two base
+  /// places it by. None until then. A name may be shared, by attributes two base
   /// classes each declare ("B.a", "C.a"): each base's is filled,
   /// and only writing that name is ambiguous.
   Opt<std::size_t> AttrIndex;

@@ -94,7 +94,9 @@ auto spp::asts::CheckArgNames(
   // Ensure there are no duplicate member names. This needs to
   // be done before semantic analysis as other ASTs might try
   // reading a duplicate attribute before an error is raised.
+  // One placed already ("AttrIndex") may share its name.
   const auto duplicates = group.GetKeywordArgs()
+    | genex::views::filter([](auto const &x) { return not x->AttrIndex.has_value(); })
     | genex::views::transform([](auto const &x) { return x->Name; })
     | genex::to<Vec>()
     | genex::views::duplicates({}, genex::meta::deref)
@@ -244,9 +246,6 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS;
 
-  // Remove any compiler generated args for re-analysis (generically).
-  Args |= genex::actions::remove_if([](auto const &x) { return x->IsCompilerGenerated; });
-
   // Get the attributes on the type and supertypes: an alias's are its target's,
   // read here ("type In = Bx[Q]" in an instance of its block).
   const auto cls_sym = TypeRef::Of(*InitType, *sm.CurrentScope).Symbol;
@@ -256,11 +255,11 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
   for (auto const &arg : GetNonAutoFillArgs()) {
     // The attribute the argument names, by its position in "all_attrs", which codegen places it by ("AttrIndex"); stage
     // 6 has rejected a name that is no attribute. Each attribute is shown from the class that declares it, which can
-    // be in another file than the initializer. One read back from an identity has its position already, as the name may
-    // be shared there.
-    const auto matching = not IsWritten and arg->AttrIndex.has_value()
-      ? Vec<std::size_t>{*arg->AttrIndex}
-      : type_members::AttrIndicesOf(all_attrs, *arg->Name);
+    // be in another file than the initializer. One made here before, or read back from an identity, has its position
+    // already, which says which of the attributes sharing its name it is.
+    const auto is_placed = arg->AttrIndex.has_value();
+    auto matching = type_members::AttrIndicesOf(all_attrs, *arg->Name);
+    if (is_placed and matching.size() > 1) { matching = {*arg->AttrIndex}; }
     RaiseIf<SppAmbiguousMemberAccessError>(
       matching.size() > 1,
       ERR_ARGS(*spp::get<0>(all_attrs[matching[0]]), *spp::get<0>(all_attrs[matching[1]]), *this));
@@ -268,7 +267,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
     auto const &[attr, attr_ref, attr_scope] = all_attrs[matching[0]];
 
     // Enforce visibility on the field being initialized.
-    if (IsWritten) {
+    if (IsWritten and not is_placed) {
       const auto scope = cls_sym->LinkedScope->NonGnScope;
       const auto sym = scope->FindVarSymbol(FromPtr(arg->Name.get()), true);
       visibility_utils::CheckTypeMemberVisibility(*sym, *arg->Name, *scope, sm, meta);
@@ -304,18 +303,15 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
     }
   }
 
-  // Generate an argument for every attribute the user didn't pass.
-  const auto given_names = GetNonAutoFillArgs()
-    | genex::views::transform([](auto const &x) { return x->Name; })
-    | genex::to<Vec>();
-
+  // Generate an argument for every attribute without one. Those an
+  // earlier analysis made are kept: "..other" is gone by now.
   for (auto i = 0uz; i < all_attrs.size(); ++i) {
     auto const &[attr_name, attr_ref, attr_parent_scope] = all_attrs[i];
 
     // A name two base classes each declare is generated once per
     // base, each argument filling its own ("AttrIndex"): writing
     // it is ambiguous, so neither was given.
-    if (genex::any_of(given_names, [&attr_name](auto const &x) { return *x == *attr_name; })) { continue; }
+    if (genex::any_of(Args, [i](auto const &x) { return x->AttrIndex == i; })) { continue; }
 
     const auto attr_ast = type_members::AttrAstOf(
       *attr_parent_scope, *attr_name);
@@ -354,7 +350,6 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::Analyse(
 
     // Add the compiler generated argument.
     auto arg = MakeUnique<ObjectInitializerArgumentKeywordAst>(attr_name, nullptr, std::move(val));
-    arg->IsCompilerGenerated = true;
     arg->AttrIndex = i;
     Args.emplace_back(std::move(arg));
   }

@@ -210,7 +210,7 @@ auto spp::asts::ObjectInitializerAst::Analyse(
   if (IsWritten and ArgGroup->GetAutoFillArg() == nullptr) {
     auto given = Vec<IdentifierAst const*>();
     for (auto const *arg : ArgGroup->GetNonAutoFillArgs()) {
-      if (not arg->IsCompilerGenerated and arg->Name != nullptr) { given.emplace_back(arg->Name.get()); }
+      if (arg->Name != nullptr) { given.emplace_back(arg->Name.get()); }
     }
     common_errors::RequireNoZeroedNonNull(*type, written_type, given, *this, *sm.CurrentScope);
   }

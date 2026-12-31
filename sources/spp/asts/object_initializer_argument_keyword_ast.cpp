@@ -39,7 +39,6 @@ auto spp::asts::ObjectInitializerArgumentKeywordAst::Clone() const -> Unique<Ast
     AstCloneShared(Name),
     AstClone(TokAssign),
     AstClone(Val));
-  ast->IsCompilerGenerated = IsCompilerGenerated;
   ast->AttrIndex = AttrIndex;
   return ast;
 }

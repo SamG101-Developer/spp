@@ -51,7 +51,6 @@ auto spp::asts::ObjectInitializerArgumentShorthandAst::Clone() const -> Unique<A
   auto ast = MakeUnique<ObjectInitializerArgumentShorthandAst>(
     AstClone(TokEllipsis),
     AstClone(Val));
-  ast->IsCompilerGenerated = IsCompilerGenerated;
   ast->AttrIndex = AttrIndex;
   return ast;
 }

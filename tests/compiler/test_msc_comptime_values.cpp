@@ -1771,6 +1771,53 @@ SPP_TEST_CMP_VALUES(
   cmp y: U32 = over.b
 )", {"x", "1_u32"}, {"y", "20_u32"});
 
+// An object read again where a generic is known keeps what "..base" gave it, rather than being filled with zeros.
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_object_default_in_a_generic_parameters_default, R"(
+  cls P {
+    !public a: U32
+    !public b: U32
+  }
+  sup P ext Copy { }
+  cmp base: P = P(a=7_u32, b=2_u32)
+  cmp fun first[cmp n: U32, cmp p: P = P(b=n, ..base)]() -> U32 { ret p.a }
+  cmp fun second[cmp n: U32, cmp p: P = P(b=n, ..base)]() -> U32 { ret p.b }
+  cmp x: U32 = first[5_u32]()
+  cmp y: U32 = second[5_u32]()
+  cmp z: U32 = second[6_u32]()
+)", {"x", "7_u32"}, {"y", "5_u32"}, {"z", "6_u32"});
+
+SPP_TEST_CMP_VALUES(
+  TestCompTimeValues,
+  test_object_default_in_a_signature_type, R"(
+  cls P {
+    !public a: U32
+    !public b: U32
+  }
+  cls T[cmp p: P] { !public v: U32 }
+  cmp base: P = P(a=7_u32, b=2_u32)
+  cmp fun first[cmp p: P](t: T[p]) -> U32 { ret p.a + t.v }
+  cmp fun make[cmp n: U32]() -> T[P(b=n, ..base)] { ret T[P(b=n, ..base)](v=n) }
+  cmp x: U32 = first(make[5_u32]())
+)", {"x", "12_u32"});
+
+SPP_TEST_SHOULD_PASS_SEMANTIC(
+  TestCompTimeValues,
+  test_object_with_two_attributes_of_one_name_in_a_generic_argument, R"(
+  cls A { !public v: U32 }
+  cls B { !public v: Bool }
+  cls P { !public b: U32 }
+  sup P ext A { }
+  sup P ext B { }
+  cls T[cmp n: U32, cmp p: P = P(b=n)] { }
+  fun make[cmp n: U32]() -> T[n] { ret T[n]() }
+  fun f() -> Void {
+    let t = make[5_u32]()
+    let u: T[5_u32, P(b=5_u32)] = make[5_u32]()
+  }
+)");
+
 SPP_TEST_SHOULD_FAIL_SEMANTIC(
   TestCompTimeValues,
   test_invalid_object_default_of_another_class,
