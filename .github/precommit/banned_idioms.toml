@@ -10,7 +10,7 @@ allow = ["headers/spp/utils/types.ixx"]
 id = "no-std-pointer-cast"
 enabled = true
 pattern = 'std::\w+_pointer_cast\b'
-message = "use the spp wrappers instead (dynamic_shared_cast, static_shared_cast, const_shared_cast, mut_shared_cast)"
+message = "use the spp wrappers instead (dynamic_shared_cast, static_shared_cast)"
 files = '\.(?:cpp|ixx|hpp)$'
 allow = ["headers/spp/utils/ptr.ixx"]
 
@@ -51,12 +51,10 @@ allow = [
 "std::function_ref" = "FuncRef"
 "std::span" = "Span"
 "std::variant" = "Variant"
-"std::monostate" = "Monostate"
 "std::tuple" = "Tup"
 "std::pair" = "Pair"
 "std::shared_ptr" = "Shared"
 "std::unique_ptr" = "Unique"
-"std::weak_ptr" = "Weak"
 "std::strong_ordering" = "Ordering"
 "std::partial_ordering" = "PartialOrdering"
 "std::enable_shared_from_this" = "EnableLocalSharedFromThis"
@@ -64,7 +62,7 @@ allow = [
 [[rule]]
 id = "use-spp-function-aliases"
 enabled = true
-pattern = '\bstd::(?:nullopt|make_pair|make_shared|make_unique|make_tuple|get_if|get|holds_alternative|visit|apply|tie|tuple_cat|forward_as_tuple|make_from_tuple|ignore)\b(?!::)'
+pattern = '\bstd::(?:nullopt|make_pair|make_shared|make_unique|make_tuple|get_if|get|holds_alternative|visit|apply|tie|ignore)\b(?!::)'
 message = "use the spp name from types.ixx"
 files = '\.(?:cpp|ixx|hpp)$'
 skip-comments = true
@@ -86,9 +84,6 @@ allow = [
 "std::visit" = "visit"
 "std::apply" = "apply"
 "std::tie" = "tie"
-"std::tuple_cat" = "tuple_cat"
-"std::forward_as_tuple" = "forward_as_tuple"
-"std::make_from_tuple" = "make_from_tuple"
 "std::ignore" = "ignore"
 
 [[rule]]

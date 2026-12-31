@@ -84,13 +84,6 @@ namespace spp::analyse::utils::marker_sups {
     TypeRef const &gen, Scope const &scope, Ast const &expr,
     StrView what) -> void;
 
-  /// The "Try" the type is or superimposes, whose "Value" and "Residual" arguments are what an early return reads.
-  /// None for no "Try", or more than one, raised as "FindGenSup" does.
-  SPP_EXP_FUN auto FindTrySup(
-    TypeRef const &ref, ExpressionAst const &expr,
-    FuncRef<Shared<TypeAst>()> spell, ScopeManager const &sm,
-    StrView what, bool raise = true) -> TypeRef;
-
   /// The forwarding superimpositions the type is or superimposes: the first "FwdRef" and the first "FwdMut", none for
   /// a kind it does not have. Each forwards to its "T" ("FwdTargetOf": "StrView" for "Str", which superimposes
   /// "FwdRef[T=StrView]").

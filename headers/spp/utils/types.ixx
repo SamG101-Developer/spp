@@ -13,9 +13,6 @@ namespace spp {
   SPP_EXP_CLS template <typename T>
   using Shared = std::shared_ptr<T>;
 
-  SPP_EXP_CLS template <typename T>
-  using Weak = std::weak_ptr<T>;
-
   SPP_EXP_CLS template <typename T, typename D = std::default_delete<T>>
   using Unique = std::unique_ptr<T, D>;
 
@@ -167,9 +164,6 @@ namespace spp {
   SPP_EXP_CLS template <typename... Ts>
   using Variant = std::variant<Ts...>;
 
-  SPP_EXP_CLS
-  using Monostate = std::monostate;
-
   // The standard functions over tuples and variants, under their
   // own names, so call sites name "spp" and not "std".
   SPP_EXP_FUN using std::get;
@@ -178,9 +172,6 @@ namespace spp {
   SPP_EXP_FUN using std::visit;
   SPP_EXP_FUN using std::apply;
   SPP_EXP_FUN using std::tie;
-  SPP_EXP_FUN using std::tuple_cat;
-  SPP_EXP_FUN using std::forward_as_tuple;
-  SPP_EXP_FUN using std::make_from_tuple;
   SPP_EXP_FUN using std::ignore;
 
   SPP_EXP_FUN template <typename K, typename V>

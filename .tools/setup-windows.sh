@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Set up a Windows machine to build spp the way CI's Windows MSVC lane does, with CI's own scripts: the pinned LLVM,
-# the libraries it needs (zlib, zstd, libxml2, pthreads4w), the small libraries, MSVC as the compiler; then, if asked,
+# the libraries it needs (zlib, zstd, libxml2), the small libraries, MSVC as the compiler; then, if asked,
 # configure and build into build/. CI's runner variables are stood in for: RUNNER_OS, RUNNER_ARCH, RUNNER_TEMP, and
 # the GITHUB_ENV and GITHUB_PATH files each step appends to, read back after it as Actions does.
 #
@@ -111,10 +111,10 @@ if [[ -f "$(cygpath -u "${SPP_CI_LLVM_WIN_PREFIX}")/lib/cmake/llvm/LLVMConfig.cm
 else
   step "LLVM ${LLVM_WIN_TAG#llvmorg-} (into ${SPP_CI_LLVM_WIN_PREFIX})" .github/scripts/setup/install-llvm-windows.sh
 fi
-if [[ -f "$(cygpath -u "${SPP_CI_LLVM_DEPS_WIN_PREFIX}")/lib/cmake/pthreads4w/pthreads4w-config.cmake" ]]; then
-  echo "==> zlib, zstd, libxml2, pthreads4w: already in ${SPP_CI_LLVM_DEPS_WIN_PREFIX}"
+if [[ -f "$(cygpath -u "${SPP_CI_LLVM_DEPS_WIN_PREFIX}")/lib/cmake/libxml2/libxml2-config.cmake" ]]; then
+  echo "==> zlib, zstd, libxml2: already in ${SPP_CI_LLVM_DEPS_WIN_PREFIX}"
 else
-  step "zlib, zstd, libxml2, pthreads4w (into ${SPP_CI_LLVM_DEPS_WIN_PREFIX})" \
+  step "zlib, zstd, libxml2 (into ${SPP_CI_LLVM_DEPS_WIN_PREFIX})" \
     .github/scripts/setup/install-llvm-deps-windows.sh
 fi
 step "Small libraries (into ${SPP_CI_LOCAL_PREFIX})" .github/scripts/setup/install-small-libs.sh

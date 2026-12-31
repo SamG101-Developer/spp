@@ -1,7 +1,7 @@
 ---
 name: third-party-notices
 description: THIRD-PARTY-NOTICES.txt ships in every release zip; update it when spp links a dependency it did not, or a platform starts shipping one
-updated: 2026-12-13
+updated: 2026-12-31
 ---
 
 `THIRD-PARTY-NOTICES.txt` (repo root) goes into every release zip beside `spp` and `LICENSE.md`
@@ -11,8 +11,8 @@ the platforms whose build contains it, and its licence text verbatim. Written 20
 **What is in it, and why:** what `spp` links (`target_link_libraries` in `CMakeLists.txt`, `cmake/Dependencies.cmake`):
 LLVM, mimalloc, unordered_dense, toml++, nlohmann/json, magic_enum, semver, small_vector, CLI11, GenEx on every
 platform;
-zstd on macOS and Windows (static there); zlib, libxml2, pthreads4w (static, with its `docs/NOTICE.md` and
-`docs/CONTRIBUTORS.md`, which Apache-2.0 4(d) and the NOTICE itself require) on Windows. On Linux zlib and zstd are
+zstd on macOS and Windows (static there); zlib and libxml2 on Windows (pthreads4w went with its unused
+wrapper, 2026-12-31). On Linux zlib and zstd are
 the system's shared libraries (`check-self-contained.sh` allows exactly those), so they are not shipped there.
 
 **Left out on purpose:** ColEx (the maintainer's, no licence); range-v3 (in the manifest, linked by nothing); googletest (tests
@@ -21,7 +21,7 @@ notice).
 
 **Where each text comes from:** the dependency's licence file at the commit `.github/dependencies.toml` pins:
 `gh api "repos/<owner>/<repo>/license?ref=<commit>"` (base64 `.content`); LLVM's `llvm/LICENSE.TXT` at the release
-tag spp builds against (`[pin.llvm-win] tag`); pthreads4w keeps its files under `docs/`. The texts keep their authors'
+tag spp builds against (`[pin.llvm-win] tag`). The texts keep their authors'
 spellings ("colaborative", the contributor "Gardian"), so the file is in `[tool.typos.files] extend-exclude`; never
 spell-fix it. It is `.txt` so vale and mdformat leave it alone.
 

@@ -52,11 +52,6 @@ build libxml2 https://github.com/GNOME/libxml2.git "$LIBXML2_COMMIT" . \
   -DLIBXML2_WITH_PYTHON=OFF \
   -DLIBXML2_WITH_TESTS=OFF
 
-# BUILD_SHARED_LIBS=OFF is what puts PTW32_STATIC_LIB on the installed
-# targets' interface, so nothing downstream has to define it.
-build pthreads4w https://github.com/GerHobbelt/pthread-win32.git \
-  "$PTHREADS4W_COMMIT" .
-
 # None of this is worth having if find_package() cannot pick it
 # up, and a missing piece reads far better here than as an
 # undefined target 1000 lines into LLVMExports.cmake.
@@ -64,9 +59,7 @@ for path in \
   include/zlib.h \
   lib/zlib.lib \
   lib/cmake/zstd/zstdConfig.cmake \
-  lib/cmake/libxml2/libxml2-config.cmake \
-  include/pthread.h \
-  lib/cmake/pthreads4w/pthreads4w-config.cmake; do
+  lib/cmake/libxml2/libxml2-config.cmake; do
   if [ ! -f "${prefix}/${path}" ]; then
     echo "::error::install-llvm-deps-windows: ${path} is missing from ${prefix}"
     exit 1

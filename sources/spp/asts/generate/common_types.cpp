@@ -315,21 +315,6 @@ auto spp::asts::generate::common_types::TupleType(
   FINISH_TYPE()
 }
 
-auto spp::asts::generate::common_types::TryType(
-  std::size_t pos, Shared<TypeAst> output_type,
-  Shared<TypeAst> residual_type) -> Shared<TypeAst> {
-  MAKE_GENERICS()
-  ADD_TYPE_GENERIC(output_type)
-  ADD_TYPE_GENERIC(residual_type)
-  FINISH_GENERICS()
-
-  MAKE_TYPE_WITH_GN("Try")
-  ADD_NAMESPACE("try")
-  ADD_NAMESPACE("ops")
-  ADD_NAMESPACE("std")
-  FINISH_TYPE()
-}
-
 auto spp::asts::generate::common_types::FutureType(
   std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst> {
   MAKE_GENERICS()

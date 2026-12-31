@@ -22,11 +22,6 @@ SPP_EXP_CLS struct spp::asts::ObjectInitializerArgumentShorthandAst final : Obje
   /// the corresponding attributes from this argument.
   Unique<TokenAst> TokEllipsis;
 
-  /// Create a shorthand argument with the provided expression,
-  /// used for "autofill", ie the "..arg" argument: fill all
-  /// missing fields from this object into the new initializer.
-  static auto CreateAutoFillArg(Unique<ExpressionAst> &&val) -> Unique<ObjectInitializerArgumentShorthandAst>;
-
   explicit ObjectInitializerArgumentShorthandAst(
     decltype(TokEllipsis) &&tok_ellipsis,
     decltype(Val) &&val);

@@ -947,15 +947,6 @@ spp::analyse::errors::SppExpressionAmbiguousGeneratorError::SppExpressionAmbiguo
     "Ensure the expression has a clear and unambiguous generator type (only superimpose one).");
 }
 
-spp::analyse::errors::SppExpressionAmbiguousTryError::SppExpressionAmbiguousTryError(
-  Ast const &expr, Ast const &expr_type, const StrView what) {
-  AddHeader(38, "SPP Expression Ambiguous Generator Error");
-  AddErr(expr, "Expression inferred as " + INLINE_INFO(TypeForMessage(expr_type)));
-  AddFooter(
-    "This expression has an ambiguous generator type in a " + INLINE_NOTE(what) + " context.",
-    "Ensure the expression has a clear and unambiguous generator type (only superimpose one).");
-}
-
 spp::analyse::errors::SppLoopTooManyControlFlowStatementsError::SppLoopTooManyControlFlowStatementsError(
   Ast const &tok_loop, Ast const &stmt, const std::size_t num_controls, const std::size_t loop_depth) {
   AddHeader(40, "Loop Too Many Control Flow Statements Error");

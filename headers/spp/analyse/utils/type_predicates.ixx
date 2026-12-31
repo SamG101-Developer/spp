@@ -52,7 +52,6 @@ namespace spp::analyse::utils::type_predicates {
   SPP_EXP_FUN auto IsTypeCompTimeIndexable(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeBool(TypeRef const &ref, Scope const &scope) -> bool;
   SPP_EXP_FUN auto IsTypeVoid(TypeRef const &ref, Scope const &scope) -> bool;
-  SPP_EXP_FUN auto IsTypeTry(TypeRef const &ref, Scope const &scope) -> bool;
 
   /// A borrow of a "dyn" type ("&dyn W", "&mut dyn W"): a pair of pointers, the
   /// value's and its vtable's, where every other borrow is one. Lowering,

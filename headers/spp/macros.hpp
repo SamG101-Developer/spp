@@ -3,14 +3,8 @@
 #include <spp/macros-platforms.hpp>
 
 #define SPP_ATTR_NODISCARD [[nodiscard]]
-#define SPP_ATTR_DEPRECATED [[deprecated]]
 #define SPP_ATTR_MAYBE_UNUSED [[maybe_unused]]
 #define SPP_ATTR_NORETURN [[noreturn]]
-#define SPP_ATTR_FALLTHROUGH [[fallthrough]]
-#define SPP_ATTR_LIKELY [[likely]]
-#define SPP_ATTR_UNLIKELY [[unlikely]]
-#define SPP_ATTR_NO_UNIQUE_ADDRESS [[no_unique_address]]
-#define SPP_ATTR_ASSUME(x) [[assume(x)]]
 
 #if SPP_COMPILER_MSVC
   #define SPP_ATTR_ALWAYS_INLINE [[msvc::forceinline]]
@@ -32,15 +26,6 @@
   do {                                                    \
     if (not(x)) { ::spp::Ice("Assertion failed: " #x); }  \
   } while (0)
-
-#if SPP_DEBUG
-#define SPP_LOG(x)                                                                                        \
-  do {                                                                                                    \
-    std::cerr << "[SPP LOG] " << x << " (file " << __FILE__ << ", line " << __LINE__ << ")" << std::endl; \
-  } while (0)
-#else
-#define SPP_LOG(x) do {} while (0)
-#endif
 
 #define SPP_SET_AST_TO_DEFAULT_IF_NULLPTR(ast_attr, ...)                          \
   if ((ast_attr) == nullptr) {                                                    \

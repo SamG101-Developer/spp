@@ -253,14 +253,6 @@ auto spp::analyse::utils::type_predicates::IsTypeVoid(
   return ref.KindSymbol() != nullptr and ref.IsA(*VOID, scope);
 }
 
-/// [CHECKED]
-auto spp::analyse::utils::type_predicates::IsTypeTry(
-  TypeRef const &ref, Scope const &scope) -> bool {
-  // Check against the "Try" try type.
-  using asts::generate::common_types_precompiled::TRY;
-  return ref.KindSymbol() != nullptr and ref.IsA(*TRY, scope);
-}
-
 auto spp::analyse::utils::type_predicates::IsTypeDynBorrow(
   TypeRef const &ref, Scope const &scope) -> bool {
   return ref.IsBorrowed() and IsTypeDyn(ref, scope);

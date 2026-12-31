@@ -103,10 +103,6 @@ namespace spp::asts::generate::common_types {
   SPP_EXP_FUN auto TupleType(
     std::size_t pos, Vec<Shared<TypeAst>> &&inner_types) -> Shared<TypeAst>;
 
-  SPP_EXP_FUN auto TryType(
-    std::size_t pos, Shared<TypeAst> output_type,
-    Shared<TypeAst> residual_type) -> Shared<TypeAst>;
-
   SPP_EXP_FUN auto FutureType(
     std::size_t pos, Shared<TypeAst> inner_type) -> Shared<TypeAst>;
 

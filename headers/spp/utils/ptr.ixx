@@ -63,26 +63,6 @@ namespace spp {
     if (ptr == nullptr) { return nullptr; }
     return std::static_pointer_cast<Out>(ptr);
   }
-
-  SPP_EXP_FUN template <typename In> requires (not std::is_const_v<In> and not std::is_reference_v<In>)
-  SPP_ATTR_NODISCARD SPP_ATTR_ALWAYS_INLINE inline auto const_shared_cast(
-    Shared<In> const &ptr)
-    -> Shared<std::add_const_t<std::remove_reference_t<In>>> {
-    //
-    if (ptr == nullptr) { return nullptr; }
-    using AddedConstRef = std::add_const_t<std::remove_reference_t<In>>;
-    return std::const_pointer_cast<AddedConstRef>(ptr);
-  }
-
-  SPP_EXP_FUN template <typename In> requires (std::is_const_v<In> and not std::is_reference_v<In>)
-  SPP_ATTR_NODISCARD SPP_ATTR_ALWAYS_INLINE inline auto mut_shared_cast(
-    Shared<In> const &ptr)
-    -> Shared<std::remove_const_t<std::remove_reference_t<In>>> {
-    //
-    if (ptr == nullptr) { return nullptr; }
-    using RemovedConstRef = std::remove_const_t<std::remove_reference_t<In>>;
-    return std::const_pointer_cast<RemovedConstRef>(ptr);
-  }
 }
 
 namespace spp::utils::ptr {
@@ -92,16 +72,6 @@ namespace spp::utils::ptr {
       if (lhs == nullptr and rhs == nullptr) { return true; }
       if (lhs == nullptr or rhs == nullptr) { return false; }
       return *lhs == *rhs;
-    }
-  };
-
-  SPP_EXP_CLS template <typename T>
-  struct ptr_cmp {
-    auto operator()(T const &lhs, T const &rhs) const -> bool {
-      if (lhs == nullptr and rhs == nullptr) { return false; }
-      if (lhs == nullptr) { return true; }
-      if (rhs == nullptr) { return false; }
-      return *lhs < *rhs;
     }
   };
 

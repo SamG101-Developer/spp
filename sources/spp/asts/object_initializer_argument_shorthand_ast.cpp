@@ -19,14 +19,6 @@ use_alias(spp::asts::meta, CompilerMetaData);
 use_alias(spp::codegen, LlvmCtx);
 
 SPP_MOD_BEGIN
-auto spp::asts::ObjectInitializerArgumentShorthandAst::CreateAutoFillArg(
-  Unique<ExpressionAst> &&val) -> Unique<ObjectInitializerArgumentShorthandAst> {
-  // Wrap the constructor with some fixed arguments.
-  return MakeUnique<ObjectInitializerArgumentShorthandAst>(
-    TokenAst::NewEmpty(lex::SppTokenType::TK_DOUBLE_DOT, ".."),
-    std::move(val));
-}
-
 spp::asts::ObjectInitializerArgumentShorthandAst::ObjectInitializerArgumentShorthandAst(
   decltype(TokEllipsis) &&tok_ellipsis,
   decltype(Val) &&val) :

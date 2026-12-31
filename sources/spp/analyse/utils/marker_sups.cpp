@@ -197,11 +197,10 @@ auto spp::analyse::utils::marker_sups::FindGenSup(
   using errors::SppExpressionAmbiguousGeneratorError;
 
   // A generic type is deliberately *not* rejected here: a parameter constrained to "Gen[T]" is a generator, its
-  // "LinkedScope" carries the constraint's super types, and "Iterator::concat" relies on that. The sibling guards in
-  // "FindTrySup" and "FindFwdSups" bail out on generics instead, which is the inconsistency their shared Todo is
-  // about - so only the lookup itself is guarded.
+  // "LinkedScope" carries the constraint's super types, and "Iterator::concat" relies on that. "FindFwdSups" bails
+  // out on generics instead (the Todo below), so only the lookup itself is guarded.
   // Todo: Like Copy, can we rely on constraints here? Add
-  //  unit tests. Reconcile with the "IsGn()" early-outs in "FindTrySup"/"FindFwdSups" at the same time.
+  //  unit tests. Reconcile with the "IsGn()" early-out in "FindFwdSups" at the same time.
   const auto type_sym = ref.Symbol;
   if (type_sym == nullptr) {
     if (raise) {
@@ -304,48 +303,6 @@ auto spp::analyse::utils::marker_sups::EnforceYieldTypeWithoutGenDone(
   if (holds_done) {
     Raise<errors::SppYieldTypeContainsGenDoneError>(ERR_ARGS(expr, ErrTypeAt(yield_ref, expr, scope), what));
   }
-}
-
-auto spp::analyse::utils::marker_sups::FindTrySup(
-  TypeRef const &ref,
-  ExpressionAst const &expr,
-  FuncRef<Shared<TypeAst>()> spell,
-  ScopeManager const &sm,
-  StrView what,
-  const bool raise)
-  -> TypeRef {
-  // Generic types are not Try types, so return nullptr.
-  // Todo: Like Copy, can we rely on constraints here? Add
-  //  unit tests.
-  const auto type_sym = ref.Symbol;
-  if (type_sym == nullptr or type_sym->IsGn()) { return TypeRef(); }
-
-  // Search the type itself, then its super classes by symbol, for a direct try type.
-  const auto try_type_candidates = FindMarkerSups(
-    ref, *sm.CurrentScope, [&](TypeRef const &t) { return type_predicates::IsTypeTry(t, *sm.CurrentScope); });
-
-  // If there are no Try super types, then the try type cannot
-  // be obtained, so either throw an error or return nullptr.
-  if (try_type_candidates.empty()) {
-    if (raise) {
-      const auto type = spell();
-      Raise<errors::SppExpressionNotTryError>(ERR_ARGS(expr, *type));
-    }
-    return TypeRef();
-  }
-
-  // If there are more than 1 Try super types, then the Try
-  // type would be ambiguous, so either throw an error or
-  // return nullptr.
-  if (try_type_candidates.size() > 1) {
-    if (raise) {
-      const auto type = spell();
-      Raise<errors::SppExpressionAmbiguousTryError>(ERR_ARGS(expr, *type, what));
-    }
-    return TypeRef();
-  }
-
-  return try_type_candidates[0];
 }
 
 auto spp::analyse::utils::marker_sups::FindFwdSups(

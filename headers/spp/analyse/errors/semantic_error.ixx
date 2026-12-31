@@ -55,7 +55,6 @@ use(spp::analyse::errors, struct SppExpressionNotGeneratorError);
 use(spp::analyse::errors, struct SppYieldTypeContainsGenDoneError);
 use(spp::analyse::errors, struct SppExpressionNotTryError);
 use(spp::analyse::errors, struct SppExpressionAmbiguousGeneratorError);
-use(spp::analyse::errors, struct SppExpressionAmbiguousTryError);
 use(spp::analyse::errors, struct SppLoopTooManyControlFlowStatementsError);
 use(spp::analyse::errors, struct SppObjectInitializerMultipleAutofillArgumentsError);
 use(spp::analyse::errors, struct SppObjectInitializerInvalidArgumentError);
@@ -495,10 +494,6 @@ SPP_EXP_CLS struct spp::analyse::errors::SppExpressionNotTryError final : Semant
 
 SPP_EXP_CLS struct spp::analyse::errors::SppExpressionAmbiguousGeneratorError final : SemanticError {
   explicit SppExpressionAmbiguousGeneratorError(Ast const &expr, Ast const &expr_type, StrView what);
-};
-
-SPP_EXP_CLS struct spp::analyse::errors::SppExpressionAmbiguousTryError final : SemanticError {
-  explicit SppExpressionAmbiguousTryError(Ast const &expr, Ast const &expr_type, StrView what);
 };
 
 SPP_EXP_CLS struct spp::analyse::errors::SppLoopTooManyControlFlowStatementsError final : SemanticError {

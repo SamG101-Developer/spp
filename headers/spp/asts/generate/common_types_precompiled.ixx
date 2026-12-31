@@ -18,7 +18,6 @@ namespace spp::asts::generate::common_types_precompiled {
   SPP_EXP_CMP Shared<TypeAst> ARR = nullptr;
   SPP_EXP_CMP Shared<TypeAst> TUP = nullptr;
   SPP_EXP_CMP Shared<TypeAst> VAR = nullptr;
-  SPP_EXP_CMP Shared<TypeAst> TRY = nullptr;
   SPP_EXP_CMP Shared<TypeAst> FUT = nullptr;
   SPP_EXP_CMP Shared<TypeAst> BOOL = nullptr;
   SPP_EXP_CMP Shared<TypeAst> VOID = nullptr;
@@ -71,7 +70,6 @@ namespace spp::asts::generate::common_types_precompiled {
   /// called before using any of the precompiled types.
   SPP_EXP_FUN auto InitTypes() -> void;
 
-  SPP_EXP_FUN auto BoolAt(std::size_t pos) -> Shared<TypeAst>;
   SPP_EXP_FUN auto VoidAt(std::size_t pos) -> Shared<TypeAst>;
   SPP_EXP_FUN auto NeverAt(std::size_t pos) -> Shared<TypeAst>;
   SPP_EXP_FUN auto StrViewAt(std::size_t pos) -> Shared<TypeAst>;

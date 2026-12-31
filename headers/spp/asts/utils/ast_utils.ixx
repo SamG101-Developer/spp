@@ -131,17 +131,6 @@ namespace spp::asts {
     return cloned_asts;
   }
 
-  SPP_EXP_FUN template <typename T>
-  SPP_ATTR_ALWAYS_INLINE
-  inline auto AstCloneVecShared(Vec<Shared<T>> const &asts) -> Vec<Shared<T>> {
-    Vec<Shared<T>> cloned_asts;
-    cloned_asts.reserve(asts.size());
-    for (auto const &x : asts) {
-      cloned_asts.emplace_back(x);
-    }
-    return cloned_asts;
-  }
-
   SPP_EXP_FUN auto AstNameOrNull(Ast &ast) -> Shared<TypeAst>;
 
   SPP_EXP_FUN auto AstName(Ast &ast) -> Shared<TypeAst>;

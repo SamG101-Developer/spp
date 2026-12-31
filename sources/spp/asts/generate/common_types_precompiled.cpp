@@ -36,7 +36,6 @@ auto spp::asts::generate::common_types_precompiled::ClearTypes() -> void {
   ARR = nullptr;
   TUP = nullptr;
   VAR = nullptr;
-  TRY = nullptr;
   FUT = nullptr;
   BOOL = nullptr;
   VOID = nullptr;
@@ -91,7 +90,6 @@ auto spp::asts::generate::common_types_precompiled::InitTypes() -> void {
   ARR = common_types::ArrayType(0, common_types::VoidType(0), AstClone(common_types::USize(0)))->WithoutGns();
   TUP = common_types::TupleType(0, {})->WithoutGns();
   VAR = common_types::VariantType(0, {})->WithoutGns();
-  TRY = common_types::TryType(0, common_types::VoidType(0), common_types::VoidType(0))->WithoutGns();
   FUT = common_types::FutureType(0, common_types::VoidType(0))->WithoutGns();
   BOOL = common_types::BooleanType(0)->WithoutGns();
   VOID = common_types::VoidType(0)->WithoutGns();
@@ -133,11 +131,6 @@ auto spp::asts::generate::common_types_precompiled::InitTypes() -> void {
   VIEW = common_types::ViewType(0, common_types::VoidType(0))->WithoutGns();
   SELF_TYPE = common_types::SelfType(0)->WithoutGns();
   SELF_VAR = MakeShared<IdentifierAst>(0, "self");
-}
-
-auto spp::asts::generate::common_types_precompiled::BoolAt(
-  const std::size_t pos) -> Shared<TypeAst> {
-  return StampedLike(common_types::BooleanType(pos), *BOOL);
 }
 
 auto spp::asts::generate::common_types_precompiled::VoidAt(
