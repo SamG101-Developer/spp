@@ -48,7 +48,6 @@ SPP_EXP_CLS struct spp::asts::OperandRefAst final : ExpressionAst {
   /// it is the same operand. A type is left as it is: it is only a
   /// name, and is looked up wherever it is read.
   static auto Share(Unique<ExpressionAst> &slot) -> void;
-  static auto Share(Shared<ExpressionAst> &slot) -> void;
 
   /// As "Share", for a value analysed in "analysed_in", with "facts",
   /// and read from other scopes and bodies: a comp argument, which its

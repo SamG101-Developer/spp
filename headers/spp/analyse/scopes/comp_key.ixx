@@ -130,11 +130,9 @@ namespace spp::analyse::scopes {
     /// The fallback for an expression with no part of its own: its spelling, and what that names, as one spelling
     /// names different values in different places ("own(k)", for each "k" and each "own").
     static auto OfOpaque(
-      const StrView spelling, Vec<CompKey const*> comps = {}, Vec<std::uint64_t> types = {},
-      const bool is_unread = false) -> CompKey {
+      const StrView spelling, Vec<CompKey const*> comps = {}, Vec<std::uint64_t> types = {}) -> CompKey {
       return {
-        .Kind = Part::Opaque, .Text = Str(spelling), .Kids = std::move(comps), .Types = std::move(types),
-        .IsUnread = is_unread};
+        .Kind = Part::Opaque, .Text = Str(spelling), .Kids = std::move(comps), .Types = std::move(types)};
     }
 
     /// A comp pack's list of interned elements.

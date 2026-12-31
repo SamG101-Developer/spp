@@ -85,7 +85,7 @@ auto spp::asts::GenWithExpressionAst::Analyse(
   ScopeManager &sm, CompilerMetaData &meta) -> void {
   IMPORT_UTILS_AND_UID;
 
-  default_values::RequireNotInDefault(*this, sm, meta);
+  default_values::RequireNotInDefault(*this, meta);
 
   // Check the enclosing function is a coroutine and not a
   // subroutine (kept explicit so the error points at this

@@ -160,8 +160,6 @@ public:
 
   auto ParseSupImplementation() -> Unique<SupImplementationAst>;
   auto ParseSupMember() -> Unique<Ast>;
-  auto ParseSubroutinePrototype() -> Unique<SubroutinePrototypeAst>;
-  auto ParseCoroutinePrototype() -> Unique<CoroutinePrototypeAst>;
   auto ParseFunctionImplementation() -> Unique<FunctionImplementationAst>;
   auto ParseFunctionMember() -> Unique<StatementAst>;
   auto ParseFunctionParameterGroup() -> Unique<FunctionParameterGroupAst>;

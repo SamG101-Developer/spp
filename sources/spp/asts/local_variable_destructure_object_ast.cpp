@@ -21,7 +21,6 @@ import spp.asts.class_attribute_ast;
 import spp.asts.class_implementation_ast;
 import spp.asts.class_member_ast;
 import spp.asts.class_prototype_ast;
-import spp.asts.class_prototype_ast;
 import spp.asts.expression_ast;
 import spp.asts.identifier_ast;
 import spp.asts.let_statement_initialized_ast;

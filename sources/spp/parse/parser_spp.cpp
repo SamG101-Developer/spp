@@ -294,12 +294,6 @@ auto spp::parse::ParserSpp::_ParseFunctionPrototype(Annotations &annotations)
   return FORWARD_AST(p1);
 }
 
-auto spp::parse::ParserSpp::ParseSubroutinePrototype()
-  -> Unique<SubroutinePrototypeAst> {
-  PARSE_ZERO_OR_MORE(p1, ParseAnnotation, ParseNothing);
-  return _ParseSubroutinePrototype(p1);
-}
-
 auto spp::parse::ParserSpp::_ParseSubroutinePrototype(Annotations &p1)
   -> Unique<SubroutinePrototypeAst> {
   PARSE_OPTIONAL(p2, ParseKeywordCmp);
@@ -312,12 +306,6 @@ auto spp::parse::ParserSpp::_ParseSubroutinePrototype(Annotations &p1)
   PARSE_ONCE(p9, ParseFunctionImplementation);
   return _CreateAst<SubroutinePrototypeAst>(
     p1, p2, p3, p4, p5, p6, p7, p8, p9);
-}
-
-auto spp::parse::ParserSpp::ParseCoroutinePrototype()
-  -> Unique<CoroutinePrototypeAst> {
-  PARSE_ZERO_OR_MORE(p1, ParseAnnotation, ParseNothing);
-  return _ParseCoroutinePrototype(p1);
 }
 
 auto spp::parse::ParserSpp::_ParseCoroutinePrototype(Annotations &p1)

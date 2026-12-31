@@ -161,7 +161,7 @@ namespace spp::analyse::utils::sup_attachment {
   /// "SettleMemberClashes" for methods of one signature: they stay,
   /// for each call to choose; with no narrowest, E23.
   static auto SettleMethodClashes(
-    Scope &scope, Vec<Scope*> const &blocks) -> void;
+    Vec<Scope*> const &blocks) -> void;
 
   /// Take "block" out of "sups" with the class scope attached with
   /// it, which is the entry after it when that is no block: each
@@ -400,7 +400,7 @@ auto spp::analyse::utils::sup_attachment::SettleMemberClashes(
     SettleExtClashes(scope, blocks_of());
     const auto blocks = blocks_of();
     SettleStatementClashes(scope, blocks);
-    SettleMethodClashes(scope, blocks);
+    SettleMethodClashes(blocks);
   });
 }
 
@@ -506,7 +506,7 @@ auto spp::analyse::utils::sup_attachment::SettleStatementClashes(
 }
 
 auto spp::analyse::utils::sup_attachment::SettleMethodClashes(
-  Scope &scope, Vec<Scope*> const &blocks) -> void {
+  Vec<Scope*> const &blocks) -> void {
   // Each method name, with the blocks declaring it.
   auto method_names = Map<spp::utils::InternedId, Pair<Shared<IdentifierAst>, Vec<Scope const*>>>();
   for (auto const *const block : blocks) {

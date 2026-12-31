@@ -126,7 +126,7 @@ auto spp::asts::ClassAttributeAst::PreProcess(
 }
 
 auto spp::asts::ClassAttributeAst::DeclareNames(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   // Create a variable symbol for this attribute in the
   // current scope (class scope).
   auto sym = MakeShared<VariableSymbol>(

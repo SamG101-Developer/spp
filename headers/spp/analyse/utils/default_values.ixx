@@ -50,7 +50,7 @@ namespace spp::analyse::utils::default_values {
   /// is written in, and so the code running it. One in a closure
   /// written there only leaves the closure.
   SPP_EXP_FUN auto RequireNotInDefault(
-    Ast const &leaves, ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+    Ast const &leaves, CompilerMetaData const &meta) -> void;
 }
 
 /// The copy of a default that is checked where it is declared. It is never run,

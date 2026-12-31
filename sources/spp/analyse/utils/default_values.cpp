@@ -113,7 +113,7 @@ auto spp::analyse::utils::default_values::AnalyseDefault(
 }
 
 auto spp::analyse::utils::default_values::RequireNotInDefault(
-  asts::Ast const &leaves, scopes::ScopeManager const &sm, asts::meta::CompilerMetaData const &meta) -> void {
+  asts::Ast const &leaves, asts::meta::CompilerMetaData const &meta) -> void {
   using namespace spp::analyse::errors;
   RaiseIf<SppInvalidDefaultValueError>(meta.DefaultValueScope != nullptr, ERR_ARGS(leaves));
 }

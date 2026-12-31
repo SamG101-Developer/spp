@@ -59,7 +59,7 @@ namespace spp::asts {
 
   /// At most one "..other", and each other argument names an attribute, once.
   static auto CheckArgNames(
-    ObjectInitializerArgumentGroupAst &group, AttrList const &attrs, ScopeManager &sm) -> void;
+    ObjectInitializerArgumentGroupAst &group, AttrList const &attrs) -> void;
 
   /// The generic arguments written on the type "init_type", which names "cls_sym",
   /// by the parameters they bind; none when none are written. An attribute typed
@@ -79,7 +79,7 @@ namespace spp::asts {
 }
 
 auto spp::asts::CheckArgNames(
-  ObjectInitializerArgumentGroupAst &group, AttrList const &attrs, ScopeManager &sm) -> void {
+  ObjectInitializerArgumentGroupAst &group, AttrList const &attrs) -> void {
   IMPORT_UTILS;
 
   // Check there is at most 1 autofill argument.
@@ -219,7 +219,7 @@ auto spp::asts::ObjectInitializerArgumentGroupAst::AnalyseArgs(
   lsp::resolution_index::RecordObjectInitializerArguments(
     GetKeywordArgs(), attrs, sm, meta);
 
-  CheckArgNames(*this, attrs, sm);
+  CheckArgNames(*this, attrs);
   const auto bindings = WrittenBindings(*InitType, cls_sym, sm, meta);
 
   // Analyse the arguments in the group. An overloaded call is

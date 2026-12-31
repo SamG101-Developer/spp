@@ -129,7 +129,7 @@ auto spp::asts::CmpStatementAst::PreProcess(
 }
 
 auto spp::asts::CmpStatementAst::DeclareNames(
-  ScopeManager &sm, CompilerMetaData &meta) -> void {
+  ScopeManager &sm, CompilerMetaData &) -> void {
   IMPORT_UTILS;
   // Create a symbol for this constant declaration, pin to
   // prevent moving. Add the symbol to the current scope,

@@ -80,7 +80,7 @@ auto spp::asts::PostfixExpressionOperatorEarlyReturnAst::Analyse(
   //
   IMPORT_UTILS;
 
-  default_values::RequireNotInDefault(*this, sm, meta);
+  default_values::RequireNotInDefault(*this, meta);
 
   // The operand is read three times (whether it holds a value, then the value
   // or the residual), so is evaluated once with hoisting: a place where it is,

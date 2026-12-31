@@ -498,7 +498,7 @@ auto spp::cli::RunCli(
   build_cmd_mode_option->default_val("dev");
 
   auto build_target = Str();
-  const auto build_cmd_target_option = build_cmd->add_option(
+  build_cmd->add_option(
     "-t,--target", build_target,
     CMD_HELP_TEXT_BUILD_TARGET);
 
@@ -573,7 +573,7 @@ auto spp::cli::RunCli(
   run_cmd_mode_option->default_val("dev");
 
   auto run_target = Str();
-  const auto run_cmd_target_option = run_cmd->add_option(
+  run_cmd->add_option(
     "-t,--target", run_target,
     CMD_HELP_TEXT_BUILD_TARGET);
 
@@ -605,7 +605,7 @@ auto spp::cli::RunCli(
   clean_cmd_mode_option->check(CLI::IsMember(clean_modes));
   clean_cmd_mode_option->default_val("all");
 
-  const auto clean_cmd_target_option = clean_cmd->add_option(
+  clean_cmd->add_option(
     "-t,--target", clean_target,
     "Only clean this target's tree; every target's by default");
 

@@ -31,11 +31,11 @@ namespace spp::cli {
   /// builds the program for a debugger to run ("LeaveOutForDebugger").
   /// "emit_ir" writes the IR ("--emit-ir", "CompilerBoot::EmitIr").
   SPP_EXP_FUN auto HandleBuild(
-    compiler::BuildMode build_mode, Str const &target = "",
-    bool skip_vcs = false, Str const &message_format = "human",
-    bool analyse_only = false, Vec<Str> const &index_files = {},
-    bool index_project = false, Str const &stats_file = "",
-    bool for_debugger = false, bool emit_ir = false) -> bool;
+    compiler::BuildMode build_mode, Str const &target,
+    bool skip_vcs, Str const &message_format,
+    bool analyse_only, Vec<Str> const &index_files,
+    bool index_project, Str const &stats_file,
+    bool for_debugger, bool emit_ir) -> bool;
 
   /// Compile the project and run what it produced. Only a host build of an
   /// "exe" project can be run; a library is refused before anything is built.
@@ -43,23 +43,23 @@ namespace spp::cli {
   /// to the program as its own. Only ever returns false, and only when there
   /// was nothing to run. Once the program runs, it exits with its own status.
   SPP_EXP_FUN auto HandleRun(
-    compiler::BuildMode mode, Str const &target = "",
-    Vec<Str> const &args = {}, bool emit_ir = false) -> bool;
+    compiler::BuildMode mode, Str const &target,
+    Vec<Str> const &args, bool emit_ir) -> bool;
 
   /// Remove built artifacts: those of "mode", or of every mode if it is empty.
   /// "target" limits the clean to that target's tree. If the target is empty,
   /// then it cleans every target that has been built here.
   SPP_EXP_FUN auto HandleClean(
-    Opt<compiler::BuildMode> mode, Str const &target = "") -> void;
+    Opt<compiler::BuildMode> mode, Str const &target) -> void;
 
   /// Build the project together with its "tst" folder and run the unit tests it
   /// declares, under a build mode. There are filter flags for the test name or
   /// group, library constraints, and a "runner" (ie test in Valgrind or QEMU).
   SPP_EXP_FUN auto HandleTest(
-    compiler::BuildMode mode, Str const &name_filter = "",
-    Str const &group_filter = "", Vec<Str> const &libs = {},
-    bool all_libs = false, Str const &runner = "",
-    Str const &target = "", bool emit_ir = false) -> void;
+    compiler::BuildMode mode, Str const &name_filter,
+    Str const &group_filter, Vec<Str> const &libs,
+    bool all_libs, Str const &runner,
+    Str const &target, bool emit_ir) -> void;
 
   /// Check the current directory has the structure a project needs, and that
   /// each of its dependencies has been fetched and is itself sound, reporting
@@ -81,7 +81,7 @@ namespace spp::cli {
   /// ("pre_release"), or the release "version" names, a pre-release too (up or
   /// down; 0.7.0 or later), checked against the release's SHA256SUMS.
   SPP_EXP_FUN auto HandleSelfUpdate(
-    Opt<Str> const &version = Nullopt, bool pre_release = false) -> bool;
+    Opt<Str> const &version, bool pre_release) -> bool;
 
   /// "spp self install": copy the running spp to "dir" (~/.spp/bin, or
   /// %LOCALAPPDATA%\spp\bin on Windows, by default), as "spp"/"spp.exe", and

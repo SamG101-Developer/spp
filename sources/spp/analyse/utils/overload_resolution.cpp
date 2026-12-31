@@ -223,7 +223,7 @@ namespace spp::analyse::utils::overload_resolution {
   static auto PinSelfToReceiver(
     Scope const &fn_scope,
     Shared<TypeAst> const &call_self, generic_inference::GenericSolver &solver,
-    ScopeManager const &sm, CompilerMetaData const &meta) -> void;
+    ScopeManager const &sm) -> void;
 
   /// The type every candidate expects at one place ("type_of(c,
   /// candidate)"), when each has a concrete one there and they all
@@ -784,7 +784,7 @@ auto spp::analyse::utils::overload_resolution::CallSelf(
 auto spp::analyse::utils::overload_resolution::PinSelfToReceiver(
   Scope const &fn_scope,
   Shared<TypeAst> const &call_self, generic_inference::GenericSolver &solver,
-  ScopeManager const &sm, CompilerMetaData const &meta) -> void {
+  ScopeManager const &sm) -> void {
   using type_compare::TypeEq;
 
   // Get the "Self" type from the scope that the function
@@ -1454,7 +1454,7 @@ auto spp::analyse::utils::overload_resolution::CheckCandidate(
   // so it is declared by no class and is not instantiated
   // per receiver.
   const auto call_self = CallSelf(candidate, site, sm);
-  if (not is_indirect) { PinSelfToReceiver(*fn_scope, call_self, solver, sm, meta); }
+  if (not is_indirect) { PinSelfToReceiver(*fn_scope, call_self, solver, sm); }
 
   // Get the solver's currently known bindings. A default is
   // read with what is known so far, "Self" as the call
@@ -2052,7 +2052,7 @@ auto spp::analyse::utils::overload_resolution::RequireMethodOn(
   auto solver = generic_inference::GenericSolver(*found->Proto->GnParamGroup, *found->FnScope, tm, meta);
   solver.Give(ReceiverGns(FromPtr(found->FnScope), FromPtr(receiver_type.get()), tm));
   if (found->ReachedThrough != nullptr) { solver.Give(BoundGnsOf(*found->ReachedThrough)); }
-  PinSelfToReceiver(*found->FnScope, receiver_type, solver, tm, meta);
+  PinSelfToReceiver(*found->FnScope, receiver_type, solver, tm);
   return monomorphization::RequireFnInstance(*found->Proto, *found->FnScope, solver.SolvedArgsId(), tm, meta);
 }
 

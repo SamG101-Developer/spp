@@ -51,7 +51,7 @@ spp::asts::LoopExpressionAst::LoopExpressionAst(
 spp::asts::LoopExpressionAst::~LoopExpressionAst() = default;
 
 auto spp::asts::LoopExpressionAst::InferType(
-  ScopeManager &sm, CompilerMetaData &meta) -> Shared<TypeAst> {
+  ScopeManager &, CompilerMetaData &meta) -> Shared<TypeAst> {
   using generate::common_types_precompiled::VoidAt;
 
   // The type the loop's "exit"s and "else" agreed on ("TypeJoin", in analysis):

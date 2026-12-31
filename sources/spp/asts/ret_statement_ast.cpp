@@ -87,7 +87,7 @@ auto spp::asts::RetStatementAst::Analyse(
   IMPORT_UTILS;
   using generate::common_types_precompiled::VoidAt;
 
-  default_values::RequireNotInDefault(*this, sm, meta);
+  default_values::RequireNotInDefault(*this, meta);
 
   // Analyse the expression.
   if (Expr != nullptr) { common_errors::RequirePrimary(*Expr, sm); }

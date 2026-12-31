@@ -35,11 +35,6 @@ auto spp::asts::OperandRefAst::Share(Unique<ExpressionAst> &slot) -> void {
   slot = MakeUnique<OperandRefAst>(Shared<ExpressionAst>(std::move(slot)));
 }
 
-auto spp::asts::OperandRefAst::Share(Shared<ExpressionAst> &slot) -> void {
-  if (slot->To<TypeAst>() != nullptr or slot->Kind() == AstKind::kOperandRefAst) { return; }
-  slot = MakeShared<OperandRefAst>(slot);
-}
-
 auto spp::asts::OperandRefAst::ShareFrom(
   Shared<ExpressionAst> &slot, Scope &analysed_in, Shared<BodyFacts> facts) -> void {
   if (slot->To<TypeAst>() != nullptr or slot->Kind() == AstKind::kOperandRefAst) { return; }
